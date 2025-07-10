@@ -1,225 +1,116 @@
 # About Forward and Inverse Problems
 
-## The Mathematical Duality
+## The Mystery of the Broken Printer
 
-The distinction between forward and inverse problems represents one of the most fundamental concepts in probabilistic programming, embodying a profound mathematical duality that shapes both the theory and practice of uncertainty quantification. This duality appears throughout science and engineering, from geophysics and medical imaging to machine learning and artificial intelligence.
+Imagine you're debugging a 3D printer that's producing warped parts. You have two ways to approach this:
 
-**Forward problems** ask: Given a set of parameters θ, what observations D would we expect to see? Mathematically, this corresponds to computing or sampling from the likelihood P(D|θ).
+**Forward Problem**: "If the nozzle temperature is 210°C and the bed is at 60°C, what shape will I get?"
 
-**Inverse problems** ask: Given observations D, what parameters θ most likely generated them? Mathematically, this corresponds to computing the posterior P(θ|D) using Bayes' theorem.
+**Inverse Problem**: "I got this warped mess. What temperature settings caused it?"
 
-This duality is not merely academic—it reflects the fundamental asymmetry between prediction and inference, between simulation and understanding. Forward problems are typically well-posed with unique solutions, while inverse problems are often ill-posed, admitting multiple solutions or no solution at all.
+One direction is easy (forward), the other is hard (inverse). This asymmetry appears everywhere in science and engineering, and it's at the heart of probabilistic programming.
 
-## The Forward Problem: From Causes to Effects
+## Act I: The Forward Problem (Cause → Effect)
 
-### Mathematical Foundation
+### The Easy Direction
 
-The forward problem in probabilistic programming has a clear mathematical interpretation: given a generative model P(D|θ) and parameters θ, generate samples from the likelihood distribution. This process implements the causal direction of our model—from underlying causes (parameters) to observable effects (data).
-
-Consider a simple linear regression model:
-
-```
-y = αx + β + ε
-where ε ~ Normal(0, σ²)
-```
-
-The forward problem asks: given specific values of α, β, and σ, what y values would we observe for given x values?
-
-In Aleator, this translates to:
+Forward problems follow causality. You know the inputs, you compute the outputs. It's like following a recipe:
 
 ```rust
-fn forward_linear_regression(x: &[f64], alpha: f64, beta: f64, sigma: f64)
-    -> Result<Vec<f64>, ProgramError> {
+// Forward: Known parameters → Predicted observations
+let mut exec = Executor::new(thread_rng());
+
+// We know these parameters
+let nozzle_temp = 210.0;
+let bed_temp = 60.0;
+let flow_rate = 1.2;
+
+// Predict the print quality
+let quality = nozzle_temp * 0.5 - bed_temp * 0.3 + flow_rate * 20.0;
+let observed_quality = exec.sample("quality", &Normal::new(quality, 5.0)?)?;
+```
+
+This is straightforward because:
+
+- Each input produces one output
+- Small changes in inputs → small changes in outputs
+- We can run it as many times as we want
+- It's embarrassingly parallel
+
+### Why Forward Problems Matter
+
+Forward problems are your simulation engine. They encode your understanding of how the world works:
+
+```rust
+// A more realistic 3D printer model
+fn simulate_print(params: &PrinterParams) -> Result<PrintQuality, Error> {
     let mut exec = Executor::new(thread_rng());
-    let mut y = Vec::new();
 
-    for (i, &x_val) in x.iter().enumerate() {
-        let mean = alpha * x_val + beta;
-        let y_val = exec.sample(
-            &format!("y_{}", i),
-            &Normal::new(mean, sigma)?
-        )?;
-        y.push(y_val);
-    }
+    // Temperature affects material flow
+    let viscosity = exec.sample("viscosity",
+        &Normal::new(300.0 / params.nozzle_temp, 0.1)?)?;
 
-    Ok(y)
+    // Bed adhesion depends on temperature difference
+    let adhesion = exec.sample("adhesion",
+        &Beta::new(params.bed_temp / 100.0, 2.0)?)?;
+
+    // Layer bonding depends on flow rate
+    let bonding = exec.sample("bonding",
+        &Normal::new(params.flow_rate * adhesion, 0.2)?)?;
+
+    // Overall quality combines all factors
+    let quality = viscosity * adhesion * bonding;
+    Ok(PrintQuality { score: quality })
 }
 ```
 
-### Computational Characteristics
+### The Hidden Complexity
 
-Forward problems exhibit several favorable computational properties:
+Even "easy" forward problems have subtleties:
 
-**Uniqueness**: Given fixed parameters, the forward problem has a unique solution (up to random variation).
+**Numerical Stability**: What happens when parameters hit extreme values?
 
-**Stability**: Small changes in parameters typically lead to small changes in the generated data.
+**Random Variation**: Real systems have noise. How much?
 
-**Efficiency**: Forward simulation is generally computationally efficient, requiring only random number generation and function evaluation.
+**Model Fidelity**: How detailed should your model be?
 
-**Parallelizability**: Multiple forward simulations can be run independently, making the problem embarrassingly parallel.
+The art is balancing realism with computational cost.
 
-These properties make forward problems relatively straightforward to solve computationally. The primary challenges are:
+## Act II: The Inverse Problem (Effect → Cause)
 
-1. **Numerical stability**: Ensuring that the forward model remains stable across the parameter space
-2. **Computational efficiency**: Optimizing the forward simulation for large-scale applications
-3. **Vectorization**: Efficiently handling batch operations for multiple parameter sets
+### The Hard Direction
 
-### The Role of Random Number Generation
+Now the printer produced a failed print. Can you figure out what went wrong?
 
-Forward problems in probabilistic programming rely heavily on high-quality random number generation. The mathematical properties of the random number generator directly impact the quality of the forward simulation:
+This is an inverse problem: reasoning backward from effects to causes. It's fundamentally harder because:
 
-```rust
-pub struct Executor<R: Rng> {
-    rng: Rc<RefCell<R>>,
-    // Other fields...
-}
+1. **Multiple causes**: Many parameter combinations could produce the same bad print
+2. **Noise obscures signal**: Measurement errors hide the true relationship
+3. **Information loss**: The print doesn't record its printing temperature
 
-impl<R: Rng> Executor<R> {
-    pub fn sample<T>(&mut self, address: &str, distribution: &dyn Distribution<Value = T>)
-        -> Result<T, ProgramError> {
-        let mut rng = self.rng.borrow_mut();
-        let value = distribution.sample(&mut *rng);
-        // Record in trace...
-        Ok(value)
-    }
-}
-```
+### Your First Inverse Problem
 
-The quality of the random number generator affects:
-
-- **Statistical properties**: The generated samples must have the correct statistical properties
-- **Reproducibility**: Seeded generators enable reproducible results
-- **Performance**: High-quality generation without compromising speed
-
-### Applications in Scientific Computing
-
-Forward problems appear throughout scientific computing:
-
-**Climate Modeling**: Given atmospheric parameters, predict weather patterns
-**Fluid Dynamics**: Given initial conditions, simulate fluid behavior
-**Quantum Mechanics**: Given a Hamiltonian, compute energy levels
-**Epidemiology**: Given disease parameters, predict outbreak dynamics
-
-In each case, the forward problem involves running a simulation with known parameters to generate predictions about observable quantities.
-
-## The Inverse Problem: From Effects to Causes
-
-### Mathematical Foundation
-
-The inverse problem represents the inferential direction: given observations D, what can we infer about the underlying parameters θ? This is fundamentally more challenging than the forward problem due to several mathematical factors:
-
-**Non-uniqueness**: Multiple parameter values may explain the same observations
-**Instability**: Small changes in observations may lead to large changes in inferred parameters
-**Ill-conditioning**: The inverse problem may be sensitive to noise in the observations
-
-The mathematical foundation rests on Bayes' theorem:
-
-**P(θ|D) = P(D|θ)P(θ) / P(D)**
-
-Where:
-
-- P(θ|D) is the posterior distribution (what we want to compute)
-- P(D|θ) is the likelihood (from our forward model)
-- P(θ) is the prior distribution (our beliefs about parameters)
-- P(D) is the marginal likelihood (normalizing constant)
-
-### Computational Challenges
-
-The inverse problem presents several computational challenges that make it fundamentally more difficult than the forward problem:
-
-**Intractable Integration**: Computing P(D) requires integrating over the entire parameter space, which is typically intractable analytically.
-
-**High-Dimensional Spaces**: Parameter spaces are often high-dimensional, making exhaustive search infeasible.
-
-**Multimodal Posteriors**: The posterior distribution may have multiple modes, making it difficult to explore fully.
-
-**Computational Cost**: Each evaluation of the posterior requires solving the forward problem, making inverse problems computationally expensive.
-
-### Aleator's Approach to Inverse Problems
-
-Aleator addresses these challenges through its trace-based architecture and inference algorithms:
+Let's solve a simple inverse problem: inferring printer settings from print quality measurements:
 
 ```rust
-pub trait Inference<R: Rng> {
-    fn infer<P: Program<R>>(&mut self, program: &P, num_samples: usize)
-        -> Result<Vec<Trace>, InferenceError>;
+struct PrinterCalibration {
+    observed_qualities: Vec<f64>,
 }
 
-pub struct ForwardSampler<R: Rng> {
-    rng: R,
-    config: InferenceConfig,
-}
-
-impl<R: Rng> Inference<R> for ForwardSampler<R> {
-    fn infer<P: Program<R>>(&mut self, program: &P, num_samples: usize)
-        -> Result<Vec<Trace>, InferenceError> {
-        let mut samples = Vec::new();
-        let mut rejections = 0;
-
-        while samples.len() < num_samples {
-            match program.run(&mut self.rng) {
-                Ok(trace) => {
-                    if self.is_valid_trace(&trace) {
-                        samples.push(trace);
-                    } else {
-                        rejections += 1;
-                        if rejections > self.config.max_rejections {
-                            return Err(InferenceError::TooManyRejections);
-                        }
-                    }
-                }
-                Err(e) => return Err(InferenceError::Program(e)),
-            }
-        }
-
-        Ok(samples)
-    }
-}
-```
-
-This implementation uses rejection sampling to solve the inverse problem:
-
-1. Generate samples from the prior by running the forward model
-2. Accept samples that are consistent with observations
-3. Reject samples that are inconsistent with observations
-
-### The Curse of Dimensionality
-
-The inverse problem becomes increasingly difficult as the dimensionality of the parameter space increases. This "curse of dimensionality" manifests in several ways:
-
-**Exponential Volume Growth**: The volume of the parameter space grows exponentially with dimension, making exhaustive search infeasible.
-
-**Concentration of Measure**: In high dimensions, probability mass concentrates in narrow regions, making it difficult to find high-probability areas.
-
-**Degeneracy**: High-dimensional spaces often contain regions where parameters are practically unidentifiable from the data.
-
-Aleator's architecture anticipates these challenges through its extensible inference framework, which can accommodate sophisticated algorithms like Hamiltonian Monte Carlo and variational inference that are specifically designed for high-dimensional problems.
-
-## The Interplay Between Forward and Inverse Problems
-
-### Computational Coupling
-
-Forward and inverse problems are computationally coupled in probabilistic programming. Every inverse problem requires repeated solution of the forward problem:
-
-```rust
-pub struct LinearRegressionModel {
-    x: Vec<f64>,
-    y_observed: Vec<f64>,
-}
-
-impl<R: Rng> Program<R> for LinearRegressionModel {
+impl<R: Rng> Program<R> for PrinterCalibration {
     fn run(&self, rng: &mut R) -> Result<Trace, ProgramError> {
         let mut exec = Executor::new(rng);
 
-        // Sample parameters (inverse problem)
-        let alpha = exec.sample("alpha", &Normal::new(0.0, 1.0)?)?;
-        let beta = exec.sample("beta", &Normal::new(0.0, 1.0)?)?;
-        let sigma = exec.sample("sigma", &Normal::new(0.0, 0.5)?)?;
+        // Prior beliefs about printer settings
+        let nozzle_temp = exec.sample("nozzle_temp", &Normal::new(200.0, 20.0)?)?;
+        let bed_temp = exec.sample("bed_temp", &Normal::new(60.0, 10.0)?)?;
+        let flow_rate = exec.sample("flow_rate", &Normal::new(1.0, 0.2)?)?;
 
-        // Generate predictions (forward problem)
-        for (i, (&x_val, &y_obs)) in self.x.iter().zip(&self.y_observed).enumerate() {
-            let mean = alpha * x_val + beta;
-            exec.observe(&format!("y_{}", i), &Normal::new(mean, sigma)?, y_obs)?;
+        // Forward model: how settings affect quality
+        for (i, &observed) in self.observed_qualities.iter().enumerate() {
+            let predicted = nozzle_temp * 0.5 - bed_temp * 0.3 + flow_rate * 20.0;
+            exec.observe(&format!("quality_{}", i),
+                        &Normal::new(predicted, 5.0)?, observed)?;
         }
 
         Ok(exec.trace())
@@ -227,330 +118,276 @@ impl<R: Rng> Program<R> for LinearRegressionModel {
 }
 ```
 
-This coupling means that the computational cost of the inverse problem scales with the cost of the forward problem. Efficient forward simulation is crucial for practical inverse problem solving.
+### The Rejection Sampling Struggle
 
-### Mathematical Consistency
-
-The relationship between forward and inverse problems must be mathematically consistent. If we use the forward model to generate synthetic data and then apply the inverse problem to recover the parameters, we should recover the true parameters (up to noise and finite sampling effects).
-
-This consistency provides a crucial test for probabilistic programming implementations:
+The simplest approach—guess and check—quickly becomes impractical:
 
 ```rust
-#[cfg(test)]
-mod tests {
-    use super::*;
+// This might work for simple problems...
+let mut good_guesses = Vec::new();
+for _ in 0..1_000_000 {
+    let guess = generate_random_parameters();
+    let simulated = simulate_with_parameters(guess);
+    if close_enough(simulated, observed) {
+        good_guesses.push(guess);
+    }
+}
 
-    #[test]
-    fn test_forward_inverse_consistency() {
-        let true_alpha = 2.0;
-        let true_beta = 1.0;
-        let true_sigma = 0.1;
+// But success rate drops exponentially with complexity!
+// 2 parameters: 10% acceptance
+// 5 parameters: 0.1% acceptance
+// 10 parameters: 0.000001% acceptance
+```
 
-        // Generate synthetic data (forward problem)
-        let x = vec![1.0, 2.0, 3.0, 4.0, 5.0];
-        let y = generate_synthetic_data(&x, true_alpha, true_beta, true_sigma);
+This is why we need smarter algorithms.
 
-        // Infer parameters (inverse problem)
-        let model = LinearRegressionModel { x, y_observed: y };
-        let mut sampler = ForwardSampler::new(thread_rng());
-        let samples = sampler.infer(&model, 1000).unwrap();
+## Act III: The Dance Between Forward and Inverse
 
-        // Check that inferred parameters match true parameters
-        let inferred_alpha = samples.iter()
-            .map(|trace| trace.get_value("alpha").unwrap())
-            .sum::<f64>() / samples.len() as f64;
+### They're Two Sides of the Same Coin
 
-        assert!((inferred_alpha - true_alpha).abs() < 0.1);
+Every inverse problem contains a forward problem:
+
+```rust
+// The complete loop
+fn calibrate_printer(observations: Vec<PrintQuality>) -> CalibrationResult {
+    // Define the inverse problem
+    let model = PrinterCalibration { observed_qualities: observations };
+
+    // Run inference (this calls the forward model repeatedly)
+    let mut inference = ForwardSampler::new();
+    let posterior_samples = inference.infer(&model, 1000)?;
+
+    // Extract likely parameter values
+    let nozzle_temps: Vec<f64> = posterior_samples.iter()
+        .map(|trace| trace.get_value("nozzle_temp").unwrap())
+        .collect();
+
+    CalibrationResult {
+        nozzle_temp: mean(&nozzle_temps),
+        uncertainty: std_dev(&nozzle_temps),
     }
 }
 ```
 
-### Identifiability and Information Content
+### Why This Dance Matters
 
-The relationship between forward and inverse problems reveals important information about model identifiability. If the forward problem is not sensitive to certain parameters, the inverse problem cannot reliably infer those parameters.
+The forward-inverse relationship reveals deep truths about your problem:
 
-**Identifiable Parameters**: Parameters that significantly affect the forward model predictions can be reliably inferred from data.
-
-**Unidentifiable Parameters**: Parameters that have little effect on predictions cannot be reliably inferred, regardless of the amount of data.
-
-**Practically Identifiable Parameters**: Parameters that are theoretically identifiable but require large amounts of data or specific experimental conditions to be reliably inferred.
-
-Aleator's trace system enables analysis of parameter identifiability through sensitivity analysis:
+**Identifiability**: Can you actually infer this parameter from that data?
 
 ```rust
-fn analyze_parameter_sensitivity(model: &dyn Program<R>,
-                               parameter_ranges: &HashMap<String, (f64, f64)>)
-    -> HashMap<String, f64> {
-    let mut sensitivities = HashMap::new();
+// This parameter affects predictions strongly - easy to infer
+let important_param = exec.sample("important", &Normal::new(0.0, 1.0)?)?;
+let output = important_param * 10.0;  // Strong effect
 
-    for (param_name, (min_val, max_val)) in parameter_ranges {
-        let base_predictions = model.run_with_params(&base_params);
-        let perturbed_params = base_params.clone();
-        perturbed_params[param_name] = max_val;
-        let perturbed_predictions = model.run_with_params(&perturbed_params);
-
-        let sensitivity = compute_prediction_difference(&base_predictions, &perturbed_predictions);
-        sensitivities.insert(param_name.clone(), sensitivity);
-    }
-
-    sensitivities
-}
+// This parameter barely affects predictions - hard to infer
+let unimportant_param = exec.sample("unimportant", &Normal::new(0.0, 1.0)?)?;
+let output2 = output + unimportant_param * 0.0001;  // Weak effect
 ```
 
-## Algorithmic Strategies for Inverse Problems
-
-### Rejection Sampling
-
-Aleator's `ForwardSampler` implements rejection sampling, which is conceptually simple but can be inefficient for complex problems:
-
-**Advantages**:
-
-- Simple to implement and understand
-- Produces exact samples from the posterior
-- Requires no tuning parameters
-- Works for any model structure
-
-**Disadvantages**:
-
-- Can be extremely inefficient for complex problems
-- Acceptance rate decreases exponentially with problem complexity
-- May fail entirely for highly constrained problems
-
-### Markov Chain Monte Carlo (MCMC)
-
-MCMC methods address the limitations of rejection sampling by constructing a Markov chain that converges to the posterior distribution:
+**Information Content**: How much data do you need?
 
 ```rust
-pub struct MetropolisHastings<R: Rng> {
-    rng: R,
-    step_size: f64,
-    current_trace: Option<Trace>,
-}
+// With one observation, huge uncertainty
+calibrate_with_n_observations(1)   // ±50°C uncertainty
 
-impl<R: Rng> MetropolisHastings<R> {
-    pub fn step<P: Program<R>>(&mut self, program: &P) -> Result<Trace, InferenceError> {
-        let current = self.current_trace.as_ref().unwrap();
-
-        // Propose new state
-        let mut proposal = current.clone();
-        self.propose_modification(&mut proposal)?;
-
-        // Compute acceptance probability
-        let log_ratio = proposal.log_prob() - current.log_prob();
-        let accept_prob = (log_ratio.exp()).min(1.0);
-
-        if self.rng.gen::<f64>() < accept_prob {
-            self.current_trace = Some(proposal.clone());
-            Ok(proposal)
-        } else {
-            Ok(current.clone())
-        }
-    }
-}
+// With more observations, uncertainty shrinks
+calibrate_with_n_observations(10)  // ±10°C uncertainty
+calibrate_with_n_observations(100) // ±3°C uncertainty
 ```
 
-**Advantages**:
+## Real-World Applications
 
-- Much more efficient than rejection sampling for complex problems
-- Can handle high-dimensional parameter spaces
-- Provides theoretical guarantees about convergence
+### Medical Imaging: Seeing Inside
 
-**Disadvantages**:
-
-- Requires careful tuning of proposal distributions
-- May converge slowly for complex posterior geometries
-- Produces correlated samples that require thinning
-
-### Variational Inference
-
-Variational inference transforms the sampling problem into an optimization problem:
+**Forward**: Given tissue properties, what X-ray image would we see?
+**Inverse**: Given an X-ray, what are the tissue properties?
 
 ```rust
-pub struct VariationalInference<R: Rng> {
-    rng: R,
-    variational_family: Box<dyn VariationalFamily>,
-    optimizer: Box<dyn Optimizer>,
+// Simplified CT scan model
+struct CTScan {
+    measurements: Array2<f64>,  // X-ray intensity at each angle/position
 }
 
-impl<R: Rng> VariationalInference<R> {
-    pub fn fit<P: Program<R>>(&mut self, program: &P, max_iterations: usize)
-        -> Result<VariationalPosterior, InferenceError> {
-        for _ in 0..max_iterations {
-            // Sample from variational distribution
-            let samples = self.variational_family.sample(100);
+impl<R: Rng> Program<R> for CTScan {
+    fn run(&self, rng: &mut R) -> Result<Trace, ProgramError> {
+        let mut exec = Executor::new(rng);
 
-            // Compute ELBO gradient
-            let gradient = self.compute_elbo_gradient(program, &samples)?;
-
-            // Update variational parameters
-            self.optimizer.step(&gradient);
+        // Infer tissue density at each voxel (inverse problem)
+        let mut tissue_density = Array2::zeros((100, 100));
+        for i in 0..100 {
+            for j in 0..100 {
+                tissue_density[[i, j]] = exec.sample(
+                    &format!("density_{}_{}", i, j),
+                    &Normal::new(1.0, 0.3)?  // Prior: soft tissue
+                )?;
+            }
         }
 
-        Ok(self.variational_family.posterior())
+        // Forward model: how tissue creates X-ray shadows
+        let predicted_measurements = radon_transform(&tissue_density);
+
+        // Compare with actual measurements
+        for ((i, j), &measured) in self.measurements.indexed_iter() {
+            exec.observe(&format!("ray_{}_{}", i, j),
+                        &Normal::new(predicted_measurements[[i, j]], 0.1)?,
+                        measured)?;
+        }
+
+        Ok(exec.trace())
     }
 }
 ```
 
-**Advantages**:
+### Climate Science: From Ice Cores to Temperature
 
-- Can be much faster than MCMC for large problems
-- Provides deterministic optimization convergence
-- Scales well to high-dimensional problems
+**Forward**: Given historical temperatures, what would ice cores show?
+**Inverse**: Given ice core data, what were historical temperatures?
 
-**Disadvantages**:
+The challenge: ice cores integrate temperature over decades, losing fine detail.
 
-- Provides only approximate posterior samples
-- Quality depends on choice of variational family
-- May underestimate uncertainty
+### Seismology: Earthquake Location
 
-## Practical Considerations
+**Forward**: Given an earthquake location, when would sensors detect it?
+**Inverse**: Given sensor timings, where was the earthquake?
 
-### Model Validation
+This inverse problem is solved thousands of times daily worldwide.
 
-The duality between forward and inverse problems provides natural validation strategies:
+## Techniques for Tackling Inverse Problems
 
-**Posterior Predictive Checks**: Generate new data from the posterior and compare to observed data
-**Cross-Validation**: Hold out data and test predictive performance
-**Synthetic Data Studies**: Test parameter recovery on synthetic data with known ground truth
+### When Forward Sampling Works
 
-```rust
-fn posterior_predictive_check<P: Program<R>>(model: &P,
-                                          posterior_samples: &[Trace],
-                                          observed_data: &[f64])
-    -> f64 {
-    let mut predictive_samples = Vec::new();
+Use it when:
 
-    for sample in posterior_samples {
-        let prediction = model.predict_with_params(sample)?;
-        predictive_samples.push(prediction);
-    }
-
-    // Compare predictive samples to observed data
-    compute_discrepancy(&predictive_samples, observed_data)
-}
-```
-
-### Computational Efficiency
-
-The coupling between forward and inverse problems means that optimizing the forward model is crucial for efficient inverse problem solving:
-
-**Vectorization**: Process multiple observations simultaneously
-**Caching**: Cache expensive computations during inference
-**Automatic Differentiation**: Use gradients to guide inference algorithms
-**Parallel Execution**: Run multiple chains or samples in parallel
-
-### Regularization and Prior Selection
-
-The ill-posed nature of inverse problems makes regularization crucial:
-
-**Prior Selection**: Choose priors that encode reasonable constraints
-**Hierarchical Priors**: Use hierarchical models to share information across parameters
-**Shrinkage Priors**: Use priors that shrink parameters toward reasonable values
+- Your prior is close to the posterior
+- You have few parameters
+- You need guaranteed correct samples
 
 ```rust
-// Example of hierarchical prior for regularization
-let global_shrinkage = exec.sample("global_shrinkage", &InverseGamma::new(1.0, 1.0)?)?;
-for i in 0..num_params {
-    let local_shrinkage = exec.sample(&format!("local_shrinkage_{}", i),
-                                     &InverseGamma::new(1.0, 1.0)?)?;
-    let param_scale = global_shrinkage * local_shrinkage;
-    let param = exec.sample(&format!("param_{}", i),
-                           &Normal::new(0.0, param_scale)?)?;
-}
+let sampler = ForwardSampler::new();
+let samples = sampler.infer(&model, 1000)?;  // Simple but sometimes slow
 ```
 
-## Physical and Engineering Perspectives
+### When You Need MCMC
 
-### Inverse Problems in Physics
+Use it when:
 
-Physics provides many examples of inverse problems:
+- Forward sampling acceptance rate < 1%
+- You have many parameters
+- You can wait for convergence
 
-**Seismic Tomography**: Infer Earth's internal structure from earthquake waves
-**Medical Imaging**: Reconstruct internal anatomy from external measurements
-**Astronomical Observations**: Infer stellar properties from electromagnetic radiation
-**Particle Physics**: Infer fundamental parameters from collision data
+```rust
+let mcmc = MetropolisHastings::new()
+    .with_step_size(0.1)
+    .with_warmup(1000);
+let samples = mcmc.infer(&model, 10000)?;  // More efficient for hard problems
+```
 
-Each of these problems involves:
+### When You Need Speed
 
-1. A forward model describing how underlying parameters generate observations
-2. An inverse problem inferring parameters from noisy, incomplete observations
-3. Regularization techniques to handle the ill-posed nature of the inverse problem
+Variational inference trades accuracy for speed:
 
-### Engineering Applications
+```rust
+let vi = VariationalInference::new()
+    .with_normal_approximation();
+let approximate_posterior = vi.fit(&model)?;  // Fast but approximate
+```
 
-Engineering applications often require real-time inverse problem solving:
+## The Art of Problem Formulation
 
-**Control Systems**: Infer system state from sensor measurements
-**Signal Processing**: Recover signals from noisy observations
-**Robotics**: Infer environment structure from sensor data
-**Manufacturing**: Infer process parameters from quality measurements
+### Start with the Forward Model
 
-These applications require careful consideration of:
+Always start by understanding your forward model:
 
-- **Computational efficiency**: Real-time constraints
-- **Robustness**: Handling sensor noise and failures
-- **Adaptability**: Updating models as conditions change
+1. What parameters control the system?
+2. How do parameters affect observations?
+3. What noise corrupts observations?
 
-## The Future of Forward and Inverse Problems
+### Design for Identifiability
 
-### Emerging Techniques
+Make your inverse problem solvable:
 
-Several emerging techniques promise to advance our ability to solve inverse problems:
+```rust
+// Bad: Parameters are interchangeable
+let a = exec.sample("a", &Normal::new(0.0, 1.0)?)?;
+let b = exec.sample("b", &Normal::new(0.0, 1.0)?)?;
+let output = a + b;  // Can't distinguish a from b!
 
-**Neural Posterior Estimation**: Using neural networks to approximate posterior distributions
-**Normalizing Flows**: Flexible variational families for complex posteriors
-**Gradient-Based MCMC**: Using automatic differentiation for more efficient sampling
-**Amortized Inference**: Training neural networks to solve inverse problems quickly
+// Good: Parameters have distinct effects
+let scale = exec.sample("scale", &Normal::new(1.0, 0.2)?)?;
+let shift = exec.sample("shift", &Normal::new(0.0, 1.0)?)?;
+let output = scale * input + shift;  // Can identify both
+```
 
-### Integration with Machine Learning
+### Validate Your Solution
 
-The boundary between traditional inverse problems and machine learning continues to blur:
+Always check that your inverse problem solution makes sense:
 
-**Physics-Informed Neural Networks**: Incorporating physical constraints into neural networks
-**Differentiable Programming**: Making entire scientific computing pipelines differentiable
-**Hybrid Models**: Combining mechanistic models with machine learning components
+```rust
+// 1. Parameter recovery test
+let true_params = Parameters { temp: 200.0, flow: 1.2 };
+let synthetic_data = forward_model(&true_params);
+let recovered = inverse_problem(&synthetic_data);
+assert!((recovered.temp - true_params.temp).abs() < 5.0);
 
-### Scalability Challenges
+// 2. Posterior predictive check
+let posterior_predictions = forward_model(&recovered);
+plot_comparison(synthetic_data, posterior_predictions);
 
-As datasets grow and models become more complex, new challenges emerge:
+// 3. Cross-validation
+let (train, test) = split_data(observations);
+let params = inverse_problem(&train);
+let predictions = forward_model(&params);
+let error = compute_error(predictions, test);
+```
 
-**Big Data**: Handling datasets too large to fit in memory
-**Distributed Computing**: Scaling inference across multiple machines
-**Streaming Inference**: Updating beliefs as new data arrives continuously
-**Hierarchical Models**: Handling models with millions of parameters
+## Common Pitfalls and Solutions
 
-## Conclusion
+### Pitfall: Unidentifiable Parameters
 
-The duality between forward and inverse problems represents one of the most fundamental concepts in probabilistic programming. Forward problems, with their computational tractability and mathematical well-posedness, provide the foundation for understanding complex systems. Inverse problems, despite their computational challenges and mathematical complexity, enable us to learn from data and make inferences about the world.
+**Problem**: Multiple parameter sets explain the data equally well.
 
-Aleator's architecture elegantly handles this duality through its trace-based execution model and flexible inference framework. By treating both forward and inverse problems as different ways of manipulating the same underlying mathematical objects (probability distributions and execution traces), Aleator enables users to move fluidly between prediction and inference, between simulation and understanding.
+**Solution**: Add more informative observations or stronger priors.
 
-The future of probabilistic programming will likely see even tighter integration between forward and inverse problems, with new algorithms that can efficiently solve both simultaneously. As computational power increases and algorithmic techniques improve, we can expect to see probabilistic programming applied to increasingly complex problems across science, engineering, and beyond.
+### Pitfall: Computational Explosion
 
-The mathematical beauty of this duality—the symmetry between causes and effects, between parameters and observations—will continue to inspire new developments in both theory and practice. Understanding this duality is essential for anyone seeking to master probabilistic programming and apply it effectively to real-world problems.
+**Problem**: Inverse problem takes forever to solve.
 
-## Further Reading
+**Solution**: Simplify the forward model or use approximate inference.
 
-### Mathematical Foundations
+### Pitfall: Overconfident Inferences
 
-- Tarantola, A. (2005). _Inverse Problem Theory and Methods for Model Parameter Estimation_
-- Kaipio, J., & Somersalo, E. (2005). _Statistical and Computational Inverse Problems_
-- Calvetti, D., & Somersalo, E. (2007). _Introduction to Bayesian Scientific Computing_
+**Problem**: Posterior seems too narrow given data quality.
 
-### Computational Methods
+**Solution**: Check your noise model—you might be underestimating uncertainty.
 
-- Liu, J. S. (2001). _Monte Carlo Strategies in Scientific Computing_
-- Robert, C. P., & Casella, G. (2004). _Monte Carlo Statistical Methods_
-- Blei, D. M., et al. (2017). "Variational inference: A review for statisticians." _JASA_
+## The Power of the Framework
 
-### Applications
+Understanding forward and inverse problems gives you a superpower: you can turn any scientific question into a computational problem.
 
-- Scales, J. A., & Snieder, R. (1997). "To Bayes or not to Bayes?" _Geophysics_
-- Sivia, D. S., & Skilling, J. (2006). _Data Analysis: A Bayesian Tutorial_
-- Jaynes, E. T. (2003). _Probability Theory: The Logic of Science_
+**Have a theory?** Express it as a forward model.
+**Have data?** Solve the inverse problem to test your theory.
+**Need predictions?** Use the posterior to run the forward model.
 
-### Probabilistic Programming
+This framework unifies:
 
-- Ghahramani, Z. (2015). "Probabilistic machine learning and artificial intelligence." _Nature_
-- Tran, D., et al. (2017). "Deep probabilistic programming." _ICLR_
-- Carpenter, B., et al. (2017). "Stan: A probabilistic programming language." _JSS_
+- Parameter estimation
+- Model comparison
+- Prediction with uncertainty
+- Experimental design
+
+It's not just about the math—it's about turning curiosity into code, and code into understanding.
+
+## Next Steps
+
+1. **Practice with toy problems**: Start with linear regression where you know the answer
+
+2. **Graduate to real applications**: Try the examples in examples/inverse_problems/
+
+3. **Profile your forward model**: If it's slow, your inverse problem will be painful
+
+4. **Experiment with algorithms**: Different problems need different inference approaches
+
+5. **Always validate**: Check your inverse solutions with synthetic data
+
+Remember: every inverse problem tells a story of hidden causes revealed through patient computation. What story will you uncover?

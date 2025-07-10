@@ -1,117 +1,75 @@
 # Aleator Documentation: Understanding Probabilistic Programming
 
-This directory contains comprehensive explanatory documentation for the Aleator probabilistic programming library. These documents are designed to deepen your conceptual understanding of probabilistic programming, Bayesian inference, and the mathematical foundations that underlie computational implementations.
+This documentation helps you understand how probabilistic programming works and when to use it. Instead of just teaching syntax, it explains the underlying concepts that make probabilistic programming powerful.
 
-## About This Documentation
+## What You'll Find Here
 
-This documentation follows the **Diataxis explanation** framework, focusing on understanding-oriented material that helps readers develop deep conceptual knowledge. Rather than providing step-by-step instructions, these documents explore the "why" and "how" of probabilistic programming concepts, connecting mathematical theory to computational practice.
+These documents answer deeper questions about probabilistic programming:
 
-Each document is designed to be:
+- Why does it work this way?
+- When should I use this approach?
+- How do the pieces fit together?
+- What are the trade-offs?
 
-- **Discursive**: Readable away from the computer, suitable for reflection and study
-- **Conceptual**: Focused on understanding principles rather than immediate application
-- **Scholarly**: Mathematically rigorous yet accessible to practitioners
-- **Contextual**: Connecting ideas to broader fields of statistics, computer science, and philosophy
+Each document focuses on understanding rather than step-by-step instructions.
 
-## Documentation Structure
+## The Documents
 
-### Core Conceptual Documents
+### [About Probabilistic Programming](about-probabilistic-programming.md)
 
-1. **[About Probabilistic Programming](about-probabilistic-programming.md)**
-   - The philosophical and mathematical foundations of probabilistic programming
-   - Historical evolution from Monte Carlo methods to modern PPLs
-   - The representational power of programs as probability distributions
-   - Connections to Bayesian epistemology and scientific reasoning
+**Start here.** Why write programs that express uncertainty? How is this different from regular programming? Covers the core idea through real examples like A/B testing and user churn analysis.
 
-2. **[About Bayesian Inference in Aleator](about-bayesian-inference.md)**
-   - How mathematical inference becomes computational reality
-   - From Bayes' theorem to working algorithms
-   - The execution trace as a mathematical object
-   - Implementation of conditioning and posterior computation
+### [About the Aleator Architecture](about-aleator-architecture.md)
 
-3. **[About the Aleator Architecture](about-aleator-architecture.md)**
-   - Design decisions and their mathematical implications
-   - How abstract concepts become concrete data structures
-   - Trade-offs between safety, performance, and expressiveness
-   - The role of Rust's type system in probabilistic correctness
+**Why Aleator works this way.** How do you build a system where programs can change their minds? Explains design decisions through practical examples like debugging 3D printers.
 
-4. **[About Forward and Inverse Problems](about-forward-and-inverse-problems.md)**
-   - The mathematical duality at the heart of probabilistic programming
-   - From causes to effects (forward) and effects to causes (inverse)
-   - Computational challenges and algorithmic solutions
-   - The interplay between simulation and inference
+### [About Bayesian Inference](about-bayesian-inference.md)
 
-5. **[About Uncertainty Quantification](about-uncertainty-quantification.md)**
-   - Measuring and reasoning about what we don't know
-   - Types of uncertainty: aleatoric, epistemic, and model uncertainty
-   - Computational methods for uncertainty propagation
-   - Applications in decision making and risk assessment
+**The detective story of data.** How do you work backward from observations to causes? Covers the three main inference approaches with honest assessments of when each works.
 
-6. **[About Performance and Scalability](about-performance-and-scalability.md)**
-   - Computational challenges in probabilistic programming
-   - Scaling to high-dimensional problems and large datasets
-   - Algorithmic strategies and hardware acceleration
-   - Trade-offs between accuracy, efficiency, and generality
+### [About Forward and Inverse Problems](about-forward-and-inverse-problems.md)
 
-## How to Use This Documentation
+**The asymmetry of prediction.** Why is predicting easy but explaining hard? Uses real examples from medical imaging, climate science, and seismology.
 
-### For Newcomers to Probabilistic Programming
+### [About Uncertainty Quantification](about-uncertainty-quantification.md)
 
-Start with "About Probabilistic Programming" to understand the fundamental concepts and motivation. This document provides the conceptual foundation that underlies all probabilistic programming systems.
+**Knowing what you don't know.** How do you turn vague doubts into precise confidence intervals? Practical focus on load testing, capacity planning, and decision making.
 
-### For Practitioners Seeking Deeper Understanding
+### [About Performance and Scalability](about-performance-and-scalability.md)
 
-Each document can be read independently, but they build upon each other. The mathematical concepts introduced in early documents are developed further in later ones.
+**The reality check.** Probabilistic programming is slow—here's how to make it work anyway. Honest assessment of costs, benefits, and optimization strategies.
 
-### For Researchers and Advanced Users
+## How to Read This
 
-The documentation connects Aleator's specific implementation choices to broader theoretical considerations, providing context for research and development decisions.
+**If you're new to probabilistic programming:** Start with "About Probabilistic Programming" to get the big picture, then read others as needed.
 
-### For Cross-Disciplinary Readers
+**If you're a practitioner:** Each document stands alone. Jump to whatever concepts you want to understand better.
 
-The documents emphasize connections to statistics, machine learning, physics, and philosophy, making them valuable for readers from diverse backgrounds.
+**If you're a researcher:** The documents connect Aleator's implementation to broader theoretical considerations.
 
-## Mathematical Notation and Conventions
+## What This Isn't
 
-The documentation uses standard mathematical notation:
+This documentation doesn't teach:
 
-- P(A|B) denotes conditional probability
-- θ represents parameters
-- D represents observed data
-- ∫ represents integration
-- ∑ represents summation
-- ~ means "is distributed as"
+- How to install Aleator (see main [README](../README.md))
+- Step-by-step tutorials (see [TUTORIALS.md](../TUTORIALS.md))
+- API reference (see generated docs)
+- Specific code examples (see [examples](../examples/) directory)
 
-Code examples use Rust syntax and demonstrate Aleator's specific API, but the concepts translate to other probabilistic programming languages.
+Instead, it explains the conceptual foundation that makes those other resources useful.
 
-## Relationship to Other Documentation
+## The Writing Philosophy
 
-This explanatory documentation complements other types of documentation:
+These documents follow Orwell's rules for clear writing:
 
-- **Tutorials** (in the main repository): Step-by-step learning experiences
-- **API Documentation**: Reference material for specific functions and types
-- **Examples**: Working code demonstrating specific use cases
-- **README**: Quick start and overview information
+- Use short words where long ones don't add clarity
+- Cut unnecessary words
+- Prefer active voice
+- Avoid jargon when everyday English works
+- Connect abstract ideas to concrete examples
 
-## Contributing and Feedback
+The goal: you should be able to understand these concepts sitting on your couch, not hunched over a terminal.
 
-This documentation is designed to evolve with the field of probabilistic programming. As new techniques emerge and understanding deepens, these documents will be updated to reflect current best practices and theoretical developments.
+## Beyond Aleator
 
-The documentation aims to be:
-
-- **Accurate**: Mathematically correct and implementationally sound
-- **Accessible**: Clear explanations without sacrificing rigor
-- **Comprehensive**: Covering both theory and practice
-- **Inspiring**: Encouraging further exploration and research
-
-## Further Reading
-
-Each document includes extensive references to foundational papers, textbooks, and related work. These references provide pathways for deeper study and research in specific areas.
-
-## Acknowledgments
-
-This documentation draws inspiration from the broader probabilistic programming community, including researchers and practitioners who have developed the mathematical foundations and computational techniques that make systems like Aleator possible.
-
----
-
-_This documentation represents a snapshot of understanding in the rapidly evolving field of probabilistic programming. As the field advances, these documents will continue to evolve to reflect new insights and techniques._
+While these documents use Aleator examples, the concepts apply to any probabilistic programming system. Understanding these ideas will help you with Stan, PyMC, Pyro, or whatever comes next.

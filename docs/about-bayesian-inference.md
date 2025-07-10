@@ -1,383 +1,316 @@
 # About Bayesian Inference in Aleator
 
-## The Mathematical Foundation
+## The Detective Story of Data
 
-Bayesian inference represents one of the most elegant and powerful frameworks for reasoning under uncertainty. At its heart lies Bayes' theorem, deceptively simple yet profound in its implications:
+Imagine you're a detective. You arrive at a crime scene with some theories about what happened (your prior beliefs). You collect evidence (data). Based on that evidence, you update your theories (posterior beliefs). Some theories become more plausible, others less so.
 
-**P(θ|D) = P(D|θ)P(θ) / P(D)**
+That's Bayesian inference. It's a mathematical framework for updating beliefs based on evidence. The "Bayesian" part comes from Bayes' theorem, which tells us exactly how to do this updating:
 
-This equation embodies a complete philosophy of learning: we begin with prior beliefs P(θ) about parameters θ, observe data D, and update our beliefs to obtain the posterior distribution P(θ|D). The likelihood P(D|θ) quantifies how well different parameter values explain the observed data, while the marginal likelihood P(D) serves as a normalizing constant.
+**Updated Belief = (How Well Theory Explains Evidence × Initial Belief) / How Surprising Evidence Is**
 
-Yet this mathematical elegance masks significant computational challenges. For all but the simplest models, the posterior distribution cannot be computed analytically. The denominator P(D) = ∫ P(D|θ)P(θ)dθ requires integration over the entire parameter space—a task that becomes intractable as the dimensionality of θ increases.
+Or in math notation: P(θ|D) = P(D|θ)P(θ) / P(D)
 
-This is where probabilistic programming and computational inference become essential. Rather than deriving analytical solutions, we use algorithms that generate samples from the posterior distribution, allowing us to approximate expectations, credible intervals, and other quantities of interest.
+But here's the problem: for anything interesting, we can't compute this exactly. That's where Aleator comes in.
 
-## From Mathematics to Computation
+## A Concrete Example: Is This Coin Fair?
 
-The transition from mathematical theory to computational practice requires careful consideration of how abstract probability distributions become concrete data structures and algorithms.
-
-### The Role of Sample Statements
-
-When we write `x ~ Normal(0, 1)` in Aleator, we're making a profound mathematical statement: x is a random variable following a normal distribution with mean 0 and variance 1. But computationally, this statement must be realized through several layers of abstraction:
-
-```rust
-let x = exec.sample("x", &Normal::new(0.0, 1.0)?)?;
-```
-
-The `sample` method doesn't just draw a random number—it performs several crucial operations:
-
-- **Address Registration**: The string "x" becomes a unique identifier in the program's execution trace
-- **Distribution Instantiation**: The `Normal::new(0.0, 1.0)` creates a probability distribution object with specific parameters
-- **Value Generation**: The distribution's `sample` method generates a specific value using the provided random number generator
-- **Trace Recording**: The sampled value, its address, and the log-probability are recorded in the execution trace
-
-This trace becomes crucial for inference algorithms, which must reason about the relationship between different random variables and their joint distribution.
-
-### The Execution Trace as a Mathematical Object
-
-Aleator's execution trace is more than a debugging tool—it's a mathematical object that represents a sample from the joint distribution defined by the probabilistic program. Consider this simple model:
+Let's make this real. You find a coin and want to know if it's fair. You flip it 10 times and get 7 heads. Is it biased?
 
 ```rust
 let mut exec = Executor::new(thread_rng());
-let mu = exec.sample("mu", &Normal::new(0.0, 1.0)?)?;
-let sigma = exec.sample("sigma", &Normal::new(0.0, 0.5)?)?;
-for i in 0..n_obs {
-    exec.observe(&format!("obs_{}", i), &Normal::new(mu, sigma)?, data[i])?;
+
+// Our belief about the coin's bias (0.5 = fair)
+let bias = exec.sample("bias", &Beta::new(1.0, 1.0)?)?; // Uniform prior
+
+// Flip the coin 10 times
+let flips = vec![true, true, false, true, true, true, false, true, false, true]; // 7 heads
+for (i, &flip) in flips.iter().enumerate() {
+    exec.observe(&format!("flip_{}", i), &Bernoulli::new(bias)?, flip)?;
 }
 ```
 
-The resulting trace contains:
+Now we ask: given these flips, what do we believe about the bias?
 
-- **Sample Sites**: Each `sample` call creates a site with an address ("mu", "sigma"), a value, and a log-probability
-- **Observation Sites**: Each `observe` call records the observed value and its likelihood under the specified distribution
-- **Joint Log-Probability**: The sum of all log-probabilities, representing log P(mu, sigma, obs_0, ..., obs_n)
+Traditional statistics would give you a point estimate and maybe a confidence interval. Bayesian inference gives you the full distribution of plausible bias values. You might learn:
 
-This trace enables sophisticated inference algorithms to reason about the model's structure and dependencies.
+- Most likely bias: 0.64
+- 90% credible interval: [0.39, 0.85]
+- Probability the coin is biased toward heads (bias > 0.5): 84%
 
-### The Conditioning Operation
+This is richer information. You know not just the best guess, but how uncertain you should be.
 
-The `observe` statement represents one of the most conceptually challenging aspects of probabilistic programming. Mathematically, it corresponds to conditioning the joint distribution on observed data—a process that fundamentally changes the probability space.
+## The Three Flavors of Inference
 
-When we write:
+### 1. Forward Sampling: The Brute Force Approach
 
-```rust
-exec.observe("obs", &Normal::new(mu, 0.1)?, 2.5)?;
-```
+The simplest way to do Bayesian inference is to:
 
-We're asserting that the observed value 2.5 was generated from a Normal(mu, 0.1) distribution. This places a constraint on the parameter space: values of mu that make 2.5 highly likely under Normal(mu, 0.1) should receive higher posterior probability.
-
-Computationally, this is realized through the likelihood contribution to the trace's total log-probability. The observed value doesn't appear as a random variable in the trace—instead, it contributes its log-likelihood to the joint probability, effectively weighting different parameter values according to their consistency with the observation.
-
-## Inference Algorithms and Their Mathematical Foundations
-
-### Forward Sampling: The Foundation
-
-Forward sampling is the simplest inference algorithm, yet it embodies the core mathematical principles that underlie more sophisticated methods. When we run a probabilistic program forward, we're generating samples from the prior predictive distribution:
-
-**P(D) = ∫ P(D|θ)P(θ)dθ**
-
-This is achieved by:
-
-1. Sampling parameters from their prior distributions
-2. Generating observations from the likelihood given those parameters
-3. Accepting or rejecting the sample based on consistency with observed data
-
-Aleator's `ForwardSampler` implements this through a rejection sampling approach:
+1. Guess parameter values from your prior
+2. Simulate data using those parameters
+3. Keep the guess only if it matches your observed data
 
 ```rust
-pub struct ForwardSampler<R: Rng> {
-    rng: R,
-    config: InferenceConfig,
-}
-
-impl<R: Rng> Inference<R> for ForwardSampler<R> {
-    fn infer<P: Program<R>>(&mut self, program: &P, num_samples: usize)
-        -> Result<Vec<Trace>, InferenceError> {
-        // Generate samples through forward execution
-        // Accept only traces consistent with observations
+let mut accepted_traces = Vec::new();
+while accepted_traces.len() < 1000 {
+    let trace = program.run()?;
+    if trace_matches_observations(&trace) {
+        accepted_traces.push(trace);
     }
 }
 ```
 
-The mathematical validity of this approach relies on the fact that rejection sampling produces unbiased samples from the target distribution—in this case, the posterior P(θ|D).
+This works great when your observations aren't too surprising. But if you're looking for a needle in a haystack (rare events), you'll be sampling forever.
 
-### The Challenge of Rare Events
+**When to use**: Simple models, common observations, or when you need guarantees about correctness.
 
-Forward sampling faces a fundamental challenge when observations are unlikely under the prior predictive distribution. If P(D) is small, rejection sampling will require many attempts to generate a single valid sample. This is not just a computational inconvenience—it reflects a deep mathematical truth about the concentration of probability mass in high-dimensional spaces.
+### 2. MCMC: The Random Walk
 
-Consider a model with 10 parameters, each normally distributed. The prior occupies a 10-dimensional space, but observations might constrain the posterior to a much smaller region. Forward sampling must explore the entire prior space to find this constrained region, leading to exponentially decreasing acceptance rates as dimensionality increases.
+Markov Chain Monte Carlo (MCMC) is smarter. Instead of starting from scratch each time, it takes a random walk through parameter space, spending more time in regions that fit the data well.
 
-This motivates more sophisticated inference algorithms that can efficiently explore the posterior distribution without exhaustive search.
-
-### Markov Chain Monte Carlo: Guided Exploration
-
-MCMC methods address the limitations of forward sampling by constructing a Markov chain whose stationary distribution is the target posterior. Rather than sampling from the prior and checking consistency with observations, MCMC methods propose moves in parameter space that are more likely to be accepted.
-
-The mathematical foundation of MCMC lies in the theory of Markov chains and their convergence properties. The Metropolis-Hastings algorithm, for example, constructs a chain with transition probabilities:
-
-**P(θ' | θ) = min(1, P(θ'|D)P(θ' → θ) / P(θ|D)P(θ → θ'))**
-
-This acceptance probability ensures that the chain satisfies detailed balance, guaranteeing convergence to the target distribution.
-
-Aleator's architecture supports MCMC through its trace replay mechanism:
+Think of it like this: you're exploring a dark landscape with a flashlight, looking for the highest peaks. MCMC says: "Take a step in a random direction. If you're going uphill (better fit to data), definitely take the step. If you're going downhill, maybe take it anyway (to avoid getting stuck)."
 
 ```rust
-pub struct TraceReplay {
-    trace: Trace,
-    current_site: usize,
-}
+let mut current_trace = initial_trace;
+let mut samples = Vec::new();
 
-impl TraceReplay {
-    pub fn replay_with_modifications<R: Rng>(&mut self,
-                                           modifications: &HashMap<String, f64>)
-        -> Result<Trace, TraceError> {
-        // Replay the trace with modified values
-        // Recompute log-probabilities for changed sites
+for _ in 0..num_iterations {
+    // Propose a small change
+    let proposed_trace = perturb(&current_trace);
+
+    // Decide whether to accept it
+    let accept_prob = (proposed_trace.log_prob - current_trace.log_prob).exp();
+    if thread_rng().gen::<f64>() < accept_prob {
+        current_trace = proposed_trace;
     }
+
+    samples.push(current_trace.clone());
 }
 ```
 
-This enables MCMC algorithms to propose modifications to existing traces and evaluate their acceptance probability based on the resulting log-probability changes.
+**When to use**: Complex models, high-dimensional parameters, when forward sampling is too slow.
 
-### Variational Inference: Optimization as Approximation
+### 3. Variational Inference: The Optimizer
 
-Variational inference transforms the sampling problem into an optimization problem. Rather than generating samples from the posterior P(θ|D), we find a simpler distribution Q(θ) that approximates the posterior by minimizing the Kullback-Leibler divergence:
+Variational inference turns the sampling problem into an optimization problem. Instead of sampling from the true posterior, it finds a simpler distribution that's as close as possible.
 
-**KL(Q||P) = ∫ Q(θ) log(Q(θ)/P(θ|D)) dθ**
-
-This approach is particularly powerful because it can leverage the full arsenal of optimization techniques developed for machine learning. The challenge lies in choosing an appropriate family of approximating distributions Q(θ) that balances expressiveness with computational tractability.
-
-Aleator's design anticipates variational inference through its automatic differentiation capabilities and parameter management:
+It's like drawing a cartoon of a person—you can't capture every detail, but you can get the essential features.
 
 ```rust
-pub trait Distribution {
-    fn sample<R: Rng>(&self, rng: &mut R) -> Self::Value;
-    fn log_prob(&self, value: &Self::Value) -> f64;
-    fn params(&self) -> Vec<f64>;  // Enables gradient computation
+// Find the best normal approximation to the posterior
+let mut approx_mean = 0.0;
+let mut approx_std = 1.0;
+
+for _ in 0..optimization_steps {
+    // Compute how far off our approximation is
+    let loss = kl_divergence(&current_approximation, &true_posterior);
+
+    // Update parameters to reduce the loss
+    approx_mean -= learning_rate * loss_gradient_mean;
+    approx_std -= learning_rate * loss_gradient_std;
 }
 ```
 
-The `params()` method provides access to distribution parameters, enabling gradient-based optimization of the variational objective.
+**When to use**: Need fast results, OK with approximation, very high-dimensional problems.
 
-## Computational Challenges and Solutions
+## What Makes Aleator's Approach Special
 
-### Numerical Stability in Log-Space
+### Traces: Your Inference Paper Trail
 
-Probabilistic computation involves products of many probability densities, which can quickly underflow to zero in finite-precision arithmetic. Aleator addresses this through consistent use of log-space computation:
-
-```rust
-impl Normal {
-    pub fn log_prob(&self, value: &f64) -> f64 {
-        let diff = value - self.mean;
-        -0.5 * (diff * diff / self.variance +
-                self.variance.ln() +
-                std::f64::consts::TAU.ln())
-    }
-}
-```
-
-This implementation computes log-probabilities directly, avoiding the numerical instability that would arise from computing probabilities and then taking their logarithm.
-
-### Automatic Differentiation and Parameter Updates
-
-Modern inference algorithms often require gradients of the log-probability with respect to model parameters. While Aleator doesn't currently implement automatic differentiation, its architecture anticipates this need:
+Every time Aleator runs your model, it creates a trace—a complete record of what happened:
 
 ```rust
 pub struct Trace {
-    sites: HashMap<String, SampleSite>,
-    log_prob: f64,
-}
-
-pub struct SampleSite {
-    address: Address,
-    value: f64,
-    log_prob: f64,
-    distribution: Box<dyn Distribution<Value = f64>>,
+    sites: HashMap<String, SampleSite>,  // What values were sampled
+    log_prob: f64,                       // How probable this scenario is
+    observations: HashMap<String, f64>,   // What data was observed
 }
 ```
 
-The `Distribution` trait provides access to both the probability density function and its parameters, enabling future implementations of gradient-based inference algorithms.
+This isn't just bookkeeping. Traces enable powerful inference algorithms:
 
-### Memory Management and Trace Efficiency
+- **Replay with modifications**: Change one parameter and see how it affects everything else
+- **Importance weighting**: Use traces from one distribution to approximate another
+- **Debugging**: See exactly what your model is doing
 
-Probabilistic programs can generate large traces, especially for models with many observations or complex hierarchical structure. Aleator manages this through several design choices:
+### Log Probabilities: Avoiding Numerical Disasters
 
-1. **Hierarchical Addressing**: The `Address` type enables efficient tree-like organization of sample sites
-2. **Lazy Evaluation**: Traces are only computed when needed, avoiding unnecessary computation
-3. **Selective Replay**: Only modified sites need recomputation during trace replay
+Probabilities multiply. When you have many observations, these products become tiny. So tiny that computers round them to zero. Disaster!
+
+Aleator works in log space where products become sums:
 
 ```rust
-pub struct Address {
-    components: Vec<String>,
-}
+// Bad: might underflow to zero
+let prob = p1 * p2 * p3 * p4 * p5;
 
-impl Address {
-    pub fn extend(&self, component: &str) -> Self {
-        let mut components = self.components.clone();
-        components.push(component.to_string());
-        Self { components }
+// Good: stays numerically stable
+let log_prob = log_p1 + log_p2 + log_p3 + log_p4 + log_p5;
+```
+
+This isn't just an implementation detail—it's what makes inference possible for real problems.
+
+## Common Patterns in Bayesian Modeling
+
+### Hierarchical Models: Groups Within Groups
+
+Real data often has structure: students within classrooms within schools, measurements within patients within hospitals. Hierarchical models capture this:
+
+```rust
+// Global average effect
+let global_mean = exec.sample("global_mean", &Normal::new(0.0, 1.0)?)?;
+
+// Each school has its own effect, centered on global
+for school_id in 0..n_schools {
+    let school_effect = exec.sample(
+        &format!("school_{}_effect", school_id),
+        &Normal::new(global_mean, 0.5)?  // Centered on global mean
+    )?;
+
+    // Students in this school centered on school effect
+    for student_id in school_students[school_id] {
+        exec.observe(
+            &format!("score_{}_{}", school_id, student_id),
+            &Normal::new(school_effect, 0.3)?,
+            student_scores[student_id]
+        )?;
     }
 }
 ```
 
-This design enables efficient navigation and modification of complex trace structures.
+This model learns both school-specific effects and the overall distribution of school effects. If a school has few students, its estimate is "shrunk" toward the global mean—a natural regularization.
 
-## The Posterior Distribution and Its Interpretation
+### Model Comparison: Which Story Fits Better?
 
-The posterior distribution P(θ|D) encodes our updated beliefs about parameters after observing data. Understanding its structure and properties is crucial for effective inference.
-
-### Concentration and Uncertainty
-
-The posterior's shape reveals important information about parameter uncertainty. A narrow posterior indicates that the data strongly constrains the parameter, while a broad posterior suggests remaining uncertainty. Aleator's inference algorithms preserve this information through their sample-based representation:
+Often you have competing theories. Bayesian inference can compare them:
 
 ```rust
-let samples = forward_sampler.infer(&model, 1000)?;
-let posterior_mean = samples.iter()
-    .map(|trace| trace.get_value("mu").unwrap())
-    .sum::<f64>() / samples.len() as f64;
+// Model 1: Linear growth
+let model1_trace = linear_model.run(&data)?;
+
+// Model 2: Exponential growth
+let model2_trace = exponential_model.run(&data)?;
+
+// Which explains the data better, accounting for complexity?
+let bayes_factor = (model1_trace.log_prob - model2_trace.log_prob).exp();
 ```
 
-This empirical approach to posterior summarization enables flexible computation of any desired statistic.
+A Bayes factor > 1 means Model 1 is better. > 10 is strong evidence. > 100 is decisive.
 
-### Multi-Modal Posteriors
+## Debugging Your Inference
 
-Real-world posteriors often exhibit multiple modes, representing different explanations for the observed data. Forward sampling naturally handles multi-modal posteriors by spending time in each mode proportional to its posterior probability. More sophisticated algorithms like parallel tempering or population-based MCMC can improve exploration of multi-modal distributions.
+When inference goes wrong (and it will), here's how to diagnose:
 
-### Correlation Structure
+### Problem: Acceptance Rate Too Low
 
-The posterior covariance matrix reveals parameter correlations that are crucial for understanding model behavior. Highly correlated parameters suggest that the model is difficult to identify from the available data—a problem that can be addressed through better experimental design or stronger priors.
+Your MCMC is rejecting almost all proposals.
 
-## Model Comparison and Evidence
+**Fix**: Make smaller proposals, or use a smarter proposal distribution.
 
-The marginal likelihood P(D) serves not just as a normalizing constant but as a measure of model evidence. Comparing marginal likelihoods across different models provides a principled approach to model selection that automatically accounts for model complexity.
+### Problem: Poor Mixing
 
-Computing marginal likelihoods is challenging because it requires integrating over the entire parameter space. Aleator's forward sampling approach provides one method:
+Your MCMC gets stuck in one region for a long time.
 
-```rust
-let evidence_samples = forward_sampler.infer(&model, 10000)?;
-let log_evidence = evidence_samples.iter()
-    .map(|trace| trace.log_prob())
-    .collect::<Vec<_>>();
-// Use importance sampling or other techniques to estimate log P(D)
-```
+**Fix**: Run multiple chains from different starting points. Use algorithms like Hamiltonian Monte Carlo that explore more efficiently.
 
-More sophisticated approaches like thermodynamic integration or nested sampling can provide more accurate evidence estimates.
+### Problem: Divergences
 
-## Convergence Diagnostics and Validation
+The inference algorithm is encountering numerical problems.
 
-Ensuring that inference algorithms have converged to the target distribution is crucial for reliable results. Several diagnostics help assess convergence:
+**Fix**: Reparameterize your model, use stronger priors, or switch algorithms.
 
-### Effective Sample Size
+### Visualization Is Your Friend
 
-The effective sample size measures how many independent samples are equivalent to the correlated samples produced by MCMC. Aleator's `InferenceStats` tracks this quantity:
+Always plot your results:
 
 ```rust
-pub struct InferenceStats {
-    pub num_samples: usize,
-    pub num_accepted: usize,
-    pub acceptance_rate: f64,
-    pub effective_sample_size: Option<f64>,
+// Check convergence: parameter values over iterations
+for (iteration, trace) in traces.iter().enumerate() {
+    println!("{}\t{}", iteration, trace.get_value("param")?);
 }
+
+// Check mixing: autocorrelation should decay quickly
+let autocorr = compute_autocorrelation(&param_values);
+
+// Check fit: posterior predictive should match observed data
+let predictions = generate_predictions(&posterior_samples);
+compare_to_observed(&predictions, &actual_data);
 ```
 
-### Potential Scale Reduction Factor (R̂)
+## When to Use (and Not Use) Bayesian Inference
 
-The R̂ statistic compares within-chain and between-chain variance to assess convergence. Values close to 1.0 indicate good convergence, while values significantly greater than 1.0 suggest the chains haven't converged.
+### Use Bayesian Inference When:
 
-### Posterior Predictive Checks
+✅ **Uncertainty matters**: You need to know not just the best estimate but how confident to be
 
-The ultimate test of model adequacy is whether it can generate data similar to what was observed. Posterior predictive checks involve sampling from the posterior predictive distribution and comparing to observed data:
+✅ **You have prior information**: Expert knowledge, previous studies, or physical constraints
+
+✅ **Small data**: When every observation counts, Bayesian methods shine
+
+✅ **Complex dependencies**: Hierarchical structures, missing data, measurement error
+
+✅ **Decision making**: When you need to account for uncertainty in decisions
+
+### Don't Use Bayesian Inference When:
+
+❌ **You need a quick answer**: Bayesian inference is computationally intensive
+
+❌ **Huge datasets with simple questions**: Point estimates might suffice
+
+❌ **No prior information exists**: Though you can use weakly informative priors
+
+❌ **The model is wrong**: No amount of inference fixes a bad model
+
+## Real-World Example: A/B Testing That Actually Informs Decisions
+
+Traditional A/B testing tells you if B is "significantly" better than A. But what you really want to know is:
+
+- How much better is B?
+- What's the risk if I choose wrong?
+- When should I stop the test?
+
+Here's how Bayesian A/B testing answers these:
 
 ```rust
-// Generate posterior predictive samples
-let mut predictions = Vec::new();
-for sample in posterior_samples {
-    let prediction = model.predict(&sample)?;
-    predictions.push(prediction);
+// Track conversion rates for each variant
+let rate_a = exec.sample("rate_a", &Beta::new(1.0, 1.0)?)?;
+let rate_b = exec.sample("rate_b", &Beta::new(1.0, 1.0)?)?;
+
+// Observe actual conversions
+for (converted, variant) in &user_data {
+    let rate = if *variant == "A" { rate_a } else { rate_b };
+    exec.observe(&format!("user_{}", user_id), &Bernoulli::new(rate)?, *converted)?;
 }
-// Compare predictions to observed data
+
+// Now we can answer business questions
+let improvement = rate_b - rate_a;
+let prob_b_better = posterior_samples.iter()
+    .filter(|s| s.get("rate_b") > s.get("rate_a"))
+    .count() as f64 / n_samples as f64;
+
+let expected_loss_choosing_a = posterior_samples.iter()
+    .map(|s| (s.get("rate_b") - s.get("rate_a")).max(0.0))
+    .sum::<f64>() / n_samples as f64;
 ```
 
-## Practical Implementation Considerations
+This gives you actionable insights: "B has an 87% chance of being better, with expected improvement of 2.3%. If we choose A and we're wrong, we expect to lose 0.8% in conversions."
 
-### Initialization Strategies
+## The Power of Principled Uncertainty
 
-The initial state of inference algorithms can significantly impact convergence. Aleator supports various initialization strategies:
+Bayesian inference in Aleator isn't just about getting answers—it's about getting answers with appropriate uncertainty. In a world full of messy data and complex systems, knowing what you don't know is often as valuable as knowing what you do.
 
-1. **Random initialization**: Sample initial parameters from their priors
-2. **Informed initialization**: Use domain knowledge or preliminary analysis
-3. **Multiple chain initialization**: Start multiple chains from different initial states
+The computational cost is real. The conceptual overhead exists. But for problems where uncertainty matters, where prior knowledge exists, and where decisions have consequences, Bayesian inference provides a principled framework for learning from data.
 
-### Adaptation and Tuning
+Aleator makes this framework accessible to Rust programmers, with type safety ensuring mathematical correctness and traces providing visibility into the inference process. It's not magic—it's math made practical.
 
-Many inference algorithms have tuning parameters that affect their efficiency. Adaptive algorithms automatically adjust these parameters during warmup phases to optimize performance for the specific model and data.
+## Next Steps
 
-### Parallelization
+1. **Start simple**: Begin with conjugate models (Beta-Binomial, Normal-Normal) where you can verify results analytically
 
-Modern inference often benefits from parallelization across multiple cores or machines. Aleator's architecture supports parallel execution through its thread-safe design:
+2. **Build intuition**: Run the same model with different priors and see how they affect conclusions
 
-```rust
-pub trait Distribution: Send + Sync {
-    // Thread-safe sampling and log-probability computation
-}
-```
+3. **Experiment with algorithms**: Try forward sampling, then MCMC, and compare results
 
-## The Philosophy of Bayesian Inference
+4. **Trust but verify**: Always check convergence diagnostics and posterior predictive checks
 
-Beyond its mathematical and computational aspects, Bayesian inference embodies a particular philosophy of scientific reasoning. It treats uncertainty as a fundamental aspect of knowledge rather than a nuisance to be eliminated. This perspective has profound implications for how we design experiments, interpret results, and make decisions under uncertainty.
+5. **Learn from examples**: The examples/ directory contains real applications with comments explaining the modeling choices
 
-The Bayesian approach naturally incorporates prior knowledge while remaining open to revision based on new evidence. This balance between skepticism and openness makes it particularly well-suited for scientific applications where we must reason about complex phenomena with limited data.
-
-## Future Directions
-
-The field of Bayesian inference continues to evolve rapidly, driven by advances in computational methods and growing appreciation for principled uncertainty quantification. Several trends are likely to shape Aleator's future development:
-
-### Scalable Inference
-
-As datasets grow and models become more complex, inference algorithms must scale to handle millions of parameters and observations. Techniques like stochastic variational inference and distributed computing will become increasingly important.
-
-### Automated Algorithm Selection
-
-Rather than requiring users to choose inference algorithms, future systems may automatically select appropriate methods based on model structure and computational constraints.
-
-### Integration with Deep Learning
-
-The boundary between traditional statistical modeling and deep learning continues to blur. Probabilistic programming languages will increasingly support neural network components and gradient-based optimization.
-
-### Real-Time Inference
-
-Many applications require real-time updating of beliefs as new data arrives. Streaming inference algorithms that can efficiently update posterior distributions will become crucial for online applications.
-
-## Conclusion
-
-Bayesian inference in Aleator represents a careful balance between mathematical rigor and computational practicality. By providing principled tools for uncertainty quantification and model comparison, it enables researchers and practitioners to reason about complex phenomena with appropriate humility about what we can and cannot know.
-
-The journey from Bayes' theorem to working software involves numerous design decisions and trade-offs. Aleator's approach—emphasizing type safety, mathematical correctness, and extensibility—provides a solid foundation for exploring these ideas in the context of modern systems programming.
-
-As the field continues to evolve, the principles embodied in Aleator's design will remain relevant: the importance of mathematical foundations, the need for computational efficiency, and the value of principled uncertainty quantification in an uncertain world.
-
-## Further Reading
-
-### Foundational Texts
-
-- Gelman, A., et al. (2013). _Bayesian Data Analysis_
-- MacKay, D. J. (2003). _Information Theory, Inference and Learning Algorithms_
-- Robert, C. P., & Casella, G. (2004). _Monte Carlo Statistical Methods_
-
-### Computational Methods
-
-- Brooks, S., et al. (2011). _Handbook of Markov Chain Monte Carlo_
-- Blei, D. M., et al. (2017). "Variational inference: A review for statisticians." _JASA_
-- Hoffman, M. D., & Gelman, A. (2014). "The No-U-Turn sampler." _JMLR_
-
-### Probabilistic Programming Theory
-
-- Ghahramani, Z. (2015). "Probabilistic machine learning and artificial intelligence." _Nature_
-- Tran, D., et al. (2017). "Deep probabilistic programming." _ICLR_
-- Carpenter, B., et al. (2017). "Stan: A probabilistic programming language." _JSS_
-
-### Practical Applications
-
-- McElreath, R. (2020). _Statistical Rethinking: A Bayesian Course with Examples in R and Stan_
-- Kruschke, J. (2014). _Doing Bayesian Data Analysis_
-- Lambert, B. (2018). _A Student's Guide to Bayesian Statistics_
+Remember: Bayesian inference is a tool, not a religion. Use it when it helps, set it aside when it doesn't. The goal is insight, not methodological purity.

@@ -1,135 +1,216 @@
 # About Probabilistic Programming
 
-## The Mathematical Foundation
+## Why You Should Care
 
-Probabilistic programming represents a fundamental shift in how we think about computation itself. Where traditional programming languages manipulate deterministic values according to fixed rules, probabilistic programming languages treat uncertainty as a first-class citizen. This conceptual leap transforms programs from mere descriptions of mechanical processes into mathematical objects that encode probability distributions over possible executions.
+Imagine trying to figure out why your users are churning. You have data—lots of it. But the relationships are complex: user behavior depends on features, features interact with each other, and everything is uncertain.
 
-At its core, probabilistic programming bridges the gap between Kolmogorov's axiomatic probability theory and executable code. When we write `x ~ Normal(0, 1)`, we're not just performing a computation—we're declaring that the variable `x` follows a particular probability measure over the real numbers. The program becomes a generative model, defining a joint distribution over all random variables through their conditional dependencies.
+Traditional programming would force you to write: "If user does X, return Y." But real problems don't work that way. Real problems need: "If user does X, they're 70% likely to do Y, unless Z happened first, in which case..."
 
-This mathematical foundation has profound implications. A probabilistic program defines a stochastic process where each execution corresponds to a sample from a high-dimensional probability distribution. The program's control flow, data structures, and function calls all become part of the probability space. This is why probabilistic programming is often called "programming with probability distributions" rather than just "programming with random numbers."
+That's probabilistic programming. Instead of writing programs that spit out single answers, you write programs that express uncertainty. Then you can ask questions like:
 
-## The Computational Realization
+- Given what I've observed, what are the likely parameter values?
+- How confident should I be in this prediction?
+- What would happen if this assumption changed?
 
-The transition from mathematical abstraction to computational reality requires sophisticated techniques. Consider the deceptively simple Aleator program:
+The magic: you describe your beliefs about how the world works, and the computer figures out the math.
 
-```rust
-let mut exec = Executor::new(thread_rng());
-let x = exec.sample("x", &Normal::new(0.0, 1.0)?)?;
-let y = exec.sample("y", &Normal::new(x, 0.5)?)?;
-exec.observe("obs", &Normal::new(y, 0.1)?, 2.5)?;
-```
+## The Core Idea: Programs That Understand Doubt
 
-This program encodes a joint distribution P(x, y, obs) = P(x)P(y|x)P(obs|y), but executing it requires solving several deep computational challenges:
-
-**Trace Management**: Each execution must record not just the values of random variables, but their complete probabilistic context—addresses, distributions, and log-probabilities. Aleator's hierarchical addressing system (`Address::new("model").extend("layer").extend_index(0)`) provides a principled solution, enabling complex nested models while maintaining computational efficiency.
-
-**Conditioning**: The `observe` statement mathematically corresponds to conditioning the joint distribution on observed data. Computationally, this requires sophisticated inference algorithms that can reason about the constrained probability space. The trace-based architecture in Aleator enables this through replay mechanisms that respect conditioning constraints.
-
-**Inference**: Perhaps most crucially, we need algorithms that can compute expectations over the posterior distribution P(x, y | obs). This is where probabilistic programming demonstrates its power—the same program that defines the generative model can be used for inference through techniques like MCMC, variational inference, or importance sampling.
-
-## Historical Evolution and Context
-
-The intellectual roots of probabilistic programming stretch back to the Monte Carlo methods developed during the Manhattan Project, but its modern form emerged from the intersection of several computational revolutions:
-
-**From Simulation to Inference**: Early Monte Carlo methods focused on forward simulation—generating samples from known distributions. Probabilistic programming inverts this relationship, using simulation as a tool for inference about unknown parameters given observed data.
-
-**From Special-Purpose to General-Purpose**: Statistical software like BUGS and WinBUGS provided domain-specific languages for Bayesian inference. Modern probabilistic programming languages like Church, Anglican, and Pyro demonstrated that general-purpose programming constructs (functions, recursion, data structures) could be probabilistic, dramatically expanding the space of expressible models.
-
-**From Batch to Online**: Traditional statistical methods assumed access to complete datasets. Probabilistic programming enables online inference, where beliefs are updated incrementally as new data arrives. This paradigm shift is crucial for real-world applications where data streams continuously.
-
-The emergence of probabilistic programming also reflects deeper changes in how we think about uncertainty in computer science. The rise of machine learning, the recognition of uncertainty in software systems, and the need for robust AI systems all point toward programming paradigms that can reason about uncertainty rather than just handle it as an exception.
-
-## Design Philosophy and Trade-offs
-
-Aleator's design embodies several key philosophical choices that reflect broader tensions in probabilistic programming:
-
-**Embedded vs. Standalone**: Aleator is implemented as an embedded domain-specific language (DSL) within Rust, rather than a standalone compiler. This choice prioritizes integration with existing Rust ecosystem while sacrificing some potential optimizations that a custom compiler might enable. The trade-off reflects a bet on ecosystem leverage over specialized performance.
-
-**Explicit vs. Implicit**: Many probabilistic programming systems hide the mechanics of inference behind high-level abstractions. Aleator makes trace management and execution explicit through its `Executor` pattern. This design choice empowers users to understand and control the inference process, albeit at the cost of some syntactic convenience.
-
-**Type Safety vs. Flexibility**: Rust's type system provides compile-time guarantees about probabilistic correctness that dynamically typed languages cannot offer. The `Distribution` trait ensures that only valid probability distributions can be used, while associated types prevent runtime type errors. This safety comes at the cost of some flexibility—certain dynamic model structures that are natural in Python-based systems require more careful engineering in Rust.
-
-**Performance vs. Generality**: Aleator's architecture supports a wide range of inference algorithms, from simple forward sampling to sophisticated MCMC methods. This generality necessarily involves some performance overhead compared to specialized implementations. The design assumes that correctness and maintainability are more valuable than maximum performance for most use cases.
-
-## The Representational Power
-
-What makes probabilistic programming uniquely powerful is its ability to represent complex dependencies and uncertainty structures that would be difficult or impossible to express in traditional statistical frameworks:
-
-**Hierarchical Models**: Consider a model where we have groups of observations, each group has its own parameters, but these parameters are themselves drawn from a common distribution. Traditional statistics requires careful mathematical derivation of the marginal likelihood. In probabilistic programming, this hierarchical structure is expressed naturally through nested sampling:
+In regular programming, a function takes inputs and returns outputs:
 
 ```rust
-let global_mean = exec.sample("global_mean", &Normal::new(0.0, 1.0)?)?;
-for group in 0..num_groups {
-    let group_mean = exec.sample(&format!("group_mean_{}", group),
-                                &Normal::new(global_mean, 0.5)?)?;
-    for obs in 0..observations_per_group {
-        exec.observe(&format!("obs_{}_{}", group, obs),
-                    &Normal::new(group_mean, 0.1)?, observations[group][obs])?;
-    }
+fn calculate_height(age: f64) -> f64 {
+    // Returns exactly one height for this age
+    1.0 + age * 0.1
 }
 ```
 
-**Discrete Latent Structure**: Models with unknown discrete structure—like mixture models or hidden Markov models—require marginalization over discrete variables. Probabilistic programming handles this naturally through discrete distributions and control flow that depends on random variables.
+In probabilistic programming, functions return distributions over possible outputs:
 
-**Compositional Reasoning**: Complex models can be built by composing simpler components, each with their own uncertainty. This compositional approach enables modular thinking about complex systems while maintaining mathematical rigor.
+```rust
+let mut exec = Executor::new(thread_rng());
+let height = exec.sample("height", &Normal::new(1.0 + age * 0.1, 0.2)?)?;
+```
 
-## Connection to Bayesian Epistemology
+This says: "Height is normally distributed around `1.0 + age * 0.1`, but with some variance." Now your program knows that height is uncertain, and it can propagate that uncertainty through subsequent calculations.
 
-Probabilistic programming embodies a particular philosophy of knowledge and reasoning that extends beyond mere computational convenience. It reflects the Bayesian view that uncertainty is a measure of our knowledge rather than a property of the world itself.
+## The Three Things You Can Do
 
-In this epistemological framework, a probabilistic program represents our beliefs about how the world works—our "prior" knowledge encoded in the form of a generative model. Observations update these beliefs through Bayes' rule, yielding posterior distributions that reflect our updated state of knowledge.
+### 1. Forward Sampling: Generate Synthetic Data
 
-This perspective has profound implications for how we think about scientific modeling, machine learning, and artificial intelligence. Rather than seeking single "correct" answers, probabilistic programming encourages thinking in terms of distributions over possible explanations, weighted by their consistency with observed data.
+Run your model forward to create fake data that looks like real data:
 
-## The Democratization of Sophisticated Modeling
+```rust
+// Model: Customers arrive at a rate that depends on time of day
+let base_rate = exec.sample("base_rate", &Gamma::new(2.0, 1.0)?)?;
+let time_effect = exec.sample("time_effect", &Normal::new(0.0, 0.5)?)?;
+let arrival_rate = base_rate * (1.0 + time_effect * hour.sin());
+let num_customers = exec.sample("customers", &Poisson::new(arrival_rate)?)?;
+```
 
-Perhaps most importantly, probabilistic programming democratizes access to sophisticated statistical modeling. Traditional Bayesian statistics required deep mathematical expertise to derive inference algorithms for new models. Probabilistic programming separates model specification from inference implementation, allowing domain experts to focus on expressing their knowledge about the problem rather than on the mechanics of computation.
+Why this matters: You can test systems before deployment, understand model implications, or generate training data.
 
-This democratization has already begun to transform fields as diverse as cognitive science, epidemiology, and robotics. As the tools mature and the performance improves, we can expect probabilistic programming to become a standard tool in the computational toolkit, much as differential equations are today.
+### 2. Conditioning: Learn from Observations
 
-## Philosophical Implications
+This is where things get interesting. You observe some data and ask: "What parameter values could have generated this?"
 
-The rise of probabilistic programming also raises deeper questions about the nature of computation and reasoning. If programs can be probability distributions, what does this mean for our understanding of algorithms, complexity theory, and computability?
+```rust
+// We observe 47 customers arrived at 2pm
+exec.observe("customers", &Poisson::new(arrival_rate)?, 47)?;
+// Now infer what base_rate and time_effect must have been
+```
 
-Some researchers argue that probabilistic programming represents a fundamental shift toward "probabilistic computation" that will eventually subsume deterministic computation as a special case. Others see it as a powerful but specialized tool for a particular class of problems.
+The model runs "backward"—from observations to likely causes. This is Bayesian inference, but you didn't have to derive any math.
 
-What's certain is that probabilistic programming challenges traditional boundaries between mathematics, statistics, and computer science. It suggests a future where uncertainty is not an exception to be handled, but a fundamental aspect of how we think about and implement computational systems.
+### 3. Inference: Explore the Space of Possibilities
 
-## Looking Forward
+Once you've conditioned on data, inference algorithms explore which parameter values are plausible:
 
-As probabilistic programming continues to evolve, several trends seem likely to shape its future:
+```rust
+let inference = ForwardSampler::new();
+let traces = inference.infer(&program, 10000)?;
 
-**Integration with Traditional Software**: Rather than remaining a specialized tool, probabilistic programming will likely become integrated into mainstream software development, enabling applications that can reason about uncertainty and adapt to changing conditions.
+// Now you have 10,000 plausible scenarios that could have generated your data
+// You can analyze these to understand parameter uncertainty
+```
 
-**Scalability and Performance**: Current limitations in scale and performance will drive innovations in compilation techniques, specialized hardware, and approximate algorithms.
+Different algorithms make different trade-offs between accuracy and speed. The key insight: you can swap algorithms without changing your model.
 
-**Theoretical Foundations**: The mathematical foundations of probabilistic programming are still being developed, with active research in areas like semantics, type theory, and programming language theory.
+## Why Separate Model from Inference?
 
-**Empirical Validation**: As the field matures, we'll see more systematic evaluation of when and why probabilistic programming approaches are superior to traditional methods.
+Traditional statistics forces you to derive custom math for each problem. Change your model slightly? Start over with new derivations.
 
-The journey from deterministic to probabilistic programming represents more than just a technical evolution—it's a fundamental shift in how we think about computation, uncertainty, and knowledge itself. Aleator participates in this broader transformation, providing a platform for exploring these ideas with the safety and performance that Rust enables.
+Probabilistic programming breaks this coupling:
+
+- **Models** describe what you believe about the world
+- **Inference** figures out the math to answer questions
+
+It's like how compilers separate "what you want to compute" from "how the CPU executes it." You focus on the problem; the computer handles the math.
+
+## A Concrete Example: A/B Testing That Admits Uncertainty
+
+Traditional A/B testing gives you binary answers: "B is better than A (p < 0.05)." But what if you need to know:
+
+- How much better is B?
+- What's the risk if I'm wrong?
+- How does this vary by user segment?
+
+Here's how probabilistic programming handles it:
+
+```rust
+let mut exec = Executor::new(thread_rng());
+
+// Each variant has an unknown conversion rate
+let rate_a = exec.sample("rate_a", &Beta::new(1.0, 1.0)?)?;
+let rate_b = exec.sample("rate_b", &Beta::new(1.0, 1.0)?)?;
+
+// Generate conversions based on these rates
+for i in 0..num_users_a {
+    exec.observe(&format!("obs_a_{}", i),
+                 &Bernoulli::new(rate_a)?,
+                 conversions_a[i])?;
+}
+
+for i in 0..num_users_b {
+    exec.observe(&format!("obs_b_{}", i),
+                 &Bernoulli::new(rate_b)?,
+                 conversions_b[i])?;
+}
+
+// The improvement B brings over A
+let improvement = rate_b - rate_a;
+```
+
+Now you can answer:
+
+- P(B better than A) = 87%
+- Expected improvement = 2.3%
+- 95% credible interval: [-0.5%, 5.1%]
+
+No p-values. No null hypotheses. Just direct answers to business questions.
+
+## The Mental Model That Makes It Click
+
+Think of a probabilistic program as a story generator:
+
+1. **Characters**: Your parameters (conversion rates, user preferences, etc.)
+2. **Plot**: How parameters interact to generate observations
+3. **Mystery**: You see the ending (data) and work backward to understand the characters
+
+Traditional programming writes stories with fixed plots. Probabilistic programming writes mystery novels where you solve for the backstory.
+
+## What Makes Aleator Special?
+
+Aleator embeds probabilistic programming in Rust, giving you:
+
+**Type Safety**: The compiler prevents nonsensical models. You can't accidentally pass a continuous value to a discrete distribution.
+
+**Performance**: Rust's zero-cost abstractions mean probabilistic code can be fast. No garbage collection pauses during inference.
+
+**Integration**: Use any Rust library. Parse data with `serde`, parallelize with `rayon`, visualize with `plotters`.
+
+**Clarity**: Explicit trace management means you can see exactly what your model is doing. No magic, just math.
+
+## Common Misconceptions
+
+**"It's just random number generation"**
+No. Random generation is forward sampling—just one capability. The power comes from conditioning and inference.
+
+**"It replaces machine learning"**
+They're complementary. ML excels at pattern recognition in high-dimensional spaces. Probabilistic programming excels at encoding domain knowledge and quantifying uncertainty.
+
+**"It's too slow for production"**
+Depends on your needs. Simple models are plenty fast. Complex models trade computation for insight. Often, understanding uncertainty is worth the cost.
+
+**"I need to know advanced statistics"**
+You need intuition about probability, not measure theory. If you can reason about coin flips and dice rolls, you can do probabilistic programming.
+
+## When to Use Probabilistic Programming
+
+✅ **Great for:**
+
+- Problems with prior knowledge to encode
+- Small to medium data where uncertainty matters
+- Hierarchical or structured relationships
+- When you need interpretable results
+
+❌ **Less great for:**
+
+- Huge datasets where point estimates suffice
+- Black-box prediction without interpretation needs
+- Real-time systems with microsecond latency requirements
+- Problems where you have no domain knowledge
+
+## Where to Start
+
+1. **Build intuition**: Start with simple models like coin flips. See how inference recovers known parameters.
+
+2. **Add complexity gradually**: Hierarchical models, mixture models, time series. Each builds on the last.
+
+3. **Compare with traditional approaches**: Implement the same analysis both ways. See where probabilistic programming shines.
+
+4. **Read real examples**: The examples/ directory shows practical applications, from A/B testing to time series analysis.
+
+## The Bigger Picture
+
+Probabilistic programming represents a shift in how we think about uncertainty in computation. Instead of treating randomness as noise to be minimized, it embraces uncertainty as information to be quantified.
+
+As systems grow more complex and decisions more consequential, the ability to reason about uncertainty becomes crucial. Probabilistic programming provides the tools to build systems that know what they don't know.
 
 ## Further Reading
 
-### Foundational Papers
+### Getting Started
 
-- Goodman, N. D., et al. (2008). "Church: A language for generative models." _UAI_
-- Wingate, D., et al. (2011). "Lightweight implementations of probabilistic programming languages." _AISTATS_
-- Wood, F., et al. (2014). "A new approach to probabilistic programming inference." _AISTATS_
+- [Probabilistic Programming & Bayesian Methods for Hackers](http://camdavidsonpilon.github.io/Probabilistic-Programming-and-Bayesian-Methods-for-Hackers/) - Intuitive introduction using Python
+- [The Design and Implementation of Probabilistic Programming Languages](http://dippl.org) - Noah Goodman and Andreas Stuhlmüller
 
-### Mathematical Foundations
+### Going Deeper
 
-- Koller, D., & Friedman, N. (2009). _Probabilistic Graphical Models: Principles and Techniques_
-- Robert, C. P., & Casella, G. (2004). _Monte Carlo Statistical Methods_
-- Gelman, A., et al. (2013). _Bayesian Data Analysis_
+- Statistical Rethinking by Richard McElreath - Bayesian statistics from first principles
+- Pattern Recognition and Machine Learning by Christopher Bishop - The ML perspective
 
-### Programming Language Theory
+### Related Tools
 
-- Staton, S., et al. (2016). "Semantics for probabilistic programming: higher-order functions, continuous distributions, and soft constraints." _LICS_
-- Borgström, J., et al. (2016). "A lambda calculus foundation for universal probabilistic programming." _ICFP_
-
-### Practical Systems
-
-- Carpenter, B., et al. (2017). "Stan: A probabilistic programming language." _Journal of Statistical Software_
-- Bingham, E., et al. (2019). "Pyro: Deep universal probabilistic programming." _JMLR_
-- Cusumano-Towner, M., et al. (2019). "Gen: A general-purpose probabilistic programming system with programmable inference." _PLDI_
+- [Stan](https://mc-stan.org/) - Powerful but requires its own language
+- [PyMC](https://www.pymc.io/) - Python library with great examples
+- [Pyro](http://pyro.ai/) - Deep learning meets probabilistic programming

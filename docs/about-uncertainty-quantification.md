@@ -1,657 +1,477 @@
 # About Uncertainty Quantification
 
-## The Nature of Uncertainty
+## The Weather App That Was Always Wrong
 
-Uncertainty is not a deficiency to be eliminated but a fundamental aspect of knowledge itself. In probabilistic programming, uncertainty quantification (UQ) represents the systematic study of how to measure, propagate, and reason about what we don't know. This field sits at the intersection of mathematics, statistics, philosophy, and computation, providing tools for making rational decisions in the face of incomplete information.
+Remember the weather app that confidently told you "72°F" and then it was 58°F? The problem wasn't the prediction—it was the false certainty. A better app would say "72°F ± 8°F" and suddenly you'd know to bring a jacket.
 
-The mathematical foundation of uncertainty quantification rests on probability theory, but its implementation in computational systems like Aleator requires careful consideration of how abstract mathematical concepts translate into practical algorithms and data structures. Every design decision in Aleator reflects an understanding of uncertainty's dual nature: it is both a mathematical object (probability distributions) and a computational challenge (how to efficiently sample, store, and manipulate these distributions).
+That's uncertainty quantification (UQ): the art and science of knowing what you don't know. It's the difference between:
 
-## Types of Uncertainty: A Taxonomy
+- "The server will handle 1000 requests/second" (overconfident)
+- "The server will handle 1000 ± 200 requests/second" (honest)
 
-### Aleatoric Uncertainty: The Irreducible Randomness
+In probabilistic programming, UQ turns vague doubts into precise uncertainties you can reason about.
 
-Aleatoric uncertainty, from the Latin word for "dice," represents the inherent randomness in the world—the uncertainty that would remain even if we had perfect knowledge of all relevant parameters. This type of uncertainty is fundamental to the physical processes being modeled and cannot be reduced through additional data or better models.
+## The Three Types of Uncertainty
 
-In probabilistic programming, aleatoric uncertainty manifests through the noise terms in our models:
+### 1. Aleatory: The Dice Always Roll
+
+Some uncertainty is irreducible—it's built into the universe. No amount of data makes dice predictable.
 
 ```rust
-// Aleatoric uncertainty in measurement
-let true_value = 2.5;
-let measurement_noise = 0.1;
-let observed_value = exec.sample("observation",
-                                &Normal::new(true_value, measurement_noise)?)?;
+// Manufacturing tolerances: parts vary even with perfect processes
+let nominal_size = 10.0;  // mm
+let manufacturing_tolerance = 0.05;  // mm standard deviation
+
+let actual_size = exec.sample("part_size",
+    &Normal::new(nominal_size, manufacturing_tolerance)?)?;
 ```
 
-The `measurement_noise` parameter captures our understanding that even perfect instruments have finite precision, and physical processes have inherent variability. This uncertainty is irreducible—no amount of additional data will make it disappear.
+This variation isn't a flaw—it's physics. Every manufacturing process has inherent randomness. UQ helps you design systems that work despite this randomness.
 
-**Mathematical Characterization**: Aleatoric uncertainty is characterized by probability distributions that are fixed by the physics of the problem. These distributions don't change as we collect more data; they represent the fundamental noise characteristics of the system.
+### 2. Epistemic: What We Don't Know Yet
 
-**Computational Implications**: In Aleator, aleatoric uncertainty requires efficient sampling from known distributions. The `Distribution` trait's `sample` method must accurately capture the statistical properties of the underlying physical process.
-
-### Epistemic Uncertainty: The Reducible Ignorance
-
-Epistemic uncertainty, from the Greek word for "knowledge," represents our ignorance about the true values of model parameters. This uncertainty can, in principle, be reduced through additional data, better experiments, or more sophisticated models.
-
-In Bayesian inference, epistemic uncertainty is represented by the posterior distribution over parameters:
+Some uncertainty comes from ignorance. We don't know the exact failure rate of a new component, but we can learn it from data.
 
 ```rust
-// Epistemic uncertainty about model parameters
-let alpha = exec.sample("alpha", &Normal::new(0.0, 1.0)?)?;  // Prior uncertainty
-let beta = exec.sample("beta", &Normal::new(0.0, 1.0)?)?;   // Prior uncertainty
+// We're uncertain about the failure rate
+let failure_rate = exec.sample("failure_rate",
+    &Beta::new(1.0, 1.0)?)?;  // Uniform prior: "we know nothing"
 
-// As we observe data, our uncertainty about alpha and beta decreases
-for (i, (x, y)) in data.iter().enumerate() {
-    let predicted_mean = alpha * x + beta;
-    exec.observe(&format!("obs_{}", i), &Normal::new(predicted_mean, 0.1)?, *y)?;
-}
+// Observe some components
+let failures = 3;
+let total_tested = 100;
+exec.observe("test_data",
+    &Binomial::new(total_tested, failure_rate)?, failures)?;
+
+// Now our uncertainty about failure_rate has shrunk
 ```
 
-The width of the posterior distribution over `alpha` and `beta` quantifies our remaining epistemic uncertainty. With more data, these posteriors typically become narrower, reflecting our increased knowledge.
+Epistemic uncertainty decreases with data. After testing 1000 components, you know the failure rate pretty well. After testing 10, you don't.
 
-**Mathematical Characterization**: Epistemic uncertainty is characterized by probability distributions that evolve as we collect data. The posterior distribution P(θ|D) becomes more concentrated as the dataset D grows.
+### 3. Model: Are We Even Asking the Right Question?
 
-**Computational Implications**: Epistemic uncertainty requires sophisticated inference algorithms to compute posterior distributions. Aleator's `Inference` trait provides a framework for implementing these algorithms.
-
-### Model Uncertainty: The Structural Ignorance
-
-Model uncertainty represents our ignorance about the correct mathematical structure of the problem. Should we use a linear or nonlinear model? How many parameters are needed? What functional form best captures the underlying relationships?
-
-Model uncertainty is perhaps the most challenging to quantify because it involves comparing different mathematical structures:
+The deepest uncertainty: is our model right? Should we use linear regression or something more complex?
 
 ```rust
-// Model uncertainty: linear vs. quadratic
-enum RegressionModel {
-    Linear { alpha: f64, beta: f64 },
-    Quadratic { alpha: f64, beta: f64, gamma: f64 },
+enum DemandModel {
+    Linear,      // demand = a * price + b
+    Exponential, // demand = a * exp(-b * price)
+    Threshold,   // demand drops sharply above threshold price
 }
 
-impl RegressionModel {
-    fn predict(&self, x: f64) -> f64 {
-        match self {
-            RegressionModel::Linear { alpha, beta } => alpha * x + beta,
-            RegressionModel::Quadratic { alpha, beta, gamma } => alpha * x * x + beta * x + gamma,
-        }
+// Model uncertainty: which describes customer behavior?
+```
+
+This uncertainty is hardest to quantify because it questions our fundamental assumptions.
+
+## Propagating Uncertainty: From Inputs to Outputs
+
+### The Problem: Uncertainty Spreads
+
+You're building a pricing model. You're uncertain about:
+
+- Customer demand elasticity: -1.5 ± 0.3
+- Competitor response: 0.8 ± 0.2
+- Seasonal factors: 1.1 ± 0.15
+
+How uncertain is your revenue forecast?
+
+### The Solution: Monte Carlo Propagation
+
+```rust
+fn propagate_revenue_uncertainty(
+    demand_samples: &[f64],
+    competition_samples: &[f64],
+    seasonal_samples: &[f64]
+) -> Vec<f64> {
+    let mut revenue_samples = Vec::new();
+
+    // Each sample represents one possible reality
+    for i in 0..demand_samples.len() {
+        let demand = demand_samples[i];
+        let competition = competition_samples[i];
+        let seasonal = seasonal_samples[i];
+
+        // Complex business logic here
+        let base_revenue = 100_000.0;
+        let revenue = base_revenue * demand * (1.0 - competition) * seasonal;
+
+        revenue_samples.push(revenue);
     }
+
+    revenue_samples
 }
+
+// Now we can quantify revenue uncertainty
+let revenue_mean = mean(&revenue_samples);
+let revenue_std = std_dev(&revenue_samples);
+let revenue_95_interval = percentile_interval(&revenue_samples, 0.95);
+
+println!("Expected revenue: ${:.0} ± ${:.0}", revenue_mean, revenue_std);
+println!("95% confidence: ${:.0} to ${:.0}",
+         revenue_95_interval.0, revenue_95_interval.1);
 ```
 
-**Mathematical Characterization**: Model uncertainty is often addressed through model comparison techniques like Bayes factors or information criteria. These methods compare the marginal likelihood of different models.
+### The Insight: Nonlinear Amplification
 
-**Computational Implications**: Model uncertainty requires techniques for model selection and model averaging. Aleator's architecture supports this through its flexible `Program` trait, which can represent different model structures.
-
-## Uncertainty Propagation: From Parameters to Predictions
-
-### The Mathematical Framework
-
-Uncertainty propagation addresses the fundamental question: if we have uncertainty about model parameters, how does this uncertainty affect our predictions? Mathematically, this involves computing the predictive distribution:
-
-**P(y*|D) = ∫ P(y*|θ)P(θ|D) dθ**
-
-This integral represents the average of the likelihood P(y\*|θ) weighted by the posterior distribution P(θ|D). The result captures both aleatoric uncertainty (from the likelihood) and epistemic uncertainty (from the posterior).
-
-### Computational Realization in Aleator
-
-Aleator implements uncertainty propagation through its trace-based execution model:
+Here's the kicker: uncertainty doesn't propagate linearly. Small input uncertainties can create large output uncertainties when:
 
 ```rust
-fn propagate_uncertainty<P: Program<R>>(model: &P,
-                                       posterior_samples: &[Trace])
-    -> Result<Vec<f64>, InferenceError> {
+// Uncertainty explodes near thresholds
+let threshold = 100.0;
+let value = exec.sample("value", &Normal::new(99.0, 2.0)?)?;
+let output = if value > threshold { 1000.0 } else { 0.0 };
+// Small uncertainty in value → huge uncertainty in output!
+
+// Uncertainty compounds in products
+let a = exec.sample("a", &Normal::new(10.0, 1.0)?)?;  // 10% uncertainty
+let b = exec.sample("b", &Normal::new(10.0, 1.0)?)?;  // 10% uncertainty
+let product = a * b;  // ~14% uncertainty (not 20%!)
+
+// Uncertainty can cancel in sums
+let x = exec.sample("x", &Normal::new(100.0, 10.0)?)?;
+let y = exec.sample("y", &Normal::new(-100.0, 10.0)?)?;
+let sum = x + y;  // Less uncertain than x or y alone!
+```
+
+## Practical UQ Techniques
+
+### Credible Intervals: Your Uncertainty Brackets
+
+A 95% credible interval tells you where a parameter probably lies:
+
+```rust
+fn compute_credible_interval(samples: &[f64]) -> (f64, f64) {
+    let mut sorted = samples.to_vec();
+    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
+
+    let lower_idx = (samples.len() as f64 * 0.025) as usize;
+    let upper_idx = (samples.len() as f64 * 0.975) as usize;
+
+    (sorted[lower_idx], sorted[upper_idx])
+}
+
+// Example: estimating server response time
+let response_times = measure_response_times();
+let interval = compute_credible_interval(&response_times);
+println!("95% of requests complete in {:.1}-{:.1}ms", interval.0, interval.1);
+```
+
+### Prediction Intervals: Uncertainty About the Future
+
+Prediction intervals include both parameter uncertainty AND future randomness:
+
+```rust
+// You're predicting tomorrow's sales
+struct SalesModel {
+    trend_uncertainty: f64,      // We're unsure about the trend
+    daily_variation: f64,        // Sales vary day-to-day regardless
+}
+
+fn predict_tomorrow_sales(model: &SalesModel, posterior_samples: &[f64]) -> (f64, f64) {
     let mut predictions = Vec::new();
 
-    for sample in posterior_samples {
-        // Each sample represents one draw from P(θ|D)
-        let prediction = model.predict_with_params(sample)?;
-        predictions.push(prediction);
+    for &trend in posterior_samples {
+        // Parameter uncertainty
+        let expected_sales = 1000.0 + trend * 1.0;  // tomorrow is day 1
+
+        // Plus aleatory uncertainty
+        let actual_sales = sample_normal(expected_sales, model.daily_variation);
+        predictions.push(actual_sales);
     }
 
-    // The collection of predictions approximates P(y*|D)
-    Ok(predictions)
+    compute_credible_interval(&predictions)
 }
 ```
 
-This Monte Carlo approach to uncertainty propagation is both conceptually simple and computationally tractable. Each posterior sample contributes one realization of the predictive distribution.
+Prediction intervals are wider than credible intervals because they include "what might happen" not just "what we know."
 
-### Nonlinear Uncertainty Propagation
+### Value of Information: Should You Gather More Data?
 
-When models are nonlinear, uncertainty propagation becomes more complex. Small uncertainties in parameters can lead to large uncertainties in predictions, and the shape of the predictive distribution may be highly non-Gaussian.
-
-Consider a nonlinear model with uncertain parameters:
+Sometimes uncertainty is expensive. Should you pay for more data?
 
 ```rust
-fn nonlinear_model(x: f64, params: &[f64]) -> f64 {
-    let a = params[0];
-    let b = params[1];
-    let c = params[2];
+fn value_of_information(current_uncertainty: f64, decision_threshold: f64) -> f64 {
+    // If we're very uncertain near a critical threshold,
+    // more data is valuable
+    let distance_to_threshold = (current_best_estimate - decision_threshold).abs();
+    let relative_uncertainty = current_uncertainty / distance_to_threshold;
 
-    a * (b * x).exp() + c * x.powf(2.0)
-}
-```
-
-Even if the parameter uncertainties are Gaussian, the predictive distribution may be highly skewed or multimodal. Aleator's sampling-based approach naturally handles these complexities.
-
-## Quantification Methods and Metrics
-
-### Credible Intervals: Bayesian Uncertainty Bounds
-
-Credible intervals provide a natural way to quantify uncertainty in Bayesian inference. A 95% credible interval for a parameter θ is an interval [a, b] such that P(a ≤ θ ≤ b | D) = 0.95.
-
-```rust
-fn compute_credible_interval(samples: &[f64], confidence_level: f64) -> (f64, f64) {
-    let mut sorted_samples = samples.to_vec();
-    sorted_samples.sort_by(|a, b| a.partial_cmp(b).unwrap());
-
-    let alpha = 1.0 - confidence_level;
-    let lower_idx = (alpha / 2.0 * samples.len() as f64) as usize;
-    let upper_idx = ((1.0 - alpha / 2.0) * samples.len() as f64) as usize;
-
-    (sorted_samples[lower_idx], sorted_samples[upper_idx])
-}
-```
-
-**Interpretation**: A credible interval directly expresses our uncertainty about the parameter. There is a 95% probability that the true parameter value lies within the interval.
-
-**Computational Advantages**: Credible intervals are easily computed from posterior samples, making them natural for Monte Carlo-based inference.
-
-### Prediction Intervals: Uncertainty About Future Observations
-
-While credible intervals quantify parameter uncertainty, prediction intervals quantify uncertainty about future observations. These intervals must account for both parameter uncertainty and measurement noise:
-
-```rust
-fn compute_prediction_interval(model: &dyn PredictiveModel,
-                             posterior_samples: &[Trace],
-                             x_new: f64,
-                             confidence_level: f64) -> (f64, f64) {
-    let mut predictions = Vec::new();
-
-    for sample in posterior_samples {
-        // Get parameters from this posterior sample
-        let params = extract_parameters(sample);
-
-        // Make prediction with these parameters
-        let mean_prediction = model.predict(x_new, &params);
-
-        // Add measurement noise
-        let noisy_prediction = sample_from_predictive_distribution(mean_prediction, &params);
-        predictions.push(noisy_prediction);
+    if relative_uncertainty > 0.5 {
+        // High value: uncertainty might change our decision
+        return HIGH_VALUE;
+    } else {
+        // Low value: we're confident enough already
+        return LOW_VALUE;
     }
-
-    compute_credible_interval(&predictions, confidence_level)
 }
+
+// Example: Should we do more testing before product launch?
+let quality_estimate = 0.92;  // 92% pass rate
+let quality_uncertainty = 0.05;  // ±5%
+let launch_threshold = 0.90;  // Need 90% to launch
+
+let voi = value_of_information(quality_uncertainty, launch_threshold);
+// Low VoI: we're already confident we're above threshold
 ```
 
-**Interpretation**: A prediction interval expresses our uncertainty about what we might observe in a future experiment. It's typically wider than a credible interval because it includes both parameter uncertainty and measurement noise.
+## UQ in Action: Real-World Examples
 
-### Entropy and Information-Theoretic Measures
+### Load Testing with Honest Uncertainty
 
-Entropy provides a fundamental measure of uncertainty that doesn't depend on specific interval choices:
+Traditional load test: "System handles 10,000 requests/second"
 
-**H(X) = -∫ P(x) log P(x) dx**
-
-For discrete distributions, this becomes:
-
-**H(X) = -Σ P(x) log P(x)**
-
-High entropy indicates high uncertainty, while low entropy indicates low uncertainty.
+Better load test with UQ:
 
 ```rust
-fn compute_entropy(samples: &[f64]) -> f64 {
-    // Estimate probability density using kernel density estimation
-    let density = estimate_density(samples);
+struct LoadTestResult {
+    throughput_samples: Vec<f64>,
+    latency_samples: Vec<f64>,
+    error_rate_samples: Vec<f64>,
+}
 
-    // Compute entropy using Monte Carlo approximation
-    let mut entropy = 0.0;
-    for &x in samples {
-        let p = density.evaluate(x);
-        if p > 0.0 {
-            entropy -= p * p.ln();
+impl LoadTestResult {
+    fn summarize(&self) -> LoadTestSummary {
+        LoadTestSummary {
+            throughput: QuantifiedValue {
+                mean: mean(&self.throughput_samples),
+                std_dev: std_dev(&self.throughput_samples),
+                percentile_95: percentile(&self.throughput_samples, 0.95),
+            },
+            latency: QuantifiedValue {
+                mean: mean(&self.latency_samples),
+                std_dev: std_dev(&self.latency_samples),
+                percentile_95: percentile(&self.latency_samples, 0.95),
+            },
+            error_rate: QuantifiedValue {
+                mean: mean(&self.error_rate_samples),
+                std_dev: std_dev(&self.error_rate_samples),
+                percentile_95: percentile(&self.error_rate_samples, 0.95),
+            },
         }
     }
-    entropy / samples.len() as f64
 }
+
+// Report: "System handles 10,000 ± 500 req/s with 95% confidence
+//         Latency: 45 ± 12ms (95th percentile: 72ms)
+//         Error rate: 0.1% ± 0.05%"
 ```
 
-**Advantages**: Entropy provides a single scalar measure of uncertainty that can be compared across different problems.
+Now you know not just the typical case but the variation you'll see in production.
 
-**Limitations**: Entropy depends on the choice of probability density estimation method and can be sensitive to outliers.
+### A/B Testing That Admits Doubt
 
-### Variance and Standard Deviation
+Traditional A/B test: "B is better than A (p < 0.05)"
 
-For unimodal, roughly symmetric distributions, variance provides a simple measure of uncertainty:
-
-```rust
-fn compute_uncertainty_statistics(samples: &[f64]) -> UncertaintyStats {
-    let mean = samples.iter().sum::<f64>() / samples.len() as f64;
-    let variance = samples.iter()
-        .map(|&x| (x - mean).powi(2))
-        .sum::<f64>() / samples.len() as f64;
-    let std_dev = variance.sqrt();
-
-    UncertaintyStats {
-        mean,
-        variance,
-        std_dev,
-        entropy: compute_entropy(samples),
-    }
-}
-```
-
-**Interpretation**: Standard deviation provides a measure of the "typical" uncertainty around the mean value.
-
-**Limitations**: Variance is not meaningful for multimodal distributions and can be dominated by outliers.
-
-## Uncertainty in Decision Making
-
-### Expected Utility Theory
-
-Uncertainty quantification becomes crucial when we need to make decisions under uncertainty. Expected utility theory provides a framework for optimal decision making:
-
-**EU(a) = ∫ U(a, θ) P(θ|D) dθ**
-
-Where EU(a) is the expected utility of action a, U(a, θ) is the utility function, and P(θ|D) is the posterior distribution.
+A/B test with UQ:
 
 ```rust
-struct DecisionProblem {
-    actions: Vec<Action>,
-    utility_function: Box<dyn Fn(&Action, &[f64]) -> f64>,
+struct ABTestResult {
+    improvement_samples: Vec<f64>,  // B - A for each posterior sample
 }
 
-impl DecisionProblem {
-    fn optimal_action(&self, posterior_samples: &[Trace]) -> Action {
-        let mut best_action = &self.actions[0];
-        let mut best_expected_utility = f64::NEG_INFINITY;
+impl ABTestResult {
+    fn analyze(&self) -> ABTestAnalysis {
+        let prob_b_better = self.improvement_samples.iter()
+            .filter(|&&x| x > 0.0)
+            .count() as f64 / self.improvement_samples.len() as f64;
 
-        for action in &self.actions {
-            let expected_utility = self.compute_expected_utility(action, posterior_samples);
-            if expected_utility > best_expected_utility {
-                best_expected_utility = expected_utility;
-                best_action = action;
-            }
-        }
+        let expected_improvement = mean(&self.improvement_samples);
+        let improvement_interval = compute_credible_interval(&self.improvement_samples);
 
-        best_action.clone()
-    }
-
-    fn compute_expected_utility(&self, action: &Action, posterior_samples: &[Trace]) -> f64 {
-        let mut total_utility = 0.0;
-
-        for sample in posterior_samples {
-            let params = extract_parameters(sample);
-            let utility = (self.utility_function)(action, &params);
-            total_utility += utility;
-        }
-
-        total_utility / posterior_samples.len() as f64
-    }
-}
-```
-
-**Computational Advantages**: Monte Carlo approximation of expected utility is straightforward and doesn't require analytical integration.
-
-**Practical Considerations**: The choice of utility function critically affects the optimal decision. Utility functions must capture the decision maker's preferences about different outcomes.
-
-### Risk Assessment and Management
-
-Uncertainty quantification enables quantitative risk assessment:
-
-```rust
-fn assess_risk(predictions: &[f64], threshold: f64) -> RiskAssessment {
-    let exceedance_probability = predictions.iter()
-        .filter(|&&x| x > threshold)
-        .count() as f64 / predictions.len() as f64;
-
-    let mean_prediction = predictions.iter().sum::<f64>() / predictions.len() as f64;
-    let std_prediction = compute_std_dev(predictions);
-
-    RiskAssessment {
-        exceedance_probability,
-        mean_prediction,
-        std_prediction,
-        worst_case: predictions.iter().fold(f64::NEG_INFINITY, |a, &b| a.max(b)),
-        best_case: predictions.iter().fold(f64::INFINITY, |a, &b| a.min(b)),
-    }
-}
-```
-
-**Applications**: Risk assessment is crucial in finance, engineering, environmental science, and public policy.
-
-**Challenges**: Risk assessment requires careful consideration of tail events and extreme outcomes that may be poorly represented in limited samples.
-
-## Computational Challenges in Uncertainty Quantification
-
-### Curse of Dimensionality
-
-As the number of parameters increases, the volume of the parameter space grows exponentially, making it increasingly difficult to adequately sample the posterior distribution:
-
-```rust
-fn effective_sample_size_multivariate(samples: &[Vec<f64>]) -> f64 {
-    let n = samples.len() as f64;
-    let p = samples[0].len() as f64;
-
-    // Effective sample size decreases with dimensionality
-    // This is a simplified approximation
-    n / (1.0 + p / 10.0)
-}
-```
-
-**Implications**: High-dimensional uncertainty quantification requires sophisticated sampling algorithms and careful convergence diagnostics.
-
-**Mitigation Strategies**: Dimensionality reduction, parameter selection, and advanced MCMC methods help address these challenges.
-
-### Computational Cost
-
-Uncertainty quantification typically requires many forward model evaluations:
-
-```rust
-pub struct ComputationalBudget {
-    max_forward_evaluations: usize,
-    max_wall_time: std::time::Duration,
-    target_accuracy: f64,
-}
-
-impl ComputationalBudget {
-    pub fn is_exhausted(&self, current_evaluations: usize,
-                       elapsed_time: std::time::Duration) -> bool {
-        current_evaluations >= self.max_forward_evaluations ||
-        elapsed_time >= self.max_wall_time
-    }
-}
-```
-
-**Optimization Strategies**: Surrogate models, parallel computing, and adaptive sampling can reduce computational cost.
-
-**Trade-offs**: Computational efficiency must be balanced against accuracy requirements.
-
-### Numerical Stability
-
-Uncertainty quantification often involves computing small probabilities and their ratios:
-
-```rust
-fn log_sum_exp(log_values: &[f64]) -> f64 {
-    let max_val = log_values.iter().fold(f64::NEG_INFINITY, |a, &b| a.max(b));
-    let sum = log_values.iter()
-        .map(|&x| (x - max_val).exp())
-        .sum::<f64>();
-    max_val + sum.ln()
-}
-```
-
-**Numerical Techniques**: Log-space computation, numerically stable algorithms, and careful handling of extreme values are essential.
-
-## Validation and Verification
-
-### Posterior Predictive Checks
-
-The ultimate test of uncertainty quantification is whether our uncertainty estimates are well-calibrated:
-
-```rust
-fn posterior_predictive_check(model: &dyn PredictiveModel,
-                            posterior_samples: &[Trace],
-                            test_data: &[(f64, f64)]) -> CalibrationMetrics {
-    let mut predictions = Vec::new();
-    let mut observations = Vec::new();
-
-    for (x, y) in test_data {
-        let prediction_samples = generate_predictions(model, posterior_samples, *x);
-        predictions.push(prediction_samples);
-        observations.push(*y);
-    }
-
-    compute_calibration_metrics(&predictions, &observations)
-}
-```
-
-**Calibration**: Well-calibrated uncertainty estimates should have the property that 95% prediction intervals contain the true value 95% of the time.
-
-**Coverage**: Coverage probability measures how often uncertainty intervals contain the true values.
-
-### Cross-Validation
-
-Cross-validation provides a way to assess uncertainty quantification performance:
-
-```rust
-fn cross_validate_uncertainty(model: &dyn PredictiveModel,
-                            data: &[(f64, f64)],
-                            k_folds: usize) -> CrossValidationResults {
-    let mut coverage_probabilities = Vec::new();
-    let mut interval_widths = Vec::new();
-
-    for fold in 0..k_folds {
-        let (train_data, test_data) = split_data(data, fold, k_folds);
-
-        // Train model on training data
-        let posterior_samples = fit_model(model, &train_data);
-
-        // Test uncertainty quantification on test data
-        for (x, y) in test_data {
-            let prediction_interval = compute_prediction_interval(model, &posterior_samples, x, 0.95);
-            let covers = prediction_interval.0 <= y && y <= prediction_interval.1;
-            coverage_probabilities.push(covers);
-            interval_widths.push(prediction_interval.1 - prediction_interval.0);
+        ABTestAnalysis {
+            probability_b_better: prob_b_better,
+            expected_improvement: expected_improvement,
+            improvement_95_interval: improvement_interval,
+            risk_of_being_wrong: self.compute_expected_loss(),
         }
     }
 
-    CrossValidationResults {
-        mean_coverage: coverage_probabilities.iter().map(|&x| x as f64).sum::<f64>() / coverage_probabilities.len() as f64,
-        mean_interval_width: interval_widths.iter().sum::<f64>() / interval_widths.len() as f64,
+    fn compute_expected_loss(&self) -> f64 {
+        // If we choose B but A is actually better, how much do we lose?
+        self.improvement_samples.iter()
+            .filter(|&&x| x < 0.0)
+            .map(|&x| -x)  // Convert to loss
+            .sum::<f64>() / self.improvement_samples.len() as f64
+    }
+}
+
+// Report: "B has 87% chance of being better
+//         Expected improvement: 2.3% [95% CI: -0.5% to 5.1%]
+//         Risk if wrong: 0.8% revenue loss"
+```
+
+This tells you not just "is B better?" but "how much better?" and "what if I'm wrong?"
+
+### Capacity Planning with Confidence
+
+You need to provision servers for Black Friday. How many?
+
+```rust
+struct CapacityModel {
+    baseline_load: f64,
+    growth_rate_uncertainty: f64,
+    black_friday_multiplier_uncertainty: f64,
+}
+
+fn plan_capacity(model: &CapacityModel, safety_margin: f64) -> CapacityPlan {
+    let mut peak_load_samples = Vec::new();
+
+    for _ in 0..10000 {
+        // Uncertain growth
+        let growth = sample_normal(1.15, model.growth_rate_uncertainty);
+
+        // Uncertain Black Friday surge
+        let surge = sample_normal(5.0, model.black_friday_multiplier_uncertainty);
+
+        let peak_load = model.baseline_load * growth * surge;
+        peak_load_samples.push(peak_load);
+    }
+
+    // Plan for 99th percentile + safety margin
+    let capacity_needed = percentile(&peak_load_samples, 0.99) * safety_margin;
+
+    CapacityPlan {
+        recommended_capacity: capacity_needed,
+        overflow_probability: compute_overflow_prob(&peak_load_samples, capacity_needed),
+        expected_utilization: mean(&peak_load_samples) / capacity_needed,
     }
 }
 ```
 
-## Applications and Case Studies
+## Common UQ Pitfalls and How to Avoid Them
 
-### Climate Modeling
+### Pitfall 1: Ignoring Model Uncertainty
 
-Climate models involve massive uncertainty quantification challenges:
+**Bad**: "Our linear model predicts 10% growth"
+
+**Good**: "Our linear model predicts 10% growth, but if the relationship is actually exponential..."
+
+**Fix**: Always test multiple models and report when they disagree.
+
+### Pitfall 2: Symmetric Uncertainty for Skewed Quantities
+
+**Bad**: "Processing time: 100ms ± 50ms" (implies negative times!)
+
+**Good**: "Processing time: median 100ms, 95th percentile 180ms"
+
+**Fix**: Use percentiles for naturally positive or skewed quantities.
+
+### Pitfall 3: Independence Assumptions
+
+**Bad**: Treating all uncertainties as independent when they're correlated
+
+**Good**: Modeling correlations explicitly
 
 ```rust
-struct ClimateModel {
-    parameters: Vec<f64>,
-    forcings: Vec<f64>,
-    initial_conditions: Vec<f64>,
-}
+// Bad: Assumes independent failures
+let server1_up = sample_bernoulli(0.99);
+let server2_up = sample_bernoulli(0.99);
 
-impl ClimateModel {
-    fn predict_temperature(&self, time_horizon: f64) -> f64 {
-        // Complex climate dynamics with many uncertain parameters
-        // Each parameter has associated uncertainty
-        // Predictions must account for all sources of uncertainty
-        unimplemented!()
-    }
+// Good: Models correlated failures (e.g., same power source)
+let power_ok = sample_bernoulli(0.999);
+let server1_up = power_ok && sample_bernoulli(0.99);
+let server2_up = power_ok && sample_bernoulli(0.99);
+```
+
+## Making Decisions Under Uncertainty
+
+### Expected Value Is Not Enough
+
+Consider two investment options:
+
+- A: Returns $100 ± $10 (low uncertainty)
+- B: Returns $100 ± $50 (high uncertainty)
+
+Same expected value, very different risks! UQ helps you make better decisions:
+
+```rust
+fn evaluate_investment(return_samples: &[f64], risk_tolerance: f64) -> f64 {
+    let expected_return = mean(return_samples);
+    let downside_risk = percentile(return_samples, 0.05);  // 5th percentile
+
+    // Risk-adjusted value
+    expected_return + risk_tolerance * downside_risk
 }
 ```
 
-**Challenges**: High dimensionality, nonlinear dynamics, long time horizons, and multiple sources of uncertainty.
+### Robust Decisions
 
-**Approaches**: Ensemble modeling, emulators, and reduced-order models help manage computational complexity.
-
-### Financial Risk Management
-
-Financial applications require careful uncertainty quantification for risk management:
+UQ enables robust decision-making:
 
 ```rust
-struct PortfolioModel {
-    assets: Vec<Asset>,
-    correlations: Matrix<f64>,
-    uncertainty_parameters: Vec<f64>,
-}
-
-impl PortfolioModel {
-    fn simulate_returns(&self, time_horizon: f64) -> Vec<f64> {
-        // Simulate portfolio returns under uncertainty
-        // Account for parameter uncertainty and market volatility
-        unimplemented!()
-    }
-
-    fn value_at_risk(&self, confidence_level: f64) -> f64 {
-        let return_samples = self.simulate_returns(1.0);
-        compute_percentile(&return_samples, 1.0 - confidence_level)
-    }
+fn robust_decision<T>(options: Vec<T>, scenarios: &[Scenario]) -> T {
+    // Find option that performs well across all uncertain scenarios
+    options.into_iter()
+        .max_by_key(|option| {
+            let worst_case = scenarios.iter()
+                .map(|scenario| evaluate(option, scenario))
+                .min()
+                .unwrap();
+            worst_case  // Maximize the worst-case outcome
+        })
+        .unwrap()
 }
 ```
 
-**Requirements**: Extreme value analysis, tail risk estimation, and regulatory compliance.
+## The Future of UQ
 
-**Techniques**: Monte Carlo simulation, stress testing, and scenario analysis.
+### Real-Time UQ
 
-### Medical Diagnosis
-
-Medical applications require uncertainty quantification for diagnosis and treatment decisions:
+Systems that update uncertainty estimates on the fly:
 
 ```rust
-struct DiagnosticModel {
-    symptoms: Vec<Symptom>,
-    test_results: Vec<TestResult>,
-    disease_probabilities: Vec<f64>,
+struct LiveUQ {
+    estimate: f64,
+    uncertainty: f64,
+    last_update: Instant,
 }
 
-impl DiagnosticModel {
-    fn diagnose(&self) -> DiagnosisResult {
-        // Compute probability of each disease given symptoms and test results
-        // Account for uncertainty in test accuracy and disease prevalence
-        unimplemented!()
-    }
-}
-```
-
-**Challenges**: High stakes decisions, limited data, and complex interactions between symptoms and diseases.
-
-**Approaches**: Bayesian networks, expert elicitation, and evidence synthesis.
-
-## Future Directions
-
-### Automated Uncertainty Quantification
-
-Future developments may enable automated uncertainty quantification:
-
-```rust
-#[derive(UncertaintyQuantification)]
-struct AutoModel {
-    #[parameter(prior = "Normal(0, 1)")]
-    slope: f64,
-
-    #[parameter(prior = "Normal(0, 1)")]
-    intercept: f64,
-
-    #[parameter(prior = "HalfNormal(0.5)")]
-    noise: f64,
-}
-
-impl AutoModel {
-    #[predict]
-    fn predict(&self, x: f64) -> f64 {
-        self.slope * x + self.intercept
-    }
-}
-```
-
-**Capabilities**: Automatic prior elicitation, model selection, and uncertainty propagation.
-
-**Challenges**: Ensuring that automated methods produce meaningful uncertainty estimates.
-
-### Real-Time Uncertainty Quantification
-
-Many applications require real-time uncertainty updates:
-
-```rust
-struct StreamingUncertaintyQuantifier {
-    online_posterior: OnlinePosterior,
-    prediction_buffer: CircularBuffer<f64>,
-}
-
-impl StreamingUncertaintyQuantifier {
+impl LiveUQ {
     fn update(&mut self, new_observation: f64) {
-        self.online_posterior.update(new_observation);
-        let new_prediction = self.online_posterior.predict();
-        self.prediction_buffer.push(new_prediction);
+        // Bayesian update
+        let precision = 1.0 / self.uncertainty.powi(2);
+        let obs_precision = 1.0 / measurement_noise().powi(2);
+
+        let new_precision = precision + obs_precision;
+        let new_estimate = (precision * self.estimate + obs_precision * new_observation)
+                          / new_precision;
+
+        self.estimate = new_estimate;
+        self.uncertainty = (1.0 / new_precision).sqrt();
+        self.last_update = Instant::now();
     }
 }
 ```
 
-**Applications**: Robotics, autonomous vehicles, and financial trading.
+### UQ-Aware APIs
 
-**Challenges**: Maintaining accuracy while meeting real-time constraints.
-
-### Integration with Machine Learning
-
-The boundary between traditional uncertainty quantification and machine learning continues to blur:
+Future APIs might return uncertainties natively:
 
 ```rust
-struct HybridModel {
-    mechanistic_component: Box<dyn MechanisticModel>,
-    neural_component: Box<dyn NeuralNetwork>,
-    uncertainty_quantifier: Box<dyn UncertaintyQuantifier>,
+trait UncertainAPI {
+    fn get_prediction(&self) -> UncertainValue<f64>;
+    fn get_classification(&self) -> UncertainCategory;
 }
 
-impl HybridModel {
-    fn predict_with_uncertainty(&self, input: &[f64]) -> PredictionWithUncertainty {
-        let mechanistic_output = self.mechanistic_component.predict(input);
-        let neural_output = self.neural_component.predict(input);
-        let combined_output = self.combine_outputs(mechanistic_output, neural_output);
-
-        self.uncertainty_quantifier.quantify_uncertainty(combined_output)
-    }
+struct UncertainValue<T> {
+    value: T,
+    confidence_interval: (T, T),
+    distribution: Option<Box<dyn Distribution>>,
 }
 ```
 
-**Opportunities**: Combining physics-based models with data-driven approaches.
+## The Bottom Line
 
-**Challenges**: Ensuring that hybrid models provide meaningful uncertainty estimates.
+Uncertainty quantification turns "I don't know" into "I'm 95% confident it's between X and Y." This precision about imprecision enables:
 
-## Philosophical Implications
+- Better decisions (risk-aware, not just expected-value-optimal)
+- Honest communication (confidence intervals, not false precision)
+- Adaptive systems (that know when they're out of their depth)
+- Efficient experimentation (knowing when you have enough data)
 
-### The Nature of Knowledge
+In Aleator, UQ isn't an afterthought—it's built into the foundation. Every sample, every trace, every inference algorithm is designed to preserve and propagate uncertainty information accurately.
 
-Uncertainty quantification forces us to confront fundamental questions about the nature of knowledge:
+Remember: the goal isn't to eliminate uncertainty (impossible) but to quantify it (powerful). When you know what you don't know, you can make better decisions despite your ignorance.
 
-- What does it mean to "know" something?
-- How should we act when our knowledge is incomplete?
-- What is the relationship between subjective beliefs and objective reality?
-
-These questions have no easy answers, but uncertainty quantification provides tools for reasoning about them systematically.
-
-### The Limits of Prediction
-
-Uncertainty quantification also reveals the limits of prediction:
-
-- Some systems are inherently unpredictable due to chaos or quantum effects
-- Our models are always approximations of reality
-- Future conditions may differ from past conditions in unforeseen ways
-
-Recognizing these limits is essential for responsible use of predictive models.
-
-## Conclusion
-
-Uncertainty quantification represents one of the most important and challenging aspects of probabilistic programming. It requires deep integration of mathematical theory, computational methods, and practical considerations. Aleator's architecture provides a solid foundation for uncertainty quantification through its trace-based execution model, flexible inference algorithms, and principled handling of probability distributions.
-
-The field continues to evolve rapidly, driven by advances in computational methods, growing appreciation for the importance of uncertainty in decision making, and increasing availability of computational resources. As these trends continue, uncertainty quantification will become even more central to scientific computing, engineering design, and data analysis.
-
-The ultimate goal of uncertainty quantification is not to eliminate uncertainty—which is impossible—but to quantify it accurately so that we can make better decisions despite our ignorance. This requires humility about the limits of our knowledge combined with sophisticated tools for reasoning about what we don't know.
-
-Aleator contributes to this goal by providing a principled, efficient, and extensible platform for uncertainty quantification. As the field continues to advance, Aleator's design will enable researchers and practitioners to explore new frontiers in the systematic study of uncertainty.
-
-## Further Reading
-
-### Foundational Texts
-
-- Jaynes, E. T. (2003). _Probability Theory: The Logic of Science_
-- Sivia, D. S., & Skilling, J. (2006). _Data Analysis: A Bayesian Tutorial_
-- O'Hagan, A., & West, M. (2010). _The Oxford Handbook of Applied Bayesian Analysis_
-
-### Uncertainty Quantification Methods
-
-- Smith, R. C. (2013). _Uncertainty Quantification: Theory, Implementation, and Applications_
-- Le Maître, O., & Knio, O. M. (2010). _Spectral Methods for Uncertainty Quantification_
-- Eldred, M. S., & Burkardt, J. (2009). "Comparison of non-intrusive polynomial chaos and stochastic collocation methods for uncertainty quantification." _AIAA_
-
-### Decision Theory
-
-- Berger, J. O. (1985). _Statistical Decision Theory and Bayesian Analysis_
-- Raiffa, H., & Schlaifer, R. (1961). _Applied Statistical Decision Theory_
-- French, S. (1986). _Decision Theory: An Introduction to the Mathematics of Rationality_
-
-### Computational Methods
-
-- Gelman, A., et al. (2013). _Bayesian Data Analysis_
-- Robert, C. P., & Casella, G. (2004). _Monte Carlo Statistical Methods_
-- Liu, J. S. (2001). _Monte Carlo Strategies in Scientific Computing_
+Next time someone gives you a prediction without error bars, ask: "What's your uncertainty on that?" It's a question that could save you from costly surprises.
