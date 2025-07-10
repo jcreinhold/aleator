@@ -228,7 +228,7 @@ mod tests {
                 successes += 1;
             }
         }
-        let empirical_p = successes as f64 / n_samples as f64;
+        let empirical_p = f64::from(successes) / f64::from(n_samples);
         assert_relative_eq!(empirical_p, 0.7, epsilon = 0.02);
 
         // Test log probability
@@ -255,14 +255,14 @@ mod tests {
         assert_relative_eq!(dist.probs()[2], 0.25);
 
         // Test sampling
-        let mut counts = vec![0; 3];
+        let mut counts = [0; 3];
         let n_samples = 10000;
         for _ in 0..n_samples {
             let sample = dist.sample(&mut rng) as usize;
             counts[sample] += 1;
         }
 
-        let empirical_probs: Vec<f64> = counts.iter().map(|&c| c as f64 / n_samples as f64).collect();
+        let empirical_probs: Vec<f64> = counts.iter().map(|&c| f64::from(c) / f64::from(n_samples)).collect();
 
         for (emp, expected) in empirical_probs.iter().zip(dist.probs()) {
             assert_relative_eq!(emp, expected, epsilon = 0.02);

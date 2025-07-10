@@ -224,7 +224,7 @@ mod tests {
         // Test sampling
         for _ in 0..100 {
             let sample = dist.sample(&mut rng);
-            assert!(sample >= 0.0 && sample < 1.0);
+            assert!((0.0..1.0).contains(&sample));
         }
 
         // Test log probability

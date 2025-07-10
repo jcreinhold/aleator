@@ -270,8 +270,8 @@ mod tests {
         for i in 0..3 {
             let site = SampleSite::new(
                 Address::new(format!("x{i}")),
-                i as f64,
-                -(i as f64),
+                f64::from(i),
+                -f64::from(i),
                 "normal",
                 vec![0.0, 1.0],
             );
