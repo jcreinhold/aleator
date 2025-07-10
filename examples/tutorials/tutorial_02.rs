@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 //! # Tutorial 2: Flipping Coins with Code
 //!
 //! In this tutorial, we will simulate coin flips and analyze the results to understand
@@ -26,7 +27,7 @@ use aleator::program::ProgramError;
 use rand::thread_rng;
 
 /// Represents the outcome of a coin flip
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CoinFlip {
     /// Heads outcome
     Heads,
@@ -37,14 +38,14 @@ pub enum CoinFlip {
 impl CoinFlip {
     /// Convert from f64 value (1.0 = Heads, 0.0 = Tails)
     pub fn from_value(value: f64) -> Self {
-        if value == 1.0 { CoinFlip::Heads } else { CoinFlip::Tails }
+        if value == 1.0 { Self::Heads } else { Self::Tails }
     }
 
     /// Convert to character for display
-    pub fn to_char(&self) -> char {
+    pub const fn to_char(&self) -> char {
         match self {
-            CoinFlip::Heads => 'H',
-            CoinFlip::Tails => 'T',
+            Self::Heads => 'H',
+            Self::Tails => 'T',
         }
     }
 }
@@ -71,7 +72,7 @@ impl CoinFlipResults {
 
     /// Create a string representation of the flip sequence
     pub fn sequence_string(&self) -> String {
-        self.flips.iter().map(|flip| flip.to_char()).collect::<String>()
+        self.flips.iter().map(CoinFlip::to_char).collect::<String>()
     }
 
     /// Create a spaced string representation for readability
@@ -126,10 +127,7 @@ pub fn demonstrate_law_of_large_numbers() -> Result<(), ProgramError> {
         let success_rate = results.success_rate();
         let difference = (success_rate - theoretical_prob).abs();
 
-        println!(
-            "Sample size: {:>5} | Success rate: {:.3} | Difference from theory: {:.3}",
-            size, success_rate, difference
-        );
+        println!("Sample size: {size:>5} | Success rate: {success_rate:.3} | Difference from theory: {difference:.3}");
     }
 
     println!("\nNotice how the difference gets smaller as sample size increases!");
@@ -233,14 +231,14 @@ pub fn run_coin_tutorial() -> Result<(), ProgramError> {
 
     // Print sequence in groups of 10 for readability
     for (i, chunk) in long_sequence.flips.chunks(10).enumerate() {
-        let chunk_str: String = chunk.iter().map(|f| f.to_char()).collect();
+        let chunk_str: String = chunk.iter().map(CoinFlip::to_char).collect();
         let spaced_chunk = chunk_str.chars().map(|c| c.to_string()).collect::<Vec<_>>().join(" ");
         println!("  {}: {}", i * 10 + 1, spaced_chunk);
     }
 
     let (max_heads_streak, max_tails_streak) = analyze_streaks(&long_sequence);
-    println!("Longest heads streak: {}", max_heads_streak);
-    println!("Longest tails streak: {}", max_tails_streak);
+    println!("Longest heads streak: {max_heads_streak}");
+    println!("Longest tails streak: {max_tails_streak}");
 
     // Step 4: Demonstrate law of large numbers
     println!();

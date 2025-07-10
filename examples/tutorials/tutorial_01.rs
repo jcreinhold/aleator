@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 //! # Tutorial 1: Your First Random Sample
 //!
 //! In this tutorial, we will create a simple weather prediction model that generates
@@ -137,7 +138,7 @@ pub fn run_weather_tutorial() -> Result<(), ProgramError> {
     let avg_temp: f64 = forecast.iter().map(|p| p.temperature).sum::<f64>() / forecast.len() as f64;
 
     println!("  - Sunny days: {}/{}", sunny_days, forecast.len());
-    println!("  - Average temperature: {:.1}°F", avg_temp);
+    println!("  - Average temperature: {avg_temp:.1}°F");
 
     println!("\n=== Tutorial Complete! ===");
     println!("You have successfully created your first probabilistic program!");

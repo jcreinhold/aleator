@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 //! # Tutorial 4: Simple Predictions
 //!
 //! In this tutorial, we will create a simple linear regression model to make predictions
@@ -58,7 +59,7 @@ impl LinearModel {
     pub fn predict(&self, x: f64) -> Result<f64, ProgramError> {
         let samples = forward_sample(thread_rng(), 1, |exec| {
             // Calculate the mean prediction
-            let mean_y = self.slope * x + self.intercept;
+            let mean_y = self.slope.mul_add(x, self.intercept);
 
             // Add observation noise
             let y = exec.sample("prediction", &Normal::new(mean_y, self.noise_std).unwrap())?;
@@ -73,7 +74,7 @@ impl LinearModel {
     pub fn predict_with_uncertainty(&self, x: f64, num_samples: usize) -> Result<PredictionResult, ProgramError> {
         let samples = forward_sample(thread_rng(), num_samples, |exec| {
             // Calculate the mean prediction
-            let mean_y = self.slope * x + self.intercept;
+            let mean_y = self.slope.mul_add(x, self.intercept);
 
             // Add observation noise
             let y = exec.sample("prediction", &Normal::new(mean_y, self.noise_std).unwrap())?;
@@ -156,7 +157,7 @@ impl PredictionResult {
     pub fn confidence_interval_95(&self) -> (f64, f64) {
         let mean = self.mean();
         let std_dev = self.std_dev();
-        (mean - 1.96 * std_dev, mean + 1.96 * std_dev)
+        (1.96f64.mul_add(-std_dev, mean), 1.96f64.mul_add(std_dev, mean))
     }
 
     /// Get the prediction range (min, max)
@@ -249,8 +250,8 @@ pub fn generate_and_analyze_data() -> Result<(), ProgramError> {
     let height_max = heights.iter().fold(f64::NEG_INFINITY, |a, &b| a.max(b));
 
     println!("\nData summary:");
-    println!("  Height range: {:.0} - {:.0} cm", height_range, height_max);
-    println!("  Mean weight: {:.1} kg", mean_weight);
+    println!("  Height range: {height_range:.0} - {height_max:.0} cm");
+    println!("  Mean weight: {mean_weight:.1} kg");
     println!(
         "  Standard deviation of weights: {:.1} kg",
         (weights.iter().map(|&w| (w - mean_weight).powi(2)).sum::<f64>() / (weights.len() - 1) as f64).sqrt()
@@ -328,7 +329,7 @@ pub fn run_predictions_tutorial() -> Result<(), ProgramError> {
     println!("\nStep 2: Making single predictions");
     let height = 170.0;
     let single_pred = model.predict(height)?;
-    println!("Single prediction for {:.0} cm: {:.1} kg", height, single_pred);
+    println!("Single prediction for {height:.0} cm: {single_pred:.1} kg");
 
     // Step 3: Quantify prediction uncertainty
     println!("\nStep 3: Quantifying prediction uncertainty");

@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 //! # Tutorial 3: Modeling Uncertainty
 //!
 //! In this tutorial, we will learn how to model measurement uncertainty using Gaussian
@@ -71,11 +72,11 @@ impl UncertainMeasurement {
         variance.sqrt()
     }
 
-    /// Get the 95% confidence interval (approximately mean ± 2*std_dev)
+    /// Get the 95% confidence interval (approximately mean ± 2*`std_dev`)
     pub fn confidence_interval_95(&self) -> (f64, f64) {
         let mean = self.sample_mean();
         let std_dev = self.sample_std_dev();
-        (mean - 1.96 * std_dev, mean + 1.96 * std_dev)
+        (1.96f64.mul_add(-std_dev, mean), 1.96f64.mul_add(std_dev, mean))
     }
 
     /// Get the range of samples (min, max)
@@ -206,12 +207,11 @@ pub fn demonstrate_sample_size_effects() -> Result<(), ProgramError> {
         let estimated_std_dev = measurement.sample_std_dev();
 
         println!(
-            "Sample size: {:>4} | Estimated mean: {:.2} | Estimated std dev: {:.2}",
-            size, estimated_mean, estimated_std_dev
+            "Sample size: {size:>4} | Estimated mean: {estimated_mean:.2} | Estimated std dev: {estimated_std_dev:.2}"
         );
     }
 
-    println!("\nTrue values: mean = {:.1}, std dev = {:.1}", true_mean, true_std_dev);
+    println!("\nTrue values: mean = {true_mean:.1}, std dev = {true_std_dev:.1}");
     println!("Notice how estimates improve with more samples");
 
     Ok(())
@@ -241,7 +241,7 @@ pub fn run_uncertainty_tutorial() -> Result<(), ProgramError> {
         let h = height.samples[i];
         let w = weight.samples[i];
         let b = bmi.samples[i];
-        println!("  Height: {:.1} cm, Weight: {:.1} kg → BMI: {:.2}", h, w, b);
+        println!("  Height: {h:.1} cm, Weight: {w:.1} kg → BMI: {b:.2}");
     }
 
     // Step 3: Demonstrate key concepts
