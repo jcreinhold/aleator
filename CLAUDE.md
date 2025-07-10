@@ -57,7 +57,7 @@ Aleator is a probabilistic programming language (PPL) crate inspired by Pyro, im
 - Extensive Clippy configuration enforcing performance, correctness, and style
 - 120-character line width
 - Comprehensive documentation with examples
-- Cross-platform CI testing on stable/beta/nightly Rust
+- Cross-platform CI testing on stable Rust
 
 ## Key Implementation Notes
 
