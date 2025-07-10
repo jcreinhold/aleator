@@ -1,0 +1,10 @@
+# Global code owners
+* @jcreinhold
+
+# Cargo dependencies
+Cargo.toml @jcreinhold
+Cargo.lock @jcreinhold
+
+# GitHub Actions workflows
+.github/workflows/ @jcreinhold
+.github/dependabot.yml @jcreinhold
