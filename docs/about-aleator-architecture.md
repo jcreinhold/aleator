@@ -269,11 +269,16 @@ The address system naturally expresses hierarchy:
 for school in schools {
     let school_effect = exec.sample(&addr(school, "effect"), &Normal::new(0.0, 1.0)?)?;
     for class in school.classes {
-        let class_effect = exec.sample(&addr(class, "effect"),
-                                       &Normal::new(school_effect, 0.5)?)?;
+        let class_effect = exec.sample(
+            &addr(class, "effect"),
+            &Normal::new(school_effect, 0.5)?
+        )?;
         for student in class.students {
-            exec.observe(&addr(student, "score"),
-                        &Normal::new(class_effect, 0.3)?, student.score)?;
+            exec.observe(
+                &addr(student, "score"),
+                &Normal::new(class_effect, 0.3)?,
+                student.score
+            )?;
         }
     }
 }

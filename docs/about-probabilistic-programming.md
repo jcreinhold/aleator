@@ -106,15 +106,19 @@ let rate_b = exec.sample("rate_b", &Beta::new(1.0, 1.0)?)?;
 
 // Generate conversions based on these rates
 for i in 0..num_users_a {
-    exec.observe(&format!("obs_a_{}", i),
-                 &Bernoulli::new(rate_a)?,
-                 conversions_a[i])?;
+    exec.observe(
+        &format!("obs_a_{}", i),
+        &Bernoulli::new(rate_a)?,
+        conversions_a[i]
+    )?;
 }
 
 for i in 0..num_users_b {
-    exec.observe(&format!("obs_b_{}", i),
-                 &Bernoulli::new(rate_b)?,
-                 conversions_b[i])?;
+    exec.observe(
+        &format!("obs_b_{}", i),
+        &Bernoulli::new(rate_b)?,
+        conversions_b[i]
+    )?;
 }
 
 // The improvement B brings over A

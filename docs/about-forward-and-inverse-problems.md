@@ -47,16 +47,22 @@ fn simulate_print(params: &PrinterParams) -> Result<PrintQuality, Error> {
     let mut exec = Executor::new(thread_rng());
 
     // Temperature affects material flow
-    let viscosity = exec.sample("viscosity",
-        &Normal::new(300.0 / params.nozzle_temp, 0.1)?)?;
+    let viscosity = exec.sample(
+        "viscosity",
+        &Normal::new(300.0 / params.nozzle_temp, 0.1)?
+    )?;
 
     // Bed adhesion depends on temperature difference
-    let adhesion = exec.sample("adhesion",
-        &Beta::new(params.bed_temp / 100.0, 2.0)?)?;
+    let adhesion = exec.sample(
+        "adhesion",
+        &Beta::new(params.bed_temp / 100.0, 2.0)?
+    )?;
 
     // Layer bonding depends on flow rate
-    let bonding = exec.sample("bonding",
-        &Normal::new(params.flow_rate * adhesion, 0.2)?)?;
+    let bonding = exec.sample(
+        "bonding",
+        &Normal::new(params.flow_rate * adhesion, 0.2)?
+    )?;
 
     // Overall quality combines all factors
     let quality = viscosity * adhesion * bonding;
@@ -109,8 +115,11 @@ impl<R: Rng> Program<R> for PrinterCalibration {
         // Forward model: how settings affect quality
         for (i, &observed) in self.observed_qualities.iter().enumerate() {
             let predicted = nozzle_temp * 0.5 - bed_temp * 0.3 + flow_rate * 20.0;
-            exec.observe(&format!("quality_{}", i),
-                        &Normal::new(predicted, 5.0)?, observed)?;
+            exec.observe(
+                &format!("quality_{}", i),
+                &Normal::new(predicted, 5.0)?,
+                observed
+            )?;
         }
 
         Ok(exec.trace())

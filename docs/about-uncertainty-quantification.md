@@ -22,8 +22,10 @@ Some uncertainty is irreducible—it's built into the universe. No amount of dat
 let nominal_size = 10.0;  // mm
 let manufacturing_tolerance = 0.05;  // mm standard deviation
 
-let actual_size = exec.sample("part_size",
-    &Normal::new(nominal_size, manufacturing_tolerance)?)?;
+let actual_size = exec.sample(
+    "part_size",
+    &Normal::new(nominal_size, manufacturing_tolerance)?
+)?;
 ```
 
 This variation isn't a flaw—it's physics. Every manufacturing process has inherent randomness. UQ helps you design systems that work despite this randomness.
@@ -34,14 +36,19 @@ Some uncertainty comes from ignorance. We don't know the exact failure rate of a
 
 ```rust
 // We're uncertain about the failure rate
-let failure_rate = exec.sample("failure_rate",
-    &Beta::new(1.0, 1.0)?)?;  // Uniform prior: "we know nothing"
+let failure_rate = exec.sample(
+    "failure_rate",
+    &Beta::new(1.0, 1.0)?  // Uniform prior: "we know nothing"
+)?;
 
 // Observe some components
 let failures = 3;
 let total_tested = 100;
-exec.observe("test_data",
-    &Binomial::new(total_tested, failure_rate)?, failures)?;
+exec.observe(
+    "test_data",
+    &Binomial::new(total_tested, failure_rate)?,
+    failures
+)?;
 
 // Now our uncertainty about failure_rate has shrunk
 ```
@@ -108,8 +115,7 @@ let revenue_std = std_dev(&revenue_samples);
 let revenue_95_interval = percentile_interval(&revenue_samples, 0.95);
 
 println!("Expected revenue: ${:.0} ± ${:.0}", revenue_mean, revenue_std);
-println!("95% confidence: ${:.0} to ${:.0}",
-         revenue_95_interval.0, revenue_95_interval.1);
+println!("95% confidence: ${:.0} to ${:.0}", revenue_95_interval.0, revenue_95_interval.1);
 ```
 
 ### The Insight: Nonlinear Amplification

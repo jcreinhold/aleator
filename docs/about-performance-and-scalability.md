@@ -53,8 +53,10 @@ let x = exec.sample("x", &Normal::new(0.0, 1.0)?)?;  // 1 site
 // Complex model = big trace
 for i in 0..1000 {
     for j in 0..100 {
-        let param = exec.sample(&format!("param_{}_{}", i, j),
-                               &Normal::new(0.0, 1.0)?)?;  // 100,000 sites!
+        let param = exec.sample(
+            &format!("param_{}_{}", i, j),
+            &Normal::new(0.0, 1.0)?
+        )?;  // 100,000 sites!
     }
 }
 ```
@@ -105,10 +107,15 @@ impl<R: Rng> Program<R> for ComplexModel {
 
         // Individual parameter for each observation
         for (i, &obs) in self.observations.iter().enumerate() {
-            let individual_mean = exec.sample(&format!("mean_{}", i),
-                                            &Normal::new(0.0, 1.0)?)?;
-            exec.observe(&format!("obs_{}", i),
-                        &Normal::new(individual_mean, 1.0)?, obs)?;
+            let individual_mean = exec.sample(
+                &format!("mean_{}", i),
+                &Normal::new(0.0, 1.0)?
+            )?;
+            exec.observe(
+                &format!("obs_{}", i),
+                &Normal::new(individual_mean, 1.0)?,
+                obs
+            )?;
         }
 
         Ok(exec.trace())
@@ -137,8 +144,11 @@ impl<R: Rng> Program<R> for TightlyCoupledModel {
         // Problem: a and b are nearly interchangeable
         for (i, &obs) in self.observations.iter().enumerate() {
             let prediction = a + b;  // Can't distinguish a from b!
-            exec.observe(&format!("obs_{}", i),
-                        &Normal::new(prediction, 0.1)?, obs)?;
+            exec.observe(
+                &format!("obs_{}", i),
+                &Normal::new(prediction, 0.1)?,
+                obs
+            )?;
         }
 
         Ok(exec.trace())
@@ -180,8 +190,10 @@ Share parameters across similar observations:
 ```rust
 // Before: Every group gets independent parameters
 for group in groups {
-    let group_mean = exec.sample(&format!("mean_{}", group.id),
-                                &Normal::new(0.0, 1.0)?)?;
+    let group_mean = exec.sample(
+        &format!("mean_{}", group.id),
+        &Normal::new(0.0, 1.0)?
+    )?;
     // Process group...
 }
 
@@ -311,9 +323,12 @@ impl<R: Rng> Program<R> for MiniBatchModel {
         let scaling_factor = self.total_data_size as f64 / chunk.len() as f64;
 
         for (i, &obs) in chunk.iter().enumerate() {
-            let log_lik = Normal::new(mu, sigma)?.log_prob(&obs);
-            exec.observe(&format!("obs_{}", i),
-                        &LogLikelihood::new(log_lik * scaling_factor)?, ())?;
+            let log_likelihood = Normal::new(mu, sigma)?.log_prob(&obs);
+            exec.observe(
+                &format!("obs_{}", i),
+                &LogLikelihood::new(log_likelihood * scaling_factor)?,
+                ()
+            )?;
         }
 
         Ok(exec.trace())
