@@ -115,13 +115,14 @@ impl SampleSite {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use approx::assert_relative_eq;
 
     #[test]
     fn test_sample_site_creation() {
         let site = SampleSite::new(Address::new("test"), 1.0, -0.5, "normal", vec![0.0, 1.0]);
 
-        assert_eq!(site.value, 1.0);
-        assert_eq!(site.log_prob, -0.5);
+        assert_relative_eq!(site.value, 1.0);
+        assert_relative_eq!(site.log_prob, -0.5);
         assert!(!site.is_observed());
     }
 
@@ -130,7 +131,7 @@ mod tests {
         let site = SampleSite::observed(Address::new("obs"), 2.5, -1.0, "normal", vec![2.0, 1.0]);
 
         assert!(site.is_observed());
-        assert_eq!(site.observed, Some(2.5));
+        assert_relative_eq!(site.observed.unwrap(), 2.5);
     }
 
     #[test]
@@ -138,7 +139,7 @@ mod tests {
         let mut site = SampleSite::new(Address::new("x"), 1.0, -0.5, "normal", vec![0.0, 1.0]);
 
         site.update(2.0, -1.5);
-        assert_eq!(site.value, 2.0);
-        assert_eq!(site.log_prob, -1.5);
+        assert_relative_eq!(site.value, 2.0);
+        assert_relative_eq!(site.log_prob, -1.5);
     }
 }

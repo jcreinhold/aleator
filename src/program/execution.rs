@@ -276,6 +276,7 @@ impl<R: Rng> fmt::Debug for Executor<R> {
 mod tests {
     use super::*;
     use crate::distributions::Normal;
+    use approx::assert_relative_eq;
     use rand::rng;
 
     #[test]
@@ -298,7 +299,7 @@ mod tests {
 
         let site = trace.get(&Address::new("obs")).unwrap();
         assert!(site.is_observed());
-        assert_eq!(site.value, 2.5);
+        assert_relative_eq!(site.value, 2.5);
     }
 
     #[test]

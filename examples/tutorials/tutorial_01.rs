@@ -1,4 +1,10 @@
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    clippy::float_cmp,
+    clippy::arithmetic_side_effects,
+    clippy::cast_precision_loss,
+    clippy::indexing_slicing
+)]
 //! # Tutorial 1: Your First Random Sample
 //!
 //! In this tutorial, we will create a simple weather prediction model that generates
@@ -22,7 +28,7 @@
 use aleator::distributions::{Bernoulli, Normal};
 use aleator::inference::forward_sample;
 use aleator::program::ProgramError;
-use rand::thread_rng;
+use rand::rng;
 
 /// Weather prediction result
 #[derive(Debug, Clone)]
@@ -50,11 +56,11 @@ impl WeatherPrediction {
 pub fn generate_weather_prediction() -> Result<WeatherPrediction, ProgramError> {
     // Step 1: Sample a single weather prediction
     // We start by creating a program that randomly chooses the weather type
-    let samples = forward_sample(thread_rng(), 1, |exec| {
+    let samples = forward_sample(rng(), 1, |exec| {
         // Sample weather type: 1.0 = sunny, 0.0 = cloudy
         // We use a Bernoulli distribution with probability 0.7 for sunny days
         let is_sunny_value = exec.sample("weather_type", &Bernoulli::new(0.7).unwrap())?;
-        let is_sunny = is_sunny_value == 1.0;
+        let is_sunny = (is_sunny_value - 1.0).abs() < f64::EPSILON;
 
         // Sample temperature based on weather type
         // Sunny days are warmer on average than cloudy days
@@ -83,7 +89,7 @@ pub fn generate_weather_prediction() -> Result<WeatherPrediction, ProgramError> 
 ///
 /// Shows how to create multiple samples from the same probabilistic model
 pub fn generate_weather_forecast(num_days: usize) -> Result<Vec<WeatherPrediction>, ProgramError> {
-    let samples = forward_sample(thread_rng(), num_days, |exec| {
+    let samples = forward_sample(rng(), num_days, |exec| {
         // Same model as above, but we'll generate multiple samples
         let is_sunny_value = exec.sample("weather_type", &Bernoulli::new(0.7).unwrap())?;
         let is_sunny = is_sunny_value == 1.0;

@@ -154,6 +154,7 @@ impl<'a> TraceReplay<'a> {
 mod tests {
     use super::*;
     use crate::trace::SampleSite;
+    use approx::assert_relative_eq;
 
     #[test]
     fn test_replay_basic() {
@@ -203,7 +204,7 @@ mod tests {
         replay.set_override(addr1.clone(), 5.0);
 
         let new_trace = replay.to_trace();
-        assert_eq!(new_trace.get(&addr1).unwrap().value, 5.0);
-        assert_eq!(new_trace.get(&addr2).unwrap().value, 2.0);
+        assert_relative_eq!(new_trace.get(&addr1).unwrap().value, 5.0);
+        assert_relative_eq!(new_trace.get(&addr2).unwrap().value, 2.0);
     }
 }

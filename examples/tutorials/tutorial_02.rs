@@ -1,4 +1,10 @@
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    clippy::float_cmp,
+    clippy::arithmetic_side_effects,
+    clippy::cast_precision_loss,
+    clippy::indexing_slicing
+)]
 //! # Tutorial 2: Flipping Coins with Code
 //!
 //! In this tutorial, we will simulate coin flips and analyze the results to understand
@@ -24,7 +30,7 @@
 use aleator::distributions::Bernoulli;
 use aleator::inference::forward_sample;
 use aleator::program::ProgramError;
-use rand::thread_rng;
+use rand::rng;
 
 /// Represents the outcome of a coin flip
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,7 +100,7 @@ pub fn flip_fair_coin(num_flips: usize) -> Result<CoinFlipResults, ProgramError>
 pub fn flip_biased_coin(num_flips: usize, heads_probability: f64) -> Result<CoinFlipResults, ProgramError> {
     // Step 1: Create a Bernoulli distribution for the coin
     // The Bernoulli distribution models a coin flip: 1.0 = heads, 0.0 = tails
-    let samples = forward_sample(thread_rng(), num_flips, |exec| {
+    let samples = forward_sample(rng(), num_flips, |exec| {
         // Each sample represents one coin flip
         let flip_value = exec.sample("coin_flip", &Bernoulli::new(heads_probability).unwrap())?;
         Ok(flip_value)

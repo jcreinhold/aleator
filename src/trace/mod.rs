@@ -231,6 +231,7 @@ impl Trace {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use approx::assert_relative_eq;
 
     #[test]
     fn test_trace_operations() {
@@ -243,10 +244,10 @@ mod tests {
         trace.add_site(site2).unwrap();
 
         assert_eq!(trace.len(), 2);
-        assert_eq!(trace.log_prob(), -3.0);
+        assert_relative_eq!(trace.log_prob(), -3.0);
 
         let x_site = trace.get(&Address::new("x")).unwrap();
-        assert_eq!(x_site.value, 1.0);
+        assert_relative_eq!(x_site.value, 1.0);
     }
 
     #[test]

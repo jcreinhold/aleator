@@ -224,6 +224,7 @@ mod tests {
         let mut successes = 0;
         let n_samples = 10000;
         for _ in 0..n_samples {
+            #[allow(clippy::float_cmp)]
             if dist.sample(&mut rng) == 1.0 {
                 successes += 1;
             }
@@ -234,7 +235,7 @@ mod tests {
         // Test log probability
         assert_relative_eq!(dist.log_prob(&1.0), 0.7_f64.ln());
         assert_relative_eq!(dist.log_prob(&0.0), 0.3_f64.ln());
-        assert_eq!(dist.log_prob(&0.5), f64::NEG_INFINITY);
+        assert!(dist.log_prob(&0.5).is_infinite() && dist.log_prob(&0.5).is_sign_negative());
     }
 
     #[test]
@@ -250,18 +251,29 @@ mod tests {
         let mut rng = rng();
 
         // Check normalization
-        assert_relative_eq!(dist.probs()[0], 0.25);
-        assert_relative_eq!(dist.probs()[1], 0.5);
-        assert_relative_eq!(dist.probs()[2], 0.25);
+        let probs = dist.probs();
+        #[allow(clippy::indexing_slicing)]
+        {
+            assert_relative_eq!(probs[0], 0.25);
+            assert_relative_eq!(probs[1], 0.5);
+            assert_relative_eq!(probs[2], 0.25);
+        }
 
         // Test sampling
         let mut counts = [0; 3];
         let n_samples = 10000;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         for _ in 0..n_samples {
             let sample = dist.sample(&mut rng) as usize;
-            counts[sample] += 1;
+            if sample < counts.len() {
+                #[allow(clippy::indexing_slicing)]
+                {
+                    counts[sample] += 1;
+                }
+            }
         }
 
+        #[allow(clippy::cast_precision_loss)]
         let empirical_probs: Vec<f64> = counts.iter().map(|&c| f64::from(c) / f64::from(n_samples)).collect();
 
         for (emp, expected) in empirical_probs.iter().zip(dist.probs()) {
@@ -271,8 +283,8 @@ mod tests {
         // Test log probability
         assert_relative_eq!(dist.log_prob(&0.0), 0.25_f64.ln());
         assert_relative_eq!(dist.log_prob(&1.0), 0.5_f64.ln());
-        assert_eq!(dist.log_prob(&3.0), f64::NEG_INFINITY);
-        assert_eq!(dist.log_prob(&-1.0), f64::NEG_INFINITY);
+        assert!(dist.log_prob(&3.0).is_infinite() && dist.log_prob(&3.0).is_sign_negative());
+        assert!(dist.log_prob(&-1.0).is_infinite() && dist.log_prob(&-1.0).is_sign_negative());
     }
 
     #[test]

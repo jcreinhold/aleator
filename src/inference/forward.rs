@@ -159,6 +159,7 @@ mod tests {
     use super::*;
     use crate::distributions::{Bernoulli, Normal};
     use crate::program::Address;
+    use approx::assert_relative_eq;
     use rand::rng;
 
     #[test]
@@ -188,17 +189,18 @@ mod tests {
 
         // In simple forward sampling, observations don't constrain the samples
         // This just tests that the observation is recorded properly
+        #[allow(clippy::indexing_slicing)]
         let trace = &result.samples[0].1;
         let obs_site = trace.get(&Address::new("obs")).unwrap();
         assert!(obs_site.is_observed());
-        assert_eq!(obs_site.value, 0.5);
+        assert_relative_eq!(obs_site.value, 0.5);
     }
 
     #[test]
     fn test_forward_sampling_mixture() {
         let result = forward_sample(rng(), 1000, |exec| {
             let coin = exec.sample("coin", &Bernoulli::new(0.3).unwrap())?;
-            let x = if coin == 1.0 {
+            let x = if (coin - 1.0).abs() < f64::EPSILON {
                 exec.sample("x", &Normal::new(5.0, 1.0).unwrap())?
             } else {
                 exec.sample("x", &Normal::new(-5.0, 1.0).unwrap())?
@@ -212,6 +214,7 @@ mod tests {
         // Check bimodal distribution
         let positive_count = result.samples.iter().filter(|(x, _)| *x > 0.0).count();
 
+        #[allow(clippy::cast_precision_loss)]
         let proportion = positive_count as f64 / result.samples.len() as f64;
         // Should be approximately 0.3
         assert!((proportion - 0.3).abs() < 0.05);

@@ -161,7 +161,7 @@ impl Distribution for Uniform {
     type Value = f64;
 
     fn sample<R: Rng + ?Sized>(&self, rng: &mut R) -> Self::Value {
-        let dist = RandUniform::new(self.low, self.high);
+        let dist = RandUniform::new(self.low, self.high).expect("Valid parameters already checked");
         dist.sample(rng)
     }
 
@@ -195,6 +195,7 @@ mod tests {
 
         // Test sampling
         let samples: Vec<f64> = (0..1000).map(|_| dist.sample(&mut rng)).collect();
+        #[allow(clippy::cast_precision_loss)]
         let mean: f64 = samples.iter().sum::<f64>() / samples.len() as f64;
         assert_relative_eq!(mean, 0.0, epsilon = 0.1);
 
@@ -229,11 +230,11 @@ mod tests {
 
         // Test log probability
         let log_prob = dist.log_prob(&0.5);
-        assert_eq!(log_prob, 0.0); // ln(1) = 0
+        assert_relative_eq!(log_prob, 0.0, epsilon = 1e-10); // ln(1) = 0
 
         // Test out of bounds
-        assert_eq!(dist.log_prob(&-0.1), f64::NEG_INFINITY);
-        assert_eq!(dist.log_prob(&1.1), f64::NEG_INFINITY);
+        assert!(dist.log_prob(&-0.1).is_infinite() && dist.log_prob(&-0.1).is_sign_negative());
+        assert!(dist.log_prob(&1.1).is_infinite() && dist.log_prob(&1.1).is_sign_negative());
     }
 
     #[test]

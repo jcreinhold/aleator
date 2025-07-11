@@ -1,4 +1,10 @@
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    clippy::float_cmp,
+    clippy::arithmetic_side_effects,
+    clippy::cast_precision_loss,
+    clippy::indexing_slicing
+)]
 //! # Tutorial 3: Modeling Uncertainty
 //!
 //! In this tutorial, we will learn how to model measurement uncertainty using Gaussian
@@ -23,7 +29,7 @@
 use aleator::distributions::Normal;
 use aleator::inference::forward_sample;
 use aleator::program::ProgramError;
-use rand::thread_rng;
+use rand::rng;
 
 /// Represents a measurement with uncertainty
 #[derive(Debug, Clone)]
@@ -51,7 +57,7 @@ impl UncertainMeasurement {
 
     /// Generate samples from this uncertain measurement
     pub fn generate_samples(&mut self, num_samples: usize) -> Result<(), ProgramError> {
-        let samples = forward_sample(thread_rng(), num_samples, |exec| {
+        let samples = forward_sample(rng(), num_samples, |exec| {
             let measurement = exec.sample("measurement", &Normal::new(self.mean, self.std_dev).unwrap())?;
             Ok(measurement)
         })?;

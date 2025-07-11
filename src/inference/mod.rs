@@ -127,6 +127,7 @@ impl InferenceStats {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use approx::assert_relative_eq;
 
     #[test]
     fn test_inference_config() {
@@ -148,6 +149,6 @@ mod tests {
             elapsed_secs: Some(1.5),
         };
 
-        assert_eq!(stats.acceptance_rate(), 0.8);
+        assert_relative_eq!(stats.acceptance_rate(), 0.8);
     }
 }

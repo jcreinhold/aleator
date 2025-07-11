@@ -1,4 +1,11 @@
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    clippy::float_cmp,
+    clippy::arithmetic_side_effects,
+    clippy::cast_precision_loss,
+    clippy::indexing_slicing,
+    clippy::cast_precision_loss
+)]
 //! # Tutorial 4: Simple Predictions
 //!
 //! In this tutorial, we will create a simple linear regression model to make predictions
@@ -26,7 +33,7 @@
 use aleator::distributions::Normal;
 use aleator::inference::forward_sample;
 use aleator::program::ProgramError;
-use rand::thread_rng;
+use rand::rng;
 
 /// A simple linear regression model: y = slope * x + intercept + noise
 #[derive(Debug, Clone)]
@@ -57,7 +64,7 @@ impl LinearModel {
 
     /// Generate a single prediction for a given x value
     pub fn predict(&self, x: f64) -> Result<f64, ProgramError> {
-        let samples = forward_sample(thread_rng(), 1, |exec| {
+        let samples = forward_sample(rng(), 1, |exec| {
             // Calculate the mean prediction
             let mean_y = self.slope.mul_add(x, self.intercept);
 
@@ -72,7 +79,7 @@ impl LinearModel {
 
     /// Generate multiple predictions for a given x value to quantify uncertainty
     pub fn predict_with_uncertainty(&self, x: f64, num_samples: usize) -> Result<PredictionResult, ProgramError> {
-        let samples = forward_sample(thread_rng(), num_samples, |exec| {
+        let samples = forward_sample(rng(), num_samples, |exec| {
             // Calculate the mean prediction
             let mean_y = self.slope.mul_add(x, self.intercept);
 
@@ -245,17 +252,18 @@ pub fn generate_and_analyze_data() -> Result<(), ProgramError> {
 
     // Calculate some statistics
     let weights: Vec<f64> = data.iter().map(|p| p.y).collect();
-    let mean_weight = weights.iter().sum::<f64>() / weights.len() as f64;
+    let weights_len = weights.len();
+    let mean_weight = weights.iter().sum::<f64>() / (weights_len as f64);
     let height_range = heights.iter().fold(f64::INFINITY, |a, &b| a.min(b));
     let height_max = heights.iter().fold(f64::NEG_INFINITY, |a, &b| a.max(b));
 
     println!("\nData summary:");
     println!("  Height range: {height_range:.0} - {height_max:.0} cm");
     println!("  Mean weight: {mean_weight:.1} kg");
-    println!(
-        "  Standard deviation of weights: {:.1} kg",
-        (weights.iter().map(|&w| (w - mean_weight).powi(2)).sum::<f64>() / (weights.len() - 1) as f64).sqrt()
-    );
+    println!("  Standard deviation of weights: {:.1} kg", {
+        let len_minus_one = weights.len() - 1;
+        (weights.iter().map(|&w| (w - mean_weight).powi(2)).sum::<f64>() / (len_minus_one as f64)).sqrt()
+    });
 
     Ok(())
 }
@@ -280,7 +288,8 @@ pub fn make_predictions_tutorial() -> Result<(), ProgramError> {
     println!("\nSample predictions for 170 cm:");
     let sample_pred = model.predict_with_uncertainty(170.0, 10)?;
     for (i, &weight) in sample_pred.predictions.iter().enumerate() {
-        println!("  Sample {}: {:.1} kg", i + 1, weight);
+        let sample_num = i + 1;
+        println!("  Sample {sample_num}: {weight:.1} kg");
     }
 
     Ok(())
