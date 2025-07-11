@@ -107,14 +107,11 @@ impl<R: Rng> Program<R> for ComplexModel {
 
         // Individual parameter for each observation
         for (i, &obs) in self.observations.iter().enumerate() {
-            let individual_mean = exec.sample(
-                &format!("mean_{}", i),
-                &Normal::new(0.0, 1.0)?
-            )?;
+            let individual_mean = exec.sample(&format!("mean_{}", i), &Normal::new(0.0, 1.0)?)?;
             exec.observe(
                 &format!("obs_{}", i),
                 &Normal::new(individual_mean, 1.0)?,
-                obs
+                obs,
             )?;
         }
 
@@ -143,12 +140,8 @@ impl<R: Rng> Program<R> for TightlyCoupledModel {
 
         // Problem: a and b are nearly interchangeable
         for (i, &obs) in self.observations.iter().enumerate() {
-            let prediction = a + b;  // Can't distinguish a from b!
-            exec.observe(
-                &format!("obs_{}", i),
-                &Normal::new(prediction, 0.1)?,
-                obs
-            )?;
+            let prediction = a + b; // Can't distinguish a from b!
+            exec.observe(&format!("obs_{}", i), &Normal::new(prediction, 0.1)?, obs)?;
         }
 
         Ok(exec.trace())
@@ -327,7 +320,7 @@ impl<R: Rng> Program<R> for MiniBatchModel {
             exec.observe(
                 &format!("obs_{}", i),
                 &LogLikelihood::new(log_likelihood * scaling_factor)?,
-                ()
+                (),
             )?;
         }
 
@@ -345,13 +338,13 @@ For real-time applications, compress your models:
 ```rust
 // Full model: High accuracy, slow
 struct FullModel {
-    parameters: Vec<f64>,  // 1000 parameters
+    parameters: Vec<f64>, // 1000 parameters
 }
 
 // Compressed model: Lower accuracy, fast
 struct CompressedModel {
-    essential_parameters: Vec<f64>,  // 50 most important parameters
-    default_values: HashMap<String, f64>,  // Defaults for others
+    essential_parameters: Vec<f64>,       // 50 most important parameters
+    default_values: HashMap<String, f64>, // Defaults for others
 }
 
 impl CompressedModel {
@@ -401,8 +394,8 @@ struct ClimateModel {
 ```rust
 // Portfolio risk model
 struct PortfolioRisk {
-    assets: Vec<Asset>,      // 100 assets
-    correlations: Matrix,    // 100x100 correlation matrix
+    assets: Vec<Asset>,       // 100 assets
+    correlations: Matrix,     // 100x100 correlation matrix
     scenarios: Vec<Scenario>, // 1000 economic scenarios
 }
 
@@ -488,7 +481,7 @@ let samples = gpu_sampler.parallel_chains(&model, 1000)?;  // 1000 chains in par
 
 ```rust
 // Future: Compiler optimizations
-#[optimize_for_speed]  // Hypothetical attribute
+#[optimize_for_speed] // Hypothetical attribute
 struct FastModel {
     // Compiler automatically:
     // - Vectorizes operations

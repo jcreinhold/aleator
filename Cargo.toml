@@ -91,6 +91,7 @@ thiserror = "2.0"
 [dev-dependencies]
 approx = "0.5"
 criterion = { version = "0.6", features = ["html_reports"] }
+doc-comment = "0.3"
 
 [[bench]]
 harness = false

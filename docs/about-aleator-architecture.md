@@ -170,8 +170,11 @@ Different problems need different inference algorithms. Aleator makes them plugg
 
 ```rust
 pub trait Inference<R: Rng> {
-    fn infer<P: Program<R>>(&mut self, program: &P, num_samples: usize)
-        -> Result<Vec<Trace>, InferenceError>;
+    fn infer<P: Program<R>>(
+        &mut self,
+        program: &P,
+        num_samples: usize,
+    ) -> Result<Vec<Trace>, InferenceError>;
 }
 ```
 

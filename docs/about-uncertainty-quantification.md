@@ -170,8 +170,8 @@ Prediction intervals include both parameter uncertainty AND future randomness:
 ```rust
 // You're predicting tomorrow's sales
 struct SalesModel {
-    trend_uncertainty: f64,      // We're unsure about the trend
-    daily_variation: f64,        // Sales vary day-to-day regardless
+    trend_uncertainty: f64, // We're unsure about the trend
+    daily_variation: f64,   // Sales vary day-to-day regardless
 }
 
 fn predict_tomorrow_sales(model: &SalesModel, posterior_samples: &[f64]) -> (f64, f64) {
@@ -179,7 +179,7 @@ fn predict_tomorrow_sales(model: &SalesModel, posterior_samples: &[f64]) -> (f64
 
     for &trend in posterior_samples {
         // Parameter uncertainty
-        let expected_sales = 1000.0 + trend * 1.0;  // tomorrow is day 1
+        let expected_sales = 1000.0 + trend * 1.0; // tomorrow is day 1
 
         // Plus aleatory uncertainty
         let actual_sales = sample_normal(expected_sales, model.daily_variation);
@@ -273,14 +273,17 @@ A/B test with UQ:
 
 ```rust
 struct ABTestResult {
-    improvement_samples: Vec<f64>,  // B - A for each posterior sample
+    improvement_samples: Vec<f64>, // B - A for each posterior sample
 }
 
 impl ABTestResult {
     fn analyze(&self) -> ABTestAnalysis {
-        let prob_b_better = self.improvement_samples.iter()
+        let prob_b_better = self
+            .improvement_samples
+            .iter()
             .filter(|&&x| x > 0.0)
-            .count() as f64 / self.improvement_samples.len() as f64;
+            .count() as f64
+            / self.improvement_samples.len() as f64;
 
         let expected_improvement = mean(&self.improvement_samples);
         let improvement_interval = compute_credible_interval(&self.improvement_samples);
@@ -295,10 +298,12 @@ impl ABTestResult {
 
     fn compute_expected_loss(&self) -> f64 {
         // If we choose B but A is actually better, how much do we lose?
-        self.improvement_samples.iter()
+        self.improvement_samples
+            .iter()
             .filter(|&&x| x < 0.0)
-            .map(|&x| -x)  // Convert to loss
-            .sum::<f64>() / self.improvement_samples.len() as f64
+            .map(|&x| -x) // Convert to loss
+            .sum::<f64>()
+            / self.improvement_samples.len() as f64
     }
 }
 
@@ -394,7 +399,7 @@ Same expected value, very different risks! UQ helps you make better decisions:
 ```rust
 fn evaluate_investment(return_samples: &[f64], risk_tolerance: f64) -> f64 {
     let expected_return = mean(return_samples);
-    let downside_risk = percentile(return_samples, 0.05);  // 5th percentile
+    let downside_risk = percentile(return_samples, 0.05); // 5th percentile
 
     // Risk-adjusted value
     expected_return + risk_tolerance * downside_risk
@@ -408,13 +413,15 @@ UQ enables robust decision-making:
 ```rust
 fn robust_decision<T>(options: Vec<T>, scenarios: &[Scenario]) -> T {
     // Find option that performs well across all uncertain scenarios
-    options.into_iter()
+    options
+        .into_iter()
         .max_by_key(|option| {
-            let worst_case = scenarios.iter()
+            let worst_case = scenarios
+                .iter()
                 .map(|scenario| evaluate(option, scenario))
                 .min()
                 .unwrap();
-            worst_case  // Maximize the worst-case outcome
+            worst_case // Maximize the worst-case outcome
         })
         .unwrap()
 }
@@ -440,8 +447,8 @@ impl LiveUQ {
         let obs_precision = 1.0 / measurement_noise().powi(2);
 
         let new_precision = precision + obs_precision;
-        let new_estimate = (precision * self.estimate + obs_precision * new_observation)
-                          / new_precision;
+        let new_estimate =
+            (precision * self.estimate + obs_precision * new_observation) / new_precision;
 
         self.estimate = new_estimate;
         self.uncertainty = (1.0 / new_precision).sqrt();

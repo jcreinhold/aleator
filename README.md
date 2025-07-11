@@ -26,10 +26,10 @@ aleator = "0.1"
 ```rust
 use aleator::distributions::Normal;
 use aleator::inference::forward_sample;
-use rand::thread_rng;
+use rand::rng;
 
 // Define a simple Bayesian linear regression model
-let samples = forward_sample(thread_rng(), 1000, |exec| {
+let samples = forward_sample(rng(), 1000, |exec| {
     // Prior on slope
     let slope = exec.sample("slope", &Normal::new(0.0, 1.0).unwrap())?;
 
@@ -57,9 +57,9 @@ Aleator supports hierarchical addressing for complex nested models:
 ```rust
 use aleator::distributions::{Normal, Bernoulli};
 use aleator::inference::forward_sample;
-use rand::thread_rng;
+use rand::rng;
 
-let samples = forward_sample(thread_rng(), 500, |exec| {
+let samples = forward_sample(rng(), 500, |exec| {
     exec.enter_context("model");
 
     // Global parameters
@@ -92,9 +92,9 @@ println!("Hierarchical model samples: {}", samples.samples.len());
 ```rust
 use aleator::distributions::{Normal, Bernoulli};
 use aleator::inference::forward_sample;
-use rand::thread_rng;
+use rand::rng;
 
-let samples = forward_sample(thread_rng(), 1000, |exec| {
+let samples = forward_sample(rng(), 1000, |exec| {
     // Mixture component selection
     let component = exec.sample("component", &Bernoulli::new(0.3).unwrap())?;
 
@@ -126,10 +126,10 @@ All distributions implement the `Distribution` trait:
 
 ```rust
 use aleator::distributions::{Distribution, Normal};
-use rand::thread_rng;
+use rand::rng;
 
 let dist = Normal::new(0.0, 1.0).unwrap();
-let mut rng = thread_rng();
+let mut rng = rng();
 
 let sample = dist.sample(&mut rng);
 let log_prob = dist.log_prob(&sample);
@@ -187,9 +187,9 @@ The executor manages program state and sampling:
 ```rust
 use aleator::program::Executor;
 use aleator::distributions::Normal;
-use rand::thread_rng;
+use rand::rng;
 
-let mut exec = Executor::new(thread_rng());
+let mut exec = Executor::new(rng());
 
 // Sample from a distribution
 let x = exec.sample("x", &Normal::new(0.0, 1.0).unwrap()).unwrap();
@@ -209,14 +209,14 @@ Currently implements forward sampling with an extensible interface:
 ```rust
 use aleator::inference::{ForwardSampler, Inference, InferenceConfig};
 use aleator::distributions::Normal;
-use rand::thread_rng;
+use rand::rng;
 
 let config = InferenceConfig::new(100)
     .with_rejected(true)
     .with_max_rejections(Some(1000));
 
 let mut sampler = ForwardSampler::new();
-let result = sampler.infer(thread_rng(), |exec| {
+let result = sampler.infer(rng(), |exec| {
     exec.sample("x", &Normal::new(0.0, 1.0).unwrap())
 }, config).unwrap();
 
@@ -256,7 +256,7 @@ impl Exponential {
     pub fn new(rate: f64) -> Result<Self, DistributionError> {
         if rate <= 0.0 {
             return Err(DistributionError::InvalidParameter(
-                "Rate must be positive".to_string()
+                "Rate must be positive".to_string(),
             ));
         }
         Ok(Self { rate })

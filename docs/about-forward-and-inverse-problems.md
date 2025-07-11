@@ -47,22 +47,13 @@ fn simulate_print(params: &PrinterParams) -> Result<PrintQuality, Error> {
     let mut exec = Executor::new(thread_rng());
 
     // Temperature affects material flow
-    let viscosity = exec.sample(
-        "viscosity",
-        &Normal::new(300.0 / params.nozzle_temp, 0.1)?
-    )?;
+    let viscosity = exec.sample("viscosity", &Normal::new(300.0 / params.nozzle_temp, 0.1)?)?;
 
     // Bed adhesion depends on temperature difference
-    let adhesion = exec.sample(
-        "adhesion",
-        &Beta::new(params.bed_temp / 100.0, 2.0)?
-    )?;
+    let adhesion = exec.sample("adhesion", &Beta::new(params.bed_temp / 100.0, 2.0)?)?;
 
     // Layer bonding depends on flow rate
-    let bonding = exec.sample(
-        "bonding",
-        &Normal::new(params.flow_rate * adhesion, 0.2)?
-    )?;
+    let bonding = exec.sample("bonding", &Normal::new(params.flow_rate * adhesion, 0.2)?)?;
 
     // Overall quality combines all factors
     let quality = viscosity * adhesion * bonding;
@@ -118,7 +109,7 @@ impl<R: Rng> Program<R> for PrinterCalibration {
             exec.observe(
                 &format!("quality_{}", i),
                 &Normal::new(predicted, 5.0)?,
-                observed
+                observed,
             )?;
         }
 
@@ -160,14 +151,17 @@ Every inverse problem contains a forward problem:
 // The complete loop
 fn calibrate_printer(observations: Vec<PrintQuality>) -> CalibrationResult {
     // Define the inverse problem
-    let model = PrinterCalibration { observed_qualities: observations };
+    let model = PrinterCalibration {
+        observed_qualities: observations,
+    };
 
     // Run inference (this calls the forward model repeatedly)
     let mut inference = ForwardSampler::new();
     let posterior_samples = inference.infer(&model, 1000)?;
 
     // Extract likely parameter values
-    let nozzle_temps: Vec<f64> = posterior_samples.iter()
+    let nozzle_temps: Vec<f64> = posterior_samples
+        .iter()
         .map(|trace| trace.get_value("nozzle_temp").unwrap())
         .collect();
 
@@ -215,7 +209,7 @@ calibrate_with_n_observations(100) // ±3°C uncertainty
 ```rust
 // Simplified CT scan model
 struct CTScan {
-    measurements: Array2<f64>,  // X-ray intensity at each angle/position
+    measurements: Array2<f64>, // X-ray intensity at each angle/position
 }
 
 impl<R: Rng> Program<R> for CTScan {
@@ -228,7 +222,7 @@ impl<R: Rng> Program<R> for CTScan {
             for j in 0..100 {
                 tissue_density[[i, j]] = exec.sample(
                     &format!("density_{}_{}", i, j),
-                    &Normal::new(1.0, 0.3)?  // Prior: soft tissue
+                    &Normal::new(1.0, 0.3)?, // Prior: soft tissue
                 )?;
             }
         }
@@ -238,9 +232,11 @@ impl<R: Rng> Program<R> for CTScan {
 
         // Compare with actual measurements
         for ((i, j), &measured) in self.measurements.indexed_iter() {
-            exec.observe(&format!("ray_{}_{}", i, j),
-                        &Normal::new(predicted_measurements[[i, j]], 0.1)?,
-                        measured)?;
+            exec.observe(
+                &format!("ray_{}_{}", i, j),
+                &Normal::new(predicted_measurements[[i, j]], 0.1)?,
+                measured,
+            )?;
         }
 
         Ok(exec.trace())

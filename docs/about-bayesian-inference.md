@@ -120,9 +120,9 @@ Every time Aleator runs your model, it creates a trace—a complete record of wh
 
 ```rust
 pub struct Trace {
-    sites: HashMap<String, SampleSite>,  // What values were sampled
-    log_prob: f64,                       // How probable this scenario is
-    observations: HashMap<String, f64>,   // What data was observed
+    sites: HashMap<String, SampleSite>, // What values were sampled
+    log_prob: f64,                      // How probable this scenario is
+    observations: HashMap<String, f64>, // What data was observed
 }
 ```
 

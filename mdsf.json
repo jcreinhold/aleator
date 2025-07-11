@@ -1,0 +1,13 @@
+{
+  "$schema": "https://raw.githubusercontent.com/hougesen/mdsf/main/schemas/v0.10.1/mdsf.schema.json",
+  "languages": {
+    "javascript": "prettier",
+    "json": "prettier",
+    "python": "ruff:format",
+    "rust": "rustfmt",
+    "shell": "shfmt",
+    "toml": "taplo",
+    "typescript": "prettier",
+    "yaml": "prettier"
+  }
+}
