@@ -172,7 +172,7 @@ impl Distribution for Categorical {
 
     #[allow(clippy::cast_precision_loss)]
     fn sample<R: Rng + ?Sized>(&self, rng: &mut R) -> Self::Value {
-        let u: f64 = rng.r#gen();
+        let u: f64 = rng.random();
         let mut cumsum = 0.0;
 
         for (i, &p) in self.probs.iter().enumerate() {
@@ -213,12 +213,12 @@ impl Distribution for Categorical {
 mod tests {
     use super::*;
     use approx::assert_relative_eq;
-    use rand::thread_rng;
+    use rand::rng;
 
     #[test]
     fn test_bernoulli_distribution() {
         let dist = Bernoulli::new(0.7).unwrap();
-        let mut rng = thread_rng();
+        let mut rng = rng();
 
         // Test sampling
         let mut successes = 0;
@@ -247,7 +247,7 @@ mod tests {
     #[test]
     fn test_categorical_distribution() {
         let dist = Categorical::new(vec![1.0, 2.0, 1.0]).unwrap();
-        let mut rng = thread_rng();
+        let mut rng = rng();
 
         // Check normalization
         assert_relative_eq!(dist.probs()[0], 0.25);

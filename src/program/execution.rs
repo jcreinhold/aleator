@@ -276,11 +276,11 @@ impl<R: Rng> fmt::Debug for Executor<R> {
 mod tests {
     use super::*;
     use crate::distributions::Normal;
-    use rand::thread_rng;
+    use rand::rng;
 
     #[test]
     fn test_basic_sampling() {
-        let mut exec = Executor::new(thread_rng());
+        let mut exec = Executor::new(rng());
         let x = exec.sample("x", &Normal::new(0.0, 1.0).unwrap()).unwrap();
 
         assert!(x.is_finite());
@@ -290,7 +290,7 @@ mod tests {
 
     #[test]
     fn test_observation() {
-        let mut exec = Executor::new(thread_rng());
+        let mut exec = Executor::new(rng());
         exec.observe("obs", &Normal::new(0.0, 1.0).unwrap(), 2.5).unwrap();
 
         let trace = exec.trace();
@@ -303,7 +303,7 @@ mod tests {
 
     #[test]
     fn test_hierarchical_addressing() {
-        let mut exec = Executor::new(thread_rng());
+        let mut exec = Executor::new(rng());
 
         exec.enter_context("model");
         let x = exec.sample("x", &Normal::new(0.0, 1.0).unwrap()).unwrap();

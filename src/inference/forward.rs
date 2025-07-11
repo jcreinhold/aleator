@@ -159,11 +159,11 @@ mod tests {
     use super::*;
     use crate::distributions::{Bernoulli, Normal};
     use crate::program::Address;
-    use rand::thread_rng;
+    use rand::rng;
 
     #[test]
     fn test_forward_sampling() {
-        let result = forward_sample(thread_rng(), 100, |exec| {
+        let result = forward_sample(rng(), 100, |exec| {
             let x = exec.sample("x", &Normal::new(0.0, 1.0).unwrap())?;
             Ok(x)
         })
@@ -177,7 +177,7 @@ mod tests {
 
     #[test]
     fn test_forward_sampling_with_observation() {
-        let result = forward_sample(thread_rng(), 50, |exec| {
+        let result = forward_sample(rng(), 50, |exec| {
             let x = exec.sample("x", &Normal::new(0.0, 1.0).unwrap())?;
             exec.observe("obs", &Normal::new(x, 0.1).unwrap(), 0.5)?;
             Ok(x)
@@ -196,7 +196,7 @@ mod tests {
 
     #[test]
     fn test_forward_sampling_mixture() {
-        let result = forward_sample(thread_rng(), 1000, |exec| {
+        let result = forward_sample(rng(), 1000, |exec| {
             let coin = exec.sample("coin", &Bernoulli::new(0.3).unwrap())?;
             let x = if coin == 1.0 {
                 exec.sample("x", &Normal::new(5.0, 1.0).unwrap())?
@@ -225,7 +225,7 @@ mod tests {
 
         // Program that always fails
         let result = sampler.infer(
-            thread_rng(),
+            rng(),
             |_exec: &mut Executor<_>| Err::<f64, _>(ProgramError::Execution("Always fails".to_string())),
             config,
         );

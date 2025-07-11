@@ -186,12 +186,12 @@ impl Distribution for Uniform {
 mod tests {
     use super::*;
     use approx::assert_relative_eq;
-    use rand::thread_rng;
+    use rand::rng;
 
     #[test]
     fn test_normal_distribution() {
         let dist = Normal::new(0.0, 1.0).unwrap();
-        let mut rng = thread_rng();
+        let mut rng = rng();
 
         // Test sampling
         let samples: Vec<f64> = (0..1000).map(|_| dist.sample(&mut rng)).collect();
@@ -219,7 +219,7 @@ mod tests {
     #[test]
     fn test_uniform_distribution() {
         let dist = Uniform::new(0.0, 1.0).unwrap();
-        let mut rng = thread_rng();
+        let mut rng = rng();
 
         // Test sampling
         for _ in 0..100 {

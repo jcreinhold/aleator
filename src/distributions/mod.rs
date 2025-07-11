@@ -68,12 +68,12 @@ pub enum DistributionError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rand::thread_rng;
+    use rand::rng;
 
     #[test]
     fn test_distribution_trait() {
         let dist = Normal::new(0.0, 1.0).unwrap();
-        let mut rng = thread_rng();
+        let mut rng = rng();
 
         let sample = dist.sample(&mut rng);
         let log_prob = dist.log_prob(&sample);
