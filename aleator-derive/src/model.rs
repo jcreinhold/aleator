@@ -45,7 +45,7 @@ pub fn derive_model(input: &DeriveInput) -> syn::Result<TokenStream> {
     // Validate we have at least one parameter
     if !has_params {
         return Err(syn::Error::new_spanned(
-            &input,
+            input,
             "Model must have at least one #[param] field",
         ));
     }

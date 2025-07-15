@@ -3,12 +3,9 @@
 //! These tests verify the builder pattern implementation with type-state
 //! safety and compile-time guarantees.
 
-use aleator_core::backend::SimpleBackend;
 use aleator_core::distributions::{exponential, gamma};
 use aleator_core::model::{Model, ModelBuilder, SamplingConfig};
-use aleator_core::types::{PositiveReal, Probability};
-use approx::assert_relative_eq;
-use rand::thread_rng;
+use rand::rng;
 
 /// Test basic builder usage
 #[test]
@@ -20,7 +17,7 @@ fn test_basic_builder() {
 
     assert!(model.is_ok());
 
-    let mut rng = thread_rng();
+    let mut rng = rng();
     let sample = model.unwrap().sample(&mut rng).unwrap();
 
     assert!(sample.contains_key("rate"));
@@ -290,7 +287,7 @@ mod proptest_tests {
             prop_assert!(model.is_ok());
 
             if let Ok(m) = model {
-                let mut rng = thread_rng();
+                let mut rng = rng();
                 let sample = m.sample(&mut rng);
                 prop_assert!(sample.is_ok());
 

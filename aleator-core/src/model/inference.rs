@@ -45,42 +45,42 @@ pub struct SamplingConfigBuilder {
 impl SamplingConfigBuilder {
     /// Set the number of samples.
     #[must_use]
-    pub fn num_samples(mut self, n: usize) -> Self {
+    pub const fn num_samples(mut self, n: usize) -> Self {
         self.config.num_samples = n;
         self
     }
 
     /// Set the number of warmup samples.
     #[must_use]
-    pub fn warmup_samples(mut self, n: usize) -> Self {
+    pub const fn warmup_samples(mut self, n: usize) -> Self {
         self.config.warmup_samples = n;
         self
     }
 
     /// Set the number of chains.
     #[must_use]
-    pub fn chains(mut self, n: usize) -> Self {
+    pub const fn chains(mut self, n: usize) -> Self {
         self.config.chains = n;
         self
     }
 
     /// Set the thinning factor.
     #[must_use]
-    pub fn thin(mut self, n: usize) -> Self {
+    pub const fn thin(mut self, n: usize) -> Self {
         self.config.thin = n;
         self
     }
 
     /// Set the random seed.
     #[must_use]
-    pub fn seed(mut self, seed: u64) -> Self {
+    pub const fn seed(mut self, seed: u64) -> Self {
         self.config.seed = Some(seed);
         self
     }
 
     /// Build the configuration.
     #[must_use]
-    pub fn build(self) -> SamplingConfig {
+    pub const fn build(self) -> SamplingConfig {
         self.config
     }
 }
@@ -100,7 +100,12 @@ pub struct Posterior<M> {
 
 impl<M> Posterior<M> {
     /// Create a new posterior with samples.
-    pub fn new(model: M, samples: Vec<HashMap<String, f64>>, config: SamplingConfig, log_probs: Vec<f64>) -> Self {
+    pub const fn new(
+        model: M,
+        samples: Vec<HashMap<String, f64>>,
+        config: SamplingConfig,
+        log_probs: Vec<f64>,
+    ) -> Self {
         Self {
             model,
             samples,
@@ -110,17 +115,17 @@ impl<M> Posterior<M> {
     }
 
     /// Get the number of samples.
-    pub fn num_samples(&self) -> usize {
+    pub const fn num_samples(&self) -> usize {
         self.samples.len()
     }
 
     /// Get the number of chains.
-    pub fn num_chains(&self) -> usize {
+    pub const fn num_chains(&self) -> usize {
         self.config.chains
     }
 
     /// Get the thinning factor.
-    pub fn thinning(&self) -> usize {
+    pub const fn thinning(&self) -> usize {
         self.config.thin
     }
 
@@ -131,7 +136,7 @@ impl<M> Posterior<M> {
 
     /// Check if a parameter exists.
     pub fn has_param(&self, name: &str) -> bool {
-        self.samples.first().map(|s| s.contains_key(name)).unwrap_or(false)
+        self.samples.first().is_some_and(|s| s.contains_key(name))
     }
 
     /// Get the posterior mean of a parameter.
@@ -174,7 +179,7 @@ impl<M> Posterior<M> {
 
         let mid = values.len() / 2;
         if values.len() % 2 == 0 {
-            Some((values[mid - 1] + values[mid]) / 2.0)
+            Some(f64::midpoint(values[mid - 1], values[mid]))
         } else {
             Some(values[mid])
         }

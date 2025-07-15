@@ -159,7 +159,7 @@ impl<B: ComputationBackend> ModelBuilder<HasParams, B> {
 
     /// Set the sampling configuration.
     #[must_use]
-    pub fn with_config(mut self, config: SamplingConfig) -> Self {
+    pub const fn with_config(mut self, config: SamplingConfig) -> Self {
         self.config = Some(config);
         self
     }

@@ -34,7 +34,7 @@ impl<B: ComputationBackend> ModelParam<B> {
     }
 
     /// Set the parameter value.
-    pub fn with_value(mut self, value: B::Scalar) -> Self {
+    pub const fn with_value(mut self, value: B::Scalar) -> Self {
         self.value = Some(value);
         self
     }
