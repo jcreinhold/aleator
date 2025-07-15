@@ -8,7 +8,7 @@ use crate::distributions::Distribution;
 use std::collections::HashMap;
 use std::marker::PhantomData;
 
-use super::types::{DynamicModel, Model};
+use super::types::{DynamicModel, Model as ModelTrait};
 use super::{ModelError, ModelParam, Plate, Posterior, SamplingConfig};
 
 /// Type state: Model needs parameters to be defined.
@@ -26,12 +26,6 @@ pub struct ModelBuilder<State, B: ComputationBackend = SimpleBackend> {
     config: Option<SamplingConfig>,
     _state: PhantomData<State>,
 }
-
-/// Type alias for a new model builder.
-pub type NewModel<B = SimpleBackend> = ModelBuilder<NeedsParams, B>;
-
-/// Type alias for a model with parameters.
-pub type ConfiguredModel<B = SimpleBackend> = ModelBuilder<HasParams, B>;
 
 /// Type alias for a compiled model.
 pub type CompiledModel<B = SimpleBackend> = ModelBuilder<Complete, B>;
@@ -53,23 +47,30 @@ impl ModelBuilderExt for Model {
     }
 }
 
-impl<B: ComputationBackend> ModelBuilder<NeedsParams, B> {
-    /// Create a new model builder.
-    pub fn new() -> Self {
+impl<B: ComputationBackend> Default for ModelBuilder<NeedsParams, B> {
+    fn default() -> Self {
         Self {
             model: DynamicModel::default(),
             config: None,
             _state: PhantomData,
         }
     }
+}
+
+impl<B: ComputationBackend> ModelBuilder<NeedsParams, B> {
+    /// Create a new model builder.
+    pub fn new() -> Self {
+        Self::default()
+    }
 
     /// Add a parameter to the model.
+    #[allow(clippy::needless_pass_by_value)] // We consume dist for Debug formatting
     pub fn param<D>(mut self, name: impl Into<String>, dist: D) -> ModelBuilder<HasParams, B>
     where
         D: Distribution<B> + 'static + std::fmt::Debug,
     {
         let name = name.into();
-        let prior = format!("{:?}", dist); // TODO: Better serialization
+        let prior = format!("{dist:?}"); // TODO: Better serialization
 
         self.model.params.insert(name.clone(), ModelParam::new(name, prior));
 
@@ -83,12 +84,14 @@ impl<B: ComputationBackend> ModelBuilder<NeedsParams, B> {
 
 impl<B: ComputationBackend> ModelBuilder<HasParams, B> {
     /// Add another parameter to the model.
+    #[must_use]
+    #[allow(clippy::needless_pass_by_value)] // We consume dist for Debug formatting
     pub fn param<D>(mut self, name: impl Into<String>, dist: D) -> Self
     where
         D: Distribution<B> + 'static + std::fmt::Debug,
     {
         let name = name.into();
-        let prior = format!("{:?}", dist); // TODO: Better serialization
+        let prior = format!("{dist:?}"); // TODO: Better serialization
 
         self.model.params.insert(name.clone(), ModelParam::new(name, prior));
 
@@ -96,6 +99,7 @@ impl<B: ComputationBackend> ModelBuilder<HasParams, B> {
     }
 
     /// Add a plate (repeated sampling) to the model.
+    #[must_use]
     pub fn plate<F>(mut self, name: impl Into<String>, size: usize, f: F) -> Self
     where
         F: FnOnce(PlateBuilder<B>) -> PlateBuilder<B>,
@@ -117,6 +121,7 @@ impl<B: ComputationBackend> ModelBuilder<HasParams, B> {
     }
 
     /// Add data to the model.
+    #[must_use]
     pub fn data(mut self, name: impl Into<String>, values: Vec<f64>) -> Self {
         let values_b = values.into_iter().map(B::from_f64).collect();
         self.model.data.insert(name.into(), values_b);
@@ -124,6 +129,7 @@ impl<B: ComputationBackend> ModelBuilder<HasParams, B> {
     }
 
     /// Add an observation.
+    #[must_use]
     pub fn observe<D>(mut self, name: impl Into<String>, _dist: D, value: f64) -> Self
     where
         D: Distribution<B> + 'static,
@@ -133,6 +139,7 @@ impl<B: ComputationBackend> ModelBuilder<HasParams, B> {
     }
 
     /// Add multiple observations.
+    #[must_use]
     pub fn observe_each<F, D>(self, _data_name: &str, _f: F) -> Self
     where
         F: Fn(usize) -> D,
@@ -143,28 +150,25 @@ impl<B: ComputationBackend> ModelBuilder<HasParams, B> {
         self
     }
 
-    /// Add a conditional structure.
-    pub fn conditional<F>(self, _name: impl Into<String>, _f: F) -> Self
-    where
-        F: Fn(&mut ConditionBuilder<B>) -> Result<(), ModelError> + 'static,
-    {
-        // Store conditional logic for execution
-        self
-    }
-
     /// Use a sub-model.
+    #[must_use]
     pub fn submodel(self, _name: impl Into<String>, _model: CompiledModel<B>) -> Self {
         // Integrate sub-model parameters and structure
         self
     }
 
     /// Set the sampling configuration.
+    #[must_use]
     pub fn with_config(mut self, config: SamplingConfig) -> Self {
         self.config = Some(config);
         self
     }
 
     /// Build the model.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the model structure is invalid.
     pub fn build(self) -> Result<CompiledModel<B>, ModelError> {
         // Validate model structure
         self.model.validate()?;
@@ -179,11 +183,15 @@ impl<B: ComputationBackend> ModelBuilder<HasParams, B> {
 
 impl<B: ComputationBackend> CompiledModel<B> {
     /// Sample from the model.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if sampling fails.
     pub fn sample<R: rand::Rng>(&self, rng: &mut R) -> Result<HashMap<String, B::Scalar>, ModelError> {
         let mut samples = HashMap::new();
 
         // Sample each parameter according to its prior
-        for (name, param) in &self.model.params {
+        for name in self.model.params.keys() {
             // Parse prior and sample
             // This is simplified - real implementation would parse prior string
             let value = B::from_f64(rng.random::<f64>());
@@ -194,6 +202,10 @@ impl<B: ComputationBackend> CompiledModel<B> {
     }
 
     /// Run inference on the model.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if inference fails.
     pub fn infer(self) -> Result<Posterior<DynamicModel<B>>, ModelError> {
         let config = self.config.unwrap_or_default();
 
@@ -213,6 +225,10 @@ impl<B: ComputationBackend> CompiledModel<B> {
     }
 
     /// Validate the model structure.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the model structure is invalid.
     pub fn validate(&self) -> Result<(), ModelError> {
         self.model.validate()
     }
@@ -225,14 +241,16 @@ pub struct PlateBuilder<'a, B: ComputationBackend = SimpleBackend> {
     index: usize,
 }
 
-impl<'a, B: ComputationBackend> PlateBuilder<'a, B> {
+impl<B: ComputationBackend> PlateBuilder<'_, B> {
     /// Add a parameter within the plate.
+    #[must_use]
+    #[allow(clippy::needless_pass_by_value)] // We consume dist for Debug formatting
     pub fn param<D>(self, name: String, dist: D) -> Self
     where
         D: Distribution<B> + 'static + std::fmt::Debug,
     {
-        let param_name = format!("{}[{}]", name, self.index);
-        let prior = format!("{:?}", dist);
+        let param_name = format!("{name}[{}]", self.index);
+        let prior = format!("{dist:?}");
 
         self.model
             .params
@@ -243,49 +261,15 @@ impl<'a, B: ComputationBackend> PlateBuilder<'a, B> {
     }
 
     /// Add an observation within the plate.
-    pub fn observe<D>(self, name: String, _dist: D, value: B::Scalar) -> Self
+    #[must_use]
+    pub fn observe<D>(self, name: &str, _dist: D, value: B::Scalar) -> Self
     where
         D: Distribution<B> + 'static,
     {
-        let obs_name = format!("{}[{}]", name, self.index);
+        let obs_name = format!("{name}[{}]", self.index);
         self.model.observations.insert(obs_name.clone(), value);
         self.plate.add_variable(obs_name);
         self
-    }
-}
-
-/// Builder for conditional structures.
-pub struct ConditionBuilder<'a, B: ComputationBackend = SimpleBackend> {
-    model: &'a mut DynamicModel<B>,
-}
-
-impl<'a, B: ComputationBackend> ConditionBuilder<'a, B> {
-    /// Sample conditionally.
-    pub fn sample<D>(&mut self, _name: &str, _dist: D) -> Result<B::Scalar, ModelError>
-    where
-        D: Distribution<B> + 'static,
-    {
-        // This would integrate with the executor
-        Ok(B::from_f64(0.5)) // Placeholder
-    }
-}
-
-// Helper functions for ergonomic API
-pub mod dsl {
-    use super::*;
-
-    /// Create a parameter specification.
-    pub fn param<B: ComputationBackend, D: Distribution<B>>(name: impl Into<String>, dist: D) -> (String, D) {
-        (name.into(), dist)
-    }
-
-    /// Create an observation specification.
-    pub fn observe<B: ComputationBackend, D: Distribution<B>>(
-        name: impl Into<String>,
-        dist: D,
-        value: B::Scalar,
-    ) -> (String, D, B::Scalar) {
-        (name.into(), dist, value)
     }
 }
 

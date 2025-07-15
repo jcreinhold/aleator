@@ -39,9 +39,6 @@ pub fn generate_model_impl(input: &DeriveInput, fields: &[ModelField]) -> syn::R
     // Generate parameter info methods
     let param_info_impl = generate_param_info_methods(&param_fields)?;
 
-    // Extract parameter names for the trait impl
-    let param_names_str: Vec<_> = param_fields.iter().map(|f| f.name.to_string()).collect();
-
     Ok(quote! {
         impl #impl_generics #struct_name #ty_generics #where_clause {
             #builder_impl
@@ -54,10 +51,6 @@ pub fn generate_model_impl(input: &DeriveInput, fields: &[ModelField]) -> syn::R
         // Implement Model trait
         impl #impl_generics ::aleator_core::model::Model for #struct_name #ty_generics #where_clause {
             type Params = ::std::collections::HashMap<String, f64>;
-
-            fn param_names(&self) -> Vec<&str> {
-                vec![#(#param_names_str),*]
-            }
 
             fn validate(&self) -> Result<(), ::aleator_core::model::ModelError> {
                 // Validate all parameters have valid priors

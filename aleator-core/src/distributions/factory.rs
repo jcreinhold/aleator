@@ -338,7 +338,7 @@ pub fn exponential(rate: f64) -> Gamma<SimpleBackend> {
 pub fn poisson(rate: f64) -> Gamma<SimpleBackend> {
     // Placeholder: using Gamma as approximation
     // TODO: Implement proper Poisson distribution
-    let rate_positive = PositiveReal::from_f64(rate)
+    let _rate_positive = PositiveReal::<SimpleBackend>::from_f64(rate)
         .unwrap_or_else(|| panic!("Poisson distribution requires positive rate, got {rate}"));
 
     // For now, return a Gamma that approximates Poisson for large rates

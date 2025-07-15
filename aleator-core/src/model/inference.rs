@@ -44,36 +44,42 @@ pub struct SamplingConfigBuilder {
 
 impl SamplingConfigBuilder {
     /// Set the number of samples.
+    #[must_use]
     pub fn num_samples(mut self, n: usize) -> Self {
         self.config.num_samples = n;
         self
     }
 
     /// Set the number of warmup samples.
+    #[must_use]
     pub fn warmup_samples(mut self, n: usize) -> Self {
         self.config.warmup_samples = n;
         self
     }
 
     /// Set the number of chains.
+    #[must_use]
     pub fn chains(mut self, n: usize) -> Self {
         self.config.chains = n;
         self
     }
 
     /// Set the thinning factor.
+    #[must_use]
     pub fn thin(mut self, n: usize) -> Self {
         self.config.thin = n;
         self
     }
 
     /// Set the random seed.
+    #[must_use]
     pub fn seed(mut self, seed: u64) -> Self {
         self.config.seed = Some(seed);
         self
     }
 
     /// Build the configuration.
+    #[must_use]
     pub fn build(self) -> SamplingConfig {
         self.config
     }
@@ -189,6 +195,10 @@ impl<M> Posterior<M> {
     }
 
     /// Get convergence diagnostics.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if convergence diagnostics cannot be computed.
     pub fn convergence_diagnostics(&self) -> Result<ConvergenceDiagnostics, super::ModelError> {
         // Placeholder for R-hat, ESS, etc.
         Ok(ConvergenceDiagnostics {

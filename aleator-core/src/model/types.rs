@@ -8,9 +8,6 @@ pub trait Model {
     /// The type of parameters in this model.
     type Params;
 
-    /// Get the names of all parameters in this model.
-    fn param_names(&self) -> Vec<&str>;
-
     /// Validate the model structure.
     fn validate(&self) -> Result<(), super::ModelError>;
 }
@@ -97,17 +94,12 @@ impl<B: ComputationBackend> Default for DynamicModel<B> {
 impl<B: ComputationBackend> Model for DynamicModel<B> {
     type Params = HashMap<String, B::Scalar>;
 
-    fn param_names(&self) -> Vec<&str> {
-        self.params.keys().map(|s| s.as_str()).collect()
-    }
-
     fn validate(&self) -> Result<(), super::ModelError> {
         // Ensure all parameters have valid priors
         for (name, param) in &self.params {
             if param.prior.is_empty() {
                 return Err(super::ModelError::InvalidModel(format!(
-                    "Parameter '{}' has no prior distribution",
-                    name
+                    "Parameter '{name}' has no prior distribution"
                 )));
             }
         }
@@ -116,8 +108,7 @@ impl<B: ComputationBackend> Model for DynamicModel<B> {
         for (plate_name, plate) in &self.plates {
             if plate.size == 0 {
                 return Err(super::ModelError::InvalidModel(format!(
-                    "Plate '{}' has size 0",
-                    plate_name
+                    "Plate '{plate_name}' has size 0"
                 )));
             }
         }

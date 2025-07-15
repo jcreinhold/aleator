@@ -18,7 +18,11 @@ pub enum FieldAttr {
     /// Observed outcomes
     Observations,
     /// Plate notation for repeated sampling
-    Plate { name: String, size: Expr },
+    Plate {
+        name: String,
+        #[allow(dead_code)]
+        size: Expr,
+    },
 }
 
 impl std::fmt::Debug for FieldAttr {
@@ -41,6 +45,7 @@ pub struct ModelField {
     pub name: Ident,
     pub ty: Type,
     pub attr: FieldAttr,
+    #[allow(dead_code)]
     pub span: Span,
 }
 
@@ -191,15 +196,9 @@ fn validate_prior_expr(expr: &Expr) -> syn::Result<()> {
 /// Validate distribution parameters
 fn validate_distribution_params(dist_name: &str, args: &Punctuated<Expr, Token![,]>) -> syn::Result<()> {
     let expected_params = match dist_name {
-        "normal" => 2,      // mean, std
-        "uniform" => 2,     // low, high
-        "gamma" => 2,       // shape, rate
-        "beta" => 2,        // alpha, beta
-        "exponential" => 1, // rate
-        "bernoulli" => 1,   // p
-        "categorical" => 1, // probs or logits
-        "poisson" => 1,     // rate
-        _ => return Ok(()), // Unknown distribution, skip validation
+        "normal" | "uniform" | "gamma" | "beta" => 2, // 2-parameter distributions
+        "exponential" | "bernoulli" | "categorical" | "poisson" => 1, // 1-parameter distributions
+        _ => return Ok(()),                           // Unknown distribution, skip validation
     };
 
     if args.len() != expected_params {
@@ -289,7 +288,7 @@ mod tests {
                 // Should parse as function call
                 assert!(matches!(prior, Expr::Call(_)));
             }
-            _ => panic!("Expected Param attribute"),
+            _ => unreachable!("parse_param_attr should always return Param variant"),
         }
     }
 

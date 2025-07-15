@@ -9,19 +9,19 @@ use crate::parse::{ModelField, parse_field_attrs};
 use syn::spanned::Spanned;
 
 /// Main entry point for Model derive macro
-pub fn derive_model(input: DeriveInput) -> syn::Result<TokenStream> {
+pub fn derive_model(input: &DeriveInput) -> syn::Result<TokenStream> {
     // Only support structs with named fields
     let fields = match &input.data {
         Data::Struct(data) => match &data.fields {
             Fields::Named(fields) => &fields.named,
             _ => {
                 return Err(syn::Error::new_spanned(
-                    &input,
+                    input,
                     "Model can only be derived for structs with named fields",
                 ));
             }
         },
-        _ => return Err(syn::Error::new_spanned(&input, "Model can only be derived for structs")),
+        _ => return Err(syn::Error::new_spanned(input, "Model can only be derived for structs")),
     };
 
     // Parse field attributes
@@ -51,11 +51,11 @@ pub fn derive_model(input: DeriveInput) -> syn::Result<TokenStream> {
     }
 
     // Generate implementations
-    let model_impl = generate_model_impl(&input, &model_fields)?;
-    let builder_struct = generate_builder_struct(&input, &model_fields)?;
+    let model_impl = generate_model_impl(input, &model_fields)?;
+    let builder_struct = generate_builder_struct(input, &model_fields)?;
 
     // Generate Default implementation if all fields have defaults
-    let default_impl = generate_default_impl(&input, &model_fields)?;
+    let default_impl = generate_default_impl(input, &model_fields)?;
 
     Ok(quote! {
         #model_impl
@@ -73,7 +73,7 @@ fn generate_default_impl(input: &DeriveInput, fields: &[ModelField]) -> syn::Res
     // Parameters get default values, data/observations must be Option or Vec
     let can_default = fields.iter().all(|f| {
         match &f.attr {
-            crate::parse::FieldAttr::Param { .. } => true,
+            crate::parse::FieldAttr::Param { .. } | crate::parse::FieldAttr::Plate { .. } => true,
             crate::parse::FieldAttr::Data | crate::parse::FieldAttr::Observations => {
                 // Check if type is Option or Vec
                 if let syn::Type::Path(path) = &f.ty {
@@ -84,7 +84,6 @@ fn generate_default_impl(input: &DeriveInput, fields: &[ModelField]) -> syn::Res
                 }
                 false
             }
-            crate::parse::FieldAttr::Plate { .. } => true,
         }
     });
 
@@ -150,7 +149,7 @@ mod tests {
             }
         };
 
-        let result = derive_model(input);
+        let result = derive_model(&input);
         assert!(result.is_ok());
     }
 
@@ -164,7 +163,7 @@ mod tests {
             }
         };
 
-        let result = derive_model(input);
+        let result = derive_model(&input);
         assert!(result.is_err());
         assert!(result.unwrap_err().to_string().contains("at least one #[param]"));
     }
