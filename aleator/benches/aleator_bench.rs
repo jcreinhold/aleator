@@ -1,5 +1,4 @@
-use aleator::distributions::Normal;
-use aleator::inference::forward_sample;
+use aleator::{inference::forward_sample, normal};
 use criterion::{Criterion, criterion_group, criterion_main};
 use rand::rng;
 use std::hint::black_box;
@@ -8,7 +7,7 @@ fn bench_forward_sampling(c: &mut Criterion) {
     c.bench_function("forward_sample_normal", |b| {
         b.iter(|| {
             forward_sample(rng(), black_box(100), |exec| {
-                let x = exec.sample("x", &Normal::new(0.0, 1.0).unwrap())?;
+                let x = exec.sample("x", &normal(0.0, 1.0))?;
                 Ok(x)
             })
             .unwrap()
@@ -22,14 +21,14 @@ fn bench_hierarchical_model(c: &mut Criterion) {
             forward_sample(rng(), black_box(50), |exec| {
                 exec.enter_context("model");
 
-                let mu = exec.sample("mu", &Normal::new(0.0, 10.0).unwrap())?;
-                let sigma = exec.sample("sigma", &Normal::new(1.0, 1.0).unwrap())?;
+                let mu = exec.sample("mu", &normal(0.0, 10.0))?;
+                let sigma = exec.sample("sigma", &normal(1.0, 1.0))?;
 
                 exec.enter_context("observations");
                 let mut sum = 0.0;
                 for i in 0..5 {
                     exec.enter_context(&i.to_string());
-                    let x = exec.sample("x", &Normal::new(mu, sigma.abs()).unwrap())?;
+                    let x = exec.sample("x", &normal(mu, sigma.abs()))?;
                     sum += x;
                     exec.exit_context();
                 }

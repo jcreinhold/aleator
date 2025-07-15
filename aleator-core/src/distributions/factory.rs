@@ -40,7 +40,6 @@ use crate::types::{PositiveReal, Probability};
 ///
 /// Panics if `std` ≤ 0 or if either parameter is non-finite.
 ///
-/// For a non-panicking version, see [`try_normal`](crate::distributions::try_normal).
 #[must_use]
 #[allow(clippy::panic)]
 pub fn normal(mean: f64, std: f64) -> Normal<SimpleBackend> {

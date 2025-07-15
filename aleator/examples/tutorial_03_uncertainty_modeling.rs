@@ -1,11 +1,9 @@
+//! # Tutorial 3: Modeling Uncertainty
 #![allow(
-    dead_code,
-    clippy::float_cmp,
-    clippy::arithmetic_side_effects,
     clippy::cast_precision_loss,
+    clippy::arithmetic_side_effects,
     clippy::indexing_slicing
 )]
-//! # Tutorial 3: Modeling Uncertainty
 //!
 //! In this tutorial, we will learn how to model measurement uncertainty using Gaussian
 //! (Normal) distributions. By the end, you'll understand how to represent uncertain
@@ -26,8 +24,8 @@
 //! BMI (calculated): 22.3 ± 0.5 (range: 21.3 - 23.3)
 //! ```
 
-use aleator::Normal;
 use aleator::inference::forward_sample;
+use aleator::normal;
 use aleator::program::ProgramError;
 use rand::rng;
 
@@ -64,7 +62,7 @@ impl UncertainMeasurement {
     /// Panics if the Normal distribution cannot be created with the given parameters.
     pub fn generate_samples(&mut self, num_samples: usize) -> Result<(), ProgramError> {
         let samples = forward_sample(rng(), num_samples, |exec| {
-            let measurement = exec.sample("measurement", &Normal::new(self.mean, self.std_dev).unwrap())?;
+            let measurement = exec.sample("measurement", &normal(self.mean, self.std_dev))?;
             Ok(measurement)
         })?;
 

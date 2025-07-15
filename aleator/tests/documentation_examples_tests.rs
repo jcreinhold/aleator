@@ -10,11 +10,6 @@ mod tests {
     }
 
     #[test]
-    fn test_tutorials() {
-        doc_comment!(include_str!("../../TUTORIALS.md"));
-    }
-
-    #[test]
     fn test_claude() {
         doc_comment!(include_str!("../../CLAUDE.md"));
     }

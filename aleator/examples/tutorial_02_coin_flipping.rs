@@ -1,11 +1,5 @@
-#![allow(
-    dead_code,
-    clippy::float_cmp,
-    clippy::arithmetic_side_effects,
-    clippy::cast_precision_loss,
-    clippy::indexing_slicing
-)]
 //! # Tutorial 2: Flipping Coins with Code
+#![allow(clippy::cast_precision_loss, clippy::arithmetic_side_effects)]
 //!
 //! In this tutorial, we will simulate coin flips and analyze the results to understand
 //! how probability works in practice. By the end, you'll have programs that can simulate
@@ -27,7 +21,7 @@
 //! Biased coin 75% heads (1000 flips): Success rate: 748/1000 (74.8%)
 //! ```
 
-use aleator::Bernoulli;
+use aleator::bernoulli;
 use aleator::inference::forward_sample;
 use aleator::program::ProgramError;
 use rand::rng;
@@ -44,7 +38,7 @@ pub enum CoinFlip {
 impl CoinFlip {
     /// Convert from f64 value (1.0 = Heads, 0.0 = Tails)
     pub fn from_value(value: f64) -> Self {
-        if value == 1.0 { Self::Heads } else { Self::Tails }
+        if value > 0.5 { Self::Heads } else { Self::Tails }
     }
 
     /// Convert to character for display
@@ -111,7 +105,7 @@ pub fn flip_biased_coin(num_flips: usize, heads_probability: f64) -> Result<Coin
     // The Bernoulli distribution models a coin flip: 1.0 = heads, 0.0 = tails
     let samples = forward_sample(rng(), num_flips, |exec| {
         // Each sample represents one coin flip
-        let flip_value = exec.sample("coin_flip", &Bernoulli::new(heads_probability).unwrap())?;
+        let flip_value = exec.sample("coin_flip", &bernoulli(heads_probability))?;
         Ok(flip_value)
     })?;
 

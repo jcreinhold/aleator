@@ -4,271 +4,162 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Aleator is a probabilistic programming language (PPL) crate inspired by Pyro, implemented in Rust. It provides a framework for defining probabilistic programs, sampling from distributions, and performing inference with a focus on software engineering use cases.
+Aleator is a probabilistic programming language (PPL) crate inspired by Pyro, implemented in Rust. It provides a framework for defining probabilistic programs, sampling from distributions, and performing inference.
 
-## Workspace Architecture
+## Simplified Architecture
 
-### Multi-Crate Structure
+After significant simplification, the codebase is now organized as:
 
-The repository has been factored into a **multi-crate workspace** with three main components:
+### Workspace Structure
 
-1. **`aleator-core`** - Foundation crate containing:
-   - Core computation backend abstraction (`ComputationBackend` trait)
-   - Distribution implementations with backend generics
-   - Type-safe mathematical constraints (`PositiveReal`, `Probability`)
-   - Property-based testing infrastructure
+```
+aleator/
+├── aleator/          # Main user-facing crate (~1,750 lines)
+├── aleator-core/     # Core distributions & backend (~1,800 lines)
+└── aleator-derive/   # Procedural macros (~470 lines)
+```
 
-2. **`aleator-derive`** - Procedural macros crate:
-   - Currently placeholder for future macro development
-   - Designed for ergonomic probabilistic programming syntax
+### Key Design Principles
 
-3. **`aleator`** - Main user-facing crate:
-   - Re-exports core functionality
-   - Maintains backward compatibility with original API
-   - Provides high-level probabilistic programming interface
-   - Includes program execution, trace management, and inference algorithms
+1. **Simple Made Easy**: Following Rich Hickey's philosophy, we maintain simple abstractions that do one thing well
+2. **Backend Abstraction**: All distributions are generic over `ComputationBackend` for future autodiff
+3. **Type Safety**: Mathematical constraints enforced at compile time
+4. **Minimal API Surface**: Factory functions provide the primary interface
 
 ## Development Commands
 
-### Building and Testing
+```bash
+# Run all tests
+cargo test --workspace
 
-- `cargo test --workspace` - Run all tests across all crates
-- `cargo test --workspace --doc` - Run documentation tests
-- `cargo bench` - Run performance benchmarks with Criterion
-- `cargo fmt` - Format code according to project style (120 char line width)
-- `cargo clippy --workspace --all-targets --all-features -- -D warnings` - Run comprehensive linting
+# Run with all warnings as errors
+cargo clippy --workspace --all-targets --all-features -- -D warnings
 
-### Crate-Specific Commands
+# Format code
+cargo fmt
 
-- `cargo test -p aleator-core` - Test only core abstractions
-- `cargo test -p aleator` - Test high-level API and integrations
-- `cargo test --doc -p aleator-core` - Test core documentation examples
+# Run benchmarks
+cargo bench
 
-## Architecture Overview
+# Build and test everything
+cargo test --workspace --all-targets --all-features
+```
 
-### Backend Abstraction System
+## Core Abstractions
 
-The most significant architectural change is the **computation backend abstraction** in `aleator-core`:
+### ComputationBackend
+
+The foundation for future autodiff integration:
 
 ```rust
 pub trait ComputationBackend: Send + Sync + Debug + 'static {
     type Scalar: Copy + PartialOrd + Debug + Send + Sync;
-
+    
     fn from_f64(x: f64) -> Self::Scalar;
     fn to_f64(x: Self::Scalar) -> f64;
-    fn add(a: Self::Scalar, b: Self::Scalar) -> Self::Scalar;
-    // ... comprehensive mathematical operations
+    // ... mathematical operations
 }
 ```
 
-**Current Implementation:**
+### Distribution Trait
 
-- `SimpleBackend` provides zero-cost f64 operations
-- All distributions are generic over `ComputationBackend<B>`
-- Prepared for future autodiff integration (Burn framework)
-
-### Type System Improvements
-
-**Mathematical Safety Constraints:**
-
-- `PositiveReal<B>` - Ensures values > 0 (standard deviations, rates)
-- `Probability<B>` - Ensures values ∈ [0, 1] (probability parameters)
-- Compile-time validation with `Option<T>` constructors
-- Generic over computation backends for consistency
-
-### Distribution API Changes
-
-**Core Distribution Trait (aleator-core):**
+All distributions implement:
 
 ```rust
 pub trait Distribution<B: ComputationBackend = SimpleBackend>: Send + Sync {
     fn sample<R: Rng>(&self, rng: &mut R) -> B::Scalar;
     fn log_prob(&self, value: B::Scalar) -> B::Scalar;
-    fn sample_n<R: Rng>(&self, rng: &mut R, n: usize) -> Vec<B::Scalar>;
 }
 ```
 
-**Factory Functions:**
+### Type Constraints
 
-- Convenient constructors: `normal()`, `uniform()`, `gamma()`, `beta()`, `bernoulli()`, `categorical()`
-- Type-safe parameter validation with comprehensive error messages
-- Extensive documentation with software engineering use cases
+- `PositiveReal<B>` - Values > 0 (for standard deviations, rates)
+- `Probability<B>` - Values in [0, 1] (for probabilities)
 
-**Backward Compatibility:**
+## Key Components
 
-- Original `Distribution` trait maintained in `aleator` crate
-- Gradual migration path for existing code
-- Both APIs available simultaneously
+### aleator-core
 
-### Core Module Structure (aleator-core)
+- **backend/**: `ComputationBackend` trait and `SimpleBackend` implementation
+- **distributions/**: All probability distributions with factory functions
+- **types.rs**: Mathematical type constraints
 
-1. **`backend/`** - Computation backend abstraction
-   - `ComputationBackend` trait definition
-   - `SimpleBackend` implementation for f64
-   - Property-based tests for backend operations
+### aleator
 
-2. **`distributions/`** - Probability distributions
-   - `continuous.rs` - Normal, Uniform, Gamma, Beta
-   - `discrete.rs` - Bernoulli, Categorical
-   - `factory.rs` - User-friendly constructors
-   - `proptest.rs` - Property-based testing
+- **program/**: `Executor` for running probabilistic programs, `Address` for hierarchical naming
+- **trace/**: Execution traces for inference algorithms
+- **inference/**: Currently `ForwardSampler`, extensible for future algorithms
 
-3. **`types.rs`** - Mathematical type constraints
-   - `PositiveReal<B>` with validation
-   - `Probability<B>` with validation
-   - Serde serialization support
+### aleator-derive
 
-### High-Level Module Structure (aleator)
+- Minimal `Model` derive macro generating `sample()` and `log_prob()` methods
+- Simplified from previous complex implementation
 
-1. **`program/`** - Probabilistic program abstractions
-   - `Address` system for hierarchical site naming
-   - `Executor` manages program execution and trace recording
-   - `Program` trait for executable probabilistic models
+## Recent Simplifications
 
-2. **`trace/`** - Execution trace management
-   - `Trace` stores sample sites with values and log probabilities
-   - `SampleSite` represents individual sampling operations
-   - `TraceReplay` enables inference through trace modification
+1. **Removed**: Distribution backward compatibility layer (634 lines)
+2. **Removed**: Try factory functions (redundant with panicking versions)
+3. **Removed**: Unused Address methods (`parent()`, `root()`, `depth()`)
+4. **Simplified**: aleator-derive from 2,111 to 472 lines
+5. **Total reduction**: ~3,500+ lines (>40% of targeted code)
 
-3. **`inference/`** - Probabilistic inference algorithms
-   - `Inference` trait for extensible inference methods
-   - `ForwardSampler` for basic sampling
-   - Statistics tracking with `InferenceStats`
+## Testing Philosophy
 
-4. **`distributions/`** - Backward compatibility layer
-   - Maintains original API for existing code
-   - Wraps aleator-core distributions
+Following Rust idioms:
 
-## Key Design Patterns
+### Unit Tests (in source files)
+- Test private/internal implementation details
+- Located in `#[cfg(test)] mod tests` blocks
+- Can access private items
+- Focus: "Is this implemented correctly?"
 
-- **Backend abstraction**: Zero-cost abstractions with future extensibility
-- **Type safety**: Mathematical constraints enforced at compile time
-- **Trait-based extensibility**: Easy to add new distributions and backends
-- **Hierarchical addressing**: Supports nested probabilistic models
-- **Trace-based execution**: Enables sophisticated inference algorithms
-- **Comprehensive error handling**: Using `thiserror` for structured errors
+### Integration Tests (in `tests/` directories)
+- Test public API and user-facing functionality
+- Each file is compiled as a separate crate
+- Only public items accessible
+- Focus: "How do users interact with this?"
 
-## Code Quality Standards
+## Best Practices
 
-- **Rust Edition 2024** with modern language features
-- **Comprehensive Clippy configuration** enforcing performance and correctness
-- **120-character line width** consistently applied
-- **Extensive documentation** with tested examples
-- **Property-based testing** for mathematical correctness
-- **Cross-platform compatibility** with optional `no_std` support
+### Adding Distributions
 
-## Implementation Guidelines
+1. Implement in `aleator-core/src/distributions/`
+2. Add factory function in `factory.rs`
+3. Use backend abstraction for all operations
+4. Add unit tests for internals, integration tests for public API
 
-### Adding New Distributions
+### Code Style
 
-1. **Core Implementation** (aleator-core):
+- Use factory functions over constructors
+- Prefer `Result` types where appropriate, panic for true invariant violations
+- Follow Rust API guidelines
+- Keep abstractions simple (one role, one concept)
 
-   ```rust
-   impl<B: ComputationBackend> Distribution<B> for MyDistribution<B> {
-       fn sample<R: Rng>(&self, rng: &mut R) -> B::Scalar { /* ... */ }
-       fn log_prob(&self, value: B::Scalar) -> B::Scalar { /* ... */ }
-   }
-   ```
+## Important Conventions
 
-2. **Factory Function** (aleator-core/src/distributions/factory.rs):
+1. **No Comments**: Do not add code comments unless specifically requested
+2. **Idiomatic Rust**: Use iterator chains, pattern matching, and type inference
+3. **Error Handling**: Use `thiserror` for structured errors
+4. **Performance**: Zero-cost abstractions, inline small functions
 
-   ```rust
-   pub fn my_distribution(param: f64) -> MyDistribution<SimpleBackend> {
-       // Type-safe parameter validation
-       // Comprehensive documentation with examples
-   }
-   ```
+## Future Work
 
-3. **Backward Compatibility** (aleator/src/distributions/):
-   - Wrap core implementation for existing API
-   - Maintain original method signatures
+The codebase is prepared for:
+- NUTS/HMC samplers (trace replay infrastructure ready)
+- Autodiff integration via Burn (backend abstraction in place)
+- Variational inference (distribution framework supports it)
 
-### Testing Requirements
+## Gotchas
 
-- **Unit tests** for each distribution implementation
-- **Property-based tests** using `proptest` for mathematical properties
-- **Documentation tests** ensuring all examples work
-- **Integration tests** for full probabilistic programs
-- **Benchmark tests** for performance monitoring
+1. **Address System**: Kept despite seeming complex because it's essential for hierarchical models and future inference
+2. **Trace Replay**: The `unsafe` transmute in `Executor::replay` is a lifetime workaround - the trace must outlive the replay
+3. **Distribution Storage**: Traces store type names and parameters as strings (limitation for serialization)
 
-### Backend Integration
+## Testing Inference Algorithms
 
-For future autodiff backends:
-
-1. Implement `ComputationBackend` trait
-2. All distributions automatically support new backend
-3. Type constraints work seamlessly across backends
-4. No changes required to user code
-
-## Key Implementation Notes
-
-### Current Architecture
-
-- All distributions are generic over `ComputationBackend<B>`
-- Type constraints use the same backend system
-- Factory functions provide ergonomic defaults with `SimpleBackend`
-- Backward compatibility maintained through re-exports
-
-### Future Extensibility
-
-- Backend abstraction prepared for autodiff integration
-- Type system supports arbitrary scalar types
-- Distribution implementations are backend-agnostic
-- Inference algorithms can leverage gradient information
-
-### Performance Considerations
-
-- `SimpleBackend` provides zero-cost abstractions
-- Inline optimizations for common operations
-- Property-based testing ensures numerical stability
-- Benchmarks monitor performance regressions
-
-## Testing Strategy
-
-### Test Organization
-
-- **aleator-core**: Mathematical correctness and backend operations
-- **aleator**: High-level API and integration scenarios
-- **Property-based**: Mathematical properties and edge cases
-- **Documentation**: All README and tutorial examples
-
-### Test Execution
-
-- All tests pass with `cargo test --workspace`
-- Documentation tests validate examples with `cargo test --doc`
-- Property-based tests use `proptest` for random inputs
-- Benchmarks use `criterion` for performance measurement
-
-### Quality Assurance
-
-- **Clippy passes** with all warnings as errors
-- **Floating-point comparisons** use `approx` crate
-- **Mathematical edge cases** explicitly tested
-- **Serialization/deserialization** tested with serde
-
-## Future Roadmap
-
-### Immediate (v0.1)
-
-- ✅ Backend abstraction system
-- ✅ Type-safe mathematical constraints
-- ✅ Core distribution implementations
-- ✅ Comprehensive testing infrastructure
-
-### Near-term (v0.2)
-
-- NUTS sampler with finite difference gradients
-- Enhanced inference algorithms
-- Performance optimizations
-
-### Medium-term (v0.3-v0.4)
-
-- Burn integration for autodiff
-- Variational inference (ADVI)
-- GPU acceleration support
-
-### Long-term (v0.5+)
-
-- Deep probabilistic models
-- Advanced inference techniques
-- Distributed computing support
+When implementing new inference algorithms:
+1. Use the existing trace replay infrastructure
+2. Test with both simple and hierarchical models
+3. Verify log probability calculations
+4. Use property-based testing for correctness

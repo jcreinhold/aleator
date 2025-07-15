@@ -1,12 +1,9 @@
+//! # Tutorial 4: Linear Predictions with Uncertainty
 #![allow(
-    dead_code,
-    clippy::float_cmp,
-    clippy::arithmetic_side_effects,
     clippy::cast_precision_loss,
-    clippy::indexing_slicing,
-    clippy::cast_precision_loss
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing
 )]
-//! # Tutorial 4: Simple Predictions
 //!
 //! In this tutorial, we will create a simple linear regression model to make predictions
 //! with uncertainty. By the end, you'll understand how to model relationships between
@@ -30,8 +27,8 @@
 //! Height: 180 cm → Weight: 77.8 ± 3.1 kg (range: 71.7 - 83.9 kg)
 //! ```
 
-use aleator::Normal;
 use aleator::inference::forward_sample;
+use aleator::normal;
 use aleator::program::ProgramError;
 use rand::rng;
 
@@ -75,7 +72,7 @@ impl LinearModel {
             let mean_y = self.slope.mul_add(x, self.intercept);
 
             // Add observation noise
-            let y = exec.sample("prediction", &Normal::new(mean_y, self.noise_std).unwrap())?;
+            let y = exec.sample("prediction", &normal(mean_y, self.noise_std))?;
 
             Ok(y)
         })?;
@@ -96,7 +93,7 @@ impl LinearModel {
             let mean_y = self.slope.mul_add(x, self.intercept);
 
             // Add observation noise
-            let y = exec.sample("prediction", &Normal::new(mean_y, self.noise_std).unwrap())?;
+            let y = exec.sample("prediction", &normal(mean_y, self.noise_std))?;
 
             Ok(y)
         })?;

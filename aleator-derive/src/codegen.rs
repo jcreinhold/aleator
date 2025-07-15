@@ -76,7 +76,7 @@ fn generate_log_prob_method(fields: &[ModelField]) -> TokenStream {
             let log_prob_expr = parse_distribution_log_prob(prior, name);
             Some(log_prob_expr)
         }
-        _ => None,
+        FieldAttr::Data => None,
     });
 
     quote! {
@@ -98,7 +98,7 @@ fn generate_param_info(fields: &[ModelField]) -> TokenStream {
         .iter()
         .filter_map(|f| match &f.attr {
             FieldAttr::Param { prior, .. } => Some(prior),
-            _ => None,
+            FieldAttr::Data => None,
         })
         .collect();
 

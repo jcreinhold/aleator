@@ -1,11 +1,5 @@
-#![allow(
-    dead_code,
-    clippy::float_cmp,
-    clippy::arithmetic_side_effects,
-    clippy::cast_precision_loss,
-    clippy::indexing_slicing
-)]
 //! # Tutorial 1: Your First Random Sample
+#![allow(clippy::cast_precision_loss)]
 //!
 //! In this tutorial, we will create a simple weather prediction model that generates
 //! random weather forecasts. By the end, you'll have a working probabilistic program
@@ -27,7 +21,7 @@
 
 use aleator::inference::forward_sample;
 use aleator::program::ProgramError;
-use aleator::{Bernoulli, Normal};
+use aleator::{bernoulli, normal};
 use rand::rng;
 
 /// Weather prediction result
@@ -65,17 +59,17 @@ pub fn generate_weather_prediction() -> Result<WeatherPrediction, ProgramError> 
     let samples = forward_sample(rng(), 1, |exec| {
         // Sample weather type: 1.0 = sunny, 0.0 = cloudy
         // We use a Bernoulli distribution with probability 0.7 for sunny days
-        let is_sunny_value = exec.sample("weather_type", &Bernoulli::new(0.7).unwrap())?;
-        let is_sunny = (is_sunny_value - 1.0).abs() < f64::EPSILON;
+        let is_sunny_value = exec.sample("weather_type", &bernoulli(0.7))?;
+        let is_sunny = is_sunny_value > 0.5;
 
         // Sample temperature based on weather type
         // Sunny days are warmer on average than cloudy days
         let temperature = if is_sunny {
             // Sunny days: mean temperature 75°F with standard deviation 5°F
-            exec.sample("temperature", &Normal::new(75.0, 5.0).unwrap())?
+            exec.sample("temperature", &normal(75.0, 5.0))?
         } else {
             // Cloudy days: mean temperature 60°F with standard deviation 8°F
-            exec.sample("temperature", &Normal::new(60.0, 8.0).unwrap())?
+            exec.sample("temperature", &normal(60.0, 8.0))?
         };
 
         // Return a single f64 value that encodes our prediction
@@ -84,7 +78,7 @@ pub fn generate_weather_prediction() -> Result<WeatherPrediction, ProgramError> 
     })?;
 
     // Extract and decode the single prediction from our samples
-    let encoded_value = samples.samples[0].0;
+    let encoded_value = samples.samples.first().map_or(0.0, |(val, _)| *val);
     let is_sunny = encoded_value >= 0.0;
     let temperature = encoded_value.abs();
 
@@ -103,13 +97,13 @@ pub fn generate_weather_prediction() -> Result<WeatherPrediction, ProgramError> 
 pub fn generate_weather_forecast(num_days: usize) -> Result<Vec<WeatherPrediction>, ProgramError> {
     let samples = forward_sample(rng(), num_days, |exec| {
         // Same model as above, but we'll generate multiple samples
-        let is_sunny_value = exec.sample("weather_type", &Bernoulli::new(0.7).unwrap())?;
-        let is_sunny = is_sunny_value == 1.0;
+        let is_sunny_value = exec.sample("weather_type", &bernoulli(0.7))?;
+        let is_sunny = is_sunny_value > 0.5;
 
         let temperature = if is_sunny {
-            exec.sample("temperature", &Normal::new(75.0, 5.0).unwrap())?
+            exec.sample("temperature", &normal(75.0, 5.0))?
         } else {
-            exec.sample("temperature", &Normal::new(60.0, 8.0).unwrap())?
+            exec.sample("temperature", &normal(60.0, 8.0))?
         };
 
         // Return encoded value
@@ -117,14 +111,14 @@ pub fn generate_weather_forecast(num_days: usize) -> Result<Vec<WeatherPredictio
     })?;
 
     // Decode all samples
-    let mut predictions = Vec::new();
-    for (encoded_value, _trace) in samples.samples {
-        let is_sunny = encoded_value >= 0.0;
-        let temperature = encoded_value.abs();
-        predictions.push(WeatherPrediction { is_sunny, temperature });
-    }
-
-    Ok(predictions)
+    Ok(samples
+        .samples
+        .into_iter()
+        .map(|(encoded_value, _)| WeatherPrediction {
+            is_sunny: encoded_value >= 0.0,
+            temperature: encoded_value.abs(),
+        })
+        .collect())
 }
 
 /// Main function to run the weather prediction tutorial
@@ -158,12 +152,13 @@ pub fn run_weather_tutorial() -> Result<(), ProgramError> {
     println!("Step 2: Generate a 5-day weather forecast");
     let forecast = generate_weather_forecast(5)?;
     for (day, prediction) in forecast.iter().enumerate() {
-        println!("Day {}: {}", day + 1, prediction.description());
+        println!("Day {}: {}", day.saturating_add(1), prediction.description());
     }
 
     // Step 3: Analyze the results
     println!("\nStep 3: Analyze the forecast");
     let sunny_days = forecast.iter().filter(|p| p.is_sunny).count();
+    #[allow(clippy::cast_precision_loss)]
     let avg_temp: f64 = forecast.iter().map(|p| p.temperature).sum::<f64>() / forecast.len() as f64;
 
     println!("  - Sunny days: {}/{}", sunny_days, forecast.len());
@@ -218,6 +213,7 @@ mod tests {
         assert_relative_eq!(sunny_rate, 0.7, epsilon = 0.05);
 
         // Average temperature should be between sunny and cloudy means
+        #[allow(clippy::cast_precision_loss)]
         let avg_temp: f64 = forecast.iter().map(|p| p.temperature).sum::<f64>() / forecast.len() as f64;
         assert!(avg_temp > 65.0 && avg_temp < 75.0);
     }

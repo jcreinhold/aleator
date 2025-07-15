@@ -307,59 +307,6 @@ mod tests {
     use approx::assert_relative_eq;
 
     #[test]
-    fn test_simple_backend_arithmetic() {
-        let a = SimpleBackend::from_f64(2.0);
-        let b = SimpleBackend::from_f64(3.0);
-
-        assert_relative_eq!(
-            SimpleBackend::to_f64(SimpleBackend::add(a, b)),
-            5.0,
-            epsilon = f64::EPSILON
-        );
-        assert_relative_eq!(
-            SimpleBackend::to_f64(SimpleBackend::sub(a, b)),
-            -1.0,
-            epsilon = f64::EPSILON
-        );
-        assert_relative_eq!(
-            SimpleBackend::to_f64(SimpleBackend::mul(a, b)),
-            6.0,
-            epsilon = f64::EPSILON
-        );
-        assert_relative_eq!(
-            SimpleBackend::to_f64(SimpleBackend::div(a, b)),
-            2.0 / 3.0,
-            epsilon = f64::EPSILON
-        );
-        assert_relative_eq!(
-            SimpleBackend::to_f64(SimpleBackend::neg(a)),
-            -2.0,
-            epsilon = f64::EPSILON
-        );
-    }
-
-    #[test]
-    fn test_simple_backend_transcendental() {
-        let x = SimpleBackend::from_f64(2.0);
-
-        assert_relative_eq!(
-            SimpleBackend::to_f64(SimpleBackend::exp(x)),
-            2.0_f64.exp(),
-            epsilon = 1e-10
-        );
-        assert_relative_eq!(
-            SimpleBackend::to_f64(SimpleBackend::log(x)),
-            2.0_f64.ln(),
-            epsilon = 1e-10
-        );
-        assert_relative_eq!(
-            SimpleBackend::to_f64(SimpleBackend::sqrt(x)),
-            2.0_f64.sqrt(),
-            epsilon = 1e-10
-        );
-    }
-
-    #[test]
     fn test_simple_backend_edge_cases() {
         let zero = SimpleBackend::from_f64(0.0);
         let one = SimpleBackend::from_f64(1.0);

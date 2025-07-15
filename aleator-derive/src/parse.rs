@@ -180,7 +180,7 @@ mod tests {
                 assert_eq!(prior, "gamma(2.0, 1.0)");
                 assert!(validate.is_none());
             }
-            _ => unreachable!("parse_param_attr should always return Param variant"),
+            FieldAttr::Data => unreachable!("parse_param_attr should always return Param variant"),
         }
     }
 
