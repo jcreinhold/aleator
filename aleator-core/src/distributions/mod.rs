@@ -9,7 +9,7 @@
 //! Basic usage with the default backend:
 //!
 //! ```
-//! use aleator_core::distributions::{normal, uniform, gamma};
+//! use aleator_core::distributions::{Distribution, normal, uniform, gamma};
 //! use rand::rng;
 //!
 //! let mut rng = rng();
@@ -89,7 +89,7 @@ pub trait Distribution<B: ComputationBackend = crate::backend::SimpleBackend>: S
     /// # Examples
     ///
     /// ```
-    /// use aleator_core::distributions::normal;
+    /// use aleator_core::distributions::{Distribution, normal};
     /// use rand::rng;
     ///
     /// let dist = normal(0.0, 1.0);
@@ -111,8 +111,8 @@ pub trait Distribution<B: ComputationBackend = crate::backend::SimpleBackend>: S
     /// # Examples
     ///
     /// ```
-    /// use aleator_core::distributions::normal;
-    /// use aleator_core::backend::SimpleBackend;
+    /// use aleator_core::distributions::{Distribution, normal};
+    /// use aleator_core::backend::{SimpleBackend, ComputationBackend};
     /// use approx::assert_relative_eq;
     ///
     /// let dist = normal(0.0, 1.0);
@@ -135,7 +135,7 @@ pub trait Distribution<B: ComputationBackend = crate::backend::SimpleBackend>: S
     /// # Examples
     ///
     /// ```
-    /// use aleator_core::distributions::normal;
+    /// use aleator_core::distributions::{Distribution, normal};
     /// use aleator_core::backend::SimpleBackend;
     /// use rand::rng;
     ///

@@ -40,6 +40,7 @@ use crate::types::{PositiveReal, Probability};
 ///
 /// Panics if `std` ≤ 0 or if either parameter is non-finite.
 #[must_use]
+#[allow(clippy::panic)]
 pub fn normal(mean: f64, std: f64) -> Normal<SimpleBackend> {
     let std_positive =
         PositiveReal::from_f64(std).unwrap_or_else(|| panic!("Normal distribution requires positive std, got {std}"));
@@ -73,9 +74,10 @@ pub fn normal(mean: f64, std: f64) -> Normal<SimpleBackend> {
 ///
 /// Panics if `min` ≥ `max` or if either parameter is non-finite.
 #[must_use]
+#[allow(clippy::panic)]
 pub fn uniform(min: f64, max: f64) -> Uniform<SimpleBackend> {
     assert!(
-        !(min >= max),
+        min < max,
         "Uniform distribution requires min < max, got min={min}, max={max}"
     );
     Uniform::new(
@@ -117,6 +119,7 @@ pub fn uniform(min: f64, max: f64) -> Uniform<SimpleBackend> {
 ///
 /// Panics if `shape` ≤ 0, `rate` ≤ 0, or if parameters are non-finite.
 #[must_use]
+#[allow(clippy::panic)]
 pub fn gamma(shape: f64, rate: f64) -> Gamma<SimpleBackend> {
     let shape_positive = PositiveReal::from_f64(shape)
         .unwrap_or_else(|| panic!("Gamma distribution requires positive shape, got {shape}"));
@@ -160,6 +163,7 @@ pub fn gamma(shape: f64, rate: f64) -> Gamma<SimpleBackend> {
 ///
 /// Panics if `alpha` ≤ 0, `beta` ≤ 0, or if parameters are non-finite.
 #[must_use]
+#[allow(clippy::panic)]
 pub fn beta(alpha: f64, beta: f64) -> Beta<SimpleBackend> {
     let alpha_positive = PositiveReal::from_f64(alpha)
         .unwrap_or_else(|| panic!("Beta distribution requires positive alpha, got {alpha}"));
@@ -195,6 +199,7 @@ pub fn beta(alpha: f64, beta: f64) -> Beta<SimpleBackend> {
 ///
 /// Panics if `p` is not in [0, 1] or is non-finite.
 #[must_use]
+#[allow(clippy::panic)]
 pub fn bernoulli(p: f64) -> Bernoulli<SimpleBackend> {
     let prob = Probability::from_f64(p).unwrap_or_else(|| panic!("Bernoulli requires probability in [0, 1], got {p}"));
     Bernoulli::new(prob)
@@ -231,6 +236,7 @@ pub fn bernoulli(p: f64) -> Bernoulli<SimpleBackend> {
 /// - Any probability is negative or non-finite
 /// - Probabilities don't sum to approximately 1.0
 #[must_use]
+#[allow(clippy::panic)]
 pub fn categorical(probs: &[f64]) -> Categorical<SimpleBackend> {
     assert!(
         !probs.is_empty(),
@@ -239,7 +245,7 @@ pub fn categorical(probs: &[f64]) -> Categorical<SimpleBackend> {
 
     let sum: f64 = probs.iter().sum();
     assert!(
-        !((sum - 1.0).abs() > 1e-6),
+        (sum - 1.0).abs() <= 1e-6,
         "Categorical probabilities must sum to 1.0, got {sum}"
     );
 

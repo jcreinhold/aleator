@@ -55,8 +55,11 @@ mod tests {
             assert!(samples.iter().all(|&x| x.is_finite()));
 
             // Rough check that mean is close to expected
+            #[allow(clippy::cast_precision_loss)]
             let sample_mean = samples.iter().sum::<f64>() / samples.len() as f64;
-            assert!((sample_mean - mean).abs() < 5.0 * std / (samples.len() as f64).sqrt());
+            #[allow(clippy::cast_precision_loss)]
+            let sample_size_sqrt = (samples.len() as f64).sqrt();
+            assert!((sample_mean - mean).abs() < 5.0 * std / sample_size_sqrt);
         }
 
         #[test]
@@ -70,18 +73,18 @@ mod tests {
             let log_p_mid = dist.log_prob(SimpleBackend::from_f64(mid));
             let log_p_quarter = dist.log_prob(SimpleBackend::from_f64(quarter));
 
-            assert_eq!(
+            assert_relative_eq!(
                 SimpleBackend::to_f64(log_p_mid),
                 SimpleBackend::to_f64(log_p_quarter),
-                "Uniform distribution should have constant density"
+                epsilon = 1e-10
             );
 
             // Property: log_prob is -∞ outside range
             let outside_low = dist.log_prob(SimpleBackend::from_f64(min - 1.0));
             let outside_high = dist.log_prob(SimpleBackend::from_f64(max + 1.0));
 
-            assert_eq!(SimpleBackend::to_f64(outside_low), f64::NEG_INFINITY);
-            assert_eq!(SimpleBackend::to_f64(outside_high), f64::NEG_INFINITY);
+            assert!(SimpleBackend::to_f64(outside_low).is_infinite() && SimpleBackend::to_f64(outside_low) < 0.0);
+            assert!(SimpleBackend::to_f64(outside_high).is_infinite() && SimpleBackend::to_f64(outside_high) < 0.0);
 
             // Property: All samples are in [min, max)
             let mut rng = rand::rng();
@@ -105,7 +108,7 @@ mod tests {
             // Property: log_prob(-x) = -∞
             let neg_value = SimpleBackend::from_f64(-1.0);
             let log_p_neg = dist.log_prob(neg_value);
-            assert_eq!(SimpleBackend::to_f64(log_p_neg), f64::NEG_INFINITY);
+            assert!(SimpleBackend::to_f64(log_p_neg).is_infinite() && SimpleBackend::to_f64(log_p_neg) < 0.0);
 
             // Property: Mode is at (shape - 1) / rate for shape > 1
             if shape > 1.0 {
@@ -135,8 +138,8 @@ mod tests {
             let outside_low = SimpleBackend::from_f64(-0.1);
             let outside_high = SimpleBackend::from_f64(1.1);
 
-            assert_eq!(SimpleBackend::to_f64(dist.log_prob(outside_low)), f64::NEG_INFINITY);
-            assert_eq!(SimpleBackend::to_f64(dist.log_prob(outside_high)), f64::NEG_INFINITY);
+            assert!(SimpleBackend::to_f64(dist.log_prob(outside_low)).is_infinite() && SimpleBackend::to_f64(dist.log_prob(outside_low)) < 0.0);
+            assert!(SimpleBackend::to_f64(dist.log_prob(outside_high)).is_infinite() && SimpleBackend::to_f64(dist.log_prob(outside_high)) < 0.0);
 
             // Property: Symmetric when alpha = beta
             if (alpha - beta_param).abs() < 1e-10 {
@@ -160,7 +163,7 @@ mod tests {
             let mut rng = rand::rng();
             for _ in 0..100 {
                 let sample = SimpleBackend::to_f64(dist.sample(&mut rng));
-                assert!(sample == 0.0 || sample == 1.0);
+                assert!(sample.abs() < f64::EPSILON || (sample - 1.0).abs() < f64::EPSILON);
             }
 
             // Property: log P(1) + log P(0) = log(p) + log(1-p) = log(p(1-p))
@@ -172,7 +175,7 @@ mod tests {
 
             // Property: Invalid values have -∞ log_prob
             let invalid = SimpleBackend::from_f64(0.5);
-            assert_eq!(SimpleBackend::to_f64(dist.log_prob(invalid)), f64::NEG_INFINITY);
+            assert!(SimpleBackend::to_f64(dist.log_prob(invalid)).is_infinite() && SimpleBackend::to_f64(dist.log_prob(invalid)) < 0.0);
         }
 
         #[test]

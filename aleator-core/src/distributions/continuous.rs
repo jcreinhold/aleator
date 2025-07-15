@@ -15,12 +15,13 @@ use rand_distr::{Beta as RandBeta, Gamma as RandGamma, Normal as RandNormal};
 ///
 /// ```
 /// use aleator_core::distributions::continuous::Normal;
+/// use aleator_core::distributions::Distribution;
 /// use aleator_core::types::PositiveReal;
-/// use aleator_core::backend::SimpleBackend;
+/// use aleator_core::backend::{SimpleBackend, ComputationBackend};
 /// use rand::rng;
 ///
 /// let mean = SimpleBackend::from_f64(100.0);
-/// let std = PositiveReal::from_f64(20.0).unwrap();
+/// let std = PositiveReal::<SimpleBackend>::from_f64(20.0).unwrap();
 /// let normal = Normal::new(mean, std);
 ///
 /// let mut rng = rng();
@@ -82,10 +83,11 @@ impl<B: ComputationBackend> Distribution<B> for Normal<B> {
 ///
 /// ```
 /// use aleator_core::distributions::continuous::Uniform;
-/// use aleator_core::backend::SimpleBackend;
+/// use aleator_core::distributions::Distribution;
+/// use aleator_core::backend::{SimpleBackend, ComputationBackend};
 /// use rand::rng;
 ///
-/// let uniform = Uniform::new(
+/// let uniform = Uniform::<SimpleBackend>::new(
 ///     SimpleBackend::from_f64(0.0),
 ///     SimpleBackend::from_f64(1.0)
 /// );
@@ -142,12 +144,13 @@ impl<B: ComputationBackend> Distribution<B> for Uniform<B> {
 ///
 /// ```
 /// use aleator_core::distributions::continuous::Gamma;
+/// use aleator_core::distributions::Distribution;
 /// use aleator_core::types::PositiveReal;
-/// use aleator_core::backend::SimpleBackend;
+/// use aleator_core::backend::{SimpleBackend, ComputationBackend};
 /// use rand::rng;
 ///
-/// let shape = PositiveReal::from_f64(2.0).unwrap();
-/// let rate = PositiveReal::from_f64(0.5).unwrap();
+/// let shape = PositiveReal::<SimpleBackend>::from_f64(2.0).unwrap();
+/// let rate = PositiveReal::<SimpleBackend>::from_f64(0.5).unwrap();
 /// let gamma = Gamma::new(shape, rate);
 ///
 /// let mut rng = rng();
@@ -210,12 +213,13 @@ impl<B: ComputationBackend> Distribution<B> for Gamma<B> {
 ///
 /// ```
 /// use aleator_core::distributions::continuous::Beta;
+/// use aleator_core::distributions::Distribution;
 /// use aleator_core::types::PositiveReal;
-/// use aleator_core::backend::SimpleBackend;
+/// use aleator_core::backend::{SimpleBackend, ComputationBackend};
 /// use rand::rng;
 ///
-/// let alpha = PositiveReal::from_f64(2.0).unwrap();
-/// let beta = PositiveReal::from_f64(5.0).unwrap();
+/// let alpha = PositiveReal::<SimpleBackend>::from_f64(2.0).unwrap();
+/// let beta = PositiveReal::<SimpleBackend>::from_f64(5.0).unwrap();
 /// let dist = Beta::new(alpha, beta);
 ///
 /// let mut rng = rng();
@@ -314,7 +318,7 @@ mod tests {
         // Test log_prob outside range
         let outside = SimpleBackend::from_f64(11.0);
         let log_p_outside = uniform.log_prob(outside);
-        assert_eq!(SimpleBackend::to_f64(log_p_outside), f64::NEG_INFINITY);
+        assert!(SimpleBackend::to_f64(log_p_outside).is_infinite() && SimpleBackend::to_f64(log_p_outside) < 0.0);
     }
 
     #[test]

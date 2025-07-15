@@ -3,6 +3,7 @@
 #[cfg(test)]
 mod tests {
     use crate::backend::{ComputationBackend, SimpleBackend};
+    use approx::assert_relative_eq;
     use proptest::prelude::*;
 
     // Strategy for generating finite f64 values
@@ -41,17 +42,17 @@ mod tests {
             let c_s = B::from_f64(c);
 
             // Commutativity of addition
-            assert_eq!(
+            assert_relative_eq!(
                 B::to_f64(B::add(a_s, b_s)),
                 B::to_f64(B::add(b_s, a_s)),
-                "Addition should be commutative"
+                epsilon = f64::EPSILON * 10.0
             );
 
             // Commutativity of multiplication
-            assert_eq!(
+            assert_relative_eq!(
                 B::to_f64(B::mul(a_s, b_s)),
                 B::to_f64(B::mul(b_s, a_s)),
-                "Multiplication should be commutative"
+                epsilon = f64::EPSILON * 10.0
             );
 
             // Associativity of addition (with tolerance for floating point)
@@ -62,22 +63,22 @@ mod tests {
             }
 
             // Identity properties
-            assert_eq!(
+            assert_relative_eq!(
                 B::to_f64(B::add(a_s, B::from_f64(0.0))),
                 a,
-                "Adding zero should be identity"
+                epsilon = f64::EPSILON * 10.0
             );
-            assert_eq!(
+            assert_relative_eq!(
                 B::to_f64(B::mul(a_s, B::from_f64(1.0))),
                 a,
-                "Multiplying by one should be identity"
+                epsilon = f64::EPSILON * 10.0
             );
 
             // Double negation
-            assert_eq!(
+            assert_relative_eq!(
                 B::to_f64(B::neg(B::neg(a_s))),
                 a,
-                "Double negation should be identity"
+                epsilon = f64::EPSILON * 10.0
             );
         }
 
@@ -124,12 +125,12 @@ mod tests {
 
             assert!(max_val >= a && max_val >= b);
             assert!(min_val <= a && min_val <= b);
-            assert!(max_val == a || max_val == b);
-            assert!(min_val == a || min_val == b);
+            assert!((max_val - a).abs() < f64::EPSILON || (max_val - b).abs() < f64::EPSILON);
+            assert!((min_val - a).abs() < f64::EPSILON || (min_val - b).abs() < f64::EPSILON);
 
             // Idempotence
-            assert_eq!(B::to_f64(B::max(a_s, a_s)), a);
-            assert_eq!(B::to_f64(B::min(a_s, a_s)), a);
+            assert_relative_eq!(B::to_f64(B::max(a_s, a_s)), a, epsilon = f64::EPSILON);
+            assert_relative_eq!(B::to_f64(B::min(a_s, a_s)), a, epsilon = f64::EPSILON);
         }
 
         #[test]
@@ -149,12 +150,12 @@ mod tests {
 
             // Infinity arithmetic
             if x > 0.0 {
-                assert_eq!(B::to_f64(B::mul(x_s, inf)), f64::INFINITY);
-                assert_eq!(B::to_f64(B::mul(x_s, neg_inf)), f64::NEG_INFINITY);
+                assert!(B::to_f64(B::mul(x_s, inf)).is_infinite() && B::to_f64(B::mul(x_s, inf)) > 0.0);
+                assert!(B::to_f64(B::mul(x_s, neg_inf)).is_infinite() && B::to_f64(B::mul(x_s, neg_inf)) < 0.0);
             }
             if x < 0.0 {
-                assert_eq!(B::to_f64(B::mul(x_s, inf)), f64::NEG_INFINITY);
-                assert_eq!(B::to_f64(B::mul(x_s, neg_inf)), f64::INFINITY);
+                assert!(B::to_f64(B::mul(x_s, inf)).is_infinite() && B::to_f64(B::mul(x_s, inf)) < 0.0);
+                assert!(B::to_f64(B::mul(x_s, neg_inf)).is_infinite() && B::to_f64(B::mul(x_s, neg_inf)) > 0.0);
             }
         }
 

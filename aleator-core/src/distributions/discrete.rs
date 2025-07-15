@@ -28,12 +28,13 @@ pub enum DiscreteError {
 ///
 /// ```
 /// use aleator_core::distributions::discrete::Bernoulli;
+/// use aleator_core::distributions::Distribution;
 /// use aleator_core::types::Probability;
 /// use aleator_core::backend::SimpleBackend;
 /// use rand::rng;
 ///
 /// // 30% chance of success
-/// let p = Probability::from_f64(0.3).unwrap();
+/// let p = Probability::<SimpleBackend>::from_f64(0.3).unwrap();
 /// let bernoulli = Bernoulli::new(p);
 ///
 /// let mut rng = rng();
@@ -74,9 +75,9 @@ impl<B: ComputationBackend> Distribution<B> for Bernoulli<B> {
     fn log_prob(&self, value: B::Scalar) -> B::Scalar {
         let value_f64 = B::to_f64(value);
 
-        if value_f64 == 1.0 {
+        if (value_f64 - 1.0).abs() < f64::EPSILON {
             B::log(self.p.value())
-        } else if value_f64 == 0.0 {
+        } else if value_f64.abs() < f64::EPSILON {
             B::log(self.p.complement().value())
         } else {
             B::from_f64(f64::NEG_INFINITY)
@@ -92,15 +93,16 @@ impl<B: ComputationBackend> Distribution<B> for Bernoulli<B> {
 ///
 /// ```
 /// use aleator_core::distributions::discrete::Categorical;
+/// use aleator_core::distributions::Distribution;
 /// use aleator_core::types::Probability;
 /// use aleator_core::backend::SimpleBackend;
 /// use rand::rng;
 ///
 /// // Three outcomes with probabilities [0.5, 0.3, 0.2]
 /// let probs = vec![
-///     Probability::from_f64(0.5).unwrap(),
-///     Probability::from_f64(0.3).unwrap(),
-///     Probability::from_f64(0.2).unwrap(),
+///     Probability::<SimpleBackend>::from_f64(0.5).unwrap(),
+///     Probability::<SimpleBackend>::from_f64(0.3).unwrap(),
+///     Probability::<SimpleBackend>::from_f64(0.2).unwrap(),
 /// ];
 /// let categorical = Categorical::new(probs).unwrap();
 ///
@@ -144,12 +146,20 @@ impl<B: ComputationBackend> Categorical<B> {
     }
 
     /// Create a uniform categorical distribution over n outcomes.
-    #[must_use]
+    ///
+    /// # Errors
+    ///
+    /// Returns `DiscreteError::EmptyProbabilities` if `n` is 0.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the probability calculation results in an invalid probability value.
     pub fn uniform(n: usize) -> Result<Self, DiscreteError> {
         if n == 0 {
             return Err(DiscreteError::EmptyProbabilities);
         }
 
+        #[allow(clippy::cast_precision_loss)]
         let p = 1.0 / n as f64;
         let prob = Probability::from_f64(p).expect("Valid probability");
         let probabilities = vec![prob; n];
@@ -168,15 +178,23 @@ impl<B: ComputationBackend> Distribution<B> for Categorical<B> {
     fn sample<R: Rng>(&self, rng: &mut R) -> B::Scalar {
         let weights: Vec<f64> = self.probabilities.iter().map(|p| p.to_f64()).collect();
         let dist = WeightedIndex::new(&weights).expect("Valid weights");
-        B::from_f64(rng.sample(dist) as f64)
+        #[allow(clippy::cast_precision_loss)]
+        let idx = rng.sample(dist) as f64;
+        B::from_f64(idx)
     }
 
     fn log_prob(&self, value: B::Scalar) -> B::Scalar {
         let value_f64 = B::to_f64(value);
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let index = value_f64.round() as usize;
 
-        if index < self.probabilities.len() && (value_f64 - index as f64).abs() < 1e-10 {
-            self.log_probs[index]
+        #[allow(clippy::cast_precision_loss)]
+        let index_f64 = index as f64;
+        if index < self.probabilities.len() && (value_f64 - index_f64).abs() < 1e-10 {
+            self.log_probs
+                .get(index)
+                .copied()
+                .unwrap_or_else(|| B::from_f64(f64::NEG_INFINITY))
         } else {
             B::from_f64(f64::NEG_INFINITY)
         }
@@ -203,7 +221,7 @@ mod tests {
 
         // Test invalid value
         let log_p_invalid = bernoulli.log_prob(SimpleBackend::from_f64(0.5));
-        assert_eq!(SimpleBackend::to_f64(log_p_invalid), f64::NEG_INFINITY);
+        assert!(SimpleBackend::to_f64(log_p_invalid).is_infinite() && SimpleBackend::to_f64(log_p_invalid) < 0.0);
     }
 
     #[test]
@@ -235,7 +253,7 @@ mod tests {
 
         // Test out of bounds
         let log_p_invalid = categorical.log_prob(SimpleBackend::from_f64(3.0));
-        assert_eq!(SimpleBackend::to_f64(log_p_invalid), f64::NEG_INFINITY);
+        assert!(SimpleBackend::to_f64(log_p_invalid).is_infinite() && SimpleBackend::to_f64(log_p_invalid) < 0.0);
     }
 
     #[test]
@@ -278,7 +296,7 @@ mod tests {
         let bernoulli = Bernoulli::<SimpleBackend>::new(Probability::from_f64(0.7).unwrap());
         for _ in 0..100 {
             let sample = SimpleBackend::to_f64(bernoulli.sample(&mut rng));
-            assert!(sample == 0.0 || sample == 1.0);
+            assert!(sample.abs() < f64::EPSILON || (sample - 1.0).abs() < f64::EPSILON);
         }
 
         // Test Categorical sampling
@@ -289,7 +307,7 @@ mod tests {
         let categorical = Categorical::<SimpleBackend>::new(probs).unwrap();
         for _ in 0..100 {
             let sample = SimpleBackend::to_f64(categorical.sample(&mut rng));
-            assert!(sample == 0.0 || sample == 1.0);
+            assert!(sample.abs() < f64::EPSILON || (sample - 1.0).abs() < f64::EPSILON);
         }
     }
 }

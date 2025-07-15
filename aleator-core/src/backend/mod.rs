@@ -311,11 +311,31 @@ mod tests {
         let a = SimpleBackend::from_f64(2.0);
         let b = SimpleBackend::from_f64(3.0);
 
-        assert_eq!(SimpleBackend::to_f64(SimpleBackend::add(a, b)), 5.0);
-        assert_eq!(SimpleBackend::to_f64(SimpleBackend::sub(a, b)), -1.0);
-        assert_eq!(SimpleBackend::to_f64(SimpleBackend::mul(a, b)), 6.0);
-        assert_eq!(SimpleBackend::to_f64(SimpleBackend::div(a, b)), 2.0 / 3.0);
-        assert_eq!(SimpleBackend::to_f64(SimpleBackend::neg(a)), -2.0);
+        assert_relative_eq!(
+            SimpleBackend::to_f64(SimpleBackend::add(a, b)),
+            5.0,
+            epsilon = f64::EPSILON
+        );
+        assert_relative_eq!(
+            SimpleBackend::to_f64(SimpleBackend::sub(a, b)),
+            -1.0,
+            epsilon = f64::EPSILON
+        );
+        assert_relative_eq!(
+            SimpleBackend::to_f64(SimpleBackend::mul(a, b)),
+            6.0,
+            epsilon = f64::EPSILON
+        );
+        assert_relative_eq!(
+            SimpleBackend::to_f64(SimpleBackend::div(a, b)),
+            2.0 / 3.0,
+            epsilon = f64::EPSILON
+        );
+        assert_relative_eq!(
+            SimpleBackend::to_f64(SimpleBackend::neg(a)),
+            -2.0,
+            epsilon = f64::EPSILON
+        );
     }
 
     #[test]
@@ -398,7 +418,11 @@ mod tests {
         let b = SimpleBackend::from_f64(3.0);
         let c = SimpleBackend::from_f64(4.0);
 
-        assert_eq!(SimpleBackend::to_f64(SimpleBackend::fma(a, b, c)), 10.0);
+        assert_relative_eq!(
+            SimpleBackend::to_f64(SimpleBackend::fma(a, b, c)),
+            10.0,
+            epsilon = f64::EPSILON
+        );
     }
 
     #[test]
@@ -408,15 +432,31 @@ mod tests {
         let two = SimpleBackend::from_f64(2.0);
 
         // 0^0 = 1 (following IEEE 754)
-        assert_eq!(SimpleBackend::to_f64(SimpleBackend::pow(zero, zero)), 1.0);
+        assert_relative_eq!(
+            SimpleBackend::to_f64(SimpleBackend::pow(zero, zero)),
+            1.0,
+            epsilon = f64::EPSILON
+        );
 
         // x^0 = 1
-        assert_eq!(SimpleBackend::to_f64(SimpleBackend::pow(two, zero)), 1.0);
+        assert_relative_eq!(
+            SimpleBackend::to_f64(SimpleBackend::pow(two, zero)),
+            1.0,
+            epsilon = f64::EPSILON
+        );
 
         // 0^y = 0 for positive y
-        assert_eq!(SimpleBackend::to_f64(SimpleBackend::pow(zero, two)), 0.0);
+        assert_relative_eq!(
+            SimpleBackend::to_f64(SimpleBackend::pow(zero, two)),
+            0.0,
+            epsilon = f64::EPSILON
+        );
 
         // 1^x = 1 for any x
-        assert_eq!(SimpleBackend::to_f64(SimpleBackend::pow(one, two)), 1.0);
+        assert_relative_eq!(
+            SimpleBackend::to_f64(SimpleBackend::pow(one, two)),
+            1.0,
+            epsilon = f64::EPSILON
+        );
     }
 }

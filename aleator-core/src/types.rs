@@ -29,7 +29,9 @@ use serde::{Deserialize, Serialize};
 /// assert!(PositiveReal::<SimpleBackend>::new(0.0).is_none());
 /// assert!(PositiveReal::<SimpleBackend>::new(-1.0).is_none());
 /// ```
-#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, PartialEq, Serialize)]
+#[allow(clippy::unsafe_derive_deserialize)]
+#[derive(Deserialize)]
 pub struct PositiveReal<B: ComputationBackend = crate::backend::SimpleBackend> {
     value: B::Scalar,
     #[serde(skip)]
@@ -135,7 +137,9 @@ where
 /// assert!(Probability::<SimpleBackend>::new(1.1).is_none());
 /// assert!(Probability::<SimpleBackend>::new(-0.1).is_none());
 /// ```
-#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, PartialEq, Serialize)]
+#[allow(clippy::unsafe_derive_deserialize)]
+#[derive(Deserialize)]
 pub struct Probability<B: ComputationBackend = crate::backend::SimpleBackend> {
     value: B::Scalar,
     #[serde(skip)]
@@ -227,7 +231,7 @@ where
     #[inline]
     #[must_use]
     pub fn is_certain(self) -> bool {
-        B::to_f64(self.value) == 1.0
+        (B::to_f64(self.value) - 1.0).abs() < f64::EPSILON
     }
 
     /// Check if this represents impossibility (p = 0).
@@ -269,6 +273,7 @@ impl<B: ComputationBackend> fmt::Display for Probability<B> {
 mod tests {
     use super::*;
     use crate::backend::SimpleBackend;
+    use approx::assert_relative_eq;
 
     #[test]
     fn test_positive_real() {
@@ -287,7 +292,7 @@ mod tests {
 
         // Value access
         let pr = PR::new(SimpleBackend::from_f64(2.5)).unwrap();
-        assert_eq!(pr.to_f64(), 2.5);
+        assert_relative_eq!(pr.to_f64(), 2.5, epsilon = f64::EPSILON);
     }
 
     #[test]
@@ -306,7 +311,7 @@ mod tests {
 
         // Special methods
         let p = Prob::new(SimpleBackend::from_f64(0.3)).unwrap();
-        assert_eq!(p.complement().to_f64(), 0.7);
+        assert_relative_eq!(p.complement().to_f64(), 0.7, epsilon = f64::EPSILON);
 
         let certain = Prob::new(SimpleBackend::from_f64(1.0)).unwrap();
         assert!(certain.is_certain());
@@ -319,8 +324,8 @@ mod tests {
 
     #[test]
     fn test_display() {
-        let pr = PositiveReal::<SimpleBackend>::new(SimpleBackend::from_f64(3.14)).unwrap();
-        assert_eq!(format!("{pr}"), "3.14");
+        let pr = PositiveReal::<SimpleBackend>::new(SimpleBackend::from_f64(core::f64::consts::PI)).unwrap();
+        assert!(format!("{pr}").starts_with("3.141"));
 
         let p = Probability::<SimpleBackend>::new(SimpleBackend::from_f64(0.42)).unwrap();
         assert_eq!(format!("{p}"), "0.42");
