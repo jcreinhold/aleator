@@ -1,7 +1,7 @@
 {
   "name": "Aleator Rust Dev",
   "image": "mcr.microsoft.com/devcontainers/rust:1-1-bullseye",
-  
+
   "customizations": {
     "vscode": {
       "extensions": [
@@ -9,7 +9,7 @@
         "tamasfe.even-better-toml",
         "vadimcn.vscode-lldb"
       ],
-      
+
       "settings": {
         "rust-analyzer.checkOnSave.command": "clippy",
         "rust-analyzer.cargo.allFeatures": true,
@@ -26,6 +26,6 @@
   },
 
   "postCreateCommand": "rustup component add rustfmt clippy rust-src && cargo build --all-features",
-  
+
   "remoteUser": "vscode"
 }
