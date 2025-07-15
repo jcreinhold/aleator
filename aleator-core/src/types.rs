@@ -36,7 +36,10 @@ pub struct PositiveReal<B: ComputationBackend = crate::backend::SimpleBackend> {
     _phantom: PhantomData<B>,
 }
 
-impl<B: ComputationBackend> Clone for PositiveReal<B> where B::Scalar: Copy {
+impl<B: ComputationBackend> Clone for PositiveReal<B>
+where
+    B::Scalar: Copy,
+{
     fn clone(&self) -> Self {
         *self
     }
@@ -44,7 +47,10 @@ impl<B: ComputationBackend> Clone for PositiveReal<B> where B::Scalar: Copy {
 
 impl<B: ComputationBackend> Copy for PositiveReal<B> where B::Scalar: Copy {}
 
-impl<B: ComputationBackend> PositiveReal<B> where B::Scalar: Copy {
+impl<B: ComputationBackend> PositiveReal<B>
+where
+    B::Scalar: Copy,
+{
     /// Create a new positive real number.
     ///
     /// Returns `None` if the value is not positive (≤ 0) or not finite.
@@ -136,7 +142,10 @@ pub struct Probability<B: ComputationBackend = crate::backend::SimpleBackend> {
     _phantom: PhantomData<B>,
 }
 
-impl<B: ComputationBackend> Clone for Probability<B> where B::Scalar: Copy {
+impl<B: ComputationBackend> Clone for Probability<B>
+where
+    B::Scalar: Copy,
+{
     fn clone(&self) -> Self {
         *self
     }
@@ -144,7 +153,10 @@ impl<B: ComputationBackend> Clone for Probability<B> where B::Scalar: Copy {
 
 impl<B: ComputationBackend> Copy for Probability<B> where B::Scalar: Copy {}
 
-impl<B: ComputationBackend> Probability<B> where B::Scalar: Copy {
+impl<B: ComputationBackend> Probability<B>
+where
+    B::Scalar: Copy,
+{
     /// Create a new probability.
     ///
     /// Returns `None` if the value is not in [0, 1] or not finite.

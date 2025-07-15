@@ -21,9 +21,11 @@
 // Re-export core functionality from aleator-core
 pub use aleator_core::{
     backend::{ComputationBackend, SimpleBackend},
-    distributions::{Distribution as CoreDistribution, normal, uniform, gamma, beta, bernoulli, categorical},
-    distributions::{Normal as CoreNormal, Uniform as CoreUniform, Gamma, Beta, 
-                   Bernoulli as CoreBernoulli, Categorical as CoreCategorical},
+    distributions::{
+        Bernoulli as CoreBernoulli, Beta, Categorical as CoreCategorical, Gamma, Normal as CoreNormal,
+        Uniform as CoreUniform,
+    },
+    distributions::{Distribution as CoreDistribution, bernoulli, beta, categorical, gamma, normal, uniform},
     types::{PositiveReal, Probability},
 };
 
@@ -76,6 +78,9 @@ mod tests {
         // Test that core imports work
         use crate::normal;
         let dist = normal(0.0, 1.0);
-        assert_eq!(std::any::type_name_of_val(&dist), "aleator_core::distributions::continuous::Normal");
+        assert_eq!(
+            std::any::type_name_of_val(&dist),
+            "aleator_core::distributions::continuous::Normal"
+        );
     }
 }

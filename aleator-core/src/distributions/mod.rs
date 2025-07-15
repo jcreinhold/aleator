@@ -117,7 +117,7 @@ pub trait Distribution<B: ComputationBackend = crate::backend::SimpleBackend>: S
     ///
     /// let dist = normal(0.0, 1.0);
     /// let log_p = dist.log_prob(SimpleBackend::from_f64(0.0));
-    /// 
+    ///
     /// // At mean, standard normal has log(1/√(2π)) ≈ -0.9189
     /// assert_relative_eq!(
     ///     SimpleBackend::to_f64(log_p),

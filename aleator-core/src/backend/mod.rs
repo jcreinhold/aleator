@@ -277,20 +277,12 @@ impl ComputationBackend for SimpleBackend {
 
     #[inline]
     fn max(a: Self::Scalar, b: Self::Scalar) -> Self::Scalar {
-        if a.is_nan() || b.is_nan() {
-            f64::NAN
-        } else {
-            a.max(b)
-        }
+        if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) }
     }
 
     #[inline]
     fn min(a: Self::Scalar, b: Self::Scalar) -> Self::Scalar {
-        if a.is_nan() || b.is_nan() {
-            f64::NAN
-        } else {
-            a.min(b)
-        }
+        if a.is_nan() || b.is_nan() { f64::NAN } else { a.min(b) }
     }
 
     #[inline]

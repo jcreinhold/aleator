@@ -14,7 +14,7 @@ pub enum DiscreteError {
     /// No probabilities provided for categorical distribution
     #[error("Categorical distribution requires at least one probability")]
     EmptyProbabilities,
-    
+
     /// Probabilities don't sum to 1
     #[error("Probabilities must sum to 1.0, got sum: {0}")]
     InvalidProbabilitySum(f64),
@@ -63,8 +63,7 @@ impl<B: ComputationBackend> Bernoulli<B> {
 
 impl<B: ComputationBackend> Distribution<B> for Bernoulli<B> {
     fn sample<R: Rng>(&self, rng: &mut R) -> B::Scalar {
-        let dist = RandBernoulli::new(self.p.to_f64())
-            .expect("Valid probability");
+        let dist = RandBernoulli::new(self.p.to_f64()).expect("Valid probability");
         if rng.sample(dist) {
             B::from_f64(1.0)
         } else {
@@ -74,7 +73,7 @@ impl<B: ComputationBackend> Distribution<B> for Bernoulli<B> {
 
     fn log_prob(&self, value: B::Scalar) -> B::Scalar {
         let value_f64 = B::to_f64(value);
-        
+
         if value_f64 == 1.0 {
             B::log(self.p.value())
         } else if value_f64 == 0.0 {
@@ -128,19 +127,16 @@ impl<B: ComputationBackend> Categorical<B> {
         if probabilities.is_empty() {
             return Err(DiscreteError::EmptyProbabilities);
         }
-        
+
         // Check sum
         let sum: f64 = probabilities.iter().map(|p| p.to_f64()).sum();
         if (sum - 1.0).abs() > 1e-6 {
             return Err(DiscreteError::InvalidProbabilitySum(sum));
         }
-        
+
         // Precompute log probabilities
-        let log_probs: Vec<_> = probabilities
-            .iter()
-            .map(|p| B::log(p.value()))
-            .collect();
-        
+        let log_probs: Vec<_> = probabilities.iter().map(|p| B::log(p.value())).collect();
+
         Ok(Self {
             probabilities,
             log_probs,
@@ -153,11 +149,11 @@ impl<B: ComputationBackend> Categorical<B> {
         if n == 0 {
             return Err(DiscreteError::EmptyProbabilities);
         }
-        
+
         let p = 1.0 / n as f64;
         let prob = Probability::from_f64(p).expect("Valid probability");
         let probabilities = vec![prob; n];
-        
+
         Self::new(probabilities)
     }
 
@@ -178,7 +174,7 @@ impl<B: ComputationBackend> Distribution<B> for Categorical<B> {
     fn log_prob(&self, value: B::Scalar) -> B::Scalar {
         let value_f64 = B::to_f64(value);
         let index = value_f64.round() as usize;
-        
+
         if index < self.probabilities.len() && (value_f64 - index as f64).abs() < 1e-10 {
             self.log_probs[index]
         } else {
@@ -197,14 +193,14 @@ mod tests {
     fn test_bernoulli_distribution() {
         let p = Probability::from_f64(0.3).unwrap();
         let bernoulli = Bernoulli::<SimpleBackend>::new(p);
-        
+
         // Test log probabilities
         let log_p_success = bernoulli.log_prob(SimpleBackend::from_f64(1.0));
         assert_relative_eq!(SimpleBackend::to_f64(log_p_success), 0.3_f64.ln(), epsilon = 1e-10);
-        
+
         let log_p_failure = bernoulli.log_prob(SimpleBackend::from_f64(0.0));
         assert_relative_eq!(SimpleBackend::to_f64(log_p_failure), 0.7_f64.ln(), epsilon = 1e-10);
-        
+
         // Test invalid value
         let log_p_invalid = bernoulli.log_prob(SimpleBackend::from_f64(0.5));
         assert_eq!(SimpleBackend::to_f64(log_p_invalid), f64::NEG_INFINITY);
@@ -213,7 +209,7 @@ mod tests {
     #[test]
     fn test_fair_coin() {
         let coin = Bernoulli::<SimpleBackend>::fair_coin();
-        
+
         let log_p = coin.log_prob(SimpleBackend::from_f64(1.0));
         assert_relative_eq!(SimpleBackend::to_f64(log_p), 0.5_f64.ln(), epsilon = 1e-10);
     }
@@ -226,17 +222,17 @@ mod tests {
             Probability::<SimpleBackend>::from_f64(0.2).unwrap(),
         ];
         let categorical = Categorical::<SimpleBackend>::new(probs).unwrap();
-        
+
         // Test log probabilities
         let log_p0 = categorical.log_prob(SimpleBackend::from_f64(0.0));
         assert_relative_eq!(SimpleBackend::to_f64(log_p0), 0.5_f64.ln(), epsilon = 1e-10);
-        
+
         let log_p1 = categorical.log_prob(SimpleBackend::from_f64(1.0));
         assert_relative_eq!(SimpleBackend::to_f64(log_p1), 0.3_f64.ln(), epsilon = 1e-10);
-        
+
         let log_p2 = categorical.log_prob(SimpleBackend::from_f64(2.0));
         assert_relative_eq!(SimpleBackend::to_f64(log_p2), 0.2_f64.ln(), epsilon = 1e-10);
-        
+
         // Test out of bounds
         let log_p_invalid = categorical.log_prob(SimpleBackend::from_f64(3.0));
         assert_eq!(SimpleBackend::to_f64(log_p_invalid), f64::NEG_INFINITY);
@@ -250,7 +246,7 @@ mod tests {
             Categorical::new(empty),
             Err(DiscreteError::EmptyProbabilities)
         ));
-        
+
         // Probabilities don't sum to 1
         let bad_probs = vec![
             Probability::<SimpleBackend>::from_f64(0.5).unwrap(),
@@ -266,7 +262,7 @@ mod tests {
     fn test_uniform_categorical() {
         let uniform = Categorical::<SimpleBackend>::uniform(4).unwrap();
         assert_eq!(uniform.num_categories(), 4);
-        
+
         // All log probabilities should be log(0.25)
         for i in 0..4 {
             let log_p = uniform.log_prob(SimpleBackend::from_f64(i as f64));
@@ -277,14 +273,14 @@ mod tests {
     #[test]
     fn test_sampling() {
         let mut rng = rand::rng();
-        
+
         // Test Bernoulli sampling
         let bernoulli = Bernoulli::<SimpleBackend>::new(Probability::from_f64(0.7).unwrap());
         for _ in 0..100 {
             let sample = SimpleBackend::to_f64(bernoulli.sample(&mut rng));
             assert!(sample == 0.0 || sample == 1.0);
         }
-        
+
         // Test Categorical sampling
         let probs = vec![
             Probability::<SimpleBackend>::from_f64(0.4).unwrap(),
