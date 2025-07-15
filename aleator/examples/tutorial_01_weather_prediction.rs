@@ -53,6 +53,12 @@ impl WeatherPrediction {
 /// - Sampling from distributions to model uncertainty
 /// - Conditional logic based on random outcomes
 /// - Combining multiple random variables into a coherent model
+///
+/// # Errors
+/// Returns `ProgramError` if sampling fails or if distribution creation fails.
+///
+/// # Panics
+/// Panics if the Bernoulli or Normal distributions cannot be created with the given parameters.
 pub fn generate_weather_prediction() -> Result<WeatherPrediction, ProgramError> {
     // Step 1: Sample a single weather prediction
     // We start by creating a program that randomly chooses the weather type
@@ -88,6 +94,12 @@ pub fn generate_weather_prediction() -> Result<WeatherPrediction, ProgramError> 
 /// Generate multiple weather predictions
 ///
 /// Shows how to create multiple samples from the same probabilistic model
+///
+/// # Errors
+/// Returns `ProgramError` if sampling fails or if distribution creation fails.
+///
+/// # Panics
+/// Panics if the Bernoulli or Normal distributions cannot be created with the given parameters.
 pub fn generate_weather_forecast(num_days: usize) -> Result<Vec<WeatherPrediction>, ProgramError> {
     let samples = forward_sample(rng(), num_days, |exec| {
         // Same model as above, but we'll generate multiple samples
@@ -115,9 +127,20 @@ pub fn generate_weather_forecast(num_days: usize) -> Result<Vec<WeatherPredictio
     Ok(predictions)
 }
 
+/// Main function to run the weather prediction tutorial
+///
+/// Run this example with: `cargo run --example tutorial_01_weather_prediction`
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    run_weather_tutorial()?;
+    Ok(())
+}
+
 /// Tutorial example: Run the weather model
 ///
 /// This function demonstrates how to use the weather prediction model
+///
+/// # Errors
+/// Returns `ProgramError` if any weather prediction generation fails.
 pub fn run_weather_tutorial() -> Result<(), ProgramError> {
     println!("=== Tutorial 1: Your First Random Sample ===\n");
 

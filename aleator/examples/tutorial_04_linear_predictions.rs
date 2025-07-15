@@ -63,6 +63,12 @@ impl LinearModel {
     }
 
     /// Generate a single prediction for a given x value
+    ///
+    /// # Errors
+    /// Returns `ProgramError` if sampling fails or if distribution creation fails.
+    ///
+    /// # Panics
+    /// Panics if the Normal distribution cannot be created with the given parameters.
     pub fn predict(&self, x: f64) -> Result<f64, ProgramError> {
         let samples = forward_sample(rng(), 1, |exec| {
             // Calculate the mean prediction
@@ -78,6 +84,12 @@ impl LinearModel {
     }
 
     /// Generate multiple predictions for a given x value to quantify uncertainty
+    ///
+    /// # Errors
+    /// Returns `ProgramError` if sampling fails or if distribution creation fails.
+    ///
+    /// # Panics
+    /// Panics if the Normal distribution cannot be created with the given parameters.
     pub fn predict_with_uncertainty(&self, x: f64, num_samples: usize) -> Result<PredictionResult, ProgramError> {
         let samples = forward_sample(rng(), num_samples, |exec| {
             // Calculate the mean prediction
@@ -94,6 +106,9 @@ impl LinearModel {
     }
 
     /// Generate synthetic training data from this model
+    ///
+    /// # Errors
+    /// Returns `ProgramError` if any prediction fails.
     pub fn generate_data(&self, x_values: &[f64]) -> Result<Vec<DataPoint>, ProgramError> {
         let mut data = Vec::new();
 
@@ -204,6 +219,9 @@ pub fn create_temperature_sales_model() -> LinearModel {
 }
 
 /// Demonstrate prediction with different models
+///
+/// # Errors
+/// Returns `ProgramError` if any prediction fails.
 pub fn demonstrate_different_models() -> Result<(), ProgramError> {
     println!("=== Comparing Different Linear Models ===\n");
 
@@ -235,6 +253,9 @@ pub fn demonstrate_different_models() -> Result<(), ProgramError> {
 }
 
 /// Generate and analyze synthetic data
+///
+/// # Errors
+/// Returns `ProgramError` if data generation fails.
 pub fn generate_and_analyze_data() -> Result<(), ProgramError> {
     println!("=== Generating Synthetic Data ===\n");
 
@@ -269,6 +290,9 @@ pub fn generate_and_analyze_data() -> Result<(), ProgramError> {
 }
 
 /// Make predictions for new data points
+///
+/// # Errors
+/// Returns `ProgramError` if any prediction fails.
 pub fn make_predictions_tutorial() -> Result<(), ProgramError> {
     println!("=== Making Predictions ===\n");
 
@@ -296,6 +320,9 @@ pub fn make_predictions_tutorial() -> Result<(), ProgramError> {
 }
 
 /// Demonstrate extrapolation vs interpolation
+///
+/// # Errors
+/// Returns `ProgramError` if any prediction fails.
 pub fn demonstrate_extrapolation() -> Result<(), ProgramError> {
     println!("=== Interpolation vs Extrapolation ===\n");
 
@@ -325,7 +352,18 @@ pub fn demonstrate_extrapolation() -> Result<(), ProgramError> {
     Ok(())
 }
 
+/// Main function to run the linear predictions tutorial
+///
+/// Run this example with: `cargo run --example tutorial_04_linear_predictions`
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    run_predictions_tutorial()?;
+    Ok(())
+}
+
 /// Tutorial example: Run the predictions tutorial
+///
+/// # Errors
+/// Returns `ProgramError` if any prediction or demonstration fails.
 pub fn run_predictions_tutorial() -> Result<(), ProgramError> {
     println!("=== Tutorial 4: Simple Predictions ===\n");
 

@@ -92,11 +92,20 @@ impl CoinFlipResults {
 }
 
 /// Simulate a fair coin (50% probability of heads)
+///
+/// # Errors
+/// Returns `ProgramError` if sampling fails or if distribution creation fails.
 pub fn flip_fair_coin(num_flips: usize) -> Result<CoinFlipResults, ProgramError> {
     flip_biased_coin(num_flips, 0.5)
 }
 
 /// Simulate a biased coin with custom probability of heads
+///
+/// # Errors
+/// Returns `ProgramError` if sampling fails or if distribution creation fails.
+///
+/// # Panics
+/// Panics if the Bernoulli distribution cannot be created with the given probability.
 pub fn flip_biased_coin(num_flips: usize, heads_probability: f64) -> Result<CoinFlipResults, ProgramError> {
     // Step 1: Create a Bernoulli distribution for the coin
     // The Bernoulli distribution models a coin flip: 1.0 = heads, 0.0 = tails
@@ -121,6 +130,9 @@ pub fn flip_biased_coin(num_flips: usize, heads_probability: f64) -> Result<Coin
 
 /// Demonstrate the law of large numbers
 /// As we flip more coins, the success rate should approach the theoretical probability
+///
+/// # Errors
+/// Returns `ProgramError` if any coin flip simulation fails.
 pub fn demonstrate_law_of_large_numbers() -> Result<(), ProgramError> {
     println!("=== Demonstrating Law of Large Numbers ===");
     println!("As we flip more coins, the success rate approaches the theoretical probability\n");
@@ -141,6 +153,9 @@ pub fn demonstrate_law_of_large_numbers() -> Result<(), ProgramError> {
 }
 
 /// Compare fair vs biased coins
+///
+/// # Errors
+/// Returns `ProgramError` if any coin flip simulation fails.
 pub fn compare_fair_vs_biased() -> Result<(), ProgramError> {
     println!("=== Comparing Fair vs Biased Coins ===\n");
 
@@ -207,7 +222,18 @@ pub fn analyze_streaks(results: &CoinFlipResults) -> (usize, usize) {
     (max_heads_streak, max_tails_streak)
 }
 
+/// Main function to run the coin flipping tutorial
+///
+/// Run this example with: `cargo run --example tutorial_02_coin_flipping`
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    run_coin_tutorial()?;
+    Ok(())
+}
+
 /// Tutorial example: Run the coin flipping experiments
+///
+/// # Errors
+/// Returns `ProgramError` if any coin flip simulation fails.
 pub fn run_coin_tutorial() -> Result<(), ProgramError> {
     println!("=== Tutorial 2: Flipping Coins with Code ===\n");
 

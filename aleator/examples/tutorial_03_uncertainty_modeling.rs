@@ -56,6 +56,12 @@ impl UncertainMeasurement {
     }
 
     /// Generate samples from this uncertain measurement
+    ///
+    /// # Errors
+    /// Returns `ProgramError` if sampling fails or if distribution creation fails.
+    ///
+    /// # Panics
+    /// Panics if the Normal distribution cannot be created with the given parameters.
     pub fn generate_samples(&mut self, num_samples: usize) -> Result<(), ProgramError> {
         let samples = forward_sample(rng(), num_samples, |exec| {
             let measurement = exec.sample("measurement", &Normal::new(self.mean, self.std_dev).unwrap())?;
@@ -110,6 +116,9 @@ impl UncertainMeasurement {
 }
 
 /// Model height measurements with uncertainty
+///
+/// # Errors
+/// Returns `ProgramError` if sample generation fails.
 pub fn model_height_measurements() -> Result<UncertainMeasurement, ProgramError> {
     // Step 1: Create a height measurement model
     // Real-world scenario: measuring someone's height multiple times
@@ -123,6 +132,9 @@ pub fn model_height_measurements() -> Result<UncertainMeasurement, ProgramError>
 }
 
 /// Model weight measurements with uncertainty
+///
+/// # Errors
+/// Returns `ProgramError` if sample generation fails.
 pub fn model_weight_measurements() -> Result<UncertainMeasurement, ProgramError> {
     // Real-world scenario: weighing someone multiple times
     // True weight: 68 kg, scale uncertainty: ±1.5 kg
@@ -133,6 +145,9 @@ pub fn model_weight_measurements() -> Result<UncertainMeasurement, ProgramError>
 }
 
 /// Calculate BMI with uncertainty propagation
+///
+/// # Errors
+/// Returns `ProgramError` if the input measurements have no samples.
 pub fn calculate_bmi_with_uncertainty(
     height_cm: &UncertainMeasurement,
     weight_kg: &UncertainMeasurement,
@@ -165,6 +180,9 @@ pub fn calculate_bmi_with_uncertainty(
 }
 
 /// Demonstrate measurement precision vs accuracy
+///
+/// # Errors
+/// Returns `ProgramError` if any sample generation fails.
 pub fn demonstrate_precision_vs_accuracy() -> Result<(), ProgramError> {
     println!("=== Precision vs Accuracy ===");
     println!("Precision: How close repeated measurements are to each other");
@@ -197,6 +215,9 @@ pub fn demonstrate_precision_vs_accuracy() -> Result<(), ProgramError> {
 }
 
 /// Demonstrate how sample size affects uncertainty estimates
+///
+/// # Errors
+/// Returns `ProgramError` if any sample generation fails.
 pub fn demonstrate_sample_size_effects() -> Result<(), ProgramError> {
     println!("=== Effect of Sample Size on Uncertainty Estimates ===");
     println!("More samples give better estimates of the true uncertainty\n");
@@ -223,7 +244,18 @@ pub fn demonstrate_sample_size_effects() -> Result<(), ProgramError> {
     Ok(())
 }
 
+/// Main function to run the uncertainty modeling tutorial
+///
+/// Run this example with: `cargo run --example tutorial_03_uncertainty_modeling`
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    run_uncertainty_tutorial()?;
+    Ok(())
+}
+
 /// Tutorial example: Run the uncertainty modeling tutorial
+///
+/// # Errors
+/// Returns `ProgramError` if any measurement modeling or calculation fails.
 pub fn run_uncertainty_tutorial() -> Result<(), ProgramError> {
     println!("=== Tutorial 3: Modeling Uncertainty ===\n");
 
