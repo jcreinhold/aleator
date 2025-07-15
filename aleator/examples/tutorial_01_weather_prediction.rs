@@ -25,9 +25,9 @@
 //! Today is sunny with temperature 75.1°F
 //! ```
 
-use aleator::distributions::{Bernoulli, Normal};
 use aleator::inference::forward_sample;
 use aleator::program::ProgramError;
+use aleator::{Bernoulli, Normal};
 use rand::rng;
 
 /// Weather prediction result

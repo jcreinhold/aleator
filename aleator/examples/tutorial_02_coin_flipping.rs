@@ -27,7 +27,7 @@
 //! Biased coin 75% heads (1000 flips): Success rate: 748/1000 (74.8%)
 //! ```
 
-use aleator::distributions::Bernoulli;
+use aleator::Bernoulli;
 use aleator::inference::forward_sample;
 use aleator::program::ProgramError;
 use rand::rng;

@@ -26,7 +26,7 @@
 //! BMI (calculated): 22.3 ± 0.5 (range: 21.3 - 23.3)
 //! ```
 
-use aleator::distributions::Normal;
+use aleator::Normal;
 use aleator::inference::forward_sample;
 use aleator::program::ProgramError;
 use rand::rng;

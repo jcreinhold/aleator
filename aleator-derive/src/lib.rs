@@ -21,7 +21,7 @@
 //!
 //!     #[param(prior = "uniform(0.0, 30.0)")]
 //!     spike_amplitude: f64,
-//!     
+//!
 //!     #[data]
 //!     server_metrics: Vec<f64>,
 //! }
@@ -60,7 +60,7 @@ mod parse;
 /// struct CacheModel {
 ///     #[param(prior = "exponential(0.1)")]
 ///     staleness_rate: f64,
-///     
+///
 ///     #[data]
 ///     cache_sizes: Vec<f64>,
 /// }

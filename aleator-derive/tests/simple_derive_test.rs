@@ -1,7 +1,7 @@
 //! Simple test to verify Model derive macro basic functionality.
 
 use aleator_derive::Model;
-use rand::thread_rng;
+use rand::rng;
 
 #[test]
 fn test_model_derives_successfully() {
@@ -20,7 +20,7 @@ fn test_model_derives_successfully() {
     }
 
     // Verify we can sample from the model
-    let mut rng = thread_rng();
+    let mut rng = rng();
     let sampled = TestModel::sample(&mut rng);
 
     // Verify log_prob method exists

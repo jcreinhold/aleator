@@ -30,7 +30,7 @@
 //! Height: 180 cm → Weight: 77.8 ± 3.1 kg (range: 71.7 - 83.9 kg)
 //! ```
 
-use aleator::distributions::Normal;
+use aleator::Normal;
 use aleator::inference::forward_sample;
 use aleator::program::ProgramError;
 use rand::rng;

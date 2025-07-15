@@ -31,6 +31,7 @@ impl std::fmt::Debug for FieldAttr {
 /// Parsed field information
 pub struct ModelField {
     pub name: Ident,
+    #[allow(dead_code)]
     pub ty: Type,
     pub attr: FieldAttr,
     #[allow(dead_code)]
