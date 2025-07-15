@@ -8,8 +8,8 @@ use crate::distributions::Distribution;
 use std::collections::HashMap;
 use std::marker::PhantomData;
 
-use super::{ModelError, ModelParam, Plate, Posterior, SamplingConfig};
 use super::types::{DynamicModel, Model};
+use super::{ModelError, ModelParam, Plate, Posterior, SamplingConfig};
 
 /// Type state: Model needs parameters to be defined.
 pub struct NeedsParams;
@@ -180,7 +180,6 @@ impl<B: ComputationBackend> ModelBuilder<HasParams, B> {
 impl<B: ComputationBackend> CompiledModel<B> {
     /// Sample from the model.
     pub fn sample<R: rand::Rng>(&self, rng: &mut R) -> Result<HashMap<String, B::Scalar>, ModelError> {
-
         let mut samples = HashMap::new();
 
         // Sample each parameter according to its prior

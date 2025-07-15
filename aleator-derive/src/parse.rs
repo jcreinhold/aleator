@@ -27,7 +27,8 @@ impl std::fmt::Debug for FieldAttr {
             FieldAttr::Param { .. } => f.debug_struct("Param").field("prior", &"<Expr>").finish(),
             FieldAttr::Data => write!(f, "Data"),
             FieldAttr::Observations => write!(f, "Observations"),
-            FieldAttr::Plate { name, .. } => f.debug_struct("Plate")
+            FieldAttr::Plate { name, .. } => f
+                .debug_struct("Plate")
                 .field("name", name)
                 .field("size", &"<Expr>")
                 .finish(),
