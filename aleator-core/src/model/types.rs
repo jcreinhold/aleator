@@ -34,6 +34,7 @@ impl<B: ComputationBackend> ModelParam<B> {
     }
 
     /// Set the parameter value.
+    #[must_use]
     pub const fn with_value(mut self, value: B::Scalar) -> Self {
         self.value = Some(value);
         self
@@ -62,7 +63,6 @@ impl Plate {
     }
 
     /// Add a variable to this plate.
-    #[must_use]
     pub fn add_variable(&mut self, var: impl Into<String>) {
         self.variables.push(var.into());
     }

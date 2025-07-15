@@ -1,10 +1,9 @@
 //! Property-based tests for derive macro expansion.
 
 use aleator_core::distributions::*;
-use aleator_core::model::{Model, ModelError};
+use aleator_core::model::Model;
 use aleator_core::types::{PositiveReal, Probability};
 use proptest::prelude::*;
-use std::collections::HashMap;
 
 // Test strategy for valid distribution parameters
 fn positive_real_strategy() -> impl Strategy<Value = f64> {
