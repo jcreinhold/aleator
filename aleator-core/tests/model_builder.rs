@@ -24,8 +24,8 @@ fn test_basic_builder() {
 
     assert!(sample.contains_key("rate"));
     assert!(sample.contains_key("scale"));
-    assert!(sample["rate"] > 0.0);
-    assert!(sample["scale"] > 0.0);
+    assert!(sample.get("rate").unwrap() > &0.0);
+    assert!(sample.get("scale").unwrap() > &0.0);
 }
 
 /// Test intelligent cache invalidation model
@@ -65,7 +65,7 @@ fn test_plate_notation() {
     assert_eq!(sample.len(), 1);
 
     // Global latency should be positive
-    let global = sample["global_latency"];
+    let global = *sample.get("global_latency").unwrap();
     assert!(global > 0.0);
 }
 
@@ -87,7 +87,7 @@ fn test_conditional_model() {
         let sample = model.sample(&mut rng).unwrap();
         if sample.contains_key("downtime") {
             found_failure = true;
-            assert!(sample["downtime"] > 0.0);
+            assert!(sample.get("downtime").unwrap() > &0.0);
         } else {
             found_success = true;
         }

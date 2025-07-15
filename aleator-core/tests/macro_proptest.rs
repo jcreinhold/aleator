@@ -3,6 +3,7 @@
 use aleator_core::distributions::*;
 use aleator_core::model::{ModelBuilderExt, ModelFactory};
 use aleator_core::types::{PositiveReal, Probability};
+use approx::assert_relative_eq;
 use proptest::prelude::*;
 
 // Test strategy for valid distribution parameters
@@ -48,7 +49,7 @@ mod proptest_macro {
             invalid_rate in prop::num::f64::NEGATIVE,
             invalid_prob in prop::num::f64::ANY.prop_filter(
                 "probability must be invalid",
-                |&x| x < 0.0 || x > 1.0 || x.is_nan()
+                |&x| !(0.0..=1.0).contains(&x) || x.is_nan()
             )
         ) {
             // Test that invalid gamma rate is rejected
@@ -60,7 +61,7 @@ mod proptest_macro {
             }
 
             // Test that invalid probability is rejected
-            if invalid_prob < 0.0 || invalid_prob > 1.0 {
+            if !(0.0..=1.0).contains(&invalid_prob) {
                 let prob_result = Probability::<aleator_core::SimpleBackend>::from_f64(invalid_prob);
                 assert!(prob_result.is_none());
             }
@@ -158,8 +159,8 @@ mod macro_behavior_tests {
         let model = MacroTestModel::default();
 
         // The macro would generate methods like these
-        assert_eq!(model.rate.value(), 1.0);
-        assert_eq!(model.probability.value(), 0.5);
+        assert_relative_eq!(model.rate.value(), 1.0, epsilon = 1e-10);
+        assert_relative_eq!(model.probability.value(), 0.5, epsilon = 1e-10);
     }
 
     #[test]

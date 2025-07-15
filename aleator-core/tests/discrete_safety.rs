@@ -6,7 +6,10 @@ use aleator_core::backend::SimpleBackend;
 use aleator_core::distributions::Distribution;
 use aleator_core::distributions::discrete::{Bernoulli, Categorical, DiscreteError};
 use aleator_core::types::Probability;
+use approx::assert_relative_eq;
 use proptest::prelude::*;
+
+const EPSILON: f64 = 1e-10;
 
 #[test]
 fn test_bernoulli_fair_coin_safety() {
@@ -15,7 +18,7 @@ fn test_bernoulli_fair_coin_safety() {
 
     // Verify the probability is exactly 0.5
     let p_value = coin.sample(&mut rand::rng());
-    assert!(p_value == 0.0 || p_value == 1.0);
+    assert!((p_value - 0.0).abs() < EPSILON || (p_value - 1.0).abs() < EPSILON);
 }
 
 #[test]
@@ -27,7 +30,7 @@ fn test_bernoulli_extreme_probabilities() {
     // Should always return 0
     let mut rng = rand::rng();
     for _ in 0..100 {
-        assert_eq!(bernoulli0.sample(&mut rng), 0.0);
+        assert_relative_eq!(bernoulli0.sample(&mut rng), 0.0, epsilon = EPSILON);
     }
 
     // Test with probability 1
@@ -36,7 +39,7 @@ fn test_bernoulli_extreme_probabilities() {
 
     // Should always return 1
     for _ in 0..100 {
-        assert_eq!(bernoulli1.sample(&mut rng), 1.0);
+        assert_relative_eq!(bernoulli1.sample(&mut rng), 1.0, epsilon = EPSILON);
     }
 }
 
@@ -53,10 +56,10 @@ fn test_bernoulli_log_prob_edge_cases() {
     assert!(log_p1.is_finite());
 
     // Test invalid values
-    assert_eq!(bernoulli.log_prob(0.5), f64::NEG_INFINITY);
-    assert_eq!(bernoulli.log_prob(-1.0), f64::NEG_INFINITY);
-    assert_eq!(bernoulli.log_prob(2.0), f64::NEG_INFINITY);
-    assert_eq!(bernoulli.log_prob(f64::NAN), f64::NEG_INFINITY);
+    assert!(bernoulli.log_prob(0.5).is_infinite() && bernoulli.log_prob(0.5).is_sign_negative());
+    assert!(bernoulli.log_prob(-1.0).is_infinite() && bernoulli.log_prob(-1.0).is_sign_negative());
+    assert!(bernoulli.log_prob(2.0).is_infinite() && bernoulli.log_prob(2.0).is_sign_negative());
+    assert!(bernoulli.log_prob(f64::NAN).is_infinite() && bernoulli.log_prob(f64::NAN).is_sign_negative());
 }
 
 #[test]
@@ -98,12 +101,12 @@ fn test_categorical_single_outcome() {
     // Should always return 0
     let mut rng = rand::rng();
     for _ in 0..100 {
-        assert_eq!(categorical.sample(&mut rng), 0.0);
+        assert_relative_eq!(categorical.sample(&mut rng), 0.0, epsilon = EPSILON);
     }
 
     // Log prob should be 0 for outcome 0
-    assert_eq!(categorical.log_prob(0.0), 0.0);
-    assert_eq!(categorical.log_prob(1.0), f64::NEG_INFINITY);
+    assert_relative_eq!(categorical.log_prob(0.0), 0.0, epsilon = EPSILON);
+    assert!(categorical.log_prob(1.0).is_infinite() && categorical.log_prob(1.0).is_sign_negative());
 }
 
 #[test]
@@ -121,14 +124,14 @@ fn test_categorical_log_prob_bounds() {
     assert!(categorical.log_prob(2.0).is_finite());
 
     // Test out of bounds
-    assert_eq!(categorical.log_prob(-1.0), f64::NEG_INFINITY);
-    assert_eq!(categorical.log_prob(3.0), f64::NEG_INFINITY);
-    assert_eq!(categorical.log_prob(10.0), f64::NEG_INFINITY);
+    assert!(categorical.log_prob(-1.0).is_infinite() && categorical.log_prob(-1.0).is_sign_negative());
+    assert!(categorical.log_prob(3.0).is_infinite() && categorical.log_prob(3.0).is_sign_negative());
+    assert!(categorical.log_prob(10.0).is_infinite() && categorical.log_prob(10.0).is_sign_negative());
 
     // Test non-integer values
-    assert_eq!(categorical.log_prob(0.5), f64::NEG_INFINITY);
-    assert_eq!(categorical.log_prob(1.5), f64::NEG_INFINITY);
-    assert_eq!(categorical.log_prob(f64::NAN), f64::NEG_INFINITY);
+    assert!(categorical.log_prob(0.5).is_infinite() && categorical.log_prob(0.5).is_sign_negative());
+    assert!(categorical.log_prob(1.5).is_infinite() && categorical.log_prob(1.5).is_sign_negative());
+    assert!(categorical.log_prob(f64::NAN).is_infinite() && categorical.log_prob(f64::NAN).is_sign_negative());
 }
 
 #[test]
@@ -142,7 +145,7 @@ fn test_categorical_uniform_edge_cases() {
     // Test n = 1
     let cat1 = Categorical::<SimpleBackend>::uniform(1).unwrap();
     assert_eq!(cat1.num_categories(), 1);
-    assert_eq!(cat1.log_prob(0.0), 0.0);
+    assert_relative_eq!(cat1.log_prob(0.0), 0.0, epsilon = EPSILON);
 
     // Test large n
     let cat_large = Categorical::<SimpleBackend>::uniform(1000).unwrap();
@@ -151,7 +154,7 @@ fn test_categorical_uniform_edge_cases() {
     // All probabilities should be equal
     let expected_log_prob = (1.0_f64 / 1000.0).ln();
     for i in 0..10 {
-        assert!((cat_large.log_prob(i as f64) - expected_log_prob).abs() < 1e-10);
+        assert!((cat_large.log_prob(f64::from(i)) - expected_log_prob).abs() < EPSILON);
     }
 }
 
@@ -168,7 +171,7 @@ fn test_categorical_near_zero_probabilities() {
     let mut rng = rand::rng();
     for _ in 0..100 {
         let sample = categorical.sample(&mut rng);
-        assert!(sample == 0.0 || sample == 1.0);
+        assert!((sample - 0.0).abs() < EPSILON || (sample - 1.0).abs() < EPSILON);
     }
 
     // Log prob of rare event should be very negative but finite
@@ -187,7 +190,7 @@ proptest! {
 
             for _ in 0..10 {
                 let sample = bernoulli.sample(&mut rng);
-                prop_assert!(sample == 0.0 || sample == 1.0);
+                prop_assert!((sample - 0.0).abs() < EPSILON || (sample - 1.0).abs() < EPSILON);
             }
         }
     }
@@ -218,8 +221,10 @@ proptest! {
         for _ in 0..10 {
             let sample = categorical.sample(&mut rng);
             prop_assert!(sample >= 0.0);
-            prop_assert!(sample < probs.len() as f64);
-            prop_assert_eq!(sample, sample.floor());
+            #[allow(clippy::cast_precision_loss)]
+            let len_f64 = probs.len() as f64;
+            prop_assert!(sample < len_f64);
+            prop_assert!((sample - sample.floor()).abs() < EPSILON);
         }
     }
 }
@@ -239,6 +244,6 @@ fn test_sample_n_safety() {
 
     // All samples should be valid
     for &sample in &samples {
-        assert!(sample == 0.0 || sample == 1.0);
+        assert!((sample - 0.0).abs() < EPSILON || (sample - 1.0).abs() < EPSILON);
     }
 }

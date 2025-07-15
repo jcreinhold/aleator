@@ -42,10 +42,12 @@ fn test_span_preservation() {
 mod helpers {
     use syn::DeriveInput;
 
+    #[allow(dead_code)]
     pub fn parse_model(tokens: proc_macro2::TokenStream) -> DeriveInput {
         syn::parse2(tokens).expect("Failed to parse model")
     }
 
+    #[allow(dead_code)]
     pub fn assert_expansion_contains(output: &proc_macro2::TokenStream, expected: &str) {
         let output_str = output.to_string();
         assert!(

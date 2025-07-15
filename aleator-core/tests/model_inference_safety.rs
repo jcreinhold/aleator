@@ -91,7 +91,7 @@ fn test_median_with_even_samples() {
     let median = posterior.median("param").unwrap();
 
     // Median of [1, 2, 3, 4] is 2.5
-    assert_eq!(median, 2.5);
+    approx::assert_relative_eq!(median, 2.5, epsilon = 1e-10);
 }
 
 #[test]
@@ -109,7 +109,7 @@ fn test_median_with_odd_samples() {
     let median = posterior.median("param").unwrap();
 
     // Median of [1, 2, 3, 4, 5] is 3
-    assert_eq!(median, 3.0);
+    approx::assert_relative_eq!(median, 3.0, epsilon = 1e-10);
 }
 
 #[test]
