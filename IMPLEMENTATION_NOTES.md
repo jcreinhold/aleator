@@ -115,7 +115,7 @@ proptest! {
         gamma_shape in positive_real_strategy(),
         gamma_rate in positive_real_strategy()
     ) {
-        let model = Model::builder()
+        let model = ModelFactory::builder()
             .param("rate", gamma(gamma_shape, gamma_rate))
             .build();
         

@@ -228,6 +228,9 @@ fn test_model_with_custom_config() {
 /// Test property-based testing for numerical stability
 #[cfg(test)]
 mod proptest_tests {
+    use aleator_core::backend::SimpleBackend;
+    use aleator_core::types::{PositiveReal, Probability};
+    use aleator_derive::Model;
     use proptest::prelude::*;
 
     proptest! {

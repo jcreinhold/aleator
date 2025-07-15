@@ -31,6 +31,7 @@ use rand::Rng;
 pub mod continuous;
 pub mod discrete;
 pub mod factory;
+pub mod try_factory;
 
 #[cfg(test)]
 mod proptest;
@@ -38,6 +39,9 @@ mod proptest;
 pub use continuous::{Beta, Gamma, Normal, Uniform};
 pub use discrete::{Bernoulli, Categorical};
 pub use factory::*;
+pub use try_factory::{
+    FactoryError, try_bernoulli, try_beta, try_categorical, try_exponential, try_gamma, try_normal, try_uniform,
+};
 
 /// Error type for distribution operations.
 #[derive(Debug, Clone, thiserror::Error)]

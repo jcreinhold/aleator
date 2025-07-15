@@ -27,10 +27,10 @@
 //! # Builder API Example
 //!
 //! ```ignore
-//! use aleator_core::model::Model;
+//! use aleator_core::model::ModelFactory;
 //! use aleator_core::distributions::{exponential, gamma};
 //!
-//! let model = Model::builder()
+//! let model = ModelFactory::builder()
 //!     .param("failure_rate", exponential(0.01))
 //!     .param("recovery_time", gamma(2.0, 0.1))
 //!     .plate("servers", 10, |i| {
@@ -45,10 +45,10 @@ mod error;
 mod inference;
 mod types;
 
-pub use builder::{CompiledModel, HasParams, Model, ModelBuilder, ModelBuilderExt, NeedsParams};
+pub use builder::{CompiledModel, HasParams, ModelBuilder, ModelBuilderExt, ModelFactory, NeedsParams};
 pub use error::ModelError;
 pub use inference::{Posterior, SamplingConfig};
-pub use types::{ModelParam, Plate};
+pub use types::{ModelParam, Plate, ProbabilisticModel};
 
 // Re-export for convenience
 pub use crate::distributions;

@@ -132,14 +132,14 @@ mod derive_api {
 /// Use the builder when model structure depends on runtime information:
 #[cfg(feature = "std")]
 mod builder_api {
-    use aleator_core::model::Model;
+    use aleator_core::model::{ModelFactory, ModelBuilderExt};
     use aleator_core::distributions::{beta, gamma};
     
     fn dynamic_model_example() {
         // Build a model for N microservices dynamically
         let services = discover_services();  // Runtime service discovery
         
-        let mut model = Model::builder()
+        let mut model = ModelFactory::builder()
             .param("system_health", beta(0.99, 0.01));  // Overall system health
         
         // Add a parameter for each discovered service
@@ -211,13 +211,13 @@ mod race_detection {
 /// Learn optimal routing weights from system behavior:
 #[cfg(feature = "std")]
 mod load_balancing {
-    use aleator_core::model::{Model, Posterior};
+    use aleator_core::model::{ModelFactory, ModelBuilderExt, Posterior};
     use aleator_core::distributions::{beta, gamma, normal};
     
     fn intelligent_load_balancer() {
         let servers = vec!["server1", "server2", "server3"];
         
-        let load_balancer = Model::builder()
+        let load_balancer = ModelFactory::builder()
             .param("global_latency", gamma(10.0, 0.1))
             .plate("servers", servers.len(), |s| {
                 s.param(format!("server_{}_capacity", s.index), gamma(100.0, 0.1))
@@ -293,13 +293,13 @@ mod llm_behavior {
 /// Learn query performance distributions:
 #[cfg(feature = "std")]
 mod database_optimization {
-    use aleator_core::model::Model;
+    use aleator_core::model::{ModelFactory, ModelBuilderExt};
     use aleator_core::distributions::{beta, gamma, bernoulli};
     
     fn query_performance_model() {
         let query_types = vec!["simple_select", "join", "aggregate"];
         
-        let query_model = Model::builder()
+        let query_model = ModelFactory::builder()
             .param("index_effectiveness", beta(0.7, 0.3))
             .param("cache_hit_rate", beta(0.6, 0.4))
             .plate("query_types", query_types.len(), |q| {

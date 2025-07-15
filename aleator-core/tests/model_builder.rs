@@ -4,13 +4,13 @@
 //! safety and compile-time guarantees.
 
 use aleator_core::distributions::{exponential, gamma};
-use aleator_core::model::{Model, ModelBuilder, SamplingConfig};
+use aleator_core::model::{ModelBuilder, ModelBuilderExt, ModelFactory, SamplingConfig};
 use rand::rng;
 
 /// Test basic builder usage
 #[test]
 fn test_basic_builder() {
-    let model = Model::builder()
+    let model = ModelFactory::builder()
         .param("rate", exponential(0.1))
         .param("scale", gamma(2.0, 1.0))
         .build();
@@ -36,7 +36,7 @@ fn test_cache_invalidation_model() {
         ("user_012", 15.5),
     ];
 
-    let model = Model::builder()
+    let model = ModelFactory::builder()
         .param("staleness_rate", exponential(0.1))
         .param("access_pattern", gamma(2.0, 1.0))
         .plate("cache_entries", cache_entries.len(), |i| {
@@ -56,7 +56,7 @@ fn test_cache_invalidation_model() {
 #[test]
 fn test_type_state_prevents_empty_model() {
     // This should not compile - can't build without params
-    // let model = Model::builder().build();
+    // let model = ModelFactory::builder().build();
 }
 
 /// Test plate notation for repeated sampling
@@ -64,7 +64,7 @@ fn test_type_state_prevents_empty_model() {
 fn test_plate_notation() {
     let num_servers = 10;
 
-    let model = Model::builder()
+    let model = ModelFactory::builder()
         .param("global_latency", gamma(5.0, 0.1))
         .plate("servers", num_servers, |i| {
             param(format!("server_{}_latency", i), gamma(global_latency, 1.0))
@@ -90,7 +90,7 @@ fn test_plate_notation() {
 /// Test conditional model structure
 #[test]
 fn test_conditional_model() {
-    let model = Model::builder()
+    let model = ModelFactory::builder()
         .param("failure_rate", exponential(0.01)) // Low failure rate
         .param("recovery_time", gamma(2.0, 0.1))
         .conditional("system_state", |exec| {
@@ -129,7 +129,7 @@ fn test_conditional_model() {
 #[test]
 fn test_invalid_parameter_errors() {
     // Should error on negative rate
-    let result = Model::builder().param("rate", exponential(-1.0)).build();
+    let result = ModelFactory::builder().param("rate", exponential(-1.0)).build();
 
     assert!(result.is_err());
     assert!(result.unwrap_err().to_string().contains("positive"));
@@ -140,7 +140,7 @@ fn test_invalid_parameter_errors() {
 fn test_model_with_observations() {
     let observed_failures = vec![true, false, false, true, false, false, false, true];
 
-    let model = Model::builder()
+    let model = ModelFactory::builder()
         .param("failure_probability", beta(1.0, 10.0)) // Prior: failures are rare
         .data("system_runs", observed_failures.clone())
         .observe_each("system_runs", |run| bernoulli(failure_probability).observe(run))
@@ -160,7 +160,7 @@ fn test_hierarchical_model() {
     let teams = vec!["backend", "frontend", "devops"];
     let bugs_per_team = vec![5, 8, 3];
 
-    let model = Model::builder()
+    let model = ModelFactory::builder()
         .param("company_bug_rate", gamma(2.0, 0.1))
         .plate("teams", teams.len(), |i| {
             param(format!("{}_bug_rate", teams[i]), gamma(company_bug_rate, 1.0)).observe(
@@ -196,7 +196,7 @@ fn test_custom_sampling_config() {
         .seed(42)
         .build();
 
-    let model = Model::builder()
+    let model = ModelFactory::builder()
         .param("rate", gamma(2.0, 1.0))
         .with_config(config)
         .build()
@@ -213,13 +213,13 @@ fn test_custom_sampling_config() {
 #[test]
 fn test_model_composition() {
     // Define a latency sub-model
-    let latency_model = Model::builder()
+    let latency_model = ModelFactory::builder()
         .param("base_latency", gamma(5.0, 0.1))
         .param("variance", gamma(2.0, 1.0))
         .returns(|params| Normal::new(params["base_latency"], params["variance"]));
 
     // Use it in a larger model
-    let system_model = Model::builder()
+    let system_model = ModelFactory::builder()
         .submodel("service_a_latency", latency_model.clone())
         .submodel("service_b_latency", latency_model.clone())
         .param("routing_preference", beta(1.0, 1.0))
@@ -248,7 +248,7 @@ mod proptest_tests {
             shapes in prop::collection::vec(0.1f64..100.0, 1..10),
             rates in prop::collection::vec(0.01f64..10.0, 1..10),
         ) {
-            let mut builder = Model::builder();
+            let mut builder = ModelFactory::builder();
 
             for (i, (shape, rate)) in shapes.iter().zip(rates.iter()).enumerate() {
                 builder = builder.param(format!("param_{}", i), gamma(*shape, *rate));
@@ -277,7 +277,7 @@ mod proptest_tests {
             shape in 0.1f64..50.0,
             rate in 0.01f64..5.0,
         ) {
-            let model = Model::builder()
+            let model = ModelFactory::builder()
                 .param("global", gamma(shape, rate))
                 .plate("items", plate_size, |i| {
                     param(format!("item_{}", i), gamma(global, 1.0))
@@ -303,17 +303,17 @@ mod proptest_tests {
 #[test]
 fn test_type_safety() {
     // These should compile
-    let _: ModelBuilder<NeedsParams> = Model::builder();
+    let _: ModelBuilder<NeedsParams> = ModelFactory::builder();
 
-    let _: ModelBuilder<HasParams> = Model::builder().param("test", gamma(1.0, 1.0));
+    let _: ModelBuilder<HasParams> = ModelFactory::builder().param("test", gamma(1.0, 1.0));
 
-    let _: CompiledModel = Model::builder().param("test", gamma(1.0, 1.0)).build().unwrap();
+    let _: CompiledModel = ModelFactory::builder().param("test", gamma(1.0, 1.0)).build().unwrap();
 }
 
 /// Test error messages are helpful
 #[test]
 fn test_helpful_error_messages() {
-    let result = Model::builder().param("rate", gamma(-1.0, 1.0)).build();
+    let result = ModelFactory::builder().param("rate", gamma(-1.0, 1.0)).build();
 
     let err = result.unwrap_err();
     let msg = err.to_string();

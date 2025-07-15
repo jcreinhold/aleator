@@ -4,7 +4,7 @@ use proc_macro2::{Span, TokenStream};
 use quote::quote;
 use syn::{Data, DeriveInput, Expr, Fields, Ident, Token, Type, parse::Parse, parse::ParseStream};
 
-use crate::codegen::{generate_builder_struct, generate_model_impl};
+use crate::codegen_v2::{generate_default_impl_v2, generate_model_impl_v2};
 use crate::parse::{ModelField, parse_field_attrs};
 use syn::spanned::Spanned;
 
@@ -50,16 +50,12 @@ pub fn derive_model(input: &DeriveInput) -> syn::Result<TokenStream> {
         ));
     }
 
-    // Generate implementations
-    let model_impl = generate_model_impl(input, &model_fields)?;
-    let builder_struct = generate_builder_struct(input, &model_fields)?;
-
-    // Generate Default implementation if all fields have defaults
-    let default_impl = generate_default_impl(input, &model_fields)?;
+    // Generate implementations using simplified v2 codegen
+    let model_impl = generate_model_impl_v2(input, &model_fields)?;
+    let default_impl = generate_default_impl_v2(input, &model_fields)?;
 
     Ok(quote! {
         #model_impl
-        #builder_struct
         #default_impl
     })
 }
@@ -138,6 +134,7 @@ struct ModelDsl {
     params: Vec<ParamDef>,
     data: Vec<DataDef>,
     plates: Vec<PlateDef>,
+    #[allow(dead_code)] // Will be used in future DSL expansion
     observations: Vec<ObserveDef>,
 }
 
@@ -149,6 +146,7 @@ struct ParamDef {
 
 struct DataDef {
     name: Ident,
+    #[allow(dead_code)] // Type information will be used for validation
     ty: Type,
     init: Expr,
 }
@@ -160,7 +158,9 @@ struct PlateDef {
 }
 
 struct ObserveDef {
+    #[allow(dead_code)] // Will be used in observation DSL
     name: Ident,
+    #[allow(dead_code)] // Will be used in observation DSL
     distribution: Expr,
 }
 
@@ -305,7 +305,7 @@ pub fn parse_model_dsl(input: TokenStream) -> syn::Result<TokenStream> {
 
     // Generate builder chain
     let mut builder_chain = quote! {
-        ::aleator_core::model::Model::builder()
+        ::aleator_core::model::ModelFactory::builder()
     };
 
     // Add parameters
@@ -314,7 +314,7 @@ pub fn parse_model_dsl(input: TokenStream) -> syn::Result<TokenStream> {
         let name_str = name.to_string();
         let dist = &param.distribution;
 
-        builder_chain = if let Some(constraint) = &param.constraint {
+        builder_chain = if let Some(_constraint) = &param.constraint {
             quote! {
                 #builder_chain
                     .param(#name_str, {

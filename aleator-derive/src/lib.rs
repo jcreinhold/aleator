@@ -40,6 +40,7 @@ use proc_macro::TokenStream;
 use syn::{DeriveInput, parse_macro_input};
 
 mod codegen;
+mod codegen_v2;
 mod model;
 mod parse;
 

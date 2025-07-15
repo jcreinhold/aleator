@@ -140,63 +140,92 @@ impl<M> Posterior<M> {
     }
 
     /// Get the posterior mean of a parameter.
+    ///
+    /// Note: For sample counts exceeding 2^52 (approximately 4.5 quadrillion),
+    /// there may be precision loss in the mean calculation.
     pub fn mean(&self, param: &str) -> Option<f64> {
-        if !self.has_param(param) {
+        if !self.has_param(param) || self.samples.is_empty() {
             return None;
         }
 
         let sum: f64 = self.samples.iter().map(|s| s[param]).sum();
+        #[allow(clippy::cast_precision_loss)] // Acceptable for practical sample sizes
+        let count = self.samples.len() as f64;
 
-        Some(sum / self.samples.len() as f64)
+        Some(sum / count)
     }
 
     /// Get the posterior standard deviation of a parameter.
     pub fn std(&self, param: &str) -> Option<f64> {
+        // Need at least 2 samples to compute standard deviation
+        if self.samples.len() < 2 {
+            return None;
+        }
+
         let mean = self.mean(param)?;
 
-        let variance: f64 = self
+        let sum_of_squares: f64 = self
             .samples
             .iter()
             .map(|s| {
                 let diff = s[param] - mean;
                 diff * diff
             })
-            .sum::<f64>()
-            / (self.samples.len() - 1) as f64;
+            .sum::<f64>();
+
+        #[allow(clippy::cast_precision_loss)] // Acceptable for practical sample sizes
+        let denominator = self.samples.len().saturating_sub(1) as f64;
+        let variance = sum_of_squares / denominator;
 
         Some(variance.sqrt())
     }
 
     /// Get the posterior median of a parameter.
+    ///
+    /// # Panics
+    ///
+    /// Panics if any sample values are NaN.
     pub fn median(&self, param: &str) -> Option<f64> {
-        if !self.has_param(param) {
+        if !self.has_param(param) || self.samples.is_empty() {
             return None;
         }
 
         let mut values: Vec<f64> = self.samples.iter().map(|s| s[param]).collect();
 
-        values.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        // Sort values, handling NaN by placing them at the end
+        values.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Greater));
 
         let mid = values.len() / 2;
         if values.len() % 2 == 0 {
-            Some(f64::midpoint(values[mid - 1], values[mid]))
+            // Safe indexing since we checked is_empty above
+            let v1 = values.get(mid.saturating_sub(1))?;
+            let v2 = values.get(mid)?;
+            Some(f64::midpoint(*v1, *v2))
         } else {
-            Some(values[mid])
+            values.get(mid).copied()
         }
     }
 
     /// Get quantiles of a parameter.
+    ///
+    /// # Panics
+    ///
+    /// Panics if any sample values are NaN.
     pub fn quantile(&self, param: &str, q: f64) -> Option<f64> {
-        if !self.has_param(param) || !(0.0..=1.0).contains(&q) {
+        if !self.has_param(param) || !(0.0..=1.0).contains(&q) || self.samples.is_empty() {
             return None;
         }
 
         let mut values: Vec<f64> = self.samples.iter().map(|s| s[param]).collect();
 
-        values.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        // Sort values, handling NaN by placing them at the end
+        values.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Greater));
 
-        let index = ((values.len() - 1) as f64 * q).round() as usize;
-        Some(values[index])
+        #[allow(clippy::cast_precision_loss)] // Acceptable for practical sample sizes
+        let max_index = values.len().saturating_sub(1) as f64;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let index = (max_index * q).round() as usize;
+        values.get(index).copied()
     }
 
     /// Get convergence diagnostics.

@@ -8,7 +8,7 @@ use crate::distributions::Distribution;
 use std::collections::HashMap;
 use std::marker::PhantomData;
 
-use super::types::{DynamicModel, Model as ModelTrait};
+use super::types::{DynamicModel, ProbabilisticModel};
 use super::{ModelError, ModelParam, Plate, Posterior, SamplingConfig};
 
 /// Type state: Model needs parameters to be defined.
@@ -38,10 +38,10 @@ pub trait ModelBuilderExt {
     }
 }
 
-/// Implement the extension for a marker type
-pub struct Model;
+/// Factory for creating model builders.
+pub struct ModelFactory;
 
-impl ModelBuilderExt for Model {
+impl ModelBuilderExt for ModelFactory {
     fn builder<B: ComputationBackend>() -> ModelBuilder<NeedsParams, B> {
         ModelBuilder::new()
     }
@@ -281,17 +281,17 @@ mod tests {
     #[test]
     fn test_builder_type_states() {
         // Can't build without parameters
-        // let model = Model::builder().build(); // This should not compile
+        // let model = ModelFactory::builder().build(); // This should not compile
 
         // Must have at least one parameter
-        let model = Model::builder().param("rate", gamma(2.0, 1.0)).build();
+        let model = ModelFactory::builder().param("rate", gamma(2.0, 1.0)).build();
 
         assert!(model.is_ok());
     }
 
     #[test]
     fn test_builder_with_plate() {
-        let model = Model::builder()
+        let model = ModelFactory::builder()
             .param("global_rate", gamma(2.0, 1.0))
             .plate("items", 5, |p| p.param("item_rate".to_string(), exponential(0.1)))
             .build();

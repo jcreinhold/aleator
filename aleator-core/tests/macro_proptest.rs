@@ -1,7 +1,7 @@
 //! Property-based tests for derive macro expansion.
 
 use aleator_core::distributions::*;
-use aleator_core::model::Model;
+use aleator_core::model::{ModelBuilderExt, ModelFactory};
 use aleator_core::types::{PositiveReal, Probability};
 use proptest::prelude::*;
 
@@ -29,7 +29,7 @@ mod proptest_macro {
             bernoulli_p in probability_strategy()
         ) {
             // Create a model using the builder API
-            let model = Model::builder()
+            let model = ModelFactory::builder()
                 .param("gamma_param", gamma(gamma_shape, gamma_rate))
                 .param("beta_param", beta(beta_alpha, beta_beta))
                 .param("bernoulli_param", bernoulli(bernoulli_p))
@@ -70,7 +70,7 @@ mod proptest_macro {
         fn test_model_param_names_consistency(
             param_names in prop::collection::vec("[a-z]+", 1..5)
         ) {
-            let mut builder = Model::builder();
+            let mut builder = ModelFactory::builder();
 
             // Add parameters with generated names
             for name in &param_names {
@@ -90,7 +90,7 @@ mod proptest_macro {
     fn test_empty_model_rejected() {
         // This should fail at compile time with derive macro
         // but we can test the builder API behavior
-        let result = Model::builder().build();
+        let result = ModelFactory::builder().build();
 
         // Should fail because no parameters were defined
         assert!(result.is_err());
@@ -109,7 +109,7 @@ mod proptest_macro {
 
             if value > threshold {
                 // Should succeed when constraint is satisfied
-                let model = Model::builder()
+                let model = ModelFactory::builder()
                     .param("constrained_param", normal(value, 1.0))
                     .build();
                 assert!(model.is_ok());
@@ -151,7 +151,7 @@ mod macro_behavior_tests {
     #[test]
     fn test_inference_integration() {
         // Test the full inference pipeline
-        let result = Model::builder()
+        let result = ModelFactory::builder()
             .param("detection_rate", exponential(0.1))
             .param("false_positive", beta(1.0, 10.0))
             .data("observations", vec![1.0, 2.0, 3.0])

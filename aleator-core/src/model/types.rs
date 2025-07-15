@@ -4,11 +4,15 @@ use crate::backend::ComputationBackend;
 use std::collections::HashMap;
 
 /// Trait for probabilistic models.
-pub trait Model {
+pub trait ProbabilisticModel {
     /// The type of parameters in this model.
     type Params;
 
     /// Validate the model structure.
+    ///
+    /// # Errors
+    ///
+    /// Returns `super::ModelError` if the structure fails to validate.
     fn validate(&self) -> Result<(), super::ModelError>;
 }
 
@@ -92,7 +96,7 @@ impl<B: ComputationBackend> Default for DynamicModel<B> {
     }
 }
 
-impl<B: ComputationBackend> Model for DynamicModel<B> {
+impl<B: ComputationBackend> ProbabilisticModel for DynamicModel<B> {
     type Params = HashMap<String, B::Scalar>;
 
     fn validate(&self) -> Result<(), super::ModelError> {

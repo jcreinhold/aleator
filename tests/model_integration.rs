@@ -2,7 +2,7 @@
 
 use aleator_core::backend::SimpleBackend;
 use aleator_core::distributions::{beta, exponential, gamma, bernoulli, normal};
-use aleator_core::model::{Model, SamplingConfig};
+use aleator_core::model::{ModelFactory, ModelBuilderExt, SamplingConfig};
 use aleator_core::types::{PositiveReal, Probability};
 #[cfg(feature = "derive")]
 use aleator_derive::Model;
@@ -21,7 +21,7 @@ fn test_apis_coexist() {
     }
     
     // Using builder API
-    let built_model = Model::builder()
+    let built_model = ModelFactory::builder()
         .param("rate", exponential(0.1))
         .build()
         .unwrap();
@@ -93,7 +93,7 @@ fn test_ab_testing_dynamic_model() {
     let impressions = vec![1000, 1000, 1000];
     
     // Build model dynamically
-    let mut model = Model::builder()
+    let mut model = ModelFactory::builder()
         .param("global_conversion_rate", beta(1.0, 10.0)); // Weak prior
     
     // Add a parameter for each variant
@@ -132,7 +132,7 @@ fn test_hierarchical_model_composition() {
     }
     
     // System model using builder that incorporates server models
-    let system_model = Model::builder()
+    let system_model = ModelFactory::builder()
         .param("system_reliability", beta(0.95, 0.05))
         // Simplified: just add server parameters
         .param("server_1_reliability", beta(0.99, 0.01))
@@ -152,7 +152,7 @@ fn test_sensor_network_model() {
     let num_sensors = 20;
     let num_readings = 100;
     
-    let model = Model::builder()
+    let model = ModelFactory::builder()
         .param("true_temperature", normal(20.0, 2.0))
         .param("measurement_noise", gamma(2.0, 1.0))
         .plate("sensors", num_sensors, |s| {
@@ -169,7 +169,7 @@ fn test_sensor_network_model() {
 #[test]
 fn test_error_messages() {
     // Invalid prior parameters
-    let result = Model::builder()
+    let result = ModelFactory::builder()
         .param("rate", gamma(-1.0, 1.0))
         .build();
     

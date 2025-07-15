@@ -54,17 +54,28 @@ impl<B: ComputationBackend> Bernoulli<B> {
     }
 
     /// Create a fair coin flip (p = 0.5).
+    ///
+    /// # Panics
+    ///
+    /// This function should never panic as 0.5 is always a valid probability.
     #[must_use]
     pub fn fair_coin() -> Self {
-        Self {
-            p: unsafe { Probability::new_unchecked(B::from_f64(0.5)) },
-        }
+        // 0.5 is always a valid probability, so this is safe
+        let p = Probability::from_f64(0.5).expect("0.5 is always a valid probability");
+        Self { p }
     }
 }
 
 impl<B: ComputationBackend> Distribution<B> for Bernoulli<B> {
+    /// Sample from the Bernoulli distribution.
+    ///
+    /// # Panics
+    ///
+    /// This should never panic as the Probability type guarantees valid values.
     fn sample<R: Rng>(&self, rng: &mut R) -> B::Scalar {
-        let dist = RandBernoulli::new(self.p.to_f64()).expect("Valid probability");
+        // Since p is a Probability type, it's guaranteed to be in [0, 1]
+        // RandBernoulli::new only fails if p is not in [0, 1], so this is safe
+        let dist = RandBernoulli::new(self.p.to_f64()).expect("Probability type guarantees value in [0, 1]");
         if rng.sample(dist) {
             B::from_f64(1.0)
         } else {
@@ -153,7 +164,7 @@ impl<B: ComputationBackend> Categorical<B> {
     ///
     /// # Panics
     ///
-    /// Panics if the probability calculation results in an invalid probability value.
+    /// This function should never panic as 1/n is always a valid probability for n >= 1.
     pub fn uniform(n: usize) -> Result<Self, DiscreteError> {
         if n == 0 {
             return Err(DiscreteError::EmptyProbabilities);
@@ -161,7 +172,8 @@ impl<B: ComputationBackend> Categorical<B> {
 
         #[allow(clippy::cast_precision_loss)]
         let p = 1.0 / n as f64;
-        let prob = Probability::from_f64(p).expect("Valid probability");
+        // For n >= 1, p will be in (0, 1], so this is always valid
+        let prob = Probability::from_f64(p).expect("Uniform probability 1/n is always valid for n >= 1");
         let probabilities = vec![prob; n];
 
         Self::new(probabilities)
@@ -175,9 +187,16 @@ impl<B: ComputationBackend> Categorical<B> {
 }
 
 impl<B: ComputationBackend> Distribution<B> for Categorical<B> {
+    /// Sample from the Categorical distribution.
+    ///
+    /// # Panics
+    ///
+    /// This should never panic as the constructor ensures non-empty valid probabilities.
     fn sample<R: Rng>(&self, rng: &mut R) -> B::Scalar {
         let weights: Vec<f64> = self.probabilities.iter().map(|p| p.to_f64()).collect();
-        let dist = WeightedIndex::new(&weights).expect("Valid weights");
+        // WeightedIndex::new only fails if weights are empty or all zero
+        // We ensure probabilities is non-empty in new() and all are valid probabilities
+        let dist = WeightedIndex::new(&weights).expect("Categorical guarantees non-empty probabilities that sum to 1");
         #[allow(clippy::cast_precision_loss)]
         let idx = rng.sample(dist) as f64;
         B::from_f64(idx)
@@ -185,19 +204,27 @@ impl<B: ComputationBackend> Distribution<B> for Categorical<B> {
 
     fn log_prob(&self, value: B::Scalar) -> B::Scalar {
         let value_f64 = B::to_f64(value);
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let index = value_f64.round() as usize;
 
-        #[allow(clippy::cast_precision_loss)]
-        let index_f64 = index as f64;
-        if index < self.probabilities.len() && (value_f64 - index_f64).abs() < 1e-10 {
-            self.log_probs
-                .get(index)
-                .copied()
-                .unwrap_or_else(|| B::from_f64(f64::NEG_INFINITY))
-        } else {
-            B::from_f64(f64::NEG_INFINITY)
+        // Check if value is a valid non-negative integer
+        if value_f64 < 0.0 || value_f64.is_nan() {
+            return B::from_f64(f64::NEG_INFINITY);
         }
+
+        let rounded = value_f64.round();
+        // Check if value is close enough to an integer
+        if (value_f64 - rounded).abs() > 1e-10 {
+            return B::from_f64(f64::NEG_INFINITY);
+        }
+
+        // Safe conversion and bounds check
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let index = rounded as usize;
+
+        // Safe indexing with Option
+        self.log_probs
+            .get(index)
+            .copied()
+            .unwrap_or_else(|| B::from_f64(f64::NEG_INFINITY))
     }
 }
 

@@ -4,7 +4,7 @@
 //! model definition APIs, including hygienic code generation, compile-time
 //! validation, and the function-like macro for dynamic models.
 
-use aleator_core::model::{Model, SamplingConfig};
+use aleator_core::model::{ModelFactory, ModelBuilderExt, SamplingConfig};
 use aleator_core::distributions::*;
 use aleator_core::types::{PositiveReal, Probability};
 use aleator_derive::Model;
@@ -73,7 +73,7 @@ fn create_dynamic_model() -> Result<Model, Box<dyn std::error::Error>> {
     // This would use the model! macro once it's fully integrated
     // For now, we use the builder API directly
     
-    let model = Model::builder()
+    let model = ModelFactory::builder()
         .param("detection_threshold", uniform(0.1, 0.9))
         .param("false_positive_rate", beta(1.0, 10.0))
         .plate("sensors", 5, |p| {

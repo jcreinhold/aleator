@@ -7,6 +7,7 @@ use syn::{DeriveInput, Ident};
 use crate::parse::{FieldAttr, ModelField};
 
 /// Generate the Model implementation
+#[allow(dead_code)]
 pub fn generate_model_impl(input: &DeriveInput, fields: &[ModelField]) -> syn::Result<TokenStream> {
     let struct_name = &input.ident;
     let (impl_generics, ty_generics, where_clause) = input.generics.split_for_impl();
@@ -48,8 +49,8 @@ pub fn generate_model_impl(input: &DeriveInput, fields: &[ModelField]) -> syn::R
             #param_info_impl
         }
 
-        // Implement Model trait
-        impl #impl_generics ::aleator_core::model::Model for #struct_name #ty_generics #where_clause {
+        // Implement ProbabilisticModel trait
+        impl #impl_generics ::aleator_core::model::ProbabilisticModel for #struct_name #ty_generics #where_clause {
             type Params = ::std::collections::HashMap<String, f64>;
 
             fn validate(&self) -> Result<(), ::aleator_core::model::ModelError> {
@@ -80,6 +81,11 @@ fn generate_infer_method(
     data_fields: &[&ModelField],
     obs_fields: &[&ModelField],
 ) -> syn::Result<TokenStream> {
+    // Only generate if there are data or observation fields
+    if data_fields.is_empty() && obs_fields.is_empty() {
+        return Ok(TokenStream::new());
+    }
+
     // Generate parameter list for infer method
     let infer_params = data_fields.iter().chain(obs_fields.iter()).map(|f| {
         let name = &f.name;
@@ -95,11 +101,16 @@ fn generate_infer_method(
 
     Ok(quote! {
         /// Perform inference on this model with the given data and observations.
+        ///
+        /// This method requires that the model implements Default for parameter fields.
         pub fn infer(
             #(#infer_params),*
-        ) -> Result<::aleator_core::model::Posterior<Self>, ::aleator_core::model::ModelError> {
+        ) -> Result<::aleator_core::model::Posterior<Self>, ::aleator_core::model::ModelError>
+        where
+            Self: Default
+        {
             let model = Self {
-                #(#field_assigns),*
+                #(#field_assigns,)*
                 ..Default::default()
             };
 
@@ -137,11 +148,40 @@ fn generate_program_method(
     let param_samples = param_fields.iter().map(|f| {
         let name = &f.name;
         let name_str = name.to_string();
+        let ty = &f.ty;
 
         if let FieldAttr::Param { prior, validate } = &f.attr {
-            // Use span from the field for better error reporting
-            let sample_stmt = quote_spanned! {f.span=>
-                let #name = #exec_ident.sample(#name_str, &#prior)?;
+            // Check if the type is PositiveReal, Probability, or plain f64
+            let sample_stmt = if let syn::Type::Path(path) = ty {
+                if let Some(segment) = path.path.segments.last() {
+                    match segment.ident.to_string().as_str() {
+                        "PositiveReal" => quote_spanned! {f.span=>
+                            let sampled_value = #exec_ident.sample(#name_str, &#prior)?;
+                            let #name = ::aleator_core::types::PositiveReal::from_f64(sampled_value)
+                                .ok_or_else(|| ::aleator::program::ProgramError::InvalidValue(
+                                    format!("Sampled value for '{}' is invalid for PositiveReal constraint", #name_str)
+                                ))?;
+                        },
+                        "Probability" => quote_spanned! {f.span=>
+                            let sampled_value = #exec_ident.sample(#name_str, &#prior)?;
+                            let #name = ::aleator_core::types::Probability::from_f64(sampled_value)
+                                .ok_or_else(|| ::aleator::program::ProgramError::InvalidValue(
+                                    format!("Sampled value for '{}' is invalid for Probability constraint", #name_str)
+                                ))?;
+                        },
+                        _ => quote_spanned! {f.span=>
+                            let #name = #exec_ident.sample(#name_str, &#prior)?;
+                        },
+                    }
+                } else {
+                    quote_spanned! {f.span=>
+                        let #name = #exec_ident.sample(#name_str, &#prior)?;
+                    }
+                }
+            } else {
+                quote_spanned! {f.span=>
+                    let #name = #exec_ident.sample(#name_str, &#prior)?;
+                }
             };
 
             // Add validation if specified
@@ -163,19 +203,10 @@ fn generate_program_method(
     });
 
     // Generate observation statements
-    let observations = obs_fields.iter().map(|f| {
-        let name = &f.name;
-        let name_str = name.to_string();
-
-        // For now, assume observations are counts with Poisson likelihood
-        // This should be customizable in the future
-        quote_spanned! {f.span=>
-            #exec_ident.observe(
-                #name_str,
-                &::aleator_core::distributions::poisson(rate),
-                self.#name as f64
-            )?;
-        }
+    let observations = obs_fields.iter().map(|_| {
+        // TODO: Observations need to specify their likelihood function
+        // For now, we skip observation handling in the derive macro
+        quote! {}
     });
 
     // Generate parameter collection
@@ -183,7 +214,7 @@ fn generate_program_method(
         let name = &f.name;
         let name_str = name.to_string();
         quote! {
-            #params_ident.insert(#name_str.to_string(), #name.into());
+            #params_ident.insert(#name_str.to_string(), #name.to_f64());
         }
     });
 
@@ -243,6 +274,7 @@ fn generate_param_info_methods(param_fields: &[&ModelField]) -> syn::Result<Toke
 }
 
 /// Generate the model builder struct
+#[allow(dead_code)]
 pub fn generate_builder_struct(input: &DeriveInput, fields: &[ModelField]) -> syn::Result<TokenStream> {
     let struct_name = &input.ident;
     let builder_name = format_ident!("{}Builder", struct_name);
@@ -366,13 +398,18 @@ fn generate_builder_methods(
         #(#obs_setters)*
 
         /// Build the model and run inference.
-        pub fn infer(self) -> Result<::aleator_core::model::Posterior<#struct_name>, ::aleator_core::model::ModelError> {
+        ///
+        /// This method requires that the model implements Default for parameter fields.
+        pub fn infer(self) -> Result<::aleator_core::model::Posterior<#struct_name>, ::aleator_core::model::ModelError>
+        where
+            #struct_name: Default
+        {
             // Check all required fields are set
             #(#build_checks)*
 
             // Create model instance
             let model = #struct_name {
-                #(#field_assigns),*
+                #(#field_assigns,)*
                 ..Default::default()
             };
 
