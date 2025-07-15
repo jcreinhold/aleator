@@ -1,7 +1,7 @@
 //! Model derive macro implementation.
 
 use proc_macro2::{Span, TokenStream};
-use quote::{format_ident, quote};
+use quote::quote;
 use syn::{Data, DeriveInput, Expr, Fields, Ident, Token, Type, parse::Parse, parse::ParseStream};
 
 use crate::codegen::{generate_builder_struct, generate_model_impl};
@@ -131,44 +131,6 @@ fn generate_default_impl(input: &DeriveInput, fields: &[ModelField]) -> syn::Res
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use syn::parse_quote;
-
-    #[test]
-    fn test_valid_model() {
-        let input: DeriveInput = parse_quote! {
-            #[derive(Model)]
-            struct TestModel {
-                #[param(prior = "gamma(2.0, 1.0)")]
-                rate: PositiveReal,
-
-                #[data]
-                observations: Vec<f64>,
-            }
-        };
-
-        let result = derive_model(&input);
-        assert!(result.is_ok());
-    }
-
-    #[test]
-    fn test_no_params_error() {
-        let input: DeriveInput = parse_quote! {
-            #[derive(Model)]
-            struct TestModel {
-                #[data]
-                observations: Vec<f64>,
-            }
-        };
-
-        let result = derive_model(&input);
-        assert!(result.is_err());
-        assert!(result.unwrap_err().to_string().contains("at least one #[param]"));
-    }
-}
-
 // DSL parser for function-like macro
 
 /// DSL for model construction
@@ -249,7 +211,7 @@ impl Parse for ModelDsl {
                 _ => {
                     return Err(syn::Error::new(
                         section.span(),
-                        format!("Unknown section '{}'. Expected: params, data, plate, observe", section),
+                        format!("Unknown section '{section}'. Expected: params, data, plate, observe"),
                     ));
                 }
             }
@@ -402,4 +364,42 @@ pub fn parse_model_dsl(input: TokenStream) -> syn::Result<TokenStream> {
     Ok(quote! {
         #builder_chain.build()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use syn::parse_quote;
+
+    #[test]
+    fn test_valid_model() {
+        let input: DeriveInput = parse_quote! {
+            #[derive(Model)]
+            struct TestModel {
+                #[param(prior = "gamma(2.0, 1.0)")]
+                rate: PositiveReal,
+
+                #[data]
+                observations: Vec<f64>,
+            }
+        };
+
+        let result = derive_model(&input);
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_no_params_error() {
+        let input: DeriveInput = parse_quote! {
+            #[derive(Model)]
+            struct TestModel {
+                #[data]
+                observations: Vec<f64>,
+            }
+        };
+
+        let result = derive_model(&input);
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("at least one #[param]"));
+    }
 }
