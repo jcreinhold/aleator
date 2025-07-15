@@ -24,10 +24,10 @@ pub enum FieldAttr {
 impl std::fmt::Debug for FieldAttr {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            FieldAttr::Param { .. } => f.debug_struct("Param").field("prior", &"<Expr>").finish(),
-            FieldAttr::Data => write!(f, "Data"),
-            FieldAttr::Observations => write!(f, "Observations"),
-            FieldAttr::Plate { name, .. } => f
+            Self::Param { .. } => f.debug_struct("Param").field("prior", &"<Expr>").finish(),
+            Self::Data => write!(f, "Data"),
+            Self::Observations => write!(f, "Observations"),
+            Self::Plate { name, .. } => f
                 .debug_struct("Plate")
                 .field("name", name)
                 .field("size", &"<Expr>")
@@ -99,10 +99,7 @@ fn parse_param_attr(attr: &Attribute) -> syn::Result<FieldAttr> {
                 // Parse the string content as an expression
                 let expr_str = lit_str.value();
                 prior_expr = Some(syn::parse_str::<Expr>(&expr_str).map_err(|e| {
-                    syn::Error::new(
-                        lit_str.span(),
-                        format!("Invalid prior expression '{}': {}", expr_str, e),
-                    )
+                    syn::Error::new(lit_str.span(), format!("Invalid prior expression '{expr_str}': {e}"))
                 })?);
             } else {
                 // Otherwise parse as direct expression
@@ -135,7 +132,7 @@ fn parse_plate_attr(attr: &Attribute) -> syn::Result<FieldAttr> {
             input.parse::<Token![,]>()?;
             let size = input.parse::<Expr>()?;
 
-            Ok(PlateArgs {
+            Ok(Self {
                 name: name_lit.value(),
                 size,
             })
@@ -229,9 +226,8 @@ fn validate_distribution_params(dist_name: &str, args: &Punctuated<Expr, Token![
                             return Err(syn::Error::new(
                                 arg.span(),
                                 format!(
-                                    "{} distribution requires positive parameters. \
-                                     For weak priors, try {}(1.0, 1.0) or {}(0.1, 0.1)",
-                                    dist_name, dist_name, dist_name
+                                    "{dist_name} distribution requires positive parameters. \
+                                     For weak priors, try {dist_name}(1.0, 1.0) or {dist_name}(0.1, 0.1)"
                                 ),
                             ));
                         }

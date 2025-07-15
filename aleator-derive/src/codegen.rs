@@ -69,7 +69,7 @@ pub fn generate_model_impl(input: &DeriveInput, fields: &[ModelField]) -> syn::R
     })
 }
 
-/// Generate builder() method
+/// Generate `builder()` method
 fn generate_builder_method(struct_name: &Ident) -> syn::Result<TokenStream> {
     let builder_name = format_ident!("{}Builder", struct_name);
 
@@ -81,7 +81,7 @@ fn generate_builder_method(struct_name: &Ident) -> syn::Result<TokenStream> {
     })
 }
 
-/// Generate infer() method
+/// Generate `infer()` method
 fn generate_infer_method(
     _struct_name: &Ident,
     data_fields: &[&ModelField],
@@ -117,7 +117,7 @@ fn generate_infer_method(
     })
 }
 
-/// Generate with_config() method
+/// Generate `with_config()` method
 fn generate_with_config_method(struct_name: &Ident) -> syn::Result<TokenStream> {
     let builder_name = format_ident!("{}Builder", struct_name);
 
@@ -129,7 +129,7 @@ fn generate_with_config_method(struct_name: &Ident) -> syn::Result<TokenStream> 
     })
 }
 
-/// Generate internal _program() method that creates the probabilistic program
+/// Generate internal _`program()` method that creates the probabilistic program
 fn generate_program_method(
     param_fields: &[&ModelField],
     _data_fields: &[&ModelField],
@@ -205,8 +205,7 @@ fn generate_param_info_methods(param_fields: &[&ModelField]) -> syn::Result<Toke
         .iter()
         .map(|f| {
             if let FieldAttr::Param { prior } = &f.attr {
-                let prior_str = quote!(#prior).to_string();
-                prior_str
+                quote!(#prior).to_string()
             } else {
                 unreachable!()
             }
