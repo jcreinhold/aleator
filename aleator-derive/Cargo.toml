@@ -19,4 +19,12 @@ proc-macro = true
 [dependencies]
 proc-macro2 = "1.0"
 quote = "1.0"
-syn = { version = "2.0", features = ["full"] }
+syn = { version = "2.0", features = ["derive", "parsing", "printing", "proc-macro"] }
+
+[profile.dev]
+# Optimize procedural macro dependencies for faster compilation
+opt-level = 3
+
+[profile.dev.package."*"]
+# Optimize all dependencies in debug mode
+opt-level = 3

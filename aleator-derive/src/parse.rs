@@ -11,8 +11,11 @@ use syn::{
 /// Model field attributes
 #[derive(Clone)]
 pub enum FieldAttr {
-    /// Parameter with prior distribution
-    Param { prior: Expr },
+    /// Parameter with prior distribution and optional validation
+    Param { 
+        prior: Expr,
+        validate: Option<Expr>,
+    },
     /// Input data field
     Data,
     /// Observed outcomes
@@ -28,7 +31,14 @@ pub enum FieldAttr {
 impl std::fmt::Debug for FieldAttr {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Param { .. } => f.debug_struct("Param").field("prior", &"<Expr>").finish(),
+            Self::Param { validate, .. } => {
+                let mut debug = f.debug_struct("Param");
+                debug.field("prior", &"<Expr>");
+                if validate.is_some() {
+                    debug.field("validate", &"<Expr>");
+                }
+                debug.finish()
+            }
             Self::Data => write!(f, "Data"),
             Self::Observations => write!(f, "Observations"),
             Self::Plate { name, .. } => f
@@ -91,9 +101,10 @@ pub fn parse_field_attrs(field: &Field) -> syn::Result<Option<FieldAttr>> {
     Ok(field_attr)
 }
 
-/// Parse #[param(prior = "...")] attribute
+/// Parse #[param(prior = "...", validate = "...")] attribute
 fn parse_param_attr(attr: &Attribute) -> syn::Result<FieldAttr> {
     let mut prior_expr = None;
+    let mut validate_expr = None;
 
     attr.parse_nested_meta(|meta| {
         if meta.path.is_ident("prior") {
@@ -111,8 +122,21 @@ fn parse_param_attr(attr: &Attribute) -> syn::Result<FieldAttr> {
                 prior_expr = Some(meta.input.parse::<Expr>()?);
             }
             Ok(())
+        } else if meta.path.is_ident("validate") {
+            meta.input.parse::<Token![=]>()?;
+            
+            // Parse validation expression
+            if let Ok(lit_str) = meta.input.parse::<syn::LitStr>() {
+                let expr_str = lit_str.value();
+                validate_expr = Some(syn::parse_str::<Expr>(&expr_str).map_err(|e| {
+                    syn::Error::new(lit_str.span(), format!("Invalid validation expression '{expr_str}': {e}"))
+                })?);
+            } else {
+                validate_expr = Some(meta.input.parse::<Expr>()?);
+            }
+            Ok(())
         } else {
-            Err(meta.error("Unknown param attribute, expected 'prior'"))
+            Err(meta.error("Unknown param attribute, expected 'prior' or 'validate'"))
         }
     })?;
 
@@ -121,7 +145,7 @@ fn parse_param_attr(attr: &Attribute) -> syn::Result<FieldAttr> {
     // Validate prior expression
     validate_prior_expr(&prior)?;
 
-    Ok(FieldAttr::Param { prior })
+    Ok(FieldAttr::Param { prior, validate: validate_expr })
 }
 
 /// Parse #[plate("name", size)] attribute
@@ -284,9 +308,10 @@ mod tests {
         let result = parse_param_attr(&attr).unwrap();
 
         match result {
-            FieldAttr::Param { prior } => {
+            FieldAttr::Param { prior, validate } => {
                 // Should parse as function call
                 assert!(matches!(prior, Expr::Call(_)));
+                assert!(validate.is_none());
             }
             _ => unreachable!("parse_param_attr should always return Param variant"),
         }

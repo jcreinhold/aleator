@@ -1,7 +1,7 @@
 //! Code generation for Model derive macro.
 
-use proc_macro2::TokenStream;
-use quote::{format_ident, quote};
+use proc_macro2::{Span, TokenStream};
+use quote::{format_ident, quote, quote_spanned};
 use syn::{DeriveInput, Ident};
 
 use crate::parse::{FieldAttr, ModelField};
@@ -128,14 +128,34 @@ fn generate_program_method(
     _data_fields: &[&ModelField],
     obs_fields: &[&ModelField],
 ) -> syn::Result<TokenStream> {
+    // Use mixed_site for hygienic identifiers
+    let mixed_site = Span::mixed_site();
+    let exec_ident = Ident::new("exec", mixed_site);
+    let params_ident = Ident::new("params", mixed_site);
+    
     // Generate sampling statements for parameters
     let param_samples = param_fields.iter().map(|f| {
         let name = &f.name;
         let name_str = name.to_string();
 
-        if let FieldAttr::Param { prior } = &f.attr {
-            quote! {
-                let #name = exec.sample(#name_str, &#prior)?;
+        if let FieldAttr::Param { prior, validate } = &f.attr {
+            // Use span from the field for better error reporting
+            let sample_stmt = quote_spanned! {f.span=>
+                let #name = #exec_ident.sample(#name_str, &#prior)?;
+            };
+            
+            // Add validation if specified
+            if let Some(validate_expr) = validate {
+                quote_spanned! {f.span=>
+                    #sample_stmt
+                    if !(#validate_expr) {
+                        return Err(::aleator::program::ProgramError::InvalidValue(
+                            format!("Parameter '{}' failed validation constraint", #name_str)
+                        ));
+                    }
+                }
+            } else {
+                sample_stmt
             }
         } else {
             unreachable!()
@@ -149,8 +169,8 @@ fn generate_program_method(
 
         // For now, assume observations are counts with Poisson likelihood
         // This should be customizable in the future
-        quote! {
-            exec.observe(
+        quote_spanned! {f.span=>
+            #exec_ident.observe(
                 #name_str,
                 &::aleator_core::distributions::poisson(rate),
                 self.#name as f64
@@ -163,7 +183,7 @@ fn generate_program_method(
         let name = &f.name;
         let name_str = name.to_string();
         quote! {
-            params.insert(#name_str.to_string(), #name.into());
+            #params_ident.insert(#name_str.to_string(), #name.into());
         }
     });
 
@@ -171,7 +191,7 @@ fn generate_program_method(
         /// Internal method to create the probabilistic program.
         fn _program<R: ::rand::Rng>(
             &self,
-            exec: &mut ::aleator::program::Executor<R>,
+            #exec_ident: &mut ::aleator::program::Executor<R>,
         ) -> Result<Self::Params, ::aleator::program::ProgramError> {
             use ::aleator_core::distributions::*;
 
@@ -182,10 +202,10 @@ fn generate_program_method(
             #(#observations)*
 
             // Return sampled parameters
-            let mut params = ::std::collections::HashMap::new();
+            let mut #params_ident = ::std::collections::HashMap::new();
             #(#param_collection)*
 
-            Ok(params)
+            Ok(#params_ident)
         }
     })
 }
@@ -197,7 +217,7 @@ fn generate_param_info_methods(param_fields: &[&ModelField]) -> syn::Result<Toke
     let param_priors: Vec<_> = param_fields
         .iter()
         .map(|f| {
-            if let FieldAttr::Param { prior } = &f.attr {
+            if let FieldAttr::Param { prior, .. } = &f.attr {
                 quote!(#prior).to_string()
             } else {
                 unreachable!()

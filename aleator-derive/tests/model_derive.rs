@@ -228,7 +228,6 @@ fn test_model_with_custom_config() {
 /// Test property-based testing for numerical stability
 #[cfg(test)]
 mod proptest_tests {
-    use super::*;
     use proptest::prelude::*;
 
     proptest! {

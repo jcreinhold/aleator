@@ -62,6 +62,7 @@ impl Plate {
     }
 
     /// Add a variable to this plate.
+    #[must_use]
     pub fn add_variable(&mut self, var: impl Into<String>) {
         self.variables.push(var.into());
     }

@@ -83,6 +83,44 @@ pub fn derive_model(input: TokenStream) -> TokenStream {
     }
 }
 
+/// Function-like procedural macro for dynamic model construction.
+///
+/// This macro provides a concise syntax for building models dynamically
+/// when the derive macro's constraints don't apply.
+///
+/// # Example
+///
+/// ```ignore
+/// let model = model! {
+///     params {
+///         failure_rate ~ exponential(0.01);
+///         recovery_time ~ gamma(2.0, 0.1);
+///         correlation ~ uniform(-1.0, 1.0) where |x| x.abs() < 0.95;
+///     }
+///     
+///     data {
+///         events: Vec<Event> = load_events();
+///     }
+///     
+///     plate servers(10) {
+///         uptime[i] ~ gamma(100.0, 0.01);
+///     }
+///     
+///     observe {
+///         total_failures ~ poisson(failure_rate * events.len());
+///     }
+/// };
+/// ```
+#[proc_macro]
+pub fn model(input: TokenStream) -> TokenStream {
+    let input = proc_macro2::TokenStream::from(input);
+    
+    match model::parse_model_dsl(input) {
+        Ok(tokens) => tokens.into(),
+        Err(err) => err.to_compile_error().into(),
+    }
+}
+
 /// Placeholder derive macro for future distribution implementations.
 ///
 /// # Future Usage
