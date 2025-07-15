@@ -3,9 +3,15 @@
 //! This module provides the infrastructure for running inference
 //! on probabilistic programs, starting with simple forward sampling.
 
+mod diagnostics;
 mod forward;
+mod mcmc;
+mod metropolis;
 
+pub use diagnostics::{ChainDiagnostics, DiagnosticsError};
 pub use forward::{ForwardSampler, forward_sample};
+pub use mcmc::{InitMethod, MCMCConfig, MCMCError, MCMCKernel};
+pub use metropolis::{MetropolisHastings, MetropolisHastingsKernel};
 
 use crate::program::{Executor, ProgramError};
 use crate::trace::Trace;

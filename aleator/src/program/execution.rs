@@ -30,6 +30,10 @@ pub enum ProgramError {
         /// Actual type.
         actual: String,
     },
+
+    /// Inference algorithm error.
+    #[error("Inference error: {0}")]
+    InferenceError(String),
 }
 
 /// State of the program executor.

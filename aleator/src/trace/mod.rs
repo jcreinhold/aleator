@@ -27,6 +27,14 @@ pub enum TraceError {
     /// Invalid trace state.
     #[error("Invalid trace state: {0}")]
     InvalidState(String),
+
+    /// Invalid log probability (NaN or negative infinity).
+    #[error("Invalid log probability: {0} (must be finite and not -inf)")]
+    InvalidLogProb(f64),
+
+    /// Numerical instability detected.
+    #[error("Numerical instability: {0}")]
+    NumericalInstability(String),
 }
 
 /// Records the execution trace of a probabilistic program.
@@ -61,6 +69,90 @@ impl Trace {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Creates a new trace with pre-allocated capacity for MCMC efficiency.
+    ///
+    /// This avoids repeated allocations during MCMC sampling by pre-allocating
+    /// space for the expected number of sample sites.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use aleator::trace::Trace;
+    ///
+    /// let trace = Trace::with_capacity(100);
+    /// assert_eq!(trace.len(), 0);
+    /// ```
+    #[must_use]
+    pub fn with_capacity(sites: usize) -> Self {
+        Self {
+            sites: HashMap::with_capacity(sites),
+            order: Vec::with_capacity(sites),
+            log_prob: 0.0,
+        }
+    }
+
+    /// Validates the numerical stability of the trace's log probability.
+    ///
+    /// Checks that the total log probability is finite and not negative infinity,
+    /// which would indicate numerical issues in MCMC sampling.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if:
+    /// - Log probability is NaN
+    /// - Log probability is negative infinity
+    /// - Any individual site has invalid log probability
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use aleator::trace::{Trace, SampleSite};
+    /// use aleator::program::Address;
+    ///
+    /// let mut trace = Trace::new();
+    /// let site = SampleSite::new(Address::new("x"), 1.0, -1.0, "normal", vec![0.0, 1.0]);
+    /// trace.add_site(site).unwrap();
+    ///
+    /// assert!(trace.validate_log_prob().is_ok());
+    /// ```
+    pub fn validate_log_prob(&self) -> Result<(), TraceError> {
+        if self.log_prob.is_nan() {
+            return Err(TraceError::InvalidLogProb(self.log_prob));
+        }
+
+        if self.log_prob.is_infinite() && self.log_prob.is_sign_negative() {
+            return Err(TraceError::InvalidLogProb(self.log_prob));
+        }
+
+        // Check individual site log probabilities
+        for site in self.sites.values() {
+            if site.log_prob.is_nan() || (site.log_prob.is_infinite() && site.log_prob.is_sign_negative()) {
+                return Err(TraceError::InvalidLogProb(site.log_prob));
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Placeholder for future gradient computation in autodiff backends.
+    ///
+    /// Currently returns 0.0 as gradients are not yet implemented.
+    /// This method exists to establish the API for future NUTS/HMC integration.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use aleator::trace::Trace;
+    ///
+    /// let trace = Trace::new();
+    /// assert_eq!(trace.grad_log_prob(), 0.0);
+    /// ```
+    #[must_use]
+    pub const fn grad_log_prob(&self) -> f64 {
+        // Placeholder for autodiff integration
+        0.0
     }
 
     /// Adds a sample site to the trace.
@@ -321,5 +413,65 @@ mod tests {
         let filtered = trace.filter_prefix(&model);
         assert_eq!(filtered.len(), 2);
         assert!(!filtered.contains(&Address::new("other")));
+    }
+
+    #[test]
+    fn test_trace_with_capacity() {
+        let trace = Trace::with_capacity(100);
+        assert_eq!(trace.len(), 0);
+        assert_relative_eq!(trace.log_prob(), 0.0);
+    }
+
+    #[test]
+    fn test_trace_validate_log_prob_valid() {
+        let mut trace = Trace::new();
+        let site = SampleSite::new(Address::new("x"), 1.0, -1.0, "normal", vec![0.0, 1.0]);
+        trace.add_site(site).unwrap();
+
+        assert!(trace.validate_log_prob().is_ok());
+    }
+
+    #[test]
+    fn test_trace_validate_log_prob_nan() {
+        let mut trace = Trace::new();
+        trace.log_prob = f64::NAN;
+
+        let result = trace.validate_log_prob();
+        assert!(matches!(result, Err(TraceError::InvalidLogProb(_))));
+    }
+
+    #[test]
+    fn test_trace_validate_log_prob_neg_inf() {
+        let mut trace = Trace::new();
+        trace.log_prob = f64::NEG_INFINITY;
+
+        let result = trace.validate_log_prob();
+        assert!(matches!(result, Err(TraceError::InvalidLogProb(_))));
+    }
+
+    #[test]
+    fn test_trace_validate_log_prob_pos_inf_allowed() {
+        let mut trace = Trace::new();
+        trace.log_prob = f64::INFINITY;
+
+        // Positive infinity should be allowed (though unlikely in practice)
+        assert!(trace.validate_log_prob().is_ok());
+    }
+
+    #[test]
+    fn test_trace_validate_log_prob_site_invalid() {
+        let mut trace = Trace::new();
+        let mut site = SampleSite::new(Address::new("x"), 1.0, f64::NAN, "normal", vec![0.0, 1.0]);
+        site.log_prob = f64::NAN;
+        trace.add_site(site).unwrap();
+
+        let result = trace.validate_log_prob();
+        assert!(matches!(result, Err(TraceError::InvalidLogProb(_))));
+    }
+
+    #[test]
+    fn test_grad_log_prob_placeholder() {
+        let trace = Trace::new();
+        assert_relative_eq!(trace.grad_log_prob(), 0.0);
     }
 }

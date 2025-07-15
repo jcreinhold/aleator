@@ -26,6 +26,7 @@ thiserror = { workspace = true }
 approx = { workspace = true }
 criterion = { workspace = true, features = ["html_reports"] }
 doc-comment = { workspace = true }
+rand_chacha = { workspace = true }
 
 [[bench]]
 harness = false
