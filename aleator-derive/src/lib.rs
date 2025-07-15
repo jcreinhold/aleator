@@ -32,7 +32,7 @@
 //! ```
 
 use proc_macro::TokenStream;
-use syn::{parse_macro_input, DeriveInput, Error};
+use syn::{DeriveInput, Error, parse_macro_input};
 
 mod codegen;
 mod parse;
@@ -68,7 +68,7 @@ mod parse;
 #[proc_macro_derive(Model, attributes(param, data))]
 pub fn derive_model(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
-    
+
     match derive_model_impl(input) {
         Ok(tokens) => tokens.into(),
         Err(err) => err.to_compile_error().into(),
@@ -78,7 +78,7 @@ pub fn derive_model(input: TokenStream) -> TokenStream {
 fn derive_model_impl(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
     // Parse the model fields
     let fields = parse::parse_model_fields(&input)?;
-    
+
     // Validate we have at least one parameter
     if !fields.iter().any(|f| matches!(f.attr, parse::FieldAttr::Param { .. })) {
         return Err(Error::new_spanned(
@@ -86,7 +86,7 @@ fn derive_model_impl(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream
             "Model must have at least one #[param] field",
         ));
     }
-    
+
     // Generate the implementation
     codegen::generate_model_impl(&input, &fields)
 }

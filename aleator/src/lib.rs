@@ -22,8 +22,8 @@
 pub use aleator_core::{
     backend::{ComputationBackend, SimpleBackend},
     distributions::{
-        Bernoulli, Beta, Categorical, Gamma, Normal, Uniform,
-        Distribution as CoreDistribution, bernoulli, beta, categorical, gamma, normal, uniform,
+        Bernoulli, Beta, Categorical, Distribution as CoreDistribution, Gamma, Normal, Uniform, bernoulli, beta,
+        categorical, gamma, normal, uniform,
     },
     types::{PositiveReal, Probability},
 };

@@ -22,19 +22,19 @@ fn test_model_derives_successfully() {
     // Verify we can sample from the model
     let mut rng = thread_rng();
     let sampled = TestModel::sample(&mut rng);
-    
+
     // Verify log_prob method exists
     let _log_prob = sampled.log_prob();
 
     // Verify param_names method exists
     let param_names = TestModel::param_names();
     assert_eq!(param_names, &["mean", "rate"]);
-    
+
     // Verify param_priors method exists
     let priors = TestModel::param_priors();
     assert_eq!(priors.get("mean"), Some(&"normal(0.0, 1.0)"));
     assert_eq!(priors.get("rate"), Some(&"gamma(2.0, 1.0)"));
-    
+
     // Verify Default implementation was generated
     let _default = TestModel::default();
 }

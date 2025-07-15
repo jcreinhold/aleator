@@ -170,7 +170,7 @@ impl<R: Rng> Executor<R> {
         D: Distribution,
     {
         let address = self.make_address(name);
-        
+
         use crate::{ComputationBackend, SimpleBackend};
         let scalar_value = SimpleBackend::from_f64(observed);
         let log_prob_scalar = dist.log_prob(scalar_value);

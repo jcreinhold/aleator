@@ -157,8 +157,8 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{bernoulli, normal};
     use crate::program::Address;
+    use crate::{bernoulli, normal};
     use approx::assert_relative_eq;
     use rand::rng;
 

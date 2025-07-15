@@ -53,19 +53,18 @@ pub fn parse_model_fields(input: &syn::DeriveInput) -> syn::Result<Vec<ModelFiel
     let fields = match &input.data {
         syn::Data::Struct(data) => match &data.fields {
             syn::Fields::Named(fields) => &fields.named,
-            _ => return Err(syn::Error::new_spanned(
-                input,
-                "Model can only be derived for structs with named fields",
-            )),
+            _ => {
+                return Err(syn::Error::new_spanned(
+                    input,
+                    "Model can only be derived for structs with named fields",
+                ));
+            }
         },
-        _ => return Err(syn::Error::new_spanned(
-            input,
-            "Model can only be derived for structs",
-        )),
+        _ => return Err(syn::Error::new_spanned(input, "Model can only be derived for structs")),
     };
-    
+
     let mut model_fields = Vec::new();
-    
+
     for field in fields {
         if let Some(attr) = parse_field_attrs(field)? {
             model_fields.push(ModelField {
@@ -76,7 +75,7 @@ pub fn parse_model_fields(input: &syn::DeriveInput) -> syn::Result<Vec<ModelFiel
             });
         }
     }
-    
+
     Ok(model_fields)
 }
 
@@ -137,7 +136,7 @@ fn parse_param_attr(attr: &Attribute) -> syn::Result<FieldAttr> {
 fn validate_distribution_name(prior_str: &str) -> syn::Result<()> {
     // Extract distribution name (everything before first parenthesis)
     let dist_name = prior_str.split('(').next().unwrap_or("").trim();
-    
+
     let valid_dists = [
         "normal",
         "uniform",
@@ -162,7 +161,6 @@ fn validate_distribution_name(prior_str: &str) -> syn::Result<()> {
 
     Ok(())
 }
-
 
 #[cfg(test)]
 mod tests {
