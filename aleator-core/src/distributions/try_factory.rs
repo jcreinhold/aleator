@@ -349,11 +349,11 @@ mod tests {
         // Invalid cases
         assert!(matches!(
             try_normal(0.0, 0.0),
-            Err(FactoryError::NotPositive { name: "std", value }) if value == 0.0
+            Err(FactoryError::NotPositive { name: "std", value }) if (value - 0.0).abs() < f64::EPSILON
         ));
         assert!(matches!(
             try_normal(0.0, -1.0),
-            Err(FactoryError::NotPositive { name: "std", value }) if value == -1.0
+            Err(FactoryError::NotPositive { name: "std", value }) if (value - (-1.0)).abs() < f64::EPSILON
         ));
         assert!(matches!(
             try_normal(f64::NAN, 1.0),
@@ -374,11 +374,11 @@ mod tests {
         // Invalid cases
         assert!(matches!(
             try_uniform(1.0, 0.0),
-            Err(FactoryError::InvalidRange { min, max }) if min == 1.0 && max == 0.0
+            Err(FactoryError::InvalidRange { min, max }) if (min - 1.0).abs() < f64::EPSILON && (max - 0.0).abs() < f64::EPSILON
         ));
         assert!(matches!(
             try_uniform(1.0, 1.0),
-            Err(FactoryError::InvalidRange { min, max }) if min == 1.0 && max == 1.0
+            Err(FactoryError::InvalidRange { min, max }) if (min - 1.0).abs() < f64::EPSILON && (max - 1.0).abs() < f64::EPSILON
         ));
         assert!(matches!(
             try_uniform(f64::NEG_INFINITY, 0.0),
@@ -391,17 +391,17 @@ mod tests {
         // Valid cases
         assert!(try_categorical(&[1.0]).is_ok());
         assert!(try_categorical(&[0.5, 0.5]).is_ok());
-        assert!(try_categorical(&[0.33333333, 0.33333333, 0.33333334]).is_ok());
+        assert!(try_categorical(&[0.333_333_33, 0.333_333_33, 0.333_333_34]).is_ok());
 
         // Invalid cases
         assert!(matches!(try_categorical(&[]), Err(FactoryError::EmptyProbabilities)));
         assert!(matches!(
             try_categorical(&[0.5, 0.4]),
-            Err(FactoryError::InvalidProbabilitySum { sum }) if sum == 0.9
+            Err(FactoryError::InvalidProbabilitySum { sum }) if (sum - 0.9).abs() < f64::EPSILON
         ));
         assert!(matches!(
             try_categorical(&[-0.5, 1.5]),
-            Err(FactoryError::InvalidProbability { value }) if value == -0.5
+            Err(FactoryError::InvalidProbability { value }) if (value - (-0.5)).abs() < f64::EPSILON
         ));
     }
 }

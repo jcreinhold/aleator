@@ -159,8 +159,8 @@ fn test_categorical_uniform_edge_cases() {
 fn test_categorical_near_zero_probabilities() {
     // Test with very small probabilities
     let probs = vec![
-        Probability::<SimpleBackend>::from_f64(0.999999).unwrap(),
-        Probability::<SimpleBackend>::from_f64(0.000001).unwrap(),
+        Probability::<SimpleBackend>::from_f64(0.999_999).unwrap(),
+        Probability::<SimpleBackend>::from_f64(0.000_001).unwrap(),
     ];
     let categorical = Categorical::new(probs).unwrap();
 

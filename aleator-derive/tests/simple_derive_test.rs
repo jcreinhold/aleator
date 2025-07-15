@@ -8,6 +8,7 @@ use aleator_derive::Model;
 fn test_model_derives_successfully() {
     // This test just verifies the macro generates compilable code
     #[derive(Model, Debug)]
+    #[allow(dead_code)]
     struct TestModel {
         #[param(prior = "beta(1.0, 1.0)")]
         success_rate: Probability<SimpleBackend>,

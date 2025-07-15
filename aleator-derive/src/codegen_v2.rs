@@ -19,7 +19,7 @@ pub fn generate_model_impl_v2(input: &DeriveInput, fields: &[ModelField]) -> syn
         .filter(|f| matches!(f.attr, FieldAttr::Param { .. }))
         .collect();
 
-    let data_fields: Vec<_> = fields.iter().filter(|f| matches!(f.attr, FieldAttr::Data)).collect();
+    let _data_fields: Vec<_> = fields.iter().filter(|f| matches!(f.attr, FieldAttr::Data)).collect();
 
     // Generate a simple builder method that returns the struct itself
     let builder_name = format_ident!("{}Builder", struct_name);

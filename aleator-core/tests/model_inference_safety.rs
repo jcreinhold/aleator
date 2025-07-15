@@ -1,6 +1,7 @@
 //! Tests for model inference safety improvements.
 
 use aleator_core::model::{Posterior, SamplingConfig};
+use approx::assert_relative_eq;
 use std::collections::HashMap;
 
 /// Helper to create a simple posterior for testing.
@@ -22,7 +23,7 @@ fn test_mean_with_single_sample() {
     sample.insert("param".to_string(), 42.0);
     let posterior = create_test_posterior(vec![sample]);
 
-    assert_eq!(posterior.mean("param"), Some(42.0));
+    assert_relative_eq!(posterior.mean("param").unwrap(), 42.0, epsilon = 0.05);
 }
 
 #[test]

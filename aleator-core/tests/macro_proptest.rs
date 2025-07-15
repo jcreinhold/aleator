@@ -61,7 +61,7 @@ mod proptest_macro {
 
             // Test that invalid probability is rejected
             if invalid_prob < 0.0 || invalid_prob > 1.0 {
-                let prob_result = Probability::from_f64(invalid_prob);
+                let prob_result = Probability::<aleator_core::SimpleBackend>::from_f64(invalid_prob);
                 assert!(prob_result.is_none());
             }
         }
