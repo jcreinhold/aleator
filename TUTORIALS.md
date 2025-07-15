@@ -10,7 +10,7 @@ The tutorial series follows diataxis principles, focusing on concrete, hands-on 
 
 ### Tutorial 1: Your First Random Sample
 
-**Location:** `src/tutorials/tutorial_01.rs`
+**Location:** `aleator/examples/tutorial_01_weather_prediction.rs`
 **Goal:** Simple weather prediction model
 
 **Key Concepts:**
@@ -29,7 +29,7 @@ Today is cloudy with temperature 58.7°F
 
 ### Tutorial 2: Flipping Coins with Code
 
-**Location:** `src/tutorials/tutorial_02.rs`
+**Location:** `aleator/examples/tutorial_02_coin_flipping.rs`
 **Goal:** Simulate coin flips and analyze random sequences
 
 **Key Concepts:**
@@ -49,7 +49,7 @@ Longest heads streak: 3
 
 ### Tutorial 3: Modeling Uncertainty
 
-**Location:** `src/tutorials/tutorial_03.rs`
+**Location:** `aleator/examples/tutorial_03_uncertainty_modeling.rs`
 **Goal:** Model measurement uncertainty with Gaussian distributions
 
 **Key Concepts:**
@@ -69,7 +69,7 @@ BMI (calculated): 22.3 ± 0.5 kg/m² (95% CI: 21.3 - 23.3)
 
 ### Tutorial 4: Simple Predictions
 
-**Location:** `src/tutorials/tutorial_04.rs`
+**Location:** `aleator/examples/tutorial_04_linear_predictions.rs`
 **Goal:** Linear regression with forward sampling
 
 **Key Concepts:**
@@ -110,31 +110,6 @@ Height: 170 cm → Weight: 69.3 ± 3.1 kg (95% CI: 63.2 - 75.4)
 - **Documentation:** Comprehensive inline documentation with examples
 - **Type safety:** Proper error handling and type management
 - **Performance:** Efficient sampling and computation
-
-## Usage
-
-### Running Individual Tutorials
-
-```rust
-use aleator::tutorials::tutorial_01::run_weather_tutorial;
-
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    run_weather_tutorial()?;
-    Ok(())
-}
-```
-
-### Running All Tutorials
-
-```bash
-cargo run --example run_tutorials
-```
-
-### Running Tutorial Tests
-
-```bash
-cargo test tutorials
-```
 
 ## Educational Objectives
 
