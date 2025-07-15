@@ -30,7 +30,7 @@ let samples = forward_sample(rng(), 1000, |exec| {
     Ok(temp)
 }).unwrap();
 
-println!("Average temperature: {:.1}°C", 
+println!("Average temperature: {:.1}°C",
     samples.samples.iter().map(|(t, _)| t).sum::<f64>() / 1000.0);
 ```
 
@@ -83,11 +83,11 @@ use rand::rng;
 let posterior = forward_sample(rng(), 1000, |exec| {
     // Prior belief: average skill is 100
     let skill = exec.sample("skill", &normal(100.0, 15.0))?;
-    
+
     // Observe actual performance
     exec.observe("game1", &normal(skill, 10.0), 118.0)?;
     exec.observe("game2", &normal(skill, 10.0), 124.0)?;
-    
+
     Ok(skill)  // Return posterior samples
 }).unwrap();
 ```
@@ -102,14 +102,18 @@ Aleator is organized as a workspace with three crates:
 
 The design separates concerns while maintaining simplicity:
 
-```text
-┌─────────────┐
-│   aleator   │  ← User-facing API
-├─────────────┤
-│aleator-core │  ← Distributions & Backend
-├─────────────┤
-│aleator-derive│ ← Macro support
-└─────────────┘
+```mermaid
+graph TD
+    A["aleator<br/>User-facing API"]
+    B["aleator-core<br/>Distributions & Backend"]
+    C["aleator-derive<br/>Macro support"]
+
+    A --> B
+    B --> C
+
+    style A fill:#e1f5fe
+    style B fill:#f3e5f5
+    style C fill:#fff3e0
 ```
 
 ## Examples
@@ -124,12 +128,12 @@ let samples = forward_sample(rng(), 1000, |exec| {
     // Priors for conversion rates
     let rate_a = exec.sample("rate_a", &beta(1.0, 1.0))?;
     let rate_b = exec.sample("rate_b", &beta(1.0, 1.0))?;
-    
+
     // Observed summary statistics (approximation)
     // A: 45/1000 = 0.045, B: 58/1000 = 0.058
     exec.observe("obs_a", &normal(rate_a, 0.01), 0.045)?;
     exec.observe("obs_b", &normal(rate_b, 0.01), 0.058)?;
-    
+
     Ok(rate_b - rate_a)  // Difference in rates
 }).unwrap();
 
@@ -142,13 +146,14 @@ println!("P(B > A) = {:.1}%", 100.0 * better_count as f64 / 1000.0);
 ## Roadmap
 
 - **v0.2**: NUTS sampler with finite difference gradients
-- **v0.3**: Burn integration for autodiff-powered HMC/NUTS  
+- **v0.3**: Burn integration for autodiff-powered HMC/NUTS
 - **v0.4**: Variational inference (ADVI)
 - **v0.5**: Deep probabilistic models
 
 ## License
 
 Licensed under either of:
+
 - Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
 - MIT license ([LICENSE-MIT](LICENSE-MIT))
 
