@@ -10,7 +10,7 @@ Aleator is a probabilistic programming language (PPL) crate inspired by Pyro, im
 
 ### Multi-Crate Structure
 
-The repository has been refactored into a **multi-crate workspace** with three main components:
+The repository has been factored into a **multi-crate workspace** with three main components:
 
 1. **`aleator-core`** - Foundation crate containing:
    - Core computation backend abstraction (`ComputationBackend` trait)
@@ -53,7 +53,7 @@ The most significant architectural change is the **computation backend abstracti
 ```rust
 pub trait ComputationBackend: Send + Sync + Debug + 'static {
     type Scalar: Copy + PartialOrd + Debug + Send + Sync;
-    
+
     fn from_f64(x: f64) -> Self::Scalar;
     fn to_f64(x: Self::Scalar) -> f64;
     fn add(a: Self::Scalar, b: Self::Scalar) -> Self::Scalar;
@@ -62,6 +62,7 @@ pub trait ComputationBackend: Send + Sync + Debug + 'static {
 ```
 
 **Current Implementation:**
+
 - `SimpleBackend` provides zero-cost f64 operations
 - All distributions are generic over `ComputationBackend<B>`
 - Prepared for future autodiff integration (Burn framework)
@@ -69,6 +70,7 @@ pub trait ComputationBackend: Send + Sync + Debug + 'static {
 ### Type System Improvements
 
 **Mathematical Safety Constraints:**
+
 - `PositiveReal<B>` - Ensures values > 0 (standard deviations, rates)
 - `Probability<B>` - Ensures values ∈ [0, 1] (probability parameters)
 - Compile-time validation with `Option<T>` constructors
@@ -77,6 +79,7 @@ pub trait ComputationBackend: Send + Sync + Debug + 'static {
 ### Distribution API Changes
 
 **Core Distribution Trait (aleator-core):**
+
 ```rust
 pub trait Distribution<B: ComputationBackend = SimpleBackend>: Send + Sync {
     fn sample<R: Rng>(&self, rng: &mut R) -> B::Scalar;
@@ -86,11 +89,13 @@ pub trait Distribution<B: ComputationBackend = SimpleBackend>: Send + Sync {
 ```
 
 **Factory Functions:**
+
 - Convenient constructors: `normal()`, `uniform()`, `gamma()`, `beta()`, `bernoulli()`, `categorical()`
 - Type-safe parameter validation with comprehensive error messages
 - Extensive documentation with software engineering use cases
 
 **Backward Compatibility:**
+
 - Original `Distribution` trait maintained in `aleator` crate
 - Gradual migration path for existing code
 - Both APIs available simultaneously
@@ -157,6 +162,7 @@ pub trait Distribution<B: ComputationBackend = SimpleBackend>: Send + Sync {
 ### Adding New Distributions
 
 1. **Core Implementation** (aleator-core):
+
    ```rust
    impl<B: ComputationBackend> Distribution<B> for MyDistribution<B> {
        fn sample<R: Rng>(&self, rng: &mut R) -> B::Scalar { /* ... */ }
@@ -165,6 +171,7 @@ pub trait Distribution<B: ComputationBackend = SimpleBackend>: Send + Sync {
    ```
 
 2. **Factory Function** (aleator-core/src/distributions/factory.rs):
+
    ```rust
    pub fn my_distribution(param: f64) -> MyDistribution<SimpleBackend> {
        // Type-safe parameter validation
@@ -187,6 +194,7 @@ pub trait Distribution<B: ComputationBackend = SimpleBackend>: Send + Sync {
 ### Backend Integration
 
 For future autodiff backends:
+
 1. Implement `ComputationBackend` trait
 2. All distributions automatically support new backend
 3. Type constraints work seamlessly across backends
@@ -195,18 +203,21 @@ For future autodiff backends:
 ## Key Implementation Notes
 
 ### Current Architecture
+
 - All distributions are generic over `ComputationBackend<B>`
 - Type constraints use the same backend system
 - Factory functions provide ergonomic defaults with `SimpleBackend`
 - Backward compatibility maintained through re-exports
 
 ### Future Extensibility
+
 - Backend abstraction prepared for autodiff integration
 - Type system supports arbitrary scalar types
 - Distribution implementations are backend-agnostic
 - Inference algorithms can leverage gradient information
 
 ### Performance Considerations
+
 - `SimpleBackend` provides zero-cost abstractions
 - Inline optimizations for common operations
 - Property-based testing ensures numerical stability
@@ -215,18 +226,21 @@ For future autodiff backends:
 ## Testing Strategy
 
 ### Test Organization
+
 - **aleator-core**: Mathematical correctness and backend operations
 - **aleator**: High-level API and integration scenarios
 - **Property-based**: Mathematical properties and edge cases
 - **Documentation**: All README and tutorial examples
 
 ### Test Execution
+
 - All tests pass with `cargo test --workspace`
 - Documentation tests validate examples with `cargo test --doc`
 - Property-based tests use `proptest` for random inputs
 - Benchmarks use `criterion` for performance measurement
 
 ### Quality Assurance
+
 - **Clippy passes** with all warnings as errors
 - **Floating-point comparisons** use `approx` crate
 - **Mathematical edge cases** explicitly tested
@@ -235,22 +249,26 @@ For future autodiff backends:
 ## Future Roadmap
 
 ### Immediate (v0.1)
+
 - ✅ Backend abstraction system
 - ✅ Type-safe mathematical constraints
 - ✅ Core distribution implementations
 - ✅ Comprehensive testing infrastructure
 
 ### Near-term (v0.2)
+
 - NUTS sampler with finite difference gradients
 - Enhanced inference algorithms
 - Performance optimizations
 
 ### Medium-term (v0.3-v0.4)
+
 - Burn integration for autodiff
 - Variational inference (ADVI)
 - GPU acceleration support
 
 ### Long-term (v0.5+)
+
 - Deep probabilistic models
 - Advanced inference techniques
 - Distributed computing support

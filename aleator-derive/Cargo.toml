@@ -1,14 +1,14 @@
 [package]
-name = "aleator-derive"
-version.workspace = true
 authors.workspace = true
-edition.workspace = true
-license.workspace = true
-repository.workspace = true
+categories = ["development-tools::procedural-macro-helpers"]
 description = "Procedural macros for Aleator probabilistic programming"
 documentation = "https://docs.rs/aleator-derive"
-categories = ["development-tools::procedural-macro-helpers"]
-keywords = ["proc-macro", "derive", "probabilistic-programming"]
+edition.workspace = true
+keywords = ["derive", "probabilistic-programming", "proc-macro"]
+license.workspace = true
+name = "aleator-derive"
+repository.workspace = true
+version.workspace = true
 
 [lints]
 workspace = true
@@ -17,6 +17,6 @@ workspace = true
 proc-macro = true
 
 [dependencies]
-syn = { version = "2.0", features = ["full"] }
-quote = "1.0"
 proc-macro2 = "1.0"
+quote = "1.0"
+syn = { version = "2.0", features = ["full"] }

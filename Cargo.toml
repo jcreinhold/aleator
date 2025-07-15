@@ -1,5 +1,5 @@
 [workspace]
-members = ["aleator-core", "aleator-derive", "aleator"]
+members = ["aleator", "aleator-core", "aleator-derive"]
 resolver = "2"
 
 [workspace.package]
@@ -9,64 +9,83 @@ license = "MIT"
 repository = "https://github.com/jcreinhold/aleator"
 version = "0.1.0"
 
-
+# Comprehensive Clippy configuration for correctness, performance, and style
 [workspace.lints.clippy]
-# Copy all the lint settings to workspace level
-all = { level = "warn", priority = -1 }
-complexity = { level = "warn", priority = -1 }
-correctness = { level = "warn", priority = -1 }
-suspicious = "warn"
-clone_on_ref_ptr = "warn"
-inefficient_to_string = "warn"
-large_stack_arrays = "warn"
-manual_memcpy = "warn"
-perf = { level = "warn", priority = -1 }
-redundant_clone = "warn"
-nursery = { level = "warn", priority = -1 }
-pedantic = { level = "warn", priority = -1 }
-style = "warn"
-arithmetic_side_effects = "warn"
-float_arithmetic = "allow"
-indexing_slicing = "warn"
-panic = "warn"
-todo = "warn"
-unimplemented = "warn"
-missing_errors_doc = "warn"
-missing_panics_doc = "warn"
-missing_safety_doc = "warn"
-cargo = { level = "warn", priority = -1 }
-cargo_common_metadata = "allow"
-expect_used = "allow"
-items_after_statements = "allow"
-lint_groups_priority = "allow"
-missing_docs_in_private_items = "allow"
-module_name_repetitions = "allow"
-multiple_crate_versions = "allow"
-must_use_candidate = "allow"
-option_if_let_else = "allow"
-similar_names = "allow"
-single_match_else = "allow"
-too_many_arguments = "allow"
-too_many_lines = "allow"
-type_complexity = "allow"
-unnecessary_wraps = "allow"
-unwrap_used = "allow"
-implicit_clone = "warn"
-map_flatten = "warn"
-map_unwrap_or = "warn"
-needless_collect = "warn"
+# === CORRECTNESS & BUG PREVENTION ===
+# These catch actual bugs and correctness issues
+all = { level = "warn", priority = -1 }         # Enable all default clippy lints
+complexity = { level = "warn", priority = -1 }  # Identify overly complex code that's error-prone
+correctness = { level = "warn", priority = -1 } # Catch logic errors and bugs
+suspicious = "warn"                             # Flag suspicious but not necessarily incorrect code
+
+# === PERFORMANCE OPTIMIZATION ===
+# These catch performance anti-patterns
+clone_on_ref_ptr = "warn"                # Avoid unnecessary cloning of reference-counted types
+inefficient_to_string = "warn"           # Prefer more efficient string conversion methods
+large_stack_arrays = "warn"              # Flag large stack allocations that should be boxed
+manual_memcpy = "warn"                   # Suggest using copy_from_slice instead of manual loops
+perf = { level = "warn", priority = -1 } # General performance lints
+redundant_clone = "warn"                 # Remove unnecessary clone() calls
+
+# === STYLE & IDIOMATIC RUST ===
+# These enforce Rust best practices and consistent style
+nursery = { level = "warn", priority = -1 }  # Experimental lints that may become default
+pedantic = { level = "warn", priority = -1 } # Enforce pedantic style guidelines (can be strict)
+style = "warn"                               # General style improvements
+
+# === SAFETY & RELIABILITY ===
+# These prevent common sources of runtime panics and unsafe behavior
+arithmetic_side_effects = "warn" # Flag arithmetic operations that could overflow
+float_arithmetic = "allow"       # Flag floating point operations that could be problematic
+indexing_slicing = "warn"        # Prevent potential out-of-bounds panics
+panic = "warn"                   # Flag explicit panic!() calls
+todo = "warn"                    # Flag todo!() macros that should be completed
+unimplemented = "warn"           # Flag unimplemented!() in production code
+
+# === DOCUMENTATION & MAINTAINABILITY ===
+missing_errors_doc = "warn" # Document when functions can return errors
+missing_panics_doc = "warn" # Document when functions can panic
+missing_safety_doc = "warn" # Require safety documentation for unsafe code
+
+# === CARGO & DEPENDENCY MANAGEMENT ===
+cargo = { level = "warn", priority = -1 } # Lints for Cargo.toml and dependency management
+
+# === ALLOWABLE EXCEPTIONS ===
+# These are often too pedantic for practical development
+cargo_common_metadata = "allow"         # Allow missing cargo metadata for personal projects
+expect_used = "allow"                   # Allow expect() in tests and initialization
+items_after_statements = "allow"        # Allow items after statements in functions
+lint_groups_priority = "allow"          # Allow lint group priority warnings
+missing_docs_in_private_items = "allow" # Too pedantic for personal projects
+module_name_repetitions = "allow"       # Often unavoidable with good module organization
+multiple_crate_versions = "allow"       # Allow multiple crate versions (common in deps)
+must_use_candidate = "allow"            # Don't force #[must_use] on everything
+option_if_let_else = "allow"            # Allow if let/else instead of map_or_else
+similar_names = "allow"                 # Can be overly pedantic about variable names
+single_match_else = "allow"             # Allow single match instead of if let
+too_many_arguments = "allow"            # Sometimes functions legitimately need many args
+too_many_lines = "allow"                # We'll manage function length ourselves
+type_complexity = "allow"               # Complex types are sometimes necessary
+unnecessary_wraps = "allow"             # Allow unnecessary Result wraps for consistency
+unwrap_used = "allow"                   # Allow unwrap() in tests and known-safe contexts
+
+# === ADDITIONAL SAFETY LINTS ===
+# Extra protection against common mistakes
+implicit_clone = "warn"   # Make cloning explicit
+map_flatten = "warn"      # Use flat_map instead of map().flatten()
+map_unwrap_or = "warn"    # Use map_or instead of map().unwrap_or()
+needless_collect = "warn" # Avoid unnecessary collect() calls
 
 [workspace.dependencies]
 # Core dependencies
+libm = "0.2"
 rand = "0.9"
 rand_distr = "0.5"
 serde = { version = "1.0", features = ["derive"] }
 thiserror = "2.0"
-libm = "0.2"
 
 # Development dependencies
 approx = "0.5"
 criterion = { version = "0.6", features = ["html_reports"] }
 doc-comment = "0.3"
-proptest = "1.6"
-
+proptest = "1.7"

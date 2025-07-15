@@ -1,15 +1,15 @@
 [package]
-name = "aleator"
-version.workspace = true
 authors.workspace = true
-edition.workspace = true
-license.workspace = true
-repository.workspace = true
+categories = ["mathematics", "science", "simulation"]
 description = "A probabilistic programming language crate inspired by Pyro"
 documentation = "https://docs.rs/aleator"
+edition.workspace = true
+keywords = ["bayesian", "inference", "mcmc", "probabilistic-programming", "statistics"]
+license.workspace = true
+name = "aleator"
 readme = "../README.md"
-categories = ["mathematics", "science", "simulation"]
-keywords = ["bayesian", "inference", "probabilistic-programming", "statistics", "mcmc"]
+repository.workspace = true
+version.workspace = true
 
 [lints]
 workspace = true

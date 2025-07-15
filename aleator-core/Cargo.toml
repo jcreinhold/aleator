@@ -1,24 +1,24 @@
 [package]
-name = "aleator-core"
-version.workspace = true
 authors.workspace = true
-edition.workspace = true
-license.workspace = true
-repository.workspace = true
+categories = ["mathematics", "no-std", "science"]
 description = "Core types, traits, and distributions for Aleator probabilistic programming"
 documentation = "https://docs.rs/aleator-core"
-categories = ["mathematics", "science", "no-std"]
-keywords = ["probability", "distributions", "statistics", "backend", "computation"]
+edition.workspace = true
+keywords = ["backend", "computation", "distributions", "probability", "statistics"]
+license.workspace = true
+name = "aleator-core"
+repository.workspace = true
+version.workspace = true
 
 [lints]
 workspace = true
 
 [dependencies]
+libm = { workspace = true }
 rand = { workspace = true }
 rand_distr = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 thiserror = { workspace = true }
-libm = { workspace = true }
 
 [dev-dependencies]
 approx = { workspace = true }
