@@ -238,7 +238,7 @@ let approx_posterior = vi.fit(&model)?;  // Much faster, but approximate
 Aleator provides built-in profiling:
 
 ```rust
-let mut exec = InstrumentedExecutor::new(thread_rng());
+let mut exec = InstrumentedExecutor::new(rng());
 
 // Run your model
 let trace = model.run(&mut exec)?;
@@ -278,7 +278,7 @@ fn parallel_mcmc(model: &MyModel, num_chains: usize, samples_per_chain: usize)
     (0..num_chains)
         .into_par_iter()
         .flat_map(|chain_id| {
-            let mut rng = thread_rng();
+            let mut rng = rng();
             rng.set_seed(chain_id as u64);  // Different seed per chain
 
             let mut mcmc = MetropolisHastings::new(rng);

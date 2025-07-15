@@ -17,7 +17,7 @@ But here's the problem: for anything interesting, we can't compute this exactly.
 Let's make this real. You find a coin and want to know if it's fair. You flip it 10 times and get 7 heads. Is it biased?
 
 ```rust
-let mut exec = Executor::new(thread_rng());
+let mut exec = Executor::new(rng());
 
 // Our belief about the coin's bias (0.5 = fair)
 let bias = exec.sample("bias", &Beta::new(1.0, 1.0)?)?; // Uniform prior
@@ -79,7 +79,7 @@ for _ in 0..num_iterations {
 
     // Decide whether to accept it
     let accept_prob = (proposed_trace.log_prob - current_trace.log_prob).exp();
-    if thread_rng().gen::<f64>() < accept_prob {
+    if rng().gen::<f64>() < accept_prob {
         current_trace = proposed_trace;
     }
 

@@ -72,7 +72,7 @@ fn test_plate_notation() {
         .build()
         .unwrap();
 
-    let mut rng = thread_rng();
+    let mut rng = rng();
     let sample = model.sample(&mut rng).unwrap();
 
     // Should have global param plus one per server
@@ -104,7 +104,7 @@ fn test_conditional_model() {
         .unwrap();
 
     // Sample multiple times to test both branches
-    let mut rng = thread_rng();
+    let mut rng = rng();
     let mut found_failure = false;
     let mut found_success = false;
 
@@ -258,7 +258,7 @@ mod proptest_tests {
             prop_assert!(model.is_ok());
 
             if let Ok(m) = model {
-                let mut rng = thread_rng();
+                let mut rng = rng();
                 let sample = m.sample(&mut rng);
                 prop_assert!(sample.is_ok());
 

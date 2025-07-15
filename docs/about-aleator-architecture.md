@@ -117,11 +117,11 @@ Here's what the Executor does for you:
 
 ```rust
 // Forward sampling - generates new random values
-let mut exec = Executor::new(thread_rng());
+let mut exec = Executor::new(rng());
 let x = exec.sample("x", &Normal::new(0.0, 1.0)?)?;
 
 // Trace replay - uses existing values where available
-let mut exec = Executor::with_replay(thread_rng(), existing_trace);
+let mut exec = Executor::with_replay(rng(), existing_trace);
 let x = exec.sample("x", &Normal::new(0.0, 1.0)?)?; // Returns traced value
 ```
 
@@ -225,7 +225,7 @@ Many PPLs hide complexity. Aleator makes it visible:
 
 ```rust
 // Explicit trace management
-let mut exec = Executor::new(thread_rng());
+let mut exec = Executor::new(rng());
 let trace = exec.run_program(&model)?;
 
 // vs. hidden magic in other systems:

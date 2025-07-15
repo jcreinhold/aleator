@@ -95,9 +95,9 @@ impl<R: Rng> Executor<R> {
     /// ```
     /// use aleator::program::{Executor, Program};
     /// use aleator::distributions::Normal;
-    /// use rand::thread_rng;
+    /// use rand::rng;
     ///
-    /// let mut exec = Executor::new(thread_rng());
+    /// let mut exec = Executor::new(rng());
     /// let x = exec.sample("x", &Normal::new(0.0, 1.0).unwrap()).unwrap();
     /// ```
     ///
@@ -147,9 +147,9 @@ impl<R: Rng> Executor<R> {
     /// ```
     /// use aleator::program::{Executor, Program};
     /// use aleator::distributions::Normal;
-    /// use rand::thread_rng;
+    /// use rand::rng;
     ///
-    /// let mut exec = Executor::new(thread_rng());
+    /// let mut exec = Executor::new(rng());
     /// exec.observe("obs", &Normal::new(0.0, 1.0).unwrap(), 2.5).unwrap();
     /// ```
     ///
@@ -180,9 +180,9 @@ impl<R: Rng> Executor<R> {
     /// ```
     /// use aleator::program::{Executor, Program};
     /// use aleator::distributions::Normal;
-    /// use rand::thread_rng;
+    /// use rand::rng;
     ///
-    /// let mut exec = Executor::new(thread_rng());
+    /// let mut exec = Executor::new(rng());
     /// exec.enter_context("loop");
     /// for i in 0..3 {
     ///     exec.enter_context(&i.to_string());
@@ -245,7 +245,7 @@ impl<T, R: Rng> Program<T, R> {
     /// ```
     /// use aleator::program::{Program, Executor};
     /// use aleator::distributions::Normal;
-    /// use rand::{thread_rng, SeedableRng};
+    /// use rand::{rng, SeedableRng};
     /// use rand::rngs::StdRng;
     ///
     /// let _program: Program<f64, StdRng> = Program::new(|exec: &mut Executor<StdRng>| {

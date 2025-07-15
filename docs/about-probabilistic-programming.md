@@ -28,7 +28,7 @@ fn calculate_height(age: f64) -> f64 {
 In probabilistic programming, functions return distributions over possible outputs:
 
 ```rust
-let mut exec = Executor::new(thread_rng());
+let mut exec = Executor::new(rng());
 let height = exec.sample("height", &Normal::new(1.0 + age * 0.1, 0.2)?)?;
 ```
 
@@ -98,7 +98,7 @@ Traditional A/B testing gives you binary answers: "B is better than A (p < 0.05)
 Here's how probabilistic programming handles it:
 
 ```rust
-let mut exec = Executor::new(thread_rng());
+let mut exec = Executor::new(rng());
 
 // Each variant has an unknown conversion rate
 let rate_a = exec.sample("rate_a", &Beta::new(1.0, 1.0)?)?;

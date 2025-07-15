@@ -130,9 +130,9 @@ impl ForwardSampler {
 /// use aleator::inference::forward_sample;
 /// use aleator::program::Executor;
 /// use aleator::distributions::Normal;
-/// use rand::thread_rng;
+/// use rand::rng;
 ///
-/// let samples = forward_sample(thread_rng(), 100, |exec| {
+/// let samples = forward_sample(rng(), 100, |exec| {
 ///     let x = exec.sample("x", &Normal::new(0.0, 1.0).unwrap())?;
 ///     let y = exec.sample("y", &Normal::new(x, 1.0).unwrap())?;
 ///     Ok(x + y)

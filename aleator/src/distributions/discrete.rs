@@ -9,10 +9,10 @@ use serde::{Deserialize, Serialize};
 ///
 /// ```
 /// use aleator::distributions::{Distribution, Bernoulli};
-/// use rand::thread_rng;
+/// use rand::rng;
 ///
 /// let dist = Bernoulli::new(0.7).unwrap();
-/// let mut rng = thread_rng();
+/// let mut rng = rng();
 /// let sample = dist.sample(&mut rng);
 /// assert!(sample == 0.0 || sample == 1.0);
 /// ```
@@ -93,10 +93,10 @@ impl Distribution for Bernoulli {
 ///
 /// ```
 /// use aleator::distributions::{Distribution, Categorical};
-/// use rand::thread_rng;
+/// use rand::rng;
 ///
 /// let dist = Categorical::new(vec![0.3, 0.5, 0.2]).unwrap();
-/// let mut rng = thread_rng();
+/// let mut rng = rng();
 /// let sample = dist.sample(&mut rng);
 /// assert!((0.0..3.0).contains(&sample));
 /// ```

@@ -25,10 +25,10 @@ pub trait Distribution: Send + Sync {
     ///
     /// ```
     /// use aleator::distributions::{Distribution, Normal};
-    /// use rand::thread_rng;
+    /// use rand::rng;
     ///
     /// let dist = Normal::new(0.0, 1.0).unwrap();
-    /// let mut rng = thread_rng();
+    /// let mut rng = rng();
     /// let sample = dist.sample(&mut rng);
     /// ```
     fn sample<R: Rng + ?Sized>(&self, rng: &mut R) -> Self::Value;

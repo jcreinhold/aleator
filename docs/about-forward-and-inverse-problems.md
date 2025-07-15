@@ -18,7 +18,7 @@ Forward problems follow causality. You know the inputs, you compute the outputs.
 
 ```rust
 // Forward: Known parameters → Predicted observations
-let mut exec = Executor::new(thread_rng());
+let mut exec = Executor::new(rng());
 
 // We know these parameters
 let nozzle_temp = 210.0;
@@ -44,7 +44,7 @@ Forward problems are your simulation engine. They encode your understanding of h
 ```rust
 // A more realistic 3D printer model
 fn simulate_print(params: &PrinterParams) -> Result<PrintQuality, Error> {
-    let mut exec = Executor::new(thread_rng());
+    let mut exec = Executor::new(rng());
 
     // Temperature affects material flow
     let viscosity = exec.sample("viscosity", &Normal::new(300.0 / params.nozzle_temp, 0.1)?)?;

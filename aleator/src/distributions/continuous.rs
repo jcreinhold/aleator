@@ -10,10 +10,10 @@ use std::f64::consts::TAU;
 ///
 /// ```
 /// use aleator::distributions::{Distribution, Normal};
-/// use rand::thread_rng;
+/// use rand::rng;
 ///
 /// let dist = Normal::new(0.0, 1.0).unwrap();
-/// let mut rng = thread_rng();
+/// let mut rng = rng();
 /// let sample = dist.sample(&mut rng);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -99,10 +99,10 @@ impl Distribution for Normal {
 ///
 /// ```
 /// use aleator::distributions::{Distribution, Uniform};
-/// use rand::thread_rng;
+/// use rand::rng;
 ///
 /// let dist = Uniform::new(0.0, 1.0).unwrap();
-/// let mut rng = thread_rng();
+/// let mut rng = rng();
 /// let sample = dist.sample(&mut rng);
 /// assert!(sample >= 0.0 && sample < 1.0);
 /// ```
