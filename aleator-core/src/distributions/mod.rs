@@ -39,6 +39,18 @@ pub use continuous::{Beta, Gamma, Normal, Uniform};
 pub use discrete::{Bernoulli, Categorical};
 pub use factory::*;
 
+/// Error type for distribution operations.
+#[derive(Debug, Clone, thiserror::Error)]
+pub enum DistributionError {
+    /// Invalid parameter value.
+    #[error("Invalid parameter: {0}")]
+    InvalidParameter(String),
+
+    /// Invalid value for distribution.
+    #[error("Invalid value: {0}")]
+    InvalidValue(String),
+}
+
 /// Trait for probability distributions.
 ///
 /// This trait defines the core interface that all probability distributions

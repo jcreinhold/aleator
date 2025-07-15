@@ -18,6 +18,8 @@
 
 pub mod backend;
 pub mod distributions;
+#[cfg(feature = "std")]
+pub mod model;
 pub mod types;
 
 pub use backend::{ComputationBackend, SimpleBackend};

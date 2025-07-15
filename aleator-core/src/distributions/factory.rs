@@ -256,3 +256,91 @@ pub fn categorical(probs: &[f64]) -> Categorical<SimpleBackend> {
 
     Categorical::new(probabilities).expect("Valid categorical distribution")
 }
+
+/// Creates an exponential distribution.
+///
+/// Models waiting times between events in a Poisson process.
+/// The rate parameter is the average number of events per unit time.
+///
+/// # Examples
+///
+/// **Service failure modeling:**
+/// ```
+/// use aleator_core::distributions::exponential;
+///
+/// // Average 0.01 failures per hour (MTBF = 100 hours)
+/// let time_to_failure = exponential(0.01);
+/// ```
+///
+/// **Request inter-arrival times:**
+/// ```
+/// use aleator_core::distributions::exponential;
+///
+/// // 5 requests per second on average
+/// let inter_arrival = exponential(5.0);
+/// ```
+///
+/// # Mathematical Note
+///
+/// - Mean = 1 / rate
+/// - Variance = 1 / rate²
+/// - Memoryless property: P(X > s + t | X > s) = P(X > t)
+///
+/// # Panics
+///
+/// Panics if `rate` ≤ 0 or is non-finite.
+#[must_use]
+#[allow(clippy::panic)]
+pub fn exponential(rate: f64) -> Gamma<SimpleBackend> {
+    // Exponential is a special case of Gamma with shape = 1
+    gamma(1.0, rate)
+}
+
+/// Creates a Poisson distribution.
+///
+/// Models count data - the number of events in a fixed interval.
+/// The rate parameter is the average number of events.
+///
+/// # Examples
+///
+/// **Bug reports per sprint:**
+/// ```
+/// use aleator_core::distributions::poisson;
+///
+/// // Average 3.5 bugs reported per sprint
+/// let bug_count = poisson(3.5);
+/// ```
+///
+/// **Server requests per minute:**
+/// ```
+/// use aleator_core::distributions::poisson;
+///
+/// // Average 120 requests per minute
+/// let request_count = poisson(120.0);
+/// ```
+///
+/// # Mathematical Note
+///
+/// - Mean = rate
+/// - Variance = rate
+/// - For large rates, approximates Normal(rate, √rate)
+///
+/// # Panics
+///
+/// Panics if `rate` ≤ 0 or is non-finite.
+///
+/// # Note
+///
+/// This is currently implemented as a placeholder.
+/// Full Poisson distribution will be added in a future release.
+#[must_use]
+#[allow(clippy::panic)]
+pub fn poisson(rate: f64) -> Gamma<SimpleBackend> {
+    // Placeholder: using Gamma as approximation
+    // TODO: Implement proper Poisson distribution
+    let rate_positive = PositiveReal::from_f64(rate)
+        .unwrap_or_else(|| panic!("Poisson distribution requires positive rate, got {rate}"));
+
+    // For now, return a Gamma that approximates Poisson for large rates
+    gamma(rate, 1.0)
+}

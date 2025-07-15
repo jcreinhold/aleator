@@ -23,6 +23,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 approx = { workspace = true }
 proptest = "1.6"
+aleator-derive = { path = "../aleator-derive" }
+aleator = { path = "../aleator" }
+rand = { workspace = true }
 
 [features]
 default = ["std"]
