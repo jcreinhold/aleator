@@ -3,9 +3,10 @@
 //! This example shows how the new architecture provides a simple, high-performance
 //! interface for probabilistic programming while maintaining mathematical correctness
 //! and enabling future gradient-based algorithms.
+#![allow(clippy::arithmetic_side_effects)]
 
 use aleator::context::Context;
-use aleator::inference_v2::{InferenceConfig, infer};
+use aleator::inference::{InferenceConfig, infer};
 use aleator::scalar::{Scalar, SimpleScalar};
 use aleator_core::distributions::factory::{beta, normal, uniform};
 
@@ -19,8 +20,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let result = infer(
         |ctx: &mut Context<SimpleScalar>| {
-            let height = ctx.sample("height", normal(170.0, 10.0))?; // cm
-            let weight = ctx.sample("weight", normal(70.0, 15.0))?; // kg
+            let height = ctx.sample("height", &normal(170.0, 10.0))?; // cm
+            let weight = ctx.sample("weight", &normal(70.0, 15.0))?; // kg
             Ok((height.to_f64(), weight.to_f64()))
         },
         InferenceConfig::new(5).with_seed(42),
@@ -40,14 +41,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         |ctx: &mut Context<SimpleScalar>| {
             ctx.scope("performance_model", |ctx| {
                 // Global system parameters
-                let base_latency = ctx.sample("base_latency", normal(100.0, 20.0))?; // ms
-                let load_factor = ctx.sample("load_factor", beta(2.0, 5.0))?;
+                let base_latency = ctx.sample("base_latency", &normal(100.0, 20.0))?; // ms
+                let load_factor = ctx.sample("load_factor", &beta(2.0, 5.0))?;
 
                 // Service-specific latencies
                 ctx.scope("services", |ctx| {
-                    let api_overhead = ctx.sample("api", normal(5.0, 2.0))?;
-                    let db_overhead = ctx.sample("database", normal(20.0, 10.0))?;
-                    let cache_hit_rate = ctx.sample("cache_hit_rate", beta(8.0, 2.0))?;
+                    let api_overhead = ctx.sample("api", &normal(5.0, 2.0))?;
+                    let db_overhead = ctx.sample("database", &normal(20.0, 10.0))?;
+                    let cache_hit_rate = ctx.sample("cache_hit_rate", &beta(8.0, 2.0))?;
 
                     let total_latency = base_latency.to_f64().mul_add(
                         load_factor.to_f64(),
@@ -81,8 +82,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let result = infer(
         |ctx: &mut Context<SimpleScalar>| {
             // Prior beliefs about conversion rates
-            let control_rate = ctx.sample("control_conversion", beta(1.0, 1.0))?;
-            let treatment_rate = ctx.sample("treatment_conversion", beta(1.0, 1.0))?;
+            let control_rate = ctx.sample("control_conversion", &beta(1.0, 1.0))?;
+            let treatment_rate = ctx.sample("treatment_conversion", &beta(1.0, 1.0))?;
 
             // Simulate observing some data
             // Control: 45 conversions out of 1000 visitors
@@ -90,7 +91,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             for i in 0..45 {
                 ctx.observe(
                     &format!("control_success_{i}"),
-                    uniform(0.0, 1.0),
+                    &uniform(0.0, 1.0),
                     control_rate.to_f64() - 0.01,
                 )?; // Roughly simulate binary outcome
             }
@@ -98,7 +99,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             for i in 0..62 {
                 ctx.observe(
                     &format!("treatment_success_{i}"),
-                    uniform(0.0, 1.0),
+                    &uniform(0.0, 1.0),
                     treatment_rate.to_f64() - 0.01,
                 )?;
             }
@@ -132,9 +133,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         |ctx: &mut Context<SimpleScalar>| {
             ctx.scope("cache_system", |ctx| {
                 // Cache parameters
-                let cache_size_gb = ctx.sample("cache_size", normal(8.0, 2.0))?;
-                let request_rate = ctx.sample("requests_per_sec", normal(1000.0, 200.0))?;
-                let data_locality = ctx.sample("locality_factor", beta(3.0, 2.0))?;
+                let cache_size_gb = ctx.sample("cache_size", &normal(8.0, 2.0))?;
+                let request_rate = ctx.sample("requests_per_sec", &normal(1000.0, 200.0))?;
+                let data_locality = ctx.sample("locality_factor", &beta(3.0, 2.0))?;
 
                 // Performance metrics derived from cache parameters
                 let hit_rate = (cache_size_gb.to_f64() / 10.0).min(0.95) * data_locality.to_f64();

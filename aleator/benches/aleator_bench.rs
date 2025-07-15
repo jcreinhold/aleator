@@ -1,15 +1,22 @@
-use aleator::{inference::forward_sample, normal};
+use aleator::context::Context;
+use aleator::scalar::{Scalar, SimpleScalar};
+use aleator::{
+    inference::{InferenceConfig, infer},
+    normal,
+};
 use criterion::{Criterion, criterion_group, criterion_main};
-use rand::rng;
 use std::hint::black_box;
 
 fn bench_forward_sampling(c: &mut Criterion) {
     c.bench_function("forward_sample_normal", |b| {
         b.iter(|| {
-            forward_sample(rng(), black_box(100), |exec| {
-                let x = exec.sample("x", &normal(0.0, 1.0))?;
-                Ok(x)
-            })
+            infer(
+                |ctx: &mut Context<SimpleScalar>| {
+                    let x = ctx.sample("x", &normal(0.0, 1.0))?;
+                    Ok(x.to_f64())
+                },
+                InferenceConfig::new(black_box(100)),
+            )
             .unwrap()
         });
     });
@@ -18,25 +25,26 @@ fn bench_forward_sampling(c: &mut Criterion) {
 fn bench_hierarchical_model(c: &mut Criterion) {
     c.bench_function("hierarchical_model", |b| {
         b.iter(|| {
-            forward_sample(rng(), black_box(50), |exec| {
-                exec.enter_context("model");
+            infer(
+                |ctx: &mut Context<SimpleScalar>| {
+                    ctx.scope("model", |ctx| {
+                        let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
+                        let sigma = ctx.sample("sigma", &normal(1.0, 1.0))?;
 
-                let mu = exec.sample("mu", &normal(0.0, 10.0))?;
-                let sigma = exec.sample("sigma", &normal(1.0, 1.0))?;
-
-                exec.enter_context("observations");
-                let mut sum = 0.0;
-                for i in 0..5 {
-                    exec.enter_context(&i.to_string());
-                    let x = exec.sample("x", &normal(mu, sigma.abs()))?;
-                    sum += x;
-                    exec.exit_context();
-                }
-                exec.exit_context();
-                exec.exit_context();
-
-                Ok(sum / 5.0)
-            })
+                        ctx.scope("observations", |ctx| {
+                            let mut sum = 0.0;
+                            for i in 0..5 {
+                                let x = ctx.scope(&i.to_string(), |ctx| {
+                                    ctx.sample("x", &normal(mu.to_f64(), sigma.to_f64().abs()))
+                                })?;
+                                sum += x.to_f64();
+                            }
+                            Ok(sum / 5.0)
+                        })
+                    })
+                },
+                InferenceConfig::new(black_box(50)),
+            )
             .unwrap()
         });
     });

@@ -24,10 +24,10 @@
 //! BMI (calculated): 22.3 ± 0.5 (range: 21.3 - 23.3)
 //! ```
 
-use aleator::inference::forward_sample;
+use aleator::context::Context;
+use aleator::inference::{InferenceConfig, InferenceError, infer};
 use aleator::normal;
-use aleator::program::ProgramError;
-use rand::rng;
+use aleator::scalar::{Scalar, SimpleScalar};
 
 /// Represents a measurement with uncertainty
 #[derive(Debug, Clone)]
@@ -56,17 +56,20 @@ impl UncertainMeasurement {
     /// Generate samples from this uncertain measurement
     ///
     /// # Errors
-    /// Returns `ProgramError` if sampling fails or if distribution creation fails.
+    /// Returns `InferenceError` if sampling fails or if distribution creation fails.
     ///
     /// # Panics
     /// Panics if the Normal distribution cannot be created with the given parameters.
-    pub fn generate_samples(&mut self, num_samples: usize) -> Result<(), ProgramError> {
-        let samples = forward_sample(rng(), num_samples, |exec| {
-            let measurement = exec.sample("measurement", &normal(self.mean, self.std_dev))?;
-            Ok(measurement)
-        })?;
+    pub fn generate_samples(&mut self, num_samples: usize) -> Result<(), InferenceError> {
+        let result = infer(
+            |ctx: &mut Context<SimpleScalar>| {
+                let measurement = ctx.sample("measurement", &normal(self.mean, self.std_dev))?;
+                Ok(measurement.to_f64())
+            },
+            InferenceConfig::new(num_samples),
+        )?;
 
-        self.samples = samples.samples.into_iter().map(|(value, _trace)| value).collect();
+        self.samples = result.samples;
         Ok(())
     }
 
@@ -116,8 +119,8 @@ impl UncertainMeasurement {
 /// Model height measurements with uncertainty
 ///
 /// # Errors
-/// Returns `ProgramError` if sample generation fails.
-pub fn model_height_measurements() -> Result<UncertainMeasurement, ProgramError> {
+/// Returns `InferenceError` if sample generation fails.
+pub fn model_height_measurements() -> Result<UncertainMeasurement, InferenceError> {
     // Step 1: Create a height measurement model
     // Real-world scenario: measuring someone's height multiple times
     // True height: 175 cm, measurement uncertainty: ±2 cm
@@ -132,8 +135,8 @@ pub fn model_height_measurements() -> Result<UncertainMeasurement, ProgramError>
 /// Model weight measurements with uncertainty
 ///
 /// # Errors
-/// Returns `ProgramError` if sample generation fails.
-pub fn model_weight_measurements() -> Result<UncertainMeasurement, ProgramError> {
+/// Returns `InferenceError` if sample generation fails.
+pub fn model_weight_measurements() -> Result<UncertainMeasurement, InferenceError> {
     // Real-world scenario: weighing someone multiple times
     // True weight: 68 kg, scale uncertainty: ±1.5 kg
     let mut weight = UncertainMeasurement::new(68.0, 1.5, "kg");
@@ -145,16 +148,18 @@ pub fn model_weight_measurements() -> Result<UncertainMeasurement, ProgramError>
 /// Calculate BMI with uncertainty propagation
 ///
 /// # Errors
-/// Returns `ProgramError` if the input measurements have no samples.
+/// Returns `InferenceError` if the input measurements have no samples.
 pub fn calculate_bmi_with_uncertainty(
     height_cm: &UncertainMeasurement,
     weight_kg: &UncertainMeasurement,
-) -> Result<UncertainMeasurement, ProgramError> {
+) -> Result<UncertainMeasurement, InferenceError> {
     // BMI = weight (kg) / (height (m))^2
     // We need to propagate uncertainty through this calculation
 
     if height_cm.samples.is_empty() || weight_kg.samples.is_empty() {
-        return Err(ProgramError::Execution("No samples available".to_string()));
+        return Err(InferenceError::Context(aleator::context::ContextError::InvalidState(
+            "No samples available".to_string(),
+        )));
     }
 
     // Calculate BMI for each pair of height/weight samples
@@ -180,8 +185,8 @@ pub fn calculate_bmi_with_uncertainty(
 /// Demonstrate measurement precision vs accuracy
 ///
 /// # Errors
-/// Returns `ProgramError` if any sample generation fails.
-pub fn demonstrate_precision_vs_accuracy() -> Result<(), ProgramError> {
+/// Returns `InferenceError` if any sample generation fails.
+pub fn demonstrate_precision_vs_accuracy() -> Result<(), InferenceError> {
     println!("=== Precision vs Accuracy ===");
     println!("Precision: How close repeated measurements are to each other");
     println!("Accuracy: How close measurements are to the true value\n");
@@ -215,8 +220,8 @@ pub fn demonstrate_precision_vs_accuracy() -> Result<(), ProgramError> {
 /// Demonstrate how sample size affects uncertainty estimates
 ///
 /// # Errors
-/// Returns `ProgramError` if any sample generation fails.
-pub fn demonstrate_sample_size_effects() -> Result<(), ProgramError> {
+/// Returns `InferenceError` if any sample generation fails.
+pub fn demonstrate_sample_size_effects() -> Result<(), InferenceError> {
     println!("=== Effect of Sample Size on Uncertainty Estimates ===");
     println!("More samples give better estimates of the true uncertainty\n");
 
@@ -253,8 +258,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// Tutorial example: Run the uncertainty modeling tutorial
 ///
 /// # Errors
-/// Returns `ProgramError` if any measurement modeling or calculation fails.
-pub fn run_uncertainty_tutorial() -> Result<(), ProgramError> {
+/// Returns `InferenceError` if any measurement modeling or calculation fails.
+pub fn run_uncertainty_tutorial() -> Result<(), InferenceError> {
     println!("=== Tutorial 3: Modeling Uncertainty ===\n");
 
     // Step 1: Model individual measurements

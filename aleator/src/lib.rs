@@ -34,7 +34,6 @@ pub use aleator_derive::*;
 // Original aleator modules
 pub mod context;
 pub mod inference;
-pub mod inference_v2;
 pub mod program;
 pub mod scalar;
 pub mod trace;
@@ -43,7 +42,8 @@ pub mod trace;
 // Re-export the core Distribution trait
 pub use CoreDistribution as Distribution;
 
-pub use inference::{ForwardSampler, Inference, forward_sample};
+// New inference API exports
+pub use inference::{Algorithm, InferenceConfig, InferenceError, InferenceResult, infer};
 pub use program::{Address, Program, ProgramError};
 pub use trace::{SampleSite, Trace, TraceError};
 

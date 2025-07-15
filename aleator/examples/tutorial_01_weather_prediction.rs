@@ -19,10 +19,10 @@
 //! Today is sunny with temperature 75.1°F
 //! ```
 
-use aleator::inference::forward_sample;
-use aleator::program::ProgramError;
+use aleator::context::Context;
+use aleator::inference::{InferenceConfig, InferenceError, infer};
+use aleator::scalar::{Scalar, SimpleScalar};
 use aleator::{bernoulli, normal};
-use rand::rng;
 
 /// Weather prediction result
 #[derive(Debug, Clone)]
@@ -49,40 +49,41 @@ impl WeatherPrediction {
 /// - Combining multiple random variables into a coherent model
 ///
 /// # Errors
-/// Returns `ProgramError` if sampling fails or if distribution creation fails.
+/// Returns `InferenceError` if sampling fails or if distribution creation fails.
 ///
 /// # Panics
 /// Panics if the Bernoulli or Normal distributions cannot be created with the given parameters.
-pub fn generate_weather_prediction() -> Result<WeatherPrediction, ProgramError> {
+pub fn generate_weather_prediction() -> Result<WeatherPrediction, InferenceError> {
     // Step 1: Sample a single weather prediction
     // We start by creating a program that randomly chooses the weather type
-    let samples = forward_sample(rng(), 1, |exec| {
-        // Sample weather type: 1.0 = sunny, 0.0 = cloudy
-        // We use a Bernoulli distribution with probability 0.7 for sunny days
-        let is_sunny_value = exec.sample("weather_type", &bernoulli(0.7))?;
-        let is_sunny = is_sunny_value > 0.5;
+    let result = infer(
+        |ctx: &mut Context<SimpleScalar>| {
+            // Sample weather type: 1.0 = sunny, 0.0 = cloudy
+            // We use a Bernoulli distribution with probability 0.7 for sunny days
+            let is_sunny_value = ctx.sample("weather_type", &bernoulli(0.7))?;
+            let is_sunny = is_sunny_value.to_f64() > 0.5;
 
-        // Sample temperature based on weather type
-        // Sunny days are warmer on average than cloudy days
-        let temperature = if is_sunny {
-            // Sunny days: mean temperature 75°F with standard deviation 5°F
-            exec.sample("temperature", &normal(75.0, 5.0))?
-        } else {
-            // Cloudy days: mean temperature 60°F with standard deviation 8°F
-            exec.sample("temperature", &normal(60.0, 8.0))?
-        };
+            // Sample temperature based on weather type
+            // Sunny days are warmer on average than cloudy days
+            let temperature = if is_sunny {
+                // Sunny days: mean temperature 75°F with standard deviation 5°F
+                ctx.sample("temperature", &normal(75.0, 5.0))?.to_f64()
+            } else {
+                // Cloudy days: mean temperature 60°F with standard deviation 8°F
+                ctx.sample("temperature", &normal(60.0, 8.0))?.to_f64()
+            };
 
-        // Return a single f64 value that encodes our prediction
-        // We'll decode it after sampling
-        Ok(if is_sunny { temperature } else { -temperature })
-    })?;
+            Ok(WeatherPrediction { is_sunny, temperature })
+        },
+        InferenceConfig::new(1),
+    )?;
 
-    // Extract and decode the single prediction from our samples
-    let encoded_value = samples.samples.first().map_or(0.0, |(val, _)| *val);
-    let is_sunny = encoded_value >= 0.0;
-    let temperature = encoded_value.abs();
-
-    Ok(WeatherPrediction { is_sunny, temperature })
+    // Extract the single prediction from our result
+    result
+        .samples
+        .into_iter()
+        .next()
+        .ok_or_else(|| InferenceError::Algorithm("No samples generated".to_string()))
 }
 
 /// Generate multiple weather predictions
@@ -90,35 +91,29 @@ pub fn generate_weather_prediction() -> Result<WeatherPrediction, ProgramError> 
 /// Shows how to create multiple samples from the same probabilistic model
 ///
 /// # Errors
-/// Returns `ProgramError` if sampling fails or if distribution creation fails.
+/// Returns `InferenceError` if sampling fails or if distribution creation fails.
 ///
 /// # Panics
 /// Panics if the Bernoulli or Normal distributions cannot be created with the given parameters.
-pub fn generate_weather_forecast(num_days: usize) -> Result<Vec<WeatherPrediction>, ProgramError> {
-    let samples = forward_sample(rng(), num_days, |exec| {
-        // Same model as above, but we'll generate multiple samples
-        let is_sunny_value = exec.sample("weather_type", &bernoulli(0.7))?;
-        let is_sunny = is_sunny_value > 0.5;
+pub fn generate_weather_forecast(num_days: usize) -> Result<Vec<WeatherPrediction>, InferenceError> {
+    let result = infer(
+        |ctx: &mut Context<SimpleScalar>| {
+            // Same model as above, but we'll generate multiple samples
+            let is_sunny_value = ctx.sample("weather_type", &bernoulli(0.7))?;
+            let is_sunny = is_sunny_value.to_f64() > 0.5;
 
-        let temperature = if is_sunny {
-            exec.sample("temperature", &normal(75.0, 5.0))?
-        } else {
-            exec.sample("temperature", &normal(60.0, 8.0))?
-        };
+            let temperature = if is_sunny {
+                ctx.sample("temperature", &normal(75.0, 5.0))?.to_f64()
+            } else {
+                ctx.sample("temperature", &normal(60.0, 8.0))?.to_f64()
+            };
 
-        // Return encoded value
-        Ok(if is_sunny { temperature } else { -temperature })
-    })?;
+            Ok(WeatherPrediction { is_sunny, temperature })
+        },
+        InferenceConfig::new(num_days),
+    )?;
 
-    // Decode all samples
-    Ok(samples
-        .samples
-        .into_iter()
-        .map(|(encoded_value, _)| WeatherPrediction {
-            is_sunny: encoded_value >= 0.0,
-            temperature: encoded_value.abs(),
-        })
-        .collect())
+    Ok(result.samples)
 }
 
 /// Main function to run the weather prediction tutorial
@@ -134,8 +129,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// This function demonstrates how to use the weather prediction model
 ///
 /// # Errors
-/// Returns `ProgramError` if any weather prediction generation fails.
-pub fn run_weather_tutorial() -> Result<(), ProgramError> {
+/// Returns `InferenceError` if any weather prediction generation fails.
+pub fn run_weather_tutorial() -> Result<(), InferenceError> {
     println!("=== Tutorial 1: Your First Random Sample ===\n");
 
     // Step 1: Generate a single weather prediction

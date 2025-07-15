@@ -127,12 +127,19 @@ impl<S: Scalar> ExecutionTrace<S> {
     }
 
     /// Adds a sample site to the trace.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the address already exists in the trace.
     pub fn add_site(&mut self, site: SampleSite<S>) -> Result<(), ContextError> {
         if self.sites.contains_key(&site.address) {
             return Err(ContextError::DuplicateAddress(site.address));
         }
 
-        self.total_log_prob = self.total_log_prob + site.log_prob;
+        #[allow(clippy::arithmetic_side_effects)]
+        {
+            self.total_log_prob = self.total_log_prob + site.log_prob;
+        }
         self.order.push(site.address.clone());
         self.sites.insert(site.address.clone(), site);
 
@@ -187,6 +194,10 @@ impl<S: Scalar> ExecutionTrace<S> {
     }
 
     /// Validates the numerical stability of the trace.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if any log probability is not finite.
     pub fn validate(&self) -> Result<(), ContextError> {
         if !self.total_log_prob.is_finite() {
             return Err(ContextError::InvalidLogProb(self.total_log_prob.to_f64()));
@@ -207,7 +218,12 @@ impl<S: Scalar> ExecutionTrace<S> {
             .sites
             .values()
             .map(|site| site.log_prob)
-            .fold(S::zero(), |acc, lp| acc + lp);
+            .fold(S::zero(), |acc, lp| {
+                #[allow(clippy::arithmetic_side_effects)]
+                {
+                    acc + lp
+                }
+            });
     }
 }
 
@@ -308,7 +324,11 @@ impl<S: Scalar> Context<S> {
     ///     ctx.sample("weight", normal(0.0, 0.1))
     /// })?; // Creates address "model.weight"
     /// ```
-    pub fn sample<D>(&mut self, name: &str, distribution: D) -> Result<S, ContextError>
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the sample site cannot be added to the trace.
+    pub fn sample<D>(&mut self, name: &str, distribution: &D) -> Result<S, ContextError>
     where
         D: Distribution<S>,
     {
@@ -339,7 +359,7 @@ impl<S: Scalar> Context<S> {
     /// # Arguments
     ///
     /// * `name` - Name for this observation site
-    /// * `distribution` - Distribution the observed value should come from  
+    /// * `distribution` - Distribution the observed value should come from
     /// * `observed` - The observed value
     ///
     /// # Examples
@@ -348,7 +368,11 @@ impl<S: Scalar> Context<S> {
     /// // Condition on observed data
     /// ctx.observe("measurement", normal(mu, sigma), 2.5)?;
     /// ```
-    pub fn observe<D>(&mut self, name: &str, distribution: D, observed: f64) -> Result<(), ContextError>
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the observed site cannot be added to the trace.
+    pub fn observe<D>(&mut self, name: &str, distribution: &D, observed: f64) -> Result<(), ContextError>
     where
         D: Distribution<S>,
     {
@@ -386,6 +410,10 @@ impl<S: Scalar> Context<S> {
     ///     Ok((w1, b1))
     /// })?;
     /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the function `f` returns an error.
     pub fn scope<T, F>(&mut self, name: &str, f: F) -> Result<T, ContextError>
     where
         F: FnOnce(&mut Self) -> Result<T, ContextError>,
@@ -400,6 +428,10 @@ impl<S: Scalar> Context<S> {
     ///
     /// This is useful for inference algorithms that need to inspect
     /// or manipulate the trace.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the trace lock is poisoned.
     pub fn trace(&self) -> Result<ExecutionTrace<S>, ContextError> {
         self.trace
             .read()
@@ -416,6 +448,10 @@ impl<S: Scalar> Context<S> {
     }
 
     /// Clears the current trace.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the trace lock is poisoned.
     pub fn clear_trace(&mut self) -> Result<(), ContextError> {
         self.trace
             .write()
@@ -517,6 +553,44 @@ impl<S: Scalar> Distribution<S> for aleator_core::distributions::continuous::Uni
     }
 }
 
+impl<S: Scalar> Distribution<S> for aleator_core::distributions::discrete::Bernoulli {
+    fn sample<R: Rng>(&self, rng: &mut R) -> S {
+        use aleator_core::Distribution as CoreDistribution;
+        let value = CoreDistribution::sample(self, rng);
+        S::from_f64(value)
+    }
+
+    fn log_prob(&self, value: S) -> S {
+        use aleator_core::Distribution as CoreDistribution;
+        let log_prob = CoreDistribution::log_prob(self, value.to_f64());
+        S::from_f64(log_prob)
+    }
+
+    fn info(&self) -> DistributionInfo {
+        // TODO: Extract actual parameters from aleator-core distributions
+        DistributionInfo::new("Bernoulli", vec![0.5])
+    }
+}
+
+impl<S: Scalar> Distribution<S> for aleator_core::distributions::continuous::Gamma {
+    fn sample<R: Rng>(&self, rng: &mut R) -> S {
+        use aleator_core::Distribution as CoreDistribution;
+        let value = CoreDistribution::sample(self, rng);
+        S::from_f64(value)
+    }
+
+    fn log_prob(&self, value: S) -> S {
+        use aleator_core::Distribution as CoreDistribution;
+        let log_prob = CoreDistribution::log_prob(self, value.to_f64());
+        S::from_f64(log_prob)
+    }
+
+    fn info(&self) -> DistributionInfo {
+        // TODO: Extract actual parameters from aleator-core distributions
+        DistributionInfo::new("Gamma", vec![1.0, 1.0])
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -528,7 +602,7 @@ mod tests {
     fn test_context_basic_sampling() {
         let mut ctx = Context::<SimpleScalar>::new();
 
-        let result = ctx.sample("x", normal(0.0, 1.0));
+        let result = ctx.sample("x", &normal(0.0, 1.0));
         assert!(result.is_ok());
 
         let trace = ctx.trace().unwrap();
@@ -541,7 +615,7 @@ mod tests {
         let mut ctx = Context::<SimpleScalar>::new();
 
         let result = ctx.scope("model", |ctx| {
-            ctx.scope("layer1", |ctx| ctx.sample("weight", normal(0.0, 1.0)))
+            ctx.scope("layer1", |ctx| ctx.sample("weight", &normal(0.0, 1.0)))
         });
 
         assert!(result.is_ok());
@@ -554,8 +628,8 @@ mod tests {
     fn test_context_observation() {
         let mut ctx = Context::<SimpleScalar>::new();
 
-        let mu = ctx.sample("mu", normal(0.0, 10.0)).unwrap();
-        let result = ctx.observe("data", normal(mu.to_f64(), 1.0), 2.5);
+        let mu = ctx.sample("mu", &normal(0.0, 10.0)).unwrap();
+        let result = ctx.observe("data", &normal(mu.to_f64(), 1.0), 2.5);
 
         assert!(result.is_ok());
 

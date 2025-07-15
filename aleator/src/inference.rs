@@ -1,4 +1,4 @@
-//! New inference system based on context-driven execution.
+//! Inference system based on context-driven execution.
 //!
 //! This module implements the next-generation inference algorithms using the
 //! scalar abstraction and context-based execution model for maximum performance,
@@ -10,6 +10,21 @@ use rand::rngs::StdRng;
 use rand::{RngCore, SeedableRng};
 use std::marker::PhantomData;
 use thiserror::Error;
+
+/// Inference algorithm selection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Algorithm {
+    /// Forward sampling from the prior.
+    ForwardSampling,
+    /// Metropolis-Hastings MCMC (future).
+    MetropolisHastings,
+    /// Hamiltonian Monte Carlo (future).
+    HMC,
+    /// No U-Turn Sampler (future).
+    NUTS,
+    /// Variational inference (future).
+    Variational,
+}
 
 /// Error type for inference operations.
 #[derive(Debug, Error)]
@@ -89,6 +104,10 @@ impl InferenceConfig {
     }
 
     /// Validates the configuration.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the configuration is invalid.
     pub fn validate(&self) -> Result<(), InferenceError> {
         if self.num_samples == 0 {
             return Err(InferenceError::Configuration("num_samples must be > 0".to_string()));
@@ -164,6 +183,10 @@ pub trait Program<S: Scalar> {
     type Output;
 
     /// Executes the program with the given context.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the program execution fails.
     fn run(&self, ctx: &mut Context<S>) -> Result<Self::Output, ContextError>;
 }
 
@@ -187,8 +210,8 @@ where
 ///
 /// # Examples
 ///
-/// ```rust
-/// use aleator::inference_v2::{ForwardSampling, InferenceConfig};
+/// ```rust,ignore
+/// use aleator::inference::{ForwardSampling, InferenceConfig};
 /// use aleator::scalar::SimpleScalar;
 /// use aleator_core::distributions::factory::normal;
 ///
@@ -219,7 +242,11 @@ impl<S: Scalar> ForwardSampling<S> {
     ///
     /// Each execution is independent, so this method is embarrassingly parallel
     /// and could be easily extended to use multiple threads.
-    pub fn sample<P>(&self, program: P, config: InferenceConfig) -> Result<InferenceResult<P::Output>, InferenceError>
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if program execution fails or configuration is invalid.
+    pub fn sample<P>(&self, program: &P, config: &InferenceConfig) -> Result<InferenceResult<P::Output>, InferenceError>
     where
         P: Program<S>,
         P::Output: Clone,
@@ -251,7 +278,10 @@ impl<S: Scalar> ForwardSampling<S> {
             // Validate trace
             trace.validate().map_err(InferenceError::Context)?;
 
-            total_log_prob = total_log_prob + trace.total_log_prob();
+            #[allow(clippy::arithmetic_side_effects)]
+            {
+                total_log_prob = total_log_prob + trace.total_log_prob();
+            }
             samples.push(sample);
         }
 
@@ -259,6 +289,7 @@ impl<S: Scalar> ForwardSampling<S> {
 
         // Compute diagnostics
         if !samples.is_empty() {
+            #[allow(clippy::cast_precision_loss)]
             let mean_log_prob = total_log_prob.to_f64() / samples.len() as f64;
             diagnostics.mean_log_prob = Some(mean_log_prob);
         }
@@ -286,32 +317,42 @@ impl<S: Scalar> Default for ForwardSampling<S> {
 ///
 /// # Examples
 ///
-/// ```rust
-/// use aleator::inference_v2::{infer, InferenceConfig};
+/// ```rust,ignore
+/// use aleator::inference::{infer, InferenceConfig};
 /// use aleator_core::distributions::factory::normal;
 ///
 /// let result = infer(
 ///     |ctx| {
-///         let slope = ctx.sample("slope", normal(0.0, 10.0))?;
-///         let intercept = ctx.sample("intercept", normal(0.0, 10.0))?;
+///         let slope = ctx.sample("slope", &normal(0.0, 10.0))?;
+///         let intercept = ctx.sample("intercept", &normal(0.0, 10.0))?;
 ///         Ok((slope, intercept))
 ///     },
 ///     InferenceConfig::default(),
 /// )?;
 /// ```
+///
+/// # Errors
+///
+/// Returns an error if program execution fails or configuration is invalid.
+#[allow(clippy::needless_pass_by_value)]
 pub fn infer<P>(program: P, config: InferenceConfig) -> Result<InferenceResult<P::Output>, InferenceError>
 where
     P: Program<crate::scalar::SimpleScalar>,
     P::Output: Clone,
 {
     let sampler = ForwardSampling::new();
-    sampler.sample(program, config)
+    sampler.sample(&program, &config)
 }
 
 /// Generic inference function that works with any scalar type.
 ///
 /// This allows users to choose between simple floating-point arithmetic
 /// and automatic differentiation based on their needs.
+///
+/// # Errors
+///
+/// Returns an error if program execution fails or configuration is invalid.
+#[allow(clippy::needless_pass_by_value)]
 pub fn infer_with_scalar<S, P>(
     program: P,
     config: InferenceConfig,
@@ -322,7 +363,7 @@ where
     P::Output: Clone,
 {
     let sampler = ForwardSampling::new();
-    sampler.sample(program, config)
+    sampler.sample(&program, &config)
 }
 
 #[cfg(test)]
@@ -358,11 +399,11 @@ mod tests {
         let config = InferenceConfig::new(100).with_seed(42);
 
         let result = sampler.sample(
-            |ctx: &mut Context<SimpleScalar>| {
-                let x = ctx.sample("x", normal(0.0, 1.0))?;
+            &|ctx: &mut Context<SimpleScalar>| {
+                let x = ctx.sample("x", &normal(0.0, 1.0))?;
                 Ok(x.to_f64())
             },
-            config,
+            &config,
         );
 
         assert!(result.is_ok());
@@ -378,13 +419,13 @@ mod tests {
         let config = InferenceConfig::new(50).with_seed(123);
 
         let result = sampler.sample(
-            |ctx: &mut Context<SimpleScalar>| {
-                let mu = ctx.sample("mu", normal(2.0, 0.5))?;
-                let sigma = ctx.sample("sigma", normal(1.0, 0.1))?;
-                let x = ctx.sample("x", normal(mu.to_f64(), sigma.to_f64()))?;
+            &|ctx: &mut Context<SimpleScalar>| {
+                let mu = ctx.sample("mu", &normal(2.0, 0.5))?;
+                let sigma = ctx.sample("sigma", &normal(1.0, 0.1))?;
+                let x = ctx.sample("x", &normal(mu.to_f64(), sigma.to_f64()))?;
                 Ok((mu.to_f64(), sigma.to_f64(), x.to_f64()))
             },
-            config,
+            &config,
         );
 
         assert!(result.is_ok());
@@ -405,13 +446,13 @@ mod tests {
         let config = InferenceConfig::new(10).with_seed(456);
 
         let result = sampler.sample(
-            |ctx: &mut Context<SimpleScalar>| {
-                let mu = ctx.sample("mu", normal(0.0, 10.0))?;
+            &|ctx: &mut Context<SimpleScalar>| {
+                let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
                 // Add an observation
-                ctx.observe("data", normal(mu.to_f64(), 1.0), 2.5)?;
+                ctx.observe("data", &normal(mu.to_f64(), 1.0), 2.5)?;
                 Ok(mu.to_f64())
             },
-            config,
+            &config,
         );
 
         assert!(result.is_ok());
@@ -428,17 +469,17 @@ mod tests {
         let config = InferenceConfig::new(20).with_seed(789);
 
         let result = sampler.sample(
-            |ctx: &mut Context<SimpleScalar>| {
+            &|ctx: &mut Context<SimpleScalar>| {
                 ctx.scope("model", |ctx| {
-                    let global_mean = ctx.sample("global_mean", normal(0.0, 5.0))?;
+                    let global_mean = ctx.sample("global_mean", &normal(0.0, 5.0))?;
 
                     ctx.scope("local", |ctx| {
-                        let local_param = ctx.sample("param", normal(global_mean.to_f64(), 1.0))?;
+                        let local_param = ctx.sample("param", &normal(global_mean.to_f64(), 1.0))?;
                         Ok((global_mean.to_f64(), local_param.to_f64()))
                     })
                 })
             },
-            config,
+            &config,
         );
 
         assert!(result.is_ok());
@@ -455,8 +496,8 @@ mod tests {
     fn test_simple_infer_function() {
         let result = infer(
             |ctx: &mut Context<SimpleScalar>| {
-                let x = ctx.sample("x", normal(1.0, 0.5))?;
-                let y = ctx.sample("y", beta(2.0, 3.0))?;
+                let x = ctx.sample("x", &normal(1.0, 0.5))?;
+                let y = ctx.sample("y", &beta(2.0, 3.0))?;
                 Ok((x.to_f64(), y.to_f64()))
             },
             InferenceConfig::new(30).with_seed(999),

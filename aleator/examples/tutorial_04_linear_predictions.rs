@@ -27,10 +27,10 @@
 //! Height: 180 cm → Weight: 77.8 ± 3.1 kg (range: 71.7 - 83.9 kg)
 //! ```
 
-use aleator::inference::forward_sample;
+use aleator::context::Context;
+use aleator::inference::{InferenceConfig, InferenceError, infer};
 use aleator::normal;
-use aleator::program::ProgramError;
-use rand::rng;
+use aleator::scalar::{Scalar, SimpleScalar};
 
 /// A simple linear regression model: y = slope * x + intercept + noise
 #[derive(Debug, Clone)]
@@ -62,51 +62,60 @@ impl LinearModel {
     /// Generate a single prediction for a given x value
     ///
     /// # Errors
-    /// Returns `ProgramError` if sampling fails or if distribution creation fails.
+    /// Returns `InferenceError` if sampling fails or if distribution creation fails.
     ///
     /// # Panics
     /// Panics if the Normal distribution cannot be created with the given parameters.
-    pub fn predict(&self, x: f64) -> Result<f64, ProgramError> {
-        let samples = forward_sample(rng(), 1, |exec| {
-            // Calculate the mean prediction
-            let mean_y = self.slope.mul_add(x, self.intercept);
+    pub fn predict(&self, x: f64) -> Result<f64, InferenceError> {
+        let result = infer(
+            |ctx: &mut Context<SimpleScalar>| {
+                // Calculate the mean prediction
+                let mean_y = self.slope.mul_add(x, self.intercept);
 
-            // Add observation noise
-            let y = exec.sample("prediction", &normal(mean_y, self.noise_std))?;
+                // Add observation noise
+                let y = ctx.sample("prediction", &normal(mean_y, self.noise_std))?;
 
-            Ok(y)
-        })?;
+                Ok(y.to_f64())
+            },
+            InferenceConfig::new(1),
+        )?;
 
-        Ok(samples.samples[0].0)
+        result
+            .samples
+            .into_iter()
+            .next()
+            .ok_or_else(|| InferenceError::Algorithm("Failed to generate prediction".to_string()))
     }
 
     /// Generate multiple predictions for a given x value to quantify uncertainty
     ///
     /// # Errors
-    /// Returns `ProgramError` if sampling fails or if distribution creation fails.
+    /// Returns `InferenceError` if sampling fails or if distribution creation fails.
     ///
     /// # Panics
     /// Panics if the Normal distribution cannot be created with the given parameters.
-    pub fn predict_with_uncertainty(&self, x: f64, num_samples: usize) -> Result<PredictionResult, ProgramError> {
-        let samples = forward_sample(rng(), num_samples, |exec| {
-            // Calculate the mean prediction
-            let mean_y = self.slope.mul_add(x, self.intercept);
+    pub fn predict_with_uncertainty(&self, x: f64, num_samples: usize) -> Result<PredictionResult, InferenceError> {
+        let result = infer(
+            |ctx: &mut Context<SimpleScalar>| {
+                // Calculate the mean prediction
+                let mean_y = self.slope.mul_add(x, self.intercept);
 
-            // Add observation noise
-            let y = exec.sample("prediction", &normal(mean_y, self.noise_std))?;
+                // Add observation noise
+                let y = ctx.sample("prediction", &normal(mean_y, self.noise_std))?;
 
-            Ok(y)
-        })?;
+                Ok(y.to_f64())
+            },
+            InferenceConfig::new(num_samples),
+        )?;
 
-        let predictions = samples.samples.into_iter().map(|(value, _trace)| value).collect();
-        Ok(PredictionResult::new(x, predictions, &self.x_name, &self.y_name))
+        Ok(PredictionResult::new(x, result.samples, &self.x_name, &self.y_name))
     }
 
     /// Generate synthetic training data from this model
     ///
     /// # Errors
-    /// Returns `ProgramError` if any prediction fails.
-    pub fn generate_data(&self, x_values: &[f64]) -> Result<Vec<DataPoint>, ProgramError> {
+    /// Returns `InferenceError` if any prediction fails.
+    pub fn generate_data(&self, x_values: &[f64]) -> Result<Vec<DataPoint>, InferenceError> {
         let mut data = Vec::new();
 
         for &x in x_values {
@@ -219,7 +228,7 @@ pub fn create_temperature_sales_model() -> LinearModel {
 ///
 /// # Errors
 /// Returns `ProgramError` if any prediction fails.
-pub fn demonstrate_different_models() -> Result<(), ProgramError> {
+pub fn demonstrate_different_models() -> Result<(), InferenceError> {
     println!("=== Comparing Different Linear Models ===\n");
 
     // Model 1: Strong relationship (low noise)
@@ -253,7 +262,7 @@ pub fn demonstrate_different_models() -> Result<(), ProgramError> {
 ///
 /// # Errors
 /// Returns `ProgramError` if data generation fails.
-pub fn generate_and_analyze_data() -> Result<(), ProgramError> {
+pub fn generate_and_analyze_data() -> Result<(), InferenceError> {
     println!("=== Generating Synthetic Data ===\n");
 
     let model = create_height_weight_model();
@@ -290,7 +299,7 @@ pub fn generate_and_analyze_data() -> Result<(), ProgramError> {
 ///
 /// # Errors
 /// Returns `ProgramError` if any prediction fails.
-pub fn make_predictions_tutorial() -> Result<(), ProgramError> {
+pub fn make_predictions_tutorial() -> Result<(), InferenceError> {
     println!("=== Making Predictions ===\n");
 
     let model = create_height_weight_model();
@@ -320,7 +329,7 @@ pub fn make_predictions_tutorial() -> Result<(), ProgramError> {
 ///
 /// # Errors
 /// Returns `ProgramError` if any prediction fails.
-pub fn demonstrate_extrapolation() -> Result<(), ProgramError> {
+pub fn demonstrate_extrapolation() -> Result<(), InferenceError> {
     println!("=== Interpolation vs Extrapolation ===\n");
 
     let model = create_temperature_sales_model();
@@ -361,7 +370,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ///
 /// # Errors
 /// Returns `ProgramError` if any prediction or demonstration fails.
-pub fn run_predictions_tutorial() -> Result<(), ProgramError> {
+pub fn run_predictions_tutorial() -> Result<(), InferenceError> {
     println!("=== Tutorial 4: Simple Predictions ===\n");
 
     // Step 1: Create a prediction model

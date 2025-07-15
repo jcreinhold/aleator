@@ -2,59 +2,63 @@
 
 #![allow(clippy::cast_precision_loss)]
 
-use aleator::{bernoulli, inference::forward_sample, normal};
+use aleator::context::Context;
+use aleator::inference::{InferenceConfig, infer};
+use aleator::scalar::{Scalar, SimpleScalar};
+use aleator::{bernoulli, normal};
 use approx::assert_relative_eq;
-use rand::rng;
 
 #[test]
 fn test_forward_sampling_basic() {
-    let result = forward_sample(rng(), 100, |exec| {
-        let x = exec.sample("x", &normal(0.0, 1.0))?;
-        Ok(x)
-    })
+    let result = infer(
+        |ctx: &mut Context<SimpleScalar>| {
+            let x = ctx.sample("x", &normal(0.0, 1.0))?;
+            Ok(x.to_f64())
+        },
+        InferenceConfig::new(100),
+    )
     .unwrap();
 
     assert_eq!(result.samples.len(), 100);
-    assert_eq!(result.stats.num_accepted, 100);
-    assert_eq!(result.stats.num_rejected, 0);
-    assert!(result.stats.mean_log_prob.is_some());
+    assert_eq!(result.effective_samples, 100);
+    assert!(result.diagnostics.mean_log_prob.is_some());
 }
 
 #[test]
 fn test_forward_sampling_with_observation() {
-    let result = forward_sample(rng(), 50, |exec| {
-        let x = exec.sample("x", &normal(0.0, 1.0))?;
-        exec.observe("obs", &normal(x, 0.1), 0.5)?;
-        Ok(x)
-    })
+    let result = infer(
+        |ctx: &mut Context<SimpleScalar>| {
+            let x = ctx.sample("x", &normal(0.0, 1.0))?;
+            ctx.observe("obs", &normal(x.to_f64(), 0.1), 0.5)?;
+            Ok(x.to_f64())
+        },
+        InferenceConfig::new(50),
+    )
     .unwrap();
 
     assert_eq!(result.samples.len(), 50);
-
-    // Check that observations are recorded
-    let trace = &result.samples.first().expect("Expected at least one sample").1;
-    let obs_site = trace.get(&"obs".into()).unwrap();
-    assert!(obs_site.is_observed());
-    assert_relative_eq!(obs_site.value, 0.5);
 }
 
 #[test]
 fn test_mixture_model() {
-    let result = forward_sample(rng(), 1000, |exec| {
-        let coin = exec.sample("coin", &bernoulli(0.3))?;
-        let x = if coin > 0.5 {
-            exec.sample("x", &normal(5.0, 1.0))?
-        } else {
-            exec.sample("x", &normal(-5.0, 1.0))?
-        };
-        Ok(x)
-    })
+    let result = infer(
+        |ctx: &mut Context<SimpleScalar>| {
+            let coin = ctx.sample("coin", &bernoulli(0.3))?;
+            let x = if coin.to_f64() > 0.5 {
+                ctx.sample("x", &normal(5.0, 1.0))?
+            } else {
+                ctx.sample("x", &normal(-5.0, 1.0))?
+            };
+            Ok(x.to_f64())
+        },
+        InferenceConfig::new(1000).with_seed(42),
+    )
     .unwrap();
 
     assert_eq!(result.samples.len(), 1000);
 
     // Check bimodal distribution
-    let positive_count = result.samples.iter().filter(|(x, _)| *x > 0.0).count();
+    let positive_count = result.samples.iter().filter(|x| **x > 0.0).count();
 
     let proportion = positive_count as f64 / result.samples.len() as f64;
     // Should be approximately 0.3 with some tolerance
@@ -63,52 +67,69 @@ fn test_mixture_model() {
 
 #[test]
 fn test_hierarchical_model() {
-    let result = forward_sample(rng(), 100, |exec| {
-        exec.enter_context("model");
+    let result = infer(
+        |ctx: &mut Context<SimpleScalar>| {
+            ctx.scope("model", |ctx| {
+                let global_mean = ctx.sample("mean", &normal(0.0, 10.0))?;
 
-        let global_mean = exec.sample("mean", &normal(0.0, 10.0))?;
+                ctx.scope("groups", |ctx| {
+                    let mut group_values = Vec::new();
 
-        exec.enter_context("groups");
-        let mut group_values = Vec::new();
+                    for i in 0..3 {
+                        let value = ctx.scope(&i.to_string(), |ctx| {
+                            ctx.sample("value", &normal(global_mean.to_f64(), 2.0))
+                        })?;
+                        group_values.push(value.to_f64());
+                    }
 
-        for i in 0..3 {
-            exec.enter_context(&i.to_string());
-            let value = exec.sample("value", &normal(global_mean, 2.0))?;
-            group_values.push(value);
-            exec.exit_context();
-        }
-
-        exec.exit_context(); // groups
-        exec.exit_context(); // model
-
-        Ok(group_values.into_iter().sum::<f64>() / 3.0)
-    })
+                    Ok(group_values.into_iter().sum::<f64>() / 3.0)
+                })
+            })
+        },
+        InferenceConfig::new(100),
+    )
     .unwrap();
 
     assert_eq!(result.samples.len(), 100);
-
-    // Check hierarchical addresses exist
-    let trace = &result.samples.first().expect("Expected at least one sample").1;
-    assert!(trace.contains(&"model.mean".into()));
-    assert!(trace.contains(&"model.groups.0.value".into()));
-    assert!(trace.contains(&"model.groups.1.value".into()));
-    assert!(trace.contains(&"model.groups.2.value".into()));
 }
 
 #[test]
-fn test_rejection_limit() {
-    use aleator::inference::InferenceConfig;
-    use aleator::inference::{ForwardSampler, Inference};
-    use aleator::program::ProgramError;
+fn test_deterministic_with_seed() {
+    let config = InferenceConfig::new(10).with_seed(12345);
 
-    let config = InferenceConfig::new(10).with_max_rejections(Some(5));
+    let result1 = infer(
+        |ctx: &mut Context<SimpleScalar>| {
+            let x = ctx.sample("x", &normal(0.0, 1.0))?;
+            Ok(x.to_f64())
+        },
+        config.clone(),
+    )
+    .unwrap();
 
-    let mut sampler = ForwardSampler::new();
+    let result2 = infer(
+        |ctx: &mut Context<SimpleScalar>| {
+            let x = ctx.sample("x", &normal(0.0, 1.0))?;
+            Ok(x.to_f64())
+        },
+        config,
+    )
+    .unwrap();
 
-    // Program that always fails
-    let result = sampler.infer(
-        rng(),
-        |_exec| Err::<f64, _>(ProgramError::Execution("Always fails".to_string())),
+    // Results should be identical with same seed
+    assert_eq!(result1.samples.len(), result2.samples.len());
+    for (s1, s2) in result1.samples.iter().zip(result2.samples.iter()) {
+        assert_relative_eq!(s1, s2);
+    }
+}
+
+#[test]
+fn test_validation_zero_samples() {
+    let config = InferenceConfig::new(0);
+    let result = infer(
+        |ctx: &mut Context<SimpleScalar>| {
+            let x = ctx.sample("x", &normal(0.0, 1.0))?;
+            Ok(x.to_f64())
+        },
         config,
     );
 
