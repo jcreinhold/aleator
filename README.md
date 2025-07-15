@@ -54,20 +54,20 @@ let coin = bernoulli(0.5);              // fair coin flip
 Define models as functions that use an executor:
 
 ```rust
-use aleator::{normal, bernoulli, program::Executor, ProgramError};
+use aleator::{bernoulli, normal, program::Executor, ProgramError};
 use rand::Rng;
 
 fn weather_model(exec: &mut Executor<impl Rng>) -> Result<f64, ProgramError> {
     // Sample weather type (sunny=1, cloudy=0)
     let sunny = exec.sample("weather", &bernoulli(0.7))?;
-    
+
     // Temperature depends on weather
     let temp = if sunny == 1.0 {
-        exec.sample("temp", &normal(25.0, 3.0))?  // warm and stable
+        exec.sample("temp", &normal(25.0, 3.0))? // warm and stable
     } else {
-        exec.sample("temp", &normal(18.0, 5.0))?  // cool and variable
+        exec.sample("temp", &normal(18.0, 5.0))? // cool and variable
     };
-    
+
     Ok(temp)
 }
 ```

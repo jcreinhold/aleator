@@ -54,7 +54,7 @@ The foundation for future autodiff integration:
 ```rust
 pub trait ComputationBackend: Send + Sync + Debug + 'static {
     type Scalar: Copy + PartialOrd + Debug + Send + Sync;
-    
+
     fn from_f64(x: f64) -> Self::Scalar;
     fn to_f64(x: Self::Scalar) -> f64;
     // ... mathematical operations
