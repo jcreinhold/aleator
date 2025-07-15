@@ -120,9 +120,8 @@ impl ChainDiagnostics {
         // Validate input
         Self::validate_chains(chains)?;
 
-        let num_chains = chains.len();
-        let chain_length = chains[0].len();
-        let _total_samples = num_chains * chain_length;
+        let _num_chains = chains.len();
+        let _chain_length = chains.first().map_or(0, std::vec::Vec::len);
 
         // Compute R-hat (Gelman-Rubin statistic)
         let r_hat = Self::compute_r_hat(chains)?;
@@ -259,11 +258,10 @@ impl ChainDiagnostics {
             return Err(DiagnosticsError::InsufficientData("Empty chains provided".to_string()));
         }
 
-        let expected_length = chains[0].len();
+        let expected_length = chains.first().map_or(0, std::vec::Vec::len);
         if expected_length < 10 {
             return Err(DiagnosticsError::InsufficientData(format!(
-                "Need at least 10 samples per chain, got {}",
-                expected_length
+                "Need at least 10 samples per chain, got {expected_length}"
             )));
         }
 
@@ -279,8 +277,7 @@ impl ChainDiagnostics {
             for (j, &value) in chain.iter().enumerate() {
                 if !value.is_finite() {
                     return Err(DiagnosticsError::InvalidData(format!(
-                        "Chain {} sample {} is not finite: {}",
-                        i, j, value
+                        "Chain {i} sample {j} is not finite: {value}"
                     )));
                 }
             }
@@ -304,34 +301,45 @@ impl ChainDiagnostics {
     /// - n = number of samples per chain
     fn compute_r_hat(chains: &[Vec<f64>]) -> Result<f64, DiagnosticsError> {
         let num_chains = chains.len();
-        let chain_length = chains[0].len();
+        let chain_length = chains.first().map_or(0, std::vec::Vec::len);
 
         // Compute chain means
         let chain_means: Vec<f64> = chains
             .iter()
-            .map(|chain| chain.iter().sum::<f64>() / chain.len() as f64)
+            .map(|chain| {
+                #[allow(clippy::cast_precision_loss)]
+                let len = chain.len() as f64;
+                chain.iter().sum::<f64>() / len
+            })
             .collect();
 
         // Compute overall mean
-        let overall_mean = chain_means.iter().sum::<f64>() / num_chains as f64;
+        #[allow(clippy::cast_precision_loss)]
+        let overall_mean = chain_means.iter().sum::<f64>() / (num_chains as f64);
 
         // Compute between-chain variance (B)
-        let between_chain_var = chain_length as f64
+        #[allow(clippy::cast_precision_loss, clippy::arithmetic_side_effects)]
+        let between_chain_var = (chain_length as f64)
             * chain_means
                 .iter()
                 .map(|&mean| (mean - overall_mean).powi(2))
                 .sum::<f64>()
-            / (num_chains - 1) as f64;
+            / ((num_chains - 1) as f64);
 
         // Compute within-chain variances
         let within_chain_vars: Vec<f64> = chains
             .iter()
             .zip(&chain_means)
-            .map(|(chain, &mean)| chain.iter().map(|&x| (x - mean).powi(2)).sum::<f64>() / (chain_length - 1) as f64)
+            .map(|(chain, &mean)| {
+                #[allow(clippy::cast_precision_loss, clippy::arithmetic_side_effects)]
+                let variance = chain.iter().map(|&x| (x - mean).powi(2)).sum::<f64>() / ((chain_length - 1) as f64);
+                variance
+            })
             .collect();
 
         // Average within-chain variance (W)
-        let avg_within_chain_var = within_chain_vars.iter().sum::<f64>() / num_chains as f64;
+        #[allow(clippy::cast_precision_loss)]
+        let avg_within_chain_var = within_chain_vars.iter().sum::<f64>() / (num_chains as f64);
 
         // Avoid division by zero
         if avg_within_chain_var <= 0.0 {
@@ -341,14 +349,14 @@ impl ChainDiagnostics {
         }
 
         // Compute R-hat
+        #[allow(clippy::cast_precision_loss)]
         let n = chain_length as f64;
         let var_plus = ((n - 1.0) / n) + (between_chain_var / (n * avg_within_chain_var));
         let r_hat = var_plus.sqrt();
 
         if !r_hat.is_finite() {
             return Err(DiagnosticsError::NumericalInstability(format!(
-                "R-hat computation resulted in non-finite value: {}",
-                r_hat
+                "R-hat computation resulted in non-finite value: {r_hat}"
             )));
         }
 
@@ -363,7 +371,9 @@ impl ChainDiagnostics {
     /// This is a simplified implementation - a full version would
     /// compute the autocorrelation function and sum until it becomes negligible.
     fn compute_ess(chains: &[Vec<f64>]) -> Result<f64, DiagnosticsError> {
-        let total_samples = chains.len().saturating_mul(chains.get(0).map_or(0, |c| c.len()));
+        let total_samples = chains
+            .len()
+            .saturating_mul(chains.first().map_or(0, std::vec::Vec::len));
 
         // Simplified ESS computation - assume moderate autocorrelation
         // A proper implementation would compute the autocorrelation function
@@ -548,7 +558,7 @@ mod tests {
 
         let warnings = diagnostics.warnings();
         assert!(!warnings.is_empty());
-        assert!(warnings.get(0).map_or(false, |w| w.contains("R-hat > 1.1")));
+        assert!(warnings.first().is_some_and(|w| w.contains("R-hat > 1.1")));
     }
 
     #[test]
@@ -679,7 +689,7 @@ mod tests {
         // ESS should be positive and less than total samples
         assert!(ess > 0.0);
         #[allow(clippy::cast_precision_loss)]
-        let max_ess = (chains.len() * chains.get(0).map_or(0, |c| c.len())) as f64;
+        let max_ess = (chains.len() * chains.first().map_or(0, std::vec::Vec::len)) as f64;
         assert!(ess <= max_ess);
         assert!(ess.is_finite());
     }

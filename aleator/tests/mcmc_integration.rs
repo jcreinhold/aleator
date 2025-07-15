@@ -34,6 +34,7 @@ fn test_metropolis_hastings_basic() {
 
     // Acceptance rate should be reasonable
     let acceptance_rate = result.stats.acceptance_rate();
+    eprintln!("Acceptance rate: {acceptance_rate}");
     assert!(acceptance_rate > 0.1 && acceptance_rate < 0.9);
 
     // All samples should be finite
@@ -73,6 +74,7 @@ fn test_metropolis_hastings_with_observation() {
     assert!(!result.samples.is_empty());
 
     // Posterior mean should be pulled toward the observed data
+    #[allow(clippy::indexing_slicing, clippy::cast_precision_loss)]
     let posterior_mean: f64 =
         result.samples.iter().map(|(sample, _)| sample[0]).sum::<f64>() / result.samples.len() as f64;
 
@@ -165,10 +167,14 @@ fn test_beta_model_inference() {
 
     // All probability samples should be in [0, 1]
     for (sample, _trace) in &result.samples {
-        assert!(sample[0] >= 0.0 && sample[0] <= 1.0);
+        #[allow(clippy::indexing_slicing)]
+        {
+            assert!(sample[0] >= 0.0 && sample[0] <= 1.0);
+        }
     }
 
     // Posterior should be concentrated around 0.7
+    #[allow(clippy::indexing_slicing, clippy::cast_precision_loss)]
     let posterior_mean: f64 =
         result.samples.iter().map(|(sample, _)| sample[0]).sum::<f64>() / result.samples.len() as f64;
 

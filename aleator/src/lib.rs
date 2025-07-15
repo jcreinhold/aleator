@@ -32,8 +32,11 @@ pub use aleator_core::{
 pub use aleator_derive::*;
 
 // Original aleator modules
+pub mod context;
 pub mod inference;
+pub mod inference_v2;
 pub mod program;
+pub mod scalar;
 pub mod trace;
 
 // Maintain original exports
