@@ -12,15 +12,19 @@ use super::types::{DynamicModel, ProbabilisticModel};
 use super::{ModelError, ModelParam, Plate, Posterior, SamplingConfig};
 
 /// Type state: Model needs parameters to be defined.
+#[derive(Debug)]
 pub struct NeedsParams;
 
 /// Type state: Model has parameters defined.
+#[derive(Debug)]
 pub struct HasParams;
 
 /// Type state: Model is complete and ready to use.
+#[derive(Debug)]
 pub struct Complete;
 
 /// Builder for constructing models dynamically.
+#[derive(Debug)]
 pub struct ModelBuilder<State, B: ComputationBackend = SimpleBackend> {
     model: DynamicModel<B>,
     config: Option<SamplingConfig>,

@@ -50,9 +50,7 @@ mod helpers {
         let output_str = output.to_string();
         assert!(
             output_str.contains(expected),
-            "Expected expansion to contain '{}', but got:\n{}",
-            expected,
-            output_str
+            "Expected expansion to contain '{expected}', but got:\n{output_str}"
         );
     }
 }

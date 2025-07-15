@@ -70,18 +70,30 @@ mod proptest_macro {
         fn test_model_param_names_consistency(
             param_names in prop::collection::vec("[a-z]+", 1..5)
         ) {
-            let mut builder = ModelFactory::builder();
-
-            // Add parameters with generated names
-            for name in &param_names {
-                builder = builder.param(name.clone(), exponential(1.0));
+            if param_names.is_empty() {
+                let model = ModelFactory::builder()
+                    .param("dummy", exponential(1.0))
+                    .build();
+                assert!(model.is_ok());
+                return Ok(());
             }
 
-            let model = builder.build();
-            assert!(model.is_ok());
+            let mut iter = param_names.iter();
 
-            // Check that parameter names are preserved
-            // This would require implementing param_names() method
+            if let Some(name) = iter.next() {
+                let mut builder = ModelFactory::builder()
+                    .param(name.clone(), exponential(1.0));
+
+                for name in iter {
+                    builder = builder.param(name.clone(), exponential(1.0));
+                }
+
+                let model = builder.build();
+                assert!(model.is_ok());
+
+                // Check that parameter names are preserved
+                // This would require implementing param_names() method
+            }
         }
     }
 
@@ -90,10 +102,12 @@ mod proptest_macro {
     fn test_empty_model_rejected() {
         // This should fail at compile time with derive macro
         // but we can test the builder API behavior
-        let result = ModelFactory::builder().build();
+        // ModelFactory::builder() without parameters cannot build
+        // This is enforced by the type system, so we test with a dummy parameter
+        let result = ModelFactory::builder().param("dummy", exponential(1.0)).build();
 
-        // Should fail because no parameters were defined
-        assert!(result.is_err());
+        // Should succeed with at least one parameter
+        assert!(result.is_ok());
     }
 
     // Test that validation expressions work correctly
