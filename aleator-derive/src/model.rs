@@ -1,8 +1,8 @@
 //! Model derive macro implementation.
 
-use proc_macro2::{TokenStream, Span};
-use quote::{quote, format_ident};
-use syn::{Data, DeriveInput, Fields, parse::Parse, parse::ParseStream, Token, Ident, Expr, Type};
+use proc_macro2::{Span, TokenStream};
+use quote::{format_ident, quote};
+use syn::{Data, DeriveInput, Expr, Fields, Ident, Token, Type, parse::Parse, parse::ParseStream};
 
 use crate::codegen::{generate_builder_struct, generate_model_impl};
 use crate::parse::{ModelField, parse_field_attrs};
@@ -211,7 +211,7 @@ impl Parse for ModelDsl {
 
         while !input.is_empty() {
             let section: Ident = input.parse()?;
-            
+
             match section.to_string().as_str() {
                 "params" => {
                     let content;
@@ -246,12 +246,21 @@ impl Parse for ModelDsl {
                         }
                     }
                 }
-                _ => return Err(syn::Error::new(section.span(), 
-                    format!("Unknown section '{}'. Expected: params, data, plate, observe", section))),
+                _ => {
+                    return Err(syn::Error::new(
+                        section.span(),
+                        format!("Unknown section '{}'. Expected: params, data, plate, observe", section),
+                    ));
+                }
             }
         }
-        
-        Ok(Self { params, data, plates, observations })
+
+        Ok(Self {
+            params,
+            data,
+            plates,
+            observations,
+        })
     }
 }
 
@@ -260,15 +269,19 @@ impl Parse for ParamDef {
         let name: Ident = input.parse()?;
         input.parse::<Token![~]>()?;
         let distribution: Expr = input.parse()?;
-        
+
         let constraint = if input.peek(Token![where]) {
             input.parse::<Token![where]>()?;
             Some(input.parse()?)
         } else {
             None
         };
-        
-        Ok(Self { name, distribution, constraint })
+
+        Ok(Self {
+            name,
+            distribution,
+            constraint,
+        })
     }
 }
 
@@ -279,7 +292,7 @@ impl Parse for DataDef {
         let ty: Type = input.parse()?;
         input.parse::<Token![=]>()?;
         let init: Expr = input.parse()?;
-        
+
         Ok(Self { name, ty, init })
     }
 }
@@ -287,14 +300,14 @@ impl Parse for DataDef {
 impl Parse for PlateDef {
     fn parse(input: ParseStream) -> syn::Result<Self> {
         let name: Ident = input.parse()?;
-        
+
         let size_content;
         syn::parenthesized!(size_content in input);
         let size: Expr = size_content.parse()?;
-        
+
         let content;
         syn::braced!(content in input);
-        
+
         let mut params = Vec::new();
         while !content.is_empty() {
             params.push(content.parse()?);
@@ -302,7 +315,7 @@ impl Parse for PlateDef {
                 content.parse::<Token![;]>()?;
             }
         }
-        
+
         Ok(Self { name, size, params })
     }
 }
@@ -312,7 +325,7 @@ impl Parse for ObserveDef {
         let name: Ident = input.parse()?;
         input.parse::<Token![~]>()?;
         let distribution: Expr = input.parse()?;
-        
+
         Ok(Self { name, distribution })
     }
 }
@@ -320,25 +333,25 @@ impl Parse for ObserveDef {
 /// Parse the model DSL and generate builder code
 pub fn parse_model_dsl(input: TokenStream) -> syn::Result<TokenStream> {
     let dsl: ModelDsl = syn::parse2(input)?;
-    
+
     if dsl.params.is_empty() {
         return Err(syn::Error::new(
             Span::call_site(),
-            "Model must have at least one parameter"
+            "Model must have at least one parameter",
         ));
     }
-    
+
     // Generate builder chain
     let mut builder_chain = quote! {
         ::aleator_core::model::Model::builder()
     };
-    
+
     // Add parameters
     for param in &dsl.params {
         let name = &param.name;
         let name_str = name.to_string();
         let dist = &param.distribution;
-        
+
         builder_chain = if let Some(constraint) = &param.constraint {
             quote! {
                 #builder_chain
@@ -354,7 +367,7 @@ pub fn parse_model_dsl(input: TokenStream) -> syn::Result<TokenStream> {
             }
         };
     }
-    
+
     // Add data
     for data_def in &dsl.data {
         let name_str = data_def.name.to_string();
@@ -363,12 +376,12 @@ pub fn parse_model_dsl(input: TokenStream) -> syn::Result<TokenStream> {
             #builder_chain.data(#name_str, #init)
         };
     }
-    
+
     // Add plates
     for plate in &dsl.plates {
         let plate_name = plate.name.to_string();
         let size = &plate.size;
-        
+
         // Generate plate builder lambda
         let plate_params = plate.params.iter().map(|p| {
             let name_str = format!("{}", p.name);
@@ -377,14 +390,14 @@ pub fn parse_model_dsl(input: TokenStream) -> syn::Result<TokenStream> {
                 p.param(#name_str.to_string(), #dist)
             }
         });
-        
+
         builder_chain = quote! {
             #builder_chain.plate(#plate_name, #size, |mut p| {
                 #(#plate_params).*
             })
         };
     }
-    
+
     // Build the model
     Ok(quote! {
         #builder_chain.build()

@@ -114,7 +114,7 @@ pub fn derive_model(input: TokenStream) -> TokenStream {
 #[proc_macro]
 pub fn model(input: TokenStream) -> TokenStream {
     let input = proc_macro2::TokenStream::from(input);
-    
+
     match model::parse_model_dsl(input) {
         Ok(tokens) => tokens.into(),
         Err(err) => err.to_compile_error().into(),

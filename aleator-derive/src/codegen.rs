@@ -132,7 +132,7 @@ fn generate_program_method(
     let mixed_site = Span::mixed_site();
     let exec_ident = Ident::new("exec", mixed_site);
     let params_ident = Ident::new("params", mixed_site);
-    
+
     // Generate sampling statements for parameters
     let param_samples = param_fields.iter().map(|f| {
         let name = &f.name;
@@ -143,7 +143,7 @@ fn generate_program_method(
             let sample_stmt = quote_spanned! {f.span=>
                 let #name = #exec_ident.sample(#name_str, &#prior)?;
             };
-            
+
             // Add validation if specified
             if let Some(validate_expr) = validate {
                 quote_spanned! {f.span=>

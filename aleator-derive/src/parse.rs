@@ -12,10 +12,7 @@ use syn::{
 #[derive(Clone)]
 pub enum FieldAttr {
     /// Parameter with prior distribution and optional validation
-    Param { 
-        prior: Expr,
-        validate: Option<Expr>,
-    },
+    Param { prior: Expr, validate: Option<Expr> },
     /// Input data field
     Data,
     /// Observed outcomes
@@ -124,12 +121,15 @@ fn parse_param_attr(attr: &Attribute) -> syn::Result<FieldAttr> {
             Ok(())
         } else if meta.path.is_ident("validate") {
             meta.input.parse::<Token![=]>()?;
-            
+
             // Parse validation expression
             if let Ok(lit_str) = meta.input.parse::<syn::LitStr>() {
                 let expr_str = lit_str.value();
                 validate_expr = Some(syn::parse_str::<Expr>(&expr_str).map_err(|e| {
-                    syn::Error::new(lit_str.span(), format!("Invalid validation expression '{expr_str}': {e}"))
+                    syn::Error::new(
+                        lit_str.span(),
+                        format!("Invalid validation expression '{expr_str}': {e}"),
+                    )
                 })?);
             } else {
                 validate_expr = Some(meta.input.parse::<Expr>()?);
@@ -145,7 +145,10 @@ fn parse_param_attr(attr: &Attribute) -> syn::Result<FieldAttr> {
     // Validate prior expression
     validate_prior_expr(&prior)?;
 
-    Ok(FieldAttr::Param { prior, validate: validate_expr })
+    Ok(FieldAttr::Param {
+        prior,
+        validate: validate_expr,
+    })
 }
 
 /// Parse #[plate("name", size)] attribute
