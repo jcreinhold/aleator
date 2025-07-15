@@ -10,9 +10,9 @@
 //!
 //! ```
 //! use aleator_core::distributions::{normal, uniform, gamma};
-//! use rand::thread_rng;
+//! use rand::rng;
 //!
-//! let mut rng = thread_rng();
+//! let mut rng = rng();
 //!
 //! // Response time modeling
 //! let response_time = normal(100.0, 20.0);
@@ -64,14 +64,14 @@ pub use factory::*;
 ///
 /// impl<B: ComputationBackend> Distribution<B> for Exponential<B> {
 ///     fn sample<R: Rng>(&self, rng: &mut R) -> B::Scalar {
-///         let u: f64 = rng.gen();
+///         let u: f64 = rng.random();
 ///         B::div(B::neg(B::log(B::from_f64(u))), self.rate)
 ///     }
 ///
 ///     fn log_prob(&self, value: B::Scalar) -> B::Scalar {
 ///         let rate_f64 = B::to_f64(self.rate);
 ///         let value_f64 = B::to_f64(value);
-///         
+///
 ///         if value_f64 < 0.0 {
 ///             B::from_f64(f64::NEG_INFINITY)
 ///         } else {
@@ -90,10 +90,10 @@ pub trait Distribution<B: ComputationBackend = crate::backend::SimpleBackend>: S
     ///
     /// ```
     /// use aleator_core::distributions::normal;
-    /// use rand::thread_rng;
+    /// use rand::rng;
     ///
     /// let dist = normal(0.0, 1.0);
-    /// let mut rng = thread_rng();
+    /// let mut rng = rng();
     /// let sample = dist.sample(&mut rng);
     /// ```
     fn sample<R: Rng>(&self, rng: &mut R) -> B::Scalar;
@@ -137,10 +137,10 @@ pub trait Distribution<B: ComputationBackend = crate::backend::SimpleBackend>: S
     /// ```
     /// use aleator_core::distributions::normal;
     /// use aleator_core::backend::SimpleBackend;
-    /// use rand::thread_rng;
+    /// use rand::rng;
     ///
     /// let dist = normal(0.0, 1.0);
-    /// let mut rng = thread_rng();
+    /// let mut rng = rng();
     /// let samples = dist.sample_n(&mut rng, 1000);
     /// // For SimpleBackend, Vector is Vec<f64>
     /// assert_eq!(samples.len(), 1000);

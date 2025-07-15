@@ -30,13 +30,13 @@ pub enum DiscreteError {
 /// use aleator_core::distributions::discrete::Bernoulli;
 /// use aleator_core::types::Probability;
 /// use aleator_core::backend::SimpleBackend;
-/// use rand::thread_rng;
+/// use rand::rng;
 ///
 /// // 30% chance of success
 /// let p = Probability::from_f64(0.3).unwrap();
 /// let bernoulli = Bernoulli::new(p);
 ///
-/// let mut rng = thread_rng();
+/// let mut rng = rng();
 /// let outcome = bernoulli.sample(&mut rng);
 /// // Returns 1.0 with probability 0.3, 0.0 with probability 0.7
 /// ```
@@ -94,7 +94,7 @@ impl<B: ComputationBackend> Distribution<B> for Bernoulli<B> {
 /// use aleator_core::distributions::discrete::Categorical;
 /// use aleator_core::types::Probability;
 /// use aleator_core::backend::SimpleBackend;
-/// use rand::thread_rng;
+/// use rand::rng;
 ///
 /// // Three outcomes with probabilities [0.5, 0.3, 0.2]
 /// let probs = vec![
@@ -104,7 +104,7 @@ impl<B: ComputationBackend> Distribution<B> for Bernoulli<B> {
 /// ];
 /// let categorical = Categorical::new(probs).unwrap();
 ///
-/// let mut rng = thread_rng();
+/// let mut rng = rng();
 /// let outcome = categorical.sample(&mut rng);
 /// // Returns 0.0, 1.0, or 2.0 based on probabilities
 /// ```
