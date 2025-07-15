@@ -42,7 +42,7 @@ use crate::types::{PositiveReal, Probability};
 #[must_use]
 pub fn normal(mean: f64, std: f64) -> Normal<SimpleBackend> {
     let std_positive =
-        PositiveReal::from_f64(std).unwrap_or_else(|| panic!("Normal distribution requires positive std, got {}", std));
+        PositiveReal::from_f64(std).unwrap_or_else(|| panic!("Normal distribution requires positive std, got {std}"));
     Normal::new(<SimpleBackend as ComputationBackend>::from_f64(mean), std_positive)
 }
 
@@ -74,9 +74,7 @@ pub fn normal(mean: f64, std: f64) -> Normal<SimpleBackend> {
 /// Panics if `min` ≥ `max` or if either parameter is non-finite.
 #[must_use]
 pub fn uniform(min: f64, max: f64) -> Uniform<SimpleBackend> {
-    if min >= max {
-        panic!("Uniform distribution requires min < max, got min={}, max={}", min, max);
-    }
+    assert!(!(min >= max), "Uniform distribution requires min < max, got min={min}, max={max}");
     Uniform::new(
         <SimpleBackend as ComputationBackend>::from_f64(min),
         <SimpleBackend as ComputationBackend>::from_f64(max),
@@ -118,9 +116,9 @@ pub fn uniform(min: f64, max: f64) -> Uniform<SimpleBackend> {
 #[must_use]
 pub fn gamma(shape: f64, rate: f64) -> Gamma<SimpleBackend> {
     let shape_positive = PositiveReal::from_f64(shape)
-        .unwrap_or_else(|| panic!("Gamma distribution requires positive shape, got {}", shape));
+        .unwrap_or_else(|| panic!("Gamma distribution requires positive shape, got {shape}"));
     let rate_positive = PositiveReal::from_f64(rate)
-        .unwrap_or_else(|| panic!("Gamma distribution requires positive rate, got {}", rate));
+        .unwrap_or_else(|| panic!("Gamma distribution requires positive rate, got {rate}"));
     Gamma::new(shape_positive, rate_positive)
 }
 
@@ -161,9 +159,9 @@ pub fn gamma(shape: f64, rate: f64) -> Gamma<SimpleBackend> {
 #[must_use]
 pub fn beta(alpha: f64, beta: f64) -> Beta<SimpleBackend> {
     let alpha_positive = PositiveReal::from_f64(alpha)
-        .unwrap_or_else(|| panic!("Beta distribution requires positive alpha, got {}", alpha));
+        .unwrap_or_else(|| panic!("Beta distribution requires positive alpha, got {alpha}"));
     let beta_positive = PositiveReal::from_f64(beta)
-        .unwrap_or_else(|| panic!("Beta distribution requires positive beta, got {}", beta));
+        .unwrap_or_else(|| panic!("Beta distribution requires positive beta, got {beta}"));
     Beta::new(alpha_positive, beta_positive)
 }
 
@@ -196,7 +194,7 @@ pub fn beta(alpha: f64, beta: f64) -> Beta<SimpleBackend> {
 #[must_use]
 pub fn bernoulli(p: f64) -> Bernoulli<SimpleBackend> {
     let prob =
-        Probability::from_f64(p).unwrap_or_else(|| panic!("Bernoulli requires probability in [0, 1], got {}", p));
+        Probability::from_f64(p).unwrap_or_else(|| panic!("Bernoulli requires probability in [0, 1], got {p}"));
     Bernoulli::new(prob)
 }
 
@@ -232,18 +230,14 @@ pub fn bernoulli(p: f64) -> Bernoulli<SimpleBackend> {
 /// - Probabilities don't sum to approximately 1.0
 #[must_use]
 pub fn categorical(probs: &[f64]) -> Categorical<SimpleBackend> {
-    if probs.is_empty() {
-        panic!("Categorical distribution requires at least one probability");
-    }
+    assert!(!probs.is_empty(), "Categorical distribution requires at least one probability");
 
     let sum: f64 = probs.iter().sum();
-    if (sum - 1.0).abs() > 1e-6 {
-        panic!("Categorical probabilities must sum to 1.0, got {}", sum);
-    }
+    assert!(!((sum - 1.0).abs() > 1e-6), "Categorical probabilities must sum to 1.0, got {sum}");
 
     let probabilities: Vec<_> = probs
         .iter()
-        .map(|&p| Probability::from_f64(p).unwrap_or_else(|| panic!("Invalid probability: {}", p)))
+        .map(|&p| Probability::from_f64(p).unwrap_or_else(|| panic!("Invalid probability: {p}")))
         .collect();
 
     Categorical::new(probabilities).expect("Valid categorical distribution")

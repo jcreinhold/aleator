@@ -35,7 +35,7 @@ pub struct Normal<B: ComputationBackend = crate::backend::SimpleBackend> {
 impl<B: ComputationBackend> Normal<B> {
     /// Create a new normal distribution.
     #[must_use]
-    pub fn new(mean: B::Scalar, std: PositiveReal<B>) -> Self {
+    pub const fn new(mean: B::Scalar, std: PositiveReal<B>) -> Self {
         Self { mean, std }
     }
 
@@ -163,7 +163,7 @@ pub struct Gamma<B: ComputationBackend = crate::backend::SimpleBackend> {
 impl<B: ComputationBackend> Gamma<B> {
     /// Create a new gamma distribution.
     #[must_use]
-    pub fn new(shape: PositiveReal<B>, rate: PositiveReal<B>) -> Self {
+    pub const fn new(shape: PositiveReal<B>, rate: PositiveReal<B>) -> Self {
         Self { shape, rate }
     }
 }
@@ -232,7 +232,7 @@ pub struct Beta<B: ComputationBackend = crate::backend::SimpleBackend> {
 impl<B: ComputationBackend> Beta<B> {
     /// Create a new beta distribution.
     #[must_use]
-    pub fn new(alpha: PositiveReal<B>, beta: PositiveReal<B>) -> Self {
+    pub const fn new(alpha: PositiveReal<B>, beta: PositiveReal<B>) -> Self {
         Self { alpha, beta }
     }
 }
@@ -289,7 +289,7 @@ mod tests {
         // Test log_prob at mean
         let log_p = normal.log_prob(mean);
         // At mean, z = 0, so log(pdf) = -log(σ) - 0.5 * log(2π)
-        let expected = -(2.0_f64.ln()) - 0.5 * (2.0 * PI).ln();
+        let expected = 0.5f64.mul_add(-(2.0 * PI).ln(), -(2.0_f64.ln()));
         assert_relative_eq!(SimpleBackend::to_f64(log_p), expected, epsilon = 1e-10);
 
         // Test sampling

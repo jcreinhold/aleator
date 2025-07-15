@@ -106,7 +106,7 @@ mod tests {
             if x < 1e-5 {
                 // For small x, log1p(x) should be more accurate than log(1 + x)
                 let log1p_result = B::to_f64(B::log1p(x_s));
-                let expected = (1.0 + x).ln();
+                let expected = x.ln_1p();
                 assert!((log1p_result - expected).abs() < 1e-10);
             }
         }

@@ -48,7 +48,7 @@ pub struct Bernoulli<B: ComputationBackend = crate::backend::SimpleBackend> {
 impl<B: ComputationBackend> Bernoulli<B> {
     /// Create a new Bernoulli distribution.
     #[must_use]
-    pub fn new(p: Probability<B>) -> Self {
+    pub const fn new(p: Probability<B>) -> Self {
         Self { p }
     }
 
@@ -159,7 +159,7 @@ impl<B: ComputationBackend> Categorical<B> {
 
     /// Get the number of categories.
     #[must_use]
-    pub fn num_categories(&self) -> usize {
+    pub const fn num_categories(&self) -> usize {
         self.probabilities.len()
     }
 }
@@ -265,7 +265,7 @@ mod tests {
 
         // All log probabilities should be log(0.25)
         for i in 0..4 {
-            let log_p = uniform.log_prob(SimpleBackend::from_f64(i as f64));
+            let log_p = uniform.log_prob(SimpleBackend::from_f64(f64::from(i)));
             assert_relative_eq!(SimpleBackend::to_f64(log_p), 0.25_f64.ln(), epsilon = 1e-10);
         }
     }

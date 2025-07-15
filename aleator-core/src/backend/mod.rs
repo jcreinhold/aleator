@@ -188,7 +188,7 @@ pub trait ComputationBackend: Send + Sync + Debug + 'static {
 /// let z = SimpleBackend::mul(x, y);
 /// assert_eq!(SimpleBackend::to_f64(z), 6.0);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SimpleBackend;
 
 impl ComputationBackend for SimpleBackend {

@@ -64,7 +64,7 @@ mod tests {
             let dist = uniform(min, max);
 
             // Property: log_prob is constant inside range
-            let mid = (min + max) / 2.0;
+            let mid = f64::midpoint(min, max);
             let quarter = min + (max - min) / 4.0;
 
             let log_p_mid = dist.log_prob(SimpleBackend::from_f64(mid));
@@ -128,7 +128,7 @@ mod tests {
             let mut rng = rand::rng();
             for _ in 0..100 {
                 let sample = SimpleBackend::to_f64(dist.sample(&mut rng));
-                assert!(sample >= 0.0 && sample <= 1.0);
+                assert!((0.0..=1.0).contains(&sample));
             }
 
             // Property: log_prob outside [0, 1] is -∞

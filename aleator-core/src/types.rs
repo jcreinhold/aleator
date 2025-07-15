@@ -88,7 +88,7 @@ where
     /// Get the underlying value.
     #[inline]
     #[must_use]
-    pub fn value(self) -> B::Scalar {
+    pub const fn value(self) -> B::Scalar {
         self.value
     }
 
@@ -107,7 +107,7 @@ where
     /// Using this with invalid values may lead to incorrect results.
     #[inline]
     #[must_use]
-    pub unsafe fn new_unchecked(value: B::Scalar) -> Self {
+    pub const unsafe fn new_unchecked(value: B::Scalar) -> Self {
         Self {
             value,
             _phantom: PhantomData,
@@ -193,7 +193,7 @@ where
     /// Get the underlying value.
     #[inline]
     #[must_use]
-    pub fn value(self) -> B::Scalar {
+    pub const fn value(self) -> B::Scalar {
         self.value
     }
 
@@ -245,7 +245,7 @@ where
     /// Using this with invalid values may lead to incorrect results.
     #[inline]
     #[must_use]
-    pub unsafe fn new_unchecked(value: B::Scalar) -> Self {
+    pub const unsafe fn new_unchecked(value: B::Scalar) -> Self {
         Self {
             value,
             _phantom: PhantomData,
@@ -320,9 +320,9 @@ mod tests {
     #[test]
     fn test_display() {
         let pr = PositiveReal::<SimpleBackend>::new(SimpleBackend::from_f64(3.14)).unwrap();
-        assert_eq!(format!("{}", pr), "3.14");
+        assert_eq!(format!("{pr}"), "3.14");
 
         let p = Probability::<SimpleBackend>::new(SimpleBackend::from_f64(0.42)).unwrap();
-        assert_eq!(format!("{}", p), "0.42");
+        assert_eq!(format!("{p}"), "0.42");
     }
 }
