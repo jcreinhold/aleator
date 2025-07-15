@@ -129,12 +129,12 @@ impl ForwardSampler {
 /// ```
 /// use aleator::inference::forward_sample;
 /// use aleator::program::Executor;
-/// use aleator::distributions::Normal;
+/// use aleator::normal;
 /// use rand::rng;
 ///
 /// let samples = forward_sample(rng(), 100, |exec| {
-///     let x = exec.sample("x", &Normal::new(0.0, 1.0).unwrap())?;
-///     let y = exec.sample("y", &Normal::new(x, 1.0).unwrap())?;
+///     let x = exec.sample("x", &normal(0.0, 1.0))?;
+///     let y = exec.sample("y", &normal(x, 1.0))?;
 ///     Ok(x + y)
 /// }).unwrap();
 ///
@@ -157,7 +157,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::distributions::{Bernoulli, Normal};
+    use crate::{bernoulli, normal};
     use crate::program::Address;
     use approx::assert_relative_eq;
     use rand::rng;
@@ -165,7 +165,7 @@ mod tests {
     #[test]
     fn test_forward_sampling() {
         let result = forward_sample(rng(), 100, |exec| {
-            let x = exec.sample("x", &Normal::new(0.0, 1.0).unwrap())?;
+            let x = exec.sample("x", &normal(0.0, 1.0))?;
             Ok(x)
         })
         .unwrap();
@@ -179,8 +179,8 @@ mod tests {
     #[test]
     fn test_forward_sampling_with_observation() {
         let result = forward_sample(rng(), 50, |exec| {
-            let x = exec.sample("x", &Normal::new(0.0, 1.0).unwrap())?;
-            exec.observe("obs", &Normal::new(x, 0.1).unwrap(), 0.5)?;
+            let x = exec.sample("x", &normal(0.0, 1.0))?;
+            exec.observe("obs", &normal(x, 0.1), 0.5)?;
             Ok(x)
         })
         .unwrap();
@@ -199,11 +199,11 @@ mod tests {
     #[test]
     fn test_forward_sampling_mixture() {
         let result = forward_sample(rng(), 1000, |exec| {
-            let coin = exec.sample("coin", &Bernoulli::new(0.3).unwrap())?;
-            let x = if (coin - 1.0).abs() < f64::EPSILON {
-                exec.sample("x", &Normal::new(5.0, 1.0).unwrap())?
+            let coin = exec.sample("coin", &bernoulli(0.3))?;
+            let x = if coin > 0.5 {
+                exec.sample("x", &normal(5.0, 1.0))?
             } else {
-                exec.sample("x", &Normal::new(-5.0, 1.0).unwrap())?
+                exec.sample("x", &normal(-5.0, 1.0))?
             };
             Ok(x)
         })

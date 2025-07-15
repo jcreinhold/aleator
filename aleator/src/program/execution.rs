@@ -1,5 +1,5 @@
 use crate::Address;
-use crate::distributions::Distribution;
+use crate::Distribution;
 use crate::trace::{SampleSite, Trace, TraceError, TraceReplay};
 use rand::Rng;
 // use serde::{Deserialize, Serialize};
@@ -94,46 +94,55 @@ impl<R: Rng> Executor<R> {
     ///
     /// ```
     /// use aleator::program::{Executor, Program};
-    /// use aleator::distributions::Normal;
+    /// use aleator::normal;
     /// use rand::rng;
     ///
     /// let mut exec = Executor::new(rng());
-    /// let x = exec.sample("x", &Normal::new(0.0, 1.0).unwrap()).unwrap();
+    /// let x = exec.sample("x", &normal(0.0, 1.0)).unwrap();
     /// ```
     ///
     /// # Errors
     ///
     /// Returns an error if the sampling operation fails.
-    pub fn sample<D>(&mut self, name: &str, dist: &D) -> Result<D::Value, ProgramError>
+    pub fn sample<D>(&mut self, name: &str, dist: &D) -> Result<f64, ProgramError>
     where
         D: Distribution,
-        D::Value: Into<f64> + From<f64>,
     {
         let address = self.make_address(name);
 
         let (value, log_prob) = match &self.state {
             ExecutorState::Forward => {
-                let value = dist.sample(&mut *self.rng.borrow_mut());
-                let log_prob = dist.log_prob(&value);
+                use crate::{ComputationBackend, SimpleBackend};
+                let scalar = dist.sample(&mut *self.rng.borrow_mut());
+                let value = SimpleBackend::to_f64(scalar);
+                let log_prob_scalar = dist.log_prob(scalar);
+                let log_prob = SimpleBackend::to_f64(log_prob_scalar);
                 (value, log_prob)
             }
             ExecutorState::Replay(replay) => {
                 if let Some(site) = replay.get_site(&address) {
                     // Use replay value
-                    let value = D::Value::from(site.value);
-                    let log_prob = dist.log_prob(&value);
-                    (value, log_prob)
+                    use crate::{ComputationBackend, SimpleBackend};
+                    let scalar_value = SimpleBackend::from_f64(site.value);
+                    let log_prob_scalar = dist.log_prob(scalar_value);
+                    let log_prob = SimpleBackend::to_f64(log_prob_scalar);
+                    (site.value, log_prob)
                 } else {
                     // Not in replay trace, sample fresh
-                    let value = dist.sample(&mut *self.rng.borrow_mut());
-                    let log_prob = dist.log_prob(&value);
+                    use crate::{ComputationBackend, SimpleBackend};
+                    let scalar = dist.sample(&mut *self.rng.borrow_mut());
+                    let value = SimpleBackend::to_f64(scalar);
+                    let log_prob_scalar = dist.log_prob(scalar);
+                    let log_prob = SimpleBackend::to_f64(log_prob_scalar);
                     (value, log_prob)
                 }
             }
         };
 
         // Record in trace
-        let site = SampleSite::new(address, value.clone().into(), log_prob, dist.dist_type(), dist.params());
+        // For now, we'll use simple type names for dist_type
+        let dist_type = std::any::type_name::<D>().split("::").last().unwrap_or("Unknown");
+        let site = SampleSite::new(address, value, log_prob, dist_type, vec![]);
 
         self.trace.borrow_mut().add_site(site)?;
 
@@ -146,25 +155,29 @@ impl<R: Rng> Executor<R> {
     ///
     /// ```
     /// use aleator::program::{Executor, Program};
-    /// use aleator::distributions::Normal;
+    /// use aleator::normal;
     /// use rand::rng;
     ///
     /// let mut exec = Executor::new(rng());
-    /// exec.observe("obs", &Normal::new(0.0, 1.0).unwrap(), 2.5).unwrap();
+    /// exec.observe("obs", &normal(0.0, 1.0), 2.5).unwrap();
     /// ```
     ///
     /// # Errors
     ///
     /// Returns an error if the observation operation fails.
-    pub fn observe<D>(&mut self, name: &str, dist: &D, observed: D::Value) -> Result<(), ProgramError>
+    pub fn observe<D>(&mut self, name: &str, dist: &D, observed: f64) -> Result<(), ProgramError>
     where
         D: Distribution,
-        D::Value: Into<f64>,
     {
         let address = self.make_address(name);
-        let log_prob = dist.log_prob(&observed);
+        
+        use crate::{ComputationBackend, SimpleBackend};
+        let scalar_value = SimpleBackend::from_f64(observed);
+        let log_prob_scalar = dist.log_prob(scalar_value);
+        let log_prob = SimpleBackend::to_f64(log_prob_scalar);
 
-        let site = SampleSite::observed(address, observed.into(), log_prob, dist.dist_type(), dist.params());
+        let dist_type = std::any::type_name::<D>().split("::").last().unwrap_or("Unknown");
+        let site = SampleSite::observed(address, observed, log_prob, dist_type, vec![]);
 
         self.trace.borrow_mut().add_site(site)?;
 
@@ -179,14 +192,14 @@ impl<R: Rng> Executor<R> {
     ///
     /// ```
     /// use aleator::program::{Executor, Program};
-    /// use aleator::distributions::Normal;
+    /// use aleator::normal;
     /// use rand::rng;
     ///
     /// let mut exec = Executor::new(rng());
     /// exec.enter_context("loop");
     /// for i in 0..3 {
     ///     exec.enter_context(&i.to_string());
-    ///     let x = exec.sample("x", &Normal::new(0.0, 1.0).unwrap()).unwrap();
+    ///     let x = exec.sample("x", &normal(0.0, 1.0)).unwrap();
     ///     exec.exit_context();
     /// }
     /// exec.exit_context();
@@ -244,13 +257,13 @@ impl<T, R: Rng> Program<T, R> {
     ///
     /// ```
     /// use aleator::program::{Program, Executor};
-    /// use aleator::distributions::Normal;
+    /// use aleator::normal;
     /// use rand::{rng, SeedableRng};
     /// use rand::rngs::StdRng;
     ///
     /// let _program: Program<f64, StdRng> = Program::new(|exec: &mut Executor<StdRng>| {
-    ///     let x = exec.sample("x", &Normal::new(0.0, 1.0).unwrap())?;
-    ///     let y = exec.sample("y", &Normal::new(x, 1.0).unwrap())?;
+    ///     let x = exec.sample("x", &normal(0.0, 1.0))?;
+    ///     let y = exec.sample("y", &normal(x, 1.0))?;
     ///     Ok(x + y)
     /// });
     /// ```
@@ -275,14 +288,14 @@ impl<R: Rng> fmt::Debug for Executor<R> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::distributions::Normal;
+    use crate::normal;
     use approx::assert_relative_eq;
     use rand::rng;
 
     #[test]
     fn test_basic_sampling() {
         let mut exec = Executor::new(rng());
-        let x = exec.sample("x", &Normal::new(0.0, 1.0).unwrap()).unwrap();
+        let x = exec.sample("x", &normal(0.0, 1.0)).unwrap();
 
         assert!(x.is_finite());
         assert_eq!(exec.trace().len(), 1);
@@ -292,7 +305,7 @@ mod tests {
     #[test]
     fn test_observation() {
         let mut exec = Executor::new(rng());
-        exec.observe("obs", &Normal::new(0.0, 1.0).unwrap(), 2.5).unwrap();
+        exec.observe("obs", &normal(0.0, 1.0), 2.5).unwrap();
 
         let trace = exec.trace();
         assert_eq!(trace.len(), 1);
@@ -307,10 +320,10 @@ mod tests {
         let mut exec = Executor::new(rng());
 
         exec.enter_context("model");
-        let x = exec.sample("x", &Normal::new(0.0, 1.0).unwrap()).unwrap();
+        let x = exec.sample("x", &normal(0.0, 1.0)).unwrap();
 
         exec.enter_context("layer");
-        let _y = exec.sample("y", &Normal::new(x, 1.0).unwrap()).unwrap();
+        let _y = exec.sample("y", &normal(x, 1.0)).unwrap();
         exec.exit_context();
 
         exec.exit_context();

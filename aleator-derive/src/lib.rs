@@ -1,66 +1,57 @@
 //! Procedural macros for Aleator probabilistic programming.
 //!
-//! This crate provides derive macros and attribute macros to make
-//! probabilistic programming more ergonomic in Rust.
+//! This crate provides derive macros to make probabilistic programming
+//! more accessible to everyday software engineers.
 //!
 //! # Model Derive Macro
 //!
 //! The `Model` derive macro provides a declarative way to define probabilistic
-//! models with parameters, data, and observations.
+//! models with parameters and data.
 //!
 //! ## Example
 //!
 //! ```ignore
 //! use aleator_derive::Model;
-//! use aleator_core::types::{Probability, PositiveReal};
+//! use aleator_core::{normal, uniform};
 //!
 //! #[derive(Model)]
-//! struct RaceConditionDetector {
-//!     #[param(prior = "beta(1.0, 10.0)")]  // Prior: races are rare
-//!     race_probability: Probability,
+//! struct ServerLoadModel {
+//!     #[param(prior = "normal(50.0, 10.0)")]
+//!     baseline_cpu: f64,
 //!
-//!     #[param(prior = "gamma(2.0, 0.01)")]  // Mean ~200ms
-//!     lock_hold_time: PositiveReal,
-//!
+//!     #[param(prior = "uniform(0.0, 30.0)")]
+//!     spike_amplitude: f64,
+//!     
 //!     #[data]
-//!     observed_delays: Vec<f64>,
-//!
-//!     #[observations]
-//!     detected_races: usize,
+//!     server_metrics: Vec<f64>,
 //! }
 //!
 //! // Generated methods:
-//! let posterior = RaceConditionDetector::infer(
-//!     vec![150.0, 200.0, 180.0],  // observed delays
-//!     2,                          // detected races
-//! ).unwrap();
+//! let model = ServerLoadModel::sample(&mut rng);
+//! let log_prob = model.log_prob();
 //! ```
 
 use proc_macro::TokenStream;
-use syn::{DeriveInput, parse_macro_input};
+use syn::{parse_macro_input, DeriveInput, Error};
 
 mod codegen;
-mod codegen_v2;
-mod model;
 mod parse;
 
 /// Derive macro for defining probabilistic models.
 ///
-/// This macro generates methods for inference, sampling, and model building
-/// based on field attributes.
+/// This macro generates methods for sampling from prior distributions
+/// and computing log probabilities.
 ///
 /// # Attributes
 ///
 /// - `#[param(prior = "distribution")]` - Model parameter with prior distribution
-/// - `#[data]` - Input data field
-/// - `#[observations]` - Observed outcomes
-/// - `#[plate("name", size)]` - Plate notation for repeated sampling
+/// - `#[data]` - Input data field (for future use)
 ///
 /// # Generated Methods
 ///
-/// - `builder()` - Create a model builder
-/// - `infer(...)` - Perform inference with data/observations
-/// - `with_config(config)` - Use custom sampling configuration
+/// - `sample(rng)` - Sample from prior distributions
+/// - `log_prob()` - Compute total log probability
+/// - `param_names()` - Get parameter names
 ///
 /// # Example
 ///
@@ -68,71 +59,34 @@ mod parse;
 /// #[derive(Model)]
 /// struct CacheModel {
 ///     #[param(prior = "exponential(0.1)")]
-///     staleness_rate: PositiveReal,
+///     staleness_rate: f64,
 ///     
 ///     #[data]
-///     cache_entries: Vec<Entry>,
+///     cache_sizes: Vec<f64>,
 /// }
 /// ```
-#[proc_macro_derive(Model, attributes(param, data, observations, plate))]
+#[proc_macro_derive(Model, attributes(param, data))]
 pub fn derive_model(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
-
-    match model::derive_model(&input) {
+    
+    match derive_model_impl(input) {
         Ok(tokens) => tokens.into(),
         Err(err) => err.to_compile_error().into(),
     }
 }
 
-/// Function-like procedural macro for dynamic model construction.
-///
-/// This macro provides a concise syntax for building models dynamically
-/// when the derive macro's constraints don't apply.
-///
-/// # Example
-///
-/// ```ignore
-/// let model = model! {
-///     params {
-///         failure_rate ~ exponential(0.01);
-///         recovery_time ~ gamma(2.0, 0.1);
-///         correlation ~ uniform(-1.0, 1.0) where |x| x.abs() < 0.95;
-///     }
-///     
-///     data {
-///         events: Vec<Event> = load_events();
-///     }
-///     
-///     plate servers(10) {
-///         uptime[i] ~ gamma(100.0, 0.01);
-///     }
-///     
-///     observe {
-///         total_failures ~ poisson(failure_rate * events.len());
-///     }
-/// };
-/// ```
-#[proc_macro]
-pub fn model(input: TokenStream) -> TokenStream {
-    let input = proc_macro2::TokenStream::from(input);
-
-    match model::parse_model_dsl(input) {
-        Ok(tokens) => tokens.into(),
-        Err(err) => err.to_compile_error().into(),
+fn derive_model_impl(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
+    // Parse the model fields
+    let fields = parse::parse_model_fields(&input)?;
+    
+    // Validate we have at least one parameter
+    if !fields.iter().any(|f| matches!(f.attr, parse::FieldAttr::Param { .. })) {
+        return Err(Error::new_spanned(
+            &input,
+            "Model must have at least one #[param] field",
+        ));
     }
-}
-
-/// Placeholder derive macro for future distribution implementations.
-///
-/// # Future Usage
-/// ```ignore
-/// #[derive(Distribution)]
-/// struct MyDistribution {
-///     mean: f64,
-///     variance: f64,
-/// }
-/// ```
-#[proc_macro_derive(Distribution)]
-pub fn derive_distribution(_input: TokenStream) -> TokenStream {
-    TokenStream::new()
+    
+    // Generate the implementation
+    codegen::generate_model_impl(&input, &fields)
 }

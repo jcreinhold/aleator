@@ -22,24 +22,24 @@
 pub use aleator_core::{
     backend::{ComputationBackend, SimpleBackend},
     distributions::{
-        Bernoulli as CoreBernoulli, Beta, Categorical as CoreCategorical, Gamma, Normal as CoreNormal,
-        Uniform as CoreUniform,
+        Bernoulli, Beta, Categorical, Gamma, Normal, Uniform,
+        Distribution as CoreDistribution, bernoulli, beta, categorical, gamma, normal, uniform,
     },
-    distributions::{Distribution as CoreDistribution, bernoulli, beta, categorical, gamma, normal, uniform},
     types::{PositiveReal, Probability},
 };
 
 // Re-export derive macros
 pub use aleator_derive::*;
 
-// Original aleator modules for backward compatibility
-pub mod distributions;
+// Original aleator modules
 pub mod inference;
 pub mod program;
 pub mod trace;
 
-// Maintain original exports for backward compatibility
-pub use distributions::{Bernoulli, Categorical, Distribution, Normal, Uniform};
+// Maintain original exports
+// Re-export the core Distribution trait
+pub use CoreDistribution as Distribution;
+
 pub use inference::{ForwardSampler, Inference, forward_sample};
 pub use program::{Address, Program, ProgramError};
 pub use trace::{SampleSite, Trace, TraceError};
@@ -70,7 +70,7 @@ mod tests {
     #[test]
     fn test_imports() {
         // Basic smoke test to ensure all modules compile
-        let _ = Normal::new(0.0, 1.0);
+        let _ = normal(0.0, 1.0);
     }
 
     #[test]
