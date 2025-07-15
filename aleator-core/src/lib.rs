@@ -1,0 +1,24 @@
+//! # Aleator Core: Foundation for Probabilistic Programming
+//!
+//! This crate provides the core abstractions and distributions for the Aleator
+//! probabilistic programming framework.
+//!
+//! ## Current Release (v0.1)
+//! - Simple models with forward sampling
+//! - No external ML dependencies
+//! - **Focus on software engineering use cases (race conditions, caching, LLM safety)**
+//!
+//! ## Roadmap
+//! - v0.2: NUTS sampler with finite difference gradients
+//! - v0.3: Burn integration for autodiff-powered HMC/NUTS
+//! - v0.4: Variational inference with ADVI
+//! - v0.5: Deep probabilistic models
+
+#![cfg_attr(not(feature = "std"), no_std)]
+
+pub mod backend;
+pub mod distributions;
+pub mod types;
+
+pub use backend::{ComputationBackend, SimpleBackend};
+pub use distributions::Distribution;
