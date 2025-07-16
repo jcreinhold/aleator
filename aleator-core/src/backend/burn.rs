@@ -312,7 +312,10 @@ impl<B: Backend> ComputationBackend for BurnBackend<B> {
 ///
 /// This trait extends `ComputationBackend` with automatic differentiation
 /// capabilities when using Burn's autodiff backend.
-pub trait GradientBackend: ComputationBackend {
+pub trait GradientBackend: ComputationBackend
+where
+    Self::Scalar: Clone,
+{
     /// Type representing computed gradients
     type Gradients;
 
