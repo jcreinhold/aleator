@@ -2,12 +2,13 @@
 
 import math
 
-import aleator_py
 import numpy as np
 import pytest
-from hypothesis import given, strategies as st
+from hypothesis import given
+from hypothesis import strategies as st
 from hypothesis.extra.numpy import arrays
-from numpy.testing import assert_array_less
+
+import aleator_py
 
 
 class TestNormalProperties:
@@ -31,7 +32,7 @@ class TestNormalProperties:
         """Test that all Normal samples are finite."""
         dist = aleator_py.Normal(mean, std)
         samples = dist.sample_n(n)
-        
+
         assert samples.shape == (n,)
         assert np.all(np.isfinite(samples))
 
@@ -44,10 +45,10 @@ class TestNormalProperties:
         """Test properties of Normal log probability."""
         dist = aleator_py.Normal(mean, std)
         log_prob = dist.log_prob(value)
-        
+
         # Log prob should be finite
         assert math.isfinite(log_prob)
-        
+
         # Log prob at mean should be maximum
         log_prob_at_mean = dist.log_prob(mean)
         assert log_prob <= log_prob_at_mean + 1e-10
@@ -61,15 +62,15 @@ class TestNormalProperties:
         """Test that batch log_prob matches individual computations."""
         if not np.all(np.isfinite(values)):
             return  # Skip non-finite arrays
-            
+
         dist = aleator_py.Normal(mean, std)
-        
+
         # Batch computation
         batch_log_probs = dist.log_prob_batch(values)
-        
+
         # Individual computation
         individual_log_probs = np.array([dist.log_prob(v) for v in values])
-        
+
         np.testing.assert_allclose(batch_log_probs, individual_log_probs, rtol=1e-10)
 
 
@@ -94,9 +95,9 @@ class TestBetaProperties:
         """Test that all Beta samples are in [0, 1]."""
         dist = aleator_py.Beta(alpha, beta)
         samples = dist.sample_n(n)
-        
+
         assert samples.shape == (n,)
-        assert np.all((0 <= samples) & (samples <= 1))
+        assert np.all((samples >= 0) & (samples <= 1))
         assert np.all(np.isfinite(samples))
 
     @given(
@@ -108,10 +109,10 @@ class TestBetaProperties:
         """Test properties of Beta log probability."""
         dist = aleator_py.Beta(alpha, beta)
         log_prob = dist.log_prob(value)
-        
+
         # Log prob should be finite for valid values
         assert math.isfinite(log_prob)
-        
+
         # For symmetric Beta(a,a), log_prob should be symmetric around 0.5
         if abs(alpha - beta) < 1e-10:
             log_prob_symmetric = dist.log_prob(1 - value)
@@ -127,15 +128,13 @@ class TestForwardSampleProperties:
         n=st.integers(min_value=1, max_value=1000),
         seed=st.integers(min_value=0, max_value=2**32 - 1),
     )
-    def test_forward_sample_normal_deterministic(
-        self, mean: float, std: float, n: int, seed: int
-    ) -> None:
+    def test_forward_sample_normal_deterministic(self, mean: float, std: float, n: int, seed: int) -> None:
         """Test that forward_sample is deterministic with seed."""
         dist = aleator_py.Normal(mean, std)
-        
+
         samples1 = aleator_py.forward_sample(dist, n, seed=seed)
         samples2 = aleator_py.forward_sample(dist, n, seed=seed)
-        
+
         np.testing.assert_array_equal(samples1, samples2)
 
     @given(
@@ -148,7 +147,7 @@ class TestForwardSampleProperties:
             dist = aleator_py.Normal(0, 1)
         else:
             dist = aleator_py.Beta(2, 2)
-        
+
         samples = aleator_py.forward_sample(dist, n)
         assert isinstance(samples, np.ndarray)
         assert samples.shape == (n,)
@@ -164,18 +163,18 @@ class TestDistributionInvariants:
     def test_normal_pdf_integrates_to_one(self, mean: float, std: float) -> None:
         """Test that Normal PDF integrates to approximately 1."""
         dist = aleator_py.Normal(mean, std)
-        
+
         # Sample many points
         x = np.linspace(mean - 10 * std, mean + 10 * std, 10000)
         dx = x[1] - x[0]
-        
+
         # Compute PDF from log_prob
         log_probs = dist.log_prob_batch(x)
         pdf = np.exp(log_probs)
-        
+
         # Integrate using trapezoidal rule
         integral = np.trapezoid(pdf, x)
-        
+
         # Should be close to 1
         assert 0.99 < integral < 1.01
 
@@ -187,15 +186,16 @@ class TestDistributionInvariants:
         """Test that Beta samples have correct mean and variance."""
         dist = aleator_py.Beta(alpha, beta)
         samples = dist.sample_n(50000, seed=42)
-        
+
         # Theoretical moments
         expected_mean = alpha / (alpha + beta)
         expected_var = (alpha * beta) / ((alpha + beta) ** 2 * (alpha + beta + 1))
-        
+
         # Sample moments
         sample_mean = np.mean(samples)
         sample_var = np.var(samples)
-        
+
         # Check within reasonable tolerance
-        assert abs(sample_mean - expected_mean) < 0.01
-        assert abs(sample_var - expected_var) < 0.01
+        eps = 0.05
+        assert pytest.approx(expected_mean, rel=eps) == sample_mean
+        assert pytest.approx(expected_var, rel=eps) == sample_var

@@ -63,6 +63,13 @@ select = [
   "W",    # pycodestyle warnings
 ]
 
+[tool.ruff.lint.isort]
+known-first-party = ["aleator_py"]
+
 [tool.mypy]
 python_version = "3.13"
 strict = true
+
+[[tool.mypy.overrides]]
+ignore_missing_imports = true
+module = ["aleator_py._aleator_py"]
