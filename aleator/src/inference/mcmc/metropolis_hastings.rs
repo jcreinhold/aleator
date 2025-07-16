@@ -1,7 +1,7 @@
 //! Metropolis-Hastings MCMC implementation.
 
 use super::traits::{MCMCSampler, SimpleState};
-use crate::context::{Context, ContextError};
+use crate::context::{Context, ContextError, ExecutionTrace};
 use crate::inference::{ChainDiagnostics, InferenceError, MCMCConfig, MCMCResult};
 use crate::scalar::{Scalar, SimpleScalar};
 use rand::rngs::StdRng;
@@ -87,6 +87,8 @@ impl MetropolisHastings {
     /// This is the core implementation that handles the Metropolis-Hastings algorithm
     /// for a single chain. It properly evaluates the log probability by creating
     /// specialized program instances that condition on proposed parameter values.
+    ///
+    /// Uses cached template trace optimization to avoid redundant program executions.
     fn run_chain<F>(
         &self,
         program: F,
@@ -100,8 +102,9 @@ impl MetropolisHastings {
         let proposal_dist = Normal::new(0.0, self.step_size)
             .map_err(|e| InferenceError::Algorithm(format!("Failed to create proposal distribution: {e}")))?;
 
-        // Initialize the chain using a valid starting point
-        let mut current_state = Self::initialize_chain(config, &mut rng, &program)?;
+        // Initialize the chain using a valid starting point and cache the trace template
+        let (mut current_state, trace_template, parameter_address) =
+            Self::initialize_chain_with_template(config, &mut rng, &program)?;
 
         #[allow(clippy::arithmetic_side_effects)]
         let total_iterations = config.warmup + config.samples;
@@ -117,8 +120,10 @@ impl MetropolisHastings {
                 proposals += 1;
             }
 
-            // Evaluate the program at the proposed parameter value
-            let Ok(proposed_state) = Self::evaluate_at_parameter(&program, proposal_value) else {
+            // Evaluate the program at the proposed parameter value using cached template
+            let Ok(proposed_state) =
+                Self::evaluate_at_parameter_cached(&program, proposal_value, &trace_template, &parameter_address)
+            else {
                 // Invalid proposal (e.g., out of support), reject it
                 if iteration >= config.warmup {
                     samples.push(current_state.parameter());
@@ -152,8 +157,14 @@ impl MetropolisHastings {
         Ok((samples, proposals, accepted))
     }
 
-    /// Initialize a chain to a valid starting point.
-    fn initialize_chain<F>(config: &MCMCConfig, rng: &mut StdRng, program: &F) -> Result<SimpleState, InferenceError>
+    /// Initialize a chain to a valid starting point and return trace template for caching.
+    ///
+    /// Returns (`initial_state`, `trace_template`, `parameter_address`) for optimized MCMC.
+    fn initialize_chain_with_template<F>(
+        config: &MCMCConfig,
+        rng: &mut StdRng,
+        program: &F,
+    ) -> Result<(SimpleState, ExecutionTrace<SimpleScalar>, String), InferenceError>
     where
         F: Fn(&mut Context<SimpleScalar>) -> Result<f64, ContextError>,
     {
@@ -161,7 +172,7 @@ impl MetropolisHastings {
 
         match &config.init_method {
             InitMethod::FromPrior => {
-                // Sample from the prior by running the program
+                // Sample from the prior by running the program to get both initial state and template
                 let mut ctx = Context::with_rng(StdRng::from_rng(rng));
                 let value = program(&mut ctx)
                     .map_err(|e| InferenceError::Algorithm(format!("Failed to initialize from prior: {e}")))?;
@@ -169,9 +180,18 @@ impl MetropolisHastings {
                 let trace = ctx
                     .trace()
                     .map_err(|e| InferenceError::Algorithm(format!("Failed to get trace: {e}")))?;
-                let log_prob = trace.total_log_prob().to_f64();
 
-                Ok(SimpleState::new(value, log_prob))
+                // Find the first sampled parameter for caching
+                let parameter_address = trace
+                    .iter()
+                    .find(|site| !site.is_observed)
+                    .map(|site| site.address.clone())
+                    .ok_or_else(|| InferenceError::Algorithm("No sampled parameters found in trace".to_string()))?;
+
+                let log_prob = trace.total_log_prob().to_f64();
+                let initial_state = SimpleState::new(value, log_prob);
+
+                Ok((initial_state, trace, parameter_address))
             }
             InitMethod::FromValue(values) => {
                 if values.is_empty() {
@@ -180,11 +200,28 @@ impl MetropolisHastings {
                     ));
                 }
 
-                // Use the first value and evaluate its log probability
                 #[allow(clippy::indexing_slicing)]
                 let value = values[0];
+
+                // Need to run program once to get trace template
+                let mut ctx = Context::new();
+                let _program_output = program(&mut ctx)
+                    .map_err(|e| InferenceError::Algorithm(format!("Failed to run program for template: {e}")))?;
+
+                let template_trace = ctx
+                    .trace()
+                    .map_err(|e| InferenceError::Algorithm(format!("Failed to get template trace: {e}")))?;
+
+                let parameter_address = template_trace
+                    .iter()
+                    .find(|site| !site.is_observed)
+                    .map(|site| site.address.clone())
+                    .ok_or_else(|| InferenceError::Algorithm("No sampled parameters found in trace".to_string()))?;
+
+                // Evaluate at the specified value
                 let state = Self::evaluate_at_parameter(program, value)?;
-                Ok(state)
+
+                Ok((state, template_trace, parameter_address))
             }
             InitMethod::Jittered(jitter) => {
                 // Start near zero with some jitter
@@ -192,10 +229,71 @@ impl MetropolisHastings {
                     .map_err(|e| InferenceError::Algorithm(format!("Failed to create jitter distribution: {e}")))?;
                 let value = rng.sample(jitter_dist);
 
+                // Need to run program once to get trace template
+                let mut ctx = Context::new();
+                let _program_output = program(&mut ctx)
+                    .map_err(|e| InferenceError::Algorithm(format!("Failed to run program for template: {e}")))?;
+
+                let template_trace = ctx
+                    .trace()
+                    .map_err(|e| InferenceError::Algorithm(format!("Failed to get template trace: {e}")))?;
+
+                let parameter_address = template_trace
+                    .iter()
+                    .find(|site| !site.is_observed)
+                    .map(|site| site.address.clone())
+                    .ok_or_else(|| InferenceError::Algorithm("No sampled parameters found in trace".to_string()))?;
+
+                // Evaluate at the jittered value
                 let state = Self::evaluate_at_parameter(program, value)?;
-                Ok(state)
+
+                Ok((state, template_trace, parameter_address))
             }
         }
+    }
+
+    /// Optimized version that uses cached template trace to avoid redundant program execution.
+    ///
+    /// This directly modifies the cached trace template instead of re-running the program
+    /// for the reference trace, reducing computational cost from 2 to 1 program execution per iteration.
+    fn evaluate_at_parameter_cached<F>(
+        program: &F,
+        parameter_value: f64,
+        template_trace: &ExecutionTrace<SimpleScalar>,
+        parameter_address: &str,
+    ) -> Result<SimpleState, InferenceError>
+    where
+        F: Fn(&mut Context<SimpleScalar>) -> Result<f64, ContextError>,
+    {
+        // Step 1: Create a modified trace directly from the template
+        let mut modified_trace = template_trace.propose_copy();
+        let proposed_value = SimpleScalar::from_f64(parameter_value);
+
+        // Step 2: Update the parameter site with the proposed value
+        let placeholder_log_prob = SimpleScalar::from_f64(0.0);
+        modified_trace
+            .update_site(parameter_address, proposed_value, placeholder_log_prob)
+            .map_err(|e| InferenceError::Algorithm(format!("Failed to update parameter site: {e}")))?;
+
+        // Step 3: Create replay context and run the program (only once!)
+        let mut replay_ctx = Context::with_trace_replay(modified_trace);
+        let _output = program(&mut replay_ctx)
+            .map_err(|e| InferenceError::Algorithm(format!("Failed to run replay program: {e}")))?;
+
+        // Step 4: Extract the total log probability from the replayed trace
+        let final_trace = replay_ctx
+            .trace()
+            .map_err(|e| InferenceError::Algorithm(format!("Failed to get final trace: {e}")))?;
+
+        let log_prob = final_trace.total_log_prob().to_f64();
+
+        if !log_prob.is_finite() {
+            return Err(InferenceError::NumericalInstability(format!(
+                "Non-finite log probability: {log_prob}"
+            )));
+        }
+
+        Ok(SimpleState::new(parameter_value, log_prob))
     }
 
     /// Evaluate the log probability of the program at a specific parameter value.

@@ -37,10 +37,12 @@
 mod context;
 mod distribution;
 mod error;
+mod mcmc_context;
 mod trace;
 
 // Re-export main types
 pub use self::context::Context;
 pub use self::distribution::Distribution;
 pub use self::error::ContextError;
+pub use self::mcmc_context::MCMCContext;
 pub use self::trace::{DistributionInfo, ExecutionTrace, SampleSite};
