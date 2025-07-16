@@ -21,10 +21,10 @@ serde = { workspace = true, features = ["derive"] }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+aleator = { path = "../aleator" }
+aleator-derive = { path = "../aleator-derive" }
 approx = { workspace = true }
 proptest = "1.6"
-aleator-derive = { path = "../aleator-derive" }
-aleator = { path = "../aleator" }
 rand = { workspace = true }
 
 [features]
