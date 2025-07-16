@@ -178,7 +178,8 @@ class PyroRunner:
 
         # Get acceptance rate and divergences from NUTS
         try:
-            nuts_diagnostics = mcmc.get_extra_fields()
+            # Try to get NUTS diagnostics if available
+            nuts_diagnostics: dict[str, Any] = getattr(mcmc, "get_extra_fields", dict)()
             acceptance_rate = float(nuts_diagnostics.get("accept_prob", torch.tensor(0.0)).mean())
             diverging = nuts_diagnostics.get("diverging", torch.zeros(len(combined_samples), dtype=torch.bool))
             num_divergences = int(diverging.sum()) if isinstance(diverging, torch.Tensor) else 0
@@ -241,7 +242,6 @@ class PyroRunner:
             Dictionary containing results
 
         """
-        from pyro import optim
         from pyro.infer import SVI, Trace_ELBO
         from pyro.infer.autoguide import AutoNormal
 
@@ -261,8 +261,10 @@ class PyroRunner:
         if guide is None:
             guide = AutoNormal(pyro_model)
 
-        # Setup SVI
-        optimizer = optim.Adam({"lr": learning_rate})
+        # Setup SVI using Pyro's optimizer
+        from pyro import optim
+
+        optimizer = optim.Adam({"lr": learning_rate})  # type: ignore[attr-defined]
         svi = SVI(pyro_model, guide, optimizer, loss=Trace_ELBO())
 
         # Run SVI
@@ -301,7 +303,7 @@ class PyroRunner:
             return {
                 "pyro_version": pyro.__version__,
                 "torch_version": torch.__version__,
-                "cuda_available": torch.cuda.is_available(),
+                "cuda_available": str(torch.cuda.is_available()),
                 "device": self.device,
                 "status": "ok",
             }

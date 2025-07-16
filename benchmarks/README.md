@@ -5,7 +5,7 @@ Comprehensive benchmarking framework for evaluating Aleator's MCMC implementatio
 ## 🎯 Objectives
 
 1. **Mathematical Correctness Validation** - Verify Aleator produces identical posteriors to reference implementations
-2. **Performance Benchmarking** - Compare sampling efficiency, convergence speed, and computational overhead  
+2. **Performance Benchmarking** - Compare sampling efficiency, convergence speed, and computational overhead
 3. **Numerical Stability Assessment** - Test robustness under challenging conditions
 4. **Competitive Positioning** - Demonstrate Aleator's strengths and identify improvement areas
 
@@ -40,10 +40,12 @@ uv sync --all-extras --dev
 ```
 
 Install external dependencies:
+
 - **Stan**: `python -c "import cmdstanpy; cmdstanpy.install_cmdstan()"`
 - **Pyro**: Already included in dependencies
 
 Build Aleator Python bindings:
+
 ```bash
 cd ../aleator-py
 uv run maturin develop --release
@@ -52,21 +54,25 @@ uv run maturin develop --release
 ### Basic Usage
 
 Check installations:
+
 ```bash
 uv run python scripts/run_benchmarks.py check-installations
 ```
 
 Run conjugate model benchmarks (exact validation):
+
 ```bash
 uv run python scripts/run_benchmarks.py conjugate
 ```
 
 Run standard PPL benchmarks:
+
 ```bash
 uv run python scripts/run_benchmarks.py standard
 ```
 
 Run full benchmark suite:
+
 ```bash
 uv run python scripts/run_benchmarks.py full-suite
 ```
@@ -75,19 +81,19 @@ uv run python scripts/run_benchmarks.py full-suite
 
 ### Conjugate Models (Exact Validation)
 
-| Model | Description | Validation |
-|-------|-------------|------------|
-| **Beta-Bernoulli** | Coin flipping with Beta prior | Exact posterior: Beta(α+successes, β+failures) |
-| **Normal-Normal** | Known variance, Normal prior | Exact posterior: Normal(updated mean, updated variance) |
-| **Gamma-Exponential** | Exponential likelihood, Gamma prior | Exact posterior: Gamma(α+n, β+Σx) |
+| Model                 | Description                         | Validation                                              |
+| --------------------- | ----------------------------------- | ------------------------------------------------------- |
+| **Beta-Bernoulli**    | Coin flipping with Beta prior       | Exact posterior: Beta(α+successes, β+failures)          |
+| **Normal-Normal**     | Known variance, Normal prior        | Exact posterior: Normal(updated mean, updated variance) |
+| **Gamma-Exponential** | Exponential likelihood, Gamma prior | Exact posterior: Gamma(α+n, β+Σx)                       |
 
 ### Standard Models (Cross-Platform Validation)
 
-| Model | Description | Parameters |
-|-------|-------------|------------|
-| **Eight Schools** | Hierarchical model (Rubin 1981) | 8 school effects, hyperparameters |
-| **Logistic Regression** | Binary classification | Regression coefficients |
-| **Linear Regression** | Continuous outcomes | Coefficients + error variance |
+| Model                   | Description                     | Parameters                        |
+| ----------------------- | ------------------------------- | --------------------------------- |
+| **Eight Schools**       | Hierarchical model (Rubin 1981) | 8 school effects, hyperparameters |
+| **Logistic Regression** | Binary classification           | Regression coefficients           |
+| **Linear Regression**   | Continuous outcomes             | Coefficients + error variance     |
 
 ## 🔬 Validation Framework
 
@@ -108,11 +114,13 @@ uv run python scripts/run_benchmarks.py full-suite
 ### Success Criteria
 
 #### Mathematical Correctness (Must Pass)
+
 - ✅ Conjugate models: Posterior means within 0.1% of analytical solutions
 - ✅ Cross-platform: KS test p-value > 0.05 for all standard models
 - ✅ Coverage: 95% intervals cover parameters 93-97% of time
 
 #### Performance Competitiveness (Target)
+
 - 🎯 ESS/sec: Within 20% of Stan performance
 - 🎯 Memory: No more than 20% additional usage
 - 🎯 Convergence: R̂ < 1.01 within 110% of Stan iterations
@@ -152,8 +160,7 @@ comparison = BenchmarkComparison(
 # Run single model benchmark
 model = BetaBernoulliModel(alpha_prior=2.0, beta_prior=2.0)
 result = comparison.run_single_benchmark(
-    model,
-    mcmc_config={'chains': 4, 'warmup': 1000, 'samples': 1000, 'seed': 42}
+    model, mcmc_config={"chains": 4, "warmup": 1000, "samples": 1000, "seed": 42}
 )
 
 # Validate mathematical correctness
@@ -181,11 +188,13 @@ results/
 ### Key Metrics
 
 **Mathematical Equivalence**:
+
 - KS test p-value > 0.05: Distributions are statistically equivalent
 - MAE < 0.01: Posterior means agree (conjugate models)
 - Coverage 93-97%: Proper uncertainty quantification
 
 **Performance Ratios** (Aleator vs Reference):
+
 - ESS ratio ≥ 0.8: Competitive sampling efficiency
 - Time ratio ≤ 1.1: Comparable or faster execution
 - Memory ratio ≤ 1.2: Reasonable memory overhead
@@ -216,12 +225,14 @@ results/
 ### Common Issues
 
 **Stan Installation**:
+
 ```bash
 # If CmdStan installation fails
 python -c "import cmdstanpy; cmdstanpy.install_cmdstan()"
 ```
 
 **Python Bindings**:
+
 ```bash
 # Rebuild Aleator bindings
 cd aleator-py
@@ -229,6 +240,7 @@ uv run maturin develop --release --force
 ```
 
 **Memory Issues**:
+
 ```bash
 # Run with reduced sample counts
 uv run python scripts/run_benchmarks.py conjugate --samples 200 --chains 2
@@ -237,6 +249,7 @@ uv run python scripts/run_benchmarks.py conjugate --samples 200 --chains 2
 ### Debug Mode
 
 Enable verbose output:
+
 ```bash
 export ALEATOR_BENCH_DEBUG=1
 uv run python scripts/run_benchmarks.py --help
@@ -259,11 +272,11 @@ uv run python scripts/run_benchmarks.py --help
 
 ## 📚 References
 
-1. **Gelman, A., et al.** "Inference from iterative simulation using multiple sequences." *Statistical Science* 7.4 (1992): 457-472.
-2. **Carpenter, B., et al.** "Stan: A probabilistic programming language." *Journal of Statistical Software* 76.1 (2017).
-3. **Bingham, E., et al.** "Pyro: Deep universal probabilistic programming." *Journal of Machine Learning Research* 20.28 (2019): 1-6.
-4. **Rubin, D.B.** "Estimation in parallel randomized experiments." *Journal of Educational Statistics* 6.4 (1981): 377-401.
+1. **Gelman, A., et al.** "Inference from iterative simulation using multiple sequences." _Statistical Science_ 7.4 (1992): 457-472.
+2. **Carpenter, B., et al.** "Stan: A probabilistic programming language." _Journal of Statistical Software_ 76.1 (2017).
+3. **Bingham, E., et al.** "Pyro: Deep universal probabilistic programming." _Journal of Machine Learning Research_ 20.28 (2019): 1-6.
+4. **Rubin, D.B.** "Estimation in parallel randomized experiments." _Journal of Educational Statistics_ 6.4 (1981): 377-401.
 
 ---
 
-*This benchmarking suite ensures Aleator meets the highest standards for correctness, performance, and reliability in probabilistic programming.*
+_This benchmarking suite ensures Aleator meets the highest standards for correctness, performance, and reliability in probabilistic programming._

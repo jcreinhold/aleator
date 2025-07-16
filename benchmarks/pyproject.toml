@@ -99,7 +99,16 @@ module = ["tests.*"]
 
 [[tool.mypy.overrides]]
 ignore_missing_imports = true
-module = ["aleator_py", "cmdstanpy.*", "pyro.*", "arviz.*", "plotly.*"]
+module = ["aleator_py", "cmdstanpy.*", "arviz.*", "plotly.*"]
+
+[[tool.mypy.overrides]]
+ignore_missing_imports = true
+disallow_untyped_calls = false
+module = ["pyro", "pyro.*", "torch.optim"]
+
+[[tool.mypy.overrides]]
+disallow_untyped_calls = false
+module = ["aleator_benchmarks.runners.*", "aleator_benchmarks.models.*"]
 
 [tool.pytest.ini_options]
 addopts = [

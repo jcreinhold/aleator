@@ -1,7 +1,7 @@
 """Conjugate prior models with analytical solutions."""
 
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pyro
@@ -75,7 +75,7 @@ class BetaBernoulliModel(ConjugateModel):
             for i, obs in enumerate(self.observations):
                 ctx.observe(f"y_{i}", f"Bernoulli({theta})", obs)
 
-            return theta
+            return cast("float", theta)
 
         return model
 
@@ -189,7 +189,7 @@ class NormalNormalModel(ConjugateModel):
             for i, obs in enumerate(self.observations):
                 ctx.observe(f"y_{i}", f"Normal({mu}, {self.likelihood_std})", obs)
 
-            return mu
+            return cast("float", mu)
 
         return model
 
@@ -224,8 +224,8 @@ class NormalNormalModel(ConjugateModel):
         }
 
         return AnalyticalResult(
-            mean=self.post_mean,
-            std=self.post_std,
+            mean=float(self.post_mean),
+            std=float(self.post_std),
             percentiles=percentiles,
         )
 
@@ -283,7 +283,7 @@ class GammaExponentialModel(ConjugateModel):
             for i, obs in enumerate(self.observations):
                 ctx.observe(f"y_{i}", f"Exponential({rate})", obs)
 
-            return rate
+            return cast("float", rate)
 
         return model
 

@@ -24,7 +24,7 @@ class ComparisonResult:
     """Results from comparing implementations."""
 
     model_name: str
-    aleator_result: dict[str, Any]
+    aleator_result: dict[str, Any] | None
     stan_result: dict[str, Any] | None
     pyro_result: dict[str, Any] | None
 
@@ -212,21 +212,21 @@ class BenchmarkComparison:
                 comparison_result.aleator_vs_analytical = validate_posterior_equivalence(
                     aleator_result["samples"],
                     np.random.normal(analytical.mean, analytical.std, len(aleator_result["samples"])),
-                    true_value=analytical.mean,
+                    true_value=analytical.mean if isinstance(analytical.mean, float) else None,
                 )
 
             if stan_result:
                 comparison_result.stan_vs_analytical = validate_posterior_equivalence(
                     stan_result["samples"],
                     np.random.normal(analytical.mean, analytical.std, len(stan_result["samples"])),
-                    true_value=analytical.mean,
+                    true_value=analytical.mean if isinstance(analytical.mean, float) else None,
                 )
 
             if pyro_result:
                 comparison_result.pyro_vs_analytical = validate_posterior_equivalence(
                     pyro_result["samples"],
                     np.random.normal(analytical.mean, analytical.std, len(pyro_result["samples"])),
-                    true_value=analytical.mean,
+                    true_value=analytical.mean if isinstance(analytical.mean, float) else None,
                 )
 
         # Save results
@@ -284,7 +284,7 @@ class BenchmarkComparison:
 
         # Recursively process the dictionary
         def process_dict(d: dict[str, Any]) -> dict[str, Any]:
-            processed = {}
+            processed: dict[str, Any] = {}
             for key, value in d.items():
                 if isinstance(value, dict):
                     processed[key] = process_dict(value)

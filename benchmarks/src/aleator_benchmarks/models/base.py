@@ -1,7 +1,7 @@
 """Base classes for benchmark models."""
 
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -16,7 +16,7 @@ class AnalyticalResult:
 
     mean: float | np.ndarray
     std: float | np.ndarray
-    percentiles: dict[float, float | np.ndarray] | None = None
+    percentiles: Mapping[float, float | np.ndarray] | None = None
     log_marginal_likelihood: float | None = None
 
 
@@ -80,6 +80,7 @@ class BenchmarkModel(ABC):
     def pyro_implementation(self) -> PyroModelFunction:
         """Return the Pyro model function."""
 
+    @property
     @abstractmethod
     def validation_criteria(self) -> ValidationCriteria:
         """Return validation criteria for this model."""

@@ -134,9 +134,12 @@ class StanRunner:
         # Get divergences and other HMC diagnostics
         try:
             diagnose_result = fit.diagnose()
-            divergences = diagnose_result.get("divergences", 0) if diagnose_result else 0
-            max_treedepth = diagnose_result.get("max_treedepth", 0) if diagnose_result else 0
-            low_ebfmi = diagnose_result.get("low_ebfmi", 0) if diagnose_result else 0
+            if isinstance(diagnose_result, dict):
+                divergences = diagnose_result.get("divergences", 0)
+                max_treedepth = diagnose_result.get("max_treedepth", 0)
+                low_ebfmi = diagnose_result.get("low_ebfmi", 0)
+            else:
+                divergences = max_treedepth = low_ebfmi = 0
         except Exception:
             divergences = max_treedepth = low_ebfmi = 0
 

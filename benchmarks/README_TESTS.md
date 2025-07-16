@@ -5,6 +5,7 @@ Comprehensive test suite for the aleator-py Python bindings using pytest and Pyt
 ## Overview
 
 The test suite provides thorough coverage of the aleator-py bindings with:
+
 - ✅ Unit tests for all distribution methods
 - ✅ Integration tests with NumPy, SciPy, and PyTorch
 - ✅ Performance benchmarks
@@ -30,6 +31,7 @@ benchmarks/
 ### Test Categories
 
 #### 1. Distribution Tests (`test_distributions.py`)
+
 - **TestNormal**: Normal distribution functionality
   - Creation and parameter validation
   - Single and batch sampling
@@ -37,7 +39,7 @@ benchmarks/
   - Reproducibility with seeds
   - Statistical validation
 
-- **TestBeta**: Beta distribution functionality  
+- **TestBeta**: Beta distribution functionality
   - Parameter validation (α, β > 0)
   - Support validation (samples in [0,1])
   - Log probability computation
@@ -49,6 +51,7 @@ benchmarks/
   - Error handling
 
 #### 2. Integration Tests (`test_integration.py`)
+
 - **TestNumpyIntegration**: NumPy compatibility
   - Array types and operations
   - Vectorized computations
@@ -70,12 +73,14 @@ benchmarks/
   - Numerical stability
 
 #### 3. Performance Tests (`test_performance.py`)
+
 - Sampling throughput (>1M samples/sec)
 - Batch vs single sample efficiency
 - Memory usage profiling
 - Log probability computation speed
 
 #### 4. Property-Based Tests (`test_properties.py`)
+
 - **Hypothesis strategies** for:
   - Valid parameter ranges
   - Finite outputs
@@ -153,16 +158,16 @@ uv run pytest -l
 ```toml
 [tool.pytest.ini_options]
 addopts = [
-  "--strict-config",      # Strict configuration checking
-  "--strict-markers",     # Only allow registered markers
-  "--cov=aleator_py",    # Coverage for aleator_py module
-  "-n=auto",             # Parallel execution
-  "--tb=short",          # Concise tracebacks
+  "--cov=aleator_py", # Coverage for aleator_py module
+  "--strict-config",  # Strict configuration checking
+  "--strict-markers", # Only allow registered markers
+  "--tb=short",       # Concise tracebacks
+  "-n=auto",          # Parallel execution
 ]
 markers = [
+  "integration: marks tests as integration tests",
   "slow: marks tests as slow",
   "statistical: marks tests that perform statistical validation",
-  "integration: marks tests as integration tests",
 ]
 ```
 
@@ -180,12 +185,12 @@ markers = [
 ```python
 class TestNewDistribution:
     """Test suite for new distribution."""
-    
+
     def test_creation(self) -> None:
         """Test distribution can be created."""
         dist = aleator_py.NewDist(param1=1.0)
         assert dist is not None
-    
+
     @pytest.mark.parametrize("param", [0.1, 1.0, 10.0])
     def test_sampling(self, param: float) -> None:
         """Test sampling with various parameters."""
@@ -193,7 +198,7 @@ class TestNewDistribution:
         samples = dist.sample_n(1000)
         assert samples.shape == (1000,)
         assert np.all(np.isfinite(samples))
-    
+
     @pytest.mark.slow
     @pytest.mark.statistical
     def test_distribution_properties(self) -> None:
@@ -205,21 +210,25 @@ class TestNewDistribution:
 ### Best Practices
 
 1. **Type Hints**: Use Python 3.13+ type hints
+
    ```python
    def test_function(self, seed: int) -> None:
    ```
 
 2. **Descriptive Names**: Clear test method names
+
    ```python
    def test_normal_log_prob_at_mean_is_maximum(self) -> None:
    ```
 
 3. **Parametrization**: Test multiple cases efficiently
+
    ```python
    @pytest.mark.parametrize("mean,std", [(0, 1), (-2, 0.5), (5, 2)])
    ```
 
 4. **Property-Based Testing**: Use Hypothesis for thorough testing
+
    ```python
    @given(mean=st.floats(min_value=-100, max_value=100))
    ```
@@ -227,7 +236,7 @@ class TestNewDistribution:
 5. **Error Testing**: Verify error conditions
    ```python
    with pytest.raises(ValueError, match="must be positive"):
-       aleator_py.Normal(0, -1)
+             aleator_py.Normal(0, -1)
    ```
 
 ## CI/CD Integration
@@ -268,10 +277,7 @@ uv run pytest -k "normal and log_prob"
 
 ```json
 {
-  "python.testing.pytestArgs": [
-    "tests",
-    "-v"
-  ],
+  "python.testing.pytestArgs": ["tests", "-v"],
   "python.testing.unittestEnabled": false,
   "python.testing.pytestEnabled": true
 }
@@ -301,7 +307,7 @@ profiler.enable()
 profiler.disable()
 
 stats = pstats.Stats(profiler)
-stats.sort_stats('cumulative')
+stats.sort_stats("cumulative")
 stats.print_stats(10)
 ```
 
@@ -318,6 +324,7 @@ stats.print_stats(10)
 ### Adding New Features
 
 When adding new features to aleator-py:
+
 1. Write tests first (TDD)
 2. Ensure all edge cases are covered
 3. Add integration tests if needed

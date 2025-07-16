@@ -51,7 +51,7 @@ class EightSchoolsModel(StandardModel):
     def aleator_implementation(self) -> AleatorModelFunction:
         """Aleator model implementation."""
 
-        def model(ctx: Any) -> dict[str, float]:
+        def model(ctx: Any) -> dict[str, Any]:
             # Hyperpriors
             mu = ctx.sample("mu", "Normal(0, 5)")
             tau = ctx.sample("tau", "HalfCauchy(0, 5)")
