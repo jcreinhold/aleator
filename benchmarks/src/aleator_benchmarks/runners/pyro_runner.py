@@ -267,7 +267,7 @@ class PyroRunner:
 
         # Run SVI
         losses = []
-        for step in range(num_iterations):
+        for _ in range(num_iterations):
             loss = svi.step(**data)
             losses.append(loss)
 

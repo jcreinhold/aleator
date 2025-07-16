@@ -123,9 +123,9 @@ class StanRunner:
             summary_df = fit.summary()
             if expected_params and expected_params[0] in summary_df.index:
                 param_row = summary_df.loc[expected_params[0]]
-                r_hat = param_row["R_hat"] if "R_hat" in param_row else None
-                ess_bulk = param_row["ESS_bulk"] if "ESS_bulk" in param_row else None
-                ess_tail = param_row["ESS_tail"] if "ESS_tail" in param_row else None
+                r_hat = param_row.get("R_hat", None)
+                ess_bulk = param_row.get("ESS_bulk", None)
+                ess_tail = param_row.get("ESS_tail", None)
             else:
                 r_hat = ess_bulk = ess_tail = None
         except Exception:
@@ -133,9 +133,10 @@ class StanRunner:
 
         # Get divergences and other HMC diagnostics
         try:
-            divergences = fit.diagnose().get("divergences", 0)
-            max_treedepth = fit.diagnose().get("max_treedepth", 0)
-            low_ebfmi = fit.diagnose().get("low_ebfmi", 0)
+            diagnose_result = fit.diagnose()
+            divergences = diagnose_result.get("divergences", 0) if diagnose_result else 0
+            max_treedepth = diagnose_result.get("max_treedepth", 0) if diagnose_result else 0
+            low_ebfmi = diagnose_result.get("low_ebfmi", 0) if diagnose_result else 0
         except Exception:
             divergences = max_treedepth = low_ebfmi = 0
 
@@ -212,8 +213,8 @@ class StanRunner:
 
             return {
                 "cmdstan_path": str(cmdstan_path),
-                "cmdstan_version": cmdstan_version,
-                "cmdstanpy_version": cmdstanpy.__version__,
+                "cmdstan_version": str(cmdstan_version) if cmdstan_version else "unknown",
+                "cmdstanpy_version": getattr(cmdstanpy, "__version__", "unknown"),
                 "status": "ok",
             }
         except Exception as e:

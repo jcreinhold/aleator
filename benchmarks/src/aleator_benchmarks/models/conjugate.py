@@ -8,7 +8,7 @@ import pyro
 import pyro.distributions as dist
 import torch
 
-from .base import AnalyticalResult, BenchmarkModel, ValidationCriteria
+from .base import AleatorModelFunction, AnalyticalResult, BenchmarkModel, PyroModelFunction, ValidationCriteria
 
 
 class ConjugateModel(BenchmarkModel):
@@ -31,6 +31,7 @@ class BetaBernoulliModel(ConjugateModel):
     """Beta-Bernoulli conjugate model for coin flipping."""
 
     def __init__(self, alpha_prior: float = 2.0, beta_prior: float = 2.0) -> None:
+        """Initialize Beta-Bernoulli model with given priors."""
         self.alpha_prior = alpha_prior
         self.beta_prior = beta_prior
 
@@ -39,19 +40,22 @@ class BetaBernoulliModel(ConjugateModel):
         self.successes = sum(self.observations)
         self.failures = len(self.observations) - self.successes
 
-        # Analytical posterior: Beta(α + successes, β + failures)
+        # Analytical posterior: Beta(alpha + successes, beta + failures)
         self.alpha_post = self.alpha_prior + self.successes
         self.beta_post = self.beta_prior + self.failures
 
     @property
     def name(self) -> str:
+        """Return the model name."""
         return "beta_bernoulli"
 
     @property
     def description(self) -> str:
+        """Return the model description."""
         return f"Beta({self.alpha_prior}, {self.beta_prior}) prior with {len(self.observations)} coin flips"
 
     def get_data(self) -> dict[str, Any]:
+        """Return the data for this model."""
         return {
             "N": len(self.observations),
             "y": self.observations,
@@ -59,7 +63,7 @@ class BetaBernoulliModel(ConjugateModel):
             "beta_prior": self.beta_prior,
         }
 
-    def aleator_implementation(self) -> Any:
+    def aleator_implementation(self) -> AleatorModelFunction:
         """Aleator model implementation."""
 
         def model(ctx: Any) -> float:
@@ -76,9 +80,10 @@ class BetaBernoulliModel(ConjugateModel):
         return model
 
     def stan_file(self) -> Path:
+        """Return path to Stan model file."""
         return Path(__file__).parent.parent / "reference" / "stan" / "beta_bernoulli.stan"
 
-    def pyro_implementation(self) -> Any:
+    def pyro_implementation(self) -> PyroModelFunction:
         """Pyro model implementation."""
 
         def model(observations: torch.Tensor) -> None:
@@ -119,6 +124,7 @@ class BetaBernoulliModel(ConjugateModel):
         )
 
     def expected_parameters(self) -> list[str]:
+        """Return list of parameter names to track."""
         return ["theta"]
 
 
@@ -131,14 +137,15 @@ class NormalNormalModel(ConjugateModel):
         prior_std: float = 10.0,
         likelihood_std: float = 1.0,
     ) -> None:
+        """Initialize Normal-Normal model with given parameters."""
         self.prior_mean = prior_mean
         self.prior_std = prior_std
         self.likelihood_std = likelihood_std
 
         # Simulated data
-        np.random.seed(42)
+        rng = np.random.default_rng(42)
         true_mean = 2.5
-        self.observations = np.random.normal(true_mean, likelihood_std, 20)
+        self.observations = rng.normal(true_mean, likelihood_std, 20)
 
         # Analytical posterior
         prior_precision = 1 / (prior_std**2)
@@ -153,13 +160,16 @@ class NormalNormalModel(ConjugateModel):
 
     @property
     def name(self) -> str:
+        """Return the model name."""
         return "normal_normal"
 
     @property
     def description(self) -> str:
+        """Return the model description."""
         return f"Normal({self.prior_mean}, {self.prior_std}) prior with {len(self.observations)} observations"
 
     def get_data(self) -> dict[str, Any]:
+        """Return the data for this model."""
         return {
             "N": len(self.observations),
             "y": self.observations.tolist(),
@@ -168,7 +178,7 @@ class NormalNormalModel(ConjugateModel):
             "sigma": self.likelihood_std,
         }
 
-    def aleator_implementation(self) -> Any:
+    def aleator_implementation(self) -> AleatorModelFunction:
         """Aleator model implementation."""
 
         def model(ctx: Any) -> float:
@@ -184,9 +194,10 @@ class NormalNormalModel(ConjugateModel):
         return model
 
     def stan_file(self) -> Path:
+        """Return path to Stan model file."""
         return Path(__file__).parent.parent / "reference" / "stan" / "normal_normal.stan"
 
-    def pyro_implementation(self) -> Any:
+    def pyro_implementation(self) -> PyroModelFunction:
         """Pyro model implementation."""
 
         def model(observations: torch.Tensor) -> None:
@@ -219,6 +230,7 @@ class NormalNormalModel(ConjugateModel):
         )
 
     def expected_parameters(self) -> list[str]:
+        """Return list of parameter names to track."""
         return ["mu"]
 
 
@@ -226,29 +238,33 @@ class GammaExponentialModel(ConjugateModel):
     """Gamma prior with Exponential likelihood."""
 
     def __init__(self, alpha_prior: float = 2.0, beta_prior: float = 1.0) -> None:
+        """Initialize Gamma-Exponential model with given priors."""
         self.alpha_prior = alpha_prior
         self.beta_prior = beta_prior
 
         # Simulated exponential data (waiting times)
-        np.random.seed(42)
+        rng = np.random.default_rng(42)
         true_rate = 1.5
-        self.observations = np.random.exponential(1 / true_rate, 15)
+        self.observations = rng.exponential(1 / true_rate, 15)
 
-        # Analytical posterior: Gamma(α + n, β + Σx)
+        # Analytical posterior: Gamma(alpha + n, beta + sum(x))
         self.alpha_post = alpha_prior + len(self.observations)
         self.beta_post = beta_prior + np.sum(self.observations)
 
     @property
     def name(self) -> str:
+        """Return the model name."""
         return "gamma_exponential"
 
     @property
     def description(self) -> str:
+        """Return the model description."""
         return (
             f"Gamma({self.alpha_prior}, {self.beta_prior}) prior with {len(self.observations)} exponential observations"
         )
 
     def get_data(self) -> dict[str, Any]:
+        """Return the data for this model."""
         return {
             "N": len(self.observations),
             "y": self.observations.tolist(),
@@ -256,7 +272,7 @@ class GammaExponentialModel(ConjugateModel):
             "beta_prior": self.beta_prior,
         }
 
-    def aleator_implementation(self) -> Any:
+    def aleator_implementation(self) -> AleatorModelFunction:
         """Aleator model implementation."""
 
         def model(ctx: Any) -> float:
@@ -272,9 +288,10 @@ class GammaExponentialModel(ConjugateModel):
         return model
 
     def stan_file(self) -> Path:
+        """Return path to Stan model file."""
         return Path(__file__).parent.parent / "reference" / "stan" / "gamma_exponential.stan"
 
-    def pyro_implementation(self) -> Any:
+    def pyro_implementation(self) -> PyroModelFunction:
         """Pyro model implementation."""
 
         def model(observations: torch.Tensor) -> None:
@@ -311,4 +328,5 @@ class GammaExponentialModel(ConjugateModel):
         )
 
     def expected_parameters(self) -> list[str]:
+        """Return list of parameter names to track."""
         return ["rate"]

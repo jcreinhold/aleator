@@ -143,10 +143,7 @@ class TestForwardSampleProperties:
     )
     def test_forward_sample_shape(self, dist_type: str, n: int) -> None:
         """Test that forward_sample returns correct shape."""
-        if dist_type == "normal":
-            dist = aleator_py.Normal(0, 1)
-        else:
-            dist = aleator_py.Beta(2, 2)
+        dist = aleator_py.Normal(0, 1) if dist_type == "normal" else aleator_py.Beta(2, 2)
 
         samples = aleator_py.forward_sample(dist, n)
         assert isinstance(samples, np.ndarray)
@@ -166,7 +163,6 @@ class TestDistributionInvariants:
 
         # Sample many points
         x = np.linspace(mean - 10 * std, mean + 10 * std, 10000)
-        dx = x[1] - x[0]
 
         # Compute PDF from log_prob
         log_probs = dist.log_prob_batch(x)

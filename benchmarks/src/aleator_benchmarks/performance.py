@@ -40,6 +40,7 @@ class PerformanceProfiler:
     """Context manager for profiling performance of MCMC runs."""
 
     def __init__(self, num_samples: int) -> None:
+        """Initialize the performance profiler."""
         self.num_samples = num_samples
         self.start_time: float = 0
         self.start_memory: float = 0

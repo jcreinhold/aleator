@@ -12,13 +12,13 @@ def rng() -> np.random.Generator:
 
 @pytest.fixture
 def seed() -> int:
-    """Fixed seed for reproducible tests."""
+    """Return fixed seed for reproducible tests."""
     return 42
 
 
 @pytest.fixture
 def n_samples() -> int:
-    """Default number of samples for distribution tests."""
+    """Return default number of samples for distribution tests."""
     return 10000
 
 

@@ -79,7 +79,7 @@ def effective_sample_size(samples: np.ndarray) -> float:
     n = len(samples)
 
     # Compute autocorrelation
-    def autocorr(x: np.ndarray, max_lag: int = None) -> np.ndarray:
+    def autocorr(x: np.ndarray, max_lag: int | None = None) -> np.ndarray:
         if max_lag is None:
             max_lag = min(n // 4, 200)  # Reasonable default
 
@@ -91,25 +91,19 @@ def effective_sample_size(samples: np.ndarray) -> float:
         autocorr_fft = np.fft.ifft(f_transform * np.conj(f_transform)).real
         autocorr_fft = autocorr_fft[: max_lag + 1] / autocorr_fft[0]
 
-        return autocorr_fft
+        return np.asarray(autocorr_fft)
 
     # Compute autocorrelation
     rho = autocorr(samples)
 
     # Find first negative autocorrelation
     first_negative = np.where(rho < 0)[0]
-    if len(first_negative) > 0:
-        cutoff = first_negative[0]
-    else:
-        cutoff = len(rho)
+    cutoff = first_negative[0] if len(first_negative) > 0 else len(rho)
 
     # Compute integrated autocorrelation time
-    if cutoff > 1:
-        tau_int = 1 + 2 * np.sum(rho[1:cutoff])
-    else:
-        tau_int = 1.0
+    tau_int = 1 + 2 * np.sum(rho[1:cutoff]) if cutoff > 1 else 1.0
 
-    # ESS = N / (2 * tau + 1)
+    # Effective Sample Size calculation
     ess = n / (2 * tau_int + 1)
     return max(1.0, ess)  # ESS should be at least 1
 
@@ -119,7 +113,6 @@ def r_hat_diagnostic(chains: list[np.ndarray]) -> float:
     if len(chains) < 2:
         raise ValueError("Need at least 2 chains for R-hat computation")
 
-    n_chains = len(chains)
     n_samples = len(chains[0])
 
     # Check all chains have same length
@@ -131,21 +124,20 @@ def r_hat_diagnostic(chains: list[np.ndarray]) -> float:
 
     # Compute chain means
     chain_means = np.mean(chain_array, axis=1)
-    overall_mean = np.mean(chain_means)
 
     # Between-chain variance
-    B = n_samples * np.var(chain_means, ddof=1)
+    between_chain_var = n_samples * np.var(chain_means, ddof=1)
 
     # Within-chain variance
-    W = np.mean([np.var(chain, ddof=1) for chain in chains])
+    within_chain_var = np.mean([np.var(chain, ddof=1) for chain in chains])
 
     # Marginal posterior variance estimate
-    var_plus = ((n_samples - 1) / n_samples) * W + (1 / n_samples) * B
+    var_plus = ((n_samples - 1) / n_samples) * within_chain_var + (1 / n_samples) * between_chain_var
 
     # R-hat
-    r_hat = np.sqrt(var_plus / W)
+    r_hat = np.sqrt(var_plus / within_chain_var)
 
-    return r_hat
+    return float(r_hat)
 
 
 def validate_posterior_equivalence(

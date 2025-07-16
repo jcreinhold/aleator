@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Aleator Benchmarking Suite
+"""Aleator Benchmarking Suite.
 
 Comprehensive benchmarking of Aleator against Stan and Pyro implementations.
 """
@@ -7,6 +7,7 @@ Comprehensive benchmarking of Aleator against Stan and Pyro implementations.
 import sys
 from pathlib import Path
 
+import pandas as pd
 import typer
 from rich.console import Console
 
@@ -159,7 +160,7 @@ def performance(
     samples_list: str = typer.Option("100,500,1000,2000", help="Comma-separated list of sample counts"),
     seed: int = typer.Option(42, help="Random seed"),
 ) -> None:
-    """Performance scaling analysis for a specific model.
+    """Run performance scaling analysis for a specific model.
 
     Tests how Aleator performance scales with increasing sample counts
     compared to Stan and Pyro.
@@ -169,9 +170,9 @@ def performance(
     # Parse sample counts
     try:
         sample_counts = [int(x.strip()) for x in samples_list.split(",")]
-    except ValueError:
+    except ValueError as e:
         console.print("❌ Invalid sample counts format. Use comma-separated integers.", style="red")
-        raise typer.Exit(1)
+        raise typer.Exit(1) from e
 
     # Get model
     model_map = {
@@ -271,11 +272,10 @@ def performance(
             scaling_data.append(row)
 
         # Save scaling results
-        import pandas as pd
 
-        df = pd.DataFrame(scaling_data)
+        scaling_df = pd.DataFrame(scaling_data)
         scaling_file = Path(output_dir) / f"{model}_scaling_analysis.csv"
-        df.to_csv(scaling_file, index=False)
+        scaling_df.to_csv(scaling_file, index=False)
 
         console.print(f"📁 Scaling analysis saved to: {scaling_file}")
         console.print("\nSample scaling efficiency (ESS/sec):")

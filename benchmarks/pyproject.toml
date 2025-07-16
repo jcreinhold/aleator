@@ -62,6 +62,7 @@ select = [
   "LOG",  # flake8-logging
   "N",    # pep8-naming
   "NPY",  # numpy
+  "PD",   # pandas
   "PERF", # perflint
   "PIE",  # flake8-pie
   "PL",   # pylint
@@ -79,6 +80,13 @@ select = [
 known-first-party = ["aleator_py"]
 
 [tool.ruff.lint.per-file-ignores]
+"scripts/run_benchmarks.py" = ["PLR0913"]  # Too many arguments (typer commands)
+"src/aleator_benchmarks/models/base.py" = ["ANN401"]  # Protocol definitions need Any
+"src/aleator_benchmarks/models/conjugate.py" = ["ANN401", "PLC0415"]  # Model functions need Any, scipy imports
+"src/aleator_benchmarks/models/standard.py" = ["ANN401", "N803"]  # Model functions need Any, X/y naming convention
+"src/aleator_benchmarks/performance.py" = ["ANN401", "PLR0913", "PLC0415"]  # Performance profiling
+"src/aleator_benchmarks/runners/*.py" = ["ANN401", "PLR0913", "PLR0912", "PLR0915", "PLC0415", "TID252", "NPY002", "UP038", "PTH123", "PD901"]  # Runner complexity
+"src/aleator_benchmarks/validation.py" = ["PLR0913"]  # Complex validation function
 "tests/*" = ["S101", "S106", "S108"]
 
 [tool.mypy]
@@ -91,7 +99,7 @@ module = ["tests.*"]
 
 [[tool.mypy.overrides]]
 ignore_missing_imports = true
-module = ["cmdstanpy.*", "pyro.*"]
+module = ["aleator_py", "cmdstanpy.*", "pyro.*", "arviz.*", "plotly.*"]
 
 [tool.pytest.ini_options]
 addopts = [

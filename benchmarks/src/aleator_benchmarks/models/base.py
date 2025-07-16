@@ -38,13 +38,17 @@ class ValidationCriteria:
 class AleatorModelFunction(Protocol):
     """Type hint for Aleator model functions."""
 
-    def __call__(self, ctx: Any) -> Any: ...
+    def __call__(self, ctx: Any) -> Any:
+        """Execute the Aleator model function."""
+        ...
 
 
 class PyroModelFunction(Protocol):
     """Type hint for Pyro model functions."""
 
-    def __call__(self, *args: Any, **kwargs: Any) -> None: ...
+    def __call__(self, *args: Any, **kwargs: Any) -> None:
+        """Execute the Pyro model function."""
+        ...
 
 
 class BenchmarkModel(ABC):
@@ -101,7 +105,7 @@ class BenchmarkModel(ABC):
         data = self.get_data()
         return {
             key: torch.tensor(value, dtype=torch.float32)
-            if isinstance(value, (list, np.ndarray))
+            if isinstance(value, list | np.ndarray)
             else torch.tensor([value], dtype=torch.float32)
             for key, value in data.items()
         }

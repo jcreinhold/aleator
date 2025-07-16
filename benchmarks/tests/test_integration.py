@@ -48,7 +48,7 @@ class TestNumpyIntegration:
         arrays = [
             np.array([0.0, 1.0, -1.0]),
             np.linspace(-2, 2, 10),
-            np.random.randn(20),
+            np.random.default_rng(42).standard_normal(20),
             np.zeros(5),
             np.ones(5) * 0.5,
         ]

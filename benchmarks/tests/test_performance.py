@@ -30,7 +30,7 @@ class TestPerformance:
 
         # Batch sampling performance
         start = timer()
-        samples = dist.sample_n(n_samples)
+        _ = dist.sample_n(n_samples)
         batch_time = timer() - start
 
         # Ensure batch sampling is more efficient
@@ -47,7 +47,7 @@ class TestPerformance:
         n_samples = 100_000
 
         start = timer()
-        samples = dist.sample_n(n_samples)
+        _ = dist.sample_n(n_samples)
         elapsed = timer() - start
 
         # Basic performance threshold
@@ -57,7 +57,7 @@ class TestPerformance:
     def test_log_prob_performance(self, timer: Callable[[], float]) -> None:
         """Benchmark log probability computation performance."""
         dist = aleator_py.Normal(0, 1)
-        values = np.random.randn(10_000)
+        values = np.random.default_rng(42).standard_normal(10_000)
 
         # Single log_prob performance
         start = timer()
@@ -67,7 +67,7 @@ class TestPerformance:
 
         # Batch log_prob performance
         start = timer()
-        log_probs = dist.log_prob_batch(values)
+        _ = dist.log_prob_batch(values)
         batch_time = timer() - start
 
         # Ensure batch computation is more efficient
@@ -77,7 +77,7 @@ class TestPerformance:
     @pytest.mark.slow
     def test_memory_efficiency(self) -> None:
         """Test memory efficiency of large sample generation."""
-        import tracemalloc
+        import tracemalloc  # noqa: PLC0415
 
         tracemalloc.start()
 
@@ -88,7 +88,7 @@ class TestPerformance:
 
         # Generate large sample
         n_samples = 1_000_000
-        samples = dist.sample_n(n_samples)
+        _ = dist.sample_n(n_samples)
 
         # Check memory usage
         peak = tracemalloc.get_traced_memory()[1]
@@ -109,12 +109,12 @@ class TestPerformance:
 
         # Normal distribution
         start = timer()
-        samples = aleator_py.forward_sample(normal, n_samples, seed=42)
+        _ = aleator_py.forward_sample(normal, n_samples, seed=42)
         normal_time = timer() - start
 
         # Beta distribution
         start = timer()
-        samples = aleator_py.forward_sample(beta, n_samples, seed=42)
+        _ = aleator_py.forward_sample(beta, n_samples, seed=42)
         beta_time = timer() - start
 
         # Both should achieve good performance
