@@ -51,9 +51,8 @@ benchmarks/data/generated/
 benchmarks/models/compiled/
 
 # Ignore all files in the Stan models directory, then whitelist what we want to keep
-benchmarks/src/aleator_benchmarks/reference/*
-!benchmarks/src/aleator_benchmarks/reference/*.stan
-!benchmarks/src/aleator_benchmarks/reference/*/
+benchmarks/src/aleator_benchmarks/reference/stan/*
+!benchmarks/src/aleator_benchmarks/reference/stan/*.stan
 
 # Jupyter
 .ipynb_checkpoints/
