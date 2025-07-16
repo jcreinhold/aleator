@@ -1,0 +1,46 @@
+//! Context-based execution system for probabilistic programs.
+//!
+//! This module implements the core execution context that handles program state,
+//! trace recording, and random number generation in a thread-safe, idiomatic way.
+//!
+//! # Overview
+//!
+//! The context system provides:
+//! - **Execution Context**: Manages program state and random number generation
+//! - **Trace Recording**: Records all sample sites during program execution
+//! - **Hierarchical Addressing**: Supports nested model components with scoped addresses
+//! - **Distribution Bridge**: Connects aleator-core distributions to the context system
+//!
+//! # Example
+//!
+//! ```
+//! use aleator::context::Context;
+//! use aleator::scalar::SimpleScalar;
+//! use aleator_core::distributions;
+//!
+//! // Create a new context
+//! let mut ctx = Context::<SimpleScalar>::new();
+//!
+//! // Sample from distributions
+//! let dist = distributions::normal(0.0, 1.0);
+//! let x = ctx.sample("x", &dist).unwrap();
+//!
+//! // Observe data
+//! ctx.observe("data", &dist, 1.5).unwrap();
+//!
+//! // Get the trace
+//! let trace = ctx.trace().unwrap();
+//! println!("Total log probability: {}", trace.total_log_prob().to_f64());
+//! ```
+
+#[allow(clippy::module_inception)]
+mod context;
+mod distribution;
+mod error;
+mod trace;
+
+// Re-export main types
+pub use self::context::Context;
+pub use self::distribution::Distribution;
+pub use self::error::ContextError;
+pub use self::trace::{DistributionInfo, ExecutionTrace, SampleSite};

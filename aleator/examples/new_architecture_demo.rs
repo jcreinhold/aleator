@@ -39,13 +39,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let result = infer(
         |ctx: &mut Context<SimpleScalar>| {
-            ctx.scope("performance_model", |ctx| {
+            ctx.with_scope("performance_model", |ctx| {
                 // Global system parameters
                 let base_latency = ctx.sample("base_latency", &normal(100.0, 20.0))?; // ms
                 let load_factor = ctx.sample("load_factor", &beta(2.0, 5.0))?;
 
                 // Service-specific latencies
-                ctx.scope("services", |ctx| {
+                ctx.with_scope("services", |ctx| {
                     let api_overhead = ctx.sample("api", &normal(5.0, 2.0))?;
                     let db_overhead = ctx.sample("database", &normal(20.0, 10.0))?;
                     let cache_hit_rate = ctx.sample("cache_hit_rate", &beta(8.0, 2.0))?;
@@ -131,7 +131,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let result = infer(
         |ctx: &mut Context<SimpleScalar>| {
-            ctx.scope("cache_system", |ctx| {
+            ctx.with_scope("cache_system", |ctx| {
                 // Cache parameters
                 let cache_size_gb = ctx.sample("cache_size", &normal(8.0, 2.0))?;
                 let request_rate = ctx.sample("requests_per_sec", &normal(1000.0, 200.0))?;
@@ -139,7 +139,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                 // Performance metrics derived from cache parameters
                 let hit_rate = (cache_size_gb.to_f64() / 10.0).min(0.95) * data_locality.to_f64();
-                let avg_response_time = (1.0 - hit_rate).mul_add(200.0, 50.0); // ms
+                let avg_response_time = (1.0_f64 - hit_rate).mul_add(200.0, 50.0); // ms
                 let throughput = request_rate.to_f64() / (1.0 + avg_response_time / 1000.0);
 
                 Ok((hit_rate * 100.0, avg_response_time, throughput))

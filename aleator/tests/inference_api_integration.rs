@@ -69,14 +69,14 @@ fn test_mixture_model() {
 fn test_hierarchical_model() {
     let result = infer(
         |ctx: &mut Context<SimpleScalar>| {
-            ctx.scope("model", |ctx| {
+            ctx.with_scope("model", |ctx| {
                 let global_mean = ctx.sample("mean", &normal(0.0, 10.0))?;
 
-                ctx.scope("groups", |ctx| {
+                ctx.with_scope("groups", |ctx| {
                     let mut group_values = Vec::new();
 
                     for i in 0..3 {
-                        let value = ctx.scope(&i.to_string(), |ctx| {
+                        let value = ctx.with_scope(&i.to_string(), |ctx| {
                             ctx.sample("value", &normal(global_mean.to_f64(), 2.0))
                         })?;
                         group_values.push(value.to_f64());

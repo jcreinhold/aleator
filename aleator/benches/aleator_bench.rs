@@ -27,14 +27,14 @@ fn bench_hierarchical_model(c: &mut Criterion) {
         b.iter(|| {
             infer(
                 |ctx: &mut Context<SimpleScalar>| {
-                    ctx.scope("model", |ctx| {
+                    ctx.with_scope("model", |ctx| {
                         let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
                         let sigma = ctx.sample("sigma", &normal(1.0, 1.0))?;
 
-                        ctx.scope("observations", |ctx| {
+                        ctx.with_scope("observations", |ctx| {
                             let mut sum = 0.0;
                             for i in 0..5 {
-                                let x = ctx.scope(&i.to_string(), |ctx| {
+                                let x = ctx.with_scope(&i.to_string(), |ctx| {
                                     ctx.sample("x", &normal(mu.to_f64(), sigma.to_f64().abs()))
                                 })?;
                                 sum += x.to_f64();

@@ -133,7 +133,7 @@ fn test_simple_redundancy() {
         |ctx: &mut Context<SimpleScalar>| {
             let mut working = 0;
             for i in 0..3 {
-                let works = ctx.scope(&format!("component_{i}"), |ctx| ctx.sample("status", &bernoulli(p)))?;
+                let works = ctx.with_scope(&format!("component_{i}"), |ctx| ctx.sample("status", &bernoulli(p)))?;
                 if works.to_f64() > 0.5 {
                     working += 1;
                 }
