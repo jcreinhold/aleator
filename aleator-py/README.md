@@ -37,17 +37,19 @@ maturin develop --release
 import aleator_py as aleator
 import numpy as np
 
+
 # Define a simple model
 def coin_flip_model(ctx):
     # Prior: uniform belief about coin fairness
     p = ctx.sample("p", aleator.beta(1.0, 1.0))
-    
+
     # Observed data: 7 heads, 3 tails
     flips = [1, 0, 1, 1, 0, 1, 1, 1, 0, 1]
     for i, flip in enumerate(flips):
         ctx.observe(f"flip_{i}", aleator.bernoulli(p), float(flip))
-    
+
     return p
+
 
 # Run MCMC inference
 sampler = aleator.MetropolisHastings(step_size=0.1)
@@ -95,16 +97,16 @@ def hierarchical_model(ctx):
     # Hyperprior
     group_mean = ctx.sample("group_mean", aleator.normal(0.0, 10.0))
     group_std = ctx.sample("group_std", aleator.gamma(2.0, 2.0))
-    
+
     # Individual parameters
     n_individuals = 10
     for i in range(n_individuals):
         theta_i = ctx.sample(f"theta_{i}", aleator.normal(group_mean, group_std))
-        
+
         # Observations for individual i
         for j, obs in enumerate(observations[i]):
             ctx.observe(f"obs_{i}_{j}", aleator.normal(theta_i, 1.0), obs)
-    
+
     return group_mean
 ```
 
@@ -118,12 +120,12 @@ mh = aleator.MetropolisHastings(step_size=0.5)
 
 # Configure MCMC
 config = aleator.MCMCConfig(
-    chains=4,           # Number of parallel chains
-    warmup=1000,        # Warmup iterations per chain
-    samples=2000,       # Post-warmup samples per chain
-    thin=1,             # Thinning interval
-    seed=42,            # Random seed for reproducibility
-    init_method=aleator.from_prior()  # Initialization strategy
+    chains=4,  # Number of parallel chains
+    warmup=1000,  # Warmup iterations per chain
+    samples=2000,  # Post-warmup samples per chain
+    thin=1,  # Thinning interval
+    seed=42,  # Random seed for reproducibility
+    init_method=aleator.from_prior(),  # Initialization strategy
 )
 
 # Run sampling

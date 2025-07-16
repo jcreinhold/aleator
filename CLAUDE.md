@@ -219,12 +219,12 @@ For optimal Python 3.13 support, ensure proper configuration:
 ```toml
 # In aleator-py/Cargo.toml
 [dependencies.pyo3]
-version = "0.25"  # Minimum version with Python 3.13 support
 features = ["abi3-py313", "extension-module"]
+version = "0.25"                              # Minimum version with Python 3.13 support
 
 [lib]
+crate-type = ["cdylib"] # For Python extension modules
 name = "aleator_py"
-crate-type = ["cdylib"]  # For Python extension modules
 ```
 
 ### Python Project Configuration
@@ -232,18 +232,18 @@ crate-type = ["cdylib"]  # For Python extension modules
 ```toml
 # In aleator-py/pyproject.toml
 [build-system]
-requires = ["maturin>=1.0,<2.0"]
 build-backend = "maturin"
+requires = ["maturin>=1.0,<2.0"]
 
 [tool.maturin]
 features = ["pyo3/extension-module"]
 
 [tool.ruff]
-target-version = "py313"
 line-length = 88
+target-version = "py313"
 
 [tool.ruff.lint]
-select = ["E", "W", "F", "I", "B", "C4", "UP"]
+select = ["B", "C4", "E", "F", "I", "UP", "W"]
 ```
 
 ### Type Annotations Best Practices

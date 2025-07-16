@@ -76,28 +76,28 @@ Compare forward sampling performance:
 1. **Expose MCMC to Python**
    ```python
    # Need in aleator-py:
-   def run_metropolis_hastings(model, chains=4, warmup=1000, samples=1000):
-       """Run MH-MCMC on a probabilistic model."""
+      def run_metropolis_hastings(model, chains=4, warmup=1000, samples=1000):
+          """Run MH-MCMC on a probabilistic model."""
    ```
 
 2. **Expose Model Execution**
    ```python
    # Need in aleator-py:
-   class Model:
-       def sample(self, context): ...
-       def log_prob(self): ...
-   
-   def create_executor(model):
-       """Create executor for probabilistic programs."""
+      class Model:
+          def sample(self, context): ...
+          def log_prob(self): ...
+      
+      def create_executor(model):
+          """Create executor for probabilistic programs."""
    ```
 
 3. **Expose Context/Trace API**
    ```python
    # Need in aleator-py:
-   class Context:
-       def sample(self, name, distribution): ...
-       def observe(self, name, distribution, value): ...
-       def get_trace(self): ...
+      class Context:
+          def sample(self, name, distribution): ...
+          def observe(self, name, distribution, value): ...
+          def get_trace(self): ...
    ```
 
 ## Benchmark Implementation Plan

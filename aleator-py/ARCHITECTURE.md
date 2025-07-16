@@ -115,11 +115,8 @@ from typing import Callable, Optional, List, Tuple, Union
 import numpy as np
 from numpy.typing import NDArray
 
-def sample(
-    program: Callable[[Context], float],
-    config: MCMCConfig
-) -> MCMCResult:
-    ...
+
+def sample(program: Callable[[Context], float], config: MCMCConfig) -> MCMCResult: ...
 ```
 
 ### Runtime Validation
@@ -144,12 +141,14 @@ Designed for easy comparison with Stan/Pyro:
 ```python
 # Aleator
 import aleator
+
 ctx = aleator.Context()
 theta = ctx.sample("theta", aleator.beta(1.0, 1.0))
 ctx.observe("obs", aleator.bernoulli(theta), data)
 
 # Equivalent Pyro
 import pyro
+
 theta = pyro.sample("theta", dist.Beta(1.0, 1.0))
 pyro.sample("obs", dist.Bernoulli(theta), obs=data)
 ```

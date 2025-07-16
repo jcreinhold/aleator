@@ -5,6 +5,7 @@ This document provides a comprehensive overview of Aleator's inference implement
 ## Executive Summary
 
 Aleator currently provides:
+
 - **Production-ready**: Metropolis-Hastings MCMC with excellent performance (430k samples/sec)
 - **Functional**: Forward sampling from prior distributions
 - **Missing**: HMC/NUTS (awaiting autodiff), variational inference, Python inference bindings
@@ -23,6 +24,7 @@ let trace = executor.run(&mut rng);
 ```
 
 **Performance Characteristics**:
+
 - Simple models: ~21,690 samples/sec
 - Hierarchical models: ~9,852 samples/sec
 - Thread-safe with `Arc<RwLock<ExecutionTrace>>`
@@ -44,12 +46,14 @@ let chains = sampler.run(model, &mut rng)?;
 ```
 
 **Key Features**:
+
 - **Cached Template Trace**: Reduces program executions from 2 to 1 per iteration
 - **Parallel Chains**: Linear scaling with Rayon parallelization
 - **Convergence Diagnostics**: R̂, ESS, acceptance rate
 - **Initialization Options**: From prior, from value, or jittered
 
 **Performance**:
+
 - Throughput: 430,000 samples/sec
 - Convergence: R̂ = 1.004 (excellent)
 - Acceptance Rate: 78.8% (optimal for random walk)
@@ -60,6 +64,7 @@ let chains = sampler.run(model, &mut rng)?;
 **Status**: ❌ Not Implemented
 
 Placeholder exists at `aleator/src/inference/mcmc/hmc.rs`:
+
 ```rust
 pub struct HamiltonianMonteCarlo;
 // Awaiting autodiff implementation
@@ -70,6 +75,7 @@ pub struct HamiltonianMonteCarlo;
 **Status**: ❌ Not Implemented
 
 Placeholder exists at `aleator/src/inference/mcmc/nuts.rs`:
+
 ```rust
 pub struct NoUTurnSampler;
 // Awaiting autodiff implementation
@@ -109,6 +115,7 @@ pub struct ExecutionTrace {
 ```
 
 **Capabilities**:
+
 - Store all random choices with addresses
 - Calculate joint log probability
 - Support trace replay for MCMC proposals
@@ -117,11 +124,13 @@ pub struct ExecutionTrace {
 ### Address System
 
 Hierarchical naming for sample sites:
+
 ```rust
 Address::new("model/group_1/observation_3")
 ```
 
 Essential for:
+
 - Hierarchical models
 - Plate notation
 - Trace manipulation
@@ -131,6 +140,7 @@ Essential for:
 **Current State**: ⚠️ Minimal
 
 `aleator-py` only exposes distribution sampling:
+
 ```python
 from aleator import Normal, Beta
 
@@ -140,6 +150,7 @@ sample = normal.sample()
 ```
 
 **Missing**:
+
 - Model execution
 - MCMC sampling
 - Forward sampling
@@ -178,6 +189,7 @@ sample = normal.sample()
 ### Cached Template Trace
 
 Metropolis-Hastings optimization that:
+
 1. Executes model once to create template
 2. Reuses trace structure for proposals
 3. Reduces overhead by 50%
@@ -233,6 +245,7 @@ Linear scaling with number of chains.
 ### For Immediate Benchmarking
 
 Focus on:
+
 1. Metropolis-Hastings performance comparison
 2. Memory usage analysis
 3. Convergence quality assessment
@@ -241,6 +254,7 @@ Focus on:
 ### For Complete Benchmarking
 
 Required implementations:
+
 1. Autodiff backend (enables HMC/NUTS)
 2. Python inference bindings
 3. Variational inference
