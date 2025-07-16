@@ -18,10 +18,22 @@ impl PyTraceSite {
         &self.inner.address
     }
 
+    /// Get the address of this site (alias for name)
+    #[getter]
+    fn address(&self) -> &str {
+        &self.inner.address
+    }
+
     /// Check if this is a sample site
     #[getter]
     const fn is_sample(&self) -> bool {
         !self.inner.is_observed
+    }
+
+    /// Check if this is an observed site
+    #[getter]
+    const fn is_observed(&self) -> bool {
+        self.inner.is_observed
     }
 
     /// Get the sampled or observed value
@@ -57,11 +69,12 @@ impl PyTraceSite {
 
     fn __repr__(&self) -> String {
         format!(
-            "TraceSite(name='{}', is_sample={}, value={:.4}, log_prob={:.4})",
+            "TraceSite(address='{}', is_sample={}, value={:.4}, log_prob={:.4}, observed={})",
             self.inner.address,
             !self.inner.is_observed,
             self.inner.value.to_f64(),
-            self.inner.log_prob.to_f64()
+            self.inner.log_prob.to_f64(),
+            if self.inner.is_observed { "True" } else { "False" }
         )
     }
 }
@@ -75,7 +88,6 @@ pub struct PyExecutionTrace {
 #[pymethods]
 impl PyExecutionTrace {
     /// Get all sites in the trace
-    #[getter]
     fn sites(&self) -> Vec<PyTraceSite> {
         self.inner
             .iter()
@@ -107,6 +119,11 @@ impl PyExecutionTrace {
         self.inner.total_log_prob().to_f64()
     }
 
+    /// Get total log probability (method version for compatibility)
+    fn total_log_prob(&self) -> f64 {
+        self.inner.total_log_prob().to_f64()
+    }
+
     /// Get log prior probability
     fn log_prior(&self) -> f64 {
         self.inner
@@ -125,6 +142,14 @@ impl PyExecutionTrace {
             .sum()
     }
 
+    /// Get a specific site by name
+    fn get_site(&self, name: &str) -> Option<PyTraceSite> {
+        self.inner
+            .iter()
+            .find(|site| site.address == name)
+            .map(|site| PyTraceSite { inner: site.clone() })
+    }
+
     /// Get number of sites
     fn __len__(&self) -> usize {
         self.inner.len()
@@ -132,7 +157,7 @@ impl PyExecutionTrace {
 
     fn __repr__(&self) -> String {
         format!(
-            "ExecutionTrace(sites={}, log_prob={:.4})",
+            "ExecutionTrace(sites={}, total_log_prob={:.4})",
             self.inner.len(),
             self.inner.total_log_prob().to_f64()
         )

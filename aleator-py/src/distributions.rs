@@ -4,7 +4,7 @@ use aleator_core::distributions::{
     Bernoulli, Beta, Categorical, Distribution, Gamma, Normal, Uniform, bernoulli, categorical, gamma, normal, uniform,
 };
 use numpy::{IntoPyArray, PyArray1, PyArrayMethods};
-use pyo3::exceptions::PyValueError;
+use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use rand::SeedableRng;
 use rand::rngs::StdRng;
@@ -41,6 +41,7 @@ impl PyNormal {
         self.std
     }
 
+    #[pyo3(signature = (seed=None))]
     fn sample(&self, seed: Option<u64>) -> f64 {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
@@ -52,6 +53,7 @@ impl PyNormal {
         self.inner.sample(&mut rng)
     }
 
+    #[pyo3(signature = (n, seed=None))]
     fn sample_n<'py>(&self, py: Python<'py>, n: usize, seed: Option<u64>) -> Bound<'py, PyArray1<f64>> {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
@@ -80,7 +82,7 @@ impl PyNormal {
     }
 
     fn __repr__(&self) -> String {
-        format!("Normal(mean={}, std={})", self.mean, self.std)
+        format!("Normal(mean={:.1}, std={:.1})", self.mean, self.std)
     }
 }
 
@@ -116,6 +118,7 @@ impl PyBeta {
         self.beta
     }
 
+    #[pyo3(signature = (seed=None))]
     fn sample(&self, seed: Option<u64>) -> f64 {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
@@ -127,6 +130,7 @@ impl PyBeta {
         self.inner.sample(&mut rng)
     }
 
+    #[pyo3(signature = (n, seed=None))]
     fn sample_n<'py>(&self, py: Python<'py>, n: usize, seed: Option<u64>) -> Bound<'py, PyArray1<f64>> {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
@@ -139,8 +143,11 @@ impl PyBeta {
         samples.into_pyarray(py)
     }
 
-    fn log_prob(&self, value: f64) -> f64 {
-        self.inner.log_prob(value)
+    fn log_prob(&self, value: f64) -> PyResult<f64> {
+        if !(0.0..=1.0).contains(&value) {
+            return Err(PyValueError::new_err("Value must be in [0, 1]"));
+        }
+        Ok(self.inner.log_prob(value))
     }
 
     fn log_prob_batch<'py>(
@@ -150,12 +157,20 @@ impl PyBeta {
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
         let values_readonly = values.readonly();
         let values_slice = values_readonly.as_slice()?;
+
+        // Validate all values are in [0, 1]
+        for &v in values_slice {
+            if !(0.0..=1.0).contains(&v) {
+                return Err(PyValueError::new_err("All values must be in [0, 1]"));
+            }
+        }
+
         let log_probs: Vec<f64> = values_slice.iter().map(|&v| self.inner.log_prob(v)).collect();
         Ok(log_probs.into_pyarray(py))
     }
 
     fn __repr__(&self) -> String {
-        format!("Beta(alpha={}, beta={})", self.alpha, self.beta)
+        format!("Beta(alpha={:.1}, beta={:.1})", self.alpha, self.beta)
     }
 }
 
@@ -191,6 +206,7 @@ impl PyUniform {
         self.high
     }
 
+    #[pyo3(signature = (seed=None))]
     fn sample(&self, seed: Option<u64>) -> f64 {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
@@ -202,6 +218,7 @@ impl PyUniform {
         self.inner.sample(&mut rng)
     }
 
+    #[pyo3(signature = (n, seed=None))]
     fn sample_n<'py>(&self, py: Python<'py>, n: usize, seed: Option<u64>) -> Bound<'py, PyArray1<f64>> {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
@@ -230,7 +247,7 @@ impl PyUniform {
     }
 
     fn __repr__(&self) -> String {
-        format!("Uniform(low={}, high={})", self.low, self.high)
+        format!("Uniform(low={:.1}, high={:.1})", self.low, self.high)
     }
 }
 
@@ -266,6 +283,7 @@ impl PyGamma {
         self.rate
     }
 
+    #[pyo3(signature = (seed=None))]
     fn sample(&self, seed: Option<u64>) -> f64 {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
@@ -277,6 +295,7 @@ impl PyGamma {
         self.inner.sample(&mut rng)
     }
 
+    #[pyo3(signature = (n, seed=None))]
     fn sample_n<'py>(&self, py: Python<'py>, n: usize, seed: Option<u64>) -> Bound<'py, PyArray1<f64>> {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
@@ -305,7 +324,7 @@ impl PyGamma {
     }
 
     fn __repr__(&self) -> String {
-        format!("Gamma(shape={}, rate={})", self.shape, self.rate)
+        format!("Gamma(shape={:.1}, rate={:.1})", self.shape, self.rate)
     }
 }
 
@@ -331,6 +350,7 @@ impl PyBernoulli {
         self.p
     }
 
+    #[pyo3(signature = (seed=None))]
     fn sample(&self, seed: Option<u64>) -> f64 {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
@@ -342,6 +362,7 @@ impl PyBernoulli {
         self.inner.sample(&mut rng)
     }
 
+    #[pyo3(signature = (n, seed=None))]
     fn sample_n<'py>(&self, py: Python<'py>, n: usize, seed: Option<u64>) -> Bound<'py, PyArray1<f64>> {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
@@ -354,8 +375,11 @@ impl PyBernoulli {
         samples.into_pyarray(py)
     }
 
-    fn log_prob(&self, value: f64) -> f64 {
-        self.inner.log_prob(value)
+    fn log_prob(&self, value: f64) -> PyResult<f64> {
+        if value.abs() > f64::EPSILON && (value - 1.0).abs() > f64::EPSILON {
+            return Err(PyValueError::new_err("Value must be 0 or 1"));
+        }
+        Ok(self.inner.log_prob(value))
     }
 
     fn log_prob_batch<'py>(
@@ -365,12 +389,20 @@ impl PyBernoulli {
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
         let values_readonly = values.readonly();
         let values_slice = values_readonly.as_slice()?;
+
+        // Validate all values are 0 or 1
+        for &v in values_slice {
+            if v.abs() > f64::EPSILON && (v - 1.0).abs() > f64::EPSILON {
+                return Err(PyValueError::new_err("All values must be 0 or 1"));
+            }
+        }
+
         let log_probs: Vec<f64> = values_slice.iter().map(|&v| self.inner.log_prob(v)).collect();
         Ok(log_probs.into_pyarray(py))
     }
 
     fn __repr__(&self) -> String {
-        format!("Bernoulli(p={})", self.p)
+        format!("Bernoulli(p={:.1})", self.p)
     }
 }
 
@@ -407,6 +439,7 @@ impl PyCategorical {
         Ok(self.probs.clone().into_pyobject(py)?.into_any().into())
     }
 
+    #[pyo3(signature = (seed=None))]
     fn sample(&self, seed: Option<u64>) -> f64 {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
@@ -418,6 +451,7 @@ impl PyCategorical {
         self.inner.sample(&mut rng)
     }
 
+    #[pyo3(signature = (n, seed=None))]
     fn sample_n<'py>(&self, py: Python<'py>, n: usize, seed: Option<u64>) -> Bound<'py, PyArray1<f64>> {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
@@ -430,8 +464,16 @@ impl PyCategorical {
         samples.into_pyarray(py)
     }
 
-    fn log_prob(&self, value: f64) -> f64 {
-        self.inner.log_prob(value)
+    fn log_prob(&self, value: f64) -> PyResult<f64> {
+        if value < 0.0 || value.fract().abs() > f64::EPSILON {
+            return Err(PyValueError::new_err("Value must be a valid category index"));
+        }
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let index = value as usize;
+        if index >= self.probs.len() {
+            return Err(PyValueError::new_err("Value must be a valid category index"));
+        }
+        Ok(self.inner.log_prob(value))
     }
 
     fn log_prob_batch<'py>(
@@ -441,6 +483,19 @@ impl PyCategorical {
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
         let values_readonly = values.readonly();
         let values_slice = values_readonly.as_slice()?;
+
+        // Validate all values are valid indices
+        for &v in values_slice {
+            if v < 0.0 || v.fract().abs() > f64::EPSILON {
+                return Err(PyValueError::new_err("All values must be valid category indices"));
+            }
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let index = v as usize;
+            if index >= self.probs.len() {
+                return Err(PyValueError::new_err("All values must be valid category indices"));
+            }
+        }
+
         let log_probs: Vec<f64> = values_slice.iter().map(|&v| self.inner.log_prob(v)).collect();
         Ok(log_probs.into_pyarray(py))
     }
@@ -490,4 +545,32 @@ pub fn py_bernoulli(p: f64) -> PyResult<PyBernoulli> {
 #[pyo3(name = "categorical")]
 pub fn py_categorical(probs: Vec<f64>) -> PyResult<PyCategorical> {
     PyCategorical::new(probs)
+}
+
+/// Forward sampling utility function
+#[pyfunction]
+#[pyo3(name = "forward_sample")]
+#[pyo3(signature = (distribution, n, seed=None))]
+pub fn forward_sample<'py>(
+    py: Python<'py>,
+    distribution: &Bound<'_, PyAny>,
+    n: usize,
+    seed: Option<u64>,
+) -> PyResult<Bound<'py, PyArray1<f64>>> {
+    // Dispatch to the appropriate sample_n method
+    if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
+        Ok(dist.sample_n(py, n, seed))
+    } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
+        Ok(dist.sample_n(py, n, seed))
+    } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
+        Ok(dist.sample_n(py, n, seed))
+    } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
+        Ok(dist.sample_n(py, n, seed))
+    } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
+        Ok(dist.sample_n(py, n, seed))
+    } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
+        Ok(dist.sample_n(py, n, seed))
+    } else {
+        Err(PyTypeError::new_err("Unsupported distribution type"))
+    }
 }

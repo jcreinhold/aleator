@@ -5,8 +5,8 @@ use crate::error::context_error_to_pyerr;
 use crate::trace::PyExecutionTrace;
 use aleator::context::Context as RustContext;
 use aleator::scalar::{Scalar, SimpleScalar};
-use numpy::{PyArray1, PyArrayMethods};
-use pyo3::exceptions::{PyRuntimeError, PyTypeError};
+use numpy::{IntoPyArray, PyArray1, PyArrayMethods};
+use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use std::sync::{Arc, Mutex};
 
@@ -19,6 +19,7 @@ pub struct PyContext {
 #[pymethods]
 impl PyContext {
     #[new]
+    #[pyo3(signature = (seed=None))]
     pub fn new(seed: Option<u64>) -> Self {
         let ctx = match seed {
             Some(s) => RustContext::with_seed(s),
@@ -37,27 +38,25 @@ impl PyContext {
             .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
 
         // Try each distribution type
-        if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-            let value = ctx.sample(name, &dist.inner).map_err(context_error_to_pyerr)?;
-            Ok(value.to_f64())
+        let result = if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
+            ctx.sample(name, &dist.inner).map_err(context_error_to_pyerr)?
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-            let value = ctx.sample(name, &dist.inner).map_err(context_error_to_pyerr)?;
-            Ok(value.to_f64())
+            ctx.sample(name, &dist.inner).map_err(context_error_to_pyerr)?
         } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
-            let value = ctx.sample(name, &dist.inner).map_err(context_error_to_pyerr)?;
-            Ok(value.to_f64())
+            ctx.sample(name, &dist.inner).map_err(context_error_to_pyerr)?
         } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
-            let value = ctx.sample(name, &dist.inner).map_err(context_error_to_pyerr)?;
-            Ok(value.to_f64())
+            ctx.sample(name, &dist.inner).map_err(context_error_to_pyerr)?
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
-            let value = ctx.sample(name, &dist.inner).map_err(context_error_to_pyerr)?;
-            Ok(value.to_f64())
+            ctx.sample(name, &dist.inner).map_err(context_error_to_pyerr)?
         } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
-            let value = ctx.sample(name, &dist.inner).map_err(context_error_to_pyerr)?;
-            Ok(value.to_f64())
+            ctx.sample(name, &dist.inner).map_err(context_error_to_pyerr)?
         } else {
-            Err(PyTypeError::new_err("Unsupported distribution type"))
-        }
+            drop(ctx);
+            return Err(PyTypeError::new_err("Unsupported distribution type"));
+        };
+
+        drop(ctx);
+        Ok(result.to_f64())
     }
 
     /// Observe a value from a distribution
@@ -69,28 +68,68 @@ impl PyContext {
         let scalar_value = SimpleScalar::from_f64(value);
 
         // Try each distribution type
-        if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
+        let result = if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
             ctx.observe(name, &dist.inner, scalar_value.to_f64())
-                .map_err(context_error_to_pyerr)?;
+                .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
             ctx.observe(name, &dist.inner, scalar_value.to_f64())
-                .map_err(context_error_to_pyerr)?;
+                .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
             ctx.observe(name, &dist.inner, scalar_value.to_f64())
-                .map_err(context_error_to_pyerr)?;
+                .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
             ctx.observe(name, &dist.inner, scalar_value.to_f64())
-                .map_err(context_error_to_pyerr)?;
+                .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
             ctx.observe(name, &dist.inner, scalar_value.to_f64())
-                .map_err(context_error_to_pyerr)?;
+                .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
             ctx.observe(name, &dist.inner, scalar_value.to_f64())
-                .map_err(context_error_to_pyerr)?;
+                .map_err(context_error_to_pyerr)
         } else {
+            drop(ctx);
             return Err(PyTypeError::new_err("Unsupported distribution type"));
+        };
+
+        drop(ctx);
+        result
+    }
+
+    /// Batch sample multiple values - more efficient than multiple sample calls
+    pub fn sample_batch<'py>(
+        &mut self,
+        py: Python<'py>,
+        names: Vec<String>,
+        distribution: &Bound<'_, PyAny>,
+    ) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let mut ctx = self
+            .inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
+
+        let capacity = names.len();
+        let mut samples = Vec::with_capacity(capacity);
+
+        for name in names {
+            let sample = if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
+                ctx.sample(&name, &dist.inner).map_err(context_error_to_pyerr)?.to_f64()
+            } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
+                ctx.sample(&name, &dist.inner).map_err(context_error_to_pyerr)?.to_f64()
+            } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
+                ctx.sample(&name, &dist.inner).map_err(context_error_to_pyerr)?.to_f64()
+            } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
+                ctx.sample(&name, &dist.inner).map_err(context_error_to_pyerr)?.to_f64()
+            } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
+                ctx.sample(&name, &dist.inner).map_err(context_error_to_pyerr)?.to_f64()
+            } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
+                ctx.sample(&name, &dist.inner).map_err(context_error_to_pyerr)?.to_f64()
+            } else {
+                return Err(PyTypeError::new_err("Unsupported distribution type"));
+            };
+            samples.push(sample);
         }
-        Ok(())
+
+        Ok(samples.into_pyarray(py))
     }
 
     /// Batch observe multiple values - more efficient than multiple observe calls
@@ -104,7 +143,7 @@ impl PyContext {
         let values_readonly = values.readonly();
         let values_slice = values_readonly.as_slice()?;
         if names.len() != values_slice.len() {
-            return Err(PyRuntimeError::new_err("Names and values must have the same length"));
+            return Err(PyValueError::new_err("Names and values must have the same length"));
         }
 
         let mut ctx = self
@@ -112,40 +151,40 @@ impl PyContext {
             .lock()
             .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
 
-        for (name, &value) in names.iter().zip(values_slice.iter()) {
+        for (name, &value) in names.into_iter().zip(values_slice.iter()) {
             let scalar_value = SimpleScalar::from_f64(value);
 
             if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-                ctx.observe(name, &dist.inner, scalar_value.to_f64())
+                ctx.observe(&name, &dist.inner, scalar_value.to_f64())
                     .map_err(context_error_to_pyerr)?;
             } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-                ctx.observe(name, &dist.inner, scalar_value.to_f64())
+                ctx.observe(&name, &dist.inner, scalar_value.to_f64())
                     .map_err(context_error_to_pyerr)?;
             } else {
+                drop(ctx);
                 return Err(PyTypeError::new_err("Unsupported distribution type"));
             }
         }
 
+        drop(ctx);
         Ok(())
     }
 
     /// Enter a hierarchical scope
     pub fn enter_scope(&mut self, name: &str) -> PyResult<()> {
-        let mut ctx = self
-            .inner
+        self.inner
             .lock()
-            .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
-        ctx.enter_scope(name);
+            .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?
+            .enter_scope(name);
         Ok(())
     }
 
     /// Exit the current scope
     pub fn exit_scope(&mut self) -> PyResult<()> {
-        let mut ctx = self
-            .inner
+        self.inner
             .lock()
-            .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
-        ctx.exit_scope();
+            .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?
+            .exit_scope();
         Ok(())
     }
 
@@ -171,15 +210,16 @@ impl PyContext {
 
     /// Clear the execution trace
     pub fn clear_trace(&mut self) -> PyResult<()> {
-        let mut ctx = self
+        let _ = self
             .inner
             .lock()
-            .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
-        let _ = ctx.clear_trace();
+            .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?
+            .clear_trace();
         Ok(())
     }
 
     fn __repr__(&self) -> String {
+        let _ = self; // PyO3 requires this signature
         "Context()".to_string()
     }
 }

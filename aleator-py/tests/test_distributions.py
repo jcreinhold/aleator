@@ -98,7 +98,7 @@ class TestDistributions:
         assert dist.low == 0.0
         assert dist.high == 10.0
 
-        with pytest.raises(ValueError, match="low must be less than high"):
+        with pytest.raises(ValueError, match="Low must be less than high"):
             aleator.uniform(10.0, 0.0)
 
     def test_uniform_sampling(self):
@@ -134,7 +134,7 @@ class TestDistributions:
         dist = aleator.bernoulli(0.7)
         assert dist.p == 0.7
 
-        with pytest.raises(ValueError, match="Probability must be in"):
+        with pytest.raises(ValueError, match="Probability must be between 0 and 1"):
             aleator.bernoulli(1.5)
 
     def test_bernoulli_sampling(self):

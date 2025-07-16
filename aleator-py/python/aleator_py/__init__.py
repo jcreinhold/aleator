@@ -1,36 +1,37 @@
 """Python bindings for Aleator probabilistic programming library."""
 
 from ._aleator_py import (
+    Bernoulli,
+    Beta,
+    Categorical,
+    # MCMC
+    ChainDiagnostics,
     # Core
     Context,
     ExecutionTrace,
-    TraceSite,
-    # Distributions
-    Normal,
-    Beta,
-    Bernoulli,
-    Categorical,
     Gamma,
-    Uniform,
-    # Distribution factories
-    py_beta as beta,
-    py_bernoulli as bernoulli,
-    py_categorical as categorical,
-    py_gamma as gamma,
-    py_normal as normal,
-    py_uniform as uniform,
-    # MCMC
-    ChainDiagnostics,
+    # Init methods
+    InitMethod,
     MCMCConfig,
     MCMCResult,
     MetropolisHastings,
-    # Init methods
-    InitMethod,
+    # Distributions
+    Normal,
+    TraceSite,
+    Uniform,
+    bernoulli,
+    # Distribution factories
+    beta,
+    categorical,
+    forward_sample,
     from_prior,
     from_value,
+    gamma,
     jittered,
+    normal,
     # Context scope
     scope,
+    uniform,
 )
 
 __version__ = "0.1.0"
@@ -54,6 +55,8 @@ __all__ = [
     "gamma",
     "normal",
     "uniform",
+    # Sampling utilities
+    "forward_sample",
     # MCMC
     "ChainDiagnostics",
     "InitMethod",

@@ -23,7 +23,15 @@ pub struct PyMCMCConfig {
 #[pymethods]
 impl PyMCMCConfig {
     #[new]
-    pub fn new(chains: Option<usize>, warmup: Option<usize>, samples: Option<usize>) -> Self {
+    #[pyo3(signature = (chains=None, warmup=None, samples=None, thin=None, seed=None, init_method=None))]
+    pub fn new(
+        chains: Option<usize>,
+        warmup: Option<usize>,
+        samples: Option<usize>,
+        thin: Option<usize>,
+        seed: Option<u64>,
+        init_method: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<Self> {
         let mut config = RustConfig::default();
         if let Some(c) = chains {
             config = config.chains(c);
@@ -34,35 +42,55 @@ impl PyMCMCConfig {
         if let Some(s) = samples {
             config = config.samples(s);
         }
-        Self { inner: config }
+        if let Some(t) = thin {
+            config = config.thin(t);
+        }
+        if let Some(seed_val) = seed {
+            config = config.seed(Some(seed_val));
+        }
+        if let Some(method) = init_method {
+            use crate::init_method::{PyFromPrior, PyFromValue, PyJittered};
+            use aleator::inference::InitMethod;
+
+            if method.is_instance_of::<PyFromPrior>() {
+                config = config.init_method(InitMethod::FromPrior);
+            } else if let Ok(from_value) = method.extract::<PyRef<PyFromValue>>() {
+                config = config.init_method(InitMethod::FromValue(from_value.values.clone()));
+            } else if let Ok(jittered) = method.extract::<PyRef<PyJittered>>() {
+                config = config.init_method(InitMethod::Jittered(jittered.scale));
+            } else {
+                return Err(PyValueError::new_err("Invalid init method"));
+            }
+        }
+        Ok(Self { inner: config })
     }
 
     /// Set number of chains
-    pub fn chains(mut slf: PyRefMut<'_, Self>, chains: usize) -> PyRefMut<'_, Self> {
+    pub fn set_chains(mut slf: PyRefMut<'_, Self>, chains: usize) -> PyRefMut<'_, Self> {
         slf.inner = slf.inner.clone().chains(chains);
         slf
     }
 
     /// Set warmup iterations
-    pub fn warmup(mut slf: PyRefMut<'_, Self>, warmup: usize) -> PyRefMut<'_, Self> {
+    pub fn set_warmup(mut slf: PyRefMut<'_, Self>, warmup: usize) -> PyRefMut<'_, Self> {
         slf.inner = slf.inner.clone().warmup(warmup);
         slf
     }
 
     /// Set number of samples
-    pub fn samples(mut slf: PyRefMut<'_, Self>, samples: usize) -> PyRefMut<'_, Self> {
+    pub fn set_samples(mut slf: PyRefMut<'_, Self>, samples: usize) -> PyRefMut<'_, Self> {
         slf.inner = slf.inner.clone().samples(samples);
         slf
     }
 
     /// Set thinning interval
-    pub fn thin(mut slf: PyRefMut<'_, Self>, thin: usize) -> PyRefMut<'_, Self> {
+    pub fn set_thin(mut slf: PyRefMut<'_, Self>, thin: usize) -> PyRefMut<'_, Self> {
         slf.inner = slf.inner.clone().thin(thin);
         slf
     }
 
     /// Set random seed
-    pub fn seed(mut slf: PyRefMut<'_, Self>, seed: u64) -> PyRefMut<'_, Self> {
+    pub fn set_seed(mut slf: PyRefMut<'_, Self>, seed: u64) -> PyRefMut<'_, Self> {
         slf.inner = slf.inner.clone().seed(Some(seed));
         slf
     }
@@ -93,27 +121,27 @@ impl PyMCMCConfig {
     }
 
     #[getter]
-    const fn get_chains(&self) -> usize {
+    const fn chains(&self) -> usize {
         self.inner.chains
     }
 
     #[getter]
-    const fn get_warmup(&self) -> usize {
+    const fn warmup(&self) -> usize {
         self.inner.warmup
     }
 
     #[getter]
-    const fn get_samples(&self) -> usize {
+    const fn samples(&self) -> usize {
         self.inner.samples
     }
 
     #[getter]
-    const fn get_thin(&self) -> usize {
+    const fn thin(&self) -> usize {
         self.inner.thin
     }
 
     #[getter]
-    const fn get_seed(&self) -> Option<u64> {
+    const fn seed(&self) -> Option<u64> {
         self.inner.seed
     }
 
@@ -211,18 +239,23 @@ impl PyMCMCResult {
         if self.inner.samples.is_empty() {
             0.0
         } else {
-            self.inner.samples.iter().sum::<f64>() / self.inner.samples.len() as f64
+            let n = self.inner.samples.len();
+            #[allow(clippy::cast_precision_loss)]
+            let divisor = n as f64;
+            self.inner.samples.iter().sum::<f64>() / divisor
         }
     }
 
     /// Overall standard deviation
     pub fn std(&self) -> f64 {
-        if self.inner.samples.len() < 2 {
+        let n = self.inner.samples.len();
+        if n < 2 {
             0.0
         } else {
             let mean = self.mean();
-            let variance = self.inner.samples.iter().map(|x| (x - mean).powi(2)).sum::<f64>()
-                / (self.inner.samples.len() - 1) as f64;
+            #[allow(clippy::cast_precision_loss)]
+            let divisor = (n.saturating_sub(1)) as f64;
+            let variance = self.inner.samples.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / divisor;
             variance.sqrt()
         }
     }
@@ -283,19 +316,20 @@ impl PyMetropolisHastings {
 
     /// Set the step size
     #[setter]
-    fn set_step_size(&mut self, step_size: f64) -> PyResult<()> {
+    fn set_step_size(&self, step_size: f64) -> PyResult<()> {
         if step_size <= 0.0 || !step_size.is_finite() {
             return Err(PyValueError::new_err("Step size must be positive and finite"));
         }
-        let mut mh = self
+        let _ = self
             .inner
             .lock()
-            .map_err(|_| PyRuntimeError::new_err("Failed to lock sampler"))?;
-        let _ = mh.set_step_size(step_size);
+            .map_err(|_| PyRuntimeError::new_err("Failed to lock sampler"))?
+            .set_step_size(step_size);
         Ok(())
     }
 
     /// Run MCMC sampling
+    #[allow(clippy::needless_pass_by_value)]
     pub fn sample(&self, _py: Python<'_>, program: PyObject, config: &PyMCMCConfig) -> PyResult<PyMCMCResult> {
         use aleator::inference::mcmc::MCMCSampler;
 

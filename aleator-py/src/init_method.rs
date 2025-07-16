@@ -18,6 +18,7 @@ impl PyFromPrior {
     }
 
     fn __repr__(&self) -> String {
+        let _ = self; // PyO3 requires this signature
         "InitMethod.FromPrior".to_string()
     }
 }

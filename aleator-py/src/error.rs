@@ -6,15 +6,16 @@ use pyo3::PyErr;
 use pyo3::exceptions::{PyFloatingPointError, PyKeyError, PyRuntimeError, PyValueError};
 
 /// Convert Aleator errors to Python exceptions
+#[allow(clippy::needless_pass_by_value)]
 pub fn context_error_to_pyerr(err: ContextError) -> PyErr {
+    let err_str = err.to_string();
     match err {
-        ContextError::AddressNotFound(_) => PyKeyError::new_err(format!("{err}")),
-        ContextError::InvalidLogProb(_) => PyFloatingPointError::new_err(format!("{err}")),
-        ContextError::DuplicateAddress(_) => PyValueError::new_err(format!("{err}")),
-        ContextError::InvalidState(_) => PyRuntimeError::new_err(format!("{err}")),
-        ContextError::NumericalInstability(_) => PyFloatingPointError::new_err(format!("{err}")),
-        ContextError::Distribution(_) => PyValueError::new_err(format!("{err}")),
-        ContextError::Rng(_) => PyRuntimeError::new_err(format!("{err}")),
+        ContextError::AddressNotFound(_) => PyKeyError::new_err(err_str),
+        ContextError::InvalidLogProb(_) | ContextError::NumericalInstability(_) => {
+            PyFloatingPointError::new_err(err_str)
+        }
+        ContextError::DuplicateAddress(_) | ContextError::Distribution(_) => PyValueError::new_err(err_str),
+        ContextError::InvalidState(_) | ContextError::Rng(_) => PyRuntimeError::new_err(err_str),
     }
 }
 

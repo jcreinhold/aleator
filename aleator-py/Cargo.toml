@@ -1,10 +1,11 @@
 [package]
 authors = ["Aleator Team"]
 description = "Python bindings for Aleator probabilistic programming library"
-edition = "2024"
-license = "MIT"
+edition.workspace = true
+license.workspace = true
 name = "aleator-py"
-version = "0.1.0"
+repository.workspace = true
+version.workspace = true
 
 [lints]
 workspace = true
@@ -18,10 +19,10 @@ aleator = { path = "../aleator" }
 aleator-core = { path = "../aleator-core" }
 numpy = "0.25"
 pyo3 = { version = "0.25", features = ["abi3-py313", "extension-module"] }
-rand = "0.9"
-rand_distr = "0.5"
+rand = { workspace = true }
+rand_distr = { workspace = true }
 rayon = "1.10"
-thiserror = "2.0"
+thiserror = { workspace = true }
 
 [build-dependencies]
 pyo3-build-config = "0.25"
@@ -29,3 +30,7 @@ pyo3-build-config = "0.25"
 [profile.release]
 codegen-units = 1
 lto = true
+
+[features]
+default = ["std"]
+std = ["rand/std", "rand_distr/std", "thiserror/std"]

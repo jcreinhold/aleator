@@ -36,6 +36,7 @@ fn _aleator_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(distributions::py_gamma, m)?)?;
     m.add_function(wrap_pyfunction!(distributions::py_bernoulli, m)?)?;
     m.add_function(wrap_pyfunction!(distributions::py_categorical, m)?)?;
+    m.add_function(wrap_pyfunction!(distributions::forward_sample, m)?)?;
 
     // MCMC types
     m.add_class::<mcmc::PyMetropolisHastings>()?;
