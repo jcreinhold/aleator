@@ -7,6 +7,8 @@ use crate::scalar::{Scalar, SimpleScalar};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use rand_distr::Normal;
+use rayon::prelude::*;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 /// Metropolis-Hastings MCMC sampler.
@@ -198,32 +200,52 @@ impl MetropolisHastings {
 
     /// Evaluate the log probability of the program at a specific parameter value.
     ///
-    /// This creates a conditioned version of the program that uses the given
-    /// parameter value instead of sampling it, then evaluates the total log probability.
+    /// This uses the trace replay system to condition the program on the proposed
+    /// parameter value and evaluate the total log probability.
     fn evaluate_at_parameter<F>(program: &F, parameter_value: f64) -> Result<SimpleState, InferenceError>
     where
         F: Fn(&mut Context<SimpleScalar>) -> Result<f64, ContextError>,
     {
-        // Create a conditioned program that fixes the parameter to the given value
-        let conditioned_program = |ctx: &mut Context<SimpleScalar>| -> Result<f64, ContextError> {
-            // We need to create a version of the program that uses the fixed parameter value
-            // For now, this is a simplified approach that works for basic models
+        // Step 1: Run the program once to get the reference trace structure
+        let mut reference_ctx = Context::new();
+        let _output = program(&mut reference_ctx)
+            .map_err(|e| InferenceError::Algorithm(format!("Failed to run reference program: {e}")))?;
 
-            // Run the original program to get the structure, but we'll need to modify this
-            // to properly condition on the parameter value
-            program(ctx)
-        };
-
-        // Run the conditioned program
-        let mut ctx = Context::new();
-        let _output = conditioned_program(&mut ctx)
-            .map_err(|e| InferenceError::Algorithm(format!("Failed to evaluate conditioned program: {e}")))?;
-
-        let trace = ctx
+        let reference_trace = reference_ctx
             .trace()
-            .map_err(|e| InferenceError::Algorithm(format!("Failed to get trace: {e}")))?;
+            .map_err(|e| InferenceError::Algorithm(format!("Failed to get reference trace: {e}")))?;
 
-        let log_prob = trace.total_log_prob().to_f64();
+        // Step 2: Find the first sampled (non-observed) parameter in the trace
+        // For single-parameter models, this is the parameter we want to condition on
+        let parameter_address = reference_trace
+            .iter()
+            .find(|site| !site.is_observed)
+            .map(|site| site.address.clone())
+            .ok_or_else(|| InferenceError::Algorithm("No sampled parameters found in trace".to_string()))?;
+
+        // Step 3: Create a modified trace with the proposed parameter value
+        let mut modified_trace = reference_trace.propose_copy();
+        let proposed_value = SimpleScalar::from_f64(parameter_value);
+
+        // Update the parameter site with the proposed value
+        // The log probability will be recalculated automatically during replay
+        let placeholder_log_prob = SimpleScalar::from_f64(0.0);
+        modified_trace
+            .update_site(&parameter_address, proposed_value, placeholder_log_prob)
+            .map_err(|e| InferenceError::Algorithm(format!("Failed to update parameter site: {e}")))?;
+
+        // Step 4: Create replay context and run the program
+        // The replay system will use our proposed value and recalculate all log probabilities
+        let mut replay_ctx = Context::with_trace_replay(modified_trace);
+        let _output = program(&mut replay_ctx)
+            .map_err(|e| InferenceError::Algorithm(format!("Failed to run replay program: {e}")))?;
+
+        // Step 5: Extract the total log probability from the replayed trace
+        let final_trace = replay_ctx
+            .trace()
+            .map_err(|e| InferenceError::Algorithm(format!("Failed to get final trace: {e}")))?;
+
+        let log_prob = final_trace.total_log_prob().to_f64();
 
         if !log_prob.is_finite() {
             return Err(InferenceError::NumericalInstability(format!(
@@ -238,38 +260,50 @@ impl MetropolisHastings {
 impl MCMCSampler<SimpleScalar> for MetropolisHastings {
     fn sample<F>(&self, program: F, config: MCMCConfig) -> Result<MCMCResult<f64>, InferenceError>
     where
-        F: Fn(&mut Context<SimpleScalar>) -> Result<f64, ContextError> + Copy,
+        F: Fn(&mut Context<SimpleScalar>) -> Result<f64, ContextError> + Copy + Sync,
     {
         config.validate()?;
         self.validate_parameters()?;
 
         let start_time = Instant::now();
-        let mut all_chains = Vec::with_capacity(config.chains);
-        let mut total_proposals = 0usize;
-        let mut total_accepted = 0usize;
 
-        // Set up base RNG for chain seeding
+        // Set up base RNG for deterministic chain seeding
         let mut base_rng = if let Some(seed) = config.seed {
             StdRng::seed_from_u64(seed)
         } else {
             StdRng::from_rng(&mut rand::rng())
         };
 
-        // Run each chain independently
-        for chain_id in 0..config.chains {
-            let chain_seed = config
-                .seed
-                .map_or_else(|| base_rng.random::<u64>(), |seed| seed.wrapping_add(chain_id as u64));
+        // Generate seeds for all chains deterministically
+        let chain_seeds: Vec<u64> = (0..config.chains)
+            .map(|chain_id| {
+                config
+                    .seed
+                    .map_or_else(|| base_rng.random::<u64>(), |seed| seed.wrapping_add(chain_id as u64))
+            })
+            .collect();
 
-            let (chain_samples, chain_proposals, chain_accepted) = self.run_chain(program, &config, chain_seed)?;
+        // Use atomic counters for thread-safe statistics accumulation
+        let total_proposals = AtomicUsize::new(0);
+        let total_accepted = AtomicUsize::new(0);
 
-            all_chains.push(chain_samples);
-            #[allow(clippy::arithmetic_side_effects)]
-            {
-                total_proposals += chain_proposals;
-                total_accepted += chain_accepted;
-            }
-        }
+        // Run chains in parallel using Rayon
+        let chain_results: Result<Vec<_>, InferenceError> = chain_seeds
+            .into_par_iter()
+            .map(|chain_seed| {
+                let (chain_samples, chain_proposals, chain_accepted) = self.run_chain(program, &config, chain_seed)?;
+
+                // Update global statistics atomically
+                total_proposals.fetch_add(chain_proposals, Ordering::Relaxed);
+                total_accepted.fetch_add(chain_accepted, Ordering::Relaxed);
+
+                Ok(chain_samples)
+            })
+            .collect();
+
+        let all_chains = chain_results?;
+        let total_proposals = total_proposals.load(Ordering::Relaxed);
+        let total_accepted = total_accepted.load(Ordering::Relaxed);
 
         // Apply thinning and combine samples from all chains
         let mut combined_samples = Vec::new();

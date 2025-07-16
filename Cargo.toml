@@ -92,3 +92,6 @@ approx = "0.5"
 criterion = { version = "0.6", features = ["html_reports"] }
 doc-comment = "0.3"
 proptest = "1.7"
+
+# Parallelization
+rayon = "1.10"

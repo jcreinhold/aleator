@@ -33,7 +33,7 @@ pub trait MCMCSampler<S: Scalar> {
     /// - Convergence diagnostics cannot be computed
     fn sample<F>(&self, program: F, config: MCMCConfig) -> Result<MCMCResult<f64>, InferenceError>
     where
-        F: Fn(&mut Context<S>) -> Result<f64, ContextError> + Copy;
+        F: Fn(&mut Context<S>) -> Result<f64, ContextError> + Copy + Sync;
 
     /// Returns the name of this MCMC algorithm for diagnostics and logging.
     fn algorithm_name(&self) -> &'static str;

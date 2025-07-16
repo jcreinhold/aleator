@@ -7,8 +7,8 @@ use aleator::{
     beta,
     context::Context,
     gamma,
-    inference::mcmc::{MCMCSampler, MetropolisHastings},
     inference::MCMCConfig,
+    inference::mcmc::{MCMCSampler, MetropolisHastings},
     normal,
     scalar::{Scalar, SimpleScalar},
 };
@@ -130,6 +130,7 @@ fn test_multi_chain_consistency() {
             }
 
             // Total samples should equal sum of chain samples
+            #[allow(clippy::arithmetic_side_effects)]
             let total_expected = chains * expected_samples_per_chain;
             prop_assert_eq!(mcmc_result.samples.len(), total_expected);
         }
@@ -189,8 +190,11 @@ fn test_diagnostics_mathematical_constraints() {
 
             // ESS must be positive and <= total samples
             prop_assert!(diag.ess > 0.0, "ESS = {} <= 0", diag.ess);
-            prop_assert!(diag.ess <= mcmc_result.samples.len() as f64 + 1.0,
-                "ESS = {} > total samples = {}", diag.ess, mcmc_result.samples.len());
+            #[allow(clippy::cast_precision_loss)]
+            {
+                prop_assert!(diag.ess <= mcmc_result.samples.len() as f64 + 1.0,
+                    "ESS = {} > total samples = {}", diag.ess, mcmc_result.samples.len());
+            }
 
             // Acceptance rate in [0, 1]
             prop_assert!(diag.acceptance_rate >= 0.0 && diag.acceptance_rate <= 1.0,
@@ -202,8 +206,8 @@ fn test_diagnostics_mathematical_constraints() {
     });
 }
 
-/// Test that validation catches common configuration errors.
 proptest! {
+    /// Test that validation catches common configuration errors.
     #[test]
     fn test_config_validation_catches_errors(
         chains in 0usize..10,
@@ -232,8 +236,8 @@ proptest! {
     }
 }
 
-/// Test that MetropolisHastings constructor validates step size.
 proptest! {
+    /// Test that MetropolisHastings constructor validates step size.
     #[test]
     fn test_mh_constructor_validation(step_size: f64) {
         let result = MetropolisHastings::new(step_size);

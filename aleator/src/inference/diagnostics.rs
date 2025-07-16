@@ -147,6 +147,11 @@ impl ChainDiagnostics {
             .ok_or_else(|| InferenceError::Diagnostics("No chains provided".to_string()))?
             .len();
 
+        // R-hat is undefined for single chain - return 1.0 as a convention
+        if n_chains < 2 {
+            return Ok(1.0);
+        }
+
         // Compute chain means
         let chain_means: Vec<f64> = chains
             .iter()
@@ -200,6 +205,11 @@ impl ChainDiagnostics {
             })
             .sum::<f64>()
             / n_chains as f64;
+
+        // Handle case where within-chain variance is zero or very small
+        if w <= f64::EPSILON {
+            return Ok(1.0);
+        }
 
         // Marginal posterior variance estimate
         #[allow(clippy::cast_precision_loss)]

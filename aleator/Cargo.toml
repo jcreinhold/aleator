@@ -19,6 +19,7 @@ aleator-core = { path = "../aleator-core", version = "0.1.0" }
 aleator-derive = { path = "../aleator-derive", version = "0.1.0" }
 rand = { workspace = true }
 rand_distr = { workspace = true }
+rayon = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 thiserror = { workspace = true }
 
