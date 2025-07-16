@@ -1,16 +1,16 @@
 //! MCMC types for Python bindings
 
-use crate::context::PyContext;
-use crate::error::inference_error_to_pyerr;
+use crate::distributions::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormal, PyUniform};
+use crate::error::{context_error_to_pyerr, inference_error_to_pyerr};
 use crate::init_method::{PyFromPrior, PyFromValue, PyJittered};
 use aleator::context::{Context as RustContext, ContextError};
 use aleator::inference::mcmc::MetropolisHastings as RustMH;
 use aleator::inference::{
     ChainDiagnostics as RustDiagnostics, InitMethod, MCMCConfig as RustConfig, MCMCResult as RustMCMCResult,
 };
-use aleator::scalar::SimpleScalar;
+use aleator::scalar::{Scalar, SimpleScalar};
 use numpy::{IntoPyArray, PyArray1};
-use pyo3::exceptions::{PyRuntimeError, PyValueError};
+use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use std::sync::{Arc, Mutex};
 
@@ -186,6 +186,16 @@ impl PyChainDiagnostics {
         self.inner.divergences
     }
 
+    /// Check if chains have converged
+    pub fn is_converged(&self) -> bool {
+        self.inner.is_converged()
+    }
+
+    /// Get diagnostic warnings
+    pub fn warnings(&self) -> Vec<&'static str> {
+        self.inner.warnings()
+    }
+
     fn __repr__(&self) -> String {
         format!(
             "ChainDiagnostics(r_hat={:.4}, ess={:.1}, acceptance_rate={:.4}, divergences={})",
@@ -203,6 +213,7 @@ pub struct PyMCMCResult {
 #[pymethods]
 impl PyMCMCResult {
     /// Get all samples as numpy array
+    #[getter]
     pub fn samples<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
         self.inner.samples.clone().into_pyarray(py)
     }
@@ -232,6 +243,12 @@ impl PyMCMCResult {
         PyChainDiagnostics {
             inner: self.inner.diagnostics.clone(),
         }
+    }
+
+    /// Get all chains
+    #[getter]
+    fn chains(&self) -> Vec<Vec<f64>> {
+        self.inner.chains.clone()
     }
 
     /// Overall mean across all chains
@@ -275,6 +292,93 @@ impl PyMCMCResult {
         self.inner.chains.len()
     }
 
+    /// Compute quantiles
+    #[allow(clippy::cast_possible_truncation)]
+    #[allow(clippy::cast_sign_loss)]
+    #[allow(clippy::cast_precision_loss)]
+    pub fn quantiles(&self, probs: Vec<f64>) -> PyResult<Vec<f64>> {
+        let mut sorted_samples = self.inner.samples.clone();
+        sorted_samples.sort_by(|a, b| a.partial_cmp(b).unwrap());
+
+        let n = sorted_samples.len();
+        if n == 0 {
+            return Err(PyValueError::new_err("No samples to compute quantiles"));
+        }
+
+        let mut quantiles = Vec::new();
+        for prob in probs {
+            if !(0.0..=1.0).contains(&prob) {
+                return Err(PyValueError::new_err(format!("Probability {prob} must be in [0, 1]")));
+            }
+
+            let index = ((n.saturating_sub(1)) as f64 * prob) as usize;
+            if let Some(&value) = sorted_samples.get(index) {
+                quantiles.push(value);
+            } else {
+                return Err(PyValueError::new_err("Index out of bounds"));
+            }
+        }
+
+        Ok(quantiles)
+    }
+
+    /// Compute highest density interval (HDI)
+    #[allow(clippy::cast_possible_truncation)]
+    #[allow(clippy::cast_sign_loss)]
+    #[allow(clippy::cast_precision_loss)]
+    pub fn hdi(&self, prob: f64) -> PyResult<(f64, f64)> {
+        if !(0.0..1.0).contains(&prob) {
+            return Err(PyValueError::new_err(format!(
+                "Probability must be in (0, 1), got {prob}"
+            )));
+        }
+
+        let mut sorted_samples = self.inner.samples.clone();
+        sorted_samples.sort_by(|a, b| a.partial_cmp(b).unwrap());
+
+        let n = sorted_samples.len();
+        if n == 0 {
+            return Err(PyValueError::new_err("No samples to compute HDI"));
+        }
+
+        // Simple HDI implementation: find narrowest interval containing prob mass
+        let n_included = ((n as f64) * prob).ceil() as usize;
+        if n_included >= n {
+            let first = sorted_samples.first().copied().unwrap_or(0.0);
+            let last = sorted_samples.last().copied().unwrap_or(0.0);
+            return Ok((first, last));
+        }
+
+        let mut min_width = f64::INFINITY;
+        let mut best_low = 0;
+
+        for i in 0..=(n.saturating_sub(n_included)) {
+            let low_idx = i;
+            let high_idx = i.saturating_add(n_included).saturating_sub(1);
+
+            if let (Some(&low), Some(&high)) = (sorted_samples.get(low_idx), sorted_samples.get(high_idx)) {
+                let width = high - low;
+                if width < min_width {
+                    min_width = width;
+                    best_low = i;
+                }
+            }
+        }
+
+        let low_idx = best_low;
+        let high_idx = best_low.saturating_add(n_included).saturating_sub(1);
+
+        match (sorted_samples.get(low_idx), sorted_samples.get(high_idx)) {
+            (Some(&low), Some(&high)) => Ok((low, high)),
+            _ => Err(PyValueError::new_err("Failed to compute HDI")),
+        }
+    }
+
+    /// Get total number of samples across all chains
+    const fn __len__(&self) -> usize {
+        self.inner.samples.len()
+    }
+
     fn __repr__(&self) -> String {
         format!(
             "MCMCResult(chains={}, samples={}, mean={:.4}, std={:.4})",
@@ -283,6 +387,85 @@ impl PyMCMCResult {
             self.mean(),
             self.std()
         )
+    }
+}
+
+/// MCMC context wrapper that borrows from the Rust context
+/// This is used internally during MCMC sampling to bridge Python and Rust
+///
+/// We use Send+Sync here because the context is only used temporarily
+/// within the GIL-protected scope and the raw pointer is valid for
+/// the duration of the MCMC sampling
+#[pyclass(name = "MCMCContext")]
+struct PyMCMCContext {
+    ctx_ptr: *mut RustContext<SimpleScalar>,
+}
+
+// Safety: The context pointer is only valid during MCMC sampling
+// and we ensure all access happens within GIL-protected sections
+unsafe impl Send for PyMCMCContext {}
+unsafe impl Sync for PyMCMCContext {}
+
+#[pymethods]
+impl PyMCMCContext {
+    /// Sample from a distribution
+    pub fn sample(&mut self, name: &str, distribution: &Bound<'_, PyAny>) -> PyResult<f64> {
+        // Safety: The context pointer is valid for the duration of the MCMC sampling
+        let ctx = unsafe { &mut *self.ctx_ptr };
+
+        // Try each distribution type
+        let result = if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
+            ctx.sample(name, &dist.inner).map_err(context_error_to_pyerr)?
+        } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
+            ctx.sample(name, &dist.inner).map_err(context_error_to_pyerr)?
+        } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
+            ctx.sample(name, &dist.inner).map_err(context_error_to_pyerr)?
+        } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
+            ctx.sample(name, &dist.inner).map_err(context_error_to_pyerr)?
+        } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
+            ctx.sample(name, &dist.inner).map_err(context_error_to_pyerr)?
+        } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
+            ctx.sample(name, &dist.inner).map_err(context_error_to_pyerr)?
+        } else {
+            return Err(PyTypeError::new_err("Unsupported distribution type"));
+        };
+
+        Ok(result.to_f64())
+    }
+
+    /// Observe a value from a distribution
+    pub fn observe(&mut self, name: &str, distribution: &Bound<'_, PyAny>, value: f64) -> PyResult<()> {
+        // Safety: The context pointer is valid for the duration of the MCMC sampling
+        let ctx = unsafe { &mut *self.ctx_ptr };
+        let scalar_value = SimpleScalar::from_f64(value);
+
+        // Try each distribution type
+        if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
+            ctx.observe(name, &dist.inner, scalar_value.to_f64())
+                .map_err(context_error_to_pyerr)
+        } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
+            ctx.observe(name, &dist.inner, scalar_value.to_f64())
+                .map_err(context_error_to_pyerr)
+        } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
+            ctx.observe(name, &dist.inner, scalar_value.to_f64())
+                .map_err(context_error_to_pyerr)
+        } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
+            ctx.observe(name, &dist.inner, scalar_value.to_f64())
+                .map_err(context_error_to_pyerr)
+        } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
+            ctx.observe(name, &dist.inner, scalar_value.to_f64())
+                .map_err(context_error_to_pyerr)
+        } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
+            ctx.observe(name, &dist.inner, scalar_value.to_f64())
+                .map_err(context_error_to_pyerr)
+        } else {
+            return Err(PyTypeError::new_err("Unsupported distribution type"));
+        }
+    }
+
+    fn __repr__(&self) -> String {
+        let _ = self; // Silence unused warning
+        "MCMCContext()".to_string()
     }
 }
 
@@ -330,7 +513,7 @@ impl PyMetropolisHastings {
 
     /// Run MCMC sampling
     #[allow(clippy::needless_pass_by_value)]
-    pub fn sample(&self, _py: Python<'_>, program: PyObject, config: &PyMCMCConfig) -> PyResult<PyMCMCResult> {
+    pub fn sample(&self, py: Python<'_>, program: PyObject, config: &PyMCMCConfig) -> PyResult<PyMCMCResult> {
         use aleator::inference::mcmc::MCMCSampler;
 
         let mh = self
@@ -341,43 +524,48 @@ impl PyMetropolisHastings {
         let mh_clone = (*mh).clone();
         drop(mh);
 
-        // Run sampling
-        let result = mh_clone
-            .sample(
+        // Create a thread-safe wrapper for the Python program
+        let program_wrapper = Arc::new(program);
+
+        // Run sampling using the standard Rust implementation
+        // The key fix is to ensure we release the GIL during computation
+        let result = py.allow_threads(|| {
+            mh_clone.sample(
                 |ctx: &mut RustContext<SimpleScalar>| -> Result<f64, ContextError> {
-                    // Acquire GIL to call Python function
+                    // Acquire GIL only when calling Python
                     Python::with_gil(|py| {
-                        // Create Python context wrapper
-                        let py_ctx = PyContext {
-                            inner: Arc::new(Mutex::new(std::mem::replace(ctx, RustContext::new()))),
+                        // Create a temporary Python context wrapper
+                        let py_ctx = PyMCMCContext {
+                            ctx_ptr: std::ptr::from_mut(ctx),
                         };
 
-                        // Add the context to the module to make it accessible
+                        // Create Python object
                         let py_ctx_ref = Py::new(py, py_ctx)?;
 
                         // Call the Python program function
-                        let result = program.call1(py, (py_ctx_ref.clone_ref(py),))?;
+                        let result = program_wrapper.call1(py, (py_ctx_ref.clone_ref(py),))?;
                         let value: f64 = result.extract(py)?;
 
-                        // Restore the Rust context by swapping it back
-                        let py_ctx_bound = py_ctx_ref.bind(py);
-                        let py_ctx_borrowed = py_ctx_bound.borrow();
-                        let mut locked = py_ctx_borrowed
-                            .inner
-                            .lock()
-                            .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
-                        std::mem::swap(ctx, &mut *locked);
-                        drop(locked);
+                        // Explicitly drop the Python object while we still have the GIL
+                        // This ensures it's dropped on the same thread that created it
+                        drop(py_ctx_ref);
 
                         Ok(value)
                     })
-                    .map_err(|_: PyErr| ContextError::InvalidLogProb(f64::NAN))
+                    .map_err(|e: PyErr| {
+                        Python::with_gil(|py| {
+                            e.print(py);
+                        });
+                        ContextError::InvalidLogProb(f64::NAN)
+                    })
                 },
                 config.inner.clone(),
             )
-            .map_err(inference_error_to_pyerr)?;
+        });
 
-        Ok(PyMCMCResult { inner: result })
+        result
+            .map(|r| PyMCMCResult { inner: r })
+            .map_err(inference_error_to_pyerr)
     }
 
     fn __repr__(&self) -> String {
