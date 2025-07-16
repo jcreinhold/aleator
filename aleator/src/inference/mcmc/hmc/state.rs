@@ -4,13 +4,22 @@ use std::fmt::Debug;
 /// State in phase space (position, momentum)
 #[derive(Debug)]
 pub struct PhaseState<B: GradientBackend> {
+    /// Position coordinates in parameter space
     pub position: Vec<B::Scalar>,
+    /// Momentum coordinates in phase space
     pub momentum: Vec<B::Scalar>,
+    /// Log probability at current position
     pub log_prob: B::Scalar,
+    /// Gradient of log probability at current position
     pub gradient: Vec<B::Scalar>,
 }
 
 impl<B: GradientBackend> PhaseState<B> {
+    /// Create a new phase state
+    ///
+    /// # Panics
+    ///
+    /// Panics if position, momentum, and gradient vectors have different lengths.
     pub fn new(
         position: Vec<B::Scalar>,
         momentum: Vec<B::Scalar>,
@@ -28,16 +37,26 @@ impl<B: GradientBackend> PhaseState<B> {
         }
     }
 
+    /// Get the dimensionality of the phase space
     pub const fn dimensionality(&self) -> usize {
         self.position.len()
     }
 
     /// Compute kinetic energy: K = ½pᵀM⁻¹p
+    ///
+    /// # Panics
+    ///
+    /// Panics if the mass matrix inverse dimension doesn't match the momentum dimension.
     pub fn kinetic_energy(&self, mass_matrix_inv: &[B::Scalar]) -> B::Scalar {
         let mut energy = B::from_f64(0.0);
         for (i, p_i) in self.momentum.iter().enumerate() {
             let contribution = B::mul(p_i, p_i);
-            let weighted = B::mul(&contribution, &mass_matrix_inv[i]);
+            let weighted = B::mul(
+                &contribution,
+                mass_matrix_inv
+                    .get(i)
+                    .expect("Mass matrix dimension should match position dimension"),
+            );
             energy = B::add(&energy, &weighted);
         }
         B::mul(&energy, &B::from_f64(0.5))
@@ -90,8 +109,7 @@ mod tests {
         let log_prob = TestBackend::from_f64(-2.5);
         let gradient = vec![TestBackend::from_f64(0.2), TestBackend::from_f64(-0.4)];
 
-        let state =
-            PhaseState::<TestBackend>::new(position.clone(), momentum.clone(), log_prob.clone(), gradient.clone());
+        let state = PhaseState::<TestBackend>::new(position, momentum, log_prob, gradient);
 
         assert_eq!(state.dimensionality(), 2);
         assert_eq!(state.position.len(), 2);

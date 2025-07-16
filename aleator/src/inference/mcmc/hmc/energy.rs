@@ -10,8 +10,15 @@ pub struct EnergyDiagnostics<B: GradientBackend> {
 }
 
 impl<B: GradientBackend> EnergyDiagnostics<B> {
+    /// Create energy diagnostics comparing initial and final states
+    ///
+    /// # Panics
+    ///
+    /// Panics if mass matrix operations fail. This should only happen with invalid mass matrices.
     pub fn new(initial_state: &PhaseState<B>, final_state: &PhaseState<B>, mass_matrix: &MassMatrix<B>) -> Self {
-        let mass_inv = mass_matrix.inverse_diagonal();
+        let mass_inv = mass_matrix
+            .inverse_diagonal()
+            .expect("Mass matrix should be valid for energy calculations");
 
         let initial_hamiltonian = initial_state.hamiltonian(&mass_inv);
         let final_hamiltonian = final_state.hamiltonian(&mass_inv);
@@ -27,22 +34,27 @@ impl<B: GradientBackend> EnergyDiagnostics<B> {
         }
     }
 
+    /// Get the initial energy (Hamiltonian)
     pub const fn initial_energy(&self) -> &B::Scalar {
         &self.initial_hamiltonian
     }
 
+    /// Get the final energy (Hamiltonian)
     pub const fn final_energy(&self) -> &B::Scalar {
         &self.final_hamiltonian
     }
 
+    /// Get the absolute energy error (final - initial)
     pub const fn energy_error(&self) -> &B::Scalar {
         &self.energy_error
     }
 
+    /// Get the relative energy error (|error| / |initial|)
     pub const fn relative_error(&self) -> &B::Scalar {
         &self.relative_error
     }
 
+    /// Check if energy is conserved within the given tolerance
     pub fn is_energy_conserved(&self, tolerance: f64) -> bool {
         B::to_f64(&B::abs(&self.relative_error)) < tolerance
     }

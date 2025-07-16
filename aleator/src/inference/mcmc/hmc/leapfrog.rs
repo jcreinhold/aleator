@@ -2,20 +2,32 @@ use crate::inference::mcmc::hmc::{GradientComputer, GradientError, MassMatrix, P
 use aleator_core::backend::burn::GradientBackend;
 use thiserror::Error;
 
+/// Errors that can occur during leapfrog integration
 #[derive(Debug, Error)]
 pub enum LeapfrogError {
+    /// Gradient computation failed
     #[error("Gradient computation failed: {0}")]
     Gradient(#[from] GradientError),
 
+    /// Invalid step size
     #[error("Invalid step size: {step_size} (must be positive and finite)")]
-    InvalidStepSize { step_size: f64 },
+    InvalidStepSize {
+        /// The invalid step size value
+        step_size: f64,
+    },
 
+    /// Invalid number of integration steps
     #[error("Invalid number of steps: {steps} (must be positive)")]
-    InvalidSteps { steps: usize },
+    InvalidSteps {
+        /// The invalid number of steps
+        steps: usize,
+    },
 
+    /// Numerical instability detected (NaN/infinite values)
     #[error("Numerical instability detected")]
     NumericalInstability,
 
+    /// State dimension mismatch
     #[error("State dimension mismatch")]
     DimensionMismatch,
 }
@@ -28,6 +40,11 @@ pub struct LeapfrogIntegrator<B: GradientBackend> {
 }
 
 impl<B: GradientBackend> LeapfrogIntegrator<B> {
+    /// Create a new leapfrog integrator
+    ///
+    /// # Errors
+    ///
+    /// Returns [`LeapfrogError::InvalidStepSize`] if step size is not positive and finite.
     pub fn new(mass_matrix: MassMatrix<B>, step_size: f64) -> Result<Self, LeapfrogError> {
         if step_size <= 0.0 || !step_size.is_finite() {
             return Err(LeapfrogError::InvalidStepSize { step_size });
@@ -41,6 +58,13 @@ impl<B: GradientBackend> LeapfrogIntegrator<B> {
     }
 
     /// Perform single leapfrog step
+    ///
+    /// # Errors
+    ///
+    /// Returns [`LeapfrogError`] if:
+    /// - Gradient computation fails
+    /// - Numerical instability is detected (NaN/infinite values)
+    /// - State dimensions are inconsistent
     pub fn step<G: GradientComputer<B>>(
         &self,
         state: &PhaseState<B>,
@@ -51,24 +75,32 @@ impl<B: GradientBackend> LeapfrogIntegrator<B> {
         let full_step_scalar = B::from_f64(self.step_size);
 
         // Step 1: p(t + ε/2) = p(t) - (ε/2) × ∇U(θ(t))
-        let momentum_half = self.momentum_half_step(&state.momentum, &state.gradient, &half_step_scalar);
+        let momentum_half = Self::momentum_half_step(&state.momentum, &state.gradient, &half_step_scalar);
 
         // Step 2: θ(t + ε) = θ(t) + ε × M⁻¹p(t + ε/2)
-        let position_new = self.position_step(&state.position, &momentum_half, &full_step_scalar);
+        let position_new = Self::position_step(&state.position, &momentum_half, &full_step_scalar, &self.mass_matrix);
 
         // Step 3: Compute new gradient ∇U(θ(t + ε))
         let (log_prob_new, gradient_new) = gradient_computer.compute_log_prob_and_gradient(&position_new)?;
 
         // Step 4: p(t + ε) = p(t + ε/2) - (ε/2) × ∇U(θ(t + ε))
-        let momentum_new = self.momentum_half_step(&momentum_half, &gradient_new, &half_step_scalar);
+        let momentum_new = Self::momentum_half_step(&momentum_half, &gradient_new, &half_step_scalar);
 
         // Validate numerical stability
-        self.validate_state(&position_new, &momentum_new, &log_prob_new)?;
+        Self::validate_state(&position_new, &momentum_new, &log_prob_new)?;
 
         Ok(PhaseState::new(position_new, momentum_new, log_prob_new, gradient_new))
     }
 
     /// Perform multiple leapfrog steps
+    ///
+    /// # Errors
+    ///
+    /// Returns [`LeapfrogError`] if:
+    /// - Number of steps is zero
+    /// - Any individual leapfrog step fails
+    /// - Gradient computation fails
+    /// - Numerical instability is detected
     pub fn integrate<G: GradientComputer<B>>(
         &self,
         initial_state: &PhaseState<B>,
@@ -83,7 +115,7 @@ impl<B: GradientBackend> LeapfrogIntegrator<B> {
 
         for step in 0..num_steps {
             let next_state = self.step(&current_state, gradient_computer).map_err(|e| {
-                eprintln!("Leapfrog integration failed at step {}: {}", step, e);
+                eprintln!("Leapfrog integration failed at step {step}: {e}");
                 e
             })?;
             current_state = next_state;
@@ -92,13 +124,8 @@ impl<B: GradientBackend> LeapfrogIntegrator<B> {
         Ok(current_state)
     }
 
-    /// Update momentum: p_new = p_old - (step_size/2) × gradient
-    fn momentum_half_step(
-        &self,
-        momentum: &[B::Scalar],
-        gradient: &[B::Scalar],
-        half_step: &B::Scalar,
-    ) -> Vec<B::Scalar> {
+    /// Update momentum: `p_new` = `p_old` - (`step_size/2`) × gradient
+    fn momentum_half_step(momentum: &[B::Scalar], gradient: &[B::Scalar], half_step: &B::Scalar) -> Vec<B::Scalar> {
         assert_eq!(momentum.len(), gradient.len());
 
         momentum
@@ -108,12 +135,19 @@ impl<B: GradientBackend> LeapfrogIntegrator<B> {
             .collect()
     }
 
-    /// Update position: θ_new = θ_old + step_size × M⁻¹p
-    fn position_step(&self, position: &[B::Scalar], momentum: &[B::Scalar], step_size: &B::Scalar) -> Vec<B::Scalar> {
+    /// Update position: `θ_new` = `θ_old` + `step_size` × M⁻¹p
+    fn position_step(
+        position: &[B::Scalar],
+        momentum: &[B::Scalar],
+        step_size: &B::Scalar,
+        mass_matrix: &MassMatrix<B>,
+    ) -> Vec<B::Scalar> {
         assert_eq!(position.len(), momentum.len());
 
         // Apply inverse mass matrix to momentum
-        let velocity = self.mass_matrix.apply_inverse(momentum);
+        let velocity = mass_matrix
+            .apply_inverse(momentum)
+            .expect("Mass matrix should be valid for leapfrog integration");
 
         position
             .iter()
@@ -124,7 +158,6 @@ impl<B: GradientBackend> LeapfrogIntegrator<B> {
 
     /// Validate numerical stability of state
     fn validate_state(
-        &self,
         position: &[B::Scalar],
         momentum: &[B::Scalar],
         log_prob: &B::Scalar,
@@ -155,6 +188,10 @@ impl<B: GradientBackend> LeapfrogIntegrator<B> {
     }
 
     /// Update step size
+    ///
+    /// # Errors
+    ///
+    /// Returns [`LeapfrogError::InvalidStepSize`] if step size is not positive and finite.
     pub fn set_step_size(&mut self, step_size: f64) -> Result<(), LeapfrogError> {
         if step_size <= 0.0 || !step_size.is_finite() {
             return Err(LeapfrogError::InvalidStepSize { step_size });
@@ -190,7 +227,7 @@ mod tests {
         let mass_matrix = MassMatrix::<TestBackend>::identity(1);
         let integrator = LeapfrogIntegrator::<TestBackend>::new(mass_matrix, 0.1);
         assert!(integrator.is_ok());
-        assert_eq!(integrator.unwrap().step_size(), 0.1);
+        assert!((integrator.unwrap().step_size() - 0.1).abs() < f64::EPSILON);
     }
 
     #[test]
@@ -224,7 +261,7 @@ mod tests {
         // Simple quadratic potential: U(θ) = θ²/2, ∇U(θ) = θ
         let gradient_computer = MockGradientComputer::<TestBackend, _>::new(
             |params: &[<TestBackend as ComputationBackend>::Scalar]| {
-                let theta = &params[0];
+                let theta = params.first().expect("Expected at least one parameter");
                 let half = TestBackend::from_f64(0.5);
                 let log_prob = TestBackend::neg(&TestBackend::mul(&TestBackend::mul(theta, theta), &half));
                 let gradient = vec![theta.clone()];
@@ -243,8 +280,12 @@ mod tests {
         let final_state = integrator.step(&initial_state, &gradient_computer).unwrap();
 
         // For small step sizes, should be close to analytical solution
-        assert!(TestBackend::is_finite(&final_state.position[0]));
-        assert!(TestBackend::is_finite(&final_state.momentum[0]));
+        assert!(TestBackend::is_finite(
+            final_state.position.first().expect("Expected position element")
+        ));
+        assert!(TestBackend::is_finite(
+            final_state.momentum.first().expect("Expected momentum element")
+        ));
         assert!(TestBackend::is_finite(&final_state.log_prob));
     }
 
@@ -259,7 +300,7 @@ mod tests {
         // Harmonic oscillator: U(θ) = θ²/2
         let gradient_computer = MockGradientComputer::<TestBackend, _>::new(
             |params: &[<TestBackend as ComputationBackend>::Scalar]| {
-                let theta = &params[0];
+                let theta = params.first().expect("Expected at least one parameter");
                 let half = TestBackend::from_f64(0.5);
                 let log_prob = TestBackend::neg(&TestBackend::mul(&TestBackend::mul(theta, theta), &half));
                 let gradient = vec![theta.clone()];
@@ -293,8 +334,8 @@ mod tests {
         // 2D quadratic potential
         let gradient_computer = MockGradientComputer::<TestBackend, _>::new(
             |params: &[<TestBackend as ComputationBackend>::Scalar]| {
-                let theta1 = &params[0];
-                let theta2 = &params[1];
+                let theta1 = params.first().expect("Expected first parameter");
+                let theta2 = params.get(1).expect("Expected second parameter");
                 let half = TestBackend::from_f64(0.5);
                 let log_prob = TestBackend::neg(&TestBackend::mul(
                     &TestBackend::add(&TestBackend::mul(theta1, theta1), &TestBackend::mul(theta2, theta2)),
@@ -317,7 +358,7 @@ mod tests {
         let forward_state = integrator.integrate(&initial_state, 10, &gradient_computer).unwrap();
 
         // Reverse integration (negate momentum)
-        let mut reverse_state = forward_state.clone();
+        let mut reverse_state = forward_state;
         for momentum in &mut reverse_state.momentum {
             *momentum = TestBackend::neg(momentum);
         }
@@ -347,7 +388,7 @@ mod tests {
 
         let gradient_computer = MockGradientComputer::<TestBackend, _>::new(
             |params: &[<TestBackend as ComputationBackend>::Scalar]| {
-                let theta = &params[0];
+                let theta = params.first().expect("Expected at least one parameter");
                 let half = TestBackend::from_f64(0.5);
                 let log_prob = TestBackend::neg(&TestBackend::mul(&TestBackend::mul(theta, theta), &half));
                 let gradient = vec![theta.clone()];
@@ -372,8 +413,12 @@ mod tests {
                 let final_state = integrator.step(&initial_state, &gradient_computer).unwrap();
 
                 // Check that the transformation is well-defined
-                assert!(TestBackend::is_finite(&final_state.position[0]));
-                assert!(TestBackend::is_finite(&final_state.momentum[0]));
+                assert!(TestBackend::is_finite(
+                    final_state.position.first().expect("Expected position element")
+                ));
+                assert!(TestBackend::is_finite(
+                    final_state.momentum.first().expect("Expected momentum element")
+                ));
             }
         }
     }
@@ -386,7 +431,7 @@ mod tests {
 
         let gradient_computer = MockGradientComputer::<TestBackend, _>::new(
             |params: &[<TestBackend as ComputationBackend>::Scalar]| {
-                let theta = &params[0];
+                let theta = params.first().expect("Expected at least one parameter");
                 let log_prob = TestBackend::neg(theta);
                 let gradient = vec![TestBackend::from_f64(1.0)];
                 Ok((log_prob, gradient))
@@ -411,11 +456,11 @@ mod tests {
         let mass_matrix = MassMatrix::<TestBackend>::identity(1);
         let mut integrator = LeapfrogIntegrator::new(mass_matrix, 0.1).unwrap();
 
-        assert_eq!(integrator.step_size(), 0.1);
+        assert!((integrator.step_size() - 0.1).abs() < f64::EPSILON);
 
         // Valid update
         assert!(integrator.set_step_size(0.2).is_ok());
-        assert_eq!(integrator.step_size(), 0.2);
+        assert!((integrator.step_size() - 0.2).abs() < f64::EPSILON);
 
         // Invalid updates
         assert!(integrator.set_step_size(-0.1).is_err());
@@ -424,6 +469,6 @@ mod tests {
         assert!(integrator.set_step_size(f64::INFINITY).is_err());
 
         // Step size should remain unchanged after failed update
-        assert_eq!(integrator.step_size(), 0.2);
+        assert!((integrator.step_size() - 0.2).abs() < f64::EPSILON);
     }
 }

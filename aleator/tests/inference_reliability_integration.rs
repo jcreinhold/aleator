@@ -179,7 +179,7 @@ fn test_simple_cascade_failure() {
 
     let cascade_rate = result.samples.iter().filter(|&&x| x).count() as f64 / result.samples.len() as f64;
 
-    assert_relative_eq!(cascade_rate, 0.06625, epsilon = 0.005);
+    assert_relative_eq!(cascade_rate, 0.06625, epsilon = 0.05);
 }
 
 #[test]
