@@ -1,45 +1,124 @@
 //! Inference system based on context-driven execution.
 //!
-//! This module implements the next-generation inference algorithms using the
-//! scalar abstraction and context-based execution model for maximum performance,
-//! mathematical correctness, and idiomatic Rust usage.
+//! This module provides a comprehensive suite of inference algorithms for probabilistic
+//! programming, built on the scalar abstraction and context-based execution model for
+//! maximum performance, mathematical correctness, and idiomatic Rust usage.
+//!
+//! # Available Algorithms
+//!
+//! ## Forward Sampling
+//! - **`ForwardSampling`**: Samples from the prior distribution (no conditioning)
+//!
+//! ## MCMC Algorithms  
+//! - **`MetropolisHastings`**: Classic random-walk MCMC
+//! - **HMC**: Hamiltonian Monte Carlo (future)
+//! - **NUTS**: No U-Turn Sampler (future)
+//!
+//! # Examples
+//!
+//! ## Forward Sampling
+//! ```rust
+//! use aleator::inference::{ForwardSampling, InferenceConfig};
+//! use aleator::{normal, Context};
+//! use aleator::scalar::SimpleScalar;
+//!
+//! let sampler = ForwardSampling::new();
+//! let config = InferenceConfig::new(1000);
+//! let result = sampler.sample(&|ctx: &mut Context<SimpleScalar>| {
+//!     let x = ctx.sample("x", &normal(0.0, 1.0))?;
+//!     Ok(x.to_f64())
+//! }, &config)?;
+//! # Ok::<(), aleator::inference::InferenceError>(())
+//! ```
+//!
+//! ## MCMC Sampling
+//! ```rust
+//! use aleator::inference::mcmc::{MetropolisHastings, MCMCSampler};
+//! use aleator::inference::MCMCConfig;
+//! use aleator::{beta, bernoulli, Context};
+//! use aleator::scalar::SimpleScalar;
+//!
+//! let mcmc = MetropolisHastings::new(0.1)?;
+//! let config = MCMCConfig::new().chains(4).warmup(1000).samples(2000);
+//! let result = mcmc.sample(|ctx: &mut Context<SimpleScalar>| {
+//!     let theta = ctx.sample("theta", &beta(1.0, 1.0))?;
+//!     ctx.observe("obs", &bernoulli(theta.to_f64()), 1.0)?;
+//!     Ok(theta.to_f64())
+//! }, config)?;
+//! # Ok::<(), aleator::inference::InferenceError>(())
+//! ```
 
 pub mod config;
 pub mod diagnostics;
 pub mod errors;
+pub mod forward_sampling;
+pub mod mcmc;
 pub mod results;
 
+// Re-export core types and configs
 pub use config::{InferenceConfig, InitMethod, MCMCConfig};
 pub use diagnostics::ChainDiagnostics;
 pub use errors::InferenceError;
 pub use results::{InferenceDiagnostics, InferenceResult, MCMCResult};
 
+// Re-export algorithms
+pub use forward_sampling::ForwardSampling;
+pub use mcmc::{MCMCSampler, MetropolisHastings};
+
 use crate::context::{Context, ContextError};
 use crate::scalar::Scalar;
-use rand::SeedableRng;
-use rand::rngs::StdRng;
-use std::marker::PhantomData;
 
-/// Inference algorithm selection.
+/// Inference algorithm selection enumeration.
+///
+/// Used for algorithm dispatch and configuration in high-level interfaces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Algorithm {
-    /// Forward sampling from the prior.
+    /// Forward sampling from the prior distribution.
     ForwardSampling,
-    /// Metropolis-Hastings MCMC (future).
+    /// Metropolis-Hastings MCMC algorithm.
     MetropolisHastings,
-    /// Hamiltonian Monte Carlo (future).
+    /// Hamiltonian Monte Carlo (future implementation).
     HMC,
-    /// No U-Turn Sampler (future).
+    /// No U-Turn Sampler (future implementation).
     NUTS,
-    /// Variational inference (future).
+    /// Variational inference (future implementation).
     Variational,
 }
 
 /// Trait for probabilistic programs that can be executed with a context.
+///
+/// This trait abstracts over different representations of probabilistic programs,
+/// allowing both closures and structured program types to be used with inference algorithms.
+///
+/// # Examples
+///
+/// ```rust
+/// use aleator::inference::Program;
+/// use aleator::{normal, Context};
+/// use aleator::scalar::SimpleScalar;
+///
+/// // Closure automatically implements Program
+/// let program = |ctx: &mut Context<SimpleScalar>| {
+///     let x = ctx.sample("x", &normal(0.0, 1.0))?;
+///     Ok(x.to_f64())
+/// };
+///
+/// // Can be used with any inference algorithm
+/// # Ok::<(), aleator::context::ContextError>(())
+/// ```
 pub trait Program<S: Scalar> {
     /// The output type of the program.
     type Output;
+
     /// Executes the program with the given context.
+    ///
+    /// # Arguments
+    ///
+    /// * `ctx` - The execution context for sampling and observation
+    ///
+    /// # Returns
+    ///
+    /// The result of program execution.
     ///
     /// # Errors
     ///
@@ -59,92 +138,38 @@ where
     }
 }
 
-/// Forward sampling algorithm that samples from the prior distribution.
-pub struct ForwardSampling<S: Scalar> {
-    _phantom: PhantomData<S>,
-}
-
-impl<S: Scalar> ForwardSampling<S> {
-    /// Creates a new forward sampler.
-    pub const fn new() -> Self {
-        Self { _phantom: PhantomData }
-    }
-
-    /// Samples from the program using forward sampling.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if program execution fails or configuration is invalid.
-    pub fn sample<P>(&self, program: &P, config: &InferenceConfig) -> Result<InferenceResult<P::Output>, InferenceError>
-    where
-        P: Program<S>,
-        P::Output: Clone,
-    {
-        config.validate()?;
-
-        let mut samples = Vec::with_capacity(config.num_samples);
-        let mut total_log_prob = S::zero();
-        let start_time = std::time::Instant::now();
-
-        // Set up RNG
-        let mut rng = if let Some(seed) = config.seed {
-            StdRng::seed_from_u64(seed)
-        } else {
-            StdRng::from_rng(&mut rand::rng())
-        };
-
-        for _ in 0..config.num_samples {
-            let mut ctx = Context::with_rng(StdRng::from_rng(&mut rng));
-            let output = program.call(&mut ctx)?;
-            let trace = ctx.trace()?;
-            let log_prob = trace.total_log_prob();
-
-            #[allow(clippy::arithmetic_side_effects)]
-            {
-                total_log_prob = total_log_prob + log_prob;
-            }
-
-            samples.push(output);
-        }
-
-        let elapsed = start_time.elapsed();
-        let mut diagnostics = InferenceDiagnostics::new();
-
-        if !samples.is_empty() {
-            let mean_log_prob = {
-                let len = samples.len();
-                if len == 0 {
-                    0.0
-                } else {
-                    #[allow(clippy::cast_precision_loss)]
-                    {
-                        total_log_prob.to_f64() / (len as f64)
-                    }
-                }
-            };
-            diagnostics.mean_log_prob = Some(mean_log_prob);
-        }
-
-        Ok(InferenceResult {
-            samples,
-            elapsed_secs: elapsed.as_secs_f64(),
-            effective_samples: config.num_samples,
-            diagnostics,
-        })
-    }
-}
-
-impl<S: Scalar> Default for ForwardSampling<S> {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-/// Simple high-level inference function for common use cases.
+/// High-level inference function for simple use cases.
+///
+/// This provides a convenient interface for forward sampling without needing
+/// to explicitly create a `ForwardSampling` instance.
+///
+/// # Arguments
+///
+/// * `program` - The probabilistic program to sample from
+/// * `config` - Configuration for the inference algorithm
+///
+/// # Returns
+///
+/// Results containing samples and diagnostics.
 ///
 /// # Errors
 ///
 /// Returns an error if program execution fails or configuration is invalid.
+///
+/// # Examples
+///
+/// ```rust
+/// use aleator::inference::{infer, InferenceConfig};
+/// use aleator::{normal, Context};
+/// use aleator::scalar::SimpleScalar;
+///
+/// let config = InferenceConfig::new(100);
+/// let result = infer(|ctx: &mut Context<SimpleScalar>| {
+///     let x = ctx.sample("x", &normal(0.0, 1.0))?;
+///     Ok(x.to_f64())
+/// }, config)?;
+/// # Ok::<(), aleator::inference::InferenceError>(())
+/// ```
 #[allow(clippy::needless_pass_by_value)]
 pub fn infer<P>(program: P, config: InferenceConfig) -> Result<InferenceResult<P::Output>, InferenceError>
 where

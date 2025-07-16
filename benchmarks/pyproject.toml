@@ -80,13 +80,24 @@ select = [
 known-first-party = ["aleator_py"]
 
 [tool.ruff.lint.per-file-ignores]
-"scripts/run_benchmarks.py" = ["PLR0913"]  # Too many arguments (typer commands)
-"src/aleator_benchmarks/models/base.py" = ["ANN401"]  # Protocol definitions need Any
-"src/aleator_benchmarks/models/conjugate.py" = ["ANN401", "PLC0415"]  # Model functions need Any, scipy imports
-"src/aleator_benchmarks/models/standard.py" = ["ANN401", "N803"]  # Model functions need Any, X/y naming convention
-"src/aleator_benchmarks/performance.py" = ["ANN401", "PLR0913", "PLC0415"]  # Performance profiling
-"src/aleator_benchmarks/runners/*.py" = ["ANN401", "PLR0913", "PLR0912", "PLR0915", "PLC0415", "TID252", "NPY002", "UP038", "PTH123", "PD901"]  # Runner complexity
-"src/aleator_benchmarks/validation.py" = ["PLR0913"]  # Complex validation function
+"scripts/run_benchmarks.py" = ["PLR0913"] # Too many arguments (typer commands)
+"src/aleator_benchmarks/models/base.py" = ["ANN401"] # Protocol definitions need Any
+"src/aleator_benchmarks/models/conjugate.py" = ["ANN401", "PLC0415"] # Model functions need Any, scipy imports
+"src/aleator_benchmarks/models/standard.py" = ["ANN401", "N803"] # Model functions need Any, X/y naming convention
+"src/aleator_benchmarks/performance.py" = ["ANN401", "PLC0415", "PLR0913"] # Performance profiling
+"src/aleator_benchmarks/runners/*.py" = [
+  "ANN401",
+  "NPY002",
+  "PD901",
+  "PLC0415",
+  "PLR0912",
+  "PLR0913",
+  "PLR0915",
+  "PTH123",
+  "TID252",
+  "UP038",
+] # Runner complexity
+"src/aleator_benchmarks/validation.py" = ["PLR0913"] # Complex validation function
 "tests/*" = ["S101", "S106", "S108"]
 
 [tool.mypy]
@@ -99,16 +110,16 @@ module = ["tests.*"]
 
 [[tool.mypy.overrides]]
 ignore_missing_imports = true
-module = ["aleator_py", "cmdstanpy.*", "arviz.*", "plotly.*"]
+module = ["aleator_py", "arviz.*", "cmdstanpy.*", "plotly.*"]
 
 [[tool.mypy.overrides]]
-ignore_missing_imports = true
 disallow_untyped_calls = false
+ignore_missing_imports = true
 module = ["pyro", "pyro.*", "torch.optim"]
 
 [[tool.mypy.overrides]]
 disallow_untyped_calls = false
-module = ["aleator_benchmarks.runners.*", "aleator_benchmarks.models.*"]
+module = ["aleator_benchmarks.models.*", "aleator_benchmarks.runners.*"]
 
 [tool.pytest.ini_options]
 addopts = [
