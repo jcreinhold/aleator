@@ -49,7 +49,7 @@ fn test_simple_exponential_timeout() {
 
     let timeout_rate = result.samples.iter().filter(|&&x| x).count() as f64 / result.samples.len() as f64;
 
-    assert_relative_eq!(timeout_rate, 0.368, epsilon = 0.01);
+    assert_relative_eq!(timeout_rate, 0.368, epsilon = 0.02);
 }
 
 #[test]

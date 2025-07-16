@@ -1,0 +1,234 @@
+//! Convergence diagnostics for MCMC algorithms.
+
+use super::errors::InferenceError;
+
+/// Convergence diagnostics for MCMC chains.
+///
+/// These diagnostics help assess whether the MCMC chains have converged
+/// to the target distribution and provide computational efficiency metrics.
+#[derive(Debug, Clone)]
+pub struct ChainDiagnostics {
+    /// Gelman-Rubin convergence statistic (should be < 1.01).
+    pub r_hat: f64,
+    /// Effective sample size.
+    pub ess: f64,
+    /// Effective samples per second.
+    pub ess_per_second: f64,
+    /// Acceptance rate for proposals.
+    pub acceptance_rate: f64,
+    /// Number of divergent transitions (for HMC/NUTS).
+    pub divergences: usize,
+}
+
+impl ChainDiagnostics {
+    /// Creates new diagnostics from chain data.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if chains contain invalid data or insufficient samples.
+    pub fn compute(chains: &[Vec<f64>]) -> Result<Self, InferenceError> {
+        if chains.is_empty() {
+            return Err(InferenceError::Diagnostics("No chains provided".to_string()));
+        }
+
+        let chain_len = chains
+            .first()
+            .ok_or_else(|| InferenceError::Diagnostics("No chains provided".to_string()))?
+            .len();
+        if chain_len < 10 {
+            return Err(InferenceError::Diagnostics(
+                "Insufficient samples for diagnostics (need at least 10)".to_string(),
+            ));
+        }
+
+        // Verify all chains have same length
+        for (i, chain) in chains.iter().enumerate() {
+            if chain.len() != chain_len {
+                return Err(InferenceError::Diagnostics(format!(
+                    "Chain {} has different length: {} vs {}",
+                    i,
+                    chain.len(),
+                    chain_len
+                )));
+            }
+        }
+
+        // Check for invalid values
+        for (i, chain) in chains.iter().enumerate() {
+            for (j, &value) in chain.iter().enumerate() {
+                if !value.is_finite() {
+                    return Err(InferenceError::Diagnostics(format!(
+                        "Chain {i} sample {j} is not finite: {value}"
+                    )));
+                }
+            }
+        }
+
+        // Compute R-hat (simplified version)
+        let r_hat = Self::compute_r_hat(chains)?;
+
+        // Compute effective sample size (simplified version)
+        let ess = Self::compute_ess(chains)?;
+
+        Ok(Self {
+            r_hat,
+            ess,
+            ess_per_second: ess / 2.0, // Placeholder - would need timing info
+            acceptance_rate: 0.4,      // Placeholder - would need proposal tracking
+            divergences: 0,            // Placeholder - for HMC/NUTS
+        })
+    }
+
+    /// Conservative convergence check.
+    ///
+    /// Returns `true` if R-hat < 1.01 and ESS > 400.
+    pub fn is_converged(&self) -> bool {
+        self.r_hat < 1.01 && self.ess > 400.0
+    }
+
+    /// Returns diagnostic warnings for common issues.
+    pub fn warnings(&self) -> Vec<&'static str> {
+        let mut warnings = Vec::new();
+
+        if self.r_hat > 1.01 {
+            warnings.push("High R-hat indicates poor convergence");
+        }
+        if self.ess < 400.0 {
+            warnings.push("Low effective sample size");
+        }
+        if self.acceptance_rate < 0.2 {
+            warnings.push("Low acceptance rate - consider smaller step size");
+        }
+        if self.acceptance_rate > 0.7 {
+            warnings.push("High acceptance rate - consider larger step size");
+        }
+        if self.divergences > 0 {
+            warnings.push("Divergent transitions detected");
+        }
+
+        warnings
+    }
+
+    /// Validates that diagnostic values are mathematically sound.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if any diagnostic value is invalid.
+    pub fn validate(&self) -> Result<(), InferenceError> {
+        if !self.r_hat.is_finite() || self.r_hat < 1.0 {
+            return Err(InferenceError::Diagnostics(format!(
+                "Invalid R-hat: {} (must be finite and >= 1.0)",
+                self.r_hat
+            )));
+        }
+
+        if !self.ess.is_finite() || self.ess < 0.0 {
+            return Err(InferenceError::Diagnostics(format!(
+                "Invalid ESS: {} (must be finite and non-negative)",
+                self.ess
+            )));
+        }
+
+        if !self.acceptance_rate.is_finite() || self.acceptance_rate < 0.0 || self.acceptance_rate > 1.0 {
+            return Err(InferenceError::Diagnostics(format!(
+                "Invalid acceptance rate: {} (must be in [0,1])",
+                self.acceptance_rate
+            )));
+        }
+
+        Ok(())
+    }
+
+    /// Compute R-hat statistic (simplified version).
+    fn compute_r_hat(chains: &[Vec<f64>]) -> Result<f64, InferenceError> {
+        let n_chains = chains.len();
+        let n_samples = chains
+            .first()
+            .ok_or_else(|| InferenceError::Diagnostics("No chains provided".to_string()))?
+            .len();
+
+        // Compute chain means
+        let chain_means: Vec<f64> = chains
+            .iter()
+            .map(|chain| {
+                let len = chain.len();
+                if len == 0 {
+                    0.0
+                } else {
+                    #[allow(clippy::cast_precision_loss)]
+                    {
+                        chain.iter().sum::<f64>() / (len as f64)
+                    }
+                }
+            })
+            .collect();
+
+        // Overall mean
+        let overall_mean = if n_chains == 0 {
+            0.0
+        } else {
+            #[allow(clippy::cast_precision_loss)]
+            {
+                chain_means.iter().sum::<f64>() / (n_chains as f64)
+            }
+        };
+
+        // Between-chain variance
+        #[allow(clippy::cast_precision_loss)]
+        let b = (n_samples as f64)
+            * chain_means
+                .iter()
+                .map(|&mean| (mean - overall_mean).powi(2))
+                .sum::<f64>()
+            / {
+                #[allow(clippy::arithmetic_side_effects, clippy::cast_precision_loss)]
+                {
+                    (n_chains - 1) as f64
+                }
+            };
+
+        // Within-chain variance
+        #[allow(clippy::cast_precision_loss)]
+        let w = chains
+            .iter()
+            .zip(&chain_means)
+            .map(|(chain, &chain_mean)| {
+                #[allow(clippy::arithmetic_side_effects, clippy::cast_precision_loss)]
+                {
+                    chain.iter().map(|&x| (x - chain_mean).powi(2)).sum::<f64>() / (n_samples - 1) as f64
+                }
+            })
+            .sum::<f64>()
+            / n_chains as f64;
+
+        // Marginal posterior variance estimate
+        #[allow(clippy::cast_precision_loss)]
+        #[allow(clippy::arithmetic_side_effects, clippy::cast_precision_loss)]
+        let var_plus = ((n_samples - 1) as f64).mul_add(w, b) / n_samples as f64;
+
+        // R-hat
+        let r_hat = (var_plus / w).sqrt();
+
+        if !r_hat.is_finite() || r_hat < 1.0 {
+            return Err(InferenceError::Diagnostics(format!(
+                "Failed to compute valid R-hat: {r_hat}"
+            )));
+        }
+
+        Ok(r_hat)
+    }
+
+    /// Compute effective sample size (simplified version).
+    fn compute_ess(chains: &[Vec<f64>]) -> Result<f64, InferenceError> {
+        // Simplified ESS computation - just return total samples divided by R-hat effect
+        #[allow(clippy::arithmetic_side_effects)]
+        let total_samples = chains.len() * chains.first().map_or(0, Vec::len);
+        let r_hat = Self::compute_r_hat(chains)?;
+
+        // Simple ESS approximation
+        #[allow(clippy::cast_precision_loss)]
+        let ess = total_samples as f64 / r_hat;
+
+        Ok(ess.max(1.0)) // Ensure at least 1
+    }
+}

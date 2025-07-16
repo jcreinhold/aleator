@@ -414,6 +414,9 @@ pub struct Context<S: Scalar> {
 
     /// Stack of address prefixes for hierarchical naming.
     address_stack: Vec<String>,
+
+    /// Optional replay trace for deterministic execution.
+    replay_trace: Option<ExecutionTrace<S>>,
 }
 
 impl<S: Scalar> Context<S> {
@@ -428,6 +431,7 @@ impl<S: Scalar> Context<S> {
             trace: Arc::new(RwLock::new(ExecutionTrace::new())),
             rng: Box::new(rng),
             address_stack: Vec::new(),
+            replay_trace: None,
         }
     }
 
@@ -437,6 +441,7 @@ impl<S: Scalar> Context<S> {
             trace: Arc::new(RwLock::new(ExecutionTrace::with_capacity(capacity))),
             rng: Box::new(StdRng::from_rng(&mut rand::rng())),
             address_stack: Vec::new(),
+            replay_trace: None,
         }
     }
 
@@ -449,6 +454,33 @@ impl<S: Scalar> Context<S> {
             trace,
             rng: Box::new(StdRng::from_rng(&mut rand::rng())),
             address_stack: Vec::new(),
+            replay_trace: None,
+        }
+    }
+
+    /// Creates a new context that replays from an existing trace.
+    ///
+    /// This is essential for MCMC algorithms where we need to replay
+    /// the program execution with updated parameter values while
+    /// preserving the structure and observed values.
+    ///
+    /// # Arguments
+    ///
+    /// * `replay_trace` - The trace to replay from
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// // After updating a trace with new parameter values
+    /// let replay_ctx = Context::with_trace_replay(updated_trace);
+    /// let output = program(&mut replay_ctx)?; // Uses trace values
+    /// ```
+    pub fn with_trace_replay(replay_trace: ExecutionTrace<S>) -> Self {
+        Self {
+            trace: Arc::new(RwLock::new(ExecutionTrace::new())),
+            rng: Box::new(StdRng::from_rng(&mut rand::rng())),
+            address_stack: Vec::new(),
+            replay_trace: Some(replay_trace),
         }
     }
 
@@ -476,6 +508,35 @@ impl<S: Scalar> Context<S> {
         D: Distribution<S>,
     {
         let address = self.make_address(name);
+
+        // Check if we're in replay mode
+        if let Some(ref replay_trace) = self.replay_trace {
+            // Use value from replay trace if available
+            if let Some(replay_site) = replay_trace.get(&address) {
+                if !replay_site.is_observed {
+                    // Use the replay value and its log probability
+                    let value = replay_site.value;
+                    let log_prob = replay_site.log_prob;
+
+                    // Validate the replayed log probability
+                    if !log_prob.is_finite() {
+                        return Err(ContextError::InvalidLogProb(log_prob.to_f64()));
+                    }
+
+                    let dist_info = distribution.info();
+                    let site = SampleSite::new(address, value, log_prob, dist_info, false);
+
+                    self.trace
+                        .write()
+                        .map_err(|_| ContextError::InvalidState("Failed to acquire trace write lock".to_string()))?
+                        .add_site(site)?;
+
+                    return Ok(value);
+                }
+            }
+        }
+
+        // Normal sampling mode - generate new value
         let value = distribution.sample(&mut self.rng);
         let log_prob = distribution.log_prob(value);
 
@@ -520,6 +581,34 @@ impl<S: Scalar> Context<S> {
         D: Distribution<S>,
     {
         let address = self.make_address(name);
+
+        // Check if we're in replay mode
+        if let Some(ref replay_trace) = self.replay_trace {
+            // Use observed value from replay trace if available
+            if let Some(replay_site) = replay_trace.get(&address) {
+                if replay_site.is_observed {
+                    // Use the replay observed value and recompute log probability
+                    let obs_value = replay_site.value;
+                    let log_prob = distribution.log_prob(obs_value);
+
+                    if !log_prob.is_finite() {
+                        return Err(ContextError::InvalidLogProb(log_prob.to_f64()));
+                    }
+
+                    let dist_info = distribution.info();
+                    let site = SampleSite::new(address, obs_value, log_prob, dist_info, true);
+
+                    self.trace
+                        .write()
+                        .map_err(|_| ContextError::InvalidState("Failed to acquire trace write lock".to_string()))?
+                        .add_site(site)?;
+
+                    return Ok(());
+                }
+            }
+        }
+
+        // Normal observation mode - use provided observed value
         let obs_value = S::from_f64(observed);
         let log_prob = distribution.log_prob(obs_value);
 
@@ -949,7 +1038,7 @@ mod tests {
         if let Err(ContextError::NumericalInstability(msg)) = validation_result {
             assert!(msg.contains("NaN"));
         } else {
-            panic!("Expected NumericalInstability error");
+            unreachable!("Expected NumericalInstability error");
         }
     }
 
