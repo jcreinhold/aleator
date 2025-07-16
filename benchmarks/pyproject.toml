@@ -1,5 +1,6 @@
 [project]
 dependencies = [
+  "aleator-py",
   "arviz>=0.20.0",
   "cmdstanpy>=1.2.5",
   "matplotlib>=3.9.0",
@@ -26,6 +27,7 @@ requires = ["hatchling"]
 [dependency-groups]
 build = ["maturin>=1.8.0"]
 dev = [
+  "hypothesis>=6.100.0",
   "ipykernel>=6.29.5",
   "jupyter>=1.1.1",
   "mypy>=1.15.0",
@@ -88,14 +90,27 @@ ignore_missing_imports = true
 module = ["arviz.*", "cmdstanpy.*", "plotly.*", "pyro.*", "torch.*"]
 
 [tool.pytest.ini_options]
-addopts = "--cov=src --cov-report=html --cov-report=term-missing -n auto"
+addopts = [
+  "--strict-config",
+  "--strict-markers",
+  "--cov=src",
+  "--cov=aleator_py",
+  "--cov-report=html",
+  "--cov-report=term-missing",
+  "-n=auto",
+  "--tb=short",
+]
 markers = [
   "integration: marks tests as integration tests",
   "pyro: marks tests that require Pyro",
   "slow: marks tests as slow (deselect with '-m \"not slow\"')",
   "stan: marks tests that require Stan",
+  "statistical: marks tests that perform statistical validation",
 ]
 testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
 
 [tool.coverage.run]
 omit = ["tests/*"]
@@ -109,3 +124,9 @@ exclude_lines = [
   "raise AssertionError",
   "raise NotImplementedError",
 ]
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.uv.sources]
+aleator-py = { path = "../aleator-py", editable = true }

@@ -16,7 +16,7 @@ version = "0.1.0"
 all = { level = "warn", priority = -1 }         # Enable all default clippy lints
 complexity = { level = "warn", priority = -1 }  # Identify overly complex code that's error-prone
 correctness = { level = "warn", priority = -1 } # Catch logic errors and bugs
-suspicious = "warn"                             # Flag suspicious but not necessarily incorrect code
+suspicious = { level = "warn", priority = -1 }  # Flag suspicious but not necessarily incorrect code
 
 # === PERFORMANCE OPTIMIZATION ===
 # These catch performance anti-patterns
@@ -31,7 +31,7 @@ redundant_clone = "warn"                 # Remove unnecessary clone() calls
 # These enforce Rust best practices and consistent style
 nursery = { level = "warn", priority = -1 }  # Experimental lints that may become default
 pedantic = { level = "warn", priority = -1 } # Enforce pedantic style guidelines (can be strict)
-style = "warn"                               # General style improvements
+style = { level = "warn", priority = -1 }    # General style improvements,
 
 # === SAFETY & RELIABILITY ===
 # These prevent common sources of runtime panics and unsafe behavior

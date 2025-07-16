@@ -13,14 +13,16 @@ name = "aleator_py"
 [dependencies]
 aleator = { path = "../aleator" }
 aleator-core = { path = "../aleator-core" }
-numpy = "0.22"
-pyo3 = { version = "0.24", features = ["abi3-py313", "extension-module"] }
+numpy = "0.25"
+pyo3 = { version = "0.25", features = ["abi3-py313", "extension-module"] }
+rand = "0.9"
+rand_chacha = "0.3"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 thiserror = "2.0"
 
 [build-dependencies]
-pyo3-build-config = "0.24"
+pyo3-build-config = "0.25"
 
 [profile.release]
 codegen-units = 1
