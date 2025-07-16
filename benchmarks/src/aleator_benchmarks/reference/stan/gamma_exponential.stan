@@ -11,7 +11,7 @@ parameters {
 model {
   // Gamma prior
   rate ~ gamma(alpha_prior, beta_prior);
-  
+
   // Exponential likelihood
   y ~ exponential(rate);
 }
@@ -21,10 +21,10 @@ generated quantities {
   for (n in 1:N) {
     y_rep[n] = exponential_rng(rate);
   }
-  
+
   // Log likelihood
-  real log_lik = 0;
+  real log_likelihood = 0;
   for (n in 1:N) {
-    log_lik += exponential_lpdf(y[n] | rate);
+    log_likelihood += exponential_lpdf(y[n] | rate);
   }
 }

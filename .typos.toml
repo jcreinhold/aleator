@@ -6,6 +6,7 @@ extend-exclude = ["*.gif", "*.jpg", "*.lock", "*.png", "*.svg", ".git/", "node_m
 [default]
 # Don't check binary files
 binary = false
+extend-ignore-identifiers-re = [".*[Nn][Dd]Array.*"]
 
 [default.extend-words]
 # Add project-specific words that should not be flagged as typos

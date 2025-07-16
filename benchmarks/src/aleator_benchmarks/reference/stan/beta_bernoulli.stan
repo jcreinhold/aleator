@@ -11,7 +11,7 @@ parameters {
 model {
   // Beta prior
   theta ~ beta(alpha_prior, beta_prior);
-  
+
   // Bernoulli likelihood
   y ~ bernoulli(theta);
 }
@@ -21,10 +21,10 @@ generated quantities {
   for (n in 1:N) {
     y_rep[n] = bernoulli_rng(theta);
   }
-  
+
   // Log likelihood for model comparison
-  real log_lik = 0;
+  real log_likelihood = 0;
   for (n in 1:N) {
-    log_lik += bernoulli_lpmf(y[n] | theta);
+    log_likelihood += bernoulli_lpmf(y[n] | theta);
   }
 }

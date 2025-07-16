@@ -12,7 +12,7 @@ parameters {
 model {
   // Normal prior
   mu ~ normal(prior_mean, prior_std);
-  
+
   // Normal likelihood with known variance
   y ~ normal(mu, sigma);
 }
@@ -22,10 +22,10 @@ generated quantities {
   for (n in 1:N) {
     y_rep[n] = normal_rng(mu, sigma);
   }
-  
+
   // Log likelihood
-  real log_lik = 0;
+  real log_likelihood = 0;
   for (n in 1:N) {
-    log_lik += normal_lpdf(y[n] | mu, sigma);
+    log_likelihood += normal_lpdf(y[n] | mu, sigma);
   }
 }
