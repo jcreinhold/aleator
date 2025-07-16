@@ -1,0 +1,134 @@
+//! Execution trace types for Python bindings
+
+use aleator::context::ExecutionTrace as RustTrace;
+use aleator::context::trace::SampleSite as RustSampleSite;
+use aleator::scalar::{Scalar, SimpleScalar};
+use pyo3::prelude::*;
+
+/// Python wrapper for trace site
+#[pyclass(name = "TraceSite")]
+pub struct PyTraceSite {
+    pub inner: RustSampleSite<SimpleScalar>,
+}
+
+#[pymethods]
+impl PyTraceSite {
+    /// Get the name/address of this site
+    #[getter]
+    fn name(&self) -> &str {
+        &self.inner.address
+    }
+
+    /// Check if this is a sample site
+    #[getter]
+    fn is_sample(&self) -> bool {
+        !self.inner.is_observed
+    }
+
+    /// Get the sampled or observed value
+    #[getter]
+    fn value(&self) -> f64 {
+        self.inner.value.to_f64()
+    }
+
+    /// Get the log probability at this site
+    #[getter]
+    fn log_prob(&self) -> f64 {
+        self.inner.log_prob.to_f64()
+    }
+
+    /// Get the distribution type name
+    #[getter]
+    fn dist_type(&self) -> &str {
+        &self.inner.dist_info.name
+    }
+
+    /// Get distribution parameters as a list
+    #[getter]
+    fn dist_params(&self, py: Python<'_>) -> PyResult<PyObject> {
+        Ok(self.inner.dist_info.params.to_object(py))
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "TraceSite(name='{}', is_sample={}, value={:.4}, log_prob={:.4})",
+            self.inner.address,
+            !self.inner.is_observed,
+            self.inner.value.to_f64(),
+            self.inner.log_prob.to_f64()
+        )
+    }
+}
+
+/// Python wrapper for execution trace
+#[pyclass(name = "ExecutionTrace")]
+pub struct PyExecutionTrace {
+    pub inner: RustTrace<SimpleScalar>,
+}
+
+#[pymethods]
+impl PyExecutionTrace {
+    /// Get all sites in the trace
+    #[getter]
+    fn sites(&self) -> Vec<PyTraceSite> {
+        self.inner
+            .iter()
+            .map(|site| PyTraceSite { inner: site.clone() })
+            .collect()
+    }
+
+    /// Get all sample sites
+    fn sample_sites(&self) -> Vec<PyTraceSite> {
+        self.inner
+            .iter()
+            .filter(|site| !site.is_observed)
+            .map(|site| PyTraceSite { inner: site.clone() })
+            .collect()
+    }
+
+    /// Get all observe sites
+    fn observe_sites(&self) -> Vec<PyTraceSite> {
+        self.inner
+            .iter()
+            .filter(|site| site.is_observed)
+            .map(|site| PyTraceSite { inner: site.clone() })
+            .collect()
+    }
+
+    /// Get total log probability
+    #[getter]
+    fn log_prob(&self) -> f64 {
+        self.inner.total_log_prob().to_f64()
+    }
+
+    /// Get log prior probability
+    fn log_prior(&self) -> f64 {
+        self.inner
+            .iter()
+            .filter(|site| !site.is_observed)
+            .map(|site| site.log_prob.to_f64())
+            .sum()
+    }
+
+    /// Get log likelihood
+    fn log_likelihood(&self) -> f64 {
+        self.inner
+            .iter()
+            .filter(|site| site.is_observed)
+            .map(|site| site.log_prob.to_f64())
+            .sum()
+    }
+
+    /// Get number of sites
+    fn __len__(&self) -> usize {
+        self.inner.len()
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "ExecutionTrace(sites={}, log_prob={:.4})",
+            self.inner.len(),
+            self.inner.total_log_prob().to_f64()
+        )
+    }
+}

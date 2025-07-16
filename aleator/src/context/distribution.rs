@@ -111,6 +111,24 @@ impl<S: Scalar> Distribution<S> for aleator_core::distributions::continuous::Gam
     }
 }
 
+impl<S: Scalar> Distribution<S> for aleator_core::distributions::discrete::Categorical {
+    fn sample<R: RngCore>(&self, rng: &mut R) -> S {
+        S::from_f64(aleator_core::distributions::Distribution::sample(self, rng))
+    }
+
+    fn log_prob(&self, value: S) -> S {
+        S::from_f64(aleator_core::distributions::Distribution::log_prob(
+            self,
+            value.to_f64(),
+        ))
+    }
+
+    fn dist_info(&self) -> DistributionInfo {
+        // Parameters are not accessible from the distribution struct
+        DistributionInfo::new("Categorical", vec![])
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
