@@ -24,7 +24,7 @@ impl PyContext {
             Some(s) => RustContext::with_seed(s),
             None => RustContext::new(),
         };
-        PyContext {
+        Self {
             inner: Arc::new(Mutex::new(ctx)),
         }
     }
@@ -156,7 +156,7 @@ impl PyContext {
             .lock()
             .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
         Ok(PyExecutionTrace {
-            inner: ctx.trace().map_err(context_error_to_pyerr)?.clone(),
+            inner: ctx.trace().map_err(context_error_to_pyerr)?,
         })
     }
 
@@ -217,6 +217,6 @@ impl ScopeContext {
 
 /// Create a scope context manager
 #[pyfunction]
-pub fn scope(context: PyObject, name: String) -> PyResult<ScopeContext> {
+pub const fn scope(context: PyObject, name: String) -> PyResult<ScopeContext> {
     Ok(ScopeContext { context, name })
 }

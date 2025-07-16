@@ -6,6 +6,9 @@ license = "MIT"
 name = "aleator-py"
 version = "0.1.0"
 
+[lints]
+workspace = true
+
 [lib]
 crate-type = ["cdylib"]
 name = "aleator_py"

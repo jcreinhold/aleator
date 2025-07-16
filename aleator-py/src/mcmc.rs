@@ -34,7 +34,7 @@ impl PyMCMCConfig {
         if let Some(s) = samples {
             config = config.samples(s);
         }
-        PyMCMCConfig { inner: config }
+        Self { inner: config }
     }
 
     /// Set number of chains
@@ -87,33 +87,33 @@ impl PyMCMCConfig {
     /// Create a default configuration
     #[staticmethod]
     pub fn default() -> Self {
-        PyMCMCConfig {
+        Self {
             inner: RustConfig::default(),
         }
     }
 
     #[getter]
-    fn get_chains(&self) -> usize {
+    const fn get_chains(&self) -> usize {
         self.inner.chains
     }
 
     #[getter]
-    fn get_warmup(&self) -> usize {
+    const fn get_warmup(&self) -> usize {
         self.inner.warmup
     }
 
     #[getter]
-    fn get_samples(&self) -> usize {
+    const fn get_samples(&self) -> usize {
         self.inner.samples
     }
 
     #[getter]
-    fn get_thin(&self) -> usize {
+    const fn get_thin(&self) -> usize {
         self.inner.thin
     }
 
     #[getter]
-    fn get_seed(&self) -> Option<u64> {
+    const fn get_seed(&self) -> Option<u64> {
         self.inner.seed
     }
 
@@ -134,27 +134,27 @@ pub struct PyChainDiagnostics {
 #[pymethods]
 impl PyChainDiagnostics {
     #[getter]
-    fn r_hat(&self) -> f64 {
+    const fn r_hat(&self) -> f64 {
         self.inner.r_hat
     }
 
     #[getter]
-    fn ess(&self) -> f64 {
+    const fn ess(&self) -> f64 {
         self.inner.ess
     }
 
     #[getter]
-    fn ess_per_second(&self) -> f64 {
+    const fn ess_per_second(&self) -> f64 {
         self.inner.ess_per_second
     }
 
     #[getter]
-    fn acceptance_rate(&self) -> f64 {
+    const fn acceptance_rate(&self) -> f64 {
         self.inner.acceptance_rate
     }
 
     #[getter]
-    fn divergences(&self) -> usize {
+    const fn divergences(&self) -> usize {
         self.inner.divergences
     }
 
@@ -221,29 +221,24 @@ impl PyMCMCResult {
             0.0
         } else {
             let mean = self.mean();
-            let variance = self
-                .inner
-                .samples
-                .iter()
-                .map(|x| (x - mean).powi(2))
-                .sum::<f64>()
+            let variance = self.inner.samples.iter().map(|x| (x - mean).powi(2)).sum::<f64>()
                 / (self.inner.samples.len() - 1) as f64;
             variance.sqrt()
         }
     }
 
     /// R-hat convergence diagnostic (requires multiple chains)
-    pub fn r_hat(&self) -> f64 {
+    pub const fn r_hat(&self) -> f64 {
         self.inner.diagnostics.r_hat
     }
 
     /// Effective sample size
-    pub fn effective_sample_size(&self) -> f64 {
+    pub const fn effective_sample_size(&self) -> f64 {
         self.inner.diagnostics.ess
     }
 
     /// Number of chains
-    pub fn num_chains(&self) -> usize {
+    pub const fn num_chains(&self) -> usize {
         self.inner.chains.len()
     }
 
@@ -271,7 +266,7 @@ impl PyMetropolisHastings {
         if step_size <= 0.0 || !step_size.is_finite() {
             return Err(PyValueError::new_err("Step size must be positive and finite"));
         }
-        Ok(PyMetropolisHastings {
+        Ok(Self {
             inner: Arc::new(Mutex::new(RustMH::new(step_size).map_err(inference_error_to_pyerr)?)),
         })
     }

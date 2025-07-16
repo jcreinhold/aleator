@@ -20,7 +20,7 @@ impl PyTraceSite {
 
     /// Check if this is a sample site
     #[getter]
-    fn is_sample(&self) -> bool {
+    const fn is_sample(&self) -> bool {
         !self.inner.is_observed
     }
 
@@ -45,7 +45,14 @@ impl PyTraceSite {
     /// Get distribution parameters as a list
     #[getter]
     fn dist_params(&self, py: Python<'_>) -> PyResult<PyObject> {
-        Ok(self.inner.dist_info.parameters.clone().into_pyobject(py)?.into_any().into())
+        Ok(self
+            .inner
+            .dist_info
+            .parameters
+            .clone()
+            .into_pyobject(py)?
+            .into_any()
+            .into())
     }
 
     fn __repr__(&self) -> String {

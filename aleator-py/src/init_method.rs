@@ -13,8 +13,8 @@ pub struct PyFromPrior;
 #[pymethods]
 impl PyFromPrior {
     #[new]
-    pub fn new() -> (Self, PyInitMethod) {
-        (PyFromPrior, PyInitMethod)
+    pub const fn new() -> (Self, PyInitMethod) {
+        (Self, PyInitMethod)
     }
 
     fn __repr__(&self) -> String {
@@ -31,8 +31,8 @@ pub struct PyFromValue {
 #[pymethods]
 impl PyFromValue {
     #[new]
-    pub fn new(values: Vec<f64>) -> (Self, PyInitMethod) {
-        (PyFromValue { values }, PyInitMethod)
+    pub const fn new(values: Vec<f64>) -> (Self, PyInitMethod) {
+        (Self { values }, PyInitMethod)
     }
 
     fn __repr__(&self) -> String {
@@ -49,8 +49,8 @@ pub struct PyJittered {
 #[pymethods]
 impl PyJittered {
     #[new]
-    pub fn new(scale: f64) -> (Self, PyInitMethod) {
-        (PyJittered { scale }, PyInitMethod)
+    pub const fn new(scale: f64) -> (Self, PyInitMethod) {
+        (Self { scale }, PyInitMethod)
     }
 
     fn __repr__(&self) -> String {
@@ -62,19 +62,19 @@ impl PyJittered {
 #[pyfunction]
 pub fn from_prior(py: Python<'_>) -> PyResult<PyObject> {
     let instance = PyFromPrior::new();
-    Py::new(py, instance).map(|obj| obj.into_any())
+    Py::new(py, instance).map(pyo3::Py::into_any)
 }
 
 /// Create InitMethod.FromValue
 #[pyfunction]
 pub fn from_value(py: Python<'_>, values: Vec<f64>) -> PyResult<PyObject> {
     let instance = PyFromValue::new(values);
-    Py::new(py, instance).map(|obj| obj.into_any())
+    Py::new(py, instance).map(pyo3::Py::into_any)
 }
 
 /// Create InitMethod.Jittered
 #[pyfunction]
 pub fn jittered(py: Python<'_>, scale: f64) -> PyResult<PyObject> {
     let instance = PyJittered::new(scale);
-    Py::new(py, instance).map(|obj| obj.into_any())
+    Py::new(py, instance).map(pyo3::Py::into_any)
 }

@@ -24,7 +24,7 @@ impl PyNormal {
         if std <= 0.0 {
             return Err(PyValueError::new_err("Standard deviation must be positive"));
         }
-        Ok(PyNormal {
+        Ok(Self {
             inner: normal(mean, std),
             mean,
             std,
@@ -32,12 +32,12 @@ impl PyNormal {
     }
 
     #[getter]
-    fn mean(&self) -> f64 {
+    const fn mean(&self) -> f64 {
         self.mean
     }
 
     #[getter]
-    fn std(&self) -> f64 {
+    const fn std(&self) -> f64 {
         self.std
     }
 
@@ -47,7 +47,7 @@ impl PyNormal {
             None => {
                 let mut rng = rand::rng();
                 StdRng::from_rng(&mut rng)
-            },
+            }
         };
         self.inner.sample(&mut rng)
     }
@@ -58,7 +58,7 @@ impl PyNormal {
             None => {
                 let mut rng = rand::rng();
                 StdRng::from_rng(&mut rng)
-            },
+            }
         };
         let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng)).collect();
         samples.into_pyarray(py)
@@ -99,7 +99,7 @@ impl PyBeta {
         if alpha <= 0.0 || beta_val <= 0.0 {
             return Err(PyValueError::new_err("Alpha and beta must be positive"));
         }
-        Ok(PyBeta {
+        Ok(Self {
             inner: aleator_core::distributions::beta(alpha, beta_val),
             alpha,
             beta: beta_val,
@@ -107,12 +107,12 @@ impl PyBeta {
     }
 
     #[getter]
-    fn alpha(&self) -> f64 {
+    const fn alpha(&self) -> f64 {
         self.alpha
     }
 
     #[getter]
-    fn beta(&self) -> f64 {
+    const fn beta(&self) -> f64 {
         self.beta
     }
 
@@ -122,7 +122,7 @@ impl PyBeta {
             None => {
                 let mut rng = rand::rng();
                 StdRng::from_rng(&mut rng)
-            },
+            }
         };
         self.inner.sample(&mut rng)
     }
@@ -133,7 +133,7 @@ impl PyBeta {
             None => {
                 let mut rng = rand::rng();
                 StdRng::from_rng(&mut rng)
-            },
+            }
         };
         let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng)).collect();
         samples.into_pyarray(py)
@@ -174,7 +174,7 @@ impl PyUniform {
         if low >= high {
             return Err(PyValueError::new_err("Low must be less than high"));
         }
-        Ok(PyUniform {
+        Ok(Self {
             inner: uniform(low, high),
             low,
             high,
@@ -182,12 +182,12 @@ impl PyUniform {
     }
 
     #[getter]
-    fn low(&self) -> f64 {
+    const fn low(&self) -> f64 {
         self.low
     }
 
     #[getter]
-    fn high(&self) -> f64 {
+    const fn high(&self) -> f64 {
         self.high
     }
 
@@ -197,7 +197,7 @@ impl PyUniform {
             None => {
                 let mut rng = rand::rng();
                 StdRng::from_rng(&mut rng)
-            },
+            }
         };
         self.inner.sample(&mut rng)
     }
@@ -208,7 +208,7 @@ impl PyUniform {
             None => {
                 let mut rng = rand::rng();
                 StdRng::from_rng(&mut rng)
-            },
+            }
         };
         let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng)).collect();
         samples.into_pyarray(py)
@@ -249,7 +249,7 @@ impl PyGamma {
         if shape <= 0.0 || rate <= 0.0 {
             return Err(PyValueError::new_err("Shape and rate must be positive"));
         }
-        Ok(PyGamma {
+        Ok(Self {
             inner: gamma(shape, rate),
             shape,
             rate,
@@ -257,12 +257,12 @@ impl PyGamma {
     }
 
     #[getter]
-    fn shape(&self) -> f64 {
+    const fn shape(&self) -> f64 {
         self.shape
     }
 
     #[getter]
-    fn rate(&self) -> f64 {
+    const fn rate(&self) -> f64 {
         self.rate
     }
 
@@ -272,7 +272,7 @@ impl PyGamma {
             None => {
                 let mut rng = rand::rng();
                 StdRng::from_rng(&mut rng)
-            },
+            }
         };
         self.inner.sample(&mut rng)
     }
@@ -283,7 +283,7 @@ impl PyGamma {
             None => {
                 let mut rng = rand::rng();
                 StdRng::from_rng(&mut rng)
-            },
+            }
         };
         let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng)).collect();
         samples.into_pyarray(py)
@@ -323,11 +323,11 @@ impl PyBernoulli {
         if !(0.0..=1.0).contains(&p) {
             return Err(PyValueError::new_err("Probability must be between 0 and 1"));
         }
-        Ok(PyBernoulli { inner: bernoulli(p), p })
+        Ok(Self { inner: bernoulli(p), p })
     }
 
     #[getter]
-    fn p(&self) -> f64 {
+    const fn p(&self) -> f64 {
         self.p
     }
 
@@ -337,7 +337,7 @@ impl PyBernoulli {
             None => {
                 let mut rng = rand::rng();
                 StdRng::from_rng(&mut rng)
-            },
+            }
         };
         self.inner.sample(&mut rng)
     }
@@ -348,7 +348,7 @@ impl PyBernoulli {
             None => {
                 let mut rng = rand::rng();
                 StdRng::from_rng(&mut rng)
-            },
+            }
         };
         let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng)).collect();
         samples.into_pyarray(py)
@@ -396,7 +396,7 @@ impl PyCategorical {
         if (sum - 1.0).abs() > 1e-6 {
             return Err(PyValueError::new_err("Probabilities must sum to 1"));
         }
-        Ok(PyCategorical {
+        Ok(Self {
             inner: categorical(&probs),
             probs,
         })
@@ -413,7 +413,7 @@ impl PyCategorical {
             None => {
                 let mut rng = rand::rng();
                 StdRng::from_rng(&mut rng)
-            },
+            }
         };
         self.inner.sample(&mut rng)
     }
@@ -424,7 +424,7 @@ impl PyCategorical {
             None => {
                 let mut rng = rand::rng();
                 StdRng::from_rng(&mut rng)
-            },
+            }
         };
         let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng)).collect();
         samples.into_pyarray(py)
