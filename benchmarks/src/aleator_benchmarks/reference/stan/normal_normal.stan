@@ -1,13 +1,13 @@
 // Normal-Normal conjugate model (known variance)
 data {
-  int<lower=0> N;                    // number of observations
-  real y[N];                         // observations
-  real prior_mean;                   // prior mean
-  real<lower=0> prior_std;           // prior standard deviation
-  real<lower=0> sigma;               // known likelihood standard deviation
+  int<lower=0> N;                           // number of observations
+  array[N] real y;                          // observations
+  real prior_mean;                          // prior mean
+  real<lower=0> prior_std;                  // prior standard deviation
+  real<lower=0> sigma;                      // known likelihood standard deviation
 }
 parameters {
-  real mu;                           // unknown mean parameter
+  real mu;                                  // unknown mean parameter
 }
 model {
   // Normal prior
@@ -18,7 +18,7 @@ model {
 }
 generated quantities {
   // Posterior predictive
-  real y_rep[N];
+  array[N] real y_rep;
   for (n in 1:N) {
     y_rep[n] = normal_rng(mu, sigma);
   }

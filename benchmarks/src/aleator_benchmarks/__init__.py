@@ -6,7 +6,11 @@ from .models import BenchmarkModel, ConjugateModel, StandardModel
 from .performance import BenchmarkResult, PerformanceProfiler
 from .validation import ValidationResult, validate_posterior_equivalence
 
-__version__ = metadata.version("aleator")
+try:
+    __version__ = metadata.version("aleator-benchmarks")
+except metadata.PackageNotFoundError:
+    __version__ = "0.1.0-dev"
+
 __all__ = [
     "BenchmarkModel",
     "BenchmarkResult",

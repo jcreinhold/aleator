@@ -85,10 +85,12 @@ class BetaBernoulliModel(ConjugateModel):
 
     def pyro_implementation(self) -> PyroModelFunction:
         """Pyro model implementation."""
+        alpha_prior = self.alpha_prior
+        beta_prior = self.beta_prior
 
         def model(observations: torch.Tensor) -> None:
             # Beta prior
-            theta = pyro.sample("theta", dist.Beta(self.alpha_prior, self.beta_prior))
+            theta = pyro.sample("theta", dist.Beta(alpha_prior, beta_prior))
 
             # Observed coin flips
             with pyro.plate("observations", len(observations)):
@@ -199,14 +201,17 @@ class NormalNormalModel(ConjugateModel):
 
     def pyro_implementation(self) -> PyroModelFunction:
         """Pyro model implementation."""
+        prior_mean = self.prior_mean
+        prior_std = self.prior_std
+        likelihood_std = self.likelihood_std
 
         def model(observations: torch.Tensor) -> None:
             # Normal prior
-            mu = pyro.sample("mu", dist.Normal(self.prior_mean, self.prior_std))
+            mu = pyro.sample("mu", dist.Normal(prior_mean, prior_std))
 
             # Observed data
             with pyro.plate("observations", len(observations)):
-                pyro.sample("y", dist.Normal(mu, self.likelihood_std), obs=observations)
+                pyro.sample("y", dist.Normal(mu, likelihood_std), obs=observations)
 
         return model
 
@@ -293,10 +298,12 @@ class GammaExponentialModel(ConjugateModel):
 
     def pyro_implementation(self) -> PyroModelFunction:
         """Pyro model implementation."""
+        alpha_prior = self.alpha_prior
+        beta_prior = self.beta_prior
 
         def model(observations: torch.Tensor) -> None:
             # Gamma prior
-            rate = pyro.sample("rate", dist.Gamma(self.alpha_prior, self.beta_prior))
+            rate = pyro.sample("rate", dist.Gamma(alpha_prior, beta_prior))
 
             # Observed exponential data
             with pyro.plate("observations", len(observations)):
