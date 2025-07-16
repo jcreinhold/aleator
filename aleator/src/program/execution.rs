@@ -118,9 +118,9 @@ impl<R: Rng> Executor<R> {
             ExecutorState::Forward => {
                 use crate::{ComputationBackend, SimpleBackend};
                 let scalar = dist.sample(&mut *self.rng.borrow_mut());
-                let value = SimpleBackend::to_f64(scalar);
-                let log_prob_scalar = dist.log_prob(scalar);
-                let log_prob = SimpleBackend::to_f64(log_prob_scalar);
+                let value = SimpleBackend::to_f64(&scalar);
+                let log_prob_scalar = dist.log_prob(&scalar);
+                let log_prob = SimpleBackend::to_f64(&log_prob_scalar);
                 (value, log_prob)
             }
             ExecutorState::Replay(replay) => {
@@ -128,16 +128,16 @@ impl<R: Rng> Executor<R> {
                     // Use replay value
                     use crate::{ComputationBackend, SimpleBackend};
                     let scalar_value = SimpleBackend::from_f64(site.value);
-                    let log_prob_scalar = dist.log_prob(scalar_value);
-                    let log_prob = SimpleBackend::to_f64(log_prob_scalar);
+                    let log_prob_scalar = dist.log_prob(&scalar_value);
+                    let log_prob = SimpleBackend::to_f64(&log_prob_scalar);
                     (site.value, log_prob)
                 } else {
                     // Not in replay trace, sample fresh
                     use crate::{ComputationBackend, SimpleBackend};
                     let scalar = dist.sample(&mut *self.rng.borrow_mut());
-                    let value = SimpleBackend::to_f64(scalar);
-                    let log_prob_scalar = dist.log_prob(scalar);
-                    let log_prob = SimpleBackend::to_f64(log_prob_scalar);
+                    let value = SimpleBackend::to_f64(&scalar);
+                    let log_prob_scalar = dist.log_prob(&scalar);
+                    let log_prob = SimpleBackend::to_f64(&log_prob_scalar);
                     (value, log_prob)
                 }
             }
@@ -177,8 +177,8 @@ impl<R: Rng> Executor<R> {
 
         use crate::{ComputationBackend, SimpleBackend};
         let scalar_value = SimpleBackend::from_f64(observed);
-        let log_prob_scalar = dist.log_prob(scalar_value);
-        let log_prob = SimpleBackend::to_f64(log_prob_scalar);
+        let log_prob_scalar = dist.log_prob(&scalar_value);
+        let log_prob = SimpleBackend::to_f64(&log_prob_scalar);
 
         let dist_type = std::any::type_name::<D>().split("::").last().unwrap_or("Unknown");
         let site = SampleSite::observed(address, observed, log_prob, dist_type, vec![]);

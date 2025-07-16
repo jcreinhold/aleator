@@ -115,9 +115,9 @@ impl ChainDiagnostics {
     ///
     /// Returns an error if any diagnostic value is invalid.
     pub fn validate(&self) -> Result<(), InferenceError> {
-        if !self.r_hat.is_finite() || self.r_hat < 1.0 {
+        if !self.r_hat.is_finite() || self.r_hat < 0.999 {
             return Err(InferenceError::Diagnostics(format!(
-                "Invalid R-hat: {} (must be finite and >= 1.0)",
+                "Invalid R-hat: {} (must be finite and >= 0.999)",
                 self.r_hat
             )));
         }
@@ -219,11 +219,15 @@ impl ChainDiagnostics {
         // R-hat
         let r_hat = (var_plus / w).sqrt();
 
-        if !r_hat.is_finite() || r_hat < 1.0 {
+        // Allow for slight numerical precision errors below 1.0
+        if !r_hat.is_finite() || r_hat < 0.999 {
             return Err(InferenceError::Diagnostics(format!(
                 "Failed to compute valid R-hat: {r_hat}"
             )));
         }
+
+        // Clamp to be at least 1.0 to handle numerical precision issues
+        let r_hat = r_hat.max(1.0);
 
         Ok(r_hat)
     }

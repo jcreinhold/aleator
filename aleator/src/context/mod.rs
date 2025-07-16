@@ -15,7 +15,7 @@
 //!
 //! ```
 //! use aleator::context::Context;
-//! use aleator::scalar::SimpleScalar;
+//! use aleator::scalar::{SimpleScalar, Scalar};
 //! use aleator_core::distributions;
 //!
 //! // Create a new context

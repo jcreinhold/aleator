@@ -15,7 +15,7 @@
 //! use aleator::inference::mcmc::{MetropolisHastings, MCMCSampler};
 //! use aleator::inference::MCMCConfig;
 //! use aleator::{beta, bernoulli, Context};
-//! use aleator::scalar::SimpleScalar;
+//! use aleator::scalar::{SimpleScalar, Scalar};
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! // Create MCMC sampler

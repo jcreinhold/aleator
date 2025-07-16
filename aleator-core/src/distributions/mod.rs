@@ -77,19 +77,19 @@ pub enum DistributionError {
 /// impl<B: ComputationBackend> Distribution<B> for Exponential<B> {
 ///     fn sample<R: Rng>(&self, rng: &mut R) -> B::Scalar {
 ///         let u: f64 = rng.random();
-///         B::div(B::neg(B::log(B::from_f64(u))), self.rate)
+///         B::div(&B::neg(&B::log(&B::from_f64(u))), &self.rate)
 ///     }
 ///
-///     fn log_prob(&self, value: B::Scalar) -> B::Scalar {
-///         let rate_f64 = B::to_f64(self.rate);
+///     fn log_prob(&self, value: &B::Scalar) -> B::Scalar {
+///         let rate_f64 = B::to_f64(&self.rate);
 ///         let value_f64 = B::to_f64(value);
 ///
 ///         if value_f64 < 0.0 {
 ///             B::from_f64(f64::NEG_INFINITY)
 ///         } else {
 ///             B::sub(
-///                 B::log(self.rate),
-///                 B::mul(self.rate, value)
+///                 &B::log(&self.rate),
+///                 &B::mul(&self.rate, value)
 ///             )
 ///         }
 ///     }
@@ -128,16 +128,16 @@ pub trait Distribution<B: ComputationBackend = crate::backend::SimpleBackend>: S
     /// use approx::assert_relative_eq;
     ///
     /// let dist = normal(0.0, 1.0);
-    /// let log_p = dist.log_prob(SimpleBackend::from_f64(0.0));
+    /// let log_p = dist.log_prob(&SimpleBackend::from_f64(0.0));
     ///
     /// // At mean, standard normal has log(1/√(2π)) ≈ -0.9189
     /// assert_relative_eq!(
-    ///     SimpleBackend::to_f64(log_p),
+    ///     SimpleBackend::to_f64(&log_p),
     ///     -0.9189385332046727,
     ///     epsilon = 1e-10
     /// );
     /// ```
-    fn log_prob(&self, value: B::Scalar) -> B::Scalar;
+    fn log_prob(&self, value: &B::Scalar) -> B::Scalar;
 
     /// Sample multiple values from this distribution.
     ///

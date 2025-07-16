@@ -327,7 +327,7 @@ impl PyMCMCResult {
     #[allow(clippy::cast_sign_loss)]
     #[allow(clippy::cast_precision_loss)]
     pub fn hdi(&self, prob: f64) -> PyResult<(f64, f64)> {
-        if !(0.0..1.0).contains(&prob) {
+        if prob <= 0.0 || prob >= 1.0 {
             return Err(PyValueError::new_err(format!(
                 "Probability must be in (0, 1), got {prob}"
             )));

@@ -20,13 +20,13 @@
 //!     mean: B::Scalar,
 //!     std: B::Scalar,
 //! ) -> B::Scalar {
-//!     let z = B::div(B::sub(x, mean), std);
-//!     let neg_half_z_squared = B::mul(B::from_f64(-0.5), B::mul(z, z));
+//!     let z = B::div(&B::sub(&x, &mean), &std);
+//!     let neg_half_z_squared = B::mul(&B::from_f64(-0.5), &B::mul(&z, &z));
 //!     B::sub(
-//!         neg_half_z_squared,
-//!         B::add(
-//!             B::log(std),
-//!             B::from_f64((2.0 * std::f64::consts::PI).sqrt().ln()),
+//!         &neg_half_z_squared,
+//!         &B::add(
+//!             &B::log(&std),
+//!             &B::from_f64((2.0 * std::f64::consts::PI).sqrt().ln()),
 //!         ),
 //!     )
 //! }
@@ -36,6 +36,12 @@ use core::fmt::Debug;
 
 #[cfg(test)]
 mod proptest;
+
+#[cfg(feature = "burn-backend")]
+pub mod burn;
+
+#[cfg(feature = "burn-backend")]
+pub use burn::BurnBackend;
 
 /// Trait for computation backends supporting probabilistic operations.
 ///
@@ -52,12 +58,12 @@ pub trait ComputationBackend: Send + Sync + Debug + 'static {
     /// The scalar type used for computations.
     ///
     /// Must support basic arithmetic and conversions.
-    type Scalar: Copy + PartialOrd + Debug + Send + Sync;
+    type Scalar: Clone + PartialOrd + Debug + Send + Sync;
 
-    /// Vector type for batch operations.
+    /// Tensor type for batch operations.
     ///
     /// Used for operations on multiple values simultaneously.
-    type Vector: Clone + Debug + Send + Sync;
+    type Tensor: Clone + Debug + Send + Sync;
 
     /// Convert from f64 to the backend's scalar type.
     ///
@@ -69,16 +75,16 @@ pub trait ComputationBackend: Send + Sync + Debug + 'static {
     /// Convert from the backend's scalar type to f64.
     ///
     /// Used for interfacing with external libraries and displaying results.
-    fn to_f64(x: Self::Scalar) -> f64;
+    fn to_f64(x: &Self::Scalar) -> f64;
 
     /// Addition: a + b
-    fn add(a: Self::Scalar, b: Self::Scalar) -> Self::Scalar;
+    fn add(a: &Self::Scalar, b: &Self::Scalar) -> Self::Scalar;
 
     /// Subtraction: a - b
-    fn sub(a: Self::Scalar, b: Self::Scalar) -> Self::Scalar;
+    fn sub(a: &Self::Scalar, b: &Self::Scalar) -> Self::Scalar;
 
     /// Multiplication: a * b
-    fn mul(a: Self::Scalar, b: Self::Scalar) -> Self::Scalar;
+    fn mul(a: &Self::Scalar, b: &Self::Scalar) -> Self::Scalar;
 
     /// Division: a / b
     ///
@@ -86,10 +92,10 @@ pub trait ComputationBackend: Send + Sync + Debug + 'static {
     ///
     /// Implementations should handle division by zero appropriately,
     /// typically returning infinity with the appropriate sign.
-    fn div(a: Self::Scalar, b: Self::Scalar) -> Self::Scalar;
+    fn div(a: &Self::Scalar, b: &Self::Scalar) -> Self::Scalar;
 
     /// Negation: -x
-    fn neg(x: Self::Scalar) -> Self::Scalar;
+    fn neg(x: &Self::Scalar) -> Self::Scalar;
 
     /// Exponential: e^x
     ///
@@ -97,7 +103,7 @@ pub trait ComputationBackend: Send + Sync + Debug + 'static {
     ///
     /// Should handle large positive values (returning infinity)
     /// and large negative values (returning 0) gracefully.
-    fn exp(x: Self::Scalar) -> Self::Scalar;
+    fn exp(x: &Self::Scalar) -> Self::Scalar;
 
     /// Natural logarithm: ln(x)
     ///
@@ -106,14 +112,14 @@ pub trait ComputationBackend: Send + Sync + Debug + 'static {
     /// - Returns NaN for negative inputs
     /// - Returns -infinity for zero
     /// - Handles subnormal numbers appropriately
-    fn log(x: Self::Scalar) -> Self::Scalar;
+    fn log(x: &Self::Scalar) -> Self::Scalar;
 
     /// Square root: √x
     ///
     /// # Numerical Stability
     ///
     /// Returns NaN for negative inputs.
-    fn sqrt(x: Self::Scalar) -> Self::Scalar;
+    fn sqrt(x: &Self::Scalar) -> Self::Scalar;
 
     /// Power: x^y
     ///
@@ -124,53 +130,94 @@ pub trait ComputationBackend: Send + Sync + Debug + 'static {
     /// - x^0 = 1 for any x
     /// - 0^y = 0 for positive y
     /// - etc.
-    fn pow(x: Self::Scalar, y: Self::Scalar) -> Self::Scalar;
+    fn pow(x: &Self::Scalar, y: &Self::Scalar) -> Self::Scalar;
 
     /// Absolute value: |x|
-    fn abs(x: Self::Scalar) -> Self::Scalar;
+    fn abs(x: &Self::Scalar) -> Self::Scalar;
 
     /// Sine: sin(x)
-    fn sin(x: Self::Scalar) -> Self::Scalar;
+    fn sin(x: &Self::Scalar) -> Self::Scalar;
 
     /// Cosine: cos(x)
-    fn cos(x: Self::Scalar) -> Self::Scalar;
+    fn cos(x: &Self::Scalar) -> Self::Scalar;
 
     /// Check if value is finite (not NaN or infinity).
-    fn is_finite(x: Self::Scalar) -> bool;
+    fn is_finite(x: &Self::Scalar) -> bool;
 
     /// Check if value is NaN.
-    fn is_nan(x: Self::Scalar) -> bool;
+    fn is_nan(x: &Self::Scalar) -> bool;
 
     /// Maximum of two values.
     ///
     /// Returns NaN if either input is NaN.
-    fn max(a: Self::Scalar, b: Self::Scalar) -> Self::Scalar;
+    fn max(a: &Self::Scalar, b: &Self::Scalar) -> Self::Scalar;
 
     /// Minimum of two values.
     ///
     /// Returns NaN if either input is NaN.
-    fn min(a: Self::Scalar, b: Self::Scalar) -> Self::Scalar;
+    fn min(a: &Self::Scalar, b: &Self::Scalar) -> Self::Scalar;
 
     /// Fused multiply-add: (a * b) + c
     ///
     /// More accurate than separate operations for floating-point.
-    fn fma(a: Self::Scalar, b: Self::Scalar, c: Self::Scalar) -> Self::Scalar {
-        Self::add(Self::mul(a, b), c)
+    fn fma(a: &Self::Scalar, b: &Self::Scalar, c: &Self::Scalar) -> Self::Scalar {
+        Self::add(&Self::mul(a, b), c)
     }
 
     /// Natural logarithm of 1 + x: ln(1 + x)
     ///
     /// More accurate than `log(1 + x)` for small x.
-    fn log1p(x: Self::Scalar) -> Self::Scalar {
-        Self::log(Self::add(Self::from_f64(1.0), x))
+    fn log1p(x: &Self::Scalar) -> Self::Scalar {
+        Self::log(&Self::add(&Self::from_f64(1.0), x))
     }
 
     /// e^x - 1
     ///
     /// More accurate than `exp(x) - 1` for small x.
-    fn expm1(x: Self::Scalar) -> Self::Scalar {
-        Self::sub(Self::exp(x), Self::from_f64(1.0))
+    fn expm1(x: &Self::Scalar) -> Self::Scalar {
+        Self::sub(&Self::exp(x), &Self::from_f64(1.0))
     }
+
+    // === Tensor Operations ===
+
+    /// Convert a slice of scalars to a tensor.
+    ///
+    /// Used for batch operations and multi-parameter models.
+    fn scalars_to_tensor(scalars: &[Self::Scalar]) -> Self::Tensor;
+
+    /// Convert a tensor to a slice of scalars.
+    ///
+    /// Used for extracting individual components from batch operations.
+    fn tensor_to_scalars(tensor: &Self::Tensor) -> Vec<Self::Scalar>;
+
+    /// Broadcast a scalar to a tensor with specified shape.
+    ///
+    /// Creates a tensor where all elements have the same scalar value.
+    fn broadcast_scalar(scalar: &Self::Scalar, count: usize) -> Self::Tensor;
+
+    /// Get the number of elements in a tensor.
+    fn tensor_len(tensor: &Self::Tensor) -> usize;
+
+    /// Element-wise addition of two tensors.
+    fn tensor_add(a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor;
+
+    /// Element-wise multiplication of two tensors.
+    fn tensor_mul(a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor;
+
+    /// Multiply tensor by a scalar.
+    fn tensor_mul_scalar(tensor: &Self::Tensor, scalar: &Self::Scalar) -> Self::Tensor;
+
+    /// Add scalar to all elements of a tensor.
+    fn tensor_add_scalar(tensor: &Self::Tensor, scalar: &Self::Scalar) -> Self::Tensor;
+
+    /// Sum all elements of a tensor to a scalar.
+    fn tensor_sum(tensor: &Self::Tensor) -> Self::Scalar;
+
+    /// Compute element-wise exponential of a tensor.
+    fn tensor_exp(tensor: &Self::Tensor) -> Self::Tensor;
+
+    /// Compute element-wise logarithm of a tensor.
+    fn tensor_log(tensor: &Self::Tensor) -> Self::Tensor;
 }
 
 /// Simple backend using f64 for all computations.
@@ -185,15 +232,15 @@ pub trait ComputationBackend: Send + Sync + Debug + 'static {
 ///
 /// let x = SimpleBackend::from_f64(2.0);
 /// let y = SimpleBackend::from_f64(3.0);
-/// let z = SimpleBackend::mul(x, y);
-/// assert_eq!(SimpleBackend::to_f64(z), 6.0);
+/// let z = SimpleBackend::mul(&x, &y);
+/// assert_eq!(SimpleBackend::to_f64(&z), 6.0);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SimpleBackend;
 
 impl ComputationBackend for SimpleBackend {
     type Scalar = f64;
-    type Vector = Vec<f64>;
+    type Tensor = Vec<f64>;
 
     #[inline]
     fn from_f64(x: f64) -> Self::Scalar {
@@ -201,103 +248,162 @@ impl ComputationBackend for SimpleBackend {
     }
 
     #[inline]
-    fn to_f64(x: Self::Scalar) -> f64 {
-        x
+    fn to_f64(x: &Self::Scalar) -> f64 {
+        *x
     }
 
     #[inline]
-    fn add(a: Self::Scalar, b: Self::Scalar) -> Self::Scalar {
-        a + b
+    fn add(a: &Self::Scalar, b: &Self::Scalar) -> Self::Scalar {
+        *a + *b
     }
 
     #[inline]
-    fn sub(a: Self::Scalar, b: Self::Scalar) -> Self::Scalar {
-        a - b
+    fn sub(a: &Self::Scalar, b: &Self::Scalar) -> Self::Scalar {
+        *a - *b
     }
 
     #[inline]
-    fn mul(a: Self::Scalar, b: Self::Scalar) -> Self::Scalar {
-        a * b
+    fn mul(a: &Self::Scalar, b: &Self::Scalar) -> Self::Scalar {
+        *a * *b
     }
 
     #[inline]
-    fn div(a: Self::Scalar, b: Self::Scalar) -> Self::Scalar {
-        a / b
+    fn div(a: &Self::Scalar, b: &Self::Scalar) -> Self::Scalar {
+        *a / *b
     }
 
     #[inline]
-    fn neg(x: Self::Scalar) -> Self::Scalar {
-        -x
+    fn neg(x: &Self::Scalar) -> Self::Scalar {
+        -*x
     }
 
     #[inline]
-    fn exp(x: Self::Scalar) -> Self::Scalar {
+    fn exp(x: &Self::Scalar) -> Self::Scalar {
         x.exp()
     }
 
     #[inline]
-    fn log(x: Self::Scalar) -> Self::Scalar {
+    fn log(x: &Self::Scalar) -> Self::Scalar {
         x.ln()
     }
 
     #[inline]
-    fn sqrt(x: Self::Scalar) -> Self::Scalar {
+    fn sqrt(x: &Self::Scalar) -> Self::Scalar {
         x.sqrt()
     }
 
     #[inline]
-    fn pow(x: Self::Scalar, y: Self::Scalar) -> Self::Scalar {
-        x.powf(y)
+    fn pow(x: &Self::Scalar, y: &Self::Scalar) -> Self::Scalar {
+        x.powf(*y)
     }
 
     #[inline]
-    fn abs(x: Self::Scalar) -> Self::Scalar {
+    fn abs(x: &Self::Scalar) -> Self::Scalar {
         x.abs()
     }
 
     #[inline]
-    fn sin(x: Self::Scalar) -> Self::Scalar {
+    fn sin(x: &Self::Scalar) -> Self::Scalar {
         x.sin()
     }
 
     #[inline]
-    fn cos(x: Self::Scalar) -> Self::Scalar {
+    fn cos(x: &Self::Scalar) -> Self::Scalar {
         x.cos()
     }
 
     #[inline]
-    fn is_finite(x: Self::Scalar) -> bool {
+    fn is_finite(x: &Self::Scalar) -> bool {
         x.is_finite()
     }
 
     #[inline]
-    fn is_nan(x: Self::Scalar) -> bool {
+    fn is_nan(x: &Self::Scalar) -> bool {
         x.is_nan()
     }
 
     #[inline]
-    fn max(a: Self::Scalar, b: Self::Scalar) -> Self::Scalar {
-        if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) }
+    fn max(a: &Self::Scalar, b: &Self::Scalar) -> Self::Scalar {
+        if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(*b) }
     }
 
     #[inline]
-    fn min(a: Self::Scalar, b: Self::Scalar) -> Self::Scalar {
-        if a.is_nan() || b.is_nan() { f64::NAN } else { a.min(b) }
+    fn min(a: &Self::Scalar, b: &Self::Scalar) -> Self::Scalar {
+        if a.is_nan() || b.is_nan() { f64::NAN } else { a.min(*b) }
     }
 
     #[inline]
-    fn fma(a: Self::Scalar, b: Self::Scalar, c: Self::Scalar) -> Self::Scalar {
-        a.mul_add(b, c)
+    fn fma(a: &Self::Scalar, b: &Self::Scalar, c: &Self::Scalar) -> Self::Scalar {
+        a.mul_add(*b, *c)
     }
 
     #[inline]
-    fn log1p(x: Self::Scalar) -> Self::Scalar {
+    fn log1p(x: &Self::Scalar) -> Self::Scalar {
         x.ln_1p()
     }
 
     #[inline]
-    fn expm1(x: Self::Scalar) -> Self::Scalar {
+    fn expm1(x: &Self::Scalar) -> Self::Scalar {
         x.exp_m1()
+    }
+
+    // === Tensor Operations ===
+
+    #[inline]
+    fn scalars_to_tensor(scalars: &[Self::Scalar]) -> Self::Tensor {
+        scalars.to_vec()
+    }
+
+    #[inline]
+    fn tensor_to_scalars(tensor: &Self::Tensor) -> Vec<Self::Scalar> {
+        tensor.clone()
+    }
+
+    #[inline]
+    fn broadcast_scalar(scalar: &Self::Scalar, count: usize) -> Self::Tensor {
+        vec![*scalar; count]
+    }
+
+    #[inline]
+    fn tensor_len(tensor: &Self::Tensor) -> usize {
+        tensor.len()
+    }
+
+    #[inline]
+    fn tensor_add(a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
+        assert_eq!(a.len(), b.len(), "Tensor dimensions must match for addition");
+        a.iter().zip(b.iter()).map(|(x, y)| x + y).collect()
+    }
+
+    #[inline]
+    fn tensor_mul(a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
+        assert_eq!(a.len(), b.len(), "Tensor dimensions must match for multiplication");
+        a.iter().zip(b.iter()).map(|(x, y)| x * y).collect()
+    }
+
+    #[inline]
+    fn tensor_mul_scalar(tensor: &Self::Tensor, scalar: &Self::Scalar) -> Self::Tensor {
+        tensor.iter().map(|x| x * scalar).collect()
+    }
+
+    #[inline]
+    fn tensor_add_scalar(tensor: &Self::Tensor, scalar: &Self::Scalar) -> Self::Tensor {
+        tensor.iter().map(|x| x + scalar).collect()
+    }
+
+    #[inline]
+    fn tensor_sum(tensor: &Self::Tensor) -> Self::Scalar {
+        tensor.iter().sum()
+    }
+
+    #[inline]
+    fn tensor_exp(tensor: &Self::Tensor) -> Self::Tensor {
+        tensor.iter().map(|x| x.exp()).collect()
+    }
+
+    #[inline]
+    fn tensor_log(tensor: &Self::Tensor) -> Self::Tensor {
+        tensor.iter().map(|x| x.ln()).collect()
     }
 }
 
@@ -315,28 +421,28 @@ mod tests {
         let nan = SimpleBackend::from_f64(f64::NAN);
 
         // Division by zero
-        assert!(SimpleBackend::to_f64(SimpleBackend::div(one, zero)).is_infinite());
-        assert!(SimpleBackend::to_f64(SimpleBackend::div(one, zero)) > 0.0);
+        assert!(SimpleBackend::to_f64(&SimpleBackend::div(&one, &zero)).is_infinite());
+        assert!(SimpleBackend::to_f64(&SimpleBackend::div(&one, &zero)) > 0.0);
 
         // Log of zero
-        assert!(SimpleBackend::to_f64(SimpleBackend::log(zero)).is_infinite());
-        assert!(SimpleBackend::to_f64(SimpleBackend::log(zero)) < 0.0);
+        assert!(SimpleBackend::to_f64(&SimpleBackend::log(&zero)).is_infinite());
+        assert!(SimpleBackend::to_f64(&SimpleBackend::log(&zero)) < 0.0);
 
         // Sqrt of negative
         let neg_one = SimpleBackend::from_f64(-1.0);
-        assert!(SimpleBackend::is_nan(SimpleBackend::sqrt(neg_one)));
+        assert!(SimpleBackend::is_nan(&SimpleBackend::sqrt(&neg_one)));
 
         // Special value checks
-        assert!(SimpleBackend::is_finite(one));
-        assert!(!SimpleBackend::is_finite(inf));
-        assert!(!SimpleBackend::is_finite(neg_inf));
-        assert!(!SimpleBackend::is_finite(nan));
-        assert!(SimpleBackend::is_nan(nan));
-        assert!(!SimpleBackend::is_nan(one));
+        assert!(SimpleBackend::is_finite(&one));
+        assert!(!SimpleBackend::is_finite(&inf));
+        assert!(!SimpleBackend::is_finite(&neg_inf));
+        assert!(!SimpleBackend::is_finite(&nan));
+        assert!(SimpleBackend::is_nan(&nan));
+        assert!(!SimpleBackend::is_nan(&one));
 
         // Min/max with NaN
-        assert!(SimpleBackend::is_nan(SimpleBackend::max(nan, one)));
-        assert!(SimpleBackend::is_nan(SimpleBackend::min(nan, one)));
+        assert!(SimpleBackend::is_nan(&SimpleBackend::max(&nan, &one)));
+        assert!(SimpleBackend::is_nan(&SimpleBackend::min(&nan, &one)));
     }
 
     #[test]
@@ -344,10 +450,10 @@ mod tests {
         let small = SimpleBackend::from_f64(1e-10);
 
         // log1p should be more accurate than log(1 + x) for small x
-        let log1p_result = SimpleBackend::to_f64(SimpleBackend::log1p(small));
-        let naive_result = SimpleBackend::to_f64(SimpleBackend::log(SimpleBackend::add(
-            SimpleBackend::from_f64(1.0),
-            small,
+        let log1p_result = SimpleBackend::to_f64(&SimpleBackend::log1p(&small));
+        let naive_result = SimpleBackend::to_f64(&SimpleBackend::log(&SimpleBackend::add(
+            &SimpleBackend::from_f64(1.0),
+            &small,
         )));
 
         // Both should be close to the true value
@@ -355,7 +461,7 @@ mod tests {
         assert_relative_eq!(naive_result, 1e-10, epsilon = 1e-10);
 
         // expm1 should be more accurate than exp(x) - 1 for small x
-        let expm1_result = SimpleBackend::to_f64(SimpleBackend::expm1(small));
+        let expm1_result = SimpleBackend::to_f64(&SimpleBackend::expm1(&small));
         assert_relative_eq!(expm1_result, 1e-10, epsilon = 1e-15);
     }
 
@@ -366,7 +472,7 @@ mod tests {
         let c = SimpleBackend::from_f64(4.0);
 
         assert_relative_eq!(
-            SimpleBackend::to_f64(SimpleBackend::fma(a, b, c)),
+            SimpleBackend::to_f64(&SimpleBackend::fma(&a, &b, &c)),
             10.0,
             epsilon = f64::EPSILON
         );
@@ -380,30 +486,145 @@ mod tests {
 
         // 0^0 = 1 (following IEEE 754)
         assert_relative_eq!(
-            SimpleBackend::to_f64(SimpleBackend::pow(zero, zero)),
+            SimpleBackend::to_f64(&SimpleBackend::pow(&zero, &zero)),
             1.0,
             epsilon = f64::EPSILON
         );
 
         // x^0 = 1
         assert_relative_eq!(
-            SimpleBackend::to_f64(SimpleBackend::pow(two, zero)),
+            SimpleBackend::to_f64(&SimpleBackend::pow(&two, &zero)),
             1.0,
             epsilon = f64::EPSILON
         );
 
         // 0^y = 0 for positive y
         assert_relative_eq!(
-            SimpleBackend::to_f64(SimpleBackend::pow(zero, two)),
+            SimpleBackend::to_f64(&SimpleBackend::pow(&zero, &two)),
             0.0,
             epsilon = f64::EPSILON
         );
 
         // 1^x = 1 for any x
         assert_relative_eq!(
-            SimpleBackend::to_f64(SimpleBackend::pow(one, two)),
+            SimpleBackend::to_f64(&SimpleBackend::pow(&one, &two)),
             1.0,
             epsilon = f64::EPSILON
         );
+    }
+
+    // === Tensor Operation Tests ===
+
+    #[test]
+    fn test_scalars_to_tensor_conversion() {
+        let scalars = vec![1.0, 2.0, 3.0, 4.0];
+        let tensor = SimpleBackend::scalars_to_tensor(&scalars);
+        assert_eq!(tensor, vec![1.0, 2.0, 3.0, 4.0]);
+
+        let back_to_scalars = SimpleBackend::tensor_to_scalars(&tensor);
+        assert_eq!(scalars, back_to_scalars);
+    }
+
+    #[test]
+    fn test_broadcast_scalar() {
+        let scalar = 2.5;
+        let tensor = SimpleBackend::broadcast_scalar(&scalar, 4);
+        assert_eq!(tensor, vec![2.5, 2.5, 2.5, 2.5]);
+        assert_eq!(SimpleBackend::tensor_len(&tensor), 4);
+    }
+
+    #[test]
+    fn test_tensor_arithmetic() {
+        let a = vec![1.0, 2.0, 3.0];
+        let b = vec![4.0, 5.0, 6.0];
+
+        // Addition
+        let sum = SimpleBackend::tensor_add(&a, &b);
+        assert_eq!(sum, vec![5.0, 7.0, 9.0]);
+
+        // Multiplication
+        let product = SimpleBackend::tensor_mul(&a, &b);
+        assert_eq!(product, vec![4.0, 10.0, 18.0]);
+    }
+
+    #[test]
+    fn test_tensor_scalar_operations() {
+        let tensor = vec![1.0, 2.0, 3.0];
+        let scalar = 2.0;
+
+        // Scalar multiplication
+        let scaled = SimpleBackend::tensor_mul_scalar(&tensor, &scalar);
+        assert_eq!(scaled, vec![2.0, 4.0, 6.0]);
+
+        // Scalar addition
+        let shifted = SimpleBackend::tensor_add_scalar(&tensor, &scalar);
+        assert_eq!(shifted, vec![3.0, 4.0, 5.0]);
+    }
+
+    #[test]
+    fn test_tensor_reductions() {
+        let tensor = vec![1.0, 2.0, 3.0, 4.0];
+        let sum = SimpleBackend::tensor_sum(&tensor);
+        assert_relative_eq!(sum, 10.0, epsilon = f64::EPSILON);
+
+        assert_eq!(SimpleBackend::tensor_len(&tensor), 4);
+    }
+
+    #[test]
+    fn test_tensor_transcendental() {
+        let tensor = vec![0.0, 1.0, 2.0];
+
+        // Exponential
+        let exp_tensor = SimpleBackend::tensor_exp(&tensor);
+        assert_relative_eq!(exp_tensor.first().copied().unwrap(), 1.0, epsilon = 1e-10);
+        assert_relative_eq!(
+            exp_tensor.get(1).copied().unwrap(),
+            std::f64::consts::E,
+            epsilon = 1e-10
+        );
+        assert_relative_eq!(
+            exp_tensor.get(2).copied().unwrap(),
+            std::f64::consts::E.powi(2),
+            epsilon = 1e-10
+        );
+
+        // Logarithm
+        let log_input = vec![1.0, std::f64::consts::E, std::f64::consts::E.powi(2)];
+        let log_tensor = SimpleBackend::tensor_log(&log_input);
+        assert_relative_eq!(log_tensor.first().copied().unwrap(), 0.0, epsilon = 1e-10);
+        assert_relative_eq!(log_tensor.get(1).copied().unwrap(), 1.0, epsilon = 1e-10);
+        assert_relative_eq!(log_tensor.get(2).copied().unwrap(), 2.0, epsilon = 1e-10);
+    }
+
+    #[test]
+    fn test_tensor_empty_and_single_element() {
+        // Empty tensor
+        let empty = vec![];
+        assert_eq!(SimpleBackend::tensor_len(&empty), 0);
+        assert_relative_eq!(SimpleBackend::tensor_sum(&empty), 0.0, epsilon = f64::EPSILON);
+
+        // Single element
+        let single = vec![42.0];
+        assert_eq!(SimpleBackend::tensor_len(&single), 1);
+        assert_relative_eq!(SimpleBackend::tensor_sum(&single), 42.0, epsilon = f64::EPSILON);
+
+        let doubled = SimpleBackend::tensor_mul_scalar(&single, &2.0);
+        assert_relative_eq!(doubled.first().copied().unwrap(), 84.0, epsilon = f64::EPSILON);
+    }
+
+    #[test]
+    #[should_panic(expected = "Tensor dimensions must match for addition")]
+    fn test_tensor_dimension_mismatch_add() {
+        let a = vec![1.0, 2.0];
+        let b = vec![1.0, 2.0, 3.0];
+        SimpleBackend::tensor_add(&a, &b);
+    }
+
+    #[test]
+    #[should_panic(expected = "Tensor dimensions must match for multiplication")]
+    fn test_tensor_dimension_mismatch_mul() {
+        let a = vec![1.0, 2.0];
+        let b = vec![1.0, 2.0, 3.0];
+        SimpleBackend::tensor_mul(&a, &b);
     }
 }

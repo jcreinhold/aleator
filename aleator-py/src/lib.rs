@@ -1,5 +1,6 @@
 //! Python bindings for Aleator probabilistic programming library
 
+mod burn_backend;
 mod context;
 mod distributions;
 mod error;
@@ -52,6 +53,12 @@ fn _aleator_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(init_method::from_prior, m)?)?;
     m.add_function(wrap_pyfunction!(init_method::from_value, m)?)?;
     m.add_function(wrap_pyfunction!(init_method::jittered, m)?)?;
+
+    // Burn backend types (if feature enabled)
+    m.add_class::<burn_backend::PyAutodiffScalar>()?;
+    m.add_class::<burn_backend::PyGradients>()?;
+    m.add_function(wrap_pyfunction!(burn_backend::backward, m)?)?;
+    m.add_function(wrap_pyfunction!(burn_backend::is_burn_backend_available, m)?)?;
 
     Ok(())
 }

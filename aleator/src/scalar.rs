@@ -22,6 +22,7 @@ use std::ops::{Add, Div, Mul, Neg, Sub};
 ///
 /// ```rust
 /// use aleator::scalar::{Scalar, SimpleScalar};
+/// use aleator::ComputationBackend;
 ///
 /// fn compute_normal_log_prob<S: Scalar>(mu: S, sigma: S, x: S) -> S {
 ///     let diff = x - mu;
@@ -29,7 +30,7 @@ use std::ops::{Add, Div, Mul, Neg, Sub};
 ///     let log_two_pi = S::from_f64(2.0 * std::f64::consts::PI);
 ///     let neg_half = S::from_f64(-0.5);
 ///
-///     neg_half * (z * z + log_two_pi.log() + sigma.log() + sigma.log())
+///     neg_half * (z * z + log_two_pi.ln() + sigma.ln() + sigma.ln())
 /// }
 /// ```
 pub trait Scalar:

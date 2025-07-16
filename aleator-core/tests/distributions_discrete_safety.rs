@@ -24,7 +24,7 @@ fn test_bernoulli_extreme_probabilities() {
 
     // Should always return 0
     for _ in 0..100 {
-        let sample = SimpleBackend::to_f64(bernoulli0.sample(&mut rand::rng()));
+        let sample = SimpleBackend::to_f64(&bernoulli0.sample(&mut rand::rng()));
         assert!((sample - 0.0).abs() < EPSILON);
     }
 
@@ -34,7 +34,7 @@ fn test_bernoulli_extreme_probabilities() {
 
     // Should always return 1
     for _ in 0..100 {
-        let sample = SimpleBackend::to_f64(bernoulli1.sample(&mut rand::rng()));
+        let sample = SimpleBackend::to_f64(&bernoulli1.sample(&mut rand::rng()));
         assert!((sample - 1.0).abs() < EPSILON);
     }
 }
@@ -45,8 +45,8 @@ fn test_bernoulli_log_prob_edge_cases() {
     let bernoulli = Bernoulli::new(p);
 
     // Test log prob for non-binary values (should return negative infinity)
-    let log_prob_half = bernoulli.log_prob(SimpleBackend::from_f64(0.5));
-    assert!(SimpleBackend::to_f64(log_prob_half).is_infinite() && SimpleBackend::to_f64(log_prob_half) < 0.0);
+    let log_prob_half = bernoulli.log_prob(&SimpleBackend::from_f64(0.5));
+    assert!(SimpleBackend::to_f64(&log_prob_half).is_infinite() && SimpleBackend::to_f64(&log_prob_half) < 0.0);
 }
 
 #[test]
@@ -57,7 +57,7 @@ fn test_categorical_single_outcome() {
 
     // Should always return 0 (the only category)
     for _ in 0..100 {
-        let sample = SimpleBackend::to_f64(cat.sample(&mut rand::rng()));
+        let sample = SimpleBackend::to_f64(&cat.sample(&mut rand::rng()));
         assert_relative_eq!(sample, 0.0, epsilon = EPSILON);
     }
 }
@@ -74,7 +74,7 @@ fn test_categorical_near_zero_probabilities() {
     // Should work without panicking
     for _ in 0..10 {
         let sample = cat.sample(&mut rand::rng());
-        let idx = SimpleBackend::to_f64(sample) as usize;
+        let idx = SimpleBackend::to_f64(&sample) as usize;
         assert!(idx < 2);
     }
 }
@@ -92,7 +92,7 @@ fn test_categorical_uniform_edge_cases() {
 
     // Sample and check bounds
     for _ in 0..1000 {
-        let sample = SimpleBackend::to_f64(cat.sample(&mut rand::rng()));
+        let sample = SimpleBackend::to_f64(&cat.sample(&mut rand::rng()));
         assert!(sample >= 0.0 && sample < n as f64);
     }
 }
@@ -108,13 +108,13 @@ fn test_categorical_log_prob_bounds() {
 
     // Test log prob for all valid categories
     for i in 0..3 {
-        let log_prob = cat.log_prob(SimpleBackend::from_f64(i as f64));
-        assert!(SimpleBackend::to_f64(log_prob) <= 0.0); // Log prob should be non-positive
+        let log_prob = cat.log_prob(&SimpleBackend::from_f64(i as f64));
+        assert!(SimpleBackend::to_f64(&log_prob) <= 0.0); // Log prob should be non-positive
     }
 
     // Test log prob for out-of-bounds category
-    let log_prob_oob = cat.log_prob(SimpleBackend::from_f64(10.0));
-    assert!(SimpleBackend::to_f64(log_prob_oob).is_infinite() && SimpleBackend::to_f64(log_prob_oob) < 0.0);
+    let log_prob_oob = cat.log_prob(&SimpleBackend::from_f64(10.0));
+    assert!(SimpleBackend::to_f64(&log_prob_oob).is_infinite() && SimpleBackend::to_f64(&log_prob_oob) < 0.0);
 }
 
 #[test]
@@ -132,7 +132,7 @@ fn test_sample_n_safety() {
 
     // Check all samples are valid
     for &sample in &samples {
-        let val = SimpleBackend::to_f64(sample);
+        let val = SimpleBackend::to_f64(&sample);
         assert!((val - 0.0).abs() < EPSILON || (val - 1.0).abs() < EPSILON);
     }
 }
@@ -145,7 +145,7 @@ proptest! {
         let bernoulli = Bernoulli::new(prob);
 
         for _ in 0..10 {
-            let sample = SimpleBackend::to_f64(bernoulli.sample(&mut rand::rng()));
+            let sample = SimpleBackend::to_f64(&bernoulli.sample(&mut rand::rng()));
             prop_assert!((sample - 0.0).abs() < EPSILON || (sample - 1.0).abs() < EPSILON);
         }
     }
@@ -155,8 +155,8 @@ proptest! {
         let prob = Probability::<SimpleBackend>::from_f64(p).unwrap();
         let bernoulli = Bernoulli::new(prob);
 
-        let log_prob = bernoulli.log_prob(SimpleBackend::from_f64(value));
-        let log_prob_val = SimpleBackend::to_f64(log_prob);
+        let log_prob = bernoulli.log_prob(&SimpleBackend::from_f64(value));
+        let log_prob_val = SimpleBackend::to_f64(&log_prob);
 
         prop_assert!(log_prob_val.is_finite() || (log_prob_val.is_infinite() && log_prob_val < 0.0));
         prop_assert!(log_prob_val <= 0.0 || log_prob_val.abs() < EPSILON);
@@ -177,7 +177,7 @@ proptest! {
         let n_samples = 10000;
 
         for _ in 0..n_samples {
-            let sample = SimpleBackend::to_f64(cat.sample(&mut rand::rng()));
+            let sample = SimpleBackend::to_f64(&cat.sample(&mut rand::rng()));
             let idx = sample as usize;
             prop_assert!(idx < probs.len());
             counts[idx] = counts[idx].saturating_add(1);

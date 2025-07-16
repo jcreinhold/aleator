@@ -5,6 +5,8 @@ from collections.abc import Callable
 import numpy as np
 from numpy.typing import NDArray
 
+from .burn_backend import AutodiffScalar, Gradients, backward, is_burn_backend_available
+
 __version__: str
 
 # Core Classes
@@ -277,3 +279,7 @@ class MetropolisHastings:
         config: MCMCConfig,
     ) -> MCMCResult:
         """Run MCMC sampling on a probabilistic program."""
+
+# Context scope function
+def scope(context: Context) -> Context:
+    """Create a scope for probabilistic programming context."""

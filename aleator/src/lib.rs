@@ -43,8 +43,10 @@ pub mod trace;
 pub use CoreDistribution as Distribution;
 
 // New inference API exports
+pub use context::Context;
 pub use inference::{Algorithm, InferenceConfig, InferenceError, InferenceResult, infer};
 pub use program::{Address, Program, ProgramError};
+pub use scalar::{Scalar, SimpleScalar};
 pub use trace::{SampleSite, Trace, TraceError};
 
 /// Result type alias for aleator operations.

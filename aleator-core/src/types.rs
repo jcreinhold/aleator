@@ -38,21 +38,16 @@ pub struct PositiveReal<B: ComputationBackend = crate::backend::SimpleBackend> {
     _phantom: PhantomData<B>,
 }
 
-impl<B: ComputationBackend> Clone for PositiveReal<B>
-where
-    B::Scalar: Copy,
-{
+impl<B: ComputationBackend> Clone for PositiveReal<B> {
     fn clone(&self) -> Self {
-        *self
+        Self {
+            value: self.value.clone(),
+            _phantom: PhantomData,
+        }
     }
 }
 
-impl<B: ComputationBackend> Copy for PositiveReal<B> where B::Scalar: Copy {}
-
-impl<B: ComputationBackend> PositiveReal<B>
-where
-    B::Scalar: Copy,
-{
+impl<B: ComputationBackend> PositiveReal<B> {
     /// Create a new positive real number.
     ///
     /// Returns `None` if the value is not positive (≤ 0) or not finite.
@@ -68,8 +63,8 @@ where
     /// ```
     #[must_use]
     pub fn new(value: B::Scalar) -> Option<Self> {
-        let f64_val = B::to_f64(value);
-        if f64_val > 0.0 && B::is_finite(value) {
+        let f64_val = B::to_f64(&value);
+        if f64_val > 0.0 && B::is_finite(&value) {
             Some(Self {
                 value,
                 _phantom: PhantomData,
@@ -90,15 +85,15 @@ where
     /// Get the underlying value.
     #[inline]
     #[must_use]
-    pub const fn value(self) -> B::Scalar {
-        self.value
+    pub const fn value(&self) -> &B::Scalar {
+        &self.value
     }
 
     /// Convert to f64.
     #[inline]
     #[must_use]
-    pub fn to_f64(self) -> f64 {
-        B::to_f64(self.value)
+    pub fn to_f64(&self) -> f64 {
+        B::to_f64(&self.value)
     }
 
     /// Create without checking validity (unsafe).
@@ -146,21 +141,16 @@ pub struct Probability<B: ComputationBackend = crate::backend::SimpleBackend> {
     _phantom: PhantomData<B>,
 }
 
-impl<B: ComputationBackend> Clone for Probability<B>
-where
-    B::Scalar: Copy,
-{
+impl<B: ComputationBackend> Clone for Probability<B> {
     fn clone(&self) -> Self {
-        *self
+        Self {
+            value: self.value.clone(),
+            _phantom: PhantomData,
+        }
     }
 }
 
-impl<B: ComputationBackend> Copy for Probability<B> where B::Scalar: Copy {}
-
-impl<B: ComputationBackend> Probability<B>
-where
-    B::Scalar: Copy,
-{
+impl<B: ComputationBackend> Probability<B> {
     /// Create a new probability.
     ///
     /// Returns `None` if the value is not in [0, 1] or not finite.
@@ -175,8 +165,8 @@ where
     /// ```
     #[must_use]
     pub fn new(value: B::Scalar) -> Option<Self> {
-        let f64_val = B::to_f64(value);
-        if (0.0..=1.0).contains(&f64_val) && B::is_finite(value) {
+        let f64_val = B::to_f64(&value);
+        if (0.0..=1.0).contains(&f64_val) && B::is_finite(&value) {
             Some(Self {
                 value,
                 _phantom: PhantomData,
@@ -197,15 +187,15 @@ where
     /// Get the underlying value.
     #[inline]
     #[must_use]
-    pub const fn value(self) -> B::Scalar {
-        self.value
+    pub const fn value(&self) -> &B::Scalar {
+        &self.value
     }
 
     /// Convert to f64.
     #[inline]
     #[must_use]
-    pub fn to_f64(self) -> f64 {
-        B::to_f64(self.value)
+    pub fn to_f64(&self) -> f64 {
+        B::to_f64(&self.value)
     }
 
     /// Get the complement (1 - p).
@@ -219,10 +209,10 @@ where
     /// assert_eq!(p.complement().to_f64(), 0.7);
     /// ```
     #[must_use]
-    pub fn complement(self) -> Self {
+    pub fn complement(&self) -> Self {
         // Safe because if p is in [0, 1], then 1 - p is also in [0, 1]
         Self {
-            value: B::sub(B::from_f64(1.0), self.value),
+            value: B::sub(&B::from_f64(1.0), &self.value),
             _phantom: PhantomData,
         }
     }
@@ -230,15 +220,15 @@ where
     /// Check if this represents certainty (p = 1).
     #[inline]
     #[must_use]
-    pub fn is_certain(self) -> bool {
-        (B::to_f64(self.value) - 1.0).abs() < f64::EPSILON
+    pub fn is_certain(&self) -> bool {
+        (B::to_f64(&self.value) - 1.0).abs() < f64::EPSILON
     }
 
     /// Check if this represents impossibility (p = 0).
     #[inline]
     #[must_use]
-    pub fn is_impossible(self) -> bool {
-        B::to_f64(self.value) == 0.0
+    pub fn is_impossible(&self) -> bool {
+        B::to_f64(&self.value) == 0.0
     }
 
     /// Create without checking validity (unsafe).
@@ -259,13 +249,13 @@ where
 
 impl<B: ComputationBackend> fmt::Display for PositiveReal<B> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", B::to_f64(self.value))
+        write!(f, "{}", B::to_f64(&self.value))
     }
 }
 
 impl<B: ComputationBackend> fmt::Display for Probability<B> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", B::to_f64(self.value))
+        write!(f, "{}", B::to_f64(&self.value))
     }
 }
 

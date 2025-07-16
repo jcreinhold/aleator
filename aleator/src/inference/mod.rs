@@ -20,7 +20,7 @@
 //! ```rust
 //! use aleator::inference::{ForwardSampling, InferenceConfig};
 //! use aleator::{normal, Context};
-//! use aleator::scalar::SimpleScalar;
+//! use aleator::scalar::{SimpleScalar, Scalar};
 //!
 //! let sampler = ForwardSampling::new();
 //! let config = InferenceConfig::new(1000);
@@ -36,7 +36,7 @@
 //! use aleator::inference::mcmc::{MetropolisHastings, MCMCSampler};
 //! use aleator::inference::MCMCConfig;
 //! use aleator::{beta, bernoulli, Context};
-//! use aleator::scalar::SimpleScalar;
+//! use aleator::scalar::{SimpleScalar, Scalar};
 //!
 //! let mcmc = MetropolisHastings::new(0.1)?;
 //! let config = MCMCConfig::new().chains(4).warmup(1000).samples(2000);
@@ -95,10 +95,10 @@ pub enum Algorithm {
 /// ```rust
 /// use aleator::inference::Program;
 /// use aleator::{normal, Context};
-/// use aleator::scalar::SimpleScalar;
+/// use aleator::scalar::{SimpleScalar, Scalar};
 ///
 /// // Closure automatically implements Program
-/// let program = |ctx: &mut Context<SimpleScalar>| {
+/// let program = |ctx: &mut Context<SimpleScalar>| -> Result<f64, aleator::context::ContextError> {
 ///     let x = ctx.sample("x", &normal(0.0, 1.0))?;
 ///     Ok(x.to_f64())
 /// };
@@ -161,7 +161,7 @@ where
 /// ```rust
 /// use aleator::inference::{infer, InferenceConfig};
 /// use aleator::{normal, Context};
-/// use aleator::scalar::SimpleScalar;
+/// use aleator::scalar::{SimpleScalar, Scalar};
 ///
 /// let config = InferenceConfig::new(100);
 /// let result = infer(|ctx: &mut Context<SimpleScalar>| {

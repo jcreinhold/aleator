@@ -22,10 +22,10 @@ use std::time::Instant;
 /// # Examples
 ///
 /// ```rust
-/// use aleator::inference::mcmc::MetropolisHastings;
+/// use aleator::inference::mcmc::{MetropolisHastings, MCMCSampler};
 /// use aleator::inference::MCMCConfig;
 /// use aleator::{normal, beta, Context};
-/// use aleator::scalar::SimpleScalar;
+/// use aleator::scalar::{SimpleScalar, Scalar};
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let mcmc = MetropolisHastings::new(0.1)?;

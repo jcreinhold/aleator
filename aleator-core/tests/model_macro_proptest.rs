@@ -159,8 +159,8 @@ mod macro_behavior_tests {
         let model = MacroTestModel::default();
 
         // The macro would generate methods like these
-        assert_relative_eq!(model.rate.value(), 1.0, epsilon = 1e-10);
-        assert_relative_eq!(model.probability.value(), 0.5, epsilon = 1e-10);
+        assert_relative_eq!(*model.rate.value(), 1.0, epsilon = 1e-10);
+        assert_relative_eq!(*model.probability.value(), 0.5, epsilon = 1e-10);
     }
 
     #[test]

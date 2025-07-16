@@ -139,7 +139,7 @@ fn parse_distribution_log_prob(dist_str: &str, field_name: &syn::Ident) -> Token
     quote! {
         {
             use ::aleator_core::Distribution;
-            ::aleator_core::distributions::#dist_expr.log_prob(self.#field_name)
+            ::aleator_core::distributions::#dist_expr.log_prob(&self.#field_name)
         }
     }
 }

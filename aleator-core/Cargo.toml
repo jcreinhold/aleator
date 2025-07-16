@@ -20,6 +20,12 @@ rand_distr = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 thiserror = { workspace = true }
 
+# Burn dependencies (optional)
+burn = { version = "0.17.1", optional = true }
+burn-autodiff = { version = "0.17.1", optional = true }
+burn-core = { version = "0.17.1", optional = true }
+burn-tensor = { version = "0.17.1", optional = true }
+
 [dev-dependencies]
 aleator = { path = "../aleator" }
 aleator-derive = { path = "../aleator-derive" }
@@ -27,6 +33,10 @@ approx = { workspace = true }
 proptest = "1.6"
 rand = { workspace = true }
 
+# Burn test dependencies
+burn-ndarray = "0.17.1"
+
 [features]
+burn-backend = ["burn", "burn-autodiff", "burn-core", "burn-tensor"]
 default = ["std"]
 std = ["rand/std", "rand_distr/std", "serde/std", "thiserror/std"]

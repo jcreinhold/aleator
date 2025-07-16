@@ -41,7 +41,7 @@ pub enum DiscreteError {
 /// let outcome = bernoulli.sample(&mut rng);
 /// // Returns 1.0 with probability 0.3, 0.0 with probability 0.7
 /// ```
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct Bernoulli<B: ComputationBackend = crate::backend::SimpleBackend> {
     p: Probability<B>,
 }
@@ -83,7 +83,7 @@ impl<B: ComputationBackend> Distribution<B> for Bernoulli<B> {
         }
     }
 
-    fn log_prob(&self, value: B::Scalar) -> B::Scalar {
+    fn log_prob(&self, value: &B::Scalar) -> B::Scalar {
         let value_f64 = B::to_f64(value);
 
         if (value_f64 - 1.0).abs() < f64::EPSILON {
@@ -142,7 +142,7 @@ impl<B: ComputationBackend> Categorical<B> {
         }
 
         // Check sum
-        let sum: f64 = probabilities.iter().map(|p| p.to_f64()).sum();
+        let sum: f64 = probabilities.iter().map(Probability::to_f64).sum();
         if (sum - 1.0).abs() > 1e-6 {
             return Err(DiscreteError::InvalidProbabilitySum(sum));
         }
@@ -193,7 +193,7 @@ impl<B: ComputationBackend> Distribution<B> for Categorical<B> {
     ///
     /// This should never panic as the constructor ensures non-empty valid probabilities.
     fn sample<R: Rng>(&self, rng: &mut R) -> B::Scalar {
-        let weights: Vec<f64> = self.probabilities.iter().map(|p| p.to_f64()).collect();
+        let weights: Vec<f64> = self.probabilities.iter().map(Probability::to_f64).collect();
         // WeightedIndex::new only fails if weights are empty or all zero
         // We ensure probabilities is non-empty in new() and all are valid probabilities
         let dist = WeightedIndex::new(&weights).expect("Categorical guarantees non-empty probabilities that sum to 1");
@@ -202,7 +202,7 @@ impl<B: ComputationBackend> Distribution<B> for Categorical<B> {
         B::from_f64(idx)
     }
 
-    fn log_prob(&self, value: B::Scalar) -> B::Scalar {
+    fn log_prob(&self, value: &B::Scalar) -> B::Scalar {
         let value_f64 = B::to_f64(value);
 
         // Check if value is a valid non-negative integer
@@ -223,7 +223,7 @@ impl<B: ComputationBackend> Distribution<B> for Categorical<B> {
         // Safe indexing with Option
         self.log_probs
             .get(index)
-            .copied()
+            .cloned()
             .unwrap_or_else(|| B::from_f64(f64::NEG_INFINITY))
     }
 }
@@ -240,23 +240,23 @@ mod tests {
         let bernoulli = Bernoulli::<SimpleBackend>::new(p);
 
         // Test log probabilities
-        let log_p_success = bernoulli.log_prob(SimpleBackend::from_f64(1.0));
-        assert_relative_eq!(SimpleBackend::to_f64(log_p_success), 0.3_f64.ln(), epsilon = 1e-10);
+        let log_p_success = bernoulli.log_prob(&SimpleBackend::from_f64(1.0));
+        assert_relative_eq!(SimpleBackend::to_f64(&log_p_success), 0.3_f64.ln(), epsilon = 1e-10);
 
-        let log_p_failure = bernoulli.log_prob(SimpleBackend::from_f64(0.0));
-        assert_relative_eq!(SimpleBackend::to_f64(log_p_failure), 0.7_f64.ln(), epsilon = 1e-10);
+        let log_p_failure = bernoulli.log_prob(&SimpleBackend::from_f64(0.0));
+        assert_relative_eq!(SimpleBackend::to_f64(&log_p_failure), 0.7_f64.ln(), epsilon = 1e-10);
 
         // Test invalid value
-        let log_p_invalid = bernoulli.log_prob(SimpleBackend::from_f64(0.5));
-        assert!(SimpleBackend::to_f64(log_p_invalid).is_infinite() && SimpleBackend::to_f64(log_p_invalid) < 0.0);
+        let log_p_invalid = bernoulli.log_prob(&SimpleBackend::from_f64(0.5));
+        assert!(SimpleBackend::to_f64(&log_p_invalid).is_infinite() && SimpleBackend::to_f64(&log_p_invalid) < 0.0);
     }
 
     #[test]
     fn test_fair_coin() {
         let coin = Bernoulli::<SimpleBackend>::fair_coin();
 
-        let log_p = coin.log_prob(SimpleBackend::from_f64(1.0));
-        assert_relative_eq!(SimpleBackend::to_f64(log_p), 0.5_f64.ln(), epsilon = 1e-10);
+        let log_p = coin.log_prob(&SimpleBackend::from_f64(1.0));
+        assert_relative_eq!(SimpleBackend::to_f64(&log_p), 0.5_f64.ln(), epsilon = 1e-10);
     }
 
     #[test]
@@ -269,18 +269,18 @@ mod tests {
         let categorical = Categorical::<SimpleBackend>::new(probs).unwrap();
 
         // Test log probabilities
-        let log_p0 = categorical.log_prob(SimpleBackend::from_f64(0.0));
-        assert_relative_eq!(SimpleBackend::to_f64(log_p0), 0.5_f64.ln(), epsilon = 1e-10);
+        let log_p0 = categorical.log_prob(&SimpleBackend::from_f64(0.0));
+        assert_relative_eq!(SimpleBackend::to_f64(&log_p0), 0.5_f64.ln(), epsilon = 1e-10);
 
-        let log_p1 = categorical.log_prob(SimpleBackend::from_f64(1.0));
-        assert_relative_eq!(SimpleBackend::to_f64(log_p1), 0.3_f64.ln(), epsilon = 1e-10);
+        let log_p1 = categorical.log_prob(&SimpleBackend::from_f64(1.0));
+        assert_relative_eq!(SimpleBackend::to_f64(&log_p1), 0.3_f64.ln(), epsilon = 1e-10);
 
-        let log_p2 = categorical.log_prob(SimpleBackend::from_f64(2.0));
-        assert_relative_eq!(SimpleBackend::to_f64(log_p2), 0.2_f64.ln(), epsilon = 1e-10);
+        let log_p2 = categorical.log_prob(&SimpleBackend::from_f64(2.0));
+        assert_relative_eq!(SimpleBackend::to_f64(&log_p2), 0.2_f64.ln(), epsilon = 1e-10);
 
         // Test out of bounds
-        let log_p_invalid = categorical.log_prob(SimpleBackend::from_f64(3.0));
-        assert!(SimpleBackend::to_f64(log_p_invalid).is_infinite() && SimpleBackend::to_f64(log_p_invalid) < 0.0);
+        let log_p_invalid = categorical.log_prob(&SimpleBackend::from_f64(3.0));
+        assert!(SimpleBackend::to_f64(&log_p_invalid).is_infinite() && SimpleBackend::to_f64(&log_p_invalid) < 0.0);
     }
 
     #[test]
@@ -310,8 +310,8 @@ mod tests {
 
         // All log probabilities should be log(0.25)
         for i in 0..4 {
-            let log_p = uniform.log_prob(SimpleBackend::from_f64(f64::from(i)));
-            assert_relative_eq!(SimpleBackend::to_f64(log_p), 0.25_f64.ln(), epsilon = 1e-10);
+            let log_p = uniform.log_prob(&SimpleBackend::from_f64(f64::from(i)));
+            assert_relative_eq!(SimpleBackend::to_f64(&log_p), 0.25_f64.ln(), epsilon = 1e-10);
         }
     }
 
@@ -322,7 +322,7 @@ mod tests {
         // Test Bernoulli sampling
         let bernoulli = Bernoulli::<SimpleBackend>::new(Probability::from_f64(0.7).unwrap());
         for _ in 0..100 {
-            let sample = SimpleBackend::to_f64(bernoulli.sample(&mut rng));
+            let sample = SimpleBackend::to_f64(&bernoulli.sample(&mut rng));
             assert!(sample.abs() < f64::EPSILON || (sample - 1.0).abs() < f64::EPSILON);
         }
 
@@ -333,7 +333,7 @@ mod tests {
         ];
         let categorical = Categorical::<SimpleBackend>::new(probs).unwrap();
         for _ in 0..100 {
-            let sample = SimpleBackend::to_f64(categorical.sample(&mut rng));
+            let sample = SimpleBackend::to_f64(&categorical.sample(&mut rng));
             assert!(sample.abs() < f64::EPSILON || (sample - 1.0).abs() < f64::EPSILON);
         }
     }

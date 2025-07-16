@@ -20,18 +20,18 @@ aleator = "0.1"
 ## Quick Start
 
 ```rust
-use aleator::inference::forward_sample;
-use aleator::normal;
-use rand::rng;
+use aleator::inference::{infer, InferenceConfig};
+use aleator::{normal, Context, Scalar, SimpleScalar};
 
 // Model daily temperature with uncertainty
-let samples = forward_sample(rng(), 1000, |exec| {
-    let temp = exec.sample("temperature", &normal(20.0, 5.0))?;
-    Ok(temp)
-}).unwrap();
+let config = InferenceConfig::new(1000);
+let samples = infer(|ctx: &mut Context<SimpleScalar>| {
+    let temp = ctx.sample("temperature", &normal(20.0, 5.0))?;
+    Ok(temp.to_f64())
+}, config).unwrap();
 
 println!("Average temperature: {:.1}°C",
-    samples.samples.iter().map(|(t, _)| t).sum::<f64>() / 1000.0);
+    samples.samples.iter().sum::<f64>() / 1000.0);
 ```
 
 ## Core Concepts
@@ -54,21 +54,21 @@ let coin = bernoulli(0.5);              // fair coin flip
 Define models as functions that use an executor:
 
 ```rust
-use aleator::{bernoulli, normal, program::Executor, ProgramError};
-use rand::Rng;
+use aleator::{bernoulli, normal, Context, Scalar, SimpleScalar};
+use aleator::context::ContextError;
 
-fn weather_model(exec: &mut Executor<impl Rng>) -> Result<f64, ProgramError> {
+fn weather_model(ctx: &mut Context<SimpleScalar>) -> Result<f64, ContextError> {
     // Sample weather type (sunny=1, cloudy=0)
-    let sunny = exec.sample("weather", &bernoulli(0.7))?;
+    let sunny = ctx.sample("weather", &bernoulli(0.7))?;
 
     // Temperature depends on weather
-    let temp = if sunny == 1.0 {
-        exec.sample("temp", &normal(25.0, 3.0))? // warm and stable
+    let temp = if sunny.to_f64() == 1.0 {
+        ctx.sample("temp", &normal(25.0, 3.0))? // warm and stable
     } else {
-        exec.sample("temp", &normal(18.0, 5.0))? // cool and variable
+        ctx.sample("temp", &normal(18.0, 5.0))? // cool and variable
     };
 
-    Ok(temp)
+    Ok(temp.to_f64())
 }
 ```
 
@@ -77,19 +77,20 @@ fn weather_model(exec: &mut Executor<impl Rng>) -> Result<f64, ProgramError> {
 Use observations to perform Bayesian inference:
 
 ```rust
-use aleator::{normal, inference::forward_sample};
-use rand::rng;
+use aleator::inference::{infer, InferenceConfig};
+use aleator::{normal, Context, Scalar, SimpleScalar};
 
-let posterior = forward_sample(rng(), 1000, |exec| {
+let config = InferenceConfig::new(1000);
+let posterior = infer(|ctx: &mut Context<SimpleScalar>| {
     // Prior belief: average skill is 100
-    let skill = exec.sample("skill", &normal(100.0, 15.0))?;
+    let skill = ctx.sample("skill", &normal(100.0, 15.0))?;
 
     // Observe actual performance
-    exec.observe("game1", &normal(skill, 10.0), 118.0)?;
-    exec.observe("game2", &normal(skill, 10.0), 124.0)?;
+    ctx.observe("game1", &normal(skill.to_f64(), 10.0), 118.0)?;
+    ctx.observe("game2", &normal(skill.to_f64(), 10.0), 124.0)?;
 
-    Ok(skill)  // Return posterior samples
-}).unwrap();
+    Ok(skill.to_f64())  // Return posterior samples
+}, config).unwrap();
 ```
 
 ## Architecture
@@ -121,24 +122,25 @@ graph TD
 ### A/B Testing
 
 ```rust
-use aleator::{beta, normal, inference::forward_sample};
-use rand::rng;
+use aleator::inference::{infer, InferenceConfig};
+use aleator::{beta, normal, Context, Scalar, SimpleScalar};
 
-let samples = forward_sample(rng(), 1000, |exec| {
+let config = InferenceConfig::new(1000);
+let samples = infer(|ctx: &mut Context<SimpleScalar>| {
     // Priors for conversion rates
-    let rate_a = exec.sample("rate_a", &beta(1.0, 1.0))?;
-    let rate_b = exec.sample("rate_b", &beta(1.0, 1.0))?;
+    let rate_a = ctx.sample("rate_a", &beta(1.0, 1.0))?;
+    let rate_b = ctx.sample("rate_b", &beta(1.0, 1.0))?;
 
     // Observed summary statistics (approximation)
     // A: 45/1000 = 0.045, B: 58/1000 = 0.058
-    exec.observe("obs_a", &normal(rate_a, 0.01), 0.045)?;
-    exec.observe("obs_b", &normal(rate_b, 0.01), 0.058)?;
+    ctx.observe("obs_a", &normal(rate_a.to_f64(), 0.01), 0.045)?;
+    ctx.observe("obs_b", &normal(rate_b.to_f64(), 0.01), 0.058)?;
 
-    Ok(rate_b - rate_a)  // Difference in rates
-}).unwrap();
+    Ok(rate_b.to_f64() - rate_a.to_f64())  // Difference in rates
+}, config).unwrap();
 
 let better_count = samples.samples.iter()
-    .filter(|(diff, _)| *diff > 0.0)
+    .filter(|diff| **diff > 0.0)
     .count();
 println!("P(B > A) = {:.1}%", 100.0 * better_count as f64 / 1000.0);
 ```

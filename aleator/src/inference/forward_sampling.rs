@@ -19,7 +19,7 @@ use std::time::Instant;
 /// ```rust
 /// use aleator::inference::{ForwardSampling, InferenceConfig};
 /// use aleator::{normal, Context};
-/// use aleator::scalar::SimpleScalar;
+/// use aleator::scalar::{SimpleScalar, Scalar};
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let sampler = ForwardSampling::new();

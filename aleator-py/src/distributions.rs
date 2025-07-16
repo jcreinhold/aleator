@@ -67,7 +67,7 @@ impl PyNormal {
     }
 
     fn log_prob(&self, value: f64) -> f64 {
-        self.inner.log_prob(value)
+        self.inner.log_prob(&value)
     }
 
     fn log_prob_batch<'py>(
@@ -77,7 +77,7 @@ impl PyNormal {
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
         let values_readonly = values.readonly();
         let values_slice = values_readonly.as_slice()?;
-        let log_probs: Vec<f64> = values_slice.iter().map(|&v| self.inner.log_prob(v)).collect();
+        let log_probs: Vec<f64> = values_slice.iter().map(|&v| self.inner.log_prob(&v)).collect();
         Ok(log_probs.into_pyarray(py))
     }
 
@@ -147,7 +147,7 @@ impl PyBeta {
         if !(0.0..=1.0).contains(&value) {
             return Err(PyValueError::new_err("Value must be in [0, 1]"));
         }
-        Ok(self.inner.log_prob(value))
+        Ok(self.inner.log_prob(&value))
     }
 
     fn log_prob_batch<'py>(
@@ -165,7 +165,7 @@ impl PyBeta {
             }
         }
 
-        let log_probs: Vec<f64> = values_slice.iter().map(|&v| self.inner.log_prob(v)).collect();
+        let log_probs: Vec<f64> = values_slice.iter().map(|&v| self.inner.log_prob(&v)).collect();
         Ok(log_probs.into_pyarray(py))
     }
 
@@ -232,7 +232,7 @@ impl PyUniform {
     }
 
     fn log_prob(&self, value: f64) -> f64 {
-        self.inner.log_prob(value)
+        self.inner.log_prob(&value)
     }
 
     fn log_prob_batch<'py>(
@@ -242,7 +242,7 @@ impl PyUniform {
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
         let values_readonly = values.readonly();
         let values_slice = values_readonly.as_slice()?;
-        let log_probs: Vec<f64> = values_slice.iter().map(|&v| self.inner.log_prob(v)).collect();
+        let log_probs: Vec<f64> = values_slice.iter().map(|&v| self.inner.log_prob(&v)).collect();
         Ok(log_probs.into_pyarray(py))
     }
 
@@ -309,7 +309,7 @@ impl PyGamma {
     }
 
     fn log_prob(&self, value: f64) -> f64 {
-        self.inner.log_prob(value)
+        self.inner.log_prob(&value)
     }
 
     fn log_prob_batch<'py>(
@@ -319,7 +319,7 @@ impl PyGamma {
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
         let values_readonly = values.readonly();
         let values_slice = values_readonly.as_slice()?;
-        let log_probs: Vec<f64> = values_slice.iter().map(|&v| self.inner.log_prob(v)).collect();
+        let log_probs: Vec<f64> = values_slice.iter().map(|&v| self.inner.log_prob(&v)).collect();
         Ok(log_probs.into_pyarray(py))
     }
 
@@ -379,7 +379,7 @@ impl PyBernoulli {
         if value.abs() > f64::EPSILON && (value - 1.0).abs() > f64::EPSILON {
             return Err(PyValueError::new_err("Value must be 0 or 1"));
         }
-        Ok(self.inner.log_prob(value))
+        Ok(self.inner.log_prob(&value))
     }
 
     fn log_prob_batch<'py>(
@@ -397,7 +397,7 @@ impl PyBernoulli {
             }
         }
 
-        let log_probs: Vec<f64> = values_slice.iter().map(|&v| self.inner.log_prob(v)).collect();
+        let log_probs: Vec<f64> = values_slice.iter().map(|&v| self.inner.log_prob(&v)).collect();
         Ok(log_probs.into_pyarray(py))
     }
 
@@ -473,7 +473,7 @@ impl PyCategorical {
         if index >= self.probs.len() {
             return Err(PyValueError::new_err("Value must be a valid category index"));
         }
-        Ok(self.inner.log_prob(value))
+        Ok(self.inner.log_prob(&value))
     }
 
     fn log_prob_batch<'py>(
@@ -496,7 +496,7 @@ impl PyCategorical {
             }
         }
 
-        let log_probs: Vec<f64> = values_slice.iter().map(|&v| self.inner.log_prob(v)).collect();
+        let log_probs: Vec<f64> = values_slice.iter().map(|&v| self.inner.log_prob(&v)).collect();
         Ok(log_probs.into_pyarray(py))
     }
 

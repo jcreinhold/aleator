@@ -27,7 +27,7 @@ use rand_distr::{Beta as RandBeta, Gamma as RandGamma, Normal as RandNormal};
 /// let mut rng = rng();
 /// let sample = normal.sample(&mut rng);
 /// ```
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct Normal<B: ComputationBackend = crate::backend::SimpleBackend> {
     mean: B::Scalar,
     std: PositiveReal<B>,
@@ -52,25 +52,25 @@ impl<B: ComputationBackend> Normal<B> {
 
 impl<B: ComputationBackend> Distribution<B> for Normal<B> {
     fn sample<R: Rng>(&self, rng: &mut R) -> B::Scalar {
-        let dist = RandNormal::<f64>::new(B::to_f64(self.mean), self.std.to_f64()).expect("Valid normal parameters");
+        let dist = RandNormal::<f64>::new(B::to_f64(&self.mean), self.std.to_f64()).expect("Valid normal parameters");
         B::from_f64(rng.sample(dist))
     }
 
-    fn log_prob(&self, value: B::Scalar) -> B::Scalar {
+    fn log_prob(&self, value: &B::Scalar) -> B::Scalar {
         let std_val = self.std.value();
 
         // Standardize: z = (x - μ) / σ
-        let z = B::div(B::sub(value, self.mean), std_val);
+        let z = B::div(&B::sub(value, &self.mean), std_val);
 
         // log(pdf) = -0.5 * z² - log(σ) - 0.5 * log(2π)
         let neg_half = B::from_f64(-0.5);
         let half = B::from_f64(0.5);
-        let z_squared = B::mul(z, z);
+        let z_squared = B::mul(&z, &z);
         let log_2pi = B::from_f64((2.0 * PI).ln());
 
         B::sub(
-            B::sub(B::mul(neg_half, z_squared), B::log(std_val)),
-            B::mul(half, log_2pi),
+            &B::sub(&B::mul(&neg_half, &z_squared), &B::log(std_val)),
+            &B::mul(&half, &log_2pi),
         )
     }
 }
@@ -94,9 +94,9 @@ impl<B: ComputationBackend> Distribution<B> for Normal<B> {
 ///
 /// let mut rng = rng();
 /// let sample = uniform.sample(&mut rng);
-/// assert!(0.0 <= SimpleBackend::to_f64(sample) && SimpleBackend::to_f64(sample) < 1.0);
+/// assert!(0.0 <= SimpleBackend::to_f64(&sample) && SimpleBackend::to_f64(&sample) < 1.0);
 /// ```
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct Uniform<B: ComputationBackend = crate::backend::SimpleBackend> {
     min: B::Scalar,
     max: B::Scalar,
@@ -110,8 +110,8 @@ impl<B: ComputationBackend> Uniform<B> {
     /// Panics if min >= max.
     #[must_use]
     pub fn new(min: B::Scalar, max: B::Scalar) -> Self {
-        let min_f64 = B::to_f64(min);
-        let max_f64 = B::to_f64(max);
+        let min_f64 = B::to_f64(&min);
+        let max_f64 = B::to_f64(&max);
         assert!(min_f64 < max_f64, "Uniform requires min < max");
         Self { min, max }
     }
@@ -119,17 +119,17 @@ impl<B: ComputationBackend> Uniform<B> {
 
 impl<B: ComputationBackend> Distribution<B> for Uniform<B> {
     fn sample<R: Rng>(&self, rng: &mut R) -> B::Scalar {
-        B::from_f64(rng.random_range(B::to_f64(self.min)..B::to_f64(self.max)))
+        B::from_f64(rng.random_range(B::to_f64(&self.min)..B::to_f64(&self.max)))
     }
 
-    fn log_prob(&self, value: B::Scalar) -> B::Scalar {
+    fn log_prob(&self, value: &B::Scalar) -> B::Scalar {
         let value_f64 = B::to_f64(value);
-        let min_f64 = B::to_f64(self.min);
-        let max_f64 = B::to_f64(self.max);
+        let min_f64 = B::to_f64(&self.min);
+        let max_f64 = B::to_f64(&self.max);
 
         if value_f64 >= min_f64 && value_f64 < max_f64 {
             // log(1 / (max - min))
-            B::neg(B::log(B::sub(self.max, self.min)))
+            B::neg(&B::log(&B::sub(&self.max, &self.min)))
         } else {
             B::from_f64(f64::NEG_INFINITY)
         }
@@ -155,9 +155,9 @@ impl<B: ComputationBackend> Distribution<B> for Uniform<B> {
 ///
 /// let mut rng = rng();
 /// let sample = gamma.sample(&mut rng);
-/// assert!(SimpleBackend::to_f64(sample) > 0.0);
+/// assert!(SimpleBackend::to_f64(&sample) > 0.0);
 /// ```
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct Gamma<B: ComputationBackend = crate::backend::SimpleBackend> {
     shape: PositiveReal<B>,
     rate: PositiveReal<B>,
@@ -179,7 +179,7 @@ impl<B: ComputationBackend> Distribution<B> for Gamma<B> {
         B::from_f64(rng.sample(dist))
     }
 
-    fn log_prob(&self, value: B::Scalar) -> B::Scalar {
+    fn log_prob(&self, value: &B::Scalar) -> B::Scalar {
         let value_f64 = B::to_f64(value);
 
         if value_f64 <= 0.0 {
@@ -188,20 +188,19 @@ impl<B: ComputationBackend> Distribution<B> for Gamma<B> {
 
         let shape_val = self.shape.value();
         let rate_val = self.rate.value();
-        let value_backend = value;
 
         // log(pdf) = (α-1)log(x) + α*log(β) - β*x - log(Γ(α))
         // where α = shape, β = rate
 
-        let shape_minus_one = B::sub(shape_val, B::from_f64(1.0));
-        let term1 = B::mul(shape_minus_one, B::log(value_backend));
-        let term2 = B::mul(shape_val, B::log(rate_val));
-        let term3 = B::neg(B::mul(rate_val, value_backend));
+        let shape_minus_one = B::sub(shape_val, &B::from_f64(1.0));
+        let term1 = B::mul(&shape_minus_one, &B::log(value));
+        let term2 = B::mul(shape_val, &B::log(rate_val));
+        let term3 = B::neg(&B::mul(rate_val, value));
 
         // For log(Gamma(shape)), we use the libm computation
         let log_gamma_shape = B::from_f64(libm::lgamma(self.shape.to_f64()));
 
-        B::sub(B::add(B::add(term1, term2), term3), log_gamma_shape)
+        B::sub(&B::add(&B::add(&term1, &term2), &term3), &log_gamma_shape)
     }
 }
 
@@ -224,10 +223,10 @@ impl<B: ComputationBackend> Distribution<B> for Gamma<B> {
 ///
 /// let mut rng = rng();
 /// let sample = dist.sample(&mut rng);
-/// let value = SimpleBackend::to_f64(sample);
+/// let value = SimpleBackend::to_f64(&sample);
 /// assert!(0.0 <= value && value <= 1.0);
 /// ```
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct Beta<B: ComputationBackend = crate::backend::SimpleBackend> {
     alpha: PositiveReal<B>,
     beta: PositiveReal<B>,
@@ -247,7 +246,7 @@ impl<B: ComputationBackend> Distribution<B> for Beta<B> {
         B::from_f64(rng.sample(dist))
     }
 
-    fn log_prob(&self, value: B::Scalar) -> B::Scalar {
+    fn log_prob(&self, value: &B::Scalar) -> B::Scalar {
         let value_f64 = B::to_f64(value);
 
         if !(0.0..=1.0).contains(&value_f64) {
@@ -256,17 +255,16 @@ impl<B: ComputationBackend> Distribution<B> for Beta<B> {
 
         let alpha_val = self.alpha.value();
         let beta_val = self.beta.value();
-        let value_backend = value;
 
         // log(pdf) = (α-1)log(x) + (β-1)log(1-x) - log(B(α,β))
         // where B(α,β) is the beta function
 
-        let alpha_minus_one = B::sub(alpha_val, B::from_f64(1.0));
-        let beta_minus_one = B::sub(beta_val, B::from_f64(1.0));
-        let one_minus_x = B::sub(B::from_f64(1.0), value_backend);
+        let alpha_minus_one = B::sub(alpha_val, &B::from_f64(1.0));
+        let beta_minus_one = B::sub(beta_val, &B::from_f64(1.0));
+        let one_minus_x = B::sub(&B::from_f64(1.0), value);
 
-        let term1 = B::mul(alpha_minus_one, B::log(value_backend));
-        let term2 = B::mul(beta_minus_one, B::log(one_minus_x));
+        let term1 = B::mul(&alpha_minus_one, &B::log(value));
+        let term2 = B::mul(&beta_minus_one, &B::log(&one_minus_x));
 
         // log(B(α,β)) = log(Γ(α)) + log(Γ(β)) - log(Γ(α+β))
         let log_beta_fn = B::from_f64(
@@ -274,7 +272,7 @@ impl<B: ComputationBackend> Distribution<B> for Beta<B> {
                 - libm::lgamma(self.alpha.to_f64() + self.beta.to_f64()),
         );
 
-        B::sub(B::add(term1, term2), log_beta_fn)
+        B::sub(&B::add(&term1, &term2), &log_beta_fn)
     }
 }
 
@@ -291,16 +289,16 @@ mod tests {
         let normal = Normal::new(mean, std);
 
         // Test log_prob at mean
-        let log_p = normal.log_prob(mean);
+        let log_p = normal.log_prob(&mean);
         // At mean, z = 0, so log(pdf) = -log(σ) - 0.5 * log(2π)
         let expected = 0.5f64.mul_add(-(2.0 * PI).ln(), -(2.0_f64.ln()));
-        assert_relative_eq!(SimpleBackend::to_f64(log_p), expected, epsilon = 1e-10);
+        assert_relative_eq!(SimpleBackend::to_f64(&log_p), expected, epsilon = 1e-10);
 
         // Test sampling
         let mut rng = rand::rng();
         for _ in 0..100 {
             let sample = normal.sample(&mut rng);
-            assert!(SimpleBackend::is_finite(sample));
+            assert!(SimpleBackend::is_finite(&sample));
         }
     }
 
@@ -312,13 +310,13 @@ mod tests {
 
         // Test log_prob inside range
         let value = SimpleBackend::from_f64(7.0);
-        let log_p = uniform.log_prob(value);
-        assert_relative_eq!(SimpleBackend::to_f64(log_p), -(5.0_f64.ln()), epsilon = 1e-10);
+        let log_p = uniform.log_prob(&value);
+        assert_relative_eq!(SimpleBackend::to_f64(&log_p), -(5.0_f64.ln()), epsilon = 1e-10);
 
         // Test log_prob outside range
         let outside = SimpleBackend::from_f64(11.0);
-        let log_p_outside = uniform.log_prob(outside);
-        assert!(SimpleBackend::to_f64(log_p_outside).is_infinite() && SimpleBackend::to_f64(log_p_outside) < 0.0);
+        let log_p_outside = uniform.log_prob(&outside);
+        assert!(SimpleBackend::to_f64(&log_p_outside).is_infinite() && SimpleBackend::to_f64(&log_p_outside) < 0.0);
     }
 
     #[test]
@@ -329,10 +327,10 @@ mod tests {
 
         // Test at x = 1
         let value = SimpleBackend::from_f64(1.0);
-        let log_p = gamma.log_prob(value);
+        let log_p = gamma.log_prob(&value);
         // For Gamma(2, 1), pdf(1) = 1 * e^(-1) = e^(-1)
         let expected = -1.0;
-        assert_relative_eq!(SimpleBackend::to_f64(log_p), expected, epsilon = 1e-10);
+        assert_relative_eq!(SimpleBackend::to_f64(&log_p), expected, epsilon = 1e-10);
     }
 
     #[test]
@@ -343,8 +341,8 @@ mod tests {
 
         // For Beta(2, 2), pdf(0.5) = 6 * 0.5 * 0.5 = 1.5
         let value = SimpleBackend::from_f64(0.5);
-        let log_p = dist.log_prob(value);
+        let log_p = dist.log_prob(&value);
         let expected = 1.5_f64.ln();
-        assert_relative_eq!(SimpleBackend::to_f64(log_p), expected, epsilon = 1e-10);
+        assert_relative_eq!(SimpleBackend::to_f64(&log_p), expected, epsilon = 1e-10);
     }
 }

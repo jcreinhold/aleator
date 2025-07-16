@@ -43,40 +43,40 @@ mod tests {
 
             // Commutativity of addition
             assert_relative_eq!(
-                B::to_f64(B::add(a_s, b_s)),
-                B::to_f64(B::add(b_s, a_s)),
+                B::to_f64(&B::add(&a_s, &b_s)),
+                B::to_f64(&B::add(&b_s, &a_s)),
                 epsilon = f64::EPSILON * 10.0
             );
 
             // Commutativity of multiplication
             assert_relative_eq!(
-                B::to_f64(B::mul(a_s, b_s)),
-                B::to_f64(B::mul(b_s, a_s)),
+                B::to_f64(&B::mul(&a_s, &b_s)),
+                B::to_f64(&B::mul(&b_s, &a_s)),
                 epsilon = f64::EPSILON * 10.0
             );
 
             // Associativity of addition (with tolerance for floating point)
-            let left = B::to_f64(B::add(B::add(a_s, b_s), c_s));
-            let right = B::to_f64(B::add(a_s, B::add(b_s, c_s)));
+            let left = B::to_f64(&B::add(&B::add(&a_s, &b_s), &c_s));
+            let right = B::to_f64(&B::add(&a_s, &B::add(&b_s, &c_s)));
             if left.is_finite() && right.is_finite() {
                 assert!((left - right).abs() < 1e-10 * (left.abs() + right.abs() + 1.0));
             }
 
             // Identity properties
             assert_relative_eq!(
-                B::to_f64(B::add(a_s, B::from_f64(0.0))),
+                B::to_f64(&B::add(&a_s, &B::from_f64(0.0))),
                 a,
                 epsilon = f64::EPSILON * 10.0
             );
             assert_relative_eq!(
-                B::to_f64(B::mul(a_s, B::from_f64(1.0))),
+                B::to_f64(&B::mul(&a_s, &B::from_f64(1.0))),
                 a,
                 epsilon = f64::EPSILON * 10.0
             );
 
             // Double negation
             assert_relative_eq!(
-                B::to_f64(B::neg(B::neg(a_s))),
+                B::to_f64(&B::neg(&B::neg(&a_s))),
                 a,
                 epsilon = f64::EPSILON * 10.0
             );
@@ -90,23 +90,23 @@ mod tests {
 
             // log(exp(x)) = x (within reasonable range)
             if x < 100.0 {  // Avoid overflow
-                let result = B::to_f64(B::log(B::exp(x_s)));
+                let result = B::to_f64(&B::log(&B::exp(&x_s)));
                 assert!((result - x).abs() < 1e-10 * x.abs());
             }
 
             // exp(log(x)) = x for positive x
-            let result = B::to_f64(B::exp(B::log(x_s)));
+            let result = B::to_f64(&B::exp(&B::log(&x_s)));
             assert!((result - x).abs() < 1e-10 * x.abs());
 
             // sqrt(x)^2 = x
-            let sqrt_x = B::sqrt(x_s);
-            let result = B::to_f64(B::mul(sqrt_x, sqrt_x));
+            let sqrt_x = B::sqrt(&x_s);
+            let result = B::to_f64(&B::mul(&sqrt_x, &sqrt_x));
             assert!((result - x).abs() < 1e-10 * x.abs());
 
             // Special functions consistency
             if x < 1e-5 {
                 // For small x, log1p(x) should be more accurate than log(1 + x)
-                let log1p_result = B::to_f64(B::log1p(x_s));
+                let log1p_result = B::to_f64(&B::log1p(&x_s));
                 let expected = x.ln_1p();
                 assert!((log1p_result - expected).abs() < 1e-10);
             }
@@ -120,8 +120,8 @@ mod tests {
             let b_s = B::from_f64(b);
 
             // max/min properties
-            let max_val = B::to_f64(B::max(a_s, b_s));
-            let min_val = B::to_f64(B::min(a_s, b_s));
+            let max_val = B::to_f64(&B::max(&a_s, &b_s));
+            let min_val = B::to_f64(&B::min(&a_s, &b_s));
 
             assert!(max_val >= a && max_val >= b);
             assert!(min_val <= a && min_val <= b);
@@ -129,8 +129,8 @@ mod tests {
             assert!((min_val - a).abs() < f64::EPSILON || (min_val - b).abs() < f64::EPSILON);
 
             // Idempotence
-            assert_relative_eq!(B::to_f64(B::max(a_s, a_s)), a, epsilon = f64::EPSILON);
-            assert_relative_eq!(B::to_f64(B::min(a_s, a_s)), a, epsilon = f64::EPSILON);
+            assert_relative_eq!(B::to_f64(&B::max(&a_s, &a_s)), a, epsilon = f64::EPSILON);
+            assert_relative_eq!(B::to_f64(&B::min(&a_s, &a_s)), a, epsilon = f64::EPSILON);
         }
 
         #[test]
@@ -143,19 +143,19 @@ mod tests {
             let neg_inf = B::from_f64(f64::NEG_INFINITY);
 
             // NaN propagation
-            assert!(B::is_nan(B::add(x_s, nan)));
-            assert!(B::is_nan(B::mul(x_s, nan)));
-            assert!(B::is_nan(B::max(x_s, nan)));
-            assert!(B::is_nan(B::min(x_s, nan)));
+            assert!(B::is_nan(&B::add(&x_s, &nan)));
+            assert!(B::is_nan(&B::mul(&x_s, &nan)));
+            assert!(B::is_nan(&B::max(&x_s, &nan)));
+            assert!(B::is_nan(&B::min(&x_s, &nan)));
 
             // Infinity arithmetic
             if x > 0.0 {
-                assert!(B::to_f64(B::mul(x_s, inf)).is_infinite() && B::to_f64(B::mul(x_s, inf)) > 0.0);
-                assert!(B::to_f64(B::mul(x_s, neg_inf)).is_infinite() && B::to_f64(B::mul(x_s, neg_inf)) < 0.0);
+                assert!(B::to_f64(&B::mul(&x_s, &inf)).is_infinite() && B::to_f64(&B::mul(&x_s, &inf)) > 0.0);
+                assert!(B::to_f64(&B::mul(&x_s, &neg_inf)).is_infinite() && B::to_f64(&B::mul(&x_s, &neg_inf)) < 0.0);
             }
             if x < 0.0 {
-                assert!(B::to_f64(B::mul(x_s, inf)).is_infinite() && B::to_f64(B::mul(x_s, inf)) < 0.0);
-                assert!(B::to_f64(B::mul(x_s, neg_inf)).is_infinite() && B::to_f64(B::mul(x_s, neg_inf)) > 0.0);
+                assert!(B::to_f64(&B::mul(&x_s, &inf)).is_infinite() && B::to_f64(&B::mul(&x_s, &inf)) < 0.0);
+                assert!(B::to_f64(&B::mul(&x_s, &neg_inf)).is_infinite() && B::to_f64(&B::mul(&x_s, &neg_inf)) > 0.0);
             }
         }
 
@@ -167,13 +167,13 @@ mod tests {
 
             // log1p should handle small values better than log(1 + x)
             if x > 0.0 {
-                let log1p_val = B::log1p(x_s);
-                assert!(B::is_finite(log1p_val));
+                let log1p_val = B::log1p(&x_s);
+                assert!(B::is_finite(&log1p_val));
             }
 
             // expm1 should handle small values
-            let expm1_val = B::expm1(x_s);
-            assert!(B::is_finite(expm1_val));
+            let expm1_val = B::expm1(&x_s);
+            assert!(B::is_finite(&expm1_val));
         }
 
         #[test]
@@ -184,8 +184,8 @@ mod tests {
             let b_s = B::from_f64(b);
             let c_s = B::from_f64(c);
 
-            let fma_result = B::to_f64(B::fma(a_s, b_s, c_s));
-            let naive_result = B::to_f64(B::add(B::mul(a_s, b_s), c_s));
+            let fma_result = B::to_f64(&B::fma(&a_s, &b_s, &c_s));
+            let naive_result = B::to_f64(&B::add(&B::mul(&a_s, &b_s), &c_s));
 
             // FMA should give same or better accuracy
             if fma_result.is_finite() && naive_result.is_finite() {
@@ -201,13 +201,13 @@ mod tests {
             type B = SimpleBackend;
 
             let x_s = B::from_f64(x);
-            let sin_x = B::sin(x_s);
-            let cos_x = B::cos(x_s);
+            let sin_x = B::sin(&x_s);
+            let cos_x = B::cos(&x_s);
 
             // sin²(x) + cos²(x) = 1
-            let sin_squared = B::mul(sin_x, sin_x);
-            let cos_squared = B::mul(cos_x, cos_x);
-            let sum = B::to_f64(B::add(sin_squared, cos_squared));
+            let sin_squared = B::mul(&sin_x, &sin_x);
+            let cos_squared = B::mul(&cos_x, &cos_x);
+            let sum = B::to_f64(&B::add(&sin_squared, &cos_squared));
 
             if sum.is_finite() {
                 assert!((sum - 1.0).abs() < 1e-10);

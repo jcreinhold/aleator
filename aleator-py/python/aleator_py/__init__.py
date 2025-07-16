@@ -1,6 +1,8 @@
 """Python bindings for Aleator probabilistic programming library."""
 
 from ._aleator_py import (
+    # Burn backend
+    AutodiffScalar,
     Bernoulli,
     Beta,
     Categorical,
@@ -10,6 +12,7 @@ from ._aleator_py import (
     Context,
     ExecutionTrace,
     Gamma,
+    Gradients,
     # Init methods
     InitMethod,
     MCMCConfig,
@@ -19,6 +22,7 @@ from ._aleator_py import (
     Normal,
     TraceSite,
     Uniform,
+    backward,
     bernoulli,
     # Distribution factories
     beta,
@@ -27,6 +31,7 @@ from ._aleator_py import (
     from_prior,
     from_value,
     gamma,
+    is_burn_backend_available,
     jittered,
     normal,
     # Context scope
@@ -69,6 +74,11 @@ __all__ = [
     "jittered",
     # Context scope
     "scope",
+    # Burn backend
+    "AutodiffScalar",
+    "Gradients",
+    "backward",
+    "is_burn_backend_available",
     # Version
     "__version__",
 ]

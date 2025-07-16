@@ -29,7 +29,7 @@ impl<S: Scalar> Distribution<S> for aleator_core::distributions::continuous::Nor
     fn log_prob(&self, value: S) -> S {
         S::from_f64(aleator_core::distributions::Distribution::log_prob(
             self,
-            value.to_f64(),
+            &value.to_f64(),
         ))
     }
 
@@ -47,7 +47,7 @@ impl<S: Scalar> Distribution<S> for aleator_core::distributions::continuous::Bet
     fn log_prob(&self, value: S) -> S {
         S::from_f64(aleator_core::distributions::Distribution::log_prob(
             self,
-            value.to_f64(),
+            &value.to_f64(),
         ))
     }
 
@@ -65,7 +65,7 @@ impl<S: Scalar> Distribution<S> for aleator_core::distributions::continuous::Uni
     fn log_prob(&self, value: S) -> S {
         S::from_f64(aleator_core::distributions::Distribution::log_prob(
             self,
-            value.to_f64(),
+            &value.to_f64(),
         ))
     }
 
@@ -83,7 +83,7 @@ impl<S: Scalar> Distribution<S> for aleator_core::distributions::discrete::Berno
     fn log_prob(&self, value: S) -> S {
         S::from_f64(aleator_core::distributions::Distribution::log_prob(
             self,
-            value.to_f64(),
+            &value.to_f64(),
         ))
     }
 
@@ -101,7 +101,7 @@ impl<S: Scalar> Distribution<S> for aleator_core::distributions::continuous::Gam
     fn log_prob(&self, value: S) -> S {
         S::from_f64(aleator_core::distributions::Distribution::log_prob(
             self,
-            value.to_f64(),
+            &value.to_f64(),
         ))
     }
 
@@ -119,7 +119,7 @@ impl<S: Scalar> Distribution<S> for aleator_core::distributions::discrete::Categ
     fn log_prob(&self, value: S) -> S {
         S::from_f64(aleator_core::distributions::Distribution::log_prob(
             self,
-            value.to_f64(),
+            &value.to_f64(),
         ))
     }
 
@@ -152,7 +152,7 @@ mod tests {
         // Test dist_info
         let info = <aleator_core::distributions::continuous::Normal as Distribution<SimpleScalar>>::dist_info(&dist);
         assert_eq!(info.type_name, "Normal");
-        assert_eq!(info.parameters, vec![]);
+        assert_eq!(info.parameters, Vec::<f64>::new());
     }
 
     #[test]
@@ -172,6 +172,6 @@ mod tests {
         // Test dist_info
         let info = <aleator_core::distributions::continuous::Beta as Distribution<SimpleScalar>>::dist_info(&dist);
         assert_eq!(info.type_name, "Beta");
-        assert_eq!(info.parameters, vec![]);
+        assert_eq!(info.parameters, Vec::<f64>::new());
     }
 }
