@@ -156,7 +156,7 @@ impl PyContext {
             .lock()
             .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
         Ok(PyExecutionTrace {
-            inner: ctx.trace()?.clone(),
+            inner: ctx.trace().map_err(context_error_to_pyerr)?.clone(),
         })
     }
 
@@ -166,7 +166,7 @@ impl PyContext {
             .inner
             .lock()
             .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
-        Ok(ctx.log_prob()?.to_f64())
+        Ok(ctx.log_prob().map_err(context_error_to_pyerr)?.to_f64())
     }
 
     /// Clear the execution trace
@@ -175,7 +175,7 @@ impl PyContext {
             .inner
             .lock()
             .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
-        ctx.clear_trace();
+        let _ = ctx.clear_trace();
         Ok(())
     }
 

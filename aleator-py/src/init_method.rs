@@ -62,19 +62,19 @@ impl PyJittered {
 #[pyfunction]
 pub fn from_prior(py: Python<'_>) -> PyResult<PyObject> {
     let instance = PyFromPrior::new();
-    Py::new(py, instance).map(|obj| obj.into_any()).map(|obj| obj.into())
+    Py::new(py, instance).map(|obj| obj.into_any())
 }
 
 /// Create InitMethod.FromValue
 #[pyfunction]
 pub fn from_value(py: Python<'_>, values: Vec<f64>) -> PyResult<PyObject> {
     let instance = PyFromValue::new(values);
-    Py::new(py, instance).map(|obj| obj.into_any()).map(|obj| obj.into())
+    Py::new(py, instance).map(|obj| obj.into_any())
 }
 
 /// Create InitMethod.Jittered
 #[pyfunction]
 pub fn jittered(py: Python<'_>, scale: f64) -> PyResult<PyObject> {
     let instance = PyJittered::new(scale);
-    Py::new(py, instance).map(|obj| obj.into_any()).map(|obj| obj.into())
+    Py::new(py, instance).map(|obj| obj.into_any())
 }

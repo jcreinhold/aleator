@@ -1,7 +1,6 @@
 //! Execution trace types for Python bindings
 
-use aleator::context::ExecutionTrace as RustTrace;
-use aleator::context::trace::SampleSite as RustSampleSite;
+use aleator::context::{ExecutionTrace as RustTrace, SampleSite as RustSampleSite};
 use aleator::scalar::{Scalar, SimpleScalar};
 use pyo3::prelude::*;
 
@@ -40,13 +39,13 @@ impl PyTraceSite {
     /// Get the distribution type name
     #[getter]
     fn dist_type(&self) -> &str {
-        &self.inner.dist_info.name
+        &self.inner.dist_info.type_name
     }
 
     /// Get distribution parameters as a list
     #[getter]
     fn dist_params(&self, py: Python<'_>) -> PyResult<PyObject> {
-        Ok(self.inner.dist_info.params.to_object(py))
+        Ok(self.inner.dist_info.parameters.clone().into_pyobject(py)?.into_any().into())
     }
 
     fn __repr__(&self) -> String {

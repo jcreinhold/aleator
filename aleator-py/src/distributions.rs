@@ -3,7 +3,7 @@
 use aleator_core::distributions::{
     Bernoulli, Beta, Categorical, Distribution, Gamma, Normal, Uniform, bernoulli, categorical, gamma, normal, uniform,
 };
-use numpy::{PyArray1, PyArrayMethods};
+use numpy::{IntoPyArray, PyArray1, PyArrayMethods};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use rand::SeedableRng;
@@ -44,7 +44,10 @@ impl PyNormal {
     fn sample(&self, seed: Option<u64>) -> f64 {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
-            None => StdRng::from_rng(&mut rand::rng()).unwrap(),
+            None => {
+                let mut rng = rand::rng();
+                StdRng::from_rng(&mut rng)
+            },
         };
         self.inner.sample(&mut rng)
     }
@@ -52,10 +55,13 @@ impl PyNormal {
     fn sample_n<'py>(&self, py: Python<'py>, n: usize, seed: Option<u64>) -> Bound<'py, PyArray1<f64>> {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
-            None => StdRng::from_rng(&mut rand::rng()).unwrap(),
+            None => {
+                let mut rng = rand::rng();
+                StdRng::from_rng(&mut rng)
+            },
         };
         let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng)).collect();
-        samples.into_pyarray_bound(py)
+        samples.into_pyarray(py)
     }
 
     fn log_prob(&self, value: f64) -> f64 {
@@ -67,9 +73,10 @@ impl PyNormal {
         py: Python<'py>,
         values: &Bound<'py, PyArray1<f64>>,
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        let values_slice = values.readonly().as_slice()?;
+        let values_readonly = values.readonly();
+        let values_slice = values_readonly.as_slice()?;
         let log_probs: Vec<f64> = values_slice.iter().map(|&v| self.inner.log_prob(v)).collect();
-        Ok(log_probs.into_pyarray_bound(py))
+        Ok(log_probs.into_pyarray(py))
     }
 
     fn __repr__(&self) -> String {
@@ -112,7 +119,10 @@ impl PyBeta {
     fn sample(&self, seed: Option<u64>) -> f64 {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
-            None => StdRng::from_rng(&mut rand::rng()).unwrap(),
+            None => {
+                let mut rng = rand::rng();
+                StdRng::from_rng(&mut rng)
+            },
         };
         self.inner.sample(&mut rng)
     }
@@ -120,10 +130,13 @@ impl PyBeta {
     fn sample_n<'py>(&self, py: Python<'py>, n: usize, seed: Option<u64>) -> Bound<'py, PyArray1<f64>> {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
-            None => StdRng::from_rng(&mut rand::rng()).unwrap(),
+            None => {
+                let mut rng = rand::rng();
+                StdRng::from_rng(&mut rng)
+            },
         };
         let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng)).collect();
-        samples.into_pyarray_bound(py)
+        samples.into_pyarray(py)
     }
 
     fn log_prob(&self, value: f64) -> f64 {
@@ -135,9 +148,10 @@ impl PyBeta {
         py: Python<'py>,
         values: &Bound<'py, PyArray1<f64>>,
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        let values_slice = values.readonly().as_slice()?;
+        let values_readonly = values.readonly();
+        let values_slice = values_readonly.as_slice()?;
         let log_probs: Vec<f64> = values_slice.iter().map(|&v| self.inner.log_prob(v)).collect();
-        Ok(log_probs.into_pyarray_bound(py))
+        Ok(log_probs.into_pyarray(py))
     }
 
     fn __repr__(&self) -> String {
@@ -180,7 +194,10 @@ impl PyUniform {
     fn sample(&self, seed: Option<u64>) -> f64 {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
-            None => StdRng::from_rng(&mut rand::rng()).unwrap(),
+            None => {
+                let mut rng = rand::rng();
+                StdRng::from_rng(&mut rng)
+            },
         };
         self.inner.sample(&mut rng)
     }
@@ -188,10 +205,13 @@ impl PyUniform {
     fn sample_n<'py>(&self, py: Python<'py>, n: usize, seed: Option<u64>) -> Bound<'py, PyArray1<f64>> {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
-            None => StdRng::from_rng(&mut rand::rng()).unwrap(),
+            None => {
+                let mut rng = rand::rng();
+                StdRng::from_rng(&mut rng)
+            },
         };
         let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng)).collect();
-        samples.into_pyarray_bound(py)
+        samples.into_pyarray(py)
     }
 
     fn log_prob(&self, value: f64) -> f64 {
@@ -203,9 +223,10 @@ impl PyUniform {
         py: Python<'py>,
         values: &Bound<'py, PyArray1<f64>>,
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        let values_slice = values.readonly().as_slice()?;
+        let values_readonly = values.readonly();
+        let values_slice = values_readonly.as_slice()?;
         let log_probs: Vec<f64> = values_slice.iter().map(|&v| self.inner.log_prob(v)).collect();
-        Ok(log_probs.into_pyarray_bound(py))
+        Ok(log_probs.into_pyarray(py))
     }
 
     fn __repr__(&self) -> String {
@@ -248,7 +269,10 @@ impl PyGamma {
     fn sample(&self, seed: Option<u64>) -> f64 {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
-            None => StdRng::from_rng(&mut rand::rng()).unwrap(),
+            None => {
+                let mut rng = rand::rng();
+                StdRng::from_rng(&mut rng)
+            },
         };
         self.inner.sample(&mut rng)
     }
@@ -256,10 +280,13 @@ impl PyGamma {
     fn sample_n<'py>(&self, py: Python<'py>, n: usize, seed: Option<u64>) -> Bound<'py, PyArray1<f64>> {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
-            None => StdRng::from_rng(&mut rand::rng()).unwrap(),
+            None => {
+                let mut rng = rand::rng();
+                StdRng::from_rng(&mut rng)
+            },
         };
         let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng)).collect();
-        samples.into_pyarray_bound(py)
+        samples.into_pyarray(py)
     }
 
     fn log_prob(&self, value: f64) -> f64 {
@@ -271,9 +298,10 @@ impl PyGamma {
         py: Python<'py>,
         values: &Bound<'py, PyArray1<f64>>,
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        let values_slice = values.readonly().as_slice()?;
+        let values_readonly = values.readonly();
+        let values_slice = values_readonly.as_slice()?;
         let log_probs: Vec<f64> = values_slice.iter().map(|&v| self.inner.log_prob(v)).collect();
-        Ok(log_probs.into_pyarray_bound(py))
+        Ok(log_probs.into_pyarray(py))
     }
 
     fn __repr__(&self) -> String {
@@ -306,7 +334,10 @@ impl PyBernoulli {
     fn sample(&self, seed: Option<u64>) -> f64 {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
-            None => StdRng::from_rng(&mut rand::rng()).unwrap(),
+            None => {
+                let mut rng = rand::rng();
+                StdRng::from_rng(&mut rng)
+            },
         };
         self.inner.sample(&mut rng)
     }
@@ -314,10 +345,13 @@ impl PyBernoulli {
     fn sample_n<'py>(&self, py: Python<'py>, n: usize, seed: Option<u64>) -> Bound<'py, PyArray1<f64>> {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
-            None => StdRng::from_rng(&mut rand::rng()).unwrap(),
+            None => {
+                let mut rng = rand::rng();
+                StdRng::from_rng(&mut rng)
+            },
         };
         let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng)).collect();
-        samples.into_pyarray_bound(py)
+        samples.into_pyarray(py)
     }
 
     fn log_prob(&self, value: f64) -> f64 {
@@ -329,9 +363,10 @@ impl PyBernoulli {
         py: Python<'py>,
         values: &Bound<'py, PyArray1<f64>>,
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        let values_slice = values.readonly().as_slice()?;
+        let values_readonly = values.readonly();
+        let values_slice = values_readonly.as_slice()?;
         let log_probs: Vec<f64> = values_slice.iter().map(|&v| self.inner.log_prob(v)).collect();
-        Ok(log_probs.into_pyarray_bound(py))
+        Ok(log_probs.into_pyarray(py))
     }
 
     fn __repr__(&self) -> String {
@@ -369,13 +404,16 @@ impl PyCategorical {
 
     #[getter]
     fn probs(&self, py: Python<'_>) -> PyResult<PyObject> {
-        Ok(self.probs.to_object(py))
+        Ok(self.probs.clone().into_pyobject(py)?.into_any().into())
     }
 
     fn sample(&self, seed: Option<u64>) -> f64 {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
-            None => StdRng::from_rng(&mut rand::rng()).unwrap(),
+            None => {
+                let mut rng = rand::rng();
+                StdRng::from_rng(&mut rng)
+            },
         };
         self.inner.sample(&mut rng)
     }
@@ -383,10 +421,13 @@ impl PyCategorical {
     fn sample_n<'py>(&self, py: Python<'py>, n: usize, seed: Option<u64>) -> Bound<'py, PyArray1<f64>> {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
-            None => StdRng::from_rng(&mut rand::rng()).unwrap(),
+            None => {
+                let mut rng = rand::rng();
+                StdRng::from_rng(&mut rng)
+            },
         };
         let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng)).collect();
-        samples.into_pyarray_bound(py)
+        samples.into_pyarray(py)
     }
 
     fn log_prob(&self, value: f64) -> f64 {
@@ -398,9 +439,10 @@ impl PyCategorical {
         py: Python<'py>,
         values: &Bound<'py, PyArray1<f64>>,
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        let values_slice = values.readonly().as_slice()?;
+        let values_readonly = values.readonly();
+        let values_slice = values_readonly.as_slice()?;
         let log_probs: Vec<f64> = values_slice.iter().map(|&v| self.inner.log_prob(v)).collect();
-        Ok(log_probs.into_pyarray_bound(py))
+        Ok(log_probs.into_pyarray(py))
     }
 
     fn __repr__(&self) -> String {

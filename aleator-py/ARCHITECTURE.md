@@ -7,6 +7,7 @@ This document outlines the complete Python API architecture for Aleator, designe
 ## Core Components
 
 ### 1. Context System
+
 - `Context`: Main execution context for probabilistic programs
   - `sample(name: str, distribution: Distribution) -> float`
   - `observe(name: str, distribution: Distribution, value: float) -> None`
@@ -16,7 +17,9 @@ This document outlines the complete Python API architecture for Aleator, designe
   - `with_seed(seed: int) -> Context`
 
 ### 2. Distributions
+
 Complete set with NumPy integration:
+
 - **Continuous**: Normal, Beta, Uniform, Gamma
 - **Discrete**: Bernoulli, Categorical
 - All support:
@@ -26,6 +29,7 @@ Complete set with NumPy integration:
   - `log_prob_batch(values: np.ndarray) -> np.ndarray`
 
 ### 3. MCMC Infrastructure
+
 - `MCMCConfig`: Configuration with builder pattern
   - `chains: int = 4`
   - `warmup: int = 1000`
@@ -33,7 +37,7 @@ Complete set with NumPy integration:
   - `thin: int = 1`
   - `seed: Optional[int] = None`
   - `init_method: InitMethod`
-  
+
 - `InitMethod`: Enum for initialization strategies
   - `FromPrior`
   - `FromValue(values: List[float])`
@@ -45,6 +49,7 @@ Complete set with NumPy integration:
   - `step_size: float` (property)
 
 ### 4. Results and Diagnostics
+
 - `MCMCResult`: Rich result object
   - `samples: np.ndarray` - Combined samples from all chains
   - `chains: List[np.ndarray]` - Individual chain samples
@@ -67,6 +72,7 @@ Complete set with NumPy integration:
   - `warnings() -> List[str]`
 
 ### 5. Execution Trace
+
 - `ExecutionTrace`: Program execution history
   - `sites: List[TraceSite]`
   - `total_log_prob() -> float`
@@ -81,6 +87,7 @@ Complete set with NumPy integration:
 ## Performance Optimizations
 
 ### GIL Management
+
 - Release GIL during:
   - MCMC sampling loops
   - Log probability computations
@@ -88,11 +95,13 @@ Complete set with NumPy integration:
   - Parallel chain execution
 
 ### Memory Efficiency
+
 - Zero-copy NumPy array operations
 - Pre-allocated buffers for samples
 - Efficient Rust-Python data transfer
 
 ### Parallel Execution
+
 - Parallel MCMC chains using Rust threads
 - Vectorized distribution operations
 - Batch sampling/observation support
@@ -100,6 +109,7 @@ Complete set with NumPy integration:
 ## Type Safety
 
 ### Python Type Hints
+
 ```python
 from typing import Callable, Optional, List, Tuple, Union
 import numpy as np
@@ -113,6 +123,7 @@ def sample(
 ```
 
 ### Runtime Validation
+
 - Parameter bounds checking
 - Distribution support validation
 - Numerical stability checks
@@ -120,6 +131,7 @@ def sample(
 ## Error Handling
 
 Map Aleator errors to Python exceptions:
+
 - `ContextError` -> `RuntimeError` or `KeyError`
 - `InferenceError` -> `ValueError` or `RuntimeError`
 - `DistributionError` -> `ValueError`
@@ -128,6 +140,7 @@ Map Aleator errors to Python exceptions:
 ## Benchmarking Interface
 
 Designed for easy comparison with Stan/Pyro:
+
 ```python
 # Aleator
 import aleator
@@ -144,6 +157,7 @@ pyro.sample("obs", dist.Bernoulli(theta), obs=data)
 ## Future Extensions
 
 Architecture supports:
+
 - HMC/NUTS samplers
 - Variational inference
 - Autodiff integration

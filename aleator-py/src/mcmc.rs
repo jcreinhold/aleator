@@ -9,7 +9,7 @@ use aleator::inference::{
     ChainDiagnostics as RustDiagnostics, InitMethod, MCMCConfig as RustConfig, MCMCResult as RustMCMCResult,
 };
 use aleator::scalar::SimpleScalar;
-use numpy::PyArray1;
+use numpy::{IntoPyArray, PyArray1};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use std::sync::{Arc, Mutex};
@@ -63,7 +63,7 @@ impl PyMCMCConfig {
 
     /// Set random seed
     pub fn seed(mut slf: PyRefMut<'_, Self>, seed: u64) -> PyRefMut<'_, Self> {
-        slf.inner = slf.inner.clone().seed(seed);
+        slf.inner = slf.inner.clone().seed(Some(seed));
         slf
     }
 
@@ -93,27 +93,27 @@ impl PyMCMCConfig {
     }
 
     #[getter]
-    fn chains(&self) -> usize {
+    fn get_chains(&self) -> usize {
         self.inner.chains
     }
 
     #[getter]
-    fn warmup(&self) -> usize {
+    fn get_warmup(&self) -> usize {
         self.inner.warmup
     }
 
     #[getter]
-    fn samples(&self) -> usize {
+    fn get_samples(&self) -> usize {
         self.inner.samples
     }
 
     #[getter]
-    fn thin(&self) -> usize {
+    fn get_thin(&self) -> usize {
         self.inner.thin
     }
 
     #[getter]
-    fn seed(&self) -> Option<u64> {
+    fn get_seed(&self) -> Option<u64> {
         self.inner.seed
     }
 
@@ -134,18 +134,18 @@ pub struct PyChainDiagnostics {
 #[pymethods]
 impl PyChainDiagnostics {
     #[getter]
-    fn chain_id(&self) -> usize {
-        self.inner.chain_id
+    fn r_hat(&self) -> f64 {
+        self.inner.r_hat
     }
 
     #[getter]
-    fn samples_generated(&self) -> usize {
-        self.inner.samples_generated
+    fn ess(&self) -> f64 {
+        self.inner.ess
     }
 
     #[getter]
-    fn samples_accepted(&self) -> usize {
-        self.inner.samples_accepted
+    fn ess_per_second(&self) -> f64 {
+        self.inner.ess_per_second
     }
 
     #[getter]
@@ -154,19 +154,14 @@ impl PyChainDiagnostics {
     }
 
     #[getter]
-    fn mean(&self) -> f64 {
-        self.inner.mean
-    }
-
-    #[getter]
-    fn std(&self) -> f64 {
-        self.inner.std
+    fn divergences(&self) -> usize {
+        self.inner.divergences
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "ChainDiagnostics(chain_id={}, acceptance_rate={:.4}, mean={:.4}, std={:.4})",
-            self.inner.chain_id, self.inner.acceptance_rate, self.inner.mean, self.inner.std
+            "ChainDiagnostics(r_hat={:.4}, ess={:.1}, acceptance_rate={:.4}, divergences={})",
+            self.inner.r_hat, self.inner.ess, self.inner.acceptance_rate, self.inner.divergences
         )
     }
 }
@@ -181,85 +176,84 @@ pub struct PyMCMCResult {
 impl PyMCMCResult {
     /// Get all samples as numpy array
     pub fn samples<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
-        self.inner.samples.clone().into_pyarray_bound(py)
+        self.inner.samples.clone().into_pyarray(py)
     }
 
     /// Get samples for a specific chain
     pub fn chain_samples<'py>(&self, py: Python<'py>, chain_id: usize) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        if chain_id >= self.inner.chain_diagnostics.len() {
+        if chain_id >= self.inner.chains.len() {
             return Err(PyValueError::new_err(format!(
                 "Chain {} not found (have {} chains)",
                 chain_id,
-                self.inner.chain_diagnostics.len()
+                self.inner.chains.len()
             )));
         }
 
         let samples = self
             .inner
-            .samples_by_chain
+            .chains
             .get(chain_id)
-            .ok_or_else(|| PyValueError::new_err(format!("Samples for chain {} not found", chain_id)))?;
+            .ok_or_else(|| PyValueError::new_err(format!("Samples for chain {chain_id} not found")))?;
 
-        Ok(samples.clone().into_pyarray_bound(py))
+        Ok(samples.clone().into_pyarray(py))
     }
 
     /// Get chain diagnostics
     #[getter]
-    fn diagnostics(&self) -> Vec<PyChainDiagnostics> {
-        self.inner
-            .chain_diagnostics
-            .iter()
-            .map(|d| PyChainDiagnostics { inner: d.clone() })
-            .collect()
-    }
-
-    /// Get specific chain diagnostics
-    pub fn chain_diagnostics(&self, chain_id: usize) -> PyResult<PyChainDiagnostics> {
-        self.inner
-            .chain_diagnostics
-            .get(chain_id)
-            .map(|d| PyChainDiagnostics { inner: d.clone() })
-            .ok_or_else(|| {
-                PyValueError::new_err(format!(
-                    "Chain {} not found (have {} chains)",
-                    chain_id,
-                    self.inner.chain_diagnostics.len()
-                ))
-            })
+    fn diagnostics(&self) -> PyChainDiagnostics {
+        PyChainDiagnostics {
+            inner: self.inner.diagnostics.clone(),
+        }
     }
 
     /// Overall mean across all chains
     pub fn mean(&self) -> f64 {
-        self.inner.mean()
+        if self.inner.samples.is_empty() {
+            0.0
+        } else {
+            self.inner.samples.iter().sum::<f64>() / self.inner.samples.len() as f64
+        }
     }
 
     /// Overall standard deviation
     pub fn std(&self) -> f64 {
-        self.inner.std()
+        if self.inner.samples.len() < 2 {
+            0.0
+        } else {
+            let mean = self.mean();
+            let variance = self
+                .inner
+                .samples
+                .iter()
+                .map(|x| (x - mean).powi(2))
+                .sum::<f64>()
+                / (self.inner.samples.len() - 1) as f64;
+            variance.sqrt()
+        }
     }
 
     /// R-hat convergence diagnostic (requires multiple chains)
-    pub fn r_hat(&self) -> PyResult<f64> {
-        self.inner.r_hat().map_err(inference_error_to_pyerr)
+    pub fn r_hat(&self) -> f64 {
+        self.inner.diagnostics.r_hat
     }
 
     /// Effective sample size
-    pub fn effective_sample_size(&self) -> PyResult<f64> {
-        self.inner.effective_sample_size().map_err(inference_error_to_pyerr)
+    pub fn effective_sample_size(&self) -> f64 {
+        self.inner.diagnostics.ess
     }
 
     /// Number of chains
     pub fn num_chains(&self) -> usize {
-        self.inner.chain_diagnostics.len()
+        self.inner.chains.len()
     }
 
     fn __repr__(&self) -> String {
         format!(
             "MCMCResult(chains={}, samples={}, mean={:.4}, std={:.4})",
-            self.inner.chain_diagnostics.len(),
+            self.inner.chains.len(),
             self.inner.samples.len(),
-            self.inner.mean(),
-            self.inner.std()
+            self.mean(),
+            self.std()
         )
     }
 }
@@ -302,7 +296,7 @@ impl PyMetropolisHastings {
             .inner
             .lock()
             .map_err(|_| PyRuntimeError::new_err("Failed to lock sampler"))?;
-        mh.set_step_size(step_size);
+        let _ = mh.set_step_size(step_size);
         Ok(())
     }
 

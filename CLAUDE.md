@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Aleator is a probabilistic programming language (PPL) crate inspired by Pyro, implemented in Rust. It provides a framework for defining probabilistic programs, sampling from distributions, and performing inference.
 
-## Simplified Architecture
+## Architecture
 
 After significant simplification, the codebase is now organized as:
 
@@ -14,10 +14,10 @@ After significant simplification, the codebase is now organized as:
 
 ```
 aleator/
-├── aleator/          # Main user-facing crate (~1,750 lines)
-├── aleator-core/     # Core distributions & backend (~1,800 lines)
-├── aleator-derive/   # Procedural macros (~470 lines)
-└── aleator-py/       # Python bindings via PyO3 (~800 lines)
+├── aleator/          # Main user-facing crate
+├── aleator-core/     # Core distributions & backend
+├── aleator-derive/   # Procedural macros
+└── aleator-py/       # Python bindings via PyO3
 ```
 
 ### Key Design Principles
@@ -138,14 +138,6 @@ pub trait Distribution<B: ComputationBackend = SimpleBackend>: Send + Sync {
 - **Type hints**: Full mypy compatibility with zero-copy NumPy operations
 - **Python 3.13 Ready**: Supports both regular and free-threaded builds with stable ABI
 
-## Recent Simplifications
-
-1. **Removed**: Distribution backward compatibility layer (634 lines)
-2. **Removed**: Try factory functions (redundant with panicking versions)
-3. **Removed**: Unused Address methods (`parent()`, `root()`, `depth()`)
-4. **Simplified**: aleator-derive from 2,111 to 472 lines
-5. **Total reduction**: ~3,500+ lines (>40% of targeted code)
-
 ## Testing Philosophy
 
 Following Rust idioms with systematic naming conventions:
@@ -201,14 +193,13 @@ Pattern: `tutorial_<number>_<topic>.rs`
 
 ### Rust Best Practices
 
-1. **No Comments**: Do not add code comments unless specifically requested
-2. **Idiomatic Rust**: Use iterator chains, pattern matching, and type inference
-3. **Error Handling**: Use `thiserror` for structured errors, `?` operator for propagation
-4. **Performance**: Zero-cost abstractions, inline small functions
-5. **Code Quality**: Run `cargo clippy` and fix all warnings, use `cargo fmt`
-6. **Safety**: Prefer `expect()` with descriptive messages over `unwrap()` in production
-7. **Memory Management**: Use owned types (`String`, `Vec<T>`) when performance cost is negligible
-8. **Testing**: Write unit tests with `#[cfg(test)]` modules, document public APIs with `///`
+1. **Idiomatic Rust**: Use iterator chains, pattern matching, and type inference
+2. **Error Handling**: Use `thiserror` for structured errors, `?` operator for propagation
+3. **Performance**: Zero-cost abstractions, inline small functions
+4. **Code Quality**: Run `cargo clippy` and fix all warnings, use `cargo fmt`
+5. **Safety**: Prefer `expect()` with descriptive messages over `unwrap()` in production
+6. **Memory Management**: Use owned types (`String`, `Vec<T>`) when performance cost is negligible
+7. **Testing**: Write unit tests with `#[cfg(test)]` modules, document public APIs with `///`
 
 ### Python Bindings Best Practices
 
