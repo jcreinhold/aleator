@@ -41,3 +41,7 @@ rand_chacha = { workspace = true }
 [[bench]]
 harness = false
 name = "aleator_bench"
+
+[[bench]]
+harness = false
+name = "hmc_leapfrog_bench"
