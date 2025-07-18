@@ -20,32 +20,32 @@ mod tests {
     }
 
     #[test]
-    fn test_about_probabilistic_programming() {
-        doc_comment!(include_str!("../../docs/about-probabilistic-programming.md"));
+    fn test_probabilistic_programming() {
+        doc_comment!(include_str!("../../docs/concepts/probabilistic-programming.md"));
     }
 
     #[test]
-    fn test_about_aleator_architecture() {
-        doc_comment!(include_str!("../../docs/about-aleator-architecture.md"));
+    fn test_architecture_guide() {
+        doc_comment!(include_str!("../../docs/guides/architecture-guide.md"));
     }
 
     #[test]
-    fn test_about_bayesian_inference() {
-        doc_comment!(include_str!("../../docs/about-bayesian-inference.md"));
+    fn test_bayesian_inference() {
+        doc_comment!(include_str!("../../docs/concepts/bayesian-inference.md"));
     }
 
     #[test]
-    fn test_about_forward_and_inverse_problems() {
-        doc_comment!(include_str!("../../docs/about-forward-and-inverse-problems.md"));
+    fn test_forward_and_inverse_problems() {
+        doc_comment!(include_str!("../../docs/concepts/forward-inverse-problems.md"));
     }
 
     #[test]
-    fn test_about_uncertainty_quantification() {
-        doc_comment!(include_str!("../../docs/about-uncertainty-quantification.md"));
+    fn test_uncertainty_quantification() {
+        doc_comment!(include_str!("../../docs/concepts/uncertainty-quantification.md"));
     }
 
     #[test]
-    fn test_about_performance_and_scalability() {
-        doc_comment!(include_str!("../../docs/about-performance-and-scalability.md"));
+    fn test_performance_optimization() {
+        doc_comment!(include_str!("../../docs/guides/performance-optimization.md"));
     }
 }
