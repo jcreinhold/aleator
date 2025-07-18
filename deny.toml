@@ -24,12 +24,14 @@ yanked = "warn"
 # A list of advisory IDs to ignore. Note that ignored advisories will still
 # output a note when they are encountered.
 ignore = [
-  # Add any specific advisories to ignore here
+  # paste crate is unmaintained but used by transitive dependencies (burn-ndarray, rmp)
+  # We can't fix this until those dependencies update
+  "RUSTSEC-2024-0436",
 ]
 
 [licenses]
 # List of explicitly allowed licenses
-allow = ["Apache-2.0 WITH LLVM-exception", "Apache-2.0", "BSD-2-Clause", "MIT", "Unicode-3.0"]
+allow = ["Apache-2.0 WITH LLVM-exception", "Apache-2.0", "BSD-2-Clause", "MIT", "MPL-2.0", "Unicode-3.0", "Zlib"]
 # The confidence threshold for detecting a license from a license text.
 confidence-threshold = 0.95
 
@@ -58,7 +60,11 @@ deny = [
 ]
 
 # Certain crates/versions that will be skipped when doing duplicate detection
-skip = []
+skip = [
+  # These duplicates come from transitive dependencies in the burn ecosystem
+  { name = "derive-new", version = "0.6.0" },
+  { name = "spin", version = "0.9.8" },
+]
 
 # Similarly to `skip` allows you to skip certain crates from being checked
 skip-tree = []
