@@ -79,3 +79,6 @@ htmlcov/
 
 # Criterion benchmark results
 /target/criterion/
+
+# Claude Code
+.claude/settings.local.json

@@ -30,6 +30,7 @@ pub trait ComputationBackend: Send + Sync + Debug + 'static {
 ```
 
 Currently implemented:
+
 - `SimpleBackend`: Direct f64 operations for CPU computation
 - `BurnBackend` (planned): GPU-accelerated autodiff via Burn
 
@@ -70,6 +71,7 @@ pub struct Context<B: ComputationBackend> {
 ```
 
 Key features:
+
 - Hierarchical addressing for nested models
 - Thread-safe execution
 - Parameter injection for gradient-based inference
@@ -77,10 +79,12 @@ Key features:
 ### Inference Algorithms
 
 Current:
+
 - **Forward Sampling**: Direct sampling from priors
 - **Metropolis-Hastings**: General-purpose MCMC
 
 Planned (with Burn integration):
+
 - **HMC/NUTS**: Gradient-based sampling for high dimensions
 - **Variational Inference**: Optimization-based approximate inference
 
@@ -99,6 +103,7 @@ This transforms probabilistic programs into differentiable functions.
 ### Why Generic Over Backend?
 
 Supporting both simple CPU computation and GPU-accelerated autodiff requires abstraction. The backend trait provides:
+
 - Zero overhead for simple models (monomorphization)
 - Seamless upgrade path to GPU/autodiff
 - Type safety preventing backend mixing
@@ -106,6 +111,7 @@ Supporting both simple CPU computation and GPU-accelerated autodiff requires abs
 ### Why Value Enum?
 
 The unified Value type enables:
+
 - Same API for scalars and tensors
 - Natural arithmetic with automatic broadcasting
 - Progressive complexity (start simple, scale up)
@@ -113,6 +119,7 @@ The unified Value type enables:
 ### Why Context-Based Execution?
 
 Context provides:
+
 - Clean separation of program logic from execution strategy
 - Natural hierarchical model support
 - Thread-safe parameter management
@@ -128,6 +135,7 @@ Context provides:
 ## Future Extensions
 
 The architecture is designed to support:
+
 - GPU acceleration via Burn backend
 - Automatic differentiation for HMC/NUTS
 - Distributed inference across machines
