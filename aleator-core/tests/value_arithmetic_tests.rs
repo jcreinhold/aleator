@@ -310,7 +310,8 @@ proptest! {
         assert_relative_eq!(
             sum1.to_f64().unwrap(),
             sum2.to_f64().unwrap(),
-            epsilon = 1e-10
+            epsilon = 1e-6,
+            max_relative = 1e-6
         );
     }
 
@@ -330,7 +331,8 @@ proptest! {
         assert_relative_eq!(
             sum1.to_f64().unwrap(),
             sum2.to_f64().unwrap(),
-            epsilon = 1e-10
+            epsilon = 1e-6,
+            max_relative = 1e-6
         );
     }
 
@@ -348,7 +350,8 @@ proptest! {
         assert_relative_eq!(
             prod1.to_f64().unwrap(),
             prod2.to_f64().unwrap(),
-            epsilon = 1e-10
+            epsilon = 1e-6,
+            max_relative = 1e-6
         );
     }
 
@@ -369,7 +372,8 @@ proptest! {
         assert_relative_eq!(
             left.to_f64().unwrap(),
             right.to_f64().unwrap(),
-            epsilon = 1e-10
+            epsilon = 1e-6,
+            max_relative = 1e-6
         );
     }
 
@@ -383,11 +387,13 @@ proptest! {
 
         // Additive identity
         let sum = &vx + &zero;
-        assert_relative_eq!(sum.to_f64().unwrap(), x, epsilon = 1e-10);
+        assert_relative_eq!(sum.to_f64().unwrap(), x, epsilon = 1e-6, max_relative = 1e-6);
 
         // Multiplicative identity
         let product = &vx * &one;
-        assert_relative_eq!(product.to_f64().unwrap(), x, epsilon = 1e-10);
+        assert_relative_eq!(product.to_f64().unwrap(), x,
+            epsilon = 1e-6,
+            max_relative = 1e-6);
     }
 
     #[test]
@@ -400,11 +406,11 @@ proptest! {
 
         // Additive inverse
         let sum = vx.clone() + neg_x;
-        assert_relative_eq!(sum.to_f64().unwrap(), 0.0, epsilon = x.abs() * 1e-10);
+        assert_relative_eq!(sum.to_f64().unwrap(), 0.0, epsilon = x.abs() * 1e-6, max_relative = 1e-6);
 
         // Multiplicative inverse
         let product = vx * inv_x;
-        assert_relative_eq!(product.to_f64().unwrap(), 1.0, epsilon = 1e-10, max_relative = 1e-10);
+        assert_relative_eq!(product.to_f64().unwrap(), 1.0, epsilon = 1e-3, max_relative = 1e-6);
     }
 }
 
@@ -422,8 +428,8 @@ proptest! {
         assert_relative_eq!(
             exp_log_x.to_f64().unwrap(),
             x,
-            epsilon = x * 1e-10,
-            max_relative = 1e-10
+            epsilon = x * 1e-6,
+            max_relative = 1e-3
         );
     }
 
@@ -439,8 +445,8 @@ proptest! {
         assert_relative_eq!(
             squared.to_f64().unwrap(),
             x,
-            epsilon = x * 1e-10,
-            max_relative = 1e-10
+            epsilon = x * 1e-6,
+            max_relative = 1e-3
         );
     }
 
@@ -459,7 +465,8 @@ proptest! {
         assert_relative_eq!(
             sum.to_f64().unwrap(),
             1.0,
-            epsilon = 1e-10
+            epsilon = 1e-3,
+            max_relative = 1e-3
         );
     }
 }

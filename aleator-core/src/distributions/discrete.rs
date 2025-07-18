@@ -64,6 +64,12 @@ impl<B: ComputationBackend> Bernoulli<B> {
         let p = Probability::from_f64(0.5).expect("0.5 is always a valid probability");
         Self { p }
     }
+
+    /// Get the probability parameter.
+    #[must_use]
+    pub const fn p(&self) -> &Probability<B> {
+        &self.p
+    }
 }
 
 impl<B: ComputationBackend> Distribution<B> for Bernoulli<B> {
@@ -183,6 +189,12 @@ impl<B: ComputationBackend> Categorical<B> {
     #[must_use]
     pub const fn num_categories(&self) -> usize {
         self.probabilities.len()
+    }
+
+    /// Get the probability parameters.
+    #[must_use]
+    pub fn probabilities(&self) -> &[Probability<B>] {
+        &self.probabilities
     }
 }
 

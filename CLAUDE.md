@@ -85,17 +85,17 @@ python3.13t -m maturin develop  # Free-threaded build
 Models are defined as functions that take a Context:
 
 ```rust
-use aleator::{Context, normal, bernoulli, beta};
+use aleator::{bernoulli, beta, normal, Context};
 use aleator_core::backend::SimpleBackend;
 
 fn coin_flip_model(ctx: &mut Context<SimpleBackend>) -> Result<()> {
     let bias = ctx.sample("bias", &beta(1.0, 1.0))?;
-    
+
     // Observe coin flips
     for i in 0..10 {
         ctx.observe(&format!("flip_{}", i), &bernoulli(bias), true)?;
     }
-    
+
     Ok(())
 }
 ```

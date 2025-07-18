@@ -48,6 +48,18 @@ impl<B: ComputationBackend> Normal<B> {
             std: unsafe { PositiveReal::new_unchecked(B::from_f64(1.0)) },
         }
     }
+
+    /// Get the mean parameter.
+    #[must_use]
+    pub const fn mean(&self) -> &B::Scalar {
+        &self.mean
+    }
+
+    /// Get the standard deviation parameter.
+    #[must_use]
+    pub const fn std(&self) -> &PositiveReal<B> {
+        &self.std
+    }
 }
 
 impl<B: ComputationBackend> Distribution<B> for Normal<B> {
@@ -115,6 +127,18 @@ impl<B: ComputationBackend> Uniform<B> {
         assert!(min_f64 < max_f64, "Uniform requires min < max");
         Self { min, max }
     }
+
+    /// Get the minimum parameter.
+    #[must_use]
+    pub const fn min(&self) -> &B::Scalar {
+        &self.min
+    }
+
+    /// Get the maximum parameter.
+    #[must_use]
+    pub const fn max(&self) -> &B::Scalar {
+        &self.max
+    }
 }
 
 impl<B: ComputationBackend> Distribution<B> for Uniform<B> {
@@ -168,6 +192,18 @@ impl<B: ComputationBackend> Gamma<B> {
     #[must_use]
     pub const fn new(shape: PositiveReal<B>, rate: PositiveReal<B>) -> Self {
         Self { shape, rate }
+    }
+
+    /// Get the shape parameter.
+    #[must_use]
+    pub const fn shape(&self) -> &PositiveReal<B> {
+        &self.shape
+    }
+
+    /// Get the rate parameter.
+    #[must_use]
+    pub const fn rate(&self) -> &PositiveReal<B> {
+        &self.rate
     }
 }
 
@@ -237,6 +273,18 @@ impl<B: ComputationBackend> Beta<B> {
     #[must_use]
     pub const fn new(alpha: PositiveReal<B>, beta: PositiveReal<B>) -> Self {
         Self { alpha, beta }
+    }
+
+    /// Get the alpha parameter.
+    #[must_use]
+    pub const fn alpha(&self) -> &PositiveReal<B> {
+        &self.alpha
+    }
+
+    /// Get the beta parameter.
+    #[must_use]
+    pub const fn beta(&self) -> &PositiveReal<B> {
+        &self.beta
     }
 }
 

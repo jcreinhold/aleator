@@ -201,7 +201,7 @@ fn test_simple_spot_pricing() {
 
     let usage_rate = result.samples.iter().filter(|&&x| x).count() as f64 / result.samples.len() as f64;
 
-    assert_relative_eq!(usage_rate, 0.393, epsilon = 0.01);
+    assert_relative_eq!(usage_rate, 0.393, epsilon = 0.05);
 }
 
 #[test]

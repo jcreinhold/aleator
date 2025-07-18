@@ -94,6 +94,26 @@ impl<B: ComputationBackend + Clone> Context<B> {
         }
     }
 
+    /// Creates a new context with parameter store and gradient tracking.
+    ///
+    /// This is used by the gradient computer for autodiff-enabled evaluation.
+    ///
+    /// # Errors
+    ///
+    /// This function is currently infallible but returns a Result for future compatibility.
+    pub fn with_parameters(mut store: ParameterStore<B>, gradient_mode: bool) -> Result<Self, ContextError> {
+        // Set the gradient mode on the enhanced store
+        store.set_gradient_mode(gradient_mode);
+
+        Ok(Self {
+            trace: Arc::new(RwLock::new(ExecutionTrace::new())),
+            rng: Box::new(StdRng::seed_from_u64(42)), // Fixed seed for determinism
+            address_stack: Vec::new(),
+            replay_trace: None,
+            parameter_store: Some(store),
+        })
+    }
+
     /// Samples from a distribution and records it in the trace.
     ///
     /// # Arguments

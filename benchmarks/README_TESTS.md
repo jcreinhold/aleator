@@ -236,7 +236,7 @@ class TestNewDistribution:
 5. **Error Testing**: Verify error conditions
    ```python
    with pytest.raises(ValueError, match="must be positive"):
-          aleator_py.Normal(0, -1)
+             aleator_py.Normal(0, -1)
    ```
 
 ## CI/CD Integration

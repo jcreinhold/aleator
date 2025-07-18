@@ -56,6 +56,10 @@ pub mod forward_sampling;
 pub mod mcmc;
 pub mod results;
 
+// Automatic differentiation components (requires burn-backend feature)
+#[cfg(feature = "burn-backend")]
+pub mod autodiff;
+
 // Re-export core types and configs
 pub use config::{InferenceConfig, InitMethod, MCMCConfig};
 pub use diagnostics::ChainDiagnostics;

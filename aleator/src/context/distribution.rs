@@ -36,18 +36,11 @@ impl<B: ComputationBackend> Distribution<B> for aleator_core::distributions::con
     }
 
     fn dist_info(&self) -> DistributionInfo {
-        // Store the actual parameters - this is THE foundational fix
-        // Normal is created with mean and std, we need to extract them
-        // For now, we'll use a workaround by sampling at known points
-        // and reverse-engineering the parameters
-
-        // Sample at 0 to get log_prob(0) = -0.5 * (mean/std)^2 - log(std) - 0.5*log(2π)
-        // Sample at mean to get log_prob(mean) = -log(std) - 0.5*log(2π)
-        // This allows us to solve for mean and std
-
-        // Actually, let's be honest about the limitation for now
-        // and fix it properly by storing parameters when creating distributions
-        DistributionInfo::new("Normal", vec![])
+        // Normal distribution has mean and std parameters
+        use aleator_core::backend::{ComputationBackend as CB, SimpleBackend};
+        let mean = SimpleBackend::to_f64(self.mean());
+        let std = self.std().to_f64();
+        DistributionInfo::new("Normal", vec![mean, std])
     }
 }
 
@@ -64,8 +57,10 @@ impl<B: ComputationBackend> Distribution<B> for aleator_core::distributions::con
     }
 
     fn dist_info(&self) -> DistributionInfo {
-        // Parameters are not accessible from the distribution struct
-        DistributionInfo::new("Beta", vec![])
+        // Beta distribution has alpha and beta parameters
+        let alpha = self.alpha().to_f64();
+        let beta = self.beta().to_f64();
+        DistributionInfo::new("Beta", vec![alpha, beta])
     }
 }
 
@@ -82,8 +77,11 @@ impl<B: ComputationBackend> Distribution<B> for aleator_core::distributions::con
     }
 
     fn dist_info(&self) -> DistributionInfo {
-        // Parameters are not accessible from the distribution struct
-        DistributionInfo::new("Uniform", vec![])
+        // Uniform distribution has min and max parameters
+        use aleator_core::backend::{ComputationBackend as CB, SimpleBackend};
+        let min = SimpleBackend::to_f64(self.min());
+        let max = SimpleBackend::to_f64(self.max());
+        DistributionInfo::new("Uniform", vec![min, max])
     }
 }
 
@@ -100,8 +98,9 @@ impl<B: ComputationBackend> Distribution<B> for aleator_core::distributions::dis
     }
 
     fn dist_info(&self) -> DistributionInfo {
-        // Parameters are not accessible from the distribution struct
-        DistributionInfo::new("Bernoulli", vec![])
+        // Bernoulli distribution has p parameter
+        let p = self.p().to_f64();
+        DistributionInfo::new("Bernoulli", vec![p])
     }
 }
 
@@ -118,8 +117,10 @@ impl<B: ComputationBackend> Distribution<B> for aleator_core::distributions::con
     }
 
     fn dist_info(&self) -> DistributionInfo {
-        // Parameters are not accessible from the distribution struct
-        DistributionInfo::new("Gamma", vec![])
+        // Gamma distribution has shape and rate parameters
+        let shape = self.shape().to_f64();
+        let rate = self.rate().to_f64();
+        DistributionInfo::new("Gamma", vec![shape, rate])
     }
 }
 
@@ -136,8 +137,13 @@ impl<B: ComputationBackend> Distribution<B> for aleator_core::distributions::dis
     }
 
     fn dist_info(&self) -> DistributionInfo {
-        // Parameters are not accessible from the distribution struct
-        DistributionInfo::new("Categorical", vec![])
+        // Categorical distribution has probabilities vector
+        let probs: Vec<f64> = self
+            .probabilities()
+            .iter()
+            .map(aleator_core::types::Probability::to_f64)
+            .collect();
+        DistributionInfo::new("Categorical", probs)
     }
 }
 
@@ -301,7 +307,7 @@ mod tests {
         // Test dist_info
         let info = <aleator_core::distributions::continuous::Normal as Distribution<SimpleBackend>>::dist_info(&dist);
         assert_eq!(info.type_name, "Normal");
-        assert_eq!(info.parameters, Vec::<f64>::new());
+        assert_eq!(info.parameters, vec![0.0, 1.0]); // mean=0.0, std=1.0
     }
 
     #[test]
@@ -323,6 +329,6 @@ mod tests {
         // Test dist_info
         let info = <aleator_core::distributions::continuous::Beta as Distribution<SimpleBackend>>::dist_info(&dist);
         assert_eq!(info.type_name, "Beta");
-        assert_eq!(info.parameters, Vec::<f64>::new());
+        assert_eq!(info.parameters, vec![2.0, 3.0]); // alpha=2.0, beta=3.0
     }
 }
