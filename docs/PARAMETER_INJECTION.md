@@ -11,7 +11,10 @@ Here's the catch: once you create a distribution object in Aleator, its paramete
 Let's make this concrete with a linear regression program:
 
 ```rust
-fn linear_regression(ctx: &mut Context) -> Result<Scalar> {
+use aleator::{normal, Context};
+use aleator_core::backend::SimpleBackend;
+
+fn linear_regression(ctx: &mut Context<SimpleBackend>) -> Result<f64> {
     let slope = ctx.sample("slope", &normal(0.0, 10.0))?;
     let intercept = ctx.sample("intercept", &normal(0.0, 10.0))?;
 
@@ -139,8 +142,8 @@ The magic is that f(θ) is smooth (almost everywhere). Small changes in paramete
 ### ParameterStore
 
 ```rust
-pub struct ParameterStore<S: Scalar> {
-    values: HashMap<String, S>,
+pub struct ParameterStore<B: ComputationBackend> {
+    values: HashMap<String, B::Scalar>,
 }
 ```
 
@@ -151,7 +154,7 @@ Maps parameter names to values. Simple, efficient lookup.
 The Context checks the parameter store before sampling:
 
 ```rust
-pub fn sample<D>(&mut self, name: &str, distribution: &D) -> Result<S, ContextError> {
+pub fn sample<D>(&mut self, name: &str, distribution: &D) -> Result<B::Scalar, ContextError> {
     let address = self.make_address(name);
 
     // Check parameter store first
@@ -171,19 +174,27 @@ pub fn sample<D>(&mut self, name: &str, distribution: &D) -> Result<S, ContextEr
 Orchestrates the discovery and evaluation phases:
 
 ```rust
-impl SimpleProgramEvaluator {
+impl<P, B> SimpleProgramEvaluator<P, B>
+where
+    P: Program<B> + Clone,
+    B: ComputationBackend + Clone,
+{
     pub fn new(program: P) -> Result<Self> {
         // Discovery: run program to find parameters
-        let mut context = Context::new();
+        let mut context = Context::<B>::new();
         program.call(&mut context)?;
 
         // Extract parameter names from trace
         let parameter_names = extract_continuous_parameters(&context);
 
-        Ok(Self { program, parameter_names })
+        Ok(Self {
+            program,
+            parameter_names,
+            _phantom: PhantomData,
+        })
     }
 
-    pub fn log_prob(&self, parameters: &[S]) -> Result<S> {
+    pub fn log_prob(&self, parameters: &[B::Scalar]) -> Result<B::Scalar> {
         // Create parameter store
         let store = ParameterStore::from_values(&self.parameter_names, parameters);
 

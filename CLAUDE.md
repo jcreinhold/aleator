@@ -78,6 +78,44 @@ python3.13 -m maturin develop
 python3.13t -m maturin develop  # Free-threaded build
 ```
 
+## Current API Usage
+
+### Basic Model Definition
+
+Models are defined as functions that take a Context:
+
+```rust
+use aleator::{Context, normal, bernoulli, beta};
+use aleator_core::backend::SimpleBackend;
+
+fn coin_flip_model(ctx: &mut Context<SimpleBackend>) -> Result<()> {
+    let bias = ctx.sample("bias", &beta(1.0, 1.0))?;
+    
+    // Observe coin flips
+    for i in 0..10 {
+        ctx.observe(&format!("flip_{}", i), &bernoulli(bias), true)?;
+    }
+    
+    Ok(())
+}
+```
+
+### Running Inference
+
+```rust
+use aleator::inference::{infer, InferenceConfig};
+
+let config = InferenceConfig::new(10_000)
+    .with_chains(4)
+    .with_warmup(1_000);
+
+let result = infer(coin_flip_model, config)?;
+
+// Extract results
+let mean_bias = result.mean("bias");
+let r_hat = result.r_hat("bias");
+```
+
 ## Core Abstractions
 
 ### ComputationBackend
@@ -120,9 +158,9 @@ pub trait Distribution<B: ComputationBackend = SimpleBackend>: Send + Sync {
 
 ### aleator
 
-- **program/**: `Executor` for running probabilistic programs, `Address` for hierarchical naming
+- **context/**: `Context` and `MCMCContext` for running probabilistic programs
 - **trace/**: Execution traces for inference algorithms
-- **inference/**: Currently `ForwardSampler`, extensible for future algorithms
+- **inference/**: Metropolis-Hastings MCMC, forward sampling, HMC (partial)
 
 ### aleator-derive
 
@@ -132,11 +170,12 @@ pub trait Distribution<B: ComputationBackend = SimpleBackend>: Send + Sync {
 ### aleator-py
 
 - **Python bindings** via PyO3 for high-performance probabilistic programming
-- **Distributions**: Direct access to all core distributions with NumPy integration
-- **MCMC**: Metropolis-Hastings with parallel chains and convergence diagnostics
-- **Context API**: Pythonic interface for probabilistic model definition
+- **Distributions**: Normal, Beta, Uniform, Gamma, Bernoulli, Categorical with NumPy integration
+- **MCMC**: Full Metropolis-Hastings implementation with parallel chains and R̂ diagnostics
+- **Context API**: PyContext with sample/observe methods for model definition
 - **Type hints**: Full mypy compatibility with zero-copy NumPy operations
 - **Python 3.13 Ready**: Supports both regular and free-threaded builds with stable ABI
+- **Burn Backend**: Initial support for autodiff via PyAutodiffScalar (experimental)
 
 ## Testing Philosophy
 
@@ -170,8 +209,8 @@ Pattern: `<category>_<specific>_<type>.rs`
 Pattern: `tutorial_<number>_<topic>.rs`
 
 - `tutorial_01_weather_prediction.rs` - Basic sampling and probabilistic programs
-- `tutorial_02_coin_flipping.rs` - Discrete distributions and analysis
-- `tutorial_03_uncertainty_modeling.rs` - Continuous distributions and uncertainty
+- `tutorial_02_uncertainty_modeling.rs` - Continuous distributions and uncertainty  
+- `tutorial_03_linear_predictions.rs` - Linear regression and parameter estimation
 
 ## Best Practices
 
@@ -266,19 +305,19 @@ select = ["B", "C4", "E", "F", "I", "UP", "W"]
 
 ### Production Ready
 
-- **Metropolis-Hastings MCMC**: 430k samples/sec with parallel chains, R̂ diagnostics
-- **Forward Sampling**: Prior sampling with ~21k samples/sec for simple models
+- **Metropolis-Hastings MCMC**: ~9.5k samples/sec with parallel chains, R̂ diagnostics
+- **Forward Sampling**: Prior sampling with ~11.3M samples/sec for simple models
 
 ### In Development
 
-- **Python Bindings**: Basic distribution sampling available, MCMC bindings in progress
+- **HMC**: Core implementation exists, awaiting burn-backend feature completion
 - **Benchmarking Suite**: Comparative performance testing vs Stan/Pyro
 
 ### Planned (Awaiting Autodiff)
 
-- **HMC/NUTS**: Placeholder implementations exist, require gradient computation
+- **NUTS**: Extension of HMC with adaptive step sizes
 - **Variational Inference**: Architecture supports it, implementation pending
-- **Advanced Diagnostics**: ESS, convergence warnings, trace analysis
+- **Advanced Diagnostics**: ESS, convergence warnings, enhanced trace analysis
 
 ## Future Work
 
@@ -290,11 +329,11 @@ The codebase is prepared for:
 
 ## Gotchas
 
-1. **Address System**: Kept despite seeming complex because it's essential for hierarchical models and future inference
-2. **Trace Replay**: The `unsafe` transmute in `Executor::replay` is a lifetime workaround - the trace must outlive the replay
+1. **Address System**: Simple string-based addressing for hierarchical models
+2. **Context Types**: `Context` (thread-safe) vs `MCMCContext` (single-threaded) - choose based on use case
 3. **Distribution Storage**: Traces store type names and parameters as strings (limitation for serialization)
-4. **Python Bindings Limitations**: Current `aleator-py` only exposes distribution sampling, not full inference pipeline
-5. **Context Types**: `Context` (thread-safe) vs `MCMCContext` (single-threaded) - choose based on use case
+4. **Python Bindings**: Full MCMC inference pipeline available, including diagnostics and parallel chains
+5. **HMC Implementation**: Requires `burn-backend` feature flag, not enabled by default
 6. **Python 3.13 Free-Threaded Mode**: ABI3 features are incompatible with free-threaded builds - use separate build configurations
 7. **PyO3 Signal Handling**: Use `py.check_signals()?` in long-running operations for proper Ctrl-C handling
 

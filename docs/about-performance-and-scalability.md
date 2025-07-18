@@ -47,15 +47,20 @@ struct Trace {
     observations: HashMap<String, f64>,     // Observed data
 }
 
+use aleator::{normal, Context};
+use aleator_core::backend::SimpleBackend;
+
+let mut ctx = Context::<SimpleBackend>::new();
+
 // Simple model = small trace
-let x = exec.sample("x", &Normal::new(0.0, 1.0)?)?;  // 1 site
+let x = ctx.sample("x", &normal(0.0, 1.0))?;  // 1 site
 
 // Complex model = big trace
 for i in 0..1000 {
     for j in 0..100 {
-        let param = exec.sample(
+        let param = ctx.sample(
             &format!("param_{}_{}", i, j),
-            &Normal::new(0.0, 1.0)?
+            &normal(0.0, 1.0)
         )?;  // 100,000 sites!
     }
 }
@@ -68,25 +73,34 @@ Memory usage scales with model complexity. A hierarchical model with 100,000 par
 ### Fast: Few Parameters, Conjugate Models
 
 ```rust
+use aleator::{
+    gamma,
+    inference::{infer, InferenceConfig},
+    normal, Context,
+};
+use aleator_core::backend::SimpleBackend;
+
 // Fast: Only 2 parameters to infer
-struct SimpleModel {
-    observations: Vec<f64>,
-}
+fn simple_model(observations: &[f64]) -> Result<(f64, f64), Error> {
+    let config = InferenceConfig::new(1000);
 
-impl<R: Rng> Program<R> for SimpleModel {
-    fn run(&self, rng: &mut R) -> Result<Trace, ProgramError> {
-        let mut exec = Executor::new(rng);
+    let result = infer(
+        |ctx: &mut Context<SimpleBackend>| {
+            let mean = ctx.sample("mean", &normal(0.0, 1.0))?;
+            let precision = ctx.sample("precision", &gamma(1.0, 1.0))?;
+            let std = 1.0 / precision.sqrt();
 
-        let mean = exec.sample("mean", &Normal::new(0.0, 1.0)?)?;
-        let std = exec.sample("std", &HalfNormal::new(1.0)?)?;
+            // All observations share parameters
+            for (i, &obs) in observations.iter().enumerate() {
+                ctx.observe(&format!("obs_{}", i), &normal(mean, std), obs)?;
+            }
 
-        // All observations share parameters
-        for (i, &obs) in self.observations.iter().enumerate() {
-            exec.observe(&format!("obs_{}", i), &Normal::new(mean, std)?, obs)?;
-        }
+            Ok((mean, std))
+        },
+        config,
+    )?;
 
-        Ok(exec.trace())
-    }
+    Ok(result.samples[0])
 }
 
 // Performance: O(n) where n = number of observations
@@ -97,26 +111,26 @@ impl<R: Rng> Program<R> for SimpleModel {
 
 ```rust
 // Slow: Every observation has its own parameter
-struct ComplexModel {
-    observations: Vec<f64>,
-}
+fn complex_model(observations: &[f64]) -> Result<Vec<f64>, Error> {
+    let config = InferenceConfig::new(1000);
 
-impl<R: Rng> Program<R> for ComplexModel {
-    fn run(&self, rng: &mut R) -> Result<Trace, ProgramError> {
-        let mut exec = Executor::new(rng);
+    let result = infer(
+        |ctx: &mut Context<SimpleBackend>| {
+            let mut means = Vec::new();
 
-        // Individual parameter for each observation
-        for (i, &obs) in self.observations.iter().enumerate() {
-            let individual_mean = exec.sample(&format!("mean_{}", i), &Normal::new(0.0, 1.0)?)?;
-            exec.observe(
-                &format!("obs_{}", i),
-                &Normal::new(individual_mean, 1.0)?,
-                obs,
-            )?;
-        }
+            // Individual parameter for each observation
+            for (i, &obs) in observations.iter().enumerate() {
+                let individual_mean = ctx.sample(&format!("mean_{}", i), &normal(0.0, 1.0))?;
+                ctx.observe(&format!("obs_{}", i), &normal(individual_mean, 1.0), obs)?;
+                means.push(individual_mean);
+            }
 
-        Ok(exec.trace())
-    }
+            Ok(means)
+        },
+        config,
+    )?;
+
+    Ok(result.samples[0].clone())
 }
 
 // Performance: O(n²) where n = number of observations
@@ -127,25 +141,26 @@ impl<R: Rng> Program<R> for ComplexModel {
 
 ```rust
 // Very slow: Highly correlated parameters
-struct TightlyCoupledModel {
-    observations: Vec<f64>,
-}
+fn tightly_coupled_model(observations: &[f64]) -> Result<(f64, f64), Error> {
+    let config = InferenceConfig::new(10000); // Need more samples!
 
-impl<R: Rng> Program<R> for TightlyCoupledModel {
-    fn run(&self, rng: &mut R) -> Result<Trace, ProgramError> {
-        let mut exec = Executor::new(rng);
+    let result = infer(
+        |ctx: &mut Context<SimpleBackend>| {
+            let a = ctx.sample("a", &normal(0.0, 1.0))?;
+            let b = ctx.sample("b", &normal(0.0, 1.0))?;
 
-        let a = exec.sample("a", &Normal::new(0.0, 1.0)?)?;
-        let b = exec.sample("b", &Normal::new(0.0, 1.0)?)?;
+            // Problem: a and b are nearly interchangeable
+            for (i, &obs) in observations.iter().enumerate() {
+                let prediction = a + b; // Can't distinguish a from b!
+                ctx.observe(&format!("obs_{}", i), &normal(prediction, 0.1), obs)?;
+            }
 
-        // Problem: a and b are nearly interchangeable
-        for (i, &obs) in self.observations.iter().enumerate() {
-            let prediction = a + b; // Can't distinguish a from b!
-            exec.observe(&format!("obs_{}", i), &Normal::new(prediction, 0.1)?, obs)?;
-        }
+            Ok((a, b))
+        },
+        config,
+    )?;
 
-        Ok(exec.trace())
-    }
+    Ok(result.samples[0])
 }
 
 // MCMC gets stuck: can't tell if a=1,b=0 or a=0,b=1
@@ -161,17 +176,16 @@ Instead of one trace site per observation:
 ```rust
 // Slow: One observe() call per data point
 for (i, &obs) in data.iter().enumerate() {
-    exec.observe(&format!("obs_{}", i), &Normal::new(mu, sigma)?, obs)?;
+    ctx.observe(&format!("obs_{}", i), &normal(mu, sigma), obs)?;
 }
 
 // Fast: Batch observations with sufficient statistics
 let n = data.len() as f64;
 let sum_x = data.iter().sum::<f64>();
-let sum_x_squared = data.iter().map(|&x| x * x).sum::<f64>();
+let mean_x = sum_x / n;
 
-// Sufficient statistics contain all info about the data
-exec.observe("data_count", &Poisson::new(n)?, n)?;
-exec.observe("data_sum", &Normal::new(n * mu, (n * sigma.powi(2)).sqrt())?, sum_x)?;
+// For normal distribution, sample mean is sufficient
+ctx.observe("mean_statistic", &normal(mu, sigma / n.sqrt()), mean_x)?;
 ```
 
 Why this works: Sufficient statistics preserve all information needed for inference while reducing trace size from O(n) to O(1).
@@ -183,20 +197,20 @@ Share parameters across similar observations:
 ```rust
 // Before: Every group gets independent parameters
 for group in groups {
-    let group_mean = exec.sample(
+    let group_mean = ctx.sample(
         &format!("mean_{}", group.id),
-        &Normal::new(0.0, 1.0)?
+        &normal(0.0, 1.0)
     )?;
     // Process group...
 }
 
 // After: Groups share a common distribution
-let global_mean = exec.sample("global_mean", &Normal::new(0.0, 1.0)?)?;
-let global_scale = exec.sample("global_scale", &HalfNormal::new(1.0)?)?;
+let global_mean = ctx.sample("global_mean", &normal(0.0, 1.0))?;
+let global_scale = ctx.sample("global_scale", &gamma(2.0, 2.0))?;
 
 for group in groups {
-    let group_mean = exec.sample(&format!("mean_{}", group.id),
-                                &Normal::new(global_mean, global_scale)?)?;
+    let group_mean = ctx.sample(&format!("mean_{}", group.id),
+                                &normal(global_mean, global_scale))?;
     // Process group...
 }
 ```
@@ -238,22 +252,25 @@ let approx_posterior = vi.fit(&model)?;  // Much faster, but approximate
 Aleator provides built-in profiling:
 
 ```rust
-let mut exec = InstrumentedExecutor::new(rng());
+use std::time::Instant;
 
-// Run your model
-let trace = model.run(&mut exec)?;
+// Simple profiling approach
+let start = Instant::now();
 
-// Check performance metrics
-let metrics = exec.metrics();
-println!("Samples per second: {}", metrics.samples_per_second);
-println!("Memory usage: {} bytes", metrics.memory_usage);
+let result = infer(|ctx| {
+    // Your model here
+    Ok(())
+}, config)?;
 
-// Identify bottlenecks
-for (site, duration) in metrics.site_timings() {
-    if duration > threshold {
-        println!("Slow site: {} took {}ms", site, duration.as_millis());
-    }
-}
+let elapsed = start.elapsed();
+println!("Inference took: {:?}", elapsed);
+println!("Samples per second: {}",
+    (config.num_samples() as f64) / elapsed.as_secs_f64());
+
+// Profile specific parts
+let sample_start = Instant::now();
+let param = ctx.sample("param", &normal(0.0, 1.0))?;
+println!("Sampling took: {:?}", sample_start.elapsed());
 ```
 
 Common bottlenecks:
@@ -296,36 +313,43 @@ let samples = parallel_mcmc(&model, 4, 2500);  // Total: 10,000 samples
 For large datasets, process chunks instead of individual observations:
 
 ```rust
-struct MiniBatchModel {
-    data_chunks: Vec<Vec<f64>>,
-    total_data_size: usize,
-}
+use rand::seq::SliceRandom;
 
-impl<R: Rng> Program<R> for MiniBatchModel {
-    fn run(&self, rng: &mut R) -> Result<Trace, ProgramError> {
-        let mut exec = Executor::new(rng);
+// Mini-batch inference for large datasets
+fn minibatch_inference(
+    data: &[f64],
+    batch_size: usize,
+    num_iterations: usize,
+) -> Result<(f64, f64), Error> {
+    let config = InferenceConfig::new(num_iterations);
 
-        let mu = exec.sample("mu", &Normal::new(0.0, 1.0)?)?;
-        let sigma = exec.sample("sigma", &HalfNormal::new(1.0)?)?;
+    let result = infer(
+        |ctx: &mut Context<SimpleBackend>| {
+            let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
+            let sigma = ctx.sample("sigma", &gamma(2.0, 2.0))?;
 
-        // Process one random chunk (mini-batch)
-        let chunk_idx = rng.gen_range(0..self.data_chunks.len());
-        let chunk = &self.data_chunks[chunk_idx];
+            // Random mini-batch selection
+            let mut rng = rand::thread_rng();
+            let batch: Vec<_> = data
+                .choose_multiple(&mut rng, batch_size)
+                .cloned()
+                .collect();
 
-        // Scale likelihood by total data size / chunk size
-        let scaling_factor = self.total_data_size as f64 / chunk.len() as f64;
+            // Scale likelihood by total data size / batch size
+            let scaling_factor = data.len() as f64 / batch.len() as f64;
 
-        for (i, &obs) in chunk.iter().enumerate() {
-            let log_likelihood = Normal::new(mu, sigma)?.log_prob(&obs);
-            exec.observe(
-                &format!("obs_{}", i),
-                &LogLikelihood::new(log_likelihood * scaling_factor)?,
-                (),
-            )?;
-        }
+            // Observe batch with scaling
+            for (i, &obs) in batch.iter().enumerate() {
+                // Note: In practice, you'd implement scaled observation
+                ctx.observe(&format!("obs_{}", i), &normal(mu, sigma), obs)?;
+            }
 
-        Ok(exec.trace())
-    }
+            Ok((mu, sigma))
+        },
+        config,
+    )?;
+
+    Ok(result.samples[0])
 }
 ```
 
@@ -423,14 +447,16 @@ Every optimization involves compromises:
 // Bad: 1000 parameters for 100 data points
 for i in 0..100 {
     for j in 0..10 {
-        let param = exec.sample(&format!("param_{}_{}", i, j), dist)?;
+        let param = ctx.sample(&format!("param_{}_{}", i, j), &normal(0.0, 1.0))?;
     }
 }
 
 // Good: Share parameters across groups
-let global_params = sample_global_params(&mut exec)?;
+let global_mean = ctx.sample("global_mean", &normal(0.0, 1.0))?;
+let global_std = ctx.sample("global_std", &gamma(2.0, 2.0))?;
 for i in 0..100 {
-    apply_global_params(&global_params, &data[i]);
+    let local_param = ctx.sample(&format!("param_{}", i),
+                                  &normal(global_mean, global_std))?;
 }
 ```
 
@@ -438,13 +464,14 @@ for i in 0..100 {
 
 ```rust
 // Slow: Non-conjugate prior
-let p = exec.sample("p", &Beta::new(2.3, 7.8)?)?;  // Weird hyperparameters
-exec.observe("successes", &Binomial::new(n, p)?, k)?;
+let p = ctx.sample("p", &beta(2.3, 7.8))?;  // Weird hyperparameters
+// Observe binomial data (approximated)
+ctx.observe("success_rate", &normal(p, 0.01), k as f64 / n as f64)?;
 
 // Fast: Conjugate prior (has analytical solution!)
-let p = exec.sample("p", &Beta::new(1.0, 1.0)?)?;  // Uniform prior
-exec.observe("successes", &Binomial::new(n, p)?, k)?;
+let p = ctx.sample("p", &beta(1.0, 1.0))?;  // Uniform prior
 // Beta-Binomial conjugacy means faster inference
+ctx.observe("success_rate", &normal(p, 0.01), k as f64 / n as f64)?;
 ```
 
 ### Mistake 3: String-heavy Addressing
@@ -454,7 +481,7 @@ exec.observe("successes", &Binomial::new(n, p)?, k)?;
 for i in 0..1000 {
     for j in 0..1000 {
         let addr = format!("very_long_descriptive_parameter_name_group_{}_individual_{}_parameter", i, j);
-        exec.sample(&addr, dist)?;
+        ctx.sample(&addr, &normal(0.0, 1.0))?;
     }
 }
 
@@ -462,7 +489,7 @@ for i in 0..1000 {
 for i in 0..1000 {
     for j in 0..1000 {
         let addr = format!("p_{}", i * 1000 + j);  // Simpler string
-        exec.sample(&addr, dist)?;
+        ctx.sample(&addr, &normal(0.0, 1.0))?;
     }
 }
 ```

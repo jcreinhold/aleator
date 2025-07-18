@@ -17,8 +17,11 @@ One direction is easy (forward), the other is hard (inverse). This asymmetry app
 Forward problems follow causality. You know the inputs, you compute the outputs. It's like following a recipe:
 
 ```rust
+use aleator::{normal, Context};
+use aleator_core::backend::SimpleBackend;
+
 // Forward: Known parameters → Predicted observations
-let mut exec = Executor::new(rng());
+let mut ctx = Context::<SimpleBackend>::new();
 
 // We know these parameters
 let nozzle_temp = 210.0;
@@ -27,7 +30,7 @@ let flow_rate = 1.2;
 
 // Predict the print quality
 let quality = nozzle_temp * 0.5 - bed_temp * 0.3 + flow_rate * 20.0;
-let observed_quality = exec.sample("quality", &Normal::new(quality, 5.0)?)?;
+let observed_quality = ctx.sample("quality", &normal(quality, 5.0))?;
 ```
 
 This is straightforward because:
@@ -42,18 +45,21 @@ This is straightforward because:
 Forward problems are your simulation engine. They encode your understanding of how the world works:
 
 ```rust
+use aleator::{beta, normal, Context};
+use aleator_core::backend::SimpleBackend;
+
 // A more realistic 3D printer model
 fn simulate_print(params: &PrinterParams) -> Result<PrintQuality, Error> {
-    let mut exec = Executor::new(rng());
+    let mut ctx = Context::<SimpleBackend>::new();
 
     // Temperature affects material flow
-    let viscosity = exec.sample("viscosity", &Normal::new(300.0 / params.nozzle_temp, 0.1)?)?;
+    let viscosity = ctx.sample("viscosity", &normal(300.0 / params.nozzle_temp, 0.1))?;
 
     // Bed adhesion depends on temperature difference
-    let adhesion = exec.sample("adhesion", &Beta::new(params.bed_temp / 100.0, 2.0)?)?;
+    let adhesion = ctx.sample("adhesion", &beta(params.bed_temp / 100.0, 2.0))?;
 
     // Layer bonding depends on flow rate
-    let bonding = exec.sample("bonding", &Normal::new(params.flow_rate * adhesion, 0.2)?)?;
+    let bonding = ctx.sample("bonding", &normal(params.flow_rate * adhesion, 0.2))?;
 
     // Overall quality combines all factors
     let quality = viscosity * adhesion * bonding;
@@ -90,31 +96,40 @@ This is an inverse problem: reasoning backward from effects to causes. It's fund
 Let's solve a simple inverse problem: inferring printer settings from print quality measurements:
 
 ```rust
-struct PrinterCalibration {
-    observed_qualities: Vec<f64>,
-}
+use aleator::{
+    inference::{infer, InferenceConfig},
+    normal, Context,
+};
+use aleator_core::backend::SimpleBackend;
 
-impl<R: Rng> Program<R> for PrinterCalibration {
-    fn run(&self, rng: &mut R) -> Result<Trace, ProgramError> {
-        let mut exec = Executor::new(rng);
+// Solve the inverse problem with Aleator
+fn calibrate_printer(observed_qualities: Vec<f64>) -> Result<CalibrationResult, Error> {
+    let config = InferenceConfig::new(1000);
 
-        // Prior beliefs about printer settings
-        let nozzle_temp = exec.sample("nozzle_temp", &Normal::new(200.0, 20.0)?)?;
-        let bed_temp = exec.sample("bed_temp", &Normal::new(60.0, 10.0)?)?;
-        let flow_rate = exec.sample("flow_rate", &Normal::new(1.0, 0.2)?)?;
+    let result = infer(
+        |ctx: &mut Context<SimpleBackend>| {
+            // Prior beliefs about printer settings
+            let nozzle_temp = ctx.sample("nozzle_temp", &normal(200.0, 20.0))?;
+            let bed_temp = ctx.sample("bed_temp", &normal(60.0, 10.0))?;
+            let flow_rate = ctx.sample("flow_rate", &normal(1.0, 0.2))?;
 
-        // Forward model: how settings affect quality
-        for (i, &observed) in self.observed_qualities.iter().enumerate() {
-            let predicted = nozzle_temp * 0.5 - bed_temp * 0.3 + flow_rate * 20.0;
-            exec.observe(
-                &format!("quality_{}", i),
-                &Normal::new(predicted, 5.0)?,
-                observed,
-            )?;
-        }
+            // Forward model: how settings affect quality
+            for (i, &observed) in observed_qualities.iter().enumerate() {
+                let predicted = nozzle_temp * 0.5 - bed_temp * 0.3 + flow_rate * 20.0;
+                ctx.observe(&format!("quality_{}", i), &normal(predicted, 5.0), observed)?;
+            }
 
-        Ok(exec.trace())
-    }
+            Ok((nozzle_temp, bed_temp, flow_rate))
+        },
+        config,
+    )?;
+
+    // Extract results
+    Ok(CalibrationResult {
+        nozzle_temp: result.mean("nozzle_temp"),
+        bed_temp: result.mean("bed_temp"),
+        flow_rate: result.mean("flow_rate"),
+    })
 }
 ```
 
@@ -180,11 +195,11 @@ The forward-inverse relationship reveals deep truths about your problem:
 
 ```rust
 // This parameter affects predictions strongly - easy to infer
-let important_param = exec.sample("important", &Normal::new(0.0, 1.0)?)?;
+let important_param = ctx.sample("important", &normal(0.0, 1.0))?;
 let output = important_param * 10.0;  // Strong effect
 
 // This parameter barely affects predictions - hard to infer
-let unimportant_param = exec.sample("unimportant", &Normal::new(0.0, 1.0)?)?;
+let unimportant_param = ctx.sample("unimportant", &normal(0.0, 1.0))?;
 let output2 = output + unimportant_param * 0.0001;  // Weak effect
 ```
 
@@ -207,40 +222,49 @@ calibrate_with_n_observations(100) // ±3°C uncertainty
 **Inverse**: Given an X-ray, what are the tissue properties?
 
 ```rust
-// Simplified CT scan model
-struct CTScan {
-    measurements: Array2<f64>, // X-ray intensity at each angle/position
-}
+use aleator::{
+    inference::{infer, InferenceConfig},
+    normal, Context,
+};
 
-impl<R: Rng> Program<R> for CTScan {
-    fn run(&self, rng: &mut R) -> Result<Trace, ProgramError> {
-        let mut exec = Executor::new(rng);
+// Simplified CT scan reconstruction
+fn reconstruct_ct_scan(measurements: Vec<Vec<f64>>) -> Result<Vec<Vec<f64>>, Error> {
+    let config = InferenceConfig::new(1000);
 
-        // Infer tissue density at each voxel (inverse problem)
-        let mut tissue_density = Array2::zeros((100, 100));
-        for i in 0..100 {
-            for j in 0..100 {
-                tissue_density[[i, j]] = exec.sample(
-                    &format!("density_{}_{}", i, j),
-                    &Normal::new(1.0, 0.3)?, // Prior: soft tissue
-                )?;
+    let result = infer(
+        |ctx: &mut Context<SimpleBackend>| {
+            // Infer tissue density at each voxel (inverse problem)
+            let mut tissue_density = vec![vec![0.0; 100]; 100];
+
+            for i in 0..100 {
+                for j in 0..100 {
+                    tissue_density[i][j] = ctx.sample(
+                        &format!("density_{}_{}", i, j),
+                        &normal(1.0, 0.3), // Prior: soft tissue
+                    )?;
+                }
             }
-        }
 
-        // Forward model: how tissue creates X-ray shadows
-        let predicted_measurements = radon_transform(&tissue_density);
+            // Forward model: how tissue creates X-ray shadows
+            let predicted_measurements = radon_transform(&tissue_density);
 
-        // Compare with actual measurements
-        for ((i, j), &measured) in self.measurements.indexed_iter() {
-            exec.observe(
-                &format!("ray_{}_{}", i, j),
-                &Normal::new(predicted_measurements[[i, j]], 0.1)?,
-                measured,
-            )?;
-        }
+            // Compare with actual measurements
+            for (i, row) in measurements.iter().enumerate() {
+                for (j, &measured) in row.iter().enumerate() {
+                    ctx.observe(
+                        &format!("ray_{}_{}", i, j),
+                        &normal(predicted_measurements[i][j], 0.1),
+                        measured,
+                    )?;
+                }
+            }
 
-        Ok(exec.trace())
-    }
+            Ok(tissue_density)
+        },
+        config,
+    )?;
+
+    Ok(result.samples[0].clone()) // Return first sample as estimate
 }
 ```
 
@@ -314,13 +338,13 @@ Make your inverse problem solvable:
 
 ```rust
 // Bad: Parameters are interchangeable
-let a = exec.sample("a", &Normal::new(0.0, 1.0)?)?;
-let b = exec.sample("b", &Normal::new(0.0, 1.0)?)?;
+let a = ctx.sample("a", &normal(0.0, 1.0))?;
+let b = ctx.sample("b", &normal(0.0, 1.0))?;
 let output = a + b;  // Can't distinguish a from b!
 
 // Good: Parameters have distinct effects
-let scale = exec.sample("scale", &Normal::new(1.0, 0.2)?)?;
-let shift = exec.sample("shift", &Normal::new(0.0, 1.0)?)?;
+let scale = ctx.sample("scale", &normal(1.0, 0.2))?;
+let shift = ctx.sample("shift", &normal(0.0, 1.0))?;
 let output = scale * input + shift;  // Can identify both
 ```
 

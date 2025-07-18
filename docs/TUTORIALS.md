@@ -1,33 +1,31 @@
-# Aleator Probabilistic Programming Tutorials
+# Aleator Tutorials
 
-This document describes the comprehensive tutorial series implemented for the Aleator probabilistic programming language crate.
-
-## Overview
-
-The tutorial series follows diataxis principles, focusing on concrete, hands-on examples that build user confidence through immediate, visible results. Each tutorial is self-contained but builds progressively on previous concepts.
+Learn probabilistic programming through hands-on examples that build from simple to complex.
 
 ## Tutorial Structure
 
-### Tutorial 1: Your First Random Sample
+Each tutorial is a complete, runnable Rust program in the `aleator/examples/` directory. They're designed to be read in order, with each building on concepts from the previous ones.
 
-**Location:** `aleator/examples/tutorial_01_weather_prediction.rs`
-**Goal:** Simple weather prediction model
+## The Tutorials
 
-**Key Concepts:**
+### Tutorial 1: Weather Prediction
 
-- Basic probabilistic program structure
-- Sampling from Bernoulli and Normal distributions
-- Conditional logic based on random outcomes
-- Human-readable output generation
+**File**: `aleator/examples/tutorial_01_weather_prediction.rs`
 
-**Example Output:**
+Your first probabilistic program! Learn:
 
+- How to sample from probability distributions
+- Combining multiple random variables
+- Conditional probability (sunny vs cloudy days)
+- Running forward sampling
+
+**Key Concepts**: Distributions, sampling, conditional logic
+
+**Run it**:
+
+```bash
+cargo run --example tutorial_01_weather_prediction
 ```
-Today is sunny with temperature 75.3°F
-Today is cloudy with temperature 58.7°F
-```
-
-### Tutorial 2: Flipping Coins with Code
 
 **Location:** `aleator/examples/tutorial_02_coin_flipping.rs`
 **Goal:** Simulate coin flips and analyze random sequences

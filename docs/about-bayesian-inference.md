@@ -17,15 +17,18 @@ But here's the problem: for anything interesting, we can't compute this exactly.
 Let's make this real. You find a coin and want to know if it's fair. You flip it 10 times and get 7 heads. Is it biased?
 
 ```rust
-let mut exec = Executor::new(rng());
+use aleator::{beta, bernoulli, Context};
+use aleator_core::backend::SimpleBackend;
+
+let mut ctx = Context::<SimpleBackend>::new();
 
 // Our belief about the coin's bias (0.5 = fair)
-let bias = exec.sample("bias", &Beta::new(1.0, 1.0)?)?; // Uniform prior
+let bias = ctx.sample("bias", &beta(1.0, 1.0))?; // Uniform prior
 
 // Flip the coin 10 times
-let flips = vec![true, true, false, true, true, true, false, true, false, true]; // 7 heads
+let flips = vec![1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0]; // 7 heads
 for (i, &flip) in flips.iter().enumerate() {
-    exec.observe(&format!("flip_{}", i), &Bernoulli::new(bias)?, flip)?;
+    ctx.observe(&format!("flip_{}", i), &bernoulli(bias), flip)?;
 }
 ```
 
@@ -50,13 +53,15 @@ The simplest way to do Bayesian inference is to:
 3. Keep the guess only if it matches your observed data
 
 ```rust
-let mut accepted_traces = Vec::new();
-while accepted_traces.len() < 1000 {
-    let trace = program.run()?;
-    if trace_matches_observations(&trace) {
-        accepted_traces.push(trace);
-    }
-}
+use aleator::inference::{infer, InferenceConfig, Algorithm};
+
+// Forward sampling with rejection (conceptual - actual API uses MCMC)
+let config = InferenceConfig::new(1000)
+    .with_algorithm(Algorithm::ForwardSampling);
+let result = infer(|ctx| {
+    // Your model here
+    Ok(())
+}, config)?;
 ```
 
 This works great when your observations aren't too surprising. But if you're looking for a needle in a haystack (rare events), you'll be sampling forever.
@@ -70,21 +75,19 @@ Markov Chain Monte Carlo (MCMC) is smarter. Instead of starting from scratch eac
 Think of it like this: you're exploring a dark landscape with a flashlight, looking for the highest peaks. MCMC says: "Take a step in a random direction. If you're going uphill (better fit to data), definitely take the step. If you're going downhill, maybe take it anyway (to avoid getting stuck)."
 
 ```rust
-let mut current_trace = initial_trace;
-let mut samples = Vec::new();
+use aleator::inference::{infer, InferenceConfig, Algorithm};
 
-for _ in 0..num_iterations {
-    // Propose a small change
-    let proposed_trace = perturb(&current_trace);
+// MCMC with Metropolis-Hastings
+let config = InferenceConfig::new(10000)
+    .with_algorithm(Algorithm::MetropolisHastings)
+    .with_warmup(1000);
 
-    // Decide whether to accept it
-    let accept_prob = (proposed_trace.log_prob - current_trace.log_prob).exp();
-    if rng().gen::<f64>() < accept_prob {
-        current_trace = proposed_trace;
-    }
-
-    samples.push(current_trace.clone());
-}
+let result = infer(|ctx| {
+    // Your model - MCMC will explore the parameter space
+    let param = ctx.sample("param", &normal(0.0, 1.0))?;
+    ctx.observe("data", &normal(param, 0.1), observed_value)?;
+    Ok(param)
+}, config)?;
 ```
 
 **When to use**: Complex models, high-dimensional parameters, when forward sampling is too slow.

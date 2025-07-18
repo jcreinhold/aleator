@@ -55,9 +55,9 @@ let coin = bernoulli(0.5);              // fair coin flip
 Define models as functions that use an executor:
 
 ```rust
+use aleator::context::ContextError;
 use aleator::{bernoulli, normal, Context};
 use aleator_core::backend::SimpleBackend;
-use aleator::context::ContextError;
 
 fn weather_model(ctx: &mut Context<SimpleBackend>) -> Result<f64, ContextError> {
     // Sample weather type (sunny=1, cloudy=0)
@@ -96,33 +96,39 @@ let posterior = infer(|ctx: &mut Context<SimpleBackend>| {
 }, config).unwrap();
 ```
 
-## Architecture
+## Documentation
 
-Aleator is organized as a workspace with three crates:
+### Quick Start
 
-- **aleator**: High-level API for probabilistic programming
-- **aleator-core**: Core distributions and computation backend
-- **aleator-derive**: Procedural macros for model definition
+- **[Getting Started](docs/TUTORIALS.md)**: Learn through hands-on examples
+- **[Core Concepts](docs/CONCEPTS.md)**: Quick reference guide
 
-The design separates concerns while maintaining simplicity:
+### In-Depth Guides
 
-```mermaid
-graph TD
-    A["aleator<br/>User-facing API"]
-    B["aleator-core<br/>Distributions & Backend"]
-    C["aleator-derive<br/>Macro support"]
+- **[About Probabilistic Programming](docs/about-probabilistic-programming.md)**: Why write programs that express uncertainty?
+- **[About Bayesian Inference](docs/about-bayesian-inference.md)**: The detective story of data
+- **[About Uncertainty Quantification](docs/about-uncertainty-quantification.md)**: Knowing what you don't know
 
-    A --> B
-    B --> C
+### Technical Reference
 
-    style A fill:#e1f5fe
-    style B fill:#f3e5f5
-    style C fill:#fff3e0
-```
+- **[Architecture](docs/ARCHITECTURE.md)**: Technical design and implementation
+- **[Inference Guide](docs/INFERENCE.md)**: Algorithm details and trade-offs
 
 ## Examples
 
-### A/B Testing
+Work through our progressive tutorials:
+
+1. **Weather Prediction** (`tutorial_01`): Your first probabilistic program
+2. **Uncertainty Modeling** (`tutorial_03`): Real-world measurement uncertainty
+3. **Linear Predictions** (`tutorial_04`): Bayesian linear regression
+
+Run examples with:
+
+```bash
+cargo run --example tutorial_01_weather_prediction
+```
+
+### Real-World Example: A/B Testing
 
 ```rust
 use aleator::inference::{infer, InferenceConfig};
@@ -148,6 +154,17 @@ let better_count = samples.samples.iter()
     .count();
 println!("P(B > A) = {:.1}%", 100.0 * better_count as f64 / 1000.0);
 ```
+
+## Architecture
+
+Aleator is organized as a workspace with focused crates:
+
+- **aleator**: High-level API and inference algorithms
+- **aleator-core**: Core distributions and computation backend
+- **aleator-derive**: Procedural macros for model definition
+- **aleator-py**: Python bindings (optional)
+
+See [ARCHITECTURE.md](docs/ARCHITECTURE.md) for detailed design documentation.
 
 ## Roadmap
 

@@ -1,4 +1,4 @@
-//! # Tutorial 4: Linear Predictions with Uncertainty
+//! # Tutorial 3: Linear Predictions with Uncertainty
 #![allow(
     clippy::cast_precision_loss,
     clippy::arithmetic_side_effects,

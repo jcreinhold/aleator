@@ -1,75 +1,56 @@
-# Aleator Documentation: Understanding Probabilistic Programming
+# Aleator Documentation
 
-This documentation helps you understand how probabilistic programming works and when to use it. Instead of just teaching syntax, it explains the underlying concepts that make probabilistic programming powerful.
+This directory contains the essential documentation for understanding and using Aleator.
 
-## What You'll Find Here
+## Getting Started
 
-These documents answer deeper questions about probabilistic programming:
+### For Beginners
 
-- Why does it work this way?
-- When should I use this approach?
-- How do the pieces fit together?
-- What are the trade-offs?
+1. **[About Probabilistic Programming](about-probabilistic-programming.md)** - Why write programs that express uncertainty?
+2. **[Tutorials](TUTORIALS.md)** - Learn through hands-on examples
+3. **[Core Concepts](CONCEPTS.md)** - Quick reference for key ideas
 
-Each document focuses on understanding rather than step-by-step instructions.
+### Deep Dives
 
-## The Documents
+- **[About Bayesian Inference](about-bayesian-inference.md)** - The detective story of data
+- **[About Uncertainty Quantification](about-uncertainty-quantification.md)** - Knowing what you don't know
+- **[About Forward and Inverse Problems](about-forward-and-inverse-problems.md)** - Why prediction is easy but explanation is hard
+- **[About the Aleator Architecture](about-aleator-architecture.md)** - Why Aleator works this way
+- **[About Performance and Scalability](about-performance-and-scalability.md)** - The reality check
 
-### [About Probabilistic Programming](about-probabilistic-programming.md)
+## Technical Documentation
 
-**Start here.** Why write programs that express uncertainty? How is this different from regular programming? Covers the core idea through real examples like A/B testing and user churn analysis.
+- **[ARCHITECTURE.md](ARCHITECTURE.md)** - Technical architecture reference
+- **[INFERENCE.md](INFERENCE.md)** - Details on inference algorithms
+- **[PARAMETER_INJECTION.md](PARAMETER_INJECTION.md)** - How gradient-based inference works
+- **[TESTING_CONVENTIONS.md](TESTING_CONVENTIONS.md)** - Testing patterns and conventions
 
-### [About the Aleator Architecture](about-aleator-architecture.md)
+## Learning Paths
 
-**Why Aleator works this way.** How do you build a system where programs can change their minds? Explains design decisions through practical examples like debugging 3D printers.
+### "I want to understand the concepts"
 
-### [About Bayesian Inference](about-bayesian-inference.md)
+1. Read [About Probabilistic Programming](about-probabilistic-programming.md)
+2. Try the examples in [Tutorials](TUTORIALS.md)
+3. Explore [About Bayesian Inference](about-bayesian-inference.md)
 
-**The detective story of data.** How do you work backward from observations to causes? Covers the three main inference approaches with honest assessments of when each works.
+### "I want to use this in production"
 
-### [About Forward and Inverse Problems](about-forward-and-inverse-problems.md)
+1. Start with [Tutorials](TUTORIALS.md) for practical examples
+2. Read [About Performance and Scalability](about-performance-and-scalability.md)
+3. Review [ARCHITECTURE.md](ARCHITECTURE.md) for technical details
 
-**The asymmetry of prediction.** Why is predicting easy but explaining hard? Uses real examples from medical imaging, climate science, and seismology.
+### "I want to contribute"
 
-### [About Uncertainty Quantification](about-uncertainty-quantification.md)
+1. Read [ARCHITECTURE.md](ARCHITECTURE.md) for design principles
+2. Study [TESTING_CONVENTIONS.md](TESTING_CONVENTIONS.md)
+3. Check [PARAMETER_INJECTION.md](PARAMETER_INJECTION.md) for advanced topics
 
-**Knowing what you don't know.** How do you turn vague doubts into precise confidence intervals? Practical focus on load testing, capacity planning, and decision making.
+## External Resources
 
-### [About Performance and Scalability](about-performance-and-scalability.md)
+For API documentation, run:
 
-**The reality check.** Probabilistic programming is slow—here's how to make it work anyway. Honest assessment of costs, benefits, and optimization strategies.
+```bash
+cargo doc --open
+```
 
-## How to Read This
-
-**If you're new to probabilistic programming:** Start with "About Probabilistic Programming" to get the big picture, then read others as needed.
-
-**If you're a practitioner:** Each document stands alone. Jump to whatever concepts you want to understand better.
-
-**If you're a researcher:** The documents connect Aleator's implementation to broader theoretical considerations.
-
-## What This Isn't
-
-This documentation doesn't teach:
-
-- How to install Aleator (see main [README](../README.md))
-- Step-by-step tutorials (see [TUTORIALS.md](../TUTORIALS.md))
-- API reference (see generated docs)
-- Specific code examples (see [examples](../examples/) directory)
-
-Instead, it explains the conceptual foundation that makes those other resources useful.
-
-## The Writing Philosophy
-
-These documents follow Orwell's rules for clear writing:
-
-- Use short words where long ones don't add clarity
-- Cut unnecessary words
-- Prefer active voice
-- Avoid jargon when everyday English works
-- Connect abstract ideas to concrete examples
-
-The goal: you should be able to understand these concepts sitting on your couch, not hunched over a terminal.
-
-## Beyond Aleator
-
-While these documents use Aleator examples, the concepts apply to any probabilistic programming system. Understanding these ideas will help you with Stan, PyMC, Pyro, or whatever comes next.
+For examples, see the `examples/` directory in the main crate.

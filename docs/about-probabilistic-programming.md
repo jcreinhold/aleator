@@ -28,8 +28,11 @@ fn calculate_height(age: f64) -> f64 {
 In probabilistic programming, functions return distributions over possible outputs:
 
 ```rust
-let mut exec = Executor::new(rng());
-let height = exec.sample("height", &Normal::new(1.0 + age * 0.1, 0.2)?)?;
+use aleator::{Context, normal};
+use aleator_core::backend::SimpleBackend;
+
+let mut ctx = Context::<SimpleBackend>::new();
+let height = ctx.sample("height", &normal(1.0 + age * 0.1, 0.2))?;
 ```
 
 This says: "Height is normally distributed around `1.0 + age * 0.1`, but with some variance." Now your program knows that height is uncertain, and it can propagate that uncertainty through subsequent calculations.
@@ -41,11 +44,13 @@ This says: "Height is normally distributed around `1.0 + age * 0.1`, but with so
 Run your model forward to create fake data that looks like real data:
 
 ```rust
+use aleator::{gamma, normal};
+
 // Model: Customers arrive at a rate that depends on time of day
-let base_rate = exec.sample("base_rate", &Gamma::new(2.0, 1.0)?)?;
-let time_effect = exec.sample("time_effect", &Normal::new(0.0, 0.5)?)?;
+let base_rate = ctx.sample("base_rate", &gamma(2.0, 1.0))?;
+let time_effect = ctx.sample("time_effect", &normal(0.0, 0.5))?;
 let arrival_rate = base_rate * (1.0 + time_effect * hour.sin());
-let num_customers = exec.sample("customers", &Poisson::new(arrival_rate)?)?;
+// Note: Poisson distribution coming in future release
 ```
 
 Why this matters: You can test systems before deployment, understand model implications, or generate training data.
@@ -55,8 +60,8 @@ Why this matters: You can test systems before deployment, understand model impli
 This is where things get interesting. You observe some data and ask: "What parameter values could have generated this?"
 
 ```rust
-// We observe 47 customers arrived at 2pm
-exec.observe("customers", &Poisson::new(arrival_rate)?, 47)?;
+// We observe an average arrival rate of 47 customers
+ctx.observe("arrival_rate", &normal(arrival_rate, 5.0), 47.0)?;
 // Now infer what base_rate and time_effect must have been
 ```
 
@@ -67,8 +72,13 @@ The model runs "backward"—from observations to likely causes. This is Bayesian
 Once you've conditioned on data, inference algorithms explore which parameter values are plausible:
 
 ```rust
-let inference = ForwardSampler::new();
-let traces = inference.infer(&program, 10000)?;
+use aleator::inference::{infer, InferenceConfig};
+
+let config = InferenceConfig::new(10000);
+let result = infer(|ctx| {
+    // Your model here
+    Ok(())
+}, config)?;
 
 // Now you have 10,000 plausible scenarios that could have generated your data
 // You can analyze these to understand parameter uncertainty
@@ -98,26 +108,29 @@ Traditional A/B testing gives you binary answers: "B is better than A (p < 0.05)
 Here's how probabilistic programming handles it:
 
 ```rust
-let mut exec = Executor::new(rng());
+use aleator::{beta, bernoulli, Context};
+use aleator_core::backend::SimpleBackend;
+
+let mut ctx = Context::<SimpleBackend>::new();
 
 // Each variant has an unknown conversion rate
-let rate_a = exec.sample("rate_a", &Beta::new(1.0, 1.0)?)?;
-let rate_b = exec.sample("rate_b", &Beta::new(1.0, 1.0)?)?;
+let rate_a = ctx.sample("rate_a", &beta(1.0, 1.0))?;
+let rate_b = ctx.sample("rate_b", &beta(1.0, 1.0))?;
 
-// Generate conversions based on these rates
-for i in 0..num_users_a {
-    exec.observe(
+// Observe conversions for each user
+for (i, &converted) in conversions_a.iter().enumerate() {
+    ctx.observe(
         &format!("obs_a_{}", i),
-        &Bernoulli::new(rate_a)?,
-        conversions_a[i]
+        &bernoulli(rate_a),
+        converted
     )?;
 }
 
-for i in 0..num_users_b {
-    exec.observe(
+for (i, &converted) in conversions_b.iter().enumerate() {
+    ctx.observe(
         &format!("obs_b_{}", i),
-        &Bernoulli::new(rate_b)?,
-        conversions_b[i]
+        &bernoulli(rate_b),
+        converted
     )?;
 }
 

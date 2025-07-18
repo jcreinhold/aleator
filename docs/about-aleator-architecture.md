@@ -17,13 +17,15 @@ Let's explore how it works and—more importantly—why it works this way.
 Regular programs follow predictable paths. Probabilistic programs don't. Consider this code:
 
 ```rust
-let customer_type = exec.sample("type", &Categorical::new(&[0.7, 0.3])?)?;
+use aleator::{categorical, bernoulli, Context};
+
+let customer_type = ctx.sample("type", &categorical(&[0.7, 0.3]))?;
 if customer_type == 0 {
     // Regular customer path
-    let purchase = exec.sample("purchase", &Bernoulli::new(0.1)?)?;
+    let purchase = ctx.sample("purchase", &bernoulli(0.1))?;
 } else {
     // Premium customer path
-    let purchase = exec.sample("purchase", &Bernoulli::new(0.6)?)?;
+    let purchase = ctx.sample("purchase", &bernoulli(0.6))?;
 }
 ```
 
@@ -53,13 +55,17 @@ Why these specific requirements?
 Here's why this matters in practice:
 
 ```rust
+use aleator::{normal, categorical, Context};
+use aleator_core::backend::SimpleBackend;
+
 // This compiles - types match
-let x = exec.sample("x", &Normal::new(0.0, 1.0)?)?;
-exec.observe("obs", &Normal::new(x, 0.1)?, data)?;
+let mut ctx = Context::<SimpleBackend>::new();
+let x = ctx.sample("x", &normal(0.0, 1.0))?;
+ctx.observe("obs", &normal(x, 0.1), data)?;
 
 // This won't compile - type mismatch!
-let category = exec.sample("cat", &Categorical::new(&[0.3, 0.7])?)?;
-exec.observe("obs", &Normal::new(category, 0.1)?, data)?; // Error!
+let category = ctx.sample("cat", &categorical(&[0.3, 0.7]))?;
+ctx.observe("obs", &normal(category, 0.1), data)?; // Error!
 ```
 
 The compiler becomes your mathematical colleague, catching nonsense before it runs.
@@ -69,14 +75,20 @@ The compiler becomes your mathematical colleague, catching nonsense before it ru
 Every random variable needs a unique name. Simple programs might use "x" and "y", but real models have thousands of variables in nested structures. Aleator's address system solves this:
 
 ```rust
+use aleator::{normal, Context};
+use aleator_core::backend::SimpleBackend;
+
 // Hierarchical model with groups and observations
+let mut ctx = Context::<SimpleBackend>::new();
 for group in 0..n_groups {
-    let group_addr = Address::new("model").extend("group").extend_index(group);
-    let group_mean = exec.sample(&group_addr.extend("mean"), &Normal::new(0.0, 1.0)?)?;
+    let group_mean = ctx.sample(&format!("group_{}_mean", group), &normal(0.0, 1.0))?;
 
     for obs in 0..n_obs {
-        let obs_addr = group_addr.extend("obs").extend_index(obs);
-        exec.observe(&obs_addr, &Normal::new(group_mean, 0.1)?, data[group][obs])?;
+        ctx.observe(
+            &format!("group_{}_obs_{}", group, obs),
+            &normal(group_mean, 0.1),
+            data[group][obs]
+        )?;
     }
 }
 ```
@@ -87,45 +99,44 @@ This creates addresses like `model/group/3/obs/7`—readable, unique, and hierar
 
 **Why hierarchical?** It matches how we think about models: groups contain observations, time series have steps, etc. It also enables pattern matching during inference—you can update all variables matching `model/group/*/mean` together.
 
-## The Executor: Your Probabilistic Assistant
+## The Context: Your Probabilistic Assistant
 
-The `Executor` manages the messy details of running probabilistic programs:
+The `Context` manages the state of your probabilistic program:
 
 ```rust
-pub struct Executor<R: Rng> {
-    trace: Rc<RefCell<Trace>>,
-    rng: Rc<RefCell<R>>,
-    replay_trace: Option<Rc<RefCell<TraceReplay>>>,
+use aleator::Context;
+use aleator_core::backend::ComputationBackend;
+
+pub struct Context<B: ComputationBackend> {
+    trace: Arc<RwLock<ExecutionTrace>>,
+    rng: RefCell<Box<dyn RngCore>>,
+    parameter_store: Option<ParameterStore<B::Scalar>>,
 }
 ```
 
-Those `Rc<RefCell<_>>` wrappers might look weird. Here's why they're necessary:
+The thread-safe design using `Arc<RwLock<_>>` allows:
 
-**The Problem**: During execution, multiple parts of your program need to:
+**Concurrent Access**: Multiple threads can read the trace simultaneously
+**Safe Mutation**: Write access is properly synchronized
+**Parameter Injection**: Optional parameter store for gradient-based inference
 
-- Add samples to the trace
-- Generate random numbers
-- Read from the replay trace
-
-In Rust, you can't have multiple mutable references. But probabilistic programs inherently need shared mutable state.
-
-**The Solution**: `Rc` (reference counting) allows multiple owners. `RefCell` allows mutation through shared references, with runtime borrow checking.
-
-**The Trade-off**: We lose some compile-time safety for runtime flexibility. But the alternative—threading mutable references through every function call—would make models unreadable.
-
-Here's what the Executor does for you:
+Here's what the Context does for you:
 
 ```rust
-// Forward sampling - generates new random values
-let mut exec = Executor::new(rng());
-let x = exec.sample("x", &Normal::new(0.0, 1.0)?)?;
+use aleator::{normal, Context};
+use aleator_core::backend::SimpleBackend;
 
-// Trace replay - uses existing values where available
-let mut exec = Executor::with_replay(rng(), existing_trace);
-let x = exec.sample("x", &Normal::new(0.0, 1.0)?)?; // Returns traced value
+// Forward sampling - generates new random values
+let mut ctx = Context::<SimpleBackend>::new();
+let x = ctx.sample("x", &normal(0.0, 1.0))?;
+
+// With parameter injection for inference
+let params = ParameterStore::from_values(&["x"], &[2.5]);
+let mut ctx = Context::with_parameters(params);
+let x = ctx.sample("x", &normal(0.0, 1.0))?; // Returns 2.5
 ```
 
-The same code works for both modes. This enables inference algorithms to replay and modify traces without changing your model.
+The same model code works for both sampling and inference. This enables gradient-based algorithms to evaluate log probabilities at specific parameter values.
 
 ## Traces: Your Execution History
 
@@ -164,39 +175,42 @@ let accept_prob = (new_log_prob - current_log_prob).exp();
 
 **Why store distributions in the trace?** During inference, we need to recompute probabilities when values change. Storing the distribution avoids reconstructing it.
 
-## The Inference Trait: Algorithms as Plugins
+## Inference: From Models to Answers
 
-Different problems need different inference algorithms. Aleator makes them pluggable:
-
-```rust
-pub trait Inference<R: Rng> {
-    fn infer<P: Program<R>>(
-        &mut self,
-        program: &P,
-        num_samples: usize,
-    ) -> Result<Vec<Trace>, InferenceError>;
-}
-```
-
-This abstraction means:
-
-- You can swap algorithms without changing your model
-- Researchers can implement new algorithms easily
-- Different parts of your model can use different inference strategies
-
-Example of switching algorithms:
+Aleator provides a simple function-based interface for inference:
 
 ```rust
-// Start with simple forward sampling for prototyping
-let mut inference = ForwardSampler::new();
-let traces = inference.infer(&model, 1000)?;
+use aleator::{Context, inference::{infer, InferenceConfig}};
+use aleator_core::backend::SimpleBackend;
 
-// Graduate to MCMC for better results
-let mut inference = MetropolisHastings::new();
-let traces = inference.infer(&model, 1000)?;
+// Define your model as a closure
+let model = |ctx: &mut Context<SimpleBackend>| {
+    let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
+    let sigma = ctx.sample("sigma", &gamma(2.0, 2.0))?;
 
-// Same model, different algorithm, better inference
+    // Observe data
+    for (i, &obs) in data.iter().enumerate() {
+        ctx.observe(&format!("obs_{}", i), &normal(mu, sigma), obs)?;
+    }
+
+    Ok((mu, sigma))
+};
+
+// Run inference
+let config = InferenceConfig::new(1000);
+let result = infer(model, config)?;
+
+// Extract results
+let mean_mu = result.mean("mu");
+let std_mu = result.std("mu");
 ```
+
+This design:
+
+- Keeps models simple (just functions)
+- Makes inference configuration explicit
+- Returns structured results with statistics
+- Supports different algorithms under the hood
 
 ## Design Decisions and Their Consequences
 
@@ -224,9 +238,10 @@ For most users, ecosystem integration outweighs syntactic sugar.
 Many PPLs hide complexity. Aleator makes it visible:
 
 ```rust
-// Explicit trace management
-let mut exec = Executor::new(rng());
-let trace = exec.run_program(&model)?;
+// Explicit context and trace access
+let mut ctx = Context::new();
+let result = model(&mut ctx)?;
+let trace = ctx.trace()?;
 
 // vs. hidden magic in other systems:
 // sample(:x, Normal(0, 1))  # Where does randomness come from? What's recorded?
@@ -239,10 +254,14 @@ let trace = exec.run_program(&model)?;
 Aleator supports dynamic model structure—the graph can change based on random values. This is harder to implement but crucial for real models:
 
 ```rust
+use aleator::{poisson, beta, Context};
+use aleator_core::backend::SimpleBackend;
+
 // Number of mixture components is random
-let n_components = exec.sample("n", &Poisson::new(3.0)?)?;
+let mut ctx = Context::<SimpleBackend>::new();
+let n_components = ctx.sample("n", &poisson(3.0))?;
 for i in 0..n_components {
-    let weight = exec.sample(&format!("weight_{}", i), &Beta::new(1.0, 1.0)?)?;
+    let weight = ctx.sample(&format!("weight_{}", i), &beta(1.0, 1.0))?;
     // ... rest of mixture model
 }
 ```
@@ -268,18 +287,22 @@ The design choices compound to enable powerful patterns:
 The address system naturally expresses hierarchy:
 
 ```rust
+use aleator::{normal, Context};
+use aleator_core::backend::SimpleBackend;
+
 // School -> Classroom -> Student hierarchy
+let mut ctx = Context::<SimpleBackend>::new();
 for school in schools {
-    let school_effect = exec.sample(&addr(school, "effect"), &Normal::new(0.0, 1.0)?)?;
+    let school_effect = ctx.sample(&format!("school_{}_effect", school.id), &normal(0.0, 1.0))?;
     for class in school.classes {
-        let class_effect = exec.sample(
-            &addr(class, "effect"),
-            &Normal::new(school_effect, 0.5)?
+        let class_effect = ctx.sample(
+            &format!("class_{}_effect", class.id),
+            &normal(school_effect, 0.5)
         )?;
         for student in class.students {
-            exec.observe(
-                &addr(student, "score"),
-                &Normal::new(class_effect, 0.3)?,
+            ctx.observe(
+                &format!("student_{}_score", student.id),
+                &normal(class_effect, 0.3),
                 student.score
             )?;
         }
@@ -292,12 +315,17 @@ for school in schools {
 Traces enable fair comparison between models:
 
 ```rust
-let trace1 = simple_model.run(&exec)?;
-let trace2 = complex_model.run(&exec)?;
+let mut ctx1 = Context::new();
+let _ = simple_model(&mut ctx1)?;
+let trace1 = ctx1.trace()?;
+
+let mut ctx2 = Context::new();
+let _ = complex_model(&mut ctx2)?;
+let trace2 = ctx2.trace()?;
 
 // Compare using information criteria
-let bic1 = -2.0 * trace1.log_prob() + n_params1 * data_size.ln();
-let bic2 = -2.0 * trace2.log_prob() + n_params2 * data_size.ln();
+let bic1 = -2.0 * trace1.total_log_prob() + n_params1 * data_size.ln();
+let bic2 = -2.0 * trace2.total_log_prob() + n_params2 * data_size.ln();
 ```
 
 ### Debugging and Visualization
@@ -306,14 +334,14 @@ Explicit traces make debugging tractable:
 
 ```rust
 // See what values were sampled
-for (address, site) in &trace.sites {
-    println!("{}: {} (log_p: {})", address, site.value, site.log_prob);
+for (address, site) in trace.samples() {
+    println!("{}: {:?} (log_p: {})", address, site.value, site.log_prob);
 }
 
 // Find problematic samples
-let bad_samples = trace.sites.iter()
+let bad_samples: Vec<_> = trace.samples()
     .filter(|(_, site)| site.log_prob < -100.0)
-    .collect::<Vec<_>>();
+    .collect();
 ```
 
 ## Common Pitfalls and How the Architecture Prevents Them

@@ -1,4 +1,4 @@
-//! # Tutorial 3: Modeling Uncertainty
+//! # Tutorial 2: Modeling Uncertainty
 #![allow(
     clippy::cast_precision_loss,
     clippy::arithmetic_side_effects,

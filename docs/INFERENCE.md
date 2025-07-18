@@ -19,8 +19,12 @@ Aleator currently provides:
 Forward sampling draws samples from the prior distribution without conditioning on observed data.
 
 ```rust
-let mut executor = Executor::new(model);
-let trace = executor.run(&mut rng);
+use aleator::Context;
+use aleator_core::backend::SimpleBackend;
+
+let mut ctx = Context::<SimpleBackend>::new();
+let result = model(&mut ctx)?;
+let trace = ctx.trace()?;
 ```
 
 **Performance Characteristics**:
@@ -36,13 +40,13 @@ let trace = executor.run(&mut rng);
 Random-walk Metropolis-Hastings with significant optimizations.
 
 ```rust
-let mut sampler = MetropolisHastings::builder()
-    .num_samples(10_000)
-    .num_chains(4)
-    .warmup(1_000)
-    .build();
+use aleator::inference::{infer, InferenceConfig};
 
-let chains = sampler.run(model, &mut rng)?;
+let config = InferenceConfig::new(10_000)
+    .with_chains(4)
+    .with_warmup(1_000);
+
+let result = infer(model, config)?;
 ```
 
 **Key Features**:
@@ -67,7 +71,7 @@ Placeholder exists at `aleator/src/inference/mcmc/hmc.rs`:
 
 ```rust
 pub struct HamiltonianMonteCarlo;
-// Awaiting autodiff implementation
+// Awaiting autodiff implementation via Burn backend
 ```
 
 ### 4. No U-Turn Sampler (NUTS)
@@ -78,7 +82,7 @@ Placeholder exists at `aleator/src/inference/mcmc/nuts.rs`:
 
 ```rust
 pub struct NoUTurnSampler;
-// Awaiting autodiff implementation
+// Awaiting autodiff implementation via Burn backend
 ```
 
 ### 5. Variational Inference
@@ -126,7 +130,9 @@ pub struct ExecutionTrace {
 Hierarchical naming for sample sites:
 
 ```rust
-Address::new("model/group_1/observation_3")
+// Simple string-based addressing in current API
+ctx.sample("group_1_mean", &normal(0.0, 1.0))?;
+ctx.sample("group_1_observation_3", &normal(mean, 1.0))?;
 ```
 
 Essential for:

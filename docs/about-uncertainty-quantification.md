@@ -18,13 +18,17 @@ In probabilistic programming, UQ turns vague doubts into precise uncertainties y
 Some uncertainty is irreducible—it's built into the universe. No amount of data makes dice predictable.
 
 ```rust
+use aleator::{normal, Context};
+use aleator_core::backend::SimpleBackend;
+
 // Manufacturing tolerances: parts vary even with perfect processes
 let nominal_size = 10.0;  // mm
 let manufacturing_tolerance = 0.05;  // mm standard deviation
 
-let actual_size = exec.sample(
+let mut ctx = Context::<SimpleBackend>::new();
+let actual_size = ctx.sample(
     "part_size",
-    &Normal::new(nominal_size, manufacturing_tolerance)?
+    &normal(nominal_size, manufacturing_tolerance)
 )?;
 ```
 
@@ -35,19 +39,22 @@ This variation isn't a flaw—it's physics. Every manufacturing process has inhe
 Some uncertainty comes from ignorance. We don't know the exact failure rate of a new component, but we can learn it from data.
 
 ```rust
+use aleator::{beta, normal};
+
 // We're uncertain about the failure rate
-let failure_rate = exec.sample(
+let failure_rate = ctx.sample(
     "failure_rate",
-    &Beta::new(1.0, 1.0)?  // Uniform prior: "we know nothing"
+    &beta(1.0, 1.0)  // Uniform prior: "we know nothing"
 )?;
 
-// Observe some components
+// Observe some components (approximated with normal)
 let failures = 3;
 let total_tested = 100;
-exec.observe(
+let observed_rate = failures as f64 / total_tested as f64;
+ctx.observe(
     "test_data",
-    &Binomial::new(total_tested, failure_rate)?,
-    failures
+    &normal(failure_rate, 0.01),  // Approximate binomial observation
+    observed_rate
 )?;
 
 // Now our uncertainty about failure_rate has shrunk
