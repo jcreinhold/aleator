@@ -21,8 +21,8 @@
 
 use aleator::context::Context;
 use aleator::inference::{InferenceConfig, InferenceError, infer};
-use aleator::scalar::{Scalar, SimpleScalar};
 use aleator::{bernoulli, normal};
+use aleator_core::backend::SimpleBackend;
 
 /// Weather prediction result
 #[derive(Debug, Clone)]
@@ -57,20 +57,20 @@ pub fn generate_weather_prediction() -> Result<WeatherPrediction, InferenceError
     // Step 1: Sample a single weather prediction
     // We start by creating a program that randomly chooses the weather type
     let result = infer(
-        |ctx: &mut Context<SimpleScalar>| {
+        |ctx: &mut Context<SimpleBackend>| {
             // Sample weather type: 1.0 = sunny, 0.0 = cloudy
             // We use a Bernoulli distribution with probability 0.7 for sunny days
             let is_sunny_value = ctx.sample("weather_type", &bernoulli(0.7))?;
-            let is_sunny = is_sunny_value.to_f64() > 0.5;
+            let is_sunny = is_sunny_value > 0.5;
 
             // Sample temperature based on weather type
             // Sunny days are warmer on average than cloudy days
             let temperature = if is_sunny {
                 // Sunny days: mean temperature 75°F with standard deviation 5°F
-                ctx.sample("temperature", &normal(75.0, 5.0))?.to_f64()
+                ctx.sample("temperature", &normal(75.0, 5.0))?
             } else {
                 // Cloudy days: mean temperature 60°F with standard deviation 8°F
-                ctx.sample("temperature", &normal(60.0, 8.0))?.to_f64()
+                ctx.sample("temperature", &normal(60.0, 8.0))?
             };
 
             Ok(WeatherPrediction { is_sunny, temperature })
@@ -97,15 +97,15 @@ pub fn generate_weather_prediction() -> Result<WeatherPrediction, InferenceError
 /// Panics if the Bernoulli or Normal distributions cannot be created with the given parameters.
 pub fn generate_weather_forecast(num_days: usize) -> Result<Vec<WeatherPrediction>, InferenceError> {
     let result = infer(
-        |ctx: &mut Context<SimpleScalar>| {
+        |ctx: &mut Context<SimpleBackend>| {
             // Same model as above, but we'll generate multiple samples
             let is_sunny_value = ctx.sample("weather_type", &bernoulli(0.7))?;
-            let is_sunny = is_sunny_value.to_f64() > 0.5;
+            let is_sunny = is_sunny_value > 0.5;
 
             let temperature = if is_sunny {
-                ctx.sample("temperature", &normal(75.0, 5.0))?.to_f64()
+                ctx.sample("temperature", &normal(75.0, 5.0))?
             } else {
-                ctx.sample("temperature", &normal(60.0, 8.0))?.to_f64()
+                ctx.sample("temperature", &normal(60.0, 8.0))?
             };
 
             Ok(WeatherPrediction { is_sunny, temperature })

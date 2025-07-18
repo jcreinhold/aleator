@@ -13,8 +13,8 @@ use aleator::{
     inference::mcmc::{MCMCSampler, MetropolisHastings},
     inference::{InferenceError, InitMethod, MCMCConfig},
     normal,
-    scalar::{Scalar, SimpleScalar},
 };
+use aleator_core::backend::SimpleBackend;
 use aleator_core::distributions::exponential;
 use approx::assert_relative_eq;
 
@@ -35,16 +35,16 @@ fn test_mh_beta_bernoulli_conjugacy() -> Result<(), InferenceError> {
     let config = MCMCConfig::new().chains(2).warmup(500).samples(1000).seed(Some(42));
 
     let result = mcmc.sample(
-        |ctx: &mut Context<SimpleScalar>| {
+        |ctx: &mut Context<SimpleBackend>| {
             // Sample theta from Beta(1, 3) prior
             let theta = ctx.sample("theta", &beta(1.0, 3.0))?;
 
             // Observe 4 failures (bernoulli with probability theta, observed 0)
             for i in 0..4 {
-                ctx.observe(&format!("obs_{i}"), &bernoulli(theta.to_f64()), 0.0)?;
+                ctx.observe(&format!("obs_{i}"), &bernoulli(theta), 0.0)?;
             }
 
-            Ok(theta.to_f64())
+            Ok(theta)
         },
         config,
     )?;
@@ -101,14 +101,14 @@ fn test_mh_normal_normal_conjugacy() -> Result<(), InferenceError> {
     let config = MCMCConfig::new().chains(2).warmup(1000).samples(2000).seed(Some(123));
 
     let result = mcmc.sample(
-        |ctx: &mut Context<SimpleScalar>| {
+        |ctx: &mut Context<SimpleBackend>| {
             // Sample theta from N(0, 1) prior
             let theta = ctx.sample("theta", &normal(0.0, 1.0))?;
 
             // Observe single data point: x = 10.0
-            ctx.observe("data", &normal(theta.to_f64(), 1.0), 10.0)?;
+            ctx.observe("data", &normal(theta, 1.0), 10.0)?;
 
-            Ok(theta.to_f64())
+            Ok(theta)
         },
         config,
     )?;
@@ -150,14 +150,14 @@ fn test_mh_gamma_exponential_conjugacy() -> Result<(), InferenceError> {
     let config = MCMCConfig::new().chains(2).warmup(1000).samples(2000).seed(Some(456));
 
     let result = mcmc.sample(
-        |ctx: &mut Context<SimpleScalar>| {
+        |ctx: &mut Context<SimpleBackend>| {
             // Sample rate from Gamma(1, 1) prior
             let rate = ctx.sample("rate", &gamma(1.0, 1.0))?;
 
             // Observe exponential data: x = 1.0
-            ctx.observe("data", &exponential(rate.to_f64()), 1.0)?;
+            ctx.observe("data", &exponential(rate), 1.0)?;
 
-            Ok(rate.to_f64())
+            Ok(rate)
         },
         config,
     )?;
@@ -243,11 +243,11 @@ fn test_mh_edge_cases() -> Result<(), InferenceError> {
     let config = MCMCConfig::new().chains(1).warmup(10).samples(100);
 
     let result = mcmc.sample(
-        |ctx: &mut Context<SimpleScalar>| {
+        |ctx: &mut Context<SimpleBackend>| {
             // Test with extreme normal parameters
             let x = ctx.sample("x", &normal(-100.0, 0.1))?;
-            ctx.observe("obs", &normal(x.to_f64(), 0.1), -100.0)?;
-            Ok(x.to_f64())
+            ctx.observe("obs", &normal(x, 0.1), -100.0)?;
+            Ok(x)
         },
         config,
     )?;
@@ -271,9 +271,9 @@ fn test_acceptance_rate_tracking() -> Result<(), InferenceError> {
 
     let config = MCMCConfig::new().chains(1).warmup(100).samples(500);
 
-    let simple_model = |ctx: &mut Context<SimpleScalar>| {
+    let simple_model = |ctx: &mut Context<SimpleBackend>| {
         let x = ctx.sample("x", &normal(0.0, 1.0))?;
-        Ok(x.to_f64())
+        Ok(x)
     };
 
     let small_result = small_step.sample(simple_model, config.clone())?;

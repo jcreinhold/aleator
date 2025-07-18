@@ -31,6 +31,7 @@ use rand::Rng;
 pub mod continuous;
 pub mod discrete;
 pub mod factory;
+pub mod shape_aware;
 
 #[cfg(test)]
 mod proptest;

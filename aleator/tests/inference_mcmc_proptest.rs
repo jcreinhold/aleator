@@ -10,8 +10,8 @@ use aleator::{
     inference::MCMCConfig,
     inference::mcmc::{MCMCSampler, MetropolisHastings},
     normal,
-    scalar::{Scalar, SimpleScalar},
 };
+use aleator_core::backend::SimpleBackend;
 use proptest::prelude::*;
 
 /// Test that MCMC samples are always finite for valid inputs.
@@ -26,10 +26,10 @@ fn test_mcmc_samples_always_finite() {
         let mcmc = MetropolisHastings::new(step_size).unwrap();
         let config = MCMCConfig::new().chains(1).warmup(50).samples(100).seed(Some(42));
 
-        let result = mcmc.sample(|ctx: &mut Context<SimpleScalar>| {
+        let result = mcmc.sample(|ctx: &mut Context<SimpleBackend>| {
             let x = ctx.sample("x", &normal(mean, std))?;
-            ctx.observe("obs", &normal(x.to_f64(), 1.0), obs)?;
-            Ok(x.to_f64())
+            ctx.observe("obs", &normal(x, 1.0), obs)?;
+            Ok(x)
         }, config);
 
         if let Ok(mcmc_result) = result {
@@ -61,9 +61,9 @@ fn test_beta_samples_in_bounds() {
         let mcmc = MetropolisHastings::new(step_size).unwrap();
         let config = MCMCConfig::new().chains(1).warmup(50).samples(100).seed(Some(123));
 
-        let result = mcmc.sample(|ctx: &mut Context<SimpleScalar>| {
+        let result = mcmc.sample(|ctx: &mut Context<SimpleBackend>| {
             let x = ctx.sample("x", &beta(alpha, beta_param))?;
-            Ok(x.to_f64())
+            Ok(x)
         }, config);
 
         if let Ok(mcmc_result) = result {
@@ -86,9 +86,9 @@ fn test_gamma_samples_positive() {
         let mcmc = MetropolisHastings::new(step_size).unwrap();
         let config = MCMCConfig::new().chains(1).warmup(50).samples(100).seed(Some(456));
 
-        let result = mcmc.sample(|ctx: &mut Context<SimpleScalar>| {
+        let result = mcmc.sample(|ctx: &mut Context<SimpleBackend>| {
             let x = ctx.sample("x", &gamma(shape, rate))?;
-            Ok(x.to_f64())
+            Ok(x)
         }, config);
 
         if let Ok(mcmc_result) = result {
@@ -113,9 +113,9 @@ fn test_multi_chain_consistency() {
             .samples(200)
             .seed(Some(789));
 
-        let result = mcmc.sample(|ctx: &mut Context<SimpleScalar>| {
+        let result = mcmc.sample(|ctx: &mut Context<SimpleBackend>| {
             let x = ctx.sample("x", &normal(0.0, 1.0))?;
-            Ok(x.to_f64())
+            Ok(x)
         }, config);
 
         if let Ok(mcmc_result) = result {
@@ -145,9 +145,9 @@ fn test_step_size_acceptance_relationship() {
 
     let config = MCMCConfig::new().chains(1).warmup(50).samples(500).seed(Some(42));
 
-    let simple_model = |ctx: &mut Context<SimpleScalar>| {
+    let simple_model = |ctx: &mut Context<SimpleBackend>| {
         let x = ctx.sample("x", &normal(0.0, 1.0))?;
-        Ok(x.to_f64())
+        Ok(x)
     };
 
     let small_mcmc = MetropolisHastings::new(small_step).unwrap();
@@ -177,9 +177,9 @@ fn test_diagnostics_mathematical_constraints() {
             .samples(200)
             .seed(Some(999));
 
-        let result = mcmc.sample(|ctx: &mut Context<SimpleScalar>| {
+        let result = mcmc.sample(|ctx: &mut Context<SimpleBackend>| {
             let x = ctx.sample("x", &normal(0.0, 1.0))?;
-            Ok(x.to_f64())
+            Ok(x)
         }, config);
 
         if let Ok(mcmc_result) = result {

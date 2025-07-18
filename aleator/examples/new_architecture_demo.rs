@@ -7,7 +7,7 @@
 
 use aleator::context::Context;
 use aleator::inference::{InferenceConfig, infer};
-use aleator::scalar::{Scalar, SimpleScalar};
+use aleator_core::backend::SimpleBackend;
 use aleator_core::distributions::factory::{beta, normal, uniform};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -19,10 +19,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("------------------------");
 
     let result = infer(
-        |ctx: &mut Context<SimpleScalar>| {
+        |ctx: &mut Context<SimpleBackend>| {
             let height = ctx.sample("height", &normal(170.0, 10.0))?; // cm
             let weight = ctx.sample("weight", &normal(70.0, 15.0))?; // kg
-            Ok((height.to_f64(), weight.to_f64()))
+            Ok((height, weight))
         },
         InferenceConfig::new(5).with_seed(42),
     )?;
@@ -38,7 +38,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("--------------------------------------------");
 
     let result = infer(
-        |ctx: &mut Context<SimpleScalar>| {
+        |ctx: &mut Context<SimpleBackend>| {
             ctx.with_scope("performance_model", |ctx| {
                 // Global system parameters
                 let base_latency = ctx.sample("base_latency", &normal(100.0, 20.0))?; // ms
@@ -50,15 +50,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let db_overhead = ctx.sample("database", &normal(20.0, 10.0))?;
                     let cache_hit_rate = ctx.sample("cache_hit_rate", &beta(8.0, 2.0))?;
 
-                    let total_latency = base_latency.to_f64().mul_add(
-                        load_factor.to_f64(),
-                        db_overhead.to_f64().mul_add(
-                            1.0 - cache_hit_rate.to_f64(),
-                            base_latency.to_f64() + api_overhead.to_f64(),
-                        ),
+                    let total_latency = base_latency.mul_add(
+                        load_factor,
+                        db_overhead.mul_add(1.0 - cache_hit_rate, base_latency + api_overhead),
                     );
 
-                    Ok((total_latency, cache_hit_rate.to_f64()))
+                    Ok((total_latency, cache_hit_rate))
                 })
             })
         },
@@ -80,7 +77,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("-------------------------------------------");
 
     let result = infer(
-        |ctx: &mut Context<SimpleScalar>| {
+        |ctx: &mut Context<SimpleBackend>| {
             // Prior beliefs about conversion rates
             let control_rate = ctx.sample("control_conversion", &beta(1.0, 1.0))?;
             let treatment_rate = ctx.sample("treatment_conversion", &beta(1.0, 1.0))?;
@@ -89,23 +86,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // Control: 45 conversions out of 1000 visitors
             // Treatment: 62 conversions out of 1000 visitors
             for i in 0..45 {
-                ctx.observe(
-                    &format!("control_success_{i}"),
-                    &uniform(0.0, 1.0),
-                    control_rate.to_f64() - 0.01,
-                )?; // Roughly simulate binary outcome
+                ctx.observe(&format!("control_success_{i}"), &uniform(0.0, 1.0), control_rate - 0.01)?; // Roughly simulate binary outcome
             }
 
             for i in 0..62 {
                 ctx.observe(
                     &format!("treatment_success_{i}"),
                     &uniform(0.0, 1.0),
-                    treatment_rate.to_f64() - 0.01,
+                    treatment_rate - 0.01,
                 )?;
             }
 
-            let lift = treatment_rate.to_f64() - control_rate.to_f64();
-            Ok((control_rate.to_f64(), treatment_rate.to_f64(), lift))
+            let lift = treatment_rate - control_rate;
+            Ok((control_rate, treatment_rate, lift))
         },
         InferenceConfig::new(3).with_seed(456),
     )?;
@@ -130,7 +123,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("----------------------------");
 
     let result = infer(
-        |ctx: &mut Context<SimpleScalar>| {
+        |ctx: &mut Context<SimpleBackend>| {
             ctx.with_scope("cache_system", |ctx| {
                 // Cache parameters
                 let cache_size_gb = ctx.sample("cache_size", &normal(8.0, 2.0))?;
@@ -138,9 +131,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let data_locality = ctx.sample("locality_factor", &beta(3.0, 2.0))?;
 
                 // Performance metrics derived from cache parameters
-                let hit_rate = (cache_size_gb.to_f64() / 10.0).min(0.95) * data_locality.to_f64();
+                let hit_rate = (cache_size_gb / 10.0).min(0.95) * data_locality;
                 let avg_response_time = (1.0_f64 - hit_rate).mul_add(200.0, 50.0); // ms
-                let throughput = request_rate.to_f64() / (1.0 + avg_response_time / 1000.0);
+                let throughput = request_rate / (1.0 + avg_response_time / 1000.0);
 
                 Ok((hit_rate * 100.0, avg_response_time, throughput))
             })

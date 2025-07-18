@@ -21,6 +21,7 @@ pub mod distributions;
 #[cfg(feature = "std")]
 pub mod model;
 pub mod types;
+pub mod value;
 
 pub use backend::{ComputationBackend, SimpleBackend};
 pub use distributions::Distribution;

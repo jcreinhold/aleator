@@ -15,7 +15,7 @@
 //! use aleator::inference::mcmc::{MetropolisHastings, MCMCSampler};
 //! use aleator::inference::MCMCConfig;
 //! use aleator::{beta, bernoulli, Context};
-//! use aleator::scalar::{SimpleScalar, Scalar};
+//! use aleator_core::backend::SimpleBackend;
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! // Create MCMC sampler
@@ -23,10 +23,10 @@
 //! let config = MCMCConfig::new().chains(4).warmup(1000).samples(2000);
 //!
 //! // Sample from Beta-Bernoulli model
-//! let result = mcmc.sample(|ctx: &mut Context<SimpleScalar>| {
+//! let result = mcmc.sample(|ctx: &mut Context<SimpleBackend>| {
 //!     let theta = ctx.sample("theta", &beta(1.0, 1.0))?;
-//!     ctx.observe("obs", &bernoulli(theta.to_f64()), 1.0)?;
-//!     Ok(theta.to_f64())
+//!     ctx.observe("obs", &bernoulli(theta), 1.0)?;
+//!     Ok(theta)
 //! }, config)?;
 //!
 //! println!("Convergence: R-hat = {:.3}", result.diagnostics.r_hat);
@@ -38,7 +38,6 @@ pub mod metropolis_hastings;
 pub mod traits;
 
 /// Hamiltonian Monte Carlo (HMC) and related algorithms.
-#[cfg(feature = "burn-backend")]
 pub mod hmc;
 
 // Re-export main types

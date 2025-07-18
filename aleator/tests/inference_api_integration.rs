@@ -4,16 +4,16 @@
 
 use aleator::context::Context;
 use aleator::inference::{InferenceConfig, infer};
-use aleator::scalar::{Scalar, SimpleScalar};
 use aleator::{bernoulli, normal};
+use aleator_core::backend::SimpleBackend;
 use approx::assert_relative_eq;
 
 #[test]
 fn test_forward_sampling_basic() {
     let result = infer(
-        |ctx: &mut Context<SimpleScalar>| {
+        |ctx: &mut Context<SimpleBackend>| {
             let x = ctx.sample("x", &normal(0.0, 1.0))?;
-            Ok(x.to_f64())
+            Ok(x)
         },
         InferenceConfig::new(100),
     )
@@ -27,10 +27,10 @@ fn test_forward_sampling_basic() {
 #[test]
 fn test_forward_sampling_with_observation() {
     let result = infer(
-        |ctx: &mut Context<SimpleScalar>| {
+        |ctx: &mut Context<SimpleBackend>| {
             let x = ctx.sample("x", &normal(0.0, 1.0))?;
-            ctx.observe("obs", &normal(x.to_f64(), 0.1), 0.5)?;
-            Ok(x.to_f64())
+            ctx.observe("obs", &normal(x, 0.1), 0.5)?;
+            Ok(x)
         },
         InferenceConfig::new(50),
     )
@@ -42,14 +42,14 @@ fn test_forward_sampling_with_observation() {
 #[test]
 fn test_mixture_model() {
     let result = infer(
-        |ctx: &mut Context<SimpleScalar>| {
+        |ctx: &mut Context<SimpleBackend>| {
             let coin = ctx.sample("coin", &bernoulli(0.3))?;
-            let x = if coin.to_f64() > 0.5 {
+            let x = if coin > 0.5 {
                 ctx.sample("x", &normal(5.0, 1.0))?
             } else {
                 ctx.sample("x", &normal(-5.0, 1.0))?
             };
-            Ok(x.to_f64())
+            Ok(x)
         },
         InferenceConfig::new(1000).with_seed(42),
     )
@@ -68,7 +68,7 @@ fn test_mixture_model() {
 #[test]
 fn test_hierarchical_model() {
     let result = infer(
-        |ctx: &mut Context<SimpleScalar>| {
+        |ctx: &mut Context<SimpleBackend>| {
             ctx.with_scope("model", |ctx| {
                 let global_mean = ctx.sample("mean", &normal(0.0, 10.0))?;
 
@@ -76,10 +76,9 @@ fn test_hierarchical_model() {
                     let mut group_values = Vec::new();
 
                     for i in 0..3 {
-                        let value = ctx.with_scope(&i.to_string(), |ctx| {
-                            ctx.sample("value", &normal(global_mean.to_f64(), 2.0))
-                        })?;
-                        group_values.push(value.to_f64());
+                        let value =
+                            ctx.with_scope(&i.to_string(), |ctx| ctx.sample("value", &normal(global_mean, 2.0)))?;
+                        group_values.push(value);
                     }
 
                     Ok(group_values.into_iter().sum::<f64>() / 3.0)
@@ -98,18 +97,18 @@ fn test_deterministic_with_seed() {
     let config = InferenceConfig::new(10).with_seed(12345);
 
     let result1 = infer(
-        |ctx: &mut Context<SimpleScalar>| {
+        |ctx: &mut Context<SimpleBackend>| {
             let x = ctx.sample("x", &normal(0.0, 1.0))?;
-            Ok(x.to_f64())
+            Ok(x)
         },
         config.clone(),
     )
     .unwrap();
 
     let result2 = infer(
-        |ctx: &mut Context<SimpleScalar>| {
+        |ctx: &mut Context<SimpleBackend>| {
             let x = ctx.sample("x", &normal(0.0, 1.0))?;
-            Ok(x.to_f64())
+            Ok(x)
         },
         config,
     )
@@ -126,9 +125,9 @@ fn test_deterministic_with_seed() {
 fn test_validation_zero_samples() {
     let config = InferenceConfig::new(0);
     let result = infer(
-        |ctx: &mut Context<SimpleScalar>| {
+        |ctx: &mut Context<SimpleBackend>| {
             let x = ctx.sample("x", &normal(0.0, 1.0))?;
-            Ok(x.to_f64())
+            Ok(x)
         },
         config,
     );

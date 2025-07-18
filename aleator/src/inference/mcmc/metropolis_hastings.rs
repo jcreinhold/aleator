@@ -3,7 +3,7 @@
 use super::traits::{MCMCSampler, SimpleState};
 use crate::context::{Context, ContextError, ExecutionTrace};
 use crate::inference::{ChainDiagnostics, InferenceError, MCMCConfig, MCMCResult};
-use crate::scalar::{Scalar, SimpleScalar};
+use aleator_core::backend::{ComputationBackend, SimpleBackend};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use rand_distr::Normal;
@@ -25,16 +25,16 @@ use std::time::Instant;
 /// use aleator::inference::mcmc::{MetropolisHastings, MCMCSampler};
 /// use aleator::inference::MCMCConfig;
 /// use aleator::{normal, beta, Context};
-/// use aleator::scalar::{SimpleScalar, Scalar};
+/// use aleator_core::backend::SimpleBackend;
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let mcmc = MetropolisHastings::new(0.1)?;
 /// let config = MCMCConfig::new().chains(2).warmup(500).samples(1000);
 ///
-/// let result = mcmc.sample(|ctx: &mut Context<SimpleScalar>| {
+/// let result = mcmc.sample(|ctx: &mut Context<SimpleBackend>| {
 ///     let theta = ctx.sample("theta", &beta(1.0, 3.0))?;
 ///     // Add observations here with ctx.observe(...)
-///     Ok(theta.to_f64())
+///     Ok(theta)
 /// }, config)?;
 ///
 /// println!("Posterior mean: {:.3}",
@@ -96,7 +96,7 @@ impl MetropolisHastings {
         seed: u64,
     ) -> Result<(Vec<f64>, usize, usize), InferenceError>
     where
-        F: Fn(&mut Context<SimpleScalar>) -> Result<f64, ContextError>,
+        F: Fn(&mut Context<SimpleBackend>) -> Result<f64, ContextError>,
     {
         let mut rng = StdRng::seed_from_u64(seed);
         let proposal_dist = Normal::new(0.0, self.step_size)
@@ -164,9 +164,9 @@ impl MetropolisHastings {
         config: &MCMCConfig,
         rng: &mut StdRng,
         program: &F,
-    ) -> Result<(SimpleState, ExecutionTrace<SimpleScalar>, String), InferenceError>
+    ) -> Result<(SimpleState, ExecutionTrace<SimpleBackend>, String), InferenceError>
     where
-        F: Fn(&mut Context<SimpleScalar>) -> Result<f64, ContextError>,
+        F: Fn(&mut Context<SimpleBackend>) -> Result<f64, ContextError>,
     {
         use crate::inference::InitMethod;
 
@@ -188,7 +188,7 @@ impl MetropolisHastings {
                     .map(|site| site.address.clone())
                     .ok_or_else(|| InferenceError::Algorithm("No sampled parameters found in trace".to_string()))?;
 
-                let log_prob = trace.total_log_prob().to_f64();
+                let log_prob = trace.total_log_prob();
                 let initial_state = SimpleState::new(value, log_prob);
 
                 Ok((initial_state, trace, parameter_address))
@@ -259,24 +259,24 @@ impl MetropolisHastings {
     fn evaluate_at_parameter_cached<F>(
         program: &F,
         parameter_value: f64,
-        template_trace: &ExecutionTrace<SimpleScalar>,
+        template_trace: &ExecutionTrace<SimpleBackend>,
         parameter_address: &str,
     ) -> Result<SimpleState, InferenceError>
     where
-        F: Fn(&mut Context<SimpleScalar>) -> Result<f64, ContextError>,
+        F: Fn(&mut Context<SimpleBackend>) -> Result<f64, ContextError>,
     {
         // Step 1: Create a modified trace directly from the template
         let mut modified_trace = template_trace.propose_copy();
-        let proposed_value = SimpleScalar::from_f64(parameter_value);
+        let proposed_value = <SimpleBackend as ComputationBackend>::from_f64(parameter_value);
 
         // Step 2: Update the parameter site with the proposed value
-        let placeholder_log_prob = SimpleScalar::from_f64(0.0);
+        let placeholder_log_prob = <SimpleBackend as ComputationBackend>::from_f64(0.0);
         modified_trace
             .update_site(parameter_address, proposed_value, placeholder_log_prob)
             .map_err(|e| InferenceError::Algorithm(format!("Failed to update parameter site: {e}")))?;
 
         // Step 3: Create replay context and run the program (only once!)
-        let mut replay_ctx = Context::with_trace_replay(modified_trace);
+        let mut replay_ctx = Context::<SimpleBackend>::with_trace_replay(modified_trace);
         let _output = program(&mut replay_ctx)
             .map_err(|e| InferenceError::Algorithm(format!("Failed to run replay program: {e}")))?;
 
@@ -285,7 +285,7 @@ impl MetropolisHastings {
             .trace()
             .map_err(|e| InferenceError::Algorithm(format!("Failed to get final trace: {e}")))?;
 
-        let log_prob = final_trace.total_log_prob().to_f64();
+        let log_prob = SimpleBackend::to_f64(&final_trace.total_log_prob());
 
         if !log_prob.is_finite() {
             return Err(InferenceError::NumericalInstability(format!(
@@ -302,7 +302,7 @@ impl MetropolisHastings {
     /// parameter value and evaluate the total log probability.
     fn evaluate_at_parameter<F>(program: &F, parameter_value: f64) -> Result<SimpleState, InferenceError>
     where
-        F: Fn(&mut Context<SimpleScalar>) -> Result<f64, ContextError>,
+        F: Fn(&mut Context<SimpleBackend>) -> Result<f64, ContextError>,
     {
         // Step 1: Run the program once to get the reference trace structure
         let mut reference_ctx = Context::new();
@@ -323,18 +323,18 @@ impl MetropolisHastings {
 
         // Step 3: Create a modified trace with the proposed parameter value
         let mut modified_trace = reference_trace.propose_copy();
-        let proposed_value = SimpleScalar::from_f64(parameter_value);
+        let proposed_value = <SimpleBackend as ComputationBackend>::from_f64(parameter_value);
 
         // Update the parameter site with the proposed value
         // The log probability will be recalculated automatically during replay
-        let placeholder_log_prob = SimpleScalar::from_f64(0.0);
+        let placeholder_log_prob = <SimpleBackend as ComputationBackend>::from_f64(0.0);
         modified_trace
             .update_site(&parameter_address, proposed_value, placeholder_log_prob)
             .map_err(|e| InferenceError::Algorithm(format!("Failed to update parameter site: {e}")))?;
 
         // Step 4: Create replay context and run the program
         // The replay system will use our proposed value and recalculate all log probabilities
-        let mut replay_ctx = Context::with_trace_replay(modified_trace);
+        let mut replay_ctx = Context::<SimpleBackend>::with_trace_replay(modified_trace);
         let _output = program(&mut replay_ctx)
             .map_err(|e| InferenceError::Algorithm(format!("Failed to run replay program: {e}")))?;
 
@@ -343,7 +343,7 @@ impl MetropolisHastings {
             .trace()
             .map_err(|e| InferenceError::Algorithm(format!("Failed to get final trace: {e}")))?;
 
-        let log_prob = final_trace.total_log_prob().to_f64();
+        let log_prob = SimpleBackend::to_f64(&final_trace.total_log_prob());
 
         if !log_prob.is_finite() {
             return Err(InferenceError::NumericalInstability(format!(
@@ -355,10 +355,10 @@ impl MetropolisHastings {
     }
 }
 
-impl MCMCSampler<SimpleScalar> for MetropolisHastings {
+impl MCMCSampler<SimpleBackend> for MetropolisHastings {
     fn sample<F>(&self, program: F, config: MCMCConfig) -> Result<MCMCResult<f64>, InferenceError>
     where
-        F: Fn(&mut Context<SimpleScalar>) -> Result<f64, ContextError> + Copy + Sync,
+        F: Fn(&mut Context<SimpleBackend>) -> Result<f64, ContextError> + Copy + Sync,
     {
         config.validate()?;
         self.validate_parameters()?;
@@ -507,9 +507,9 @@ mod tests {
         let config = MCMCConfig::new().chains(1).warmup(10).samples(20).seed(Some(42));
 
         let result = mh.sample(
-            |ctx: &mut Context<SimpleScalar>| {
+            |ctx: &mut Context<SimpleBackend>| {
                 let x = ctx.sample("x", &normal(0.0, 1.0))?;
-                Ok(x.to_f64())
+                Ok(x)
             },
             config,
         )?;

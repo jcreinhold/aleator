@@ -32,6 +32,9 @@ aleator-derive = { path = "../aleator-derive" }
 approx = { workspace = true }
 proptest = "1.6"
 rand = { workspace = true }
+rand_chacha = { workspace = true }
+tokio = { version = "1", features = ["rt", "macros", "time"] }
+futures = "0.3"
 
 # Burn test dependencies
 burn-ndarray = "0.17.1"
@@ -40,3 +43,4 @@ burn-ndarray = "0.17.1"
 burn-backend = ["burn", "burn-autodiff", "burn-core", "burn-tensor"]
 default = ["std"]
 std = ["rand/std", "rand_distr/std", "serde/std", "thiserror/std"]
+tokio = ["std"]

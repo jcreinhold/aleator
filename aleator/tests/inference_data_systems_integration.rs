@@ -12,8 +12,8 @@
 
 use aleator::context::Context;
 use aleator::inference::{InferenceConfig, infer};
-use aleator::scalar::{Scalar, SimpleScalar};
 use aleator::uniform;
+use aleator_core::backend::SimpleBackend;
 use approx::assert_relative_eq;
 
 #[test]
@@ -116,9 +116,9 @@ fn test_simple_shard_balance() {
     let num_shards = 4;
 
     let result = infer(
-        |ctx: &mut Context<SimpleScalar>| {
+        |ctx: &mut Context<SimpleBackend>| {
             let u = ctx.sample("shard_choice", &uniform(0.0, 1.0))?;
-            let shard = (u.to_f64() * num_shards as f64).floor() as usize;
+            let shard = (u * num_shards as f64).floor() as usize;
             Ok(shard.min(num_shards - 1))
         },
         InferenceConfig::new(10000),

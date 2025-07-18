@@ -8,7 +8,7 @@ use aleator::inference::mcmc::MetropolisHastings as RustMH;
 use aleator::inference::{
     ChainDiagnostics as RustDiagnostics, InitMethod, MCMCConfig as RustConfig, MCMCResult as RustMCMCResult,
 };
-use aleator::scalar::{Scalar, SimpleScalar};
+use aleator_core::backend::{ComputationBackend, SimpleBackend};
 use numpy::{IntoPyArray, PyArray1};
 use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
@@ -398,7 +398,7 @@ impl PyMCMCResult {
 /// the duration of the MCMC sampling
 #[pyclass(name = "MCMCContext")]
 struct PyMCMCContext {
-    ctx_ptr: *mut RustContext<SimpleScalar>,
+    ctx_ptr: *mut RustContext<SimpleBackend>,
 }
 
 // Safety: The context pointer is only valid during MCMC sampling
@@ -430,34 +430,27 @@ impl PyMCMCContext {
             return Err(PyTypeError::new_err("Unsupported distribution type"));
         };
 
-        Ok(result.to_f64())
+        Ok(<SimpleBackend as ComputationBackend>::to_f64(&result))
     }
 
     /// Observe a value from a distribution
     pub fn observe(&mut self, name: &str, distribution: &Bound<'_, PyAny>, value: f64) -> PyResult<()> {
         // Safety: The context pointer is valid for the duration of the MCMC sampling
         let ctx = unsafe { &mut *self.ctx_ptr };
-        let scalar_value = SimpleScalar::from_f64(value);
 
         // Try each distribution type
         if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-            ctx.observe(name, &dist.inner, scalar_value.to_f64())
-                .map_err(context_error_to_pyerr)
+            ctx.observe(name, &dist.inner, value).map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-            ctx.observe(name, &dist.inner, scalar_value.to_f64())
-                .map_err(context_error_to_pyerr)
+            ctx.observe(name, &dist.inner, value).map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
-            ctx.observe(name, &dist.inner, scalar_value.to_f64())
-                .map_err(context_error_to_pyerr)
+            ctx.observe(name, &dist.inner, value).map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
-            ctx.observe(name, &dist.inner, scalar_value.to_f64())
-                .map_err(context_error_to_pyerr)
+            ctx.observe(name, &dist.inner, value).map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
-            ctx.observe(name, &dist.inner, scalar_value.to_f64())
-                .map_err(context_error_to_pyerr)
+            ctx.observe(name, &dist.inner, value).map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
-            ctx.observe(name, &dist.inner, scalar_value.to_f64())
-                .map_err(context_error_to_pyerr)
+            ctx.observe(name, &dist.inner, value).map_err(context_error_to_pyerr)
         } else {
             return Err(PyTypeError::new_err("Unsupported distribution type"));
         }
@@ -531,7 +524,7 @@ impl PyMetropolisHastings {
         // The key fix is to ensure we release the GIL during computation
         let result = py.allow_threads(|| {
             mh_clone.sample(
-                |ctx: &mut RustContext<SimpleScalar>| -> Result<f64, ContextError> {
+                |ctx: &mut RustContext<SimpleBackend>| -> Result<f64, ContextError> {
                     // Acquire GIL only when calling Python
                     Python::with_gil(|py| {
                         // Create a temporary Python context wrapper

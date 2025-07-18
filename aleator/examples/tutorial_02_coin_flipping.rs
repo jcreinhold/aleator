@@ -28,7 +28,7 @@
 use aleator::bernoulli;
 use aleator::context::Context;
 use aleator::inference::{InferenceConfig, InferenceError, infer};
-use aleator::scalar::{Scalar, SimpleScalar};
+use aleator_core::backend::SimpleBackend;
 
 /// Represents the outcome of a coin flip
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -112,10 +112,10 @@ pub fn flip_biased_coin(num_flips: usize, heads_probability: f64) -> Result<Coin
     // Step 1: Create a Bernoulli distribution for the coin
     // The Bernoulli distribution models a coin flip: 1.0 = heads, 0.0 = tails
     let result = infer(
-        |ctx: &mut Context<SimpleScalar>| {
+        |ctx: &mut Context<SimpleBackend>| {
             // Each sample represents one coin flip
             let flip_value = ctx.sample("coin_flip", &bernoulli(heads_probability))?;
-            Ok(CoinFlip::from_value(flip_value.to_f64()))
+            Ok(CoinFlip::from_value(flip_value))
         },
         InferenceConfig::new(num_flips),
     )?;

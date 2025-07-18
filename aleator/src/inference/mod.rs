@@ -1,3 +1,4 @@
+#![allow(clippy::type_repetition_in_bounds)]
 //! Inference system based on context-driven execution.
 //!
 //! This module provides a comprehensive suite of inference algorithms for probabilistic
@@ -20,13 +21,13 @@
 //! ```rust
 //! use aleator::inference::{ForwardSampling, InferenceConfig};
 //! use aleator::{normal, Context};
-//! use aleator::scalar::{SimpleScalar, Scalar};
+//! use aleator_core::backend::SimpleBackend;
 //!
 //! let sampler = ForwardSampling::new();
 //! let config = InferenceConfig::new(1000);
-//! let result = sampler.sample(&|ctx: &mut Context<SimpleScalar>| {
+//! let result = sampler.sample(&|ctx: &mut Context<SimpleBackend>| {
 //!     let x = ctx.sample("x", &normal(0.0, 1.0))?;
-//!     Ok(x.to_f64())
+//!     Ok(x)
 //! }, &config)?;
 //! # Ok::<(), aleator::inference::InferenceError>(())
 //! ```
@@ -36,14 +37,14 @@
 //! use aleator::inference::mcmc::{MetropolisHastings, MCMCSampler};
 //! use aleator::inference::MCMCConfig;
 //! use aleator::{beta, bernoulli, Context};
-//! use aleator::scalar::{SimpleScalar, Scalar};
+//! use aleator_core::backend::SimpleBackend;
 //!
 //! let mcmc = MetropolisHastings::new(0.1)?;
 //! let config = MCMCConfig::new().chains(4).warmup(1000).samples(2000);
-//! let result = mcmc.sample(|ctx: &mut Context<SimpleScalar>| {
+//! let result = mcmc.sample(|ctx: &mut Context<SimpleBackend>| {
 //!     let theta = ctx.sample("theta", &beta(1.0, 1.0))?;
-//!     ctx.observe("obs", &bernoulli(theta.to_f64()), 1.0)?;
-//!     Ok(theta.to_f64())
+//!     ctx.observe("obs", &bernoulli(theta), 1.0)?;
+//!     Ok(theta)
 //! }, config)?;
 //! # Ok::<(), aleator::inference::InferenceError>(())
 //! ```
@@ -66,7 +67,7 @@ pub use forward_sampling::ForwardSampling;
 pub use mcmc::{MCMCSampler, MetropolisHastings};
 
 use crate::context::{Context, ContextError};
-use crate::scalar::Scalar;
+use aleator_core::backend::ComputationBackend;
 
 /// Inference algorithm selection enumeration.
 ///
@@ -95,18 +96,18 @@ pub enum Algorithm {
 /// ```rust
 /// use aleator::inference::Program;
 /// use aleator::{normal, Context};
-/// use aleator::scalar::{SimpleScalar, Scalar};
+/// use aleator_core::backend::SimpleBackend;
 ///
 /// // Closure automatically implements Program
-/// let program = |ctx: &mut Context<SimpleScalar>| -> Result<f64, aleator::context::ContextError> {
+/// let program = |ctx: &mut Context<SimpleBackend>| -> Result<f64, aleator::context::ContextError> {
 ///     let x = ctx.sample("x", &normal(0.0, 1.0))?;
-///     Ok(x.to_f64())
+///     Ok(x)
 /// };
 ///
 /// // Can be used with any inference algorithm
 /// # Ok::<(), aleator::context::ContextError>(())
 /// ```
-pub trait Program<S: Scalar> {
+pub trait Program<B: ComputationBackend + Clone> {
     /// The output type of the program.
     type Output;
 
@@ -123,17 +124,17 @@ pub trait Program<S: Scalar> {
     /// # Errors
     ///
     /// Returns an error if program execution fails.
-    fn call(&self, ctx: &mut Context<S>) -> Result<Self::Output, ContextError>;
+    fn call(&self, ctx: &mut Context<B>) -> Result<Self::Output, ContextError>;
 }
 
 // Implement Program for closure types
-impl<S: Scalar, T, F> Program<S> for F
+impl<B: ComputationBackend + Clone, T, F> Program<B> for F
 where
-    F: Fn(&mut Context<S>) -> Result<T, ContextError>,
+    F: Fn(&mut Context<B>) -> Result<T, ContextError>,
 {
     type Output = T;
 
-    fn call(&self, ctx: &mut Context<S>) -> Result<Self::Output, ContextError> {
+    fn call(&self, ctx: &mut Context<B>) -> Result<Self::Output, ContextError> {
         self(ctx)
     }
 }
@@ -161,19 +162,19 @@ where
 /// ```rust
 /// use aleator::inference::{infer, InferenceConfig};
 /// use aleator::{normal, Context};
-/// use aleator::scalar::{SimpleScalar, Scalar};
+/// use aleator_core::backend::SimpleBackend;
 ///
 /// let config = InferenceConfig::new(100);
-/// let result = infer(|ctx: &mut Context<SimpleScalar>| {
+/// let result = infer(|ctx: &mut Context<SimpleBackend>| {
 ///     let x = ctx.sample("x", &normal(0.0, 1.0))?;
-///     Ok(x.to_f64())
+///     Ok(x)
 /// }, config)?;
 /// # Ok::<(), aleator::inference::InferenceError>(())
 /// ```
 #[allow(clippy::needless_pass_by_value)]
 pub fn infer<P>(program: P, config: InferenceConfig) -> Result<InferenceResult<P::Output>, InferenceError>
 where
-    P: Program<crate::scalar::SimpleScalar>,
+    P: Program<aleator_core::backend::SimpleBackend>,
     P::Output: Clone,
 {
     let sampler = ForwardSampling::new();

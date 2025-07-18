@@ -35,12 +35,10 @@ style = { level = "warn", priority = -1 }    # General style improvements,
 
 # === SAFETY & RELIABILITY ===
 # These prevent common sources of runtime panics and unsafe behavior
-arithmetic_side_effects = "warn" # Flag arithmetic operations that could overflow
-float_arithmetic = "allow"       # Flag floating point operations that could be problematic
-indexing_slicing = "warn"        # Prevent potential out-of-bounds panics
-panic = "warn"                   # Flag explicit panic!() calls
-todo = "warn"                    # Flag todo!() macros that should be completed
-unimplemented = "warn"           # Flag unimplemented!() in production code
+indexing_slicing = "warn" # Prevent potential out-of-bounds panics
+panic = "warn"            # Flag explicit panic!() calls
+todo = "warn"             # Flag todo!() macros that should be completed
+unimplemented = "warn"    # Flag unimplemented!() in production code
 
 # === DOCUMENTATION & MAINTAINABILITY ===
 missing_errors_doc = "warn" # Document when functions can return errors
@@ -69,6 +67,11 @@ type_complexity = "allow"               # Complex types are sometimes necessary
 unnecessary_wraps = "allow"             # Allow unnecessary Result wraps for consistency
 unwrap_used = "allow"                   # Allow unwrap() in tests and known-safe contexts
 
+# === ALLOWABLE EXCEPTIONS FOR NUMERICAL REASONS ===
+arithmetic_side_effects = "allow" # Tensor operations involve arithmetic
+cast_precision_loss = "allow"     # Allow precision loss casts for performance
+float_arithmetic = "allow"        # Floating point operations are allowed for numerical reasons
+
 # === ADDITIONAL SAFETY LINTS ===
 # Extra protection against common mistakes
 implicit_clone = "warn"   # Make cloning explicit
@@ -85,7 +88,7 @@ serde = { version = "1.0", features = ["derive"] }
 thiserror = "2.0"
 
 # Random number generators
-rand_chacha = "0.3"
+rand_chacha = "0.9"
 
 # Development dependencies
 approx = "0.5"

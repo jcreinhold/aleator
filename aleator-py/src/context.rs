@@ -4,7 +4,7 @@ use crate::distributions::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormal
 use crate::error::context_error_to_pyerr;
 use crate::trace::PyExecutionTrace;
 use aleator::context::Context as RustContext;
-use aleator::scalar::{Scalar, SimpleScalar};
+use aleator_core::backend::{ComputationBackend, SimpleBackend};
 use numpy::{IntoPyArray, PyArray1, PyArrayMethods};
 use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 /// Python wrapper for execution context
 #[pyclass(name = "Context")]
 pub struct PyContext {
-    pub inner: Arc<Mutex<RustContext<SimpleScalar>>>,
+    pub inner: Arc<Mutex<RustContext<SimpleBackend>>>,
 }
 
 #[pymethods]
@@ -56,7 +56,7 @@ impl PyContext {
         };
 
         drop(ctx);
-        Ok(result.to_f64())
+        Ok(<SimpleBackend as ComputationBackend>::to_f64(&result))
     }
 
     /// Observe a value from a distribution
@@ -65,27 +65,19 @@ impl PyContext {
             .inner
             .lock()
             .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
-        let scalar_value = SimpleScalar::from_f64(value);
-
         // Try each distribution type
         let result = if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-            ctx.observe(name, &dist.inner, scalar_value.to_f64())
-                .map_err(context_error_to_pyerr)
+            ctx.observe(name, &dist.inner, value).map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-            ctx.observe(name, &dist.inner, scalar_value.to_f64())
-                .map_err(context_error_to_pyerr)
+            ctx.observe(name, &dist.inner, value).map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
-            ctx.observe(name, &dist.inner, scalar_value.to_f64())
-                .map_err(context_error_to_pyerr)
+            ctx.observe(name, &dist.inner, value).map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
-            ctx.observe(name, &dist.inner, scalar_value.to_f64())
-                .map_err(context_error_to_pyerr)
+            ctx.observe(name, &dist.inner, value).map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
-            ctx.observe(name, &dist.inner, scalar_value.to_f64())
-                .map_err(context_error_to_pyerr)
+            ctx.observe(name, &dist.inner, value).map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
-            ctx.observe(name, &dist.inner, scalar_value.to_f64())
-                .map_err(context_error_to_pyerr)
+            ctx.observe(name, &dist.inner, value).map_err(context_error_to_pyerr)
         } else {
             drop(ctx);
             return Err(PyTypeError::new_err("Unsupported distribution type"));
@@ -112,17 +104,29 @@ impl PyContext {
 
         for name in names {
             let sample = if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-                ctx.sample(&name, &dist.inner).map_err(context_error_to_pyerr)?.to_f64()
+                <SimpleBackend as ComputationBackend>::to_f64(
+                    &ctx.sample(&name, &dist.inner).map_err(context_error_to_pyerr)?,
+                )
             } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-                ctx.sample(&name, &dist.inner).map_err(context_error_to_pyerr)?.to_f64()
+                <SimpleBackend as ComputationBackend>::to_f64(
+                    &ctx.sample(&name, &dist.inner).map_err(context_error_to_pyerr)?,
+                )
             } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
-                ctx.sample(&name, &dist.inner).map_err(context_error_to_pyerr)?.to_f64()
+                <SimpleBackend as ComputationBackend>::to_f64(
+                    &ctx.sample(&name, &dist.inner).map_err(context_error_to_pyerr)?,
+                )
             } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
-                ctx.sample(&name, &dist.inner).map_err(context_error_to_pyerr)?.to_f64()
+                <SimpleBackend as ComputationBackend>::to_f64(
+                    &ctx.sample(&name, &dist.inner).map_err(context_error_to_pyerr)?,
+                )
             } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
-                ctx.sample(&name, &dist.inner).map_err(context_error_to_pyerr)?.to_f64()
+                <SimpleBackend as ComputationBackend>::to_f64(
+                    &ctx.sample(&name, &dist.inner).map_err(context_error_to_pyerr)?,
+                )
             } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
-                ctx.sample(&name, &dist.inner).map_err(context_error_to_pyerr)?.to_f64()
+                <SimpleBackend as ComputationBackend>::to_f64(
+                    &ctx.sample(&name, &dist.inner).map_err(context_error_to_pyerr)?,
+                )
             } else {
                 return Err(PyTypeError::new_err("Unsupported distribution type"));
             };
@@ -152,14 +156,10 @@ impl PyContext {
             .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
 
         for (name, &value) in names.into_iter().zip(values_slice.iter()) {
-            let scalar_value = SimpleScalar::from_f64(value);
-
             if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-                ctx.observe(&name, &dist.inner, scalar_value.to_f64())
-                    .map_err(context_error_to_pyerr)?;
+                ctx.observe(&name, &dist.inner, value).map_err(context_error_to_pyerr)?;
             } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-                ctx.observe(&name, &dist.inner, scalar_value.to_f64())
-                    .map_err(context_error_to_pyerr)?;
+                ctx.observe(&name, &dist.inner, value).map_err(context_error_to_pyerr)?;
             } else {
                 drop(ctx);
                 return Err(PyTypeError::new_err("Unsupported distribution type"));
@@ -205,7 +205,9 @@ impl PyContext {
             .inner
             .lock()
             .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
-        Ok(ctx.log_prob().map_err(context_error_to_pyerr)?.to_f64())
+        let log_prob = ctx.log_prob().map_err(context_error_to_pyerr)?;
+        drop(ctx);
+        Ok(<SimpleBackend as ComputationBackend>::to_f64(&log_prob))
     }
 
     /// Clear the execution trace

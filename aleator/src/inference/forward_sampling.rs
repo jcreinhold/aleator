@@ -1,8 +1,10 @@
 //! Forward sampling implementation for probabilistic programs.
 
+#![allow(clippy::arithmetic_side_effects)]
+
 use super::{InferenceConfig, InferenceDiagnostics, InferenceError, InferenceResult, Program};
 use crate::context::Context;
-use crate::scalar::Scalar;
+use aleator_core::backend::ComputationBackend;
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use std::marker::PhantomData;
@@ -19,15 +21,15 @@ use std::time::Instant;
 /// ```rust
 /// use aleator::inference::{ForwardSampling, InferenceConfig};
 /// use aleator::{normal, Context};
-/// use aleator::scalar::{SimpleScalar, Scalar};
+/// use aleator_core::backend::SimpleBackend;
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-/// let sampler = ForwardSampling::new();
+/// let sampler = ForwardSampling::<SimpleBackend>::new();
 /// let config = InferenceConfig::new(1000);
 ///
-/// let result = sampler.sample(&|ctx: &mut Context<SimpleScalar>| {
+/// let result = sampler.sample(&|ctx: &mut Context<SimpleBackend>| {
 ///     let x = ctx.sample("x", &normal(0.0, 1.0))?;
-///     Ok(x.to_f64())
+///     Ok(x)
 /// }, &config)?;
 ///
 /// println!("Mean: {:.3}",
@@ -36,11 +38,11 @@ use std::time::Instant;
 /// # }
 /// ```
 #[derive(Debug, Clone)]
-pub struct ForwardSampling<S: Scalar> {
-    _phantom: PhantomData<S>,
+pub struct ForwardSampling<B: ComputationBackend> {
+    _phantom: PhantomData<B>,
 }
 
-impl<S: Scalar> ForwardSampling<S> {
+impl<B: ComputationBackend + Clone> ForwardSampling<B> {
     /// Creates a new forward sampler.
     pub const fn new() -> Self {
         Self { _phantom: PhantomData }
@@ -53,13 +55,13 @@ impl<S: Scalar> ForwardSampling<S> {
     /// Returns an error if program execution fails or configuration is invalid.
     pub fn sample<P>(&self, program: &P, config: &InferenceConfig) -> Result<InferenceResult<P::Output>, InferenceError>
     where
-        P: Program<S>,
+        P: Program<B>,
         P::Output: Clone,
     {
         config.validate()?;
 
         let mut samples = Vec::with_capacity(config.num_samples);
-        let mut total_log_prob = S::zero();
+        let mut total_log_prob = B::from_f64(0.0);
         let start_time = Instant::now();
 
         // Set up RNG
@@ -70,15 +72,12 @@ impl<S: Scalar> ForwardSampling<S> {
         };
 
         for _ in 0..config.num_samples {
-            let mut ctx = Context::with_rng(StdRng::from_rng(&mut rng));
+            let mut ctx = Context::<B>::with_rng(StdRng::from_rng(&mut rng));
             let output = program.call(&mut ctx)?;
             let trace = ctx.trace()?;
             let log_prob = trace.total_log_prob();
 
-            #[allow(clippy::arithmetic_side_effects)]
-            {
-                total_log_prob = total_log_prob + log_prob;
-            }
+            total_log_prob = total_log_prob + log_prob;
 
             samples.push(output);
         }
@@ -94,7 +93,7 @@ impl<S: Scalar> ForwardSampling<S> {
                 } else {
                     #[allow(clippy::cast_precision_loss)]
                     {
-                        total_log_prob.to_f64() / (len as f64)
+                        B::to_f64(&total_log_prob) / (len as f64)
                     }
                 }
             };
@@ -110,7 +109,7 @@ impl<S: Scalar> ForwardSampling<S> {
     }
 }
 
-impl<S: Scalar> Default for ForwardSampling<S> {
+impl<B: ComputationBackend + Clone> Default for ForwardSampling<B> {
     fn default() -> Self {
         Self::new()
     }
@@ -120,18 +119,18 @@ impl<S: Scalar> Default for ForwardSampling<S> {
 mod tests {
     use super::*;
     use crate::context::Context;
-    use crate::scalar::SimpleScalar;
     use crate::{beta, normal};
+    use aleator_core::backend::SimpleBackend;
 
     #[test]
     fn test_forward_sampling_basic() -> Result<(), Box<dyn std::error::Error>> {
-        let sampler = ForwardSampling::<SimpleScalar>::new();
+        let sampler = ForwardSampling::<SimpleBackend>::new();
         let config = InferenceConfig::new(100);
 
         let result = sampler.sample(
-            &|ctx: &mut Context<SimpleScalar>| {
+            &|ctx: &mut Context<SimpleBackend>| {
                 let x = ctx.sample("x", &normal(0.0, 1.0))?;
-                Ok(x.to_f64())
+                Ok(SimpleBackend::to_f64(&x))
             },
             &config,
         )?;
@@ -150,21 +149,21 @@ mod tests {
 
     #[test]
     fn test_forward_sampling_with_seed() -> Result<(), Box<dyn std::error::Error>> {
-        let sampler = ForwardSampling::<SimpleScalar>::new();
+        let sampler = ForwardSampling::<SimpleBackend>::new();
         let config = InferenceConfig::new(10).with_seed(42);
 
         let result1 = sampler.sample(
-            &|ctx: &mut Context<SimpleScalar>| {
+            &|ctx: &mut Context<SimpleBackend>| {
                 let x = ctx.sample("x", &beta(2.0, 3.0))?;
-                Ok(x.to_f64())
+                Ok(SimpleBackend::to_f64(&x))
             },
             &config,
         )?;
 
         let result2 = sampler.sample(
-            &|ctx: &mut Context<SimpleScalar>| {
+            &|ctx: &mut Context<SimpleBackend>| {
                 let x = ctx.sample("x", &beta(2.0, 3.0))?;
-                Ok(x.to_f64())
+                Ok(SimpleBackend::to_f64(&x))
             },
             &config,
         )?;
@@ -177,13 +176,13 @@ mod tests {
 
     #[test]
     fn test_forward_sampling_diagnostics() -> Result<(), Box<dyn std::error::Error>> {
-        let sampler = ForwardSampling::<SimpleScalar>::new();
+        let sampler = ForwardSampling::<SimpleBackend>::new();
         let config = InferenceConfig::new(50);
 
         let result = sampler.sample(
-            &|ctx: &mut Context<SimpleScalar>| {
+            &|ctx: &mut Context<SimpleBackend>| {
                 let x = ctx.sample("x", &normal(1.0, 0.5))?;
-                Ok(x.to_f64())
+                Ok(SimpleBackend::to_f64(&x))
             },
             &config,
         )?;

@@ -15,11 +15,11 @@
 //!
 //! ```
 //! use aleator::context::Context;
-//! use aleator::scalar::{SimpleScalar, Scalar};
+//! use aleator_core::backend::{ComputationBackend, SimpleBackend};
 //! use aleator_core::distributions;
 //!
 //! // Create a new context
-//! let mut ctx = Context::<SimpleScalar>::new();
+//! let mut ctx = Context::<SimpleBackend>::new();
 //!
 //! // Sample from distributions
 //! let dist = distributions::normal(0.0, 1.0);
@@ -30,7 +30,7 @@
 //!
 //! // Get the trace
 //! let trace = ctx.trace().unwrap();
-//! println!("Total log probability: {}", trace.total_log_prob().to_f64());
+//! println!("Total log probability: {}", <SimpleBackend as ComputationBackend>::to_f64(&trace.total_log_prob()));
 //! ```
 
 #[allow(clippy::module_inception)]
@@ -38,11 +38,13 @@ mod context;
 mod distribution;
 mod error;
 mod mcmc_context;
+mod parameter_store;
 mod trace;
 
 // Re-export main types
 pub use self::context::Context;
-pub use self::distribution::Distribution;
+pub use self::distribution::{Distribution, ValueDistribution};
 pub use self::error::ContextError;
 pub use self::mcmc_context::MCMCContext;
-pub use self::trace::{DistributionInfo, ExecutionTrace, SampleSite};
+pub use self::parameter_store::{ParameterStore, ValueParameterStore};
+pub use self::trace::{DistributionInfo, ExecutionTrace, SampleSite, ValueExecutionTrace, ValueSampleSite};

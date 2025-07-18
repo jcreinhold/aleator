@@ -9,12 +9,12 @@
 
 use aleator::inference::MCMCConfig;
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
-use aleator::scalar::{Scalar, SimpleScalar};
 use aleator::{
     bernoulli, beta,
     context::{Context, MCMCContext},
     normal,
 };
+use aleator_core::backend::SimpleBackend;
 use std::time::Instant;
 
 /// Test that optimized MCMC produces identical results to unoptimized version.
@@ -27,7 +27,7 @@ fn test_mcmc_optimization_correctness() -> Result<(), Box<dyn std::error::Error>
 
     // Test Beta-Bernoulli conjugate model (known analytical solution)
     let result = mcmc.sample(
-        |ctx: &mut Context<SimpleScalar>| {
+        |ctx: &mut Context<SimpleBackend>| {
             // Mathematical derivation:
             // Prior: Beta(α=2, β=3) → E[θ] = 2/(2+3) = 0.4
             // Data: 3 successes, 2 failures
@@ -37,14 +37,14 @@ fn test_mcmc_optimization_correctness() -> Result<(), Box<dyn std::error::Error>
 
             // Observe 3 successes
             for i in 0..3 {
-                ctx.observe(&format!("success_{i}"), &bernoulli(theta.to_f64()), 1.0)?;
+                ctx.observe(&format!("success_{i}"), &bernoulli(theta), 1.0)?;
             }
             // Observe 2 failures
             for i in 0..2 {
-                ctx.observe(&format!("failure_{i}"), &bernoulli(theta.to_f64()), 0.0)?;
+                ctx.observe(&format!("failure_{i}"), &bernoulli(theta), 0.0)?;
             }
 
-            Ok(theta.to_f64())
+            Ok(theta)
         },
         config,
     )?;
@@ -88,15 +88,15 @@ fn test_single_parameter_optimization() -> Result<(), Box<dyn std::error::Error>
 
     let start = Instant::now();
     let result = mcmc.sample(
-        |ctx: &mut Context<SimpleScalar>| {
+        |ctx: &mut Context<SimpleBackend>| {
             // Simple Normal-Normal conjugate model
             // Prior: N(μ₀=0, τ²=4), Data: N(θ, σ²=1) with x=2
             // Posterior precision: 1/τ² + 1/σ² = 1/4 + 1/1 = 5/4
             // Posterior mean: (μ₀/τ² + x/σ²) / (5/4) = (0 + 2) / (5/4) = 8/5 = 1.6
             // Posterior variance: 1/(5/4) = 4/5 = 0.8
             let theta = ctx.sample("theta", &normal(0.0, 2.0))?;
-            ctx.observe("data", &normal(theta.to_f64(), 1.0), 2.0)?;
-            Ok(theta.to_f64())
+            ctx.observe("data", &normal(theta, 1.0), 2.0)?;
+            Ok(theta)
         },
         config,
     )?;
@@ -128,17 +128,17 @@ fn test_multi_parameter_optimization() -> Result<(), Box<dyn std::error::Error>>
     let config = MCMCConfig::new().chains(1).warmup(50).samples(100).seed(Some(456));
 
     let result = mcmc.sample(
-        |ctx: &mut Context<SimpleScalar>| {
+        |ctx: &mut Context<SimpleBackend>| {
             // Multi-parameter model: Independent normal priors
             let theta1 = ctx.sample("theta1", &normal(0.0, 1.0))?;
             let theta2 = ctx.sample("theta2", &normal(0.0, 1.0))?;
 
             // Observe data for both parameters
-            ctx.observe("data1", &normal(theta1.to_f64(), 0.5), 1.0)?;
-            ctx.observe("data2", &normal(theta2.to_f64(), 0.5), -1.0)?;
+            ctx.observe("data1", &normal(theta1, 0.5), 1.0)?;
+            ctx.observe("data2", &normal(theta2, 0.5), -1.0)?;
 
             // Return sum for testing
-            Ok(theta1.to_f64() + theta2.to_f64())
+            Ok(theta1 + theta2)
         },
         config,
     )?;
@@ -167,9 +167,9 @@ fn test_context_reuse_efficiency() -> Result<(), Box<dyn std::error::Error>> {
     let config = MCMCConfig::new().chains(1).warmup(10).samples(20).seed(Some(789));
 
     let result = mcmc.sample(
-        |ctx: &mut Context<SimpleScalar>| {
+        |ctx: &mut Context<SimpleBackend>| {
             let x = ctx.sample("x", &normal(0.0, 1.0))?;
-            Ok(x.to_f64())
+            Ok(x)
         },
         config,
     )?;
@@ -191,15 +191,15 @@ fn test_trace_structure_caching() -> Result<(), Box<dyn std::error::Error>> {
 
     // Model with consistent trace structure across iterations
     let result = mcmc.sample(
-        |ctx: &mut Context<SimpleScalar>| {
+        |ctx: &mut Context<SimpleBackend>| {
             let param = ctx.sample("main_param", &normal(0.0, 1.0))?;
 
             // Fixed number of observations (consistent trace structure)
             for i in 0..3 {
-                ctx.observe(&format!("obs_{i}"), &normal(param.to_f64(), 0.1), 0.0)?;
+                ctx.observe(&format!("obs_{i}"), &normal(param, 0.1), 0.0)?;
             }
 
-            Ok(param.to_f64())
+            Ok(param)
         },
         config,
     )?;
@@ -224,17 +224,17 @@ fn benchmark_mcmc_optimization_performance() -> Result<(), Box<dyn std::error::E
 
     let start = Instant::now();
     let result = mcmc.sample(
-        |ctx: &mut Context<SimpleScalar>| {
+        |ctx: &mut Context<SimpleBackend>| {
             // Beta-Bernoulli model with multiple observations
             let theta = ctx.sample("theta", &beta(1.0, 1.0))?;
 
             // 10 observations to create realistic computational load
             for i in 0..10 {
                 let obs_value = if i < 6 { 1.0 } else { 0.0 }; // 6 successes, 4 failures
-                ctx.observe(&format!("obs_{i}"), &bernoulli(theta.to_f64()), obs_value)?;
+                ctx.observe(&format!("obs_{i}"), &bernoulli(theta), obs_value)?;
             }
 
-            Ok(theta.to_f64())
+            Ok(theta)
         },
         config,
     )?;
@@ -272,11 +272,11 @@ fn test_optimized_numerical_stability() -> Result<(), Box<dyn std::error::Error>
     let config = MCMCConfig::new().chains(1).warmup(50).samples(100).seed(Some(42));
 
     let result = mcmc.sample(
-        |ctx: &mut Context<SimpleScalar>| {
+        |ctx: &mut Context<SimpleBackend>| {
             // Test with extreme but valid parameter values
             let x = ctx.sample("x", &normal(-10.0, 0.1))?;
-            ctx.observe("obs", &normal(x.to_f64(), 0.1), -10.0)?;
-            Ok(x.to_f64())
+            ctx.observe("obs", &normal(x, 0.1), -10.0)?;
+            Ok(x)
         },
         config,
     )?;
@@ -313,7 +313,7 @@ fn test_context_vs_mcmc_context_performance() -> Result<(), Box<dyn std::error::
 
         // Simulate MCMC-style repeated sampling with standard Context
         for _ in 0..(WARMUP + SAMPLES) {
-            let mut ctx = Context::<SimpleScalar>::with_seed(42 + trial);
+            let mut ctx = Context::<SimpleBackend>::with_seed(42 + trial);
 
             // Test model: Beta-Bernoulli with multiple observations
             let theta = ctx.sample("theta", &beta(2.0, 3.0))?;
@@ -321,7 +321,7 @@ fn test_context_vs_mcmc_context_performance() -> Result<(), Box<dyn std::error::
             // Multiple observations to create realistic computational load
             for i in 0..5 {
                 let obs_value = if i < 3 { 1.0 } else { 0.0 }; // 3 successes, 2 failures
-                ctx.observe(&format!("obs_{i}"), &bernoulli(theta.to_f64()), obs_value)?;
+                ctx.observe(&format!("obs_{i}"), &bernoulli(theta), obs_value)?;
             }
 
             regular_samples += 1;
@@ -339,7 +339,7 @@ fn test_context_vs_mcmc_context_performance() -> Result<(), Box<dyn std::error::
 
         // Simulate MCMC-style repeated sampling with MCMCContext
         for _ in 0..(WARMUP + SAMPLES) {
-            let mut ctx = MCMCContext::<SimpleScalar>::with_seed(42 + trial);
+            let mut ctx = MCMCContext::<SimpleBackend>::with_seed(42 + trial);
 
             // Same test model
             let theta = ctx.sample("theta", &beta(2.0, 3.0))?;
@@ -347,7 +347,7 @@ fn test_context_vs_mcmc_context_performance() -> Result<(), Box<dyn std::error::
             // Multiple observations to create realistic computational load
             for i in 0..5 {
                 let obs_value = if i < 3 { 1.0 } else { 0.0 }; // 3 successes, 2 failures
-                ctx.observe(&format!("obs_{i}"), &bernoulli(theta.to_f64()), obs_value)?;
+                ctx.observe(&format!("obs_{i}"), &bernoulli(theta), obs_value)?;
             }
 
             mcmc_samples += 1;
@@ -381,16 +381,16 @@ fn test_context_vs_mcmc_context_performance() -> Result<(), Box<dyn std::error::
 /// This verifies the address caching and pre-warming functionality.
 #[test]
 fn test_mcmc_context_cache_optimization() -> Result<(), Box<dyn std::error::Error>> {
-    let mut ctx = MCMCContext::<SimpleScalar>::with_capacity(10);
+    let mut ctx = MCMCContext::<SimpleBackend>::with_capacity(10);
 
     // Pre-warm cache with expected addresses
     ctx.prewarm_cache(&["theta", "obs_0", "obs_1", "obs_2"]);
 
     // Use the pre-warmed addresses
     let theta = ctx.sample("theta", &beta(1.0, 1.0))?;
-    ctx.observe("obs_0", &bernoulli(theta.to_f64()), 1.0)?;
-    ctx.observe("obs_1", &bernoulli(theta.to_f64()), 0.0)?;
-    ctx.observe("obs_2", &bernoulli(theta.to_f64()), 1.0)?;
+    ctx.observe("obs_0", &bernoulli(theta), 1.0)?;
+    ctx.observe("obs_1", &bernoulli(theta), 0.0)?;
+    ctx.observe("obs_2", &bernoulli(theta), 1.0)?;
 
     // Verify cache hit ratio is good (simplified metric)
     let hit_ratio = ctx.cache_hit_ratio();
@@ -416,7 +416,7 @@ fn benchmark_cache_prewarming_impact() -> Result<(), Box<dyn std::error::Error>>
     // Benchmark without cache pre-warming
     let start = Instant::now();
     for _ in 0..ITERATIONS {
-        let mut ctx = MCMCContext::<SimpleScalar>::new();
+        let mut ctx = MCMCContext::<SimpleBackend>::new();
 
         // Simulate realistic MCMC operations
         for (i, &addr) in addresses.iter().enumerate() {
@@ -432,7 +432,7 @@ fn benchmark_cache_prewarming_impact() -> Result<(), Box<dyn std::error::Error>>
     // Benchmark with cache pre-warming
     let start = Instant::now();
     for _ in 0..ITERATIONS {
-        let mut ctx = MCMCContext::<SimpleScalar>::new();
+        let mut ctx = MCMCContext::<SimpleBackend>::new();
         ctx.prewarm_cache(&addresses);
 
         // Same operations with pre-warmed cache

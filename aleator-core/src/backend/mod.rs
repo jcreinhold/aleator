@@ -32,16 +32,23 @@
 //! }
 //! ```
 
+#![allow(clippy::indexing_slicing)] // Tensor indexing is bounds-checked elsewhere
+
 use core::fmt::Debug;
 
 #[cfg(test)]
 mod proptest;
+
+pub mod simple_tensor;
+pub mod tensor;
 
 #[cfg(feature = "burn-backend")]
 pub mod burn;
 
 #[cfg(feature = "burn-backend")]
 pub use burn::BurnBackend;
+
+pub use tensor::TensorBackend;
 
 /// Trait for computation backends supporting probabilistic operations.
 ///
@@ -58,7 +65,20 @@ pub trait ComputationBackend: Send + Sync + Debug + 'static {
     /// The scalar type used for computations.
     ///
     /// Must support basic arithmetic and conversions.
-    type Scalar: Clone + PartialOrd + Debug + Send + Sync;
+    /// Implements arithmetic operators for natural expression syntax.
+    type Scalar: Clone
+        + PartialOrd
+        + Debug
+        + Send
+        + Sync
+        + std::ops::Add<Output = Self::Scalar>
+        + std::ops::Sub<Output = Self::Scalar>
+        + std::ops::Mul<Output = Self::Scalar>
+        + std::ops::Div<Output = Self::Scalar>
+        + for<'a> std::ops::Add<&'a Self::Scalar, Output = Self::Scalar>
+        + for<'a> std::ops::Sub<&'a Self::Scalar, Output = Self::Scalar>
+        + for<'a> std::ops::Mul<&'a Self::Scalar, Output = Self::Scalar>
+        + for<'a> std::ops::Div<&'a Self::Scalar, Output = Self::Scalar>;
 
     /// Tensor type for batch operations.
     ///
@@ -240,7 +260,7 @@ pub struct SimpleBackend;
 
 impl ComputationBackend for SimpleBackend {
     type Scalar = f64;
-    type Tensor = Vec<f64>;
+    type Tensor = simple_tensor::SimpleTensor;
 
     #[inline]
     fn from_f64(x: f64) -> Self::Scalar {
@@ -351,59 +371,65 @@ impl ComputationBackend for SimpleBackend {
 
     #[inline]
     fn scalars_to_tensor(scalars: &[Self::Scalar]) -> Self::Tensor {
-        scalars.to_vec()
+        simple_tensor::SimpleTensor::new(scalars.to_vec(), vec![scalars.len()])
     }
 
     #[inline]
     fn tensor_to_scalars(tensor: &Self::Tensor) -> Vec<Self::Scalar> {
-        tensor.clone()
+        tensor.data.clone()
     }
 
     #[inline]
     fn broadcast_scalar(scalar: &Self::Scalar, count: usize) -> Self::Tensor {
-        vec![*scalar; count]
+        simple_tensor::SimpleTensor::new(vec![*scalar; count], vec![count])
     }
 
     #[inline]
     fn tensor_len(tensor: &Self::Tensor) -> usize {
-        tensor.len()
+        tensor.numel()
     }
 
     #[inline]
     fn tensor_add(a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
-        assert_eq!(a.len(), b.len(), "Tensor dimensions must match for addition");
-        a.iter().zip(b.iter()).map(|(x, y)| x + y).collect()
+        assert_eq!(a.shape, b.shape, "Tensor shapes must match for addition");
+        let result_data: Vec<f64> = a.data.iter().zip(&b.data).map(|(x, y)| x + y).collect();
+        simple_tensor::SimpleTensor::new(result_data, a.shape.clone())
     }
 
     #[inline]
     fn tensor_mul(a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
-        assert_eq!(a.len(), b.len(), "Tensor dimensions must match for multiplication");
-        a.iter().zip(b.iter()).map(|(x, y)| x * y).collect()
+        assert_eq!(a.shape, b.shape, "Tensor shapes must match for multiplication");
+        let result_data: Vec<f64> = a.data.iter().zip(&b.data).map(|(x, y)| x * y).collect();
+        simple_tensor::SimpleTensor::new(result_data, a.shape.clone())
     }
 
     #[inline]
     fn tensor_mul_scalar(tensor: &Self::Tensor, scalar: &Self::Scalar) -> Self::Tensor {
-        tensor.iter().map(|x| x * scalar).collect()
+        let result_data: Vec<f64> = tensor.data.iter().map(|x| x * scalar).collect();
+        simple_tensor::SimpleTensor::new(result_data, tensor.shape.clone())
     }
 
     #[inline]
     fn tensor_add_scalar(tensor: &Self::Tensor, scalar: &Self::Scalar) -> Self::Tensor {
-        tensor.iter().map(|x| x + scalar).collect()
+        let result_data: Vec<f64> = tensor.data.iter().map(|x| x + scalar).collect();
+        simple_tensor::SimpleTensor::new(result_data, tensor.shape.clone())
     }
 
     #[inline]
     fn tensor_sum(tensor: &Self::Tensor) -> Self::Scalar {
-        tensor.iter().sum()
+        tensor.data.iter().sum()
     }
 
     #[inline]
     fn tensor_exp(tensor: &Self::Tensor) -> Self::Tensor {
-        tensor.iter().map(|x| x.exp()).collect()
+        let result_data: Vec<f64> = tensor.data.iter().map(|x| x.exp()).collect();
+        simple_tensor::SimpleTensor::new(result_data, tensor.shape.clone())
     }
 
     #[inline]
     fn tensor_log(tensor: &Self::Tensor) -> Self::Tensor {
-        tensor.iter().map(|x| x.ln()).collect()
+        let result_data: Vec<f64> = tensor.data.iter().map(|x| x.ln()).collect();
+        simple_tensor::SimpleTensor::new(result_data, tensor.shape.clone())
     }
 }
 
@@ -519,7 +545,8 @@ mod tests {
     fn test_scalars_to_tensor_conversion() {
         let scalars = vec![1.0, 2.0, 3.0, 4.0];
         let tensor = SimpleBackend::scalars_to_tensor(&scalars);
-        assert_eq!(tensor, vec![1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(tensor.data, vec![1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(tensor.shape, vec![4]);
 
         let back_to_scalars = SimpleBackend::tensor_to_scalars(&tensor);
         assert_eq!(scalars, back_to_scalars);
@@ -529,41 +556,46 @@ mod tests {
     fn test_broadcast_scalar() {
         let scalar = 2.5;
         let tensor = SimpleBackend::broadcast_scalar(&scalar, 4);
-        assert_eq!(tensor, vec![2.5, 2.5, 2.5, 2.5]);
+        let data = SimpleBackend::tensor_to_scalars(&tensor);
+        assert_eq!(data, vec![2.5, 2.5, 2.5, 2.5]);
         assert_eq!(SimpleBackend::tensor_len(&tensor), 4);
     }
 
     #[test]
     fn test_tensor_arithmetic() {
-        let a = vec![1.0, 2.0, 3.0];
-        let b = vec![4.0, 5.0, 6.0];
+        let a = SimpleBackend::scalars_to_tensor(&[1.0, 2.0, 3.0]);
+        let b = SimpleBackend::scalars_to_tensor(&[4.0, 5.0, 6.0]);
 
         // Addition
         let sum = SimpleBackend::tensor_add(&a, &b);
-        assert_eq!(sum, vec![5.0, 7.0, 9.0]);
+        let sum_data = SimpleBackend::tensor_to_scalars(&sum);
+        assert_eq!(sum_data, vec![5.0, 7.0, 9.0]);
 
         // Multiplication
         let product = SimpleBackend::tensor_mul(&a, &b);
-        assert_eq!(product, vec![4.0, 10.0, 18.0]);
+        let product_data = SimpleBackend::tensor_to_scalars(&product);
+        assert_eq!(product_data, vec![4.0, 10.0, 18.0]);
     }
 
     #[test]
     fn test_tensor_scalar_operations() {
-        let tensor = vec![1.0, 2.0, 3.0];
+        let tensor = SimpleBackend::scalars_to_tensor(&[1.0, 2.0, 3.0]);
         let scalar = 2.0;
 
         // Scalar multiplication
         let scaled = SimpleBackend::tensor_mul_scalar(&tensor, &scalar);
-        assert_eq!(scaled, vec![2.0, 4.0, 6.0]);
+        let scaled_data = SimpleBackend::tensor_to_scalars(&scaled);
+        assert_eq!(scaled_data, vec![2.0, 4.0, 6.0]);
 
         // Scalar addition
         let shifted = SimpleBackend::tensor_add_scalar(&tensor, &scalar);
-        assert_eq!(shifted, vec![3.0, 4.0, 5.0]);
+        let shifted_data = SimpleBackend::tensor_to_scalars(&shifted);
+        assert_eq!(shifted_data, vec![3.0, 4.0, 5.0]);
     }
 
     #[test]
     fn test_tensor_reductions() {
-        let tensor = vec![1.0, 2.0, 3.0, 4.0];
+        let tensor = SimpleBackend::scalars_to_tensor(&[1.0, 2.0, 3.0, 4.0]);
         let sum = SimpleBackend::tensor_sum(&tensor);
         assert_relative_eq!(sum, 10.0, epsilon = f64::EPSILON);
 
@@ -572,59 +604,54 @@ mod tests {
 
     #[test]
     fn test_tensor_transcendental() {
-        let tensor = vec![0.0, 1.0, 2.0];
+        let tensor = SimpleBackend::scalars_to_tensor(&[0.0, 1.0, 2.0]);
 
         // Exponential
         let exp_tensor = SimpleBackend::tensor_exp(&tensor);
-        assert_relative_eq!(exp_tensor.first().copied().unwrap(), 1.0, epsilon = 1e-10);
-        assert_relative_eq!(
-            exp_tensor.get(1).copied().unwrap(),
-            std::f64::consts::E,
-            epsilon = 1e-10
-        );
-        assert_relative_eq!(
-            exp_tensor.get(2).copied().unwrap(),
-            std::f64::consts::E.powi(2),
-            epsilon = 1e-10
-        );
+        let exp_data = SimpleBackend::tensor_to_scalars(&exp_tensor);
+        assert_relative_eq!(exp_data[0], 1.0, epsilon = 1e-10);
+        assert_relative_eq!(exp_data[1], std::f64::consts::E, epsilon = 1e-10);
+        assert_relative_eq!(exp_data[2], std::f64::consts::E.powi(2), epsilon = 1e-10);
 
         // Logarithm
-        let log_input = vec![1.0, std::f64::consts::E, std::f64::consts::E.powi(2)];
+        let log_input = SimpleBackend::scalars_to_tensor(&[1.0, std::f64::consts::E, std::f64::consts::E.powi(2)]);
         let log_tensor = SimpleBackend::tensor_log(&log_input);
-        assert_relative_eq!(log_tensor.first().copied().unwrap(), 0.0, epsilon = 1e-10);
-        assert_relative_eq!(log_tensor.get(1).copied().unwrap(), 1.0, epsilon = 1e-10);
-        assert_relative_eq!(log_tensor.get(2).copied().unwrap(), 2.0, epsilon = 1e-10);
+        let log_data = SimpleBackend::tensor_to_scalars(&log_tensor);
+        assert_relative_eq!(log_data[0], 0.0, epsilon = 1e-10);
+        assert_relative_eq!(log_data[1], 1.0, epsilon = 1e-10);
+        assert_relative_eq!(log_data[2], 2.0, epsilon = 1e-10);
     }
 
     #[test]
     fn test_tensor_empty_and_single_element() {
         // Empty tensor
-        let empty = vec![];
+        let empty = SimpleBackend::scalars_to_tensor(&[]);
         assert_eq!(SimpleBackend::tensor_len(&empty), 0);
         assert_relative_eq!(SimpleBackend::tensor_sum(&empty), 0.0, epsilon = f64::EPSILON);
 
         // Single element
-        let single = vec![42.0];
+        let single = SimpleBackend::scalars_to_tensor(&[42.0]);
         assert_eq!(SimpleBackend::tensor_len(&single), 1);
         assert_relative_eq!(SimpleBackend::tensor_sum(&single), 42.0, epsilon = f64::EPSILON);
 
         let doubled = SimpleBackend::tensor_mul_scalar(&single, &2.0);
-        assert_relative_eq!(doubled.first().copied().unwrap(), 84.0, epsilon = f64::EPSILON);
+        let doubled_data = SimpleBackend::tensor_to_scalars(&doubled);
+        assert_relative_eq!(doubled_data[0], 84.0, epsilon = f64::EPSILON);
     }
 
     #[test]
-    #[should_panic(expected = "Tensor dimensions must match for addition")]
+    #[should_panic(expected = "Tensor shapes must match for addition")]
     fn test_tensor_dimension_mismatch_add() {
-        let a = vec![1.0, 2.0];
-        let b = vec![1.0, 2.0, 3.0];
+        let a = SimpleBackend::scalars_to_tensor(&[1.0, 2.0]);
+        let b = SimpleBackend::scalars_to_tensor(&[1.0, 2.0, 3.0]);
         SimpleBackend::tensor_add(&a, &b);
     }
 
     #[test]
-    #[should_panic(expected = "Tensor dimensions must match for multiplication")]
+    #[should_panic(expected = "Tensor shapes must match for multiplication")]
     fn test_tensor_dimension_mismatch_mul() {
-        let a = vec![1.0, 2.0];
-        let b = vec![1.0, 2.0, 3.0];
+        let a = SimpleBackend::scalars_to_tensor(&[1.0, 2.0]);
+        let b = SimpleBackend::scalars_to_tensor(&[1.0, 2.0, 3.0]);
         SimpleBackend::tensor_mul(&a, &b);
     }
 }

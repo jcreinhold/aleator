@@ -2,7 +2,7 @@
 
 use super::super::{InferenceError, MCMCConfig, MCMCResult};
 use crate::context::{Context, ContextError};
-use crate::scalar::Scalar;
+use aleator_core::backend::ComputationBackend;
 
 /// Trait for MCMC sampling algorithms.
 ///
@@ -11,8 +11,8 @@ use crate::scalar::Scalar;
 ///
 /// # Type Parameters
 ///
-/// * `S` - The scalar type used for computations (e.g., `SimpleScalar`, `AutodiffScalar`)
-pub trait MCMCSampler<S: Scalar> {
+/// * `B` - The computation backend used for computations (e.g., `SimpleBackend`, `BurnBackend`)
+pub trait MCMCSampler<B: ComputationBackend> {
     /// Sample from a probabilistic program using this MCMC algorithm.
     ///
     /// # Arguments
@@ -33,16 +33,16 @@ pub trait MCMCSampler<S: Scalar> {
     /// - Convergence diagnostics cannot be computed
     fn sample<F>(&self, program: F, config: MCMCConfig) -> Result<MCMCResult<f64>, InferenceError>
     where
-        F: Fn(&mut Context<S>) -> Result<f64, ContextError> + Copy + Sync;
+        F: Fn(&mut Context<B>) -> Result<f64, ContextError> + Copy + Sync;
 
     /// Returns the name of this MCMC algorithm for diagnostics and logging.
     fn algorithm_name(&self) -> &'static str;
 
     /// Returns whether this algorithm supports automatic differentiation.
     ///
-    /// This is used to determine compatibility with different scalar types:
-    /// - `false`: Works with `SimpleScalar` (derivative-free algorithms like MH)
-    /// - `true`: Requires `AutodiffScalar` (gradient-based algorithms like HMC/NUTS)
+    /// This is used to determine compatibility with different backend types:
+    /// - `false`: Works with `SimpleBackend` (derivative-free algorithms like MH)
+    /// - `true`: Requires `BurnBackend` or other autodiff backend (gradient-based algorithms like HMC/NUTS)
     fn requires_autodiff(&self) -> bool {
         false
     }
@@ -63,7 +63,7 @@ pub trait MCMCSampler<S: Scalar> {
 /// This trait abstracts the core transition step of MCMC algorithms,
 /// allowing for modular composition of different proposal mechanisms,
 /// acceptance criteria, and adaptation strategies.
-pub trait MCMCKernel<S: Scalar> {
+pub trait MCMCKernel<B: ComputationBackend> {
     /// The state type that this kernel operates on.
     type State;
 
@@ -122,7 +122,7 @@ pub trait MCMCKernel<S: Scalar> {
 ///
 /// Different initialization methods can significantly impact MCMC performance,
 /// especially for multimodal distributions or models with complex geometry.
-pub trait MCMCInitializer<S: Scalar> {
+pub trait MCMCInitializer<B: ComputationBackend> {
     /// The state type this initializer produces.
     type State;
 

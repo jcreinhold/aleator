@@ -1,3 +1,4 @@
+#![allow(clippy::type_repetition_in_bounds)]
 //! Specialized Context optimized for MCMC algorithms.
 //!
 //! This module provides `MCMCContext`, a high-performance alternative to the standard
@@ -7,7 +8,7 @@
 use super::distribution::Distribution;
 use super::error::ContextError;
 use super::trace::{ExecutionTrace, SampleSite};
-use crate::scalar::Scalar;
+use aleator_core::backend::ComputationBackend;
 use rand::rngs::StdRng;
 use rand::{RngCore, SeedableRng};
 use std::collections::HashMap;
@@ -16,7 +17,7 @@ use std::collections::HashMap;
 ///
 /// `MCMCContext` provides the same interface as `Context` but with optimizations for
 /// single-threaded MCMC usage:
-/// - No Arc<RwLock> overhead (direct trace access)
+/// - No `Arc<RwLock<...>>` overhead (direct trace access)
 /// - Pre-allocated address strings for common patterns
 /// - Optimized for trace replay scenarios
 /// - Zero-allocation mode for repeated operations
@@ -27,9 +28,9 @@ use std::collections::HashMap;
 ///
 /// ```rust
 /// use aleator::context::MCMCContext;
-/// use aleator::scalar::SimpleScalar;
+/// use aleator_core::backend::SimpleBackend;
 ///
-/// let mut ctx = MCMCContext::<SimpleScalar>::new();
+/// let mut ctx = MCMCContext::<SimpleBackend>::new();
 /// // Use same interface as Context...
 /// ```
 ///
@@ -39,9 +40,9 @@ use std::collections::HashMap;
 /// - Eliminated lock contention (single-threaded within each chain)
 /// - Specialized replay path with minimal overhead
 /// - Pre-computed address strings for common access patterns
-pub struct MCMCContext<S: Scalar> {
-    /// Direct execution trace (no Arc<RwLock> wrapper).
-    trace: ExecutionTrace<S>,
+pub struct MCMCContext<B: ComputationBackend + Clone> {
+    /// Direct execution trace (no `Arc<RwLock>` wrapper).
+    trace: ExecutionTrace<B>,
 
     /// Random number generator.
     rng: Box<dyn RngCore + Send>,
@@ -50,7 +51,7 @@ pub struct MCMCContext<S: Scalar> {
     address_stack: Vec<String>,
 
     /// Optional trace to replay for deterministic execution.
-    replay_trace: Option<ExecutionTrace<S>>,
+    replay_trace: Option<ExecutionTrace<B>>,
 
     /// Pre-allocated address cache to avoid string allocations.
     address_cache: HashMap<String, String>,
@@ -59,7 +60,7 @@ pub struct MCMCContext<S: Scalar> {
     address_buffer: String,
 }
 
-impl<S: Scalar> MCMCContext<S> {
+impl<B: ComputationBackend + Clone> MCMCContext<B> {
     /// Creates a new MCMC-optimized context.
     pub fn new() -> Self {
         Self {
@@ -100,7 +101,7 @@ impl<S: Scalar> MCMCContext<S> {
     }
 
     /// Creates a new context for trace replay with optimizations.
-    pub fn with_trace_replay(replay_trace: ExecutionTrace<S>) -> Self {
+    pub fn with_trace_replay(replay_trace: ExecutionTrace<B>) -> Self {
         let capacity = replay_trace.len();
         Self {
             trace: ExecutionTrace::with_capacity(capacity),
@@ -119,9 +120,9 @@ impl<S: Scalar> MCMCContext<S> {
     /// Returns an error if:
     /// - The address already exists in the trace
     /// - The log probability is invalid (NaN or -inf)
-    pub fn sample<D>(&mut self, name: &str, distribution: &D) -> Result<S, ContextError>
+    pub fn sample<D>(&mut self, name: &str, distribution: &D) -> Result<B::Scalar, ContextError>
     where
-        D: Distribution<S>,
+        D: Distribution<B>,
     {
         let address = self.make_address_optimized(name);
 
@@ -129,16 +130,16 @@ impl<S: Scalar> MCMCContext<S> {
         if let Some(ref replay_trace) = self.replay_trace {
             if let Some(site) = replay_trace.get_site(&address) {
                 // Use the value from the replay trace
-                let value = site.value;
-                let log_prob = distribution.log_prob(value);
+                let value = site.value.clone();
+                let log_prob = distribution.log_prob(&value);
 
                 // Validate log probability
-                if !log_prob.is_finite() || log_prob.to_f64() == f64::NEG_INFINITY {
-                    return Err(ContextError::InvalidLogProb(log_prob.to_f64()));
+                if !B::is_finite(&log_prob) || B::to_f64(&log_prob) == f64::NEG_INFINITY {
+                    return Err(ContextError::InvalidLogProb(B::to_f64(&log_prob)));
                 }
 
                 // Record in current trace (direct access, no locks)
-                let site = SampleSite::new(address, value, log_prob, distribution.dist_info(), false);
+                let site = SampleSite::new(address, value.clone(), log_prob, distribution.dist_info(), false);
                 self.trace.add_site(site)?;
 
                 return Ok(value);
@@ -147,14 +148,15 @@ impl<S: Scalar> MCMCContext<S> {
 
         // Normal sampling mode
         let value = distribution.sample(&mut self.rng);
-        let log_prob = distribution.log_prob(value);
+        let log_prob = distribution.log_prob(&value);
 
         // Validate log probability
-        if !log_prob.is_finite() || log_prob.to_f64() == f64::NEG_INFINITY {
-            return Err(ContextError::InvalidLogProb(log_prob.to_f64()));
+        let log_prob_f64 = B::to_f64(&log_prob);
+        if !log_prob_f64.is_finite() || log_prob_f64 == f64::NEG_INFINITY {
+            return Err(ContextError::InvalidLogProb(log_prob_f64));
         }
 
-        let site = SampleSite::new(address, value, log_prob, distribution.dist_info(), false);
+        let site = SampleSite::new(address, value.clone(), log_prob, distribution.dist_info(), false);
         self.trace.add_site(site)?;
 
         Ok(value)
@@ -167,15 +169,16 @@ impl<S: Scalar> MCMCContext<S> {
     /// Returns an error if the observed site cannot be added to the trace.
     pub fn observe<D>(&mut self, name: &str, distribution: &D, observed: f64) -> Result<(), ContextError>
     where
-        D: Distribution<S>,
+        D: Distribution<B>,
     {
         let address = self.make_address_optimized(name);
-        let value = S::from_f64(observed);
-        let log_prob = distribution.log_prob(value);
+        let value = B::from_f64(observed);
+        let log_prob = distribution.log_prob(&value);
 
         // Validate log probability
-        if !log_prob.is_finite() || log_prob.to_f64() == f64::NEG_INFINITY {
-            return Err(ContextError::InvalidLogProb(log_prob.to_f64()));
+        let log_prob_f64 = B::to_f64(&log_prob);
+        if !log_prob_f64.is_finite() || log_prob_f64 == f64::NEG_INFINITY {
+            return Err(ContextError::InvalidLogProb(log_prob_f64));
         }
 
         let site = SampleSite::new(address, value, log_prob, distribution.dist_info(), true);
@@ -235,18 +238,18 @@ impl<S: Scalar> MCMCContext<S> {
     }
 
     /// Gets the current execution trace (direct access, no cloning).
-    pub const fn trace(&self) -> &ExecutionTrace<S> {
+    pub const fn trace(&self) -> &ExecutionTrace<B> {
         &self.trace
     }
 
     /// Gets a mutable reference to the execution trace.
     #[allow(clippy::missing_const_for_fn)] // Cannot be const due to &mut self
-    pub fn trace_mut(&mut self) -> &mut ExecutionTrace<S> {
+    pub fn trace_mut(&mut self) -> &mut ExecutionTrace<B> {
         &mut self.trace
     }
 
     /// Gets the current total log probability.
-    pub const fn log_prob(&self) -> S {
+    pub fn log_prob(&self) -> B::Scalar {
         self.trace.total_log_prob()
     }
 
@@ -303,7 +306,7 @@ impl<S: Scalar> MCMCContext<S> {
 
     /// Creates a lightweight copy for proposal generation.
     ///
-    /// This is much faster than cloning a regular Context with Arc<RwLock>.
+    /// This is much faster than cloning a regular Context with `Arc<RwLock>`.
     #[must_use]
     pub fn propose_copy(&self) -> Self {
         Self {
@@ -317,7 +320,7 @@ impl<S: Scalar> MCMCContext<S> {
     }
 }
 
-impl<S: Scalar> Default for MCMCContext<S> {
+impl<B: ComputationBackend + Clone> Default for MCMCContext<B> {
     fn default() -> Self {
         Self::new()
     }
@@ -326,12 +329,12 @@ impl<S: Scalar> Default for MCMCContext<S> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scalar::SimpleScalar;
+    use aleator_core::backend::SimpleBackend;
     use aleator_core::distributions::normal;
 
     #[test]
     fn test_mcmc_context_basic_operations() {
-        let mut ctx = MCMCContext::<SimpleScalar>::new();
+        let mut ctx = MCMCContext::<SimpleBackend>::new();
         let dist = normal(0.0, 1.0);
 
         // Test sampling
@@ -351,7 +354,7 @@ mod tests {
 
     #[test]
     fn test_mcmc_context_with_capacity() {
-        let ctx = MCMCContext::<SimpleScalar>::with_capacity(10);
+        let ctx = MCMCContext::<SimpleBackend>::with_capacity(10);
 
         // Should have pre-allocated capacity
         assert_eq!(ctx.trace().len(), 0);
@@ -360,7 +363,7 @@ mod tests {
 
     #[test]
     fn test_mcmc_context_address_optimization() {
-        let mut ctx = MCMCContext::<SimpleScalar>::new();
+        let mut ctx = MCMCContext::<SimpleBackend>::new();
         let dist = normal(0.0, 1.0);
 
         // Test hierarchical addressing
@@ -376,7 +379,7 @@ mod tests {
 
     #[test]
     fn test_mcmc_context_scope_management() {
-        let mut ctx = MCMCContext::<SimpleScalar>::new();
+        let mut ctx = MCMCContext::<SimpleBackend>::new();
         let dist = normal(0.0, 1.0);
 
         let result = ctx.with_scope("model", |ctx| {
@@ -389,7 +392,7 @@ mod tests {
 
     #[test]
     fn test_mcmc_context_replay_mode() {
-        let mut ctx = MCMCContext::<SimpleScalar>::new();
+        let mut ctx = MCMCContext::<SimpleBackend>::new();
         let dist = normal(0.0, 1.0);
 
         // Create initial trace
@@ -401,12 +404,12 @@ mod tests {
 
         // Sample should return same value
         let value2 = replay_ctx.sample("x", &dist).unwrap();
-        assert!((value1.to_f64() - value2.to_f64()).abs() < f64::EPSILON);
+        assert!((value1 - value2).abs() < f64::EPSILON);
     }
 
     #[test]
     fn test_mcmc_context_prewarm_cache() {
-        let mut ctx = MCMCContext::<SimpleScalar>::new();
+        let mut ctx = MCMCContext::<SimpleBackend>::new();
 
         ctx.prewarm_cache(&["x", "y", "z"]);
         assert!(ctx.address_cache.len() >= 3);
@@ -414,7 +417,7 @@ mod tests {
 
     #[test]
     fn test_mcmc_context_direct_trace_access() {
-        let mut ctx = MCMCContext::<SimpleScalar>::new();
+        let mut ctx = MCMCContext::<SimpleBackend>::new();
         let dist = normal(0.0, 1.0);
 
         ctx.sample("x", &dist).unwrap();

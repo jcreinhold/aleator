@@ -34,9 +34,6 @@ pub use aleator_derive::*;
 // Original aleator modules
 pub mod context;
 pub mod inference;
-pub mod program;
-pub mod scalar;
-pub mod trace;
 
 // Maintain original exports
 // Re-export the core Distribution trait
@@ -44,10 +41,7 @@ pub use CoreDistribution as Distribution;
 
 // New inference API exports
 pub use context::Context;
-pub use inference::{Algorithm, InferenceConfig, InferenceError, InferenceResult, infer};
-pub use program::{Address, Program, ProgramError};
-pub use scalar::{Scalar, SimpleScalar};
-pub use trace::{SampleSite, Trace, TraceError};
+pub use inference::{Algorithm, InferenceConfig, InferenceError, InferenceResult, Program, infer};
 
 /// Result type alias for aleator operations.
 pub type Result<T> = std::result::Result<T, Error>;
@@ -55,13 +49,13 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// Main error type for the aleator crate.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// Error in program execution.
-    #[error("Program error: {0}")]
-    Program(#[from] ProgramError),
+    /// Error in context operations.
+    #[error("Context error: {0}")]
+    Context(#[from] context::ContextError),
 
-    /// Error in trace operations.
-    #[error("Trace error: {0}")]
-    Trace(#[from] TraceError),
+    /// Error in inference operations.
+    #[error("Inference error: {0}")]
+    Inference(#[from] inference::InferenceError),
 
     /// Error in distribution operations.
     #[error("Distribution error: {0}")]

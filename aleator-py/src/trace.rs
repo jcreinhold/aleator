@@ -1,13 +1,13 @@
 //! Execution trace types for Python bindings
 
 use aleator::context::{ExecutionTrace as RustTrace, SampleSite as RustSampleSite};
-use aleator::scalar::{Scalar, SimpleScalar};
+use aleator_core::backend::{ComputationBackend, SimpleBackend};
 use pyo3::prelude::*;
 
 /// Python wrapper for trace site
 #[pyclass(name = "TraceSite")]
 pub struct PyTraceSite {
-    pub inner: RustSampleSite<SimpleScalar>,
+    pub inner: RustSampleSite<SimpleBackend>,
 }
 
 #[pymethods]
@@ -39,13 +39,13 @@ impl PyTraceSite {
     /// Get the sampled or observed value
     #[getter]
     fn value(&self) -> f64 {
-        self.inner.value.to_f64()
+        <SimpleBackend as ComputationBackend>::to_f64(&self.inner.value)
     }
 
     /// Get the log probability at this site
     #[getter]
     fn log_prob(&self) -> f64 {
-        self.inner.log_prob.to_f64()
+        <SimpleBackend as ComputationBackend>::to_f64(&self.inner.log_prob)
     }
 
     /// Get the distribution type name
@@ -72,8 +72,8 @@ impl PyTraceSite {
             "TraceSite(address='{}', is_sample={}, value={:.4}, log_prob={:.4}, observed={})",
             self.inner.address,
             !self.inner.is_observed,
-            self.inner.value.to_f64(),
-            self.inner.log_prob.to_f64(),
+            <SimpleBackend as ComputationBackend>::to_f64(&self.inner.value),
+            <SimpleBackend as ComputationBackend>::to_f64(&self.inner.log_prob),
             if self.inner.is_observed { "True" } else { "False" }
         )
     }
@@ -82,7 +82,7 @@ impl PyTraceSite {
 /// Python wrapper for execution trace
 #[pyclass(name = "ExecutionTrace")]
 pub struct PyExecutionTrace {
-    pub inner: RustTrace<SimpleScalar>,
+    pub inner: RustTrace<SimpleBackend>,
 }
 
 #[pymethods]
@@ -116,12 +116,12 @@ impl PyExecutionTrace {
     /// Get total log probability
     #[getter]
     fn log_prob(&self) -> f64 {
-        self.inner.total_log_prob().to_f64()
+        <SimpleBackend as ComputationBackend>::to_f64(&self.inner.total_log_prob())
     }
 
     /// Get total log probability (method version for compatibility)
     fn total_log_prob(&self) -> f64 {
-        self.inner.total_log_prob().to_f64()
+        <SimpleBackend as ComputationBackend>::to_f64(&self.inner.total_log_prob())
     }
 
     /// Get log prior probability
@@ -129,7 +129,7 @@ impl PyExecutionTrace {
         self.inner
             .iter()
             .filter(|site| !site.is_observed)
-            .map(|site| site.log_prob.to_f64())
+            .map(|site| <SimpleBackend as ComputationBackend>::to_f64(&site.log_prob))
             .sum()
     }
 
@@ -138,7 +138,7 @@ impl PyExecutionTrace {
         self.inner
             .iter()
             .filter(|site| site.is_observed)
-            .map(|site| site.log_prob.to_f64())
+            .map(|site| <SimpleBackend as ComputationBackend>::to_f64(&site.log_prob))
             .sum()
     }
 
@@ -159,7 +159,7 @@ impl PyExecutionTrace {
         format!(
             "ExecutionTrace(sites={}, total_log_prob={:.4})",
             self.inner.len(),
-            self.inner.total_log_prob().to_f64()
+            <SimpleBackend as ComputationBackend>::to_f64(&self.inner.total_log_prob())
         )
     }
 }
