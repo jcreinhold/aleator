@@ -233,3 +233,282 @@ impl<B: GradientBackend> LeapfrogIntegrator<B> {
         &self.mass_matrix
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::indexing_slicing)]
+
+    use super::*;
+    use aleator_core::backend::ComputationBackend;
+    use approx::{assert_abs_diff_eq, assert_relative_eq};
+
+    // Simple unit tests for leapfrog integrator validation and mathematical properties
+
+    #[test]
+    #[cfg(feature = "burn-backend")]
+    fn test_leapfrog_step_size_validation() {
+        use aleator_core::backend::BurnBackend;
+        use burn_autodiff::Autodiff;
+
+        type TestBackend = BurnBackend<Autodiff<burn_ndarray::NdArray<f64>>>;
+        let mass_matrix = MassMatrix::<TestBackend>::identity(1);
+
+        // Test invalid step sizes
+        assert!(matches!(
+            LeapfrogIntegrator::new(mass_matrix.clone(), 0.0),
+            Err(LeapfrogError::InvalidStepSize { step_size: s }) if s <= f64::EPSILON
+        ));
+
+        assert!(matches!(
+            LeapfrogIntegrator::new(mass_matrix.clone(), -0.1),
+            Err(LeapfrogError::InvalidStepSize { step_size: s }) if (s - (-0.1)) <= f64::EPSILON
+        ));
+
+        assert!(matches!(
+            LeapfrogIntegrator::new(mass_matrix.clone(), f64::NAN),
+            Err(LeapfrogError::InvalidStepSize { .. })
+        ));
+
+        assert!(matches!(
+            LeapfrogIntegrator::new(mass_matrix, f64::INFINITY),
+            Err(LeapfrogError::InvalidStepSize { .. })
+        ));
+    }
+
+    #[test]
+    #[cfg(feature = "burn-backend")]
+    fn test_leapfrog_valid_creation() {
+        use aleator_core::backend::BurnBackend;
+        use burn_autodiff::Autodiff;
+
+        type TestBackend = BurnBackend<Autodiff<burn_ndarray::NdArray<f64>>>;
+        let mass_matrix = MassMatrix::<TestBackend>::identity(2);
+        let step_size = 0.1;
+
+        let integrator = LeapfrogIntegrator::new(mass_matrix, step_size);
+        assert!(integrator.is_ok());
+
+        let integrator = integrator.unwrap();
+        assert_relative_eq!(integrator.step_size(), step_size, epsilon = 1e-6);
+    }
+
+    #[test]
+    #[cfg(feature = "burn-backend")]
+    fn test_leapfrog_step_size_update() {
+        use aleator_core::backend::BurnBackend;
+        use burn_autodiff::Autodiff;
+
+        type TestBackend = BurnBackend<Autodiff<burn_ndarray::NdArray<f64>>>;
+        let mass_matrix = MassMatrix::<TestBackend>::identity(1);
+        let mut integrator = LeapfrogIntegrator::new(mass_matrix, 0.1).unwrap();
+
+        // Test valid update
+        assert!(integrator.set_step_size(0.05).is_ok());
+        assert_relative_eq!(integrator.step_size(), 0.05, epsilon = 1e-6);
+
+        // Test invalid updates
+        assert!(integrator.set_step_size(0.0).is_err());
+        assert!(integrator.set_step_size(-0.1).is_err());
+        assert!(integrator.set_step_size(f64::NAN).is_err());
+        assert!(integrator.set_step_size(f64::INFINITY).is_err());
+
+        // Step size should remain unchanged after failed update
+        assert_relative_eq!(integrator.step_size(), 0.05, epsilon = 1e-6);
+    }
+
+    #[test]
+    #[cfg(feature = "burn-backend")]
+    fn test_phase_state_validation() {
+        use aleator_core::backend::BurnBackend;
+        use burn_autodiff::Autodiff;
+
+        type TestBackend = BurnBackend<Autodiff<burn_ndarray::NdArray<f64>>>;
+
+        // Test that validate_state catches NaN values
+        let position = vec![TestBackend::from_f64(f64::NAN)];
+        let momentum = vec![TestBackend::from_f64(1.0)];
+        let log_prob = TestBackend::from_f64(-1.0);
+
+        let result = LeapfrogIntegrator::<TestBackend>::validate_state(&position, &momentum, &log_prob);
+        assert!(matches!(result, Err(LeapfrogError::NumericalInstability)));
+
+        // Test that validate_state catches infinite values
+        let position = vec![TestBackend::from_f64(1.0)];
+        let momentum = vec![TestBackend::from_f64(f64::INFINITY)];
+        let log_prob = TestBackend::from_f64(-1.0);
+
+        let result = LeapfrogIntegrator::<TestBackend>::validate_state(&position, &momentum, &log_prob);
+        assert!(matches!(result, Err(LeapfrogError::NumericalInstability)));
+
+        // Test that validate_state passes for finite values
+        let position = vec![TestBackend::from_f64(1.0)];
+        let momentum = vec![TestBackend::from_f64(0.5)];
+        let log_prob = TestBackend::from_f64(-1.0);
+
+        let result = LeapfrogIntegrator::<TestBackend>::validate_state(&position, &momentum, &log_prob);
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    #[cfg(feature = "burn-backend")]
+    fn test_mass_matrix_access() {
+        use aleator_core::backend::BurnBackend;
+        use burn_autodiff::Autodiff;
+
+        type TestBackend = BurnBackend<Autodiff<burn_ndarray::NdArray<f64>>>;
+        let mass_matrix = MassMatrix::<TestBackend>::identity(3);
+        let integrator = LeapfrogIntegrator::new(mass_matrix, 0.1).unwrap();
+
+        // Test that we can access the mass matrix
+        let retrieved_matrix = integrator.mass_matrix();
+        // We can't directly compare mass matrices, but we can check the dimension
+        // by testing with vectors of different sizes
+
+        let test_momentum = vec![
+            TestBackend::from_f64(1.0),
+            TestBackend::from_f64(2.0),
+            TestBackend::from_f64(3.0),
+        ];
+
+        // This should work for a 3x3 identity matrix
+        assert!(retrieved_matrix.apply_inverse(&test_momentum).is_ok());
+
+        // This should fail for wrong dimension
+        let wrong_momentum = vec![TestBackend::from_f64(1.0)];
+        assert!(retrieved_matrix.apply_inverse(&wrong_momentum).is_err());
+    }
+
+    #[test]
+    fn test_leapfrog_error_display() {
+        // Test error message formatting
+        let error = LeapfrogError::InvalidStepSize { step_size: -0.5 };
+        let message = format!("{error}");
+        assert!(message.contains("Invalid step size"));
+        assert!(message.contains("-0.5"));
+
+        let error = LeapfrogError::InvalidSteps { steps: 0 };
+        let message = format!("{error}");
+        assert!(message.contains("Invalid number of steps"));
+        assert!(message.contains('0'));
+
+        let error = LeapfrogError::NumericalInstability;
+        let message = format!("{error}");
+        assert!(message.contains("Numerical instability"));
+    }
+
+    #[test]
+    #[cfg(feature = "burn-backend")]
+    fn test_momentum_half_step_computation() {
+        use aleator_core::backend::BurnBackend;
+        use burn_autodiff::Autodiff;
+
+        type TestBackend = BurnBackend<Autodiff<burn_ndarray::NdArray<f64>>>;
+
+        // Test the momentum half-step calculation: p_new = p_old - (ε/2) * grad
+        let momentum = vec![TestBackend::from_f64(1.0), TestBackend::from_f64(-0.5)];
+        let gradient = vec![TestBackend::from_f64(2.0), TestBackend::from_f64(-1.0)];
+        let half_step = TestBackend::from_f64(0.05); // ε/2 = 0.05
+
+        let result = LeapfrogIntegrator::<TestBackend>::momentum_half_step(&momentum, &gradient, &half_step);
+
+        // Expected: [1.0 - 0.05*2.0, -0.5 - 0.05*(-1.0)] = [0.9, -0.45]
+        assert_abs_diff_eq!(TestBackend::to_f64(&result[0]), 0.9, epsilon = 1e-6);
+        assert_abs_diff_eq!(TestBackend::to_f64(&result[1]), -0.45, epsilon = 1e-6);
+    }
+
+    #[test]
+    #[cfg(feature = "burn-backend")]
+    fn test_position_step_computation() {
+        use aleator_core::backend::BurnBackend;
+        use burn_autodiff::Autodiff;
+
+        type TestBackend = BurnBackend<Autodiff<burn_ndarray::NdArray<f64>>>;
+
+        // Test the position update: θ_new = θ_old + ε * M^(-1) * p
+        let position = vec![TestBackend::from_f64(1.0), TestBackend::from_f64(0.5)];
+        let momentum = vec![TestBackend::from_f64(0.4), TestBackend::from_f64(-0.8)];
+        let step_size = TestBackend::from_f64(0.1);
+        let mass_matrix = MassMatrix::<TestBackend>::identity(2); // M^(-1) = I
+
+        let result = LeapfrogIntegrator::<TestBackend>::position_step(&position, &momentum, &step_size, &mass_matrix);
+
+        // Expected: [1.0 + 0.1*0.4, 0.5 + 0.1*(-0.8)] = [1.04, 0.42]
+        assert_abs_diff_eq!(TestBackend::to_f64(&result[0]), 1.04, epsilon = 1e-6);
+        assert_abs_diff_eq!(TestBackend::to_f64(&result[1]), 0.42, epsilon = 1e-6);
+    }
+
+    #[test]
+    #[cfg(feature = "burn-backend")]
+    fn test_position_step_with_diagonal_mass() {
+        use aleator_core::backend::BurnBackend;
+        use burn_autodiff::Autodiff;
+
+        type TestBackend = BurnBackend<Autodiff<burn_ndarray::NdArray<f64>>>;
+
+        // Test position update with diagonal mass matrix
+        let position = vec![TestBackend::from_f64(1.0), TestBackend::from_f64(0.5)];
+        let momentum = vec![TestBackend::from_f64(0.4), TestBackend::from_f64(-0.8)];
+        let step_size = TestBackend::from_f64(0.1);
+        let mass_matrix = MassMatrix::<TestBackend>::diagonal(vec![2.0, 0.5]).unwrap();
+
+        let result = LeapfrogIntegrator::<TestBackend>::position_step(&position, &momentum, &step_size, &mass_matrix);
+
+        // Expected: [1.0 + 0.1*(0.4/2.0), 0.5 + 0.1*(-0.8/0.5)] = [1.02, 0.34]
+        assert_abs_diff_eq!(TestBackend::to_f64(&result[0]), 1.02, epsilon = 1e-6);
+        assert_abs_diff_eq!(TestBackend::to_f64(&result[1]), 0.34, epsilon = 1e-6);
+    }
+
+    /// Test mathematical property: For linear systems, single leapfrog step preserves
+    /// certain algebraic relationships that we can verify without full integration
+    #[test]
+    #[cfg(feature = "burn-backend")]
+    fn test_leapfrog_algebraic_properties() {
+        use aleator_core::backend::BurnBackend;
+        use burn_autodiff::Autodiff;
+
+        type TestBackend = BurnBackend<Autodiff<burn_ndarray::NdArray<f64>>>;
+
+        // Test that momentum updates are linear in gradient
+        let momentum = vec![TestBackend::from_f64(0.5)];
+        let gradient1 = vec![TestBackend::from_f64(2.0)];
+        let gradient2 = vec![TestBackend::from_f64(4.0)]; // 2x gradient1
+        let half_step = TestBackend::from_f64(0.1);
+
+        let result1 = LeapfrogIntegrator::<TestBackend>::momentum_half_step(&momentum, &gradient1, &half_step);
+        let result2 = LeapfrogIntegrator::<TestBackend>::momentum_half_step(&momentum, &gradient2, &half_step);
+
+        // The change in momentum should be linear in gradient
+        let change1 = TestBackend::to_f64(&TestBackend::sub(&result1[0], &momentum[0]));
+        let change2 = TestBackend::to_f64(&TestBackend::sub(&result2[0], &momentum[0]));
+
+        assert_abs_diff_eq!(change2, 2.0 * change1, epsilon = 1e-6);
+    }
+
+    /// Test that the integrator correctly handles dimension consistency
+    #[test]
+    #[cfg(feature = "burn-backend")]
+    fn test_dimension_consistency() {
+        use aleator_core::backend::BurnBackend;
+        use burn_autodiff::Autodiff;
+
+        type TestBackend = BurnBackend<Autodiff<burn_ndarray::NdArray<f64>>>;
+
+        // Test various dimensions
+        for dim in 1..=5 {
+            let mass_matrix = MassMatrix::<TestBackend>::identity(dim);
+            let position: Vec<_> = (0..dim).map(|i| TestBackend::from_f64(i as f64)).collect();
+            let momentum: Vec<_> = (0..dim).map(|i| TestBackend::from_f64((i as f64) * 0.5)).collect();
+            let gradient: Vec<_> = (0..dim).map(|i| TestBackend::from_f64((i as f64) * 2.0)).collect();
+            let step_size = TestBackend::from_f64(0.1);
+
+            // Test momentum half-step
+            let mom_result = LeapfrogIntegrator::<TestBackend>::momentum_half_step(&momentum, &gradient, &step_size);
+            assert_eq!(mom_result.len(), dim);
+
+            // Test position step
+            let pos_result =
+                LeapfrogIntegrator::<TestBackend>::position_step(&position, &momentum, &step_size, &mass_matrix);
+            assert_eq!(pos_result.len(), dim);
+        }
+    }
+}
