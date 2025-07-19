@@ -1,6 +1,6 @@
 //! Core types for model definition.
 
-use crate::backend::ComputationBackend;
+use crate::backend::ComputeBackend;
 use std::collections::HashMap;
 
 /// Trait for probabilistic models.
@@ -18,7 +18,7 @@ pub trait ProbabilisticModel {
 
 /// A model parameter with metadata.
 #[derive(Debug, Clone)]
-pub struct ModelParam<B: ComputationBackend = crate::backend::NativeBackend> {
+pub struct ModelParam<B: ComputeBackend = crate::backend::NativeBackend> {
     /// Parameter name.
     pub name: String,
     /// Prior distribution specification.
@@ -27,7 +27,7 @@ pub struct ModelParam<B: ComputationBackend = crate::backend::NativeBackend> {
     pub value: Option<B::Scalar>,
 }
 
-impl<B: ComputationBackend> ModelParam<B> {
+impl<B: ComputeBackend> ModelParam<B> {
     /// Create a new parameter.
     pub fn new(name: impl Into<String>, prior: impl Into<String>) -> Self {
         Self {
@@ -74,7 +74,7 @@ impl Plate {
 
 /// A dynamic model that can be built at runtime.
 #[derive(Debug)]
-pub struct DynamicModel<B: ComputationBackend = crate::backend::NativeBackend> {
+pub struct DynamicModel<B: ComputeBackend = crate::backend::NativeBackend> {
     /// Model parameters.
     pub params: HashMap<String, ModelParam<B>>,
     /// Plates (for repeated sampling).
@@ -85,7 +85,7 @@ pub struct DynamicModel<B: ComputationBackend = crate::backend::NativeBackend> {
     pub observations: HashMap<String, B::Scalar>,
 }
 
-impl<B: ComputationBackend> Default for DynamicModel<B> {
+impl<B: ComputeBackend> Default for DynamicModel<B> {
     fn default() -> Self {
         Self {
             params: HashMap::new(),
@@ -96,7 +96,7 @@ impl<B: ComputationBackend> Default for DynamicModel<B> {
     }
 }
 
-impl<B: ComputationBackend> ProbabilisticModel for DynamicModel<B> {
+impl<B: ComputeBackend> ProbabilisticModel for DynamicModel<B> {
     type Params = HashMap<String, B::Scalar>;
 
     fn validate(&self) -> Result<(), super::ModelError> {

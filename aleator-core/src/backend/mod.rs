@@ -13,9 +13,9 @@
 //! # Example
 //!
 //! ```
-//! use aleator_core::backend::{ComputationBackend, NativeBackend};
+//! use aleator_core::backend::{ComputeBackend, NativeBackend};
 //!
-//! fn gaussian_log_pdf<B: ComputationBackend>(
+//! fn gaussian_log_pdf<B: ComputeBackend>(
 //!     x: B::Scalar,
 //!     mean: B::Scalar,
 //!     std: B::Scalar,
@@ -48,7 +48,7 @@ pub mod burn;
 // Re-exports
 pub use simple::NativeBackend;
 pub use tensor::TensorBackend;
-pub use traits::ComputationBackend;
+pub use traits::ComputeBackend;
 
 // Type aliases for common backend configurations
 /// Type alias for f64-based simple backend (default)

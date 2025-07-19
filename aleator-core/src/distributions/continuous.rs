@@ -1,6 +1,6 @@
 //! Continuous probability distributions.
 
-use crate::backend::ComputationBackend;
+use crate::backend::ComputeBackend;
 use crate::distributions::Distribution;
 use crate::types::PositiveReal;
 use core::f64::consts::PI;
@@ -17,7 +17,7 @@ use rand_distr::{Beta as RandBeta, Gamma as RandGamma, Normal as RandNormal};
 /// use aleator_core::distributions::continuous::Normal;
 /// use aleator_core::distributions::Distribution;
 /// use aleator_core::types::PositiveReal;
-/// use aleator_core::backend::{NativeBackend, ComputationBackend};
+/// use aleator_core::backend::{NativeBackend, ComputeBackend};
 /// use rand::rng;
 ///
 /// let mean = NativeBackend::from_f64(100.0);
@@ -28,12 +28,12 @@ use rand_distr::{Beta as RandBeta, Gamma as RandGamma, Normal as RandNormal};
 /// let sample = normal.sample(&mut rng);
 /// ```
 #[derive(Debug, Clone)]
-pub struct Normal<B: ComputationBackend = crate::backend::NativeBackend> {
+pub struct Normal<B: ComputeBackend = crate::backend::NativeBackend> {
     mean: B::Scalar,
     std: PositiveReal<B>,
 }
 
-impl<B: ComputationBackend> Normal<B> {
+impl<B: ComputeBackend> Normal<B> {
     /// Create a new normal distribution.
     #[must_use]
     pub const fn new(mean: B::Scalar, std: PositiveReal<B>) -> Self {
@@ -62,7 +62,7 @@ impl<B: ComputationBackend> Normal<B> {
     }
 }
 
-impl<B: ComputationBackend> Distribution<B> for Normal<B> {
+impl<B: ComputeBackend> Distribution<B> for Normal<B> {
     fn sample<R: Rng>(&self, rng: &mut R) -> B::Scalar {
         let dist = RandNormal::<f64>::new(B::to_f64(&self.mean), self.std.to_f64()).expect("Valid normal parameters");
         B::from_f64(rng.sample(dist))
@@ -96,7 +96,7 @@ impl<B: ComputationBackend> Distribution<B> for Normal<B> {
 /// ```
 /// use aleator_core::distributions::continuous::Uniform;
 /// use aleator_core::distributions::Distribution;
-/// use aleator_core::backend::{NativeBackend, ComputationBackend};
+/// use aleator_core::backend::{NativeBackend, ComputeBackend};
 /// use rand::rng;
 ///
 /// let uniform = Uniform::<NativeBackend>::new(
@@ -109,12 +109,12 @@ impl<B: ComputationBackend> Distribution<B> for Normal<B> {
 /// assert!(0.0 <= NativeBackend::to_f64(&sample) && NativeBackend::to_f64(&sample) < 1.0);
 /// ```
 #[derive(Debug, Clone)]
-pub struct Uniform<B: ComputationBackend = crate::backend::NativeBackend> {
+pub struct Uniform<B: ComputeBackend = crate::backend::NativeBackend> {
     min: B::Scalar,
     max: B::Scalar,
 }
 
-impl<B: ComputationBackend> Uniform<B> {
+impl<B: ComputeBackend> Uniform<B> {
     /// Create a new uniform distribution.
     ///
     /// # Panics
@@ -141,7 +141,7 @@ impl<B: ComputationBackend> Uniform<B> {
     }
 }
 
-impl<B: ComputationBackend> Distribution<B> for Uniform<B> {
+impl<B: ComputeBackend> Distribution<B> for Uniform<B> {
     fn sample<R: Rng>(&self, rng: &mut R) -> B::Scalar {
         B::from_f64(rng.random_range(B::to_f64(&self.min)..B::to_f64(&self.max)))
     }
@@ -170,7 +170,7 @@ impl<B: ComputationBackend> Distribution<B> for Uniform<B> {
 /// use aleator_core::distributions::continuous::Gamma;
 /// use aleator_core::distributions::Distribution;
 /// use aleator_core::types::PositiveReal;
-/// use aleator_core::backend::{NativeBackend, ComputationBackend};
+/// use aleator_core::backend::{NativeBackend, ComputeBackend};
 /// use rand::rng;
 ///
 /// let shape = PositiveReal::<NativeBackend>::from_f64(2.0).unwrap();
@@ -182,12 +182,12 @@ impl<B: ComputationBackend> Distribution<B> for Uniform<B> {
 /// assert!(NativeBackend::to_f64(&sample) > 0.0);
 /// ```
 #[derive(Debug, Clone)]
-pub struct Gamma<B: ComputationBackend = crate::backend::NativeBackend> {
+pub struct Gamma<B: ComputeBackend = crate::backend::NativeBackend> {
     shape: PositiveReal<B>,
     rate: PositiveReal<B>,
 }
 
-impl<B: ComputationBackend> Gamma<B> {
+impl<B: ComputeBackend> Gamma<B> {
     /// Create a new gamma distribution.
     #[must_use]
     pub const fn new(shape: PositiveReal<B>, rate: PositiveReal<B>) -> Self {
@@ -207,7 +207,7 @@ impl<B: ComputationBackend> Gamma<B> {
     }
 }
 
-impl<B: ComputationBackend> Distribution<B> for Gamma<B> {
+impl<B: ComputeBackend> Distribution<B> for Gamma<B> {
     fn sample<R: Rng>(&self, rng: &mut R) -> B::Scalar {
         // rand_distr uses scale = 1/rate parameterization
         let scale = 1.0 / self.rate.to_f64();
@@ -250,7 +250,7 @@ impl<B: ComputationBackend> Distribution<B> for Gamma<B> {
 /// use aleator_core::distributions::continuous::Beta;
 /// use aleator_core::distributions::Distribution;
 /// use aleator_core::types::PositiveReal;
-/// use aleator_core::backend::{NativeBackend, ComputationBackend};
+/// use aleator_core::backend::{NativeBackend, ComputeBackend};
 /// use rand::rng;
 ///
 /// let alpha = PositiveReal::<NativeBackend>::from_f64(2.0).unwrap();
@@ -263,12 +263,12 @@ impl<B: ComputationBackend> Distribution<B> for Gamma<B> {
 /// assert!(0.0 <= value && value <= 1.0);
 /// ```
 #[derive(Debug, Clone)]
-pub struct Beta<B: ComputationBackend = crate::backend::NativeBackend> {
+pub struct Beta<B: ComputeBackend = crate::backend::NativeBackend> {
     alpha: PositiveReal<B>,
     beta: PositiveReal<B>,
 }
 
-impl<B: ComputationBackend> Beta<B> {
+impl<B: ComputeBackend> Beta<B> {
     /// Create a new beta distribution.
     #[must_use]
     pub const fn new(alpha: PositiveReal<B>, beta: PositiveReal<B>) -> Self {
@@ -288,7 +288,7 @@ impl<B: ComputationBackend> Beta<B> {
     }
 }
 
-impl<B: ComputationBackend> Distribution<B> for Beta<B> {
+impl<B: ComputeBackend> Distribution<B> for Beta<B> {
     fn sample<R: Rng>(&self, rng: &mut R) -> B::Scalar {
         let dist = RandBeta::<f64>::new(self.alpha.to_f64(), self.beta.to_f64()).expect("Valid beta parameters");
         B::from_f64(rng.sample(dist))

@@ -54,7 +54,7 @@ This crate provides the execution layer for probabilistic programs. It handles h
 ## Design Principles
 
 1. **Execution Focus**: Everything about running probabilistic programs
-2. **Backend Generic**: Works with any `ComputationBackend` from `aleator-core`
+2. **Backend Generic**: Works with any `ComputeBackend` from `aleator-core`
 3. **Inference Ready**: Designed for efficient inference algorithms
 4. **User Friendly**: High-level APIs that hide complexity
 

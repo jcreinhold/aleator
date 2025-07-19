@@ -37,7 +37,7 @@ Instead of trying to make programs pure, we enhance the existing parameter injec
 #### Layer 1: Enhanced ParameterStore
 ```rust
 /// Parameter store that maintains gradient tracking
-pub struct GradientAwareParameterStore<B: ComputationBackend> {
+pub struct GradientAwareParameterStore<B: ComputeBackend> {
     /// Original tracked parameters (for gradient computation)
     tracked_params: HashMap<String, B::Scalar>,
     /// Parameter values (for non-gradient execution)
@@ -46,7 +46,7 @@ pub struct GradientAwareParameterStore<B: ComputationBackend> {
     gradient_mode: bool,
 }
 
-impl<B: ComputationBackend> GradientAwareParameterStore<B> {
+impl<B: ComputeBackend> GradientAwareParameterStore<B> {
     /// Get parameter, returning tracked version if in gradient mode
     pub fn get(&self, name: &str) -> Option<B::Scalar> {
         if self.gradient_mode {
@@ -60,7 +60,7 @@ impl<B: ComputationBackend> GradientAwareParameterStore<B> {
 
 #### Layer 2: Gradient-Aware Context
 ```rust
-impl<B: ComputationBackend> Context<B> {
+impl<B: ComputeBackend> Context<B> {
     /// Create context with gradient-aware parameter store
     pub fn with_gradient_parameters(
         tracked_params: HashMap<String, B::Scalar>,

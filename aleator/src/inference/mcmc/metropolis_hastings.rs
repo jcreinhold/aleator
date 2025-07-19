@@ -3,7 +3,7 @@
 use super::traits::{MCMCSampler, SimpleState};
 use crate::context::{Context, ContextError, ExecutionTrace};
 use crate::inference::{ChainDiagnostics, InferenceError, MCMCConfig, MCMCResult};
-use aleator_core::backend::{ComputationBackend, NativeBackend};
+use aleator_core::backend::{ComputeBackend, NativeBackend};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use rand_distr::Normal;
@@ -267,10 +267,10 @@ impl MetropolisHastings {
     {
         // Step 1: Create a modified trace directly from the template
         let mut modified_trace = template_trace.propose_copy();
-        let proposed_value = <NativeBackend as ComputationBackend>::from_f64(parameter_value);
+        let proposed_value = <NativeBackend as ComputeBackend>::from_f64(parameter_value);
 
         // Step 2: Update the parameter site with the proposed value
-        let placeholder_log_prob = <NativeBackend as ComputationBackend>::from_f64(0.0);
+        let placeholder_log_prob = <NativeBackend as ComputeBackend>::from_f64(0.0);
         modified_trace
             .update_site(parameter_address, proposed_value, placeholder_log_prob)
             .map_err(|e| InferenceError::Algorithm(format!("Failed to update parameter site: {e}")))?;
@@ -323,11 +323,11 @@ impl MetropolisHastings {
 
         // Step 3: Create a modified trace with the proposed parameter value
         let mut modified_trace = reference_trace.propose_copy();
-        let proposed_value = <NativeBackend as ComputationBackend>::from_f64(parameter_value);
+        let proposed_value = <NativeBackend as ComputeBackend>::from_f64(parameter_value);
 
         // Update the parameter site with the proposed value
         // The log probability will be recalculated automatically during replay
-        let placeholder_log_prob = <NativeBackend as ComputationBackend>::from_f64(0.0);
+        let placeholder_log_prob = <NativeBackend as ComputeBackend>::from_f64(0.0);
         modified_trace
             .update_site(&parameter_address, proposed_value, placeholder_log_prob)
             .map_err(|e| InferenceError::Algorithm(format!("Failed to update parameter site: {e}")))?;

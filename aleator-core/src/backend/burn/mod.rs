@@ -1,7 +1,7 @@
 //! Burn backend implementation for Aleator
 //!
 //! This module provides automatic differentiation capabilities through the Burn deep learning framework.
-//! It extends Aleator's `ComputationBackend` trait system to support gradient computation
+//! It extends Aleator's `ComputeBackend` trait system to support gradient computation
 //! for advanced inference algorithms like HMC and NUTS.
 //!
 //! ## Design Philosophy
@@ -15,7 +15,7 @@
 //!
 //! ```rust,ignore
 //! use aleator_core::backend::burn::{BurnBackend, BurnScalar, GradientBackend};
-//! use aleator_core::backend::ComputationBackend;
+//! use aleator_core::backend::ComputeBackend;
 //! use burn_autodiff::Autodiff;
 //! use burn_ndarray::NdArray;
 //!

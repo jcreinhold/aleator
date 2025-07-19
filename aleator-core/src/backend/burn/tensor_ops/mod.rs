@@ -15,7 +15,7 @@ mod shape;
 
 use super::backend_impl::BurnBackend;
 use super::types::{BurnBoolTensor, BurnTensor};
-use crate::backend::{ComputationBackend, TensorBackend};
+use crate::backend::{ComputeBackend, TensorBackend};
 use burn::prelude::*;
 
 // Main TensorBackend implementation that delegates to submodules

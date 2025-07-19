@@ -7,7 +7,7 @@
 
 use aleator::context::ParameterStore;
 use aleator::inference::mcmc::hmc::{TransformingParameterStore, create_transform_map};
-use aleator_core::backend::ComputationBackend;
+use aleator_core::backend::ComputeBackend;
 use aleator_core::backend::burn::{BurnBackend, BurnScalar};
 use burn::prelude::Backend;
 use burn::tensor::{ElementConversion, Tensor};
@@ -44,9 +44,9 @@ fn test_transforming_store_parameter_retrieval() {
     let trans_store = TransformingParameterStore::from_values_with_transforms(&names, &values, transforms);
 
     // Check transformed values
-    let p_transformed = <TestBurnBackend as ComputationBackend>::to_f64(&trans_store.get("p").unwrap());
-    let rate_transformed = <TestBurnBackend as ComputationBackend>::to_f64(&trans_store.get("rate").unwrap());
-    let mean_transformed = <TestBurnBackend as ComputationBackend>::to_f64(&trans_store.get("mean").unwrap());
+    let p_transformed = <TestBurnBackend as ComputeBackend>::to_f64(&trans_store.get("p").unwrap());
+    let rate_transformed = <TestBurnBackend as ComputeBackend>::to_f64(&trans_store.get("rate").unwrap());
+    let mean_transformed = <TestBurnBackend as ComputeBackend>::to_f64(&trans_store.get("mean").unwrap());
 
     // Verify transformations
     assert!(
@@ -211,8 +211,8 @@ fn test_transform_edge_cases() {
     let trans_store = TransformingParameterStore::from_values_with_transforms(&names, &values, transforms);
 
     // Get transformed values
-    let small_p = <TestBurnBackend as ComputationBackend>::to_f64(&trans_store.get("small_p").unwrap());
-    let large_rate = <TestBurnBackend as ComputationBackend>::to_f64(&trans_store.get("large_rate").unwrap());
+    let small_p = <TestBurnBackend as ComputeBackend>::to_f64(&trans_store.get("small_p").unwrap());
+    let large_rate = <TestBurnBackend as ComputeBackend>::to_f64(&trans_store.get("large_rate").unwrap());
 
     // Check bounds
     assert!(

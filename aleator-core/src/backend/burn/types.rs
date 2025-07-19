@@ -8,14 +8,14 @@
 use burn::prelude::*;
 use std::fmt::Debug;
 
-/// Newtype wrapper around Burn tensor for `ComputationBackend` compatibility
+/// Newtype wrapper around Burn tensor for `ComputeBackend` compatibility
 ///
-/// This wrapper provides the traits required by `ComputationBackend` while
+/// This wrapper provides the traits required by `ComputeBackend` while
 /// maintaining full compatibility with Burn's tensor operations and autodiff.
 ///
 /// # Design Notes
 ///
-/// - **Copy instead of Clone**: Changed to match `ComputationBackend` trait requirements
+/// - **Copy instead of Clone**: Changed to match `ComputeBackend` trait requirements
 /// - **Value semantics**: Operations consume inputs and return new values
 /// - **Zero-cost abstraction**: Wrapper is optimized away at runtime
 #[derive(Debug, Clone)]
@@ -44,7 +44,7 @@ impl<B: Backend> BurnScalar<B> {
 }
 
 // Note: BurnScalar cannot implement Copy because Tensor<B, 1> doesn't implement Copy
-// The ComputationBackend trait requires Copy, but we need to change it to Clone
+// The ComputeBackend trait requires Copy, but we need to change it to Clone
 
 impl<B: Backend> PartialEq for BurnScalar<B> {
     #[inline]

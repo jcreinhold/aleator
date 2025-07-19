@@ -8,17 +8,17 @@ Aleator is a probabilistic programming language (PPL) crate for Rust that enable
 
 1. **Simple Made Easy**: Following Rich Hickey's philosophy, we separate concerns and maintain simple abstractions
 2. **Type Safety**: Mathematical constraints enforced at compile time
-3. **Backend Abstraction**: All operations are generic over `ComputationBackend` for future autodiff integration
+3. **Backend Abstraction**: All operations are generic over `ComputeBackend` for future autodiff integration
 4. **Zero-Cost Abstractions**: Performance-critical paths avoid virtual dispatch
 
 ## Architecture Components
 
-### ComputationBackend
+### ComputeBackend
 
 The foundation for all numerical operations, enabling future autodiff integration:
 
 ```rust
-pub trait ComputationBackend: Send + Sync + Debug + 'static {
+pub trait ComputeBackend: Send + Sync + Debug + 'static {
     type Scalar: Copy + PartialOrd + Debug + Send + Sync;
     type Tensor: Clone + Debug + Send + Sync;
 
@@ -39,7 +39,7 @@ Currently implemented:
 A unified type supporting both scalars and tensors with automatic broadcasting:
 
 ```rust
-pub enum Value<B: ComputationBackend> {
+pub enum Value<B: ComputeBackend> {
     Scalar(B::Scalar),
     Tensor(B::Tensor),
 }
@@ -52,7 +52,7 @@ This enables the same natural syntax for both simple business logic and complex 
 All probability distributions implement:
 
 ```rust
-pub trait Distribution<B: ComputationBackend>: Send + Sync {
+pub trait Distribution<B: ComputeBackend>: Send + Sync {
     fn sample<R: Rng>(&self, rng: &mut R) -> B::Scalar;
     fn log_prob(&self, value: &B::Scalar) -> B::Scalar;
 }
@@ -63,7 +63,7 @@ pub trait Distribution<B: ComputationBackend>: Send + Sync {
 The `Context` manages program execution, trace recording, and parameter injection:
 
 ```rust
-pub struct Context<B: ComputationBackend> {
+pub struct Context<B: ComputeBackend> {
     trace: ExecutionTrace<B>,
     rng: Box<dyn RngCore + Send>,
     parameter_store: Option<ParameterStore<B>>,

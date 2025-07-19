@@ -4,7 +4,7 @@
 //! of parameter transformations.
 
 use aleator::inference::mcmc::hmc::{IdentityTransform, ParameterTransform};
-use aleator_core::backend::{ComputationBackend, NativeBackend};
+use aleator_core::backend::{ComputeBackend, NativeBackend};
 use proptest::prelude::*;
 
 // Helper to avoid verbose type annotations

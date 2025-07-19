@@ -20,7 +20,7 @@
 
 // Re-export core functionality from aleator-core
 pub use aleator_core::{
-    backend::{ComputationBackend, NativeBackend},
+    backend::{ComputeBackend, NativeBackend},
     distributions::{
         Bernoulli, Beta, Categorical, Distribution as CoreDistribution, Gamma, Normal, Uniform, bernoulli, beta,
         categorical, gamma, normal, uniform,

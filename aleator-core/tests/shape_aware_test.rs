@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 mod tests {
-    use aleator_core::backend::ComputationBackend;
+    use aleator_core::backend::ComputeBackend;
     use aleator_core::backend::NativeBackend;
     use aleator_core::distributions::shape_aware::Normal;
     use aleator_core::distributions::shape_aware::ShapeAwareDistribution;

@@ -3,7 +3,7 @@
 #![cfg(feature = "burn-backend")]
 
 use aleator_core::backend::burn::BurnBackend;
-use aleator_core::backend::{ComputationBackend, TensorBackend};
+use aleator_core::backend::{ComputeBackend, TensorBackend};
 use approx::assert_relative_eq;
 use burn_ndarray::NdArray;
 

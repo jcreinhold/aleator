@@ -1,4 +1,4 @@
-use aleator_core::backend::{ComputationBackend, NativeBackend, TensorBackend};
+use aleator_core::backend::{ComputeBackend, NativeBackend, TensorBackend};
 use aleator_core::value::{Shape, Value};
 
 fn main() {

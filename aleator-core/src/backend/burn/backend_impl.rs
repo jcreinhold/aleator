@@ -1,17 +1,17 @@
-//! Core `ComputationBackend` implementation for Burn
+//! Core `ComputeBackend` implementation for Burn
 //!
 //! This module provides the main `BurnBackend` struct and its implementation
-//! of the `ComputationBackend` trait, enabling Aleator to use Burn's tensor
+//! of the `ComputeBackend` trait, enabling Aleator to use Burn's tensor
 //! operations and automatic differentiation capabilities.
 
 use super::types::{BurnScalar, BurnTensor};
-use crate::backend::ComputationBackend;
+use crate::backend::ComputeBackend;
 use burn::prelude::*;
 use std::fmt::Debug;
 
 /// Burn backend implementation for Aleator
 ///
-/// This backend implements `ComputationBackend` using Burn's tensor operations,
+/// This backend implements `ComputeBackend` using Burn's tensor operations,
 /// enabling automatic differentiation for gradient-based inference algorithms.
 ///
 /// # Type Parameters
@@ -29,7 +29,7 @@ pub struct BurnBackend<B: Backend> {
 }
 
 #[allow(clippy::arithmetic_side_effects)]
-impl<B: Backend> ComputationBackend for BurnBackend<B> {
+impl<B: Backend> ComputeBackend for BurnBackend<B> {
     type Scalar = BurnScalar<B>;
     type Tensor = BurnTensor<B>;
 

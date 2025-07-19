@@ -4,7 +4,7 @@
 #![allow(clippy::cast_possible_truncation)]
 #![allow(clippy::indexing_slicing)]
 
-use aleator_core::backend::{ComputationBackend, NativeBackend, TensorBackend};
+use aleator_core::backend::{ComputeBackend, NativeBackend, TensorBackend};
 
 #[test]
 fn test_tensor_creation() {

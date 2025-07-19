@@ -5,7 +5,7 @@
 
 use crate::context::{Context, ContextError, ParameterStore};
 use crate::inference::Program;
-use aleator_core::backend::ComputationBackend;
+use aleator_core::backend::ComputeBackend;
 use aleator_core::backend::burn::{BurnBackend, BurnScalar, GradientBackend};
 use burn::tensor::backend::AutodiffBackend;
 use burn_autodiff::Autodiff;

@@ -105,9 +105,9 @@ The `Context` manages the state of your probabilistic program:
 
 ```rust
 use aleator::Context;
-use aleator_core::backend::ComputationBackend;
+use aleator_core::backend::ComputeBackend;
 
-pub struct Context<B: ComputationBackend> {
+pub struct Context<B: ComputeBackend> {
     trace: Arc<RwLock<ExecutionTrace>>,
     rng: RefCell<Box<dyn RngCore>>,
     parameter_store: Option<ParameterStore<B::Scalar>>,

@@ -1,12 +1,12 @@
 use crate::inference::mcmc::hmc::transforms::ParameterTransform;
-use aleator_core::backend::ComputationBackend;
+use aleator_core::backend::ComputeBackend;
 
 /// Log transform for (0,∞) constrained parameters.
 ///
 /// Maps (0,∞) → ℝ using log(x)
 pub struct LogTransform;
 
-impl<B: ComputationBackend> ParameterTransform<B> for LogTransform {
+impl<B: ComputeBackend> ParameterTransform<B> for LogTransform {
     fn transform(&self, constrained: B::Scalar) -> B::Scalar {
         // log(x) for x > 0
         B::log(&constrained)

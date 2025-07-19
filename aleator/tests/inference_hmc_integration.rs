@@ -11,7 +11,7 @@ use aleator::{Context, beta, normal};
 #[cfg(feature = "burn-backend")]
 use aleator_core::backend::BurnBackend;
 #[cfg(feature = "burn-backend")]
-use aleator_core::backend::ComputationBackend;
+use aleator_core::backend::ComputeBackend;
 #[cfg(feature = "burn-backend")]
 use approx::{assert_abs_diff_eq, assert_relative_eq};
 #[cfg(feature = "burn-backend")]

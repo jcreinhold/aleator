@@ -90,7 +90,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aleator_core::backend::{BurnBackend, ComputationBackend};
+    use aleator_core::backend::{BurnBackend, ComputeBackend};
     use approx::assert_relative_eq;
 
     #[cfg(feature = "burn-backend")]

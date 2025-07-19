@@ -24,5 +24,5 @@ pub mod shape;
 pub mod types;
 pub mod value;
 
-pub use backend::{ComputationBackend, NativeBackend};
+pub use backend::{ComputeBackend, NativeBackend};
 pub use distributions::Distribution;

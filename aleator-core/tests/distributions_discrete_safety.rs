@@ -7,7 +7,7 @@
     clippy::indexing_slicing
 )]
 
-use aleator_core::backend::{ComputationBackend, NativeBackend};
+use aleator_core::backend::{ComputeBackend, NativeBackend};
 use aleator_core::distributions::Distribution;
 use aleator_core::distributions::discrete::{Bernoulli, Categorical};
 use aleator_core::types::Probability;

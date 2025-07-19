@@ -4,7 +4,7 @@
 //! capabilities through the Burn deep learning framework.
 
 #[cfg(feature = "burn-backend")]
-use aleator_core::backend::ComputationBackend;
+use aleator_core::backend::ComputeBackend;
 #[cfg(feature = "burn-backend")]
 use aleator_core::backend::burn::{BurnBackend, BurnScalar, GradientBackend};
 #[cfg(feature = "burn-backend")]

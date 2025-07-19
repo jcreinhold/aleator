@@ -4,7 +4,7 @@
 //! Execution trace data structures and operations.
 
 use super::error::ContextError;
-use aleator_core::backend::ComputationBackend;
+use aleator_core::backend::ComputeBackend;
 use aleator_core::value::Value;
 use std::collections::HashMap;
 
@@ -30,7 +30,7 @@ impl DistributionInfo {
 
 /// A sample site in the execution trace.
 #[derive(Debug, Clone)]
-pub struct SampleSite<B: ComputationBackend> {
+pub struct SampleSite<B: ComputeBackend> {
     /// Hierarchical address of this site (e.g., "model.layer1.weight").
     pub address: String,
 
@@ -47,7 +47,7 @@ pub struct SampleSite<B: ComputationBackend> {
     pub is_observed: bool,
 }
 
-impl<B: ComputationBackend> SampleSite<B> {
+impl<B: ComputeBackend> SampleSite<B> {
     /// Creates a new sample site.
     pub fn new(
         address: String,
@@ -68,7 +68,7 @@ impl<B: ComputationBackend> SampleSite<B> {
 
 /// Execution trace that records all sample sites during program execution.
 #[derive(Debug, Clone)]
-pub struct ExecutionTrace<B: ComputationBackend + Clone> {
+pub struct ExecutionTrace<B: ComputeBackend + Clone> {
     /// Map from addresses to sample sites.
     sites: HashMap<String, SampleSite<B>>,
 
@@ -79,7 +79,7 @@ pub struct ExecutionTrace<B: ComputationBackend + Clone> {
     total_log_prob: B::Scalar,
 }
 
-impl<B: ComputationBackend + Clone> ExecutionTrace<B> {
+impl<B: ComputeBackend + Clone> ExecutionTrace<B> {
     /// Creates a new empty trace.
     pub fn new() -> Self {
         Self {
@@ -271,7 +271,7 @@ impl<B: ComputationBackend + Clone> ExecutionTrace<B> {
     }
 }
 
-impl<B: ComputationBackend + Clone> Default for ExecutionTrace<B> {
+impl<B: ComputeBackend + Clone> Default for ExecutionTrace<B> {
     fn default() -> Self {
         Self::new()
     }
@@ -279,7 +279,7 @@ impl<B: ComputationBackend + Clone> Default for ExecutionTrace<B> {
 
 /// A sample site that can hold tensor values.
 #[derive(Debug, Clone)]
-pub struct ValueSampleSite<B: ComputationBackend> {
+pub struct ValueSampleSite<B: ComputeBackend> {
     /// Hierarchical address of this site.
     pub address: String,
 
@@ -296,7 +296,7 @@ pub struct ValueSampleSite<B: ComputationBackend> {
     pub is_observed: bool,
 }
 
-impl<B: ComputationBackend> ValueSampleSite<B> {
+impl<B: ComputeBackend> ValueSampleSite<B> {
     /// Creates a new value sample site.
     pub fn new(
         address: String,
@@ -317,7 +317,7 @@ impl<B: ComputationBackend> ValueSampleSite<B> {
 
 /// Execution trace for tensor-aware programs.
 #[derive(Debug, Clone)]
-pub struct ValueExecutionTrace<B: ComputationBackend>
+pub struct ValueExecutionTrace<B: ComputeBackend>
 where
     B: Clone,
 {
@@ -331,7 +331,7 @@ where
     total_log_prob: Value<B>,
 }
 
-impl<B: ComputationBackend> ValueExecutionTrace<B>
+impl<B: ComputeBackend> ValueExecutionTrace<B>
 where
     B: Clone,
 {
@@ -387,7 +387,7 @@ where
     }
 }
 
-impl<B: ComputationBackend> Default for ValueExecutionTrace<B>
+impl<B: ComputeBackend> Default for ValueExecutionTrace<B>
 where
     B: Clone,
 {
@@ -408,8 +408,8 @@ mod tests {
         // Test adding sites
         let site1 = SampleSite::new(
             "x".to_string(),
-            <NativeBackend as ComputationBackend>::from_f64(1.0),
-            <NativeBackend as ComputationBackend>::from_f64(-0.5),
+            <NativeBackend as ComputeBackend>::from_f64(1.0),
+            <NativeBackend as ComputeBackend>::from_f64(-0.5),
             DistributionInfo::new("Normal", vec![0.0, 1.0]),
             false,
         );
@@ -430,19 +430,19 @@ mod tests {
             trace
                 .update_site(
                     "x",
-                    <NativeBackend as ComputationBackend>::from_f64(2.0),
-                    <NativeBackend as ComputationBackend>::from_f64(-1.0)
+                    <NativeBackend as ComputeBackend>::from_f64(2.0),
+                    <NativeBackend as ComputeBackend>::from_f64(-1.0)
                 )
                 .is_ok()
         );
-        assert!((<NativeBackend as ComputationBackend>::to_f64(&trace.total_log_prob()) - (-1.0)).abs() < f64::EPSILON);
+        assert!((<NativeBackend as ComputeBackend>::to_f64(&trace.total_log_prob()) - (-1.0)).abs() < f64::EPSILON);
 
         // Test updating non-existent site
         assert!(matches!(
             trace.update_site(
                 "y",
-                <NativeBackend as ComputationBackend>::from_f64(0.0),
-                <NativeBackend as ComputationBackend>::from_f64(0.0)
+                <NativeBackend as ComputeBackend>::from_f64(0.0),
+                <NativeBackend as ComputeBackend>::from_f64(0.0)
             ),
             Err(ContextError::AddressNotFound(_))
         ));
@@ -455,8 +455,8 @@ mod tests {
         // Add a valid site
         let site = SampleSite::new(
             "x".to_string(),
-            <NativeBackend as ComputationBackend>::from_f64(1.0),
-            <NativeBackend as ComputationBackend>::from_f64(-0.5),
+            <NativeBackend as ComputeBackend>::from_f64(1.0),
+            <NativeBackend as ComputeBackend>::from_f64(-0.5),
             DistributionInfo::new("Normal", vec![0.0, 1.0]),
             false,
         );
@@ -468,8 +468,8 @@ mod tests {
         // Add site with NaN value
         let bad_site = SampleSite::new(
             "y".to_string(),
-            <NativeBackend as ComputationBackend>::from_f64(f64::NAN),
-            <NativeBackend as ComputationBackend>::from_f64(-0.5),
+            <NativeBackend as ComputeBackend>::from_f64(f64::NAN),
+            <NativeBackend as ComputeBackend>::from_f64(-0.5),
             DistributionInfo::new("Normal", vec![0.0, 1.0]),
             false,
         );
@@ -488,8 +488,8 @@ mod tests {
 
         let site = SampleSite::new(
             "x".to_string(),
-            <NativeBackend as ComputationBackend>::from_f64(1.0),
-            <NativeBackend as ComputationBackend>::from_f64(-0.5),
+            <NativeBackend as ComputeBackend>::from_f64(1.0),
+            <NativeBackend as ComputeBackend>::from_f64(-0.5),
             DistributionInfo::new("Normal", vec![0.0, 1.0]),
             false,
         );
@@ -501,18 +501,17 @@ mod tests {
         proposed
             .update_site(
                 "x",
-                <NativeBackend as ComputationBackend>::from_f64(2.0),
-                <NativeBackend as ComputationBackend>::from_f64(-1.0),
+                <NativeBackend as ComputeBackend>::from_f64(2.0),
+                <NativeBackend as ComputeBackend>::from_f64(-1.0),
             )
             .unwrap();
 
         // Original should be unchanged
         assert!(
-            (<NativeBackend as ComputationBackend>::to_f64(&trace.get_site("x").unwrap().value) - 1.0).abs()
-                < f64::EPSILON
+            (<NativeBackend as ComputeBackend>::to_f64(&trace.get_site("x").unwrap().value) - 1.0).abs() < f64::EPSILON
         );
         assert!(
-            (<NativeBackend as ComputationBackend>::to_f64(&proposed.get_site("x").unwrap().value) - 2.0).abs()
+            (<NativeBackend as ComputeBackend>::to_f64(&proposed.get_site("x").unwrap().value) - 2.0).abs()
                 < f64::EPSILON
         );
     }

@@ -177,7 +177,7 @@ pub fn create_transform_map<B: AutodiffBackend>(
 mod tests {
     use super::super::transforms::DifferentiableIdentity;
     use super::*;
-    use aleator_core::backend::ComputationBackend;
+    use aleator_core::backend::ComputeBackend;
     use burn::prelude::Backend;
     use burn::tensor::Tensor;
     use burn_autodiff::Autodiff;
@@ -211,7 +211,7 @@ mod tests {
 
         // Retrieve parameter - should apply inverse transform
         let retrieved = trans_store.get("beta_param").unwrap();
-        let value = <TestBurnBackend as ComputationBackend>::to_f64(&retrieved);
+        let value = <TestBurnBackend as ComputeBackend>::to_f64(&retrieved);
 
         // Check that value is in (0,1) as expected for Beta
         assert!(value > 0.0 && value < 1.0);
@@ -262,12 +262,12 @@ mod tests {
         // Test gradient mode off
         trans_store.set_gradient_mode(false);
         let value = trans_store.get("x").unwrap();
-        assert!((<TestBurnBackend as ComputationBackend>::to_f64(&value) - 1.0).abs() < 1e-10);
+        assert!((<TestBurnBackend as ComputeBackend>::to_f64(&value) - 1.0).abs() < 1e-10);
 
         // Test gradient mode on
         trans_store.set_gradient_mode(true);
         let value = trans_store.get("x").unwrap();
-        assert!((<TestBurnBackend as ComputationBackend>::to_f64(&value) - 2.0).abs() < 1e-10);
+        assert!((<TestBurnBackend as ComputeBackend>::to_f64(&value) - 2.0).abs() < 1e-10);
     }
 
     #[test]
@@ -289,7 +289,7 @@ mod tests {
 
         // The converted store should have transformed values
         let value = converted.get("prob").unwrap();
-        let prob = <TestBurnBackend as ComputationBackend>::to_f64(&value);
+        let prob = <TestBurnBackend as ComputeBackend>::to_f64(&value);
 
         // sigmoid(0.0) = 0.5
         assert!((prob - 0.5).abs() < 1e-10);
@@ -353,9 +353,9 @@ mod tests {
         let trans_store = TransformingParameterStore::new(base_store, transforms);
 
         // Check transformed values
-        let beta = <TestBurnBackend as ComputationBackend>::to_f64(&trans_store.get("beta").unwrap());
-        let gamma = <TestBurnBackend as ComputationBackend>::to_f64(&trans_store.get("gamma").unwrap());
-        let normal = <TestBurnBackend as ComputationBackend>::to_f64(&trans_store.get("normal").unwrap());
+        let beta = <TestBurnBackend as ComputeBackend>::to_f64(&trans_store.get("beta").unwrap());
+        let gamma = <TestBurnBackend as ComputeBackend>::to_f64(&trans_store.get("gamma").unwrap());
+        let normal = <TestBurnBackend as ComputeBackend>::to_f64(&trans_store.get("normal").unwrap());
 
         assert!((beta - 0.5).abs() < 1e-10); // sigmoid(0) = 0.5
         assert!((gamma - std::f64::consts::E).abs() < 1e-6); // exp(1) ≈ 2.718

@@ -2,7 +2,7 @@
 //! Distribution trait and implementations for context-based sampling.
 
 use super::trace::DistributionInfo;
-use aleator_core::backend::{ComputationBackend, TensorBackend};
+use aleator_core::backend::{ComputeBackend, TensorBackend};
 use aleator_core::value::{Shape, Value};
 use rand::RngCore;
 
@@ -10,7 +10,7 @@ use rand::RngCore;
 ///
 /// This trait bridges between aleator-core distributions and the context system,
 /// providing additional metadata needed for trace recording.
-pub trait Distribution<B: ComputationBackend> {
+pub trait Distribution<B: ComputeBackend> {
     /// Sample from the distribution using the provided RNG.
     fn sample<R: RngCore>(&self, rng: &mut R) -> B::Scalar;
 
@@ -23,7 +23,7 @@ pub trait Distribution<B: ComputationBackend> {
 
 // Implementations for aleator-core distributions
 
-impl<B: ComputationBackend> Distribution<B> for aleator_core::distributions::continuous::Normal {
+impl<B: ComputeBackend> Distribution<B> for aleator_core::distributions::continuous::Normal {
     fn sample<R: RngCore>(&self, rng: &mut R) -> B::Scalar {
         B::from_f64(aleator_core::distributions::Distribution::sample(self, rng))
     }
@@ -37,14 +37,14 @@ impl<B: ComputationBackend> Distribution<B> for aleator_core::distributions::con
 
     fn dist_info(&self) -> DistributionInfo {
         // Normal distribution has mean and std parameters
-        use aleator_core::backend::{ComputationBackend as CB, NativeBackend};
+        use aleator_core::backend::{ComputeBackend as CB, NativeBackend};
         let mean = NativeBackend::to_f64(self.mean());
         let std = self.std().to_f64();
         DistributionInfo::new("Normal", vec![mean, std])
     }
 }
 
-impl<B: ComputationBackend> Distribution<B> for aleator_core::distributions::continuous::Beta {
+impl<B: ComputeBackend> Distribution<B> for aleator_core::distributions::continuous::Beta {
     fn sample<R: RngCore>(&self, rng: &mut R) -> B::Scalar {
         B::from_f64(aleator_core::distributions::Distribution::sample(self, rng))
     }
@@ -64,7 +64,7 @@ impl<B: ComputationBackend> Distribution<B> for aleator_core::distributions::con
     }
 }
 
-impl<B: ComputationBackend> Distribution<B> for aleator_core::distributions::continuous::Uniform {
+impl<B: ComputeBackend> Distribution<B> for aleator_core::distributions::continuous::Uniform {
     fn sample<R: RngCore>(&self, rng: &mut R) -> B::Scalar {
         B::from_f64(aleator_core::distributions::Distribution::sample(self, rng))
     }
@@ -78,14 +78,14 @@ impl<B: ComputationBackend> Distribution<B> for aleator_core::distributions::con
 
     fn dist_info(&self) -> DistributionInfo {
         // Uniform distribution has min and max parameters
-        use aleator_core::backend::{ComputationBackend as CB, NativeBackend};
+        use aleator_core::backend::{ComputeBackend as CB, NativeBackend};
         let min = NativeBackend::to_f64(self.min());
         let max = NativeBackend::to_f64(self.max());
         DistributionInfo::new("Uniform", vec![min, max])
     }
 }
 
-impl<B: ComputationBackend> Distribution<B> for aleator_core::distributions::discrete::Bernoulli {
+impl<B: ComputeBackend> Distribution<B> for aleator_core::distributions::discrete::Bernoulli {
     fn sample<R: RngCore>(&self, rng: &mut R) -> B::Scalar {
         B::from_f64(aleator_core::distributions::Distribution::sample(self, rng))
     }
@@ -104,7 +104,7 @@ impl<B: ComputationBackend> Distribution<B> for aleator_core::distributions::dis
     }
 }
 
-impl<B: ComputationBackend> Distribution<B> for aleator_core::distributions::continuous::Gamma {
+impl<B: ComputeBackend> Distribution<B> for aleator_core::distributions::continuous::Gamma {
     fn sample<R: RngCore>(&self, rng: &mut R) -> B::Scalar {
         B::from_f64(aleator_core::distributions::Distribution::sample(self, rng))
     }
@@ -124,7 +124,7 @@ impl<B: ComputationBackend> Distribution<B> for aleator_core::distributions::con
     }
 }
 
-impl<B: ComputationBackend> Distribution<B> for aleator_core::distributions::discrete::Categorical {
+impl<B: ComputeBackend> Distribution<B> for aleator_core::distributions::discrete::Categorical {
     fn sample<R: RngCore>(&self, rng: &mut R) -> B::Scalar {
         B::from_f64(aleator_core::distributions::Distribution::sample(self, rng))
     }
@@ -151,7 +151,7 @@ impl<B: ComputationBackend> Distribution<B> for aleator_core::distributions::dis
 ///
 /// This trait allows tensor-valued distributions to be used with Context
 /// while maintaining backward compatibility with scalar distributions.
-pub trait ValueDistribution<B: ComputationBackend> {
+pub trait ValueDistribution<B: ComputeBackend> {
     /// Sample a value from the distribution.
     fn sample_value<R: RngCore>(&self, rng: &mut R) -> Value<B>;
 
@@ -251,7 +251,7 @@ impl<B: TensorBackend + Clone> ValueDistribution<B> for aleator_core::distributi
 }
 
 // Wrapper to make scalar distributions work with ValueDistribution
-pub struct ScalarDistributionWrapper<B: ComputationBackend, D: Distribution<B>> {
+pub struct ScalarDistributionWrapper<B: ComputeBackend, D: Distribution<B>> {
     dist: D,
     _phantom: std::marker::PhantomData<B>,
 }
@@ -286,7 +286,7 @@ impl<B: TensorBackend + Clone, D: Distribution<B>> ValueDistribution<B> for Scal
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aleator_core::backend::{ComputationBackend, NativeBackend};
+    use aleator_core::backend::{ComputeBackend, NativeBackend};
     use rand::SeedableRng;
 
     #[test]
@@ -296,13 +296,13 @@ mod tests {
 
         // Test sampling
         let sample = Distribution::<NativeBackend>::sample(&dist, &mut rng);
-        assert!(<NativeBackend as ComputationBackend>::to_f64(&sample).is_finite());
+        assert!(<NativeBackend as ComputeBackend>::to_f64(&sample).is_finite());
 
         // Test log_prob
         let log_prob =
-            Distribution::<NativeBackend>::log_prob(&dist, &<NativeBackend as ComputationBackend>::from_f64(0.0));
-        assert!(<NativeBackend as ComputationBackend>::to_f64(&log_prob).is_finite());
-        assert!(<NativeBackend as ComputationBackend>::to_f64(&log_prob) < 0.0); // Log prob should be negative
+            Distribution::<NativeBackend>::log_prob(&dist, &<NativeBackend as ComputeBackend>::from_f64(0.0));
+        assert!(<NativeBackend as ComputeBackend>::to_f64(&log_prob).is_finite());
+        assert!(<NativeBackend as ComputeBackend>::to_f64(&log_prob) < 0.0); // Log prob should be negative
 
         // Test dist_info
         let info = <aleator_core::distributions::continuous::Normal as Distribution<NativeBackend>>::dist_info(&dist);
@@ -317,14 +317,14 @@ mod tests {
 
         // Test sampling
         let sample = Distribution::<NativeBackend>::sample(&dist, &mut rng);
-        let sample_f64 = <NativeBackend as ComputationBackend>::to_f64(&sample);
+        let sample_f64 = <NativeBackend as ComputeBackend>::to_f64(&sample);
         assert!(sample_f64.is_finite());
         assert!((0.0..=1.0).contains(&sample_f64));
 
         // Test log_prob
         let log_prob =
-            Distribution::<NativeBackend>::log_prob(&dist, &<NativeBackend as ComputationBackend>::from_f64(0.5));
-        assert!(<NativeBackend as ComputationBackend>::to_f64(&log_prob).is_finite());
+            Distribution::<NativeBackend>::log_prob(&dist, &<NativeBackend as ComputeBackend>::from_f64(0.5));
+        assert!(<NativeBackend as ComputeBackend>::to_f64(&log_prob).is_finite());
 
         // Test dist_info
         let info = <aleator_core::distributions::continuous::Beta as Distribution<NativeBackend>>::dist_info(&dist);

@@ -1,6 +1,6 @@
 //! Discrete probability distributions.
 
-use crate::backend::ComputationBackend;
+use crate::backend::ComputeBackend;
 use crate::distributions::Distribution;
 use crate::types::Probability;
 use rand::Rng;
@@ -42,11 +42,11 @@ pub enum DiscreteError {
 /// // Returns 1.0 with probability 0.3, 0.0 with probability 0.7
 /// ```
 #[derive(Debug, Clone)]
-pub struct Bernoulli<B: ComputationBackend = crate::backend::NativeBackend> {
+pub struct Bernoulli<B: ComputeBackend = crate::backend::NativeBackend> {
     p: Probability<B>,
 }
 
-impl<B: ComputationBackend> Bernoulli<B> {
+impl<B: ComputeBackend> Bernoulli<B> {
     /// Create a new Bernoulli distribution.
     #[must_use]
     pub const fn new(p: Probability<B>) -> Self {
@@ -72,7 +72,7 @@ impl<B: ComputationBackend> Bernoulli<B> {
     }
 }
 
-impl<B: ComputationBackend> Distribution<B> for Bernoulli<B> {
+impl<B: ComputeBackend> Distribution<B> for Bernoulli<B> {
     /// Sample from the Bernoulli distribution.
     ///
     /// # Panics
@@ -128,13 +128,13 @@ impl<B: ComputationBackend> Distribution<B> for Bernoulli<B> {
 /// // Returns 0.0, 1.0, or 2.0 based on probabilities
 /// ```
 #[derive(Debug, Clone)]
-pub struct Categorical<B: ComputationBackend = crate::backend::NativeBackend> {
+pub struct Categorical<B: ComputeBackend = crate::backend::NativeBackend> {
     probabilities: Vec<Probability<B>>,
     /// Precomputed log probabilities for efficiency
     log_probs: Vec<B::Scalar>,
 }
 
-impl<B: ComputationBackend> Categorical<B> {
+impl<B: ComputeBackend> Categorical<B> {
     /// Create a new categorical distribution.
     ///
     /// # Errors
@@ -198,7 +198,7 @@ impl<B: ComputationBackend> Categorical<B> {
     }
 }
 
-impl<B: ComputationBackend> Distribution<B> for Categorical<B> {
+impl<B: ComputeBackend> Distribution<B> for Categorical<B> {
     /// Sample from the Categorical distribution.
     ///
     /// # Panics

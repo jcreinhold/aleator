@@ -4,7 +4,7 @@
 //! constraints at the type level, preventing common errors and making
 //! APIs more self-documenting.
 
-use crate::backend::ComputationBackend;
+use crate::backend::ComputeBackend;
 use core::fmt;
 use core::marker::PhantomData;
 use serde::{Deserialize, Serialize};
@@ -32,13 +32,13 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, PartialEq, Serialize)]
 #[allow(clippy::unsafe_derive_deserialize)]
 #[derive(Deserialize)]
-pub struct PositiveReal<B: ComputationBackend = crate::backend::NativeBackend> {
+pub struct PositiveReal<B: ComputeBackend = crate::backend::NativeBackend> {
     value: B::Scalar,
     #[serde(skip)]
     _phantom: PhantomData<B>,
 }
 
-impl<B: ComputationBackend> Clone for PositiveReal<B> {
+impl<B: ComputeBackend> Clone for PositiveReal<B> {
     fn clone(&self) -> Self {
         Self {
             value: self.value.clone(),
@@ -47,7 +47,7 @@ impl<B: ComputationBackend> Clone for PositiveReal<B> {
     }
 }
 
-impl<B: ComputationBackend> PositiveReal<B> {
+impl<B: ComputeBackend> PositiveReal<B> {
     /// Create a new positive real number.
     ///
     /// Returns `None` if the value is not positive (≤ 0) or not finite.
@@ -56,7 +56,7 @@ impl<B: ComputationBackend> PositiveReal<B> {
     ///
     /// ```
     /// # use aleator_core::types::PositiveReal;
-    /// # use aleator_core::backend::{NativeBackend, ComputationBackend};
+    /// # use aleator_core::backend::{NativeBackend, ComputeBackend};
     /// let one = NativeBackend::from_f64(1.0);
     /// let zero = NativeBackend::from_f64(0.0);
     /// let nan = NativeBackend::from_f64(f64::NAN);
@@ -138,13 +138,13 @@ impl<B: ComputationBackend> PositiveReal<B> {
 #[derive(Debug, PartialEq, Serialize)]
 #[allow(clippy::unsafe_derive_deserialize)]
 #[derive(Deserialize)]
-pub struct Probability<B: ComputationBackend = crate::backend::NativeBackend> {
+pub struct Probability<B: ComputeBackend = crate::backend::NativeBackend> {
     value: B::Scalar,
     #[serde(skip)]
     _phantom: PhantomData<B>,
 }
 
-impl<B: ComputationBackend> Clone for Probability<B> {
+impl<B: ComputeBackend> Clone for Probability<B> {
     fn clone(&self) -> Self {
         Self {
             value: self.value.clone(),
@@ -153,7 +153,7 @@ impl<B: ComputationBackend> Clone for Probability<B> {
     }
 }
 
-impl<B: ComputationBackend> Probability<B> {
+impl<B: ComputeBackend> Probability<B> {
     /// Create a new probability.
     ///
     /// Returns `None` if the value is not in [0, 1] or not finite.
@@ -162,7 +162,7 @@ impl<B: ComputationBackend> Probability<B> {
     ///
     /// ```
     /// # use aleator_core::types::Probability;
-    /// # use aleator_core::backend::{NativeBackend, ComputationBackend};
+    /// # use aleator_core::backend::{NativeBackend, ComputeBackend};
     /// let half = NativeBackend::from_f64(0.5);
     /// let over_one = NativeBackend::from_f64(1.5);
     /// assert!(Probability::<NativeBackend>::new(half).is_some());
@@ -252,13 +252,13 @@ impl<B: ComputationBackend> Probability<B> {
     }
 }
 
-impl<B: ComputationBackend> fmt::Display for PositiveReal<B> {
+impl<B: ComputeBackend> fmt::Display for PositiveReal<B> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}", B::to_f64(&self.value))
     }
 }
 
-impl<B: ComputationBackend> fmt::Display for Probability<B> {
+impl<B: ComputeBackend> fmt::Display for Probability<B> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}", B::to_f64(&self.value))
     }

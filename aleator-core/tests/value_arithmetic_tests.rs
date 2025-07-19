@@ -4,7 +4,7 @@
 #![allow(clippy::panic)]
 #![allow(clippy::suboptimal_flops)]
 
-use aleator_core::backend::{ComputationBackend, NativeBackend};
+use aleator_core::backend::{ComputeBackend, NativeBackend};
 use aleator_core::value::{Shape, Value};
 use approx::assert_relative_eq;
 use proptest::prelude::*;

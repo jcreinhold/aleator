@@ -14,7 +14,7 @@ This crate provides the foundational mathematical building blocks that are indep
 - Mathematical operations on distributions
 
 ### ✅ Computation Backends
-- `ComputationBackend` trait defining numerical operations
+- `ComputeBackend` trait defining numerical operations
 - Backend implementations (NativeBackend, BurnBackend)
 - Backend-agnostic mathematical functions
 
@@ -43,7 +43,7 @@ This crate provides the foundational mathematical building blocks that are indep
 ## Design Principles
 
 1. **Pure Functions**: Everything should be a pure mathematical computation
-2. **Backend Agnostic**: Code works with any `ComputationBackend`
+2. **Backend Agnostic**: Code works with any `ComputeBackend`
 3. **No Side Effects**: No I/O, no randomness (except trait definitions)
 4. **Minimal Dependencies**: Only essential mathematical libraries
 
@@ -51,7 +51,7 @@ This crate provides the foundational mathematical building blocks that are indep
 
 ```rust
 use aleator_core::distributions::{Normal, Distribution};
-use aleator_core::backend::{ComputationBackend, NativeBackend};
+use aleator_core::backend::{ComputeBackend, NativeBackend};
 
 // Create a distribution
 let normal = Normal::<NativeBackend>::new(

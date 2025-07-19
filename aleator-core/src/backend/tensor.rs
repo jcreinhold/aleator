@@ -1,12 +1,12 @@
 //! Extended tensor operations for computation backends
 //!
-//! This module provides the `TensorBackend` trait which extends `ComputationBackend`
+//! This module provides the `TensorBackend` trait which extends `ComputeBackend`
 //! with advanced tensor operations needed for the unified value system.
 
-use super::ComputationBackend;
+use super::ComputeBackend;
 
 /// Extended tensor operations beyond basic element-wise operations
-pub trait TensorBackend: ComputationBackend {
+pub trait TensorBackend: ComputeBackend {
     /// Boolean tensor type for comparisons and masks
     type BoolTensor: Clone + Send + Sync;
 
@@ -15,7 +15,7 @@ pub trait TensorBackend: ComputationBackend {
     /// Create a tensor of zeros with given shape
     fn zeros(shape: &[usize]) -> Self::Tensor;
 
-    /// Create a tensor of ones with given shape  
+    /// Create a tensor of ones with given shape
     fn ones(shape: &[usize]) -> Self::Tensor;
 
     /// Create a tensor from slice with given shape
@@ -100,7 +100,7 @@ pub trait TensorBackend: ComputationBackend {
     /// Maximum along an axis
     fn tensor_max_axis(tensor: &Self::Tensor, axis: usize) -> Self::Tensor;
 
-    /// Minimum along an axis  
+    /// Minimum along an axis
     fn tensor_min_axis(tensor: &Self::Tensor, axis: usize) -> Self::Tensor;
 
     // === Indexing and Slicing ===

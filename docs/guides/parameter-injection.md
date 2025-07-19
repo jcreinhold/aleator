@@ -142,7 +142,7 @@ The magic is that f(θ) is smooth (almost everywhere). Small changes in paramete
 ### ParameterStore
 
 ```rust
-pub struct ParameterStore<B: ComputationBackend> {
+pub struct ParameterStore<B: ComputeBackend> {
     values: HashMap<String, B::Scalar>,
 }
 ```
@@ -177,7 +177,7 @@ Orchestrates the discovery and evaluation phases:
 impl<P, B> SimpleProgramEvaluator<P, B>
 where
     P: Program<B> + Clone,
-    B: ComputationBackend + Clone,
+    B: ComputeBackend + Clone,
 {
     pub fn new(program: P) -> Result<Self> {
         // Discovery: run program to find parameters

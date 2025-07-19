@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::backend::{ComputationBackend, NativeBackend};
+    use crate::backend::{ComputeBackend, NativeBackend};
     use crate::distributions::{Distribution, bernoulli, beta, gamma, normal, uniform};
     use approx::assert_relative_eq;
     use proptest::prelude::*;

@@ -23,7 +23,7 @@ aleator/
 ### Key Design Principles
 
 1. **Simple Made Easy**: Following Rich Hickey's philosophy, we maintain simple abstractions that do one thing well
-2. **Backend Abstraction**: All distributions are generic over `ComputationBackend` for future autodiff
+2. **Backend Abstraction**: All distributions are generic over `ComputeBackend` for future autodiff
 3. **Type Safety**: Mathematical constraints enforced at compile time
 4. **Minimal API Surface**: Factory functions provide the primary interface
 
@@ -118,12 +118,12 @@ let r_hat = result.r_hat("bias");
 
 ## Core Abstractions
 
-### ComputationBackend
+### ComputeBackend
 
 The foundation for future autodiff integration:
 
 ```rust
-pub trait ComputationBackend: Send + Sync + Debug + 'static {
+pub trait ComputeBackend: Send + Sync + Debug + 'static {
     type Scalar: Copy + PartialOrd + Debug + Send + Sync;
 
     fn from_f64(x: f64) -> Self::Scalar;
@@ -137,7 +137,7 @@ pub trait ComputationBackend: Send + Sync + Debug + 'static {
 All distributions implement:
 
 ```rust
-pub trait Distribution<B: ComputationBackend = NativeBackend>: Send + Sync {
+pub trait Distribution<B: ComputeBackend = NativeBackend>: Send + Sync {
     fn sample<R: Rng>(&self, rng: &mut R) -> B::Scalar;
     fn log_prob(&self, value: B::Scalar) -> B::Scalar;
 }
@@ -152,7 +152,7 @@ pub trait Distribution<B: ComputationBackend = NativeBackend>: Send + Sync {
 
 ### aleator-core
 
-- **backend/**: `ComputationBackend` trait and `NativeBackend` implementation
+- **backend/**: `ComputeBackend` trait and `NativeBackend` implementation
 - **distributions/**: All probability distributions with factory functions
 - **types.rs**: Mathematical type constraints
 

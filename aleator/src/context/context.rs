@@ -4,7 +4,7 @@ use super::distribution::Distribution;
 use super::error::ContextError;
 use super::parameter_store::ParameterStore;
 use super::trace::{ExecutionTrace, SampleSite};
-use aleator_core::backend::ComputationBackend;
+use aleator_core::backend::ComputeBackend;
 use rand::rngs::StdRng;
 use rand::{RngCore, SeedableRng};
 use std::sync::{Arc, RwLock};
@@ -17,7 +17,7 @@ use std::sync::{Arc, RwLock};
 /// - Managing hierarchical addresses for nested model components
 /// - Providing deterministic random number generation
 /// - Supporting trace replay for MCMC algorithms
-pub struct Context<B: ComputationBackend + Clone> {
+pub struct Context<B: ComputeBackend + Clone> {
     /// The execution trace, wrapped in `Arc<RwLock<...>>` for thread-safe access.
     trace: Arc<RwLock<ExecutionTrace<B>>>,
 
@@ -34,7 +34,7 @@ pub struct Context<B: ComputationBackend + Clone> {
     parameter_store: Option<ParameterStore<B>>,
 }
 
-impl<B: ComputationBackend + Clone> Context<B> {
+impl<B: ComputeBackend + Clone> Context<B> {
     /// Creates a new context with a default RNG.
     pub fn new() -> Self {
         Self {
@@ -352,7 +352,7 @@ impl<B: ComputationBackend + Clone> Context<B> {
     }
 }
 
-impl<B: ComputationBackend + Clone> Default for Context<B> {
+impl<B: ComputeBackend + Clone> Default for Context<B> {
     fn default() -> Self {
         Self::new()
     }

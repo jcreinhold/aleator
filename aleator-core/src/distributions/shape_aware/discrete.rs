@@ -1,7 +1,7 @@
 //! Shape-aware discrete probability distributions.
 
 use super::ShapeAwareDistribution;
-use crate::backend::{ComputationBackend, TensorBackend};
+use crate::backend::{ComputeBackend, TensorBackend};
 use crate::distributions::DistributionError;
 use crate::shape::Shape;
 use crate::value::Value;
@@ -9,11 +9,11 @@ use rand::Rng;
 
 /// Shape-aware Bernoulli distribution.
 #[derive(Debug, Clone)]
-pub struct Bernoulli<B: ComputationBackend> {
+pub struct Bernoulli<B: ComputeBackend> {
     prob: Value<B>,
 }
 
-impl<B: ComputationBackend + TensorBackend> Bernoulli<B> {
+impl<B: ComputeBackend + TensorBackend> Bernoulli<B> {
     /// Create a new Bernoulli distribution.
     ///
     /// # Errors
@@ -47,7 +47,7 @@ impl<B: ComputationBackend + TensorBackend> Bernoulli<B> {
     }
 }
 
-impl<B: ComputationBackend + TensorBackend> ShapeAwareDistribution<B> for Bernoulli<B> {
+impl<B: ComputeBackend + TensorBackend> ShapeAwareDistribution<B> for Bernoulli<B> {
     fn sample<R: Rng>(&self, rng: &mut R) -> Value<B> {
         match &self.prob {
             Value::Scalar(p) => {
