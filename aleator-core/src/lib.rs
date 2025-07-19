@@ -20,6 +20,7 @@ pub mod backend;
 pub mod distributions;
 #[cfg(feature = "std")]
 pub mod model;
+pub mod shape;
 pub mod types;
 pub mod value;
 

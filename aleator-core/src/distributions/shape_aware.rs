@@ -10,7 +10,8 @@
 
 use crate::backend::{ComputationBackend, TensorBackend};
 use crate::distributions::DistributionError;
-use crate::value::{Shape, Value};
+use crate::shape::Shape;
+use crate::value::Value;
 use rand::Rng;
 use rand_distr::{Gamma as RandGamma, Normal as RandNormal};
 use std::f64::consts::PI;
