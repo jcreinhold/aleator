@@ -1,41 +1,100 @@
-//! Simple f64-based backend implementation
+//! Simple computation backend generic over float types
 //!
-//! This module provides a zero-overhead backend using standard f64 arithmetic,
-//! serving as the default backend for Aleator.
+//! This module provides a zero-overhead backend using standard floating-point
+//! arithmetic, supporting both f32 and f64 precision.
 
 use crate::backend::simple_tensor::SimpleTensor;
 use crate::backend::traits::ComputationBackend;
+use num_traits::{Float, FloatConst, FromPrimitive, Signed, ToPrimitive};
+use std::fmt::Debug;
 
-/// Simple backend using f64 for all computations.
+/// Simple computation backend generic over float types
 ///
-/// This is the default backend, providing zero-overhead abstractions
-/// for standard floating-point arithmetic.
+/// This backend provides basic floating-point arithmetic with support
+/// for f32, f64, and any type implementing the Float trait.
 ///
 /// # Example
 ///
 /// ```
 /// use aleator_core::backend::{ComputationBackend, SimpleBackend};
 ///
-/// let x = SimpleBackend::from_f64(2.0);
-/// let y = SimpleBackend::from_f64(3.0);
-/// let z = SimpleBackend::mul(&x, &y);
-/// assert_eq!(SimpleBackend::to_f64(&z), 6.0);
+/// let x = SimpleBackend::<f64>::from_f64(2.0);
+/// let y = SimpleBackend::<f64>::from_f64(3.0);
+/// let z = SimpleBackend::<f64>::mul(&x, &y);
+/// assert_eq!(SimpleBackend::<f64>::to_f64(&z), 6.0);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SimpleBackend;
+pub struct SimpleBackend<F = f64>
+where
+    F: Float + FloatConst + FromPrimitive + Send + Sync + Debug + 'static,
+{
+    _phantom: std::marker::PhantomData<F>,
+}
 
-impl ComputationBackend for SimpleBackend {
-    type Scalar = f64;
-    type Tensor = SimpleTensor;
+impl<F> Default for SimpleBackend<F>
+where
+    F: Float + FloatConst + FromPrimitive + Send + Sync + Debug + 'static,
+{
+    fn default() -> Self {
+        Self {
+            _phantom: std::marker::PhantomData,
+        }
+    }
+}
+
+impl<F> SimpleBackend<F>
+where
+    F: Float + FloatConst + FromPrimitive + Send + Sync + Debug + 'static,
+{
+    /// Create a new SimpleBackend instance
+    pub const fn new() -> Self {
+        Self {
+            _phantom: std::marker::PhantomData,
+        }
+    }
+}
+
+impl<F> ComputationBackend for SimpleBackend<F>
+where
+    F: Float
+        + FloatConst
+        + FromPrimitive
+        + ToPrimitive
+        + Signed
+        + Clone
+        + Copy
+        + PartialOrd
+        + PartialEq
+        + Debug
+        + Send
+        + Sync
+        + 'static
+        + Default
+        + std::iter::Sum
+        + std::ops::Add<Output = F>
+        + std::ops::Sub<Output = F>
+        + std::ops::Mul<Output = F>
+        + std::ops::Div<Output = F>
+        + std::ops::AddAssign
+        + std::ops::SubAssign
+        + std::ops::MulAssign
+        + std::ops::DivAssign
+        + for<'a> std::ops::Add<&'a F, Output = F>
+        + for<'a> std::ops::Sub<&'a F, Output = F>
+        + for<'a> std::ops::Mul<&'a F, Output = F>
+        + for<'a> std::ops::Div<&'a F, Output = F>,
+{
+    type Scalar = F;
+    type Tensor = SimpleTensor<F>;
 
     #[inline]
     fn from_f64(x: f64) -> Self::Scalar {
-        x
+        F::from(x).unwrap_or_else(|| F::nan())
     }
 
     #[inline]
     fn to_f64(x: &Self::Scalar) -> f64 {
-        *x
+        x.to_f64().unwrap_or(f64::NAN)
     }
 
     #[inline]
@@ -110,27 +169,28 @@ impl ComputationBackend for SimpleBackend {
 
     #[inline]
     fn max(a: &Self::Scalar, b: &Self::Scalar) -> Self::Scalar {
-        if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(*b) }
+        if a.is_nan() || b.is_nan() { F::nan() } else { a.max(*b) }
     }
 
     #[inline]
     fn min(a: &Self::Scalar, b: &Self::Scalar) -> Self::Scalar {
-        if a.is_nan() || b.is_nan() { f64::NAN } else { a.min(*b) }
+        if a.is_nan() || b.is_nan() { F::nan() } else { a.min(*b) }
     }
 
     #[inline]
     fn fma(a: &Self::Scalar, b: &Self::Scalar, c: &Self::Scalar) -> Self::Scalar {
-        a.mul_add(*b, *c)
+        // Use mul_add if available through Float trait extension
+        (*a * *b) + *c // Fallback for types without fused multiply-add
     }
 
     #[inline]
     fn log1p(x: &Self::Scalar) -> Self::Scalar {
-        x.ln_1p()
+        (*x + F::one()).ln()
     }
 
     #[inline]
     fn expm1(x: &Self::Scalar) -> Self::Scalar {
-        x.exp_m1()
+        x.exp() - F::one()
     }
 
     // === Tensor Operations ===
@@ -158,43 +218,43 @@ impl ComputationBackend for SimpleBackend {
     #[inline]
     fn tensor_add(a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
         assert_eq!(a.shape, b.shape, "Tensor shapes must match for addition");
-        let result_data: Vec<f64> = a.data.iter().zip(&b.data).map(|(x, y)| x + y).collect();
+        let result_data: Vec<F> = a.data.iter().zip(&b.data).map(|(x, y)| *x + *y).collect();
         SimpleTensor::new(result_data, a.shape.clone())
     }
 
     #[inline]
     fn tensor_mul(a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
         assert_eq!(a.shape, b.shape, "Tensor shapes must match for multiplication");
-        let result_data: Vec<f64> = a.data.iter().zip(&b.data).map(|(x, y)| x * y).collect();
+        let result_data: Vec<F> = a.data.iter().zip(&b.data).map(|(x, y)| *x * *y).collect();
         SimpleTensor::new(result_data, a.shape.clone())
     }
 
     #[inline]
     fn tensor_mul_scalar(tensor: &Self::Tensor, scalar: &Self::Scalar) -> Self::Tensor {
-        let result_data: Vec<f64> = tensor.data.iter().map(|x| x * scalar).collect();
+        let result_data: Vec<F> = tensor.data.iter().map(|x| *x * *scalar).collect();
         SimpleTensor::new(result_data, tensor.shape.clone())
     }
 
     #[inline]
     fn tensor_add_scalar(tensor: &Self::Tensor, scalar: &Self::Scalar) -> Self::Tensor {
-        let result_data: Vec<f64> = tensor.data.iter().map(|x| x + scalar).collect();
+        let result_data: Vec<F> = tensor.data.iter().map(|x| *x + *scalar).collect();
         SimpleTensor::new(result_data, tensor.shape.clone())
     }
 
     #[inline]
     fn tensor_sum(tensor: &Self::Tensor) -> Self::Scalar {
-        tensor.data.iter().sum()
+        tensor.data.iter().copied().sum()
     }
 
     #[inline]
     fn tensor_exp(tensor: &Self::Tensor) -> Self::Tensor {
-        let result_data: Vec<f64> = tensor.data.iter().map(|x| x.exp()).collect();
+        let result_data: Vec<F> = tensor.data.iter().map(|x| x.exp()).collect();
         SimpleTensor::new(result_data, tensor.shape.clone())
     }
 
     #[inline]
     fn tensor_log(tensor: &Self::Tensor) -> Self::Tensor {
-        let result_data: Vec<f64> = tensor.data.iter().map(|x| x.ln()).collect();
+        let result_data: Vec<F> = tensor.data.iter().map(|x| x.ln()).collect();
         SimpleTensor::new(result_data, tensor.shape.clone())
     }
 }

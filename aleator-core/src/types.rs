@@ -56,10 +56,13 @@ impl<B: ComputationBackend> PositiveReal<B> {
     ///
     /// ```
     /// # use aleator_core::types::PositiveReal;
-    /// # use aleator_core::backend::SimpleBackend;
-    /// assert!(PositiveReal::<SimpleBackend>::new(1.0).is_some());
-    /// assert!(PositiveReal::<SimpleBackend>::new(0.0).is_none());
-    /// assert!(PositiveReal::<SimpleBackend>::new(f64::NAN).is_none());
+    /// # use aleator_core::backend::{SimpleBackend, ComputationBackend};
+    /// let one = SimpleBackend::from_f64(1.0);
+    /// let zero = SimpleBackend::from_f64(0.0);
+    /// let nan = SimpleBackend::from_f64(f64::NAN);
+    /// assert!(PositiveReal::<SimpleBackend>::new(one).is_some());
+    /// assert!(PositiveReal::<SimpleBackend>::new(zero).is_none());
+    /// assert!(PositiveReal::<SimpleBackend>::new(nan).is_none());
     /// ```
     #[must_use]
     pub fn new(value: B::Scalar) -> Option<Self> {
@@ -159,9 +162,11 @@ impl<B: ComputationBackend> Probability<B> {
     ///
     /// ```
     /// # use aleator_core::types::Probability;
-    /// # use aleator_core::backend::SimpleBackend;
-    /// assert!(Probability::<SimpleBackend>::new(0.5).is_some());
-    /// assert!(Probability::<SimpleBackend>::new(1.5).is_none());
+    /// # use aleator_core::backend::{SimpleBackend, ComputationBackend};
+    /// let half = SimpleBackend::from_f64(0.5);
+    /// let over_one = SimpleBackend::from_f64(1.5);
+    /// assert!(Probability::<SimpleBackend>::new(half).is_some());
+    /// assert!(Probability::<SimpleBackend>::new(over_one).is_none());
     /// ```
     #[must_use]
     pub fn new(value: B::Scalar) -> Option<Self> {

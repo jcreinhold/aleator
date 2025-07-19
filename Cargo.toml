@@ -82,6 +82,7 @@ needless_collect = "warn" # Avoid unnecessary collect() calls
 [workspace.dependencies]
 # Core dependencies
 libm = "0.2"
+num-traits = { version = "0.2", default-features = false, features = ["libm"] }
 rand = "0.9"
 rand_distr = "0.5"
 serde = { version = "1.0", features = ["derive"] }

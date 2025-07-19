@@ -11,6 +11,8 @@
 #![allow(clippy::many_single_char_names)] // Many single-character names are used for tensor indices
 
 use super::{SimpleBackend, TensorBackend};
+use num_traits::{Float, FloatConst, FromPrimitive, Signed, ToPrimitive};
+use std::fmt::Debug;
 
 mod linalg;
 mod reduce_ops;
@@ -42,19 +44,19 @@ pub(super) fn indices_to_flat(indices: &[usize], shape: &[usize]) -> usize {
 
 /// A simple tensor representation with shape information
 #[derive(Clone, Debug, PartialEq)]
-#[allow(clippy::derive_partial_eq_without_eq)] // f64 doesn't implement Eq
-pub struct SimpleTensor {
-    pub(super) data: Vec<f64>,
+#[allow(clippy::derive_partial_eq_without_eq)] // Float types don't implement Eq
+pub struct SimpleTensor<F: Float = f64> {
+    pub(super) data: Vec<F>,
     pub(super) shape: Vec<usize>,
 }
 
-impl SimpleTensor {
+impl<F: Float> SimpleTensor<F> {
     /// Create a new tensor
     ///
     /// # Panics
     ///
     /// Panics if the length of `data` does not match the product of dimensions in `shape`.
-    pub fn new(data: Vec<f64>, shape: Vec<usize>) -> Self {
+    pub fn new(data: Vec<F>, shape: Vec<usize>) -> Self {
         let expected_len: usize = shape.iter().product();
         assert_eq!(
             data.len(),
@@ -131,17 +133,46 @@ impl SimpleBoolTensor {
     }
 }
 
-impl TensorBackend for SimpleBackend {
+impl<F> TensorBackend for SimpleBackend<F>
+where
+    F: Float
+        + FloatConst
+        + FromPrimitive
+        + ToPrimitive
+        + Signed
+        + Clone
+        + Copy
+        + PartialOrd
+        + PartialEq
+        + Debug
+        + Send
+        + Sync
+        + 'static
+        + Default
+        + std::iter::Sum
+        + std::ops::Add<Output = F>
+        + std::ops::Sub<Output = F>
+        + std::ops::Mul<Output = F>
+        + std::ops::Div<Output = F>
+        + std::ops::AddAssign
+        + std::ops::SubAssign
+        + std::ops::MulAssign
+        + std::ops::DivAssign
+        + for<'a> std::ops::Add<&'a F, Output = F>
+        + for<'a> std::ops::Sub<&'a F, Output = F>
+        + for<'a> std::ops::Mul<&'a F, Output = F>
+        + for<'a> std::ops::Div<&'a F, Output = F>,
+{
     type BoolTensor = SimpleBoolTensor;
 
     fn zeros(shape: &[usize]) -> Self::Tensor {
         let size = shape.iter().product();
-        SimpleTensor::new(vec![0.0; size], shape.to_vec())
+        SimpleTensor::new(vec![F::zero(); size], shape.to_vec())
     }
 
     fn ones(shape: &[usize]) -> Self::Tensor {
         let size = shape.iter().product();
-        SimpleTensor::new(vec![1.0; size], shape.to_vec())
+        SimpleTensor::new(vec![F::one(); size], shape.to_vec())
     }
 
     fn tensor_from_slice(data: &[Self::Scalar], shape: &[usize]) -> Self::Tensor {
@@ -225,7 +256,7 @@ impl TensorBackend for SimpleBackend {
         new_shape.remove(axis);
 
         let new_size: usize = new_shape.iter().product();
-        let mut result = vec![0.0; new_size];
+        let mut result = vec![F::zero(); new_size];
         let mut result_idx = 0;
 
         for i in 0..tensor.numel() {
@@ -246,7 +277,7 @@ impl TensorBackend for SimpleBackend {
         new_shape[axis] = indices.len();
 
         let new_size: usize = new_shape.iter().product();
-        let mut result = vec![0.0; new_size];
+        let mut result = vec![F::zero(); new_size];
 
         for (gather_idx, &source_idx) in indices.iter().enumerate() {
             assert!(source_idx < tensor.shape[axis]);
@@ -285,7 +316,7 @@ impl TensorBackend for SimpleBackend {
         result_shape[axis] = tensors.iter().map(|t| t.shape[axis]).sum();
 
         let result_size: usize = result_shape.iter().product();
-        let mut result = vec![0.0; result_size];
+        let mut result = vec![F::zero(); result_size];
 
         let mut axis_offset = 0;
         for tensor in tensors {
@@ -315,7 +346,7 @@ impl TensorBackend for SimpleBackend {
             split_shape[axis] = split_size;
 
             let split_numel: usize = split_shape.iter().product();
-            let mut split_data = vec![0.0; split_numel];
+            let mut split_data = vec![F::zero(); split_numel];
 
             let mut dst_idx = 0;
             for i in 0..tensor.numel() {
@@ -336,7 +367,7 @@ impl TensorBackend for SimpleBackend {
         assert_eq!(condition.shape, true_vals.shape);
         assert_eq!(condition.shape, false_vals.shape);
 
-        let result_data: Vec<f64> = condition
+        let result_data: Vec<F> = condition
             .data
             .iter()
             .zip(&true_vals.data)

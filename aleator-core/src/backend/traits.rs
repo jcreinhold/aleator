@@ -4,12 +4,12 @@
 //! different numerical computation backends in Aleator.
 
 use core::fmt::Debug;
+use num_traits::{Float, FloatConst, FromPrimitive, Signed};
 
 /// Trait for computation backends supporting probabilistic operations.
 ///
 /// This trait abstracts over numerical computation to enable different
-/// backends (simple f64, autodiff, GPU, etc.) while maintaining a
-/// consistent API.
+/// backends while maintaining a consistent API. Now generic over float types.
 ///
 /// # Type Safety
 ///
@@ -19,17 +19,29 @@ use core::fmt::Debug;
 pub trait ComputationBackend: Send + Sync + Debug + 'static {
     /// The scalar type used for computations.
     ///
-    /// Must support basic arithmetic and conversions.
-    /// Implements arithmetic operators for natural expression syntax.
-    type Scalar: Clone
+    /// Must implement Float trait and support basic arithmetic operations.
+    type Scalar: Float
+        + FloatConst
+        + FromPrimitive
+        + Signed
+        + Clone
+        + Copy
         + PartialOrd
+        + PartialEq
         + Debug
         + Send
         + Sync
+        + 'static
+        + Default
+        + std::iter::Sum
         + std::ops::Add<Output = Self::Scalar>
         + std::ops::Sub<Output = Self::Scalar>
         + std::ops::Mul<Output = Self::Scalar>
         + std::ops::Div<Output = Self::Scalar>
+        + std::ops::AddAssign
+        + std::ops::SubAssign
+        + std::ops::MulAssign
+        + std::ops::DivAssign
         + for<'a> std::ops::Add<&'a Self::Scalar, Output = Self::Scalar>
         + for<'a> std::ops::Sub<&'a Self::Scalar, Output = Self::Scalar>
         + for<'a> std::ops::Mul<&'a Self::Scalar, Output = Self::Scalar>
@@ -42,6 +54,9 @@ pub trait ComputationBackend: Send + Sync + Debug + 'static {
 
     /// Convert from f64 to the backend's scalar type.
     ///
+    /// This method remains for API compatibility, but backends should
+    /// minimize internal use of f64 conversions.
+    ///
     /// # Panics
     ///
     /// May panic if the value cannot be represented in the target type.
@@ -49,7 +64,8 @@ pub trait ComputationBackend: Send + Sync + Debug + 'static {
 
     /// Convert from the backend's scalar type to f64.
     ///
-    /// Used for interfacing with external libraries and displaying results.
+    /// This method remains for API compatibility, but backends should
+    /// minimize internal use of f64 conversions.
     fn to_f64(x: &Self::Scalar) -> f64;
 
     /// Addition: a + b

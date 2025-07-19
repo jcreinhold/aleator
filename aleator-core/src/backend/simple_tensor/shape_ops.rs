@@ -6,6 +6,7 @@
 #![allow(clippy::needless_range_loop)] // Explicit loops are clearer for tensor operations
 
 use super::{SimpleTensor, indices_to_flat};
+use num_traits::Float;
 
 /// Shape manipulation operations for `SimpleTensor`
 pub(super) struct ShapeOperations;
@@ -14,7 +15,7 @@ impl ShapeOperations {
     /// Reshape tensor to new shape
     ///
     /// The total number of elements must remain the same
-    pub fn reshape(tensor: &SimpleTensor, shape: &[usize]) -> SimpleTensor {
+    pub fn reshape<F: Float>(tensor: &SimpleTensor<F>, shape: &[usize]) -> SimpleTensor<F> {
         let new_size: usize = shape.iter().product();
         assert_eq!(
             tensor.numel(),
@@ -30,7 +31,7 @@ impl ShapeOperations {
     /// Broadcast tensor to target shape
     ///
     /// Follows `NumPy` broadcasting rules
-    pub fn broadcast(tensor: &SimpleTensor, target_shape: &[usize]) -> SimpleTensor {
+    pub fn broadcast<F: Float>(tensor: &SimpleTensor<F>, target_shape: &[usize]) -> SimpleTensor<F> {
         let src_shape = &tensor.shape;
 
         // Check if broadcast is valid
@@ -45,7 +46,7 @@ impl ShapeOperations {
 
         // Perform broadcasting
         let target_size: usize = target_shape.iter().product();
-        let mut result = vec![0.0; target_size];
+        let mut result = vec![F::zero(); target_size];
 
         for i in 0..target_size {
             let mut src_idx = 0;
@@ -74,7 +75,7 @@ impl ShapeOperations {
     }
 
     /// Remove dimensions of size 1
-    pub fn squeeze(tensor: &SimpleTensor) -> SimpleTensor {
+    pub fn squeeze<F: Float>(tensor: &SimpleTensor<F>) -> SimpleTensor<F> {
         let new_shape: Vec<_> = tensor.shape.iter().filter(|&&dim| dim != 1).copied().collect();
 
         if new_shape.is_empty() {
@@ -86,7 +87,7 @@ impl ShapeOperations {
     }
 
     /// Add dimension of size 1 at specified axis
-    pub fn unsqueeze(tensor: &SimpleTensor, axis: usize) -> SimpleTensor {
+    pub fn unsqueeze<F: Float>(tensor: &SimpleTensor<F>, axis: usize) -> SimpleTensor<F> {
         assert!(axis <= tensor.shape.len());
 
         let mut new_shape = tensor.shape.clone();
@@ -96,14 +97,14 @@ impl ShapeOperations {
     }
 
     /// Transpose last two dimensions
-    pub fn transpose(tensor: &SimpleTensor) -> SimpleTensor {
+    pub fn transpose<F: Float>(tensor: &SimpleTensor<F>) -> SimpleTensor<F> {
         assert!(tensor.shape.len() >= 2);
 
         let mut new_shape = tensor.shape.clone();
         let rank = new_shape.len();
         new_shape.swap(rank - 2, rank - 1);
 
-        let mut result = vec![0.0; tensor.numel()];
+        let mut result = vec![F::zero(); tensor.numel()];
 
         // Transpose by swapping last two dimensions
         for i in 0..tensor.numel() {

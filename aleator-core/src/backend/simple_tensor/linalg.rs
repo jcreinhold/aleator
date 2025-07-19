@@ -8,6 +8,7 @@
 #![allow(clippy::needless_range_loop)] // Explicit loops are clearer for matrix operations
 
 use super::SimpleTensor;
+use num_traits::Float;
 
 /// Linear algebra operations for `SimpleTensor`
 pub(super) struct LinearAlgebra;
@@ -19,7 +20,7 @@ impl LinearAlgebra {
     /// - Matrix × Matrix -> Matrix
     /// - Vector × Matrix -> Vector  
     /// - Matrix × Vector -> Vector
-    pub fn matmul(a: &SimpleTensor, b: &SimpleTensor) -> SimpleTensor {
+    pub fn matmul<F: Float + std::ops::AddAssign>(a: &SimpleTensor<F>, b: &SimpleTensor<F>) -> SimpleTensor<F> {
         let a_shape = &a.shape;
         let b_shape = &b.shape;
 
@@ -31,11 +32,11 @@ impl LinearAlgebra {
                 let inner = a_shape[1];
                 let cols = b_shape[1];
 
-                let mut result = vec![0.0; rows * cols];
+                let mut result = vec![F::zero(); rows * cols];
 
                 for i in 0..rows {
                     for j in 0..cols {
-                        let mut sum = 0.0;
+                        let mut sum = F::zero();
                         for k in 0..inner {
                             sum += a.data[i * inner + k] * b.data[k * cols + j];
                         }
@@ -51,10 +52,10 @@ impl LinearAlgebra {
                 let vec_len = a_shape[0];
                 let cols = b_shape[1];
 
-                let mut result = vec![0.0; cols];
+                let mut result = vec![F::zero(); cols];
 
                 for j in 0..cols {
-                    let mut sum = 0.0;
+                    let mut sum = F::zero();
                     for i in 0..vec_len {
                         sum += a.data[i] * b.data[i * cols + j];
                     }
@@ -69,10 +70,10 @@ impl LinearAlgebra {
                 let rows = a_shape[0];
                 let inner = a_shape[1];
 
-                let mut result = vec![0.0; rows];
+                let mut result = vec![F::zero(); rows];
 
                 for i in 0..rows {
-                    let mut sum = 0.0;
+                    let mut sum = F::zero();
                     for j in 0..inner {
                         sum += a.data[i * inner + j] * b.data[j];
                     }
@@ -88,7 +89,7 @@ impl LinearAlgebra {
     /// Cholesky decomposition
     ///
     /// Computes L such that A = L * L^T for positive definite matrix A
-    pub fn cholesky(matrix: &SimpleTensor) -> SimpleTensor {
+    pub fn cholesky<F: Float + std::ops::AddAssign>(matrix: &SimpleTensor<F>) -> SimpleTensor<F> {
         assert_eq!(matrix.shape.len(), 2, "Matrix must be 2D for Cholesky decomposition");
         assert_eq!(
             matrix.shape[0], matrix.shape[1],
@@ -96,14 +97,14 @@ impl LinearAlgebra {
         );
 
         let n = matrix.shape[0];
-        let mut l = vec![0.0; n * n];
+        let mut l = vec![F::zero(); n * n];
 
         // Compute Cholesky decomposition L where A = LL^T
         for i in 0..n {
             for j in 0..=i {
                 let idx = |row: usize, col: usize| row * n + col;
 
-                let mut sum = 0.0;
+                let mut sum = F::zero();
                 if i == j {
                     // Diagonal element: L[i,i] = sqrt(A[i,i] - sum(L[i,k]^2 for k < i))
                     for k in 0..j {
@@ -111,7 +112,7 @@ impl LinearAlgebra {
                         sum += l_ik * l_ik;
                     }
                     let val = matrix.data[idx(i, i)] - sum;
-                    assert!(val > 0.0, "Matrix is not positive definite");
+                    assert!(val > F::zero(), "Matrix is not positive definite");
                     l[idx(i, i)] = val.sqrt();
                 } else {
                     // Off-diagonal element: L[i,j] = (A[i,j] - sum(L[i,k]*L[j,k] for k < j)) / L[j,j]
@@ -119,7 +120,7 @@ impl LinearAlgebra {
                         sum += l[idx(i, k)] * l[idx(j, k)];
                     }
                     let l_jj = l[idx(j, j)];
-                    assert!(l_jj.abs() >= 1e-15, "Matrix is singular");
+                    assert!(l_jj.abs() >= F::epsilon(), "Matrix is singular");
                     l[idx(i, j)] = (matrix.data[idx(i, j)] - sum) / l_jj;
                 }
             }
@@ -131,7 +132,10 @@ impl LinearAlgebra {
     /// Solve lower triangular system L * x = b
     ///
     /// Uses forward substitution
-    pub fn solve_triangular_lower(l: &SimpleTensor, b: &SimpleTensor) -> SimpleTensor {
+    pub fn solve_triangular_lower<F: Float + std::ops::AddAssign>(
+        l: &SimpleTensor<F>,
+        b: &SimpleTensor<F>,
+    ) -> SimpleTensor<F> {
         assert_eq!(l.shape.len(), 2, "L must be 2D matrix");
         assert_eq!(l.shape[0], l.shape[1], "L must be square");
 
@@ -141,11 +145,11 @@ impl LinearAlgebra {
             1 => {
                 // Solve L * x = b where b is a vector
                 assert_eq!(b.shape[0], n, "Vector dimension must match matrix size");
-                let mut x = vec![0.0; n];
+                let mut x = vec![F::zero(); n];
 
                 // Forward substitution
                 for i in 0..n {
-                    let mut sum = 0.0;
+                    let mut sum = F::zero();
                     for j in 0..i {
                         sum += l.data[i * n + j] * x[j];
                     }
@@ -158,12 +162,12 @@ impl LinearAlgebra {
                 // Solve L * X = B where B is a matrix
                 assert_eq!(b.shape[0], n, "Matrix dimension must match");
                 let k = b.shape[1];
-                let mut x = vec![0.0; n * k];
+                let mut x = vec![F::zero(); n * k];
 
                 // Forward substitution for each column
                 for col in 0..k {
                     for i in 0..n {
-                        let mut sum = 0.0;
+                        let mut sum = F::zero();
                         for j in 0..i {
                             sum += l.data[i * n + j] * x[j * k + col];
                         }
@@ -180,7 +184,10 @@ impl LinearAlgebra {
     /// Solve upper triangular system U * x = b
     ///
     /// Uses backward substitution
-    pub fn solve_triangular_upper(u: &SimpleTensor, b: &SimpleTensor) -> SimpleTensor {
+    pub fn solve_triangular_upper<F: Float + std::ops::AddAssign>(
+        u: &SimpleTensor<F>,
+        b: &SimpleTensor<F>,
+    ) -> SimpleTensor<F> {
         assert_eq!(u.shape.len(), 2, "U must be 2D matrix");
         assert_eq!(u.shape[0], u.shape[1], "U must be square");
 
@@ -190,11 +197,11 @@ impl LinearAlgebra {
             1 => {
                 // Solve U * x = b where b is a vector
                 assert_eq!(b.shape[0], n, "Vector dimension must match matrix size");
-                let mut x = vec![0.0; n];
+                let mut x = vec![F::zero(); n];
 
                 // Backward substitution
                 for i in (0..n).rev() {
-                    let mut sum = 0.0;
+                    let mut sum = F::zero();
                     for j in (i + 1)..n {
                         sum += u.data[i * n + j] * x[j];
                     }
@@ -207,12 +214,12 @@ impl LinearAlgebra {
                 // Solve U * X = B where B is a matrix
                 assert_eq!(b.shape[0], n, "Matrix dimension must match");
                 let k = b.shape[1];
-                let mut x = vec![0.0; n * k];
+                let mut x = vec![F::zero(); n * k];
 
                 // Backward substitution for each column
                 for col in 0..k {
                     for i in (0..n).rev() {
-                        let mut sum = 0.0;
+                        let mut sum = F::zero();
                         for j in (i + 1)..n {
                             sum += u.data[i * n + j] * x[j * k + col];
                         }
@@ -229,7 +236,10 @@ impl LinearAlgebra {
     /// Solve A * x = b using Cholesky decomposition
     ///
     /// Where A = L * L^T
-    pub fn solve_cholesky(matrix: &SimpleTensor, b: &SimpleTensor) -> SimpleTensor {
+    pub fn solve_cholesky<F: Float + std::ops::AddAssign>(
+        matrix: &SimpleTensor<F>,
+        b: &SimpleTensor<F>,
+    ) -> SimpleTensor<F> {
         // Step 1: Compute L = cholesky(A)
         let l = Self::cholesky(matrix);
 
@@ -239,7 +249,7 @@ impl LinearAlgebra {
         // Step 3: Solve L^T * x = y
         // Need to transpose L first
         let n = l.shape[0];
-        let mut l_t_data = vec![0.0; n * n];
+        let mut l_t_data = vec![F::zero(); n * n];
         for i in 0..n {
             for j in 0..n {
                 l_t_data[j * n + i] = l.data[i * n + j];
