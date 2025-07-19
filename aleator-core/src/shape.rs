@@ -11,11 +11,13 @@ pub struct Shape(Vec<usize>);
 
 impl Shape {
     /// Create a new shape from dimensions
+    #[allow(clippy::missing_const_for_fn)] // Cannot be const due to Vec parameter
     pub fn new(dims: Vec<usize>) -> Self {
         Self(dims)
     }
 
     /// Create a scalar shape (empty dimensions)
+    #[allow(clippy::missing_const_for_fn)] // Cannot be const due to vec![] usage
     pub fn scalar() -> Self {
         Self(vec![])
     }
@@ -26,12 +28,12 @@ impl Shape {
     }
 
     /// Get the rank (number of dimensions)
-    pub fn rank(&self) -> usize {
+    pub const fn rank(&self) -> usize {
         self.0.len()
     }
 
     /// Check if this is a scalar shape
-    pub fn is_scalar(&self) -> bool {
+    pub const fn is_scalar(&self) -> bool {
         self.0.is_empty()
     }
 

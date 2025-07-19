@@ -1,4 +1,4 @@
-//! Arithmetic operators and operations for BurnScalar
+//! Arithmetic operators and operations for `BurnScalar`
 //!
 //! This module implements all the standard arithmetic operators for `BurnScalar`,
 //! including both owned and borrowed versions for efficiency.
