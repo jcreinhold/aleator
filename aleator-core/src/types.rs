@@ -20,19 +20,19 @@ use serde::{Deserialize, Serialize};
 ///
 /// ```
 /// use aleator_core::types::PositiveReal;
-/// use aleator_core::backend::SimpleBackend;
+/// use aleator_core::backend::NativeBackend;
 ///
 /// // Create from a valid positive value
-/// let sigma = PositiveReal::<SimpleBackend>::new(2.5).unwrap();
+/// let sigma = PositiveReal::<NativeBackend>::new(2.5).unwrap();
 ///
 /// // Invalid values return None
-/// assert!(PositiveReal::<SimpleBackend>::new(0.0).is_none());
-/// assert!(PositiveReal::<SimpleBackend>::new(-1.0).is_none());
+/// assert!(PositiveReal::<NativeBackend>::new(0.0).is_none());
+/// assert!(PositiveReal::<NativeBackend>::new(-1.0).is_none());
 /// ```
 #[derive(Debug, PartialEq, Serialize)]
 #[allow(clippy::unsafe_derive_deserialize)]
 #[derive(Deserialize)]
-pub struct PositiveReal<B: ComputationBackend = crate::backend::SimpleBackend> {
+pub struct PositiveReal<B: ComputationBackend = crate::backend::NativeBackend> {
     value: B::Scalar,
     #[serde(skip)]
     _phantom: PhantomData<B>,
@@ -56,13 +56,13 @@ impl<B: ComputationBackend> PositiveReal<B> {
     ///
     /// ```
     /// # use aleator_core::types::PositiveReal;
-    /// # use aleator_core::backend::{SimpleBackend, ComputationBackend};
-    /// let one = SimpleBackend::from_f64(1.0);
-    /// let zero = SimpleBackend::from_f64(0.0);
-    /// let nan = SimpleBackend::from_f64(f64::NAN);
-    /// assert!(PositiveReal::<SimpleBackend>::new(one).is_some());
-    /// assert!(PositiveReal::<SimpleBackend>::new(zero).is_none());
-    /// assert!(PositiveReal::<SimpleBackend>::new(nan).is_none());
+    /// # use aleator_core::backend::{NativeBackend, ComputationBackend};
+    /// let one = NativeBackend::from_f64(1.0);
+    /// let zero = NativeBackend::from_f64(0.0);
+    /// let nan = NativeBackend::from_f64(f64::NAN);
+    /// assert!(PositiveReal::<NativeBackend>::new(one).is_some());
+    /// assert!(PositiveReal::<NativeBackend>::new(zero).is_none());
+    /// assert!(PositiveReal::<NativeBackend>::new(nan).is_none());
     /// ```
     #[must_use]
     pub fn new(value: B::Scalar) -> Option<Self> {
@@ -124,21 +124,21 @@ impl<B: ComputationBackend> PositiveReal<B> {
 ///
 /// ```
 /// use aleator_core::types::Probability;
-/// use aleator_core::backend::SimpleBackend;
+/// use aleator_core::backend::NativeBackend;
 ///
 /// // Valid probabilities
-/// let p = Probability::<SimpleBackend>::new(0.7).unwrap();
-/// let certain = Probability::<SimpleBackend>::new(1.0).unwrap();
-/// let impossible = Probability::<SimpleBackend>::new(0.0).unwrap();
+/// let p = Probability::<NativeBackend>::new(0.7).unwrap();
+/// let certain = Probability::<NativeBackend>::new(1.0).unwrap();
+/// let impossible = Probability::<NativeBackend>::new(0.0).unwrap();
 ///
 /// // Invalid values return None
-/// assert!(Probability::<SimpleBackend>::new(1.1).is_none());
-/// assert!(Probability::<SimpleBackend>::new(-0.1).is_none());
+/// assert!(Probability::<NativeBackend>::new(1.1).is_none());
+/// assert!(Probability::<NativeBackend>::new(-0.1).is_none());
 /// ```
 #[derive(Debug, PartialEq, Serialize)]
 #[allow(clippy::unsafe_derive_deserialize)]
 #[derive(Deserialize)]
-pub struct Probability<B: ComputationBackend = crate::backend::SimpleBackend> {
+pub struct Probability<B: ComputationBackend = crate::backend::NativeBackend> {
     value: B::Scalar,
     #[serde(skip)]
     _phantom: PhantomData<B>,
@@ -162,11 +162,11 @@ impl<B: ComputationBackend> Probability<B> {
     ///
     /// ```
     /// # use aleator_core::types::Probability;
-    /// # use aleator_core::backend::{SimpleBackend, ComputationBackend};
-    /// let half = SimpleBackend::from_f64(0.5);
-    /// let over_one = SimpleBackend::from_f64(1.5);
-    /// assert!(Probability::<SimpleBackend>::new(half).is_some());
-    /// assert!(Probability::<SimpleBackend>::new(over_one).is_none());
+    /// # use aleator_core::backend::{NativeBackend, ComputationBackend};
+    /// let half = NativeBackend::from_f64(0.5);
+    /// let over_one = NativeBackend::from_f64(1.5);
+    /// assert!(Probability::<NativeBackend>::new(half).is_some());
+    /// assert!(Probability::<NativeBackend>::new(over_one).is_none());
     /// ```
     #[must_use]
     pub fn new(value: B::Scalar) -> Option<Self> {
@@ -209,8 +209,8 @@ impl<B: ComputationBackend> Probability<B> {
     ///
     /// ```
     /// # use aleator_core::types::Probability;
-    /// # use aleator_core::backend::SimpleBackend;
-    /// let p = Probability::<SimpleBackend>::new(0.3).unwrap();
+    /// # use aleator_core::backend::NativeBackend;
+    /// let p = Probability::<NativeBackend>::new(0.3).unwrap();
     /// assert_eq!(p.complement().to_f64(), 0.7);
     /// ```
     #[must_use]
@@ -267,62 +267,62 @@ impl<B: ComputationBackend> fmt::Display for Probability<B> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::backend::SimpleBackend;
+    use crate::backend::NativeBackend;
     use approx::assert_relative_eq;
 
     #[test]
     fn test_positive_real() {
-        type PR = PositiveReal<SimpleBackend>;
+        type PR = PositiveReal<NativeBackend>;
 
         // Valid values
-        assert!(PR::new(SimpleBackend::from_f64(1.0)).is_some());
-        assert!(PR::new(SimpleBackend::from_f64(0.001)).is_some());
-        assert!(PR::new(SimpleBackend::from_f64(1e10)).is_some());
+        assert!(PR::new(NativeBackend::from_f64(1.0)).is_some());
+        assert!(PR::new(NativeBackend::from_f64(0.001)).is_some());
+        assert!(PR::new(NativeBackend::from_f64(1e10)).is_some());
 
         // Invalid values
-        assert!(PR::new(SimpleBackend::from_f64(0.0)).is_none());
-        assert!(PR::new(SimpleBackend::from_f64(-1.0)).is_none());
-        assert!(PR::new(SimpleBackend::from_f64(f64::NAN)).is_none());
-        assert!(PR::new(SimpleBackend::from_f64(f64::INFINITY)).is_none());
+        assert!(PR::new(NativeBackend::from_f64(0.0)).is_none());
+        assert!(PR::new(NativeBackend::from_f64(-1.0)).is_none());
+        assert!(PR::new(NativeBackend::from_f64(f64::NAN)).is_none());
+        assert!(PR::new(NativeBackend::from_f64(f64::INFINITY)).is_none());
 
         // Value access
-        let pr = PR::new(SimpleBackend::from_f64(2.5)).unwrap();
+        let pr = PR::new(NativeBackend::from_f64(2.5)).unwrap();
         assert_relative_eq!(pr.to_f64(), 2.5, epsilon = f64::EPSILON);
     }
 
     #[test]
     fn test_probability() {
-        type Prob = Probability<SimpleBackend>;
+        type Prob = Probability<NativeBackend>;
 
         // Valid values
-        assert!(Prob::new(SimpleBackend::from_f64(0.0)).is_some());
-        assert!(Prob::new(SimpleBackend::from_f64(0.5)).is_some());
-        assert!(Prob::new(SimpleBackend::from_f64(1.0)).is_some());
+        assert!(Prob::new(NativeBackend::from_f64(0.0)).is_some());
+        assert!(Prob::new(NativeBackend::from_f64(0.5)).is_some());
+        assert!(Prob::new(NativeBackend::from_f64(1.0)).is_some());
 
         // Invalid values
-        assert!(Prob::new(SimpleBackend::from_f64(-0.1)).is_none());
-        assert!(Prob::new(SimpleBackend::from_f64(1.1)).is_none());
-        assert!(Prob::new(SimpleBackend::from_f64(f64::NAN)).is_none());
+        assert!(Prob::new(NativeBackend::from_f64(-0.1)).is_none());
+        assert!(Prob::new(NativeBackend::from_f64(1.1)).is_none());
+        assert!(Prob::new(NativeBackend::from_f64(f64::NAN)).is_none());
 
         // Special methods
-        let p = Prob::new(SimpleBackend::from_f64(0.3)).unwrap();
+        let p = Prob::new(NativeBackend::from_f64(0.3)).unwrap();
         assert_relative_eq!(p.complement().to_f64(), 0.7, epsilon = f64::EPSILON);
 
-        let certain = Prob::new(SimpleBackend::from_f64(1.0)).unwrap();
+        let certain = Prob::new(NativeBackend::from_f64(1.0)).unwrap();
         assert!(certain.is_certain());
         assert!(!certain.is_impossible());
 
-        let impossible = Prob::new(SimpleBackend::from_f64(0.0)).unwrap();
+        let impossible = Prob::new(NativeBackend::from_f64(0.0)).unwrap();
         assert!(!impossible.is_certain());
         assert!(impossible.is_impossible());
     }
 
     #[test]
     fn test_display() {
-        let pr = PositiveReal::<SimpleBackend>::new(SimpleBackend::from_f64(core::f64::consts::PI)).unwrap();
+        let pr = PositiveReal::<NativeBackend>::new(NativeBackend::from_f64(core::f64::consts::PI)).unwrap();
         assert!(format!("{pr}").starts_with("3.141"));
 
-        let p = Probability::<SimpleBackend>::new(SimpleBackend::from_f64(0.42)).unwrap();
+        let p = Probability::<NativeBackend>::new(NativeBackend::from_f64(0.42)).unwrap();
         assert_eq!(format!("{p}"), "0.42");
     }
 }

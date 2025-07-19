@@ -1,4 +1,4 @@
-//! Simple tensor implementation for the `SimpleBackend`
+//! Simple tensor implementation for the `NativeBackend`
 //!
 //! This provides a basic CPU implementation of tensor operations
 //! for testing and development purposes.
@@ -10,7 +10,7 @@
 #![allow(clippy::cast_precision_loss)] // Precision loss is expected in numeric computations
 #![allow(clippy::many_single_char_names)] // Many single-character names are used for tensor indices
 
-use super::{SimpleBackend, TensorBackend};
+use super::{NativeBackend, TensorBackend};
 use num_traits::{Float, FloatConst, FromPrimitive, Signed, ToPrimitive};
 use std::fmt::Debug;
 
@@ -133,7 +133,7 @@ impl SimpleBoolTensor {
     }
 }
 
-impl<F> TensorBackend for SimpleBackend<F>
+impl<F> TensorBackend for NativeBackend<F>
 where
     F: Float
         + FloatConst

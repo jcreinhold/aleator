@@ -10,7 +10,7 @@
 //! ## Forward Sampling
 //! - **`ForwardSampling`**: Samples from the prior distribution (no conditioning)
 //!
-//! ## MCMC Algorithms  
+//! ## MCMC Algorithms
 //! - **`MetropolisHastings`**: Classic random-walk MCMC
 //! - **HMC**: Hamiltonian Monte Carlo (future)
 //! - **NUTS**: No U-Turn Sampler (future)
@@ -21,11 +21,11 @@
 //! ```rust
 //! use aleator::inference::{ForwardSampling, InferenceConfig};
 //! use aleator::{normal, Context};
-//! use aleator_core::backend::SimpleBackend;
+//! use aleator_core::backend::NativeBackend;
 //!
 //! let sampler = ForwardSampling::new();
 //! let config = InferenceConfig::new(1000);
-//! let result = sampler.sample(&|ctx: &mut Context<SimpleBackend>| {
+//! let result = sampler.sample(&|ctx: &mut Context<NativeBackend>| {
 //!     let x = ctx.sample("x", &normal(0.0, 1.0))?;
 //!     Ok(x)
 //! }, &config)?;
@@ -37,11 +37,11 @@
 //! use aleator::inference::mcmc::{MetropolisHastings, MCMCSampler};
 //! use aleator::inference::MCMCConfig;
 //! use aleator::{beta, bernoulli, Context};
-//! use aleator_core::backend::SimpleBackend;
+//! use aleator_core::backend::NativeBackend;
 //!
 //! let mcmc = MetropolisHastings::new(0.1)?;
 //! let config = MCMCConfig::new().chains(4).warmup(1000).samples(2000);
-//! let result = mcmc.sample(|ctx: &mut Context<SimpleBackend>| {
+//! let result = mcmc.sample(|ctx: &mut Context<NativeBackend>| {
 //!     let theta = ctx.sample("theta", &beta(1.0, 1.0))?;
 //!     ctx.observe("obs", &bernoulli(theta), 1.0)?;
 //!     Ok(theta)
@@ -100,10 +100,10 @@ pub enum Algorithm {
 /// ```rust
 /// use aleator::inference::Program;
 /// use aleator::{normal, Context};
-/// use aleator_core::backend::SimpleBackend;
+/// use aleator_core::backend::NativeBackend;
 ///
 /// // Closure automatically implements Program
-/// let program = |ctx: &mut Context<SimpleBackend>| -> Result<f64, aleator::context::ContextError> {
+/// let program = |ctx: &mut Context<NativeBackend>| -> Result<f64, aleator::context::ContextError> {
 ///     let x = ctx.sample("x", &normal(0.0, 1.0))?;
 ///     Ok(x)
 /// };
@@ -166,10 +166,10 @@ where
 /// ```rust
 /// use aleator::inference::{infer, InferenceConfig};
 /// use aleator::{normal, Context};
-/// use aleator_core::backend::SimpleBackend;
+/// use aleator_core::backend::NativeBackend;
 ///
 /// let config = InferenceConfig::new(100);
-/// let result = infer(|ctx: &mut Context<SimpleBackend>| {
+/// let result = infer(|ctx: &mut Context<NativeBackend>| {
 ///     let x = ctx.sample("x", &normal(0.0, 1.0))?;
 ///     Ok(x)
 /// }, config)?;
@@ -178,7 +178,7 @@ where
 #[allow(clippy::needless_pass_by_value)]
 pub fn infer<P>(program: P, config: InferenceConfig) -> Result<InferenceResult<P::Output>, InferenceError>
 where
-    P: Program<aleator_core::backend::SimpleBackend>,
+    P: Program<aleator_core::backend::NativeBackend>,
     P::Output: Clone,
 {
     let sampler = ForwardSampling::new();

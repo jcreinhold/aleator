@@ -14,7 +14,7 @@ use aleator::{
     inference::{InferenceError, InitMethod, MCMCConfig},
     normal,
 };
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 use aleator_core::distributions::exponential;
 use approx::assert_relative_eq;
 
@@ -35,7 +35,7 @@ fn test_mh_beta_bernoulli_conjugacy() -> Result<(), InferenceError> {
     let config = MCMCConfig::new().chains(2).warmup(500).samples(1000).seed(Some(42));
 
     let result = mcmc.sample(
-        |ctx: &mut Context<SimpleBackend>| {
+        |ctx: &mut Context<NativeBackend>| {
             // Sample theta from Beta(1, 3) prior
             let theta = ctx.sample("theta", &beta(1.0, 3.0))?;
 
@@ -101,7 +101,7 @@ fn test_mh_normal_normal_conjugacy() -> Result<(), InferenceError> {
     let config = MCMCConfig::new().chains(2).warmup(1000).samples(2000).seed(Some(123));
 
     let result = mcmc.sample(
-        |ctx: &mut Context<SimpleBackend>| {
+        |ctx: &mut Context<NativeBackend>| {
             // Sample theta from N(0, 1) prior
             let theta = ctx.sample("theta", &normal(0.0, 1.0))?;
 
@@ -150,7 +150,7 @@ fn test_mh_gamma_exponential_conjugacy() -> Result<(), InferenceError> {
     let config = MCMCConfig::new().chains(2).warmup(1000).samples(2000).seed(Some(456));
 
     let result = mcmc.sample(
-        |ctx: &mut Context<SimpleBackend>| {
+        |ctx: &mut Context<NativeBackend>| {
             // Sample rate from Gamma(1, 1) prior
             let rate = ctx.sample("rate", &gamma(1.0, 1.0))?;
 
@@ -243,7 +243,7 @@ fn test_mh_edge_cases() -> Result<(), InferenceError> {
     let config = MCMCConfig::new().chains(1).warmup(10).samples(100);
 
     let result = mcmc.sample(
-        |ctx: &mut Context<SimpleBackend>| {
+        |ctx: &mut Context<NativeBackend>| {
             // Test with extreme normal parameters
             let x = ctx.sample("x", &normal(-100.0, 0.1))?;
             ctx.observe("obs", &normal(x, 0.1), -100.0)?;
@@ -271,7 +271,7 @@ fn test_acceptance_rate_tracking() -> Result<(), InferenceError> {
 
     let config = MCMCConfig::new().chains(1).warmup(100).samples(500);
 
-    let simple_model = |ctx: &mut Context<SimpleBackend>| {
+    let simple_model = |ctx: &mut Context<NativeBackend>| {
         let x = ctx.sample("x", &normal(0.0, 1.0))?;
         Ok(x)
     };

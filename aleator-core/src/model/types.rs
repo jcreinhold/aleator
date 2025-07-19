@@ -18,7 +18,7 @@ pub trait ProbabilisticModel {
 
 /// A model parameter with metadata.
 #[derive(Debug, Clone)]
-pub struct ModelParam<B: ComputationBackend = crate::backend::SimpleBackend> {
+pub struct ModelParam<B: ComputationBackend = crate::backend::NativeBackend> {
     /// Parameter name.
     pub name: String,
     /// Prior distribution specification.
@@ -74,7 +74,7 @@ impl Plate {
 
 /// A dynamic model that can be built at runtime.
 #[derive(Debug)]
-pub struct DynamicModel<B: ComputationBackend = crate::backend::SimpleBackend> {
+pub struct DynamicModel<B: ComputationBackend = crate::backend::NativeBackend> {
     /// Model parameters.
     pub params: HashMap<String, ModelParam<B>>,
     /// Plates (for repeated sampling).

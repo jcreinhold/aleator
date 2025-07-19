@@ -204,40 +204,40 @@ impl<B: ComputationBackend + Clone> ParameterStore<B> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aleator_core::backend::SimpleBackend;
+    use aleator_core::backend::NativeBackend;
 
     #[test]
     fn test_parameter_store_basic() {
-        let mut store = ParameterStore::<SimpleBackend>::new();
+        let mut store = ParameterStore::<NativeBackend>::new();
 
         // Set regular parameter
-        store.set("x".to_string(), SimpleBackend::from_f64(1.0));
+        store.set("x".to_string(), NativeBackend::from_f64(1.0));
 
         // Should return regular parameter when gradient mode is off
-        assert!((SimpleBackend::to_f64(&store.get("x").unwrap()) - 1.0).abs() < f64::EPSILON);
+        assert!((NativeBackend::to_f64(&store.get("x").unwrap()) - 1.0).abs() < f64::EPSILON);
 
         // Set gradient-tracked parameter
-        store.set_tracked("x".to_string(), SimpleBackend::from_f64(2.0));
+        store.set_tracked("x".to_string(), NativeBackend::from_f64(2.0));
 
         // Should still return regular parameter when gradient mode is off
-        assert!((SimpleBackend::to_f64(&store.get("x").unwrap()) - 1.0).abs() < f64::EPSILON);
+        assert!((NativeBackend::to_f64(&store.get("x").unwrap()) - 1.0).abs() < f64::EPSILON);
 
         // Enable gradient mode
         store.set_gradient_mode(true);
 
         // Should now return gradient-tracked parameter
-        assert!((SimpleBackend::to_f64(&store.get("x").unwrap()) - 2.0).abs() < f64::EPSILON);
+        assert!((NativeBackend::to_f64(&store.get("x").unwrap()) - 2.0).abs() < f64::EPSILON);
     }
 
     #[test]
     fn test_from_values_backward_compatibility() {
         let names = vec!["x".to_string(), "y".to_string()];
-        let values = vec![SimpleBackend::from_f64(1.0), SimpleBackend::from_f64(2.0)];
+        let values = vec![NativeBackend::from_f64(1.0), NativeBackend::from_f64(2.0)];
 
-        let store = ParameterStore::<SimpleBackend>::from_values(&names, &values);
+        let store = ParameterStore::<NativeBackend>::from_values(&names, &values);
 
-        assert!((SimpleBackend::to_f64(&store.get("x").unwrap()) - 1.0).abs() < f64::EPSILON);
-        assert!((SimpleBackend::to_f64(&store.get("y").unwrap()) - 2.0).abs() < f64::EPSILON);
+        assert!((NativeBackend::to_f64(&store.get("x").unwrap()) - 1.0).abs() < f64::EPSILON);
+        assert!((NativeBackend::to_f64(&store.get("y").unwrap()) - 2.0).abs() < f64::EPSILON);
         assert_eq!(store.parameter_names().len(), 2);
         assert!(!store.gradient_mode()); // Should be disabled by default
     }
@@ -245,16 +245,16 @@ mod tests {
     #[test]
     fn test_with_gradient_tracking() {
         let names = vec!["x".to_string()];
-        let values = vec![SimpleBackend::from_f64(1.0)];
-        let tracked_values = vec![SimpleBackend::from_f64(2.0)];
+        let values = vec![NativeBackend::from_f64(1.0)];
+        let tracked_values = vec![NativeBackend::from_f64(2.0)];
 
-        let mut store = ParameterStore::<SimpleBackend>::with_gradient_tracking(&names, &values, &tracked_values);
+        let mut store = ParameterStore::<NativeBackend>::with_gradient_tracking(&names, &values, &tracked_values);
 
         // Regular mode returns regular value
-        assert!((SimpleBackend::to_f64(&store.get("x").unwrap()) - 1.0).abs() < f64::EPSILON);
+        assert!((NativeBackend::to_f64(&store.get("x").unwrap()) - 1.0).abs() < f64::EPSILON);
 
         // Gradient mode returns tracked value
         store.set_gradient_mode(true);
-        assert!((SimpleBackend::to_f64(&store.get("x").unwrap()) - 2.0).abs() < f64::EPSILON);
+        assert!((NativeBackend::to_f64(&store.get("x").unwrap()) - 2.0).abs() < f64::EPSILON);
     }
 }

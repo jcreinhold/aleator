@@ -20,9 +20,9 @@ Forward sampling draws samples from the prior distribution without conditioning 
 
 ```rust
 use aleator::Context;
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 
-let mut ctx = Context::<SimpleBackend>::new();
+let mut ctx = Context::<NativeBackend>::new();
 let result = model(&mut ctx)?;
 let trace = ctx.trace()?;
 ```

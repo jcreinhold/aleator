@@ -1,12 +1,12 @@
 //! Tests for thread safety and async compatibility of Value type
 
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 use aleator_core::value::{Shape, Value};
 use approx::assert_relative_eq;
 use std::sync::Arc;
 use std::thread;
 
-type TestValue = Value<SimpleBackend>;
+type TestValue = Value<NativeBackend>;
 
 #[test]
 fn test_value_is_send() {
@@ -120,10 +120,10 @@ async fn test_value_concurrent_async_operations() {
     }
 }
 
-// Note: Tensor thread safety tests would go here once SimpleBackend supports tensors
+// Note: Tensor thread safety tests would go here once NativeBackend supports tensors
 // #[test]
 // fn test_tensor_thread_safety() {
-//     // SimpleBackend doesn't support tensors yet
+//     // NativeBackend doesn't support tensors yet
 // }
 
 #[test]

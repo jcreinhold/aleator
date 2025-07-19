@@ -15,7 +15,7 @@ This crate provides the foundational mathematical building blocks that are indep
 
 ### ✅ Computation Backends
 - `ComputationBackend` trait defining numerical operations
-- Backend implementations (SimpleBackend, BurnBackend)
+- Backend implementations (NativeBackend, BurnBackend)
 - Backend-agnostic mathematical functions
 
 ### ✅ Mathematical Types
@@ -51,16 +51,16 @@ This crate provides the foundational mathematical building blocks that are indep
 
 ```rust
 use aleator_core::distributions::{Normal, Distribution};
-use aleator_core::backend::{ComputationBackend, SimpleBackend};
+use aleator_core::backend::{ComputationBackend, NativeBackend};
 
 // Create a distribution
-let normal = Normal::<SimpleBackend>::new(
-    SimpleBackend::from_f64(0.0),
-    PositiveReal::new(SimpleBackend::from_f64(1.0)).unwrap()
+let normal = Normal::<NativeBackend>::new(
+    NativeBackend::from_f64(0.0),
+    PositiveReal::new(NativeBackend::from_f64(1.0)).unwrap()
 );
 
 // Compute log probability (pure math)
-let log_prob = normal.log_prob(&SimpleBackend::from_f64(1.5));
+let log_prob = normal.log_prob(&NativeBackend::from_f64(1.5));
 ```
 
 ## Dependencies

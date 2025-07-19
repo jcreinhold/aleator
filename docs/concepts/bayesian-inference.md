@@ -18,9 +18,9 @@ Let's make this real. You find a coin and want to know if it's fair. You flip it
 
 ```rust
 use aleator::{beta, bernoulli, Context};
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 
-let mut ctx = Context::<SimpleBackend>::new();
+let mut ctx = Context::<NativeBackend>::new();
 
 // Our belief about the coin's bias (0.5 = fair)
 let bias = ctx.sample("bias", &beta(1.0, 1.0))?; // Uniform prior

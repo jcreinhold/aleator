@@ -72,7 +72,7 @@ impl<B: ComputationBackend> ParameterTransform<B> for LogitTransform {
 #[cfg(test)]
 mod logit_tests {
     use super::*;
-    use aleator_core::backend::SimpleBackend;
+    use aleator_core::backend::NativeBackend;
     use approx::assert_relative_eq;
 
     #[test]
@@ -83,13 +83,13 @@ mod logit_tests {
         let test_values = vec![0.1, 0.25, 0.5, 0.75, 0.9, 0.99, 0.01];
 
         for &p in &test_values {
-            let constrained = SimpleBackend::from_f64(p);
+            let constrained = NativeBackend::from_f64(p);
             let unconstrained =
-                <LogitTransform as ParameterTransform<SimpleBackend>>::transform(&transform, constrained);
+                <LogitTransform as ParameterTransform<NativeBackend>>::transform(&transform, constrained);
             let back =
-                <LogitTransform as ParameterTransform<SimpleBackend>>::inverse_transform(&transform, unconstrained);
+                <LogitTransform as ParameterTransform<NativeBackend>>::inverse_transform(&transform, unconstrained);
 
-            assert_relative_eq!(SimpleBackend::to_f64(&back), p, epsilon = 1e-10, max_relative = 1e-10);
+            assert_relative_eq!(NativeBackend::to_f64(&back), p, epsilon = 1e-10, max_relative = 1e-10);
         }
     }
 
@@ -98,14 +98,14 @@ mod logit_tests {
         let transform = LogitTransform;
 
         // logit(0.5) = log(0.5/0.5) = log(1) = 0
-        let half = SimpleBackend::from_f64(0.5);
-        let logit_half = <LogitTransform as ParameterTransform<SimpleBackend>>::transform(&transform, half);
-        assert_relative_eq!(SimpleBackend::to_f64(&logit_half), 0.0, epsilon = 1e-10);
+        let half = NativeBackend::from_f64(0.5);
+        let logit_half = <LogitTransform as ParameterTransform<NativeBackend>>::transform(&transform, half);
+        assert_relative_eq!(NativeBackend::to_f64(&logit_half), 0.0, epsilon = 1e-10);
 
         // logit(0.73105...) ≈ 1
-        let p = SimpleBackend::from_f64(1.0 / (1.0 + (-1.0_f64).exp()));
-        let logit_p = <LogitTransform as ParameterTransform<SimpleBackend>>::transform(&transform, p);
-        assert_relative_eq!(SimpleBackend::to_f64(&logit_p), 1.0, epsilon = 1e-10);
+        let p = NativeBackend::from_f64(1.0 / (1.0 + (-1.0_f64).exp()));
+        let logit_p = <LogitTransform as ParameterTransform<NativeBackend>>::transform(&transform, p);
+        assert_relative_eq!(NativeBackend::to_f64(&logit_p), 1.0, epsilon = 1e-10);
     }
 
     #[test]
@@ -114,9 +114,9 @@ mod logit_tests {
 
         // At x=0, sigmoid(0) = 0.5, so jacobian = 0.5 * 0.5 = 0.25
         // log(0.25) = log(1/4) = -log(4) ≈ -1.386
-        let zero = SimpleBackend::from_f64(0.0);
-        let log_jac = <LogitTransform as ParameterTransform<SimpleBackend>>::log_abs_det_jacobian(&transform, zero);
-        assert_relative_eq!(SimpleBackend::to_f64(&log_jac), (0.25_f64).ln(), epsilon = 1e-10);
+        let zero = NativeBackend::from_f64(0.0);
+        let log_jac = <LogitTransform as ParameterTransform<NativeBackend>>::log_abs_det_jacobian(&transform, zero);
+        assert_relative_eq!(NativeBackend::to_f64(&log_jac), (0.25_f64).ln(), epsilon = 1e-10);
     }
 
     #[test]
@@ -124,46 +124,46 @@ mod logit_tests {
         let transform = LogitTransform;
 
         assert!(
-            <LogitTransform as ParameterTransform<SimpleBackend>>::is_valid_constrained(
+            <LogitTransform as ParameterTransform<NativeBackend>>::is_valid_constrained(
                 &transform,
-                SimpleBackend::from_f64(0.5)
+                NativeBackend::from_f64(0.5)
             )
         );
         assert!(
-            <LogitTransform as ParameterTransform<SimpleBackend>>::is_valid_constrained(
+            <LogitTransform as ParameterTransform<NativeBackend>>::is_valid_constrained(
                 &transform,
-                SimpleBackend::from_f64(0.001)
+                NativeBackend::from_f64(0.001)
             )
         );
         assert!(
-            <LogitTransform as ParameterTransform<SimpleBackend>>::is_valid_constrained(
+            <LogitTransform as ParameterTransform<NativeBackend>>::is_valid_constrained(
                 &transform,
-                SimpleBackend::from_f64(0.999)
+                NativeBackend::from_f64(0.999)
             )
         );
 
         assert!(
-            !<LogitTransform as ParameterTransform<SimpleBackend>>::is_valid_constrained(
+            !<LogitTransform as ParameterTransform<NativeBackend>>::is_valid_constrained(
                 &transform,
-                SimpleBackend::from_f64(0.0)
+                NativeBackend::from_f64(0.0)
             )
         );
         assert!(
-            !<LogitTransform as ParameterTransform<SimpleBackend>>::is_valid_constrained(
+            !<LogitTransform as ParameterTransform<NativeBackend>>::is_valid_constrained(
                 &transform,
-                SimpleBackend::from_f64(1.0)
+                NativeBackend::from_f64(1.0)
             )
         );
         assert!(
-            !<LogitTransform as ParameterTransform<SimpleBackend>>::is_valid_constrained(
+            !<LogitTransform as ParameterTransform<NativeBackend>>::is_valid_constrained(
                 &transform,
-                SimpleBackend::from_f64(-0.1)
+                NativeBackend::from_f64(-0.1)
             )
         );
         assert!(
-            !<LogitTransform as ParameterTransform<SimpleBackend>>::is_valid_constrained(
+            !<LogitTransform as ParameterTransform<NativeBackend>>::is_valid_constrained(
                 &transform,
-                SimpleBackend::from_f64(1.1)
+                NativeBackend::from_f64(1.1)
             )
         );
     }
@@ -176,13 +176,13 @@ mod logit_tests {
         let test_cases = vec![(0.999_999, true), (0.000_001, true), (1e-10, true), (1.0 - 1e-10, true)];
 
         for (p, should_work) in test_cases {
-            let constrained = SimpleBackend::from_f64(p);
+            let constrained = NativeBackend::from_f64(p);
             if should_work {
                 let unconstrained =
-                    <LogitTransform as ParameterTransform<SimpleBackend>>::transform(&transform, constrained);
+                    <LogitTransform as ParameterTransform<NativeBackend>>::transform(&transform, constrained);
                 let back =
-                    <LogitTransform as ParameterTransform<SimpleBackend>>::inverse_transform(&transform, unconstrained);
-                let back_val = SimpleBackend::to_f64(&back);
+                    <LogitTransform as ParameterTransform<NativeBackend>>::inverse_transform(&transform, unconstrained);
+                let back_val = NativeBackend::to_f64(&back);
 
                 // Check we get a reasonable value back
                 assert!(back_val > 0.0 && back_val < 1.0);

@@ -168,12 +168,12 @@ impl<B: ComputationBackend> CompositeTransform<B> {
 #[cfg(test)]
 mod registry_tests {
     use super::*;
-    use aleator_core::backend::SimpleBackend;
+    use aleator_core::backend::NativeBackend;
     use approx::assert_relative_eq;
 
     #[test]
     fn test_transform_registry() {
-        let registry = TransformRegistry::<SimpleBackend>::new();
+        let registry = TransformRegistry::<NativeBackend>::new();
 
         // Check default transforms are registered
         assert!(registry.get("identity").is_some());
@@ -195,7 +195,7 @@ mod registry_tests {
 
     #[test]
     fn test_composite_transform() {
-        let transforms: Vec<Box<dyn ParameterTransform<SimpleBackend>>> = vec![
+        let transforms: Vec<Box<dyn ParameterTransform<NativeBackend>>> = vec![
             Box::new(LogitTransform),    // For Beta parameter
             Box::new(LogTransform),      // For Gamma parameter
             Box::new(IdentityTransform), // For Normal parameter
@@ -205,9 +205,9 @@ mod registry_tests {
 
         // Test with constrained values
         let constrained = vec![
-            SimpleBackend::from_f64(0.7),  // Beta param
-            SimpleBackend::from_f64(2.0),  // Gamma param
-            SimpleBackend::from_f64(-1.5), // Normal param
+            NativeBackend::from_f64(0.7),  // Beta param
+            NativeBackend::from_f64(2.0),  // Gamma param
+            NativeBackend::from_f64(-1.5), // Normal param
         ];
 
         let unconstrained = composite.transform_vector(&constrained);
@@ -216,8 +216,8 @@ mod registry_tests {
         // Check roundtrip
         for (original, recovered) in constrained.iter().zip(back.iter()) {
             assert_relative_eq!(
-                SimpleBackend::to_f64(original),
-                SimpleBackend::to_f64(recovered),
+                NativeBackend::to_f64(original),
+                NativeBackend::to_f64(recovered),
                 epsilon = 1e-10,
                 max_relative = 1e-10
             );
@@ -226,26 +226,26 @@ mod registry_tests {
 
     #[test]
     fn test_composite_jacobian() {
-        let transforms: Vec<Box<dyn ParameterTransform<SimpleBackend>>> =
+        let transforms: Vec<Box<dyn ParameterTransform<NativeBackend>>> =
             vec![Box::new(IdentityTransform), Box::new(LogTransform)];
 
         let composite = CompositeTransform::new(transforms);
 
         // Test unconstrained values
         let unconstrained = vec![
-            SimpleBackend::from_f64(0.5), // Identity: jacobian = 0
-            SimpleBackend::from_f64(2.0), // Log: jacobian = 2.0
+            NativeBackend::from_f64(0.5), // Identity: jacobian = 0
+            NativeBackend::from_f64(2.0), // Log: jacobian = 2.0
         ];
 
         let total_log_jac = composite.log_abs_det_jacobian_vector(&unconstrained);
 
         // Total should be 0 + 2.0 = 2.0
-        assert_relative_eq!(SimpleBackend::to_f64(&total_log_jac), 2.0, epsilon = 1e-10);
+        assert_relative_eq!(NativeBackend::to_f64(&total_log_jac), 2.0, epsilon = 1e-10);
     }
 
     #[test]
     fn test_custom_transform_registration() {
-        let mut registry = TransformRegistry::<SimpleBackend>::new();
+        let mut registry = TransformRegistry::<NativeBackend>::new();
 
         // Register a custom transform (using IdentityTransform as placeholder)
         registry.register("custom".to_string(), Box::new(IdentityTransform));

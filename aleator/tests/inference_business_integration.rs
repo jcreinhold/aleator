@@ -7,7 +7,7 @@
 use aleator::context::Context;
 use aleator::inference::{InferenceConfig, infer};
 use aleator::{beta, normal};
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 use approx::assert_relative_eq;
 
 #[test]
@@ -55,7 +55,7 @@ fn test_simple_conversion_rate() {
     // Posterior: Beta(3, 27) → E[p] = 3/30 = 0.1
 
     let result = infer(
-        |ctx: &mut Context<SimpleBackend>| {
+        |ctx: &mut Context<NativeBackend>| {
             let conversion_rate = ctx.sample("rate", &beta(3.0, 27.0))?;
             Ok(conversion_rate)
         },
@@ -121,7 +121,7 @@ fn test_simple_demand_uncertainty() {
     // P(demand > 110) = P(Z > 1) ≈ 0.159
 
     let result = infer(
-        |ctx: &mut Context<SimpleBackend>| {
+        |ctx: &mut Context<NativeBackend>| {
             let demand = ctx.sample("demand", &normal(100.0, 10.0))?;
             Ok(demand > 110.0)
         },

@@ -15,11 +15,11 @@
 //!
 //! ```
 //! use aleator::context::Context;
-//! use aleator_core::backend::{ComputationBackend, SimpleBackend};
+//! use aleator_core::backend::{ComputationBackend, NativeBackend};
 //! use aleator_core::distributions;
 //!
 //! // Create a new context
-//! let mut ctx = Context::<SimpleBackend>::new();
+//! let mut ctx = Context::<NativeBackend>::new();
 //!
 //! // Sample from distributions
 //! let dist = distributions::normal(0.0, 1.0);
@@ -30,7 +30,7 @@
 //!
 //! // Get the trace
 //! let trace = ctx.trace().unwrap();
-//! println!("Total log probability: {}", <SimpleBackend as ComputationBackend>::to_f64(&trace.total_log_prob()));
+//! println!("Total log probability: {}", <NativeBackend as ComputationBackend>::to_f64(&trace.total_log_prob()));
 //! ```
 
 #[allow(clippy::module_inception)]

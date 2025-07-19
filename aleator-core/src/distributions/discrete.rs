@@ -30,11 +30,11 @@ pub enum DiscreteError {
 /// use aleator_core::distributions::discrete::Bernoulli;
 /// use aleator_core::distributions::Distribution;
 /// use aleator_core::types::Probability;
-/// use aleator_core::backend::SimpleBackend;
+/// use aleator_core::backend::NativeBackend;
 /// use rand::rng;
 ///
 /// // 30% chance of success
-/// let p = Probability::<SimpleBackend>::from_f64(0.3).unwrap();
+/// let p = Probability::<NativeBackend>::from_f64(0.3).unwrap();
 /// let bernoulli = Bernoulli::new(p);
 ///
 /// let mut rng = rng();
@@ -42,7 +42,7 @@ pub enum DiscreteError {
 /// // Returns 1.0 with probability 0.3, 0.0 with probability 0.7
 /// ```
 #[derive(Debug, Clone)]
-pub struct Bernoulli<B: ComputationBackend = crate::backend::SimpleBackend> {
+pub struct Bernoulli<B: ComputationBackend = crate::backend::NativeBackend> {
     p: Probability<B>,
 }
 
@@ -112,14 +112,14 @@ impl<B: ComputationBackend> Distribution<B> for Bernoulli<B> {
 /// use aleator_core::distributions::discrete::Categorical;
 /// use aleator_core::distributions::Distribution;
 /// use aleator_core::types::Probability;
-/// use aleator_core::backend::SimpleBackend;
+/// use aleator_core::backend::NativeBackend;
 /// use rand::rng;
 ///
 /// // Three outcomes with probabilities [0.5, 0.3, 0.2]
 /// let probs = vec![
-///     Probability::<SimpleBackend>::from_f64(0.5).unwrap(),
-///     Probability::<SimpleBackend>::from_f64(0.3).unwrap(),
-///     Probability::<SimpleBackend>::from_f64(0.2).unwrap(),
+///     Probability::<NativeBackend>::from_f64(0.5).unwrap(),
+///     Probability::<NativeBackend>::from_f64(0.3).unwrap(),
+///     Probability::<NativeBackend>::from_f64(0.2).unwrap(),
 /// ];
 /// let categorical = Categorical::new(probs).unwrap();
 ///
@@ -128,7 +128,7 @@ impl<B: ComputationBackend> Distribution<B> for Bernoulli<B> {
 /// // Returns 0.0, 1.0, or 2.0 based on probabilities
 /// ```
 #[derive(Debug, Clone)]
-pub struct Categorical<B: ComputationBackend = crate::backend::SimpleBackend> {
+pub struct Categorical<B: ComputationBackend = crate::backend::NativeBackend> {
     probabilities: Vec<Probability<B>>,
     /// Precomputed log probabilities for efficiency
     log_probs: Vec<B::Scalar>,
@@ -243,62 +243,62 @@ impl<B: ComputationBackend> Distribution<B> for Categorical<B> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::backend::SimpleBackend;
+    use crate::backend::NativeBackend;
     use approx::assert_relative_eq;
 
     #[test]
     fn test_bernoulli_distribution() {
         let p = Probability::from_f64(0.3).unwrap();
-        let bernoulli = Bernoulli::<SimpleBackend>::new(p);
+        let bernoulli = Bernoulli::<NativeBackend>::new(p);
 
         // Test log probabilities
-        let log_p_success = bernoulli.log_prob(&SimpleBackend::from_f64(1.0));
-        assert_relative_eq!(SimpleBackend::to_f64(&log_p_success), 0.3_f64.ln(), epsilon = 1e-10);
+        let log_p_success = bernoulli.log_prob(&NativeBackend::from_f64(1.0));
+        assert_relative_eq!(NativeBackend::to_f64(&log_p_success), 0.3_f64.ln(), epsilon = 1e-10);
 
-        let log_p_failure = bernoulli.log_prob(&SimpleBackend::from_f64(0.0));
-        assert_relative_eq!(SimpleBackend::to_f64(&log_p_failure), 0.7_f64.ln(), epsilon = 1e-10);
+        let log_p_failure = bernoulli.log_prob(&NativeBackend::from_f64(0.0));
+        assert_relative_eq!(NativeBackend::to_f64(&log_p_failure), 0.7_f64.ln(), epsilon = 1e-10);
 
         // Test invalid value
-        let log_p_invalid = bernoulli.log_prob(&SimpleBackend::from_f64(0.5));
-        assert!(SimpleBackend::to_f64(&log_p_invalid).is_infinite() && SimpleBackend::to_f64(&log_p_invalid) < 0.0);
+        let log_p_invalid = bernoulli.log_prob(&NativeBackend::from_f64(0.5));
+        assert!(NativeBackend::to_f64(&log_p_invalid).is_infinite() && NativeBackend::to_f64(&log_p_invalid) < 0.0);
     }
 
     #[test]
     fn test_fair_coin() {
-        let coin = Bernoulli::<SimpleBackend>::fair_coin();
+        let coin = Bernoulli::<NativeBackend>::fair_coin();
 
-        let log_p = coin.log_prob(&SimpleBackend::from_f64(1.0));
-        assert_relative_eq!(SimpleBackend::to_f64(&log_p), 0.5_f64.ln(), epsilon = 1e-10);
+        let log_p = coin.log_prob(&NativeBackend::from_f64(1.0));
+        assert_relative_eq!(NativeBackend::to_f64(&log_p), 0.5_f64.ln(), epsilon = 1e-10);
     }
 
     #[test]
     fn test_categorical_distribution() {
         let probs = vec![
-            Probability::<SimpleBackend>::from_f64(0.5).unwrap(),
-            Probability::<SimpleBackend>::from_f64(0.3).unwrap(),
-            Probability::<SimpleBackend>::from_f64(0.2).unwrap(),
+            Probability::<NativeBackend>::from_f64(0.5).unwrap(),
+            Probability::<NativeBackend>::from_f64(0.3).unwrap(),
+            Probability::<NativeBackend>::from_f64(0.2).unwrap(),
         ];
-        let categorical = Categorical::<SimpleBackend>::new(probs).unwrap();
+        let categorical = Categorical::<NativeBackend>::new(probs).unwrap();
 
         // Test log probabilities
-        let log_p0 = categorical.log_prob(&SimpleBackend::from_f64(0.0));
-        assert_relative_eq!(SimpleBackend::to_f64(&log_p0), 0.5_f64.ln(), epsilon = 1e-10);
+        let log_p0 = categorical.log_prob(&NativeBackend::from_f64(0.0));
+        assert_relative_eq!(NativeBackend::to_f64(&log_p0), 0.5_f64.ln(), epsilon = 1e-10);
 
-        let log_p1 = categorical.log_prob(&SimpleBackend::from_f64(1.0));
-        assert_relative_eq!(SimpleBackend::to_f64(&log_p1), 0.3_f64.ln(), epsilon = 1e-10);
+        let log_p1 = categorical.log_prob(&NativeBackend::from_f64(1.0));
+        assert_relative_eq!(NativeBackend::to_f64(&log_p1), 0.3_f64.ln(), epsilon = 1e-10);
 
-        let log_p2 = categorical.log_prob(&SimpleBackend::from_f64(2.0));
-        assert_relative_eq!(SimpleBackend::to_f64(&log_p2), 0.2_f64.ln(), epsilon = 1e-10);
+        let log_p2 = categorical.log_prob(&NativeBackend::from_f64(2.0));
+        assert_relative_eq!(NativeBackend::to_f64(&log_p2), 0.2_f64.ln(), epsilon = 1e-10);
 
         // Test out of bounds
-        let log_p_invalid = categorical.log_prob(&SimpleBackend::from_f64(3.0));
-        assert!(SimpleBackend::to_f64(&log_p_invalid).is_infinite() && SimpleBackend::to_f64(&log_p_invalid) < 0.0);
+        let log_p_invalid = categorical.log_prob(&NativeBackend::from_f64(3.0));
+        assert!(NativeBackend::to_f64(&log_p_invalid).is_infinite() && NativeBackend::to_f64(&log_p_invalid) < 0.0);
     }
 
     #[test]
     fn test_categorical_errors() {
         // Empty probabilities
-        let empty: Vec<Probability<SimpleBackend>> = vec![];
+        let empty: Vec<Probability<NativeBackend>> = vec![];
         assert!(matches!(
             Categorical::new(empty),
             Err(DiscreteError::EmptyProbabilities)
@@ -306,8 +306,8 @@ mod tests {
 
         // Probabilities don't sum to 1
         let bad_probs = vec![
-            Probability::<SimpleBackend>::from_f64(0.5).unwrap(),
-            Probability::<SimpleBackend>::from_f64(0.4).unwrap(),
+            Probability::<NativeBackend>::from_f64(0.5).unwrap(),
+            Probability::<NativeBackend>::from_f64(0.4).unwrap(),
         ];
         assert!(matches!(
             Categorical::new(bad_probs),
@@ -317,13 +317,13 @@ mod tests {
 
     #[test]
     fn test_uniform_categorical() {
-        let uniform = Categorical::<SimpleBackend>::uniform(4).unwrap();
+        let uniform = Categorical::<NativeBackend>::uniform(4).unwrap();
         assert_eq!(uniform.num_categories(), 4);
 
         // All log probabilities should be log(0.25)
         for i in 0..4 {
-            let log_p = uniform.log_prob(&SimpleBackend::from_f64(f64::from(i)));
-            assert_relative_eq!(SimpleBackend::to_f64(&log_p), 0.25_f64.ln(), epsilon = 1e-10);
+            let log_p = uniform.log_prob(&NativeBackend::from_f64(f64::from(i)));
+            assert_relative_eq!(NativeBackend::to_f64(&log_p), 0.25_f64.ln(), epsilon = 1e-10);
         }
     }
 
@@ -332,20 +332,20 @@ mod tests {
         let mut rng = rand::rng();
 
         // Test Bernoulli sampling
-        let bernoulli = Bernoulli::<SimpleBackend>::new(Probability::from_f64(0.7).unwrap());
+        let bernoulli = Bernoulli::<NativeBackend>::new(Probability::from_f64(0.7).unwrap());
         for _ in 0..100 {
-            let sample = SimpleBackend::to_f64(&bernoulli.sample(&mut rng));
+            let sample = NativeBackend::to_f64(&bernoulli.sample(&mut rng));
             assert!(sample.abs() < f64::EPSILON || (sample - 1.0).abs() < f64::EPSILON);
         }
 
         // Test Categorical sampling
         let probs = vec![
-            Probability::<SimpleBackend>::from_f64(0.4).unwrap(),
-            Probability::<SimpleBackend>::from_f64(0.6).unwrap(),
+            Probability::<NativeBackend>::from_f64(0.4).unwrap(),
+            Probability::<NativeBackend>::from_f64(0.6).unwrap(),
         ];
-        let categorical = Categorical::<SimpleBackend>::new(probs).unwrap();
+        let categorical = Categorical::<NativeBackend>::new(probs).unwrap();
         for _ in 0..100 {
-            let sample = SimpleBackend::to_f64(&categorical.sample(&mut rng));
+            let sample = NativeBackend::to_f64(&categorical.sample(&mut rng));
             assert!(sample.abs() < f64::EPSILON || (sample - 1.0).abs() < f64::EPSILON);
         }
     }

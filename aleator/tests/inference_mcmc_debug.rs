@@ -6,7 +6,7 @@
 use aleator::inference::MCMCConfig;
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
 use aleator::{context::Context, normal};
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 
 /// Debug test that outputs detailed MCMC execution information.
 ///
@@ -26,7 +26,7 @@ fn test_mcmc_debug_output() -> Result<(), Box<dyn std::error::Error>> {
     println!();
 
     let result = mcmc.sample(
-        |ctx: &mut Context<SimpleBackend>| {
+        |ctx: &mut Context<NativeBackend>| {
             let x = ctx.sample("x", &normal(0.0, 1.0))?;
             Ok(x)
         },
@@ -90,7 +90,7 @@ fn test_parallel_vs_sequential_consistency() -> Result<(), Box<dyn std::error::E
 
     // Run multiple times with same seed to check consistency
     let result1 = mcmc.sample(
-        |ctx: &mut Context<SimpleBackend>| {
+        |ctx: &mut Context<NativeBackend>| {
             let x = ctx.sample("x", &normal(0.0, 1.0))?;
             Ok(x)
         },
@@ -98,7 +98,7 @@ fn test_parallel_vs_sequential_consistency() -> Result<(), Box<dyn std::error::E
     )?;
 
     let result2 = mcmc.sample(
-        |ctx: &mut Context<SimpleBackend>| {
+        |ctx: &mut Context<NativeBackend>| {
             let x = ctx.sample("x", &normal(0.0, 1.0))?;
             Ok(x)
         },
@@ -136,7 +136,7 @@ fn test_parallel_performance_benefit() -> Result<(), Box<dyn std::error::Error>>
     let mcmc = MetropolisHastings::new(0.1)?;
     let config = MCMCConfig::new().chains(8).warmup(200).samples(500).seed(Some(456));
 
-    let program = |ctx: &mut Context<SimpleBackend>| {
+    let program = |ctx: &mut Context<NativeBackend>| {
         let x = ctx.sample("x", &normal(0.0, 1.0))?;
         Ok(x)
     };

@@ -56,10 +56,10 @@ Here's why this matters in practice:
 
 ```rust
 use aleator::{normal, categorical, Context};
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 
 // This compiles - types match
-let mut ctx = Context::<SimpleBackend>::new();
+let mut ctx = Context::<NativeBackend>::new();
 let x = ctx.sample("x", &normal(0.0, 1.0))?;
 ctx.observe("obs", &normal(x, 0.1), data)?;
 
@@ -76,10 +76,10 @@ Every random variable needs a unique name. Simple programs might use "x" and "y"
 
 ```rust
 use aleator::{normal, Context};
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 
 // Hierarchical model with groups and observations
-let mut ctx = Context::<SimpleBackend>::new();
+let mut ctx = Context::<NativeBackend>::new();
 for group in 0..n_groups {
     let group_mean = ctx.sample(&format!("group_{}_mean", group), &normal(0.0, 1.0))?;
 
@@ -124,10 +124,10 @@ Here's what the Context does for you:
 
 ```rust
 use aleator::{normal, Context};
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 
 // Forward sampling - generates new random values
-let mut ctx = Context::<SimpleBackend>::new();
+let mut ctx = Context::<NativeBackend>::new();
 let x = ctx.sample("x", &normal(0.0, 1.0))?;
 
 // With parameter injection for inference
@@ -181,10 +181,10 @@ Aleator provides a simple function-based interface for inference:
 
 ```rust
 use aleator::{Context, inference::{infer, InferenceConfig}};
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 
 // Define your model as a closure
-let model = |ctx: &mut Context<SimpleBackend>| {
+let model = |ctx: &mut Context<NativeBackend>| {
     let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
     let sigma = ctx.sample("sigma", &gamma(2.0, 2.0))?;
 
@@ -255,10 +255,10 @@ Aleator supports dynamic model structure—the graph can change based on random 
 
 ```rust
 use aleator::{poisson, beta, Context};
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 
 // Number of mixture components is random
-let mut ctx = Context::<SimpleBackend>::new();
+let mut ctx = Context::<NativeBackend>::new();
 let n_components = ctx.sample("n", &poisson(3.0))?;
 for i in 0..n_components {
     let weight = ctx.sample(&format!("weight_{}", i), &beta(1.0, 1.0))?;
@@ -288,10 +288,10 @@ The address system naturally expresses hierarchy:
 
 ```rust
 use aleator::{normal, Context};
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 
 // School -> Classroom -> Student hierarchy
-let mut ctx = Context::<SimpleBackend>::new();
+let mut ctx = Context::<NativeBackend>::new();
 for school in schools {
     let school_effect = ctx.sample(&format!("school_{}_effect", school.id), &normal(0.0, 1.0))?;
     for class in school.classes {

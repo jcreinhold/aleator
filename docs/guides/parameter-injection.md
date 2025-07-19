@@ -12,9 +12,9 @@ Let's make this concrete with a linear regression program:
 
 ```rust
 use aleator::{normal, Context};
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 
-fn linear_regression(ctx: &mut Context<SimpleBackend>) -> Result<f64> {
+fn linear_regression(ctx: &mut Context<NativeBackend>) -> Result<f64> {
     let slope = ctx.sample("slope", &normal(0.0, 10.0))?;
     let intercept = ctx.sample("intercept", &normal(0.0, 10.0))?;
 

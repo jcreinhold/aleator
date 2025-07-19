@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::backend::{ComputationBackend, SimpleBackend};
+    use crate::backend::{ComputationBackend, NativeBackend};
     use approx::assert_relative_eq;
     use proptest::prelude::*;
 
@@ -35,7 +35,7 @@ mod tests {
     proptest! {
         #[test]
         fn test_arithmetic_properties(a in finite_f64(), b in finite_f64(), c in finite_f64()) {
-            type B = SimpleBackend;
+            type B = NativeBackend;
 
             let a_s = B::from_f64(a);
             let b_s = B::from_f64(b);
@@ -84,7 +84,7 @@ mod tests {
 
         #[test]
         fn test_transcendental_properties(x in positive_f64()) {
-            type B = SimpleBackend;
+            type B = NativeBackend;
 
             let x_s = B::from_f64(x);
 
@@ -114,7 +114,7 @@ mod tests {
 
         #[test]
         fn test_comparison_properties(a in finite_f64(), b in finite_f64()) {
-            type B = SimpleBackend;
+            type B = NativeBackend;
 
             let a_s = B::from_f64(a);
             let b_s = B::from_f64(b);
@@ -135,7 +135,7 @@ mod tests {
 
         #[test]
         fn test_special_value_propagation(x in finite_f64()) {
-            type B = SimpleBackend;
+            type B = NativeBackend;
 
             let x_s = B::from_f64(x);
             let nan = B::from_f64(f64::NAN);
@@ -161,7 +161,7 @@ mod tests {
 
         #[test]
         fn test_numerical_stability(x in 0.0..1e-100f64) {
-            type B = SimpleBackend;
+            type B = NativeBackend;
 
             let x_s = B::from_f64(x);
 
@@ -178,7 +178,7 @@ mod tests {
 
         #[test]
         fn test_fma_accuracy(a in finite_f64(), b in finite_f64(), c in finite_f64()) {
-            type B = SimpleBackend;
+            type B = NativeBackend;
 
             let a_s = B::from_f64(a);
             let b_s = B::from_f64(b);
@@ -198,7 +198,7 @@ mod tests {
 
         #[test]
         fn test_trigonometric_identities(x in finite_f64()) {
-            type B = SimpleBackend;
+            type B = NativeBackend;
 
             let x_s = B::from_f64(x);
             let sin_x = B::sin(&x_s);

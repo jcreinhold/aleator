@@ -29,9 +29,9 @@ In probabilistic programming, functions return distributions over possible outpu
 
 ```rust
 use aleator::{Context, normal};
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 
-let mut ctx = Context::<SimpleBackend>::new();
+let mut ctx = Context::<NativeBackend>::new();
 let height = ctx.sample("height", &normal(1.0 + age * 0.1, 0.2))?;
 ```
 
@@ -109,9 +109,9 @@ Here's how probabilistic programming handles it:
 
 ```rust
 use aleator::{beta, bernoulli, Context};
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 
-let mut ctx = Context::<SimpleBackend>::new();
+let mut ctx = Context::<NativeBackend>::new();
 
 // Each variant has an unknown conversion rate
 let rate_a = ctx.sample("rate_a", &beta(1.0, 1.0))?;

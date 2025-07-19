@@ -3,7 +3,7 @@ use aleator::{
     inference::{InferenceConfig, infer},
     normal,
 };
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 use criterion::{Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 
@@ -11,7 +11,7 @@ fn bench_forward_sampling(c: &mut Criterion) {
     c.bench_function("forward_sample_normal", |b| {
         b.iter(|| {
             infer(
-                |ctx: &mut Context<SimpleBackend>| {
+                |ctx: &mut Context<NativeBackend>| {
                     let x = ctx.sample("x", &normal(0.0, 1.0))?;
                     Ok(x)
                 },
@@ -26,7 +26,7 @@ fn bench_hierarchical_model(c: &mut Criterion) {
     c.bench_function("hierarchical_model", |b| {
         b.iter(|| {
             infer(
-                |ctx: &mut Context<SimpleBackend>| {
+                |ctx: &mut Context<NativeBackend>| {
                     ctx.with_scope("model", |ctx| {
                         let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
                         let sigma = ctx.sample("sigma", &normal(1.0, 1.0))?;

@@ -18,10 +18,10 @@ Forward problems follow causality. You know the inputs, you compute the outputs.
 
 ```rust
 use aleator::{normal, Context};
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 
 // Forward: Known parameters → Predicted observations
-let mut ctx = Context::<SimpleBackend>::new();
+let mut ctx = Context::<NativeBackend>::new();
 
 // We know these parameters
 let nozzle_temp = 210.0;
@@ -46,11 +46,11 @@ Forward problems are your simulation engine. They encode your understanding of h
 
 ```rust
 use aleator::{beta, normal, Context};
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 
 // A more realistic 3D printer model
 fn simulate_print(params: &PrinterParams) -> Result<PrintQuality, Error> {
-    let mut ctx = Context::<SimpleBackend>::new();
+    let mut ctx = Context::<NativeBackend>::new();
 
     // Temperature affects material flow
     let viscosity = ctx.sample("viscosity", &normal(300.0 / params.nozzle_temp, 0.1))?;
@@ -100,14 +100,14 @@ use aleator::{
     inference::{infer, InferenceConfig},
     normal, Context,
 };
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 
 // Solve the inverse problem with Aleator
 fn calibrate_printer(observed_qualities: Vec<f64>) -> Result<CalibrationResult, Error> {
     let config = InferenceConfig::new(1000);
 
     let result = infer(
-        |ctx: &mut Context<SimpleBackend>| {
+        |ctx: &mut Context<NativeBackend>| {
             // Prior beliefs about printer settings
             let nozzle_temp = ctx.sample("nozzle_temp", &normal(200.0, 20.0))?;
             let bed_temp = ctx.sample("bed_temp", &normal(60.0, 10.0))?;
@@ -232,7 +232,7 @@ fn reconstruct_ct_scan(measurements: Vec<Vec<f64>>) -> Result<Vec<Vec<f64>>, Err
     let config = InferenceConfig::new(1000);
 
     let result = infer(
-        |ctx: &mut Context<SimpleBackend>| {
+        |ctx: &mut Context<NativeBackend>| {
             // Infer tissue density at each voxel (inverse problem)
             let mut tissue_density = vec![vec![0.0; 100]; 100];
 

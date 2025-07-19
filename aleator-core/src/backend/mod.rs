@@ -13,7 +13,7 @@
 //! # Example
 //!
 //! ```
-//! use aleator_core::backend::{ComputationBackend, SimpleBackend};
+//! use aleator_core::backend::{ComputationBackend, NativeBackend};
 //!
 //! fn gaussian_log_pdf<B: ComputationBackend>(
 //!     x: B::Scalar,
@@ -46,19 +46,19 @@ pub mod traits;
 pub mod burn;
 
 // Re-exports
-pub use simple::SimpleBackend;
+pub use simple::NativeBackend;
 pub use tensor::TensorBackend;
 pub use traits::ComputationBackend;
 
 // Type aliases for common backend configurations
 /// Type alias for f64-based simple backend (default)
-pub type SimpleBackend64 = SimpleBackend<f64>;
+pub type NativeBackend64 = NativeBackend<f64>;
 
 /// Type alias for f32-based simple backend (memory-efficient)
-pub type SimpleBackend32 = SimpleBackend<f32>;
+pub type NativeBackend32 = NativeBackend<f32>;
 
-// Re-export the default f64 backend as SimpleBackend for compatibility
-// This is already done above, so SimpleBackend without type parameter defaults to f64
+// Re-export the default f64 backend as NativeBackend for compatibility
+// This is already done above, so NativeBackend without type parameter defaults to f64
 
 #[cfg(feature = "burn-backend")]
 pub use burn::BurnBackend;
@@ -70,7 +70,7 @@ mod tests {
 
     #[test]
     fn test_simple_backend_edge_cases() {
-        type SB = SimpleBackend<f64>;
+        type SB = NativeBackend<f64>;
         let zero = SB::from_f64(0.0);
         let one = SB::from_f64(1.0);
         let inf = SB::from_f64(f64::INFINITY);
@@ -104,7 +104,7 @@ mod tests {
 
     #[test]
     fn test_simple_backend_special_functions() {
-        type SB = SimpleBackend<f64>;
+        type SB = NativeBackend<f64>;
         let small = SB::from_f64(1e-10);
 
         // log1p should be more accurate than log(1 + x) for small x
@@ -122,7 +122,7 @@ mod tests {
 
     #[test]
     fn test_simple_backend_fma() {
-        type SB = SimpleBackend<f64>;
+        type SB = NativeBackend<f64>;
         let a = SB::from_f64(2.0);
         let b = SB::from_f64(3.0);
         let c = SB::from_f64(4.0);
@@ -132,7 +132,7 @@ mod tests {
 
     #[test]
     fn test_power_edge_cases() {
-        type SB = SimpleBackend<f64>;
+        type SB = NativeBackend<f64>;
         let zero = SB::from_f64(0.0);
         let one = SB::from_f64(1.0);
         let two = SB::from_f64(2.0);
@@ -154,7 +154,7 @@ mod tests {
 
     #[test]
     fn test_scalars_to_tensor_conversion() {
-        type SB = SimpleBackend<f64>;
+        type SB = NativeBackend<f64>;
         let scalars = vec![1.0, 2.0, 3.0, 4.0];
         let tensor = SB::scalars_to_tensor(&scalars);
         assert_eq!(tensor.data, vec![1.0, 2.0, 3.0, 4.0]);
@@ -166,7 +166,7 @@ mod tests {
 
     #[test]
     fn test_broadcast_scalar() {
-        type SB = SimpleBackend<f64>;
+        type SB = NativeBackend<f64>;
         let scalar = 2.5;
         let tensor = SB::broadcast_scalar(&scalar, 4);
         let data = SB::tensor_to_scalars(&tensor);
@@ -176,7 +176,7 @@ mod tests {
 
     #[test]
     fn test_tensor_arithmetic() {
-        type SB = SimpleBackend<f64>;
+        type SB = NativeBackend<f64>;
         let a = SB::scalars_to_tensor(&[1.0, 2.0, 3.0]);
         let b = SB::scalars_to_tensor(&[4.0, 5.0, 6.0]);
 
@@ -193,7 +193,7 @@ mod tests {
 
     #[test]
     fn test_tensor_scalar_operations() {
-        type SB = SimpleBackend<f64>;
+        type SB = NativeBackend<f64>;
         let tensor = SB::scalars_to_tensor(&[1.0, 2.0, 3.0]);
         let scalar = 2.0;
 
@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn test_tensor_reductions() {
-        type SB = SimpleBackend<f64>;
+        type SB = NativeBackend<f64>;
         let tensor = SB::scalars_to_tensor(&[1.0, 2.0, 3.0, 4.0]);
         let sum = SB::tensor_sum(&tensor);
         assert_relative_eq!(sum, 10.0, epsilon = f64::EPSILON);
@@ -220,7 +220,7 @@ mod tests {
 
     #[test]
     fn test_tensor_transcendental() {
-        type SB = SimpleBackend<f64>;
+        type SB = NativeBackend<f64>;
         let tensor = SB::scalars_to_tensor(&[0.0, 1.0, 2.0]);
 
         // Exponential
@@ -241,7 +241,7 @@ mod tests {
 
     #[test]
     fn test_tensor_empty_and_single_element() {
-        type SB = SimpleBackend<f64>;
+        type SB = NativeBackend<f64>;
         // Empty tensor
         let empty = SB::scalars_to_tensor(&[]);
         assert_eq!(SB::tensor_len(&empty), 0);
@@ -260,7 +260,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "Tensor shapes must match for addition")]
     fn test_tensor_dimension_mismatch_add() {
-        type SB = SimpleBackend<f64>;
+        type SB = NativeBackend<f64>;
         let a = SB::scalars_to_tensor(&[1.0, 2.0]);
         let b = SB::scalars_to_tensor(&[1.0, 2.0, 3.0]);
         SB::tensor_add(&a, &b);
@@ -269,7 +269,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "Tensor shapes must match for multiplication")]
     fn test_tensor_dimension_mismatch_mul() {
-        type SB = SimpleBackend<f64>;
+        type SB = NativeBackend<f64>;
         let a = SB::scalars_to_tensor(&[1.0, 2.0]);
         let b = SB::scalars_to_tensor(&[1.0, 2.0, 3.0]);
         SB::tensor_mul(&a, &b);

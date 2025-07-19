@@ -3,7 +3,7 @@
 //! This module implements a type-state pattern to ensure models are
 //! constructed correctly at compile time.
 
-use crate::backend::{ComputationBackend, SimpleBackend};
+use crate::backend::{ComputationBackend, NativeBackend};
 use crate::distributions::Distribution;
 use std::collections::HashMap;
 use std::marker::PhantomData;
@@ -25,14 +25,14 @@ pub struct Complete;
 
 /// Builder for constructing models dynamically.
 #[derive(Debug)]
-pub struct ModelBuilder<State, B: ComputationBackend = SimpleBackend> {
+pub struct ModelBuilder<State, B: ComputationBackend = NativeBackend> {
     model: DynamicModel<B>,
     config: Option<SamplingConfig>,
     _state: PhantomData<State>,
 }
 
 /// Type alias for a compiled model.
-pub type CompiledModel<B = SimpleBackend> = ModelBuilder<Complete, B>;
+pub type CompiledModel<B = NativeBackend> = ModelBuilder<Complete, B>;
 
 /// Extension trait for creating model builders
 pub trait ModelBuilderExt {
@@ -239,7 +239,7 @@ impl<B: ComputationBackend> CompiledModel<B> {
 }
 
 /// Builder for plate (repeated) structures.
-pub struct PlateBuilder<'a, B: ComputationBackend = SimpleBackend> {
+pub struct PlateBuilder<'a, B: ComputationBackend = NativeBackend> {
     plate: &'a mut Plate,
     model: &'a mut DynamicModel<B>,
     index: usize,

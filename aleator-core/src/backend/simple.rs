@@ -16,22 +16,22 @@ use std::fmt::Debug;
 /// # Example
 ///
 /// ```
-/// use aleator_core::backend::{ComputationBackend, SimpleBackend};
+/// use aleator_core::backend::{ComputationBackend, NativeBackend};
 ///
-/// let x = SimpleBackend::<f64>::from_f64(2.0);
-/// let y = SimpleBackend::<f64>::from_f64(3.0);
-/// let z = SimpleBackend::<f64>::mul(&x, &y);
-/// assert_eq!(SimpleBackend::<f64>::to_f64(&z), 6.0);
+/// let x = NativeBackend::<f64>::from_f64(2.0);
+/// let y = NativeBackend::<f64>::from_f64(3.0);
+/// let z = NativeBackend::<f64>::mul(&x, &y);
+/// assert_eq!(NativeBackend::<f64>::to_f64(&z), 6.0);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SimpleBackend<F = f64>
+pub struct NativeBackend<F = f64>
 where
     F: Float + FloatConst + FromPrimitive + Send + Sync + Debug + 'static,
 {
     _phantom: std::marker::PhantomData<F>,
 }
 
-impl<F> Default for SimpleBackend<F>
+impl<F> Default for NativeBackend<F>
 where
     F: Float + FloatConst + FromPrimitive + Send + Sync + Debug + 'static,
 {
@@ -42,11 +42,11 @@ where
     }
 }
 
-impl<F> SimpleBackend<F>
+impl<F> NativeBackend<F>
 where
     F: Float + FloatConst + FromPrimitive + Send + Sync + Debug + 'static,
 {
-    /// Create a new SimpleBackend instance
+    /// Create a new NativeBackend instance
     pub const fn new() -> Self {
         Self {
             _phantom: std::marker::PhantomData,
@@ -54,7 +54,7 @@ where
     }
 }
 
-impl<F> ComputationBackend for SimpleBackend<F>
+impl<F> ComputationBackend for NativeBackend<F>
 where
     F: Float
         + FloatConst

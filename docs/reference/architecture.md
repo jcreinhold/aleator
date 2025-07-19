@@ -31,7 +31,7 @@ pub trait ComputationBackend: Send + Sync + Debug + 'static {
 
 Currently implemented:
 
-- `SimpleBackend`: Direct f64 operations for CPU computation
+- `NativeBackend`: Direct f64 operations for CPU computation
 - `BurnBackend` (planned): GPU-accelerated autodiff via Burn
 
 ### Value System

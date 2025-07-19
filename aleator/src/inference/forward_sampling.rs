@@ -21,13 +21,13 @@ use std::time::Instant;
 /// ```rust
 /// use aleator::inference::{ForwardSampling, InferenceConfig};
 /// use aleator::{normal, Context};
-/// use aleator_core::backend::SimpleBackend;
+/// use aleator_core::backend::NativeBackend;
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-/// let sampler = ForwardSampling::<SimpleBackend>::new();
+/// let sampler = ForwardSampling::<NativeBackend>::new();
 /// let config = InferenceConfig::new(1000);
 ///
-/// let result = sampler.sample(&|ctx: &mut Context<SimpleBackend>| {
+/// let result = sampler.sample(&|ctx: &mut Context<NativeBackend>| {
 ///     let x = ctx.sample("x", &normal(0.0, 1.0))?;
 ///     Ok(x)
 /// }, &config)?;
@@ -120,17 +120,17 @@ mod tests {
     use super::*;
     use crate::context::Context;
     use crate::{beta, normal};
-    use aleator_core::backend::SimpleBackend;
+    use aleator_core::backend::NativeBackend;
 
     #[test]
     fn test_forward_sampling_basic() -> Result<(), Box<dyn std::error::Error>> {
-        let sampler = ForwardSampling::<SimpleBackend>::new();
+        let sampler = ForwardSampling::<NativeBackend>::new();
         let config = InferenceConfig::new(100);
 
         let result = sampler.sample(
-            &|ctx: &mut Context<SimpleBackend>| {
+            &|ctx: &mut Context<NativeBackend>| {
                 let x = ctx.sample("x", &normal(0.0, 1.0))?;
-                Ok(SimpleBackend::to_f64(&x))
+                Ok(NativeBackend::to_f64(&x))
             },
             &config,
         )?;
@@ -149,21 +149,21 @@ mod tests {
 
     #[test]
     fn test_forward_sampling_with_seed() -> Result<(), Box<dyn std::error::Error>> {
-        let sampler = ForwardSampling::<SimpleBackend>::new();
+        let sampler = ForwardSampling::<NativeBackend>::new();
         let config = InferenceConfig::new(10).with_seed(42);
 
         let result1 = sampler.sample(
-            &|ctx: &mut Context<SimpleBackend>| {
+            &|ctx: &mut Context<NativeBackend>| {
                 let x = ctx.sample("x", &beta(2.0, 3.0))?;
-                Ok(SimpleBackend::to_f64(&x))
+                Ok(NativeBackend::to_f64(&x))
             },
             &config,
         )?;
 
         let result2 = sampler.sample(
-            &|ctx: &mut Context<SimpleBackend>| {
+            &|ctx: &mut Context<NativeBackend>| {
                 let x = ctx.sample("x", &beta(2.0, 3.0))?;
-                Ok(SimpleBackend::to_f64(&x))
+                Ok(NativeBackend::to_f64(&x))
             },
             &config,
         )?;
@@ -176,13 +176,13 @@ mod tests {
 
     #[test]
     fn test_forward_sampling_diagnostics() -> Result<(), Box<dyn std::error::Error>> {
-        let sampler = ForwardSampling::<SimpleBackend>::new();
+        let sampler = ForwardSampling::<NativeBackend>::new();
         let config = InferenceConfig::new(50);
 
         let result = sampler.sample(
-            &|ctx: &mut Context<SimpleBackend>| {
+            &|ctx: &mut Context<NativeBackend>| {
                 let x = ctx.sample("x", &normal(1.0, 0.5))?;
-                Ok(SimpleBackend::to_f64(&x))
+                Ok(NativeBackend::to_f64(&x))
             },
             &config,
         )?;

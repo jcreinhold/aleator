@@ -86,9 +86,9 @@ Models are defined as functions that take a Context:
 
 ```rust
 use aleator::{bernoulli, beta, normal, Context};
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 
-fn coin_flip_model(ctx: &mut Context<SimpleBackend>) -> Result<()> {
+fn coin_flip_model(ctx: &mut Context<NativeBackend>) -> Result<()> {
     let bias = ctx.sample("bias", &beta(1.0, 1.0))?;
 
     // Observe coin flips
@@ -137,7 +137,7 @@ pub trait ComputationBackend: Send + Sync + Debug + 'static {
 All distributions implement:
 
 ```rust
-pub trait Distribution<B: ComputationBackend = SimpleBackend>: Send + Sync {
+pub trait Distribution<B: ComputationBackend = NativeBackend>: Send + Sync {
     fn sample<R: Rng>(&self, rng: &mut R) -> B::Scalar;
     fn log_prob(&self, value: B::Scalar) -> B::Scalar;
 }
@@ -152,7 +152,7 @@ pub trait Distribution<B: ComputationBackend = SimpleBackend>: Send + Sync {
 
 ### aleator-core
 
-- **backend/**: `ComputationBackend` trait and `SimpleBackend` implementation
+- **backend/**: `ComputationBackend` trait and `NativeBackend` implementation
 - **distributions/**: All probability distributions with factory functions
 - **types.rs**: Mathematical type constraints
 
@@ -209,7 +209,7 @@ Pattern: `<category>_<specific>_<type>.rs`
 Pattern: `tutorial_<number>_<topic>.rs`
 
 - `tutorial_01_weather_prediction.rs` - Basic sampling and probabilistic programs
-- `tutorial_02_uncertainty_modeling.rs` - Continuous distributions and uncertainty  
+- `tutorial_02_uncertainty_modeling.rs` - Continuous distributions and uncertainty
 - `tutorial_03_linear_predictions.rs` - Linear regression and parameter estimation
 
 ## Best Practices

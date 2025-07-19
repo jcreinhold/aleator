@@ -5,13 +5,13 @@
 use aleator::context::Context;
 use aleator::inference::{InferenceConfig, infer};
 use aleator::{bernoulli, normal};
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 use approx::assert_relative_eq;
 
 #[test]
 fn test_forward_sampling_basic() {
     let result = infer(
-        |ctx: &mut Context<SimpleBackend>| {
+        |ctx: &mut Context<NativeBackend>| {
             let x = ctx.sample("x", &normal(0.0, 1.0))?;
             Ok(x)
         },
@@ -27,7 +27,7 @@ fn test_forward_sampling_basic() {
 #[test]
 fn test_forward_sampling_with_observation() {
     let result = infer(
-        |ctx: &mut Context<SimpleBackend>| {
+        |ctx: &mut Context<NativeBackend>| {
             let x = ctx.sample("x", &normal(0.0, 1.0))?;
             ctx.observe("obs", &normal(x, 0.1), 0.5)?;
             Ok(x)
@@ -42,7 +42,7 @@ fn test_forward_sampling_with_observation() {
 #[test]
 fn test_mixture_model() {
     let result = infer(
-        |ctx: &mut Context<SimpleBackend>| {
+        |ctx: &mut Context<NativeBackend>| {
             let coin = ctx.sample("coin", &bernoulli(0.3))?;
             let x = if coin > 0.5 {
                 ctx.sample("x", &normal(5.0, 1.0))?
@@ -68,7 +68,7 @@ fn test_mixture_model() {
 #[test]
 fn test_hierarchical_model() {
     let result = infer(
-        |ctx: &mut Context<SimpleBackend>| {
+        |ctx: &mut Context<NativeBackend>| {
             ctx.with_scope("model", |ctx| {
                 let global_mean = ctx.sample("mean", &normal(0.0, 10.0))?;
 
@@ -97,7 +97,7 @@ fn test_deterministic_with_seed() {
     let config = InferenceConfig::new(10).with_seed(12345);
 
     let result1 = infer(
-        |ctx: &mut Context<SimpleBackend>| {
+        |ctx: &mut Context<NativeBackend>| {
             let x = ctx.sample("x", &normal(0.0, 1.0))?;
             Ok(x)
         },
@@ -106,7 +106,7 @@ fn test_deterministic_with_seed() {
     .unwrap();
 
     let result2 = infer(
-        |ctx: &mut Context<SimpleBackend>| {
+        |ctx: &mut Context<NativeBackend>| {
             let x = ctx.sample("x", &normal(0.0, 1.0))?;
             Ok(x)
         },
@@ -125,7 +125,7 @@ fn test_deterministic_with_seed() {
 fn test_validation_zero_samples() {
     let config = InferenceConfig::new(0);
     let result = infer(
-        |ctx: &mut Context<SimpleBackend>| {
+        |ctx: &mut Context<NativeBackend>| {
             let x = ctx.sample("x", &normal(0.0, 1.0))?;
             Ok(x)
         },

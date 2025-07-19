@@ -19,13 +19,13 @@ Some uncertainty is irreducible—it's built into the universe. No amount of dat
 
 ```rust
 use aleator::{normal, Context};
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 
 // Manufacturing tolerances: parts vary even with perfect processes
 let nominal_size = 10.0;  // mm
 let manufacturing_tolerance = 0.05;  // mm standard deviation
 
-let mut ctx = Context::<SimpleBackend>::new();
+let mut ctx = Context::<NativeBackend>::new();
 let actual_size = ctx.sample(
     "part_size",
     &normal(nominal_size, manufacturing_tolerance)

@@ -31,26 +31,26 @@ impl<B: ComputationBackend> ParameterTransform<B> for IdentityTransform {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aleator_core::backend::SimpleBackend;
+    use aleator_core::backend::NativeBackend;
 
     // Minimal unit test for internal implementation details
     #[test]
     fn identity_transform_preserves_zero() {
         let transform = IdentityTransform;
-        let zero = SimpleBackend::from_f64(0.0);
+        let zero = NativeBackend::from_f64(0.0);
 
         // Internal detail: identity transform should preserve exact zero
-        let result = <IdentityTransform as ParameterTransform<SimpleBackend>>::transform(&transform, zero);
-        assert!(SimpleBackend::to_f64(&result).abs() < f64::EPSILON);
+        let result = <IdentityTransform as ParameterTransform<NativeBackend>>::transform(&transform, zero);
+        assert!(NativeBackend::to_f64(&result).abs() < f64::EPSILON);
     }
 
     #[test]
     fn identity_transform_has_zero_jacobian() {
         let transform = IdentityTransform;
-        let value = SimpleBackend::from_f64(42.0);
+        let value = NativeBackend::from_f64(42.0);
 
         // Internal detail: log jacobian is always exactly zero
-        let log_jac = <IdentityTransform as ParameterTransform<SimpleBackend>>::log_abs_det_jacobian(&transform, value);
-        assert!(SimpleBackend::to_f64(&log_jac).abs() < f64::EPSILON);
+        let log_jac = <IdentityTransform as ParameterTransform<NativeBackend>>::log_abs_det_jacobian(&transform, value);
+        assert!(NativeBackend::to_f64(&log_jac).abs() < f64::EPSILON);
     }
 }

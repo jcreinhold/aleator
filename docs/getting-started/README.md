@@ -18,9 +18,9 @@ aleator-core = "0.1"
 
 ```rust
 use aleator::{Context, normal, infer, InferenceConfig};
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 
-fn linear_model(ctx: &mut Context<SimpleBackend>) -> Result<()> {
+fn linear_model(ctx: &mut Context<NativeBackend>) -> Result<()> {
     // Prior on parameters
     let slope = ctx.sample("slope", &normal(0.0, 10.0))?;
     let intercept = ctx.sample("intercept", &normal(0.0, 10.0))?;

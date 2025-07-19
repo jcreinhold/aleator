@@ -17,18 +17,18 @@ use rand_distr::{Beta as RandBeta, Gamma as RandGamma, Normal as RandNormal};
 /// use aleator_core::distributions::continuous::Normal;
 /// use aleator_core::distributions::Distribution;
 /// use aleator_core::types::PositiveReal;
-/// use aleator_core::backend::{SimpleBackend, ComputationBackend};
+/// use aleator_core::backend::{NativeBackend, ComputationBackend};
 /// use rand::rng;
 ///
-/// let mean = SimpleBackend::from_f64(100.0);
-/// let std = PositiveReal::<SimpleBackend>::from_f64(20.0).unwrap();
+/// let mean = NativeBackend::from_f64(100.0);
+/// let std = PositiveReal::<NativeBackend>::from_f64(20.0).unwrap();
 /// let normal = Normal::new(mean, std);
 ///
 /// let mut rng = rng();
 /// let sample = normal.sample(&mut rng);
 /// ```
 #[derive(Debug, Clone)]
-pub struct Normal<B: ComputationBackend = crate::backend::SimpleBackend> {
+pub struct Normal<B: ComputationBackend = crate::backend::NativeBackend> {
     mean: B::Scalar,
     std: PositiveReal<B>,
 }
@@ -96,20 +96,20 @@ impl<B: ComputationBackend> Distribution<B> for Normal<B> {
 /// ```
 /// use aleator_core::distributions::continuous::Uniform;
 /// use aleator_core::distributions::Distribution;
-/// use aleator_core::backend::{SimpleBackend, ComputationBackend};
+/// use aleator_core::backend::{NativeBackend, ComputationBackend};
 /// use rand::rng;
 ///
-/// let uniform = Uniform::<SimpleBackend>::new(
-///     SimpleBackend::from_f64(0.0),
-///     SimpleBackend::from_f64(1.0)
+/// let uniform = Uniform::<NativeBackend>::new(
+///     NativeBackend::from_f64(0.0),
+///     NativeBackend::from_f64(1.0)
 /// );
 ///
 /// let mut rng = rng();
 /// let sample = uniform.sample(&mut rng);
-/// assert!(0.0 <= SimpleBackend::to_f64(&sample) && SimpleBackend::to_f64(&sample) < 1.0);
+/// assert!(0.0 <= NativeBackend::to_f64(&sample) && NativeBackend::to_f64(&sample) < 1.0);
 /// ```
 #[derive(Debug, Clone)]
-pub struct Uniform<B: ComputationBackend = crate::backend::SimpleBackend> {
+pub struct Uniform<B: ComputationBackend = crate::backend::NativeBackend> {
     min: B::Scalar,
     max: B::Scalar,
 }
@@ -170,19 +170,19 @@ impl<B: ComputationBackend> Distribution<B> for Uniform<B> {
 /// use aleator_core::distributions::continuous::Gamma;
 /// use aleator_core::distributions::Distribution;
 /// use aleator_core::types::PositiveReal;
-/// use aleator_core::backend::{SimpleBackend, ComputationBackend};
+/// use aleator_core::backend::{NativeBackend, ComputationBackend};
 /// use rand::rng;
 ///
-/// let shape = PositiveReal::<SimpleBackend>::from_f64(2.0).unwrap();
-/// let rate = PositiveReal::<SimpleBackend>::from_f64(0.5).unwrap();
+/// let shape = PositiveReal::<NativeBackend>::from_f64(2.0).unwrap();
+/// let rate = PositiveReal::<NativeBackend>::from_f64(0.5).unwrap();
 /// let gamma = Gamma::new(shape, rate);
 ///
 /// let mut rng = rng();
 /// let sample = gamma.sample(&mut rng);
-/// assert!(SimpleBackend::to_f64(&sample) > 0.0);
+/// assert!(NativeBackend::to_f64(&sample) > 0.0);
 /// ```
 #[derive(Debug, Clone)]
-pub struct Gamma<B: ComputationBackend = crate::backend::SimpleBackend> {
+pub struct Gamma<B: ComputationBackend = crate::backend::NativeBackend> {
     shape: PositiveReal<B>,
     rate: PositiveReal<B>,
 }
@@ -250,20 +250,20 @@ impl<B: ComputationBackend> Distribution<B> for Gamma<B> {
 /// use aleator_core::distributions::continuous::Beta;
 /// use aleator_core::distributions::Distribution;
 /// use aleator_core::types::PositiveReal;
-/// use aleator_core::backend::{SimpleBackend, ComputationBackend};
+/// use aleator_core::backend::{NativeBackend, ComputationBackend};
 /// use rand::rng;
 ///
-/// let alpha = PositiveReal::<SimpleBackend>::from_f64(2.0).unwrap();
-/// let beta = PositiveReal::<SimpleBackend>::from_f64(5.0).unwrap();
+/// let alpha = PositiveReal::<NativeBackend>::from_f64(2.0).unwrap();
+/// let beta = PositiveReal::<NativeBackend>::from_f64(5.0).unwrap();
 /// let dist = Beta::new(alpha, beta);
 ///
 /// let mut rng = rng();
 /// let sample = dist.sample(&mut rng);
-/// let value = SimpleBackend::to_f64(&sample);
+/// let value = NativeBackend::to_f64(&sample);
 /// assert!(0.0 <= value && value <= 1.0);
 /// ```
 #[derive(Debug, Clone)]
-pub struct Beta<B: ComputationBackend = crate::backend::SimpleBackend> {
+pub struct Beta<B: ComputationBackend = crate::backend::NativeBackend> {
     alpha: PositiveReal<B>,
     beta: PositiveReal<B>,
 }
@@ -327,70 +327,70 @@ impl<B: ComputationBackend> Distribution<B> for Beta<B> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::backend::SimpleBackend;
+    use crate::backend::NativeBackend;
     use approx::assert_relative_eq;
 
     #[test]
     fn test_normal_distribution() {
-        let mean = SimpleBackend::from_f64(10.0);
-        let std = PositiveReal::<SimpleBackend>::from_f64(2.0).unwrap();
+        let mean = NativeBackend::from_f64(10.0);
+        let std = PositiveReal::<NativeBackend>::from_f64(2.0).unwrap();
         let normal = Normal::new(mean, std);
 
         // Test log_prob at mean
         let log_p = normal.log_prob(&mean);
         // At mean, z = 0, so log(pdf) = -log(σ) - 0.5 * log(2π)
         let expected = 0.5f64.mul_add(-(2.0 * PI).ln(), -(2.0_f64.ln()));
-        assert_relative_eq!(SimpleBackend::to_f64(&log_p), expected, epsilon = 1e-10);
+        assert_relative_eq!(NativeBackend::to_f64(&log_p), expected, epsilon = 1e-10);
 
         // Test sampling
         let mut rng = rand::rng();
         for _ in 0..100 {
             let sample = normal.sample(&mut rng);
-            assert!(SimpleBackend::is_finite(&sample));
+            assert!(NativeBackend::is_finite(&sample));
         }
     }
 
     #[test]
     fn test_uniform_distribution() {
-        let min = SimpleBackend::from_f64(5.0);
-        let max = SimpleBackend::from_f64(10.0);
-        let uniform = Uniform::<SimpleBackend>::new(min, max);
+        let min = NativeBackend::from_f64(5.0);
+        let max = NativeBackend::from_f64(10.0);
+        let uniform = Uniform::<NativeBackend>::new(min, max);
 
         // Test log_prob inside range
-        let value = SimpleBackend::from_f64(7.0);
+        let value = NativeBackend::from_f64(7.0);
         let log_p = uniform.log_prob(&value);
-        assert_relative_eq!(SimpleBackend::to_f64(&log_p), -(5.0_f64.ln()), epsilon = 1e-10);
+        assert_relative_eq!(NativeBackend::to_f64(&log_p), -(5.0_f64.ln()), epsilon = 1e-10);
 
         // Test log_prob outside range
-        let outside = SimpleBackend::from_f64(11.0);
+        let outside = NativeBackend::from_f64(11.0);
         let log_p_outside = uniform.log_prob(&outside);
-        assert!(SimpleBackend::to_f64(&log_p_outside).is_infinite() && SimpleBackend::to_f64(&log_p_outside) < 0.0);
+        assert!(NativeBackend::to_f64(&log_p_outside).is_infinite() && NativeBackend::to_f64(&log_p_outside) < 0.0);
     }
 
     #[test]
     fn test_gamma_distribution() {
-        let shape = PositiveReal::<SimpleBackend>::from_f64(2.0).unwrap();
+        let shape = PositiveReal::<NativeBackend>::from_f64(2.0).unwrap();
         let rate = PositiveReal::from_f64(1.0).unwrap();
         let gamma = Gamma::new(shape, rate);
 
         // Test at x = 1
-        let value = SimpleBackend::from_f64(1.0);
+        let value = NativeBackend::from_f64(1.0);
         let log_p = gamma.log_prob(&value);
         // For Gamma(2, 1), pdf(1) = 1 * e^(-1) = e^(-1)
         let expected = -1.0;
-        assert_relative_eq!(SimpleBackend::to_f64(&log_p), expected, epsilon = 1e-10);
+        assert_relative_eq!(NativeBackend::to_f64(&log_p), expected, epsilon = 1e-10);
     }
 
     #[test]
     fn test_beta_distribution() {
-        let alpha = PositiveReal::<SimpleBackend>::from_f64(2.0).unwrap();
+        let alpha = PositiveReal::<NativeBackend>::from_f64(2.0).unwrap();
         let beta = PositiveReal::from_f64(2.0).unwrap();
         let dist = Beta::new(alpha, beta);
 
         // For Beta(2, 2), pdf(0.5) = 6 * 0.5 * 0.5 = 1.5
-        let value = SimpleBackend::from_f64(0.5);
+        let value = NativeBackend::from_f64(0.5);
         let log_p = dist.log_prob(&value);
         let expected = 1.5_f64.ln();
-        assert_relative_eq!(SimpleBackend::to_f64(&log_p), expected, epsilon = 1e-10);
+        assert_relative_eq!(NativeBackend::to_f64(&log_p), expected, epsilon = 1e-10);
     }
 }

@@ -22,7 +22,7 @@
 use aleator::context::Context;
 use aleator::inference::{InferenceConfig, InferenceError, infer};
 use aleator::{bernoulli, normal};
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 
 /// Weather prediction result
 #[derive(Debug, Clone)]
@@ -57,7 +57,7 @@ pub fn generate_weather_prediction() -> Result<WeatherPrediction, InferenceError
     // Step 1: Sample a single weather prediction
     // We start by creating a program that randomly chooses the weather type
     let result = infer(
-        |ctx: &mut Context<SimpleBackend>| {
+        |ctx: &mut Context<NativeBackend>| {
             // Sample weather type: 1.0 = sunny, 0.0 = cloudy
             // We use a Bernoulli distribution with probability 0.7 for sunny days
             let is_sunny_value = ctx.sample("weather_type", &bernoulli(0.7))?;
@@ -97,7 +97,7 @@ pub fn generate_weather_prediction() -> Result<WeatherPrediction, InferenceError
 /// Panics if the Bernoulli or Normal distributions cannot be created with the given parameters.
 pub fn generate_weather_forecast(num_days: usize) -> Result<Vec<WeatherPrediction>, InferenceError> {
     let result = infer(
-        |ctx: &mut Context<SimpleBackend>| {
+        |ctx: &mut Context<NativeBackend>| {
             // Same model as above, but we'll generate multiple samples
             let is_sunny_value = ctx.sample("weather_type", &bernoulli(0.7))?;
             let is_sunny = is_sunny_value > 0.5;

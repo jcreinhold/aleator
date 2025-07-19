@@ -4,12 +4,12 @@
 #![allow(clippy::panic)]
 #![allow(clippy::suboptimal_flops)]
 
-use aleator_core::backend::{ComputationBackend, SimpleBackend};
+use aleator_core::backend::{ComputationBackend, NativeBackend};
 use aleator_core::value::{Shape, Value};
 use approx::assert_relative_eq;
 use proptest::prelude::*;
 
-type TestValue = Value<SimpleBackend>;
+type TestValue = Value<NativeBackend>;
 
 #[test]
 fn test_scalar_scalar_addition() {
@@ -46,10 +46,10 @@ fn test_scalar_scalar_division() {
 
 #[test]
 fn test_tensor_tensor_elementwise() {
-    let data_a = SimpleBackend::scalars_to_tensor(&[1.0, 2.0, 3.0, 4.0]);
+    let data_a = NativeBackend::scalars_to_tensor(&[1.0, 2.0, 3.0, 4.0]);
     let a = TestValue::tensor(data_a, Shape::new(vec![2, 2]));
 
-    let data_b = SimpleBackend::scalars_to_tensor(&[5.0, 6.0, 7.0, 8.0]);
+    let data_b = NativeBackend::scalars_to_tensor(&[5.0, 6.0, 7.0, 8.0]);
     let b = TestValue::tensor(data_b, Shape::new(vec![2, 2]));
 
     let sum = &a + &b;
@@ -57,7 +57,7 @@ fn test_tensor_tensor_elementwise() {
 
     // Check values
     if let Value::Tensor { data, .. } = sum {
-        let values = SimpleBackend::tensor_to_scalars(&data);
+        let values = NativeBackend::tensor_to_scalars(&data);
         assert_eq!(values, vec![6.0, 8.0, 10.0, 12.0]);
     } else {
         panic!("Expected tensor result");
@@ -67,14 +67,14 @@ fn test_tensor_tensor_elementwise() {
 #[test]
 fn test_scalar_tensor_broadcast() {
     let scalar = TestValue::from_f64(2.0);
-    let data = SimpleBackend::scalars_to_tensor(&[1.0, 2.0, 3.0]);
+    let data = NativeBackend::scalars_to_tensor(&[1.0, 2.0, 3.0]);
     let tensor = TestValue::tensor(data, Shape::new(vec![3]));
 
     let result = &scalar * &tensor;
     assert_eq!(result.shape(), Shape::new(vec![3]));
 
     if let Value::Tensor { data, .. } = result {
-        let values = SimpleBackend::tensor_to_scalars(&data);
+        let values = NativeBackend::tensor_to_scalars(&data);
         assert_eq!(values, vec![2.0, 4.0, 6.0]);
     } else {
         panic!("Expected tensor result");
@@ -83,7 +83,7 @@ fn test_scalar_tensor_broadcast() {
 
 #[test]
 fn test_tensor_scalar_broadcast() {
-    let data = SimpleBackend::scalars_to_tensor(&[1.0, 2.0, 3.0, 4.0]);
+    let data = NativeBackend::scalars_to_tensor(&[1.0, 2.0, 3.0, 4.0]);
     let tensor = TestValue::tensor(data, Shape::new(vec![2, 2]));
     let scalar = TestValue::from_f64(10.0);
 
@@ -91,7 +91,7 @@ fn test_tensor_scalar_broadcast() {
     assert_eq!(result.shape(), Shape::new(vec![2, 2]));
 
     if let Value::Tensor { data, .. } = result {
-        let values = SimpleBackend::tensor_to_scalars(&data);
+        let values = NativeBackend::tensor_to_scalars(&data);
         assert_eq!(values, vec![11.0, 12.0, 13.0, 14.0]);
     } else {
         panic!("Expected tensor result");
@@ -102,17 +102,17 @@ fn test_tensor_scalar_broadcast() {
 #[ignore = "Broadcasting between different tensor shapes not yet implemented"]
 fn test_broadcast_different_ranks() {
     // Shape [3] with shape [2, 3]
-    let data1 = SimpleBackend::scalars_to_tensor(&[1.0, 2.0, 3.0]);
+    let data1 = NativeBackend::scalars_to_tensor(&[1.0, 2.0, 3.0]);
     let tensor1 = TestValue::tensor(data1, Shape::new(vec![3]));
 
-    let data2 = SimpleBackend::scalars_to_tensor(&[4.0, 5.0, 6.0, 7.0, 8.0, 9.0]);
+    let data2 = NativeBackend::scalars_to_tensor(&[4.0, 5.0, 6.0, 7.0, 8.0, 9.0]);
     let tensor2 = TestValue::tensor(data2, Shape::new(vec![2, 3]));
 
     let result = &tensor1 + &tensor2;
     assert_eq!(result.shape(), Shape::new(vec![2, 3]));
 
     if let Value::Tensor { data, .. } = result {
-        let values = SimpleBackend::tensor_to_scalars(&data);
+        let values = NativeBackend::tensor_to_scalars(&data);
         // [1, 2, 3] + [[4, 5, 6], [7, 8, 9]] = [[5, 7, 9], [8, 10, 12]]
         assert_eq!(values, vec![5.0, 7.0, 9.0, 8.0, 10.0, 12.0]);
     } else {
@@ -124,17 +124,17 @@ fn test_broadcast_different_ranks() {
 #[ignore = "Broadcasting between different tensor shapes not yet implemented"]
 fn test_broadcast_with_ones() {
     // Shape [2, 1] with shape [2, 3]
-    let data1 = SimpleBackend::scalars_to_tensor(&[1.0, 2.0]);
+    let data1 = NativeBackend::scalars_to_tensor(&[1.0, 2.0]);
     let tensor1 = TestValue::tensor(data1, Shape::new(vec![2, 1]));
 
-    let data2 = SimpleBackend::scalars_to_tensor(&[3.0, 4.0, 5.0, 6.0, 7.0, 8.0]);
+    let data2 = NativeBackend::scalars_to_tensor(&[3.0, 4.0, 5.0, 6.0, 7.0, 8.0]);
     let tensor2 = TestValue::tensor(data2, Shape::new(vec![2, 3]));
 
     let result = &tensor1 * &tensor2;
     assert_eq!(result.shape(), Shape::new(vec![2, 3]));
 
     if let Value::Tensor { data, .. } = result {
-        let values = SimpleBackend::tensor_to_scalars(&data);
+        let values = NativeBackend::tensor_to_scalars(&data);
         // [[1], [2]] * [[3, 4, 5], [6, 7, 8]] = [[3, 4, 5], [12, 14, 16]]
         assert_eq!(values, vec![3.0, 4.0, 5.0, 12.0, 14.0, 16.0]);
     } else {
@@ -145,10 +145,10 @@ fn test_broadcast_with_ones() {
 #[test]
 #[should_panic(expected = "Cannot broadcast")]
 fn test_incompatible_broadcast() {
-    let data1 = SimpleBackend::scalars_to_tensor(&[1.0, 2.0, 3.0, 4.0]);
+    let data1 = NativeBackend::scalars_to_tensor(&[1.0, 2.0, 3.0, 4.0]);
     let tensor1 = TestValue::tensor(data1, Shape::new(vec![2, 2]));
 
-    let data2 = SimpleBackend::scalars_to_tensor(&[5.0, 6.0, 7.0, 8.0, 9.0, 10.0]);
+    let data2 = NativeBackend::scalars_to_tensor(&[5.0, 6.0, 7.0, 8.0, 9.0, 10.0]);
     let tensor2 = TestValue::tensor(data2, Shape::new(vec![3, 2]));
 
     let _ = &tensor1 + &tensor2; // Should panic
@@ -176,12 +176,12 @@ fn test_mathematical_functions() {
 
 #[test]
 fn test_tensor_mathematical_functions() {
-    let data = SimpleBackend::scalars_to_tensor(&[0.0, 1.0, 2.0, 3.0]);
+    let data = NativeBackend::scalars_to_tensor(&[0.0, 1.0, 2.0, 3.0]);
     let tensor = TestValue::tensor(data, Shape::new(vec![2, 2]));
 
     let exp_tensor = tensor.exp();
     if let Value::Tensor { data, .. } = exp_tensor {
-        let values = SimpleBackend::tensor_to_scalars(&data);
+        let values = NativeBackend::tensor_to_scalars(&data);
         assert_relative_eq!(values[0], 1.0, epsilon = 1e-10);
         assert_relative_eq!(values[1], 1.0f64.exp(), epsilon = 1e-10);
         assert_relative_eq!(values[2], 2.0f64.exp(), epsilon = 1e-10);
@@ -205,12 +205,12 @@ fn test_negation() {
     let neg_x = -&x;
     assert_eq!(neg_x.to_f64(), Some(-5.0));
 
-    let data = SimpleBackend::scalars_to_tensor(&[1.0, -2.0, 3.0]);
+    let data = NativeBackend::scalars_to_tensor(&[1.0, -2.0, 3.0]);
     let tensor = TestValue::tensor(data, Shape::new(vec![3]));
     let neg_tensor = -&tensor;
 
     if let Value::Tensor { data, .. } = neg_tensor {
-        let values = SimpleBackend::tensor_to_scalars(&data);
+        let values = NativeBackend::tensor_to_scalars(&data);
         assert_eq!(values, vec![-1.0, 2.0, -3.0]);
     } else {
         panic!("Expected tensor result");

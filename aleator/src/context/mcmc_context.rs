@@ -28,9 +28,9 @@ use std::collections::HashMap;
 ///
 /// ```rust
 /// use aleator::context::MCMCContext;
-/// use aleator_core::backend::SimpleBackend;
+/// use aleator_core::backend::NativeBackend;
 ///
-/// let mut ctx = MCMCContext::<SimpleBackend>::new();
+/// let mut ctx = MCMCContext::<NativeBackend>::new();
 /// // Use same interface as Context...
 /// ```
 ///
@@ -329,12 +329,12 @@ impl<B: ComputationBackend + Clone> Default for MCMCContext<B> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aleator_core::backend::SimpleBackend;
+    use aleator_core::backend::NativeBackend;
     use aleator_core::distributions::normal;
 
     #[test]
     fn test_mcmc_context_basic_operations() {
-        let mut ctx = MCMCContext::<SimpleBackend>::new();
+        let mut ctx = MCMCContext::<NativeBackend>::new();
         let dist = normal(0.0, 1.0);
 
         // Test sampling
@@ -354,7 +354,7 @@ mod tests {
 
     #[test]
     fn test_mcmc_context_with_capacity() {
-        let ctx = MCMCContext::<SimpleBackend>::with_capacity(10);
+        let ctx = MCMCContext::<NativeBackend>::with_capacity(10);
 
         // Should have pre-allocated capacity
         assert_eq!(ctx.trace().len(), 0);
@@ -363,7 +363,7 @@ mod tests {
 
     #[test]
     fn test_mcmc_context_address_optimization() {
-        let mut ctx = MCMCContext::<SimpleBackend>::new();
+        let mut ctx = MCMCContext::<NativeBackend>::new();
         let dist = normal(0.0, 1.0);
 
         // Test hierarchical addressing
@@ -379,7 +379,7 @@ mod tests {
 
     #[test]
     fn test_mcmc_context_scope_management() {
-        let mut ctx = MCMCContext::<SimpleBackend>::new();
+        let mut ctx = MCMCContext::<NativeBackend>::new();
         let dist = normal(0.0, 1.0);
 
         let result = ctx.with_scope("model", |ctx| {
@@ -392,7 +392,7 @@ mod tests {
 
     #[test]
     fn test_mcmc_context_replay_mode() {
-        let mut ctx = MCMCContext::<SimpleBackend>::new();
+        let mut ctx = MCMCContext::<NativeBackend>::new();
         let dist = normal(0.0, 1.0);
 
         // Create initial trace
@@ -409,7 +409,7 @@ mod tests {
 
     #[test]
     fn test_mcmc_context_prewarm_cache() {
-        let mut ctx = MCMCContext::<SimpleBackend>::new();
+        let mut ctx = MCMCContext::<NativeBackend>::new();
 
         ctx.prewarm_cache(&["x", "y", "z"]);
         assert!(ctx.address_cache.len() >= 3);
@@ -417,7 +417,7 @@ mod tests {
 
     #[test]
     fn test_mcmc_context_direct_trace_access() {
-        let mut ctx = MCMCContext::<SimpleBackend>::new();
+        let mut ctx = MCMCContext::<NativeBackend>::new();
         let dist = normal(0.0, 1.0);
 
         ctx.sample("x", &dist).unwrap();

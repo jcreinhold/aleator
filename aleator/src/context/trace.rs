@@ -399,24 +399,24 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aleator_core::backend::SimpleBackend;
+    use aleator_core::backend::NativeBackend;
 
     #[test]
     fn test_trace_operations() {
-        let mut trace = ExecutionTrace::<SimpleBackend>::new();
+        let mut trace = ExecutionTrace::<NativeBackend>::new();
 
         // Test adding sites
         let site1 = SampleSite::new(
             "x".to_string(),
-            <SimpleBackend as ComputationBackend>::from_f64(1.0),
-            <SimpleBackend as ComputationBackend>::from_f64(-0.5),
+            <NativeBackend as ComputationBackend>::from_f64(1.0),
+            <NativeBackend as ComputationBackend>::from_f64(-0.5),
             DistributionInfo::new("Normal", vec![0.0, 1.0]),
             false,
         );
 
         assert!(trace.add_site(site1.clone()).is_ok());
         assert_eq!(trace.len(), 1);
-        assert!((SimpleBackend::to_f64(&trace.total_log_prob()) - (-0.5)).abs() < f64::EPSILON);
+        assert!((NativeBackend::to_f64(&trace.total_log_prob()) - (-0.5)).abs() < f64::EPSILON);
 
         // Test duplicate address
         assert!(matches!(trace.add_site(site1), Err(ContextError::DuplicateAddress(_))));
@@ -430,19 +430,19 @@ mod tests {
             trace
                 .update_site(
                     "x",
-                    <SimpleBackend as ComputationBackend>::from_f64(2.0),
-                    <SimpleBackend as ComputationBackend>::from_f64(-1.0)
+                    <NativeBackend as ComputationBackend>::from_f64(2.0),
+                    <NativeBackend as ComputationBackend>::from_f64(-1.0)
                 )
                 .is_ok()
         );
-        assert!((<SimpleBackend as ComputationBackend>::to_f64(&trace.total_log_prob()) - (-1.0)).abs() < f64::EPSILON);
+        assert!((<NativeBackend as ComputationBackend>::to_f64(&trace.total_log_prob()) - (-1.0)).abs() < f64::EPSILON);
 
         // Test updating non-existent site
         assert!(matches!(
             trace.update_site(
                 "y",
-                <SimpleBackend as ComputationBackend>::from_f64(0.0),
-                <SimpleBackend as ComputationBackend>::from_f64(0.0)
+                <NativeBackend as ComputationBackend>::from_f64(0.0),
+                <NativeBackend as ComputationBackend>::from_f64(0.0)
             ),
             Err(ContextError::AddressNotFound(_))
         ));
@@ -450,13 +450,13 @@ mod tests {
 
     #[test]
     fn test_trace_numerical_stability() {
-        let mut trace = ExecutionTrace::<SimpleBackend>::new();
+        let mut trace = ExecutionTrace::<NativeBackend>::new();
 
         // Add a valid site
         let site = SampleSite::new(
             "x".to_string(),
-            <SimpleBackend as ComputationBackend>::from_f64(1.0),
-            <SimpleBackend as ComputationBackend>::from_f64(-0.5),
+            <NativeBackend as ComputationBackend>::from_f64(1.0),
+            <NativeBackend as ComputationBackend>::from_f64(-0.5),
             DistributionInfo::new("Normal", vec![0.0, 1.0]),
             false,
         );
@@ -468,8 +468,8 @@ mod tests {
         // Add site with NaN value
         let bad_site = SampleSite::new(
             "y".to_string(),
-            <SimpleBackend as ComputationBackend>::from_f64(f64::NAN),
-            <SimpleBackend as ComputationBackend>::from_f64(-0.5),
+            <NativeBackend as ComputationBackend>::from_f64(f64::NAN),
+            <NativeBackend as ComputationBackend>::from_f64(-0.5),
             DistributionInfo::new("Normal", vec![0.0, 1.0]),
             false,
         );
@@ -484,12 +484,12 @@ mod tests {
 
     #[test]
     fn test_trace_propose_copy() {
-        let mut trace = ExecutionTrace::<SimpleBackend>::new();
+        let mut trace = ExecutionTrace::<NativeBackend>::new();
 
         let site = SampleSite::new(
             "x".to_string(),
-            <SimpleBackend as ComputationBackend>::from_f64(1.0),
-            <SimpleBackend as ComputationBackend>::from_f64(-0.5),
+            <NativeBackend as ComputationBackend>::from_f64(1.0),
+            <NativeBackend as ComputationBackend>::from_f64(-0.5),
             DistributionInfo::new("Normal", vec![0.0, 1.0]),
             false,
         );
@@ -501,18 +501,18 @@ mod tests {
         proposed
             .update_site(
                 "x",
-                <SimpleBackend as ComputationBackend>::from_f64(2.0),
-                <SimpleBackend as ComputationBackend>::from_f64(-1.0),
+                <NativeBackend as ComputationBackend>::from_f64(2.0),
+                <NativeBackend as ComputationBackend>::from_f64(-1.0),
             )
             .unwrap();
 
         // Original should be unchanged
         assert!(
-            (<SimpleBackend as ComputationBackend>::to_f64(&trace.get_site("x").unwrap().value) - 1.0).abs()
+            (<NativeBackend as ComputationBackend>::to_f64(&trace.get_site("x").unwrap().value) - 1.0).abs()
                 < f64::EPSILON
         );
         assert!(
-            (<SimpleBackend as ComputationBackend>::to_f64(&proposed.get_site("x").unwrap().value) - 2.0).abs()
+            (<NativeBackend as ComputationBackend>::to_f64(&proposed.get_site("x").unwrap().value) - 2.0).abs()
                 < f64::EPSILON
         );
     }

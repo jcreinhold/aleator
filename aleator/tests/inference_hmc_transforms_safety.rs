@@ -4,27 +4,27 @@
 //! of extreme inputs and numerical stability.
 
 use aleator::inference::mcmc::hmc::{IdentityTransform, ParameterTransform};
-use aleator_core::backend::{ComputationBackend, SimpleBackend};
+use aleator_core::backend::{ComputationBackend, NativeBackend};
 
 // Helper to avoid verbose type annotations
 type Transform = IdentityTransform;
-type Backend = SimpleBackend;
+type Backend = NativeBackend;
 
 #[test]
 fn identity_transform_handles_nan() {
     let transform = IdentityTransform;
-    let nan = SimpleBackend::from_f64(f64::NAN);
+    let nan = NativeBackend::from_f64(f64::NAN);
 
     // Transform should pass through NaN unchanged
     let transformed = <Transform as ParameterTransform<Backend>>::transform(&transform, nan);
-    assert!(SimpleBackend::to_f64(&transformed).is_nan());
+    assert!(NativeBackend::to_f64(&transformed).is_nan());
 
     let inverse_transformed = <Transform as ParameterTransform<Backend>>::inverse_transform(&transform, nan);
-    assert!(SimpleBackend::to_f64(&inverse_transformed).is_nan());
+    assert!(NativeBackend::to_f64(&inverse_transformed).is_nan());
 
     // Jacobian of NaN should be 0 (since log(1) = 0, regardless of input)
     let log_jacobian = <Transform as ParameterTransform<Backend>>::log_abs_det_jacobian(&transform, nan);
-    assert!(SimpleBackend::to_f64(&log_jacobian).abs() < f64::EPSILON);
+    assert!(NativeBackend::to_f64(&log_jacobian).abs() < f64::EPSILON);
 
     // NaN should still be considered "valid" for identity transform
     assert!(<Transform as ParameterTransform<Backend>>::is_valid_constrained(
@@ -37,22 +37,22 @@ fn identity_transform_handles_infinities() {
     let transform = IdentityTransform;
 
     // Test positive infinity
-    let pos_inf = SimpleBackend::from_f64(f64::INFINITY);
+    let pos_inf = NativeBackend::from_f64(f64::INFINITY);
     let transformed_pos = <Transform as ParameterTransform<Backend>>::transform(&transform, pos_inf);
     assert!(
-        SimpleBackend::to_f64(&transformed_pos).is_infinite()
-            && SimpleBackend::to_f64(&transformed_pos).is_sign_positive()
+        NativeBackend::to_f64(&transformed_pos).is_infinite()
+            && NativeBackend::to_f64(&transformed_pos).is_sign_positive()
     );
     assert!(<Transform as ParameterTransform<Backend>>::is_valid_constrained(
         &transform, pos_inf
     ));
 
     // Test negative infinity
-    let neg_inf = SimpleBackend::from_f64(f64::NEG_INFINITY);
+    let neg_inf = NativeBackend::from_f64(f64::NEG_INFINITY);
     let transformed_neg = <Transform as ParameterTransform<Backend>>::transform(&transform, neg_inf);
     assert!(
-        SimpleBackend::to_f64(&transformed_neg).is_infinite()
-            && SimpleBackend::to_f64(&transformed_neg).is_sign_negative()
+        NativeBackend::to_f64(&transformed_neg).is_infinite()
+            && NativeBackend::to_f64(&transformed_neg).is_sign_negative()
     );
     assert!(<Transform as ParameterTransform<Backend>>::is_valid_constrained(
         &transform, neg_inf
@@ -60,14 +60,14 @@ fn identity_transform_handles_infinities() {
 
     // Jacobian should still be zero for infinities
     assert!(
-        SimpleBackend::to_f64(&<Transform as ParameterTransform<Backend>>::log_abs_det_jacobian(
+        NativeBackend::to_f64(&<Transform as ParameterTransform<Backend>>::log_abs_det_jacobian(
             &transform, pos_inf
         ))
         .abs()
             < f64::EPSILON
     );
     assert!(
-        SimpleBackend::to_f64(&<Transform as ParameterTransform<Backend>>::log_abs_det_jacobian(
+        NativeBackend::to_f64(&<Transform as ParameterTransform<Backend>>::log_abs_det_jacobian(
             &transform, neg_inf
         ))
         .abs()
@@ -90,12 +90,12 @@ fn identity_transform_handles_extreme_values() {
     ];
 
     for &value in &extreme_values {
-        let v = SimpleBackend::from_f64(value);
+        let v = NativeBackend::from_f64(value);
 
         // Transform should preserve exact value
         let transformed = <Transform as ParameterTransform<Backend>>::transform(&transform, v);
         // For extreme values, we need exact preservation
-        let transformed_val = SimpleBackend::to_f64(&transformed);
+        let transformed_val = NativeBackend::to_f64(&transformed);
         assert!(
             transformed_val.to_bits() == value.to_bits(),
             "Failed to preserve extreme value {value}"
@@ -103,7 +103,7 @@ fn identity_transform_handles_extreme_values() {
 
         // Inverse should also preserve
         let inverse = <Transform as ParameterTransform<Backend>>::inverse_transform(&transform, v);
-        let inverse_val = SimpleBackend::to_f64(&inverse);
+        let inverse_val = NativeBackend::to_f64(&inverse);
         assert!(
             inverse_val.to_bits() == value.to_bits(),
             "Failed to preserve extreme value {value} in inverse"
@@ -132,7 +132,7 @@ fn identity_transform_numerical_stability() {
     ];
 
     for &value in &near_zero_values {
-        let v = SimpleBackend::from_f64(value);
+        let v = NativeBackend::from_f64(value);
 
         // Multiple round trips should maintain precision
         let mut current = v;
@@ -142,7 +142,7 @@ fn identity_transform_numerical_stability() {
         }
 
         // Check that the value is preserved exactly
-        let current_val = SimpleBackend::to_f64(&current);
+        let current_val = NativeBackend::to_f64(&current);
         assert!(
             current_val.to_bits() == value.to_bits(),
             "Numerical precision lost after multiple transforms for {value}"
@@ -166,12 +166,12 @@ fn identity_transform_preserves_special_values() {
     ];
 
     for &value in &special_values {
-        let v = SimpleBackend::from_f64(value);
+        let v = NativeBackend::from_f64(value);
         let transformed = <Transform as ParameterTransform<Backend>>::transform(&transform, v);
 
         // Use binary comparison for exact equality (including -0.0 vs 0.0)
         assert_eq!(
-            SimpleBackend::to_f64(&transformed).to_bits(),
+            NativeBackend::to_f64(&transformed).to_bits(),
             value.to_bits(),
             "Failed to preserve exact representation of {value}"
         );

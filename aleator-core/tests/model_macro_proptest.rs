@@ -62,7 +62,7 @@ mod proptest_macro {
 
             // Test that invalid probability is rejected
             if !(0.0..=1.0).contains(&invalid_prob) {
-                let prob_result = Probability::<aleator_core::SimpleBackend>::from_f64(invalid_prob);
+                let prob_result = Probability::<aleator_core::NativeBackend>::from_f64(invalid_prob);
                 assert!(prob_result.is_none());
             }
         }
@@ -136,8 +136,8 @@ mod proptest_macro {
 // Test helper to verify macro-generated code behavior
 #[derive(Debug)]
 struct MacroTestModel {
-    rate: PositiveReal<aleator_core::backend::SimpleBackend>,
-    probability: Probability<aleator_core::backend::SimpleBackend>,
+    rate: PositiveReal<aleator_core::backend::NativeBackend>,
+    probability: Probability<aleator_core::backend::NativeBackend>,
 }
 
 impl Default for MacroTestModel {

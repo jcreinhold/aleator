@@ -48,9 +48,9 @@ struct Trace {
 }
 
 use aleator::{normal, Context};
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 
-let mut ctx = Context::<SimpleBackend>::new();
+let mut ctx = Context::<NativeBackend>::new();
 
 // Simple model = small trace
 let x = ctx.sample("x", &normal(0.0, 1.0))?;  // 1 site
@@ -78,14 +78,14 @@ use aleator::{
     inference::{infer, InferenceConfig},
     normal, Context,
 };
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 
 // Fast: Only 2 parameters to infer
 fn simple_model(observations: &[f64]) -> Result<(f64, f64), Error> {
     let config = InferenceConfig::new(1000);
 
     let result = infer(
-        |ctx: &mut Context<SimpleBackend>| {
+        |ctx: &mut Context<NativeBackend>| {
             let mean = ctx.sample("mean", &normal(0.0, 1.0))?;
             let precision = ctx.sample("precision", &gamma(1.0, 1.0))?;
             let std = 1.0 / precision.sqrt();
@@ -115,7 +115,7 @@ fn complex_model(observations: &[f64]) -> Result<Vec<f64>, Error> {
     let config = InferenceConfig::new(1000);
 
     let result = infer(
-        |ctx: &mut Context<SimpleBackend>| {
+        |ctx: &mut Context<NativeBackend>| {
             let mut means = Vec::new();
 
             // Individual parameter for each observation
@@ -145,7 +145,7 @@ fn tightly_coupled_model(observations: &[f64]) -> Result<(f64, f64), Error> {
     let config = InferenceConfig::new(10000); // Need more samples!
 
     let result = infer(
-        |ctx: &mut Context<SimpleBackend>| {
+        |ctx: &mut Context<NativeBackend>| {
             let a = ctx.sample("a", &normal(0.0, 1.0))?;
             let b = ctx.sample("b", &normal(0.0, 1.0))?;
 
@@ -324,7 +324,7 @@ fn minibatch_inference(
     let config = InferenceConfig::new(num_iterations);
 
     let result = infer(
-        |ctx: &mut Context<SimpleBackend>| {
+        |ctx: &mut Context<NativeBackend>| {
             let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
             let sigma = ctx.sample("sigma", &gamma(2.0, 2.0))?;
 

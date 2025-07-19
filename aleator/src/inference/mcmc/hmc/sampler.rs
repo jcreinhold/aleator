@@ -456,27 +456,27 @@ fn validate_finite<B: aleator_core::backend::ComputationBackend>(values: &[B::Sc
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aleator_core::backend::{ComputationBackend, SimpleBackend};
+    use aleator_core::backend::{ComputationBackend, NativeBackend};
 
     #[test]
     fn test_validate_finite_with_valid_values() {
         let values = vec![
-            SimpleBackend::from_f64(1.0),
-            SimpleBackend::from_f64(-2.5),
-            SimpleBackend::from_f64(0.0),
-            SimpleBackend::from_f64(1e10),
+            NativeBackend::from_f64(1.0),
+            NativeBackend::from_f64(-2.5),
+            NativeBackend::from_f64(0.0),
+            NativeBackend::from_f64(1e10),
         ];
-        assert!(validate_finite::<SimpleBackend>(&values).is_ok());
+        assert!(validate_finite::<NativeBackend>(&values).is_ok());
     }
 
     #[test]
     fn test_validate_finite_with_nan() {
         let values = vec![
-            SimpleBackend::from_f64(1.0),
-            SimpleBackend::from_f64(f64::NAN),
-            SimpleBackend::from_f64(3.0),
+            NativeBackend::from_f64(1.0),
+            NativeBackend::from_f64(f64::NAN),
+            NativeBackend::from_f64(3.0),
         ];
-        let result = validate_finite::<SimpleBackend>(&values);
+        let result = validate_finite::<NativeBackend>(&values);
         assert!(result.is_err());
         let err = result.unwrap_err();
         assert!(matches!(err, InferenceError::NumericalInstability(_)));
@@ -486,11 +486,11 @@ mod tests {
     #[test]
     fn test_validate_finite_with_infinity() {
         let values = vec![
-            SimpleBackend::from_f64(1.0),
-            SimpleBackend::from_f64(2.0),
-            SimpleBackend::from_f64(f64::INFINITY),
+            NativeBackend::from_f64(1.0),
+            NativeBackend::from_f64(2.0),
+            NativeBackend::from_f64(f64::INFINITY),
         ];
-        let result = validate_finite::<SimpleBackend>(&values);
+        let result = validate_finite::<NativeBackend>(&values);
         assert!(result.is_err());
         let err = result.unwrap_err();
         assert!(matches!(err, InferenceError::NumericalInstability(_)));
@@ -499,8 +499,8 @@ mod tests {
 
     #[test]
     fn test_validate_finite_with_negative_infinity() {
-        let values = vec![SimpleBackend::from_f64(f64::NEG_INFINITY), SimpleBackend::from_f64(1.0)];
-        let result = validate_finite::<SimpleBackend>(&values);
+        let values = vec![NativeBackend::from_f64(f64::NEG_INFINITY), NativeBackend::from_f64(1.0)];
+        let result = validate_finite::<NativeBackend>(&values);
         assert!(result.is_err());
         let err = result.unwrap_err();
         assert!(matches!(err, InferenceError::NumericalInstability(_)));
@@ -510,6 +510,6 @@ mod tests {
     #[test]
     fn test_validate_finite_empty_slice() {
         let values: Vec<f64> = vec![];
-        assert!(validate_finite::<SimpleBackend>(&values).is_ok());
+        assert!(validate_finite::<NativeBackend>(&values).is_ok());
     }
 }

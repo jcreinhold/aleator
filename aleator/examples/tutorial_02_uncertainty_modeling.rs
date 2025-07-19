@@ -27,7 +27,7 @@
 use aleator::context::Context;
 use aleator::inference::{InferenceConfig, InferenceError, infer};
 use aleator::normal;
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 
 /// Represents a measurement with uncertainty
 #[derive(Debug, Clone)]
@@ -62,7 +62,7 @@ impl UncertainMeasurement {
     /// Panics if the Normal distribution cannot be created with the given parameters.
     pub fn generate_samples(&mut self, num_samples: usize) -> Result<(), InferenceError> {
         let result = infer(
-            |ctx: &mut Context<SimpleBackend>| {
+            |ctx: &mut Context<NativeBackend>| {
                 let measurement = ctx.sample("measurement", &normal(self.mean, self.std_dev))?;
                 Ok(measurement)
             },

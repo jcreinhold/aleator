@@ -62,7 +62,7 @@ seamless scalar type handling and maintaining gradient continuity throughout sam
 By leveraging the existing generic backend support in aleator_core's Normal distribution, we can eliminate intermediate
 conversions and preserve the computational graph's integrity.
 
-The core problem stems from factory functions that rigidly create SimpleBackend distributions, causing backend
+The core problem stems from factory functions that rigidly create NativeBackend distributions, causing backend
 mismatches when working across different computational contexts. This limits flexibility and disrupts gradient flow.
 
 Three potential strategies emerge: generalize factory functions to support multiple backends, develop backend-specific
@@ -203,7 +203,7 @@ while maintaining encapsulation and type safety.
 The proposed changes support gradient computation workflows by facilitating parameter information retrieval across
 different computational backends. This approach represents a targeted, low-overhead solution to parameter exposure.
 
-The core challenge involves managing distribution representations between SimpleBackend and BurnBackend contexts. The
+The core challenge involves managing distribution representations between NativeBackend and BurnBackend contexts. The
 fundamental architectural constraint stems from backend-specific scalar representations and gradient propagation
 requirements.
 
@@ -233,7 +233,7 @@ efficiently integrate autodiff with the existing Context API. The key steps invo
 getter methods, correctly populating DistributionInfo, and ensuring backend compatibility through careful conversion
 mechanisms.
 
-The backend conversion challenge requires careful handling of distribution traces, transitioning from SimpleBackend to
+The backend conversion challenge requires careful handling of distribution traces, transitioning from NativeBackend to
 BurnBackend while preserving computational graph integrity. This necessitates a nuanced approach within the
 BurnGradientComputer to manage backend transformations seamlessly.
 

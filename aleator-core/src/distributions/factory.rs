@@ -1,9 +1,9 @@
 //! Factory functions for creating distributions with the default backend.
 //!
 //! These functions provide a simple API for creating distributions without
-//! needing to specify type parameters. They all use `SimpleBackend` by default.
+//! needing to specify type parameters. They all use `NativeBackend` by default.
 
-use crate::backend::{ComputationBackend, SimpleBackend};
+use crate::backend::{ComputationBackend, NativeBackend};
 use crate::distributions::{Bernoulli, Beta, Categorical, Gamma, Normal, Uniform};
 use crate::types::{PositiveReal, Probability};
 
@@ -42,10 +42,10 @@ use crate::types::{PositiveReal, Probability};
 ///
 #[must_use]
 #[allow(clippy::panic)]
-pub fn normal(mean: f64, std: f64) -> Normal<SimpleBackend> {
+pub fn normal(mean: f64, std: f64) -> Normal<NativeBackend> {
     let std_positive =
         PositiveReal::from_f64(std).unwrap_or_else(|| panic!("Normal distribution requires positive std, got {std}"));
-    Normal::new(<SimpleBackend as ComputationBackend>::from_f64(mean), std_positive)
+    Normal::new(<NativeBackend as ComputationBackend>::from_f64(mean), std_positive)
 }
 
 /// Creates a uniform distribution over [min, max).
@@ -76,14 +76,14 @@ pub fn normal(mean: f64, std: f64) -> Normal<SimpleBackend> {
 /// Panics if `min` ≥ `max` or if either parameter is non-finite.
 #[must_use]
 #[allow(clippy::panic)]
-pub fn uniform(min: f64, max: f64) -> Uniform<SimpleBackend> {
+pub fn uniform(min: f64, max: f64) -> Uniform<NativeBackend> {
     assert!(
         min < max,
         "Uniform distribution requires min < max, got min={min}, max={max}"
     );
     Uniform::new(
-        <SimpleBackend as ComputationBackend>::from_f64(min),
-        <SimpleBackend as ComputationBackend>::from_f64(max),
+        <NativeBackend as ComputationBackend>::from_f64(min),
+        <NativeBackend as ComputationBackend>::from_f64(max),
     )
 }
 
@@ -121,7 +121,7 @@ pub fn uniform(min: f64, max: f64) -> Uniform<SimpleBackend> {
 /// Panics if `shape` ≤ 0, `rate` ≤ 0, or if parameters are non-finite.
 #[must_use]
 #[allow(clippy::panic)]
-pub fn gamma(shape: f64, rate: f64) -> Gamma<SimpleBackend> {
+pub fn gamma(shape: f64, rate: f64) -> Gamma<NativeBackend> {
     let shape_positive = PositiveReal::from_f64(shape)
         .unwrap_or_else(|| panic!("Gamma distribution requires positive shape, got {shape}"));
     let rate_positive =
@@ -165,7 +165,7 @@ pub fn gamma(shape: f64, rate: f64) -> Gamma<SimpleBackend> {
 /// Panics if `alpha` ≤ 0, `beta` ≤ 0, or if parameters are non-finite.
 #[must_use]
 #[allow(clippy::panic)]
-pub fn beta(alpha: f64, beta: f64) -> Beta<SimpleBackend> {
+pub fn beta(alpha: f64, beta: f64) -> Beta<NativeBackend> {
     let alpha_positive = PositiveReal::from_f64(alpha)
         .unwrap_or_else(|| panic!("Beta distribution requires positive alpha, got {alpha}"));
     let beta_positive =
@@ -201,7 +201,7 @@ pub fn beta(alpha: f64, beta: f64) -> Beta<SimpleBackend> {
 /// Panics if `p` is not in [0, 1] or is non-finite.
 #[must_use]
 #[allow(clippy::panic)]
-pub fn bernoulli(p: f64) -> Bernoulli<SimpleBackend> {
+pub fn bernoulli(p: f64) -> Bernoulli<NativeBackend> {
     let prob = Probability::from_f64(p).unwrap_or_else(|| panic!("Bernoulli requires probability in [0, 1], got {p}"));
     Bernoulli::new(prob)
 }
@@ -238,7 +238,7 @@ pub fn bernoulli(p: f64) -> Bernoulli<SimpleBackend> {
 /// - Probabilities don't sum to approximately 1.0
 #[must_use]
 #[allow(clippy::panic)]
-pub fn categorical(probs: &[f64]) -> Categorical<SimpleBackend> {
+pub fn categorical(probs: &[f64]) -> Categorical<NativeBackend> {
     assert!(
         !probs.is_empty(),
         "Categorical distribution requires at least one probability"
@@ -292,7 +292,7 @@ pub fn categorical(probs: &[f64]) -> Categorical<SimpleBackend> {
 /// Panics if `rate` ≤ 0 or is non-finite.
 #[must_use]
 #[allow(clippy::panic)]
-pub fn exponential(rate: f64) -> Gamma<SimpleBackend> {
+pub fn exponential(rate: f64) -> Gamma<NativeBackend> {
     // Exponential is a special case of Gamma with shape = 1
     gamma(1.0, rate)
 }
@@ -336,10 +336,10 @@ pub fn exponential(rate: f64) -> Gamma<SimpleBackend> {
 /// Full Poisson distribution will be added in a future release.
 #[must_use]
 #[allow(clippy::panic)]
-pub fn poisson(rate: f64) -> Gamma<SimpleBackend> {
+pub fn poisson(rate: f64) -> Gamma<NativeBackend> {
     // Placeholder: using Gamma as approximation
     // TODO: Implement proper Poisson distribution
-    let _rate_positive = PositiveReal::<SimpleBackend>::from_f64(rate)
+    let _rate_positive = PositiveReal::<NativeBackend>::from_f64(rate)
         .unwrap_or_else(|| panic!("Poisson distribution requires positive rate, got {rate}"));
 
     // For now, return a Gamma that approximates Poisson for large rates

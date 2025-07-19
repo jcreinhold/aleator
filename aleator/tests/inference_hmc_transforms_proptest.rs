@@ -4,12 +4,12 @@
 //! of parameter transformations.
 
 use aleator::inference::mcmc::hmc::{IdentityTransform, ParameterTransform};
-use aleator_core::backend::{ComputationBackend, SimpleBackend};
+use aleator_core::backend::{ComputationBackend, NativeBackend};
 use proptest::prelude::*;
 
 // Helper to avoid verbose type annotations
 type Transform = IdentityTransform;
-type Backend = SimpleBackend;
+type Backend = NativeBackend;
 
 // Strategy for finite f64 values
 prop_compose! {
@@ -26,14 +26,14 @@ proptest! {
     #[test]
     fn identity_transform_is_involution(x in finite_f64()) {
         let transform = IdentityTransform;
-        let value = SimpleBackend::from_f64(x);
+        let value = NativeBackend::from_f64(x);
 
         // Property: transform(transform(x)) = x (involution)
         let once = <Transform as ParameterTransform<Backend>>::transform(&transform, value);
         let twice = <Transform as ParameterTransform<Backend>>::transform(&transform, once);
 
         prop_assert!(
-            (SimpleBackend::to_f64(&twice) - x).abs() < 1e-10,
+            (NativeBackend::to_f64(&twice) - x).abs() < 1e-10,
             "Identity transform should be an involution"
         );
     }
@@ -41,8 +41,8 @@ proptest! {
     #[test]
     fn identity_transform_preserves_ordering(x in finite_f64(), y in finite_f64()) {
         let transform = IdentityTransform;
-        let vx = SimpleBackend::from_f64(x);
-        let vy = SimpleBackend::from_f64(y);
+        let vx = NativeBackend::from_f64(x);
+        let vy = NativeBackend::from_f64(y);
 
         let tx = <Transform as ParameterTransform<Backend>>::transform(&transform, vx);
         let ty = <Transform as ParameterTransform<Backend>>::transform(&transform, vy);
@@ -50,17 +50,17 @@ proptest! {
         // Property: if x < y then transform(x) < transform(y)
         if x < y {
             prop_assert!(
-                SimpleBackend::to_f64(&tx) < SimpleBackend::to_f64(&ty),
+                NativeBackend::to_f64(&tx) < NativeBackend::to_f64(&ty),
                 "Identity transform should preserve ordering"
             );
         } else if x > y {
             prop_assert!(
-                SimpleBackend::to_f64(&tx) > SimpleBackend::to_f64(&ty),
+                NativeBackend::to_f64(&tx) > NativeBackend::to_f64(&ty),
                 "Identity transform should preserve ordering"
             );
         } else {
             prop_assert!(
-                (SimpleBackend::to_f64(&tx) - SimpleBackend::to_f64(&ty)).abs() < f64::EPSILON,
+                (NativeBackend::to_f64(&tx) - NativeBackend::to_f64(&ty)).abs() < f64::EPSILON,
                 "Identity transform should preserve equality"
             );
         }
@@ -69,13 +69,13 @@ proptest! {
     #[test]
     fn identity_transform_jacobian_independent_of_input(x in finite_f64()) {
         let transform = IdentityTransform;
-        let value = SimpleBackend::from_f64(x);
+        let value = NativeBackend::from_f64(x);
 
         let log_jacobian = <Transform as ParameterTransform<Backend>>::log_abs_det_jacobian(&transform, value);
 
         // Property: Jacobian of identity is always 1, so log is always 0
         prop_assert!(
-            SimpleBackend::to_f64(&log_jacobian).abs() < f64::EPSILON,
+            NativeBackend::to_f64(&log_jacobian).abs() < f64::EPSILON,
             "Identity transform log Jacobian should always be zero"
         );
     }
@@ -83,14 +83,14 @@ proptest! {
     #[test]
     fn transform_inverse_composition_is_identity(x in finite_f64()) {
         let transform = IdentityTransform;
-        let value = SimpleBackend::from_f64(x);
+        let value = NativeBackend::from_f64(x);
 
         // Property: inverse(transform(x)) = x
         let transformed = <Transform as ParameterTransform<Backend>>::transform(&transform, value);
         let recovered = <Transform as ParameterTransform<Backend>>::inverse_transform(&transform, transformed);
 
         prop_assert!(
-            (SimpleBackend::to_f64(&recovered) - x).abs() < 1e-10,
+            (NativeBackend::to_f64(&recovered) - x).abs() < 1e-10,
             "transform followed by inverse should yield identity"
         );
 
@@ -99,7 +99,7 @@ proptest! {
         let recovered2 = <Transform as ParameterTransform<Backend>>::transform(&transform, inverse_first);
 
         prop_assert!(
-            (SimpleBackend::to_f64(&recovered2) - x).abs() < 1e-10,
+            (NativeBackend::to_f64(&recovered2) - x).abs() < 1e-10,
             "inverse followed by transform should yield identity"
         );
     }
@@ -107,7 +107,7 @@ proptest! {
     #[test]
     fn identity_transform_validity_is_universal(x in any::<f64>()) {
         let transform = IdentityTransform;
-        let value = SimpleBackend::from_f64(x);
+        let value = NativeBackend::from_f64(x);
 
         // Property: identity transform should accept any f64 value
         prop_assert!(

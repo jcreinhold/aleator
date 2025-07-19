@@ -3,7 +3,7 @@
 use crate::distributions::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormal, PyUniform};
 use crate::error::context_error_to_pyerr;
 use aleator::context::Context as RustContext;
-use aleator_core::backend::{ComputationBackend, SimpleBackend};
+use aleator_core::backend::{ComputationBackend, NativeBackend};
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 
@@ -15,7 +15,7 @@ use pyo3::prelude::*;
 /// the duration of the MCMC sampling
 #[pyclass(name = "MCMCContext")]
 pub struct PyMCMCContext {
-    pub(crate) ctx_ptr: *mut RustContext<SimpleBackend>,
+    pub(crate) ctx_ptr: *mut RustContext<NativeBackend>,
 }
 
 // Safety: The context pointer is only valid during MCMC sampling
@@ -47,7 +47,7 @@ impl PyMCMCContext {
             return Err(PyTypeError::new_err("Unsupported distribution type"));
         };
 
-        Ok(<SimpleBackend as ComputationBackend>::to_f64(&result))
+        Ok(<NativeBackend as ComputationBackend>::to_f64(&result))
     }
 
     /// Observe a value from a distribution

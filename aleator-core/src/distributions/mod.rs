@@ -60,7 +60,7 @@ pub enum DistributionError {
 ///
 /// # Type Parameters
 ///
-/// - `B`: The computation backend to use (defaults to `SimpleBackend`)
+/// - `B`: The computation backend to use (defaults to `NativeBackend`)
 ///
 /// # Examples
 ///
@@ -68,10 +68,10 @@ pub enum DistributionError {
 ///
 /// ```
 /// use aleator_core::distributions::Distribution;
-/// use aleator_core::backend::{ComputationBackend, SimpleBackend};
+/// use aleator_core::backend::{ComputationBackend, NativeBackend};
 /// use rand::Rng;
 ///
-/// struct Exponential<B: ComputationBackend = SimpleBackend> {
+/// struct Exponential<B: ComputationBackend = NativeBackend> {
 ///     rate: B::Scalar,
 /// }
 ///
@@ -96,7 +96,7 @@ pub enum DistributionError {
 ///     }
 /// }
 /// ```
-pub trait Distribution<B: ComputationBackend = crate::backend::SimpleBackend>: Send + Sync {
+pub trait Distribution<B: ComputationBackend = crate::backend::NativeBackend>: Send + Sync {
     /// Sample a value from this distribution.
     ///
     /// # Examples
@@ -125,15 +125,15 @@ pub trait Distribution<B: ComputationBackend = crate::backend::SimpleBackend>: S
     ///
     /// ```
     /// use aleator_core::distributions::{Distribution, normal};
-    /// use aleator_core::backend::{SimpleBackend, ComputationBackend};
+    /// use aleator_core::backend::{NativeBackend, ComputationBackend};
     /// use approx::assert_relative_eq;
     ///
     /// let dist = normal(0.0, 1.0);
-    /// let log_p = dist.log_prob(&SimpleBackend::from_f64(0.0));
+    /// let log_p = dist.log_prob(&NativeBackend::from_f64(0.0));
     ///
     /// // At mean, standard normal has log(1/√(2π)) ≈ -0.9189
     /// assert_relative_eq!(
-    ///     SimpleBackend::to_f64(&log_p),
+    ///     NativeBackend::to_f64(&log_p),
     ///     -0.9189385332046727,
     ///     epsilon = 1e-10
     /// );
@@ -149,13 +149,13 @@ pub trait Distribution<B: ComputationBackend = crate::backend::SimpleBackend>: S
     ///
     /// ```
     /// use aleator_core::distributions::{Distribution, normal};
-    /// use aleator_core::backend::SimpleBackend;
+    /// use aleator_core::backend::NativeBackend;
     /// use rand::rng;
     ///
     /// let dist = normal(0.0, 1.0);
     /// let mut rng = rng();
     /// let samples = dist.sample_n(&mut rng, 1000);
-    /// // For SimpleBackend, Vector is Vec<f64>
+    /// // For NativeBackend, Vector is Vec<f64>
     /// assert_eq!(samples.len(), 1000);
     /// ```
     fn sample_n<R: Rng>(&self, rng: &mut R, n: usize) -> Vec<B::Scalar> {

@@ -37,8 +37,8 @@ impl<B: ComputationBackend> Distribution<B> for aleator_core::distributions::con
 
     fn dist_info(&self) -> DistributionInfo {
         // Normal distribution has mean and std parameters
-        use aleator_core::backend::{ComputationBackend as CB, SimpleBackend};
-        let mean = SimpleBackend::to_f64(self.mean());
+        use aleator_core::backend::{ComputationBackend as CB, NativeBackend};
+        let mean = NativeBackend::to_f64(self.mean());
         let std = self.std().to_f64();
         DistributionInfo::new("Normal", vec![mean, std])
     }
@@ -78,9 +78,9 @@ impl<B: ComputationBackend> Distribution<B> for aleator_core::distributions::con
 
     fn dist_info(&self) -> DistributionInfo {
         // Uniform distribution has min and max parameters
-        use aleator_core::backend::{ComputationBackend as CB, SimpleBackend};
-        let min = SimpleBackend::to_f64(self.min());
-        let max = SimpleBackend::to_f64(self.max());
+        use aleator_core::backend::{ComputationBackend as CB, NativeBackend};
+        let min = NativeBackend::to_f64(self.min());
+        let max = NativeBackend::to_f64(self.max());
         DistributionInfo::new("Uniform", vec![min, max])
     }
 }
@@ -286,7 +286,7 @@ impl<B: TensorBackend + Clone, D: Distribution<B>> ValueDistribution<B> for Scal
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aleator_core::backend::{ComputationBackend, SimpleBackend};
+    use aleator_core::backend::{ComputationBackend, NativeBackend};
     use rand::SeedableRng;
 
     #[test]
@@ -295,17 +295,17 @@ mod tests {
         let mut rng = rand::rngs::StdRng::seed_from_u64(42);
 
         // Test sampling
-        let sample = Distribution::<SimpleBackend>::sample(&dist, &mut rng);
-        assert!(<SimpleBackend as ComputationBackend>::to_f64(&sample).is_finite());
+        let sample = Distribution::<NativeBackend>::sample(&dist, &mut rng);
+        assert!(<NativeBackend as ComputationBackend>::to_f64(&sample).is_finite());
 
         // Test log_prob
         let log_prob =
-            Distribution::<SimpleBackend>::log_prob(&dist, &<SimpleBackend as ComputationBackend>::from_f64(0.0));
-        assert!(<SimpleBackend as ComputationBackend>::to_f64(&log_prob).is_finite());
-        assert!(<SimpleBackend as ComputationBackend>::to_f64(&log_prob) < 0.0); // Log prob should be negative
+            Distribution::<NativeBackend>::log_prob(&dist, &<NativeBackend as ComputationBackend>::from_f64(0.0));
+        assert!(<NativeBackend as ComputationBackend>::to_f64(&log_prob).is_finite());
+        assert!(<NativeBackend as ComputationBackend>::to_f64(&log_prob) < 0.0); // Log prob should be negative
 
         // Test dist_info
-        let info = <aleator_core::distributions::continuous::Normal as Distribution<SimpleBackend>>::dist_info(&dist);
+        let info = <aleator_core::distributions::continuous::Normal as Distribution<NativeBackend>>::dist_info(&dist);
         assert_eq!(info.type_name, "Normal");
         assert_eq!(info.parameters, vec![0.0, 1.0]); // mean=0.0, std=1.0
     }
@@ -316,18 +316,18 @@ mod tests {
         let mut rng = rand::rngs::StdRng::seed_from_u64(42);
 
         // Test sampling
-        let sample = Distribution::<SimpleBackend>::sample(&dist, &mut rng);
-        let sample_f64 = <SimpleBackend as ComputationBackend>::to_f64(&sample);
+        let sample = Distribution::<NativeBackend>::sample(&dist, &mut rng);
+        let sample_f64 = <NativeBackend as ComputationBackend>::to_f64(&sample);
         assert!(sample_f64.is_finite());
         assert!((0.0..=1.0).contains(&sample_f64));
 
         // Test log_prob
         let log_prob =
-            Distribution::<SimpleBackend>::log_prob(&dist, &<SimpleBackend as ComputationBackend>::from_f64(0.5));
-        assert!(<SimpleBackend as ComputationBackend>::to_f64(&log_prob).is_finite());
+            Distribution::<NativeBackend>::log_prob(&dist, &<NativeBackend as ComputationBackend>::from_f64(0.5));
+        assert!(<NativeBackend as ComputationBackend>::to_f64(&log_prob).is_finite());
 
         // Test dist_info
-        let info = <aleator_core::distributions::continuous::Beta as Distribution<SimpleBackend>>::dist_info(&dist);
+        let info = <aleator_core::distributions::continuous::Beta as Distribution<NativeBackend>>::dist_info(&dist);
         assert_eq!(info.type_name, "Beta");
         assert_eq!(info.parameters, vec![2.0, 3.0]); // alpha=2.0, beta=3.0
     }

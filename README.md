@@ -22,11 +22,11 @@ aleator = "0.1"
 ```rust
 use aleator::inference::{infer, InferenceConfig};
 use aleator::{normal, Context};
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 
 // Model daily temperature with uncertainty
 let config = InferenceConfig::new(1000);
-let samples = infer(|ctx: &mut Context<SimpleBackend>| {
+let samples = infer(|ctx: &mut Context<NativeBackend>| {
     let temp = ctx.sample("temperature", &normal(20.0, 5.0))?;
     Ok(temp)
 }, config).unwrap();
@@ -57,9 +57,9 @@ Define models as functions that use an executor:
 ```rust
 use aleator::context::ContextError;
 use aleator::{bernoulli, normal, Context};
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 
-fn weather_model(ctx: &mut Context<SimpleBackend>) -> Result<f64, ContextError> {
+fn weather_model(ctx: &mut Context<NativeBackend>) -> Result<f64, ContextError> {
     // Sample weather type (sunny=1, cloudy=0)
     let sunny = ctx.sample("weather", &bernoulli(0.7))?;
 
@@ -81,10 +81,10 @@ Use observations to perform Bayesian inference:
 ```rust
 use aleator::inference::{infer, InferenceConfig};
 use aleator::{normal, Context};
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 
 let config = InferenceConfig::new(1000);
-let posterior = infer(|ctx: &mut Context<SimpleBackend>| {
+let posterior = infer(|ctx: &mut Context<NativeBackend>| {
     // Prior belief: average skill is 100
     let skill = ctx.sample("skill", &normal(100.0, 15.0))?;
 
@@ -133,10 +133,10 @@ cargo run --example tutorial_01_weather_prediction
 ```rust
 use aleator::inference::{infer, InferenceConfig};
 use aleator::{beta, normal, Context};
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 
 let config = InferenceConfig::new(1000);
-let samples = infer(|ctx: &mut Context<SimpleBackend>| {
+let samples = infer(|ctx: &mut Context<NativeBackend>| {
     // Priors for conversion rates
     let rate_a = ctx.sample("rate_a", &beta(1.0, 1.0))?;
     let rate_b = ctx.sample("rate_b", &beta(1.0, 1.0))?;

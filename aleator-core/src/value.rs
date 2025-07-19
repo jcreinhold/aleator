@@ -26,7 +26,7 @@
 //! ```ignore
 //! use tokio::task;
 //!
-//! let value = Value::<SimpleBackend>::from_f64(42.0);
+//! let value = Value::<NativeBackend>::from_f64(42.0);
 //! let result = task::spawn(async move {
 //!     let squared = &value * &value;
 //!     squared.to_f64().unwrap()
@@ -553,10 +553,10 @@ impl<B: ComputationBackend> Value<B> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::backend::SimpleBackend;
+    use crate::backend::NativeBackend;
     use proptest::prelude::*;
 
-    type TestValue = Value<SimpleBackend>;
+    type TestValue = Value<NativeBackend>;
 
     #[test]
     fn test_shape_scalar() {
@@ -659,7 +659,7 @@ mod tests {
         assert_eq!(scalar2.to_f64(), Some(3.0));
 
         // Tensor construction
-        let data = SimpleBackend::scalars_to_tensor(&[1.0, 2.0, 3.0, 4.0]);
+        let data = NativeBackend::scalars_to_tensor(&[1.0, 2.0, 3.0, 4.0]);
         let tensor = TestValue::tensor(data, Shape::new(vec![2, 2]));
         assert!(!tensor.is_scalar());
         assert!(tensor.is_tensor());
@@ -673,7 +673,7 @@ mod tests {
         assert!(scalar.as_scalar().is_some());
         assert!(scalar.as_tensor().is_none());
 
-        let data = SimpleBackend::scalars_to_tensor(&[1.0, 2.0]);
+        let data = NativeBackend::scalars_to_tensor(&[1.0, 2.0]);
         let tensor = TestValue::tensor(data, Shape::new(vec![2]));
         assert!(tensor.as_scalar().is_none());
         assert!(tensor.as_tensor().is_some());

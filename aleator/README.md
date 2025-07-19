@@ -62,10 +62,10 @@ This crate provides the execution layer for probabilistic programs. It handles h
 
 ```rust
 use aleator::{Context, normal};
-use aleator_core::backend::SimpleBackend;
+use aleator_core::backend::NativeBackend;
 
 // Create execution context
-let mut ctx = Context::<SimpleBackend>::new();
+let mut ctx = Context::<NativeBackend>::new();
 
 // Run probabilistic program
 let x = ctx.sample("x", &normal(0.0, 1.0))?;

@@ -8,7 +8,7 @@
 //!
 //! This implementation follows the "Simple Made Easy" principle:
 //! - **Simple**: `BurnScalar` wraps Burn tensors with minimal interface
-//! - **Easy**: Drop-in replacement for `SimpleBackend` in most cases
+//! - **Easy**: Drop-in replacement for `NativeBackend` in most cases
 //! - **Composable**: Gradient capabilities are additive, not intrusive
 //!
 //! ## Usage
@@ -19,7 +19,7 @@
 //! use burn_autodiff::Autodiff;
 //! use burn_ndarray::NdArray;
 //!
-//! // Use like SimpleBackend for basic operations
+//! // Use like NativeBackend for basic operations
 //! type Backend = BurnBackend<Autodiff<NdArray>>;
 //! let a = Backend::from_f64(2.0);
 //! let b = Backend::from_f64(3.0);

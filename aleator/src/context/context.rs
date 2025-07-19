@@ -243,8 +243,8 @@ impl<B: ComputationBackend + Clone> Context<B> {
     ///
     /// ```
     /// # use aleator::context::Context;
-    /// # use aleator_core::backend::SimpleBackend;
-    /// # let mut ctx = Context::<SimpleBackend>::new();
+    /// # use aleator_core::backend::NativeBackend;
+    /// # let mut ctx = Context::<NativeBackend>::new();
     /// ctx.enter_scope("layer1");
     /// // Samples here will have addresses like "layer1.weight"
     /// ctx.exit_scope();
@@ -318,8 +318,8 @@ impl<B: ComputationBackend + Clone> Context<B> {
     ///
     /// ```
     /// # use aleator::context::Context;
-    /// # use aleator_core::backend::SimpleBackend;
-    /// # let mut ctx = Context::<SimpleBackend>::new();
+    /// # use aleator_core::backend::NativeBackend;
+    /// # let mut ctx = Context::<NativeBackend>::new();
     /// let result = ctx.with_scope("layer1", |ctx| {
     ///     // All samples here will be prefixed with "layer1."
     ///     Ok(42)
@@ -361,20 +361,20 @@ impl<B: ComputationBackend + Clone> Default for Context<B> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aleator_core::backend::SimpleBackend;
+    use aleator_core::backend::NativeBackend;
 
     #[test]
     fn test_context_creation() {
-        let ctx = Context::<SimpleBackend>::new();
+        let ctx = Context::<NativeBackend>::new();
         assert!(ctx.trace().unwrap().is_empty());
 
-        let ctx_seeded = Context::<SimpleBackend>::with_seed(42);
+        let ctx_seeded = Context::<NativeBackend>::with_seed(42);
         assert!(ctx_seeded.trace().unwrap().is_empty());
     }
 
     #[test]
     fn test_context_sampling() {
-        let mut ctx = Context::<SimpleBackend>::new();
+        let mut ctx = Context::<NativeBackend>::new();
         let dist = aleator_core::distributions::normal(0.0, 1.0);
 
         // Sample from distribution
@@ -389,7 +389,7 @@ mod tests {
 
     #[test]
     fn test_context_observe() {
-        let mut ctx = Context::<SimpleBackend>::new();
+        let mut ctx = Context::<NativeBackend>::new();
         let dist = aleator_core::distributions::normal(0.0, 1.0);
 
         // Observe a value
@@ -406,7 +406,7 @@ mod tests {
 
     #[test]
     fn test_context_scoping() {
-        let mut ctx = Context::<SimpleBackend>::new();
+        let mut ctx = Context::<NativeBackend>::new();
         let dist = aleator_core::distributions::normal(0.0, 1.0);
 
         // Sample in nested scopes
@@ -423,7 +423,7 @@ mod tests {
 
     #[test]
     fn test_context_with_scope() {
-        let mut ctx = Context::<SimpleBackend>::new();
+        let mut ctx = Context::<NativeBackend>::new();
         let dist = aleator_core::distributions::normal(0.0, 1.0);
 
         let result = ctx.with_scope("model", |ctx| {
@@ -437,7 +437,7 @@ mod tests {
 
     #[test]
     fn test_replay_mode() {
-        let mut ctx = Context::<SimpleBackend>::new();
+        let mut ctx = Context::<NativeBackend>::new();
         let dist = aleator_core::distributions::normal(0.0, 1.0);
 
         // Create initial trace

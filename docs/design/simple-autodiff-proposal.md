@@ -139,7 +139,7 @@ where
 
 ### 1. Works with Arbitrary Code
 ```rust
-fn business_model(ctx: &mut Context<SimpleBackend>) -> Result<(), ContextError> {
+fn business_model(ctx: &mut Context<NativeBackend>) -> Result<(), ContextError> {
     // This can contain ANY code - database calls, API calls, etc.
     let user_count = query_database("SELECT COUNT(*) FROM users")?;
     let market_data = fetch_market_data()?;

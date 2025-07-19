@@ -3,12 +3,12 @@
 //! Tests that the backend system properly supports generic float types (f32, f64)
 //! while maintaining backward compatibility with existing code.
 
-use aleator_core::backend::{ComputationBackend, SimpleBackend, SimpleBackend32, SimpleBackend64};
+use aleator_core::backend::{ComputationBackend, NativeBackend, NativeBackend32, NativeBackend64};
 use aleator_core::types::{PositiveReal, Probability};
 
 #[test]
 fn validate_generic_backend_f64() {
-    type Backend = SimpleBackend<f64>;
+    type Backend = NativeBackend<f64>;
     let x = Backend::from_f64(2.0);
     let y = Backend::from_f64(3.0);
     let z = Backend::add(&x, &y);
@@ -17,7 +17,7 @@ fn validate_generic_backend_f64() {
 
 #[test]
 fn validate_generic_backend_f32() {
-    type Backend = SimpleBackend<f32>;
+    type Backend = NativeBackend<f32>;
     let x = Backend::from_f64(2.0);
     let y = Backend::from_f64(3.0);
     let z = Backend::add(&x, &y);
@@ -26,24 +26,24 @@ fn validate_generic_backend_f32() {
 
 #[test]
 fn validate_type_aliases() {
-    // SimpleBackend64 should be f64
-    let x64 = SimpleBackend64::from_f64(1.0);
+    // NativeBackend64 should be f64
+    let x64 = NativeBackend64::from_f64(1.0);
     let _: f64 = x64; // This should compile
 
-    // SimpleBackend32 should be f32
-    let x32 = SimpleBackend32::from_f64(1.0);
+    // NativeBackend32 should be f32
+    let x32 = NativeBackend32::from_f64(1.0);
     let _: f32 = x32; // This should compile
 }
 
 #[test]
 fn validate_type_constraints() {
     // Should compile with explicit backend
-    let _pr = PositiveReal::<SimpleBackend>::from_f64(2.5).unwrap();
-    let _prob = Probability::<SimpleBackend>::from_f64(0.5).unwrap();
+    let _pr = PositiveReal::<NativeBackend>::from_f64(2.5).unwrap();
+    let _prob = Probability::<NativeBackend>::from_f64(0.5).unwrap();
 
     // Should also work with specific float types
-    let _pr32 = PositiveReal::<SimpleBackend32>::from_f64(2.5).unwrap();
-    let _prob32 = Probability::<SimpleBackend32>::from_f64(0.5).unwrap();
+    let _pr32 = PositiveReal::<NativeBackend32>::from_f64(2.5).unwrap();
+    let _prob32 = Probability::<NativeBackend32>::from_f64(0.5).unwrap();
 }
 
 #[test]
@@ -55,7 +55,7 @@ fn validate_backward_compatibility() {
 
 #[test]
 fn validate_tensor_operations_f64() {
-    type Backend = SimpleBackend64;
+    type Backend = NativeBackend64;
     let tensor = Backend::scalars_to_tensor(&[1.0, 2.0, 3.0]);
     let scalars = Backend::tensor_to_scalars(&tensor);
     assert_eq!(scalars, vec![1.0, 2.0, 3.0]);
@@ -63,7 +63,7 @@ fn validate_tensor_operations_f64() {
 
 #[test]
 fn validate_tensor_operations_f32() {
-    type Backend = SimpleBackend32;
+    type Backend = NativeBackend32;
     let tensor = Backend::scalars_to_tensor(&[1.0f32, 2.0f32, 3.0f32]);
     let scalars = Backend::tensor_to_scalars(&tensor);
     assert_eq!(scalars, vec![1.0f32, 2.0f32, 3.0f32]);
@@ -72,8 +72,8 @@ fn validate_tensor_operations_f32() {
 #[test]
 fn validate_arithmetic_operations() {
     // Test all basic arithmetic operations with different float types
-    type B64 = SimpleBackend64;
-    type B32 = SimpleBackend32;
+    type B64 = NativeBackend64;
+    type B32 = NativeBackend32;
 
     // f64 operations
     let a = B64::from_f64(10.0);
@@ -98,8 +98,8 @@ fn validate_arithmetic_operations() {
 
 #[test]
 fn validate_transcendental_operations() {
-    type B64 = SimpleBackend64;
-    type B32 = SimpleBackend32;
+    type B64 = NativeBackend64;
+    type B32 = NativeBackend32;
 
     // Test exp, log, sqrt, pow, sin, cos
     let x = B64::from_f64(2.0);
@@ -119,7 +119,7 @@ fn validate_transcendental_operations() {
 
 #[test]
 fn validate_special_values() {
-    type B64 = SimpleBackend64;
+    type B64 = NativeBackend64;
 
     let nan = B64::from_f64(f64::NAN);
     let inf = B64::from_f64(f64::INFINITY);

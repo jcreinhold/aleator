@@ -11,7 +11,7 @@ use aleator_core::backend::ComputationBackend;
 ///
 /// # Type Parameters
 ///
-/// * `B` - The computation backend used for computations (e.g., `SimpleBackend`, `BurnBackend`)
+/// * `B` - The computation backend used for computations (e.g., `NativeBackend`, `BurnBackend`)
 pub trait MCMCSampler<B: ComputationBackend> {
     /// Sample from a probabilistic program using this MCMC algorithm.
     ///
@@ -41,7 +41,7 @@ pub trait MCMCSampler<B: ComputationBackend> {
     /// Returns whether this algorithm supports automatic differentiation.
     ///
     /// This is used to determine compatibility with different backend types:
-    /// - `false`: Works with `SimpleBackend` (derivative-free algorithms like MH)
+    /// - `false`: Works with `NativeBackend` (derivative-free algorithms like MH)
     /// - `true`: Requires `BurnBackend` or other autodiff backend (gradient-based algorithms like HMC/NUTS)
     fn requires_autodiff(&self) -> bool {
         false

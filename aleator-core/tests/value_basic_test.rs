@@ -1,7 +1,7 @@
-use aleator_core::backend::{ComputationBackend, SimpleBackend};
+use aleator_core::backend::{ComputationBackend, NativeBackend};
 use aleator_core::value::{Shape, Value};
 
-type TestValue = Value<SimpleBackend>;
+type TestValue = Value<NativeBackend>;
 
 #[test]
 fn test_scalar_creation() {
@@ -30,7 +30,7 @@ fn test_scalar_arithmetic() {
 
 #[test]
 fn test_tensor_creation() {
-    let data = SimpleBackend::scalars_to_tensor(&[1.0, 2.0, 3.0, 4.0]);
+    let data = NativeBackend::scalars_to_tensor(&[1.0, 2.0, 3.0, 4.0]);
     let tensor = TestValue::tensor(data, Shape::new(vec![2, 2]));
     assert!(tensor.is_tensor());
     assert_eq!(tensor.shape(), Shape::new(vec![2, 2]));
