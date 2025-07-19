@@ -260,6 +260,9 @@ impl MCMCSampler<BurnBackend<Autodiff<NdArray>>> for HamiltonianMonteCarlo {
                     .compute_log_prob_and_gradient(&program, &initial_params)
                     .map_err(|e| InferenceError::Algorithm(format!("Failed to compute initial gradient: {e}")))?;
 
+                // Validate gradient is finite
+                validate_finite::<Backend>(&initial_gradient)?;
+
                 let mut current_state = PhaseState::<Backend>::new(
                     initial_params,
                     vec![Backend::from_f64(0.0); dim], // Zero momentum initially
@@ -433,5 +436,80 @@ impl MCMCSampler<BurnBackend<Autodiff<NdArray>>> for HamiltonianMonteCarlo {
             chains: all_chains,
             diagnostics,
         })
+    }
+}
+
+/// Validate all values in a slice are finite
+#[allow(dead_code)]
+fn validate_finite<B: aleator_core::backend::ComputationBackend>(values: &[B::Scalar]) -> Result<(), InferenceError> {
+    for (i, val) in values.iter().enumerate() {
+        let v = B::to_f64(val);
+        if !v.is_finite() {
+            return Err(InferenceError::NumericalInstability(format!(
+                "Non-finite value {v} at index {i}"
+            )));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use aleator_core::backend::{ComputationBackend, SimpleBackend};
+
+    #[test]
+    fn test_validate_finite_with_valid_values() {
+        let values = vec![
+            SimpleBackend::from_f64(1.0),
+            SimpleBackend::from_f64(-2.5),
+            SimpleBackend::from_f64(0.0),
+            SimpleBackend::from_f64(1e10),
+        ];
+        assert!(validate_finite::<SimpleBackend>(&values).is_ok());
+    }
+
+    #[test]
+    fn test_validate_finite_with_nan() {
+        let values = vec![
+            SimpleBackend::from_f64(1.0),
+            SimpleBackend::from_f64(f64::NAN),
+            SimpleBackend::from_f64(3.0),
+        ];
+        let result = validate_finite::<SimpleBackend>(&values);
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        assert!(matches!(err, InferenceError::NumericalInstability(_)));
+        assert!(err.to_string().contains("index 1"));
+    }
+
+    #[test]
+    fn test_validate_finite_with_infinity() {
+        let values = vec![
+            SimpleBackend::from_f64(1.0),
+            SimpleBackend::from_f64(2.0),
+            SimpleBackend::from_f64(f64::INFINITY),
+        ];
+        let result = validate_finite::<SimpleBackend>(&values);
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        assert!(matches!(err, InferenceError::NumericalInstability(_)));
+        assert!(err.to_string().contains("index 2"));
+    }
+
+    #[test]
+    fn test_validate_finite_with_negative_infinity() {
+        let values = vec![SimpleBackend::from_f64(f64::NEG_INFINITY), SimpleBackend::from_f64(1.0)];
+        let result = validate_finite::<SimpleBackend>(&values);
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        assert!(matches!(err, InferenceError::NumericalInstability(_)));
+        assert!(err.to_string().contains("index 0"));
+    }
+
+    #[test]
+    fn test_validate_finite_empty_slice() {
+        let values: Vec<f64> = vec![];
+        assert!(validate_finite::<SimpleBackend>(&values).is_ok());
     }
 }
