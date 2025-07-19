@@ -8,6 +8,7 @@
 #![allow(clippy::needless_range_loop)] // Explicit index loops are clearer for tensor operations
 #![allow(clippy::panic)] // Panics for unsupported tensor operations are expected
 #![allow(clippy::cast_precision_loss)] // Precision loss is expected in numeric computations
+#![allow(clippy::many_single_char_names)] // Many single-character names are used for tensor indices
 
 use super::{SimpleBackend, TensorBackend};
 
@@ -141,6 +142,10 @@ impl TensorBackend for SimpleBackend {
 
     fn tensor_shape(tensor: &Self::Tensor) -> Vec<usize> {
         tensor.shape.clone()
+    }
+
+    fn tensor_to_vec(tensor: &Self::Tensor) -> Vec<Self::Scalar> {
+        tensor.data.clone()
     }
 
     fn tensor_reshape(tensor: &Self::Tensor, shape: &[usize]) -> Self::Tensor {
@@ -307,6 +312,151 @@ impl TensorBackend for SimpleBackend {
             }
             _ => panic!("Unsupported shapes for matmul: {a_shape:?} × {b_shape:?}"),
         }
+    }
+
+    fn tensor_cholesky(matrix: &Self::Tensor) -> Self::Tensor {
+        assert_eq!(matrix.shape.len(), 2, "Matrix must be 2D for Cholesky decomposition");
+        assert_eq!(
+            matrix.shape[0], matrix.shape[1],
+            "Matrix must be square for Cholesky decomposition"
+        );
+
+        let n = matrix.shape[0];
+        let mut l = vec![0.0; n * n];
+
+        // Compute Cholesky decomposition L where A = LL^T
+        for i in 0..n {
+            for j in 0..=i {
+                let idx = |row: usize, col: usize| row * n + col;
+
+                let mut sum = 0.0;
+                if i == j {
+                    // Diagonal element: L[i,i] = sqrt(A[i,i] - sum(L[i,k]^2 for k < i))
+                    for k in 0..j {
+                        let l_ik = l[idx(i, k)];
+                        sum += l_ik * l_ik;
+                    }
+                    let val = matrix.data[idx(i, i)] - sum;
+                    assert!(val > 0.0, "Matrix is not positive definite");
+                    l[idx(i, i)] = val.sqrt();
+                } else {
+                    // Off-diagonal element: L[i,j] = (A[i,j] - sum(L[i,k]*L[j,k] for k < j)) / L[j,j]
+                    for k in 0..j {
+                        sum += l[idx(i, k)] * l[idx(j, k)];
+                    }
+                    let l_jj = l[idx(j, j)];
+                    assert!(l_jj.abs() >= 1e-15, "Matrix is singular");
+                    l[idx(i, j)] = (matrix.data[idx(i, j)] - sum) / l_jj;
+                }
+            }
+        }
+
+        SimpleTensor::new(l, vec![n, n])
+    }
+
+    fn tensor_solve_triangular_lower(l: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
+        assert_eq!(l.shape.len(), 2, "L must be 2D matrix");
+        assert_eq!(l.shape[0], l.shape[1], "L must be square");
+
+        let n = l.shape[0];
+
+        match b.shape.len() {
+            1 => {
+                // Solve L * x = b where b is a vector
+                assert_eq!(b.shape[0], n, "Vector dimension must match matrix size");
+                let mut x = vec![0.0; n];
+
+                // Forward substitution
+                for i in 0..n {
+                    let mut sum = 0.0;
+                    for j in 0..i {
+                        sum += l.data[i * n + j] * x[j];
+                    }
+                    x[i] = (b.data[i] - sum) / l.data[i * n + i];
+                }
+
+                SimpleTensor::new(x, vec![n])
+            }
+            2 => {
+                // Solve L * X = B where B is a matrix
+                assert_eq!(b.shape[0], n, "Matrix dimension must match");
+                let k = b.shape[1];
+                let mut x = vec![0.0; n * k];
+
+                // Forward substitution for each column
+                for col in 0..k {
+                    for i in 0..n {
+                        let mut sum = 0.0;
+                        for j in 0..i {
+                            sum += l.data[i * n + j] * x[j * k + col];
+                        }
+                        x[i * k + col] = (b.data[i * k + col] - sum) / l.data[i * n + i];
+                    }
+                }
+
+                SimpleTensor::new(x, vec![n, k])
+            }
+            _ => panic!("Unsupported tensor shape for solve: {:?}", b.shape),
+        }
+    }
+
+    fn tensor_solve_triangular_upper(u: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
+        assert_eq!(u.shape.len(), 2, "U must be 2D matrix");
+        assert_eq!(u.shape[0], u.shape[1], "U must be square");
+
+        let n = u.shape[0];
+
+        match b.shape.len() {
+            1 => {
+                // Solve U * x = b where b is a vector
+                assert_eq!(b.shape[0], n, "Vector dimension must match matrix size");
+                let mut x = vec![0.0; n];
+
+                // Backward substitution
+                for i in (0..n).rev() {
+                    let mut sum = 0.0;
+                    for j in (i + 1)..n {
+                        sum += u.data[i * n + j] * x[j];
+                    }
+                    x[i] = (b.data[i] - sum) / u.data[i * n + i];
+                }
+
+                SimpleTensor::new(x, vec![n])
+            }
+            2 => {
+                // Solve U * X = B where B is a matrix
+                assert_eq!(b.shape[0], n, "Matrix dimension must match");
+                let k = b.shape[1];
+                let mut x = vec![0.0; n * k];
+
+                // Backward substitution for each column
+                for col in 0..k {
+                    for i in (0..n).rev() {
+                        let mut sum = 0.0;
+                        for j in (i + 1)..n {
+                            sum += u.data[i * n + j] * x[j * k + col];
+                        }
+                        x[i * k + col] = (b.data[i * k + col] - sum) / u.data[i * n + i];
+                    }
+                }
+
+                SimpleTensor::new(x, vec![n, k])
+            }
+            _ => panic!("Unsupported tensor shape for solve: {:?}", b.shape),
+        }
+    }
+
+    fn tensor_solve_cholesky(matrix: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
+        // Solve A * x = b where A = L * L^T using Cholesky decomposition
+        // Step 1: Compute L = cholesky(A)
+        let l = Self::tensor_cholesky(matrix);
+
+        // Step 2: Solve L * y = b
+        let y = Self::tensor_solve_triangular_lower(&l, b);
+
+        // Step 3: Solve L^T * x = y
+        let l_t = Self::tensor_transpose(&l);
+        Self::tensor_solve_triangular_upper(&l_t, &y)
     }
 
     fn tensor_sum_axis(tensor: &Self::Tensor, axis: usize) -> Self::Tensor {

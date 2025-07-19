@@ -2,6 +2,7 @@ use crate::inference::Program;
 use crate::inference::autodiff::{GradientComputer, GradientError, StandardBurnBackend, StandardBurnScalar};
 use crate::inference::mcmc::hmc::{MassMatrix, PhaseState};
 use aleator_core::backend::ComputationBackend;
+use aleator_core::backend::TensorBackend;
 use aleator_core::backend::burn::GradientBackend;
 use thiserror::Error;
 
@@ -36,13 +37,13 @@ pub enum LeapfrogError {
 }
 
 /// Leapfrog integrator for Hamiltonian dynamics
-pub struct LeapfrogIntegrator<B: GradientBackend> {
+pub struct LeapfrogIntegrator<B: GradientBackend + TensorBackend> {
     mass_matrix: MassMatrix<B>,
     step_size: f64,
     _phantom: std::marker::PhantomData<B>,
 }
 
-impl<B: GradientBackend> LeapfrogIntegrator<B> {
+impl<B: GradientBackend + TensorBackend> LeapfrogIntegrator<B> {
     /// Create a new leapfrog integrator
     ///
     /// # Errors
@@ -141,12 +142,8 @@ impl<B: GradientBackend> LeapfrogIntegrator<B> {
 
         let mut current_state = initial_state.clone();
 
-        for step in 0..num_steps {
-            let next_state = self.step(&current_state, gradient_computer, program).map_err(|e| {
-                eprintln!("Leapfrog integration failed at step {step}: {e}");
-                e
-            })?;
-            current_state = next_state;
+        for _ in 0..num_steps {
+            current_state = self.step(&current_state, gradient_computer, program)?;
         }
 
         Ok(current_state)

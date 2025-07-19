@@ -30,9 +30,3 @@ pub use state::PhaseState;
 
 // HMC sampler and configuration
 pub use sampler::{HMCConfig, HamiltonianMonteCarlo};
-
-// Burn-based HMC sampler with automatic differentiation (temporarily disabled)
-// #[cfg(feature = "burn-backend")]
-// pub mod burn_sampler;
-// #[cfg(feature = "burn-backend")]
-// pub use burn_sampler::BurnHamiltonianMonteCarlo;

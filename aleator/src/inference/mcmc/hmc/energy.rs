@@ -1,4 +1,5 @@
 use crate::inference::mcmc::hmc::{MassMatrix, PhaseState};
+use aleator_core::backend::TensorBackend;
 use aleator_core::backend::burn::GradientBackend;
 
 /// Energy conservation diagnostics
@@ -9,7 +10,7 @@ pub struct EnergyDiagnostics<B: GradientBackend> {
     relative_error: B::Scalar,
 }
 
-impl<B: GradientBackend> EnergyDiagnostics<B> {
+impl<B: GradientBackend + TensorBackend> EnergyDiagnostics<B> {
     /// Create energy diagnostics comparing initial and final states
     ///
     /// # Panics

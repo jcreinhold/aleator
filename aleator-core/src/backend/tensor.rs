@@ -24,6 +24,9 @@ pub trait TensorBackend: ComputationBackend {
     /// Get the shape of a tensor
     fn tensor_shape(tensor: &Self::Tensor) -> Vec<usize>;
 
+    /// Convert tensor to vector (for extracting data)
+    fn tensor_to_vec(tensor: &Self::Tensor) -> Vec<Self::Scalar>;
+
     // === Shape Operations ===
 
     /// Reshape tensor to new shape (must have same number of elements)
@@ -54,6 +57,37 @@ pub trait TensorBackend: ComputationBackend {
     /// - Vector × Matrix: `[k] × [k, n] → [n]`
     /// - Matrix × Vector: `[m, k] × [k] → [m]`
     fn tensor_matmul(a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor;
+
+    /// Cholesky decomposition of a positive definite matrix
+    ///
+    /// Computes the lower triangular matrix L such that A = L * L^T
+    /// where A is a symmetric positive definite matrix [n, n].
+    ///
+    /// Returns the lower triangular Cholesky factor L [n, n].
+    ///
+    /// # Panics
+    ///
+    /// Panics if the matrix is not positive definite or not square.
+    fn tensor_cholesky(matrix: &Self::Tensor) -> Self::Tensor;
+
+    /// Solve triangular linear system using forward substitution
+    ///
+    /// Solves L * x = b where L is lower triangular [n, n] and b is [n] or [n, k].
+    /// Returns x with the same shape as b.
+    fn tensor_solve_triangular_lower(l: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor;
+
+    /// Solve triangular linear system using backward substitution
+    ///
+    /// Solves U * x = b where U is upper triangular [n, n] and b is [n] or [n, k].
+    /// Returns x with the same shape as b.
+    fn tensor_solve_triangular_upper(u: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor;
+
+    /// Solve linear system using Cholesky decomposition
+    ///
+    /// Solves A * x = b where A is symmetric positive definite [n, n] and b is [n] or [n, k].
+    /// More efficient than general matrix solve for positive definite matrices.
+    /// Returns x with the same shape as b.
+    fn tensor_solve_cholesky(matrix: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor;
 
     // === Reduction Operations ===
 
