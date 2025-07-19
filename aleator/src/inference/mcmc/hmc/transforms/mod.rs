@@ -5,8 +5,10 @@
 //! unconstrained spaces with proper Jacobian corrections.
 
 mod identity;
+mod logit;
 
 pub use identity::IdentityTransform;
+pub use logit::LogitTransform;
 
 use aleator_core::backend::ComputationBackend;
 
