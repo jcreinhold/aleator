@@ -18,6 +18,9 @@ pub mod mass_matrix;
 /// Phase space state representation for HMC.
 #[cfg(feature = "burn-backend")]
 pub mod state;
+/// Transforming parameter store for HMC with autodiff.
+#[cfg(feature = "burn-backend")]
+pub mod transforming_parameter_store;
 /// Parameter transformations for constrained spaces.
 pub mod transforms;
 
@@ -29,6 +32,8 @@ pub use leapfrog::{LeapfrogError, LeapfrogIntegrator};
 pub use mass_matrix::{MassMatrix, MassMatrixError};
 #[cfg(feature = "burn-backend")]
 pub use state::PhaseState;
+#[cfg(feature = "burn-backend")]
+pub use transforming_parameter_store::{TransformingParameterStore, create_transform_map};
 
 // HMC sampler and configuration
 pub use sampler::{HMCConfig, HamiltonianMonteCarlo};
