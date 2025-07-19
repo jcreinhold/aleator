@@ -18,6 +18,8 @@ pub mod mass_matrix;
 /// Phase space state representation for HMC.
 #[cfg(feature = "burn-backend")]
 pub mod state;
+/// Parameter transformations for constrained spaces.
+pub mod transforms;
 
 #[cfg(feature = "burn-backend")]
 pub use energy::EnergyDiagnostics;
@@ -30,3 +32,5 @@ pub use state::PhaseState;
 
 // HMC sampler and configuration
 pub use sampler::{HMCConfig, HamiltonianMonteCarlo};
+// Parameter transforms
+pub use transforms::{IdentityTransform, ParameterTransform};
