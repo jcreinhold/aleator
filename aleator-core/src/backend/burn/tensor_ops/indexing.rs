@@ -1,11 +1,11 @@
 //! Indexing and slicing operations for Burn backend
 
-use crate::backend::ComputeBackend;
+use crate::backend::ComputationBackend;
 use crate::backend::burn::{BurnBackend, BurnTensor};
 use burn::prelude::*;
 
 impl<B: Backend> BurnBackend<B> {
-    pub(super) fn tensor_get(tensor: &BurnTensor<B>, indices: &[usize]) -> <Self as ComputeBackend>::Scalar {
+    pub(super) fn tensor_get(tensor: &BurnTensor<B>, indices: &[usize]) -> <Self as ComputationBackend>::Scalar {
         let shape = tensor.shape();
         assert_eq!(indices.len(), shape.len());
 

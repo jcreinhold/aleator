@@ -8,7 +8,7 @@ This section contains detailed technical reference documentation for Aleator.
 
 Technical architecture reference covering:
 
-- ComputeBackend trait and implementations
+- ComputationBackend trait and implementations
 - Context and execution model
 - Distribution framework
 - Type safety and constraints

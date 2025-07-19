@@ -16,7 +16,7 @@ use num_traits::{Float, FloatConst, FromPrimitive, Signed};
 /// All operations are designed to be numerically stable and handle
 /// edge cases appropriately. Implementations should document their
 /// behavior for special values (NaN, infinity, etc.).
-pub trait ComputeBackend: Send + Sync + Debug + 'static {
+pub trait ComputationBackend: Send + Sync + Debug + 'static {
     /// The scalar type used for computations.
     ///
     /// Must implement Float trait and support basic arithmetic operations.

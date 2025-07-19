@@ -1,4 +1,4 @@
-use aleator_core::backend::ComputeBackend;
+use aleator_core::backend::ComputationBackend;
 
 use super::ParameterTransform;
 
@@ -7,7 +7,7 @@ use super::ParameterTransform;
 /// Maps (0,1) → ℝ using logit(p) = log(p/(1-p))
 pub struct LogitTransform;
 
-impl<B: ComputeBackend> ParameterTransform<B> for LogitTransform {
+impl<B: ComputationBackend> ParameterTransform<B> for LogitTransform {
     fn transform(&self, constrained: B::Scalar) -> B::Scalar {
         // logit(p) = log(p / (1 - p))
         let one = B::from_f64(1.0);

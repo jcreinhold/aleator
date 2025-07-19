@@ -180,7 +180,7 @@ impl MCMCSampler<BurnBackend<Autodiff<NdArray>>> for HamiltonianMonteCarlo {
     {
         use super::{LeapfrogIntegrator, MassMatrix, PhaseState};
         use crate::inference::autodiff::GradientComputer;
-        use aleator_core::backend::ComputeBackend as _;
+        use aleator_core::backend::ComputationBackend as _;
         use rand::SeedableRng;
         use rand::prelude::*;
         use rand_distr::StandardNormal;
@@ -441,7 +441,7 @@ impl MCMCSampler<BurnBackend<Autodiff<NdArray>>> for HamiltonianMonteCarlo {
 
 /// Validate all values in a slice are finite
 #[allow(dead_code)]
-fn validate_finite<B: aleator_core::backend::ComputeBackend>(values: &[B::Scalar]) -> Result<(), InferenceError> {
+fn validate_finite<B: aleator_core::backend::ComputationBackend>(values: &[B::Scalar]) -> Result<(), InferenceError> {
     for (i, val) in values.iter().enumerate() {
         let v = B::to_f64(val);
         if !v.is_finite() {
@@ -456,7 +456,7 @@ fn validate_finite<B: aleator_core::backend::ComputeBackend>(values: &[B::Scalar
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aleator_core::backend::{ComputeBackend, NativeBackend};
+    use aleator_core::backend::{ComputationBackend, NativeBackend};
 
     #[test]
     fn test_validate_finite_with_valid_values() {

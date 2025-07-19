@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::backend::{ComputeBackend, NativeBackend};
+    use crate::backend::{ComputationBackend, NativeBackend};
     use approx::assert_relative_eq;
     use proptest::prelude::*;
 

@@ -1,7 +1,7 @@
 //! Tests for the Burn backend implementation
 
 use super::*;
-use crate::backend::ComputeBackend;
+use crate::backend::ComputationBackend;
 use approx::assert_relative_eq;
 
 #[cfg(feature = "burn-backend")]
@@ -47,7 +47,7 @@ mod burn_scalar_tests {
 #[cfg(feature = "burn-backend")]
 mod burn_backend_tests {
     use super::*;
-    use crate::backend::ComputeBackend;
+    use crate::backend::ComputationBackend;
     use burn_ndarray::NdArray;
 
     type TestBackend = BurnBackend<NdArray>;
@@ -151,7 +151,7 @@ mod burn_backend_tests {
 #[cfg(feature = "burn-backend")]
 mod gradient_tests {
     use super::*;
-    use crate::backend::ComputeBackend;
+    use crate::backend::ComputationBackend;
     use burn_autodiff::Autodiff;
     use burn_ndarray::NdArray;
 

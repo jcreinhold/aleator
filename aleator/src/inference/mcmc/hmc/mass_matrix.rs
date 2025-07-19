@@ -301,7 +301,7 @@ impl<B: GradientBackend + TensorBackend> MassMatrix<B> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aleator_core::backend::{BurnBackend, ComputeBackend};
+    use aleator_core::backend::{BurnBackend, ComputationBackend};
     use approx::assert_relative_eq;
 
     #[cfg(feature = "burn-backend")]

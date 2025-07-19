@@ -1,7 +1,7 @@
 use crate::inference::Program;
 use crate::inference::autodiff::{GradientComputer, GradientError, StandardBurnBackend, StandardBurnScalar};
 use crate::inference::mcmc::hmc::{MassMatrix, PhaseState};
-use aleator_core::backend::ComputeBackend;
+use aleator_core::backend::ComputationBackend;
 use aleator_core::backend::TensorBackend;
 use aleator_core::backend::burn::GradientBackend;
 use thiserror::Error;
@@ -94,7 +94,7 @@ impl<B: GradientBackend + TensorBackend> LeapfrogIntegrator<B> {
             .iter()
             .map(|p| {
                 let val = B::to_f64(p);
-                <StandardBurnBackend as ComputeBackend>::from_f64(val)
+                <StandardBurnBackend as ComputationBackend>::from_f64(val)
             })
             .collect();
 
@@ -102,10 +102,10 @@ impl<B: GradientBackend + TensorBackend> LeapfrogIntegrator<B> {
             gradient_computer.compute_log_prob_and_gradient(program, &position_burn)?;
 
         // Convert back to B::Scalar
-        let log_prob_new = B::from_f64(<StandardBurnBackend as ComputeBackend>::to_f64(&log_prob_new_burn));
+        let log_prob_new = B::from_f64(<StandardBurnBackend as ComputationBackend>::to_f64(&log_prob_new_burn));
         let gradient_new: Vec<B::Scalar> = gradient_new_burn
             .iter()
-            .map(|g| B::from_f64(<StandardBurnBackend as ComputeBackend>::to_f64(g)))
+            .map(|g| B::from_f64(<StandardBurnBackend as ComputationBackend>::to_f64(g)))
             .collect();
 
         // Step 4: p(t + ε) = p(t + ε/2) - (ε/2) × ∇U(θ(t + ε))
@@ -236,7 +236,7 @@ mod tests {
     #![allow(clippy::indexing_slicing)]
 
     use super::*;
-    use aleator_core::backend::ComputeBackend;
+    use aleator_core::backend::ComputationBackend;
     use approx::{assert_abs_diff_eq, assert_relative_eq};
 
     // Simple unit tests for leapfrog integrator validation and mathematical properties

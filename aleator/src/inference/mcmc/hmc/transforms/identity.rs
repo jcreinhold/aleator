@@ -1,7 +1,7 @@
 //! Identity transformation for unconstrained parameters.
 
 use super::ParameterTransform;
-use aleator_core::backend::ComputeBackend;
+use aleator_core::backend::ComputationBackend;
 
 /// Identity transform for unconstrained parameters.
 ///
@@ -10,7 +10,7 @@ use aleator_core::backend::ComputeBackend;
 #[derive(Debug, Clone, Copy)]
 pub struct IdentityTransform;
 
-impl<B: ComputeBackend> ParameterTransform<B> for IdentityTransform {
+impl<B: ComputationBackend> ParameterTransform<B> for IdentityTransform {
     fn transform(&self, constrained: B::Scalar) -> B::Scalar {
         constrained
     }

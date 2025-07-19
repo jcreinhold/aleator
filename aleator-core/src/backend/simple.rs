@@ -4,7 +4,7 @@
 //! arithmetic, supporting both f32 and f64 precision.
 
 use crate::backend::simple_tensor::SimpleTensor;
-use crate::backend::traits::ComputeBackend;
+use crate::backend::traits::ComputationBackend;
 use num_traits::{Float, FloatConst, FromPrimitive, Signed, ToPrimitive};
 use std::fmt::Debug;
 
@@ -16,7 +16,7 @@ use std::fmt::Debug;
 /// # Example
 ///
 /// ```
-/// use aleator_core::backend::{ComputeBackend, NativeBackend};
+/// use aleator_core::backend::{ComputationBackend, NativeBackend};
 ///
 /// let x = NativeBackend::<f64>::from_f64(2.0);
 /// let y = NativeBackend::<f64>::from_f64(3.0);
@@ -54,7 +54,7 @@ where
     }
 }
 
-impl<F> ComputeBackend for NativeBackend<F>
+impl<F> ComputationBackend for NativeBackend<F>
 where
     F: Float
         + FloatConst

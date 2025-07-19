@@ -4,7 +4,7 @@
 //! of extreme inputs and numerical stability.
 
 use aleator::inference::mcmc::hmc::{IdentityTransform, ParameterTransform};
-use aleator_core::backend::{ComputeBackend, NativeBackend};
+use aleator_core::backend::{ComputationBackend, NativeBackend};
 
 // Helper to avoid verbose type annotations
 type Transform = IdentityTransform;

@@ -15,7 +15,7 @@
 //!
 //! ```
 //! use aleator::context::Context;
-//! use aleator_core::backend::{ComputeBackend, NativeBackend};
+//! use aleator_core::backend::{ComputationBackend, NativeBackend};
 //! use aleator_core::distributions;
 //!
 //! // Create a new context
@@ -30,7 +30,7 @@
 //!
 //! // Get the trace
 //! let trace = ctx.trace().unwrap();
-//! println!("Total log probability: {}", <NativeBackend as ComputeBackend>::to_f64(&trace.total_log_prob()));
+//! println!("Total log probability: {}", <NativeBackend as ComputationBackend>::to_f64(&trace.total_log_prob()));
 //! ```
 
 #[allow(clippy::module_inception)]

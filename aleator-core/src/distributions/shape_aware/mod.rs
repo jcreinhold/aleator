@@ -8,7 +8,7 @@
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::indexing_slicing)]
 
-use crate::backend::ComputeBackend;
+use crate::backend::ComputationBackend;
 use crate::shape::Shape;
 use crate::value::Value;
 use rand::Rng;
@@ -17,7 +17,7 @@ use rand::Rng;
 ///
 /// This trait extends the distribution concept to work with both scalar
 /// and tensor values, supporting automatic broadcasting.
-pub trait ShapeAwareDistribution<B: ComputeBackend>: Send + Sync {
+pub trait ShapeAwareDistribution<B: ComputationBackend>: Send + Sync {
     /// Sample a value from this distribution.
     ///
     /// The output shape is determined by the parameter shapes through broadcasting.

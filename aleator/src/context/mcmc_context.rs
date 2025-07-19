@@ -8,7 +8,7 @@
 use super::distribution::Distribution;
 use super::error::ContextError;
 use super::trace::{ExecutionTrace, SampleSite};
-use aleator_core::backend::ComputeBackend;
+use aleator_core::backend::ComputationBackend;
 use rand::rngs::StdRng;
 use rand::{RngCore, SeedableRng};
 use std::collections::HashMap;
@@ -40,7 +40,7 @@ use std::collections::HashMap;
 /// - Eliminated lock contention (single-threaded within each chain)
 /// - Specialized replay path with minimal overhead
 /// - Pre-computed address strings for common access patterns
-pub struct MCMCContext<B: ComputeBackend + Clone> {
+pub struct MCMCContext<B: ComputationBackend + Clone> {
     /// Direct execution trace (no `Arc<RwLock>` wrapper).
     trace: ExecutionTrace<B>,
 
@@ -60,7 +60,7 @@ pub struct MCMCContext<B: ComputeBackend + Clone> {
     address_buffer: String,
 }
 
-impl<B: ComputeBackend + Clone> MCMCContext<B> {
+impl<B: ComputationBackend + Clone> MCMCContext<B> {
     /// Creates a new MCMC-optimized context.
     pub fn new() -> Self {
         Self {
@@ -320,7 +320,7 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
     }
 }
 
-impl<B: ComputeBackend + Clone> Default for MCMCContext<B> {
+impl<B: ComputationBackend + Clone> Default for MCMCContext<B> {
     fn default() -> Self {
         Self::new()
     }

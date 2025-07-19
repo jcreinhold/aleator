@@ -71,7 +71,7 @@ pub use forward_sampling::ForwardSampling;
 pub use mcmc::{MCMCSampler, MetropolisHastings};
 
 use crate::context::{Context, ContextError};
-use aleator_core::backend::ComputeBackend;
+use aleator_core::backend::ComputationBackend;
 
 /// Inference algorithm selection enumeration.
 ///
@@ -111,7 +111,7 @@ pub enum Algorithm {
 /// // Can be used with any inference algorithm
 /// # Ok::<(), aleator::context::ContextError>(())
 /// ```
-pub trait Program<B: ComputeBackend + Clone> {
+pub trait Program<B: ComputationBackend + Clone> {
     /// The output type of the program.
     type Output;
 
@@ -132,7 +132,7 @@ pub trait Program<B: ComputeBackend + Clone> {
 }
 
 // Implement Program for closure types
-impl<B: ComputeBackend + Clone, T, F> Program<B> for F
+impl<B: ComputationBackend + Clone, T, F> Program<B> for F
 where
     F: Fn(&mut Context<B>) -> Result<T, ContextError>,
 {

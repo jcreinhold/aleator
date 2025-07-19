@@ -3,7 +3,7 @@
 //! These functions provide a simple API for creating distributions without
 //! needing to specify type parameters. They all use `NativeBackend` by default.
 
-use crate::backend::{ComputeBackend, NativeBackend};
+use crate::backend::{ComputationBackend, NativeBackend};
 use crate::distributions::{Bernoulli, Beta, Categorical, Gamma, Normal, Uniform};
 use crate::types::{PositiveReal, Probability};
 
@@ -45,7 +45,7 @@ use crate::types::{PositiveReal, Probability};
 pub fn normal(mean: f64, std: f64) -> Normal<NativeBackend> {
     let std_positive =
         PositiveReal::from_f64(std).unwrap_or_else(|| panic!("Normal distribution requires positive std, got {std}"));
-    Normal::new(<NativeBackend as ComputeBackend>::from_f64(mean), std_positive)
+    Normal::new(<NativeBackend as ComputationBackend>::from_f64(mean), std_positive)
 }
 
 /// Creates a uniform distribution over [min, max).
@@ -82,8 +82,8 @@ pub fn uniform(min: f64, max: f64) -> Uniform<NativeBackend> {
         "Uniform distribution requires min < max, got min={min}, max={max}"
     );
     Uniform::new(
-        <NativeBackend as ComputeBackend>::from_f64(min),
-        <NativeBackend as ComputeBackend>::from_f64(max),
+        <NativeBackend as ComputationBackend>::from_f64(min),
+        <NativeBackend as ComputationBackend>::from_f64(max),
     )
 }
 

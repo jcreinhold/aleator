@@ -4,7 +4,7 @@
 
 use super::{InferenceConfig, InferenceDiagnostics, InferenceError, InferenceResult, Program};
 use crate::context::Context;
-use aleator_core::backend::ComputeBackend;
+use aleator_core::backend::ComputationBackend;
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use std::marker::PhantomData;
@@ -38,11 +38,11 @@ use std::time::Instant;
 /// # }
 /// ```
 #[derive(Debug, Clone)]
-pub struct ForwardSampling<B: ComputeBackend> {
+pub struct ForwardSampling<B: ComputationBackend> {
     _phantom: PhantomData<B>,
 }
 
-impl<B: ComputeBackend + Clone> ForwardSampling<B> {
+impl<B: ComputationBackend + Clone> ForwardSampling<B> {
     /// Creates a new forward sampler.
     pub const fn new() -> Self {
         Self { _phantom: PhantomData }
@@ -109,7 +109,7 @@ impl<B: ComputeBackend + Clone> ForwardSampling<B> {
     }
 }
 
-impl<B: ComputeBackend + Clone> Default for ForwardSampling<B> {
+impl<B: ComputationBackend + Clone> Default for ForwardSampling<B> {
     fn default() -> Self {
         Self::new()
     }

@@ -25,7 +25,7 @@
 //! let request_rate = gamma(2.0, 0.5);
 //! ```
 
-use crate::backend::ComputeBackend;
+use crate::backend::ComputationBackend;
 use rand::Rng;
 
 pub mod continuous;
@@ -68,14 +68,14 @@ pub enum DistributionError {
 ///
 /// ```
 /// use aleator_core::distributions::Distribution;
-/// use aleator_core::backend::{ComputeBackend, NativeBackend};
+/// use aleator_core::backend::{ComputationBackend, NativeBackend};
 /// use rand::Rng;
 ///
-/// struct Exponential<B: ComputeBackend = NativeBackend> {
+/// struct Exponential<B: ComputationBackend = NativeBackend> {
 ///     rate: B::Scalar,
 /// }
 ///
-/// impl<B: ComputeBackend> Distribution<B> for Exponential<B> {
+/// impl<B: ComputationBackend> Distribution<B> for Exponential<B> {
 ///     fn sample<R: Rng>(&self, rng: &mut R) -> B::Scalar {
 ///         let u: f64 = rng.random();
 ///         B::div(&B::neg(&B::log(&B::from_f64(u))), &self.rate)
@@ -96,7 +96,7 @@ pub enum DistributionError {
 ///     }
 /// }
 /// ```
-pub trait Distribution<B: ComputeBackend = crate::backend::NativeBackend>: Send + Sync {
+pub trait Distribution<B: ComputationBackend = crate::backend::NativeBackend>: Send + Sync {
     /// Sample a value from this distribution.
     ///
     /// # Examples
@@ -125,7 +125,7 @@ pub trait Distribution<B: ComputeBackend = crate::backend::NativeBackend>: Send 
     ///
     /// ```
     /// use aleator_core::distributions::{Distribution, normal};
-    /// use aleator_core::backend::{NativeBackend, ComputeBackend};
+    /// use aleator_core::backend::{NativeBackend, ComputationBackend};
     /// use approx::assert_relative_eq;
     ///
     /// let dist = normal(0.0, 1.0);

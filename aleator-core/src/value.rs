@@ -40,7 +40,7 @@
 //! - Tensor operations leverage backend optimizations
 //! - Broadcasting is lazy when possible
 
-use crate::backend::{ComputeBackend, TensorBackend};
+use crate::backend::{ComputationBackend, TensorBackend};
 use std::fmt::Debug;
 
 // Re-export shape types for backward compatibility
@@ -49,17 +49,17 @@ pub use crate::shape::{BroadcastError, Shape};
 /// Unified value type supporting both scalars and tensors
 #[derive(Clone, Debug)]
 #[must_use]
-pub enum Value<B: ComputeBackend> {
+pub enum Value<B: ComputationBackend> {
     Scalar(B::Scalar),
     Tensor { data: B::Tensor, shape: Shape },
 }
 
 // Explicit Send + Sync implementations to ensure thread safety
 // These are automatically derived because B::Scalar and B::Tensor are Send + Sync
-unsafe impl<B: ComputeBackend> Send for Value<B> {}
-unsafe impl<B: ComputeBackend> Sync for Value<B> {}
+unsafe impl<B: ComputationBackend> Send for Value<B> {}
+unsafe impl<B: ComputationBackend> Sync for Value<B> {}
 
-impl<B: ComputeBackend> Value<B> {
+impl<B: ComputationBackend> Value<B> {
     /// Create a scalar value
     pub fn scalar(value: B::Scalar) -> Self {
         Value::Scalar(value)
@@ -169,14 +169,14 @@ impl<B: ComputeBackend> Value<B> {
 }
 
 // Implement From traits for convenient construction
-impl<B: ComputeBackend> From<f64> for Value<B> {
+impl<B: ComputationBackend> From<f64> for Value<B> {
     fn from(value: f64) -> Self {
         Value::from_f64(value)
     }
 }
 
 // Arithmetic operations
-impl<B: ComputeBackend> std::ops::Add for &Value<B> {
+impl<B: ComputationBackend> std::ops::Add for &Value<B> {
     type Output = Value<B>;
 
     fn add(self, rhs: Self) -> Self::Output {
@@ -226,7 +226,7 @@ impl<B: ComputeBackend> std::ops::Add for &Value<B> {
     }
 }
 
-impl<B: ComputeBackend> std::ops::Sub for &Value<B> {
+impl<B: ComputationBackend> std::ops::Sub for &Value<B> {
     type Output = Value<B>;
 
     fn sub(self, rhs: Self) -> Self::Output {
@@ -275,7 +275,7 @@ impl<B: ComputeBackend> std::ops::Sub for &Value<B> {
     }
 }
 
-impl<B: ComputeBackend> std::ops::Mul for &Value<B> {
+impl<B: ComputationBackend> std::ops::Mul for &Value<B> {
     type Output = Value<B>;
 
     fn mul(self, rhs: Self) -> Self::Output {
@@ -312,7 +312,7 @@ impl<B: ComputeBackend> std::ops::Mul for &Value<B> {
     }
 }
 
-impl<B: ComputeBackend> std::ops::Div for &Value<B> {
+impl<B: ComputationBackend> std::ops::Div for &Value<B> {
     type Output = Value<B>;
 
     fn div(self, rhs: Self) -> Self::Output {
@@ -372,7 +372,7 @@ impl<B: ComputeBackend> std::ops::Div for &Value<B> {
     }
 }
 
-impl<B: ComputeBackend> std::ops::Neg for &Value<B> {
+impl<B: ComputationBackend> std::ops::Neg for &Value<B> {
     type Output = Value<B>;
 
     fn neg(self) -> Self::Output {
@@ -391,28 +391,28 @@ impl<B: ComputeBackend> std::ops::Neg for &Value<B> {
 }
 
 // Implement owned versions using the reference implementations
-impl<B: ComputeBackend> std::ops::Add for Value<B> {
+impl<B: ComputationBackend> std::ops::Add for Value<B> {
     type Output = Value<B>;
     fn add(self, rhs: Self) -> Self::Output {
         &self + &rhs
     }
 }
 
-impl<B: ComputeBackend> std::ops::Sub for Value<B> {
+impl<B: ComputationBackend> std::ops::Sub for Value<B> {
     type Output = Value<B>;
     fn sub(self, rhs: Self) -> Self::Output {
         &self - &rhs
     }
 }
 
-impl<B: ComputeBackend> std::ops::Mul for Value<B> {
+impl<B: ComputationBackend> std::ops::Mul for Value<B> {
     type Output = Value<B>;
     fn mul(self, rhs: Self) -> Self::Output {
         &self * &rhs
     }
 }
 
-impl<B: ComputeBackend> std::ops::Div for Value<B> {
+impl<B: ComputationBackend> std::ops::Div for Value<B> {
     type Output = Value<B>;
     fn div(self, rhs: Self) -> Self::Output {
         &self / &rhs
@@ -420,7 +420,7 @@ impl<B: ComputeBackend> std::ops::Div for Value<B> {
 }
 
 // Mathematical functions
-impl<B: ComputeBackend> Value<B> {
+impl<B: ComputationBackend> Value<B> {
     /// Exponential function
     pub fn exp(&self) -> Self {
         match self {

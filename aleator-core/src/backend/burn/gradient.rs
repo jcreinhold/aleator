@@ -5,15 +5,15 @@
 
 use super::backend_impl::BurnBackend;
 use super::types::BurnScalar;
-use crate::backend::ComputeBackend;
+use crate::backend::ComputationBackend;
 use burn::prelude::*;
 use burn::tensor::backend::AutodiffBackend;
 
 /// Extension trait for gradient computation capabilities
 ///
-/// This trait extends `ComputeBackend` with automatic differentiation
+/// This trait extends `ComputationBackend` with automatic differentiation
 /// capabilities when using Burn's autodiff backend.
-pub trait GradientBackend: ComputeBackend
+pub trait GradientBackend: ComputationBackend
 where
     Self::Scalar: Clone,
 {

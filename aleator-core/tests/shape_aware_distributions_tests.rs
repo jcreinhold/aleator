@@ -8,7 +8,7 @@
 
 #![allow(clippy::indexing_slicing)]
 
-use aleator_core::backend::{ComputeBackend, NativeBackend, TensorBackend};
+use aleator_core::backend::{ComputationBackend, NativeBackend, TensorBackend};
 use aleator_core::distributions::shape_aware::ShapeAwareDistribution;
 use aleator_core::value::{Shape, Value};
 use approx::assert_relative_eq;

@@ -13,7 +13,7 @@ use aleator_core::backend::BurnBackend;
 mod hmc_mathematical_tests {
     use super::*;
     use aleator::inference::mcmc::hmc::{MassMatrix, PhaseState};
-    use aleator_core::backend::ComputeBackend;
+    use aleator_core::backend::ComputationBackend;
     use approx::{assert_abs_diff_eq, assert_relative_eq};
     use burn_autodiff::Autodiff;
     use burn_ndarray::NdArray;
@@ -73,8 +73,8 @@ mod hmc_mathematical_tests {
 
     /// Helper to compute Hamiltonian energy H(θ,p) = U(θ) + K(p)
     fn compute_hamiltonian_energy(
-        momentum: &[<TestBackend as aleator_core::backend::ComputeBackend>::Scalar],
-        log_prob: &<TestBackend as aleator_core::backend::ComputeBackend>::Scalar,
+        momentum: &[<TestBackend as aleator_core::backend::ComputationBackend>::Scalar],
+        log_prob: &<TestBackend as aleator_core::backend::ComputationBackend>::Scalar,
         mass_matrix: &MassMatrix<TestBackend>,
     ) -> f64 {
         // Potential energy U(θ) = -log_prob(θ)

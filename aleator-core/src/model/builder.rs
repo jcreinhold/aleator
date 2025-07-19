@@ -3,7 +3,7 @@
 //! This module implements a type-state pattern to ensure models are
 //! constructed correctly at compile time.
 
-use crate::backend::{ComputeBackend, NativeBackend};
+use crate::backend::{ComputationBackend, NativeBackend};
 use crate::distributions::Distribution;
 use std::collections::HashMap;
 use std::marker::PhantomData;
@@ -25,7 +25,7 @@ pub struct Complete;
 
 /// Builder for constructing models dynamically.
 #[derive(Debug)]
-pub struct ModelBuilder<State, B: ComputeBackend = NativeBackend> {
+pub struct ModelBuilder<State, B: ComputationBackend = NativeBackend> {
     model: DynamicModel<B>,
     config: Option<SamplingConfig>,
     _state: PhantomData<State>,
@@ -37,7 +37,7 @@ pub type CompiledModel<B = NativeBackend> = ModelBuilder<Complete, B>;
 /// Extension trait for creating model builders
 pub trait ModelBuilderExt {
     /// Create a new model builder.
-    fn builder<B: ComputeBackend>() -> ModelBuilder<NeedsParams, B> {
+    fn builder<B: ComputationBackend>() -> ModelBuilder<NeedsParams, B> {
         ModelBuilder::new()
     }
 }
@@ -46,12 +46,12 @@ pub trait ModelBuilderExt {
 pub struct ModelFactory;
 
 impl ModelBuilderExt for ModelFactory {
-    fn builder<B: ComputeBackend>() -> ModelBuilder<NeedsParams, B> {
+    fn builder<B: ComputationBackend>() -> ModelBuilder<NeedsParams, B> {
         ModelBuilder::new()
     }
 }
 
-impl<B: ComputeBackend> Default for ModelBuilder<NeedsParams, B> {
+impl<B: ComputationBackend> Default for ModelBuilder<NeedsParams, B> {
     fn default() -> Self {
         Self {
             model: DynamicModel::default(),
@@ -61,7 +61,7 @@ impl<B: ComputeBackend> Default for ModelBuilder<NeedsParams, B> {
     }
 }
 
-impl<B: ComputeBackend> ModelBuilder<NeedsParams, B> {
+impl<B: ComputationBackend> ModelBuilder<NeedsParams, B> {
     /// Create a new model builder.
     pub fn new() -> Self {
         Self::default()
@@ -86,7 +86,7 @@ impl<B: ComputeBackend> ModelBuilder<NeedsParams, B> {
     }
 }
 
-impl<B: ComputeBackend> ModelBuilder<HasParams, B> {
+impl<B: ComputationBackend> ModelBuilder<HasParams, B> {
     /// Add another parameter to the model.
     #[must_use]
     #[allow(clippy::needless_pass_by_value)] // We consume dist for Debug formatting
@@ -185,7 +185,7 @@ impl<B: ComputeBackend> ModelBuilder<HasParams, B> {
     }
 }
 
-impl<B: ComputeBackend> CompiledModel<B> {
+impl<B: ComputationBackend> CompiledModel<B> {
     /// Sample from the model.
     ///
     /// # Errors
@@ -239,13 +239,13 @@ impl<B: ComputeBackend> CompiledModel<B> {
 }
 
 /// Builder for plate (repeated) structures.
-pub struct PlateBuilder<'a, B: ComputeBackend = NativeBackend> {
+pub struct PlateBuilder<'a, B: ComputationBackend = NativeBackend> {
     plate: &'a mut Plate,
     model: &'a mut DynamicModel<B>,
     index: usize,
 }
 
-impl<B: ComputeBackend> PlateBuilder<'_, B> {
+impl<B: ComputationBackend> PlateBuilder<'_, B> {
     /// Add a parameter within the plate.
     #[must_use]
     #[allow(clippy::needless_pass_by_value)] // We consume dist for Debug formatting

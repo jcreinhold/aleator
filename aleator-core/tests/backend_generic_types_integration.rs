@@ -3,7 +3,7 @@
 //! Tests that the backend system properly supports generic float types (f32, f64)
 //! while maintaining backward compatibility with existing code.
 
-use aleator_core::backend::{ComputeBackend, NativeBackend, NativeBackend32, NativeBackend64};
+use aleator_core::backend::{ComputationBackend, NativeBackend, NativeBackend32, NativeBackend64};
 use aleator_core::types::{PositiveReal, Probability};
 
 #[test]
