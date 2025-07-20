@@ -5,8 +5,8 @@ use super::parameter_store::ParameterStore;
 use super::trace::{ExecutionTrace, SampleSite};
 use aleator_core::backend::ComputeBackend;
 use aleator_core::distributions::Distribution;
-use rand::RngCore;
 use rand::rngs::StdRng;
+use rand::{RngCore, SeedableRng};
 use std::sync::{Arc, RwLock};
 
 /// Program state encapsulating trace and random number generation.
@@ -44,7 +44,7 @@ impl<B: ComputeBackend + Clone> Context<B> {
         Self {
             backend,
             trace: Arc::new(RwLock::new(trace)),
-            rng: Box::new(StdRng::from_entropy()),
+            rng: Box::new(StdRng::from_os_rng()),
             address_stack: Vec::new(),
             replay_trace: None,
             parameter_store: None,
@@ -52,11 +52,19 @@ impl<B: ComputeBackend + Clone> Context<B> {
     }
 
     /// Get a reference to the backend.
-    pub fn backend(&self) -> &B {
+    pub const fn backend(&self) -> &B {
         &self.backend
     }
 
     /// Sample from a distribution.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the sampling process fails.
+    ///
+    /// # Panics
+    ///
+    /// May panic if the trace lock is poisoned.
     pub fn sample<D>(&mut self, address: &str, distribution: &D) -> Result<B::Tensor, ContextError>
     where
         D: Distribution<B>,
@@ -123,6 +131,14 @@ impl<B: ComputeBackend + Clone> Context<B> {
     }
 
     /// Observe a value from a distribution.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the observation process fails.
+    ///
+    /// # Panics
+    ///
+    /// May panic if the trace lock is poisoned.
     pub fn observe<D>(&mut self, address: &str, distribution: &D, observed_value: B::Tensor) -> Result<(), ContextError>
     where
         D: Distribution<B>,
@@ -155,7 +171,7 @@ impl<B: ComputeBackend + Clone> Context<B> {
         Self {
             backend,
             trace: Arc::new(RwLock::new(trace)),
-            rng: Box::new(StdRng::from_entropy()),
+            rng: Box::new(StdRng::from_os_rng()),
             address_stack: Vec::new(),
             replay_trace: Some(replay_trace),
             parameter_store: None,
@@ -168,7 +184,7 @@ impl<B: ComputeBackend + Clone> Context<B> {
         Self {
             backend,
             trace: Arc::new(RwLock::new(trace)),
-            rng: Box::new(StdRng::from_entropy()),
+            rng: Box::new(StdRng::from_os_rng()),
             address_stack: Vec::new(),
             replay_trace: None,
             parameter_store: Some(parameter_store),
@@ -186,6 +202,10 @@ impl<B: ComputeBackend + Clone> Context<B> {
     }
 
     /// Execute within a scope.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the closure execution fails.
     pub fn with_scope<T, F>(&mut self, name: &str, f: F) -> Result<T, ContextError>
     where
         F: FnOnce(&mut Self) -> Result<T, ContextError>,

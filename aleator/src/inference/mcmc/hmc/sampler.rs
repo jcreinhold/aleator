@@ -5,11 +5,13 @@
 
 #[cfg(feature = "burn-backend")]
 use super::super::traits::MCMCSampler;
+#[cfg(feature = "burn-backend")]
+use crate::context::{Context, ContextError};
 use crate::inference::InferenceError;
 #[cfg(feature = "burn-backend")]
 use crate::inference::{MCMCConfig, MCMCResult, Program};
 #[cfg(feature = "burn-backend")]
-use aleator_core::backend::{BurnBackend, TensorBackend};
+use aleator_core::backend::{BurnBackend, ComputeBackend, NativeBackend};
 #[cfg(feature = "burn-backend")]
 use burn_autodiff::Autodiff;
 #[cfg(feature = "burn-backend")]
@@ -157,26 +159,15 @@ impl HamiltonianMonteCarlo {
 }
 
 #[cfg(feature = "burn-backend")]
-impl MCMCSampler<BurnBackend<Autodiff<NdArray>>> for HamiltonianMonteCarlo {
-    fn algorithm_name(&self) -> &'static str {
-        "Hamiltonian Monte Carlo"
-    }
-
-    fn validate_parameters(&self) -> Result<(), InferenceError> {
-        if self.config.step_size <= 0.0 {
-            return Err(InferenceError::Configuration("Step size must be positive".to_string()));
-        }
-        if self.config.num_leapfrog_steps == 0 {
-            return Err(InferenceError::Configuration(
-                "Number of leapfrog steps must be positive".to_string(),
-            ));
-        }
-        Ok(())
-    }
-
-    fn sample<P>(&self, program: P, config: MCMCConfig) -> Result<MCMCResult<f64>, InferenceError>
+impl MCMCSampler for HamiltonianMonteCarlo {
+    type Program<F>
+        = F
     where
-        P: Program<BurnBackend<Autodiff<NdArray>>> + Clone + Send + Sync,
+        F: Fn(&mut Context<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync;
+
+    fn sample<F>(&self, program: F, config: MCMCConfig) -> Result<MCMCResult<f64>, InferenceError>
+    where
+        F: Fn(&mut Context<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync,
     {
         use super::{LeapfrogIntegrator, MassMatrix, PhaseState};
         use crate::inference::autodiff::GradientComputer;
@@ -192,7 +183,16 @@ impl MCMCSampler<BurnBackend<Autodiff<NdArray>>> for HamiltonianMonteCarlo {
 
         // Validate configuration
         config.validate()?;
-        self.validate_parameters()?;
+
+        // Validate HMC parameters
+        if self.config.step_size <= 0.0 {
+            return Err(InferenceError::Configuration("Step size must be positive".to_string()));
+        }
+        if self.config.num_leapfrog_steps == 0 {
+            return Err(InferenceError::Configuration(
+                "Number of leapfrog steps must be positive".to_string(),
+            ));
+        }
 
         let start_time = Instant::now();
 
@@ -364,11 +364,11 @@ impl MCMCSampler<BurnBackend<Autodiff<NdArray>>> for HamiltonianMonteCarlo {
         let combined_samples: Vec<f64> = all_chains.iter().flatten().copied().collect();
 
         // Helper functions
-        fn sample_momentum<B: aleator_core::backend::burn::GradientBackend + TensorBackend>(
+        fn sample_momentum<B: aleator_core::backend::burn::GradientBackend + ComputeBackend>(
             mass_matrix: &MassMatrix<B>,
             dim: usize,
             rng: &mut StdRng,
-        ) -> Result<Vec<B::Scalar>, InferenceError> {
+        ) -> Result<Vec<B::Tensor>, InferenceError> {
             match mass_matrix {
                 MassMatrix::Identity(_) => {
                     // Sample from N(0, I)

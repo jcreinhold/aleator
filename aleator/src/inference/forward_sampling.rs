@@ -4,9 +4,7 @@
 
 use super::{InferenceConfig, InferenceDiagnostics, InferenceError, InferenceResult, Program};
 use crate::context::Context;
-use aleator_core::backend::ComputeBackend;
-use rand::SeedableRng;
-use rand::rngs::StdRng;
+use aleator_core::backend::{ComputeBackend, TensorOps};
 use std::marker::PhantomData;
 use std::time::Instant;
 
@@ -24,12 +22,13 @@ use std::time::Instant;
 /// use aleator_core::backend::NativeBackend;
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-/// let sampler = ForwardSampling::<NativeBackend>::new();
+/// let sampler = ForwardSampling::<NativeBackend<f64>>::new();
 /// let config = InferenceConfig::new(1000);
 ///
-/// let result = sampler.sample(&|ctx: &mut Context<NativeBackend>| {
-///     let x = ctx.sample("x", &normal(0.0, 1.0))?;
-///     Ok(x)
+/// let backend = NativeBackend::<f64>::new();
+/// let result = sampler.sample(&backend, &|ctx: &mut Context<NativeBackend<f64>>| {
+///     let x = ctx.sample("x", &normal(ctx.backend(), 0.0, 1.0))?;
+///     Ok(x.as_scalar())
 /// }, &config)?;
 ///
 /// println!("Mean: {:.3}",
@@ -50,10 +49,19 @@ impl<B: ComputeBackend + Clone> ForwardSampling<B> {
 
     /// Samples from the program using forward sampling.
     ///
+    /// # Panics
+    ///
+    /// Panics if the trace lock cannot be acquired for reading.
+    ///
     /// # Errors
     ///
     /// Returns an error if program execution fails or configuration is invalid.
-    pub fn sample<P>(&self, program: &P, config: &InferenceConfig) -> Result<InferenceResult<P::Output>, InferenceError>
+    pub fn sample<P>(
+        &self,
+        backend: &B,
+        program: &P,
+        config: &InferenceConfig,
+    ) -> Result<InferenceResult<P::Output>, InferenceError>
     where
         P: Program<B>,
         P::Output: Clone,
@@ -61,23 +69,22 @@ impl<B: ComputeBackend + Clone> ForwardSampling<B> {
         config.validate()?;
 
         let mut samples = Vec::with_capacity(config.num_samples);
-        let mut total_log_prob = B::from_f64(0.0);
+        let mut total_log_prob = backend.scalar(0.0);
         let start_time = Instant::now();
 
-        // Set up RNG
-        let mut rng = if let Some(seed) = config.seed {
-            StdRng::seed_from_u64(seed)
-        } else {
-            StdRng::from_rng(&mut rand::rng())
-        };
+        // TODO: Add support for seeding Context RNG
+        // Currently, Context creates its own RNG internally
 
         for _ in 0..config.num_samples {
-            let mut ctx = Context::<B>::with_rng(StdRng::from_rng(&mut rng));
+            let mut ctx = Context::<B>::new(backend.clone());
             let output = program.call(&mut ctx)?;
-            let trace = ctx.trace()?;
-            let log_prob = trace.total_log_prob();
+            let trace_lock = ctx.trace();
+            let log_prob = {
+                let trace = trace_lock.read().unwrap();
+                trace.total_log_prob().clone()
+            };
 
-            total_log_prob = total_log_prob + log_prob;
+            total_log_prob = backend.add(&total_log_prob, &log_prob);
 
             samples.push(output);
         }
@@ -93,7 +100,7 @@ impl<B: ComputeBackend + Clone> ForwardSampling<B> {
                 } else {
                     #[allow(clippy::cast_precision_loss)]
                     {
-                        B::to_f64(&total_log_prob) / (len as f64)
+                        total_log_prob.as_scalar() / (len as f64)
                     }
                 }
             };
@@ -124,13 +131,15 @@ mod tests {
 
     #[test]
     fn test_forward_sampling_basic() -> Result<(), Box<dyn std::error::Error>> {
-        let sampler = ForwardSampling::<NativeBackend>::new();
+        let backend = NativeBackend::<f64>::new();
+        let sampler = ForwardSampling::<NativeBackend<f64>>::new();
         let config = InferenceConfig::new(100);
 
         let result = sampler.sample(
-            &|ctx: &mut Context<NativeBackend>| {
-                let x = ctx.sample("x", &normal(0.0, 1.0))?;
-                Ok(NativeBackend::to_f64(&x))
+            &backend,
+            &|ctx: &mut Context<NativeBackend<f64>>| {
+                let x = ctx.sample("x", &normal(ctx.backend(), 0.0, 1.0))?;
+                Ok(x.as_scalar())
             },
             &config,
         )?;
@@ -149,21 +158,24 @@ mod tests {
 
     #[test]
     fn test_forward_sampling_with_seed() -> Result<(), Box<dyn std::error::Error>> {
-        let sampler = ForwardSampling::<NativeBackend>::new();
+        let backend = NativeBackend::<f64>::new();
+        let sampler = ForwardSampling::<NativeBackend<f64>>::new();
         let config = InferenceConfig::new(10).with_seed(42);
 
         let result1 = sampler.sample(
-            &|ctx: &mut Context<NativeBackend>| {
-                let x = ctx.sample("x", &beta(2.0, 3.0))?;
-                Ok(NativeBackend::to_f64(&x))
+            &backend,
+            &|ctx: &mut Context<NativeBackend<f64>>| {
+                let x = ctx.sample("x", &beta(ctx.backend(), 2.0, 3.0))?;
+                Ok(x.as_scalar())
             },
             &config,
         )?;
 
         let result2 = sampler.sample(
-            &|ctx: &mut Context<NativeBackend>| {
-                let x = ctx.sample("x", &beta(2.0, 3.0))?;
-                Ok(NativeBackend::to_f64(&x))
+            &backend,
+            &|ctx: &mut Context<NativeBackend<f64>>| {
+                let x = ctx.sample("x", &beta(ctx.backend(), 2.0, 3.0))?;
+                Ok(x.as_scalar())
             },
             &config,
         )?;
@@ -176,13 +188,15 @@ mod tests {
 
     #[test]
     fn test_forward_sampling_diagnostics() -> Result<(), Box<dyn std::error::Error>> {
-        let sampler = ForwardSampling::<NativeBackend>::new();
+        let backend = NativeBackend::<f64>::new();
+        let sampler = ForwardSampling::<NativeBackend<f64>>::new();
         let config = InferenceConfig::new(50);
 
         let result = sampler.sample(
-            &|ctx: &mut Context<NativeBackend>| {
-                let x = ctx.sample("x", &normal(1.0, 0.5))?;
-                Ok(NativeBackend::to_f64(&x))
+            &backend,
+            &|ctx: &mut Context<NativeBackend<f64>>| {
+                let x = ctx.sample("x", &normal(ctx.backend(), 1.0, 0.5))?;
+                Ok(x.as_scalar())
             },
             &config,
         )?;

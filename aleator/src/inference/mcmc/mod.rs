@@ -38,6 +38,7 @@ pub mod metropolis_hastings;
 pub mod traits;
 
 /// Hamiltonian Monte Carlo (HMC) and related algorithms.
+#[cfg(feature = "burn-backend")]
 pub mod hmc;
 
 // Re-export main types

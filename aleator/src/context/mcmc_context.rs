@@ -7,8 +7,8 @@ use super::error::ContextError;
 use super::trace::{ExecutionTrace, SampleSite};
 use aleator_core::backend::ComputeBackend;
 use aleator_core::distributions::Distribution;
-use rand::RngCore;
 use rand::rngs::StdRng;
+use rand::{RngCore, SeedableRng};
 use std::collections::HashMap;
 
 /// High-performance Context optimized specifically for MCMC algorithms.
@@ -49,7 +49,7 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
         Self {
             backend,
             trace,
-            rng: Box::new(StdRng::from_entropy()),
+            rng: Box::new(StdRng::from_os_rng()),
             address_stack: Vec::new(),
             replay_trace: None,
             address_cache: HashMap::new(),
@@ -58,11 +58,15 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
     }
 
     /// Get a reference to the backend.
-    pub fn backend(&self) -> &B {
+    pub const fn backend(&self) -> &B {
         &self.backend
     }
 
     /// Sample from a distribution.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the sampling process fails.
     pub fn sample<D>(&mut self, address: &str, distribution: &D) -> Result<B::Tensor, ContextError>
     where
         D: Distribution<B>,
@@ -107,6 +111,10 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
     }
 
     /// Observe a value from a distribution.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the observation process fails.
     pub fn observe<D>(&mut self, address: &str, distribution: &D, observed_value: B::Tensor) -> Result<(), ContextError>
     where
         D: Distribution<B>,
@@ -162,12 +170,12 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
     }
 
     /// Get the current trace (direct access).
-    pub fn trace(&self) -> &ExecutionTrace<B> {
+    pub const fn trace(&self) -> &ExecutionTrace<B> {
         &self.trace
     }
 
     /// Get mutable access to the trace.
-    pub fn trace_mut(&mut self) -> &mut ExecutionTrace<B> {
+    pub const fn trace_mut(&mut self) -> &mut ExecutionTrace<B> {
         &mut self.trace
     }
 
@@ -177,7 +185,7 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
         Self {
             backend,
             trace,
-            rng: Box::new(StdRng::from_entropy()),
+            rng: Box::new(StdRng::from_os_rng()),
             address_stack: Vec::new(),
             replay_trace: Some(replay_trace),
             address_cache: HashMap::new(),
@@ -196,6 +204,10 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
     }
 
     /// Execute within a scope.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the closure returns an error.
     pub fn with_scope<T, F>(&mut self, name: &str, f: F) -> Result<T, ContextError>
     where
         F: FnOnce(&mut Self) -> Result<T, ContextError>,
@@ -220,12 +232,13 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
     }
 
     /// Create a lightweight copy for proposal generation.
+    #[must_use]
     pub fn propose_copy(&self) -> Self {
         let trace = ExecutionTrace::new(&self.backend);
         Self {
             backend: self.backend.clone(),
             trace,
-            rng: Box::new(StdRng::from_entropy()),
+            rng: Box::new(StdRng::from_os_rng()),
             address_stack: self.address_stack.clone(),
             replay_trace: Some(self.trace.clone()),
             address_cache: self.address_cache.clone(),

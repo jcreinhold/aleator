@@ -20,16 +20,24 @@ pub trait MCMCSampler {
     /// * `program` - The probabilistic program to sample from
     /// * `config` - Configuration parameters for the MCMC algorithm
     ///
+    /// # Errors
+    ///
+    /// Returns an error if sampling fails or configuration is invalid.
+    ///
     /// # Returns
     ///
     /// An `MCMCResult` containing samples from all chains and convergence diagnostics.
-    fn sample<F>(&self, program: F, config: MCMCConfig) -> Result<MCMCResult, InferenceError>
+    fn sample<F>(&self, program: F, config: MCMCConfig) -> Result<MCMCResult<f64>, InferenceError>
     where
         F: Fn(&mut Context<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync;
 
     /// Run a single MCMC chain.
     ///
     /// This is primarily used internally but exposed for advanced use cases.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if chain sampling fails.
     fn sample_single_chain<F>(
         &self,
         program: F,
@@ -41,7 +49,7 @@ pub trait MCMCSampler {
 }
 
 /// Tensor-based state for internal MCMC computations.
-/// 
+///
 /// This allows algorithms to work entirely with tensors internally,
 /// only converting to f64 when returning results to the user.
 #[derive(Debug, Clone)]
@@ -54,8 +62,7 @@ pub struct TensorState<B: ComputeBackend> {
 
 impl<B: ComputeBackend> TensorState<B> {
     /// Creates a new tensor state.
-    pub fn new(value: B::Tensor, log_prob: B::Tensor) -> Self {
+    pub const fn new(value: B::Tensor, log_prob: B::Tensor) -> Self {
         Self { value, log_prob }
     }
-    
 }

@@ -56,6 +56,10 @@ impl<B: ComputeBackend + Clone> ExecutionTrace<B> {
     }
 
     /// Update a site's value and log probability.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the site with the given address is not found in the trace.
     pub fn update_site(
         &mut self,
         address: &str,
@@ -73,27 +77,28 @@ impl<B: ComputeBackend + Clone> ExecutionTrace<B> {
             site.log_prob = log_prob;
             Ok(())
         } else {
-            Err(format!("Site '{}' not found", address))
+            Err(format!("Site '{address}' not found"))
         }
     }
 
     /// Get the total log probability.
-    pub fn total_log_prob(&self) -> &B::Tensor {
+    pub const fn total_log_prob(&self) -> &B::Tensor {
         &self.total_log_prob
     }
 
     /// Create a copy for proposing new states.
+    #[must_use]
     pub fn propose_copy(&self) -> Self {
         self.clone()
     }
 
     /// Get all sites.
-    pub fn sites(&self) -> &HashMap<String, SampleSite<B>> {
+    pub const fn sites(&self) -> &HashMap<String, SampleSite<B>> {
         &self.sites
     }
 
     /// Get mutable access to sites.
-    pub fn sites_mut(&mut self) -> &mut HashMap<String, SampleSite<B>> {
+    pub const fn sites_mut(&mut self) -> &mut HashMap<String, SampleSite<B>> {
         &mut self.sites
     }
 

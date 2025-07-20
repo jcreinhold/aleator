@@ -13,9 +13,7 @@ pub struct ParameterStore<B: ComputeBackend> {
 impl<B: ComputeBackend> ParameterStore<B> {
     /// Create a new empty parameter store.
     pub fn new() -> Self {
-        Self {
-            values: HashMap::new(),
-        }
+        Self { values: HashMap::new() }
     }
 
     /// Insert a parameter value.

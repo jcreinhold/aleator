@@ -3,16 +3,23 @@
 //! This module provides transforms that work within Burn's autodiff computational graph,
 //! enabling gradient-based HMC sampling for constrained parameters.
 
-use aleator_core::backend::burn::BurnScalar;
+use aleator_core::backend::ComputeBackend;
+use aleator_core::backend::burn::BurnBackend;
 use burn::tensor::backend::AutodiffBackend;
 
 /// Trait for transforms that work within Burn's autodiff graph
 pub trait DifferentiableTransform<B: AutodiffBackend>: Send + Sync {
     /// Transform from constrained to unconstrained space using Burn operations
-    fn transform(&self, constrained: BurnScalar<B>) -> BurnScalar<B>;
+    fn transform(
+        &self,
+        constrained: <BurnBackend<B> as ComputeBackend>::Tensor,
+    ) -> <BurnBackend<B> as ComputeBackend>::Tensor;
 
     /// Transform from unconstrained to constrained space using Burn operations
-    fn inverse_transform(&self, unconstrained: BurnScalar<B>) -> BurnScalar<B>;
+    fn inverse_transform(
+        &self,
+        unconstrained: <BurnBackend<B> as ComputeBackend>::Tensor,
+    ) -> <BurnBackend<B> as ComputeBackend>::Tensor;
 
     /// Check if a value is in the valid constrained domain
     fn is_valid_constrained(&self, constrained: f64) -> bool;

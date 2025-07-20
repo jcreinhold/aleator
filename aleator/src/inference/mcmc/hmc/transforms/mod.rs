@@ -39,7 +39,7 @@ pub trait ParameterTransform<B: ComputeBackend>: Send + Sync {
     ///
     /// # Returns
     /// Corresponding value in unconstrained space
-    fn transform(&self, constrained: B::Scalar) -> B::Scalar;
+    fn transform(&self, constrained: &B::Tensor) -> B::Tensor;
 
     /// Transform from unconstrained to constrained space.
     ///
@@ -48,7 +48,7 @@ pub trait ParameterTransform<B: ComputeBackend>: Send + Sync {
     ///
     /// # Returns
     /// Corresponding value in constrained space
-    fn inverse_transform(&self, unconstrained: B::Scalar) -> B::Scalar;
+    fn inverse_transform(&self, unconstrained: &B::Tensor) -> B::Tensor;
 
     /// Log absolute determinant of the Jacobian of the inverse transform.
     ///
@@ -60,7 +60,7 @@ pub trait ParameterTransform<B: ComputeBackend>: Send + Sync {
     ///
     /// # Returns
     /// log |`det(∂inverse_transform/∂unconstrained)`|
-    fn log_abs_det_jacobian(&self, unconstrained: B::Scalar) -> B::Scalar;
+    fn log_abs_det_jacobian(&self, unconstrained: &B::Tensor) -> B::Tensor;
 
     /// Check if a value is in the valid constrained domain.
     ///
@@ -69,7 +69,7 @@ pub trait ParameterTransform<B: ComputeBackend>: Send + Sync {
     ///
     /// # Returns
     /// true if the value is valid, false otherwise
-    fn is_valid_constrained(&self, constrained: B::Scalar) -> bool;
+    fn is_valid_constrained(&self, constrained: &B::Tensor) -> bool;
 }
 
 /// Registry for parameter transforms based on constraint types

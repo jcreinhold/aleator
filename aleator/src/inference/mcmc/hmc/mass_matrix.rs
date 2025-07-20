@@ -1,4 +1,4 @@
-use aleator_core::backend::TensorBackend;
+use aleator_core::backend::ComputeBackend;
 use aleator_core::backend::burn::GradientBackend;
 use thiserror::Error;
 
@@ -36,7 +36,7 @@ pub enum MassMatrixError {
 
 /// Mass matrix for HMC using optimized tensor operations
 #[derive(Debug, Clone)]
-pub enum MassMatrix<B: GradientBackend + TensorBackend> {
+pub enum MassMatrix<B: GradientBackend + ComputeBackend> {
     /// Identity matrix (unit mass)
     Identity(usize),
     /// Diagonal matrix stored as 1D tensor
@@ -57,7 +57,7 @@ pub enum MassMatrix<B: GradientBackend + TensorBackend> {
     },
 }
 
-impl<B: GradientBackend + TensorBackend> MassMatrix<B> {
+impl<B: GradientBackend + ComputeBackend> MassMatrix<B> {
     /// Create an identity mass matrix
     pub const fn identity(dim: usize) -> Self {
         Self::Identity(dim)
@@ -301,7 +301,7 @@ impl<B: GradientBackend + TensorBackend> MassMatrix<B> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aleator_core::backend::{BurnBackend, ComputationBackend};
+    use aleator_core::backend::{BurnBackend, ComputeBackend};
     use approx::assert_relative_eq;
 
     #[cfg(feature = "burn-backend")]

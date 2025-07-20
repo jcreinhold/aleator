@@ -246,3 +246,15 @@ impl ChainDiagnostics {
         Ok(ess.max(1.0)) // Ensure at least 1
     }
 }
+
+impl Default for ChainDiagnostics {
+    fn default() -> Self {
+        Self {
+            r_hat: 1.0,
+            ess: 0.0,
+            ess_per_second: 0.0,
+            acceptance_rate: 0.0,
+            divergences: 0,
+        }
+    }
+}

@@ -6,7 +6,7 @@ use crate::inference::{ChainDiagnostics, InferenceError, MCMCConfig, MCMCResult}
 use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
-use rand_distr::Normal;
+use rand_distr::{Distribution, Normal};
 use rayon::prelude::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
@@ -61,9 +61,7 @@ impl MetropolisHastings {
     /// Returns an error if the step size is not positive.
     pub fn new(step_size: f64) -> Result<Self, InferenceError> {
         if step_size <= 0.0 {
-            return Err(InferenceError::InvalidConfig(
-                "Step size must be positive".to_string(),
-            ));
+            return Err(InferenceError::Configuration("Step size must be positive".to_string()));
         }
         Ok(Self { step_size })
     }
@@ -116,7 +114,7 @@ impl MetropolisHastings {
             let accept_prob = log_ratio_scalar.min(0.0).exp();
 
             // Accept or reject
-            if rng.gen_range(0.0..1.0) < accept_prob {
+            if rng.random_range(0.0..1.0) < accept_prob {
                 current_state = proposed_state;
                 accepts += 1;
             }
@@ -147,41 +145,53 @@ impl MetropolisHastings {
     fn initialize_chain<F>(
         program: &F,
         backend: &NativeBackend<f64>,
-    ) -> Result<(TensorState<NativeBackend<f64>>, ExecutionTrace<NativeBackend<f64>>, String), InferenceError>
+    ) -> Result<
+        (
+            TensorState<NativeBackend<f64>>,
+            ExecutionTrace<NativeBackend<f64>>,
+            String,
+        ),
+        InferenceError,
+    >
     where
         F: Fn(&mut Context<NativeBackend<f64>>) -> Result<f64, ContextError>,
     {
         let mut ctx = Context::new(backend.clone());
-        let _output = program(&mut ctx)
-            .map_err(|e| InferenceError::Algorithm(format!("Failed to run initial program: {e}")))?;
+        let _output =
+            program(&mut ctx).map_err(|e| InferenceError::Algorithm(format!("Failed to run initial program: {e}")))?;
 
         let trace_lock = ctx.trace();
-        let trace = trace_lock.read().unwrap();
+        let (state, template_trace, parameter_address) = {
+            let trace = trace_lock.read().unwrap();
 
-        // Find the first sampled (non-observed) parameter
-        let parameter_site = trace
-            .sites()
-            .values()
-            .find(|site| !site.is_observed)
-            .ok_or_else(|| InferenceError::Algorithm("No sampled parameters found in trace".to_string()))?;
+            // Find the first sampled (non-observed) parameter
+            let parameter_site = trace
+                .sites()
+                .values()
+                .find(|site| !site.is_observed)
+                .ok_or_else(|| InferenceError::Algorithm("No sampled parameters found in trace".to_string()))?;
 
-        let parameter_address = parameter_site.address.clone();
-        let parameter_value = parameter_site.value.clone();
-        let log_prob = trace.total_log_prob().clone();
+            let parameter_address = parameter_site.address.clone();
+            let parameter_value = parameter_site.value.clone();
+            let log_prob = trace.total_log_prob().clone();
 
-        // Validate log probability
-        let log_prob_scalar = log_prob.as_scalar();
-        if !log_prob_scalar.is_finite() {
-            return Err(InferenceError::NumericalInstability(format!(
-                "Initial log probability is not finite: {log_prob_scalar}"
-            )));
-        }
+            // Validate log probability
+            let log_prob_scalar = log_prob.as_scalar();
+            if !log_prob_scalar.is_finite() {
+                return Err(InferenceError::NumericalInstability(format!(
+                    "Initial log probability is not finite: {log_prob_scalar}"
+                )));
+            }
 
-        // Create initial state with tensors
-        let state = TensorState::new(parameter_value, log_prob);
+            // Create initial state with tensors
+            let state = TensorState::new(parameter_value, log_prob);
 
-        // Clone the trace for template
-        let template_trace = trace.clone();
+            // Clone the trace for template
+            let template_trace = trace.clone();
+            drop(trace);
+
+            (state, template_trace, parameter_address)
+        };
 
         Ok((state, template_trace, parameter_address))
     }
@@ -217,9 +227,7 @@ impl MetropolisHastings {
 
         // Step 4: Extract the total log probability from the replayed trace
         let final_trace_lock = replay_ctx.trace();
-        let final_trace = final_trace_lock.read().unwrap();
-        
-        let log_prob = final_trace.total_log_prob().clone();
+        let log_prob = final_trace_lock.read().unwrap().total_log_prob().clone();
 
         // Validate log probability
         let log_prob_scalar = log_prob.as_scalar();
@@ -234,11 +242,12 @@ impl MetropolisHastings {
 }
 
 impl MCMCSampler for MetropolisHastings {
-    type Program<F> = F
+    type Program<F>
+        = F
     where
         F: Fn(&mut Context<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync;
 
-    fn sample<F>(&self, program: F, config: MCMCConfig) -> Result<MCMCResult, InferenceError>
+    fn sample<F>(&self, program: F, config: MCMCConfig) -> Result<MCMCResult<f64>, InferenceError>
     where
         F: Fn(&mut Context<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync,
     {
@@ -270,13 +279,13 @@ impl MCMCSampler for MetropolisHastings {
 
         // Compute diagnostics
         let diagnostics = if config.compute_diagnostics && chains.len() > 1 {
-            ChainDiagnostics::compute(&chains)
+            ChainDiagnostics::compute(&chains)?
         } else {
             ChainDiagnostics::default()
         };
 
         // Flatten samples across chains
-        let samples = chains.into_iter().flatten().collect();
+        let samples: Vec<f64> = chains.iter().flatten().copied().collect();
 
         let elapsed = start_time.elapsed();
         if config.verbose {
@@ -289,8 +298,8 @@ impl MCMCSampler for MetropolisHastings {
 
         Ok(MCMCResult {
             samples,
+            chains,
             diagnostics,
-            metadata: Default::default(),
         })
     }
 

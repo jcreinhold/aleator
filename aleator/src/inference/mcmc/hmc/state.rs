@@ -1,3 +1,4 @@
+use aleator_core::backend::ComputeBackend;
 use aleator_core::backend::burn::GradientBackend;
 use std::fmt::Debug;
 
@@ -5,13 +6,13 @@ use std::fmt::Debug;
 #[derive(Debug)]
 pub struct PhaseState<B: GradientBackend> {
     /// Position coordinates in parameter space
-    pub position: Vec<B::Scalar>,
+    pub position: Vec<B::Tensor>,
     /// Momentum coordinates in phase space
-    pub momentum: Vec<B::Scalar>,
+    pub momentum: Vec<B::Tensor>,
     /// Log probability at current position
-    pub log_prob: B::Scalar,
+    pub log_prob: B::Tensor,
     /// Gradient of log probability at current position
-    pub gradient: Vec<B::Scalar>,
+    pub gradient: Vec<B::Tensor>,
 }
 
 impl<B: GradientBackend> PhaseState<B> {
@@ -90,7 +91,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aleator_core::backend::{BurnBackend, ComputationBackend};
+    use aleator_core::backend::{BurnBackend, ComputeBackend};
     use approx::assert_relative_eq;
 
     #[cfg(feature = "burn-backend")]

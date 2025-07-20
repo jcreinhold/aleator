@@ -5,7 +5,7 @@
 //! for HMC sampling with constrained parameters using Burn's autodiff backend.
 
 use crate::context::ParameterStore;
-use aleator_core::backend::burn::{BurnBackend, BurnScalar};
+use aleator_core::backend::burn::BurnBackend;
 use burn::tensor::backend::AutodiffBackend;
 use std::collections::HashMap;
 
@@ -177,7 +177,7 @@ pub fn create_transform_map<B: AutodiffBackend>(
 mod tests {
     use super::super::transforms::DifferentiableIdentity;
     use super::*;
-    use aleator_core::backend::ComputationBackend;
+    use aleator_core::backend::ComputeBackend;
     use burn::prelude::Backend;
     use burn::tensor::Tensor;
     use burn_autodiff::Autodiff;

@@ -90,6 +90,10 @@ pub struct MCMCConfig {
     pub init_method: InitMethod,
     /// Random seed for reproducible results.
     pub seed: Option<u64>,
+    /// Whether to print verbose output during sampling.
+    pub verbose: bool,
+    /// Whether to compute convergence diagnostics.
+    pub compute_diagnostics: bool,
 }
 
 impl Default for MCMCConfig {
@@ -101,6 +105,8 @@ impl Default for MCMCConfig {
             thin: 1,
             init_method: InitMethod::FromPrior,
             seed: None,
+            verbose: false,
+            compute_diagnostics: true,
         }
     }
 }
@@ -150,6 +156,20 @@ impl MCMCConfig {
     #[must_use]
     pub const fn seed(mut self, seed: Option<u64>) -> Self {
         self.seed = seed;
+        self
+    }
+
+    /// Sets whether to print verbose output.
+    #[must_use]
+    pub const fn verbose(mut self, verbose: bool) -> Self {
+        self.verbose = verbose;
+        self
+    }
+
+    /// Sets whether to compute diagnostics.
+    #[must_use]
+    pub const fn compute_diagnostics(mut self, compute: bool) -> Self {
+        self.compute_diagnostics = compute;
         self
     }
 

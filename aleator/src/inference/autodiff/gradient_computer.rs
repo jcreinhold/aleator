@@ -5,16 +5,16 @@
 
 use crate::context::{Context, ContextError, ParameterStore};
 use crate::inference::Program;
-use aleator_core::backend::ComputationBackend;
-use aleator_core::backend::burn::{BurnBackend, BurnScalar, GradientBackend};
+use aleator_core::backend::ComputeBackend;
+use aleator_core::backend::burn::{BurnBackend, GradientBackend};
 use burn::tensor::backend::AutodiffBackend;
 use burn_autodiff::Autodiff;
 use burn_ndarray::NdArray;
 
 /// Type alias for the standard Burn backend with autodiff
 pub type StandardBurnBackend = BurnBackend<Autodiff<NdArray>>;
-/// Type alias for the standard Burn scalar
-pub type StandardBurnScalar = BurnScalar<Autodiff<NdArray>>;
+/// Type alias for the standard Burn scalar (tensor)
+pub type StandardBurnScalar = <BurnBackend<Autodiff<NdArray>> as ComputeBackend>::Tensor;
 
 /// Error types for gradient computation.
 #[derive(Debug, thiserror::Error)]

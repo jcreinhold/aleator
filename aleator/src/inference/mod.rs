@@ -178,9 +178,10 @@ where
 #[allow(clippy::needless_pass_by_value)]
 pub fn infer<P>(program: P, config: InferenceConfig) -> Result<InferenceResult<P::Output>, InferenceError>
 where
-    P: Program<aleator_core::backend::NativeBackend>,
+    P: Program<aleator_core::backend::NativeBackend<f64>>,
     P::Output: Clone,
 {
+    let backend = aleator_core::backend::NativeBackend::<f64>::new();
     let sampler = ForwardSampling::new();
-    sampler.sample(&program, &config)
+    sampler.sample(&backend, &program, &config)
 }
