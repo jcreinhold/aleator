@@ -2,7 +2,7 @@
 
 use super::super::{InferenceError, MCMCConfig, MCMCResult};
 use crate::context::{Context, ContextError};
-use aleator_core::backend::ComputationBackend;
+use aleator_core::backend::ComputeBackend;
 
 /// Trait for MCMC sampling algorithms.
 ///
@@ -12,7 +12,7 @@ use aleator_core::backend::ComputationBackend;
 /// # Type Parameters
 ///
 /// * `B` - The computation backend used for computations (e.g., `NativeBackend`, `BurnBackend`)
-pub trait MCMCSampler<B: ComputationBackend> {
+pub trait MCMCSampler<B: ComputeBackend> {
     /// Sample from a probabilistic program using this MCMC algorithm.
     ///
     /// # Arguments
@@ -63,7 +63,7 @@ pub trait MCMCSampler<B: ComputationBackend> {
 /// This trait abstracts the core transition step of MCMC algorithms,
 /// allowing for modular composition of different proposal mechanisms,
 /// acceptance criteria, and adaptation strategies.
-pub trait MCMCKernel<B: ComputationBackend> {
+pub trait MCMCKernel<B: ComputeBackend> {
     /// The state type that this kernel operates on.
     type State;
 
@@ -122,7 +122,7 @@ pub trait MCMCKernel<B: ComputationBackend> {
 ///
 /// Different initialization methods can significantly impact MCMC performance,
 /// especially for multimodal distributions or models with complex geometry.
-pub trait MCMCInitializer<B: ComputationBackend> {
+pub trait MCMCInitializer<B: ComputeBackend> {
     /// The state type this initializer produces.
     type State;
 

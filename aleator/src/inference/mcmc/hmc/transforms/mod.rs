@@ -18,7 +18,7 @@ pub use logit::LogitTransform;
 #[cfg(feature = "burn-backend")]
 pub use differentiable::{DifferentiableIdentity, DifferentiableLog, DifferentiableLogit, DifferentiableTransform};
 
-use aleator_core::backend::ComputationBackend;
+use aleator_core::backend::ComputeBackend;
 use std::collections::HashMap;
 
 /// Trait for bijective transformations between constrained and unconstrained parameter spaces.
@@ -31,7 +31,7 @@ use std::collections::HashMap;
 /// log p(u) = log p(c) + log |det(∂c/∂u)|
 ///
 /// where c = `inverse_transform(u)`.
-pub trait ParameterTransform<B: ComputationBackend>: Send + Sync {
+pub trait ParameterTransform<B: ComputeBackend>: Send + Sync {
     /// Transform from constrained to unconstrained space.
     ///
     /// # Arguments
@@ -73,11 +73,11 @@ pub trait ParameterTransform<B: ComputationBackend>: Send + Sync {
 }
 
 /// Registry for parameter transforms based on constraint types
-pub struct TransformRegistry<B: ComputationBackend> {
+pub struct TransformRegistry<B: ComputeBackend> {
     transforms: HashMap<String, Box<dyn ParameterTransform<B>>>,
 }
 
-impl<B: ComputationBackend> TransformRegistry<B> {
+impl<B: ComputeBackend> TransformRegistry<B> {
     /// Create a new transform registry with default transforms
     pub fn new() -> Self {
         let mut transforms = HashMap::new();
@@ -110,7 +110,7 @@ impl<B: ComputationBackend> TransformRegistry<B> {
     }
 }
 
-impl<B: ComputationBackend> Default for TransformRegistry<B> {
+impl<B: ComputeBackend> Default for TransformRegistry<B> {
     fn default() -> Self {
         Self::new()
     }
@@ -126,11 +126,11 @@ pub fn transform_for_distribution(distribution_name: &str) -> &'static str {
 }
 
 /// Composite transform for multiple parameters
-pub struct CompositeTransform<B: ComputationBackend> {
+pub struct CompositeTransform<B: ComputeBackend> {
     transforms: Vec<Box<dyn ParameterTransform<B>>>,
 }
 
-impl<B: ComputationBackend> CompositeTransform<B> {
+impl<B: ComputeBackend> CompositeTransform<B> {
     /// Create a new composite transform from a vector of transforms
     pub fn new(transforms: Vec<Box<dyn ParameterTransform<B>>>) -> Self {
         Self { transforms }

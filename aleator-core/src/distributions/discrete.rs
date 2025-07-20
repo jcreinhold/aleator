@@ -166,7 +166,7 @@ impl<B: ComputeBackend> Categorical<B> {
         assert!(probs.iter().all(|&p| p >= 0.0), "Probabilities must be non-negative");
 
         let sum: f64 = probs.iter().sum();
-        assert!((sum - 1.0).abs() < 1e-6, "Probabilities must sum to 1, got {}", sum);
+        assert!((sum - 1.0).abs() < 1e-6, "Probabilities must sum to 1, got {sum}");
 
         // Convert to tensors
         let prob_tensors: Vec<B::Tensor> = probs.iter().map(|&p| backend.scalar(p)).collect();
