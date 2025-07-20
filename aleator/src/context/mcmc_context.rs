@@ -22,7 +22,7 @@ use std::collections::HashMap;
 pub struct MCMCContext<B: ComputeBackend + Clone> {
     /// The backend instance
     backend: B,
-    
+
     /// Direct execution trace (no `Arc<RwLock>` wrapper).
     trace: ExecutionTrace<B>,
 
@@ -55,24 +55,24 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
             address_buffer: String::new(),
         }
     }
-    
+
     /// Get a reference to the backend.
     pub fn backend(&self) -> &B {
         &self.backend
     }
-    
+
     /// Sample from a distribution.
     pub fn sample<D>(&mut self, address: &str, distribution: &D) -> Result<B::Tensor, ContextError>
     where
         D: Distribution<B>,
     {
         let full_address = self.make_address_optimized(address);
-        
+
         // Check replay trace first
         if let Some(replay) = &self.replay_trace {
             if let Some(site) = replay.get(&full_address) {
                 let value = site.value.clone();
-                
+
                 // Record in current trace
                 let site = SampleSite {
                     address: full_address,
@@ -80,14 +80,14 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
                     distribution_type: std::any::type_name::<D>().to_string(),
                 };
                 self.trace.add(site);
-                
+
                 return Ok(value);
             }
         }
-        
+
         // Sample new value
         let value = distribution.sample(&mut self.rng);
-        
+
         // Record in trace
         let site = SampleSite {
             address: full_address,
@@ -95,22 +95,17 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
             distribution_type: std::any::type_name::<D>().to_string(),
         };
         self.trace.add(site);
-        
+
         Ok(value)
     }
-    
+
     /// Observe a value from a distribution.
-    pub fn observe<D>(
-        &mut self,
-        address: &str,
-        distribution: &D,
-        observed_value: B::Tensor,
-    ) -> Result<(), ContextError>
+    pub fn observe<D>(&mut self, address: &str, distribution: &D, observed_value: B::Tensor) -> Result<(), ContextError>
     where
         D: Distribution<B>,
     {
         let full_address = self.make_address_optimized(address);
-        
+
         // Record observation in trace
         let site = SampleSite {
             address: full_address,
@@ -118,10 +113,10 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
             distribution_type: std::any::type_name::<D>().to_string(),
         };
         self.trace.add(site);
-        
+
         Ok(())
     }
-    
+
     /// Optimized address creation that reuses string buffers and caches results.
     fn make_address_optimized(&mut self, name: &str) -> String {
         // Check cache first
@@ -155,17 +150,17 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
         self.address_cache.insert(address.clone(), address.clone());
         address
     }
-    
+
     /// Get the current trace (direct access).
     pub fn trace(&self) -> &ExecutionTrace<B> {
         &self.trace
     }
-    
+
     /// Get mutable access to the trace.
     pub fn trace_mut(&mut self) -> &mut ExecutionTrace<B> {
         &mut self.trace
     }
-    
+
     /// Create a new context with trace replay.
     pub fn with_trace_replay(backend: B, replay_trace: ExecutionTrace<B>) -> Self {
         Self {
@@ -178,17 +173,17 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
             address_buffer: String::new(),
         }
     }
-    
+
     /// Enter a new scope.
     pub fn enter_scope(&mut self, name: &str) {
         self.address_stack.push(name.to_string());
     }
-    
+
     /// Exit the current scope.
     pub fn exit_scope(&mut self) {
         self.address_stack.pop();
     }
-    
+
     /// Execute within a scope.
     pub fn with_scope<T, F>(&mut self, name: &str, f: F) -> Result<T, ContextError>
     where
@@ -199,20 +194,20 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
         self.exit_scope();
         result
     }
-    
+
     /// Clear the trace and caches.
     pub fn clear_trace(&mut self) {
         self.trace.clear();
         self.address_cache.clear();
     }
-    
+
     /// Pre-warm the address cache with expected addresses.
     pub fn prewarm_cache(&mut self, expected_addresses: &[&str]) {
         for &addr in expected_addresses {
             self.address_cache.insert(addr.to_string(), addr.to_string());
         }
     }
-    
+
     /// Create a lightweight copy for proposal generation.
     pub fn propose_copy(&self) -> Self {
         Self {

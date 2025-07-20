@@ -203,7 +203,7 @@ impl SimpleBoolTensor {
 }
 
 // Implement TensorOps for SimpleTensor
-use super::tensor_ops::TensorOps;
+use crate::backend::tensor_ops::TensorOps;
 
 impl<F> TensorOps for SimpleTensor<F>
 where

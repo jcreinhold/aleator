@@ -346,7 +346,7 @@ fn broadcast_shapes(a: &[usize], b: &[usize]) -> Vec<usize> {
 
 /// Broadcast tensor to target shape.
 fn broadcast_to<F: Float>(tensor: &SimpleTensor<F>, shape: &[usize]) -> SimpleTensor<F> {
-    use crate::backend::simple_tensor::shape_ops::ShapeOperations;
+    use self::tensor::shape_ops::ShapeOperations;
     ShapeOperations::broadcast(tensor, shape)
 }
 

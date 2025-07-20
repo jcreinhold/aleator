@@ -15,34 +15,34 @@ impl<B: ComputeBackend> ParameterStore<B> {
     pub fn new() -> Self {
         Self::default()
     }
-    
+
     /// Insert a parameter value.
     pub fn insert(&mut self, address: impl Into<String>, value: B::Tensor) {
         self.values.insert(address.into(), value);
     }
-    
+
     /// Get a parameter value.
     pub fn get(&self, address: &str) -> Option<&B::Tensor> {
         self.values.get(address)
     }
-    
+
     /// Check if a parameter exists.
     pub fn contains(&self, address: &str) -> bool {
         self.values.contains_key(address)
     }
-    
+
     /// Get all parameter names (sorted for consistency).
     pub fn parameter_names(&self) -> Vec<String> {
         let mut names: Vec<_> = self.values.keys().cloned().collect();
         names.sort();
         names
     }
-    
+
     /// Get the number of parameters.
     pub fn len(&self) -> usize {
         self.values.len()
     }
-    
+
     /// Check if empty.
     pub fn is_empty(&self) -> bool {
         self.values.is_empty()
