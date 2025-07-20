@@ -21,23 +21,29 @@ use std::fmt::Debug;
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::backend::tensor_ops::TensorOps;
+/// use aleator_core::backend::{tensor_ops::TensorOps, simple_tensor::SimpleTensor};
 ///
 /// // Create a scalar (0D tensor)
-/// let scalar = SimpleTensor::scalar(5.0);
+/// let scalar = SimpleTensor::<f64>::scalar(5.0);
 /// assert!(scalar.is_scalar());
 /// assert_eq!(scalar.as_scalar(), 5.0);
+/// assert_eq!(scalar.shape(), &[]);
+/// assert_eq!(scalar.numel(), 1);
 ///
 /// // Create a vector (1D tensor)
-/// let vector = SimpleTensor::from_data(&[1.0, 2.0, 3.0], &[3]);
+/// let vector = SimpleTensor::<f64>::from_data(&[1.0, 2.0, 3.0], &[3]);
 /// assert!(!vector.is_scalar());
 /// assert_eq!(vector.shape(), &[3]);
+///
+/// // 0D tensors broadcast naturally to any shape
+/// let matrix = SimpleTensor::<f64>::from_data(&[0.0; 6], &[2, 3]);
+/// // Broadcasting scalar to matrix shape would give all elements = 5.0
 /// ```
 pub trait TensorOps: Clone + Debug + Send + Sync + 'static {
     /// Create a 0D tensor (scalar) from f64.
     ///
     /// This is the primary way to create scalar values in the unified system.
-    /// The resulting tensor has shape [] (empty) or [1] depending on backend.
+    /// The resulting tensor has shape [] (empty).
     ///
     /// # Examples
     ///
@@ -68,7 +74,7 @@ pub trait TensorOps: Clone + Debug + Send + Sync + 'static {
 
     /// Check if this is a 0D tensor (scalar).
     ///
-    /// Returns true if the tensor has shape [] or [1].
+    /// Returns true if the tensor has shape [].
     /// This is useful for APIs that want to provide scalar-specific behavior.
     ///
     /// # Examples
@@ -83,13 +89,12 @@ pub trait TensorOps: Clone + Debug + Send + Sync + 'static {
     /// assert!(!vector.is_scalar());
     /// ```
     fn is_scalar(&self) -> bool {
-        let shape = self.shape();
-        shape.is_empty() || shape == &[1]
+        self.shape().is_empty()
     }
 
     /// Get the shape of the tensor.
     ///
-    /// - Scalars return [] or [1]
+    /// - Scalars return []
     /// - Vectors return [n]
     /// - Matrices return [m, n]
     /// - Higher rank tensors return [d1, d2, ..., dn]
@@ -120,7 +125,13 @@ pub trait TensorOps: Clone + Debug + Send + Sync + 'static {
     fn to_vec(&self) -> Vec<f64>;
 
     /// Get the total number of elements.
+    ///
+    /// For scalars, this returns 1.
     fn numel(&self) -> usize {
-        self.shape().iter().product()
+        if self.shape().is_empty() {
+            1
+        } else {
+            self.shape().iter().product()
+        }
     }
 }

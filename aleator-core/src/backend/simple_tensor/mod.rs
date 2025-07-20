@@ -2,6 +2,33 @@
 //!
 //! This provides a basic CPU implementation of tensor operations
 //! for testing and development purposes.
+//!
+//! # 0D Tensor (Scalar) Support
+//!
+//! `SimpleTensor` fully supports 0D tensors (scalars) as first-class citizens:
+//!
+//! - Scalars have shape `[]` (empty)
+//! - All operations work uniformly on any tensor shape
+//! - Broadcasting from scalars to any shape works naturally
+//! - Index operations on scalars use empty index arrays `[]`
+//!
+//! ## Examples
+//!
+//! ```rust
+//! use aleator_core::backend::{tensor_ops::TensorOps, simple_tensor::SimpleTensor};
+//!
+//! // Create scalar tensors
+//! let scalar1 = SimpleTensor::<f64>::scalar(5.0);
+//! let scalar2 = SimpleTensor::<f64>::from_data(&[3.0], &[]);
+//!
+//! assert_eq!(scalar1.shape(), &[]);
+//! assert_eq!(scalar1.numel(), 1);
+//! assert!(scalar1.is_scalar());
+//!
+//! // Indexing scalars
+//! assert_eq!(scalar1.index_to_flat(&[]), 0);
+//! assert_eq!(scalar1.flat_to_index(0), vec![]);
+//! ```
 
 #![allow(clippy::arithmetic_side_effects)] // Tensor operations involve arithmetic
 #![allow(clippy::indexing_slicing)] // Tensor indexing is bounds-checked elsewhere
@@ -18,12 +45,25 @@ mod linalg;
 mod reduce_ops;
 mod shape_ops;
 
+#[cfg(test)]
+mod tests_0d;
+
+#[cfg(test)]
+mod tests_0d_backend;
+
 use linalg::LinearAlgebra;
 use reduce_ops::ReductionOperations;
 use shape_ops::ShapeOperations;
 
 /// Helper function to convert multi-dimensional indices to flat index
 pub(super) fn indices_to_flat(indices: &[usize], shape: &[usize]) -> usize {
+    assert_eq!(indices.len(), shape.len());
+
+    if shape.is_empty() {
+        // 0D tensor - only valid index is []
+        return 0;
+    }
+
     let mut flat_idx = 0;
     let mut stride = 1;
 
@@ -56,8 +96,9 @@ impl<F: Float> SimpleTensor<F> {
     /// # Panics
     ///
     /// Panics if the length of `data` does not match the product of dimensions in `shape`.
+    /// For 0D tensors (shape = []), data must have exactly 1 element.
     pub fn new(data: Vec<F>, shape: Vec<usize>) -> Self {
-        let expected_len: usize = shape.iter().product();
+        let expected_len = if shape.is_empty() { 1 } else { shape.iter().product() };
         assert_eq!(
             data.len(),
             expected_len,
@@ -71,12 +112,30 @@ impl<F: Float> SimpleTensor<F> {
 
     /// Get the total number of elements
     pub fn numel(&self) -> usize {
-        self.shape.iter().product()
+        if self.shape.is_empty() {
+            1
+        } else {
+            self.shape.iter().product()
+        }
     }
 
     /// Convert multi-dimensional index to flat index
+    ///
+    /// For 0D tensors, indices must be empty and returns 0.
     pub(super) fn index_to_flat(&self, indices: &[usize]) -> usize {
-        assert_eq!(indices.len(), self.shape.len());
+        assert_eq!(
+            indices.len(),
+            self.shape.len(),
+            "Index dimension {} does not match tensor dimension {}",
+            indices.len(),
+            self.shape.len()
+        );
+
+        if self.shape.is_empty() {
+            // 0D tensor - only valid index is []
+            return 0;
+        }
+
         let mut flat_idx = 0;
         let mut stride = 1;
 
@@ -96,7 +155,14 @@ impl<F: Float> SimpleTensor<F> {
     }
 
     /// Convert flat index to multi-dimensional index
+    ///
+    /// For 0D tensors, returns empty vector for index 0.
     pub(super) fn flat_to_index(&self, mut flat_idx: usize) -> Vec<usize> {
+        if self.shape.is_empty() {
+            assert_eq!(flat_idx, 0, "Invalid flat index {flat_idx} for 0D tensor");
+            return vec![];
+        }
+
         let mut indices = vec![0; self.shape.len()];
 
         for (i, &dim) in self.shape.iter().rev().enumerate() {
@@ -121,9 +187,17 @@ impl SimpleBoolTensor {
     /// # Panics
     ///
     /// Panics if the length of `data` does not match the product of dimensions in `shape`.
+    /// For 0D tensors (shape = []), data must have exactly 1 element.
     pub fn new(data: Vec<bool>, shape: Vec<usize>) -> Self {
-        let expected_len: usize = shape.iter().product();
-        assert_eq!(data.len(), expected_len);
+        let expected_len = if shape.is_empty() { 1 } else { shape.iter().product() };
+        assert_eq!(
+            data.len(),
+            expected_len,
+            "Data length {} does not match shape {:?} (expected {})",
+            data.len(),
+            shape,
+            expected_len
+        );
         Self { data, shape }
     }
 
@@ -166,12 +240,12 @@ where
     type BoolTensor = SimpleBoolTensor;
 
     fn zeros(shape: &[usize]) -> Self::Tensor {
-        let size = shape.iter().product();
+        let size = if shape.is_empty() { 1 } else { shape.iter().product() };
         SimpleTensor::new(vec![F::zero(); size], shape.to_vec())
     }
 
     fn ones(shape: &[usize]) -> Self::Tensor {
-        let size = shape.iter().product();
+        let size = if shape.is_empty() { 1 } else { shape.iter().product() };
         SimpleTensor::new(vec![F::one(); size], shape.to_vec())
     }
 
@@ -244,6 +318,11 @@ where
     }
 
     fn tensor_get(tensor: &Self::Tensor, indices: &[usize]) -> Self::Scalar {
+        if tensor.shape.is_empty() {
+            assert!(indices.is_empty(), "Cannot index 0D tensor with indices {indices:?}");
+            return tensor.data[0];
+        }
+
         let flat_idx = tensor.index_to_flat(indices);
         tensor.data[flat_idx]
     }
@@ -422,5 +501,46 @@ where
 
     fn tensor_to_bool(tensor: &Self::BoolTensor) -> Vec<bool> {
         tensor.data.clone()
+    }
+}
+
+// Implement TensorOps for SimpleTensor
+use super::tensor_ops::TensorOps;
+
+impl<F> TensorOps for SimpleTensor<F>
+where
+    F: Float + FromPrimitive + ToPrimitive + Debug + Send + Sync + 'static,
+{
+    fn scalar(value: f64) -> Self {
+        let f_value = F::from_f64(value).expect("Failed to convert f64 to F");
+        Self::new(vec![f_value], vec![])
+    }
+
+    fn as_scalar(&self) -> f64 {
+        assert!(
+            self.shape.is_empty(),
+            "as_scalar() called on non-scalar tensor with shape {:?}",
+            self.shape
+        );
+        self.data[0].to_f64().expect("Failed to convert F to f64")
+    }
+
+    fn shape(&self) -> &[usize] {
+        &self.shape
+    }
+
+    fn from_data(data: &[f64], shape: &[usize]) -> Self {
+        let f_data: Vec<F> = data
+            .iter()
+            .map(|&x| F::from_f64(x).expect("Failed to convert f64 to F"))
+            .collect();
+        Self::new(f_data, shape.to_vec())
+    }
+
+    fn to_vec(&self) -> Vec<f64> {
+        self.data
+            .iter()
+            .map(|&x| x.to_f64().expect("Failed to convert F to f64"))
+            .collect()
     }
 }

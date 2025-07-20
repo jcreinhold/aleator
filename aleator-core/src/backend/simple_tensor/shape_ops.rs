@@ -16,15 +16,16 @@ impl ShapeOperations {
     ///
     /// The total number of elements must remain the same
     pub fn reshape<F: Float>(tensor: &SimpleTensor<F>, shape: &[usize]) -> SimpleTensor<F> {
-        let new_size: usize = shape.iter().product();
+        let expected_numel = if shape.is_empty() { 1 } else { shape.iter().product() };
         assert_eq!(
             tensor.numel(),
-            new_size,
-            "Cannot reshape tensor of size {} to shape {:?} (size {})",
+            expected_numel,
+            "Cannot reshape tensor with {} elements to shape {:?} ({} elements)",
             tensor.numel(),
             shape,
-            new_size
+            expected_numel
         );
+
         SimpleTensor::new(tensor.data.clone(), shape.to_vec())
     }
 
@@ -33,6 +34,18 @@ impl ShapeOperations {
     /// Follows `NumPy` broadcasting rules
     pub fn broadcast<F: Float>(tensor: &SimpleTensor<F>, target_shape: &[usize]) -> SimpleTensor<F> {
         let src_shape = &tensor.shape;
+
+        // Handle 0D tensor broadcasting
+        if src_shape.is_empty() {
+            // 0D tensor broadcasts to any shape by replicating the value
+            let size = if target_shape.is_empty() {
+                1
+            } else {
+                target_shape.iter().product()
+            };
+            let data = vec![tensor.data[0]; size];
+            return SimpleTensor::new(data, target_shape.to_vec());
+        }
 
         // Check if broadcast is valid
         assert!(src_shape.len() <= target_shape.len());
@@ -76,19 +89,37 @@ impl ShapeOperations {
 
     /// Remove dimensions of size 1
     pub fn squeeze<F: Float>(tensor: &SimpleTensor<F>) -> SimpleTensor<F> {
-        let new_shape: Vec<_> = tensor.shape.iter().filter(|&&dim| dim != 1).copied().collect();
-
-        if new_shape.is_empty() {
-            // Scalar case
-            SimpleTensor::new(tensor.data.clone(), vec![])
-        } else {
-            SimpleTensor::new(tensor.data.clone(), new_shape)
+        // 0D tensors remain unchanged
+        if tensor.shape.is_empty() {
+            return tensor.clone();
         }
+
+        let new_shape: Vec<usize> = tensor.shape.iter().filter(|&&dim| dim != 1).copied().collect();
+
+        // If all dimensions were 1, result is a scalar
+        let new_shape = if new_shape.is_empty() && !tensor.shape.is_empty() {
+            vec![] // Convert to 0D tensor
+        } else {
+            new_shape
+        };
+
+        SimpleTensor::new(tensor.data.clone(), new_shape)
     }
 
     /// Add dimension of size 1 at specified axis
     pub fn unsqueeze<F: Float>(tensor: &SimpleTensor<F>, axis: usize) -> SimpleTensor<F> {
-        assert!(axis <= tensor.shape.len());
+        // For 0D tensor, axis must be 0
+        if tensor.shape.is_empty() {
+            assert_eq!(axis, 0, "Invalid axis {axis} for 0D tensor");
+            return SimpleTensor::new(tensor.data.clone(), vec![1]);
+        }
+
+        assert!(
+            axis <= tensor.shape.len(),
+            "Invalid axis {} for tensor with {} dimensions",
+            axis,
+            tensor.shape.len()
+        );
 
         let mut new_shape = tensor.shape.clone();
         new_shape.insert(axis, 1);
