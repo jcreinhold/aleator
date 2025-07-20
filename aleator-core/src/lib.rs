@@ -18,11 +18,19 @@
 
 pub mod backend;
 pub mod distributions;
-#[cfg(feature = "std")]
-pub mod model;
+// Temporarily disable modules that need migration
+// #[cfg(feature = "std")]
+// pub mod model;
 pub mod shape;
-pub mod types;
-pub mod value;
+// pub mod types;
+// pub mod value;
 
-pub use backend::{ComputationBackend, NativeBackend};
-pub use distributions::Distribution;
+// Export new backend types
+pub use backend::native::NativeBackend;
+pub use backend::{ComputeBackend, TensorOps};
+
+#[cfg(feature = "burn-backend")]
+pub use backend::BurnBackend;
+
+// Export distribution trait and factory functions
+pub use distributions::{Distribution, bernoulli, beta, categorical, gamma, normal, uniform};

@@ -1,7 +1,7 @@
 //! Shape-aware continuous probability distributions.
 
 use super::ShapeAwareDistribution;
-use crate::backend::{ComputationBackend, TensorBackend};
+use crate::backend::{ComputeBackend, TensorBackend};
 use crate::distributions::DistributionError;
 use crate::shape::Shape;
 use crate::value::Value;
@@ -11,14 +11,14 @@ use std::f64::consts::PI;
 
 /// Shape-aware Normal (Gaussian) distribution.
 #[derive(Debug, Clone)]
-pub struct Normal<B: ComputationBackend> {
+pub struct Normal<B: ComputeBackend> {
     mean: Value<B>,
     std: Value<B>,
     /// The shape resulting from broadcasting mean and std
     shape: Shape,
 }
 
-impl<B: ComputationBackend + TensorBackend> Normal<B> {
+impl<B: ComputeBackend + TensorBackend> Normal<B> {
     /// Create a new normal distribution.
     ///
     /// # Errors
@@ -57,7 +57,7 @@ impl<B: ComputationBackend + TensorBackend> Normal<B> {
     }
 }
 
-impl<B: ComputationBackend + TensorBackend> ShapeAwareDistribution<B> for Normal<B> {
+impl<B: ComputeBackend + TensorBackend> ShapeAwareDistribution<B> for Normal<B> {
     fn sample<R: Rng>(&self, rng: &mut R) -> Value<B> {
         match (&self.mean, &self.std) {
             // Scalar mean, scalar std
@@ -213,13 +213,13 @@ impl<B: ComputationBackend + TensorBackend> ShapeAwareDistribution<B> for Normal
 
 /// Shape-aware Uniform distribution.
 #[derive(Debug, Clone)]
-pub struct Uniform<B: ComputationBackend> {
+pub struct Uniform<B: ComputeBackend> {
     low: Value<B>,
     high: Value<B>,
     shape: Shape,
 }
 
-impl<B: ComputationBackend + TensorBackend> Uniform<B> {
+impl<B: ComputeBackend + TensorBackend> Uniform<B> {
     /// Create a new uniform distribution.
     ///
     /// # Errors
@@ -278,7 +278,7 @@ impl<B: ComputationBackend + TensorBackend> Uniform<B> {
     }
 }
 
-impl<B: ComputationBackend + TensorBackend> ShapeAwareDistribution<B> for Uniform<B> {
+impl<B: ComputeBackend + TensorBackend> ShapeAwareDistribution<B> for Uniform<B> {
     fn sample<R: Rng>(&self, rng: &mut R) -> Value<B> {
         match (&self.low, &self.high) {
             // Scalar bounds
@@ -423,13 +423,13 @@ impl<B: ComputationBackend + TensorBackend> ShapeAwareDistribution<B> for Unifor
 
 /// Shape-aware Gamma distribution.
 #[derive(Debug, Clone)]
-pub struct Gamma<B: ComputationBackend> {
+pub struct Gamma<B: ComputeBackend> {
     alpha: Value<B>,
     beta: Value<B>,
     shape: Shape,
 }
 
-impl<B: ComputationBackend + TensorBackend> Gamma<B> {
+impl<B: ComputeBackend + TensorBackend> Gamma<B> {
     /// Create a new gamma distribution.
     ///
     /// # Errors
@@ -467,7 +467,7 @@ impl<B: ComputationBackend + TensorBackend> Gamma<B> {
     }
 }
 
-impl<B: ComputationBackend + TensorBackend> ShapeAwareDistribution<B> for Gamma<B> {
+impl<B: ComputeBackend + TensorBackend> ShapeAwareDistribution<B> for Gamma<B> {
     fn sample<R: Rng>(&self, rng: &mut R) -> Value<B> {
         match (&self.alpha, &self.beta) {
             (Value::Scalar(alpha), Value::Scalar(beta)) => {

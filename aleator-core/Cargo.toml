@@ -41,9 +41,6 @@ tokio = { version = "1", features = ["macros", "rt", "time"] }
 # Burn test dependencies
 burn-ndarray = "0.17.1"
 
-[[bench]]
-name = "backend_native_migration_bench"
-harness = false
 
 [features]
 burn-backend = ["burn", "burn-autodiff", "burn-core", "burn-tensor"]

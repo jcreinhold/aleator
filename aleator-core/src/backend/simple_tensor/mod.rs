@@ -37,7 +37,7 @@
 #![allow(clippy::cast_precision_loss)] // Precision loss is expected in numeric computations
 #![allow(clippy::many_single_char_names)] // Many single-character names are used for tensor indices
 
-use super::{NativeBackend, TensorBackend};
+use super::NativeBackend;
 use num_traits::{Float, FloatConst, FromPrimitive, Signed, ToPrimitive};
 use std::fmt::Debug;
 
@@ -207,6 +207,8 @@ impl SimpleBoolTensor {
     }
 }
 
+// Temporarily disabled until TensorBackend trait is migrated
+/*
 impl<F> TensorBackend for NativeBackend<F>
 where
     F: Float
@@ -503,6 +505,7 @@ where
         tensor.data.clone()
     }
 }
+*/
 
 // Implement TensorOps for SimpleTensor
 use super::tensor_ops::TensorOps;
