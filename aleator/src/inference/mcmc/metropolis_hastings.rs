@@ -60,8 +60,8 @@ impl MetropolisHastings {
     ///
     /// Returns an error if the step size is not positive.
     pub fn new(step_size: f64) -> Result<Self, InferenceError> {
-        if step_size <= 0.0 {
-            return Err(InferenceError::Configuration("Step size must be positive".to_string()));
+        if step_size <= 0.0 || !step_size.is_finite() {
+            return Err(InferenceError::Configuration("Step size must be positive and finite".to_string()));
         }
         Ok(Self { step_size })
     }
@@ -100,23 +100,33 @@ impl MetropolisHastings {
             let proposal_value = current_value + proposal_delta;
 
             // Evaluate at the proposed parameter value using cached template
-            let proposed_state = Self::evaluate_at_parameter_cached(
+            let proposed_state_result = Self::evaluate_at_parameter_cached(
                 &program,
                 proposal_value,
                 &template_trace,
                 &parameter_address,
                 &backend,
-            )?;
+            );
 
-            // Compute acceptance ratio using tensors
-            let log_ratio = backend.sub(&proposed_state.log_prob, &current_state.log_prob);
-            let log_ratio_scalar = log_ratio.as_scalar();
-            let accept_prob = log_ratio_scalar.min(0.0).exp();
+            // Handle proposal evaluation
+            match proposed_state_result {
+                Ok(proposed_state) => {
+                    // Compute acceptance ratio using tensors
+                    let log_ratio = backend.sub(&proposed_state.log_prob, &current_state.log_prob);
+                    let log_ratio_scalar = log_ratio.as_scalar();
+                    let accept_prob = log_ratio_scalar.min(0.0).exp();
 
-            // Accept or reject
-            if rng.random_range(0.0..1.0) < accept_prob {
-                current_state = proposed_state;
-                accepts += 1;
+                    // Accept or reject
+                    if rng.random_range(0.0..1.0) < accept_prob {
+                        current_state = proposed_state;
+                        accepts += 1;
+                    }
+                }
+                Err(InferenceError::NumericalInstability(_)) => {
+                    // Proposal led to -inf log prob (outside support), automatically reject
+                    // by keeping current state
+                }
+                Err(e) => return Err(e), // Other errors should still propagate
             }
 
             // Store sample after warmup (convert tensor to f64)
@@ -229,14 +239,8 @@ impl MetropolisHastings {
         let final_trace_lock = replay_ctx.trace();
         let log_prob = final_trace_lock.read().unwrap().total_log_prob().clone();
 
-        // Validate log probability
-        let log_prob_scalar = log_prob.as_scalar();
-        if !log_prob_scalar.is_finite() {
-            return Err(InferenceError::NumericalInstability(format!(
-                "Non-finite log probability: {log_prob_scalar}"
-            )));
-        }
-
+        // Return the state even if log probability is -inf 
+        // (this happens when parameter is outside support)
         Ok(TensorState::new(proposed_value, log_prob))
     }
 }

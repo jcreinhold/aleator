@@ -1,8 +1,8 @@
 //! Parameter transformations for constrained spaces.
 //!
-//! HMC samples in unconstrained space, but many distributions have constrained
-//! parameters. This module provides transformations between constrained and
-//! unconstrained spaces with proper Jacobian corrections.
+//! Many MCMC algorithms (HMC, NUTS, Metropolis-Hastings) benefit from sampling
+//! in unconstrained space. This module provides transformations between constrained
+//! and unconstrained spaces with proper Jacobian corrections.
 
 mod identity;
 mod log;
@@ -35,20 +35,22 @@ pub trait ParameterTransform<B: ComputeBackend>: Send + Sync {
     /// Transform from constrained to unconstrained space.
     ///
     /// # Arguments
+    /// * `backend` - The compute backend for tensor operations
     /// * `constrained` - Value in the constrained space
     ///
     /// # Returns
     /// Corresponding value in unconstrained space
-    fn transform(&self, constrained: &B::Tensor) -> B::Tensor;
+    fn transform(&self, backend: &B, constrained: &B::Tensor) -> B::Tensor;
 
     /// Transform from unconstrained to constrained space.
     ///
     /// # Arguments
+    /// * `backend` - The compute backend for tensor operations
     /// * `unconstrained` - Value in the unconstrained space
     ///
     /// # Returns
     /// Corresponding value in constrained space
-    fn inverse_transform(&self, unconstrained: &B::Tensor) -> B::Tensor;
+    fn inverse_transform(&self, backend: &B, unconstrained: &B::Tensor) -> B::Tensor;
 
     /// Log absolute determinant of the Jacobian of the inverse transform.
     ///
@@ -56,11 +58,12 @@ pub trait ParameterTransform<B: ComputeBackend>: Send + Sync {
     /// log p(unconstrained) = log p(constrained) + `log_abs_det_jacobian(unconstrained)`
     ///
     /// # Arguments
+    /// * `backend` - The compute backend for tensor operations
     /// * `unconstrained` - Value in the unconstrained space
     ///
     /// # Returns
     /// log |`det(∂inverse_transform/∂unconstrained)`|
-    fn log_abs_det_jacobian(&self, unconstrained: &B::Tensor) -> B::Tensor;
+    fn log_abs_det_jacobian(&self, backend: &B, unconstrained: &B::Tensor) -> B::Tensor;
 
     /// Check if a value is in the valid constrained domain.
     ///
@@ -137,29 +140,29 @@ impl<B: ComputeBackend> CompositeTransform<B> {
     }
 
     /// Transform a vector of parameters
-    pub fn transform_vector(&self, constrained: &[B::Scalar]) -> Vec<B::Scalar> {
+    pub fn transform_vector(&self, backend: &B, constrained: &[B::Tensor]) -> Vec<B::Tensor> {
         constrained
             .iter()
             .zip(&self.transforms)
-            .map(|(value, transform)| transform.transform(value.clone()))
+            .map(|(value, transform)| transform.transform(backend, value))
             .collect()
     }
 
     /// Inverse transform a vector of parameters
-    pub fn inverse_transform_vector(&self, unconstrained: &[B::Scalar]) -> Vec<B::Scalar> {
+    pub fn inverse_transform_vector(&self, backend: &B, unconstrained: &[B::Tensor]) -> Vec<B::Tensor> {
         unconstrained
             .iter()
             .zip(&self.transforms)
-            .map(|(value, transform)| transform.inverse_transform(value.clone()))
+            .map(|(value, transform)| transform.inverse_transform(backend, value))
             .collect()
     }
 
     /// Total log Jacobian for all parameters
-    pub fn log_abs_det_jacobian_vector(&self, unconstrained: &[B::Scalar]) -> B::Scalar {
-        let mut total = B::from_f64(0.0);
+    pub fn log_abs_det_jacobian_vector(&self, backend: &B, unconstrained: &[B::Tensor]) -> B::Tensor {
+        let mut total = backend.scalar(0.0);
         for (value, transform) in unconstrained.iter().zip(&self.transforms) {
-            let log_jac = transform.log_abs_det_jacobian(value.clone());
-            total = B::add(&total, &log_jac);
+            let log_jac = transform.log_abs_det_jacobian(backend, value);
+            total = backend.add(&total, &log_jac);
         }
         total
     }
@@ -168,12 +171,12 @@ impl<B: ComputeBackend> CompositeTransform<B> {
 #[cfg(test)]
 mod registry_tests {
     use super::*;
-    use aleator_core::backend::NativeBackend;
+    use aleator_core::backend::{NativeBackend, TensorOps};
     use approx::assert_relative_eq;
 
     #[test]
     fn test_transform_registry() {
-        let registry = TransformRegistry::<NativeBackend>::new();
+        let registry = TransformRegistry::<NativeBackend<f64>>::new();
 
         // Check default transforms are registered
         assert!(registry.get("identity").is_some());
@@ -195,7 +198,7 @@ mod registry_tests {
 
     #[test]
     fn test_composite_transform() {
-        let transforms: Vec<Box<dyn ParameterTransform<NativeBackend>>> = vec![
+        let transforms: Vec<Box<dyn ParameterTransform<NativeBackend<f64>>>> = vec![
             Box::new(LogitTransform),    // For Beta parameter
             Box::new(LogTransform),      // For Gamma parameter
             Box::new(IdentityTransform), // For Normal parameter
@@ -204,20 +207,21 @@ mod registry_tests {
         let composite = CompositeTransform::new(transforms);
 
         // Test with constrained values
+        let backend = NativeBackend::<f64>::new();
         let constrained = vec![
-            NativeBackend::from_f64(0.7),  // Beta param
-            NativeBackend::from_f64(2.0),  // Gamma param
-            NativeBackend::from_f64(-1.5), // Normal param
+            backend.scalar(0.7),  // Beta param
+            backend.scalar(2.0),  // Gamma param
+            backend.scalar(-1.5), // Normal param
         ];
 
-        let unconstrained = composite.transform_vector(&constrained);
-        let back = composite.inverse_transform_vector(&unconstrained);
+        let unconstrained = composite.transform_vector(&backend, &constrained);
+        let back = composite.inverse_transform_vector(&backend, &unconstrained);
 
         // Check roundtrip
         for (original, recovered) in constrained.iter().zip(back.iter()) {
             assert_relative_eq!(
-                NativeBackend::to_f64(original),
-                NativeBackend::to_f64(recovered),
+                original.as_scalar(),
+                recovered.as_scalar(),
                 epsilon = 1e-10,
                 max_relative = 1e-10
             );
@@ -226,26 +230,27 @@ mod registry_tests {
 
     #[test]
     fn test_composite_jacobian() {
-        let transforms: Vec<Box<dyn ParameterTransform<NativeBackend>>> =
+        let transforms: Vec<Box<dyn ParameterTransform<NativeBackend<f64>>>> =
             vec![Box::new(IdentityTransform), Box::new(LogTransform)];
 
         let composite = CompositeTransform::new(transforms);
 
         // Test unconstrained values
+        let backend = NativeBackend::<f64>::new();
         let unconstrained = vec![
-            NativeBackend::from_f64(0.5), // Identity: jacobian = 0
-            NativeBackend::from_f64(2.0), // Log: jacobian = 2.0
+            backend.scalar(0.5), // Identity: jacobian = 0
+            backend.scalar(2.0), // Log: jacobian = 2.0
         ];
 
-        let total_log_jac = composite.log_abs_det_jacobian_vector(&unconstrained);
+        let total_log_jac = composite.log_abs_det_jacobian_vector(&backend, &unconstrained);
 
         // Total should be 0 + 2.0 = 2.0
-        assert_relative_eq!(NativeBackend::to_f64(&total_log_jac), 2.0, epsilon = 1e-10);
+        assert_relative_eq!(total_log_jac.as_scalar(), 2.0, epsilon = 1e-10);
     }
 
     #[test]
     fn test_custom_transform_registration() {
-        let mut registry = TransformRegistry::<NativeBackend>::new();
+        let mut registry = TransformRegistry::<NativeBackend<f64>>::new();
 
         // Register a custom transform (using IdentityTransform as placeholder)
         registry.register("custom".to_string(), Box::new(IdentityTransform));

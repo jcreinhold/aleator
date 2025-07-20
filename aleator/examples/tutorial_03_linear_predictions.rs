@@ -30,7 +30,7 @@
 use aleator::context::Context;
 use aleator::inference::{InferenceConfig, InferenceError, infer};
 use aleator::normal;
-use aleator_core::backend::NativeBackend;
+use aleator_core::backend::{NativeBackend, TensorOps};
 
 /// A simple linear regression model: y = slope * x + intercept + noise
 #[derive(Debug, Clone)]
@@ -68,14 +68,14 @@ impl LinearModel {
     /// Panics if the Normal distribution cannot be created with the given parameters.
     pub fn predict(&self, x: f64) -> Result<f64, InferenceError> {
         let result = infer(
-            |ctx: &mut Context<NativeBackend>| {
+            |ctx: &mut Context<NativeBackend<f64>>| {
                 // Calculate the mean prediction
                 let mean_y = self.slope.mul_add(x, self.intercept);
 
                 // Add observation noise
-                let y = ctx.sample("prediction", &normal(mean_y, self.noise_std))?;
+                let y = ctx.sample("prediction", &normal(ctx.backend(), mean_y, self.noise_std))?;
 
-                Ok(y)
+                Ok(y.as_scalar())
             },
             InferenceConfig::new(1),
         )?;
@@ -96,14 +96,14 @@ impl LinearModel {
     /// Panics if the Normal distribution cannot be created with the given parameters.
     pub fn predict_with_uncertainty(&self, x: f64, num_samples: usize) -> Result<PredictionResult, InferenceError> {
         let result = infer(
-            |ctx: &mut Context<NativeBackend>| {
+            |ctx: &mut Context<NativeBackend<f64>>| {
                 // Calculate the mean prediction
                 let mean_y = self.slope.mul_add(x, self.intercept);
 
                 // Add observation noise
-                let y = ctx.sample("prediction", &normal(mean_y, self.noise_std))?;
+                let y = ctx.sample("prediction", &normal(ctx.backend(), mean_y, self.noise_std))?;
 
-                Ok(y)
+                Ok(y.as_scalar())
             },
             InferenceConfig::new(num_samples),
         )?;

@@ -4,7 +4,7 @@ use crate::distributions::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormal
 use crate::error::context_error_to_pyerr;
 use crate::trace::PyExecutionTrace;
 use aleator::context::Context as RustContext;
-use aleator_core::backend::{ComputationBackend, NativeBackend};
+use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
 use numpy::{IntoPyArray, PyArray1, PyArrayMethods};
 use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
@@ -56,7 +56,7 @@ impl PyContext {
         };
 
         drop(ctx);
-        Ok(<NativeBackend as ComputationBackend>::to_f64(&result))
+        Ok(result.as_scalar())
     }
 
     /// Observe a value from a distribution
@@ -104,29 +104,29 @@ impl PyContext {
 
         for name in names {
             let sample = if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-                <NativeBackend as ComputationBackend>::to_f64(
-                    &ctx.sample(&name, &dist.inner).map_err(context_error_to_pyerr)?,
-                )
+                ctx.sample(&name, &dist.inner)
+                    .map_err(context_error_to_pyerr)?
+                    .as_scalar()
             } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-                <NativeBackend as ComputationBackend>::to_f64(
-                    &ctx.sample(&name, &dist.inner).map_err(context_error_to_pyerr)?,
-                )
+                ctx.sample(&name, &dist.inner)
+                    .map_err(context_error_to_pyerr)?
+                    .as_scalar()
             } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
-                <NativeBackend as ComputationBackend>::to_f64(
-                    &ctx.sample(&name, &dist.inner).map_err(context_error_to_pyerr)?,
-                )
+                ctx.sample(&name, &dist.inner)
+                    .map_err(context_error_to_pyerr)?
+                    .as_scalar()
             } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
-                <NativeBackend as ComputationBackend>::to_f64(
-                    &ctx.sample(&name, &dist.inner).map_err(context_error_to_pyerr)?,
-                )
+                ctx.sample(&name, &dist.inner)
+                    .map_err(context_error_to_pyerr)?
+                    .as_scalar()
             } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
-                <NativeBackend as ComputationBackend>::to_f64(
-                    &ctx.sample(&name, &dist.inner).map_err(context_error_to_pyerr)?,
-                )
+                ctx.sample(&name, &dist.inner)
+                    .map_err(context_error_to_pyerr)?
+                    .as_scalar()
             } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
-                <NativeBackend as ComputationBackend>::to_f64(
-                    &ctx.sample(&name, &dist.inner).map_err(context_error_to_pyerr)?,
-                )
+                ctx.sample(&name, &dist.inner)
+                    .map_err(context_error_to_pyerr)?
+                    .as_scalar()
             } else {
                 return Err(PyTypeError::new_err("Unsupported distribution type"));
             };
@@ -207,7 +207,7 @@ impl PyContext {
             .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
         let log_prob = ctx.log_prob().map_err(context_error_to_pyerr)?;
         drop(ctx);
-        Ok(<NativeBackend as ComputationBackend>::to_f64(&log_prob))
+        Ok(log_prob.as_scalar())
     }
 
     /// Clear the execution trace

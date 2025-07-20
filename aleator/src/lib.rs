@@ -68,17 +68,19 @@ mod tests {
     #[test]
     fn test_imports() {
         // Basic smoke test to ensure all modules compile
-        let _ = normal(0.0, 1.0);
+        let backend = NativeBackend::<f64>::new();
+        let _ = normal(&backend, 0.0, 1.0);
     }
 
     #[test]
     fn test_core_imports() {
         // Test that core imports work
         use crate::normal;
-        let dist = normal(0.0, 1.0);
+        let backend = NativeBackend::<f64>::new();
+        let dist = normal(&backend, 0.0, 1.0);
         assert_eq!(
             std::any::type_name_of_val(&dist),
-            "aleator_core::distributions::continuous::Normal"
+            "aleator_core::distributions::continuous::Normal<aleator_core::backend::native::NativeBackend>"
         );
     }
 }

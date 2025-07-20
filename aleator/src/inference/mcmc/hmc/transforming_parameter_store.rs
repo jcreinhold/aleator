@@ -10,7 +10,7 @@ use burn::tensor::backend::AutodiffBackend;
 use std::collections::HashMap;
 
 // Import the differentiable transforms from the public exports
-use super::transforms::{DifferentiableLog, DifferentiableLogit, DifferentiableTransform};
+use crate::inference::transforms::{DifferentiableLog, DifferentiableLogit, DifferentiableTransform};
 
 /// A parameter store wrapper that applies transforms when retrieving parameters.
 ///

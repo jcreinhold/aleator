@@ -21,8 +21,6 @@ pub mod state;
 /// Transforming parameter store for HMC with autodiff.
 #[cfg(feature = "burn-backend")]
 pub mod transforming_parameter_store;
-/// Parameter transformations for constrained spaces.
-pub mod transforms;
 
 #[cfg(feature = "burn-backend")]
 pub use energy::EnergyDiagnostics;
@@ -37,5 +35,3 @@ pub use transforming_parameter_store::{TransformingParameterStore, create_transf
 
 // HMC sampler and configuration
 pub use sampler::{HMCConfig, HamiltonianMonteCarlo};
-// Parameter transforms
-pub use transforms::{IdentityTransform, ParameterTransform};

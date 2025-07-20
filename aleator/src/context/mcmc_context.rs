@@ -231,6 +231,17 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
         }
     }
 
+    /// Returns cache hit ratio for performance monitoring.
+    #[allow(clippy::cast_precision_loss)] // Acceptable for performance metrics
+    pub fn cache_hit_ratio(&self) -> f64 {
+        if self.address_cache.is_empty() {
+            0.0
+        } else {
+            // This is a simplified metric; in practice, you'd track hits vs misses
+            1.0 - (self.trace.len() as f64 / self.address_cache.len() as f64).min(1.0)
+        }
+    }
+
     /// Create a lightweight copy for proposal generation.
     #[must_use]
     pub fn propose_copy(&self) -> Self {

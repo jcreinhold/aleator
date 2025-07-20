@@ -55,6 +55,7 @@ pub mod errors;
 pub mod forward_sampling;
 pub mod mcmc;
 pub mod results;
+pub mod transforms;
 
 // Automatic differentiation components (requires burn-backend feature)
 #[cfg(feature = "burn-backend")]

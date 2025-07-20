@@ -11,18 +11,17 @@ use aleator_core::backend::ComputeBackend;
 pub struct IdentityTransform;
 
 impl<B: ComputeBackend> ParameterTransform<B> for IdentityTransform {
-    fn transform(&self, constrained: &B::Tensor) -> B::Tensor {
+    fn transform(&self, _backend: &B, constrained: &B::Tensor) -> B::Tensor {
         constrained.clone()
     }
 
-    fn inverse_transform(&self, unconstrained: &B::Tensor) -> B::Tensor {
+    fn inverse_transform(&self, _backend: &B, unconstrained: &B::Tensor) -> B::Tensor {
         unconstrained.clone()
     }
 
-    fn log_abs_det_jacobian(&self, unconstrained: &B::Tensor) -> B::Tensor {
-        // Create backend from the tensor's shape to get the right type
+    fn log_abs_det_jacobian(&self, backend: &B, _unconstrained: &B::Tensor) -> B::Tensor {
         // For identity transform, jacobian is 1, log(1) = 0
-        unconstrained.scalar(0.0)
+        backend.scalar(0.0)
     }
 
     fn is_valid_constrained(&self, _constrained: &B::Tensor) -> bool {
@@ -33,7 +32,7 @@ impl<B: ComputeBackend> ParameterTransform<B> for IdentityTransform {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aleator_core::backend::NativeBackend;
+    use aleator_core::backend::{NativeBackend, TensorOps};
 
     // Minimal unit test for internal implementation details
     #[test]
@@ -43,7 +42,8 @@ mod tests {
         let zero = backend.scalar(0.0);
 
         // Internal detail: identity transform should preserve exact zero
-        let result = <IdentityTransform as ParameterTransform<NativeBackend<f64>>>::transform(&transform, &zero);
+        let result =
+            <IdentityTransform as ParameterTransform<NativeBackend<f64>>>::transform(&transform, &backend, &zero);
         assert!(result.as_scalar().abs() < f64::EPSILON);
     }
 
@@ -54,8 +54,9 @@ mod tests {
         let value = backend.scalar(42.0);
 
         // Internal detail: log jacobian is always exactly zero
-        let log_jac =
-            <IdentityTransform as ParameterTransform<NativeBackend<f64>>>::log_abs_det_jacobian(&transform, &value);
+        let log_jac = <IdentityTransform as ParameterTransform<NativeBackend<f64>>>::log_abs_det_jacobian(
+            &transform, &backend, &value,
+        );
         assert!(log_jac.as_scalar().abs() < f64::EPSILON);
     }
 }
