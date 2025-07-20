@@ -36,6 +36,7 @@
 
 // Module structure
 pub mod native;
+pub mod native_old;
 pub mod simple_tensor;
 pub mod tensor;
 pub mod traits;
@@ -43,18 +44,22 @@ pub mod traits;
 #[cfg(feature = "burn-backend")]
 pub mod burn;
 
+pub mod adapters;
 pub mod compute;
 pub mod scalar;
 pub mod tensor_ops;
 
 // Re-exports
-pub use native::NativeBackend;
+pub use native_old::NativeBackend; // Old implementation for compatibility
 pub use tensor::TensorBackend;
 pub use traits::ComputationBackend;
 
 pub use compute::ComputeBackend;
 pub use scalar::{IntoTensor, Scalar};
 pub use tensor_ops::TensorOps;
+
+// During migration, both old and new coexist
+pub use adapters::{NewToOldAdapter, OldToNewAdapter};
 
 // Type aliases for common backend configurations
 /// Type alias for f64-based simple backend (default)

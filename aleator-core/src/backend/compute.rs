@@ -38,10 +38,22 @@ pub trait ComputeBackend: Send + Sync + Debug + 'static {
 
     /// Element-wise addition with broadcasting.
     ///
-    /// Follows NumPy broadcasting rules:
+    /// Follows `NumPy` broadcasting rules:
     /// - scalar + scalar -> scalar
     /// - scalar + vector -> vector (scalar broadcasts)
     /// - vector + vector -> vector (must have same shape)
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// # use aleator_core::backend::{ComputeBackend, TensorOps};
+    /// # fn example<B: ComputeBackend>(backend: &B) {
+    /// let a = B::Tensor::scalar(2.0);
+    /// let b = B::Tensor::scalar(3.0);
+    /// let result = backend.add(&a, &b);
+    /// assert_eq!(result.as_scalar(), 5.0);
+    /// # }
+    /// ```
     fn add(&self, a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor;
 
     /// Element-wise subtraction with broadcasting.
@@ -58,25 +70,25 @@ pub trait ComputeBackend: Send + Sync + Debug + 'static {
 
     // === Mathematical Functions ===
 
-    /// Element-wise exponential.
+    /// Element-wise exponential: e^x
     fn exp(&self, x: &Self::Tensor) -> Self::Tensor;
 
-    /// Element-wise natural logarithm.
+    /// Element-wise natural logarithm: ln(x)
     fn log(&self, x: &Self::Tensor) -> Self::Tensor;
 
-    /// Element-wise square root.
+    /// Element-wise square root: √x
     fn sqrt(&self, x: &Self::Tensor) -> Self::Tensor;
 
-    /// Element-wise power.
+    /// Element-wise power: base^exp
     fn pow(&self, base: &Self::Tensor, exp: &Self::Tensor) -> Self::Tensor;
 
-    /// Element-wise absolute value.
+    /// Element-wise absolute value: |x|
     fn abs(&self, x: &Self::Tensor) -> Self::Tensor;
 
-    /// Element-wise sine.
+    /// Element-wise sine: sin(x)
     fn sin(&self, x: &Self::Tensor) -> Self::Tensor;
 
-    /// Element-wise cosine.
+    /// Element-wise cosine: cos(x)
     fn cos(&self, x: &Self::Tensor) -> Self::Tensor;
 
     // === Comparison Operations ===
@@ -118,13 +130,16 @@ pub trait ComputeBackend: Send + Sync + Debug + 'static {
 
     /// Broadcast tensor to new shape.
     ///
-    /// Follows NumPy broadcasting rules.
+    /// Follows `NumPy` broadcasting rules.
     fn broadcast(&self, x: &Self::Tensor, shape: &[usize]) -> Self::Tensor;
 
     /// Remove axes of length 1.
+    ///
+    /// - `axis = None`: Remove all axes of length 1
+    /// - `axis = Some(i)`: Remove axis i if it has length 1
     fn squeeze(&self, x: &Self::Tensor, axis: Option<usize>) -> Self::Tensor;
 
-    /// Insert axis of length 1.
+    /// Insert axis of length 1 at position.
     fn unsqueeze(&self, x: &Self::Tensor, axis: usize) -> Self::Tensor;
 
     // === Linear Algebra ===
@@ -132,11 +147,14 @@ pub trait ComputeBackend: Send + Sync + Debug + 'static {
     /// Matrix multiplication.
     ///
     /// For 2D tensors, this is standard matrix multiplication.
-    /// For higher dimensions, follows NumPy matmul semantics.
+    /// For higher dimensions, follows `NumPy` matmul semantics.
     fn matmul(&self, a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor;
 
     /// Transpose last two dimensions.
     fn transpose(&self, x: &Self::Tensor) -> Self::Tensor;
+
+    /// Cholesky decomposition of positive-definite matrix.
+    fn cholesky(&self, x: &Self::Tensor) -> Self::Tensor;
 
     // === Utility Functions ===
 
@@ -145,4 +163,38 @@ pub trait ComputeBackend: Send + Sync + Debug + 'static {
 
     /// Check if any element is NaN.
     fn has_nan(&self, x: &Self::Tensor) -> bool;
+
+    // === Convenience methods with default implementations ===
+
+    /// Create a scalar tensor from f64.
+    #[inline]
+    fn scalar(&self, value: f64) -> Self::Tensor {
+        Self::Tensor::scalar(value)
+    }
+
+    /// Create tensor from slice.
+    #[inline]
+    fn create_from_slice(&self, data: &[f64], shape: &[usize]) -> Self::Tensor {
+        Self::Tensor::from_data(data, shape)
+    }
+
+    /// Fused multiply-add: (a * b) + c
+    #[inline]
+    fn fma(&self, a: &Self::Tensor, b: &Self::Tensor, c: &Self::Tensor) -> Self::Tensor {
+        self.add(&self.mul(a, b), c)
+    }
+
+    /// Natural logarithm of 1 + x: ln(1 + x)
+    #[inline]
+    fn log1p(&self, x: &Self::Tensor) -> Self::Tensor {
+        let one = self.scalar(1.0);
+        self.log(&self.add(&one, x))
+    }
+
+    /// e^x - 1
+    #[inline]
+    fn expm1(&self, x: &Self::Tensor) -> Self::Tensor {
+        let one = self.scalar(1.0);
+        self.sub(&self.exp(x), &one)
+    }
 }

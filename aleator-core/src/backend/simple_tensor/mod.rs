@@ -41,9 +41,9 @@ use super::{NativeBackend, TensorBackend};
 use num_traits::{Float, FloatConst, FromPrimitive, Signed, ToPrimitive};
 use std::fmt::Debug;
 
-mod linalg;
+pub mod linalg;
 mod reduce_ops;
-mod shape_ops;
+pub mod shape_ops;
 
 #[cfg(test)]
 mod tests_0d;

@@ -11,7 +11,7 @@ use super::SimpleTensor;
 use num_traits::Float;
 
 /// Linear algebra operations for `SimpleTensor`
-pub(super) struct LinearAlgebra;
+pub struct LinearAlgebra;
 
 impl LinearAlgebra {
     /// Matrix multiplication

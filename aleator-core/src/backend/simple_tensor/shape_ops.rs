@@ -9,7 +9,7 @@ use super::{SimpleTensor, indices_to_flat};
 use num_traits::Float;
 
 /// Shape manipulation operations for `SimpleTensor`
-pub(super) struct ShapeOperations;
+pub struct ShapeOperations;
 
 impl ShapeOperations {
     /// Reshape tensor to new shape
