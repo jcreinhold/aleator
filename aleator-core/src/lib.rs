@@ -18,19 +18,27 @@
 
 pub mod backend;
 pub mod distributions;
-// Temporarily disable modules that need migration
-// #[cfg(feature = "std")]
-// pub mod model;
 pub mod shape;
-// pub mod types;
-// pub mod value;
 
-// Export new backend types
-pub use backend::native::NativeBackend;
+// === Core Traits ===
 pub use backend::{ComputeBackend, TensorOps};
+pub use distributions::Distribution;
+
+// === Backend Implementations ===
+pub use backend::NativeBackend;
 
 #[cfg(feature = "burn-backend")]
 pub use backend::BurnBackend;
 
-// Export distribution trait and factory functions
-pub use distributions::{Distribution, bernoulli, beta, categorical, gamma, normal, uniform};
+// === Distribution Factory Functions ===
+pub use distributions::{bernoulli, beta, categorical, gamma, normal, uniform};
+
+// === Convenience Re-exports ===
+/// Common imports for most Aleator users
+pub mod prelude {
+    pub use crate::backend::{ComputeBackend, NativeBackend, TensorOps};
+    pub use crate::distributions::{Distribution, bernoulli, beta, categorical, gamma, normal, uniform};
+
+    #[cfg(feature = "burn-backend")]
+    pub use crate::backend::BurnBackend;
+}

@@ -37,8 +37,7 @@
 #![allow(clippy::cast_precision_loss)] // Precision loss is expected in numeric computations
 #![allow(clippy::many_single_char_names)] // Many single-character names are used for tensor indices
 
-use super::NativeBackend;
-use num_traits::{Float, FloatConst, FromPrimitive, Signed, ToPrimitive};
+use num_traits::{Float, FromPrimitive, ToPrimitive};
 use std::fmt::Debug;
 
 pub mod linalg;
@@ -50,10 +49,6 @@ mod tests_0d;
 
 #[cfg(test)]
 mod tests_0d_backend;
-
-use linalg::LinearAlgebra;
-use reduce_ops::ReductionOperations;
-use shape_ops::ShapeOperations;
 
 /// Helper function to convert multi-dimensional indices to flat index
 pub(super) fn indices_to_flat(indices: &[usize], shape: &[usize]) -> usize {

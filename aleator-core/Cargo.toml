@@ -14,11 +14,9 @@ version.workspace = true
 workspace = true
 
 [dependencies]
-libm = { workspace = true }
 num-traits = { workspace = true }
 rand = { workspace = true }
 rand_distr = { workspace = true }
-serde = { workspace = true, features = ["derive"] }
 thiserror = { workspace = true }
 
 # Burn dependencies (optional)
@@ -45,5 +43,5 @@ burn-ndarray = "0.17.1"
 [features]
 burn-backend = ["burn", "burn-autodiff", "burn-core", "burn-tensor"]
 default = ["std"]
-std = ["rand/std", "rand_distr/std", "serde/std", "thiserror/std"]
+std = ["rand/std", "rand_distr/std", "thiserror/std"]
 tokio = ["std"]

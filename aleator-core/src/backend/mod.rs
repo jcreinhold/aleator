@@ -39,25 +39,20 @@
 #![allow(clippy::indexing_slicing)] // Tensor indexing is bounds-checked elsewhere
 
 // Module structure
+pub mod compute;
 pub mod native;
+pub mod scalar;
 pub mod simple_tensor;
-// Temporarily disable tensor module until migration is complete
-// pub mod tensor;
+pub mod tensor_ops;
 
 #[cfg(feature = "burn-backend")]
 pub mod burn;
 
-pub mod compute;
-pub mod scalar;
-pub mod tensor_ops;
-
-// Re-exports for the new unified backend system
+// Re-exports for the unified backend system
 pub use compute::ComputeBackend;
+pub use native::NativeBackend;
 pub use scalar::{IntoTensor, Scalar};
 pub use tensor_ops::TensorOps;
-// Temporarily disable TensorBackend until migration is complete
-// pub use tensor::TensorBackend;
-pub use native::NativeBackend;
 
 #[cfg(feature = "burn-backend")]
 pub use burn::BurnBackend;

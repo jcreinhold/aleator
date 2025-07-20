@@ -42,9 +42,6 @@ pub mod continuous;
 pub mod discrete;
 pub mod factory;
 
-// Temporarily disable shape_aware until Value migration is complete
-// pub mod shape_aware;
-
 // Export all distributions
 pub use continuous::{Beta, Gamma, Normal, Uniform};
 pub use discrete::{Bernoulli, Categorical};

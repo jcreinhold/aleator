@@ -1,50 +1,51 @@
-use aleator_core::backend::{ComputationBackend, NativeBackend, TensorBackend};
-use aleator_core::value::{Shape, Value};
+//! Example demonstrating the unified backend system with tensors
+
+use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
+use aleator_core::distributions::{Distribution, normal, uniform};
+use rand::thread_rng;
 
 fn main() {
-    println!("Testing unified value system...");
+    println!("Testing unified tensor backend system...");
 
-    // Test scalar arithmetic
-    let a = Value::<NativeBackend>::from_f64(2.0);
-    let b = Value::<NativeBackend>::from_f64(3.0);
+    // Create a backend instance
+    let backend = NativeBackend::<f64>::new();
+    let mut rng = thread_rng();
 
-    let sum = &a + &b;
-    println!("2 + 3 = {:?}", sum.to_f64());
+    // Test scalar operations (0D tensors)
+    let a = backend.scalar(2.0);
+    let b = backend.scalar(3.0);
 
-    let product = &a * &b;
-    println!("2 * 3 = {:?}", product.to_f64());
+    let sum = backend.add(&a, &b);
+    println!("2 + 3 = {:.2}", sum.as_scalar());
+
+    let product = backend.mul(&a, &b);
+    println!("2 * 3 = {:.2}", product.as_scalar());
 
     // Test tensor creation
-    let data = NativeBackend::scalars_to_tensor(&[1.0, 2.0, 3.0, 4.0]);
-    let tensor = Value::<NativeBackend>::tensor(data, Shape::new(vec![2, 2]));
-    println!("Created tensor with shape: {}", tensor.shape());
+    let tensor = backend.from_slice(&[1.0, 2.0, 3.0, 4.0], &[2, 2]);
+    println!("Created tensor with shape: {:?}", tensor.shape());
 
-    // Test scalar-tensor operations
-    let scaled = &tensor * &a;
-    println!("Tensor * 2 = {:?}", scaled.shape());
+    // Test scalar-tensor operations (broadcasting)
+    let scaled = backend.mul(&tensor, &a);
+    println!("Tensor * 2 has shape: {:?}", scaled.shape());
 
     // Test mathematical functions
-    let exp_val = a.exp();
-    println!("exp(2) = {:?}", exp_val.to_f64());
+    let exp_val = backend.exp(&a);
+    println!("exp(2) = {:.6}", exp_val.as_scalar());
 
-    // Test extended tensor operations
-    let zeros = NativeBackend::zeros(&[3, 3]);
-    let ones = NativeBackend::ones(&[3, 3]);
+    // Test distributions with unified backend
+    let normal_dist = normal(&backend, 100.0, 15.0);
+    let sample = normal_dist.sample(&mut rng);
+    println!("Normal sample: {:.2}", sample.as_scalar());
 
-    let _sum_tensor = NativeBackend::tensor_add(&zeros, &ones);
-    println!("zeros + ones created successfully");
+    let uniform_dist = uniform(&backend, 0.0, 1.0);
+    let weight = uniform_dist.sample(&mut rng);
+    println!("Uniform sample: {:.4}", weight.as_scalar());
 
-    // Test matrix multiplication
-    let mat_a = NativeBackend::tensor_from_slice(&[1.0, 2.0, 3.0, 4.0], &[2, 2]);
-    let mat_b = NativeBackend::tensor_from_slice(&[5.0, 6.0, 7.0, 8.0], &[2, 2]);
-    let mat_c = NativeBackend::tensor_matmul(&mat_a, &mat_b);
-    let result_data = NativeBackend::tensor_to_scalars(&mat_c);
-    println!("Matrix multiplication result: {result_data:?}");
-
-    // Test broadcasting
-    let small = NativeBackend::tensor_from_slice(&[1.0, 2.0, 3.0], &[3]);
-    let _broadcast = NativeBackend::tensor_broadcast(&small, &[2, 3]);
-    println!("Broadcast [3] to [2, 3] successful");
+    // Test log probability
+    let test_value = backend.scalar(100.0);
+    let log_prob = normal_dist.log_prob(&test_value);
+    println!("Log probability at mean: {:.6}", log_prob.as_scalar());
 
     println!("\nAll tests passed!");
 }

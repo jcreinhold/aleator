@@ -44,33 +44,18 @@
 #![allow(clippy::panic)] // Panics for unsupported operations are expected
 #![allow(clippy::many_single_char_names)] // Many single-character names are used for tensor indices
 
-// Old implementation modules (to be deprecated)
-// Temporarily disabled to test new implementation
-// mod backend_impl;
-// mod gradient;
-// mod scalar_ops;
-// mod tensor_ops;
-// mod types;
-
-// New unified architecture modules
+// Unified architecture modules
 mod compute_impl;
 mod gradient_unified;
 mod tensor_wrapper;
 
-// Temporarily disabled
-// #[cfg(test)]
-// mod tests;
+#[cfg(test)]
+mod tests;
 
-// Public exports - New unified architecture
+// Public exports
 pub use compute_impl::UnifiedBurnBackend;
 pub use gradient_unified::GradientBackend;
 pub use tensor_wrapper::BurnTensor;
-
-// Legacy exports (to be removed in next step)
-// Temporarily disabled to test new implementation
-// pub use backend_impl::BurnBackend;
-// pub use types::{BurnBoolTensor, BurnScalar};
-// pub use types::BurnTensor as LegacyBurnTensor;
 
 // Temporary type aliases for compatibility
 pub type BurnBackend<B> = UnifiedBurnBackend<B>;

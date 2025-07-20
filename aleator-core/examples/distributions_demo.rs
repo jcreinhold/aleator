@@ -1,8 +1,8 @@
-//! Example demonstrating the use of v2 distributions with the new backend.
+//! Example demonstrating the use of distributions with the unified backend.
 
-use aleator_core::backend::TensorOps;
-use aleator_core::backend::native::NativeBackend;
-use aleator_core::distributions::v2::{Distribution, bernoulli, beta, categorical, gamma, normal, uniform};
+use aleator_core::backend::NativeBackend;
+use aleator_core::backend::{ComputeBackend, TensorOps};
+use aleator_core::distributions::{Distribution, bernoulli, beta, categorical, gamma, normal, uniform};
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 
