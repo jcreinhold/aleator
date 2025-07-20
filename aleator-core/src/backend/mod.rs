@@ -42,7 +42,6 @@
 pub mod compute;
 pub mod native;
 pub mod scalar;
-pub mod simple_tensor;
 pub mod tensor_ops;
 
 #[cfg(feature = "burn-backend")]

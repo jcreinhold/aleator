@@ -3,7 +3,9 @@
 //! This backend provides pure Rust computation without external dependencies,
 //! using only tensors internally (scalars are 0D tensors).
 
-use crate::backend::simple_tensor::SimpleTensor;
+mod tensor;
+
+use self::tensor::SimpleTensor;
 use crate::backend::{ComputeBackend, TensorOps};
 use num_traits::{Float, FloatConst, FromPrimitive, Signed, ToPrimitive};
 use std::fmt::{self, Debug};
@@ -219,17 +221,17 @@ where
     // === Shape Operations ===
 
     fn reshape(&self, x: &Self::Tensor, shape: &[usize]) -> Self::Tensor {
-        use crate::backend::simple_tensor::shape_ops::ShapeOperations;
+        use self::tensor::shape_ops::ShapeOperations;
         ShapeOperations::reshape(x, shape)
     }
 
     fn broadcast(&self, x: &Self::Tensor, shape: &[usize]) -> Self::Tensor {
-        use crate::backend::simple_tensor::shape_ops::ShapeOperations;
+        use self::tensor::shape_ops::ShapeOperations;
         ShapeOperations::broadcast(x, shape)
     }
 
     fn squeeze(&self, x: &Self::Tensor, axis: Option<usize>) -> Self::Tensor {
-        use crate::backend::simple_tensor::shape_ops::ShapeOperations;
+        use self::tensor::shape_ops::ShapeOperations;
         match axis {
             None => ShapeOperations::squeeze(x),
             Some(axis) => {
@@ -245,24 +247,24 @@ where
     }
 
     fn unsqueeze(&self, x: &Self::Tensor, axis: usize) -> Self::Tensor {
-        use crate::backend::simple_tensor::shape_ops::ShapeOperations;
+        use self::tensor::shape_ops::ShapeOperations;
         ShapeOperations::unsqueeze(x, axis)
     }
 
     // === Linear Algebra ===
 
     fn matmul(&self, a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
-        use crate::backend::simple_tensor::linalg::LinearAlgebra;
+        use self::tensor::linalg::LinearAlgebra;
         LinearAlgebra::matmul(a, b)
     }
 
     fn transpose(&self, x: &Self::Tensor) -> Self::Tensor {
-        use crate::backend::simple_tensor::shape_ops::ShapeOperations;
+        use self::tensor::shape_ops::ShapeOperations;
         ShapeOperations::transpose(x)
     }
 
     fn cholesky(&self, x: &Self::Tensor) -> Self::Tensor {
-        use crate::backend::simple_tensor::linalg::LinearAlgebra;
+        use self::tensor::linalg::LinearAlgebra;
         LinearAlgebra::cholesky(x)
     }
 

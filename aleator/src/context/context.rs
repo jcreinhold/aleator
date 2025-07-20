@@ -1,10 +1,9 @@
 //! Core execution context implementation.
 
-use super::distribution::Distribution;
 use super::error::ContextError;
 use super::parameter_store::ParameterStore;
 use super::trace::{ExecutionTrace, SampleSite};
-use aleator_core::backend::ComputationBackend;
+use aleator_core::backend::ComputeBackend;
 use rand::rngs::StdRng;
 use rand::{RngCore, SeedableRng};
 use std::sync::{Arc, RwLock};

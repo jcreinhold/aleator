@@ -35,7 +35,6 @@
 
 #[allow(clippy::module_inception)]
 mod context;
-mod distribution;
 mod error;
 mod mcmc_context;
 mod parameter_store;
@@ -43,8 +42,7 @@ mod trace;
 
 // Re-export main types
 pub use self::context::Context;
-pub use self::distribution::{Distribution, ValueDistribution};
 pub use self::error::ContextError;
 pub use self::mcmc_context::MCMCContext;
-pub use self::parameter_store::{ParameterStore, ValueParameterStore};
-pub use self::trace::{DistributionInfo, ExecutionTrace, SampleSite, ValueExecutionTrace, ValueSampleSite};
+pub use self::parameter_store::ParameterStore;
+pub use self::trace::{ExecutionTrace, SampleSite};
