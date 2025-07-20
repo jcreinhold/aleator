@@ -37,6 +37,7 @@
       "Bash(tail:*)",
       "Bash(tree:*)",
       "Bash(uniq:*)",
+      "Bash(wc:*)",
       "Bash(npm test:*)",
       "Bash(mdbook:*)",
       "Bash(hyperfine:*)",

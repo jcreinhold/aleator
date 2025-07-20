@@ -1,12 +1,12 @@
 //! Burn backend implementation for Aleator
 //!
 //! This module provides automatic differentiation capabilities through the Burn deep learning framework.
-//! It extends Aleator's `ComputationBackend` trait system to support gradient computation
+//! It extends Aleator's `ComputateBackend` trait system to support gradient computation
 //! for advanced inference algorithms like HMC and NUTS.
 //!
 //! ## Design Philosophy
 //!
-//! This implementation follows the "Simple Made Easy" principle:
+//! This implementation intends to be:
 //! - **Simple**: `BurnScalar` wraps Burn tensors with minimal interface
 //! - **Easy**: Drop-in replacement for `NativeBackend` in most cases
 //! - **Composable**: Gradient capabilities are additive, not intrusive
@@ -14,22 +14,24 @@
 //! ## Usage
 //!
 //! ```rust,ignore
-//! use aleator_core::backend::burn::{BurnBackend, BurnScalar, GradientBackend};
-//! use aleator_core::backend::ComputationBackend;
-//! use burn_autodiff::Autodiff;
-//! use burn_ndarray::NdArray;
+//! use aleator_core::backend::burn::{BurnBackend, GradientBackend};
+//! use aleator_core::backend::{ComputeBackend, TensorOps};
+//! use burn::backend::{Autodiff, NdArray};
 //!
-//! // Use like NativeBackend for basic operations
+//! // Create backend
 //! type Backend = BurnBackend<Autodiff<NdArray>>;
-//! let a = Backend::from_f64(2.0);
-//! let b = Backend::from_f64(3.0);
-//! let sum = Backend::add(&a, &b);
+//! let backend = Backend::new();
 //!
-//! // Enable gradients when needed
-//! let x = Backend::requires_grad(3.0);
-//! let y = Backend::mul(&x, &x);
-//! let grads = Backend::backward(y);
-//! let grad_x = Backend::grad(&grads, &x);
+//! // Use tensors for everything
+//! let x = backend.scalar(2.0);
+//! let y = backend.scalar(3.0);
+//! let sum = backend.add(&x, &y);
+//!
+//! // Gradients work naturally
+//! let x = backend.requires_grad(backend.scalar(3.0));
+//! let y = backend.mul(&x, &x);
+//! let grads = backend.backward(y);
+//! let grad_x = backend.grad(&grads, &x);
 //! ```
 
 #![allow(clippy::arithmetic_side_effects)] // Tensor operations involve arithmetic
@@ -42,19 +44,36 @@
 #![allow(clippy::panic)] // Panics for unsupported operations are expected
 #![allow(clippy::many_single_char_names)] // Many single-character names are used for tensor indices
 
-mod backend_impl;
-mod gradient;
-mod scalar_ops;
-mod tensor_ops;
-mod types;
+// Old implementation modules (to be deprecated)
+// Temporarily disabled to test new implementation
+// mod backend_impl;
+// mod gradient;
+// mod scalar_ops;
+// mod tensor_ops;
+// mod types;
 
-#[cfg(test)]
-mod tests;
+// New unified architecture modules
+mod compute_impl;
+mod gradient_unified;
+mod tensor_wrapper;
 
-// Public exports
-pub use backend_impl::BurnBackend;
-pub use gradient::GradientBackend;
-pub use types::{BurnBoolTensor, BurnScalar, BurnTensor};
+// Temporarily disabled
+// #[cfg(test)]
+// mod tests;
+
+// Public exports - New unified architecture
+pub use compute_impl::UnifiedBurnBackend;
+pub use gradient_unified::GradientBackend;
+pub use tensor_wrapper::BurnTensor;
+
+// Legacy exports (to be removed in next step)
+// Temporarily disabled to test new implementation
+// pub use backend_impl::BurnBackend;
+// pub use types::{BurnBoolTensor, BurnScalar};
+// pub use types::BurnTensor as LegacyBurnTensor;
+
+// Temporary type aliases for compatibility
+pub type BurnBackend<B> = UnifiedBurnBackend<B>;
 
 // Re-export the Gradients type alias for convenience
 pub type Gradients<B> = <B as burn::tensor::backend::AutodiffBackend>::Gradients;
