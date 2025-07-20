@@ -12,8 +12,14 @@ pub struct SampleSite<B: ComputeBackend> {
     /// The sampled value (as a tensor - typically 0D/scalar).
     pub value: B::Tensor,
 
+    /// The log probability of the value.
+    pub log_prob: B::Tensor,
+
     /// The distribution type name (for debugging).
     pub distribution_type: String,
+
+    /// Whether this is an observed value.
+    pub is_observed: bool,
 }
 
 /// An execution trace of a probabilistic program.
@@ -21,22 +27,64 @@ pub struct SampleSite<B: ComputeBackend> {
 pub struct ExecutionTrace<B: ComputeBackend> {
     /// Sample sites indexed by address.
     sites: HashMap<String, SampleSite<B>>,
+
+    /// Total log probability.
+    total_log_prob: B::Tensor,
 }
 
-impl<B: ComputeBackend> ExecutionTrace<B> {
+impl<B: ComputeBackend + Clone> ExecutionTrace<B> {
     /// Create a new empty trace.
-    pub fn new() -> Self {
-        Self { sites: HashMap::new() }
+    pub fn new(backend: &B) -> Self {
+        Self {
+            sites: HashMap::new(),
+            total_log_prob: backend.scalar(0.0),
+        }
     }
 
     /// Add a sample site to the trace.
-    pub fn add(&mut self, site: SampleSite<B>) {
+    pub fn add(&mut self, site: SampleSite<B>, backend: &B) {
+        // Update total log prob
+        self.total_log_prob = backend.add(&self.total_log_prob, &site.log_prob);
+
+        // Insert site
         self.sites.insert(site.address.clone(), site);
     }
 
     /// Get a sample site by address.
     pub fn get(&self, address: &str) -> Option<&SampleSite<B>> {
         self.sites.get(address)
+    }
+
+    /// Update a site's value and log probability.
+    pub fn update_site(
+        &mut self,
+        address: &str,
+        value: B::Tensor,
+        log_prob: B::Tensor,
+        backend: &B,
+    ) -> Result<(), String> {
+        if let Some(site) = self.sites.get_mut(address) {
+            // Update total log prob: subtract old, add new
+            self.total_log_prob = backend.sub(&self.total_log_prob, &site.log_prob);
+            self.total_log_prob = backend.add(&self.total_log_prob, &log_prob);
+
+            // Update site
+            site.value = value;
+            site.log_prob = log_prob;
+            Ok(())
+        } else {
+            Err(format!("Site '{}' not found", address))
+        }
+    }
+
+    /// Get the total log probability.
+    pub fn total_log_prob(&self) -> &B::Tensor {
+        &self.total_log_prob
+    }
+
+    /// Create a copy for proposing new states.
+    pub fn propose_copy(&self) -> Self {
+        self.clone()
     }
 
     /// Get all sites.
@@ -50,8 +98,9 @@ impl<B: ComputeBackend> ExecutionTrace<B> {
     }
 
     /// Clear the trace.
-    pub fn clear(&mut self) {
+    pub fn clear(&mut self, backend: &B) {
         self.sites.clear();
+        self.total_log_prob = backend.scalar(0.0);
     }
 
     /// Number of sites.
@@ -62,11 +111,5 @@ impl<B: ComputeBackend> ExecutionTrace<B> {
     /// Check if empty.
     pub fn is_empty(&self) -> bool {
         self.sites.is_empty()
-    }
-}
-
-impl<B: ComputeBackend> Default for ExecutionTrace<B> {
-    fn default() -> Self {
-        Self::new()
     }
 }

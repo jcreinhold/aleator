@@ -4,7 +4,7 @@ use aleator_core::backend::ComputeBackend;
 use std::collections::HashMap;
 
 /// Store for parameter values indexed by address.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct ParameterStore<B: ComputeBackend> {
     /// Stored parameter values as tensors.
     pub(crate) values: HashMap<String, B::Tensor>,
@@ -13,7 +13,9 @@ pub struct ParameterStore<B: ComputeBackend> {
 impl<B: ComputeBackend> ParameterStore<B> {
     /// Create a new empty parameter store.
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            values: HashMap::new(),
+        }
     }
 
     /// Insert a parameter value.
@@ -46,5 +48,11 @@ impl<B: ComputeBackend> ParameterStore<B> {
     /// Check if empty.
     pub fn is_empty(&self) -> bool {
         self.values.is_empty()
+    }
+}
+
+impl<B: ComputeBackend> Default for ParameterStore<B> {
+    fn default() -> Self {
+        Self::new()
     }
 }

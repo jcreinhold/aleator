@@ -7,8 +7,8 @@ use super::error::ContextError;
 use super::trace::{ExecutionTrace, SampleSite};
 use aleator_core::backend::ComputeBackend;
 use aleator_core::distributions::Distribution;
+use rand::RngCore;
 use rand::rngs::StdRng;
-use rand::{RngCore, SeedableRng};
 use std::collections::HashMap;
 
 /// High-performance Context optimized specifically for MCMC algorithms.
@@ -45,10 +45,11 @@ pub struct MCMCContext<B: ComputeBackend + Clone> {
 impl<B: ComputeBackend + Clone> MCMCContext<B> {
     /// Creates a new MCMC-optimized context.
     pub fn new(backend: B) -> Self {
+        let trace = ExecutionTrace::new(&backend);
         Self {
             backend,
-            trace: ExecutionTrace::new(),
-            rng: Box::new(StdRng::from_rng(&mut rand::thread_rng()).unwrap()),
+            trace,
+            rng: Box::new(StdRng::from_entropy()),
             address_stack: Vec::new(),
             replay_trace: None,
             address_cache: HashMap::new(),
@@ -72,14 +73,17 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
         if let Some(replay) = &self.replay_trace {
             if let Some(site) = replay.get(&full_address) {
                 let value = site.value.clone();
+                let log_prob = distribution.log_prob(&value);
 
                 // Record in current trace
                 let site = SampleSite {
                     address: full_address,
                     value: value.clone(),
+                    log_prob,
                     distribution_type: std::any::type_name::<D>().to_string(),
+                    is_observed: false,
                 };
-                self.trace.add(site);
+                self.trace.add(site, &self.backend);
 
                 return Ok(value);
             }
@@ -87,14 +91,17 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
 
         // Sample new value
         let value = distribution.sample(&mut self.rng);
+        let log_prob = distribution.log_prob(&value);
 
         // Record in trace
         let site = SampleSite {
             address: full_address,
             value: value.clone(),
+            log_prob,
             distribution_type: std::any::type_name::<D>().to_string(),
+            is_observed: false,
         };
-        self.trace.add(site);
+        self.trace.add(site, &self.backend);
 
         Ok(value)
     }
@@ -105,14 +112,17 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
         D: Distribution<B>,
     {
         let full_address = self.make_address_optimized(address);
+        let log_prob = distribution.log_prob(&observed_value);
 
         // Record observation in trace
         let site = SampleSite {
             address: full_address,
             value: observed_value,
+            log_prob,
             distribution_type: std::any::type_name::<D>().to_string(),
+            is_observed: true,
         };
-        self.trace.add(site);
+        self.trace.add(site, &self.backend);
 
         Ok(())
     }
@@ -163,10 +173,11 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
 
     /// Create a new context with trace replay.
     pub fn with_trace_replay(backend: B, replay_trace: ExecutionTrace<B>) -> Self {
+        let trace = ExecutionTrace::new(&backend);
         Self {
             backend,
-            trace: ExecutionTrace::new(),
-            rng: Box::new(StdRng::from_rng(&mut rand::thread_rng()).unwrap()),
+            trace,
+            rng: Box::new(StdRng::from_entropy()),
             address_stack: Vec::new(),
             replay_trace: Some(replay_trace),
             address_cache: HashMap::new(),
@@ -197,7 +208,7 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
 
     /// Clear the trace and caches.
     pub fn clear_trace(&mut self) {
-        self.trace.clear();
+        self.trace.clear(&self.backend);
         self.address_cache.clear();
     }
 
@@ -210,10 +221,11 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
 
     /// Create a lightweight copy for proposal generation.
     pub fn propose_copy(&self) -> Self {
+        let trace = ExecutionTrace::new(&self.backend);
         Self {
             backend: self.backend.clone(),
-            trace: ExecutionTrace::new(),
-            rng: Box::new(StdRng::from_rng(&mut rand::thread_rng()).unwrap()),
+            trace,
+            rng: Box::new(StdRng::from_entropy()),
             address_stack: self.address_stack.clone(),
             replay_trace: Some(self.trace.clone()),
             address_cache: self.address_cache.clone(),

@@ -42,4 +42,4 @@ pub mod hmc;
 
 // Re-export main types
 pub use metropolis_hastings::MetropolisHastings;
-pub use traits::{MCMCInitializer, MCMCKernel, MCMCSampler, SimpleState};
+pub use traits::{MCMCSampler, TensorState};

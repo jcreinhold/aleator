@@ -5,8 +5,8 @@ use super::parameter_store::ParameterStore;
 use super::trace::{ExecutionTrace, SampleSite};
 use aleator_core::backend::ComputeBackend;
 use aleator_core::distributions::Distribution;
+use rand::RngCore;
 use rand::rngs::StdRng;
-use rand::{RngCore, SeedableRng};
 use std::sync::{Arc, RwLock};
 
 /// Program state encapsulating trace and random number generation.
@@ -33,17 +33,18 @@ pub struct Context<B: ComputeBackend + Clone> {
 }
 
 // Ensure Context is Send + Sync
-impl<B: ComputeBackend + Clone + Send + Sync> Send for Context<B> where B::Tensor: Send + Sync {}
+unsafe impl<B: ComputeBackend + Clone + Send + Sync> Send for Context<B> where B::Tensor: Send + Sync {}
 
-impl<B: ComputeBackend + Clone + Send + Sync> Sync for Context<B> where B::Tensor: Send + Sync {}
+unsafe impl<B: ComputeBackend + Clone + Send + Sync> Sync for Context<B> where B::Tensor: Send + Sync {}
 
 impl<B: ComputeBackend + Clone> Context<B> {
     /// Creates a new context with a default RNG.
     pub fn new(backend: B) -> Self {
+        let trace = ExecutionTrace::new(&backend);
         Self {
             backend,
-            trace: Arc::new(RwLock::new(ExecutionTrace::new())),
-            rng: Box::new(StdRng::from_rng(&mut rand::rng())),
+            trace: Arc::new(RwLock::new(trace)),
+            rng: Box::new(StdRng::from_entropy()),
             address_stack: Vec::new(),
             replay_trace: None,
             parameter_store: None,
@@ -65,28 +66,58 @@ impl<B: ComputeBackend + Clone> Context<B> {
         // Check replay trace first
         if let Some(replay) = &self.replay_trace {
             if let Some(site) = replay.get(&full_address) {
-                return Ok(site.value.clone());
+                let value = site.value.clone();
+                let log_prob = distribution.log_prob(&value);
+
+                // Record in current trace
+                let site = SampleSite {
+                    address: full_address,
+                    value: value.clone(),
+                    log_prob,
+                    distribution_type: std::any::type_name::<D>().to_string(),
+                    is_observed: false,
+                };
+
+                self.trace.write().unwrap().add(site, &self.backend);
+
+                return Ok(value);
             }
         }
 
         // Check parameter store
         if let Some(store) = &self.parameter_store {
             if let Some(value) = store.get(&full_address) {
+                let log_prob = distribution.log_prob(value);
+
+                // Record in trace
+                let site = SampleSite {
+                    address: full_address,
+                    value: value.clone(),
+                    log_prob,
+                    distribution_type: std::any::type_name::<D>().to_string(),
+                    is_observed: false,
+                };
+
+                self.trace.write().unwrap().add(site, &self.backend);
+
                 return Ok(value.clone());
             }
         }
 
         // Sample new value
         let value = distribution.sample(&mut self.rng);
+        let log_prob = distribution.log_prob(&value);
 
         // Record in trace
         let site = SampleSite {
-            address: full_address.clone(),
+            address: full_address,
             value: value.clone(),
+            log_prob,
             distribution_type: std::any::type_name::<D>().to_string(),
+            is_observed: false,
         };
 
-        self.trace.write().unwrap().add(site);
+        self.trace.write().unwrap().add(site, &self.backend);
 
         Ok(value)
     }
@@ -97,15 +128,18 @@ impl<B: ComputeBackend + Clone> Context<B> {
         D: Distribution<B>,
     {
         let full_address = self.make_address(address);
+        let log_prob = distribution.log_prob(&observed_value);
 
         // Record observation in trace
         let site = SampleSite {
             address: full_address,
             value: observed_value,
+            log_prob,
             distribution_type: std::any::type_name::<D>().to_string(),
+            is_observed: true,
         };
 
-        self.trace.write().unwrap().add(site);
+        self.trace.write().unwrap().add(site, &self.backend);
 
         Ok(())
     }
@@ -117,10 +151,11 @@ impl<B: ComputeBackend + Clone> Context<B> {
 
     /// Create a new context with trace replay.
     pub fn with_trace_replay(backend: B, replay_trace: ExecutionTrace<B>) -> Self {
+        let trace = ExecutionTrace::new(&backend);
         Self {
             backend,
-            trace: Arc::new(RwLock::new(ExecutionTrace::new())),
-            rng: Box::new(StdRng::from_rng(&mut rand::thread_rng()).unwrap()),
+            trace: Arc::new(RwLock::new(trace)),
+            rng: Box::new(StdRng::from_entropy()),
             address_stack: Vec::new(),
             replay_trace: Some(replay_trace),
             parameter_store: None,
@@ -129,10 +164,11 @@ impl<B: ComputeBackend + Clone> Context<B> {
 
     /// Create a new context with parameter store.
     pub fn with_parameters(backend: B, parameter_store: ParameterStore<B>) -> Self {
+        let trace = ExecutionTrace::new(&backend);
         Self {
             backend,
-            trace: Arc::new(RwLock::new(ExecutionTrace::new())),
-            rng: Box::new(StdRng::from_rng(&mut rand::thread_rng()).unwrap()),
+            trace: Arc::new(RwLock::new(trace)),
+            rng: Box::new(StdRng::from_entropy()),
             address_stack: Vec::new(),
             replay_trace: None,
             parameter_store: Some(parameter_store),

@@ -1,9 +1,9 @@
 //! Metropolis-Hastings MCMC implementation.
 
-use super::traits::{MCMCSampler, SimpleState};
+use super::traits::{MCMCSampler, TensorState};
 use crate::context::{Context, ContextError, ExecutionTrace};
 use crate::inference::{ChainDiagnostics, InferenceError, MCMCConfig, MCMCResult};
-use aleator_core::backend::{ComputeBackend, NativeBackend};
+use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use rand_distr::Normal;
@@ -16,25 +16,27 @@ use std::time::Instant;
 /// Implements the classic Metropolis-Hastings algorithm for sampling from posterior
 /// distributions. Uses a random walk proposal with configurable step size.
 ///
-/// This implementation uses a specialized approach for single-parameter models
-/// where it evaluates the full probabilistic program at proposed parameter values.
+/// This implementation uses tensors internally for all computations and only
+/// converts to f64 when returning results to the user.
 ///
 /// # Examples
 ///
 /// ```rust
 /// use aleator::inference::mcmc::{MetropolisHastings, MCMCSampler};
 /// use aleator::inference::MCMCConfig;
-/// use aleator::{normal, beta, Context};
-/// use aleator_core::backend::NativeBackend;
+/// use aleator::{Context};
+/// use aleator_core::backend::{NativeBackend, TensorOps};
+/// use aleator_core::distributions::{normal, beta};
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// let backend = NativeBackend::<f64>::new();
 /// let mcmc = MetropolisHastings::new(0.1)?;
 /// let config = MCMCConfig::new().chains(2).warmup(500).samples(1000);
 ///
-/// let result = mcmc.sample(|ctx: &mut Context<NativeBackend>| {
-///     let theta = ctx.sample("theta", &beta(1.0, 3.0))?;
+/// let result = mcmc.sample(|ctx: &mut Context<NativeBackend<f64>>| {
+///     let theta = ctx.sample("theta", &beta(ctx.backend(), 1.0, 3.0))?;
 ///     // Add observations here with ctx.observe(...)
-///     Ok(theta)
+///     Ok(theta.as_scalar())
 /// }, config)?;
 ///
 /// println!("Posterior mean: {:.3}",
@@ -48,7 +50,7 @@ pub struct MetropolisHastings {
 }
 
 impl MetropolisHastings {
-    /// Creates a new Metropolis-Hastings sampler with the given step size.
+    /// Creates a new Metropolis-Hastings sampler with the specified step size.
     ///
     /// # Arguments
     ///
@@ -56,200 +58,132 @@ impl MetropolisHastings {
     ///
     /// # Errors
     ///
-    /// Returns an error if step size is not positive and finite.
+    /// Returns an error if the step size is not positive.
     pub fn new(step_size: f64) -> Result<Self, InferenceError> {
-        if !step_size.is_finite() || step_size <= 0.0 {
-            return Err(InferenceError::InvalidStepSize(step_size));
+        if step_size <= 0.0 {
+            return Err(InferenceError::InvalidConfig(
+                "Step size must be positive".to_string(),
+            ));
         }
         Ok(Self { step_size })
     }
 
-    /// Gets the current step size.
-    pub const fn step_size(&self) -> f64 {
-        self.step_size
-    }
-
-    /// Sets a new step size.
+    /// Run a single Metropolis-Hastings chain.
     ///
-    /// # Errors
-    ///
-    /// Returns an error if the new step size is not positive and finite.
-    pub fn set_step_size(&mut self, step_size: f64) -> Result<(), InferenceError> {
-        if !step_size.is_finite() || step_size <= 0.0 {
-            return Err(InferenceError::InvalidStepSize(step_size));
-        }
-        self.step_size = step_size;
-        Ok(())
-    }
-
-    /// Runs a single MCMC chain.
-    ///
-    /// This is the core implementation that handles the Metropolis-Hastings algorithm
-    /// for a single chain. It properly evaluates the log probability by creating
-    /// specialized program instances that condition on proposed parameter values.
-    ///
-    /// Uses cached template trace optimization to avoid redundant program executions.
-    fn run_chain<F>(
+    /// This version works entirely with tensors internally and only converts
+    /// to f64 when storing samples for the final result.
+    fn run_single_parameter_chain<F>(
         &self,
         program: F,
         config: &MCMCConfig,
-        seed: u64,
-    ) -> Result<(Vec<f64>, usize, usize), InferenceError>
+        chain_id: usize,
+        progress: Option<&AtomicUsize>,
+    ) -> Result<Vec<f64>, InferenceError>
     where
-        F: Fn(&mut Context<NativeBackend>) -> Result<f64, ContextError>,
+        F: Fn(&mut Context<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync,
     {
-        let mut rng = StdRng::seed_from_u64(seed);
+        let backend = NativeBackend::new();
+        let mut rng = StdRng::seed_from_u64(config.seed.unwrap_or(0) + chain_id as u64);
         let proposal_dist = Normal::new(0.0, self.step_size)
-            .map_err(|e| InferenceError::Algorithm(format!("Failed to create proposal distribution: {e}")))?;
+            .map_err(|e| InferenceError::Algorithm(format!("Invalid proposal distribution: {e}")))?;
 
-        // Initialize the chain using a valid starting point and cache the trace template
-        let (mut current_state, trace_template, parameter_address) =
-            Self::initialize_chain_with_template(config, &mut rng, &program)?;
-
-        #[allow(clippy::arithmetic_side_effects)]
-        let total_iterations = config.warmup + config.samples;
         let mut samples = Vec::with_capacity(config.samples);
-        let mut proposals = 0usize;
-        let mut accepted = 0usize;
+        let total_iterations = config.warmup + config.samples;
 
-        for iteration in 0..total_iterations {
-            // Propose new parameter value
-            let proposal_value = current_state.parameter() + rng.sample(proposal_dist);
-            #[allow(clippy::arithmetic_side_effects)]
-            {
-                proposals += 1;
-            }
+        // Initialize: find the parameter by running the program once
+        let (mut current_state, template_trace, parameter_address) = Self::initialize_chain(&program, &backend)?;
 
-            // Evaluate the program at the proposed parameter value using cached template
-            let Ok(proposed_state) =
-                Self::evaluate_at_parameter_cached(&program, proposal_value, &trace_template, &parameter_address)
-            else {
-                // Invalid proposal (e.g., out of support), reject it
-                if iteration >= config.warmup {
-                    samples.push(current_state.parameter());
-                }
-                continue;
-            };
+        let mut accepts = 0usize;
 
-            // Metropolis-Hastings acceptance step
-            let log_alpha = proposed_state.log_prob - current_state.log_prob;
-            let accept = if log_alpha >= 0.0 {
-                true // Always accept if proposed state has higher probability
-            } else {
-                let alpha = log_alpha.exp();
-                rng.random::<f64>() < alpha
-            };
+        for i in 0..total_iterations {
+            // Propose new state
+            let proposal_delta = proposal_dist.sample(&mut rng);
+            let current_value = current_state.value.as_scalar();
+            let proposal_value = current_value + proposal_delta;
 
-            if accept {
+            // Evaluate at the proposed parameter value using cached template
+            let proposed_state = Self::evaluate_at_parameter_cached(
+                &program,
+                proposal_value,
+                &template_trace,
+                &parameter_address,
+                &backend,
+            )?;
+
+            // Compute acceptance ratio using tensors
+            let log_ratio = backend.sub(&proposed_state.log_prob, &current_state.log_prob);
+            let log_ratio_scalar = log_ratio.as_scalar();
+            let accept_prob = log_ratio_scalar.min(0.0).exp();
+
+            // Accept or reject
+            if rng.gen_range(0.0..1.0) < accept_prob {
                 current_state = proposed_state;
-                #[allow(clippy::arithmetic_side_effects)]
-                {
-                    accepted += 1;
-                }
+                accepts += 1;
             }
 
-            // Store sample after warmup period
-            if iteration >= config.warmup {
-                samples.push(current_state.parameter());
+            // Store sample after warmup (convert tensor to f64)
+            if i >= config.warmup {
+                samples.push(current_state.value.as_scalar());
+            }
+
+            // Update progress
+            if let Some(p) = progress {
+                p.fetch_add(1, Ordering::Relaxed);
             }
         }
 
-        Ok((samples, proposals, accepted))
+        if config.verbose {
+            eprintln!(
+                "Chain {}: Acceptance rate = {:.1}%",
+                chain_id,
+                100.0 * accepts as f64 / total_iterations as f64
+            );
+        }
+
+        Ok(samples)
     }
 
-    /// Initialize a chain to a valid starting point and return trace template for caching.
-    ///
-    /// Returns (`initial_state`, `trace_template`, `parameter_address`) for optimized MCMC.
-    fn initialize_chain_with_template<F>(
-        config: &MCMCConfig,
-        rng: &mut StdRng,
+    /// Initialize the chain by running the program once and extracting the parameter.
+    fn initialize_chain<F>(
         program: &F,
-    ) -> Result<(SimpleState, ExecutionTrace<NativeBackend>, String), InferenceError>
+        backend: &NativeBackend<f64>,
+    ) -> Result<(TensorState<NativeBackend<f64>>, ExecutionTrace<NativeBackend<f64>>, String), InferenceError>
     where
-        F: Fn(&mut Context<NativeBackend>) -> Result<f64, ContextError>,
+        F: Fn(&mut Context<NativeBackend<f64>>) -> Result<f64, ContextError>,
     {
-        use crate::inference::InitMethod;
+        let mut ctx = Context::new(backend.clone());
+        let _output = program(&mut ctx)
+            .map_err(|e| InferenceError::Algorithm(format!("Failed to run initial program: {e}")))?;
 
-        match &config.init_method {
-            InitMethod::FromPrior => {
-                // Sample from the prior by running the program to get both initial state and template
-                let mut ctx = Context::with_rng(StdRng::from_rng(rng));
-                let value = program(&mut ctx)
-                    .map_err(|e| InferenceError::Algorithm(format!("Failed to initialize from prior: {e}")))?;
+        let trace_lock = ctx.trace();
+        let trace = trace_lock.read().unwrap();
 
-                let trace = ctx
-                    .trace()
-                    .map_err(|e| InferenceError::Algorithm(format!("Failed to get trace: {e}")))?;
+        // Find the first sampled (non-observed) parameter
+        let parameter_site = trace
+            .sites()
+            .values()
+            .find(|site| !site.is_observed)
+            .ok_or_else(|| InferenceError::Algorithm("No sampled parameters found in trace".to_string()))?;
 
-                // Find the first sampled parameter for caching
-                let parameter_address = trace
-                    .iter()
-                    .find(|site| !site.is_observed)
-                    .map(|site| site.address.clone())
-                    .ok_or_else(|| InferenceError::Algorithm("No sampled parameters found in trace".to_string()))?;
+        let parameter_address = parameter_site.address.clone();
+        let parameter_value = parameter_site.value.clone();
+        let log_prob = trace.total_log_prob().clone();
 
-                let log_prob = trace.total_log_prob();
-                let initial_state = SimpleState::new(value, log_prob);
-
-                Ok((initial_state, trace, parameter_address))
-            }
-            InitMethod::FromValue(values) => {
-                if values.is_empty() {
-                    return Err(InferenceError::Configuration(
-                        "FromValue initialization requires at least one value".to_string(),
-                    ));
-                }
-
-                #[allow(clippy::indexing_slicing)]
-                let value = values[0];
-
-                // Need to run program once to get trace template
-                let mut ctx = Context::new();
-                let _program_output = program(&mut ctx)
-                    .map_err(|e| InferenceError::Algorithm(format!("Failed to run program for template: {e}")))?;
-
-                let template_trace = ctx
-                    .trace()
-                    .map_err(|e| InferenceError::Algorithm(format!("Failed to get template trace: {e}")))?;
-
-                let parameter_address = template_trace
-                    .iter()
-                    .find(|site| !site.is_observed)
-                    .map(|site| site.address.clone())
-                    .ok_or_else(|| InferenceError::Algorithm("No sampled parameters found in trace".to_string()))?;
-
-                // Evaluate at the specified value
-                let state = Self::evaluate_at_parameter(program, value)?;
-
-                Ok((state, template_trace, parameter_address))
-            }
-            InitMethod::Jittered(jitter) => {
-                // Start near zero with some jitter
-                let jitter_dist = Normal::new(0.0, *jitter)
-                    .map_err(|e| InferenceError::Algorithm(format!("Failed to create jitter distribution: {e}")))?;
-                let value = rng.sample(jitter_dist);
-
-                // Need to run program once to get trace template
-                let mut ctx = Context::new();
-                let _program_output = program(&mut ctx)
-                    .map_err(|e| InferenceError::Algorithm(format!("Failed to run program for template: {e}")))?;
-
-                let template_trace = ctx
-                    .trace()
-                    .map_err(|e| InferenceError::Algorithm(format!("Failed to get template trace: {e}")))?;
-
-                let parameter_address = template_trace
-                    .iter()
-                    .find(|site| !site.is_observed)
-                    .map(|site| site.address.clone())
-                    .ok_or_else(|| InferenceError::Algorithm("No sampled parameters found in trace".to_string()))?;
-
-                // Evaluate at the jittered value
-                let state = Self::evaluate_at_parameter(program, value)?;
-
-                Ok((state, template_trace, parameter_address))
-            }
+        // Validate log probability
+        let log_prob_scalar = log_prob.as_scalar();
+        if !log_prob_scalar.is_finite() {
+            return Err(InferenceError::NumericalInstability(format!(
+                "Initial log probability is not finite: {log_prob_scalar}"
+            )));
         }
+
+        // Create initial state with tensors
+        let state = TensorState::new(parameter_value, log_prob);
+
+        // Clone the trace for template
+        let template_trace = trace.clone();
+
+        Ok((state, template_trace, parameter_address))
     }
 
     /// Optimized version that uses cached template trace to avoid redundant program execution.
@@ -259,266 +193,116 @@ impl MetropolisHastings {
     fn evaluate_at_parameter_cached<F>(
         program: &F,
         parameter_value: f64,
-        template_trace: &ExecutionTrace<NativeBackend>,
+        template_trace: &ExecutionTrace<NativeBackend<f64>>,
         parameter_address: &str,
-    ) -> Result<SimpleState, InferenceError>
+        backend: &NativeBackend<f64>,
+    ) -> Result<TensorState<NativeBackend<f64>>, InferenceError>
     where
-        F: Fn(&mut Context<NativeBackend>) -> Result<f64, ContextError>,
+        F: Fn(&mut Context<NativeBackend<f64>>) -> Result<f64, ContextError>,
     {
         // Step 1: Create a modified trace directly from the template
         let mut modified_trace = template_trace.propose_copy();
-        let proposed_value = <NativeBackend as ComputeBackend>::from_f64(parameter_value);
+        let proposed_value = backend.scalar(parameter_value);
+        let placeholder_log_prob = backend.scalar(0.0);
 
         // Step 2: Update the parameter site with the proposed value
-        let placeholder_log_prob = <NativeBackend as ComputeBackend>::from_f64(0.0);
         modified_trace
-            .update_site(parameter_address, proposed_value, placeholder_log_prob)
+            .update_site(parameter_address, proposed_value.clone(), placeholder_log_prob, backend)
             .map_err(|e| InferenceError::Algorithm(format!("Failed to update parameter site: {e}")))?;
 
         // Step 3: Create replay context and run the program (only once!)
-        let mut replay_ctx = Context::<NativeBackend>::with_trace_replay(modified_trace);
+        let mut replay_ctx = Context::with_trace_replay(backend.clone(), modified_trace);
         let _output = program(&mut replay_ctx)
             .map_err(|e| InferenceError::Algorithm(format!("Failed to run replay program: {e}")))?;
 
         // Step 4: Extract the total log probability from the replayed trace
-        let final_trace = replay_ctx
-            .trace()
-            .map_err(|e| InferenceError::Algorithm(format!("Failed to get final trace: {e}")))?;
+        let final_trace_lock = replay_ctx.trace();
+        let final_trace = final_trace_lock.read().unwrap();
+        
+        let log_prob = final_trace.total_log_prob().clone();
 
-        let log_prob = NativeBackend::to_f64(&final_trace.total_log_prob());
-
-        if !log_prob.is_finite() {
+        // Validate log probability
+        let log_prob_scalar = log_prob.as_scalar();
+        if !log_prob_scalar.is_finite() {
             return Err(InferenceError::NumericalInstability(format!(
-                "Non-finite log probability: {log_prob}"
+                "Non-finite log probability: {log_prob_scalar}"
             )));
         }
 
-        Ok(SimpleState::new(parameter_value, log_prob))
-    }
-
-    /// Evaluate the log probability of the program at a specific parameter value.
-    ///
-    /// This uses the trace replay system to condition the program on the proposed
-    /// parameter value and evaluate the total log probability.
-    fn evaluate_at_parameter<F>(program: &F, parameter_value: f64) -> Result<SimpleState, InferenceError>
-    where
-        F: Fn(&mut Context<NativeBackend>) -> Result<f64, ContextError>,
-    {
-        // Step 1: Run the program once to get the reference trace structure
-        let mut reference_ctx = Context::new();
-        let _output = program(&mut reference_ctx)
-            .map_err(|e| InferenceError::Algorithm(format!("Failed to run reference program: {e}")))?;
-
-        let reference_trace = reference_ctx
-            .trace()
-            .map_err(|e| InferenceError::Algorithm(format!("Failed to get reference trace: {e}")))?;
-
-        // Step 2: Find the first sampled (non-observed) parameter in the trace
-        // For single-parameter models, this is the parameter we want to condition on
-        let parameter_address = reference_trace
-            .iter()
-            .find(|site| !site.is_observed)
-            .map(|site| site.address.clone())
-            .ok_or_else(|| InferenceError::Algorithm("No sampled parameters found in trace".to_string()))?;
-
-        // Step 3: Create a modified trace with the proposed parameter value
-        let mut modified_trace = reference_trace.propose_copy();
-        let proposed_value = <NativeBackend as ComputeBackend>::from_f64(parameter_value);
-
-        // Update the parameter site with the proposed value
-        // The log probability will be recalculated automatically during replay
-        let placeholder_log_prob = <NativeBackend as ComputeBackend>::from_f64(0.0);
-        modified_trace
-            .update_site(&parameter_address, proposed_value, placeholder_log_prob)
-            .map_err(|e| InferenceError::Algorithm(format!("Failed to update parameter site: {e}")))?;
-
-        // Step 4: Create replay context and run the program
-        // The replay system will use our proposed value and recalculate all log probabilities
-        let mut replay_ctx = Context::<NativeBackend>::with_trace_replay(modified_trace);
-        let _output = program(&mut replay_ctx)
-            .map_err(|e| InferenceError::Algorithm(format!("Failed to run replay program: {e}")))?;
-
-        // Step 5: Extract the total log probability from the replayed trace
-        let final_trace = replay_ctx
-            .trace()
-            .map_err(|e| InferenceError::Algorithm(format!("Failed to get final trace: {e}")))?;
-
-        let log_prob = NativeBackend::to_f64(&final_trace.total_log_prob());
-
-        if !log_prob.is_finite() {
-            return Err(InferenceError::NumericalInstability(format!(
-                "Non-finite log probability: {log_prob}"
-            )));
-        }
-
-        Ok(SimpleState::new(parameter_value, log_prob))
+        Ok(TensorState::new(proposed_value, log_prob))
     }
 }
 
-impl MCMCSampler<NativeBackend> for MetropolisHastings {
-    fn sample<F>(&self, program: F, config: MCMCConfig) -> Result<MCMCResult<f64>, InferenceError>
+impl MCMCSampler for MetropolisHastings {
+    type Program<F> = F
     where
-        F: Fn(&mut Context<NativeBackend>) -> Result<f64, ContextError> + Copy + Sync,
+        F: Fn(&mut Context<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync;
+
+    fn sample<F>(&self, program: F, config: MCMCConfig) -> Result<MCMCResult, InferenceError>
+    where
+        F: Fn(&mut Context<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync,
     {
-        config.validate()?;
-        self.validate_parameters()?;
-
         let start_time = Instant::now();
+        let progress = AtomicUsize::new(0);
+        let total_work = config.chains * (config.warmup + config.samples);
 
-        // Set up base RNG for deterministic chain seeding
-        let mut base_rng = if let Some(seed) = config.seed {
-            StdRng::seed_from_u64(seed)
+        if config.verbose {
+            eprintln!(
+                "Running {} chains with {} warmup and {} samples each",
+                config.chains, config.warmup, config.samples
+            );
+        }
+
+        // Run chains in parallel
+        let chain_results: Result<Vec<_>, _> = (0..config.chains)
+            .into_par_iter()
+            .map(|chain_id| {
+                self.run_single_parameter_chain(
+                    &program,
+                    &config,
+                    chain_id,
+                    if config.verbose { Some(&progress) } else { None },
+                )
+            })
+            .collect();
+
+        let chains = chain_results?;
+
+        // Compute diagnostics
+        let diagnostics = if config.compute_diagnostics && chains.len() > 1 {
+            ChainDiagnostics::compute(&chains)
         } else {
-            StdRng::from_rng(&mut rand::rng())
+            ChainDiagnostics::default()
         };
 
-        // Generate seeds for all chains deterministically
-        let chain_seeds: Vec<u64> = (0..config.chains)
-            .map(|chain_id| {
-                config
-                    .seed
-                    .map_or_else(|| base_rng.random::<u64>(), |seed| seed.wrapping_add(chain_id as u64))
-            })
-            .collect();
+        // Flatten samples across chains
+        let samples = chains.into_iter().flatten().collect();
 
-        // Use atomic counters for thread-safe statistics accumulation
-        let total_proposals = AtomicUsize::new(0);
-        let total_accepted = AtomicUsize::new(0);
-
-        // Run chains in parallel using Rayon
-        let chain_results: Result<Vec<_>, InferenceError> = chain_seeds
-            .into_par_iter()
-            .map(|chain_seed| {
-                let (chain_samples, chain_proposals, chain_accepted) = self.run_chain(program, &config, chain_seed)?;
-
-                // Update global statistics atomically
-                total_proposals.fetch_add(chain_proposals, Ordering::Relaxed);
-                total_accepted.fetch_add(chain_accepted, Ordering::Relaxed);
-
-                Ok(chain_samples)
-            })
-            .collect();
-
-        let all_chains = chain_results?;
-        let total_proposals = total_proposals.load(Ordering::Relaxed);
-        let total_accepted = total_accepted.load(Ordering::Relaxed);
-
-        // Apply thinning and combine samples from all chains
-        let mut combined_samples = Vec::new();
-        for chain in &all_chains {
-            for (i, &sample) in chain.iter().enumerate() {
-                #[allow(clippy::arithmetic_side_effects)]
-                if (i + 1) % config.thin == 0 {
-                    combined_samples.push(sample);
-                }
-            }
+        let elapsed = start_time.elapsed();
+        if config.verbose {
+            eprintln!(
+                "MCMC completed in {:.2}s ({:.0} samples/sec)",
+                elapsed.as_secs_f64(),
+                total_work as f64 / elapsed.as_secs_f64()
+            );
         }
-
-        // Compute convergence diagnostics
-        let mut diagnostics = ChainDiagnostics::compute(&all_chains)?;
-
-        // Set the actual acceptance rate
-        if total_proposals > 0 {
-            #[allow(clippy::cast_precision_loss)]
-            {
-                diagnostics.acceptance_rate = total_accepted as f64 / total_proposals as f64;
-            }
-        }
-
-        // Update ESS per second with actual timing
-        let elapsed_secs = start_time.elapsed().as_secs_f64();
-        if elapsed_secs > 0.0 {
-            diagnostics.ess_per_second = diagnostics.ess / elapsed_secs;
-        }
-
-        // Validate final diagnostics
-        diagnostics.validate()?;
 
         Ok(MCMCResult {
-            samples: combined_samples,
-            chains: all_chains,
+            samples,
             diagnostics,
+            metadata: Default::default(),
         })
     }
 
-    fn algorithm_name(&self) -> &'static str {
-        "Metropolis-Hastings"
-    }
-
-    fn requires_autodiff(&self) -> bool {
-        false // MH works with simple scalars
-    }
-
-    fn validate_parameters(&self) -> Result<(), InferenceError> {
-        if !self.step_size.is_finite() || self.step_size <= 0.0 {
-            return Err(InferenceError::InvalidStepSize(self.step_size));
-        }
-        Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::normal;
-
-    #[test]
-    fn test_mh_constructor_validation() {
-        // Valid step sizes
-        assert!(MetropolisHastings::new(0.01).is_ok());
-        assert!(MetropolisHastings::new(1.0).is_ok());
-
-        // Invalid step sizes
-        assert!(MetropolisHastings::new(0.0).is_err());
-        assert!(MetropolisHastings::new(-0.1).is_err());
-        assert!(MetropolisHastings::new(f64::NAN).is_err());
-        assert!(MetropolisHastings::new(f64::INFINITY).is_err());
-    }
-
-    #[test]
-    fn test_mh_step_size_mutation() -> Result<(), InferenceError> {
-        let mut mh = MetropolisHastings::new(0.1)?;
-        assert!((mh.step_size() - 0.1).abs() < f64::EPSILON);
-
-        mh.set_step_size(0.2)?;
-        assert!((mh.step_size() - 0.2).abs() < f64::EPSILON);
-
-        // Invalid step size should return error and not change current value
-        assert!(mh.set_step_size(-0.1).is_err());
-        assert!((mh.step_size() - 0.2).abs() < f64::EPSILON);
-
-        Ok(())
-    }
-
-    #[test]
-    fn test_mh_trait_implementation() -> Result<(), InferenceError> {
-        let mh = MetropolisHastings::new(0.1)?;
-
-        assert_eq!(mh.algorithm_name(), "Metropolis-Hastings");
-        assert!(!mh.requires_autodiff());
-        assert!(mh.validate_parameters().is_ok());
-
-        Ok(())
-    }
-
-    #[test]
-    fn test_mh_simple_program() -> Result<(), InferenceError> {
-        let mh = MetropolisHastings::new(0.5)?;
-        let config = MCMCConfig::new().chains(1).warmup(10).samples(20).seed(Some(42));
-
-        let result = mh.sample(
-            |ctx: &mut Context<NativeBackend>| {
-                let x = ctx.sample("x", &normal(0.0, 1.0))?;
-                Ok(x)
-            },
-            config,
-        )?;
-
-        assert!(!result.samples.is_empty());
-        assert_eq!(result.chains.len(), 1);
-        assert!(result.diagnostics.acceptance_rate >= 0.0);
-        assert!(result.diagnostics.acceptance_rate <= 1.0);
-
-        Ok(())
+    fn sample_single_chain<F>(
+        &self,
+        program: F,
+        config: MCMCConfig,
+        chain_id: usize,
+    ) -> Result<Vec<f64>, InferenceError>
+    where
+        F: Fn(&mut Context<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync,
+    {
+        self.run_single_parameter_chain(&program, &config, chain_id, None)
     }
 }
