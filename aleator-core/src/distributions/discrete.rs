@@ -70,6 +70,7 @@ impl<B: ComputeBackend> Bernoulli<B> {
 
     /// Create from tensor (for internal use).
     #[must_use]
+    #[allow(dead_code)]
     pub(crate) fn from_tensor(backend: B, p: B::Tensor) -> Self {
         let one = backend.scalar(1.0);
         let one_minus_p = backend.sub(&one, &p);

@@ -132,6 +132,7 @@ impl LinearAlgebra {
     /// Solve lower triangular system L * x = b
     ///
     /// Uses forward substitution
+    #[allow(dead_code)]
     pub fn solve_triangular_lower<F: Float + std::ops::AddAssign>(
         l: &SimpleTensor<F>,
         b: &SimpleTensor<F>,
@@ -184,6 +185,7 @@ impl LinearAlgebra {
     /// Solve upper triangular system U * x = b
     ///
     /// Uses backward substitution
+    #[allow(dead_code)]
     pub fn solve_triangular_upper<F: Float + std::ops::AddAssign>(
         u: &SimpleTensor<F>,
         b: &SimpleTensor<F>,
@@ -236,6 +238,7 @@ impl LinearAlgebra {
     /// Solve A * x = b using Cholesky decomposition
     ///
     /// Where A = L * L^T
+    #[allow(dead_code)]
     pub fn solve_cholesky<F: Float + std::ops::AddAssign>(
         matrix: &SimpleTensor<F>,
         b: &SimpleTensor<F>,

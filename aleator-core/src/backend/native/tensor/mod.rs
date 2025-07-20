@@ -171,6 +171,7 @@ impl<F: Float> SimpleTensor<F> {
 
 /// Boolean tensor for comparisons
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[allow(dead_code)]
 pub struct SimpleBoolTensor {
     pub(crate) data: Vec<bool>,
     pub(crate) shape: Vec<usize>,

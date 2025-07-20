@@ -50,6 +50,7 @@ impl<B: ComputeBackend> Normal<B> {
 
     /// Create from tensors (for internal use).
     #[must_use]
+    #[allow(dead_code)]
     pub(crate) fn from_tensors(backend: B, mean: B::Tensor, std: B::Tensor) -> Self {
         // TODO: Add runtime check that std > 0
         Self { backend, mean, std }

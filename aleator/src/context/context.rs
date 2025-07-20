@@ -43,7 +43,7 @@ impl<B: ComputeBackend + Clone> Context<B> {
         Self {
             backend,
             trace: Arc::new(RwLock::new(ExecutionTrace::new())),
-            rng: Box::new(StdRng::from_rng(&mut rand::thread_rng()).unwrap()),
+            rng: Box::new(StdRng::from_rng(&mut rand::rng())),
             address_stack: Vec::new(),
             replay_trace: None,
             parameter_store: None,

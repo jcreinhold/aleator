@@ -7,6 +7,7 @@ use super::{SimpleTensor, indices_to_flat};
 use num_traits::{Float, FromPrimitive};
 
 /// Reduction operations for `SimpleTensor`
+#[allow(dead_code)]
 pub(super) struct ReductionOperations;
 
 impl ReductionOperations {
