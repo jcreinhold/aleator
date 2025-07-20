@@ -43,7 +43,7 @@ impl<B: ComputeBackend> Scalar<B> {
 
     /// Get a reference to the underlying tensor.
     #[inline]
-    pub fn as_tensor(&self) -> &B::Tensor {
+    pub const fn as_tensor(&self) -> &B::Tensor {
         &self.0
     }
 

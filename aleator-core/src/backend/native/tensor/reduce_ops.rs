@@ -10,6 +10,7 @@ use num_traits::{Float, FromPrimitive};
 #[allow(dead_code)]
 pub(super) struct ReductionOperations;
 
+#[allow(dead_code)]
 impl ReductionOperations {
     /// Sum along specified axis
     pub fn sum_axis<F: Float + std::iter::Sum + std::ops::AddAssign>(

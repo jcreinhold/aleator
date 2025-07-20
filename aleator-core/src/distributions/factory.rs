@@ -168,10 +168,10 @@ pub fn bernoulli<B: ComputeBackend + Clone>(backend: &B, p: f64) -> Bernoulli<B>
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// // Weighted die
-/// let dist = categorical(&backend, vec![0.1, 0.2, 0.3, 0.4]);
+/// let dist = categorical(&backend, &[0.1, 0.2, 0.3, 0.4]);
 /// ```
 #[must_use]
-pub fn categorical<B: ComputeBackend + Clone>(backend: &B, probs: Vec<f64>) -> Categorical<B> {
+pub fn categorical<B: ComputeBackend + Clone>(backend: &B, probs: &[f64]) -> Categorical<B> {
     Categorical::new(backend.clone(), probs)
 }
 

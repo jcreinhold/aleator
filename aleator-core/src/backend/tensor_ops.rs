@@ -8,8 +8,8 @@ use std::fmt::Debug;
 /// Core operations that all tensor types must support.
 ///
 /// This trait unifies scalar and tensor operations by treating scalars
-/// as 0-dimensional tensors. This approach, used by PyTorch, JAX, and
-/// TensorFlow, simplifies the backend architecture significantly.
+/// as 0-dimensional tensors. This approach, used by `PyTorch`, `JAX`, and
+/// `TensorFlow`, simplifies the backend architecture significantly.
 ///
 /// # Design Philosophy
 ///

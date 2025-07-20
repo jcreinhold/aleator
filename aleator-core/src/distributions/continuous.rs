@@ -51,7 +51,7 @@ impl<B: ComputeBackend> Normal<B> {
     /// Create from tensors (for internal use).
     #[must_use]
     #[allow(dead_code)]
-    pub(crate) fn from_tensors(backend: B, mean: B::Tensor, std: B::Tensor) -> Self {
+    pub(crate) const fn from_tensors(backend: B, mean: B::Tensor, std: B::Tensor) -> Self {
         // TODO: Add runtime check that std > 0
         Self { backend, mean, std }
     }
@@ -64,19 +64,19 @@ impl<B: ComputeBackend> Normal<B> {
 
     /// Get the mean parameter.
     #[must_use]
-    pub fn mean(&self) -> &B::Tensor {
+    pub const fn mean(&self) -> &B::Tensor {
         &self.mean
     }
 
     /// Get the standard deviation parameter.
     #[must_use]
-    pub fn std(&self) -> &B::Tensor {
+    pub const fn std(&self) -> &B::Tensor {
         &self.std
     }
 
     /// Get the backend reference.
     #[must_use]
-    pub fn backend(&self) -> &B {
+    pub const fn backend(&self) -> &B {
         &self.backend
     }
 }
@@ -158,13 +158,13 @@ impl<B: ComputeBackend> Uniform<B> {
 
     /// Get the minimum parameter.
     #[must_use]
-    pub fn min(&self) -> &B::Tensor {
+    pub const fn min(&self) -> &B::Tensor {
         &self.min
     }
 
     /// Get the maximum parameter.
     #[must_use]
-    pub fn max(&self) -> &B::Tensor {
+    pub const fn max(&self) -> &B::Tensor {
         &self.max
     }
 }
@@ -174,7 +174,7 @@ impl<B: ComputeBackend> Distribution<B> for Uniform<B> {
         let u: f64 = rng.random();
         let min_f64 = self.min.as_scalar();
         let max_f64 = self.max.as_scalar();
-        self.backend.scalar(min_f64 + u * (max_f64 - min_f64))
+        self.backend.scalar(u.mul_add(max_f64 - min_f64, min_f64))
     }
 
     fn log_prob(&self, value: &B::Tensor) -> B::Tensor {
@@ -211,6 +211,7 @@ impl<B: ComputeBackend> Distribution<B> for Uniform<B> {
 /// assert!(sample.as_scalar() >= 0.0 && sample.as_scalar() <= 1.0);
 /// ```
 #[derive(Debug, Clone)]
+#[allow(clippy::struct_field_names)] // 'alpha' and 'beta' are the standard mathematical parameter names
 pub struct Beta<B: ComputeBackend> {
     backend: B,
     alpha: B::Tensor,
@@ -246,13 +247,13 @@ impl<B: ComputeBackend> Beta<B> {
 
     /// Get the alpha parameter.
     #[must_use]
-    pub fn alpha(&self) -> &B::Tensor {
+    pub const fn alpha(&self) -> &B::Tensor {
         &self.alpha
     }
 
     /// Get the beta parameter.
     #[must_use]
-    pub fn beta(&self) -> &B::Tensor {
+    pub const fn beta(&self) -> &B::Tensor {
         &self.beta
     }
 }
@@ -332,7 +333,7 @@ impl<B: ComputeBackend> Gamma<B> {
         let rate_tensor = backend.scalar(rate);
 
         // Precompute log normalizer: shape * log(rate) - log(Γ(shape))
-        let log_normalizer = backend.scalar(shape * rate.ln() - ln_gamma(shape));
+        let log_normalizer = backend.scalar(shape.mul_add(rate.ln(), -ln_gamma(shape)));
 
         Self {
             backend,
@@ -344,13 +345,13 @@ impl<B: ComputeBackend> Gamma<B> {
 
     /// Get the shape parameter.
     #[must_use]
-    pub fn shape(&self) -> &B::Tensor {
+    pub const fn shape(&self) -> &B::Tensor {
         &self.shape
     }
 
     /// Get the rate parameter.
     #[must_use]
-    pub fn rate(&self) -> &B::Tensor {
+    pub const fn rate(&self) -> &B::Tensor {
         &self.rate
     }
 }
@@ -398,16 +399,16 @@ fn ln_gamma(x: f64) -> f64 {
     } else if x > 170.0 {
         // Simple Stirling's approximation for very large x
         let ln_2pi = (2.0 * PI).ln();
-        (x - 0.5) * x.ln() - x + 0.5 * ln_2pi
+        0.5f64.mul_add(ln_2pi, (x - 0.5).mul_add(x.ln(), -x))
     } else {
         // Lanczos approximation for moderate x
         // Coefficients from Numerical Recipes
         const G: f64 = 7.0;
         const LANCZOS_COEF: [f64; 9] = [
-            0.999_999_999_999_809_93,
+            0.999_999_999_999_809_9,
             676.520_368_121_885_1,
             -1_259.139_216_722_402_9,
-            771.323_428_777_653_13,
+            771.323_428_777_653_1,
             -176.615_029_162_140_64,
             12.507_343_278_686_905,
             -0.138_571_095_265_720_12,
@@ -423,6 +424,6 @@ fn ln_gamma(x: f64) -> f64 {
 
         let t = z + G + 0.5;
         let sqrt_2pi = (2.0 * PI).sqrt();
-        ((z + 0.5) * t.ln() - t) + (sqrt_2pi * x_sum).ln()
+        ((z + 0.5).mul_add(t.ln(), -t)) + (sqrt_2pi * x_sum).ln()
     }
 }

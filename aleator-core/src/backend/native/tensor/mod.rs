@@ -169,39 +169,6 @@ impl<F: Float> SimpleTensor<F> {
     }
 }
 
-/// Boolean tensor for comparisons
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[allow(dead_code)]
-pub struct SimpleBoolTensor {
-    pub(crate) data: Vec<bool>,
-    pub(crate) shape: Vec<usize>,
-}
-
-impl SimpleBoolTensor {
-    /// Create a new boolean tensor
-    ///
-    /// # Panics
-    ///
-    /// Panics if the length of `data` does not match the product of dimensions in `shape`.
-    /// For 0D tensors (shape = []), data must have exactly 1 element.
-    pub fn new(data: Vec<bool>, shape: Vec<usize>) -> Self {
-        let expected_len = if shape.is_empty() { 1 } else { shape.iter().product() };
-        assert_eq!(
-            data.len(),
-            expected_len,
-            "Data length {} does not match shape {:?} (expected {})",
-            data.len(),
-            shape,
-            expected_len
-        );
-        Self { data, shape }
-    }
-
-    /// Create from a slice of booleans
-    pub fn from_slice(data: &[bool], shape: Vec<usize>) -> Self {
-        Self::new(data.to_vec(), shape)
-    }
-}
 
 // Implement TensorOps for SimpleTensor
 use crate::backend::tensor_ops::TensorOps;

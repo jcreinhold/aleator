@@ -93,7 +93,7 @@ impl<B: ComputeBackend> Bernoulli<B> {
 
     /// Get the probability parameter.
     #[must_use]
-    pub fn p(&self) -> &B::Tensor {
+    pub const fn p(&self) -> &B::Tensor {
         &self.p
     }
 }
@@ -162,7 +162,7 @@ impl<B: ComputeBackend> Categorical<B> {
     /// - Any probability is negative
     /// - Probabilities don't sum to 1 (within tolerance)
     #[must_use]
-    pub fn new(backend: B, probs: Vec<f64>) -> Self {
+    pub fn new(backend: B, probs: &[f64]) -> Self {
         assert!(!probs.is_empty(), "Probabilities cannot be empty");
         assert!(probs.iter().all(|&p| p >= 0.0), "Probabilities must be non-negative");
 
@@ -178,7 +178,7 @@ impl<B: ComputeBackend> Categorical<B> {
         // Compute cumulative sum for sampling
         let mut cumsum = Vec::with_capacity(probs.len());
         let mut acc = 0.0;
-        for &p in &probs {
+        for &p in probs {
             acc += p;
             cumsum.push(acc);
         }
@@ -192,16 +192,21 @@ impl<B: ComputeBackend> Categorical<B> {
     }
 
     /// Create a uniform categorical distribution over n categories.
+    ///
+    /// # Panics
+    ///
+    /// Panics if n is 0.
     #[must_use]
     pub fn uniform(backend: B, n: usize) -> Self {
         assert!(n > 0, "Number of categories must be positive");
         let prob = 1.0 / n as f64;
-        Self::new(backend, vec![prob; n])
+        let probs = vec![prob; n];
+        Self::new(backend, &probs)
     }
 
     /// Get the number of categories.
     #[must_use]
-    pub fn num_categories(&self) -> usize {
+    pub const fn num_categories(&self) -> usize {
         self.probs.len()
     }
 
@@ -233,6 +238,7 @@ impl<B: ComputeBackend> Distribution<B> for Categorical<B> {
 
     fn log_prob(&self, value: &B::Tensor) -> B::Tensor {
         let value_f64 = value.as_scalar();
+        #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
         let category = value_f64.round() as usize;
 
         if category < self.log_probs.len() && (value_f64 - category as f64).abs() < f64::EPSILON {
