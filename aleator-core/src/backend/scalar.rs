@@ -3,7 +3,7 @@
 //! While everything is a tensor internally, we provide scalar wrappers
 //! for user-friendly APIs that work with single values.
 
-use super::{compute_backend::ComputeBackend, tensor_ops::TensorOps};
+use super::{compute::ComputeBackend, tensor_ops::TensorOps};
 use std::fmt::{self, Debug, Display};
 
 /// A scalar value in the backend system.

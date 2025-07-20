@@ -2,8 +2,8 @@
 
 #[cfg(test)]
 mod tests {
-    use super::super::{
-        compute_backend::ComputeBackend,
+    use aleator_core::backend::{
+        compute::ComputeBackend,
         scalar::{IntoTensor, Scalar},
         tensor_ops::TensorOps,
     };

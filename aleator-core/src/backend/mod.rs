@@ -35,9 +35,7 @@
 #![allow(clippy::indexing_slicing)] // Tensor indexing is bounds-checked elsewhere
 
 // Module structure
-#[cfg(test)]
-mod proptest;
-pub mod simple;
+pub mod native;
 pub mod simple_tensor;
 pub mod tensor;
 pub mod traits;
@@ -45,20 +43,16 @@ pub mod traits;
 #[cfg(feature = "burn-backend")]
 pub mod burn;
 
-// New unified tensor architecture
-pub mod compute_backend;
+pub mod compute;
 pub mod scalar;
 pub mod tensor_ops;
-#[cfg(test)]
-mod unified_tests;
 
 // Re-exports
-pub use simple::NativeBackend;
+pub use native::NativeBackend;
 pub use tensor::TensorBackend;
 pub use traits::ComputationBackend;
 
-// New unified architecture re-exports
-pub use compute_backend::ComputeBackend;
+pub use compute::ComputeBackend;
 pub use scalar::{IntoTensor, Scalar};
 pub use tensor_ops::TensorOps;
 
