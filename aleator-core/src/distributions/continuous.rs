@@ -12,10 +12,9 @@ use rand_distr::{Beta as RandBeta, Gamma as RandGamma, Normal as RandNormal};
 ///
 /// # Examples
 ///
-/// ```ignore
-/// use aleator_core::distributions::v2::continuous::Normal;
-/// use aleator_core::distributions::v2::Distribution;
-/// use aleator_core::backend::native::NativeBackend;
+/// ```rust
+/// use aleator_core::distributions::{Normal, Distribution};
+/// use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
 /// use rand::rng;
 ///
 /// let backend = NativeBackend::<f64>::new();
@@ -115,17 +114,16 @@ impl<B: ComputeBackend> Distribution<B> for Normal<B> {
 ///
 /// # Examples
 ///
-/// ```ignore
-/// use aleator_core::distributions::v2::continuous::Uniform;
-/// use aleator_core::distributions::v2::Distribution;
-/// use aleator_core::backend::native::NativeBackend;
+/// ```rust
+/// use aleator_core::distributions::{Uniform, Distribution};
+/// use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
 /// use rand::rng;
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// let uniform = Uniform::new(backend.clone(), 0.0, 1.0);
 /// let mut rng = rng();
 /// let sample = uniform.sample(&mut rng);
-/// assert!(sample.as_scalar() >= 0.0 && sample.as_scalar() < 1.0);
+/// assert!((0.0..1.0).contains(&sample.as_scalar()));
 /// ```
 #[derive(Debug, Clone)]
 pub struct Uniform<B: ComputeBackend> {
@@ -197,10 +195,9 @@ impl<B: ComputeBackend> Distribution<B> for Uniform<B> {
 ///
 /// # Examples
 ///
-/// ```ignore
-/// use aleator_core::distributions::v2::continuous::Beta;
-/// use aleator_core::distributions::v2::Distribution;
-/// use aleator_core::backend::native::NativeBackend;
+/// ```rust
+/// use aleator_core::distributions::{Beta, Distribution};
+/// use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
 /// use rand::rng;
 ///
 /// let backend = NativeBackend::<f64>::new();
@@ -208,7 +205,7 @@ impl<B: ComputeBackend> Distribution<B> for Uniform<B> {
 /// let beta = Beta::new(backend.clone(), 1.0, 1.0);
 /// let mut rng = rng();
 /// let sample = beta.sample(&mut rng);
-/// assert!(sample.as_scalar() >= 0.0 && sample.as_scalar() <= 1.0);
+/// assert!((0.0..=1.0).contains(&sample.as_scalar()));
 /// ```
 #[derive(Debug, Clone)]
 #[allow(clippy::struct_field_names)] // 'alpha' and 'beta' are the standard mathematical parameter names
@@ -296,10 +293,9 @@ impl<B: ComputeBackend> Distribution<B> for Beta<B> {
 ///
 /// # Examples
 ///
-/// ```ignore
-/// use aleator_core::distributions::v2::continuous::Gamma;
-/// use aleator_core::distributions::v2::Distribution;
-/// use aleator_core::backend::native::NativeBackend;
+/// ```rust
+/// use aleator_core::distributions::{Gamma, Distribution};
+/// use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
 /// use rand::rng;
 ///
 /// let backend = NativeBackend::<f64>::new();

@@ -1,577 +1,249 @@
-//! Comprehensive tests for the unified tensor backend architecture
-
-#[cfg(test)]
-mod tests {
-    use aleator_core::backend::{
-        compute::ComputeBackend,
-        scalar::{IntoTensor, Scalar},
-        tensor_ops::TensorOps,
-    };
-
-    // Mock tensor type for testing
-    #[derive(Clone, Debug)]
-    struct MockTensor {
-        data: Vec<f64>,
-        shape: Vec<usize>,
-    }
-
-    impl TensorOps for MockTensor {
-        fn scalar(value: f64) -> Self {
-            Self {
-                data: vec![value],
-                shape: vec![], // 0D tensor
-            }
-        }
-
-        fn as_scalar(&self) -> f64 {
-            assert!(self.is_scalar(), "Tensor is not a scalar: shape={:?}", self.shape);
-            self.data[0]
-        }
-
-        fn is_scalar(&self) -> bool {
-            self.shape.is_empty() || self.shape == vec![1]
-        }
-
-        fn shape(&self) -> &[usize] {
-            &self.shape
-        }
-
-        fn from_data(data: &[f64], shape: &[usize]) -> Self {
-            let expected_len: usize = shape.iter().product();
-            assert_eq!(
-                data.len(),
-                expected_len,
-                "Data length {} doesn't match shape {:?} (expected {})",
-                data.len(),
-                shape,
-                expected_len
-            );
-
-            Self {
-                data: data.to_vec(),
-                shape: shape.to_vec(),
-            }
-        }
-
-        fn to_vec(&self) -> Vec<f64> {
-            self.data.clone()
-        }
-    }
-
-    // Mock backend for testing
-    #[derive(Debug)]
-    struct MockBackend;
-
-    impl ComputeBackend for MockBackend {
-        type Tensor = MockTensor;
-
-        fn add(&self, a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
-            // Simple implementation for testing - no broadcasting yet
-            if a.shape != b.shape {
-                panic!("Shape mismatch: {:?} vs {:?}", a.shape, b.shape);
-            }
-
-            let data: Vec<f64> = a.data.iter().zip(&b.data).map(|(x, y)| x + y).collect();
-
-            MockTensor {
-                data,
-                shape: a.shape.clone(),
-            }
-        }
-
-        fn sub(&self, a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
-            if a.shape != b.shape {
-                panic!("Shape mismatch: {:?} vs {:?}", a.shape, b.shape);
-            }
-
-            let data: Vec<f64> = a.data.iter().zip(&b.data).map(|(x, y)| x - y).collect();
-
-            MockTensor {
-                data,
-                shape: a.shape.clone(),
-            }
-        }
-
-        fn mul(&self, a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
-            if a.shape != b.shape {
-                panic!("Shape mismatch: {:?} vs {:?}", a.shape, b.shape);
-            }
-
-            let data: Vec<f64> = a.data.iter().zip(&b.data).map(|(x, y)| x * y).collect();
-
-            MockTensor {
-                data,
-                shape: a.shape.clone(),
-            }
-        }
-
-        fn div(&self, a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
-            if a.shape != b.shape {
-                panic!("Shape mismatch: {:?} vs {:?}", a.shape, b.shape);
-            }
-
-            let data: Vec<f64> = a.data.iter().zip(&b.data).map(|(x, y)| x / y).collect();
-
-            MockTensor {
-                data,
-                shape: a.shape.clone(),
-            }
-        }
-
-        fn neg(&self, x: &Self::Tensor) -> Self::Tensor {
-            MockTensor {
-                data: x.data.iter().map(|v| -v).collect(),
-                shape: x.shape.clone(),
-            }
-        }
-
-        fn exp(&self, x: &Self::Tensor) -> Self::Tensor {
-            MockTensor {
-                data: x.data.iter().map(|v| v.exp()).collect(),
-                shape: x.shape.clone(),
-            }
-        }
-
-        fn log(&self, x: &Self::Tensor) -> Self::Tensor {
-            MockTensor {
-                data: x.data.iter().map(|v| v.ln()).collect(),
-                shape: x.shape.clone(),
-            }
-        }
-
-        fn sqrt(&self, x: &Self::Tensor) -> Self::Tensor {
-            MockTensor {
-                data: x.data.iter().map(|v| v.sqrt()).collect(),
-                shape: x.shape.clone(),
-            }
-        }
-
-        fn pow(&self, base: &Self::Tensor, exp: &Self::Tensor) -> Self::Tensor {
-            if base.shape != exp.shape {
-                panic!("Shape mismatch: {:?} vs {:?}", base.shape, exp.shape);
-            }
-
-            let data: Vec<f64> = base.data.iter().zip(&exp.data).map(|(b, e)| b.powf(*e)).collect();
-
-            MockTensor {
-                data,
-                shape: base.shape.clone(),
-            }
-        }
-
-        fn abs(&self, x: &Self::Tensor) -> Self::Tensor {
-            MockTensor {
-                data: x.data.iter().map(|v| v.abs()).collect(),
-                shape: x.shape.clone(),
-            }
-        }
-
-        fn sin(&self, x: &Self::Tensor) -> Self::Tensor {
-            MockTensor {
-                data: x.data.iter().map(|v| v.sin()).collect(),
-                shape: x.shape.clone(),
-            }
-        }
-
-        fn cos(&self, x: &Self::Tensor) -> Self::Tensor {
-            MockTensor {
-                data: x.data.iter().map(|v| v.cos()).collect(),
-                shape: x.shape.clone(),
-            }
-        }
-
-        fn gt(&self, a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
-            if a.shape != b.shape {
-                panic!("Shape mismatch: {:?} vs {:?}", a.shape, b.shape);
-            }
-
-            let data: Vec<f64> = a
-                .data
-                .iter()
-                .zip(&b.data)
-                .map(|(x, y)| if x > y { 1.0 } else { 0.0 })
-                .collect();
-
-            MockTensor {
-                data,
-                shape: a.shape.clone(),
-            }
-        }
-
-        fn lt(&self, a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
-            if a.shape != b.shape {
-                panic!("Shape mismatch: {:?} vs {:?}", a.shape, b.shape);
-            }
-
-            let data: Vec<f64> = a
-                .data
-                .iter()
-                .zip(&b.data)
-                .map(|(x, y)| if x < y { 1.0 } else { 0.0 })
-                .collect();
-
-            MockTensor {
-                data,
-                shape: a.shape.clone(),
-            }
-        }
-
-        fn eq(&self, a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
-            if a.shape != b.shape {
-                panic!("Shape mismatch: {:?} vs {:?}", a.shape, b.shape);
-            }
-
-            let data: Vec<f64> = a
-                .data
-                .iter()
-                .zip(&b.data)
-                .map(|(x, y)| if (x - y).abs() < f64::EPSILON { 1.0 } else { 0.0 })
-                .collect();
-
-            MockTensor {
-                data,
-                shape: a.shape.clone(),
-            }
-        }
-
-        // Simplified implementations for required methods
-        fn sum(&self, x: &Self::Tensor, axis: Option<usize>) -> Self::Tensor {
-            match axis {
-                None => MockTensor::scalar(x.data.iter().sum()),
-                Some(_) => unimplemented!("Axis-specific sum not implemented in mock"),
-            }
-        }
-
-        fn mean(&self, x: &Self::Tensor, axis: Option<usize>) -> Self::Tensor {
-            match axis {
-                None => {
-                    let mean = x.data.iter().sum::<f64>() / x.data.len() as f64;
-                    MockTensor::scalar(mean)
-                }
-                Some(_) => unimplemented!("Axis-specific mean not implemented in mock"),
-            }
-        }
-
-        fn max(&self, x: &Self::Tensor, axis: Option<usize>) -> Self::Tensor {
-            match axis {
-                None => MockTensor::scalar(x.data.iter().copied().fold(f64::NEG_INFINITY, f64::max)),
-                Some(_) => unimplemented!("Axis-specific max not implemented in mock"),
-            }
-        }
-
-        fn min(&self, x: &Self::Tensor, axis: Option<usize>) -> Self::Tensor {
-            match axis {
-                None => MockTensor::scalar(x.data.iter().copied().fold(f64::INFINITY, f64::min)),
-                Some(_) => unimplemented!("Axis-specific min not implemented in mock"),
-            }
-        }
-
-        fn reshape(&self, x: &Self::Tensor, shape: &[usize]) -> Self::Tensor {
-            let new_size: usize = shape.iter().product();
-            assert_eq!(
-                x.data.len(),
-                new_size,
-                "Cannot reshape tensor of size {} to shape {:?} (size {})",
-                x.data.len(),
-                shape,
-                new_size
-            );
-
-            MockTensor {
-                data: x.data.clone(),
-                shape: shape.to_vec(),
-            }
-        }
-
-        fn broadcast(&self, _x: &Self::Tensor, _shape: &[usize]) -> Self::Tensor {
-            unimplemented!("Broadcasting not implemented in mock")
-        }
-
-        fn squeeze(&self, x: &Self::Tensor, axis: Option<usize>) -> Self::Tensor {
-            let mut new_shape = x.shape.clone();
-            match axis {
-                Some(ax) => {
-                    if ax < new_shape.len() && new_shape[ax] == 1 {
-                        new_shape.remove(ax);
-                    }
-                }
-                None => new_shape.retain(|&dim| dim != 1),
-            }
-
-            MockTensor {
-                data: x.data.clone(),
-                shape: new_shape,
-            }
-        }
-
-        fn unsqueeze(&self, x: &Self::Tensor, axis: usize) -> Self::Tensor {
-            let mut new_shape = x.shape.clone();
-            new_shape.insert(axis, 1);
-
-            MockTensor {
-                data: x.data.clone(),
-                shape: new_shape,
-            }
-        }
-
-        fn matmul(&self, _a: &Self::Tensor, _b: &Self::Tensor) -> Self::Tensor {
-            unimplemented!("Matrix multiplication not implemented in mock")
-        }
-
-        fn transpose(&self, _x: &Self::Tensor) -> Self::Tensor {
-            unimplemented!("Transpose not implemented in mock")
-        }
-
-        fn is_finite(&self, x: &Self::Tensor) -> bool {
-            x.data.iter().all(|v| v.is_finite())
-        }
-
-        fn has_nan(&self, x: &Self::Tensor) -> bool {
-            x.data.iter().any(|v| v.is_nan())
-        }
-    }
-
-    // === TensorOps Tests ===
-
-    #[test]
-    fn test_tensor_ops_scalar_creation() {
-        let scalar = MockTensor::scalar(5.0);
-        assert!(scalar.is_scalar());
-        assert_eq!(scalar.as_scalar(), 5.0);
-        assert!(scalar.shape().is_empty());
-    }
-
-    #[test]
-    fn test_tensor_ops_vector_creation() {
-        let vector = MockTensor::from_data(&[1.0, 2.0, 3.0], &[3]);
-        assert!(!vector.is_scalar());
-        assert_eq!(vector.shape(), &[3]);
-        assert_eq!(vector.to_vec(), vec![1.0, 2.0, 3.0]);
-        assert_eq!(vector.numel(), 3);
-    }
-
-    #[test]
-    fn test_tensor_ops_matrix_creation() {
-        let matrix = MockTensor::from_data(&[1.0, 2.0, 3.0, 4.0], &[2, 2]);
-        assert!(!matrix.is_scalar());
-        assert_eq!(matrix.shape(), &[2, 2]);
-        assert_eq!(matrix.to_vec(), vec![1.0, 2.0, 3.0, 4.0]);
-        assert_eq!(matrix.numel(), 4);
-    }
-
-    #[test]
-    #[should_panic(expected = "Data length 3 doesn't match shape [2, 2] (expected 4)")]
-    fn test_tensor_ops_invalid_shape() {
-        MockTensor::from_data(&[1.0, 2.0, 3.0], &[2, 2]);
-    }
-
-    // === ComputeBackend Tests ===
-
-    #[test]
-    fn test_compute_backend_scalar_arithmetic() {
-        let backend = MockBackend;
-        let a = MockTensor::scalar(3.0);
-        let b = MockTensor::scalar(2.0);
-
-        let sum = backend.add(&a, &b);
-        assert!(sum.is_scalar());
-        assert_eq!(sum.as_scalar(), 5.0);
-
-        let diff = backend.sub(&a, &b);
-        assert_eq!(diff.as_scalar(), 1.0);
-
-        let product = backend.mul(&a, &b);
-        assert_eq!(product.as_scalar(), 6.0);
-
-        let quotient = backend.div(&a, &b);
-        assert_eq!(quotient.as_scalar(), 1.5);
-    }
-
-    #[test]
-    fn test_compute_backend_vector_arithmetic() {
-        let backend = MockBackend;
-        let a = MockTensor::from_data(&[1.0, 2.0, 3.0], &[3]);
-        let b = MockTensor::from_data(&[4.0, 5.0, 6.0], &[3]);
-
-        let sum = backend.add(&a, &b);
-        assert_eq!(sum.to_vec(), vec![5.0, 7.0, 9.0]);
-
-        let product = backend.mul(&a, &b);
-        assert_eq!(product.to_vec(), vec![4.0, 10.0, 18.0]);
-    }
-
-    #[test]
-    fn test_compute_backend_transcendental() {
-        let backend = MockBackend;
-        let x = MockTensor::scalar(2.0);
-
-        let exp_x = backend.exp(&x);
-        assert!((exp_x.as_scalar() - 2.0_f64.exp()).abs() < 1e-10);
-
-        let log_x = backend.log(&x);
-        assert!((log_x.as_scalar() - 2.0_f64.ln()).abs() < 1e-10);
-
-        let sqrt_x = backend.sqrt(&x);
-        assert!((sqrt_x.as_scalar() - 2.0_f64.sqrt()).abs() < 1e-10);
-    }
-
-    #[test]
-    fn test_compute_backend_comparisons() {
-        let backend = MockBackend;
-        let a = MockTensor::from_data(&[1.0, 3.0, 2.0], &[3]);
-        let b = MockTensor::from_data(&[2.0, 2.0, 2.0], &[3]);
-
-        let gt = backend.gt(&a, &b);
-        assert_eq!(gt.to_vec(), vec![0.0, 1.0, 0.0]);
-
-        let lt = backend.lt(&a, &b);
-        assert_eq!(lt.to_vec(), vec![1.0, 0.0, 0.0]);
-
-        let eq = backend.eq(&a, &b);
-        assert_eq!(eq.to_vec(), vec![0.0, 0.0, 1.0]);
-    }
-
-    #[test]
-    fn test_compute_backend_reductions() {
-        let backend = MockBackend;
-        let x = MockTensor::from_data(&[1.0, 2.0, 3.0, 4.0], &[4]);
-
-        let sum = backend.sum(&x, None);
-        assert!(sum.is_scalar());
-        assert_eq!(sum.as_scalar(), 10.0);
-
-        let mean = backend.mean(&x, None);
-        assert_eq!(mean.as_scalar(), 2.5);
-
-        let max = backend.max(&x, None);
-        assert_eq!(max.as_scalar(), 4.0);
-
-        let min = backend.min(&x, None);
-        assert_eq!(min.as_scalar(), 1.0);
-    }
-
-    #[test]
-    fn test_compute_backend_shape_ops() {
-        let backend = MockBackend;
-        let x = MockTensor::from_data(&[1.0, 2.0, 3.0, 4.0], &[4]);
-
-        let reshaped = backend.reshape(&x, &[2, 2]);
-        assert_eq!(reshaped.shape(), &[2, 2]);
-        assert_eq!(reshaped.to_vec(), vec![1.0, 2.0, 3.0, 4.0]);
-
-        let with_dims = MockTensor::from_data(&[1.0, 2.0], &[1, 2, 1]);
-        let squeezed = backend.squeeze(&with_dims, None);
-        assert_eq!(squeezed.shape(), &[2]);
-
-        let unsqueezed = backend.unsqueeze(&x, 1);
-        assert_eq!(unsqueezed.shape(), &[4, 1]);
-    }
-
-    #[test]
-    fn test_compute_backend_utility() {
-        let backend = MockBackend;
-        let finite = MockTensor::from_data(&[1.0, 2.0, 3.0], &[3]);
-        let with_nan = MockTensor::from_data(&[1.0, f64::NAN, 3.0], &[3]);
-        let with_inf = MockTensor::from_data(&[1.0, f64::INFINITY, 3.0], &[3]);
-
-        assert!(backend.is_finite(&finite));
-        assert!(!backend.is_finite(&with_nan));
-        assert!(!backend.is_finite(&with_inf));
-
-        assert!(!backend.has_nan(&finite));
-        assert!(backend.has_nan(&with_nan));
-        assert!(!backend.has_nan(&with_inf));
-    }
-
-    // === Scalar Wrapper Tests ===
-
-    #[test]
-    fn test_scalar_wrapper_creation() {
-        let scalar = Scalar::<MockBackend>::new(5.0);
-        assert_eq!(scalar.value(), 5.0);
-        assert!(scalar.as_tensor().is_scalar());
-    }
-
-    #[test]
-    fn test_scalar_wrapper_conversions() {
-        let value = 3.14;
-        let scalar = Scalar::<MockBackend>::from(value);
-        assert_eq!(scalar.value(), value);
-
-        let tensor: MockTensor = scalar.into_tensor();
-        assert!(tensor.is_scalar());
-        assert_eq!(tensor.as_scalar(), value);
-    }
-
-    #[test]
-    fn test_scalar_wrapper_display() {
-        let scalar = Scalar::<MockBackend>::new(2.71);
-        assert_eq!(format!("{}", scalar), "2.71");
-        assert_eq!(format!("{:?}", scalar), "Scalar(2.71)");
-    }
-
-    // === IntoTensor Tests ===
-
-    #[test]
-    fn test_into_tensor_f64() {
-        let value = 5.0;
-        let tensor: MockTensor = <f64 as IntoTensor<MockBackend>>::into_tensor(value);
-        assert!(tensor.is_scalar());
-        assert_eq!(tensor.as_scalar(), value);
-    }
-
-    #[test]
-    fn test_into_tensor_scalar() {
-        let scalar = Scalar::<MockBackend>::new(3.0);
-        let tensor: MockTensor = scalar.into_tensor();
-        assert!(tensor.is_scalar());
-        assert_eq!(tensor.as_scalar(), 3.0);
-    }
-
-    // Note: IntoTensor for tensors is not implemented to avoid orphan rule conflicts
-    // Users should pass tensors directly instead of using IntoTensor
-
-    // === Integration Tests ===
-
-    #[test]
-    fn test_unified_api_example() {
-        let backend = MockBackend;
-
-        // Function that accepts anything convertible to tensor
-        fn compute_square<B: ComputeBackend>(backend: &B, x: impl IntoTensor<B>) -> B::Tensor {
-            let x_tensor = x.into_tensor();
-            backend.mul(&x_tensor, &x_tensor)
-        }
-
-        // Works with f64
-        let result1 = compute_square(&backend, 3.0);
-        assert_eq!(result1.as_scalar(), 9.0);
-
-        // Works with Scalar wrapper
-        let scalar = Scalar::<MockBackend>::new(4.0);
-        let result2 = compute_square(&backend, scalar);
-        assert_eq!(result2.as_scalar(), 16.0);
-
-        // Works with direct tensor operations (no IntoTensor needed)
-        let tensor = MockTensor::from_data(&[2.0, 3.0], &[2]);
-        let result3 = backend.mul(&tensor, &tensor);
-        assert_eq!(result3.to_vec(), vec![4.0, 9.0]);
-    }
-
-    #[test]
-    fn test_scalar_tensor_equivalence() {
-        let backend = MockBackend;
-
-        // Operations should be equivalent whether using scalars or 1-element tensors
-        let scalar_a = MockTensor::scalar(2.0);
-        let scalar_b = MockTensor::scalar(3.0);
-        let scalar_result = backend.add(&scalar_a, &scalar_b);
-
-        let tensor_a = MockTensor::from_data(&[2.0], &[1]);
-        let tensor_b = MockTensor::from_data(&[3.0], &[1]);
-        let tensor_result = backend.add(&tensor_a, &tensor_b);
-
-        assert_eq!(scalar_result.as_scalar(), 5.0);
-        assert_eq!(tensor_result.to_vec(), vec![5.0]);
-    }
+//! Integration tests for the `ComputeBackend` trait
+
+#![allow(clippy::many_single_char_names)]
+
+use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
+use approx::assert_relative_eq;
+
+#[test]
+fn test_backend_scalar_operations_integration() {
+    let backend = NativeBackend::<f64>::new();
+
+    // Test scalar creation and retrieval
+    let scalar = backend.scalar(42.0);
+    assert!(scalar.is_scalar());
+    assert_relative_eq!(scalar.as_scalar(), 42.0);
+
+    // Test arithmetic operations
+    let a = backend.scalar(10.0);
+    let b = backend.scalar(3.0);
+
+    let sum = backend.add(&a, &b);
+    assert_relative_eq!(sum.as_scalar(), 13.0);
+
+    let diff = backend.sub(&a, &b);
+    assert_relative_eq!(diff.as_scalar(), 7.0);
+
+    let prod = backend.mul(&a, &b);
+    assert_relative_eq!(prod.as_scalar(), 30.0);
+
+    let quot = backend.div(&a, &b);
+    assert!((quot.as_scalar() - 10.0 / 3.0).abs() < 1e-10);
+}
+
+#[test]
+fn test_backend_tensor_creation_integration() {
+    let backend = NativeBackend::<f64>::new();
+
+    // Test vector creation
+    let data = vec![1.0, 2.0, 3.0, 4.0];
+    let tensor = backend.create_from_slice(&data, &[4]);
+
+    assert_eq!(tensor.shape(), &[4]);
+    assert_eq!(tensor.numel(), 4);
+    assert_eq!(tensor.to_vec(), data);
+
+    // Test matrix creation
+    let matrix = backend.create_from_slice(&data, &[2, 2]);
+    assert_eq!(matrix.shape(), &[2, 2]);
+    assert_eq!(matrix.numel(), 4);
+}
+
+#[test]
+fn test_backend_mathematical_functions_integration() {
+    let backend = NativeBackend::<f64>::new();
+
+    // Test exp and log
+    let x = backend.scalar(2.0);
+    let exp_x = backend.exp(&x);
+    let log_exp_x = backend.log(&exp_x);
+
+    assert!((exp_x.as_scalar() - 2.0_f64.exp()).abs() < 1e-10);
+    assert!((log_exp_x.as_scalar() - 2.0).abs() < 1e-10);
+
+    // Test sqrt
+    let four = backend.scalar(4.0);
+    let sqrt_four = backend.sqrt(&four);
+    assert_relative_eq!(sqrt_four.as_scalar(), 2.0);
+
+    // Test pow
+    let base = backend.scalar(2.0);
+    let exp = backend.scalar(3.0);
+    let result = backend.pow(&base, &exp);
+    assert_relative_eq!(result.as_scalar(), 8.0);
+}
+
+#[test]
+fn test_backend_comparison_operations_integration() {
+    let backend = NativeBackend::<f64>::new();
+
+    let a = backend.scalar(5.0);
+    let b = backend.scalar(3.0);
+
+    // Test greater than
+    let gt = backend.gt(&a, &b);
+    assert_relative_eq!(gt.as_scalar(), 1.0); // true
+
+    let gt_rev = backend.gt(&b, &a);
+    assert_relative_eq!(gt_rev.as_scalar(), 0.0); // false
+
+    // Test less than
+    let lt = backend.lt(&b, &a);
+    assert_relative_eq!(lt.as_scalar(), 1.0); // true
+
+    // Test equality
+    let eq = backend.eq(&a, &a);
+    assert_relative_eq!(eq.as_scalar(), 1.0); // true
+
+    let neq = backend.eq(&a, &b);
+    assert_relative_eq!(neq.as_scalar(), 0.0); // false
+}
+
+#[test]
+fn test_backend_reduction_operations_integration() {
+    let backend = NativeBackend::<f64>::new();
+
+    let data = vec![1.0, 2.0, 3.0, 4.0, 5.0];
+    let tensor = backend.create_from_slice(&data, &[5]);
+
+    // Test sum
+    let sum = backend.sum(&tensor, None);
+    assert!(sum.is_scalar());
+    assert_relative_eq!(sum.as_scalar(), 15.0);
+
+    // Test mean
+    let mean = backend.mean(&tensor, None);
+    assert!(mean.is_scalar());
+    assert_relative_eq!(mean.as_scalar(), 3.0);
+
+    // Test max
+    let max = backend.max(&tensor, None);
+    assert_relative_eq!(max.as_scalar(), 5.0);
+
+    // Test min
+    let min = backend.min(&tensor, None);
+    assert_relative_eq!(min.as_scalar(), 1.0);
+}
+
+#[test]
+fn test_backend_shape_operations_integration() {
+    let backend = NativeBackend::<f64>::new();
+
+    // Test reshape
+    let data = vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
+    let tensor = backend.create_from_slice(&data, &[2, 3]);
+
+    let reshaped = backend.reshape(&tensor, &[3, 2]);
+    assert_eq!(reshaped.shape(), &[3, 2]);
+    assert_eq!(reshaped.to_vec(), data);
+
+    let flattened = backend.reshape(&tensor, &[6]);
+    assert_eq!(flattened.shape(), &[6]);
+
+    // Test broadcast
+    let scalar = backend.scalar(7.0);
+    let broadcasted = backend.broadcast(&scalar, &[2, 3]);
+    assert_eq!(broadcasted.shape(), &[2, 3]);
+    assert!(broadcasted.to_vec().iter().all(|&x| (x - 7.0).abs() < f64::EPSILON));
+
+    // Test squeeze
+    let with_ones = backend.create_from_slice(&[1.0, 2.0, 3.0], &[1, 3, 1]);
+    let squeezed = backend.squeeze(&with_ones, None);
+    assert_eq!(squeezed.shape(), &[3]);
+
+    // Test unsqueeze
+    let vec = backend.create_from_slice(&[1.0, 2.0, 3.0], &[3]);
+    let unsqueezed = backend.unsqueeze(&vec, 0);
+    assert_eq!(unsqueezed.shape(), &[1, 3]);
+}
+
+#[test]
+fn test_backend_linear_algebra_integration() {
+    let backend = NativeBackend::<f64>::new();
+
+    // Test matrix multiplication
+    let a = backend.create_from_slice(&[1.0, 2.0, 3.0, 4.0], &[2, 2]);
+    let b = backend.create_from_slice(&[5.0, 6.0, 7.0, 8.0], &[2, 2]);
+
+    let result = backend.matmul(&a, &b);
+    assert_eq!(result.shape(), &[2, 2]);
+
+    // Expected: [[1*5 + 2*7, 1*6 + 2*8], [3*5 + 4*7, 3*6 + 4*8]]
+    //         = [[19, 22], [43, 50]]
+    let expected = vec![19.0, 22.0, 43.0, 50.0];
+    assert_eq!(result.to_vec(), expected);
+
+    // Test transpose
+    let transposed = backend.transpose(&a);
+    assert_eq!(transposed.shape(), &[2, 2]);
+    assert_eq!(transposed.to_vec(), vec![1.0, 3.0, 2.0, 4.0]);
+}
+
+#[test]
+fn test_backend_edge_cases_integration() {
+    let backend = NativeBackend::<f64>::new();
+
+    // Test operations with zero
+    let zero = backend.scalar(0.0);
+    let one = backend.scalar(1.0);
+
+    let sum = backend.add(&zero, &one);
+    assert_relative_eq!(sum.as_scalar(), 1.0);
+
+    let prod = backend.mul(&zero, &one);
+    assert_relative_eq!(prod.as_scalar(), 0.0);
+
+    // Test negative numbers
+    let neg = backend.scalar(-5.0);
+    let pos = backend.scalar(3.0);
+
+    let sum_neg = backend.add(&neg, &pos);
+    assert_relative_eq!(sum_neg.as_scalar(), -2.0);
+
+    let abs_neg = backend.abs(&neg);
+    assert_relative_eq!(abs_neg.as_scalar(), 5.0);
+
+    // Test very small numbers
+    let tiny = backend.scalar(1e-100);
+    let tiny_squared = backend.mul(&tiny, &tiny);
+    assert!(tiny_squared.as_scalar() > 0.0);
+    assert!(tiny_squared.as_scalar() < 1e-99);
+}
+
+#[test]
+fn test_backend_chained_operations_integration() {
+    let backend = NativeBackend::<f64>::new();
+
+    // Test complex expression: (a + b) * c - d / e
+    let a = backend.scalar(2.0);
+    let b = backend.scalar(3.0);
+    let c = backend.scalar(4.0);
+    let d = backend.scalar(10.0);
+    let e = backend.scalar(2.0);
+
+    let sum = backend.add(&a, &b); // 5
+    let prod = backend.mul(&sum, &c); // 20
+    let quot = backend.div(&d, &e); // 5
+    let result = backend.sub(&prod, &quot); // 15
+
+    assert_relative_eq!(result.as_scalar(), 15.0);
+}
+
+#[test]
+fn test_backend_nan_inf_handling() {
+    let backend = NativeBackend::<f64>::new();
+
+    // Test infinity
+    let inf = backend.scalar(f64::INFINITY);
+    assert!(!backend.is_finite(&inf));
+
+    // Test NaN detection
+    let zero = backend.scalar(0.0);
+    let nan_result = backend.div(&zero, &zero);
+    assert!(backend.has_nan(&nan_result));
+
+    // Test finite values
+    let finite = backend.scalar(42.0);
+    assert!(backend.is_finite(&finite));
+    assert!(!backend.has_nan(&finite));
 }

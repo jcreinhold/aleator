@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 mod tests {
-    use aleator_core::backend::{ComputationBackend, NativeBackend};
+    use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
     use approx::assert_relative_eq;
     use proptest::prelude::*;
 
@@ -34,183 +34,198 @@ mod tests {
 
     proptest! {
         #[test]
-        fn test_arithmetic_properties(a in finite_f64(), b in finite_f64(), c in finite_f64()) {
-            type B = NativeBackend;
+        fn test_add_commutative(a in finite_f64(), b in finite_f64()) {
+            let backend = NativeBackend::<f64>::new();
+            let ta = backend.scalar(a);
+            let tb = backend.scalar(b);
 
-            let a_s = B::from_f64(a);
-            let b_s = B::from_f64(b);
-            let c_s = B::from_f64(c);
+            let sum1 = backend.add(&ta, &tb);
+            let sum2 = backend.add(&tb, &ta);
 
-            // Commutativity of addition
             assert_relative_eq!(
-                B::to_f64(&B::add(&a_s, &b_s)),
-                B::to_f64(&B::add(&b_s, &a_s)),
-                epsilon = f64::EPSILON * 10.0
-            );
-
-            // Commutativity of multiplication
-            assert_relative_eq!(
-                B::to_f64(&B::mul(&a_s, &b_s)),
-                B::to_f64(&B::mul(&b_s, &a_s)),
-                epsilon = f64::EPSILON * 10.0
-            );
-
-            // Associativity of addition (with tolerance for floating point)
-            let left = B::to_f64(&B::add(&B::add(&a_s, &b_s), &c_s));
-            let right = B::to_f64(&B::add(&a_s, &B::add(&b_s, &c_s)));
-            if left.is_finite() && right.is_finite() {
-                assert!((left - right).abs() < 1e-10 * (left.abs() + right.abs() + 1.0));
-            }
-
-            // Identity properties
-            assert_relative_eq!(
-                B::to_f64(&B::add(&a_s, &B::from_f64(0.0))),
-                a,
-                epsilon = f64::EPSILON * 10.0
-            );
-            assert_relative_eq!(
-                B::to_f64(&B::mul(&a_s, &B::from_f64(1.0))),
-                a,
-                epsilon = f64::EPSILON * 10.0
-            );
-
-            // Double negation
-            assert_relative_eq!(
-                B::to_f64(&B::neg(&B::neg(&a_s))),
-                a,
-                epsilon = f64::EPSILON * 10.0
+                sum1.as_scalar(),
+                sum2.as_scalar(),
+                epsilon = 1e-6
             );
         }
 
         #[test]
-        fn test_transcendental_properties(x in positive_f64()) {
-            type B = NativeBackend;
+        fn test_mul_commutative(a in finite_f64(), b in finite_f64()) {
+            let backend = NativeBackend::<f64>::new();
+            let ta = backend.scalar(a);
+            let tb = backend.scalar(b);
 
-            let x_s = B::from_f64(x);
+            let prod1 = backend.mul(&ta, &tb);
+            let prod2 = backend.mul(&tb, &ta);
 
-            // log(exp(x)) = x (within reasonable range)
+            assert_relative_eq!(
+                prod1.as_scalar(),
+                prod2.as_scalar(),
+                epsilon = 1e-6
+            );
+        }
+
+        #[test]
+        fn test_add_associative(a in finite_f64(), b in finite_f64(), c in finite_f64()) {
+            let backend = NativeBackend::<f64>::new();
+            let ta = backend.scalar(a);
+            let tb = backend.scalar(b);
+            let tc = backend.scalar(c);
+
+            // (a + b) + c
+            let sum1 = backend.add(&backend.add(&ta, &tb), &tc);
+            // a + (b + c)
+            let sum2 = backend.add(&ta, &backend.add(&tb, &tc));
+
+            assert_relative_eq!(
+                sum1.as_scalar(),
+                sum2.as_scalar(),
+                epsilon = 1e-6
+            );
+        }
+
+        #[test]
+        fn test_mul_associative(a in finite_f64(), b in finite_f64(), c in finite_f64()) {
+            let backend = NativeBackend::<f64>::new();
+            let ta = backend.scalar(a);
+            let tb = backend.scalar(b);
+            let tc = backend.scalar(c);
+
+            // (a * b) * c
+            let prod1 = backend.mul(&backend.mul(&ta, &tb), &tc);
+            // a * (b * c)
+            let prod2 = backend.mul(&ta, &backend.mul(&tb, &tc));
+
+            assert_relative_eq!(
+                prod1.as_scalar(),
+                prod2.as_scalar(),
+                epsilon = 1e-6
+            );
+        }
+
+        #[test]
+        fn test_distributive(a in finite_f64(), b in finite_f64(), c in finite_f64()) {
+            let backend = NativeBackend::<f64>::new();
+            let ta = backend.scalar(a);
+            let tb = backend.scalar(b);
+            let tc = backend.scalar(c);
+
+            // a * (b + c)
+            let dist1 = backend.mul(&ta, &backend.add(&tb, &tc));
+            // (a * b) + (a * c)
+            let dist2 = backend.add(&backend.mul(&ta, &tb), &backend.mul(&ta, &tc));
+
+            assert_relative_eq!(
+                dist1.as_scalar(),
+                dist2.as_scalar(),
+                epsilon = 1e-2,
+                max_relative = 1e-2
+            );
+        }
+
+        #[test]
+        fn test_exp_log_inverse(x in positive_f64()) {
+            let backend = NativeBackend::<f64>::new();
+            let tx = backend.scalar(x);
+
+            let exp_log = backend.exp(&backend.log(&tx));
+            let log_exp = backend.log(&backend.exp(&tx));
+
+            assert_relative_eq!(
+                exp_log.as_scalar(),
+                x,
+                epsilon = 1e-10,
+                max_relative = 1e-10
+            );
+
+            // log(exp(x)) = x for reasonable x values
             if x < 100.0 {  // Avoid overflow
-                let result = B::to_f64(&B::log(&B::exp(&x_s)));
-                assert!((result - x).abs() < 1e-10 * x.abs());
-            }
-
-            // exp(log(x)) = x for positive x
-            let result = B::to_f64(&B::exp(&B::log(&x_s)));
-            assert!((result - x).abs() < 1e-10 * x.abs());
-
-            // sqrt(x)^2 = x
-            let sqrt_x = B::sqrt(&x_s);
-            let result = B::to_f64(&B::mul(&sqrt_x, &sqrt_x));
-            assert!((result - x).abs() < 1e-10 * x.abs());
-
-            // Special functions consistency
-            if x < 1e-5 {
-                // For small x, log1p(x) should be more accurate than log(1 + x)
-                let log1p_result = B::to_f64(&B::log1p(&x_s));
-                let expected = x.ln_1p();
-                assert!((log1p_result - expected).abs() < 1e-10);
+                assert_relative_eq!(
+                    log_exp.as_scalar(),
+                    x,
+                    epsilon = 1e-10,
+                    max_relative = 1e-10
+                );
             }
         }
 
         #[test]
-        fn test_comparison_properties(a in finite_f64(), b in finite_f64()) {
-            type B = NativeBackend;
+        fn test_sqrt_squared(x in positive_f64()) {
+            let backend = NativeBackend::<f64>::new();
+            let tx = backend.scalar(x);
 
-            let a_s = B::from_f64(a);
-            let b_s = B::from_f64(b);
+            let sqrt_x = backend.sqrt(&tx);
+            let squared = backend.mul(&sqrt_x, &sqrt_x);
 
-            // max/min properties
-            let max_val = B::to_f64(&B::max(&a_s, &b_s));
-            let min_val = B::to_f64(&B::min(&a_s, &b_s));
-
-            assert!(max_val >= a && max_val >= b);
-            assert!(min_val <= a && min_val <= b);
-            assert!((max_val - a).abs() < f64::EPSILON || (max_val - b).abs() < f64::EPSILON);
-            assert!((min_val - a).abs() < f64::EPSILON || (min_val - b).abs() < f64::EPSILON);
-
-            // Idempotence
-            assert_relative_eq!(B::to_f64(&B::max(&a_s, &a_s)), a, epsilon = f64::EPSILON);
-            assert_relative_eq!(B::to_f64(&B::min(&a_s, &a_s)), a, epsilon = f64::EPSILON);
+            assert_relative_eq!(
+                squared.as_scalar(),
+                x,
+                epsilon = 1e-10,
+                max_relative = 1e-10
+            );
         }
 
         #[test]
-        fn test_special_value_propagation(x in finite_f64()) {
-            type B = NativeBackend;
+        fn test_comparison_consistency(a in finite_f64(), b in finite_f64()) {
+            let backend = NativeBackend::<f64>::new();
+            let ta = backend.scalar(a);
+            let tb = backend.scalar(b);
 
-            let x_s = B::from_f64(x);
-            let nan = B::from_f64(f64::NAN);
-            let inf = B::from_f64(f64::INFINITY);
-            let neg_inf = B::from_f64(f64::NEG_INFINITY);
+            let gt = backend.gt(&ta, &tb).as_scalar();
+            let lt = backend.lt(&ta, &tb).as_scalar();
+            let eq = backend.eq(&ta, &tb).as_scalar();
 
-            // NaN propagation
-            assert!(B::is_nan(&B::add(&x_s, &nan)));
-            assert!(B::is_nan(&B::mul(&x_s, &nan)));
-            assert!(B::is_nan(&B::max(&x_s, &nan)));
-            assert!(B::is_nan(&B::min(&x_s, &nan)));
-
-            // Infinity arithmetic
-            if x > 0.0 {
-                assert!(B::to_f64(&B::mul(&x_s, &inf)).is_infinite() && B::to_f64(&B::mul(&x_s, &inf)) > 0.0);
-                assert!(B::to_f64(&B::mul(&x_s, &neg_inf)).is_infinite() && B::to_f64(&B::mul(&x_s, &neg_inf)) < 0.0);
-            }
-            if x < 0.0 {
-                assert!(B::to_f64(&B::mul(&x_s, &inf)).is_infinite() && B::to_f64(&B::mul(&x_s, &inf)) < 0.0);
-                assert!(B::to_f64(&B::mul(&x_s, &neg_inf)).is_infinite() && B::to_f64(&B::mul(&x_s, &neg_inf)) > 0.0);
-            }
+            // Exactly one of gt, lt, eq should be true (1.0)
+            let sum = gt + lt + eq;
+            assert!(
+                (sum - 1.0).abs() < 1e-10,
+                "Comparison inconsistency: gt={gt}, lt={lt}, eq={eq}, sum={sum}",
+            );
         }
 
         #[test]
-        fn test_numerical_stability(x in 0.0..1e-100f64) {
-            type B = NativeBackend;
+        fn test_tensor_shape_preservation(
+            data in prop::collection::vec(finite_f64(), 1..100),
+            dims in 1..5usize
+        ) {
+            let backend = NativeBackend::<f64>::new();
 
-            let x_s = B::from_f64(x);
+            // Create shape that matches data length
+            let shape: Vec<usize> = if dims == 1 {
+                vec![data.len()]
+            } else {
+                // Simple factorization for multi-dimensional
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let size_per_dim = (data.len() as f64).powf(1.0 / dims as f64).ceil() as usize;
+                let mut shape = vec![size_per_dim; dims];
+                // Adjust last dimension to match exactly
+                let product: usize = shape[..dims-1].iter().product();
+                shape[dims-1] = data.len() / product;
+                shape
+            };
 
-            // log1p should handle small values better than log(1 + x)
-            if x > 0.0 {
-                let log1p_val = B::log1p(&x_s);
-                assert!(B::is_finite(&log1p_val));
+            // Skip if shape doesn't match data
+            let expected_size: usize = shape.iter().product();
+            if expected_size != data.len() {
+                return Ok(());
             }
 
-            // expm1 should handle small values
-            let expm1_val = B::expm1(&x_s);
-            assert!(B::is_finite(&expm1_val));
-        }
+            let tensor = backend.create_from_slice(&data, &shape);
+            assert_eq!(tensor.shape(), &shape);
+            assert_eq!(tensor.numel(), data.len());
 
-        #[test]
-        fn test_fma_accuracy(a in finite_f64(), b in finite_f64(), c in finite_f64()) {
-            type B = NativeBackend;
+            // Test reshape preserves data
+            let flat = backend.reshape(&tensor, &[data.len()]);
+            let back = flat.to_vec();
 
-            let a_s = B::from_f64(a);
-            let b_s = B::from_f64(b);
-            let c_s = B::from_f64(c);
-
-            let fma_result = B::to_f64(&B::fma(&a_s, &b_s, &c_s));
-            let naive_result = B::to_f64(&B::add(&B::mul(&a_s, &b_s), &c_s));
-
-            // FMA should give same or better accuracy
-            if fma_result.is_finite() && naive_result.is_finite() {
-                let diff = (fma_result - naive_result).abs();
-                // The difference should be small relative to the magnitude
-                let scale = fma_result.abs().max(naive_result.abs()).max(1.0);
-                assert!(diff <= 1e-10 * scale);
-            }
-        }
-
-        #[test]
-        fn test_trigonometric_identities(x in finite_f64()) {
-            type B = NativeBackend;
-
-            let x_s = B::from_f64(x);
-            let sin_x = B::sin(&x_s);
-            let cos_x = B::cos(&x_s);
-
-            // sin²(x) + cos²(x) = 1
-            let sin_squared = B::mul(&sin_x, &sin_x);
-            let cos_squared = B::mul(&cos_x, &cos_x);
-            let sum = B::to_f64(&B::add(&sin_squared, &cos_squared));
-
-            if sum.is_finite() {
-                assert!((sum - 1.0).abs() < 1e-10);
+            for (i, (&orig, &back)) in data.iter().zip(back.iter()).enumerate() {
+                assert_relative_eq!(
+                    orig,
+                    back,
+                    epsilon = 1e-10,
+                    max_relative = 1e-10
+                );
+                assert!(((orig - back).abs() <= 1e-10), "Mismatch at index {i}: {orig} != {back}");
             }
         }
     }

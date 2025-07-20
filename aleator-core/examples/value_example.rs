@@ -2,14 +2,14 @@
 
 use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
 use aleator_core::distributions::{Distribution, normal, uniform};
-use rand::thread_rng;
+use rand::rng;
 
 fn main() {
     println!("Testing unified tensor backend system...");
 
     // Create a backend instance
     let backend = NativeBackend::<f64>::new();
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     // Test scalar operations (0D tensors)
     let a = backend.scalar(2.0);

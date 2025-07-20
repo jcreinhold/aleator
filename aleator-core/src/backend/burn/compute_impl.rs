@@ -9,17 +9,17 @@ use burn::prelude::*;
 use std::fmt::{self, Debug};
 use std::marker::PhantomData;
 
-/// Burn computation backend using the unified architecture.
+/// Burn computation backend.
 ///
 /// This backend leverages Burn's tensor operations and autodiff capabilities
-/// while conforming to our simplified `ComputeBackend` trait.
+/// while conforming to our `ComputeBackend` trait.
 #[derive(Clone)]
-pub struct UnifiedBurnBackend<B: Backend> {
+pub struct BurnBackend<B: Backend> {
     device: B::Device,
     _phantom: PhantomData<B>,
 }
 
-impl<B: Backend> UnifiedBurnBackend<B> {
+impl<B: Backend> BurnBackend<B> {
     /// Create a new Burn backend with the default device.
     pub fn new() -> Self {
         Self {
@@ -42,19 +42,19 @@ impl<B: Backend> UnifiedBurnBackend<B> {
     }
 }
 
-impl<B: Backend> Default for UnifiedBurnBackend<B> {
+impl<B: Backend> Default for BurnBackend<B> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<B: Backend> Debug for UnifiedBurnBackend<B> {
+impl<B: Backend> Debug for BurnBackend<B> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "UnifiedBurnBackend<{}>", std::any::type_name::<B>())
+        write!(f, "BurnBackend<{}>", std::any::type_name::<B>())
     }
 }
 
-impl<B: Backend> ComputeBackend for UnifiedBurnBackend<B> {
+impl<B: Backend> ComputeBackend for BurnBackend<B> {
     type Tensor = BurnTensor<B>;
 
     // === Arithmetic Operations ===
@@ -407,13 +407,13 @@ fn broadcast_shapes(a: &[usize], b: &[usize]) -> Vec<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use burn::backend::NdArray;
+    use burn_ndarray::NdArray;
 
     type TestBackend = NdArray;
 
     #[test]
     fn test_arithmetic_operations() {
-        let backend = UnifiedBurnBackend::<TestBackend>::new();
+        let backend = BurnBackend::<TestBackend>::new();
 
         let a = backend.scalar(2.0);
         let b = backend.scalar(3.0);
@@ -436,7 +436,7 @@ mod tests {
 
     #[test]
     fn test_mathematical_functions() {
-        let backend = UnifiedBurnBackend::<TestBackend>::new();
+        let backend = BurnBackend::<TestBackend>::new();
 
         let x = backend.scalar(2.0);
 
@@ -452,7 +452,7 @@ mod tests {
 
     #[test]
     fn test_comparison_operations() {
-        let backend = UnifiedBurnBackend::<TestBackend>::new();
+        let backend = BurnBackend::<TestBackend>::new();
 
         let a = backend.scalar(2.0);
         let b = backend.scalar(3.0);
@@ -469,10 +469,10 @@ mod tests {
 
     #[test]
     fn test_reduction_operations() {
-        let backend = UnifiedBurnBackend::<TestBackend>::new();
+        let backend = BurnBackend::<TestBackend>::new();
 
         let data = vec![1.0, 2.0, 3.0, 4.0];
-        let tensor = backend.from_slice(&data, &[4]);
+        let tensor = backend.create_from_slice(&data, &[4]);
 
         let sum = backend.sum(&tensor, None);
         assert!(sum.is_scalar());

@@ -26,9 +26,9 @@ use crate::backend::ComputeBackend;
 ///
 /// # Examples
 ///
-/// ```ignore
-/// use aleator_core::distributions::v2::normal;
-/// use aleator_core::backend::native::NativeBackend;
+/// ```rust
+/// use aleator_core::distributions::normal;
+/// use aleator_core::backend::NativeBackend;
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// let dist = normal(&backend, 100.0, 15.0);
@@ -52,9 +52,9 @@ pub fn normal<B: ComputeBackend + Clone>(backend: &B, mean: f64, std: f64) -> No
 ///
 /// # Examples
 ///
-/// ```ignore
-/// use aleator_core::distributions::v2::uniform;
-/// use aleator_core::backend::native::NativeBackend;
+/// ```rust
+/// use aleator_core::distributions::uniform;
+/// use aleator_core::backend::NativeBackend;
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// let dist = uniform(&backend, 0.0, 1.0);
@@ -78,9 +78,9 @@ pub fn uniform<B: ComputeBackend + Clone>(backend: &B, min: f64, max: f64) -> Un
 ///
 /// # Examples
 ///
-/// ```ignore
-/// use aleator_core::distributions::v2::beta;
-/// use aleator_core::backend::native::NativeBackend;
+/// ```rust
+/// use aleator_core::distributions::beta;
+/// use aleator_core::backend::NativeBackend;
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// // Uniform prior over probabilities
@@ -105,9 +105,9 @@ pub fn beta<B: ComputeBackend + Clone>(backend: &B, alpha: f64, beta: f64) -> Be
 ///
 /// # Examples
 ///
-/// ```ignore
-/// use aleator_core::distributions::v2::gamma;
-/// use aleator_core::backend::native::NativeBackend;
+/// ```rust
+/// use aleator_core::distributions::gamma;
+/// use aleator_core::backend::NativeBackend;
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// // Exponential distribution (shape = 1)
@@ -133,9 +133,9 @@ pub fn gamma<B: ComputeBackend + Clone>(backend: &B, shape: f64, rate: f64) -> G
 ///
 /// # Examples
 ///
-/// ```ignore
-/// use aleator_core::distributions::v2::bernoulli;
-/// use aleator_core::backend::native::NativeBackend;
+/// ```rust
+/// use aleator_core::distributions::bernoulli;
+/// use aleator_core::backend::NativeBackend;
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// // Biased coin
@@ -162,9 +162,9 @@ pub fn bernoulli<B: ComputeBackend + Clone>(backend: &B, p: f64) -> Bernoulli<B>
 ///
 /// # Examples
 ///
-/// ```ignore
-/// use aleator_core::distributions::v2::categorical;
-/// use aleator_core::backend::native::NativeBackend;
+/// ```rust
+/// use aleator_core::distributions::categorical;
+/// use aleator_core::backend::NativeBackend;
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// // Weighted die
@@ -181,9 +181,9 @@ pub fn categorical<B: ComputeBackend + Clone>(backend: &B, probs: &[f64]) -> Cat
 ///
 /// # Examples
 ///
-/// ```ignore
-/// use aleator_core::distributions::v2::standard_normal;
-/// use aleator_core::backend::native::NativeBackend;
+/// ```rust
+/// use aleator_core::distributions::standard_normal;
+/// use aleator_core::backend::NativeBackend;
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// let dist = standard_normal(&backend);
@@ -197,9 +197,9 @@ pub fn standard_normal<B: ComputeBackend + Clone>(backend: &B) -> Normal<B> {
 ///
 /// # Examples
 ///
-/// ```ignore
-/// use aleator_core::distributions::v2::standard_uniform;
-/// use aleator_core::backend::native::NativeBackend;
+/// ```rust
+/// use aleator_core::distributions::standard_uniform;
+/// use aleator_core::backend::NativeBackend;
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// let dist = standard_uniform(&backend);
@@ -213,9 +213,9 @@ pub fn standard_uniform<B: ComputeBackend + Clone>(backend: &B) -> Uniform<B> {
 ///
 /// # Examples
 ///
-/// ```ignore
-/// use aleator_core::distributions::v2::fair_coin;
-/// use aleator_core::backend::native::NativeBackend;
+/// ```rust
+/// use aleator_core::distributions::fair_coin;
+/// use aleator_core::backend::NativeBackend;
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// let dist = fair_coin(&backend);
@@ -238,9 +238,9 @@ pub fn fair_coin<B: ComputeBackend + Clone>(backend: &B) -> Bernoulli<B> {
 ///
 /// # Examples
 ///
-/// ```ignore
-/// use aleator_core::distributions::v2::uniform_categorical;
-/// use aleator_core::backend::native::NativeBackend;
+/// ```rust
+/// use aleator_core::distributions::uniform_categorical;
+/// use aleator_core::backend::NativeBackend;
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// // Fair 6-sided die

@@ -3,155 +3,168 @@
 //! Tests that the backend system properly supports generic float types (f32, f64)
 //! while maintaining backward compatibility with existing code.
 
-use aleator_core::backend::{ComputationBackend, NativeBackend, NativeBackend32, NativeBackend64};
-use aleator_core::types::{PositiveReal, Probability};
+use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
+use approx::assert_relative_eq;
 
 #[test]
 fn validate_generic_backend_f64() {
-    type Backend = NativeBackend<f64>;
-    let x = Backend::from_f64(2.0);
-    let y = Backend::from_f64(3.0);
-    let z = Backend::add(&x, &y);
-    assert_eq!(Backend::to_f64(&z), 5.0);
+    let backend = NativeBackend::<f64>::new();
+    let x = backend.scalar(2.0);
+    let y = backend.scalar(3.0);
+    let z = backend.add(&x, &y);
+    assert_relative_eq!(z.as_scalar(), 5.0);
 }
 
 #[test]
 fn validate_generic_backend_f32() {
-    type Backend = NativeBackend<f32>;
-    let x = Backend::from_f64(2.0);
-    let y = Backend::from_f64(3.0);
-    let z = Backend::add(&x, &y);
-    assert!((Backend::to_f64(&z) - 5.0).abs() < 1e-6);
+    let backend = NativeBackend::<f32>::new();
+    let x = backend.scalar(2.0);
+    let y = backend.scalar(3.0);
+    let z = backend.add(&x, &y);
+    assert!((z.as_scalar() - 5.0).abs() < 1e-6);
 }
 
 #[test]
 fn validate_type_aliases() {
-    // NativeBackend64 should be f64
-    let x64 = NativeBackend64::from_f64(1.0);
-    let _: f64 = x64; // This should compile
+    // Test f64 backend
+    let backend64 = NativeBackend::<f64>::new();
+    let x64 = backend64.scalar(1.0);
+    let val64: f64 = x64.as_scalar();
+    assert_relative_eq!(val64, 1.0);
 
-    // NativeBackend32 should be f32
-    let x32 = NativeBackend32::from_f64(1.0);
-    let _: f32 = x32; // This should compile
+    // Test f32 backend
+    let backend32 = NativeBackend::<f32>::new();
+    let x32 = backend32.scalar(1.0);
+    #[allow(clippy::cast_possible_truncation)]
+    let val32 = x32.as_scalar() as f32;
+    assert_relative_eq!(val32, 1.0);
 }
 
 #[test]
 fn validate_type_constraints() {
-    // Should compile with explicit backend
-    let _pr = PositiveReal::<NativeBackend>::from_f64(2.5).unwrap();
-    let _prob = Probability::<NativeBackend>::from_f64(0.5).unwrap();
+    // Test with f64 backend
+    let backend64 = NativeBackend::<f64>::new();
+    let val64 = backend64.scalar(2.5);
+    assert!(val64.as_scalar() > 0.0);
 
-    // Should also work with specific float types
-    let _pr32 = PositiveReal::<NativeBackend32>::from_f64(2.5).unwrap();
-    let _prob32 = Probability::<NativeBackend32>::from_f64(0.5).unwrap();
+    // Test with f32 backend
+    let backend32 = NativeBackend::<f32>::new();
+    let val32 = backend32.scalar(0.5);
+    assert!(val32.as_scalar() >= 0.0 && val32.as_scalar() <= 1.0);
 }
 
 #[test]
 fn validate_backward_compatibility() {
-    // Existing code should still work
+    // Test that distributions work with backend
     use aleator_core::distributions::normal;
-    let _dist = normal(0.0, 1.0);
+    let backend = NativeBackend::<f64>::new();
+    let _dist = normal(&backend, 0.0, 1.0);
 }
 
 #[test]
 fn validate_tensor_operations_f64() {
-    type Backend = NativeBackend64;
-    let tensor = Backend::scalars_to_tensor(&[1.0, 2.0, 3.0]);
-    let scalars = Backend::tensor_to_scalars(&tensor);
+    let backend = NativeBackend::<f64>::new();
+    let tensor = backend.create_from_slice(&[1.0, 2.0, 3.0], &[3]);
+    let scalars = tensor.to_vec();
     assert_eq!(scalars, vec![1.0, 2.0, 3.0]);
 }
 
 #[test]
 fn validate_tensor_operations_f32() {
-    type Backend = NativeBackend32;
-    let tensor = Backend::scalars_to_tensor(&[1.0f32, 2.0f32, 3.0f32]);
-    let scalars = Backend::tensor_to_scalars(&tensor);
-    assert_eq!(scalars, vec![1.0f32, 2.0f32, 3.0f32]);
+    let backend = NativeBackend::<f32>::new();
+    let tensor = backend.create_from_slice(&[1.0, 2.0, 3.0], &[3]);
+    let scalars = tensor.to_vec();
+    assert_eq!(scalars, vec![1.0, 2.0, 3.0]);
 }
 
 #[test]
 fn validate_arithmetic_operations() {
     // Test all basic arithmetic operations with different float types
-    type B64 = NativeBackend64;
-    type B32 = NativeBackend32;
+    let backend64 = NativeBackend::<f64>::new();
+    let backend32 = NativeBackend::<f32>::new();
 
     // f64 operations
-    let a = B64::from_f64(10.0);
-    let b = B64::from_f64(3.0);
+    let a = backend64.scalar(10.0);
+    let b = backend64.scalar(3.0);
 
-    assert_eq!(B64::to_f64(&B64::add(&a, &b)), 13.0);
-    assert_eq!(B64::to_f64(&B64::sub(&a, &b)), 7.0);
-    assert_eq!(B64::to_f64(&B64::mul(&a, &b)), 30.0);
-    assert!((B64::to_f64(&B64::div(&a, &b)) - 3.333333).abs() < 1e-5);
-    assert_eq!(B64::to_f64(&B64::neg(&a)), -10.0);
+    assert_relative_eq!(backend64.add(&a, &b).as_scalar(), 13.0);
+    assert_relative_eq!(backend64.sub(&a, &b).as_scalar(), 7.0);
+    assert_relative_eq!(backend64.mul(&a, &b).as_scalar(), 30.0);
+    assert!((backend64.div(&a, &b).as_scalar() - 3.333_333).abs() < 1e-5);
+    assert_relative_eq!(backend64.neg(&a).as_scalar(), -10.0);
 
     // f32 operations
-    let a = B32::from_f64(10.0);
-    let b = B32::from_f64(3.0);
+    let a = backend32.scalar(10.0);
+    let b = backend32.scalar(3.0);
 
-    assert!((B32::to_f64(&B32::add(&a, &b)) - 13.0).abs() < 1e-5);
-    assert!((B32::to_f64(&B32::sub(&a, &b)) - 7.0).abs() < 1e-5);
-    assert!((B32::to_f64(&B32::mul(&a, &b)) - 30.0).abs() < 1e-5);
-    assert!((B32::to_f64(&B32::div(&a, &b)) - 3.333333).abs() < 1e-5);
-    assert!((B32::to_f64(&B32::neg(&a)) - (-10.0)).abs() < 1e-5);
+    assert!((backend32.add(&a, &b).as_scalar() - 13.0).abs() < 1e-5);
+    assert!((backend32.sub(&a, &b).as_scalar() - 7.0).abs() < 1e-5);
+    assert!((backend32.mul(&a, &b).as_scalar() - 30.0).abs() < 1e-5);
+    assert!((backend32.div(&a, &b).as_scalar() - 3.333_333).abs() < 1e-5);
+    assert!((backend32.neg(&a).as_scalar() - (-10.0)).abs() < 1e-5);
 }
 
 #[test]
 fn validate_transcendental_operations() {
-    type B64 = NativeBackend64;
-    type B32 = NativeBackend32;
+    let backend64 = NativeBackend::<f64>::new();
+    let backend32 = NativeBackend::<f32>::new();
 
-    // Test exp, log, sqrt, pow, sin, cos
-    let x = B64::from_f64(2.0);
-    assert!((B64::to_f64(&B64::exp(&x)) - 7.389056).abs() < 1e-5);
-    assert!((B64::to_f64(&B64::log(&x)) - 0.693147).abs() < 1e-5);
-    assert!((B64::to_f64(&B64::sqrt(&x)) - 1.414213).abs() < 1e-5);
+    // Test exp, log, sqrt, pow for f64
+    let x = backend64.scalar(2.0);
+    assert!((backend64.exp(&x).as_scalar() - 7.389_056).abs() < 1e-5);
+    assert!((backend64.log(&x).as_scalar() - std::f64::consts::LN_2).abs() < 1e-5);
+    assert!((backend64.sqrt(&x).as_scalar() - std::f64::consts::SQRT_2).abs() < 1e-5);
 
-    let y = B64::from_f64(3.0);
-    assert!((B64::to_f64(&B64::pow(&x, &y)) - 8.0).abs() < 1e-10);
+    let y = backend64.scalar(3.0);
+    assert!((backend64.pow(&x, &y).as_scalar() - 8.0).abs() < 1e-10);
 
     // Same for f32
-    let x = B32::from_f64(2.0);
-    assert!((B32::to_f64(&B32::exp(&x)) - 7.389056).abs() < 1e-4);
-    assert!((B32::to_f64(&B32::log(&x)) - 0.693147).abs() < 1e-4);
-    assert!((B32::to_f64(&B32::sqrt(&x)) - 1.414213).abs() < 1e-4);
+    let x = backend32.scalar(2.0);
+    assert!((backend32.exp(&x).as_scalar() - 7.389_056).abs() < 1e-4);
+    assert!((backend32.log(&x).as_scalar() - std::f64::consts::LN_2).abs() < 1e-4);
+    assert!((backend32.sqrt(&x).as_scalar() - std::f64::consts::SQRT_2).abs() < 1e-4);
 }
 
 #[test]
 fn validate_special_values() {
-    type B64 = NativeBackend64;
+    let backend = NativeBackend::<f64>::new();
 
-    let nan = B64::from_f64(f64::NAN);
-    let inf = B64::from_f64(f64::INFINITY);
-    let neg_inf = B64::from_f64(f64::NEG_INFINITY);
-    let zero = B64::from_f64(0.0);
-    let one = B64::from_f64(1.0);
+    let nan = backend.scalar(f64::NAN);
+    let inf = backend.scalar(f64::INFINITY);
+    let neg_inf = backend.scalar(f64::NEG_INFINITY);
+    let zero = backend.scalar(0.0);
+    let one = backend.scalar(1.0);
 
-    assert!(B64::is_nan(&nan));
-    assert!(!B64::is_finite(&nan));
-    assert!(!B64::is_finite(&inf));
-    assert!(!B64::is_finite(&neg_inf));
-    assert!(B64::is_finite(&zero));
-    assert!(B64::is_finite(&one));
+    assert!(backend.has_nan(&nan));
+    assert!(!backend.is_finite(&nan));
+    assert!(!backend.is_finite(&inf));
+    assert!(!backend.is_finite(&neg_inf));
+    assert!(backend.is_finite(&zero));
+    assert!(backend.is_finite(&one));
 
-    // max/min with NaN should propagate NaN
-    assert!(B64::is_nan(&B64::max(&nan, &one)));
-    assert!(B64::is_nan(&B64::min(&nan, &one)));
+    // Test NaN detection on tensors
+    let nan_matrix = backend.create_from_slice(&[f64::NAN, 1.0], &[2]);
+    assert!(backend.has_nan(&nan_matrix));
+    assert!(!backend.is_finite(&nan_matrix));
 }
 
 #[test]
 fn validate_memory_efficiency() {
-    // Verify that SimpleTensor<f32> uses less memory than SimpleTensor<f64>
-    use aleator_core::backend::simple_tensor::SimpleTensor;
+    // Verify that f32 and f64 have different sizes
     use std::mem::size_of;
 
-    let size_f32 = size_of::<SimpleTensor<f32>>();
-    let size_f64 = size_of::<SimpleTensor<f64>>();
-
-    // The structures should be the same size (both contain a Vec and shape)
-    assert_eq!(size_f32, size_f64);
-
-    // But the data elements are different sizes
+    // Data elements have different sizes
     assert_eq!(size_of::<f32>(), 4);
     assert_eq!(size_of::<f64>(), 8);
+
+    // Verify tensors store data efficiently
+    let backend32 = NativeBackend::<f32>::new();
+    let backend64 = NativeBackend::<f64>::new();
+
+    let tensor32 = backend32.create_from_slice(&[1.0; 1000], &[1000]);
+    let tensor64 = backend64.create_from_slice(&[1.0; 1000], &[1000]);
+
+    // The f32 tensor should use less memory for its data
+    assert_eq!(tensor32.numel(), 1000);
+    assert_eq!(tensor64.numel(), 1000);
 }

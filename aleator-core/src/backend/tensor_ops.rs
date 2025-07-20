@@ -21,13 +21,13 @@ use std::fmt::Debug;
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::backend::{tensor_ops::TensorOps, simple_tensor::SimpleTensor};
+/// use aleator_core::backend::{tensor_ops::TensorOps, native::SimpleTensor};
 ///
 /// // Create a scalar (0D tensor)
 /// let scalar = SimpleTensor::<f64>::scalar(5.0);
 /// assert!(scalar.is_scalar());
 /// assert_eq!(scalar.as_scalar(), 5.0);
-/// assert_eq!(scalar.shape(), &[]);
+/// assert_eq!(scalar.shape(), &[] as &[usize]);
 /// assert_eq!(scalar.numel(), 1);
 ///
 /// // Create a vector (1D tensor)
@@ -48,9 +48,9 @@ pub trait TensorOps: Clone + Debug + Send + Sync + 'static {
     /// # Examples
     ///
     /// ```rust
-    /// use aleator_core::backend::tensor_ops::TensorOps;
+    /// use aleator_core::backend::{tensor_ops::TensorOps, native::SimpleTensor};
     ///
-    /// let five = SimpleTensor::scalar(5.0);
+    /// let five = SimpleTensor::<f64>::scalar(5.0);
     /// assert!(five.is_scalar());
     /// ```
     fn scalar(value: f64) -> Self;
@@ -65,9 +65,9 @@ pub trait TensorOps: Clone + Debug + Send + Sync + 'static {
     /// # Examples
     ///
     /// ```rust
-    /// use aleator_core::backend::tensor_ops::TensorOps;
+    /// use aleator_core::backend::{tensor_ops::TensorOps, native::SimpleTensor};
     ///
-    /// let tensor = SimpleTensor::scalar(3.14);
+    /// let tensor = SimpleTensor::<f64>::scalar(3.14);
     /// assert_eq!(tensor.as_scalar(), 3.14);
     /// ```
     fn as_scalar(&self) -> f64;
@@ -80,10 +80,10 @@ pub trait TensorOps: Clone + Debug + Send + Sync + 'static {
     /// # Examples
     ///
     /// ```rust
-    /// use aleator_core::backend::tensor_ops::TensorOps;
+    /// use aleator_core::backend::{tensor_ops::TensorOps, native::SimpleTensor};
     ///
-    /// let scalar = SimpleTensor::scalar(1.0);
-    /// let vector = SimpleTensor::from_data(&[1.0, 2.0], &[2]);
+    /// let scalar = SimpleTensor::<f64>::scalar(1.0);
+    /// let vector = SimpleTensor::<f64>::from_data(&[1.0, 2.0], &[2]);
     ///
     /// assert!(scalar.is_scalar());
     /// assert!(!vector.is_scalar());
@@ -109,10 +109,10 @@ pub trait TensorOps: Clone + Debug + Send + Sync + 'static {
     /// # Examples
     ///
     /// ```rust
-    /// use aleator_core::backend::tensor_ops::TensorOps;
+    /// use aleator_core::backend::{tensor_ops::TensorOps, native::SimpleTensor};
     ///
     /// // Create a 2x3 matrix
-    /// let matrix = SimpleTensor::from_data(
+    /// let matrix = SimpleTensor::<f64>::from_data(
     ///     &[1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
     ///     &[2, 3]
     /// );

@@ -1,7 +1,10 @@
 //! Example demonstrating the use of distributions with the unified backend.
 
+#![allow(clippy::cast_sign_loss)]
+#![allow(clippy::cast_possible_truncation)]
+
 use aleator_core::backend::NativeBackend;
-use aleator_core::backend::{ComputeBackend, TensorOps};
+use aleator_core::backend::TensorOps;
 use aleator_core::distributions::{Distribution, bernoulli, beta, categorical, gamma, normal, uniform};
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
@@ -57,7 +60,11 @@ fn main() {
     let outcomes: Vec<_> = (0..10)
         .map(|_| {
             let outcome = coin_flip.sample(&mut rng);
-            if outcome.as_scalar() == 1.0 { "✓" } else { "✗" }
+            if (outcome.as_scalar() - 1.0).abs() < f64::EPSILON {
+                "✓"
+            } else {
+                "✗"
+            }
         })
         .collect();
     println!("  Outcomes: {}", outcomes.join(" "));
@@ -66,8 +73,8 @@ fn main() {
     // Categorical distribution
     println!("Categorical Distribution - Server selection:");
     let server_probs = vec![0.5, 0.3, 0.15, 0.05]; // 4 servers with different capacities
-    let server_selector = categorical(&backend, server_probs);
-    let mut server_counts = vec![0; 4];
+    let server_selector = categorical(&backend, &server_probs);
+    let mut server_counts = [0; 4];
     for _ in 0..100 {
         let server = server_selector.sample(&mut rng).as_scalar() as usize;
         server_counts[server] += 1;

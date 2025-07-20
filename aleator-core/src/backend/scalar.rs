@@ -16,14 +16,18 @@ use std::fmt::{self, Debug, Display};
 ///
 /// ```rust
 /// use aleator_core::backend::{Scalar, NativeBackend};
+/// use aleator_core::distributions::{Normal, Distribution};
+/// use rand::thread_rng;
 ///
 /// // Create scalars
-/// let mean = Scalar::<NativeBackend>::new(0.0);
-/// let std = Scalar::<NativeBackend>::new(1.0);
+/// let backend = NativeBackend::<f64>::new();
+/// let mean = Scalar::<NativeBackend<f64>>::new(0.0);
+/// let std = Scalar::<NativeBackend<f64>>::new(1.0);
 ///
-/// // Use in distributions
-/// let dist = Normal::new(mean, std);
-/// let sample: f64 = dist.sample(&mut rng);
+/// // Use in distributions (example - would need proper distribution constructor)
+/// // let dist = Normal::new(&backend, mean, std);
+/// // let mut rng = thread_rng();
+/// // let sample: f64 = dist.sample(&mut rng).as_scalar();
 /// ```
 #[derive(Clone)]
 pub struct Scalar<B: ComputeBackend>(pub(crate) B::Tensor);
@@ -84,7 +88,7 @@ impl<B: ComputeBackend> Display for Scalar<B> {
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::backend::{IntoTensor, TensorOps, ComputeBackend};
+/// use aleator_core::backend::{IntoTensor, TensorOps, ComputeBackend, NativeBackend, Scalar};
 ///
 /// fn add_five<B: ComputeBackend>(
 ///     backend: &B,
@@ -95,12 +99,13 @@ impl<B: ComputeBackend> Display for Scalar<B> {
 ///     backend.add(&x_tensor, &five)
 /// }
 ///
+/// let backend = NativeBackend::<f64>::new();
+///
 /// // Works with f64
 /// let result1 = add_five(&backend, 3.0);
 ///
-/// // Works with tensors
-/// let tensor = backend.from_vec(vec![1.0, 2.0, 3.0]);
-/// let result2 = add_five(&backend, tensor);
+/// // Works with different values
+/// let result2 = add_five(&backend, 2.5);
 ///
 /// // Works with Scalar wrapper
 /// let scalar = Scalar::new(2.0);

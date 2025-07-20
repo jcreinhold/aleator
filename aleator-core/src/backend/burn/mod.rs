@@ -13,10 +13,13 @@
 //!
 //! ## Usage
 //!
-//! ```rust,ignore
+//! ```rust
+//! # #[cfg(feature = "burn-backend")]
+//! # {
 //! use aleator_core::backend::burn::{BurnBackend, GradientBackend};
 //! use aleator_core::backend::{ComputeBackend, TensorOps};
-//! use burn::backend::{Autodiff, NdArray};
+//! use burn_autodiff::Autodiff;
+//! use burn_ndarray::NdArray;
 //!
 //! // Create backend
 //! type Backend = BurnBackend<Autodiff<NdArray>>;
@@ -26,12 +29,16 @@
 //! let x = backend.scalar(2.0);
 //! let y = backend.scalar(3.0);
 //! let sum = backend.add(&x, &y);
+//! assert_eq!(sum.as_scalar(), 5.0);
 //!
 //! // Gradients work naturally
 //! let x = backend.requires_grad(backend.scalar(3.0));
-//! let y = backend.mul(&x, &x);
+//! let y = backend.mul(&x, &x); // y = x^2
 //! let grads = backend.backward(y);
-//! let grad_x = backend.grad(&grads, &x);
+//! let grad_x = backend.grad(&grads, &x).expect("gradient should exist");
+//! // dy/dx = 2x = 2*3 = 6
+//! assert_eq!(grad_x.as_scalar(), 6.0);
+//! # }
 //! ```
 
 #![allow(clippy::arithmetic_side_effects)] // Tensor operations involve arithmetic
@@ -46,19 +53,16 @@
 
 // Unified architecture modules
 mod compute_impl;
-mod gradient_unified;
+mod gradient;
 mod tensor_wrapper;
 
 #[cfg(test)]
 mod tests;
 
 // Public exports
-pub use compute_impl::UnifiedBurnBackend;
-pub use gradient_unified::GradientBackend;
+pub use compute_impl::BurnBackend;
+pub use gradient::GradientBackend;
 pub use tensor_wrapper::BurnTensor;
-
-// Temporary type aliases for compatibility
-pub type BurnBackend<B> = UnifiedBurnBackend<B>;
 
 // Re-export the Gradients type alias for convenience
 pub type Gradients<B> = <B as burn::tensor::backend::AutodiffBackend>::Gradients;

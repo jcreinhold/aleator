@@ -15,6 +15,11 @@ impl ShapeOperations {
     /// Reshape tensor to new shape
     ///
     /// The total number of elements must remain the same
+    ///
+    /// # Panics
+    ///
+    /// Panics if the total number of elements in the new shape doesn't match
+    /// the current tensor's element count.
     pub fn reshape<F: Float>(tensor: &SimpleTensor<F>, shape: &[usize]) -> SimpleTensor<F> {
         let expected_numel = if shape.is_empty() { 1 } else { shape.iter().product() };
         assert_eq!(
@@ -32,6 +37,11 @@ impl ShapeOperations {
     /// Broadcast tensor to target shape
     ///
     /// Follows `NumPy` broadcasting rules
+    ///
+    /// # Panics
+    ///
+    /// Panics if the source shape is incompatible with the target shape
+    /// according to broadcasting rules.
     pub fn broadcast<F: Float>(tensor: &SimpleTensor<F>, target_shape: &[usize]) -> SimpleTensor<F> {
         let src_shape = &tensor.shape;
 
@@ -107,6 +117,11 @@ impl ShapeOperations {
     }
 
     /// Add dimension of size 1 at specified axis
+    ///
+    /// # Panics
+    ///
+    /// Panics if the axis is out of bounds for the tensor's dimensions
+    /// or if axis is not 0 for a 0D tensor.
     pub fn unsqueeze<F: Float>(tensor: &SimpleTensor<F>, axis: usize) -> SimpleTensor<F> {
         // For 0D tensor, axis must be 0
         if tensor.shape.is_empty() {
@@ -128,6 +143,10 @@ impl ShapeOperations {
     }
 
     /// Transpose last two dimensions
+    ///
+    /// # Panics
+    ///
+    /// Panics if the tensor has fewer than 2 dimensions.
     pub fn transpose<F: Float>(tensor: &SimpleTensor<F>) -> SimpleTensor<F> {
         assert!(tensor.shape.len() >= 2);
 

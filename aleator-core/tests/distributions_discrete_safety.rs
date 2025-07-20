@@ -7,10 +7,8 @@
     clippy::indexing_slicing
 )]
 
-use aleator_core::backend::{ComputationBackend, NativeBackend};
-use aleator_core::distributions::Distribution;
-use aleator_core::distributions::discrete::{Bernoulli, Categorical};
-use aleator_core::types::Probability;
+use aleator_core::backend::{NativeBackend, TensorOps};
+use aleator_core::distributions::{Distribution, bernoulli, categorical};
 use approx::assert_relative_eq;
 use proptest::prelude::*;
 
@@ -18,175 +16,192 @@ const EPSILON: f64 = 1e-10;
 
 #[test]
 fn test_bernoulli_extreme_probabilities() {
+    let backend = NativeBackend::<f64>::new();
+
     // Test with probability 0
-    let p0 = Probability::<NativeBackend>::from_f64(0.0).unwrap();
-    let bernoulli0 = Bernoulli::new(p0);
+    let bernoulli0 = bernoulli(&backend, 0.0);
 
     // Should always return 0
     for _ in 0..100 {
-        let sample = NativeBackend::to_f64(&bernoulli0.sample(&mut rand::rng()));
+        let sample = bernoulli0.sample(&mut rand::rng()).as_scalar();
         assert!((sample - 0.0).abs() < EPSILON);
     }
 
     // Test with probability 1
-    let p1 = Probability::<NativeBackend>::from_f64(1.0).unwrap();
-    let bernoulli1 = Bernoulli::new(p1);
+    let bernoulli1 = bernoulli(&backend, 1.0);
 
     // Should always return 1
     for _ in 0..100 {
-        let sample = NativeBackend::to_f64(&bernoulli1.sample(&mut rand::rng()));
+        let sample = bernoulli1.sample(&mut rand::rng()).as_scalar();
         assert!((sample - 1.0).abs() < EPSILON);
     }
 }
 
 #[test]
 fn test_bernoulli_log_prob_edge_cases() {
-    let p = Probability::<NativeBackend>::from_f64(0.7).unwrap();
-    let bernoulli = Bernoulli::new(p);
+    let backend = NativeBackend::<f64>::new();
 
-    // Test log prob for non-binary values (should return negative infinity)
-    let log_prob_half = bernoulli.log_prob(&NativeBackend::from_f64(0.5));
-    assert!(NativeBackend::to_f64(&log_prob_half).is_infinite() && NativeBackend::to_f64(&log_prob_half) < 0.0);
+    // Test with p=0.5 (symmetric case)
+    let bernoulli = bernoulli(&backend, 0.5);
+
+    let zero = backend.scalar(0.0);
+    let one = backend.scalar(1.0);
+
+    let log_prob_0 = bernoulli.log_prob(&zero).as_scalar();
+    let log_prob_1 = bernoulli.log_prob(&one).as_scalar();
+
+    // Both should have same log probability for symmetric case
+    assert_relative_eq!(log_prob_0, log_prob_1, epsilon = EPSILON);
+    assert_relative_eq!(log_prob_0, 0.5_f64.ln(), epsilon = EPSILON);
 }
 
 #[test]
-fn test_categorical_single_outcome() {
-    // Test categorical with only one outcome
-    let probs = vec![Probability::<NativeBackend>::from_f64(1.0).unwrap()];
-    let cat = Categorical::new(probs).unwrap();
+#[should_panic(expected = "Probability must be in [0, 1]")]
+fn test_bernoulli_invalid_probability_negative() {
+    let backend = NativeBackend::<f64>::new();
+    let _ = bernoulli(&backend, -0.1);
+}
 
-    // Should always return 0 (the only category)
+#[test]
+#[should_panic(expected = "Probability must be in [0, 1]")]
+fn test_bernoulli_invalid_probability_greater_than_one() {
+    let backend = NativeBackend::<f64>::new();
+    let _ = bernoulli(&backend, 1.1);
+}
+
+#[test]
+fn test_categorical_uniform_distribution() {
+    let backend = NativeBackend::<f64>::new();
+
+    // Uniform distribution over 4 categories
+    let probs = vec![0.25, 0.25, 0.25, 0.25];
+    let cat = categorical(&backend, &probs);
+
+    // Sample many times and check distribution
+    let mut counts = vec![0; 4];
+    let n_samples = 10000;
+
+    for _ in 0..n_samples {
+        let sample = cat.sample(&mut rand::rng()).as_scalar() as usize;
+        counts[sample] += 1;
+    }
+
+    // Each category should get approximately 25% of samples
+    for count in counts {
+        let frequency = count as f64 / n_samples as f64;
+        assert!(
+            (frequency - 0.25).abs() < 0.02,
+            "Expected frequency ~0.25, got {frequency}"
+        );
+    }
+}
+
+#[test]
+fn test_categorical_single_category() {
+    let backend = NativeBackend::<f64>::new();
+
+    // All probability on first category
+    let probs = vec![1.0, 0.0, 0.0];
+    let cat = categorical(&backend, &probs);
+
+    // Should always return 0
     for _ in 0..100 {
-        let sample = NativeBackend::to_f64(&cat.sample(&mut rand::rng()));
-        assert_relative_eq!(sample, 0.0, epsilon = EPSILON);
+        let sample = cat.sample(&mut rand::rng()).as_scalar() as usize;
+        assert_eq!(sample, 0);
     }
 }
 
 #[test]
-fn test_categorical_near_zero_probabilities() {
-    // Test with very small probabilities
-    let p1 = Probability::<NativeBackend>::from_f64(1e-10).unwrap();
-    let p2 = Probability::<NativeBackend>::from_f64(1.0 - 1e-10).unwrap();
-    let probs = vec![p1, p2];
+fn test_categorical_log_prob() {
+    let backend = NativeBackend::<f64>::new();
 
-    let cat = Categorical::new(probs).unwrap();
+    let probs = vec![0.2, 0.5, 0.3];
+    let cat = categorical(&backend, &probs);
 
-    // Should work without panicking
-    for _ in 0..10 {
-        let sample = cat.sample(&mut rand::rng());
-        let idx = NativeBackend::to_f64(&sample) as usize;
-        assert!(idx < 2);
-    }
-}
+    // Test log probabilities
+    let indices = [backend.scalar(0.0), backend.scalar(1.0), backend.scalar(2.0)];
 
-#[test]
-fn test_categorical_uniform_edge_cases() {
-    // Test uniform distribution with many categories
-    let n = 100;
-    let p = 1.0 / n as f64;
-    let probs: Vec<_> = (0..n)
-        .map(|_| Probability::<NativeBackend>::from_f64(p).unwrap())
-        .collect();
-
-    let cat = Categorical::new(probs).unwrap();
-
-    // Sample and check bounds
-    for _ in 0..1000 {
-        let sample = NativeBackend::to_f64(&cat.sample(&mut rand::rng()));
-        assert!(sample >= 0.0 && sample < n as f64);
-    }
-}
-
-#[test]
-fn test_categorical_log_prob_bounds() {
-    let probs = vec![
-        Probability::<NativeBackend>::from_f64(0.2).unwrap(),
-        Probability::<NativeBackend>::from_f64(0.3).unwrap(),
-        Probability::<NativeBackend>::from_f64(0.5).unwrap(),
+    let log_probs = [
+        cat.log_prob(&indices[0]).as_scalar(),
+        cat.log_prob(&indices[1]).as_scalar(),
+        cat.log_prob(&indices[2]).as_scalar(),
     ];
-    let cat = Categorical::new(probs).unwrap();
 
-    // Test log prob for all valid categories
-    for i in 0..3 {
-        let log_prob = cat.log_prob(&NativeBackend::from_f64(i as f64));
-        assert!(NativeBackend::to_f64(&log_prob) <= 0.0); // Log prob should be non-positive
-    }
-
-    // Test log prob for out-of-bounds category
-    let log_prob_oob = cat.log_prob(&NativeBackend::from_f64(10.0));
-    assert!(NativeBackend::to_f64(&log_prob_oob).is_infinite() && NativeBackend::to_f64(&log_prob_oob) < 0.0);
+    assert_relative_eq!(log_probs[0], 0.2_f64.ln(), epsilon = EPSILON);
+    assert_relative_eq!(log_probs[1], 0.5_f64.ln(), epsilon = EPSILON);
+    assert_relative_eq!(log_probs[2], 0.3_f64.ln(), epsilon = EPSILON);
 }
 
 #[test]
-fn test_sample_n_safety() {
-    let p = Probability::<NativeBackend>::from_f64(0.6).unwrap();
-    let bernoulli = Bernoulli::new(p);
+#[should_panic(expected = "Probabilities must be non-negative")]
+fn test_categorical_negative_probability() {
+    let backend = NativeBackend::<f64>::new();
+    let probs = vec![0.5, -0.1, 0.6];
+    let _ = categorical(&backend, &probs);
+}
 
-    // Test sampling 0 samples
-    let samples = bernoulli.sample_n(&mut rand::rng(), 0);
-    assert!(samples.is_empty());
+#[test]
+#[should_panic(expected = "Probabilities must sum to 1")]
+fn test_categorical_probabilities_not_normalized() {
+    let backend = NativeBackend::<f64>::new();
+    let probs = vec![0.2, 0.3, 0.4]; // Sum = 0.9
+    let _ = categorical(&backend, &probs);
+}
 
-    // Test sampling large number
-    let samples = bernoulli.sample_n(&mut rand::rng(), 10000);
-    assert_eq!(samples.len(), 10000);
-
-    // Check all samples are valid
-    for &sample in &samples {
-        let val = NativeBackend::to_f64(&sample);
-        assert!((val - 0.0).abs() < EPSILON || (val - 1.0).abs() < EPSILON);
-    }
+#[test]
+#[should_panic(expected = "Probabilities cannot be empty")]
+fn test_categorical_empty_probabilities() {
+    let backend = NativeBackend::<f64>::new();
+    let probs = vec![];
+    let _ = categorical(&backend, &probs);
 }
 
 // Property-based tests
 proptest! {
     #[test]
-    fn prop_bernoulli_sample_valid(p in 0.0..=1.0) {
-        let prob = Probability::<NativeBackend>::from_f64(p).unwrap();
-        let bernoulli = Bernoulli::new(prob);
+    fn prop_bernoulli_samples_in_range(p in 0.0..=1.0) {
+        let backend = NativeBackend::<f64>::new();
+        let dist = bernoulli(&backend, p);
 
         for _ in 0..10 {
-            let sample = NativeBackend::to_f64(&bernoulli.sample(&mut rand::rng()));
-            prop_assert!((sample - 0.0).abs() < EPSILON || (sample - 1.0).abs() < EPSILON);
+            let sample = dist.sample(&mut rand::rng()).as_scalar();
+            assert!((sample - 0.0).abs() < 1e-10 || (sample - 1.0).abs() < 1e-10);
         }
     }
 
     #[test]
-    fn prop_bernoulli_log_prob_valid(p in 0.0..=1.0, value in 0.0..=1.0) {
-        let prob = Probability::<NativeBackend>::from_f64(p).unwrap();
-        let bernoulli = Bernoulli::new(prob);
+    fn prop_bernoulli_log_prob_valid(p in 0.01..0.99) {
+        let backend = NativeBackend::<f64>::new();
+        let dist = bernoulli(&backend, p);
 
-        let log_prob = bernoulli.log_prob(&NativeBackend::from_f64(value));
-        let log_prob_val = NativeBackend::to_f64(&log_prob);
+        let zero = backend.scalar(0.0);
+        let one = backend.scalar(1.0);
 
-        prop_assert!(log_prob_val.is_finite() || (log_prob_val.is_infinite() && log_prob_val < 0.0));
-        prop_assert!(log_prob_val <= 0.0 || log_prob_val.abs() < EPSILON);
+        let log_prob_0 = dist.log_prob(&zero).as_scalar();
+        let log_prob_1 = dist.log_prob(&one).as_scalar();
+
+        // Log probabilities should be negative (or zero)
+        assert!(log_prob_0 <= 0.0);
+        assert!(log_prob_1 <= 0.0);
+
+        // Check they match expected values
+        assert_relative_eq!(log_prob_0, (1.0 - p).ln(), epsilon = 1e-10);
+        assert_relative_eq!(log_prob_1, p.ln(), epsilon = 1e-10);
     }
 
     #[test]
-    fn prop_categorical_normalized_probs(weights in prop::collection::vec(0.1f64..10.0, 2..10)) {
-        // Create probabilities that sum to 1
-        let sum: f64 = weights.iter().sum();
-        let probs: Vec<_> = weights.iter()
-            .map(|&w| Probability::<NativeBackend>::from_f64(w / sum).unwrap())
-            .collect();
+    fn prop_categorical_samples_valid(n in 2usize..10usize) {
+        let backend = NativeBackend::<f64>::new();
 
-        let cat = Categorical::new(probs.clone()).unwrap();
+        // Generate uniform probabilities
+        let p = 1.0 / n as f64;
+        let probs: Vec<f64> = vec![p; n];
 
-        // Sample many times
-        let mut counts = vec![0usize; probs.len()];
-        let n_samples = 10000;
+        let dist = categorical(&backend, &probs);
 
-        for _ in 0..n_samples {
-            let sample = NativeBackend::to_f64(&cat.sample(&mut rand::rng()));
-            let idx = sample as usize;
-            prop_assert!(idx < probs.len());
-            counts[idx] = counts[idx].saturating_add(1);
-        }
-
-        // Very rough check that sampling is working
-        // (proper statistical test would use chi-squared)
-        for count in counts {
-            prop_assert!(count > 0, "Category never sampled");
+        for _ in 0..20 {
+            let sample = dist.sample(&mut rand::rng()).as_scalar() as usize;
+            assert!(sample < n, "Sample {sample} out of range for {n} categories");
         }
     }
 }

@@ -13,13 +13,13 @@
 //!
 //! Basic usage with the new backend:
 //!
-//! ```ignore
+//! ```rust
 //! use aleator_core::distributions::{Distribution, normal, uniform, gamma};
-//! use aleator_core::backend::native::NativeBackend;
-//! use rand::thread_rng;
+//! use aleator_core::backend::{NativeBackend, TensorOps};
+//! use rand::rng;
 //!
 //! let backend = NativeBackend::<f64>::new();
-//! let mut rng = thread_rng();
+//! let mut rng = rng();
 //!
 //! // Response time modeling
 //! let response_time = normal(&backend, 100.0, 20.0);
@@ -28,11 +28,11 @@
 //!
 //! // Load balancer weight selection
 //! let weight = uniform(&backend, 0.0, 1.0);
-//! let w = weight.sample(&mut rng);
+//! let _w = weight.sample(&mut rng);
 //!
 //! // Request rate modeling (events per second)
 //! let request_rate = gamma(&backend, 2.0, 0.5);
-//! let rate = request_rate.sample(&mut rng);
+//! let _rate = request_rate.sample(&mut rng);
 //! ```
 
 use crate::backend::ComputeBackend;
@@ -73,15 +73,15 @@ pub enum DistributionError {
 ///
 /// Using distributions:
 ///
-/// ```ignore
+/// ```rust
 /// use aleator_core::distributions::{Distribution, normal};
-/// use aleator_core::backend::native::NativeBackend;
-/// use rand::thread_rng;
+/// use aleator_core::backend::{NativeBackend, TensorOps};
+/// use rand::rng;
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// let dist = normal(&backend, 0.0, 1.0);
 ///
-/// let mut rng = thread_rng();
+/// let mut rng = rng();
 /// let sample = dist.sample(&mut rng);
 /// println!("Sampled: {}", sample.as_scalar());
 ///
@@ -95,14 +95,14 @@ pub trait Distribution<B: ComputeBackend>: Send + Sync {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```rust
     /// use aleator_core::distributions::{Distribution, normal};
-    /// use aleator_core::backend::native::NativeBackend;
-    /// use rand::thread_rng;
+    /// use aleator_core::backend::NativeBackend;
+    /// use rand::rng;
     ///
     /// let backend = NativeBackend::<f64>::new();
     /// let dist = normal(&backend, 0.0, 1.0);
-    /// let mut rng = thread_rng();
+    /// let mut rng = rng();
     /// let sample = dist.sample(&mut rng);
     /// ```
     fn sample<R: Rng>(&self, rng: &mut R) -> B::Tensor;
@@ -119,9 +119,9 @@ pub trait Distribution<B: ComputeBackend>: Send + Sync {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```rust
     /// use aleator_core::distributions::{Distribution, normal};
-    /// use aleator_core::backend::native::NativeBackend;
+    /// use aleator_core::backend::{NativeBackend, TensorOps};
     ///
     /// let backend = NativeBackend::<f64>::new();
     /// let dist = normal(&backend, 0.0, 1.0);
@@ -140,14 +140,14 @@ pub trait Distribution<B: ComputeBackend>: Send + Sync {
     ///
     /// # Examples
     ///
-    /// ```ignore
+    /// ```rust
     /// use aleator_core::distributions::{Distribution, normal};
-    /// use aleator_core::backend::native::NativeBackend;
-    /// use rand::thread_rng;
+    /// use aleator_core::backend::NativeBackend;
+    /// use rand::rng;
     ///
     /// let backend = NativeBackend::<f64>::new();
     /// let dist = normal(&backend, 0.0, 1.0);
-    /// let mut rng = thread_rng();
+    /// let mut rng = rng();
     /// let samples = dist.sample_n(&mut rng, 1000);
     /// assert_eq!(samples.len(), 1000);
     /// ```
@@ -159,14 +159,14 @@ pub trait Distribution<B: ComputeBackend>: Send + Sync {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::backend::native::NativeBackend;
-    use rand::thread_rng;
+    use crate::backend::{TensorOps, native::NativeBackend};
+    use rand::rng;
 
     #[test]
     fn test_distribution_trait() {
         let backend = NativeBackend::<f64>::new();
         let dist = normal(&backend, 0.0, 1.0);
-        let mut rng = thread_rng();
+        let mut rng = rng();
 
         // Test single sample
         let sample = dist.sample(&mut rng);

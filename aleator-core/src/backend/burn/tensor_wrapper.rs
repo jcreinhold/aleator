@@ -127,7 +127,7 @@ impl<B: Backend> TensorOps for BurnTensor<B> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use burn::backend::NdArray;
+    use burn_ndarray::NdArray;
 
     type TestBackend = NdArray;
 
@@ -135,7 +135,7 @@ mod tests {
     fn test_scalar_creation() {
         let scalar = BurnTensor::<TestBackend>::scalar(42.0);
         assert!(scalar.is_scalar());
-        assert_eq!(scalar.shape(), &[]);
+        assert_eq!(scalar.shape(), &[] as &[usize]);
         assert!((scalar.as_scalar() - 42.0).abs() < 1e-6);
     }
 
@@ -155,10 +155,12 @@ mod tests {
 
     #[test]
     fn test_burn_tensor_conversion() {
-        let burn_tensor: Tensor<TestBackend, 2> =
-            Tensor::from_floats([[1.0, 2.0], [3.0, 4.0]], &TestBackend::Device::default());
+        let burn_tensor: Tensor<TestBackend, 2> = Tensor::from_floats(
+            [[1.0, 2.0], [3.0, 4.0]],
+            &<NdArray as burn::prelude::Backend>::Device::default(),
+        );
 
-        let wrapped = BurnTensor::from_burn_tensor(burn_tensor.clone());
+        let wrapped = BurnTensor::from_burn_tensor(burn_tensor);
         assert_eq!(wrapped.shape(), &[2, 2]);
 
         let back: Tensor<TestBackend, 2> = wrapped.to_burn_tensor();

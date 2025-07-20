@@ -20,6 +20,11 @@ impl LinearAlgebra {
     /// - Matrix × Matrix -> Matrix
     /// - Vector × Matrix -> Vector  
     /// - Matrix × Vector -> Vector
+    ///
+    /// # Panics
+    ///
+    /// Panics if the tensor dimensions are incompatible for matrix multiplication
+    /// or if unsupported tensor shapes are provided.
     pub fn matmul<F: Float + std::ops::AddAssign>(a: &SimpleTensor<F>, b: &SimpleTensor<F>) -> SimpleTensor<F> {
         let a_shape = &a.shape;
         let b_shape = &b.shape;
@@ -89,6 +94,11 @@ impl LinearAlgebra {
     /// Cholesky decomposition
     ///
     /// Computes L such that A = L * L^T for positive definite matrix A
+    ///
+    /// # Panics
+    ///
+    /// Panics if the matrix is not 2D, not square, not positive definite,
+    /// or if the decomposition encounters a singular matrix.
     pub fn cholesky<F: Float + std::ops::AddAssign>(matrix: &SimpleTensor<F>) -> SimpleTensor<F> {
         assert_eq!(matrix.shape.len(), 2, "Matrix must be 2D for Cholesky decomposition");
         assert_eq!(
@@ -132,6 +142,11 @@ impl LinearAlgebra {
     /// Solve lower triangular system L * x = b
     ///
     /// Uses forward substitution
+    ///
+    /// # Panics
+    ///
+    /// Panics if L is not a 2D square matrix, if dimension mismatch occurs,
+    /// or if unsupported tensor shapes are provided.
     #[allow(dead_code)]
     pub fn solve_triangular_lower<F: Float + std::ops::AddAssign>(
         l: &SimpleTensor<F>,
@@ -185,6 +200,11 @@ impl LinearAlgebra {
     /// Solve upper triangular system U * x = b
     ///
     /// Uses backward substitution
+    ///
+    /// # Panics
+    ///
+    /// Panics if U is not a 2D square matrix, if dimension mismatch occurs,
+    /// or if unsupported tensor shapes are provided.
     #[allow(dead_code)]
     pub fn solve_triangular_upper<F: Float + std::ops::AddAssign>(
         u: &SimpleTensor<F>,

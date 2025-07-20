@@ -11,18 +11,19 @@ use rand_distr::Bernoulli as RandBernoulli;
 ///
 /// # Examples
 ///
-/// ```ignore
-/// use aleator_core::distributions::v2::discrete::Bernoulli;
-/// use aleator_core::distributions::v2::Distribution;
-/// use aleator_core::backend::native::NativeBackend;
+/// ```rust
+/// use aleator_core::distributions::{Bernoulli, Distribution};
+/// use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
 /// use rand::rng;
 ///
 /// let backend = NativeBackend::<f64>::new();
+/// let p = backend.scalar(0.5);
 /// // Fair coin
 /// let fair_coin = Bernoulli::new(backend.clone(), 0.5);
 /// let mut rng = rng();
 /// let flip = fair_coin.sample(&mut rng);
-/// assert!(flip.as_scalar() == 0.0 || flip.as_scalar() == 1.0);
+/// let result = flip.as_scalar();
+/// assert!((result - 0.0).abs() < f64::EPSILON || (result - 1.0).abs() < f64::EPSILON);
 /// ```
 #[derive(Debug, Clone)]
 pub struct Bernoulli<B: ComputeBackend> {
@@ -127,15 +128,14 @@ impl<B: ComputeBackend> Distribution<B> for Bernoulli<B> {
 ///
 /// # Examples
 ///
-/// ```ignore
-/// use aleator_core::distributions::v2::discrete::Categorical;
-/// use aleator_core::distributions::v2::Distribution;
-/// use aleator_core::backend::native::NativeBackend;
+/// ```rust
+/// use aleator_core::distributions::{Categorical, Distribution};
+/// use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
 /// use rand::rng;
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// // Dice roll (uniform over 6 outcomes)
-/// let probs = vec![1.0/6.0; 6];
+/// let probs = &[1.0/6.0; 6];
 /// let dice = Categorical::new(backend.clone(), probs);
 /// let mut rng = rng();
 /// let roll = dice.sample(&mut rng);

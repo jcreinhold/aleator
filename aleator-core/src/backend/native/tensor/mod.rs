@@ -15,19 +15,19 @@
 //! ## Examples
 //!
 //! ```rust
-//! use aleator_core::backend::{tensor_ops::TensorOps, simple_tensor::SimpleTensor};
+//! use aleator_core::backend::{tensor_ops::TensorOps, native::SimpleTensor};
 //!
 //! // Create scalar tensors
 //! let scalar1 = SimpleTensor::<f64>::scalar(5.0);
 //! let scalar2 = SimpleTensor::<f64>::from_data(&[3.0], &[]);
 //!
-//! assert_eq!(scalar1.shape(), &[]);
+//! assert_eq!(scalar1.shape(), &[] as &[usize]);
 //! assert_eq!(scalar1.numel(), 1);
 //! assert!(scalar1.is_scalar());
 //!
-//! // Indexing scalars
-//! assert_eq!(scalar1.index_to_flat(&[]), 0);
-//! assert_eq!(scalar1.flat_to_index(0), vec![]);
+//! // Working with scalar data
+//! assert_eq!(scalar1.to_vec(), vec![5.0]);
+//! assert_eq!(scalar2.to_vec(), vec![3.0]);
 //! ```
 
 #![allow(clippy::arithmetic_side_effects)] // Tensor operations involve arithmetic
@@ -43,12 +43,6 @@ use std::fmt::Debug;
 pub mod linalg;
 mod reduce_ops;
 pub mod shape_ops;
-
-#[cfg(test)]
-mod tests_0d;
-
-#[cfg(test)]
-mod tests_0d_backend;
 
 /// Helper function to convert multi-dimensional indices to flat index
 pub(super) fn indices_to_flat(indices: &[usize], shape: &[usize]) -> usize {
@@ -168,7 +162,6 @@ impl<F: Float> SimpleTensor<F> {
         indices
     }
 }
-
 
 // Implement TensorOps for SimpleTensor
 use crate::backend::tensor_ops::TensorOps;

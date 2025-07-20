@@ -12,7 +12,7 @@
 //!
 //! # Example
 //!
-//! ```ignore
+//! ```rust
 //! use aleator_core::backend::{ComputeBackend, TensorOps, NativeBackend};
 //!
 //! fn gaussian_log_pdf<B: ComputeBackend>(
@@ -26,14 +26,23 @@
 //!     let neg_half = backend.scalar(-0.5);
 //!     let z_squared = backend.mul(&z, &z);
 //!     let neg_half_z_squared = backend.mul(&neg_half, &z_squared);
-//!     
+//!
 //!     let log_std = backend.log(std);
 //!     let log_2pi = backend.scalar((2.0 * std::f64::consts::PI).ln());
 //!     let half = backend.scalar(0.5);
 //!     let log_norm = backend.add(&log_std, &backend.mul(&half, &log_2pi));
-//!     
+//!
 //!     backend.sub(&neg_half_z_squared, &log_norm)
 //! }
+//!
+//! // Example usage
+//! let backend = NativeBackend::<f64>::new();
+//! let x = backend.scalar(1.0);
+//! let mean = backend.scalar(0.0);
+//! let std = backend.scalar(1.0);
+//! let log_pdf = gaussian_log_pdf(&backend, &x, &mean, &std);
+//! // Standard normal at x=1: log(1/√(2π)) - 0.5 ≈ -1.4189
+//! assert!((log_pdf.as_scalar() - (-1.4189385332046727)).abs() < 1e-10);
 //! ```
 
 #![allow(clippy::indexing_slicing)] // Tensor indexing is bounds-checked elsewhere
@@ -64,12 +73,14 @@ mod tests {
 
     #[test]
     fn test_backend_traits() {
+        use crate::backend::native::SimpleTensor;
+
         // Test that our new traits are accessible
-        fn _assert_compute_backend<T: ComputeBackend>() {}
-        fn _assert_tensor_ops<T: TensorOps>() {}
+        fn assert_compute_backend<T: ComputeBackend>() {}
+        fn assert_tensor_ops<T: TensorOps>() {}
 
         // These should compile without warnings
-        _assert_compute_backend::<NativeBackend<f64>>();
-        _assert_tensor_ops::<NativeBackend<f64>>();
+        assert_compute_backend::<NativeBackend<f64>>();
+        assert_tensor_ops::<SimpleTensor<f64>>();
     }
 }

@@ -5,9 +5,8 @@
 
 use aleator_core::backend::{ComputeBackend, NativeBackend};
 use aleator_core::distributions::*;
-use aleator_core::prelude::*;
 use criterion::{BenchmarkId, Criterion, black_box, criterion_group, criterion_main};
-use rand::thread_rng;
+use rand::rng;
 
 fn bench_scalar_operations(c: &mut Criterion) {
     let mut group = c.benchmark_group("scalar_operations");
@@ -18,27 +17,27 @@ fn bench_scalar_operations(c: &mut Criterion) {
         b.iter(|| {
             let x = backend.scalar(black_box(2.0));
             black_box(x)
-        })
+        });
     });
 
     group.bench_function("scalar_addition", |b| {
-        let a = backend.scalar(2.0);
-        let b = backend.scalar(3.0);
+        let x = backend.scalar(2.0);
+        let y = backend.scalar(3.0);
 
         b.iter(|| {
-            let result = backend.add(black_box(&a), black_box(&b));
+            let result = backend.add(black_box(&x), black_box(&y));
             black_box(result)
-        })
+        });
     });
 
     group.bench_function("scalar_multiplication", |b| {
-        let a = backend.scalar(2.0);
-        let b = backend.scalar(3.0);
+        let x = backend.scalar(2.0);
+        let y = backend.scalar(3.0);
 
         b.iter(|| {
-            let result = backend.mul(black_box(&a), black_box(&b));
+            let result = backend.mul(black_box(&x), black_box(&y));
             black_box(result)
-        })
+        });
     });
 
     group.bench_function("scalar_exp", |b| {
@@ -47,7 +46,7 @@ fn bench_scalar_operations(c: &mut Criterion) {
         b.iter(|| {
             let result = backend.exp(black_box(&x));
             black_box(result)
-        })
+        });
     });
 
     group.bench_function("scalar_log", |b| {
@@ -56,7 +55,7 @@ fn bench_scalar_operations(c: &mut Criterion) {
         b.iter(|| {
             let result = backend.log(black_box(&x));
             black_box(result)
-        })
+        });
     });
 
     group.bench_function("scalar_sqrt", |b| {
@@ -65,7 +64,7 @@ fn bench_scalar_operations(c: &mut Criterion) {
         b.iter(|| {
             let result = backend.sqrt(black_box(&x));
             black_box(result)
-        })
+        });
     });
 
     group.finish();
@@ -76,7 +75,7 @@ fn bench_tensor_operations(c: &mut Criterion) {
 
     let backend = NativeBackend::<f64>::new();
 
-    for size in [10, 100, 1000, 10000].iter() {
+    for size in &[10, 100, 1000, 10000] {
         let data: Vec<f64> = (0..*size).map(|i| i as f64).collect();
         let tensor = backend.create_from_slice(&data, &[*size]);
 
@@ -84,28 +83,28 @@ fn bench_tensor_operations(c: &mut Criterion) {
             b.iter(|| {
                 let result = backend.sum(black_box(&tensor), None);
                 black_box(result)
-            })
+            });
         });
 
         group.bench_with_input(BenchmarkId::new("tensor_mean", size), size, |b, _| {
             b.iter(|| {
                 let result = backend.mean(black_box(&tensor), None);
                 black_box(result)
-            })
+            });
         });
 
         group.bench_with_input(BenchmarkId::new("tensor_max", size), size, |b, _| {
             b.iter(|| {
                 let result = backend.max(black_box(&tensor), None);
                 black_box(result)
-            })
+            });
         });
 
         group.bench_with_input(BenchmarkId::new("tensor_exp", size), size, |b, _| {
             b.iter(|| {
                 let result = backend.exp(black_box(&tensor));
                 black_box(result)
-            })
+            });
         });
     }
 
@@ -116,7 +115,7 @@ fn bench_distribution_sampling(c: &mut Criterion) {
     let mut group = c.benchmark_group("distribution_sampling");
 
     let backend = NativeBackend::<f64>::new();
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     // Normal distribution
     let normal_dist = normal(&backend, 0.0, 1.0);
@@ -124,7 +123,7 @@ fn bench_distribution_sampling(c: &mut Criterion) {
         b.iter(|| {
             let sample = normal_dist.sample(black_box(&mut rng));
             black_box(sample)
-        })
+        });
     });
 
     // Beta distribution
@@ -133,7 +132,7 @@ fn bench_distribution_sampling(c: &mut Criterion) {
         b.iter(|| {
             let sample = beta_dist.sample(black_box(&mut rng));
             black_box(sample)
-        })
+        });
     });
 
     // Gamma distribution
@@ -142,7 +141,7 @@ fn bench_distribution_sampling(c: &mut Criterion) {
         b.iter(|| {
             let sample = gamma_dist.sample(black_box(&mut rng));
             black_box(sample)
-        })
+        });
     });
 
     // Uniform distribution
@@ -151,7 +150,7 @@ fn bench_distribution_sampling(c: &mut Criterion) {
         b.iter(|| {
             let sample = uniform_dist.sample(black_box(&mut rng));
             black_box(sample)
-        })
+        });
     });
 
     // Bernoulli distribution
@@ -160,16 +159,16 @@ fn bench_distribution_sampling(c: &mut Criterion) {
         b.iter(|| {
             let sample = bernoulli_dist.sample(black_box(&mut rng));
             black_box(sample)
-        })
+        });
     });
 
     // Categorical distribution
-    let categorical_dist = categorical(&backend, vec![0.25, 0.25, 0.25, 0.25]);
+    let categorical_dist = categorical(&backend, &[0.25, 0.25, 0.25, 0.25]);
     group.bench_function("categorical_scalar_sample", |b| {
         b.iter(|| {
             let sample = categorical_dist.sample(black_box(&mut rng));
             black_box(sample)
-        })
+        });
     });
 
     group.finish();
@@ -186,7 +185,7 @@ fn bench_distribution_log_prob(c: &mut Criterion) {
         b.iter(|| {
             let log_prob = normal_dist.log_prob(black_box(&value));
             black_box(log_prob)
-        })
+        });
     });
 
     let test_tensor = backend.create_from_slice(&[0.0, 0.5, 1.0, 1.5], &[4]);
@@ -194,7 +193,7 @@ fn bench_distribution_log_prob(c: &mut Criterion) {
         b.iter(|| {
             let log_prob = normal_dist.log_prob(black_box(&test_tensor));
             black_box(log_prob)
-        })
+        });
     });
 
     let beta_dist = beta(&backend, 2.0, 3.0);
@@ -203,7 +202,7 @@ fn bench_distribution_log_prob(c: &mut Criterion) {
         b.iter(|| {
             let log_prob = beta_dist.log_prob(black_box(&value));
             black_box(log_prob)
-        })
+        });
     });
 
     let gamma_dist = gamma(&backend, 2.0, 1.0);
@@ -212,7 +211,7 @@ fn bench_distribution_log_prob(c: &mut Criterion) {
         b.iter(|| {
             let log_prob = gamma_dist.log_prob(black_box(&value));
             black_box(log_prob)
-        })
+        });
     });
 
     group.finish();
@@ -225,7 +224,7 @@ fn bench_broadcasting(c: &mut Criterion) {
 
     let scalar = backend.scalar(5.0);
 
-    for size in [100, 1000, 10000].iter() {
+    for size in &[100, 1000, 10000] {
         let vector_data: Vec<f64> = (0..*size).map(|i| i as f64).collect();
         let vector = backend.create_from_slice(&vector_data, &[*size]);
 
@@ -233,14 +232,14 @@ fn bench_broadcasting(c: &mut Criterion) {
             b.iter(|| {
                 let result = backend.add(black_box(&scalar), black_box(&vector));
                 black_box(result)
-            })
+            });
         });
 
         group.bench_with_input(BenchmarkId::new("scalar_vector_mul", size), size, |b, _| {
             b.iter(|| {
                 let result = backend.mul(black_box(&scalar), black_box(&vector));
                 black_box(result)
-            })
+            });
         });
     }
 
@@ -252,21 +251,21 @@ fn bench_shape_operations(c: &mut Criterion) {
 
     let backend = NativeBackend::<f64>::new();
 
-    let data: Vec<f64> = (0..10000).map(|i| i as f64).collect();
+    let data: Vec<f64> = (0..10000).map(f64::from).collect();
     let tensor = backend.create_from_slice(&data, &[100, 100]);
 
     group.bench_function("reshape", |b| {
         b.iter(|| {
             let reshaped = backend.reshape(black_box(&tensor), &[10000]);
             black_box(reshaped)
-        })
+        });
     });
 
     group.bench_function("transpose", |b| {
         b.iter(|| {
             let transposed = backend.transpose(black_box(&tensor));
             black_box(transposed)
-        })
+        });
     });
 
     let vector = backend.create_from_slice(&data[..1000], &[1000]);
@@ -274,7 +273,7 @@ fn bench_shape_operations(c: &mut Criterion) {
         b.iter(|| {
             let unsqueezed = backend.unsqueeze(black_box(&vector), 0);
             black_box(unsqueezed)
-        })
+        });
     });
 
     let matrix_1d = backend.create_from_slice(&data[..1000], &[1, 1000]);
@@ -282,7 +281,7 @@ fn bench_shape_operations(c: &mut Criterion) {
         b.iter(|| {
             let squeezed = backend.squeeze(black_box(&matrix_1d), Some(0));
             black_box(squeezed)
-        })
+        });
     });
 
     group.finish();
@@ -293,7 +292,7 @@ fn bench_linear_algebra(c: &mut Criterion) {
 
     let backend = NativeBackend::<f64>::new();
 
-    for size in [10, 50, 100].iter() {
+    for size in &[10, 50, 100] {
         let data_a: Vec<f64> = (0..(size * size)).map(|i| i as f64).collect();
         let data_b: Vec<f64> = (0..(size * size)).map(|i| (i + 1) as f64).collect();
 
@@ -304,7 +303,7 @@ fn bench_linear_algebra(c: &mut Criterion) {
             b.iter(|| {
                 let result = backend.matmul(black_box(&matrix_a), black_box(&matrix_b));
                 black_box(result)
-            })
+            });
         });
     }
 
@@ -316,8 +315,8 @@ fn bench_comparison_operations(c: &mut Criterion) {
 
     let backend = NativeBackend::<f64>::new();
 
-    let data_a: Vec<f64> = (0..10000).map(|i| i as f64).collect();
-    let data_b: Vec<f64> = (0..10000).map(|i| (i + 500) as f64).collect();
+    let data_a: Vec<f64> = (0..10000).map(f64::from).collect();
+    let data_b: Vec<f64> = (0..10000).map(|i| f64::from(i + 500)).collect();
 
     let tensor_a = backend.create_from_slice(&data_a, &[10000]);
     let tensor_b = backend.create_from_slice(&data_b, &[10000]);
@@ -326,21 +325,21 @@ fn bench_comparison_operations(c: &mut Criterion) {
         b.iter(|| {
             let result = backend.gt(black_box(&tensor_a), black_box(&tensor_b));
             black_box(result)
-        })
+        });
     });
 
     group.bench_function("tensor_lt", |b| {
         b.iter(|| {
             let result = backend.lt(black_box(&tensor_a), black_box(&tensor_b));
             black_box(result)
-        })
+        });
     });
 
     group.bench_function("tensor_eq", |b| {
         b.iter(|| {
             let result = backend.eq(black_box(&tensor_a), black_box(&tensor_a));
             black_box(result)
-        })
+        });
     });
 
     group.finish();
@@ -350,17 +349,17 @@ fn bench_complex_distributions(c: &mut Criterion) {
     let mut group = c.benchmark_group("complex_distributions");
 
     let backend = NativeBackend::<f64>::new();
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     // Batch sampling
-    for n in [100, 1000, 10000].iter() {
+    for n in &[100, 1000, 10000] {
         let normal_dist = normal(&backend, 0.0, 1.0);
 
         group.bench_with_input(BenchmarkId::new("normal_batch_sample", n), n, |b, &n| {
             b.iter(|| {
                 let samples = normal_dist.sample_n(black_box(&mut rng), black_box(n));
                 black_box(samples)
-            })
+            });
         });
     }
 
@@ -375,24 +374,24 @@ fn bench_memory_efficiency(c: &mut Criterion) {
     group.bench_function("repeated_scalar_creation", |b| {
         b.iter(|| {
             for i in 0..1000 {
-                let scalar = backend.scalar(i as f64);
+                let scalar = backend.scalar(f64::from(i));
                 black_box(scalar);
             }
-        })
+        });
     });
 
     group.bench_function("repeated_tensor_creation", |b| {
         b.iter(|| {
             for i in 0..100 {
-                let data = vec![i as f64; 100];
+                let data = vec![f64::from(i); 100];
                 let tensor = backend.create_from_slice(&data, &[10, 10]);
                 black_box(tensor);
             }
-        })
+        });
     });
 
     group.bench_function("tensor_operations_chain", |b| {
-        let initial = backend.create_from_slice(&(0..1000).map(|i| i as f64).collect::<Vec<_>>(), &[1000]);
+        let initial = backend.create_from_slice(&(0..1000).map(f64::from).collect::<Vec<_>>(), &[1000]);
 
         b.iter(|| {
             let mut current = initial.clone();
@@ -402,7 +401,7 @@ fn bench_memory_efficiency(c: &mut Criterion) {
                 current = backend.sqrt(&current);
             }
             black_box(current)
-        })
+        });
     });
 
     group.finish();
@@ -411,14 +410,14 @@ fn bench_memory_efficiency(c: &mut Criterion) {
 #[cfg(feature = "burn-backend")]
 fn bench_backend_comparison(c: &mut Criterion) {
     use aleator_core::backend::BurnBackend;
-    use burn::backend::NdArray as BurnNdArray;
+    use burn_ndarray::NdArray as BurnNdArray;
 
     let mut group = c.benchmark_group("backend_comparison");
 
     let native_backend = NativeBackend::<f64>::new();
     let burn_backend = BurnBackend::<BurnNdArray>::new();
 
-    let data: Vec<f64> = (0..10000).map(|i| i as f64).collect();
+    let data: Vec<f64> = (0..10000).map(f64::from).collect();
 
     // Native backend operations
     group.bench_function("native_tensor_sum", |b| {
@@ -426,7 +425,7 @@ fn bench_backend_comparison(c: &mut Criterion) {
         b.iter(|| {
             let result = native_backend.sum(black_box(&tensor), None);
             black_box(result)
-        })
+        });
     });
 
     // Burn backend operations
@@ -435,18 +434,18 @@ fn bench_backend_comparison(c: &mut Criterion) {
         b.iter(|| {
             let result = burn_backend.sum(black_box(&tensor), None);
             black_box(result)
-        })
+        });
     });
 
     // Distribution operations
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     group.bench_function("native_normal_sampling", |b| {
         let dist = normal(&native_backend, 0.0, 1.0);
         b.iter(|| {
             let sample = dist.sample(black_box(&mut rng));
             black_box(sample)
-        })
+        });
     });
 
     group.bench_function("burn_normal_sampling", |b| {
@@ -454,7 +453,7 @@ fn bench_backend_comparison(c: &mut Criterion) {
         b.iter(|| {
             let sample = dist.sample(black_box(&mut rng));
             black_box(sample)
-        })
+        });
     });
 
     group.finish();
