@@ -13,11 +13,11 @@ The transforms (LogTransform, LogitTransform, IdentityTransform) now use the `Co
 ```rust
 impl<B: ComputeBackend> ParameterTransform<B> for LogTransform {
     fn transform(&self, backend: &B, constrained: &B::Tensor) -> B::Tensor {
-        backend.log(constrained)  // Uses backend operation
+        backend.log(constrained) // Uses backend operation
     }
-    
+
     fn inverse_transform(&self, backend: &B, unconstrained: &B::Tensor) -> B::Tensor {
-        backend.exp(unconstrained)  // Uses backend operation
+        backend.exp(unconstrained) // Uses backend operation
     }
 }
 ```
@@ -44,6 +44,7 @@ Created comprehensive tests in `transforms_burn_gradient_flow.rs` that verify:
 ### 4. DifferentiableTransform Status
 
 The `differentiable.rs` module:
+
 - Was created before the tensor-only backend migration
 - Duplicates functionality now available in regular transforms
 - Has been fixed to compile but is **redundant**
@@ -52,12 +53,14 @@ The `differentiable.rs` module:
 ## Mathematical Verification
 
 ### Log Transform
+
 - Forward: `y = log(x)` where `x > 0`
 - Inverse: `x = exp(y)`
 - Jacobian: `|dx/dy| = exp(y)`, so `log|det J| = y`
 - Gradient test: `d(exp(log(x)))/dx = 1` ✓
 
 ### Logit Transform
+
 - Forward: `y = log(x/(1-x))` where `x ∈ (0,1)`
 - Inverse: `x = 1/(1+exp(-y))` (sigmoid)
 - Jacobian: `|dx/dy| = sigmoid(y)*(1-sigmoid(y))`

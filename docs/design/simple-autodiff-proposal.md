@@ -17,12 +17,14 @@ Our current architecture prevents autodiff from working because:
 The functional transformation approach I initially proposed has fatal flaws:
 
 ### Fundamental Limitations
+
 - **Cannot handle external dependencies** - Real programs read databases, make API calls, use system time, etc.
 - **Cannot capture side effects** - Business logic often has necessary side effects
 - **Cannot work with mutable state** - Many applications require stateful computation
 - **Requires complete program rewrite** - Existing codebases can't be easily adapted
 
 ### The Alchemy Problem
+
 Converting arbitrary impure functions to pure functions is indeed alchemy - it's impossible. A program that makes a database call will always make that database call, regardless of parameter injection.
 
 ## The Pragmatic Solution: Enhanced Parameter Injection
@@ -30,11 +32,13 @@ Converting arbitrary impure functions to pure functions is indeed alchemy - it's
 Instead of trying to make programs pure, we enhance the existing parameter injection system to preserve gradient flow while working with arbitrary, impure code.
 
 ### Core Insight
+
 **Parameter injection already works** - it successfully runs arbitrary programs with predetermined parameter values. The only issue is that gradient tracking is lost during storage/retrieval. We fix this specific problem without changing the fundamental approach.
 
 ### Three-Layer Architecture
 
 #### Layer 1: Enhanced ParameterStore
+
 ```rust
 /// Parameter store that maintains gradient tracking
 pub struct GradientAwareParameterStore<B: ComputationBackend> {
@@ -59,6 +63,7 @@ impl<B: ComputationBackend> GradientAwareParameterStore<B> {
 ```
 
 #### Layer 2: Gradient-Aware Context
+
 ```rust
 impl<B: ComputationBackend> Context<B> {
     /// Create context with gradient-aware parameter store
@@ -75,6 +80,7 @@ impl<B: ComputationBackend> Context<B> {
 ```
 
 #### Layer 3: Autodiff Integration
+
 ```rust
 /// Compute gradients for arbitrary programs using enhanced parameter injection
 pub fn compute_gradients_with_injection<P, B>(
@@ -138,6 +144,7 @@ where
 ## Benefits of This Approach
 
 ### 1. Works with Arbitrary Code
+
 ```rust
 fn business_model(ctx: &mut Context<NativeBackend>) -> Result<(), ContextError> {
     // This can contain ANY code - database calls, API calls, etc.
@@ -160,17 +167,20 @@ fn business_model(ctx: &mut Context<NativeBackend>) -> Result<(), ContextError> 
 ```
 
 ### 2. Minimal Changes Required
+
 - Enhance `ParameterStore` to maintain gradient tracking
 - Add gradient mode to `Context`
 - No changes to distribution implementations
 - No changes to existing programs
 
 ### 3. Preserves Existing Functionality
+
 - All existing code continues to work unchanged
 - Parameter injection still works for non-gradient use cases
 - Context API remains the same
 
 ### 4. Enables HMC Integration
+
 ```rust
 // Convert any program to work with HMC
 let program = business_model; // Any program using Context
@@ -184,21 +194,25 @@ let hmc = BurnHamiltonianMonteCarlo::new(step_size, num_steps, mass_matrix, grad
 ## Implementation Plan
 
 ### Phase 1: Enhance ParameterStore (1 day)
+
 - Add gradient tracking capability
 - Maintain backward compatibility
 - Add gradient mode flag
 
 ### Phase 2: Update Context (1 day)
+
 - Add gradient-aware parameter retrieval
 - Ensure gradient flow is preserved
 - Test with simple examples
 
 ### Phase 3: Create Gradient Computer (1 day)
+
 - Implement `compute_gradients_with_injection`
 - Test gradient computation correctness
 - Verify it works with impure programs
 
 ### Phase 4: HMC Integration (1 day)
+
 - Create enhanced gradient computer for HMC
 - Run end-to-end tests
 - Validate mathematical properties
@@ -206,6 +220,7 @@ let hmc = BurnHamiltonianMonteCarlo::new(step_size, num_steps, mass_matrix, grad
 ## Key Insight: Separation of Concerns
 
 The solution maintains clean separation:
+
 - **Context**: Handles program execution (pure or impure)
 - **ParameterStore**: Manages parameter injection with optional gradient tracking
 - **Gradient Computer**: Computes gradients using enhanced parameter injection
