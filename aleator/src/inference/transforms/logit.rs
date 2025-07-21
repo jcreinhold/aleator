@@ -22,7 +22,7 @@ impl<B: ComputeBackend> ParameterTransform<B> for LogitTransform {
         // For numerical stability, use different formulations based on sign
         let x = unconstrained;
         let one = backend.scalar(1.0);
-        let x_scalar = x.as_scalar();
+        let x_scalar = x.as_scalar(); // Now handles both scalar and [1] shaped tensors
 
         if x_scalar >= 0.0 {
             // For x >= 0: sigmoid(x) = 1 / (1 + exp(-x))

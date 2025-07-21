@@ -7,7 +7,7 @@
 #![cfg(feature = "burn-backend")]
 
 use aleator::inference::transforms::{IdentityTransform, LogTransform, LogitTransform, ParameterTransform};
-use aleator_core::backend::{BurnBackend, BurnTensor, ComputeBackend, TensorOps};
+use aleator_core::backend::{BurnBackend, ComputeBackend, TensorOps, burn::BurnTensor};
 use burn::prelude::*;
 use burn_autodiff::Autodiff;
 use burn_ndarray::NdArray;
@@ -42,8 +42,7 @@ fn test_log_transform_gradient_flow() {
 
     assert!(
         (grad_value - 1.0).abs() < 1e-6,
-        "Gradient should be 1.0, got {}",
-        grad_value
+        "Gradient should be 1.0, got {grad_value}",
     );
 }
 
@@ -74,8 +73,7 @@ fn test_logit_transform_gradient_flow() {
 
     assert!(
         (grad_value - 1.0).abs() < 1e-6,
-        "Gradient should be 1.0, got {}",
-        grad_value
+        "Gradient should be 1.0, got {grad_value}",
     );
 }
 
@@ -106,8 +104,7 @@ fn test_identity_transform_gradient_flow() {
 
     assert!(
         (grad_value - 1.0).abs() < 1e-10,
-        "Gradient should be exactly 1.0, got {}",
-        grad_value
+        "Gradient should be exactly 1.0, got {grad_value}",
     );
 }
 
@@ -139,9 +136,7 @@ fn test_transform_composition_gradient_flow() {
     let expected = 1.0 / (3.0 * 3.0_f32.ln());
     assert!(
         (grad_value - expected).abs() < 1e-4,
-        "Gradient should be {}, got {}",
-        expected,
-        grad_value
+        "Gradient should be {expected}, got {grad_value}",
     );
 }
 
@@ -168,8 +163,7 @@ fn test_jacobian_gradient_flow() {
 
     assert!(
         (grad_value - 1.0).abs() < 1e-10,
-        "Jacobian gradient should be 1.0, got {}",
-        grad_value
+        "Jacobian gradient should be 1.0, got {grad_value}",
     );
 }
 
@@ -182,6 +176,7 @@ fn test_logit_transform_edge_cases_gradient_flow() {
 
     // Test near boundaries
     for &x_val in &[0.01, 0.99, 0.1, 0.9] {
+        #[allow(clippy::cast_possible_truncation)]
         let x_burn = Tensor::<TestAutodiffBackend, 1>::from_floats([x_val as f32], &device).require_grad();
         let x = BurnTensor::from_burn_tensor(x_burn.clone());
 
@@ -192,10 +187,8 @@ fn test_logit_transform_edge_cases_gradient_flow() {
         // Verify roundtrip
         let x_recovered_val = x_recovered.as_scalar();
         assert!(
-            (x_recovered_val - x_val as f64).abs() < 1e-6,
-            "Roundtrip failed for x={}: recovered {}",
-            x_val,
-            x_recovered_val
+            (x_recovered_val - x_val).abs() < 1e-6,
+            "Roundtrip failed for x={x_val}: recovered {x_recovered_val}",
         );
 
         // Verify gradient flow
@@ -206,15 +199,11 @@ fn test_logit_transform_edge_cases_gradient_flow() {
 
         assert!(
             grad_value.is_finite(),
-            "Gradient should be finite for x={}, got {}",
-            x_val,
-            grad_value
+            "Gradient should be finite for x={x_val}, got {grad_value}",
         );
         assert!(
             (grad_value - 1.0).abs() < 1e-4,
-            "Gradient should be approximately 1.0 for x={}, got {}",
-            x_val,
-            grad_value
+            "Gradient should be approximately 1.0 for x={x_val}, got {grad_value}",
         );
     }
 }
@@ -252,12 +241,8 @@ fn test_transforms_in_hmc_context() {
     let grad_value: f32 = grad.into_scalar().elem();
 
     // At y=0, x=0.5, gradient should be 0 (maximum of Beta(2,2))
-    assert!(
-        grad_value.abs() < 1e-6,
-        "Gradient at y=0 should be 0, got {}",
-        grad_value
-    );
-    assert!((x_val - 0.5).abs() < 1e-6, "x should be 0.5 when y=0, got {}", x_val);
+    assert!(grad_value.abs() < 1e-6, "Gradient at y=0 should be 0, got {grad_value}");
+    assert!((x_val - 0.5).abs() < 1e-6, "x should be 0.5 when y=0, got {x_val}");
 }
 
 /// Verify that the regular transforms are more efficient than differentiable versions.

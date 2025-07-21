@@ -84,9 +84,12 @@ impl<B: Backend> TensorOps for BurnTensor<B> {
     }
 
     fn as_scalar(&self) -> f64 {
+        // Handle both scalar tensors (shape []) and single-element tensors (shape [1])
+        let num_elements: usize = self.shape.iter().product();
         assert!(
-            self.is_scalar(),
-            "as_scalar() called on non-scalar tensor with shape {:?}",
+            num_elements == 1 || self.shape.is_empty(),
+            "as_scalar() called on tensor with {} elements, shape {:?}",
+            num_elements,
             self.shape
         );
 

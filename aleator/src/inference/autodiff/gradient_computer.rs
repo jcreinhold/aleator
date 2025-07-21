@@ -13,8 +13,8 @@ use burn_ndarray::NdArray;
 
 /// Type alias for the standard Burn backend with autodiff
 pub type StandardBurnBackend = BurnBackend<Autodiff<NdArray>>;
-/// Type alias for the standard Burn scalar (tensor)
-pub type StandardBurnScalar = <BurnBackend<Autodiff<NdArray>> as ComputeBackend>::Tensor;
+/// Type alias for the standard Burn tensor
+pub type StandardBurnTensor = <BurnBackend<Autodiff<NdArray>> as ComputeBackend>::Tensor;
 
 /// Error types for gradient computation.
 #[derive(Debug, thiserror::Error)]
@@ -67,12 +67,12 @@ impl GradientComputer {
     /// # Errors
     ///
     /// Returns [`GradientError`] if the program execution fails or parameter discovery fails.
-    pub fn new<P, B>(program: &P) -> Result<Self, GradientError>
+    pub fn new<P, B>(program: &P, backend: &BurnBackend<B>) -> Result<Self, GradientError>
     where
         P: Program<BurnBackend<B>>,
         B: AutodiffBackend,
     {
-        let parameter_names = discover_parameters(program)?;
+        let parameter_names = discover_parameters(program, backend)?;
         let num_params = parameter_names.len();
 
         Ok(Self {
@@ -101,11 +101,22 @@ impl GradientComputer {
     ///
     /// Returns [`GradientError`] if parameter dimensions don't match, program execution fails,
     /// or gradient computation fails.
+    ///
+    /// # Panics
+    ///
+    /// Panics if trace is not unwrappable.
     pub fn compute_log_prob_and_gradient<P, B>(
         &self,
         program: &P,
-        parameters: &[BurnScalar<B>],
-    ) -> Result<(BurnScalar<B>, Vec<BurnScalar<B>>), GradientError>
+        backend: &BurnBackend<B>,
+        parameters: &[<BurnBackend<B> as ComputeBackend>::Tensor],
+    ) -> Result<
+        (
+            <BurnBackend<B> as ComputeBackend>::Tensor,
+            Vec<<BurnBackend<B> as ComputeBackend>::Tensor>,
+        ),
+        GradientError,
+    >
     where
         P: Program<BurnBackend<B>>,
         B: AutodiffBackend,
@@ -118,34 +129,32 @@ impl GradientComputer {
         }
 
         // Create gradient-tracked parameters
-        let tracked_params: Vec<BurnScalar<B>> = parameters
-            .iter()
-            .map(|p| {
-                let value = BurnBackend::<B>::to_f64(p);
-                BurnBackend::<B>::requires_grad(value)
-            })
-            .collect();
+        let tracked_params: Vec<<BurnBackend<B> as ComputeBackend>::Tensor> =
+            parameters.iter().map(|p| backend.requires_grad(p.clone())).collect();
 
-        // Create parameter store with both regular and tracked values
-        let store = ParameterStore::with_gradient_tracking(&self.parameter_names, parameters, &tracked_params);
+        // Create parameter store with tracked values
+        let mut store = ParameterStore::new();
+        for (name, param) in self.parameter_names.iter().zip(&tracked_params) {
+            store.insert(name.clone(), param.clone());
+        }
 
-        // Create context with parameter store in gradient mode
-        let mut ctx = Context::with_parameters(store, true)?;
+        // Create context with parameter store
+        let mut ctx = Context::with_parameters(backend.clone(), store);
 
         // Run the program - it can contain ANY code (database calls, etc.)
         program.call(&mut ctx)?;
 
         // Get the total log probability (gradient-tracked)
-        let trace = ctx.trace()?;
-        let log_prob = trace.total_log_prob();
+        let trace = ctx.trace();
+        let log_prob = trace.read().unwrap().total_log_prob().clone();
 
         // Compute gradients via automatic differentiation
-        let gradients = BurnBackend::<B>::backward(log_prob.clone());
+        let gradients = backend.backward(log_prob.clone());
 
         // Extract gradients for each parameter
-        let grad_vec: Vec<BurnScalar<B>> = tracked_params
+        let grad_vec: Vec<<BurnBackend<B> as ComputeBackend>::Tensor> = tracked_params
             .iter()
-            .map(|param| BurnBackend::<B>::grad(&gradients, param).unwrap_or_else(|| BurnBackend::<B>::from_f64(0.0)))
+            .map(|param| backend.grad(&gradients, param).unwrap_or_else(|| backend.scalar(0.0)))
             .collect();
 
         Ok((log_prob, grad_vec))
@@ -158,11 +167,16 @@ impl GradientComputer {
     /// # Errors
     ///
     /// Returns [`GradientError`] if parameter dimensions don't match or program execution fails.
+    ///
+    /// # Panics
+    ///
+    /// Panics if trace is not unwrappable.
     pub fn compute_log_prob<P, B>(
         &self,
         program: &P,
-        parameters: &[BurnScalar<B>],
-    ) -> Result<BurnScalar<B>, GradientError>
+        backend: &BurnBackend<B>,
+        parameters: &[<BurnBackend<B> as ComputeBackend>::Tensor],
+    ) -> Result<<BurnBackend<B> as ComputeBackend>::Tensor, GradientError>
     where
         P: Program<BurnBackend<B>>,
         B: AutodiffBackend,
@@ -175,17 +189,20 @@ impl GradientComputer {
         }
 
         // Create parameter store with regular values only
-        let param_store = ParameterStore::from_values(&self.parameter_names, parameters);
+        let mut param_store = ParameterStore::new();
+        for (name, param) in self.parameter_names.iter().zip(parameters) {
+            param_store.insert(name.clone(), param.clone());
+        }
 
-        // Create context with parameter store in non-gradient mode
-        let mut ctx = Context::with_parameters(param_store, false)?;
+        // Create context with parameter store
+        let mut ctx = Context::with_parameters(backend.clone(), param_store);
 
         // Run the program
         program.call(&mut ctx)?;
 
         // Get the total log probability
-        let trace = ctx.trace()?;
-        Ok(trace.total_log_prob())
+        let trace = ctx.trace();
+        Ok(trace.read().unwrap().total_log_prob().clone())
     }
 }
 
@@ -196,20 +213,31 @@ impl GradientComputer {
 /// # Errors
 ///
 /// Returns [`GradientError`] if the program execution fails during parameter discovery.
-pub fn discover_parameters<P, B>(program: &P) -> Result<Vec<String>, GradientError>
+///
+/// # Panics
+///
+/// Panics if trace is not unwrappable.
+pub fn discover_parameters<P, B>(program: &P, backend: &BurnBackend<B>) -> Result<Vec<String>, GradientError>
 where
     P: Program<BurnBackend<B>>,
     B: AutodiffBackend,
 {
-    let mut ctx = Context::new();
+    let mut ctx = Context::new(backend.clone());
     program.call(&mut ctx)?;
 
-    let trace = ctx.trace()?;
-    Ok(trace
-        .iter()
+    let trace = ctx.trace();
+    let trace_guard = trace.read().unwrap();
+    let sites = trace_guard.sites();
+    let mut param_names: Vec<String> = sites
+        .values()
         .filter(|site| !site.is_observed)
         .map(|site| site.address.clone())
-        .collect())
+        .collect();
+    drop(trace_guard);
+    
+    // Sort parameter names to ensure consistent ordering
+    param_names.sort();
+    Ok(param_names)
 }
 
 /// Compute gradients for arbitrary programs using parameter injection.
@@ -221,11 +249,22 @@ where
 ///
 /// Returns [`GradientError`] if parameter dimensions don't match, parameter injection fails,
 /// or gradient computation fails.
+///
+/// # Panics
+///
+/// Panics if trace is not unwrappable.
 pub fn compute_gradients_with_injection<P, B>(
     program: &P,
+    backend: &BurnBackend<B>,
     param_names: &[String],
-    param_values: &[BurnScalar<B>],
-) -> Result<(BurnScalar<B>, Vec<BurnScalar<B>>), GradientError>
+    param_values: &[<BurnBackend<B> as ComputeBackend>::Tensor],
+) -> Result<
+    (
+        <BurnBackend<B> as ComputeBackend>::Tensor,
+        Vec<<BurnBackend<B> as ComputeBackend>::Tensor>,
+    ),
+    GradientError,
+>
 where
     P: Program<BurnBackend<B>> + Clone,
     B: AutodiffBackend,
@@ -238,34 +277,32 @@ where
     }
 
     // Create gradient-tracked parameters
-    let tracked_params: Vec<BurnScalar<B>> = param_values
-        .iter()
-        .map(|p| {
-            let value = BurnBackend::<B>::to_f64(p);
-            BurnBackend::<B>::requires_grad(value)
-        })
-        .collect();
+    let tracked_params: Vec<<BurnBackend<B> as ComputeBackend>::Tensor> =
+        param_values.iter().map(|p| backend.requires_grad(p.clone())).collect();
 
-    // Create parameter store with gradient tracking
-    let param_store = ParameterStore::with_gradient_tracking(param_names, param_values, &tracked_params);
+    // Create parameter store with tracked values
+    let mut param_store = ParameterStore::new();
+    for (name, param) in param_names.iter().zip(&tracked_params) {
+        param_store.insert(name.clone(), param.clone());
+    }
 
-    // Create context with parameter store in gradient mode
-    let mut ctx = Context::with_parameters(param_store, true)?;
+    // Create context with parameter store
+    let mut ctx = Context::with_parameters(backend.clone(), param_store);
 
     // Run the program
     program.call(&mut ctx)?;
 
     // Get total log probability
-    let trace = ctx.trace()?;
-    let log_prob = trace.total_log_prob();
+    let trace = ctx.trace();
+    let log_prob = trace.read().unwrap().total_log_prob().clone();
 
     // Compute gradients
-    let gradients = BurnBackend::<B>::backward(log_prob.clone());
+    let gradients = backend.backward(log_prob.clone());
 
     // Extract gradients
-    let grad_vec: Vec<BurnScalar<B>> = tracked_params
+    let grad_vec: Vec<<BurnBackend<B> as ComputeBackend>::Tensor> = tracked_params
         .iter()
-        .map(|param| BurnBackend::<B>::grad(&gradients, param).unwrap_or_else(|| BurnBackend::<B>::from_f64(0.0)))
+        .map(|param| backend.grad(&gradients, param).unwrap_or_else(|| backend.scalar(0.0)))
         .collect();
 
     Ok((log_prob, grad_vec))
@@ -274,6 +311,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use aleator_core::backend::TensorOps;
     use aleator_core::distributions::normal;
     use burn_autodiff::Autodiff;
     use burn_ndarray::NdArray;
@@ -282,38 +320,45 @@ mod tests {
 
     #[test]
     fn test_parameter_discovery() {
-        fn test_program(ctx: &mut Context<BurnBackend<TestBackend>>) -> Result<(), ContextError> {
-            let x = ctx.sample("x", &normal(0.0, 1.0))?;
-            let y = ctx.sample("y", &normal(1.0, 2.0))?;
-            let sum = BurnBackend::<TestBackend>::to_f64(&x) + BurnBackend::<TestBackend>::to_f64(&y);
-            ctx.observe("z", &normal(sum, 1.0), 3.0)?;
+        let backend = BurnBackend::<TestBackend>::new();
+
+        fn test_program<B: AutodiffBackend>(ctx: &mut Context<BurnBackend<B>>) -> Result<(), ContextError> {
+            let backend = ctx.backend().clone();
+            let x = ctx.sample("x", &normal(&backend, 0.0, 1.0))?;
+            let y = ctx.sample("y", &normal(&backend, 1.0, 2.0))?;
+            let sum = backend.add(&x, &y);
+            let sum_val = sum.as_scalar();
+            ctx.observe("z", &normal(&backend, sum_val, 1.0), backend.scalar(3.0))?;
             Ok(())
         }
 
-        let params = discover_parameters(&test_program).unwrap();
+        let params = discover_parameters(&test_program, &backend).unwrap();
         assert_eq!(params, vec!["x", "y"]);
     }
 
     #[test]
     fn test_gradient_computation() {
-        fn test_program(ctx: &mut Context<BurnBackend<TestBackend>>) -> Result<(), ContextError> {
-            let x = ctx.sample("x", &normal(0.0, 1.0))?;
-            let x_val = BurnBackend::<TestBackend>::to_f64(&x);
-            ctx.observe("y", &normal(x_val, 1.0), 2.0)?;
+        let backend = BurnBackend::<TestBackend>::new();
+
+        fn test_program<B: AutodiffBackend>(ctx: &mut Context<BurnBackend<B>>) -> Result<(), ContextError> {
+            let backend = ctx.backend().clone();
+            let x = ctx.sample("x", &normal(&backend, 0.0, 1.0))?;
+            let x_val = x.as_scalar();
+            ctx.observe("y", &normal(&backend, x_val, 1.0), backend.scalar(2.0))?;
             Ok(())
         }
 
-        let gradient_computer = GradientComputer::new(&test_program).unwrap();
+        let gradient_computer = GradientComputer::new(&test_program, &backend).unwrap();
         assert_eq!(gradient_computer.num_parameters(), 1);
         assert_eq!(gradient_computer.parameter_names(), vec!["x"]);
 
-        let params = vec![BurnBackend::<TestBackend>::from_f64(1.0)];
+        let params = vec![backend.scalar(1.0)];
         let (log_prob, gradients) = gradient_computer
-            .compute_log_prob_and_gradient(&test_program, &params)
+            .compute_log_prob_and_gradient(&test_program, &backend, &params)
             .unwrap();
 
         // Should get finite values
-        assert!(BurnBackend::<TestBackend>::to_f64(&log_prob).is_finite());
-        assert!(BurnBackend::<TestBackend>::to_f64(gradients.first().expect("Expected gradient")).is_finite());
+        assert!(log_prob.as_scalar().is_finite());
+        assert!(gradients.first().expect("Expected gradient").as_scalar().is_finite());
     }
 }

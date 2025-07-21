@@ -10,6 +10,6 @@
 mod gradient_computer;
 
 pub use gradient_computer::{
-    GradientComputer, GradientError, StandardBurnBackend, StandardBurnScalar, compute_gradients_with_injection,
+    GradientComputer, GradientError, StandardBurnBackend, StandardBurnTensor, compute_gradients_with_injection,
     discover_parameters,
 };
