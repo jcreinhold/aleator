@@ -13,7 +13,7 @@
 use aleator::context::Context;
 use aleator::inference::{InferenceConfig, infer};
 use aleator::uniform;
-use aleator_core::backend::NativeBackend;
+use aleator_core::backend::{NativeBackend, TensorOps};
 use approx::assert_relative_eq;
 
 #[test]
@@ -117,8 +117,8 @@ fn test_simple_shard_balance() {
 
     let result = infer(
         |ctx: &mut Context<NativeBackend>| {
-            let u = ctx.sample("shard_choice", &uniform(0.0, 1.0))?;
-            let shard = (u * num_shards as f64).floor() as usize;
+            let u = ctx.sample("shard_choice", &uniform(ctx.backend(), 0.0, 1.0))?;
+            let shard = (u.as_scalar() * num_shards as f64).floor() as usize;
             Ok(shard.min(num_shards - 1))
         },
         InferenceConfig::new(10000),

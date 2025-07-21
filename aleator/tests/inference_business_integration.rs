@@ -7,7 +7,7 @@
 use aleator::context::Context;
 use aleator::inference::{InferenceConfig, infer};
 use aleator::{beta, normal};
-use aleator_core::backend::NativeBackend;
+use aleator_core::backend::{NativeBackend, TensorOps};
 use approx::assert_relative_eq;
 
 #[test]
@@ -56,8 +56,8 @@ fn test_simple_conversion_rate() {
 
     let result = infer(
         |ctx: &mut Context<NativeBackend>| {
-            let conversion_rate = ctx.sample("rate", &beta(3.0, 27.0))?;
-            Ok(conversion_rate)
+            let conversion_rate = ctx.sample("rate", &beta(ctx.backend(), 3.0, 27.0))?;
+            Ok(conversion_rate.as_scalar())
         },
         InferenceConfig::new(10000),
     )
@@ -122,8 +122,8 @@ fn test_simple_demand_uncertainty() {
 
     let result = infer(
         |ctx: &mut Context<NativeBackend>| {
-            let demand = ctx.sample("demand", &normal(100.0, 10.0))?;
-            Ok(demand > 110.0)
+            let demand = ctx.sample("demand", &normal(ctx.backend(), 100.0, 10.0))?;
+            Ok(demand.as_scalar() > 110.0)
         },
         InferenceConfig::new(10000),
     )

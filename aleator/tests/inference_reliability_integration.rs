@@ -7,7 +7,7 @@
 use aleator::context::Context;
 use aleator::inference::{InferenceConfig, infer};
 use aleator::{bernoulli, beta, gamma, normal, uniform};
-use aleator_core::backend::NativeBackend;
+use aleator_core::backend::{NativeBackend, TensorOps};
 use approx::assert_relative_eq;
 
 #[test]
@@ -20,8 +20,8 @@ fn test_simple_beta_bernoulli() {
 
     let result = infer(
         |ctx: &mut Context<NativeBackend>| {
-            let failure_rate = ctx.sample("failure_rate", &beta(2.0, 5.0))?;
-            Ok(failure_rate)
+            let failure_rate = ctx.sample("failure_rate", &beta(ctx.backend(), 2.0, 5.0))?;
+            Ok(failure_rate.as_scalar())
         },
         InferenceConfig::new(10000).with_seed(42),
     )
@@ -39,9 +39,9 @@ fn test_simple_exponential_timeout() {
 
     let result = infer(
         |ctx: &mut Context<NativeBackend>| {
-            let latency = ctx.sample("latency", &gamma(1.0, 0.1))?;
+            let latency = ctx.sample("latency", &gamma(ctx.backend(), 1.0, 0.1))?;
             let timeout = 10.0;
-            Ok(latency > timeout)
+            Ok(latency.as_scalar() > timeout)
         },
         InferenceConfig::new(10000),
     )
@@ -63,13 +63,14 @@ fn test_simple_weighted_choice() {
 
     let result = infer(
         |ctx: &mut Context<NativeBackend>| {
-            let u = ctx.sample("choice", &uniform(0.0, 1.0))?;
+            let u = ctx.sample("choice", &uniform(ctx.backend(), 0.0, 1.0))?;
+            let u_val = u.as_scalar();
             let mut cumsum = 0.0;
             let mut choice = 0;
 
             for (i, &p) in probs.iter().enumerate() {
                 cumsum += p;
-                if u <= cumsum {
+                if u_val <= cumsum {
                     choice = i;
                     break;
                 }
@@ -102,10 +103,10 @@ fn test_simple_ab_test() {
 
     let result = infer(
         |ctx: &mut Context<NativeBackend>| {
-            let rate_a = ctx.sample("rate_a", &beta(2.0, 99.0))?;
-            let rate_b = ctx.sample("rate_b", &beta(11.0, 91.0))?;
+            let rate_a = ctx.sample("rate_a", &beta(ctx.backend(), 2.0, 99.0))?;
+            let rate_b = ctx.sample("rate_b", &beta(ctx.backend(), 11.0, 91.0))?;
 
-            let b_better = rate_b > rate_a;
+            let b_better = rate_b.as_scalar() > rate_a.as_scalar();
             Ok(b_better)
         },
         InferenceConfig::new(10000),
@@ -133,8 +134,8 @@ fn test_simple_redundancy() {
         |ctx: &mut Context<NativeBackend>| {
             let mut working = 0;
             for i in 0..3 {
-                let works = ctx.with_scope(&format!("component_{i}"), |ctx| ctx.sample("status", &bernoulli(p)))?;
-                if works > 0.5 {
+                let works = ctx.with_scope(&format!("component_{i}"), |ctx| ctx.sample("status", &bernoulli(ctx.backend(), p)))?;
+                if works.as_scalar() > 0.5 {
                     working += 1;
                 }
             }
@@ -163,14 +164,14 @@ fn test_simple_cascade_failure() {
 
     let result = infer(
         |ctx: &mut Context<NativeBackend>| {
-            let db_up = ctx.sample("db", &bernoulli(0.9))?;
+            let db_up = ctx.sample("db", &bernoulli(ctx.backend(), 0.9))?;
 
-            let (svc_a_prob, svc_b_prob) = if db_up > 0.5 { (0.95, 0.95) } else { (0.2, 0.2) };
+            let (svc_a_prob, svc_b_prob) = if db_up.as_scalar() > 0.5 { (0.95, 0.95) } else { (0.2, 0.2) };
 
-            let svc_a_up = ctx.sample("svc_a", &bernoulli(svc_a_prob))?;
-            let svc_b_up = ctx.sample("svc_b", &bernoulli(svc_b_prob))?;
+            let svc_a_up = ctx.sample("svc_a", &bernoulli(ctx.backend(), svc_a_prob))?;
+            let svc_b_up = ctx.sample("svc_b", &bernoulli(ctx.backend(), svc_b_prob))?;
 
-            let both_down = svc_a_up < 0.5 && svc_b_up < 0.5;
+            let both_down = svc_a_up.as_scalar() < 0.5 && svc_b_up.as_scalar() < 0.5;
             Ok(both_down)
         },
         InferenceConfig::new(10000),
@@ -191,8 +192,8 @@ fn test_simple_spot_pricing() {
 
     let result = infer(
         |ctx: &mut Context<NativeBackend>| {
-            let price = ctx.sample("price", &gamma(1.0, 10.0))?;
-            let use_spot = price < 0.05;
+            let price = ctx.sample("price", &gamma(ctx.backend(), 1.0, 10.0))?;
+            let use_spot = price.as_scalar() < 0.05;
             Ok(use_spot)
         },
         InferenceConfig::new(10000),
@@ -214,8 +215,8 @@ fn test_simple_sla_violation() {
 
     let result = infer(
         |ctx: &mut Context<NativeBackend>| {
-            let load = ctx.sample("load", &normal(100.0, 10.0))?;
-            let violated = load > 120.0;
+            let load = ctx.sample("load", &normal(ctx.backend(), 100.0, 10.0))?;
+            let violated = load.as_scalar() > 120.0;
             Ok(violated)
         },
         InferenceConfig::new(10000),
