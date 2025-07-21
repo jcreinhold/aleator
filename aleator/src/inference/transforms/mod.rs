@@ -8,15 +8,9 @@ mod identity;
 mod log;
 mod logit;
 
-#[cfg(feature = "burn-backend")]
-mod differentiable;
-
 pub use identity::IdentityTransform;
 pub use log::LogTransform;
 pub use logit::LogitTransform;
-
-#[cfg(feature = "burn-backend")]
-pub use differentiable::{DifferentiableIdentity, DifferentiableLog, DifferentiableLogit, DifferentiableTransform};
 
 use aleator_core::backend::ComputeBackend;
 use std::collections::HashMap;

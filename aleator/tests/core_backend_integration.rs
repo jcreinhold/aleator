@@ -60,10 +60,10 @@ fn test_backend_tensor_operations() {
     let b = backend.scalar(3.0);
 
     let sum = backend.add(&a, &b);
-    assert_eq!(sum.as_scalar(), 5.0);
+    assert!((sum.as_scalar() - 5.0).abs() < f64::EPSILON);
 
     let product = backend.mul(&a, &b);
-    assert_eq!(product.as_scalar(), 6.0);
+    assert!((product.as_scalar() - 6.0).abs() < f64::EPSILON);
 
     // Test tensor operations
     let vec_a = backend.create_from_slice(&[1.0, 2.0, 3.0], &[3]);
@@ -79,20 +79,20 @@ fn test_distribution_parameter_access() {
 
     // Test that distributions expose their parameters correctly
     let normal_dist = Normal::new(backend.clone(), 5.0, 2.0);
-    assert_eq!(normal_dist.mean().as_scalar(), 5.0);
-    assert_eq!(normal_dist.std().as_scalar(), 2.0);
+    assert!((normal_dist.mean().as_scalar() - 5.0).abs() < f64::EPSILON);
+    assert!((normal_dist.std().as_scalar() - 2.0).abs() < f64::EPSILON);
 
     let beta_dist = Beta::new(backend.clone(), 2.0, 3.0);
-    assert_eq!(beta_dist.alpha().as_scalar(), 2.0);
-    assert_eq!(beta_dist.beta().as_scalar(), 3.0);
+    assert!((beta_dist.alpha().as_scalar() - 2.0).abs() < f64::EPSILON);
+    assert!((beta_dist.beta().as_scalar() - 3.0).abs() < f64::EPSILON);
 
     let gamma_dist = Gamma::new(backend.clone(), 2.0, 1.5);
-    assert_eq!(gamma_dist.shape().as_scalar(), 2.0);
-    assert_eq!(gamma_dist.rate().as_scalar(), 1.5);
+    assert!((gamma_dist.shape().as_scalar() - 2.0).abs() < f64::EPSILON);
+    assert!((gamma_dist.rate().as_scalar() - 1.5).abs() < f64::EPSILON);
 
-    let uniform_dist = Uniform::new(backend.clone(), -1.0, 3.0);
-    assert_eq!(uniform_dist.min().as_scalar(), -1.0);
-    assert_eq!(uniform_dist.max().as_scalar(), 3.0);
+    let uniform_dist = Uniform::new(backend, -1.0, 3.0);
+    assert!((uniform_dist.min().as_scalar() - (-1.0)).abs() < f64::EPSILON);
+    assert!((uniform_dist.max().as_scalar() - 3.0).abs() < f64::EPSILON);
 }
 
 #[test]
@@ -210,8 +210,8 @@ fn test_tensor_broadcasting_in_distributions() {
     // The parameters should be accessible as scalars
     assert!(normal_dist.mean().is_scalar());
     assert!(normal_dist.std().is_scalar());
-    assert_eq!(normal_dist.mean().as_scalar(), 5.0);
-    assert_eq!(normal_dist.std().as_scalar(), 2.0);
+    assert!((normal_dist.mean().as_scalar() - 5.0).abs() < f64::EPSILON);
+    assert!((normal_dist.std().as_scalar() - 2.0).abs() < f64::EPSILON);
 
     // Test log prob computation with scalar
     let test_value = backend.scalar(6.0);
@@ -262,10 +262,12 @@ fn test_convenience_functions() {
 
     // Verify they meet expected properties
     assert!(normal_sample.is_scalar());
-    assert!(uniform_sample.as_scalar() >= 0.0 && uniform_sample.as_scalar() < 1.0);
-    assert!(coin_sample.as_scalar() == 0.0 || coin_sample.as_scalar() == 1.0);
+    assert!((0.0..1.0).contains(&uniform_sample.as_scalar()));
+    assert!(
+        (coin_sample.as_scalar() - 0.0).abs() < f64::EPSILON || (coin_sample.as_scalar() - 1.0).abs() < f64::EPSILON
+    );
     let cat_val = cat_sample.as_scalar();
-    assert!(cat_val >= 0.0 && cat_val < 4.0 && (cat_val.round() - cat_val).abs() < 1e-10);
+    assert!((0.0..4.0).contains(&cat_val) && (cat_val.round() - cat_val).abs() < 1e-10);
 }
 
 #[test]
@@ -278,18 +280,18 @@ fn test_backend_reduction_operations() {
     // Test sum
     let total = backend.sum(&data, None);
     assert!(total.is_scalar());
-    assert_eq!(total.as_scalar(), 21.0);
+    assert!((total.as_scalar() - 21.0).abs() < f64::EPSILON);
 
     // Test mean
     let mean = backend.mean(&data, None);
     assert!(mean.is_scalar());
-    assert_eq!(mean.as_scalar(), 3.5);
+    assert!((mean.as_scalar() - 3.5).abs() < f64::EPSILON);
 
     // Test min/max
     let min_val = backend.min(&data, None);
     let max_val = backend.max(&data, None);
-    assert_eq!(min_val.as_scalar(), 1.0);
-    assert_eq!(max_val.as_scalar(), 6.0);
+    assert!((min_val.as_scalar() - 1.0).abs() < f64::EPSILON);
+    assert!((max_val.as_scalar() - 6.0).abs() < f64::EPSILON);
 }
 
 #[test]

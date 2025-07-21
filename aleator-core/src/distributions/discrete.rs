@@ -69,14 +69,37 @@ impl<B: ComputeBackend> Bernoulli<B> {
         }
     }
 
+    /// Create from tensor with safety checks for MCMC.
+    ///
+    /// Clamps probability to (epsilon, 1-epsilon) to avoid numerical issues
+    /// with transforms during MCMC sampling.
+    #[must_use]
+    pub fn new_safe(backend: B, p: f64) -> Self {
+        const EPSILON: f64 = 1e-10;
+        let p_clamped = p.clamp(EPSILON, 1.0 - EPSILON);
+        Self::new(backend, p_clamped)
+    }
+
     /// Create from tensor (for internal use).
     #[must_use]
     #[allow(dead_code)]
     pub(crate) fn from_tensor(backend: B, p: B::Tensor) -> Self {
         let one = backend.scalar(1.0);
         let one_minus_p = backend.sub(&one, &p);
-        let log_p = backend.log(&p);
-        let log_1_minus_p = backend.log(&one_minus_p);
+
+        // Handle edge cases for log probabilities
+        let p_scalar = p.as_scalar();
+        let log_p = if p_scalar > 0.0 {
+            backend.log(&p)
+        } else {
+            backend.scalar(f64::NEG_INFINITY)
+        };
+
+        let log_1_minus_p = if p_scalar < 1.0 {
+            backend.log(&one_minus_p)
+        } else {
+            backend.scalar(f64::NEG_INFINITY)
+        };
 
         Self {
             backend,

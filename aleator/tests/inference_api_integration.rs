@@ -29,7 +29,11 @@ fn test_forward_sampling_with_observation() {
     let result = infer(
         |ctx: &mut Context<NativeBackend<f64>>| {
             let x = ctx.sample("x", &normal(ctx.backend(), 0.0, 1.0))?;
-            ctx.observe("obs", &normal(ctx.backend(), x.as_scalar(), 0.1), ctx.backend().scalar(0.5))?;
+            ctx.observe(
+                "obs",
+                &normal(ctx.backend(), x.as_scalar(), 0.1),
+                ctx.backend().scalar(0.5),
+            )?;
             Ok(x.as_scalar())
         },
         InferenceConfig::new(50),

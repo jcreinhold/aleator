@@ -143,7 +143,8 @@ pub fn gamma<B: ComputeBackend + Clone>(backend: &B, shape: f64, rate: f64) -> G
 /// ```
 #[must_use]
 pub fn bernoulli<B: ComputeBackend + Clone>(backend: &B, p: f64) -> Bernoulli<B> {
-    Bernoulli::new(backend.clone(), p)
+    // Use safe constructor to avoid edge case issues with transforms
+    Bernoulli::new_safe(backend.clone(), p)
 }
 
 /// Create a categorical distribution.

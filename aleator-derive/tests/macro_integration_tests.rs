@@ -7,11 +7,11 @@
 //! for the unified backend. These tests serve as specifications
 //! for what should work once the macro is updated.
 
-use aleator_core::backend::{ComputeBackend, NativeBackend};
+use aleator_core::backend::NativeBackend;
 use aleator_core::distributions::*;
 use aleator_core::prelude::*;
 use aleator_derive::Model;
-use rand::thread_rng;
+use rand::rng;
 
 // This is what we expect to work once the macro is updated
 #[derive(Model)]
@@ -47,7 +47,7 @@ fn test_simple_model_generation() {
 #[test]
 fn test_manual_model_implementation() {
     let backend = NativeBackend::<f64>::new();
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     // Manual implementation of what the macro should generate
     struct ManualModel {
@@ -128,7 +128,7 @@ fn test_complex_model_metadata() {
 #[test]
 fn test_manual_complex_model() {
     let backend = NativeBackend::<f64>::new();
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     // Manual implementation of complex model
     struct ManualLinearRegression {
@@ -233,7 +233,7 @@ fn test_model_default_implementation() {
 fn test_model_with_extreme_parameters() {
     // Test models with edge case parameter values
     let backend = NativeBackend::<f64>::new();
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     struct ExtremeModel {
         tiny_variance: f64,

@@ -2,6 +2,9 @@
 
 use super::traits::{MCMCSampler, TensorState};
 use crate::context::{Context, ContextError, ExecutionTrace};
+use crate::inference::transforms::{
+    IdentityTransform, LogTransform, LogitTransform, ParameterTransform, transform_for_distribution,
+};
 use crate::inference::{ChainDiagnostics, InferenceError, MCMCConfig, MCMCResult};
 use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
 use rand::rngs::StdRng;
@@ -61,7 +64,9 @@ impl MetropolisHastings {
     /// Returns an error if the step size is not positive.
     pub fn new(step_size: f64) -> Result<Self, InferenceError> {
         if step_size <= 0.0 || !step_size.is_finite() {
-            return Err(InferenceError::Configuration("Step size must be positive and finite".to_string()));
+            return Err(InferenceError::Configuration(
+                "Step size must be positive and finite".to_string(),
+            ));
         }
         Ok(Self { step_size })
     }
@@ -70,13 +75,15 @@ impl MetropolisHastings {
     ///
     /// This version works entirely with tensors internally and only converts
     /// to f64 when storing samples for the final result.
+    ///
+    /// Returns (samples, `acceptance_rate`)
     fn run_single_parameter_chain<F>(
         &self,
         program: F,
         config: &MCMCConfig,
         chain_id: usize,
         progress: Option<&AtomicUsize>,
-    ) -> Result<Vec<f64>, InferenceError>
+    ) -> Result<(Vec<f64>, f64), InferenceError>
     where
         F: Fn(&mut Context<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync,
     {
@@ -89,23 +96,37 @@ impl MetropolisHastings {
         let total_iterations = config.warmup + config.samples;
 
         // Initialize: find the parameter by running the program once
-        let (mut current_state, template_trace, parameter_address) = Self::initialize_chain(&program, &backend)?;
+        let (mut current_state, template_trace, parameter_address, transform) =
+            Self::initialize_chain(&program, &backend)?;
 
         let mut accepts = 0usize;
 
         for i in 0..total_iterations {
-            // Propose new state
+            // Propose new state in unconstrained space
             let proposal_delta = proposal_dist.sample(&mut rng);
-            let current_value = current_state.value.as_scalar();
-            let proposal_value = current_value + proposal_delta;
+            let current_unconstrained = current_state.value.as_scalar();
+            let proposal_unconstrained = current_unconstrained + proposal_delta;
+            let proposal_unconstrained_tensor = backend.scalar(proposal_unconstrained);
+
+            // Transform to constrained space for program evaluation
+            let proposal_constrained = transform.inverse_transform(&backend, &proposal_unconstrained_tensor);
+            let proposal_constrained_scalar = proposal_constrained.as_scalar();
+
+            // Check if proposed value is valid in constrained space
+            if !transform.is_valid_constrained(&proposal_constrained) {
+                // Invalid proposal, automatically reject
+                continue;
+            }
 
             // Evaluate at the proposed parameter value using cached template
             let proposed_state_result = Self::evaluate_at_parameter_cached(
                 &program,
-                proposal_value,
+                proposal_constrained_scalar,
                 &template_trace,
                 &parameter_address,
                 &backend,
+                &*transform,
+                &proposal_unconstrained_tensor,
             );
 
             // Handle proposal evaluation
@@ -129,9 +150,10 @@ impl MetropolisHastings {
                 Err(e) => return Err(e), // Other errors should still propagate
             }
 
-            // Store sample after warmup (convert tensor to f64)
+            // Store sample after warmup (transform back to constrained space)
             if i >= config.warmup {
-                samples.push(current_state.value.as_scalar());
+                let constrained_sample = transform.inverse_transform(&backend, &current_state.value);
+                samples.push(constrained_sample.as_scalar());
             }
 
             // Update progress
@@ -140,15 +162,13 @@ impl MetropolisHastings {
             }
         }
 
+        let acceptance_rate = accepts as f64 / total_iterations as f64;
+
         if config.verbose {
-            eprintln!(
-                "Chain {}: Acceptance rate = {:.1}%",
-                chain_id,
-                100.0 * accepts as f64 / total_iterations as f64
-            );
+            eprintln!("Chain {}: Acceptance rate = {:.1}%", chain_id, 100.0 * acceptance_rate);
         }
 
-        Ok(samples)
+        Ok((samples, acceptance_rate))
     }
 
     /// Initialize the chain by running the program once and extracting the parameter.
@@ -160,6 +180,7 @@ impl MetropolisHastings {
             TensorState<NativeBackend<f64>>,
             ExecutionTrace<NativeBackend<f64>>,
             String,
+            Box<dyn ParameterTransform<NativeBackend<f64>>>,
         ),
         InferenceError,
     >
@@ -171,7 +192,7 @@ impl MetropolisHastings {
             program(&mut ctx).map_err(|e| InferenceError::Algorithm(format!("Failed to run initial program: {e}")))?;
 
         let trace_lock = ctx.trace();
-        let (state, template_trace, parameter_address) = {
+        let (state, template_trace, parameter_address, transform) = {
             let trace = trace_lock.read().unwrap();
 
             // Find the first sampled (non-observed) parameter
@@ -183,27 +204,43 @@ impl MetropolisHastings {
 
             let parameter_address = parameter_site.address.clone();
             let parameter_value = parameter_site.value.clone();
+            let distribution_type = &parameter_site.distribution_type;
             let log_prob = trace.total_log_prob().clone();
 
+            // Select transform based on distribution type
+            let transform_name = transform_for_distribution(distribution_type);
+            let transform: Box<dyn ParameterTransform<NativeBackend<f64>>> = match transform_name {
+                "logit" => Box::new(LogitTransform),
+                "log" => Box::new(LogTransform),
+                _ => Box::new(IdentityTransform),
+            };
+
+            // Transform initial value to unconstrained space
+            let unconstrained_value = transform.transform(backend, &parameter_value);
+
+            // Compute Jacobian correction for log probability
+            let log_jacobian = transform.log_abs_det_jacobian(backend, &unconstrained_value);
+            let corrected_log_prob = backend.add(&log_prob, &log_jacobian);
+
             // Validate log probability
-            let log_prob_scalar = log_prob.as_scalar();
+            let log_prob_scalar = corrected_log_prob.as_scalar();
             if !log_prob_scalar.is_finite() {
                 return Err(InferenceError::NumericalInstability(format!(
                     "Initial log probability is not finite: {log_prob_scalar}"
                 )));
             }
 
-            // Create initial state with tensors
-            let state = TensorState::new(parameter_value, log_prob);
+            // Create initial state with unconstrained value and corrected log prob
+            let state = TensorState::new(unconstrained_value, corrected_log_prob);
 
             // Clone the trace for template
             let template_trace = trace.clone();
             drop(trace);
 
-            (state, template_trace, parameter_address)
+            (state, template_trace, parameter_address, transform)
         };
 
-        Ok((state, template_trace, parameter_address))
+        Ok((state, template_trace, parameter_address, transform))
     }
 
     /// Optimized version that uses cached template trace to avoid redundant program execution.
@@ -216,6 +253,8 @@ impl MetropolisHastings {
         template_trace: &ExecutionTrace<NativeBackend<f64>>,
         parameter_address: &str,
         backend: &NativeBackend<f64>,
+        transform: &dyn ParameterTransform<NativeBackend<f64>>,
+        unconstrained_value: &<NativeBackend<f64> as ComputeBackend>::Tensor,
     ) -> Result<TensorState<NativeBackend<f64>>, InferenceError>
     where
         F: Fn(&mut Context<NativeBackend<f64>>) -> Result<f64, ContextError>,
@@ -227,7 +266,7 @@ impl MetropolisHastings {
 
         // Step 2: Update the parameter site with the proposed value
         modified_trace
-            .update_site(parameter_address, proposed_value.clone(), placeholder_log_prob, backend)
+            .update_site(parameter_address, proposed_value, placeholder_log_prob, backend)
             .map_err(|e| InferenceError::Algorithm(format!("Failed to update parameter site: {e}")))?;
 
         // Step 3: Create replay context and run the program (only once!)
@@ -239,9 +278,12 @@ impl MetropolisHastings {
         let final_trace_lock = replay_ctx.trace();
         let log_prob = final_trace_lock.read().unwrap().total_log_prob().clone();
 
-        // Return the state even if log probability is -inf 
-        // (this happens when parameter is outside support)
-        Ok(TensorState::new(proposed_value, log_prob))
+        // Step 5: Add Jacobian correction for the transform
+        let log_jacobian = transform.log_abs_det_jacobian(backend, unconstrained_value);
+        let corrected_log_prob = backend.add(&log_prob, &log_jacobian);
+
+        // Return the state in unconstrained space with corrected log probability
+        Ok(TensorState::new(unconstrained_value.clone(), corrected_log_prob))
     }
 }
 
@@ -279,14 +321,22 @@ impl MCMCSampler for MetropolisHastings {
             })
             .collect();
 
-        let chains = chain_results?;
+        let chain_data = chain_results?;
+
+        // Extract samples and acceptance rates
+        let chains: Vec<Vec<f64>> = chain_data.iter().map(|(samples, _)| samples.clone()).collect();
+        let acceptance_rates: Vec<f64> = chain_data.iter().map(|(_, rate)| *rate).collect();
+        let mean_acceptance_rate = acceptance_rates.iter().sum::<f64>() / acceptance_rates.len() as f64;
 
         // Compute diagnostics
-        let diagnostics = if config.compute_diagnostics && chains.len() > 1 {
+        let mut diagnostics = if config.compute_diagnostics && chains.len() > 1 {
             ChainDiagnostics::compute(&chains)?
         } else {
             ChainDiagnostics::default()
         };
+
+        // Update acceptance rate in diagnostics
+        diagnostics.acceptance_rate = mean_acceptance_rate;
 
         // Flatten samples across chains
         let samples: Vec<f64> = chains.iter().flatten().copied().collect();
@@ -316,6 +366,7 @@ impl MCMCSampler for MetropolisHastings {
     where
         F: Fn(&mut Context<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync,
     {
-        self.run_single_parameter_chain(&program, &config, chain_id, None)
+        let (samples, _) = self.run_single_parameter_chain(&program, &config, chain_id, None)?;
+        Ok(samples)
     }
 }

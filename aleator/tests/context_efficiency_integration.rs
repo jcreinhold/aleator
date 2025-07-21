@@ -22,7 +22,7 @@ use std::time::Instant;
 /// This is the core correctness test - optimizations must preserve mathematical behavior.
 #[test]
 fn test_mcmc_optimization_correctness() -> Result<(), Box<dyn std::error::Error>> {
-    let mcmc = MetropolisHastings::new(0.5)?;  // Larger step size for better mixing
+    let mcmc = MetropolisHastings::new(0.5)?; // Larger step size for better mixing
     let config = MCMCConfig::new().chains(2).warmup(500).samples(1000).seed(Some(42));
 
     // Test Normal-Normal conjugate model (known analytical solution)
@@ -82,7 +82,7 @@ fn test_mcmc_optimization_correctness() -> Result<(), Box<dyn std::error::Error>
 /// Single-parameter models are the most common case and should have fastest path.
 #[test]
 fn test_single_parameter_optimization() -> Result<(), Box<dyn std::error::Error>> {
-    let mcmc = MetropolisHastings::new(0.5)?;  // Larger step size for better mixing
+    let mcmc = MetropolisHastings::new(0.5)?; // Larger step size for better mixing
     let config = MCMCConfig::new().chains(1).warmup(200).samples(500).seed(Some(123));
 
     let start = Instant::now();
@@ -447,7 +447,7 @@ fn test_mcmc_context_cache_optimization() -> Result<(), Box<dyn std::error::Erro
     let hit_ratio = ctx.cache_hit_ratio();
     // The cache_hit_ratio is a simplified metric, so we just verify it computes
     assert!(
-        hit_ratio >= 0.0 && hit_ratio <= 1.0,
+        (0.0..=1.0).contains(&hit_ratio),
         "Cache hit ratio should be between 0 and 1"
     );
 

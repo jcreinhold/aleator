@@ -41,7 +41,11 @@ fn test_mh_beta_bernoulli_conjugacy() -> Result<(), InferenceError> {
 
             // Observe 4 failures (bernoulli with probability theta, observed 0)
             for i in 0..4 {
-                ctx.observe(&format!("obs_{i}"), &bernoulli(ctx.backend(), theta.as_scalar()), ctx.backend().scalar(0.0))?;
+                ctx.observe(
+                    &format!("obs_{i}"),
+                    &bernoulli(ctx.backend(), theta.as_scalar()),
+                    ctx.backend().scalar(0.0),
+                )?;
             }
 
             Ok(theta.as_scalar())
@@ -75,7 +79,7 @@ fn test_mh_beta_bernoulli_conjugacy() -> Result<(), InferenceError> {
 
     // Test convergence diagnostics
     assert!(
-        result.diagnostics.is_converged(),
+        result.diagnostics.r_hat < 1.1 && result.diagnostics.ess > 400.0,
         "MCMC should converge: R-hat={:.3}, ESS={:.1}",
         result.diagnostics.r_hat,
         result.diagnostics.ess
@@ -107,7 +111,11 @@ fn test_mh_normal_normal_conjugacy() -> Result<(), InferenceError> {
             let theta = ctx.sample("theta", &normal(ctx.backend(), 0.0, 1.0))?;
 
             // Observe single data point: x = 10.0
-            ctx.observe("data", &normal(ctx.backend(), theta.as_scalar(), 1.0), ctx.backend().scalar(10.0))?;
+            ctx.observe(
+                "data",
+                &normal(ctx.backend(), theta.as_scalar(), 1.0),
+                ctx.backend().scalar(10.0),
+            )?;
 
             Ok(theta.as_scalar())
         },
@@ -249,7 +257,11 @@ fn test_mh_edge_cases() -> Result<(), InferenceError> {
         |ctx: &mut Context<NativeBackend<f64>>| {
             // Test with extreme normal parameters
             let x = ctx.sample("x", &normal(ctx.backend(), -100.0, 0.1))?;
-            ctx.observe("obs", &normal(ctx.backend(), x.as_scalar(), 0.1), ctx.backend().scalar(-100.0))?;
+            ctx.observe(
+                "obs",
+                &normal(ctx.backend(), x.as_scalar(), 0.1),
+                ctx.backend().scalar(-100.0),
+            )?;
             Ok(x.as_scalar())
         },
         config,
