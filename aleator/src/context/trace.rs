@@ -117,4 +117,40 @@ impl<B: ComputeBackend + Clone> ExecutionTrace<B> {
     pub fn is_empty(&self) -> bool {
         self.sites.is_empty()
     }
+
+    /// Returns an iterator over the sample sites.
+    pub fn iter(&self) -> impl Iterator<Item = &SampleSite<B>> {
+        self.sites.values()
+    }
+
+    /// Returns an iterator over (address, site) pairs.
+    pub fn iter_sites(&self) -> impl Iterator<Item = (&str, &SampleSite<B>)> {
+        self.sites.iter().map(|(k, v)| (k.as_str(), v))
+    }
+
+    /// Validates that all values in the trace are numerically stable.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if any value or log probability is NaN or infinite.
+    pub fn validate_numerical_stability<Backend: ComputeBackend>(&self, backend: &Backend) -> Result<(), String>
+    where
+        B: ComputeBackend<Tensor = Backend::Tensor>,
+    {
+        for (address, site) in &self.sites {
+            if !backend.is_finite(&site.value) {
+                return Err(format!("Value at '{address}' is not finite"));
+            }
+
+            if !backend.is_finite(&site.log_prob) {
+                return Err(format!("Log probability at '{address}' is not finite"));
+            }
+        }
+
+        if !backend.is_finite(&self.total_log_prob) {
+            return Err("Total log probability is not finite".to_string());
+        }
+
+        Ok(())
+    }
 }

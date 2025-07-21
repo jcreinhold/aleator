@@ -57,6 +57,37 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
         }
     }
 
+    /// Creates a new context with a seeded RNG.
+    pub fn with_seed(backend: B, seed: u64) -> Self {
+        let trace = ExecutionTrace::new(&backend);
+        Self {
+            backend,
+            trace,
+            rng: Box::new(StdRng::seed_from_u64(seed)),
+            address_stack: Vec::new(),
+            replay_trace: None,
+            address_cache: HashMap::new(),
+            address_buffer: String::new(),
+        }
+    }
+
+    /// Creates a new context with pre-allocated capacity.
+    ///
+    /// Use this when you know the approximate number of sample sites to avoid
+    /// repeated allocations during MCMC.
+    pub fn with_capacity(backend: B, capacity: usize) -> Self {
+        let trace = ExecutionTrace::new(&backend);
+        Self {
+            backend,
+            trace,
+            rng: Box::new(StdRng::from_os_rng()),
+            address_stack: Vec::with_capacity(4), // Most models have shallow hierarchies
+            replay_trace: None,
+            address_cache: HashMap::with_capacity(capacity),
+            address_buffer: String::with_capacity(64), // Pre-allocate for typical address lengths
+        }
+    }
+
     /// Get a reference to the backend.
     pub const fn backend(&self) -> &B {
         &self.backend
@@ -80,11 +111,12 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
                 let log_prob = distribution.log_prob(&value);
 
                 // Record in current trace
+                let dist_info = distribution.dist_info();
                 let site = SampleSite {
                     address: full_address,
                     value: value.clone(),
                     log_prob,
-                    distribution_type: std::any::type_name::<D>().to_string(),
+                    distribution_type: dist_info.type_name,
                     is_observed: false,
                 };
                 self.trace.add(site, &self.backend);
@@ -98,11 +130,12 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
         let log_prob = distribution.log_prob(&value);
 
         // Record in trace
+        let dist_info = distribution.dist_info();
         let site = SampleSite {
             address: full_address,
             value: value.clone(),
             log_prob,
-            distribution_type: std::any::type_name::<D>().to_string(),
+            distribution_type: dist_info.type_name,
             is_observed: false,
         };
         self.trace.add(site, &self.backend);
@@ -123,11 +156,12 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
         let log_prob = distribution.log_prob(&observed_value);
 
         // Record observation in trace
+        let dist_info = distribution.dist_info();
         let site = SampleSite {
             address: full_address,
             value: observed_value,
             log_prob,
-            distribution_type: std::any::type_name::<D>().to_string(),
+            distribution_type: dist_info.type_name,
             is_observed: true,
         };
         self.trace.add(site, &self.backend);
@@ -255,5 +289,21 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
             address_cache: self.address_cache.clone(),
             address_buffer: String::new(),
         }
+    }
+
+    /// Gets the current total log probability.
+    pub fn log_prob(&self) -> B::Tensor {
+        self.trace.total_log_prob().clone()
+    }
+
+    /// Validates the current trace for numerical stability.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if any values or log probabilities are invalid.
+    pub fn validate(&self) -> Result<(), ContextError> {
+        self.trace
+            .validate_numerical_stability(&self.backend)
+            .map_err(ContextError::NumericalInstability)
     }
 }

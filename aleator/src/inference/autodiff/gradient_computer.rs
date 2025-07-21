@@ -234,7 +234,7 @@ where
         .map(|site| site.address.clone())
         .collect();
     drop(trace_guard);
-    
+
     // Sort parameter names to ensure consistent ordering
     param_names.sort();
     Ok(param_names)

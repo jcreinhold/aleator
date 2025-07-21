@@ -51,6 +51,19 @@ impl<B: ComputeBackend + Clone> Context<B> {
         }
     }
 
+    /// Creates a new context with a seeded RNG.
+    pub fn with_seed(backend: B, seed: u64) -> Self {
+        let trace = ExecutionTrace::new(&backend);
+        Self {
+            backend,
+            trace: Arc::new(RwLock::new(trace)),
+            rng: Box::new(StdRng::seed_from_u64(seed)),
+            address_stack: Vec::new(),
+            replay_trace: None,
+            parameter_store: None,
+        }
+    }
+
     /// Get a reference to the backend.
     pub const fn backend(&self) -> &B {
         &self.backend
@@ -78,11 +91,12 @@ impl<B: ComputeBackend + Clone> Context<B> {
                 let log_prob = distribution.log_prob(&value);
 
                 // Record in current trace
+                let dist_info = distribution.dist_info();
                 let site = SampleSite {
                     address: full_address,
                     value: value.clone(),
                     log_prob,
-                    distribution_type: std::any::type_name::<D>().to_string(),
+                    distribution_type: dist_info.type_name,
                     is_observed: false,
                 };
 
@@ -98,11 +112,12 @@ impl<B: ComputeBackend + Clone> Context<B> {
                 let log_prob = distribution.log_prob(value);
 
                 // Record in trace
+                let dist_info = distribution.dist_info();
                 let site = SampleSite {
                     address: full_address,
                     value: value.clone(),
                     log_prob,
-                    distribution_type: std::any::type_name::<D>().to_string(),
+                    distribution_type: dist_info.type_name,
                     is_observed: false,
                 };
 
@@ -117,11 +132,12 @@ impl<B: ComputeBackend + Clone> Context<B> {
         let log_prob = distribution.log_prob(&value);
 
         // Record in trace
+        let dist_info = distribution.dist_info();
         let site = SampleSite {
             address: full_address,
             value: value.clone(),
             log_prob,
-            distribution_type: std::any::type_name::<D>().to_string(),
+            distribution_type: dist_info.type_name,
             is_observed: false,
         };
 
@@ -147,11 +163,12 @@ impl<B: ComputeBackend + Clone> Context<B> {
         let log_prob = distribution.log_prob(&observed_value);
 
         // Record observation in trace
+        let dist_info = distribution.dist_info();
         let site = SampleSite {
             address: full_address,
             value: observed_value,
             log_prob,
-            distribution_type: std::any::type_name::<D>().to_string(),
+            distribution_type: dist_info.type_name,
             is_observed: true,
         };
 
@@ -214,6 +231,45 @@ impl<B: ComputeBackend + Clone> Context<B> {
         let result = f(self);
         self.exit_scope();
         result
+    }
+
+    /// Clears the execution trace.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the lock is poisoned.
+    pub fn clear_trace(&mut self) -> Result<(), ContextError> {
+        let backend = self.backend.clone();
+        self.trace
+            .write()
+            .map_err(|_| ContextError::InvalidState("Failed to acquire write lock".to_string()))?
+            .clear(&backend);
+        Ok(())
+    }
+
+    /// Gets the current total log probability.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the lock is poisoned.
+    pub fn log_prob(&self) -> Result<B::Tensor, ContextError> {
+        self.trace
+            .read()
+            .map_err(|_| ContextError::InvalidState("Failed to acquire read lock".to_string()))
+            .map(|guard| guard.total_log_prob().clone())
+    }
+
+    /// Validates the current trace for numerical stability.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if any values or log probabilities are invalid.
+    pub fn validate(&self) -> Result<(), ContextError> {
+        self.trace
+            .read()
+            .map_err(|_| ContextError::InvalidState("Failed to acquire read lock".to_string()))?
+            .validate_numerical_stability(&self.backend)
+            .map_err(ContextError::NumericalInstability)
     }
 
     // Helper to build hierarchical addresses

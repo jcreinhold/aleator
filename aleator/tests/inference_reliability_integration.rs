@@ -134,7 +134,9 @@ fn test_simple_redundancy() {
         |ctx: &mut Context<NativeBackend>| {
             let mut working = 0;
             for i in 0..3 {
-                let works = ctx.with_scope(&format!("component_{i}"), |ctx| ctx.sample("status", &bernoulli(ctx.backend(), p)))?;
+                let works = ctx.with_scope(&format!("component_{i}"), |ctx| {
+                    ctx.sample("status", &bernoulli(ctx.backend(), p))
+                })?;
                 if works.as_scalar() > 0.5 {
                     working += 1;
                 }
@@ -166,7 +168,11 @@ fn test_simple_cascade_failure() {
         |ctx: &mut Context<NativeBackend>| {
             let db_up = ctx.sample("db", &bernoulli(ctx.backend(), 0.9))?;
 
-            let (svc_a_prob, svc_b_prob) = if db_up.as_scalar() > 0.5 { (0.95, 0.95) } else { (0.2, 0.2) };
+            let (svc_a_prob, svc_b_prob) = if db_up.as_scalar() > 0.5 {
+                (0.95, 0.95)
+            } else {
+                (0.2, 0.2)
+            };
 
             let svc_a_up = ctx.sample("svc_a", &bernoulli(ctx.backend(), svc_a_prob))?;
             let svc_b_up = ctx.sample("svc_b", &bernoulli(ctx.backend(), svc_b_prob))?;
