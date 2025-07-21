@@ -233,13 +233,40 @@ impl ChainDiagnostics {
     }
 
     /// Compute effective sample size (simplified version).
+    ///
+    /// **Note**: This implementation uses a simplified calculation that divides
+    /// total samples by R-hat. For more accurate ESS accounting for
+    /// autocorrelation, users should employ external diagnostic tools
+    /// or implement the full autocorrelation-based calculation:
+    ///
+    /// ```text
+    /// ESS = N / (1 + 2 * sum(autocorrelations))
+    /// ```
+    ///
+    /// The simplified version provides a reasonable approximation when
+    /// R-hat is close to 1 and chains are well-mixed. However, it can
+    /// overestimate ESS for poorly mixing chains or when autocorrelations
+    /// are high.
+    ///
+    /// # Mathematical Background
+    ///
+    /// The true ESS accounts for autocorrelation within chains:
+    /// - Autocorrelation at lag k: ρₖ = Corr(Xₜ, Xₜ₊ₖ)
+    /// - Sum of autocorrelations: τ = 1 + 2∑ₖ₌₁^∞ ρₖ
+    /// - True ESS = N / τ
+    ///
+    /// Our approximation assumes τ ≈ R-hat, which holds when:
+    /// - Chains have converged (R-hat ≈ 1)
+    /// - Within-chain autocorrelation is low
+    /// - Between-chain variance is representative of total variance
     fn compute_ess(chains: &[Vec<f64>]) -> Result<f64, InferenceError> {
         // Simplified ESS computation - just return total samples divided by R-hat effect
         #[allow(clippy::arithmetic_side_effects)]
         let total_samples = chains.len() * chains.first().map_or(0, Vec::len);
         let r_hat = Self::compute_r_hat(chains)?;
 
-        // Simple ESS approximation
+        // Simple ESS approximation: ESS ≈ N / R-hat
+        // This overestimates ESS when autocorrelations are high
         #[allow(clippy::cast_precision_loss)]
         let ess = total_samples as f64 / r_hat;
 

@@ -108,6 +108,57 @@ cargo run --example tutorial_01_weather_prediction
 cargo test --workspace --doc
 ```
 
+## Mathematical Correctness Testing
+
+### Statistical Tests
+
+For probability distributions, implement:
+
+1. **Moment Tests**: Verify sample mean, variance match theoretical values
+   - Use at least 10,000 samples
+   - Tolerances: 2% for mean, 10% for variance
+   - Test file suffix: `_statistical_tests.rs`
+
+2. **Kolmogorov-Smirnov Tests**: Verify sample distribution matches theory
+   - Use critical values for appropriate sample size
+   - Test continuous distributions only
+   - Include in `distributions_statistical_tests.rs`
+
+3. **Property-Based Tests**: Verify mathematical invariants
+   - Normal: symmetric around mean, max density at mean
+   - Uniform: constant density in support
+   - Beta: symmetric when α = β
+   - File suffix: `_proptest.rs`
+
+### MCMC Correctness Tests
+
+1. **Convergence Tests**: Verify chain convergence
+   - R̂ (R-hat) < 1.1 for well-converged chains
+   - ESS > 400 for adequate samples
+   - Test on models with known posteriors
+
+2. **Detailed Balance Tests**: Verify Markov chain properties
+   - Build empirical transition matrix
+   - Check π(i)P(i→j) ≈ π(j)P(j→i)
+   - Use long runs (100k+ samples)
+
+3. **Mixing Tests**: Verify chain exploration
+   - Autocorrelation should decay exponentially
+   - Test multimodal distributions
+   - Verify all modes discovered
+
+### Numerical Stability Tests
+
+1. **Edge Case Tests**: Test extreme parameters
+   - Very small variances (1e-10)
+   - Parameters near boundaries
+   - Large values (1000+)
+
+2. **Transform Tests**: Verify Jacobian correctness
+   - Compare analytical vs numerical derivatives
+   - Test at multiple points in domain
+   - Tolerance: 1e-6 relative error
+
 ## Adding New Tests
 
 When adding a new test file:
@@ -116,6 +167,10 @@ When adding a new test file:
 2. Be specific about what aspect is being tested
 3. Use the correct test type suffix
 4. Place in the correct crate's `tests/` directory
+5. For mathematical tests, include:
+   - Clear documentation of mathematical property tested
+   - Reference to theoretical values/formulas
+   - Appropriate statistical tolerances
 
 When adding a new example:
 
@@ -123,3 +178,4 @@ When adding a new example:
 2. Choose a descriptive topic name
 3. Ensure it builds on previous tutorials
 4. Include comprehensive documentation
+5. Show expected output with tolerances for randomness

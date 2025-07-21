@@ -266,6 +266,39 @@ Required implementations:
 3. Variational inference
 4. Enhanced trace serialization
 
+## Mathematical Correctness and Numerical Stability
+
+Aleator's inference algorithms have been validated for mathematical correctness through comprehensive testing:
+
+### Distribution Implementation
+
+- **Bernoulli Safe Clamping**: The `bernoulli()` factory function uses safe clamping to prevent numerical instabilities during MCMC when logit-transformed parameters approach boundaries. Parameters are clamped to `(1e-10, 1-1e-10)` range.
+- **Statistical Validation**: Kolmogorov-Smirnov tests verify that samples from distributions match theoretical CDFs
+- **Detailed Balance Verification**: Empirical tests confirm MCMC maintains detailed balance condition π(θ)P(θ→θ') = π(θ')P(θ'→θ)
+
+### Convergence Diagnostics
+
+- **R̂ Implementation**: Standard Gelman-Rubin diagnostic with proper edge case handling
+- **ESS Simplification**: Current ESS calculation uses simplified approximation `ESS ≈ N/R̂` rather than full autocorrelation-based calculation. This provides reasonable estimates when chains are well-mixed but may overestimate ESS for poorly mixing chains.
+- **Diagnostic Robustness**: Handles numerical precision issues, infinite values, and edge cases gracefully
+
+### Numerical Stability
+
+- **Log-Space Computations**: Transform implementations use numerically stable formulations
+- **Parameter Transforms**: LogTransform and LogitTransform include proper Jacobian corrections
+- **Edge Case Handling**: Robust handling of extreme parameter values and boundary conditions
+
+### Validation Results
+
+Comprehensive mathematical validation confirmed:
+
+- All distributions correctly implement their theoretical PDFs/PMFs
+- MCMC algorithms maintain detailed balance with proper Jacobian corrections
+- Forward sampling produces statistically valid samples from prior distributions
+- Numerical implementations are stable across wide parameter ranges
+
+For detailed validation results, see `docs/design/mathematical-validation.md`.
+
 ## Conclusion
 
 Aleator has a solid foundation with excellent MH-MCMC performance but lacks the breadth of algorithms needed for comprehensive PPL benchmarking. The architecture is well-prepared for extensions, but significant implementation work remains before fair comparison with mature PPLs like Stan and Pyro is possible.
