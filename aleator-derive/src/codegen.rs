@@ -8,6 +8,25 @@ use syn::DeriveInput;
 
 use crate::parse::{FieldAttr, ModelField};
 
+/// Add backend parameter to distribution factory function call
+fn add_backend_to_distribution(dist_str: &str) -> TokenStream {
+    // Extract distribution name and parameters
+    if let Some(paren_idx) = dist_str.find('(') {
+        let dist_name = &dist_str[..paren_idx];
+        let params = &dist_str[paren_idx..];
+
+        // Insert backend as first parameter
+        let params_without_parens = &params[1..params.len() - 1];
+        let new_call = format!("::aleator_core::{dist_name}(backend, {params_without_parens})");
+
+        new_call
+            .parse()
+            .unwrap_or_else(|_| quote! { compile_error!("Invalid distribution syntax") })
+    } else {
+        quote! { compile_error!("Distribution must include parameters") }
+    }
+}
+
 /// Generate the Model implementation
 pub fn generate_model_impl(input: &DeriveInput, fields: &[ModelField]) -> syn::Result<TokenStream> {
     let struct_name = &input.ident;
@@ -28,12 +47,32 @@ pub fn generate_model_impl(input: &DeriveInput, fields: &[ModelField]) -> syn::R
     Ok(quote! {
         impl #impl_generics #struct_name #ty_generics #where_clause {
             /// Sample from the prior distributions.
-            pub fn sample<R: ::rand::Rng>(rng: &mut R) -> Self {
+            ///
+            /// # Arguments
+            ///
+            /// * `backend` - The computation backend to use for tensor operations
+            /// * `rng` - Random number generator
+            pub fn sample<B, R>(backend: &B, rng: &mut R) -> Self
+            where
+                B: ::aleator_core::backend::ComputeBackend + Clone,
+                R: ::rand::Rng,
+            {
                 #sample_impl
             }
 
             /// Compute the total log probability.
-            pub fn log_prob(&self) -> f64 {
+            ///
+            /// # Arguments
+            ///
+            /// * `backend` - The computation backend to use for tensor operations
+            ///
+            /// # Returns
+            ///
+            /// The sum of log probabilities for all parameters
+            pub fn log_prob<B>(&self, backend: &B) -> f64
+            where
+                B: ::aleator_core::backend::ComputeBackend + Clone,
+            {
                 #log_prob_impl
             }
 
@@ -119,27 +158,28 @@ fn generate_param_info(fields: &[ModelField]) -> TokenStream {
 
 /// Parse a distribution string and generate sampling code
 fn parse_distribution_sample(dist_str: &str) -> TokenStream {
-    // For now, just pass through to aleator_core factory functions
-    let dist_expr: TokenStream = dist_str
-        .parse()
-        .unwrap_or_else(|_| quote! { compile_error!("Invalid distribution syntax") });
+    // Parse the distribution string to add backend parameter
+    let dist_with_backend = add_backend_to_distribution(dist_str);
     quote! {
         {
             use ::aleator_core::Distribution;
-            ::aleator_core::distributions::#dist_expr.sample(rng)
+            use ::aleator_core::backend::TensorOps;
+            let dist = #dist_with_backend;
+            dist.sample(rng).as_scalar()
         }
     }
 }
 
 /// Parse a distribution string and generate `log_prob` code
 fn parse_distribution_log_prob(dist_str: &str, field_name: &syn::Ident) -> TokenStream {
-    let dist_expr: TokenStream = dist_str
-        .parse()
-        .unwrap_or_else(|_| quote! { compile_error!("Invalid distribution syntax") });
+    let dist_with_backend = add_backend_to_distribution(dist_str);
     quote! {
         {
             use ::aleator_core::Distribution;
-            ::aleator_core::distributions::#dist_expr.log_prob(&self.#field_name)
+            use ::aleator_core::backend::TensorOps;
+            let dist = #dist_with_backend;
+            let value_tensor = backend.scalar(self.#field_name);
+            dist.log_prob(&value_tensor).as_scalar()
         }
     }
 }

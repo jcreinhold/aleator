@@ -12,7 +12,7 @@
 //!
 //! ```ignore
 //! use aleator_derive::Model;
-//! use aleator_core::{normal, uniform};
+//! use aleator_core::backend::NativeBackend;
 //!
 //! #[derive(Model)]
 //! struct ServerLoadModel {
@@ -27,8 +27,9 @@
 //! }
 //!
 //! // Generated methods:
-//! let model = ServerLoadModel::sample(&mut rng);
-//! let log_prob = model.log_prob();
+//! let backend = NativeBackend::<f64>::new();
+//! let model = ServerLoadModel::sample(&backend, &mut rng);
+//! let log_prob = model.log_prob(&backend);
 //! ```
 
 use proc_macro::TokenStream;
@@ -49,21 +50,30 @@ mod parse;
 ///
 /// # Generated Methods
 ///
-/// - `sample(rng)` - Sample from prior distributions
-/// - `log_prob()` - Compute total log probability
+/// - `sample(&backend, &mut rng)` - Sample from prior distributions using the given backend
+/// - `log_prob(&backend)` - Compute total log probability using the given backend
 /// - `param_names()` - Get parameter names
 ///
 /// # Example
 ///
 /// ```ignore
+/// use aleator_derive::Model;
+/// use aleator_core::backend::NativeBackend;
+/// use rand::rng;
+///
 /// #[derive(Model)]
 /// struct CacheModel {
-///     #[param(prior = "exponential(0.1)")]
+///     #[param(prior = "gamma(1.0, 0.1)")]
 ///     staleness_rate: f64,
 ///
 ///     #[data]
 ///     cache_sizes: Vec<f64>,
 /// }
+///
+/// let backend = NativeBackend::<f64>::new();
+/// let mut rng = rng();
+/// let model = CacheModel::sample(&backend, &mut rng);
+/// let log_prob = model.log_prob(&backend);
 /// ```
 #[proc_macro_derive(Model, attributes(param, data))]
 pub fn derive_model(input: TokenStream) -> TokenStream {

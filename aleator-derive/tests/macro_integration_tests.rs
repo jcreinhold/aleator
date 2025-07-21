@@ -1,7 +1,7 @@
 //! Tests for aleator-derive macros with unified tensor backend
 //!
 //! These tests ensure that the derive macros work correctly with
-//! the new ComputeBackend trait and unified tensor architecture.
+//! the new `ComputeBackend` trait and unified tensor architecture.
 //!
 //! NOTE: Some tests may fail due to macro not being updated yet
 //! for the unified backend. These tests serve as specifications
@@ -53,6 +53,7 @@ fn test_manual_model_implementation() {
     struct ManualModel {
         mean: f64,
         precision: f64,
+        #[allow(dead_code)]
         observations: Vec<f64>,
     }
 
@@ -191,6 +192,7 @@ fn test_manual_complex_model() {
 }
 
 #[derive(Model)]
+#[allow(dead_code)]
 struct HierarchicalModel {
     #[param(prior = "normal(0.0, 5.0)")]
     global_mean: f64,
@@ -216,14 +218,14 @@ fn test_hierarchical_model_metadata() {
 fn test_model_default_implementation() {
     // Test that Default is generated correctly
     let simple_default = SimpleModel::default();
-    assert_eq!(simple_default.mean, 0.0);
-    assert_eq!(simple_default.precision, 0.0);
+    assert!((simple_default.mean).abs() < f64::EPSILON);
+    assert!((simple_default.precision).abs() < f64::EPSILON);
     assert!(simple_default.observations.is_empty());
 
     let linear_default = BayesianLinearRegression::default();
-    assert_eq!(linear_default.intercept, 0.0);
-    assert_eq!(linear_default.slope, 0.0);
-    assert_eq!(linear_default.noise, 0.0);
+    assert!((linear_default.intercept).abs() < f64::EPSILON);
+    assert!((linear_default.slope).abs() < f64::EPSILON);
+    assert!((linear_default.noise).abs() < f64::EPSILON);
     assert!(linear_default.x_data.is_empty());
     assert!(linear_default.y_data.is_empty());
 }
@@ -315,7 +317,7 @@ fn test_distribution_consistency_in_models() {
     };
 
     // Total should be twice the individual component
-    assert!((log_prob - 2.0 * log_prob_components).abs() < 1e-10);
+    assert!(2.0f64.mul_add(-log_prob_components, log_prob).abs() < 1e-10);
 }
 
 // Test that the macro handles various syntax patterns
