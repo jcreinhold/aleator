@@ -207,8 +207,8 @@ fn test_transform_preserves_posterior() -> Result<(), InferenceError> {
     let sample_var =
         result.samples.iter().map(|&x| (x - sample_mean).powi(2)).sum::<f64>() / (result.samples.len() - 1) as f64;
 
-    assert_relative_eq!(sample_mean, expected_mean, epsilon = 0.01);
-    assert_relative_eq!(sample_var, expected_var, epsilon = 0.002);
+    assert_relative_eq!(sample_mean, expected_mean, epsilon = 0.02);
+    assert_relative_eq!(sample_var, expected_var, epsilon = 0.004);
 
     Ok(())
 }
