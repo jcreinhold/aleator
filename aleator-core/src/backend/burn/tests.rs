@@ -7,7 +7,7 @@ use approx::assert_relative_eq;
 #[cfg(feature = "burn-backend")]
 mod burn_backend_tests {
     use super::*;
-    use burn_ndarray::NdArray;
+    use burn::backend::NdArray;
 
     type TestBackend = BurnBackend<NdArray>;
 
@@ -128,8 +128,7 @@ mod burn_backend_tests {
 #[cfg(feature = "burn-backend")]
 mod gradient_tests {
     use super::*;
-    use burn_autodiff::Autodiff;
-    use burn_ndarray::NdArray;
+    use burn::backend::{Autodiff, NdArray};
 
     type TestBackend = BurnBackend<Autodiff<NdArray>>;
 

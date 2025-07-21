@@ -130,7 +130,7 @@ impl<B: Backend> TensorOps for BurnTensor<B> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use burn_ndarray::NdArray;
+    use burn::backend::NdArray;
 
     type TestBackend = NdArray;
 

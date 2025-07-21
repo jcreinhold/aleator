@@ -99,3 +99,6 @@ proptest = "1.7"
 
 # Parallelization
 rayon = "1.10"
+
+# Burn dependencies
+burn = { version = "0.18.0", features = ["autodiff", "ndarray"] }

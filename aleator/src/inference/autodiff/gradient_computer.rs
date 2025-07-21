@@ -7,9 +7,8 @@ use crate::context::{Context, ContextError, ParameterStore};
 use crate::inference::Program;
 use aleator_core::backend::ComputeBackend;
 use aleator_core::backend::burn::{BurnBackend, GradientBackend};
+use burn::backend::{Autodiff, NdArray};
 use burn::tensor::backend::AutodiffBackend;
-use burn_autodiff::Autodiff;
-use burn_ndarray::NdArray;
 
 /// Type alias for the standard Burn backend with autodiff
 pub type StandardBurnBackend = BurnBackend<Autodiff<NdArray>>;
@@ -313,8 +312,7 @@ mod tests {
     use super::*;
     use aleator_core::backend::TensorOps;
     use aleator_core::distributions::normal;
-    use burn_autodiff::Autodiff;
-    use burn_ndarray::NdArray;
+    use burn::backend::{Autodiff, NdArray};
 
     type TestBackend = Autodiff<NdArray>;
 

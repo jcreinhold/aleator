@@ -8,9 +8,9 @@ use aleator_core::backend::ComputeBackend;
 #[cfg(feature = "burn-backend")]
 use aleator_core::backend::burn::{BurnBackend, BurnTensor, GradientBackend};
 #[cfg(feature = "burn-backend")]
-use burn_autodiff::Autodiff;
+use burn::backend::Autodiff;
 #[cfg(feature = "burn-backend")]
-use burn_ndarray::NdArray;
+use burn::backend::NdArray;
 use pyo3::PyRef;
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;

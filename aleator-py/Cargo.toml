@@ -17,17 +17,13 @@ name = "aleator_py"
 [dependencies]
 aleator = { path = "../aleator" }
 aleator-core = { path = "../aleator-core" }
+burn = { workspace = true, optional = true, features = ["autodiff", "ndarray"] }
 numpy = "0.25"
 pyo3 = { version = "0.25", features = ["extension-module"] }
 rand = { workspace = true }
 rand_distr = { workspace = true }
 rayon = "1.10"
 thiserror = { workspace = true }
-
-# Optional dependencies for burn backend
-burn = { version = "0.17.1", optional = true }
-burn-autodiff = { version = "0.17.1", optional = true }
-burn-ndarray = { version = "0.17.1", optional = true }
 
 [build-dependencies]
 pyo3-build-config = "0.25"
@@ -37,6 +33,6 @@ codegen-units = 1
 lto = true
 
 [features]
-burn-backend = ["aleator-core/burn-backend", "burn", "burn-autodiff", "burn-ndarray"]
+burn-backend = ["aleator-core/burn-backend", "burn"]
 default = ["std"]
 std = ["rand/std", "rand_distr/std", "thiserror/std"]

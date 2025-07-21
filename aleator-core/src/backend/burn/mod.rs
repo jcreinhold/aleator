@@ -18,8 +18,7 @@
 //! # {
 //! use aleator_core::backend::burn::{BurnBackend, GradientBackend};
 //! use aleator_core::backend::{ComputeBackend, TensorOps};
-//! use burn_autodiff::Autodiff;
-//! use burn_ndarray::NdArray;
+//! use burn::backend::{Autodiff, NdArray};
 //!
 //! // Create backend
 //! type Backend = BurnBackend<Autodiff<NdArray>>;

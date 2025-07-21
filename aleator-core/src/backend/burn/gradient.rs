@@ -56,8 +56,7 @@ impl<B: AutodiffBackend> GradientBackend for BurnBackend<B> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use burn_autodiff::Autodiff;
-    use burn_ndarray::NdArray;
+    use burn::backend::{Autodiff, NdArray};
 
     type TestBackend = Autodiff<NdArray>;
 

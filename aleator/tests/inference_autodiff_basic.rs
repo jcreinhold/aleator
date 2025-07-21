@@ -6,9 +6,8 @@
 #![cfg(feature = "burn-backend")]
 
 use approx::assert_relative_eq;
+use burn::backend::{Autodiff, NdArray};
 use burn::prelude::*;
-use burn_autodiff::Autodiff;
-use burn_ndarray::{NdArray, NdArrayDevice};
 
 type TestBackend = Autodiff<NdArray>;
 
@@ -16,7 +15,7 @@ type TestBackend = Autodiff<NdArray>;
 fn test_quadratic_gradient() {
     // Test f(x) = x^2, f'(x) = 2x
 
-    let x = Tensor::<TestBackend, 1>::from_floats([3.0], &NdArrayDevice::default()).require_grad();
+    let x = Tensor::<TestBackend, 1>::from_floats([3.0], &<NdArray as Backend>::Device::default()).require_grad();
     let y = x.clone() * x.clone();
 
     let f_val = y.clone().into_scalar().elem::<f64>();
@@ -32,7 +31,7 @@ fn test_quadratic_gradient() {
 fn test_normal_log_prob_gradient() {
     // Test log N(x; 0, 1) = -0.5 * x^2 - 0.5 * log(2π)
 
-    let x = Tensor::<TestBackend, 1>::from_floats([2.0], &NdArrayDevice::default()).require_grad();
+    let x = Tensor::<TestBackend, 1>::from_floats([2.0], &<NdArray as Backend>::Device::default()).require_grad();
     let log_2pi = (2.0 * std::f64::consts::PI).ln();
     let log_prob = x.clone() * x.clone() * (-0.5) - 0.5 * log_2pi;
 
@@ -53,8 +52,8 @@ fn test_normal_log_prob_gradient() {
 fn test_multivariate_gradient() {
     // Test f(x,y) = x^2 + y^2 with partial derivatives
 
-    let x = Tensor::<TestBackend, 1>::from_floats([1.0], &NdArrayDevice::default()).require_grad();
-    let y = Tensor::<TestBackend, 1>::from_floats([2.0], &NdArrayDevice::default()).require_grad();
+    let x = Tensor::<TestBackend, 1>::from_floats([1.0], &<NdArray as Backend>::Device::default()).require_grad();
+    let y = Tensor::<TestBackend, 1>::from_floats([2.0], &<NdArray as Backend>::Device::default()).require_grad();
     let f = x.clone() * x.clone() + y.clone() * y.clone();
 
     let f_val = f.clone().into_scalar().elem::<f64>();

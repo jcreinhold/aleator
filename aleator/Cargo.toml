@@ -15,21 +15,17 @@ version.workspace = true
 workspace = true
 
 [features]
-burn-backend = ["aleator-core/burn-backend", "dep:burn", "dep:burn-autodiff", "dep:burn-ndarray"]
+burn-backend = ["aleator-core/burn-backend", "dep:burn"]
 
 [dependencies]
 aleator-core = { path = "../aleator-core", version = "0.1.0" }
 aleator-derive = { path = "../aleator-derive", version = "0.1.0" }
+burn = { workspace = true, optional = true, features = ["autodiff", "ndarray"] }
 rand = { workspace = true }
 rand_distr = { workspace = true }
 rayon = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 thiserror = { workspace = true }
-
-# Burn dependencies (only with burn-backend feature)
-burn = { version = "0.17.1", optional = true }
-burn-autodiff = { version = "0.17.1", optional = true }
-burn-ndarray = { version = "0.17.1", optional = true }
 
 [dev-dependencies]
 approx = { workspace = true }

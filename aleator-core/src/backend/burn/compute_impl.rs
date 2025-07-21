@@ -407,7 +407,7 @@ fn broadcast_shapes(a: &[usize], b: &[usize]) -> Vec<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use burn_ndarray::NdArray;
+    use burn::backend::NdArray;
 
     type TestBackend = NdArray;
 

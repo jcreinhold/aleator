@@ -9,7 +9,7 @@ use approx::assert_relative_eq;
 #[cfg(feature = "burn-backend")]
 use aleator_core::backend::BurnBackend;
 #[cfg(feature = "burn-backend")]
-use burn_ndarray::NdArray as BurnNdArray;
+use burn::backend::NdArray as BurnNdArray;
 
 /// Test suite that validates any `ComputeBackend` implementation
 fn test_compute_backend_compliance<B: ComputeBackend>(backend: &B, name: &str) {

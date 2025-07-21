@@ -8,9 +8,8 @@
 
 use aleator::inference::transforms::{IdentityTransform, LogTransform, LogitTransform, ParameterTransform};
 use aleator_core::backend::{BurnBackend, ComputeBackend, TensorOps, burn::BurnTensor};
+use burn::backend::{Autodiff, NdArray};
 use burn::prelude::*;
-use burn_autodiff::Autodiff;
-use burn_ndarray::NdArray;
 
 type TestAutodiffBackend = Autodiff<NdArray<f32>>;
 type TestBurnBackend = BurnBackend<TestAutodiffBackend>;
