@@ -294,7 +294,7 @@ impl MCMCSampler for HamiltonianMonteCarlo {
                     let mut trajectory_state = initial_state.clone();
                     for _ in 0..self.config.num_leapfrog_steps {
                         trajectory_state =
-                            leapfrog_step::<Backend, P>(&trajectory_state, &integrator, &grad_computer, &program)?;
+                            leapfrog_step::<Backend, F>(&trajectory_state, &integrator, &grad_computer, &program)?;
                     }
 
                     // Negate momentum for detailed balance
@@ -395,7 +395,7 @@ impl MCMCSampler for HamiltonianMonteCarlo {
             }
         }
 
-        fn compute_hamiltonian<B: aleator_core::backend::burn::GradientBackend + TensorBackend>(
+        fn compute_hamiltonian<B: aleator_core::backend::burn::GradientBackend + ComputeBackend>(
             state: &PhaseState<B>,
             mass_matrix: &MassMatrix<B>,
         ) -> Result<B::Scalar, InferenceError> {
@@ -423,7 +423,7 @@ impl MCMCSampler for HamiltonianMonteCarlo {
             program: &P,
         ) -> Result<PhaseState<B>, InferenceError>
         where
-            B: aleator_core::backend::burn::GradientBackend + TensorBackend,
+            B: aleator_core::backend::burn::GradientBackend + ComputeBackend,
             P: Program<BurnBackend<Autodiff<NdArray>>>,
         {
             integrator

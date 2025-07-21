@@ -1,4 +1,3 @@
-use aleator_core::backend::ComputeBackend;
 use aleator_core::backend::burn::GradientBackend;
 use std::fmt::Debug;
 
