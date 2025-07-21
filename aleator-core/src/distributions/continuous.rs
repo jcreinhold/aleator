@@ -1,6 +1,6 @@
 //! Continuous probability distributions using the new backend.
 
-use super::Distribution;
+use super::{Distribution, DistributionInfo};
 use crate::backend::{ComputeBackend, TensorOps};
 use core::f64::consts::PI;
 use rand::Rng;
@@ -106,6 +106,10 @@ impl<B: ComputeBackend> Distribution<B> for Normal<B> {
         let result = self.backend.sub(&term1, &term2);
         self.backend.sub(&result, &term3)
     }
+
+    fn dist_info(&self) -> DistributionInfo {
+        DistributionInfo::new("Normal", vec![self.mean.as_scalar(), self.std.as_scalar()])
+    }
 }
 
 /// Uniform distribution over [min, max).
@@ -186,6 +190,10 @@ impl<B: ComputeBackend> Distribution<B> for Uniform<B> {
         } else {
             self.backend.scalar(f64::NEG_INFINITY)
         }
+    }
+
+    fn dist_info(&self) -> DistributionInfo {
+        DistributionInfo::new("Uniform", vec![self.min.as_scalar(), self.max.as_scalar()])
     }
 }
 
@@ -285,6 +293,10 @@ impl<B: ComputeBackend> Distribution<B> for Beta<B> {
             self.backend.sub(&sum, &self.log_beta_fn)
         }
     }
+
+    fn dist_info(&self) -> DistributionInfo {
+        DistributionInfo::new("Beta", vec![self.alpha.as_scalar(), self.beta.as_scalar()])
+    }
 }
 
 /// Gamma distribution.
@@ -377,6 +389,10 @@ impl<B: ComputeBackend> Distribution<B> for Gamma<B> {
             let term2 = self.backend.sub(&term1, &rate_x);
             self.backend.add(&term2, &self.log_normalizer)
         }
+    }
+
+    fn dist_info(&self) -> DistributionInfo {
+        DistributionInfo::new("Gamma", vec![self.shape.as_scalar(), self.rate.as_scalar()])
     }
 }
 

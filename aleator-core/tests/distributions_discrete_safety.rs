@@ -56,17 +56,32 @@ fn test_bernoulli_log_prob_edge_cases() {
 }
 
 #[test]
-#[should_panic(expected = "Probability must be in [0, 1]")]
-fn test_bernoulli_invalid_probability_negative() {
+fn test_bernoulli_safe_clamping() {
     let backend = NativeBackend::<f64>::new();
-    let _ = bernoulli(&backend, -0.1);
-}
 
-#[test]
-#[should_panic(expected = "Probability must be in [0, 1]")]
-fn test_bernoulli_invalid_probability_greater_than_one() {
-    let backend = NativeBackend::<f64>::new();
-    let _ = bernoulli(&backend, 1.1);
+    // Test that invalid probabilities are clamped
+    let dist_negative = bernoulli(&backend, -0.1);
+    let p_negative = dist_negative.p().as_scalar();
+    assert!(
+        p_negative > 0.0 && p_negative < 0.001,
+        "Negative probability should be clamped to small positive value"
+    );
+
+    let dist_too_large = bernoulli(&backend, 1.1);
+    let p_too_large = dist_too_large.p().as_scalar();
+    assert!(
+        p_too_large < 1.0 && p_too_large > 0.999,
+        "Probability > 1 should be clamped to value < 1"
+    );
+
+    // Test edge cases are handled
+    let dist_zero = bernoulli(&backend, 0.0);
+    let p_zero = dist_zero.p().as_scalar();
+    assert!(p_zero > 0.0, "Probability 0 should be clamped to small positive value");
+
+    let dist_one = bernoulli(&backend, 1.0);
+    let p_one = dist_one.p().as_scalar();
+    assert!(p_one < 1.0, "Probability 1 should be clamped to value < 1");
 }
 
 #[test]

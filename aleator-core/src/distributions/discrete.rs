@@ -1,6 +1,6 @@
 //! Discrete probability distributions using the new backend.
 
-use super::Distribution;
+use super::{Distribution, DistributionInfo};
 use crate::backend::{ComputeBackend, TensorOps};
 use rand::Rng;
 use rand_distr::Bernoulli as RandBernoulli;
@@ -143,6 +143,10 @@ impl<B: ComputeBackend> Distribution<B> for Bernoulli<B> {
             self.backend.scalar(f64::NEG_INFINITY)
         }
     }
+
+    fn dist_info(&self) -> DistributionInfo {
+        DistributionInfo::new("Bernoulli", vec![self.p.as_scalar()])
+    }
 }
 
 /// Categorical distribution (discrete distribution over K categories).
@@ -269,5 +273,14 @@ impl<B: ComputeBackend> Distribution<B> for Categorical<B> {
         } else {
             self.backend.scalar(f64::NEG_INFINITY)
         }
+    }
+
+    fn dist_info(&self) -> DistributionInfo {
+        let probs: Vec<f64> = self
+            .probs
+            .iter()
+            .map(super::super::backend::tensor_ops::TensorOps::as_scalar)
+            .collect();
+        DistributionInfo::new("Categorical", probs)
     }
 }

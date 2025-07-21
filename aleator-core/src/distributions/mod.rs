@@ -38,6 +38,25 @@
 use crate::backend::ComputeBackend;
 use rand::Rng;
 
+/// Information about a distribution for tracing and transforms.
+#[derive(Debug, Clone)]
+pub struct DistributionInfo {
+    /// Type name of the distribution (e.g., "Normal", "Beta").
+    pub type_name: String,
+    /// Parameters of the distribution as f64 values.
+    pub parameters: Vec<f64>,
+}
+
+impl DistributionInfo {
+    /// Creates new distribution info.
+    pub fn new(type_name: impl Into<String>, parameters: Vec<f64>) -> Self {
+        Self {
+            type_name: type_name.into(),
+            parameters,
+        }
+    }
+}
+
 pub mod continuous;
 pub mod discrete;
 pub mod factory;
@@ -132,6 +151,11 @@ pub trait Distribution<B: ComputeBackend>: Send + Sync {
     /// assert!((log_p.as_scalar() - (-0.9189385332046727)).abs() < 1e-10);
     /// ```
     fn log_prob(&self, value: &B::Tensor) -> B::Tensor;
+
+    /// Get distribution information for tracing and transforms.
+    ///
+    /// Returns the distribution type name and parameters.
+    fn dist_info(&self) -> DistributionInfo;
 
     /// Sample multiple values from this distribution.
     ///
