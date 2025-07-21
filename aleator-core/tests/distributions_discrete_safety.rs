@@ -1,4 +1,10 @@
 //! Safety tests for discrete distributions focusing on edge cases.
+//!
+//! # Test Strategy
+//! - Deterministic seeded RNGs for reproducibility
+//! - Multiple seeds to catch seed-specific failures
+//! - Edge case testing for boundary conditions
+//! - Property-based testing with fixed seeds
 
 #![allow(
     clippy::cast_possible_truncation,
@@ -9,6 +15,7 @@
 
 use aleator_core::backend::{NativeBackend, TensorOps};
 use aleator_core::distributions::{Distribution, bernoulli, categorical};
+use aleator_core::test_utils::{STANDARD_TEST_SEEDS, test_rng, with_seeds};
 use approx::assert_relative_eq;
 use proptest::prelude::*;
 
@@ -16,25 +23,27 @@ const EPSILON: f64 = 1e-10;
 
 #[test]
 fn test_bernoulli_extreme_probabilities() {
-    let backend = NativeBackend::<f64>::new();
+    with_seeds(STANDARD_TEST_SEEDS, |seed, rng| {
+        let backend = NativeBackend::<f64>::new();
 
-    // Test with probability 0
-    let bernoulli0 = bernoulli(&backend, 0.0);
+        // Test with probability 0
+        let bernoulli0 = bernoulli(&backend, 0.0);
 
-    // Should always return 0
-    for _ in 0..100 {
-        let sample = bernoulli0.sample(&mut rand::rng()).as_scalar();
-        assert!((sample - 0.0).abs() < EPSILON);
-    }
+        // Should always return 0
+        for _ in 0..100 {
+            let sample = bernoulli0.sample(rng).as_scalar();
+            assert!((sample - 0.0).abs() < EPSILON, "Seed {seed}: Expected 0, got {sample}");
+        }
 
-    // Test with probability 1
-    let bernoulli1 = bernoulli(&backend, 1.0);
+        // Test with probability 1
+        let bernoulli1 = bernoulli(&backend, 1.0);
 
-    // Should always return 1
-    for _ in 0..100 {
-        let sample = bernoulli1.sample(&mut rand::rng()).as_scalar();
-        assert!((sample - 1.0).abs() < EPSILON);
-    }
+        // Should always return 1
+        for _ in 0..100 {
+            let sample = bernoulli1.sample(rng).as_scalar();
+            assert!((sample - 1.0).abs() < EPSILON, "Seed {seed}: Expected 1, got {sample}");
+        }
+    });
 }
 
 #[test]
@@ -86,44 +95,49 @@ fn test_bernoulli_safe_clamping() {
 
 #[test]
 fn test_categorical_uniform_distribution() {
-    let backend = NativeBackend::<f64>::new();
+    with_seeds(STANDARD_TEST_SEEDS, |seed, rng| {
+        let backend = NativeBackend::<f64>::new();
 
-    // Uniform distribution over 4 categories
-    let probs = vec![0.25, 0.25, 0.25, 0.25];
-    let cat = categorical(&backend, &probs);
+        // Uniform distribution over 4 categories
+        let probs = vec![0.25, 0.25, 0.25, 0.25];
+        let cat = categorical(&backend, &probs);
 
-    // Sample many times and check distribution
-    let mut counts = vec![0; 4];
-    let n_samples = 10000;
+        // Sample many times and check distribution
+        let mut counts = [0; 4];
+        let n_samples = 10000;
 
-    for _ in 0..n_samples {
-        let sample = cat.sample(&mut rand::rng()).as_scalar() as usize;
-        counts[sample] += 1;
-    }
+        for _ in 0..n_samples {
+            let sample = cat.sample(rng).as_scalar() as usize;
+            counts[sample] += 1;
+        }
 
-    // Each category should get approximately 25% of samples
-    for count in counts {
-        let frequency = count as f64 / n_samples as f64;
-        assert!(
-            (frequency - 0.25).abs() < 0.02,
-            "Expected frequency ~0.25, got {frequency}"
-        );
-    }
+        // Each category should get approximately 25% of samples
+        // Use a reasonable tolerance for multinomial sampling
+        for (i, count) in counts.iter().enumerate() {
+            let frequency = *count as f64 / n_samples as f64;
+            assert!(
+                (frequency - 0.25).abs() < 0.02,
+                "Seed {seed}: Category {i} expected frequency ~0.25, got {frequency}"
+            );
+        }
+    });
 }
 
 #[test]
 fn test_categorical_single_category() {
-    let backend = NativeBackend::<f64>::new();
+    with_seeds(STANDARD_TEST_SEEDS, |seed, rng| {
+        let backend = NativeBackend::<f64>::new();
 
-    // All probability on first category
-    let probs = vec![1.0, 0.0, 0.0];
-    let cat = categorical(&backend, &probs);
+        // All probability on first category
+        let probs = vec![1.0, 0.0, 0.0];
+        let cat = categorical(&backend, &probs);
 
-    // Should always return 0
-    for _ in 0..100 {
-        let sample = cat.sample(&mut rand::rng()).as_scalar() as usize;
-        assert_eq!(sample, 0);
-    }
+        // Should always return 0
+        for _ in 0..100 {
+            let sample = cat.sample(rng).as_scalar() as usize;
+            assert_eq!(sample, 0, "Seed {seed}: Expected category 0, got {sample}");
+        }
+    });
 }
 
 #[test]
@@ -171,16 +185,20 @@ fn test_categorical_empty_probabilities() {
     let _ = categorical(&backend, &probs);
 }
 
-// Property-based tests
+// Property-based tests with fixed seed configuration
 proptest! {
+    #![proptest_config(ProptestConfig::with_cases(100))]
+
     #[test]
     fn prop_bernoulli_samples_in_range(p in 0.0..=1.0) {
         let backend = NativeBackend::<f64>::new();
         let dist = bernoulli(&backend, p);
+        let mut rng = test_rng(42);
 
         for _ in 0..10 {
-            let sample = dist.sample(&mut rand::rng()).as_scalar();
-            assert!((sample - 0.0).abs() < 1e-10 || (sample - 1.0).abs() < 1e-10);
+            let sample = dist.sample(&mut rng).as_scalar();
+            assert!((sample - 0.0).abs() < 1e-10 || (sample - 1.0).abs() < 1e-10,
+                    "Sample {sample} not in {{0, 1}} for p={p}");
         }
     }
 
@@ -196,8 +214,8 @@ proptest! {
         let log_prob_1 = dist.log_prob(&one).as_scalar();
 
         // Log probabilities should be negative (or zero)
-        assert!(log_prob_0 <= 0.0);
-        assert!(log_prob_1 <= 0.0);
+        assert!(log_prob_0 <= 0.0, "log_prob(0) = {log_prob_0} should be <= 0 for p={p}");
+        assert!(log_prob_1 <= 0.0, "log_prob(1) = {log_prob_1} should be <= 0 for p={p}");
 
         // Check they match expected values
         assert_relative_eq!(log_prob_0, (1.0 - p).ln(), epsilon = 1e-10);
@@ -213,9 +231,10 @@ proptest! {
         let probs: Vec<f64> = vec![p; n];
 
         let dist = categorical(&backend, &probs);
+        let mut rng = test_rng(42);
 
         for _ in 0..20 {
-            let sample = dist.sample(&mut rand::rng()).as_scalar() as usize;
+            let sample = dist.sample(&mut rng).as_scalar() as usize;
             assert!(sample < n, "Sample {sample} out of range for {n} categories");
         }
     }

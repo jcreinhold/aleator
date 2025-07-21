@@ -20,6 +20,13 @@ pub mod backend;
 pub mod distributions;
 pub mod shape;
 
+/// Internal test utilities module
+///
+/// This module is intended for internal testing only and should not be used
+/// by external consumers of this crate.
+#[doc(hidden)]
+pub mod test_utils;
+
 // === Core Traits ===
 pub use backend::{ComputeBackend, TensorOps};
 pub use distributions::Distribution;

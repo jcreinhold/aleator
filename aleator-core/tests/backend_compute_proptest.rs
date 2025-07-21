@@ -1,4 +1,12 @@
 //! Property-based tests for computation backends.
+//!
+//! These tests verify mathematical properties and invariants of the backend
+//! implementation using property-based testing.
+//!
+//! # Test Strategy
+//! - Fixed RNG seed for reproducibility
+//! - Appropriate tolerances for floating point comparisons
+//! - Comprehensive value ranges including edge cases
 
 #[cfg(test)]
 mod tests {
@@ -32,7 +40,13 @@ mod tests {
         ]
     }
 
+    // Configure proptest for reproducible tests
     proptest! {
+        #![proptest_config(ProptestConfig {
+            cases: 100,
+            source_file: Some("backend_compute_proptest"),
+            .. ProptestConfig::default()
+        })]
         #[test]
         fn test_add_commutative(a in finite_f64(), b in finite_f64()) {
             let backend = NativeBackend::<f64>::new();
@@ -99,7 +113,8 @@ mod tests {
             assert_relative_eq!(
                 prod1.as_scalar(),
                 prod2.as_scalar(),
-                epsilon = 1e-6
+                epsilon = 1e-10,
+                max_relative = 1e-6
             );
         }
 

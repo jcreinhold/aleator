@@ -1,7 +1,13 @@
 //! Property-based tests for probability distributions.
+//!
+//! # Test Strategy
+//! - Fixed proptest configuration for reproducibility
+//! - Deterministic RNGs within property tests
+//! - Mathematical properties and invariants testing
 
 use aleator_core::backend::{NativeBackend, TensorOps};
 use aleator_core::distributions::{Distribution, bernoulli, beta, gamma, normal, uniform};
+use aleator_core::test_utils::test_rng;
 use approx::assert_relative_eq;
 use proptest::prelude::*;
 
@@ -18,7 +24,15 @@ fn finite_range() -> impl Strategy<Value = (f64, f64)> {
     (-100.0..100.0f64).prop_flat_map(|min| (Just(min), min + 0.1..min + 100.0))
 }
 
+// Configure proptest for reproducible tests
+// The seed can be set via PROPTEST_RNG_SEED environment variable or will be deterministic
+// based on the test location (source_file + test_name)
 proptest! {
+    #![proptest_config(ProptestConfig {
+        cases: 100,
+        source_file: Some("distributions_proptest"),
+        .. ProptestConfig::default()
+    })]
     #[test]
     fn test_normal_properties(mean in -1000.0..1000.0f64, std in positive_finite()) {
         let backend = NativeBackend::<f64>::new();
@@ -45,7 +59,8 @@ proptest! {
         );
 
         // Property: Total probability integrates to 1 (sanity check with samples)
-        let mut rng = rand::rng();
+        // Use a fixed seed for deterministic sampling within the test
+        let mut rng = test_rng(42);
         let samples: Vec<f64> = (0..1000)
             .map(|_| dist.sample(&mut rng).as_scalar())
             .collect();
@@ -87,7 +102,7 @@ proptest! {
         assert!(outside_high.as_scalar().is_infinite() && outside_high.as_scalar() < 0.0);
 
         // Property: All samples are in [min, max)
-        let mut rng = rand::rng();
+        let mut rng = test_rng(42);
         for _ in 0..100 {
             let sample = dist.sample(&mut rng).as_scalar();
             assert!(sample >= min && sample < max);
@@ -100,7 +115,7 @@ proptest! {
         let dist = gamma(&backend, shape, rate);
 
         // Property: All samples are positive
-        let mut rng = rand::rng();
+        let mut rng = test_rng(42);
         for _ in 0..100 {
             let sample = dist.sample(&mut rng).as_scalar();
             assert!(sample > 0.0);
@@ -130,7 +145,7 @@ proptest! {
         let dist = beta(&backend, alpha, beta_param);
 
         // Property: All samples are in [0, 1]
-        let mut rng = rand::rng();
+        let mut rng = test_rng(42);
         for _ in 0..100 {
             let sample = dist.sample(&mut rng).as_scalar();
             assert!((0.0..=1.0).contains(&sample));
@@ -163,7 +178,7 @@ proptest! {
         let dist = bernoulli(&backend, p);
 
         // Property: Only returns 0 or 1
-        let mut rng = rand::rng();
+        let mut rng = test_rng(42);
         for _ in 0..100 {
             let sample = dist.sample(&mut rng).as_scalar();
             assert!(sample.abs() < f64::EPSILON || (sample - 1.0).abs() < f64::EPSILON);

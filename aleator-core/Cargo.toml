@@ -16,7 +16,9 @@ workspace = true
 [dependencies]
 num-traits = { workspace = true }
 rand = { workspace = true }
+rand_chacha = { workspace = true }
 rand_distr = { workspace = true }
+statrs = "0.17"
 thiserror = { workspace = true }
 
 # Burn dependencies (optional)
@@ -44,4 +46,5 @@ burn-ndarray = "0.17.1"
 burn-backend = ["burn", "burn-autodiff", "burn-core", "burn-tensor"]
 default = ["std"]
 std = ["rand/std", "rand_distr/std", "thiserror/std"]
+test-utils = ["std"]
 tokio = ["std"]

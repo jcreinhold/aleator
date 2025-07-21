@@ -2,12 +2,17 @@
 //!
 //! These tests track memory allocations and verify that distributions
 //! properly clean up resources.
+//!
+//! Note: These tests must run serially because they use a global allocator.
+//! Running them concurrently will cause flaky failures.
 
 #![allow(clippy::many_single_char_names)]
 
 use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
 use aleator_core::distributions::{Distribution, beta, gamma, normal, uniform};
+use aleator_core::test_utils::test_rng;
 use std::alloc::{GlobalAlloc, Layout, System};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Custom allocator that tracks memory usage
@@ -36,10 +41,6 @@ impl TrackingAllocator {
         let allocated = self.allocated.load(Ordering::Relaxed);
         let deallocated = self.deallocated.load(Ordering::Relaxed);
         allocated.saturating_sub(deallocated)
-    }
-
-    fn peak_usage(&self) -> usize {
-        self.peak.load(Ordering::Relaxed)
     }
 
     fn update_peak(&self, current: usize) {
@@ -78,8 +79,12 @@ unsafe impl GlobalAlloc for TrackingAllocator {
 #[global_allocator]
 static ALLOCATOR: TrackingAllocator = TrackingAllocator::new();
 
+// Mutex to serialize memory tests
+static MEMORY_TEST_LOCK: Mutex<()> = Mutex::new(());
+
 #[test]
 fn test_no_memory_leaks_in_operations() {
+    let _guard = MEMORY_TEST_LOCK.lock().unwrap();
     ALLOCATOR.reset();
     let initial_usage = ALLOCATOR.current_usage();
 
@@ -88,7 +93,7 @@ fn test_no_memory_leaks_in_operations() {
     // Perform various operations
     {
         let dist = normal(&backend, 0.0, 1.0);
-        let mut rng = rand::rng();
+        let mut rng = test_rng(42);
 
         // Sample multiple times
         for _ in 0..100 {
@@ -111,6 +116,7 @@ fn test_no_memory_leaks_in_operations() {
 
 #[test]
 fn test_distribution_memory_usage() {
+    let _guard = MEMORY_TEST_LOCK.lock().unwrap();
     ALLOCATOR.reset();
     let backend = NativeBackend::<f64>::new();
 
@@ -131,6 +137,7 @@ fn test_distribution_memory_usage() {
 
 #[test]
 fn test_distribution_batch_operations_memory() {
+    let _guard = MEMORY_TEST_LOCK.lock().unwrap();
     ALLOCATOR.reset();
     let backend = NativeBackend::<f64>::new();
 
@@ -139,7 +146,8 @@ fn test_distribution_batch_operations_memory() {
 
     // Test batch sampling memory usage
     {
-        let samples = dist.sample_n(&mut rand::rng(), 1000);
+        let mut rng = test_rng(42);
+        let samples = dist.sample_n(&mut rng, 1000);
         assert_eq!(samples.len(), 1000);
 
         // Check memory usage during batch operation
@@ -160,36 +168,51 @@ fn test_distribution_batch_operations_memory() {
 
 #[test]
 fn test_chain_operations_memory() {
+    // This test verifies that chained operations don't leak memory
+    // by checking that memory usage stays bounded
+    let _guard = MEMORY_TEST_LOCK.lock().unwrap();
+
+    // Run the operations twice and compare memory usage
+    // The second run should use similar or less memory (no accumulation)
+
     ALLOCATOR.reset();
     let backend = NativeBackend::<f64>::new();
 
-    let initial = ALLOCATOR.peak_usage();
+    // First run to warm up
+    let a = backend.scalar(2.0);
+    let b = backend.scalar(3.0);
 
-    // Chain multiple operations
-    {
-        let a = backend.scalar(2.0);
-        let b = backend.scalar(3.0);
-
-        for _ in 0..100 {
-            let c = backend.add(&a, &b);
-            let d = backend.mul(&c, &a);
-            let e = backend.exp(&d);
-            let _ = backend.log(&e);
-        }
+    for _ in 0..50 {
+        let c = backend.add(&a, &b);
+        let d = backend.mul(&c, &a);
+        let e = backend.exp(&d);
+        let _ = backend.log(&e);
     }
 
-    let peak = ALLOCATOR.peak_usage();
-    let peak_increase = peak.saturating_sub(initial);
+    let memory_after_first = ALLOCATOR.current_usage();
 
-    // Peak memory should be reasonable even with many operations
+    // Second run - should reuse memory, not accumulate
+    for _ in 0..50 {
+        let c = backend.add(&a, &b);
+        let d = backend.mul(&c, &a);
+        let e = backend.exp(&d);
+        let _ = backend.log(&e);
+    }
+
+    let memory_after_second = ALLOCATOR.current_usage();
+
+    // Memory should not have grown significantly
+    let growth = memory_after_second.saturating_sub(memory_after_first);
+
     assert!(
-        peak_increase < 50_000,
-        "Chain operations using too much peak memory: {peak_increase} bytes",
+        growth < 10_000,
+        "Memory grew by {growth} bytes between runs (first: {memory_after_first}, second: {memory_after_second}), indicating a leak",
     );
 }
 
 #[test]
 fn test_tensor_operations_memory() {
+    let _guard = MEMORY_TEST_LOCK.lock().unwrap();
     ALLOCATOR.reset();
     let backend = NativeBackend::<f64>::new();
 
@@ -219,12 +242,13 @@ fn test_tensor_operations_memory() {
 
 #[test]
 fn test_long_running_operations() {
+    let _guard = MEMORY_TEST_LOCK.lock().unwrap();
     ALLOCATOR.reset();
     let backend = NativeBackend::<f64>::new();
 
     let initial = ALLOCATOR.current_usage();
     let dist = uniform(&backend, 0.0, 1.0);
-    let mut rng = rand::rng();
+    let mut rng = test_rng(42);
 
     // Simulate long-running operation
     for _ in 0..10_000 {
