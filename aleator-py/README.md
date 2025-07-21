@@ -41,12 +41,13 @@ import numpy as np
 # Define a simple model
 def coin_flip_model(ctx):
     # Prior: uniform belief about coin fairness
-    p = ctx.sample("p", aleator.beta(1.0, 1.0))
+    backend = ctx.backend()
+    p = ctx.sample("p", aleator.beta(backend, 1.0, 1.0))
 
     # Observed data: 7 heads, 3 tails
     flips = [1, 0, 1, 1, 0, 1, 1, 1, 0, 1]
     for i, flip in enumerate(flips):
-        ctx.observe(f"flip_{i}", aleator.bernoulli(p), float(flip))
+        ctx.observe(f"flip_{i}", aleator.bernoulli(backend, p), float(flip))
 
     return p
 
@@ -69,15 +70,18 @@ print(f"R-hat: {result.diagnostics.r_hat:.3f}")
 Create and use probability distributions:
 
 ```python
+# Create a backend
+backend = aleator.NativeBackend()
+
 # Continuous distributions
-normal = aleator.normal(mean=0.0, std=1.0)
-beta = aleator.beta(alpha=2.0, beta=2.0)
-uniform = aleator.uniform(low=0.0, high=10.0)
-gamma = aleator.gamma(shape=2.0, rate=1.0)
+normal = aleator.normal(backend, mean=0.0, std=1.0)
+beta = aleator.beta(backend, alpha=2.0, beta=2.0)
+uniform = aleator.uniform(backend, low=0.0, high=10.0)
+gamma = aleator.gamma(backend, shape=2.0, rate=1.0)
 
 # Discrete distributions
-bernoulli = aleator.bernoulli(p=0.7)
-categorical = aleator.categorical(probs=[0.2, 0.5, 0.3])
+bernoulli = aleator.bernoulli(backend, p=0.7)
+categorical = aleator.categorical(backend, probs=[0.2, 0.5, 0.3])
 
 # Sampling
 single_sample = normal.sample()
@@ -94,18 +98,22 @@ Build probabilistic models using the Context API:
 
 ```python
 def hierarchical_model(ctx):
+    backend = ctx.backend()
+
     # Hyperprior
-    group_mean = ctx.sample("group_mean", aleator.normal(0.0, 10.0))
-    group_std = ctx.sample("group_std", aleator.gamma(2.0, 2.0))
+    group_mean = ctx.sample("group_mean", aleator.normal(backend, 0.0, 10.0))
+    group_std = ctx.sample("group_std", aleator.gamma(backend, 2.0, 2.0))
 
     # Individual parameters
     n_individuals = 10
     for i in range(n_individuals):
-        theta_i = ctx.sample(f"theta_{i}", aleator.normal(group_mean, group_std))
+        theta_i = ctx.sample(
+            f"theta_{i}", aleator.normal(backend, group_mean, group_std)
+        )
 
         # Observations for individual i
         for j, obs in enumerate(observations[i]):
-            ctx.observe(f"obs_{i}_{j}", aleator.normal(theta_i, 1.0), obs)
+            ctx.observe(f"obs_{i}_{j}", aleator.normal(backend, theta_i, 1.0), obs)
 
     return group_mean
 ```

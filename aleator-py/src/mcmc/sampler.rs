@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 #[pyclass(name = "MetropolisHastings")]
 pub struct PyMetropolisHastings {
     pub inner: Arc<Mutex<RustMH>>,
+    step_size: f64,
 }
 
 #[pymethods]
@@ -26,30 +27,32 @@ impl PyMetropolisHastings {
         }
         Ok(Self {
             inner: Arc::new(Mutex::new(RustMH::new(step_size).map_err(inference_error_to_pyerr)?)),
+            step_size,
         })
     }
 
     /// Get the step size
     #[getter]
+    #[allow(clippy::missing_const_for_fn)]
     fn step_size(&self) -> PyResult<f64> {
-        let mh = self
-            .inner
-            .lock()
-            .map_err(|_| PyRuntimeError::new_err("Failed to lock sampler"))?;
-        Ok(mh.step_size())
+        Ok(self.step_size)
     }
 
     /// Set the step size
     #[setter]
-    fn set_step_size(&self, step_size: f64) -> PyResult<()> {
+    fn set_step_size(&mut self, step_size: f64) -> PyResult<()> {
         if step_size <= 0.0 || !step_size.is_finite() {
             return Err(PyValueError::new_err("Step size must be positive and finite"));
         }
-        let _ = self
-            .inner
-            .lock()
-            .map_err(|_| PyRuntimeError::new_err("Failed to lock sampler"))?
-            .set_step_size(step_size);
+        // Recreate the MH sampler with new step size
+        {
+            let mut mh = self
+                .inner
+                .lock()
+                .map_err(|_| PyRuntimeError::new_err("Failed to lock sampler"))?;
+            *mh = RustMH::new(step_size).map_err(inference_error_to_pyerr)?;
+        }
+        self.step_size = step_size;
         Ok(())
     }
 
@@ -77,6 +80,7 @@ impl PyMetropolisHastings {
                         // Create a temporary Python context wrapper
                         let py_ctx = PyMCMCContext {
                             ctx_ptr: std::ptr::from_mut(ctx),
+                            backend: std::ptr::from_ref::<NativeBackend<f64>>(ctx.backend()),
                         };
 
                         // Create Python object
@@ -109,9 +113,6 @@ impl PyMetropolisHastings {
     }
 
     fn __repr__(&self) -> String {
-        match self.inner.lock() {
-            Ok(mh) => format!("MetropolisHastings(step_size={})", mh.step_size()),
-            Err(_) => "MetropolisHastings(<locked>)".to_string(),
-        }
+        format!("MetropolisHastings(step_size={})", self.step_size)
     }
 }

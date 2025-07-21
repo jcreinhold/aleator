@@ -1,11 +1,13 @@
 //! MCMC context wrapper for Python-Rust bridging
 
+use crate::backend::PyNativeBackend;
 use crate::distributions::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormal, PyUniform};
 use crate::error::context_error_to_pyerr;
 use aleator::context::Context as RustContext;
-use aleator_core::backend::{ComputationBackend, NativeBackend};
+use aleator_core::backend::{NativeBackend, TensorOps};
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
+use std::sync::Arc;
 
 /// MCMC context wrapper that borrows from the Rust context
 /// This is used internally during MCMC sampling to bridge Python and Rust
@@ -15,7 +17,8 @@ use pyo3::prelude::*;
 /// the duration of the MCMC sampling
 #[pyclass(name = "MCMCContext")]
 pub struct PyMCMCContext {
-    pub(crate) ctx_ptr: *mut RustContext<NativeBackend>,
+    pub(crate) ctx_ptr: *mut RustContext<NativeBackend<f64>>,
+    pub(crate) backend: *const NativeBackend<f64>,
 }
 
 // Safety: The context pointer is only valid during MCMC sampling
@@ -47,29 +50,64 @@ impl PyMCMCContext {
             return Err(PyTypeError::new_err("Unsupported distribution type"));
         };
 
-        Ok(<NativeBackend as ComputationBackend>::to_f64(&result))
+        Ok(result.as_scalar())
     }
 
     /// Observe a value from a distribution
     pub fn observe(&mut self, name: &str, distribution: &Bound<'_, PyAny>, value: f64) -> PyResult<()> {
-        // Safety: The context pointer is valid for the duration of the MCMC sampling
+        // Safety: The context and backend pointers are valid for the duration of the MCMC sampling
         let ctx = unsafe { &mut *self.ctx_ptr };
+        let backend = unsafe { &*self.backend };
+
+        // Convert f64 to tensor
+        let value_tensor = backend.scalar(value);
 
         // Try each distribution type
         if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-            ctx.observe(name, &dist.inner, value).map_err(context_error_to_pyerr)
+            ctx.observe(name, &dist.inner, value_tensor)
+                .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-            ctx.observe(name, &dist.inner, value).map_err(context_error_to_pyerr)
+            ctx.observe(name, &dist.inner, value_tensor)
+                .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
-            ctx.observe(name, &dist.inner, value).map_err(context_error_to_pyerr)
+            ctx.observe(name, &dist.inner, value_tensor)
+                .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
-            ctx.observe(name, &dist.inner, value).map_err(context_error_to_pyerr)
+            ctx.observe(name, &dist.inner, value_tensor)
+                .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
-            ctx.observe(name, &dist.inner, value).map_err(context_error_to_pyerr)
+            ctx.observe(name, &dist.inner, value_tensor)
+                .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
-            ctx.observe(name, &dist.inner, value).map_err(context_error_to_pyerr)
+            ctx.observe(name, &dist.inner, value_tensor)
+                .map_err(context_error_to_pyerr)
         } else {
             return Err(PyTypeError::new_err("Unsupported distribution type"));
+        }
+    }
+
+    /// Enter a hierarchical scope
+    pub fn enter_scope(&mut self, name: &str) -> PyResult<()> {
+        // Safety: The context pointer is valid for the duration of the MCMC sampling
+        let ctx = unsafe { &mut *self.ctx_ptr };
+        ctx.enter_scope(name);
+        Ok(())
+    }
+
+    /// Exit the current scope
+    pub fn exit_scope(&mut self) -> PyResult<()> {
+        // Safety: The context pointer is valid for the duration of the MCMC sampling
+        let ctx = unsafe { &mut *self.ctx_ptr };
+        ctx.exit_scope();
+        Ok(())
+    }
+
+    /// Get the backend
+    pub fn backend(&self) -> PyNativeBackend {
+        // Safety: The backend pointer is valid for the duration of the MCMC sampling
+        let backend = unsafe { &*self.backend };
+        PyNativeBackend {
+            inner: Arc::new(backend.clone()),
         }
     }
 

@@ -1,10 +1,11 @@
 //! Python wrapper for execution context
 
+use crate::backend::PyNativeBackend;
 use crate::distributions::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormal, PyUniform};
 use crate::error::context_error_to_pyerr;
 use crate::trace::PyExecutionTrace;
 use aleator::context::Context as RustContext;
-use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
+use aleator_core::backend::{NativeBackend, TensorOps};
 use numpy::{IntoPyArray, PyArray1, PyArrayMethods};
 use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
@@ -13,20 +14,25 @@ use std::sync::{Arc, Mutex};
 /// Python wrapper for execution context
 #[pyclass(name = "Context")]
 pub struct PyContext {
-    pub inner: Arc<Mutex<RustContext<NativeBackend>>>,
+    pub inner: Arc<Mutex<RustContext<NativeBackend<f64>>>>,
+    backend: Arc<NativeBackend<f64>>,
 }
 
 #[pymethods]
 impl PyContext {
     #[new]
-    #[pyo3(signature = (seed=None))]
-    pub fn new(seed: Option<u64>) -> Self {
-        let ctx = match seed {
-            Some(s) => RustContext::with_seed(s),
-            None => RustContext::new(),
-        };
+    #[pyo3(signature = (backend, seed=None))]
+    pub fn new(backend: &PyNativeBackend, seed: Option<u64>) -> Self {
+        let backend_ref = (*backend.inner).clone();
+
+        // For now, create a standard context and ignore seed
+        // TODO: Add seed support to aleator Context API
+        let _ = seed; // silence unused warning
+        let ctx = RustContext::new(backend_ref);
+
         Self {
             inner: Arc::new(Mutex::new(ctx)),
+            backend: Arc::clone(&backend.inner),
         }
     }
 
@@ -65,19 +71,29 @@ impl PyContext {
             .inner
             .lock()
             .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
+
+        // Convert f64 to tensor
+        let value_tensor = self.backend.scalar(value);
+
         // Try each distribution type
         let result = if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-            ctx.observe(name, &dist.inner, value).map_err(context_error_to_pyerr)
+            ctx.observe(name, &dist.inner, value_tensor)
+                .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-            ctx.observe(name, &dist.inner, value).map_err(context_error_to_pyerr)
+            ctx.observe(name, &dist.inner, value_tensor)
+                .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
-            ctx.observe(name, &dist.inner, value).map_err(context_error_to_pyerr)
+            ctx.observe(name, &dist.inner, value_tensor)
+                .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
-            ctx.observe(name, &dist.inner, value).map_err(context_error_to_pyerr)
+            ctx.observe(name, &dist.inner, value_tensor)
+                .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
-            ctx.observe(name, &dist.inner, value).map_err(context_error_to_pyerr)
+            ctx.observe(name, &dist.inner, value_tensor)
+                .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
-            ctx.observe(name, &dist.inner, value).map_err(context_error_to_pyerr)
+            ctx.observe(name, &dist.inner, value_tensor)
+                .map_err(context_error_to_pyerr)
         } else {
             drop(ctx);
             return Err(PyTypeError::new_err("Unsupported distribution type"));
@@ -156,10 +172,26 @@ impl PyContext {
             .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
 
         for (name, &value) in names.into_iter().zip(values_slice.iter()) {
+            let value_tensor = self.backend.scalar(value);
+
             if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-                ctx.observe(&name, &dist.inner, value).map_err(context_error_to_pyerr)?;
+                ctx.observe(&name, &dist.inner, value_tensor)
+                    .map_err(context_error_to_pyerr)?;
             } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-                ctx.observe(&name, &dist.inner, value).map_err(context_error_to_pyerr)?;
+                ctx.observe(&name, &dist.inner, value_tensor)
+                    .map_err(context_error_to_pyerr)?;
+            } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
+                ctx.observe(&name, &dist.inner, value_tensor)
+                    .map_err(context_error_to_pyerr)?;
+            } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
+                ctx.observe(&name, &dist.inner, value_tensor)
+                    .map_err(context_error_to_pyerr)?;
+            } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
+                ctx.observe(&name, &dist.inner, value_tensor)
+                    .map_err(context_error_to_pyerr)?;
+            } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
+                ctx.observe(&name, &dist.inner, value_tensor)
+                    .map_err(context_error_to_pyerr)?;
             } else {
                 drop(ctx);
                 return Err(PyTypeError::new_err("Unsupported distribution type"));
@@ -194,71 +226,68 @@ impl PyContext {
             .inner
             .lock()
             .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
-        Ok(PyExecutionTrace {
-            inner: ctx.trace().map_err(context_error_to_pyerr)?,
-        })
+
+        let trace_lock = ctx.trace();
+        drop(ctx); // Drop early to avoid holding the lock
+
+        let trace = trace_lock
+            .read()
+            .map_err(|_| PyRuntimeError::new_err("Failed to read trace"))?;
+
+        Ok(PyExecutionTrace { inner: trace.clone() })
     }
 
-    /// Get the total log probability
-    pub fn log_prob(&self) -> PyResult<f64> {
-        let ctx = self
-            .inner
-            .lock()
-            .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
-        let log_prob = ctx.log_prob().map_err(context_error_to_pyerr)?;
-        drop(ctx);
-        Ok(log_prob.as_scalar())
-    }
-
-    /// Clear the execution trace
+    /// Clear the trace (for reusing context)
     pub fn clear_trace(&mut self) -> PyResult<()> {
-        let _ = self
-            .inner
+        self.inner
             .lock()
             .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?
-            .clear_trace();
-        Ok(())
+            .clear_trace()
+            .map_err(context_error_to_pyerr)
     }
 
-    fn __repr__(&self) -> String {
-        let _ = self; // PyO3 requires this signature
-        "Context()".to_string()
+    /// Get the backend associated with this context
+    #[getter]
+    pub fn backend(&self) -> PyNativeBackend {
+        PyNativeBackend {
+            inner: Arc::clone(&self.backend),
+        }
     }
 }
 
-/// Python context manager for scopes
-#[pyclass]
-pub struct ScopeContext {
-    context: PyObject,
-    name: String,
+/// Context manager for hierarchical scopes
+#[pyfunction]
+pub fn scope<'py>(py: Python<'py>, ctx: &mut PyContext, name: &str) -> PyResult<Bound<'py, ScopeManager>> {
+    ctx.enter_scope(name)?;
+    let scope = ScopeManager {
+        ctx: Arc::clone(&ctx.inner),
+    };
+    Bound::new(py, scope)
+}
+
+/// Scope manager for hierarchical addressing
+#[pyclass(name = "_ScopeManager")]
+pub struct ScopeManager {
+    ctx: Arc<Mutex<RustContext<NativeBackend<f64>>>>,
 }
 
 #[pymethods]
-impl ScopeContext {
-    fn __enter__(slf: PyRef<'_, Self>) -> PyResult<PyRef<'_, Self>> {
-        Python::with_gil(|py| {
-            let ctx = slf.context.bind(py);
-            ctx.call_method1("enter_scope", (&slf.name,))?;
-            Ok(slf)
-        })
+impl ScopeManager {
+    #[allow(clippy::missing_const_for_fn)]
+    fn __enter__(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
+        slf
     }
 
     fn __exit__(
         &self,
-        _exc_type: Option<PyObject>,
-        _exc_value: Option<PyObject>,
-        _traceback: Option<PyObject>,
+        _exc_type: Option<&Bound<'_, PyAny>>,
+        _exc_value: Option<&Bound<'_, PyAny>>,
+        _traceback: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<bool> {
-        Python::with_gil(|py| {
-            let ctx = self.context.bind(py);
-            ctx.call_method0("exit_scope")?;
-            Ok(false)
-        })
+        self.ctx
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?
+            .exit_scope();
+        Ok(false) // Don't suppress exceptions
     }
-}
-
-/// Create a scope context manager
-#[pyfunction]
-pub const fn scope(context: PyObject, name: String) -> PyResult<ScopeContext> {
-    Ok(ScopeContext { context, name })
 }

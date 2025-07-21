@@ -9,6 +9,13 @@ from .burn_backend import AutodiffScalar, Gradients, backward, is_burn_backend_a
 
 __version__: str
 
+# Backend Types
+
+class NativeBackend:
+    """Native CPU backend for computations."""
+
+    def __init__(self) -> None: ...
+
 # Core Classes
 
 class TraceSite:
@@ -42,12 +49,12 @@ class ExecutionTrace:
 class Normal:
     """Normal (Gaussian) distribution."""
 
-    def __init__(self, mean: float, std: float) -> None: ...
+    def __init__(self, backend: NativeBackend, mean: float, std: float) -> None: ...
     @property
     def mean(self) -> float: ...
     @property
     def std(self) -> float: ...
-    def sample(self) -> float:
+    def sample(self, seed: int | None = None) -> float:
         """Sample a single value from the distribution."""
 
     def sample_n(self, size: int, seed: int | None = None) -> NDArray[np.float64]:
@@ -62,12 +69,12 @@ class Normal:
 class Beta:
     """Beta distribution."""
 
-    def __init__(self, alpha: float, beta: float) -> None: ...
+    def __init__(self, backend: NativeBackend, alpha: float, beta: float) -> None: ...
     @property
     def alpha(self) -> float: ...
     @property
     def beta(self) -> float: ...
-    def sample(self) -> float: ...
+    def sample(self, seed: int | None = None) -> float: ...
     def sample_n(self, size: int, seed: int | None = None) -> NDArray[np.float64]: ...
     def log_prob(self, value: float) -> float: ...
     def log_prob_batch(self, values: NDArray[np.float64]) -> NDArray[np.float64]: ...
@@ -75,12 +82,12 @@ class Beta:
 class Uniform:
     """Uniform distribution."""
 
-    def __init__(self, low: float, high: float) -> None: ...
+    def __init__(self, backend: NativeBackend, low: float, high: float) -> None: ...
     @property
     def low(self) -> float: ...
     @property
     def high(self) -> float: ...
-    def sample(self) -> float: ...
+    def sample(self, seed: int | None = None) -> float: ...
     def sample_n(self, size: int, seed: int | None = None) -> NDArray[np.float64]: ...
     def log_prob(self, value: float) -> float: ...
     def log_prob_batch(self, values: NDArray[np.float64]) -> NDArray[np.float64]: ...
@@ -88,12 +95,12 @@ class Uniform:
 class Gamma:
     """Gamma distribution."""
 
-    def __init__(self, shape: float, rate: float) -> None: ...
+    def __init__(self, backend: NativeBackend, shape: float, rate: float) -> None: ...
     @property
     def shape(self) -> float: ...
     @property
     def rate(self) -> float: ...
-    def sample(self) -> float: ...
+    def sample(self, seed: int | None = None) -> float: ...
     def sample_n(self, size: int, seed: int | None = None) -> NDArray[np.float64]: ...
     def log_prob(self, value: float) -> float: ...
     def log_prob_batch(self, values: NDArray[np.float64]) -> NDArray[np.float64]: ...
@@ -101,10 +108,10 @@ class Gamma:
 class Bernoulli:
     """Bernoulli distribution."""
 
-    def __init__(self, p: float) -> None: ...
+    def __init__(self, backend: NativeBackend, p: float) -> None: ...
     @property
     def p(self) -> float: ...
-    def sample(self) -> float: ...
+    def sample(self, seed: int | None = None) -> float: ...
     def sample_n(self, size: int, seed: int | None = None) -> NDArray[np.float64]: ...
     def log_prob(self, value: float) -> float: ...
     def log_prob_batch(self, values: NDArray[np.float64]) -> NDArray[np.float64]: ...
@@ -112,32 +119,32 @@ class Bernoulli:
 class Categorical:
     """Categorical distribution."""
 
-    def __init__(self, probs: list[float]) -> None: ...
+    def __init__(self, backend: NativeBackend, probs: list[float]) -> None: ...
     @property
     def probs(self) -> list[float]: ...
-    def sample(self) -> float: ...
+    def sample(self, seed: int | None = None) -> float: ...
     def sample_n(self, size: int, seed: int | None = None) -> NDArray[np.float64]: ...
     def log_prob(self, value: float) -> float: ...
     def log_prob_batch(self, values: NDArray[np.float64]) -> NDArray[np.float64]: ...
 
 # Distribution Factory Functions
 
-def normal(mean: float, std: float) -> Normal:
+def normal(backend: NativeBackend, mean: float, std: float) -> Normal:
     """Create a Normal distribution."""
 
-def beta(alpha: float, beta: float) -> Beta:
+def beta(backend: NativeBackend, alpha: float, beta: float) -> Beta:
     """Create a Beta distribution."""
 
-def uniform(low: float, high: float) -> Uniform:
+def uniform(backend: NativeBackend, low: float, high: float) -> Uniform:
     """Create a Uniform distribution."""
 
-def gamma(shape: float, rate: float) -> Gamma:
+def gamma(backend: NativeBackend, shape: float, rate: float) -> Gamma:
     """Create a Gamma distribution."""
 
-def bernoulli(p: float) -> Bernoulli:
+def bernoulli(backend: NativeBackend, p: float) -> Bernoulli:
     """Create a Bernoulli distribution."""
 
-def categorical(probs: list[float]) -> Categorical:
+def categorical(backend: NativeBackend, probs: list[float]) -> Categorical:
     """Create a Categorical distribution."""
 
 # MCMC Classes
@@ -152,7 +159,7 @@ def from_value(values: list[float]) -> InitMethod:
     """Initialize from specific values."""
 
 def jittered(scale: float) -> InitMethod:
-    """Initialize with jittered values around zero."""
+    """Initialize with random jitter."""
 
 class MCMCConfig:
     """Configuration for MCMC sampling."""
@@ -178,92 +185,35 @@ class MCMCConfig:
     def seed(self) -> int | None: ...
 
 class ChainDiagnostics:
-    """Convergence diagnostics for MCMC chains."""
+    """Diagnostics for MCMC chains."""
 
     @property
-    def r_hat(self) -> float:
-        """Gelman-Rubin convergence statistic."""
-
+    def r_hat(self) -> float: ...
     @property
-    def ess(self) -> float:
-        """Effective sample size."""
-
+    def ess(self) -> float: ...
     @property
-    def ess_per_second(self) -> float:
-        """Effective samples per second."""
-
+    def ess_per_second(self) -> float: ...
     @property
-    def acceptance_rate(self) -> float:
-        """Acceptance rate for proposals."""
-
+    def acceptance_rate(self) -> float: ...
     @property
-    def divergences(self) -> int:
-        """Number of divergent transitions."""
-
-    def is_converged(self) -> bool:
-        """Check if chains have converged."""
-
-    def warnings(self) -> list[str]:
-        """Get diagnostic warnings."""
+    def divergences(self) -> int: ...
+    def is_converged(self) -> bool: ...
+    def warnings(self) -> list[str]: ...
 
 class MCMCResult:
-    """Result of MCMC sampling containing samples and diagnostics."""
+    """Results from MCMC sampling."""
 
     @property
-    def samples(self) -> NDArray[np.float64]:
-        """Combined samples from all chains."""
-
+    def samples(self) -> NDArray[np.float64]: ...
     @property
-    def chains(self) -> list[NDArray[np.float64]]:
-        """Individual chain samples."""
-
+    def chains(self) -> list[NDArray[np.float64]]: ...
     @property
-    def diagnostics(self) -> ChainDiagnostics:
-        """Convergence diagnostics."""
-
-    def mean(self) -> float:
-        """Compute mean of samples."""
-
-    def std(self) -> float:
-        """Compute standard deviation of samples."""
-
-    def quantiles(self, q: list[float]) -> NDArray[np.float64]:
-        """Compute quantiles of samples."""
-
-    def hdi(self, prob: float = 0.94) -> tuple[float, float]:
-        """Compute highest density interval."""
-
+    def diagnostics(self) -> ChainDiagnostics: ...
+    def mean(self) -> float: ...
+    def std(self) -> float: ...
+    def quantiles(self, q: list[float]) -> NDArray[np.float64]: ...
+    def hdi(self, prob: float = 0.95) -> tuple[float, float]: ...
     def __len__(self) -> int: ...
-
-Distribution = Normal | Beta | Uniform | Gamma | Bernoulli | Categorical
-
-# Utility Functions
-
-def forward_sample(dist: Distribution, size: int, seed: int | None = None) -> NDArray[np.float64]:
-    """Forward sampling for inference."""
-
-# Additional core classes that need later initialization
-
-class Context:
-    """Execution context for probabilistic programs."""
-
-    def __init__(self, seed: int | None = None) -> None: ...
-    def sample(self, name: str, distribution: Distribution) -> float:
-        """Sample from a distribution and record it in the trace."""
-
-    def observe(self, name: str, distribution: Distribution, value: float) -> None:
-        """Observe a value from a distribution."""
-
-    def sample_batch(self, names: list[str], distribution: Distribution) -> NDArray[np.float64]:
-        """Sample multiple values from a distribution (batch operation)."""
-
-    def observe_batch(self, names: list[str], distribution: Distribution, values: NDArray[np.float64]) -> None:
-        """Observe multiple values from a distribution (batch operation)."""
-
-    def trace(self) -> ExecutionTrace:
-        """Get the execution trace."""
-
-# Additional MCMC classes that need later initialization
 
 class MetropolisHastings:
     """Metropolis-Hastings MCMC sampler."""
@@ -273,13 +223,98 @@ class MetropolisHastings:
     def step_size(self) -> float: ...
     @step_size.setter
     def step_size(self, value: float) -> None: ...
-    def sample(
-        self,
-        program: Callable[[Context], float],
-        config: MCMCConfig,
-    ) -> MCMCResult:
-        """Run MCMC sampling on a probabilistic program."""
+    def sample(self, program: Callable[[Context], float], config: MCMCConfig) -> MCMCResult: ...
 
-# Context scope function
-def scope(context: Context) -> Context:
-    """Create a scope for probabilistic programming context."""
+# Context Classes
+
+class Context:
+    """Execution context for probabilistic programs."""
+
+    def __init__(self, backend: NativeBackend, seed: int | None = None) -> None: ...
+    @property
+    def backend(self) -> NativeBackend: ...
+    def sample(self, name: str, distribution: Normal | Beta | Uniform | Gamma | Bernoulli | Categorical) -> float: ...
+    def observe(
+        self,
+        name: str,
+        distribution: Normal | Beta | Uniform | Gamma | Bernoulli | Categorical,
+        value: float,
+    ) -> None: ...
+    def sample_batch(
+        self,
+        names: list[str],
+        distribution: Normal | Beta | Uniform | Gamma | Bernoulli | Categorical,
+    ) -> NDArray[np.float64]: ...
+    def observe_batch(
+        self,
+        names: list[str],
+        distribution: Normal | Beta | Uniform | Gamma | Bernoulli | Categorical,
+        values: NDArray[np.float64],
+    ) -> None: ...
+    def enter_scope(self, name: str) -> None: ...
+    def exit_scope(self) -> None: ...
+    def trace(self) -> ExecutionTrace: ...
+    def clear_trace(self) -> None: ...
+
+def scope(ctx: Context, name: str) -> _ScopeManager:
+    """Create a scope context manager."""
+
+class _ScopeManager:
+    """Context manager for hierarchical scopes."""
+
+    def __enter__(self) -> _ScopeManager: ...
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: object,
+    ) -> bool: ...
+
+# Utility Functions
+
+def forward_sample(
+    distribution: Normal | Beta | Uniform | Gamma | Bernoulli | Categorical,
+    n: int,
+    seed: int | None = None,
+) -> NDArray[np.float64]:
+    """Forward sample from a distribution."""
+
+# Re-exports from burn_backend
+__all__ = [
+    # Backend
+    "NativeBackend",
+    # Core
+    "TraceSite",
+    "ExecutionTrace",
+    "Context",
+    "scope",
+    # Distributions
+    "Normal",
+    "Beta",
+    "Uniform",
+    "Gamma",
+    "Bernoulli",
+    "Categorical",
+    "normal",
+    "beta",
+    "uniform",
+    "gamma",
+    "bernoulli",
+    "categorical",
+    # MCMC
+    "InitMethod",
+    "from_prior",
+    "from_value",
+    "jittered",
+    "MCMCConfig",
+    "ChainDiagnostics",
+    "MCMCResult",
+    "MetropolisHastings",
+    # Utility
+    "forward_sample",
+    # Burn backend
+    "AutodiffScalar",
+    "Gradients",
+    "backward",
+    "is_burn_backend_available",
+]

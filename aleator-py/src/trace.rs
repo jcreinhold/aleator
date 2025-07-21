@@ -1,13 +1,13 @@
 //! Execution trace types for Python bindings
 
 use aleator::context::{ExecutionTrace as RustTrace, SampleSite as RustSampleSite};
-use aleator_core::backend::{ComputationBackend, NativeBackend};
+use aleator_core::backend::{NativeBackend, TensorOps};
 use pyo3::prelude::*;
 
 /// Python wrapper for trace site
 #[pyclass(name = "TraceSite")]
 pub struct PyTraceSite {
-    pub inner: RustSampleSite<NativeBackend>,
+    pub inner: RustSampleSite<NativeBackend<f64>>,
 }
 
 #[pymethods]
@@ -39,42 +39,28 @@ impl PyTraceSite {
     /// Get the sampled or observed value
     #[getter]
     fn value(&self) -> f64 {
-        <NativeBackend as ComputationBackend>::to_f64(&self.inner.value)
+        self.inner.value.as_scalar()
     }
 
     /// Get the log probability at this site
     #[getter]
     fn log_prob(&self) -> f64 {
-        <NativeBackend as ComputationBackend>::to_f64(&self.inner.log_prob)
+        self.inner.log_prob.as_scalar()
     }
 
     /// Get the distribution type name
     #[getter]
     fn dist_type(&self) -> &str {
-        &self.inner.dist_info.type_name
-    }
-
-    /// Get distribution parameters as a list
-    #[getter]
-    fn dist_params(&self, py: Python<'_>) -> PyResult<PyObject> {
-        Ok(self
-            .inner
-            .dist_info
-            .parameters
-            .clone()
-            .into_pyobject(py)?
-            .into_any()
-            .into())
+        &self.inner.distribution_type
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "TraceSite(address='{}', is_sample={}, value={:.4}, log_prob={:.4}, observed={})",
+            "TraceSite(address='{}', value={:.4}, log_prob={:.4}, is_observed={})",
             self.inner.address,
-            !self.inner.is_observed,
-            <NativeBackend as ComputationBackend>::to_f64(&self.inner.value),
-            <NativeBackend as ComputationBackend>::to_f64(&self.inner.log_prob),
-            if self.inner.is_observed { "True" } else { "False" }
+            self.value(),
+            self.log_prob(),
+            self.inner.is_observed
         )
     }
 }
@@ -82,84 +68,73 @@ impl PyTraceSite {
 /// Python wrapper for execution trace
 #[pyclass(name = "ExecutionTrace")]
 pub struct PyExecutionTrace {
-    pub inner: RustTrace<NativeBackend>,
+    pub inner: RustTrace<NativeBackend<f64>>,
 }
 
 #[pymethods]
 impl PyExecutionTrace {
-    /// Get all sites in the trace
-    fn sites(&self) -> Vec<PyTraceSite> {
-        self.inner
-            .iter()
-            .map(|site| PyTraceSite { inner: site.clone() })
-            .collect()
-    }
-
-    /// Get all sample sites
-    fn sample_sites(&self) -> Vec<PyTraceSite> {
-        self.inner
-            .iter()
-            .filter(|site| !site.is_observed)
-            .map(|site| PyTraceSite { inner: site.clone() })
-            .collect()
-    }
-
-    /// Get all observe sites
-    fn observe_sites(&self) -> Vec<PyTraceSite> {
-        self.inner
-            .iter()
-            .filter(|site| site.is_observed)
-            .map(|site| PyTraceSite { inner: site.clone() })
-            .collect()
-    }
-
-    /// Get total log probability
-    #[getter]
-    fn log_prob(&self) -> f64 {
-        <NativeBackend as ComputationBackend>::to_f64(&self.inner.total_log_prob())
-    }
-
-    /// Get total log probability (method version for compatibility)
+    /// Get the total log probability of the trace
     fn total_log_prob(&self) -> f64 {
-        <NativeBackend as ComputationBackend>::to_f64(&self.inner.total_log_prob())
+        self.inner.total_log_prob().as_scalar()
     }
 
-    /// Get log prior probability
-    fn log_prior(&self) -> f64 {
-        self.inner
-            .iter()
-            .filter(|site| !site.is_observed)
-            .map(|site| <NativeBackend as ComputationBackend>::to_f64(&site.log_prob))
-            .sum()
+    /// Get all sites in the trace
+    fn sites(&self, py: Python<'_>) -> PyResult<Vec<Py<PyTraceSite>>> {
+        let mut sites = Vec::new();
+        for site in self.inner.sites().values() {
+            let py_site = PyTraceSite { inner: site.clone() };
+            sites.push(Py::new(py, py_site)?);
+        }
+        Ok(sites)
     }
 
-    /// Get log likelihood
-    fn log_likelihood(&self) -> f64 {
-        self.inner
-            .iter()
-            .filter(|site| site.is_observed)
-            .map(|site| <NativeBackend as ComputationBackend>::to_f64(&site.log_prob))
-            .sum()
+    /// Get a specific site by address
+    fn get_site(&self, py: Python<'_>, address: &str) -> PyResult<Option<Py<PyTraceSite>>> {
+        if let Some(site) = self.inner.get(address) {
+            let py_site = PyTraceSite { inner: site.clone() };
+            Ok(Some(Py::new(py, py_site)?))
+        } else {
+            Ok(None)
+        }
     }
 
-    /// Get a specific site by name
-    fn get_site(&self, name: &str) -> Option<PyTraceSite> {
-        self.inner
-            .iter()
-            .find(|site| site.address == name)
-            .map(|site| PyTraceSite { inner: site.clone() })
+    /// Get all addresses in the trace
+    fn addresses(&self) -> Vec<String> {
+        self.inner.sites().keys().cloned().collect()
     }
 
-    /// Get number of sites
+    /// Filter sites by observation status
+    fn filter_sites(&self, py: Python<'_>, observed: bool) -> PyResult<Vec<Py<PyTraceSite>>> {
+        let mut sites = Vec::new();
+        for site in self.inner.sites().values() {
+            if site.is_observed == observed {
+                let py_site = PyTraceSite { inner: site.clone() };
+                sites.push(Py::new(py, py_site)?);
+            }
+        }
+        Ok(sites)
+    }
+
+    /// Get only observed sites
+    fn observed_sites(&self, py: Python<'_>) -> PyResult<Vec<Py<PyTraceSite>>> {
+        self.filter_sites(py, true)
+    }
+
+    /// Get only sampled sites
+    fn sampled_sites(&self, py: Python<'_>) -> PyResult<Vec<Py<PyTraceSite>>> {
+        self.filter_sites(py, false)
+    }
+
+    /// Number of sites in the trace
     fn __len__(&self) -> usize {
-        self.inner.len()
+        self.inner.sites().len()
     }
 
     fn __repr__(&self) -> String {
         format!(
             "ExecutionTrace(sites={}, total_log_prob={:.4})",
-            self.inner.len(),
-            <NativeBackend as ComputationBackend>::to_f64(&self.inner.total_log_prob())
+            self.inner.sites().len(),
+            self.total_log_prob()
         )
     }
 }

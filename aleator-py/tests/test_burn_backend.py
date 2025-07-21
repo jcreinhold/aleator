@@ -85,8 +85,7 @@ class TestAutodiffScalar:
 
         # Power
         x = aleator.AutodiffScalar(2.0)
-        y = aleator.AutodiffScalar(3.0)
-        z = x.pow(y)
+        z = x.pow(3.0)
         assert z.value() == pytest.approx(8.0)
 
         # Trigonometric

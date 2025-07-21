@@ -18,6 +18,8 @@ from ._aleator_py import (
     MCMCConfig,
     MCMCResult,
     MetropolisHastings,
+    # Backend
+    NativeBackend,
     # Distributions
     Normal,
     TraceSite,
@@ -42,6 +44,8 @@ from ._aleator_py import (
 __version__ = "0.1.0"
 
 __all__ = [
+    # Backend
+    "NativeBackend",
     # Core
     "Context",
     "ExecutionTrace",

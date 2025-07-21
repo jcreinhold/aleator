@@ -1,18 +1,23 @@
 //! Python wrappers for probability distributions
 
+use crate::backend::PyNativeBackend;
+use aleator_core::backend::{NativeBackend, TensorOps};
 use aleator_core::distributions::{
-    Bernoulli, Beta, Categorical, Distribution, Gamma, Normal, Uniform, bernoulli, categorical, gamma, normal, uniform,
+    Bernoulli, Beta, Categorical, Distribution, Gamma, Normal, Uniform, bernoulli, beta, categorical, gamma, normal,
+    uniform,
 };
 use numpy::{IntoPyArray, PyArray1, PyArrayMethods};
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use rand::SeedableRng;
 use rand::rngs::StdRng;
+use std::sync::Arc;
 
 /// Normal (Gaussian) distribution
 #[pyclass(name = "Normal")]
 pub struct PyNormal {
-    pub inner: Normal,
+    pub inner: Normal<NativeBackend<f64>>,
+    backend: Arc<NativeBackend<f64>>,
     mean: f64,
     std: f64,
 }
@@ -20,12 +25,13 @@ pub struct PyNormal {
 #[pymethods]
 impl PyNormal {
     #[new]
-    pub fn new(mean: f64, std: f64) -> PyResult<Self> {
+    pub fn new(backend: &PyNativeBackend, mean: f64, std: f64) -> PyResult<Self> {
         if std <= 0.0 {
             return Err(PyValueError::new_err("Standard deviation must be positive"));
         }
         Ok(Self {
-            inner: normal(mean, std),
+            inner: normal(&*backend.inner, mean, std),
+            backend: Arc::clone(&backend.inner),
             mean,
             std,
         })
@@ -45,29 +51,24 @@ impl PyNormal {
     fn sample(&self, seed: Option<u64>) -> f64 {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
-            None => {
-                let mut rng = rand::rng();
-                StdRng::from_rng(&mut rng)
-            }
+            None => StdRng::from_os_rng(),
         };
-        self.inner.sample(&mut rng)
+        self.inner.sample(&mut rng).as_scalar()
     }
 
     #[pyo3(signature = (n, seed=None))]
     fn sample_n<'py>(&self, py: Python<'py>, n: usize, seed: Option<u64>) -> Bound<'py, PyArray1<f64>> {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
-            None => {
-                let mut rng = rand::rng();
-                StdRng::from_rng(&mut rng)
-            }
+            None => StdRng::from_os_rng(),
         };
-        let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng)).collect();
+        let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng).as_scalar()).collect();
         samples.into_pyarray(py)
     }
 
     fn log_prob(&self, value: f64) -> f64 {
-        self.inner.log_prob(&value)
+        let tensor = self.backend.scalar(value);
+        self.inner.log_prob(&tensor).as_scalar()
     }
 
     fn log_prob_batch<'py>(
@@ -77,7 +78,13 @@ impl PyNormal {
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
         let values_readonly = values.readonly();
         let values_slice = values_readonly.as_slice()?;
-        let log_probs: Vec<f64> = values_slice.iter().map(|&v| self.inner.log_prob(&v)).collect();
+        let log_probs: Vec<f64> = values_slice
+            .iter()
+            .map(|&v| {
+                let tensor = self.backend.scalar(v);
+                self.inner.log_prob(&tensor).as_scalar()
+            })
+            .collect();
         Ok(log_probs.into_pyarray(py))
     }
 
@@ -89,7 +96,8 @@ impl PyNormal {
 /// Beta distribution
 #[pyclass(name = "Beta")]
 pub struct PyBeta {
-    pub inner: Beta,
+    pub inner: Beta<NativeBackend<f64>>,
+    backend: Arc<NativeBackend<f64>>,
     alpha: f64,
     beta: f64,
 }
@@ -97,12 +105,13 @@ pub struct PyBeta {
 #[pymethods]
 impl PyBeta {
     #[new]
-    pub fn new(alpha: f64, beta_val: f64) -> PyResult<Self> {
+    pub fn new(backend: &PyNativeBackend, alpha: f64, beta_val: f64) -> PyResult<Self> {
         if alpha <= 0.0 || beta_val <= 0.0 {
             return Err(PyValueError::new_err("Alpha and beta must be positive"));
         }
         Ok(Self {
-            inner: aleator_core::distributions::beta(alpha, beta_val),
+            inner: beta(&*backend.inner, alpha, beta_val),
+            backend: Arc::clone(&backend.inner),
             alpha,
             beta: beta_val,
         })
@@ -122,32 +131,28 @@ impl PyBeta {
     fn sample(&self, seed: Option<u64>) -> f64 {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
-            None => {
-                let mut rng = rand::rng();
-                StdRng::from_rng(&mut rng)
-            }
+            None => StdRng::from_os_rng(),
         };
-        self.inner.sample(&mut rng)
+        self.inner.sample(&mut rng).as_scalar()
     }
 
     #[pyo3(signature = (n, seed=None))]
     fn sample_n<'py>(&self, py: Python<'py>, n: usize, seed: Option<u64>) -> Bound<'py, PyArray1<f64>> {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
-            None => {
-                let mut rng = rand::rng();
-                StdRng::from_rng(&mut rng)
-            }
+            None => StdRng::from_os_rng(),
         };
-        let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng)).collect();
+        let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng).as_scalar()).collect();
         samples.into_pyarray(py)
     }
 
     fn log_prob(&self, value: f64) -> PyResult<f64> {
+        // Return -inf for out-of-bounds values instead of error
         if !(0.0..=1.0).contains(&value) {
-            return Err(PyValueError::new_err("Value must be in [0, 1]"));
+            return Ok(f64::NEG_INFINITY);
         }
-        Ok(self.inner.log_prob(&value))
+        let tensor = self.backend.scalar(value);
+        Ok(self.inner.log_prob(&tensor).as_scalar())
     }
 
     fn log_prob_batch<'py>(
@@ -158,14 +163,19 @@ impl PyBeta {
         let values_readonly = values.readonly();
         let values_slice = values_readonly.as_slice()?;
 
-        // Validate all values are in [0, 1]
-        for &v in values_slice {
-            if !(0.0..=1.0).contains(&v) {
-                return Err(PyValueError::new_err("All values must be in [0, 1]"));
-            }
-        }
+        // Don't validate - handle out-of-bounds values in the map below
 
-        let log_probs: Vec<f64> = values_slice.iter().map(|&v| self.inner.log_prob(&v)).collect();
+        let log_probs: Vec<f64> = values_slice
+            .iter()
+            .map(|&v| {
+                if (0.0..=1.0).contains(&v) {
+                    let tensor = self.backend.scalar(v);
+                    self.inner.log_prob(&tensor).as_scalar()
+                } else {
+                    f64::NEG_INFINITY
+                }
+            })
+            .collect();
         Ok(log_probs.into_pyarray(py))
     }
 
@@ -177,7 +187,8 @@ impl PyBeta {
 /// Uniform distribution
 #[pyclass(name = "Uniform")]
 pub struct PyUniform {
-    pub inner: Uniform,
+    pub inner: Uniform<NativeBackend<f64>>,
+    backend: Arc<NativeBackend<f64>>,
     low: f64,
     high: f64,
 }
@@ -185,12 +196,13 @@ pub struct PyUniform {
 #[pymethods]
 impl PyUniform {
     #[new]
-    pub fn new(low: f64, high: f64) -> PyResult<Self> {
+    pub fn new(backend: &PyNativeBackend, low: f64, high: f64) -> PyResult<Self> {
         if low >= high {
             return Err(PyValueError::new_err("Low must be less than high"));
         }
         Ok(Self {
-            inner: uniform(low, high),
+            inner: uniform(&*backend.inner, low, high),
+            backend: Arc::clone(&backend.inner),
             low,
             high,
         })
@@ -210,29 +222,28 @@ impl PyUniform {
     fn sample(&self, seed: Option<u64>) -> f64 {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
-            None => {
-                let mut rng = rand::rng();
-                StdRng::from_rng(&mut rng)
-            }
+            None => StdRng::from_os_rng(),
         };
-        self.inner.sample(&mut rng)
+        self.inner.sample(&mut rng).as_scalar()
     }
 
     #[pyo3(signature = (n, seed=None))]
     fn sample_n<'py>(&self, py: Python<'py>, n: usize, seed: Option<u64>) -> Bound<'py, PyArray1<f64>> {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
-            None => {
-                let mut rng = rand::rng();
-                StdRng::from_rng(&mut rng)
-            }
+            None => StdRng::from_os_rng(),
         };
-        let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng)).collect();
+        let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng).as_scalar()).collect();
         samples.into_pyarray(py)
     }
 
-    fn log_prob(&self, value: f64) -> f64 {
-        self.inner.log_prob(&value)
+    fn log_prob(&self, value: f64) -> PyResult<f64> {
+        // Return -inf for out-of-bounds values instead of error
+        if !(self.low..=self.high).contains(&value) {
+            return Ok(f64::NEG_INFINITY);
+        }
+        let tensor = self.backend.scalar(value);
+        Ok(self.inner.log_prob(&tensor).as_scalar())
     }
 
     fn log_prob_batch<'py>(
@@ -242,7 +253,20 @@ impl PyUniform {
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
         let values_readonly = values.readonly();
         let values_slice = values_readonly.as_slice()?;
-        let log_probs: Vec<f64> = values_slice.iter().map(|&v| self.inner.log_prob(&v)).collect();
+
+        // Don't validate - just return -inf for out-of-bounds values
+
+        let log_probs: Vec<f64> = values_slice
+            .iter()
+            .map(|&v| {
+                if (self.low..=self.high).contains(&v) {
+                    let tensor = self.backend.scalar(v);
+                    self.inner.log_prob(&tensor).as_scalar()
+                } else {
+                    f64::NEG_INFINITY
+                }
+            })
+            .collect();
         Ok(log_probs.into_pyarray(py))
     }
 
@@ -254,7 +278,8 @@ impl PyUniform {
 /// Gamma distribution
 #[pyclass(name = "Gamma")]
 pub struct PyGamma {
-    pub inner: Gamma,
+    pub inner: Gamma<NativeBackend<f64>>,
+    backend: Arc<NativeBackend<f64>>,
     shape: f64,
     rate: f64,
 }
@@ -262,12 +287,13 @@ pub struct PyGamma {
 #[pymethods]
 impl PyGamma {
     #[new]
-    pub fn new(shape: f64, rate: f64) -> PyResult<Self> {
+    pub fn new(backend: &PyNativeBackend, shape: f64, rate: f64) -> PyResult<Self> {
         if shape <= 0.0 || rate <= 0.0 {
             return Err(PyValueError::new_err("Shape and rate must be positive"));
         }
         Ok(Self {
-            inner: gamma(shape, rate),
+            inner: gamma(&*backend.inner, shape, rate),
+            backend: Arc::clone(&backend.inner),
             shape,
             rate,
         })
@@ -287,29 +313,27 @@ impl PyGamma {
     fn sample(&self, seed: Option<u64>) -> f64 {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
-            None => {
-                let mut rng = rand::rng();
-                StdRng::from_rng(&mut rng)
-            }
+            None => StdRng::from_os_rng(),
         };
-        self.inner.sample(&mut rng)
+        self.inner.sample(&mut rng).as_scalar()
     }
 
     #[pyo3(signature = (n, seed=None))]
     fn sample_n<'py>(&self, py: Python<'py>, n: usize, seed: Option<u64>) -> Bound<'py, PyArray1<f64>> {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
-            None => {
-                let mut rng = rand::rng();
-                StdRng::from_rng(&mut rng)
-            }
+            None => StdRng::from_os_rng(),
         };
-        let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng)).collect();
+        let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng).as_scalar()).collect();
         samples.into_pyarray(py)
     }
 
-    fn log_prob(&self, value: f64) -> f64 {
-        self.inner.log_prob(&value)
+    fn log_prob(&self, value: f64) -> PyResult<f64> {
+        if value <= 0.0 {
+            return Err(PyValueError::new_err("Value must be positive"));
+        }
+        let tensor = self.backend.scalar(value);
+        Ok(self.inner.log_prob(&tensor).as_scalar())
     }
 
     fn log_prob_batch<'py>(
@@ -319,7 +343,21 @@ impl PyGamma {
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
         let values_readonly = values.readonly();
         let values_slice = values_readonly.as_slice()?;
-        let log_probs: Vec<f64> = values_slice.iter().map(|&v| self.inner.log_prob(&v)).collect();
+
+        // Validate all values are positive
+        for &v in values_slice {
+            if v <= 0.0 {
+                return Err(PyValueError::new_err("All values must be positive"));
+            }
+        }
+
+        let log_probs: Vec<f64> = values_slice
+            .iter()
+            .map(|&v| {
+                let tensor = self.backend.scalar(v);
+                self.inner.log_prob(&tensor).as_scalar()
+            })
+            .collect();
         Ok(log_probs.into_pyarray(py))
     }
 
@@ -331,18 +369,23 @@ impl PyGamma {
 /// Bernoulli distribution
 #[pyclass(name = "Bernoulli")]
 pub struct PyBernoulli {
-    pub inner: Bernoulli,
+    pub inner: Bernoulli<NativeBackend<f64>>,
+    backend: Arc<NativeBackend<f64>>,
     p: f64,
 }
 
 #[pymethods]
 impl PyBernoulli {
     #[new]
-    pub fn new(p: f64) -> PyResult<Self> {
+    pub fn new(backend: &PyNativeBackend, p: f64) -> PyResult<Self> {
         if !(0.0..=1.0).contains(&p) {
-            return Err(PyValueError::new_err("Probability must be between 0 and 1"));
+            return Err(PyValueError::new_err("Probability must be in [0, 1]"));
         }
-        Ok(Self { inner: bernoulli(p), p })
+        Ok(Self {
+            inner: bernoulli(&*backend.inner, p),
+            backend: Arc::clone(&backend.inner),
+            p,
+        })
     }
 
     #[getter]
@@ -354,32 +397,28 @@ impl PyBernoulli {
     fn sample(&self, seed: Option<u64>) -> f64 {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
-            None => {
-                let mut rng = rand::rng();
-                StdRng::from_rng(&mut rng)
-            }
+            None => StdRng::from_os_rng(),
         };
-        self.inner.sample(&mut rng)
+        self.inner.sample(&mut rng).as_scalar()
     }
 
     #[pyo3(signature = (n, seed=None))]
     fn sample_n<'py>(&self, py: Python<'py>, n: usize, seed: Option<u64>) -> Bound<'py, PyArray1<f64>> {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
-            None => {
-                let mut rng = rand::rng();
-                StdRng::from_rng(&mut rng)
-            }
+            None => StdRng::from_os_rng(),
         };
-        let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng)).collect();
+        let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng).as_scalar()).collect();
         samples.into_pyarray(py)
     }
 
     fn log_prob(&self, value: f64) -> PyResult<f64> {
+        // Return -inf for invalid values instead of error
         if value.abs() > f64::EPSILON && (value - 1.0).abs() > f64::EPSILON {
-            return Err(PyValueError::new_err("Value must be 0 or 1"));
+            return Ok(f64::NEG_INFINITY);
         }
-        Ok(self.inner.log_prob(&value))
+        let tensor = self.backend.scalar(value);
+        Ok(self.inner.log_prob(&tensor).as_scalar())
     }
 
     fn log_prob_batch<'py>(
@@ -390,14 +429,19 @@ impl PyBernoulli {
         let values_readonly = values.readonly();
         let values_slice = values_readonly.as_slice()?;
 
-        // Validate all values are 0 or 1
-        for &v in values_slice {
-            if v.abs() > f64::EPSILON && (v - 1.0).abs() > f64::EPSILON {
-                return Err(PyValueError::new_err("All values must be 0 or 1"));
-            }
-        }
+        // Don't validate - just return -inf for invalid values
 
-        let log_probs: Vec<f64> = values_slice.iter().map(|&v| self.inner.log_prob(&v)).collect();
+        let log_probs: Vec<f64> = values_slice
+            .iter()
+            .map(|&v| {
+                if v.abs() > f64::EPSILON && (v - 1.0).abs() > f64::EPSILON {
+                    f64::NEG_INFINITY
+                } else {
+                    let tensor = self.backend.scalar(v);
+                    self.inner.log_prob(&tensor).as_scalar()
+                }
+            })
+            .collect();
         Ok(log_probs.into_pyarray(py))
     }
 
@@ -409,14 +453,15 @@ impl PyBernoulli {
 /// Categorical distribution
 #[pyclass(name = "Categorical")]
 pub struct PyCategorical {
-    pub inner: Categorical,
+    pub inner: Categorical<NativeBackend<f64>>,
+    backend: Arc<NativeBackend<f64>>,
     probs: Vec<f64>,
 }
 
 #[pymethods]
 impl PyCategorical {
     #[new]
-    pub fn new(probs: Vec<f64>) -> PyResult<Self> {
+    pub fn new(backend: &PyNativeBackend, probs: Vec<f64>) -> PyResult<Self> {
         // Validate probabilities
         if probs.is_empty() {
             return Err(PyValueError::new_err("Probabilities cannot be empty"));
@@ -429,7 +474,8 @@ impl PyCategorical {
             return Err(PyValueError::new_err("Probabilities must sum to 1"));
         }
         Ok(Self {
-            inner: categorical(&probs),
+            inner: categorical(&*backend.inner, &probs),
+            backend: Arc::clone(&backend.inner),
             probs,
         })
     }
@@ -443,24 +489,18 @@ impl PyCategorical {
     fn sample(&self, seed: Option<u64>) -> f64 {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
-            None => {
-                let mut rng = rand::rng();
-                StdRng::from_rng(&mut rng)
-            }
+            None => StdRng::from_os_rng(),
         };
-        self.inner.sample(&mut rng)
+        self.inner.sample(&mut rng).as_scalar()
     }
 
     #[pyo3(signature = (n, seed=None))]
     fn sample_n<'py>(&self, py: Python<'py>, n: usize, seed: Option<u64>) -> Bound<'py, PyArray1<f64>> {
         let mut rng = match seed {
             Some(s) => StdRng::seed_from_u64(s),
-            None => {
-                let mut rng = rand::rng();
-                StdRng::from_rng(&mut rng)
-            }
+            None => StdRng::from_os_rng(),
         };
-        let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng)).collect();
+        let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng).as_scalar()).collect();
         samples.into_pyarray(py)
     }
 
@@ -473,7 +513,8 @@ impl PyCategorical {
         if index >= self.probs.len() {
             return Err(PyValueError::new_err("Value must be a valid category index"));
         }
-        Ok(self.inner.log_prob(&value))
+        let tensor = self.backend.scalar(value);
+        Ok(self.inner.log_prob(&tensor).as_scalar())
     }
 
     fn log_prob_batch<'py>(
@@ -496,7 +537,13 @@ impl PyCategorical {
             }
         }
 
-        let log_probs: Vec<f64> = values_slice.iter().map(|&v| self.inner.log_prob(&v)).collect();
+        let log_probs: Vec<f64> = values_slice
+            .iter()
+            .map(|&v| {
+                let tensor = self.backend.scalar(v);
+                self.inner.log_prob(&tensor).as_scalar()
+            })
+            .collect();
         Ok(log_probs.into_pyarray(py))
     }
 
@@ -508,43 +555,43 @@ impl PyCategorical {
 /// Factory function for Normal distribution
 #[pyfunction]
 #[pyo3(name = "normal")]
-pub fn py_normal(mean: f64, std: f64) -> PyResult<PyNormal> {
-    PyNormal::new(mean, std)
+pub fn py_normal(backend: &PyNativeBackend, mean: f64, std: f64) -> PyResult<PyNormal> {
+    PyNormal::new(backend, mean, std)
 }
 
 /// Factory function for Beta distribution
 #[pyfunction]
 #[pyo3(name = "beta")]
-pub fn py_beta(alpha: f64, beta_val: f64) -> PyResult<PyBeta> {
-    PyBeta::new(alpha, beta_val)
+pub fn py_beta(backend: &PyNativeBackend, alpha: f64, beta_val: f64) -> PyResult<PyBeta> {
+    PyBeta::new(backend, alpha, beta_val)
 }
 
 /// Factory function for Uniform distribution
 #[pyfunction]
 #[pyo3(name = "uniform")]
-pub fn py_uniform(low: f64, high: f64) -> PyResult<PyUniform> {
-    PyUniform::new(low, high)
+pub fn py_uniform(backend: &PyNativeBackend, low: f64, high: f64) -> PyResult<PyUniform> {
+    PyUniform::new(backend, low, high)
 }
 
 /// Factory function for Gamma distribution
 #[pyfunction]
 #[pyo3(name = "gamma")]
-pub fn py_gamma(shape: f64, rate: f64) -> PyResult<PyGamma> {
-    PyGamma::new(shape, rate)
+pub fn py_gamma(backend: &PyNativeBackend, shape: f64, rate: f64) -> PyResult<PyGamma> {
+    PyGamma::new(backend, shape, rate)
 }
 
 /// Factory function for Bernoulli distribution
 #[pyfunction]
 #[pyo3(name = "bernoulli")]
-pub fn py_bernoulli(p: f64) -> PyResult<PyBernoulli> {
-    PyBernoulli::new(p)
+pub fn py_bernoulli(backend: &PyNativeBackend, p: f64) -> PyResult<PyBernoulli> {
+    PyBernoulli::new(backend, p)
 }
 
 /// Factory function for Categorical distribution
 #[pyfunction]
 #[pyo3(name = "categorical")]
-pub fn py_categorical(probs: Vec<f64>) -> PyResult<PyCategorical> {
-    PyCategorical::new(probs)
+pub fn py_categorical(backend: &PyNativeBackend, probs: Vec<f64>) -> PyResult<PyCategorical> {
+    PyCategorical::new(backend, probs)
 }
 
 /// Forward sampling utility function

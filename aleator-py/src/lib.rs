@@ -1,5 +1,6 @@
 //! Python bindings for Aleator probabilistic programming library
 
+mod backend;
 mod burn_backend;
 mod context;
 mod distributions;
@@ -14,6 +15,9 @@ use pyo3::wrap_pyfunction;
 /// Aleator Python module
 #[pymodule]
 fn _aleator_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    // Backend types
+    m.add_class::<backend::PyNativeBackend>()?;
+
     // Context types
     m.add_class::<context::PyContext>()?;
     m.add_function(wrap_pyfunction!(context::scope, m)?)?;
