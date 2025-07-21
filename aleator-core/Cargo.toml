@@ -37,7 +37,7 @@ rand_chacha = { workspace = true }
 tokio = { version = "1", features = ["macros", "rt", "time"] }
 
 # Burn test dependencies
-burn-ndarray = "0.17.1"
+burn-ndarray = "0.18.0"
 
 
 [features]
