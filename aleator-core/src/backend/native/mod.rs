@@ -3,8 +3,10 @@
 //! This backend provides pure Rust computation without external dependencies,
 //! using only tensors internally (scalars are 0D tensors).
 
+pub mod optimized_backend;
 pub mod tensor;
 
+pub use self::optimized_backend::OptimizedNativeBackend;
 pub use self::tensor::SimpleTensor;
 use crate::backend::{ComputeBackend, TensorOps};
 use num_traits::{Float, FloatConst, FromPrimitive, Signed, ToPrimitive};

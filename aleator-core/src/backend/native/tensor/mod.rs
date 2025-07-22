@@ -41,6 +41,7 @@ use num_traits::{Float, FromPrimitive, ToPrimitive};
 use std::fmt::Debug;
 
 pub mod linalg;
+pub mod optimized;
 mod reduce_ops;
 pub mod shape_ops;
 

@@ -49,6 +49,7 @@
 
 // Module structure
 pub mod compute;
+pub mod float_type;
 pub mod native;
 pub mod scalar;
 pub mod tensor_ops;
