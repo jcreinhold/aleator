@@ -31,6 +31,7 @@ pub use aleator_core::{
 pub use aleator_derive::*;
 
 // Original aleator modules
+pub mod address;
 pub mod context;
 pub mod inference;
 

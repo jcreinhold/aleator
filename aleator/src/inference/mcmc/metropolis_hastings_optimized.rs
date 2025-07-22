@@ -2,6 +2,7 @@
 
 use super::metropolis_hastings::MetropolisHastings;
 use super::traits::TensorState;
+use crate::address::Address;
 use crate::context::{ContextError, CowExecutionTrace, MCMCContext};
 use crate::inference::transforms::{
     IdentityTransform, LogTransform, LogitTransform, ParameterTransform, transform_for_distribution,
@@ -43,7 +44,8 @@ impl MetropolisHastings {
 
         // Pre-warm the address cache if we know common addresses
         let mut mcmc_context = MCMCContext::with_capacity(backend.clone(), 50);
-        mcmc_context.prewarm_cache(&[&parameter_address]);
+        let param_str = format!("{parameter_address}");
+        mcmc_context.prewarm_cache(&[&param_str]);
 
         let mut accepts = 0usize;
 
@@ -123,7 +125,7 @@ impl MetropolisHastings {
         (
             TensorState<NativeBackend<f64>>,
             CowExecutionTrace<NativeBackend<f64>>,
-            String,
+            Address,
             Box<dyn ParameterTransform<NativeBackend<f64>>>,
         ),
         InferenceError,
@@ -185,7 +187,7 @@ impl MetropolisHastings {
         program: &F,
         parameter_value: f64,
         template_trace: &CowExecutionTrace<NativeBackend<f64>>,
-        parameter_address: &str,
+        parameter_address: &Address,
         backend: &NativeBackend<f64>,
         transform: &dyn ParameterTransform<NativeBackend<f64>>,
         unconstrained_value: &<NativeBackend<f64> as ComputeBackend>::Tensor,

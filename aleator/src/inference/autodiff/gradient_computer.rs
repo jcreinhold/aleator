@@ -239,7 +239,7 @@ where
     let mut param_names: Vec<String> = sites
         .values()
         .filter(|site| !site.is_observed)
-        .map(|site| site.address.clone())
+        .map(|site| format!("{}", site.address))
         .collect();
     drop(trace_guard);
 

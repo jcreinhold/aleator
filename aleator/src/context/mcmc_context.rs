@@ -7,11 +7,11 @@ use super::cow_trace::CowExecutionTrace;
 use super::error::ContextError;
 use super::trace::{ExecutionTrace, SampleSite};
 use super::traits::ProbabilisticContext;
+use crate::address::{Address, AddressInterner};
 use aleator_core::backend::ComputeBackend;
 use aleator_core::distributions::Distribution;
 use rand::rngs::StdRng;
 use rand::{RngCore, SeedableRng};
-use std::collections::HashMap;
 
 /// High-performance Context optimized specifically for MCMC algorithms.
 ///
@@ -32,16 +32,13 @@ pub struct MCMCContext<B: ComputeBackend + Clone> {
     rng: Box<dyn RngCore + Send>,
 
     /// Stack of address components for hierarchical naming.
-    address_stack: Vec<String>,
+    address_stack: Vec<Address>,
 
     /// Optional trace to replay for deterministic execution.
     replay_trace: Option<CowExecutionTrace<B>>,
 
-    /// Pre-allocated address cache to avoid string allocations.
-    address_cache: HashMap<String, String>,
-
-    /// Reusable string buffer for address construction.
-    address_buffer: String,
+    /// Address interner for dynamic addresses.
+    interner: AddressInterner,
 }
 
 impl<B: ComputeBackend + Clone> MCMCContext<B> {
@@ -54,8 +51,7 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
             rng: Box::new(StdRng::from_os_rng()),
             address_stack: Vec::new(),
             replay_trace: None,
-            address_cache: HashMap::new(),
-            address_buffer: String::new(),
+            interner: AddressInterner::new(),
         }
     }
 
@@ -68,8 +64,7 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
             rng: Box::new(StdRng::seed_from_u64(seed)),
             address_stack: Vec::new(),
             replay_trace: None,
-            address_cache: HashMap::new(),
-            address_buffer: String::new(),
+            interner: AddressInterner::new(),
         }
     }
 
@@ -77,7 +72,7 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
     ///
     /// Use this when you know the approximate number of sample sites to avoid
     /// repeated allocations during MCMC.
-    pub fn with_capacity(backend: B, capacity: usize) -> Self {
+    pub fn with_capacity(backend: B, _capacity: usize) -> Self {
         let trace = CowExecutionTrace::new(&backend);
         Self {
             backend,
@@ -85,8 +80,7 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
             rng: Box::new(StdRng::from_os_rng()),
             address_stack: Vec::with_capacity(4), // Most models have shallow hierarchies
             replay_trace: None,
-            address_cache: HashMap::with_capacity(capacity),
-            address_buffer: String::with_capacity(64), // Pre-allocate for typical address lengths
+            interner: AddressInterner::new(),
         }
     }
 
@@ -172,37 +166,20 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
     }
 
     /// Optimized address creation that reuses string buffers and caches results.
-    fn make_address_optimized(&mut self, name: &str) -> String {
-        // Check cache first
+    fn make_address_optimized(&mut self, name: &str) -> Address {
+        let name_interned = self.interner.intern(name);
+        let local_addr = Address::Interned(name_interned);
+
         if self.address_stack.is_empty() {
-            // Simple case: no hierarchy
-            if let Some(cached) = self.address_cache.get(name) {
-                return cached.clone();
+            local_addr
+        } else {
+            // Build hierarchical address from stack
+            let mut result = local_addr;
+            for parent in self.address_stack.iter().rev() {
+                result = Address::hierarchical(parent.clone(), result);
             }
-            let address = name.to_string();
-            self.address_cache.insert(name.to_string(), address.clone());
-            return address;
+            result
         }
-
-        // Hierarchical case: use buffer to avoid allocations
-        self.address_buffer.clear();
-        for (i, component) in self.address_stack.iter().enumerate() {
-            if i > 0 {
-                self.address_buffer.push('/');
-            }
-            self.address_buffer.push_str(component);
-        }
-        self.address_buffer.push('/');
-        self.address_buffer.push_str(name);
-
-        // Check cache for the full address
-        if let Some(cached) = self.address_cache.get(&self.address_buffer) {
-            return cached.clone();
-        }
-
-        let address = self.address_buffer.clone();
-        self.address_cache.insert(address.clone(), address.clone());
-        address
     }
 
     /// Get the current trace (direct access).
@@ -229,8 +206,7 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
             rng: Box::new(StdRng::from_os_rng()),
             address_stack: Vec::new(),
             replay_trace: Some(replay_trace),
-            address_cache: HashMap::new(),
-            address_buffer: String::new(),
+            interner: AddressInterner::new(),
         }
     }
 
@@ -242,7 +218,9 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
 
     /// Enter a new scope.
     pub fn enter_scope(&mut self, name: &str) {
-        self.address_stack.push(name.to_string());
+        let interned_id = self.interner.intern(name);
+        let addr = Address::Interned(interned_id);
+        self.address_stack.push(addr);
     }
 
     /// Exit the current scope.
@@ -268,24 +246,23 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
     /// Clear the trace and caches.
     pub fn clear_trace(&mut self) {
         self.trace.clear(&self.backend);
-        self.address_cache.clear();
     }
 
-    /// Pre-warm the address cache with expected addresses.
+    /// Pre-warm the address interner with expected addresses.
     pub fn prewarm_cache(&mut self, expected_addresses: &[&str]) {
         for &addr in expected_addresses {
-            self.address_cache.insert(addr.to_string(), addr.to_string());
+            self.interner.intern(addr);
         }
     }
 
     /// Returns cache hit ratio for performance monitoring.
     #[allow(clippy::cast_precision_loss)] // Acceptable for performance metrics
     pub fn cache_hit_ratio(&self) -> f64 {
-        if self.address_cache.is_empty() {
+        if self.interner.is_empty() {
             0.0
         } else {
             // This is a simplified metric; in practice, you'd track hits vs misses
-            1.0 - (self.trace.len() as f64 / self.address_cache.len() as f64).min(1.0)
+            1.0 - (self.trace.len() as f64 / self.interner.len() as f64).min(1.0)
         }
     }
 
@@ -304,8 +281,7 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
             rng: Box::new(StdRng::from_os_rng()),
             address_stack: self.address_stack.clone(),
             replay_trace: Some(proposed_trace),
-            address_cache: self.address_cache.clone(),
-            address_buffer: String::new(),
+            interner: self.interner.clone(),
         }
     }
 

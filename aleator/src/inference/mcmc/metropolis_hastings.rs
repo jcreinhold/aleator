@@ -1,6 +1,7 @@
 //! Metropolis-Hastings MCMC implementation.
 
 use super::traits::{MCMCSampler, TensorState};
+use crate::address::Address;
 use crate::context::{Context, ContextError, ExecutionTrace};
 use crate::inference::transforms::{
     IdentityTransform, LogTransform, LogitTransform, ParameterTransform, transform_for_distribution,
@@ -179,7 +180,7 @@ impl MetropolisHastings {
         (
             TensorState<NativeBackend<f64>>,
             ExecutionTrace<NativeBackend<f64>>,
-            String,
+            Address,
             Box<dyn ParameterTransform<NativeBackend<f64>>>,
         ),
         InferenceError,
@@ -251,7 +252,7 @@ impl MetropolisHastings {
         program: &F,
         parameter_value: f64,
         template_trace: &ExecutionTrace<NativeBackend<f64>>,
-        parameter_address: &str,
+        parameter_address: &Address,
         backend: &NativeBackend<f64>,
         transform: &dyn ParameterTransform<NativeBackend<f64>>,
         unconstrained_value: &<NativeBackend<f64> as ComputeBackend>::Tensor,

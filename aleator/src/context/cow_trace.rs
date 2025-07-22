@@ -4,6 +4,7 @@
 //! that uses copy-on-write semantics to minimize cloning overhead during MCMC.
 
 use super::trace::{ExecutionTrace, SampleSite};
+use crate::address::Address;
 use aleator_core::backend::ComputeBackend;
 use aleator_core::backend::float_type::AleatorFloat;
 use std::collections::HashMap;
@@ -57,7 +58,7 @@ impl<B: ComputeBackend> CowSite<B> {
 #[derive(Debug, Clone)]
 pub struct CowExecutionTrace<B: ComputeBackend> {
     /// Sample sites indexed by address
-    sites: HashMap<String, CowSite<B>>,
+    sites: HashMap<Address, CowSite<B>>,
 
     /// Total log probability (always owned)
     total_log_prob: B::Tensor,
@@ -114,7 +115,7 @@ impl<B: ComputeBackend + Clone> CowExecutionTrace<B> {
     }
 
     /// Get a sample site by address
-    pub fn get(&self, address: &str) -> Option<&SampleSite<B>> {
+    pub fn get(&self, address: &Address) -> Option<&SampleSite<B>> {
         self.sites.get(address).map(CowSite::as_ref)
     }
 
@@ -128,7 +129,7 @@ impl<B: ComputeBackend + Clone> CowExecutionTrace<B> {
     /// Returns an error if the site with the given address is not found.
     pub fn update_site(
         &mut self,
-        address: &str,
+        address: &Address,
         value: B::Tensor,
         log_prob: B::Tensor,
         backend: &B,
@@ -186,7 +187,7 @@ impl<B: ComputeBackend + Clone> CowExecutionTrace<B> {
     }
 
     /// Get access to all sites
-    pub const fn sites(&self) -> &HashMap<String, CowSite<B>> {
+    pub const fn sites(&self) -> &HashMap<Address, CowSite<B>> {
         &self.sites
     }
 
@@ -196,8 +197,8 @@ impl<B: ComputeBackend + Clone> CowExecutionTrace<B> {
     }
 
     /// Returns an iterator over (address, site) pairs
-    pub fn iter_sites(&self) -> impl Iterator<Item = (&str, &SampleSite<B>)> {
-        self.sites.iter().map(|(k, v)| (k.as_str(), v.as_ref()))
+    pub fn iter_sites(&self) -> impl Iterator<Item = (String, &SampleSite<B>)> {
+        self.sites.iter().map(|(k, v)| (format!("{k}"), v.as_ref()))
     }
 
     /// Clear the trace
@@ -259,7 +260,7 @@ mod tests {
         // Add some sites
         trace.add(
             SampleSite {
-                address: "x".to_string(),
+                address: Address::static_addr("x"),
                 value: backend.scalar(1.0),
                 log_prob: backend.scalar(-0.5),
                 distribution_type: "Normal".to_string(),
@@ -270,7 +271,7 @@ mod tests {
 
         trace.add(
             SampleSite {
-                address: "y".to_string(),
+                address: Address::static_addr("y"),
                 value: backend.scalar(2.0),
                 log_prob: backend.scalar(-1.0),
                 distribution_type: "Normal".to_string(),
@@ -293,7 +294,8 @@ mod tests {
         assert_eq!(owned, 0);
 
         // Modify one site in the copy
-        copy.update_site("x", backend.scalar(1.5), backend.scalar(-0.7), &backend)
+        let x_addr = Address::static_addr("x");
+        copy.update_site(&x_addr, backend.scalar(1.5), backend.scalar(-0.7), &backend)
             .unwrap();
 
         // Check sharing after modification
@@ -302,11 +304,13 @@ mod tests {
         assert_eq!(owned, 1); // x is now owned
 
         // Verify values
-        assert_relative_eq!(copy.get("x").unwrap().value.as_scalar(), 1.5);
-        assert_relative_eq!(copy.get("y").unwrap().value.as_scalar(), 2.0);
+        let x_addr = Address::static_addr("x");
+        let y_addr = Address::static_addr("y");
+        assert_relative_eq!(copy.get(&x_addr).unwrap().value.as_scalar(), 1.5);
+        assert_relative_eq!(copy.get(&y_addr).unwrap().value.as_scalar(), 2.0);
 
         // Original trace should be unchanged
-        assert_relative_eq!(trace.get("x").unwrap().value.as_scalar(), 1.0);
+        assert_relative_eq!(trace.get(&x_addr).unwrap().value.as_scalar(), 1.0);
     }
 
     #[test]
@@ -317,7 +321,7 @@ mod tests {
         // Add a site
         trace.add(
             SampleSite {
-                address: "x".to_string(),
+                address: Address::static_addr("x"),
                 value: backend.scalar(1.0),
                 log_prob: backend.scalar(-2.0),
                 distribution_type: "Normal".to_string(),
@@ -329,14 +333,16 @@ mod tests {
         assert_relative_eq!(trace.total_log_prob().as_scalar(), -2.0);
 
         // Update the site
+        let x_addr = Address::static_addr("x");
         trace
-            .update_site("x", backend.scalar(2.0), backend.scalar(-3.0), &backend)
+            .update_site(&x_addr, backend.scalar(2.0), backend.scalar(-3.0), &backend)
             .unwrap();
         assert_relative_eq!(trace.total_log_prob().as_scalar(), -3.0);
 
         // Create a copy and update
         let mut copy = trace.propose_copy();
-        copy.update_site("x", backend.scalar(3.0), backend.scalar(-1.0), &backend)
+        let x_addr = Address::static_addr("x");
+        copy.update_site(&x_addr, backend.scalar(3.0), backend.scalar(-1.0), &backend)
             .unwrap();
 
         // Copy should have new value

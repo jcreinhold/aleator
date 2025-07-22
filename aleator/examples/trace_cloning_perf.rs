@@ -1,5 +1,6 @@
 //! Demonstration of trace cloning performance improvements
 
+use aleator::address::Address;
 use aleator::context::{Context, MCMCContext};
 use aleator::{beta, normal};
 use aleator_core::backend::NativeBackend;
@@ -73,7 +74,12 @@ fn main() {
     // Modify one site
     let mut copy2 = copy1.propose_copy();
     copy2
-        .update_site("param_5", backend.scalar(0.5), backend.scalar(-1.0), &backend)
+        .update_site(
+            &Address::Static("param_5"),
+            backend.scalar(0.5),
+            backend.scalar(-1.0),
+            &backend,
+        )
         .unwrap();
     let (shared, owned) = copy2.sharing_stats();
     println!("After modifying one site: {shared} shared, {owned} owned");

@@ -22,6 +22,15 @@ Detailed specifications of inference algorithms:
 - HMC (in development)
 - Performance characteristics and benchmarks
 
+### [Address System](address-system.md)
+
+Detailed technical reference for Aleator's zero-allocation address system:
+
+- Address types and structural representation
+- How addresses enable inference algorithms
+- Zero-allocation design and performance benefits
+- API usage patterns and best practices
+
 ### [Core Concepts](core-concepts.md)
 
 Quick reference for key concepts:
