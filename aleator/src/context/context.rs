@@ -3,6 +3,7 @@
 use super::error::ContextError;
 use super::parameter_store::ParameterStore;
 use super::trace::{ExecutionTrace, SampleSite};
+use super::traits::ProbabilisticContext;
 use aleator_core::backend::ComputeBackend;
 use aleator_core::distributions::Distribution;
 use rand::rngs::StdRng;
@@ -279,5 +280,52 @@ impl<B: ComputeBackend + Clone> Context<B> {
         } else {
             format!("{}/{}", self.address_stack.join("/"), local)
         }
+    }
+}
+
+impl<B: ComputeBackend + Clone> ProbabilisticContext<B> for Context<B> {
+    fn sample<D>(&mut self, address: &str, distribution: &D) -> Result<B::Tensor, ContextError>
+    where
+        D: Distribution<B>,
+    {
+        self.sample(address, distribution)
+    }
+
+    fn observe<D>(&mut self, address: &str, distribution: &D, observed_value: B::Tensor) -> Result<(), ContextError>
+    where
+        D: Distribution<B>,
+    {
+        self.observe(address, distribution, observed_value)
+    }
+
+    fn backend(&self) -> &B {
+        self.backend()
+    }
+
+    fn enter_scope(&mut self, name: &str) {
+        self.enter_scope(name);
+    }
+
+    fn exit_scope(&mut self) {
+        self.exit_scope();
+    }
+
+    fn with_scope<T, F>(&mut self, name: &str, f: F) -> Result<T, ContextError>
+    where
+        F: FnOnce(&mut Self) -> Result<T, ContextError>,
+    {
+        self.with_scope(name, f)
+    }
+
+    fn execution_trace(&self) -> ExecutionTrace<B> {
+        self.trace.read().unwrap().clone()
+    }
+
+    fn log_prob(&self) -> Result<B::Tensor, ContextError> {
+        self.log_prob()
+    }
+
+    fn clear_trace(&mut self) -> Result<(), ContextError> {
+        self.clear_trace()
     }
 }

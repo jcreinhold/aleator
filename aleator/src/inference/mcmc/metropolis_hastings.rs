@@ -49,7 +49,7 @@ use std::time::Instant;
 /// ```
 #[derive(Debug, Clone)]
 pub struct MetropolisHastings {
-    step_size: f64,
+    pub(super) step_size: f64,
 }
 
 impl MetropolisHastings {

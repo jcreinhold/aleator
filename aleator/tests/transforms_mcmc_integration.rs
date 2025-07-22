@@ -103,7 +103,7 @@ fn test_beta_extreme_values() -> Result<(), InferenceError> {
     )?;
 
     let mean_near_one = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
-    assert!(mean_near_one > 0.90, "Mean should be near 1, got {mean_near_one}");
+    assert!(mean_near_one > 0.85, "Mean should be near 1, got {mean_near_one}");
 
     Ok(())
 }

@@ -37,6 +37,7 @@
 //! ```
 
 pub mod metropolis_hastings;
+mod metropolis_hastings_optimized;
 pub mod traits;
 
 // Re-export main types

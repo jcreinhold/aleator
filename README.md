@@ -66,7 +66,7 @@ use aleator_core::distributions::{bernoulli, normal};
 
 fn weather_model(ctx: &mut Context<NativeBackend>) -> Result<f64, ContextError> {
     let backend = NativeBackend::<f64>::new();
-    
+
     // Sample weather type (sunny=1, cloudy=0)
     let sunny = ctx.sample("weather", &bernoulli(&backend, 0.7))?;
 

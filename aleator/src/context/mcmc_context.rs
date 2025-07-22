@@ -3,8 +3,10 @@
 //! This module provides `MCMCContext`, a high-performance alternative to the standard
 //! `Context` that is specifically optimized for MCMC sampling loops.
 
+use super::cow_trace::CowExecutionTrace;
 use super::error::ContextError;
 use super::trace::{ExecutionTrace, SampleSite};
+use super::traits::ProbabilisticContext;
 use aleator_core::backend::ComputeBackend;
 use aleator_core::distributions::Distribution;
 use rand::rngs::StdRng;
@@ -23,8 +25,8 @@ pub struct MCMCContext<B: ComputeBackend + Clone> {
     /// The backend instance
     backend: B,
 
-    /// Direct execution trace (no `Arc<RwLock>` wrapper).
-    trace: ExecutionTrace<B>,
+    /// Direct execution trace using copy-on-write optimization.
+    trace: CowExecutionTrace<B>,
 
     /// Random number generator.
     rng: Box<dyn RngCore + Send>,
@@ -33,7 +35,7 @@ pub struct MCMCContext<B: ComputeBackend + Clone> {
     address_stack: Vec<String>,
 
     /// Optional trace to replay for deterministic execution.
-    replay_trace: Option<ExecutionTrace<B>>,
+    replay_trace: Option<CowExecutionTrace<B>>,
 
     /// Pre-allocated address cache to avoid string allocations.
     address_cache: HashMap<String, String>,
@@ -45,7 +47,7 @@ pub struct MCMCContext<B: ComputeBackend + Clone> {
 impl<B: ComputeBackend + Clone> MCMCContext<B> {
     /// Creates a new MCMC-optimized context.
     pub fn new(backend: B) -> Self {
-        let trace = ExecutionTrace::new(&backend);
+        let trace = CowExecutionTrace::new(&backend);
         Self {
             backend,
             trace,
@@ -59,7 +61,7 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
 
     /// Creates a new context with a seeded RNG.
     pub fn with_seed(backend: B, seed: u64) -> Self {
-        let trace = ExecutionTrace::new(&backend);
+        let trace = CowExecutionTrace::new(&backend);
         Self {
             backend,
             trace,
@@ -76,7 +78,7 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
     /// Use this when you know the approximate number of sample sites to avoid
     /// repeated allocations during MCMC.
     pub fn with_capacity(backend: B, capacity: usize) -> Self {
-        let trace = ExecutionTrace::new(&backend);
+        let trace = CowExecutionTrace::new(&backend);
         Self {
             backend,
             trace,
@@ -204,18 +206,23 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
     }
 
     /// Get the current trace (direct access).
-    pub const fn trace(&self) -> &ExecutionTrace<B> {
+    pub const fn trace(&self) -> &CowExecutionTrace<B> {
         &self.trace
     }
 
     /// Get mutable access to the trace.
-    pub const fn trace_mut(&mut self) -> &mut ExecutionTrace<B> {
+    pub const fn trace_mut(&mut self) -> &mut CowExecutionTrace<B> {
         &mut self.trace
     }
 
+    /// Get the trace as a regular `ExecutionTrace` (for compatibility).
+    pub fn execution_trace(&self) -> ExecutionTrace<B> {
+        self.trace.to_trace(&self.backend)
+    }
+
     /// Create a new context with trace replay.
-    pub fn with_trace_replay(backend: B, replay_trace: ExecutionTrace<B>) -> Self {
-        let trace = ExecutionTrace::new(&backend);
+    pub fn with_trace_replay(backend: B, replay_trace: CowExecutionTrace<B>) -> Self {
+        let trace = CowExecutionTrace::new(&backend);
         Self {
             backend,
             trace,
@@ -225,6 +232,12 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
             address_cache: HashMap::new(),
             address_buffer: String::new(),
         }
+    }
+
+    /// Create a new context with trace replay from a regular `ExecutionTrace`.
+    pub fn with_execution_trace_replay(backend: B, replay_trace: &ExecutionTrace<B>) -> Self {
+        let cow_trace = CowExecutionTrace::from_trace(replay_trace);
+        Self::with_trace_replay(backend, cow_trace)
     }
 
     /// Enter a new scope.
@@ -277,15 +290,20 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
     }
 
     /// Create a lightweight copy for proposal generation.
+    ///
+    /// This method now uses copy-on-write semantics for the trace,
+    /// making it extremely efficient for MCMC proposals.
     #[must_use]
     pub fn propose_copy(&self) -> Self {
-        let trace = ExecutionTrace::new(&self.backend);
+        // Use COW to create a cheap copy of the current trace
+        let proposed_trace = self.trace.propose_copy();
+
         Self {
             backend: self.backend.clone(),
-            trace,
+            trace: CowExecutionTrace::new(&self.backend),
             rng: Box::new(StdRng::from_os_rng()),
             address_stack: self.address_stack.clone(),
-            replay_trace: Some(self.trace.clone()),
+            replay_trace: Some(proposed_trace),
             address_cache: self.address_cache.clone(),
             address_buffer: String::new(),
         }
@@ -305,5 +323,53 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
         self.trace
             .validate_numerical_stability(&self.backend)
             .map_err(ContextError::NumericalInstability)
+    }
+}
+
+impl<B: ComputeBackend + Clone> ProbabilisticContext<B> for MCMCContext<B> {
+    fn sample<D>(&mut self, address: &str, distribution: &D) -> Result<B::Tensor, ContextError>
+    where
+        D: Distribution<B>,
+    {
+        self.sample(address, distribution)
+    }
+
+    fn observe<D>(&mut self, address: &str, distribution: &D, observed_value: B::Tensor) -> Result<(), ContextError>
+    where
+        D: Distribution<B>,
+    {
+        self.observe(address, distribution, observed_value)
+    }
+
+    fn backend(&self) -> &B {
+        self.backend()
+    }
+
+    fn enter_scope(&mut self, name: &str) {
+        self.enter_scope(name);
+    }
+
+    fn exit_scope(&mut self) {
+        self.exit_scope();
+    }
+
+    fn with_scope<T, F>(&mut self, name: &str, f: F) -> Result<T, ContextError>
+    where
+        F: FnOnce(&mut Self) -> Result<T, ContextError>,
+    {
+        self.with_scope(name, f)
+    }
+
+    fn execution_trace(&self) -> ExecutionTrace<B> {
+        self.execution_trace()
+    }
+
+    fn log_prob(&self) -> Result<B::Tensor, ContextError> {
+        Ok(self.log_prob())
+    }
+
+    fn clear_trace(&mut self) -> Result<(), ContextError> {
+        self.clear_trace();
+        Ok(())
     }
 }

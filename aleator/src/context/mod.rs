@@ -37,14 +37,18 @@
 
 #[allow(clippy::module_inception)]
 mod context;
+mod cow_trace;
 mod error;
 mod mcmc_context;
 mod parameter_store;
 mod trace;
+mod traits;
 
 // Re-export main types
 pub use self::context::Context;
+pub use self::cow_trace::CowExecutionTrace;
 pub use self::error::ContextError;
 pub use self::mcmc_context::MCMCContext;
 pub use self::parameter_store::ParameterStore;
 pub use self::trace::{ExecutionTrace, SampleSite};
+pub use self::traits::ProbabilisticContext;
