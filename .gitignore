@@ -65,6 +65,7 @@ htmlcov/
 .mypy_cache/
 .ruff_cache/
 .hypothesis/
+profile.json.gz
 
 # IDE
 .idea/

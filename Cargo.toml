@@ -1,5 +1,5 @@
 [workspace]
-members = ["aleator", "aleator-core", "aleator-derive", "aleator-py"]
+members = ["aleator", "aleator-core", "aleator-derive", "aleator-py", "profiling"]
 resolver = "2"
 
 [workspace.package]
@@ -102,3 +102,8 @@ rayon = "1.10"
 
 # Burn dependencies
 burn = { version = "0.18.0", features = ["autodiff", "ndarray"] }
+
+# Profiling profile - release optimizations with debug info
+[profile.profiling]
+debug = true
+inherits = "release"

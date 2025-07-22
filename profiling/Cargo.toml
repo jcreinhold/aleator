@@ -1,0 +1,48 @@
+[package]
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+name = "aleator-profiling"
+publish = false
+repository.workspace = true
+version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aleator = { path = "../aleator" }
+aleator-core = { path = "../aleator-core" }
+rand = { workspace = true }
+rand_chacha = { workspace = true }
+
+[dev-dependencies]
+inferno = "0.11"
+
+[[bin]]
+name = "profile_metropolis_hastings"
+path = "src/bin/profile_metropolis_hastings.rs"
+
+[[bin]]
+name = "profile_forward_sampling"
+path = "src/bin/profile_forward_sampling.rs"
+
+[[bin]]
+name = "profile_hierarchical_model"
+path = "src/bin/profile_hierarchical_model.rs"
+
+[[bin]]
+name = "profile_distribution_sampling"
+path = "src/bin/profile_distribution_sampling.rs"
+
+[[bin]]
+name = "profile_quick_test"
+path = "src/bin/profile_quick_test.rs"
+
+[[bin]]
+name = "analyze_profile"
+path = "src/bin/analyze_profile.rs"
+
+[[bin]]
+name = "profile_with_timing"
+path = "src/bin/profile_with_timing.rs"

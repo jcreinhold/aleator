@@ -1,0 +1,268 @@
+# Aleator Profiling Guide
+
+This guide explains how to profile Aleator's inference algorithms to identify performance hotspots.
+
+## Setup
+
+### Prerequisites
+
+1. **Install samply** (v0.13):
+
+   ```bash
+   curl --proto '=https' --tlsv1.2 -LsSf https://github.com/mstange/samply/releases/download/samply-v0.13.1/samply-installer.sh | sh
+   ```
+
+2. **macOS Setup**: Run once after installation:
+
+   ```bash
+   samply setup
+   ```
+
+3. **Linux Setup**: Grant perf access:
+   ```bash
+   echo '-1' | sudo tee /proc/sys/kernel/perf_event_paranoid
+   ```
+
+### Build Profile
+
+The workspace includes an optimized `profiling` profile that enables release optimizations with debug symbols:
+
+```toml
+[profile.profiling]
+inherits = "release"
+debug = true
+```
+
+## Quick Start
+
+1. **Build profiling binaries**:
+
+   ```bash
+   cargo build --profile profiling -p aleator-profiling
+   ```
+
+2. **Run quick test to verify setup**:
+
+   ```bash
+   samply record ./target/profiling/profile_quick_test
+   ```
+
+3. **Profile Metropolis-Hastings MCMC**:
+   ```bash
+   samply record ./target/profiling/profile_metropolis_hastings
+   ```
+
+## Available Profiling Binaries
+
+### `profile_metropolis_hastings`
+
+Profiles the Metropolis-Hastings MCMC sampler with various model complexities:
+
+- **Coin Flip Model**: Beta-Bernoulli conjugacy (simple)
+- **Normal Model**: Normal-Normal conjugacy (moderate)
+- **Gamma-Poisson Model**: Tests transform performance
+- **Hierarchical Model**: Tests nested sampling and address allocation
+
+Each model is run with different configurations:
+
+- Warmup Heavy: 5000 warmup, 1000 samples
+- Sample Heavy: 1000 warmup, 5000 samples
+- Multi-chain: 4 chains with 1000 warmup, 2000 samples
+- Long Run: 2 chains with 5000 warmup, 10000 samples
+
+### `profile_quick_test`
+
+A minimal profiling binary for testing samply setup. Runs a simple coin flip model with 1000 warmup and 2000 samples.
+
+## Using Samply
+
+### Basic Commands
+
+```bash
+# Profile any binary
+samply record ./target/profiling/profile_metropolis_hastings
+
+# Profile with cargo run
+samply record cargo run --profile profiling --bin profile_metropolis_hastings
+
+# Load existing profile
+samply load profile.json
+```
+
+### Interpreting Results
+
+When profiling completes, samply will:
+
+1. Automatically open Firefox Profiler in your browser
+2. Start a local server for symbol resolution
+3. Display an interactive flame graph
+
+Key areas to examine:
+
+- **Flame Graph**: Wider bars indicate more CPU time
+- **Call Tree**: Shows function hierarchy with timing
+- **Timeline**: Shows sampling over time
+- **Source View**: Double-click functions to see line-level sampling
+
+### Performance Hotspots to Look For
+
+1. **Distribution Sampling**:
+   - `Distribution::sample` implementations
+   - Random number generation overhead
+   - Distribution object creation
+
+2. **MCMC Specific**:
+   - `evaluate_at_parameter_cached` - proposal evaluation
+   - Transform calculations (`log_abs_det_jacobian`)
+   - Trace replay and updates
+
+3. **Address System**:
+   - String allocation in `format!` calls
+   - HashMap lookups in trace storage
+   - Address interning overhead
+
+4. **Tensor Operations**:
+   - Backend arithmetic operations
+   - Scalar/tensor conversions
+   - Memory allocations
+
+## Optimization Workflow
+
+1. **Baseline**: Profile current implementation
+2. **Identify**: Find hotspots in flame graph
+3. **Optimize**: Apply targeted optimizations
+4. **Verify**: Re-profile to confirm improvements
+
+### Common Optimizations
+
+Based on our analysis, key optimizations include:
+
+1. **Inline hot path functions**:
+
+   ```rust
+   #[inline]
+   fn sample<R: Rng>(&self, rng: &mut R) -> B::Tensor
+   ```
+
+2. **Cache distribution objects**:
+
+   ```rust
+   use once_cell::sync::OnceCell;
+   cached_dist: OnceCell<RandNormal<f64>>
+   ```
+
+3. **Pre-allocate collections**:
+   ```rust
+   let mut chains: Vec<Vec<f64>> = Vec::with_capacity(n);
+   ```
+
+## Advanced Profiling
+
+### Custom Profiling Binaries
+
+To create a new profiling binary:
+
+1. Add to `profiling/Cargo.toml`:
+
+   ```toml
+   [[bin]]
+   name = "profile_my_algorithm"
+   path = "src/bin/profile_my_algorithm.rs"
+   ```
+
+2. Create the binary with timing and iteration logic
+3. Build and profile as usual
+
+### Profile-Guided Optimization
+
+Use samply results to guide optimization efforts:
+
+1. Focus on functions taking >5% of total time
+2. Look for unexpected allocations
+3. Check for repeated computations
+4. Identify cache misses in hot loops
+
+## Text-Based Profiling Options
+
+### 1. Simple Timing Profile
+
+For a quick text-based performance overview without external tools:
+
+```bash
+./target/profiling/profile_with_timing
+```
+
+This provides:
+
+- Total MCMC runtime
+- Phase breakdown (initialization, warmup, sampling)
+- Model comparison insights
+
+### 2. Folded Stack Analysis
+
+For detailed function-level analysis:
+
+```bash
+# Generate folded stacks using perf (Linux)
+./profiling/scripts/profile_to_text.sh ./target/profiling/profile_metropolis_hastings
+
+# Analyze the results
+./target/profiling/analyze_profile profiling_results/stacks.folded
+```
+
+This provides:
+
+- Top functions by exclusive time (self time)
+- Top functions by inclusive time (total time)
+- Aleator-specific hotspot analysis
+- Percentage breakdown of time spent
+
+### 3. Example Output
+
+```
+=== Aleator-Specific Hotspots ===
+Distribution sampling:
+  Inclusive: 23.4% (5821 samples)
+  Exclusive: 8.2% (2041 samples)
+    - Distribution::sample: 15.2%
+    - Normal::sample: 8.2%
+
+String formatting (addresses):
+  Inclusive: 18.7% (4652 samples)
+  Exclusive: 12.1% (3011 samples)
+    - format!: 12.1%
+    - Address::make_address: 6.6%
+```
+
+## Tips
+
+- Always use `--profile profiling` for accurate results
+- Profile realistic workloads, not micro-benchmarks
+- Run multiple times to ensure consistent results
+- Save interesting profiles with descriptive names
+- Compare before/after profiles when optimizing
+- Use text-based profiling for CI/automated analysis
+
+## Troubleshooting
+
+### Firefox Profiler doesn't open
+
+- Check that port 3000 is available
+- Try opening http://127.0.0.1:3000 manually
+- Ensure Firefox is installed
+
+### No symbols in profile
+
+- Verify debug symbols: `debug = true` in profile
+- Check that samply server is running
+- Try rebuilding with fresh profile
+
+### Permission errors on Linux
+
+- Run: `echo '-1' | sudo tee /proc/sys/kernel/perf_event_paranoid`
+- Or use: `sudo samply record ...`
+
+### macOS code signing issues
+
+- Run `samply setup` once after installation
+- This self-signs the binary for process attachment
