@@ -17,7 +17,27 @@ fn add_backend_to_distribution(dist_str: &str) -> TokenStream {
 
         // Insert backend as first parameter
         let params_without_parens = &params[1..params.len() - 1];
-        let new_call = format!("::aleator_core::{dist_name}(backend, {params_without_parens})");
+
+        // Split parameters and add f64 suffix to float literals
+        let params_with_types = params_without_parens
+            .split(',')
+            .map(|param| {
+                let trimmed = param.trim();
+                // Check if it's a float literal (contains a dot and parses as f64)
+                if trimmed.contains('.')
+                    && trimmed.parse::<f64>().is_ok()
+                    && !trimmed.ends_with("f32")
+                    && !trimmed.ends_with("f64")
+                {
+                    format!("{trimmed}f64")
+                } else {
+                    trimmed.to_string()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        let new_call = format!("::aleator_core::{dist_name}(backend, {params_with_types})");
 
         new_call
             .parse()
@@ -55,6 +75,7 @@ pub fn generate_model_impl(input: &DeriveInput, fields: &[ModelField]) -> syn::R
             pub fn sample<B, R>(backend: &B, rng: &mut R) -> Self
             where
                 B: ::aleator_core::backend::ComputeBackend + Clone,
+                B::Scalar: ::std::convert::From<f64> + ::aleator_core::backend::float_type::AleatorFloat,
                 R: ::rand::Rng,
             {
                 #sample_impl
@@ -69,9 +90,10 @@ pub fn generate_model_impl(input: &DeriveInput, fields: &[ModelField]) -> syn::R
             /// # Returns
             ///
             /// The sum of log probabilities for all parameters
-            pub fn log_prob<B>(&self, backend: &B) -> f64
+            pub fn log_prob<B>(&self, backend: &B) -> B::Scalar
             where
                 B: ::aleator_core::backend::ComputeBackend + Clone,
+                B::Scalar: ::std::convert::From<f64> + ::aleator_core::backend::float_type::AleatorFloat,
             {
                 #log_prob_impl
             }
@@ -119,8 +141,10 @@ fn generate_log_prob_method(fields: &[ModelField]) -> TokenStream {
     });
 
     quote! {
-        let mut total = 0.0;
-        #(total += #log_prob_exprs;)*
+        use ::aleator_core::backend::float_type::AleatorFloat;
+        use ::std::ops::AddAssign;
+        let mut total = B::Scalar::zero();
+        #(total.add_assign(#log_prob_exprs);)*
         total
     }
 }
@@ -164,8 +188,9 @@ fn parse_distribution_sample(dist_str: &str) -> TokenStream {
         {
             use ::aleator_core::Distribution;
             use ::aleator_core::backend::TensorOps;
+            use ::aleator_core::backend::float_type::AleatorFloat;
             let dist = #dist_with_backend;
-            dist.sample(rng).as_scalar()
+            B::Scalar::to_f64(dist.sample(rng).as_scalar())
         }
     }
 }
@@ -177,8 +202,9 @@ fn parse_distribution_log_prob(dist_str: &str, field_name: &syn::Ident) -> Token
         {
             use ::aleator_core::Distribution;
             use ::aleator_core::backend::TensorOps;
+            use ::aleator_core::backend::float_type::AleatorFloat;
             let dist = #dist_with_backend;
-            let value_tensor = backend.scalar(self.#field_name);
+            let value_tensor = backend.scalar(B::Scalar::from_f64(self.#field_name));
             dist.log_prob(&value_tensor).as_scalar()
         }
     }
