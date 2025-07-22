@@ -174,9 +174,8 @@ fn test_logit_transform_edge_cases_gradient_flow() {
     let transform = LogitTransform;
 
     // Test near boundaries
-    for &x_val in &[0.01, 0.99, 0.1, 0.9] {
-        #[allow(clippy::cast_possible_truncation)]
-        let x_burn = Tensor::<TestAutodiffBackend, 1>::from_floats([x_val as f32], &device).require_grad();
+    for &x_val in &[0.01f32, 0.99f32, 0.1f32, 0.9f32] {
+        let x_burn = Tensor::<TestAutodiffBackend, 1>::from_floats([x_val], &device).require_grad();
         let x = BurnTensor::from_burn_tensor(x_burn.clone());
 
         // Transform and inverse

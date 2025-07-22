@@ -37,7 +37,8 @@
 #![allow(clippy::cast_precision_loss)] // Precision loss is expected in numeric computations
 #![allow(clippy::many_single_char_names)] // Many single-character names are used for tensor indices
 
-use num_traits::{Float, FromPrimitive, ToPrimitive};
+use crate::backend::{float_type::AleatorFloat, tensor_ops::TensorOps};
+use num_traits::Float;
 use std::fmt::Debug;
 
 pub mod linalg;
@@ -165,42 +166,35 @@ impl<F: Float> SimpleTensor<F> {
 }
 
 // Implement TensorOps for SimpleTensor
-use crate::backend::tensor_ops::TensorOps;
 
 impl<F> TensorOps for SimpleTensor<F>
 where
-    F: Float + FromPrimitive + ToPrimitive + Debug + Send + Sync + 'static,
+    F: AleatorFloat,
 {
-    fn scalar(value: f64) -> Self {
-        let f_value = F::from_f64(value).expect("Failed to convert f64 to F");
-        Self::new(vec![f_value], vec![])
+    type Scalar = F;
+
+    fn scalar(value: Self::Scalar) -> Self {
+        Self::new(vec![value], vec![])
     }
 
-    fn as_scalar(&self) -> f64 {
+    fn as_scalar(&self) -> Self::Scalar {
         assert!(
             self.shape.is_empty(),
             "as_scalar() called on non-scalar tensor with shape {:?}",
             self.shape
         );
-        self.data[0].to_f64().expect("Failed to convert F to f64")
+        self.data[0]
     }
 
     fn shape(&self) -> &[usize] {
         &self.shape
     }
 
-    fn from_data(data: &[f64], shape: &[usize]) -> Self {
-        let f_data: Vec<F> = data
-            .iter()
-            .map(|&x| F::from_f64(x).expect("Failed to convert f64 to F"))
-            .collect();
-        Self::new(f_data, shape.to_vec())
+    fn from_data(data: &[Self::Scalar], shape: &[usize]) -> Self {
+        Self::new(data.to_vec(), shape.to_vec())
     }
 
-    fn to_vec(&self) -> Vec<f64> {
-        self.data
-            .iter()
-            .map(|&x| x.to_f64().expect("Failed to convert F to f64"))
-            .collect()
+    fn to_vec(&self) -> Vec<Self::Scalar> {
+        self.data.clone()
     }
 }

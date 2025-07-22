@@ -77,13 +77,19 @@ impl<B: Backend> Debug for BurnTensor<B> {
     }
 }
 
-impl<B: Backend> TensorOps for BurnTensor<B> {
-    fn scalar(value: f64) -> Self {
-        let tensor = Tensor::from_floats([value as f32], &B::Device::default());
+impl<B: Backend> TensorOps for BurnTensor<B>
+where
+    B::FloatElem: crate::backend::float_type::AleatorFloat,
+{
+    type Scalar = B::FloatElem; // Use the backend's float element type
+    fn scalar(value: Self::Scalar) -> Self {
+        // Create tensor from scalar value
+        let data = TensorData::new(vec![value], [1]);
+        let tensor = Tensor::<B, 1>::from_data(data, &B::Device::default());
         Self::new(tensor, vec![])
     }
 
-    fn as_scalar(&self) -> f64 {
+    fn as_scalar(&self) -> Self::Scalar {
         // Handle both scalar tensors (shape []) and single-element tensors (shape [1])
         let num_elements: usize = self.shape.iter().product();
         assert!(
@@ -95,16 +101,16 @@ impl<B: Backend> TensorOps for BurnTensor<B> {
 
         // Extract single value
         let data = self.tensor.clone().into_data();
-        let values = data.as_slice::<f32>().expect("Failed to get tensor data");
-        values[0] as f64
+        let values = data.as_slice::<B::FloatElem>().expect("Failed to get tensor data");
+        values[0]
     }
 
     fn shape(&self) -> &[usize] {
         &self.shape
     }
 
-    fn from_data(data: &[f64], shape: &[usize]) -> Self {
-        let float_data: Vec<f32> = data.iter().map(|&x| x as f32).collect();
+    fn from_data(data: &[Self::Scalar], shape: &[usize]) -> Self {
+        let float_data: Vec<B::FloatElem> = data.to_vec();
         let expected_size = if shape.is_empty() { 1 } else { shape.iter().product() };
 
         assert_eq!(
@@ -115,15 +121,16 @@ impl<B: Backend> TensorOps for BurnTensor<B> {
             shape
         );
 
-        let tensor = Tensor::from_floats(float_data.as_slice(), &B::Device::default());
+        let tensor_data = TensorData::new(float_data, [expected_size]);
+        let tensor = Tensor::<B, 1>::from_data(tensor_data, &B::Device::default());
 
         Self::new(tensor, shape.to_vec())
     }
 
-    fn to_vec(&self) -> Vec<f64> {
+    fn to_vec(&self) -> Vec<Self::Scalar> {
         let data = self.tensor.clone().into_data();
-        let values = data.as_slice::<f32>().expect("Failed to get tensor data");
-        values.iter().map(|&x| x as f64).collect()
+        let values = data.as_slice::<B::FloatElem>().expect("Failed to get tensor data");
+        values.to_vec()
     }
 }
 

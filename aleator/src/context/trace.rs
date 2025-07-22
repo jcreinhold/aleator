@@ -1,6 +1,7 @@
 //! Execution traces for probabilistic programs.
 
 use aleator_core::backend::ComputeBackend;
+use aleator_core::backend::float_type::AleatorFloat;
 use std::collections::HashMap;
 
 /// A single sample site in the execution trace.
@@ -37,7 +38,7 @@ impl<B: ComputeBackend + Clone> ExecutionTrace<B> {
     pub fn new(backend: &B) -> Self {
         Self {
             sites: HashMap::new(),
-            total_log_prob: backend.scalar(0.0),
+            total_log_prob: backend.scalar(B::Scalar::zero()),
         }
     }
 
@@ -105,7 +106,7 @@ impl<B: ComputeBackend + Clone> ExecutionTrace<B> {
     /// Clear the trace.
     pub fn clear(&mut self, backend: &B) {
         self.sites.clear();
-        self.total_log_prob = backend.scalar(0.0);
+        self.total_log_prob = backend.scalar(B::Scalar::zero());
     }
 
     /// Number of sites.

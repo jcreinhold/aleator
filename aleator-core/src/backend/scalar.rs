@@ -35,13 +35,13 @@ pub struct Scalar<B: ComputeBackend>(pub(crate) B::Tensor);
 impl<B: ComputeBackend> Scalar<B> {
     /// Create a new scalar from an f64 value.
     #[inline]
-    pub fn new(value: f64) -> Self {
+    pub fn new(value: B::Scalar) -> Self {
         Self(B::Tensor::scalar(value))
     }
 
-    /// Extract the f64 value.
+    /// Extract the scalar value.
     #[inline]
-    pub fn value(&self) -> f64 {
+    pub fn value(&self) -> B::Scalar {
         self.0.as_scalar()
     }
 
@@ -58,22 +58,40 @@ impl<B: ComputeBackend> Scalar<B> {
     }
 }
 
-impl<B: ComputeBackend> From<f64> for Scalar<B> {
+impl<B: ComputeBackend> From<f64> for Scalar<B>
+where
+    B::Scalar: From<f64>,
+{
     fn from(value: f64) -> Self {
-        Self::new(value)
+        Self::new(B::Scalar::from(value))
+    }
+}
+
+impl<B: ComputeBackend> From<f32> for Scalar<B>
+where
+    B::Scalar: From<f32>,
+{
+    fn from(value: f32) -> Self {
+        Self::new(B::Scalar::from(value))
     }
 }
 
 // Note: Cannot implement From<Scalar<B>> for B::Tensor due to orphan rules
 // Users should use scalar.into_tensor() instead
 
-impl<B: ComputeBackend> Debug for Scalar<B> {
+impl<B: ComputeBackend> Debug for Scalar<B>
+where
+    B::Scalar: Display,
+{
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "Scalar({})", self.value())
     }
 }
 
-impl<B: ComputeBackend> Display for Scalar<B> {
+impl<B: ComputeBackend> Display for Scalar<B>
+where
+    B::Scalar: Display,
+{
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}", self.value())
     }
@@ -93,32 +111,49 @@ impl<B: ComputeBackend> Display for Scalar<B> {
 /// fn add_five<B: ComputeBackend>(
 ///     backend: &B,
 ///     x: impl IntoTensor<B>
-/// ) -> B::Tensor {
+/// ) -> B::Tensor
+/// where
+///     B::Scalar: From<f64>,
+/// {
 ///     let x_tensor = x.into_tensor();
-///     let five = B::Tensor::scalar(5.0);
+///     let five = IntoTensor::<B>::into_tensor(5.0f64);
 ///     backend.add(&x_tensor, &five)
 /// }
 ///
 /// let backend = NativeBackend::<f64>::new();
 ///
 /// // Works with f64
-/// let result1 = add_five(&backend, 3.0);
+/// let result1 = add_five(&backend, 3.0f64);
+/// assert_eq!(result1.as_scalar(), 8.0);
 ///
 /// // Works with different values
-/// let result2 = add_five(&backend, 2.5);
+/// let result2 = add_five(&backend, 2.5f64);
+/// assert_eq!(result2.as_scalar(), 7.5);
 ///
 /// // Works with Scalar wrapper
-/// let scalar = Scalar::new(2.0);
+/// let scalar = Scalar::new(2.0f64);
 /// let result3 = add_five(&backend, scalar);
+/// assert_eq!(result3.as_scalar(), 7.0);
 /// ```
 pub trait IntoTensor<B: ComputeBackend> {
     fn into_tensor(self) -> B::Tensor;
 }
 
-// Primary implementations for IntoTensor
-impl<B: ComputeBackend> IntoTensor<B> for f64 {
+impl<B: ComputeBackend> IntoTensor<B> for f64
+where
+    B::Scalar: From<Self>,
+{
     fn into_tensor(self) -> B::Tensor {
-        B::Tensor::scalar(self)
+        B::Tensor::scalar(B::Scalar::from(self))
+    }
+}
+
+impl<B: ComputeBackend> IntoTensor<B> for f32
+where
+    B::Scalar: From<Self>,
+{
+    fn into_tensor(self) -> B::Tensor {
+        B::Tensor::scalar(B::Scalar::from(self))
     }
 }
 

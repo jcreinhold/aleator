@@ -3,7 +3,7 @@
 //! This module provides the simplified backend architecture where
 //! everything is a tensor, eliminating the scalar/tensor distinction.
 
-use super::tensor_ops::TensorOps;
+use super::{float_type::AleatorFloat, tensor_ops::TensorOps};
 use std::fmt::Debug;
 
 /// Computation backend supporting probabilistic operations.
@@ -21,18 +21,24 @@ use std::fmt::Debug;
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::backend::{ComputeBackend, TensorOps};
+/// use aleator_core::backend::{ComputeBackend, TensorOps, IntoScalar};
 ///
-/// fn compute<B: ComputeBackend>(backend: &B, x: f64, y: f64) -> f64 {
-///     let a = B::Tensor::scalar(x);
-///     let b = B::Tensor::scalar(y);
+/// fn compute<B: ComputeBackend>(backend: &B, x: f64, y: f64) -> B::Scalar
+/// where
+///     f64: IntoScalar<B>,
+/// {
+///     let a = backend.scalar(x.into_scalar());
+///     let b = backend.scalar(y.into_scalar());
 ///     let result = backend.add(&a, &b);
 ///     result.as_scalar()
 /// }
 /// ```
 pub trait ComputeBackend: Send + Sync + Debug + 'static {
     /// The tensor type - our only associated type!
-    type Tensor: TensorOps;
+    type Tensor: TensorOps<Scalar = Self::Scalar>;
+
+    /// The scalar type used by this backend's tensors
+    type Scalar: AleatorFloat;
 
     // === Arithmetic Operations ===
 
@@ -46,13 +52,12 @@ pub trait ComputeBackend: Send + Sync + Debug + 'static {
     /// # Examples
     ///
     /// ```rust
-    /// # use aleator_core::backend::{ComputeBackend, TensorOps};
-    /// # fn example<B: ComputeBackend>(backend: &B) {
-    /// let a = B::Tensor::scalar(2.0);
-    /// let b = B::Tensor::scalar(3.0);
+    /// # use aleator_core::backend::{ComputeBackend, TensorOps, NativeBackend};
+    /// let backend = NativeBackend::<f64>::new();
+    /// let a = backend.scalar(2.0);
+    /// let b = backend.scalar(3.0);
     /// let result = backend.add(&a, &b);
     /// assert_eq!(result.as_scalar(), 5.0);
-    /// # }
     /// ```
     fn add(&self, a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor;
 
@@ -166,15 +171,15 @@ pub trait ComputeBackend: Send + Sync + Debug + 'static {
 
     // === Convenience methods with default implementations ===
 
-    /// Create a scalar tensor from f64.
+    /// Create a scalar tensor from the backend's scalar type.
     #[inline]
-    fn scalar(&self, value: f64) -> Self::Tensor {
+    fn scalar(&self, value: Self::Scalar) -> Self::Tensor {
         Self::Tensor::scalar(value)
     }
 
     /// Create tensor from slice.
     #[inline]
-    fn create_from_slice(&self, data: &[f64], shape: &[usize]) -> Self::Tensor {
+    fn create_from_slice(&self, data: &[Self::Scalar], shape: &[usize]) -> Self::Tensor {
         Self::Tensor::from_data(data, shape)
     }
 
@@ -187,14 +192,14 @@ pub trait ComputeBackend: Send + Sync + Debug + 'static {
     /// Natural logarithm of 1 + x: ln(1 + x)
     #[inline]
     fn log1p(&self, x: &Self::Tensor) -> Self::Tensor {
-        let one = self.scalar(1.0);
+        let one = Self::Tensor::scalar(Self::Scalar::one());
         self.log(&self.add(&one, x))
     }
 
     /// e^x - 1
     #[inline]
     fn expm1(&self, x: &Self::Tensor) -> Self::Tensor {
-        let one = self.scalar(1.0);
+        let one = Self::Tensor::scalar(Self::Scalar::one());
         self.sub(&self.exp(x), &one)
     }
 }

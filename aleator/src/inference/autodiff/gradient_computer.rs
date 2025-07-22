@@ -7,6 +7,7 @@ use crate::context::{Context, ContextError, ParameterStore};
 use crate::inference::Program;
 use aleator_core::backend::ComputeBackend;
 use aleator_core::backend::burn::{BurnBackend, GradientBackend};
+use aleator_core::backend::float_type::AleatorFloat;
 use burn::backend::{Autodiff, NdArray};
 use burn::tensor::backend::AutodiffBackend;
 
@@ -70,6 +71,7 @@ impl GradientComputer {
     where
         P: Program<BurnBackend<B>>,
         B: AutodiffBackend,
+        B::FloatElem: AleatorFloat,
     {
         let parameter_names = discover_parameters(program, backend)?;
         let num_params = parameter_names.len();
@@ -119,6 +121,7 @@ impl GradientComputer {
     where
         P: Program<BurnBackend<B>>,
         B: AutodiffBackend,
+        B::FloatElem: aleator_core::backend::float_type::AleatorFloat,
     {
         if parameters.len() != self.num_params {
             return Err(GradientError::DimensionMismatch {
@@ -153,7 +156,11 @@ impl GradientComputer {
         // Extract gradients for each parameter
         let grad_vec: Vec<<BurnBackend<B> as ComputeBackend>::Tensor> = tracked_params
             .iter()
-            .map(|param| backend.grad(&gradients, param).unwrap_or_else(|| backend.scalar(0.0)))
+            .map(|param| {
+                backend.grad(&gradients, param).unwrap_or_else(|| {
+                    backend.scalar(<B::FloatElem as aleator_core::backend::float_type::AleatorFloat>::zero())
+                })
+            })
             .collect();
 
         Ok((log_prob, grad_vec))
@@ -179,6 +186,7 @@ impl GradientComputer {
     where
         P: Program<BurnBackend<B>>,
         B: AutodiffBackend,
+        B::FloatElem: AleatorFloat,
     {
         if parameters.len() != self.num_params {
             return Err(GradientError::DimensionMismatch {
@@ -220,6 +228,7 @@ pub fn discover_parameters<P, B>(program: &P, backend: &BurnBackend<B>) -> Resul
 where
     P: Program<BurnBackend<B>>,
     B: AutodiffBackend,
+    B::FloatElem: AleatorFloat,
 {
     let mut ctx = Context::new(backend.clone());
     program.call(&mut ctx)?;
@@ -267,6 +276,7 @@ pub fn compute_gradients_with_injection<P, B>(
 where
     P: Program<BurnBackend<B>> + Clone,
     B: AutodiffBackend,
+    B::FloatElem: AleatorFloat,
 {
     if param_names.len() != param_values.len() {
         return Err(GradientError::DimensionMismatch {
@@ -301,7 +311,11 @@ where
     // Extract gradients
     let grad_vec: Vec<<BurnBackend<B> as ComputeBackend>::Tensor> = tracked_params
         .iter()
-        .map(|param| backend.grad(&gradients, param).unwrap_or_else(|| backend.scalar(0.0)))
+        .map(|param| {
+            backend.grad(&gradients, param).unwrap_or_else(|| {
+                backend.scalar(<B::FloatElem as aleator_core::backend::float_type::AleatorFloat>::zero())
+            })
+        })
         .collect();
 
     Ok((log_prob, grad_vec))
@@ -314,14 +328,15 @@ mod tests {
     use aleator_core::distributions::normal;
     use burn::backend::{Autodiff, NdArray};
 
-    type TestBackend = Autodiff<NdArray>;
+    type TestBackend = Autodiff<NdArray<f64>>;
 
     #[test]
     fn test_parameter_discovery() {
         let backend = BurnBackend::<TestBackend>::new();
 
-        fn test_program<B: AutodiffBackend>(ctx: &mut Context<BurnBackend<B>>) -> Result<(), ContextError> {
+        fn test_program(ctx: &mut Context<BurnBackend<TestBackend>>) -> Result<(), ContextError> {
             let backend = ctx.backend().clone();
+            // Using concrete f64 since TestBackend = Autodiff<NdArray<f64>>
             let x = ctx.sample("x", &normal(&backend, 0.0, 1.0))?;
             let y = ctx.sample("y", &normal(&backend, 1.0, 2.0))?;
             let sum = backend.add(&x, &y);
@@ -338,7 +353,7 @@ mod tests {
     fn test_gradient_computation() {
         let backend = BurnBackend::<TestBackend>::new();
 
-        fn test_program<B: AutodiffBackend>(ctx: &mut Context<BurnBackend<B>>) -> Result<(), ContextError> {
+        fn test_program(ctx: &mut Context<BurnBackend<TestBackend>>) -> Result<(), ContextError> {
             let backend = ctx.backend().clone();
             let x = ctx.sample("x", &normal(&backend, 0.0, 1.0))?;
             let x_val = x.as_scalar();

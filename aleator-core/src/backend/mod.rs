@@ -13,23 +13,27 @@
 //! # Example
 //!
 //! ```rust
-//! use aleator_core::backend::{ComputeBackend, TensorOps, NativeBackend};
+//! use aleator_core::backend::{ComputeBackend, TensorOps, NativeBackend, IntoScalar};
+//! use aleator_core::backend::float_type::AleatorFloat;
 //!
 //! fn gaussian_log_pdf<B: ComputeBackend>(
 //!     backend: &B,
 //!     x: &B::Tensor,
 //!     mean: &B::Tensor,
 //!     std: &B::Tensor,
-//! ) -> B::Tensor {
+//! ) -> B::Tensor
+//! where
+//!     f64: IntoScalar<B>,
+//! {
 //!     let diff = backend.sub(x, mean);
 //!     let z = backend.div(&diff, std);
-//!     let neg_half = backend.scalar(-0.5);
+//!     let neg_half = backend.scalar((-0.5).into_scalar());
 //!     let z_squared = backend.mul(&z, &z);
 //!     let neg_half_z_squared = backend.mul(&neg_half, &z_squared);
 //!
 //!     let log_std = backend.log(std);
-//!     let log_2pi = backend.scalar((2.0 * std::f64::consts::PI).ln());
-//!     let half = backend.scalar(0.5);
+//!     let log_2pi = backend.scalar(((2.0 * std::f64::consts::PI).ln()).into_scalar());
+//!     let half = backend.scalar((0.5).into_scalar());
 //!     let log_norm = backend.add(&log_std, &backend.mul(&half, &log_2pi));
 //!
 //!     backend.sub(&neg_half_z_squared, &log_norm)
@@ -50,6 +54,7 @@
 // Module structure
 pub mod compute;
 pub mod float_type;
+pub mod into_scalar;
 pub mod native;
 pub mod scalar;
 pub mod tensor_ops;
@@ -59,6 +64,7 @@ pub mod burn;
 
 // Re-exports for the unified backend system
 pub use compute::ComputeBackend;
+pub use into_scalar::IntoScalar;
 pub use native::NativeBackend;
 pub use scalar::{IntoTensor, Scalar};
 pub use tensor_ops::TensorOps;

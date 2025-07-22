@@ -4,6 +4,7 @@
 
 use super::{InferenceConfig, InferenceDiagnostics, InferenceError, InferenceResult, Program};
 use crate::context::Context;
+use aleator_core::backend::float_type::AleatorFloat;
 use aleator_core::backend::{ComputeBackend, TensorOps};
 use std::marker::PhantomData;
 use std::time::Instant;
@@ -28,7 +29,7 @@ use std::time::Instant;
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// let result = sampler.sample(&backend, &|ctx: &mut Context<NativeBackend<f64>>| {
-///     let x = ctx.sample("x", &normal(ctx.backend(), 0.0, 1.0))?;
+///     let x = ctx.sample("x", &normal(ctx.backend(), <f64 as aleator_core::backend::float_type::AleatorFloat>::zero(), <f64 as aleator_core::backend::float_type::AleatorFloat>::one()))?;
 ///     Ok(x.as_scalar())
 /// }, &config)?;
 ///
@@ -70,7 +71,7 @@ impl<B: ComputeBackend + Clone> ForwardSampling<B> {
         config.validate()?;
 
         let mut samples = Vec::with_capacity(config.num_samples);
-        let mut total_log_prob = backend.scalar(0.0);
+        let mut total_log_prob = backend.scalar(B::Scalar::zero());
         let start_time = Instant::now();
 
         // TODO: Add support for seeding Context RNG
@@ -97,11 +98,11 @@ impl<B: ComputeBackend + Clone> ForwardSampling<B> {
             let mean_log_prob = {
                 let len = samples.len();
                 if len == 0 {
-                    0.0
+                    B::Scalar::to_f64(B::Scalar::zero())
                 } else {
                     #[allow(clippy::cast_precision_loss)]
                     {
-                        total_log_prob.as_scalar() / (len as f64)
+                        B::Scalar::to_f64(total_log_prob.as_scalar()) / (len as f64)
                     }
                 }
             };

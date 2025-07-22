@@ -1,7 +1,7 @@
 //! Continuous probability distributions using the new backend.
 
 use super::{Distribution, DistributionInfo};
-use crate::backend::{ComputeBackend, TensorOps};
+use crate::backend::{ComputeBackend, TensorOps, float_type::AleatorFloat};
 use core::f64::consts::PI;
 use rand::Rng;
 use rand_distr::{Beta as RandBeta, Gamma as RandGamma, Normal as RandNormal};
@@ -38,11 +38,11 @@ impl<B: ComputeBackend> Normal<B> {
     ///
     /// Panics if `std <= 0`.
     #[must_use]
-    pub fn new(backend: B, mean: f64, std: f64) -> Self {
-        assert!(std > 0.0, "Standard deviation must be positive");
+    pub fn new(backend: B, mean: B::Scalar, std: B::Scalar) -> Self {
+        assert!(std > B::Scalar::zero(), "Standard deviation must be positive");
         Self {
-            mean: backend.scalar(mean),
-            std: backend.scalar(std),
+            mean: B::Tensor::scalar(mean),
+            std: B::Tensor::scalar(std),
             backend,
         }
     }
@@ -58,7 +58,7 @@ impl<B: ComputeBackend> Normal<B> {
     /// Standard normal distribution (mean=0, std=1).
     #[must_use]
     pub fn standard(backend: B) -> Self {
-        Self::new(backend, 0.0, 1.0)
+        Self::new(backend, B::Scalar::zero(), B::Scalar::one())
     }
 
     /// Get the mean parameter.
@@ -82,10 +82,11 @@ impl<B: ComputeBackend> Normal<B> {
 
 impl<B: ComputeBackend> Distribution<B> for Normal<B> {
     fn sample<R: Rng>(&self, rng: &mut R) -> B::Tensor {
-        let mean_f64 = self.mean.as_scalar();
-        let std_f64 = self.std.as_scalar();
+        // For now, convert to f64 for sampling
+        let mean_f64 = B::Scalar::to_f64(self.mean.as_scalar());
+        let std_f64 = B::Scalar::to_f64(self.std.as_scalar());
         let dist = RandNormal::<f64>::new(mean_f64, std_f64).expect("Valid normal parameters");
-        self.backend.scalar(rng.sample(dist))
+        B::Tensor::scalar(B::Scalar::from_f64(rng.sample(dist)))
     }
 
     fn log_prob(&self, value: &B::Tensor) -> B::Tensor {
@@ -94,10 +95,10 @@ impl<B: ComputeBackend> Distribution<B> for Normal<B> {
         let z = self.backend.div(&diff, &self.std);
 
         // log(pdf) = -0.5 * z² - log(σ) - 0.5 * log(2π)
-        let neg_half = self.backend.scalar(-0.5);
-        let half = self.backend.scalar(0.5);
+        let neg_half = B::Tensor::scalar(B::Scalar::from_f64(-0.5));
+        let half = B::Tensor::scalar(B::Scalar::from_f64(0.5));
         let z_squared = self.backend.mul(&z, &z);
-        let log_2pi = self.backend.scalar((2.0 * PI).ln());
+        let log_2pi = B::Tensor::scalar(B::Scalar::from_f64((2.0 * PI).ln()));
 
         let term1 = self.backend.mul(&neg_half, &z_squared);
         let term2 = self.backend.log(&self.std);
@@ -108,7 +109,13 @@ impl<B: ComputeBackend> Distribution<B> for Normal<B> {
     }
 
     fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new("Normal", vec![self.mean.as_scalar(), self.std.as_scalar()])
+        DistributionInfo::new(
+            "Normal",
+            vec![
+                B::Scalar::to_f64(self.mean.as_scalar()),
+                B::Scalar::to_f64(self.std.as_scalar()),
+            ],
+        )
     }
 }
 
@@ -143,11 +150,11 @@ impl<B: ComputeBackend> Uniform<B> {
     ///
     /// Panics if `min >= max`.
     #[must_use]
-    pub fn new(backend: B, min: f64, max: f64) -> Self {
+    pub fn new(backend: B, min: B::Scalar, max: B::Scalar) -> Self {
         assert!(min < max, "min must be less than max");
         Self {
-            min: backend.scalar(min),
-            max: backend.scalar(max),
+            min: B::Tensor::scalar(min),
+            max: B::Tensor::scalar(max),
             backend,
         }
     }
@@ -155,7 +162,7 @@ impl<B: ComputeBackend> Uniform<B> {
     /// Standard uniform distribution over [0, 1).
     #[must_use]
     pub fn standard(backend: B) -> Self {
-        Self::new(backend, 0.0, 1.0)
+        Self::new(backend, B::Scalar::zero(), B::Scalar::one())
     }
 
     /// Get the minimum parameter.
@@ -174,26 +181,32 @@ impl<B: ComputeBackend> Uniform<B> {
 impl<B: ComputeBackend> Distribution<B> for Uniform<B> {
     fn sample<R: Rng>(&self, rng: &mut R) -> B::Tensor {
         let u: f64 = rng.random();
-        let min_f64 = self.min.as_scalar();
-        let max_f64 = self.max.as_scalar();
-        self.backend.scalar(u.mul_add(max_f64 - min_f64, min_f64))
+        let min_f64 = B::Scalar::to_f64(self.min.as_scalar());
+        let max_f64 = B::Scalar::to_f64(self.max.as_scalar());
+        B::Tensor::scalar(B::Scalar::from_f64(u.mul_add(max_f64 - min_f64, min_f64)))
     }
 
     fn log_prob(&self, value: &B::Tensor) -> B::Tensor {
-        let value_f64 = value.as_scalar();
-        let min_f64 = self.min.as_scalar();
-        let max_f64 = self.max.as_scalar();
+        let value_scalar = value.as_scalar();
+        let min_scalar = self.min.as_scalar();
+        let max_scalar = self.max.as_scalar();
 
-        if value_f64 >= min_f64 && value_f64 < max_f64 {
+        if value_scalar >= min_scalar && value_scalar < max_scalar {
             let width = self.backend.sub(&self.max, &self.min);
             self.backend.neg(&self.backend.log(&width))
         } else {
-            self.backend.scalar(f64::NEG_INFINITY)
+            B::Tensor::scalar(B::Scalar::neg_infinity())
         }
     }
 
     fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new("Uniform", vec![self.min.as_scalar(), self.max.as_scalar()])
+        DistributionInfo::new(
+            "Uniform",
+            vec![
+                B::Scalar::to_f64(self.min.as_scalar()),
+                B::Scalar::to_f64(self.max.as_scalar()),
+            ],
+        )
     }
 }
 
@@ -232,15 +245,18 @@ impl<B: ComputeBackend> Beta<B> {
     ///
     /// Panics if `alpha <= 0` or `beta <= 0`.
     #[must_use]
-    pub fn new(backend: B, alpha: f64, beta: f64) -> Self {
-        assert!(alpha > 0.0, "Alpha must be positive");
-        assert!(beta > 0.0, "Beta must be positive");
+    pub fn new(backend: B, alpha: B::Scalar, beta: B::Scalar) -> Self {
+        assert!(alpha > B::Scalar::zero(), "Alpha must be positive");
+        assert!(beta > B::Scalar::zero(), "Beta must be positive");
 
-        let alpha_tensor = backend.scalar(alpha);
-        let beta_tensor = backend.scalar(beta);
+        let alpha_tensor = B::Tensor::scalar(alpha);
+        let beta_tensor = B::Tensor::scalar(beta);
 
         // Precompute log(B(α, β)) for efficiency
-        let log_beta_fn = backend.scalar(ln_beta(alpha, beta));
+        let log_beta_fn = B::Tensor::scalar(B::Scalar::from_f64(ln_beta(
+            B::Scalar::to_f64(alpha),
+            B::Scalar::to_f64(beta),
+        )));
 
         Self {
             backend,
@@ -265,20 +281,20 @@ impl<B: ComputeBackend> Beta<B> {
 
 impl<B: ComputeBackend> Distribution<B> for Beta<B> {
     fn sample<R: Rng>(&self, rng: &mut R) -> B::Tensor {
-        let alpha = self.alpha.as_scalar();
-        let beta = self.beta.as_scalar();
+        let alpha = B::Scalar::to_f64(self.alpha.as_scalar());
+        let beta = B::Scalar::to_f64(self.beta.as_scalar());
         let dist = RandBeta::<f64>::new(alpha, beta).expect("Valid beta parameters");
-        self.backend.scalar(rng.sample(dist))
+        B::Tensor::scalar(B::Scalar::from_f64(rng.sample(dist)))
     }
 
     fn log_prob(&self, value: &B::Tensor) -> B::Tensor {
-        let value_f64 = value.as_scalar();
+        let value_scalar = value.as_scalar();
 
-        if value_f64 <= 0.0 || value_f64 >= 1.0 {
-            self.backend.scalar(f64::NEG_INFINITY)
+        if value_scalar <= B::Scalar::zero() || value_scalar >= B::Scalar::one() {
+            B::Tensor::scalar(B::Scalar::neg_infinity())
         } else {
             // log(pdf) = (α-1)log(x) + (β-1)log(1-x) - log(B(α,β))
-            let one = self.backend.scalar(1.0);
+            let one = B::Tensor::scalar(B::Scalar::one());
             let alpha_minus_one = self.backend.sub(&self.alpha, &one);
             let beta_minus_one = self.backend.sub(&self.beta, &one);
 
@@ -295,7 +311,13 @@ impl<B: ComputeBackend> Distribution<B> for Beta<B> {
     }
 
     fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new("Beta", vec![self.alpha.as_scalar(), self.beta.as_scalar()])
+        DistributionInfo::new(
+            "Beta",
+            vec![
+                B::Scalar::to_f64(self.alpha.as_scalar()),
+                B::Scalar::to_f64(self.beta.as_scalar()),
+            ],
+        )
     }
 }
 
@@ -333,15 +355,19 @@ impl<B: ComputeBackend> Gamma<B> {
     ///
     /// Panics if `shape <= 0` or `rate <= 0`.
     #[must_use]
-    pub fn new(backend: B, shape: f64, rate: f64) -> Self {
-        assert!(shape > 0.0, "Shape must be positive");
-        assert!(rate > 0.0, "Rate must be positive");
+    pub fn new(backend: B, shape: B::Scalar, rate: B::Scalar) -> Self {
+        assert!(shape > B::Scalar::zero(), "Shape must be positive");
+        assert!(rate > B::Scalar::zero(), "Rate must be positive");
 
-        let shape_tensor = backend.scalar(shape);
-        let rate_tensor = backend.scalar(rate);
+        let shape_tensor = B::Tensor::scalar(shape);
+        let rate_tensor = B::Tensor::scalar(rate);
 
         // Precompute log normalizer: shape * log(rate) - log(Γ(shape))
-        let log_normalizer = backend.scalar(shape.mul_add(rate.ln(), -ln_gamma(shape)));
+        let shape_f64 = B::Scalar::to_f64(shape);
+        let rate_f64 = B::Scalar::to_f64(rate);
+        let log_normalizer = B::Tensor::scalar(B::Scalar::from_f64(
+            shape_f64.mul_add(rate_f64.ln(), -ln_gamma(shape_f64)),
+        ));
 
         Self {
             backend,
@@ -366,21 +392,21 @@ impl<B: ComputeBackend> Gamma<B> {
 
 impl<B: ComputeBackend> Distribution<B> for Gamma<B> {
     fn sample<R: Rng>(&self, rng: &mut R) -> B::Tensor {
-        let shape = self.shape.as_scalar();
-        let rate = self.rate.as_scalar();
+        let shape = B::Scalar::to_f64(self.shape.as_scalar());
+        let rate = B::Scalar::to_f64(self.rate.as_scalar());
         let scale = 1.0 / rate;
         let dist = RandGamma::<f64>::new(shape, scale).expect("Valid gamma parameters");
-        self.backend.scalar(rng.sample(dist))
+        B::Tensor::scalar(B::Scalar::from_f64(rng.sample(dist)))
     }
 
     fn log_prob(&self, value: &B::Tensor) -> B::Tensor {
-        let value_f64 = value.as_scalar();
+        let value_scalar = value.as_scalar();
 
-        if value_f64 <= 0.0 {
-            self.backend.scalar(f64::NEG_INFINITY)
+        if value_scalar <= B::Scalar::zero() {
+            B::Tensor::scalar(B::Scalar::neg_infinity())
         } else {
             // log(pdf) = (shape - 1) * log(x) - rate * x + log_normalizer
-            let one = self.backend.scalar(1.0);
+            let one = B::Tensor::scalar(B::Scalar::one());
             let shape_minus_one = self.backend.sub(&self.shape, &one);
             let log_x = self.backend.log(value);
             let rate_x = self.backend.mul(&self.rate, value);
@@ -392,7 +418,13 @@ impl<B: ComputeBackend> Distribution<B> for Gamma<B> {
     }
 
     fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new("Gamma", vec![self.shape.as_scalar(), self.rate.as_scalar()])
+        DistributionInfo::new(
+            "Gamma",
+            vec![
+                B::Scalar::to_f64(self.shape.as_scalar()),
+                B::Scalar::to_f64(self.rate.as_scalar()),
+            ],
+        )
     }
 }
 

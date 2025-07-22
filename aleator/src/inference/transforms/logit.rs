@@ -1,3 +1,4 @@
+use aleator_core::backend::float_type::AleatorFloat;
 use aleator_core::backend::{ComputeBackend, TensorOps};
 
 use super::ParameterTransform;
@@ -10,7 +11,7 @@ pub struct LogitTransform;
 impl<B: ComputeBackend> ParameterTransform<B> for LogitTransform {
     fn transform(&self, backend: &B, constrained: &B::Tensor) -> B::Tensor {
         // logit(p) = log(p / (1 - p))
-        let one = backend.scalar(1.0);
+        let one = backend.scalar(B::Scalar::one());
         let p = constrained;
         let one_minus_p = backend.sub(&one, p);
         let ratio = backend.div(p, &one_minus_p);
@@ -21,10 +22,10 @@ impl<B: ComputeBackend> ParameterTransform<B> for LogitTransform {
         // sigmoid(x) = 1 / (1 + exp(-x))
         // For numerical stability, use different formulations based on sign
         let x = unconstrained;
-        let one = backend.scalar(1.0);
+        let one = backend.scalar(B::Scalar::one());
         let x_scalar = x.as_scalar(); // Now handles both scalar and [1] shaped tensors
 
-        if x_scalar >= 0.0 {
+        if x_scalar >= B::Scalar::zero() {
             // For x >= 0: sigmoid(x) = 1 / (1 + exp(-x))
             let neg_x = backend.neg(x);
             let exp_neg_x = backend.exp(&neg_x);
@@ -58,17 +59,17 @@ impl<B: ComputeBackend> ParameterTransform<B> for LogitTransform {
         // For numerical stability, use: -|x| - 2*log(1 + exp(-|x|))
         let neg_abs_x = backend.neg(&abs_x);
         let exp_neg_abs_x = backend.exp(&neg_abs_x);
-        let one = backend.scalar(1.0);
+        let one = backend.scalar(B::Scalar::one());
         let one_plus_exp = backend.add(&one, &exp_neg_abs_x);
         let log_one_plus_exp = backend.log(&one_plus_exp);
-        let two = backend.scalar(2.0);
+        let two = backend.scalar(B::Scalar::from_f64(2.0));
         let two_log = backend.mul(&two, &log_one_plus_exp);
         backend.sub(&neg_abs_x, &two_log)
     }
 
     fn is_valid_constrained(&self, constrained: &B::Tensor) -> bool {
         let p = constrained.as_scalar();
-        p > 0.0 && p < 1.0
+        p > B::Scalar::zero() && p < B::Scalar::one()
     }
 }
 

@@ -8,7 +8,7 @@ use super::{
     continuous::{Beta, Gamma, Normal, Uniform},
     discrete::{Bernoulli, Categorical},
 };
-use crate::backend::ComputeBackend;
+use crate::backend::{ComputeBackend, IntoScalar};
 
 // === Continuous Distributions ===
 
@@ -34,8 +34,12 @@ use crate::backend::ComputeBackend;
 /// let dist = normal(&backend, 100.0, 15.0);
 /// ```
 #[must_use]
-pub fn normal<B: ComputeBackend + Clone>(backend: &B, mean: f64, std: f64) -> Normal<B> {
-    Normal::new(backend.clone(), mean, std)
+pub fn normal<B: ComputeBackend + Clone, M, S>(backend: &B, mean: M, std: S) -> Normal<B>
+where
+    M: IntoScalar<B>,
+    S: IntoScalar<B>,
+{
+    Normal::new(backend.clone(), mean.into_scalar(), std.into_scalar())
 }
 
 /// Create a uniform distribution over [min, max).
@@ -60,8 +64,12 @@ pub fn normal<B: ComputeBackend + Clone>(backend: &B, mean: f64, std: f64) -> No
 /// let dist = uniform(&backend, 0.0, 1.0);
 /// ```
 #[must_use]
-pub fn uniform<B: ComputeBackend + Clone>(backend: &B, min: f64, max: f64) -> Uniform<B> {
-    Uniform::new(backend.clone(), min, max)
+pub fn uniform<B: ComputeBackend + Clone, Min, Max>(backend: &B, min: Min, max: Max) -> Uniform<B>
+where
+    Min: IntoScalar<B>,
+    Max: IntoScalar<B>,
+{
+    Uniform::new(backend.clone(), min.into_scalar(), max.into_scalar())
 }
 
 /// Create a beta distribution.
@@ -87,8 +95,12 @@ pub fn uniform<B: ComputeBackend + Clone>(backend: &B, min: f64, max: f64) -> Un
 /// let dist = beta(&backend, 1.0, 1.0);
 /// ```
 #[must_use]
-pub fn beta<B: ComputeBackend + Clone>(backend: &B, alpha: f64, beta: f64) -> Beta<B> {
-    Beta::new(backend.clone(), alpha, beta)
+pub fn beta<B: ComputeBackend + Clone, A, Be>(backend: &B, alpha: A, beta: Be) -> Beta<B>
+where
+    A: IntoScalar<B>,
+    Be: IntoScalar<B>,
+{
+    Beta::new(backend.clone(), alpha.into_scalar(), beta.into_scalar())
 }
 
 /// Create a gamma distribution.
@@ -114,8 +126,12 @@ pub fn beta<B: ComputeBackend + Clone>(backend: &B, alpha: f64, beta: f64) -> Be
 /// let dist = gamma(&backend, 1.0, 2.0);
 /// ```
 #[must_use]
-pub fn gamma<B: ComputeBackend + Clone>(backend: &B, shape: f64, rate: f64) -> Gamma<B> {
-    Gamma::new(backend.clone(), shape, rate)
+pub fn gamma<B: ComputeBackend + Clone, S, R>(backend: &B, shape: S, rate: R) -> Gamma<B>
+where
+    S: IntoScalar<B>,
+    R: IntoScalar<B>,
+{
+    Gamma::new(backend.clone(), shape.into_scalar(), rate.into_scalar())
 }
 
 // === Discrete Distributions ===
@@ -142,9 +158,12 @@ pub fn gamma<B: ComputeBackend + Clone>(backend: &B, shape: f64, rate: f64) -> G
 /// let dist = bernoulli(&backend, 0.7);
 /// ```
 #[must_use]
-pub fn bernoulli<B: ComputeBackend + Clone>(backend: &B, p: f64) -> Bernoulli<B> {
+pub fn bernoulli<B: ComputeBackend + Clone, P>(backend: &B, p: P) -> Bernoulli<B>
+where
+    P: IntoScalar<B>,
+{
     // Use safe constructor to avoid edge case issues with transforms
-    Bernoulli::new_safe(backend.clone(), p)
+    Bernoulli::new_safe(backend.clone(), p.into_scalar())
 }
 
 /// Create a categorical distribution.

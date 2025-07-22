@@ -203,7 +203,7 @@ proptest! {
     }
 
     #[test]
-    fn prop_bernoulli_log_prob_valid(p in 0.01..0.99) {
+    fn prop_bernoulli_log_prob_valid(p in 0.01f64..0.99f64) {
         let backend = NativeBackend::<f64>::new();
         let dist = bernoulli(&backend, p);
 
@@ -218,7 +218,7 @@ proptest! {
         assert!(log_prob_1 <= 0.0, "log_prob(1) = {log_prob_1} should be <= 0 for p={p}");
 
         // Check they match expected values
-        assert_relative_eq!(log_prob_0, (1.0 - p).ln(), epsilon = 1e-10);
+        assert_relative_eq!(log_prob_0, (1.0f64 - p).ln(), epsilon = 1e-10);
         assert_relative_eq!(log_prob_1, p.ln(), epsilon = 1e-10);
     }
 

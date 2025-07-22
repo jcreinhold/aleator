@@ -5,6 +5,7 @@
 
 use super::trace::{ExecutionTrace, SampleSite};
 use aleator_core::backend::ComputeBackend;
+use aleator_core::backend::float_type::AleatorFloat;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -70,7 +71,7 @@ impl<B: ComputeBackend + Clone> CowExecutionTrace<B> {
     pub fn new(backend: &B) -> Self {
         Self {
             sites: HashMap::new(),
-            total_log_prob: backend.scalar(0.0),
+            total_log_prob: backend.scalar(B::Scalar::zero()),
             generation: 0,
         }
     }
@@ -202,7 +203,7 @@ impl<B: ComputeBackend + Clone> CowExecutionTrace<B> {
     /// Clear the trace
     pub fn clear(&mut self, backend: &B) {
         self.sites.clear();
-        self.total_log_prob = backend.scalar(0.0);
+        self.total_log_prob = backend.scalar(B::Scalar::zero());
         self.generation = 0;
     }
 

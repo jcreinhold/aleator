@@ -8,7 +8,7 @@ pub mod tensor;
 
 pub use self::optimized_backend::OptimizedNativeBackend;
 pub use self::tensor::SimpleTensor;
-use crate::backend::{ComputeBackend, TensorOps};
+use crate::backend::{ComputeBackend, TensorOps, float_type::AleatorFloat};
 use num_traits::{Float, FloatConst, FromPrimitive, Signed, ToPrimitive};
 use std::fmt::{self, Debug};
 use std::marker::PhantomData;
@@ -48,16 +48,16 @@ impl<F: Float> NativeBackend<F> {
 
 impl<F> NativeBackend<F>
 where
-    F: Float + FromPrimitive + ToPrimitive + Debug + Send + Sync + 'static,
+    F: Float + FromPrimitive + ToPrimitive + Debug + Send + Sync + 'static + AleatorFloat,
 {
     /// Create a scalar (0D tensor) from a float value.
-    pub fn scalar(&self, value: f64) -> SimpleTensor<F> {
-        <SimpleTensor<F> as TensorOps>::scalar(value)
+    pub fn scalar(&self, value: F) -> SimpleTensor<F> {
+        SimpleTensor::scalar(value)
     }
 
     /// Create a tensor from data slice with given shape.
-    pub fn from_slice(&self, data: &[f64], shape: &[usize]) -> SimpleTensor<F> {
-        <SimpleTensor<F> as TensorOps>::from_data(data, shape)
+    pub fn from_slice(&self, data: &[F], shape: &[usize]) -> SimpleTensor<F> {
+        SimpleTensor::from_data(data, shape)
     }
 }
 
@@ -86,6 +86,7 @@ trait NativeFloat:
     + 'static
     + std::iter::Sum
     + std::ops::AddAssign
+    + AleatorFloat
 {
 }
 
@@ -97,6 +98,7 @@ where
     F: NativeFloat,
 {
     type Tensor = SimpleTensor<F>;
+    type Scalar = F;
 
     // === Arithmetic Operations ===
 
@@ -153,15 +155,33 @@ where
     // === Comparison Operations ===
 
     fn gt(&self, a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
-        apply_elementwise_binary(a, b, |x, y| if x > y { F::one() } else { F::zero() })
+        apply_elementwise_binary(a, b, |x, y| {
+            if x > y {
+                <F as AleatorFloat>::one()
+            } else {
+                <F as AleatorFloat>::zero()
+            }
+        })
     }
 
     fn lt(&self, a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
-        apply_elementwise_binary(a, b, |x, y| if x < y { F::one() } else { F::zero() })
+        apply_elementwise_binary(a, b, |x, y| {
+            if x < y {
+                <F as AleatorFloat>::one()
+            } else {
+                <F as AleatorFloat>::zero()
+            }
+        })
     }
 
     fn eq(&self, a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
-        apply_elementwise_binary(a, b, |x, y| if x == y { F::one() } else { F::zero() })
+        apply_elementwise_binary(a, b, |x, y| {
+            if x == y {
+                <F as AleatorFloat>::one()
+            } else {
+                <F as AleatorFloat>::zero()
+            }
+        })
     }
 
     // === Reduction Operations ===
@@ -198,11 +218,11 @@ where
         match axis {
             None => {
                 // Max of all elements
-                let max = x.data.iter().copied().fold(F::neg_infinity(), F::max);
+                let max = x.data.iter().copied().fold(<F as Float>::neg_infinity(), F::max);
                 SimpleTensor::new(vec![max], vec![])
             }
             Some(axis) => reduce_along_axis(x, axis, |iter: &mut dyn Iterator<Item = &F>| {
-                iter.copied().fold(F::neg_infinity(), F::max)
+                iter.copied().fold(<F as Float>::neg_infinity(), F::max)
             }),
         }
     }
@@ -211,11 +231,11 @@ where
         match axis {
             None => {
                 // Min of all elements
-                let min = x.data.iter().copied().fold(F::infinity(), F::min);
+                let min = x.data.iter().copied().fold(<F as Float>::infinity(), F::min);
                 SimpleTensor::new(vec![min], vec![])
             }
             Some(axis) => reduce_along_axis(x, axis, |iter: &mut dyn Iterator<Item = &F>| {
-                iter.copied().fold(F::infinity(), F::min)
+                iter.copied().fold(<F as Float>::infinity(), F::min)
             }),
         }
     }
@@ -273,7 +293,7 @@ where
     // === Utility Functions ===
 
     fn is_finite(&self, x: &Self::Tensor) -> bool {
-        x.data.iter().all(|v| v.is_finite())
+        x.data.iter().all(|v| <F as AleatorFloat>::is_finite(*v))
     }
 
     fn has_nan(&self, x: &Self::Tensor) -> bool {

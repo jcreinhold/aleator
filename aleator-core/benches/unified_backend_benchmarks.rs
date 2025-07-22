@@ -410,12 +410,11 @@ fn bench_memory_efficiency(c: &mut Criterion) {
 #[cfg(feature = "burn-backend")]
 fn bench_backend_comparison(c: &mut Criterion) {
     use aleator_core::backend::BurnBackend;
-    use burn::backend::NdArray as BurnNdArray;
 
     let mut group = c.benchmark_group("backend_comparison");
 
     let native_backend = NativeBackend::<f64>::new();
-    let burn_backend = BurnBackend::<BurnNdArray>::new();
+    let burn_backend = BurnBackend::<burn::backend::NdArray<f64>>::new();
 
     let data: Vec<f64> = (0..10000).map(f64::from).collect();
 

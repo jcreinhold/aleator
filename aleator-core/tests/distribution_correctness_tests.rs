@@ -27,7 +27,7 @@ fn test_distribution_properties<D, B, R>(
     seed: u64,
 ) where
     D: Distribution<B>,
-    B: ComputeBackend,
+    B: ComputeBackend<Scalar = f64>,
     R: Rng,
 {
     // Sample many values

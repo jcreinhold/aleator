@@ -9,10 +9,10 @@ use approx::assert_relative_eq;
 #[cfg(feature = "burn-backend")]
 use aleator_core::backend::BurnBackend;
 #[cfg(feature = "burn-backend")]
-use burn::backend::NdArray as BurnNdArray;
+use burn::backend::NdArray;
 
-/// Test suite that validates any `ComputeBackend` implementation
-fn test_compute_backend_compliance<B: ComputeBackend>(backend: &B, name: &str) {
+/// Test suite that validates any `ComputeBackend` implementation with f64 scalars
+fn test_compute_backend_compliance<B: ComputeBackend<Scalar = f64>>(backend: &B, name: &str) {
     println!("Testing ComputeBackend compliance for: {name}");
 
     test_scalar_operations(backend);
@@ -29,7 +29,7 @@ fn test_compute_backend_compliance<B: ComputeBackend>(backend: &B, name: &str) {
     println!("✓ All compliance tests passed for: {name}");
 }
 
-fn test_scalar_operations<B: ComputeBackend>(backend: &B) {
+fn test_scalar_operations<B: ComputeBackend<Scalar = f64>>(backend: &B) {
     // Test 0D tensor (scalar) operations
     let a = backend.scalar(2.0);
     let b = backend.scalar(3.0);
@@ -57,7 +57,7 @@ fn test_scalar_operations<B: ComputeBackend>(backend: &B) {
     assert_relative_eq!(neg.as_scalar(), -2.0, epsilon = 1e-10);
 }
 
-fn test_tensor_operations<B: ComputeBackend>(backend: &B) {
+fn test_tensor_operations<B: ComputeBackend<Scalar = f64>>(backend: &B) {
     // Test multi-dimensional tensor operations
     let a = backend.create_from_slice(&[1.0, 2.0, 3.0, 4.0], &[2, 2]);
     let b = backend.create_from_slice(&[5.0, 6.0, 7.0, 8.0], &[2, 2]);
@@ -78,7 +78,7 @@ fn test_tensor_operations<B: ComputeBackend>(backend: &B) {
     assert_eq!(prod.to_vec(), vec![5.0, 12.0, 21.0, 32.0]);
 }
 
-fn test_broadcasting<B: ComputeBackend>(backend: &B) {
+fn test_broadcasting<B: ComputeBackend<Scalar = f64>>(backend: &B) {
     // Scalar + Vector broadcasting
     let scalar = backend.scalar(10.0);
     let vector = backend.create_from_slice(&[1.0, 2.0, 3.0], &[3]);
@@ -101,7 +101,7 @@ fn test_broadcasting<B: ComputeBackend>(backend: &B) {
     assert_eq!(result.to_vec(), vec![10.0, 20.0, 30.0, 40.0]);
 }
 
-fn test_mathematical_functions<B: ComputeBackend>(backend: &B) {
+fn test_mathematical_functions<B: ComputeBackend<Scalar = f64>>(backend: &B) {
     let x = backend.scalar(2.0);
 
     // Test exp
@@ -135,7 +135,7 @@ fn test_mathematical_functions<B: ComputeBackend>(backend: &B) {
     assert_relative_eq!(cos_x.as_scalar(), 0.0, epsilon = 1e-6, max_relative = 1e-6);
 }
 
-fn test_comparison_operations<B: ComputeBackend>(backend: &B) {
+fn test_comparison_operations<B: ComputeBackend<Scalar = f64>>(backend: &B) {
     let a = backend.scalar(2.0);
     let b = backend.scalar(3.0);
 
@@ -156,7 +156,7 @@ fn test_comparison_operations<B: ComputeBackend>(backend: &B) {
     assert_eq!(gt_vec.to_vec(), vec![0.0, 1.0, 0.0]);
 }
 
-fn test_reduction_operations<B: ComputeBackend>(backend: &B) {
+fn test_reduction_operations<B: ComputeBackend<Scalar = f64>>(backend: &B) {
     let matrix = backend.create_from_slice(&[1.0, 2.0, 3.0, 4.0, 5.0, 6.0], &[2, 3]);
 
     // Sum all elements
@@ -177,7 +177,7 @@ fn test_reduction_operations<B: ComputeBackend>(backend: &B) {
     assert_relative_eq!(min.as_scalar(), 1.0, epsilon = 1e-10);
 }
 
-fn test_shape_operations<B: ComputeBackend>(backend: &B) {
+fn test_shape_operations<B: ComputeBackend<Scalar = f64>>(backend: &B) {
     let tensor = backend.create_from_slice(&[1.0, 2.0, 3.0, 4.0], &[2, 2]);
 
     // Reshape
@@ -200,7 +200,7 @@ fn test_shape_operations<B: ComputeBackend>(backend: &B) {
     assert_eq!(squeezed.shape(), &[3]);
 }
 
-fn test_linear_algebra<B: ComputeBackend>(backend: &B) {
+fn test_linear_algebra<B: ComputeBackend<Scalar = f64>>(backend: &B) {
     // Matrix multiplication
     let a = backend.create_from_slice(&[1.0, 2.0, 3.0, 4.0], &[2, 2]);
     let b = backend.create_from_slice(&[5.0, 6.0, 7.0, 8.0], &[2, 2]);
@@ -217,7 +217,7 @@ fn test_linear_algebra<B: ComputeBackend>(backend: &B) {
     assert_eq!(transposed.to_vec(), vec![1.0, 3.0, 2.0, 4.0]);
 }
 
-fn test_edge_cases<B: ComputeBackend>(backend: &B) {
+fn test_edge_cases<B: ComputeBackend<Scalar = f64>>(backend: &B) {
     // Test with very small/large numbers
     let tiny = backend.scalar(1e-100);
     let huge = backend.scalar(1e20);
@@ -234,7 +234,7 @@ fn test_edge_cases<B: ComputeBackend>(backend: &B) {
     assert_relative_eq!(zero.as_scalar(), 0.0, epsilon = 1e-15);
 }
 
-fn test_numerical_stability<B: ComputeBackend>(backend: &B) {
+fn test_numerical_stability<B: ComputeBackend<Scalar = f64>>(backend: &B) {
     // Test operations that might cause numerical instability
 
     // Very small numbers
@@ -264,8 +264,9 @@ fn test_native_backend_compliance() {
 #[cfg(feature = "burn-backend")]
 #[test]
 fn test_burn_backend_compliance() {
-    let backend = BurnBackend::<BurnNdArray>::new();
-    test_compute_backend_compliance(&backend, "BurnBackend<NdArray>");
+    // Use NdArray<f64> for the burn backend to match our test requirements
+    let backend = BurnBackend::<NdArray<f64>>::new();
+    test_compute_backend_compliance(&backend, "BurnBackend<NdArray<f64>>");
 }
 
 #[test]
@@ -274,7 +275,7 @@ fn test_backend_consistency() {
     #[cfg(feature = "burn-backend")]
     {
         let native = NativeBackend::<f64>::new();
-        let burn = BurnBackend::<BurnNdArray>::new();
+        let burn = BurnBackend::<NdArray<f64>>::new();
 
         // Same operations on both backends
         let data = vec![1.0, 2.0, 3.0, 4.0];

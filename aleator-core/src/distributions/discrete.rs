@@ -1,7 +1,7 @@
 //! Discrete probability distributions using the new backend.
 
 use super::{Distribution, DistributionInfo};
-use crate::backend::{ComputeBackend, TensorOps};
+use crate::backend::{ComputeBackend, TensorOps, float_type::AleatorFloat};
 use rand::Rng;
 use rand_distr::Bernoulli as RandBernoulli;
 
@@ -27,6 +27,7 @@ use rand_distr::Bernoulli as RandBernoulli;
 /// ```
 #[derive(Debug, Clone)]
 pub struct Bernoulli<B: ComputeBackend> {
+    #[allow(dead_code)]
     backend: B,
     p: B::Tensor,
     // Cached for log_prob computation
@@ -41,24 +42,27 @@ impl<B: ComputeBackend> Bernoulli<B> {
     ///
     /// Panics if `p` is not in [0, 1].
     #[must_use]
-    pub fn new(backend: B, p: f64) -> Self {
-        assert!((0.0..=1.0).contains(&p), "Probability must be in [0, 1]");
+    pub fn new(backend: B, p: B::Scalar) -> Self {
+        assert!(
+            p >= B::Scalar::zero() && p <= B::Scalar::one(),
+            "Probability must be in [0, 1]"
+        );
 
-        let p_tensor = backend.scalar(p);
-        let one = backend.scalar(1.0);
+        let p_tensor = B::Tensor::scalar(p);
+        let one = B::Tensor::scalar(B::Scalar::one());
         let one_minus_p = backend.sub(&one, &p_tensor);
 
         // Precompute log probabilities
-        let log_p = if p > 0.0 {
+        let log_p = if p > B::Scalar::zero() {
             backend.log(&p_tensor)
         } else {
-            backend.scalar(f64::NEG_INFINITY)
+            B::Tensor::scalar(B::Scalar::neg_infinity())
         };
 
-        let log_1_minus_p = if p < 1.0 {
+        let log_1_minus_p = if p < B::Scalar::one() {
             backend.log(&one_minus_p)
         } else {
-            backend.scalar(f64::NEG_INFINITY)
+            B::Tensor::scalar(B::Scalar::neg_infinity())
         };
 
         Self {
@@ -74,9 +78,16 @@ impl<B: ComputeBackend> Bernoulli<B> {
     /// Clamps probability to (epsilon, 1-epsilon) to avoid numerical issues
     /// with transforms during MCMC sampling.
     #[must_use]
-    pub fn new_safe(backend: B, p: f64) -> Self {
-        const EPSILON: f64 = 1e-10;
-        let p_clamped = p.clamp(EPSILON, 1.0 - EPSILON);
+    pub fn new_safe(backend: B, p: B::Scalar) -> Self {
+        let epsilon = B::Scalar::from_f64(1e-10);
+        let one = B::Scalar::one();
+        let p_clamped = if p < epsilon {
+            epsilon
+        } else if p > one - epsilon {
+            one - epsilon
+        } else {
+            p
+        };
         Self::new(backend, p_clamped)
     }
 
@@ -84,21 +95,21 @@ impl<B: ComputeBackend> Bernoulli<B> {
     #[must_use]
     #[allow(dead_code)]
     pub(crate) fn from_tensor(backend: B, p: B::Tensor) -> Self {
-        let one = backend.scalar(1.0);
+        let one = B::Tensor::scalar(B::Scalar::one());
         let one_minus_p = backend.sub(&one, &p);
 
         // Handle edge cases for log probabilities
         let p_scalar = p.as_scalar();
-        let log_p = if p_scalar > 0.0 {
+        let log_p = if p_scalar > B::Scalar::zero() {
             backend.log(&p)
         } else {
-            backend.scalar(f64::NEG_INFINITY)
+            B::Tensor::scalar(B::Scalar::neg_infinity())
         };
 
-        let log_1_minus_p = if p_scalar < 1.0 {
+        let log_1_minus_p = if p_scalar < B::Scalar::one() {
             backend.log(&one_minus_p)
         } else {
-            backend.scalar(f64::NEG_INFINITY)
+            B::Tensor::scalar(B::Scalar::neg_infinity())
         };
 
         Self {
@@ -112,7 +123,7 @@ impl<B: ComputeBackend> Bernoulli<B> {
     /// Fair coin (p = 0.5).
     #[must_use]
     pub fn fair(backend: B) -> Self {
-        Self::new(backend, 0.5)
+        Self::new(backend, B::Scalar::from_f64(0.5))
     }
 
     /// Get the probability parameter.
@@ -124,28 +135,33 @@ impl<B: ComputeBackend> Bernoulli<B> {
 
 impl<B: ComputeBackend> Distribution<B> for Bernoulli<B> {
     fn sample<R: Rng>(&self, rng: &mut R) -> B::Tensor {
-        let p = self.p.as_scalar();
+        let p = B::Scalar::to_f64(self.p.as_scalar());
         let dist = RandBernoulli::new(p).expect("Valid Bernoulli parameter");
-        self.backend.scalar(if rng.sample(dist) { 1.0 } else { 0.0 })
+        B::Tensor::scalar(if rng.sample(dist) {
+            B::Scalar::one()
+        } else {
+            B::Scalar::zero()
+        })
     }
 
     fn log_prob(&self, value: &B::Tensor) -> B::Tensor {
-        let value_f64 = value.as_scalar();
+        let value_scalar = value.as_scalar();
+        let epsilon = B::Scalar::from_f64(f64::EPSILON);
 
-        if (value_f64 - 1.0).abs() < f64::EPSILON {
+        if (value_scalar - B::Scalar::one()).abs() < epsilon {
             // value = 1
             self.log_p.clone()
-        } else if value_f64.abs() < f64::EPSILON {
+        } else if value_scalar.abs() < epsilon {
             // value = 0
             self.log_1_minus_p.clone()
         } else {
             // Invalid value
-            self.backend.scalar(f64::NEG_INFINITY)
+            B::Tensor::scalar(B::Scalar::neg_infinity())
         }
     }
 
     fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new("Bernoulli", vec![self.p.as_scalar()])
+        DistributionInfo::new("Bernoulli", vec![B::Scalar::to_f64(self.p.as_scalar())])
     }
 }
 
@@ -171,6 +187,7 @@ impl<B: ComputeBackend> Distribution<B> for Bernoulli<B> {
 /// ```
 #[derive(Debug, Clone)]
 pub struct Categorical<B: ComputeBackend> {
+    #[allow(dead_code)]
     backend: B,
     probs: Vec<B::Tensor>,
     // Cached for log_prob computation
@@ -197,7 +214,10 @@ impl<B: ComputeBackend> Categorical<B> {
         assert!((sum - 1.0).abs() < 1e-6, "Probabilities must sum to 1, got {sum}");
 
         // Convert to tensors
-        let prob_tensors: Vec<B::Tensor> = probs.iter().map(|&p| backend.scalar(p)).collect();
+        let prob_tensors: Vec<B::Tensor> = probs
+            .iter()
+            .map(|&p| B::Tensor::scalar(B::Scalar::from_f64(p)))
+            .collect();
 
         // Compute log probabilities
         let log_probs: Vec<B::Tensor> = prob_tensors.iter().map(|p| backend.log(p)).collect();
@@ -260,27 +280,24 @@ impl<B: ComputeBackend> Distribution<B> for Categorical<B> {
             })
             .unwrap_or_else(|i| i);
 
-        self.backend.scalar(category as f64)
+        B::Tensor::scalar(B::Scalar::from_f64(category as f64))
     }
 
     fn log_prob(&self, value: &B::Tensor) -> B::Tensor {
-        let value_f64 = value.as_scalar();
+        let value_scalar = value.as_scalar();
+        let value_f64 = B::Scalar::to_f64(value_scalar);
         #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
         let category = value_f64.round() as usize;
 
         if category < self.log_probs.len() && (value_f64 - category as f64).abs() < f64::EPSILON {
             self.log_probs[category].clone()
         } else {
-            self.backend.scalar(f64::NEG_INFINITY)
+            B::Tensor::scalar(B::Scalar::neg_infinity())
         }
     }
 
     fn dist_info(&self) -> DistributionInfo {
-        let probs: Vec<f64> = self
-            .probs
-            .iter()
-            .map(super::super::backend::tensor_ops::TensorOps::as_scalar)
-            .collect();
+        let probs: Vec<f64> = self.probs.iter().map(|t| B::Scalar::to_f64(t.as_scalar())).collect();
         DistributionInfo::new("Categorical", probs)
     }
 }

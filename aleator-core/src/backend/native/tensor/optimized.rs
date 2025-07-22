@@ -39,7 +39,7 @@ impl<F: AleatorFloat> OptimizedTensor<F> {
     /// Panics if the f64 value cannot be converted to the target float type.
     #[must_use]
     pub fn from_f64(value: f64) -> Self {
-        Self::Scalar(F::from_f64(value).expect("f64 conversion"))
+        Self::Scalar(<F as AleatorFloat>::from_f64(value))
     }
 
     /// Create from slice with shape.
@@ -71,7 +71,7 @@ impl<F: AleatorFloat> OptimizedTensor<F> {
     /// Convert to f64 (for API compatibility).
     #[must_use]
     pub fn to_f64(&self) -> Option<f64> {
-        self.as_scalar().and_then(|v| v.to_f64())
+        self.as_scalar().map(|v| <F as AleatorFloat>::to_f64(v))
     }
 
     /// Get shape without allocation.
@@ -131,12 +131,18 @@ impl<F: AleatorFloat> OptimizedTensor<F> {
 
 // Implement TensorOps for OptimizedTensor
 impl<F: AleatorFloat> TensorOps for OptimizedTensor<F> {
-    fn scalar(value: f64) -> Self {
-        Self::from_f64(value)
+    type Scalar = F;
+
+    fn scalar(value: <Self as TensorOps>::Scalar) -> Self {
+        Self::Scalar(value)
     }
 
-    fn as_scalar(&self) -> f64 {
-        self.to_f64().expect("as_scalar on non-scalar")
+    fn as_scalar(&self) -> <Self as TensorOps>::Scalar {
+        match self {
+            Self::Scalar(v) => *v,
+            Self::Tensor(t) if t.is_scalar() => t.data[0],
+            Self::Tensor(_) => panic!("as_scalar called on non-scalar tensor"),
+        }
     }
 
     fn is_scalar(&self) -> bool {
@@ -154,15 +160,14 @@ impl<F: AleatorFloat> TensorOps for OptimizedTensor<F> {
         self.numel()
     }
 
-    fn from_data(data: &[f64], shape: &[usize]) -> Self {
-        let converted: Vec<F> = data.iter().map(|&x| F::from_f64(x).expect("f64 conversion")).collect();
-        Self::from_slice(&converted, shape)
+    fn from_data(data: &[<Self as TensorOps>::Scalar], shape: &[usize]) -> Self {
+        Self::from_slice(data, shape)
     }
 
-    fn to_vec(&self) -> Vec<f64> {
+    fn to_vec(&self) -> Vec<<Self as TensorOps>::Scalar> {
         match self {
-            Self::Scalar(v) => vec![v.to_f64().expect("f64 conversion")],
-            Self::Tensor(t) => t.data.iter().map(|&x| x.to_f64().expect("f64 conversion")).collect(),
+            Self::Scalar(v) => vec![*v],
+            Self::Tensor(t) => t.data.clone(),
         }
     }
 }

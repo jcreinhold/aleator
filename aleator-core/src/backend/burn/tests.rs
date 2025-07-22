@@ -9,7 +9,7 @@ mod burn_backend_tests {
     use super::*;
     use burn::backend::NdArray;
 
-    type TestBackend = BurnBackend<NdArray>;
+    type TestBackend = BurnBackend<NdArray<f64>>;
 
     #[test]
     fn test_scalar_creation() {
@@ -130,7 +130,7 @@ mod gradient_tests {
     use super::*;
     use burn::backend::{Autodiff, NdArray};
 
-    type TestBackend = BurnBackend<Autodiff<NdArray>>;
+    type TestBackend = BurnBackend<Autodiff<NdArray<f64>>>;
 
     #[test]
     fn test_gradient_computation() {

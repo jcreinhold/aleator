@@ -23,7 +23,10 @@ pub trait GradientBackend: ComputeBackend {
     fn grad(&self, gradients: &Self::Gradients, input: &Self::Tensor) -> Option<Self::Tensor>;
 }
 
-impl<B: AutodiffBackend> GradientBackend for BurnBackend<B> {
+impl<B: AutodiffBackend> GradientBackend for BurnBackend<B>
+where
+    B::FloatElem: crate::backend::float_type::AleatorFloat,
+{
     type Gradients = B::Gradients;
 
     fn requires_grad(&self, tensor: Self::Tensor) -> Self::Tensor {
@@ -58,7 +61,7 @@ mod tests {
     use super::*;
     use burn::backend::{Autodiff, NdArray};
 
-    type TestBackend = Autodiff<NdArray>;
+    type TestBackend = Autodiff<NdArray<f64>>;
 
     #[test]
     fn test_gradient_computation() {

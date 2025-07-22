@@ -13,6 +13,7 @@ pub use log::LogTransform;
 pub use logit::LogitTransform;
 
 use aleator_core::backend::ComputeBackend;
+use aleator_core::backend::float_type::AleatorFloat;
 use std::collections::HashMap;
 
 /// Trait for bijective transformations between constrained and unconstrained parameter spaces.
@@ -153,7 +154,7 @@ impl<B: ComputeBackend> CompositeTransform<B> {
 
     /// Total log Jacobian for all parameters
     pub fn log_abs_det_jacobian_vector(&self, backend: &B, unconstrained: &[B::Tensor]) -> B::Tensor {
-        let mut total = backend.scalar(0.0);
+        let mut total = backend.scalar(B::Scalar::zero());
         for (value, transform) in unconstrained.iter().zip(&self.transforms) {
             let log_jac = transform.log_abs_det_jacobian(backend, value);
             total = backend.add(&total, &log_jac);

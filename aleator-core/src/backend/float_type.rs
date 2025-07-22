@@ -4,7 +4,7 @@
 //! operations, allowing the codebase to work with f32, f64, and potentially other
 //! float types in the future.
 
-use num_traits::{Float, FloatConst, FromPrimitive, ToPrimitive};
+use num_traits::{Float, FloatConst, FromPrimitive, One, ToPrimitive, Zero};
 use rand::Rng;
 use rand_distr::{Beta, Distribution, Gamma, Normal, Uniform};
 use std::fmt::Debug;
@@ -19,7 +19,19 @@ use std::ops::AddAssign;
 /// - Special mathematical functions
 /// - Type conversions
 pub trait AleatorFloat:
-    Float + FloatConst + FromPrimitive + ToPrimitive + Send + Sync + Debug + 'static + Sum + AddAssign + PartialOrd
+    Float
+    + FloatConst
+    + FromPrimitive
+    + ToPrimitive
+    + One
+    + Zero
+    + Send
+    + Sync
+    + Debug
+    + 'static
+    + Sum
+    + AddAssign
+    + PartialOrd
 {
     /// Associated distribution types
     type NormalDist: Distribution<Self> + Send + Sync;
@@ -69,11 +81,62 @@ pub trait AleatorFloat:
     fn ln_beta(a: Self, b: Self) -> Self {
         Self::ln_gamma(a) + Self::ln_gamma(b) - Self::ln_gamma(a + b)
     }
+
+    /// Get the zero value for this float type
+    #[inline]
+    fn zero() -> Self {
+        <Self as Zero>::zero()
+    }
+
+    /// Get the one value for this float type
+    #[inline]
+    fn one() -> Self {
+        <Self as One>::one()
+    }
+
+    /// Convert from f64
+    #[inline]
+    fn from_f64(n: f64) -> Self {
+        <Self as FromPrimitive>::from_f64(n).expect("f64 conversion")
+    }
+
+    /// Convert to f64
+    #[inline]
+    fn to_f64(self) -> f64 {
+        <Self as ToPrimitive>::to_f64(&self).expect("f64 conversion")
+    }
+
+    /// Get positive infinity for this float type
+    #[inline]
+    fn infinity() -> Self {
+        <Self as Float>::infinity()
+    }
+
+    /// Get negative infinity for this float type
+    #[inline]
+    fn neg_infinity() -> Self {
+        <Self as Float>::neg_infinity()
+    }
+
+    /// Absolute value
+    #[inline]
+    #[must_use]
+    fn abs(self) -> Self {
+        <Self as Float>::abs(self)
+    }
+
+    /// Check if the value is finite (not NaN or infinity)
+    #[inline]
+    #[must_use]
+    fn is_finite(self) -> bool {
+        <Self as Float>::is_finite(self)
+    }
 }
 
 // Module for special function implementations
 mod special {
     use super::AleatorFloat;
+    use num_traits::{FloatConst, FromPrimitive, One};
 
     /// Generic implementation of `ln_gamma` using Lanczos approximation
     pub fn ln_gamma_lanczos<F: AleatorFloat>(x: F) -> F {
@@ -91,46 +154,46 @@ mod special {
             1.505_632_735_149_311e-7,
         ];
 
-        let one = F::one();
-        let two = F::from_f64(2.0).unwrap();
-        let half = F::from_f64(0.5).unwrap();
-        let g = F::from_f64(G).unwrap();
+        let one = <F as One>::one();
+        let two = <F as FromPrimitive>::from_f64(2.0).unwrap();
+        let half = <F as FromPrimitive>::from_f64(0.5).unwrap();
+        let g = <F as FromPrimitive>::from_f64(G).unwrap();
 
         if x < half {
             // Reflection formula for small x
-            let pi = F::PI();
+            let pi = <F as FloatConst>::PI();
             let pi_x = pi * x;
             (pi / pi_x.sin()).ln() - ln_gamma_lanczos(one - x)
-        } else if x > F::from_f64(170.0).unwrap() {
+        } else if x > <F as FromPrimitive>::from_f64(170.0).unwrap() {
             // Stirling's approximation for very large x
-            let ln_2pi = (two * F::PI()).ln();
+            let ln_2pi = (two * <F as FloatConst>::PI()).ln();
             half * ln_2pi + (x - half) * x.ln() - x
         } else {
             // Lanczos approximation
             let z = x - one;
-            let mut x_sum = F::from_f64(LANCZOS_COEF[0]).unwrap();
+            let mut x_sum = <F as FromPrimitive>::from_f64(LANCZOS_COEF[0]).unwrap();
 
             for (i, &coef) in LANCZOS_COEF.iter().enumerate().skip(1) {
-                let i_f = F::from_usize(i).unwrap();
-                x_sum += F::from_f64(coef).unwrap() / (z + i_f);
+                let i_f = <F as FromPrimitive>::from_usize(i).unwrap();
+                x_sum += <F as FromPrimitive>::from_f64(coef).unwrap() / (z + i_f);
             }
 
             let t = z + g + half;
-            let sqrt_2pi = (two * F::PI()).sqrt();
+            let sqrt_2pi = (two * <F as FloatConst>::PI()).sqrt();
             (z + half) * t.ln() - t + (sqrt_2pi * x_sum).ln()
         }
     }
 
     /// Generic implementation of digamma using series expansion
     pub fn digamma_generic<F: AleatorFloat>(x: F) -> F {
-        let one = F::one();
-        let half = F::from_f64(0.5).unwrap();
+        let one = <F as One>::one();
+        let half = <F as FromPrimitive>::from_f64(0.5).unwrap();
 
         if x < half {
             // Reflection formula
-            let pi = F::PI();
+            let pi = <F as FloatConst>::PI();
             digamma_generic(one - x) - pi * (pi * x).cos() / (pi * x).sin()
-        } else if x < F::from_f64(6.0).unwrap() {
+        } else if x < <F as FromPrimitive>::from_f64(6.0).unwrap() {
             // Shift to larger argument for better convergence
             -one / x + digamma_generic(x + one)
         } else {
@@ -138,8 +201,8 @@ mod special {
             let inv_x = one / x;
             let inv_x_sq = inv_x * inv_x;
 
-            x.ln() - half * inv_x - inv_x_sq / F::from_f64(12.0).unwrap()
-                + inv_x_sq * inv_x_sq / F::from_f64(120.0).unwrap()
+            x.ln() - half * inv_x - inv_x_sq / <F as FromPrimitive>::from_f64(12.0).unwrap()
+                + inv_x_sq * inv_x_sq / <F as FromPrimitive>::from_f64(120.0).unwrap()
         }
     }
 }

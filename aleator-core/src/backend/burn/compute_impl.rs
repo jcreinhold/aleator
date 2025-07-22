@@ -54,8 +54,12 @@ impl<B: Backend> Debug for BurnBackend<B> {
     }
 }
 
-impl<B: Backend> ComputeBackend for BurnBackend<B> {
+impl<B: Backend> ComputeBackend for BurnBackend<B>
+where
+    B::FloatElem: crate::backend::float_type::AleatorFloat,
+{
     type Tensor = BurnTensor<B>;
+    type Scalar = B::FloatElem; // Use the backend's float element type
 
     // === Arithmetic Operations ===
 
@@ -281,7 +285,7 @@ impl<B: Backend> ComputeBackend for BurnBackend<B> {
 
     // === Creation Functions ===
 
-    fn create_from_slice(&self, data: &[f64], shape: &[usize]) -> Self::Tensor {
+    fn create_from_slice(&self, data: &[Self::Scalar], shape: &[usize]) -> Self::Tensor {
         Self::Tensor::from_data(data, shape)
     }
 
@@ -323,6 +327,7 @@ impl<B: Backend> ComputeBackend for BurnBackend<B> {
 fn apply_elementwise_binary<B, F>(a: &BurnTensor<B>, b: &BurnTensor<B>, op: F) -> BurnTensor<B>
 where
     B: Backend,
+    B::FloatElem: crate::backend::float_type::AleatorFloat,
     F: FnOnce(Tensor<B, 1>, Tensor<B, 1>) -> Tensor<B, 1>,
 {
     // Determine broadcast shape
@@ -409,7 +414,7 @@ mod tests {
     use super::*;
     use burn::backend::NdArray;
 
-    type TestBackend = NdArray;
+    type TestBackend = NdArray<f64>;
 
     #[test]
     fn test_arithmetic_operations() {

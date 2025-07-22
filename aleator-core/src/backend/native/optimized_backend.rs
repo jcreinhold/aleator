@@ -96,9 +96,10 @@ fn apply_elementwise_unary<F: AleatorFloat>(x: &OptimizedTensor<F>, op: impl Fn(
 
 impl<F: AleatorFloat> ComputeBackend for OptimizedNativeBackend<F> {
     type Tensor = OptimizedTensor<F>;
+    type Scalar = F;
 
-    fn scalar(&self, value: f64) -> Self::Tensor {
-        OptimizedTensor::from_f64(value)
+    fn scalar(&self, value: Self::Scalar) -> Self::Tensor {
+        OptimizedTensor::scalar(value)
     }
 
     fn add(&self, a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
@@ -122,31 +123,31 @@ impl<F: AleatorFloat> ComputeBackend for OptimizedNativeBackend<F> {
     }
 
     fn exp(&self, x: &Self::Tensor) -> Self::Tensor {
-        apply_elementwise_unary(x, F::exp)
+        apply_elementwise_unary(x, num_traits::Float::exp)
     }
 
     fn log(&self, x: &Self::Tensor) -> Self::Tensor {
-        apply_elementwise_unary(x, F::ln)
+        apply_elementwise_unary(x, num_traits::Float::ln)
     }
 
     fn pow(&self, x: &Self::Tensor, exp: &Self::Tensor) -> Self::Tensor {
-        apply_elementwise_binary(x, exp, F::powf)
+        apply_elementwise_binary(x, exp, num_traits::Float::powf)
     }
 
     fn sqrt(&self, x: &Self::Tensor) -> Self::Tensor {
-        apply_elementwise_unary(x, F::sqrt)
+        apply_elementwise_unary(x, num_traits::Float::sqrt)
     }
 
     fn sin(&self, x: &Self::Tensor) -> Self::Tensor {
-        apply_elementwise_unary(x, F::sin)
+        apply_elementwise_unary(x, num_traits::Float::sin)
     }
 
     fn cos(&self, x: &Self::Tensor) -> Self::Tensor {
-        apply_elementwise_unary(x, F::cos)
+        apply_elementwise_unary(x, num_traits::Float::cos)
     }
 
     fn abs(&self, x: &Self::Tensor) -> Self::Tensor {
-        apply_elementwise_unary(x, F::abs)
+        apply_elementwise_unary(x, |v| <F as AleatorFloat>::abs(v))
     }
 
     fn sum(&self, x: &Self::Tensor, axis: Option<usize>) -> Self::Tensor {
@@ -168,7 +169,7 @@ impl<F: AleatorFloat> ComputeBackend for OptimizedNativeBackend<F> {
             (OptimizedTensor::Scalar(v), _) => OptimizedTensor::Scalar(*v),
             (OptimizedTensor::Tensor(t), None) => {
                 let sum: F = t.data.iter().copied().sum();
-                let count = F::from_usize(t.data.len()).expect("usize conversion");
+                let count = <F as AleatorFloat>::from_f64(t.data.len() as f64);
                 OptimizedTensor::Scalar(sum / count)
             }
             (OptimizedTensor::Tensor(_t), Some(_axis)) => {
@@ -180,22 +181,44 @@ impl<F: AleatorFloat> ComputeBackend for OptimizedNativeBackend<F> {
 
     // Comparison operations
     fn gt(&self, a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
-        apply_elementwise_binary(a, b, |x, y| if x > y { F::one() } else { F::zero() })
+        apply_elementwise_binary(a, b, |x, y| {
+            if x > y {
+                <F as AleatorFloat>::one()
+            } else {
+                <F as AleatorFloat>::zero()
+            }
+        })
     }
 
     fn lt(&self, a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
-        apply_elementwise_binary(a, b, |x, y| if x < y { F::one() } else { F::zero() })
+        apply_elementwise_binary(a, b, |x, y| {
+            if x < y {
+                <F as AleatorFloat>::one()
+            } else {
+                <F as AleatorFloat>::zero()
+            }
+        })
     }
 
     fn eq(&self, a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
-        apply_elementwise_binary(a, b, |x, y| if x == y { F::one() } else { F::zero() })
+        apply_elementwise_binary(a, b, |x, y| {
+            if x == y {
+                <F as AleatorFloat>::one()
+            } else {
+                <F as AleatorFloat>::zero()
+            }
+        })
     }
 
     fn max(&self, x: &Self::Tensor, axis: Option<usize>) -> Self::Tensor {
         match (x, axis) {
             (OptimizedTensor::Scalar(v), _) => OptimizedTensor::Scalar(*v),
             (OptimizedTensor::Tensor(t), None) => {
-                let max = t.data.iter().copied().fold(F::neg_infinity(), F::max);
+                let max = t
+                    .data
+                    .iter()
+                    .copied()
+                    .fold(<F as AleatorFloat>::neg_infinity(), num_traits::Float::max);
                 OptimizedTensor::Scalar(max)
             }
             (OptimizedTensor::Tensor(_t), Some(_axis)) => {
@@ -208,7 +231,11 @@ impl<F: AleatorFloat> ComputeBackend for OptimizedNativeBackend<F> {
         match (x, axis) {
             (OptimizedTensor::Scalar(v), _) => OptimizedTensor::Scalar(*v),
             (OptimizedTensor::Tensor(t), None) => {
-                let min = t.data.iter().copied().fold(F::infinity(), F::min);
+                let min = t
+                    .data
+                    .iter()
+                    .copied()
+                    .fold(<F as AleatorFloat>::infinity(), num_traits::Float::min);
                 OptimizedTensor::Scalar(min)
             }
             (OptimizedTensor::Tensor(_t), Some(_axis)) => {
@@ -281,8 +308,8 @@ impl<F: AleatorFloat> ComputeBackend for OptimizedNativeBackend<F> {
     // Utility functions
     fn is_finite(&self, x: &Self::Tensor) -> bool {
         match x {
-            OptimizedTensor::Scalar(v) => v.is_finite(),
-            OptimizedTensor::Tensor(t) => t.data.iter().all(|v| v.is_finite()),
+            OptimizedTensor::Scalar(v) => <F as AleatorFloat>::is_finite(*v),
+            OptimizedTensor::Tensor(t) => t.data.iter().all(|v| <F as AleatorFloat>::is_finite(*v)),
         }
     }
 

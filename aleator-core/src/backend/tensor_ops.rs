@@ -3,6 +3,7 @@
 //! This trait defines the minimal set of operations that tensor types must
 //! support to work with Aleator's unified backend architecture.
 
+use super::float_type::AleatorFloat;
 use std::fmt::Debug;
 
 /// Core operations that all tensor types must support.
@@ -40,7 +41,10 @@ use std::fmt::Debug;
 /// // Broadcasting scalar to matrix shape would give all elements = 5.0
 /// ```
 pub trait TensorOps: Clone + Debug + Send + Sync + 'static {
-    /// Create a 0D tensor (scalar) from f64.
+    /// The scalar type for this tensor (f32, f64, etc.)
+    type Scalar: AleatorFloat;
+
+    /// Create a 0D tensor (scalar) from the native scalar type.
     ///
     /// This is the primary way to create scalar values in the unified system.
     /// The resulting tensor has shape [] (empty).
@@ -53,7 +57,7 @@ pub trait TensorOps: Clone + Debug + Send + Sync + 'static {
     /// let five = SimpleTensor::<f64>::scalar(5.0);
     /// assert!(five.is_scalar());
     /// ```
-    fn scalar(value: f64) -> Self;
+    fn scalar(value: Self::Scalar) -> Self;
 
     /// Extract scalar value from 0D tensor.
     ///
@@ -70,7 +74,7 @@ pub trait TensorOps: Clone + Debug + Send + Sync + 'static {
     /// let tensor = SimpleTensor::<f64>::scalar(3.14);
     /// assert_eq!(tensor.as_scalar(), 3.14);
     /// ```
-    fn as_scalar(&self) -> f64;
+    fn as_scalar(&self) -> Self::Scalar;
 
     /// Check if this is a 0D tensor (scalar).
     ///
@@ -117,12 +121,12 @@ pub trait TensorOps: Clone + Debug + Send + Sync + 'static {
     ///     &[2, 3]
     /// );
     /// ```
-    fn from_data(data: &[f64], shape: &[usize]) -> Self;
+    fn from_data(data: &[Self::Scalar], shape: &[usize]) -> Self;
 
     /// Extract data as a vector.
     ///
     /// Returns the tensor's data in row-major order.
-    fn to_vec(&self) -> Vec<f64>;
+    fn to_vec(&self) -> Vec<Self::Scalar>;
 
     /// Get the total number of elements.
     ///
