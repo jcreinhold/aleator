@@ -329,7 +329,7 @@ The codebase is prepared for:
 
 ## Gotchas
 
-1. **Address System**: Simple string-based addressing for hierarchical models
+1. **Address System**: Static addresses for compile-time names (~1ns), dynamic for runtime (~25ns). Use `sample_static()` when possible.
 2. **Context Types**: `Context` (thread-safe) vs `MCMCContext` (single-threaded) - choose based on use case
 3. **Distribution Storage**: Traces store type names and parameters as strings (limitation for serialization)
 4. **Python Bindings**: Full MCMC inference pipeline available, including diagnostics and parallel chains

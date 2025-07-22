@@ -1,6 +1,6 @@
 //! Execution traces for probabilistic programs.
 
-use crate::address::{Address, AddressInterner};
+use crate::address::Address;
 use aleator_core::backend::ComputeBackend;
 use aleator_core::backend::float_type::AleatorFloat;
 use std::collections::HashMap;
@@ -32,9 +32,6 @@ pub struct ExecutionTrace<B: ComputeBackend> {
 
     /// Total log probability.
     total_log_prob: B::Tensor,
-
-    /// Optional address interner for dynamic addresses.
-    interner: Option<AddressInterner>,
 }
 
 impl<B: ComputeBackend + Clone> ExecutionTrace<B> {
@@ -43,7 +40,6 @@ impl<B: ComputeBackend + Clone> ExecutionTrace<B> {
         Self {
             sites: HashMap::new(),
             total_log_prob: backend.scalar(B::Scalar::zero()),
-            interner: None,
         }
     }
 
@@ -133,9 +129,6 @@ impl<B: ComputeBackend + Clone> ExecutionTrace<B> {
     pub fn clear(&mut self, backend: &B) {
         self.sites.clear();
         self.total_log_prob = backend.scalar(B::Scalar::zero());
-        if let Some(interner) = &mut self.interner {
-            interner.clear();
-        }
     }
 
     /// Number of sites.
@@ -182,15 +175,5 @@ impl<B: ComputeBackend + Clone> ExecutionTrace<B> {
         }
 
         Ok(())
-    }
-
-    /// Get the address interner for resolving dynamic addresses.
-    pub const fn interner(&self) -> Option<&AddressInterner> {
-        self.interner.as_ref()
-    }
-
-    /// Get mutable access to the address interner.
-    pub const fn interner_mut(&mut self) -> Option<&mut AddressInterner> {
-        self.interner.as_mut()
     }
 }

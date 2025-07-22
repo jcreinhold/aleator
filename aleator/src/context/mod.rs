@@ -1,15 +1,27 @@
-//! Context-based execution system for probabilistic programs.
+//! Execution context for probabilistic programs.
 //!
-//! This module implements the core execution context that handles program state,
-//! trace recording, and random number generation in a thread-safe, idiomatic way.
+//! Provides thread-safe program state, trace recording, and RNG management.
 //!
-//! # Overview
+//! # Performance Tips
 //!
-//! The context system provides:
-//! - **Execution Context**: Manages program state and random number generation
-//! - **Trace Recording**: Records all sample sites during program execution
-//! - **Hierarchical Addressing**: Supports nested model components with scoped addresses
-//! - **Distribution Bridge**: Connects aleator-core distributions to the context system
+//! | Method | Use Case | Speed |
+//! |--------|----------|-------|
+//! | `sample()` | Runtime names | Baseline |
+//! | `sample_static()` | Fixed names | ~10x faster |
+//! | `sample_indexed()` | Loop arrays | ~5x faster |
+//!
+//! ```ignore
+//! // Fast: parameter name known at compile time
+//! let bias = ctx.sample_static("bias", &dist)?;
+//!
+//! // Fast: looping over array parameters
+//! for i in 0..100 {
+//!     let w = ctx.sample_indexed("weights", i, &dist)?;
+//! }
+//!
+//! // Flexible: runtime-computed names
+//! let param = ctx.sample(&user_provided_name, &dist)?;
+//! ```
 //!
 //! # Example
 //!

@@ -7,7 +7,7 @@ use super::cow_trace::CowExecutionTrace;
 use super::error::ContextError;
 use super::trace::{ExecutionTrace, SampleSite};
 use super::traits::ProbabilisticContext;
-use crate::address::{Address, AddressInterner};
+use crate::address::Address;
 use aleator_core::backend::ComputeBackend;
 use aleator_core::distributions::Distribution;
 use rand::rngs::StdRng;
@@ -36,9 +36,6 @@ pub struct MCMCContext<B: ComputeBackend + Clone> {
 
     /// Optional trace to replay for deterministic execution.
     replay_trace: Option<CowExecutionTrace<B>>,
-
-    /// Address interner for dynamic addresses.
-    interner: AddressInterner,
 }
 
 impl<B: ComputeBackend + Clone> MCMCContext<B> {
@@ -51,7 +48,6 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
             rng: Box::new(StdRng::from_os_rng()),
             address_stack: Vec::new(),
             replay_trace: None,
-            interner: AddressInterner::new(),
         }
     }
 
@@ -64,7 +60,6 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
             rng: Box::new(StdRng::seed_from_u64(seed)),
             address_stack: Vec::new(),
             replay_trace: None,
-            interner: AddressInterner::new(),
         }
     }
 
@@ -80,7 +75,6 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
             rng: Box::new(StdRng::from_os_rng()),
             address_stack: Vec::with_capacity(4), // Most models have shallow hierarchies
             replay_trace: None,
-            interner: AddressInterner::new(),
         }
     }
 
@@ -166,9 +160,8 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
     }
 
     /// Optimized address creation that reuses string buffers and caches results.
-    fn make_address_optimized(&mut self, name: &str) -> Address {
-        let name_interned = self.interner.intern(name);
-        let local_addr = Address::Interned(name_interned);
+    fn make_address_optimized(&self, name: &str) -> Address {
+        let local_addr = Address::dynamic(name);
 
         if self.address_stack.is_empty() {
             local_addr
@@ -206,7 +199,6 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
             rng: Box::new(StdRng::from_os_rng()),
             address_stack: Vec::new(),
             replay_trace: Some(replay_trace),
-            interner: AddressInterner::new(),
         }
     }
 
@@ -218,8 +210,7 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
 
     /// Enter a new scope.
     pub fn enter_scope(&mut self, name: &str) {
-        let interned_id = self.interner.intern(name);
-        let addr = Address::Interned(interned_id);
+        let addr = Address::dynamic(name);
         self.address_stack.push(addr);
     }
 
@@ -248,22 +239,22 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
         self.trace.clear(&self.backend);
     }
 
-    /// Pre-warm the address interner with expected addresses.
-    pub fn prewarm_cache(&mut self, expected_addresses: &[&str]) {
-        for &addr in expected_addresses {
-            self.interner.intern(addr);
-        }
+    /// Pre-warm the address cache with expected addresses.
+    ///
+    /// Note: With the new dynamic address system, this is a no-op
+    /// but maintained for API compatibility.
+    pub const fn prewarm_cache(&mut self, _expected_addresses: &[&str]) {
+        // No-op: Dynamic addresses don't need pre-warming
     }
 
     /// Returns cache hit ratio for performance monitoring.
+    ///
+    /// Note: With the new dynamic address system, this always returns 1.0
+    /// but maintained for API compatibility.
     #[allow(clippy::cast_precision_loss)] // Acceptable for performance metrics
-    pub fn cache_hit_ratio(&self) -> f64 {
-        if self.interner.is_empty() {
-            0.0
-        } else {
-            // This is a simplified metric; in practice, you'd track hits vs misses
-            1.0 - (self.trace.len() as f64 / self.interner.len() as f64).min(1.0)
-        }
+    pub const fn cache_hit_ratio(&self) -> f64 {
+        // Dynamic addresses don't have cache misses
+        1.0
     }
 
     /// Create a lightweight copy for proposal generation.
@@ -281,7 +272,6 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
             rng: Box::new(StdRng::from_os_rng()),
             address_stack: self.address_stack.clone(),
             replay_trace: Some(proposed_trace),
-            interner: self.interner.clone(),
         }
     }
 

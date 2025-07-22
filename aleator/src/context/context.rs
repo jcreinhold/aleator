@@ -4,7 +4,7 @@ use super::error::ContextError;
 use super::parameter_store::ParameterStore;
 use super::trace::{ExecutionTrace, SampleSite};
 use super::traits::ProbabilisticContext;
-use crate::address::{Address, AddressInterner};
+use crate::address::Address;
 use aleator_core::backend::ComputeBackend;
 use aleator_core::distributions::Distribution;
 use rand::rngs::StdRng;
@@ -32,9 +32,6 @@ pub struct Context<B: ComputeBackend + Clone> {
 
     /// Optional parameter store for injected values.
     parameter_store: Option<ParameterStore<B>>,
-
-    /// Address interner for dynamic addresses.
-    interner: AddressInterner,
 }
 
 // Ensure Context is Send + Sync
@@ -53,7 +50,6 @@ impl<B: ComputeBackend + Clone> Context<B> {
             address_stack: Vec::new(),
             replay_trace: None,
             parameter_store: None,
-            interner: AddressInterner::new(),
         }
     }
 
@@ -67,7 +63,6 @@ impl<B: ComputeBackend + Clone> Context<B> {
             address_stack: Vec::new(),
             replay_trace: None,
             parameter_store: None,
-            interner: AddressInterner::new(),
         }
     }
 
@@ -452,7 +447,6 @@ impl<B: ComputeBackend + Clone> Context<B> {
             address_stack: Vec::new(),
             replay_trace: Some(replay_trace),
             parameter_store: None,
-            interner: AddressInterner::new(),
         }
     }
 
@@ -466,14 +460,12 @@ impl<B: ComputeBackend + Clone> Context<B> {
             address_stack: Vec::new(),
             replay_trace: None,
             parameter_store: Some(parameter_store),
-            interner: AddressInterner::new(),
         }
     }
 
     /// Enter a new scope.
     pub fn enter_scope(&mut self, name: &str) {
-        let interned_id = self.interner.intern(name);
-        let addr = Address::Interned(interned_id);
+        let addr = Address::dynamic(name);
         self.address_stack.push(addr);
     }
 
@@ -537,9 +529,8 @@ impl<B: ComputeBackend + Clone> Context<B> {
     }
 
     // Helper to build hierarchical addresses from strings (backward compatibility)
-    fn make_address(&mut self, local: &str) -> Address {
-        let local_interned = self.interner.intern(local);
-        let local_addr = Address::Interned(local_interned);
+    fn make_address(&self, local: &str) -> Address {
+        let local_addr = Address::dynamic(local);
         self.make_address_from_addr(local_addr)
     }
 

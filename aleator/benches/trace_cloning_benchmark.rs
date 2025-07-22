@@ -99,7 +99,7 @@ fn benchmark_cow_trace_update(c: &mut Criterion) {
             // Update one site (triggers COW for that site only)
             clone
                 .update_site(
-                    &aleator::address::Address::static_addr("param_25"),
+                    &aleator::address::Address::dynamic("param_25"),
                     backend.scalar(1.5),
                     backend.scalar(-2.0),
                     &backend,

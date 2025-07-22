@@ -14,14 +14,14 @@ pub struct PyTraceSite {
 impl PyTraceSite {
     /// Get the name/address of this site
     #[getter]
-    fn name(&self) -> &str {
-        &self.inner.address
+    fn name(&self) -> String {
+        self.inner.address.to_string()
     }
 
     /// Get the address of this site (alias for name)
     #[getter]
-    fn address(&self) -> &str {
-        &self.inner.address
+    fn address(&self) -> String {
+        self.inner.address.to_string()
     }
 
     /// Check if this is a sample site
@@ -90,7 +90,7 @@ impl PyExecutionTrace {
 
     /// Get a specific site by address
     fn get_site(&self, py: Python<'_>, address: &str) -> PyResult<Option<Py<PyTraceSite>>> {
-        if let Some(site) = self.inner.get(address) {
+        if let Some(site) = self.inner.get_by_string(address) {
             let py_site = PyTraceSite { inner: site.clone() };
             Ok(Some(Py::new(py, py_site)?))
         } else {
@@ -100,7 +100,7 @@ impl PyExecutionTrace {
 
     /// Get all addresses in the trace
     fn addresses(&self) -> Vec<String> {
-        self.inner.sites().keys().cloned().collect()
+        self.inner.sites().keys().map(|addr| format!("{addr}")).collect()
     }
 
     /// Filter sites by observation status

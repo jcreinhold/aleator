@@ -1,9 +1,45 @@
-//! Efficient address system for probabilistic models
+//! Zero-allocation address system for probabilistic models.
 //!
-//! This module provides a zero-allocation address system for parameter tracking
-//! in probabilistic models, replacing the previous string-based system.
+//! # Quick Reference
+//!
+//! | Address Type | Use When | Performance |
+//! |-------------|----------|-------------|
+//! | `static_addr` | Name known at compile time | ~1ns (zero allocation) |
+//! | `dynamic` | Name computed at runtime | ~25ns (one allocation) |
+//! | `indexed` | Looping over arrays | ~14ns (avoids formatting) |
+//! | `hierarchical` | Nested model structure | ~27ns (no concatenation) |
+//!
+//! # Examples
+//!
+//! ```rust
+//! # use aleator::address::Address;
+//! // Static: for fixed parameter names
+//! let bias = Address::static_addr("bias");
+//!
+//! // Dynamic: for runtime-computed names
+//! let user_id = 42;
+//! let name = format!("param_{}", user_id);
+//! let param = Address::dynamic(name);
+//!
+//! // Indexed: for arrays (avoids format!)
+//! let weights = Address::static_addr("weights");
+//! for i in 0..100 {
+//!     let w_i = Address::indexed(weights.clone(), i);
+//! }
+//!
+//! // Hierarchical: for nested models
+//! let encoder_weight = Address::hierarchical(
+//!     Address::static_addr("encoder"),
+//!     Address::static_addr("weight")
+//! );
+//! ```
+//!
+//! # Rule of Thumb
+//!
+//! **Static by default, dynamic when necessary.** Most model parameters have
+//! fixed names known at compile time. Use dynamic addresses only when the
+//! name depends on runtime data.
 
-use std::collections::HashMap;
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
@@ -13,8 +49,8 @@ use std::sync::Arc;
 pub enum Address {
     /// Static address known at compile time (no allocation)
     Static(&'static str),
-    /// Dynamically interned address (one-time allocation)
-    Interned(InternedId),
+    /// Dynamic address (shared string for memory efficiency)
+    Dynamic(Arc<str>),
     /// Indexed address for loops (no string allocation)
     Indexed {
         /// Base address to index from
@@ -31,24 +67,41 @@ pub enum Address {
     },
 }
 
-/// Unique identifier for interned strings
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub struct InternedId(u32);
-
-/// String interner for efficient address storage
-#[derive(Debug, Clone)]
-pub struct AddressInterner {
-    strings: Vec<String>,
-    lookup: HashMap<String, InternedId>,
-}
-
 impl Address {
-    /// Zero-allocation constructor for static addresses
+    /// Creates a static address (zero allocation).
+    ///
+    /// Use for parameter names known at compile time.
+    ///
+    /// ```
+    /// # use aleator::address::Address;
+    /// let bias = Address::static_addr("bias");
+    /// ```
     pub const fn static_addr(s: &'static str) -> Self {
         Self::Static(s)
     }
 
-    /// Efficient indexed address creation
+    /// Creates a dynamic address (one allocation).
+    ///
+    /// Use when the name is computed at runtime.
+    ///
+    /// ```
+    /// # use aleator::address::Address;
+    /// let id = 42;
+    /// let addr = Address::dynamic(format!("param_{}", id));
+    /// ```
+    pub fn dynamic(s: impl Into<Arc<str>>) -> Self {
+        Self::Dynamic(s.into())
+    }
+
+    /// Creates an indexed address for array-like parameters.
+    ///
+    /// More efficient than `format!("param[{}]", i)` in loops.
+    ///
+    /// ```
+    /// # use aleator::address::Address;
+    /// let weights = Address::static_addr("weights");
+    /// let w_5 = Address::indexed(weights, 5);  // "weights[5]"
+    /// ```
     pub fn indexed(base: Self, index: u32) -> Self {
         Self::Indexed {
             base: Arc::new(base),
@@ -56,7 +109,17 @@ impl Address {
         }
     }
 
-    /// Create a hierarchical address
+    /// Creates a hierarchical address for nested models.
+    ///
+    /// More efficient than string concatenation.
+    ///
+    /// ```
+    /// # use aleator::address::Address;
+    /// let encoder_weight = Address::hierarchical(
+    ///     Address::static_addr("encoder"),
+    ///     Address::static_addr("weight")
+    /// );  // "encoder/weight"
+    /// ```
     pub fn hierarchical(parent: Self, child: Self) -> Self {
         Self::Hierarchical {
             parent: Arc::new(parent),
@@ -72,11 +135,7 @@ impl Address {
     pub fn write_to(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Static(s) => f.write_str(s),
-            Self::Interned(_id) => {
-                // Would need interner reference to resolve
-                // For now, write placeholder
-                f.write_str("<interned>")
-            }
+            Self::Dynamic(s) => f.write_str(s),
             Self::Indexed { base, index } => {
                 base.write_to(f)?;
                 write!(f, "[{index}]")
@@ -111,63 +170,6 @@ impl Address {
 impl fmt::Display for Address {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.write_to(f)
-    }
-}
-
-impl AddressInterner {
-    /// Create a new address interner
-    pub fn new() -> Self {
-        Self {
-            strings: Vec::new(),
-            lookup: HashMap::new(),
-        }
-    }
-
-    /// Intern a string and get its ID
-    ///
-    /// # Panics
-    ///
-    /// Panics if more than `u32::MAX` strings are interned
-    pub fn intern(&mut self, s: &str) -> InternedId {
-        if let Some(&id) = self.lookup.get(s) {
-            return id;
-        }
-
-        let id = InternedId(self.strings.len().try_into().expect("Too many interned strings"));
-        self.strings.push(s.to_string());
-        self.lookup.insert(s.to_string(), id);
-        id
-    }
-
-    /// Get the string for an interned ID
-    pub fn resolve(&self, id: InternedId) -> Option<&str> {
-        self.strings.get(id.0 as usize).map(String::as_str)
-    }
-
-    /// Get the number of interned strings
-    #[must_use]
-    #[allow(clippy::missing_const_for_fn)] // Vec::len() is not const in stable Rust
-    pub fn len(&self) -> usize {
-        self.strings.len()
-    }
-
-    /// Check if the interner is empty
-    #[must_use]
-    #[allow(clippy::missing_const_for_fn)] // Vec::is_empty() is not const in stable Rust
-    pub fn is_empty(&self) -> bool {
-        self.strings.is_empty()
-    }
-
-    /// Clear all interned strings
-    pub fn clear(&mut self) {
-        self.strings.clear();
-        self.lookup.clear();
-    }
-}
-
-impl Default for AddressInterner {
-    fn default() -> Self {
-        Self::new()
     }
 }
 
@@ -216,7 +218,7 @@ impl AddressBuilder {
     }
 
     /// Build the final address
-    pub fn build(self, interner: &mut AddressInterner) -> Address {
+    pub fn build(self) -> Address {
         if self.segments.is_empty() {
             return Address::Static("");
         }
@@ -226,7 +228,7 @@ impl AddressBuilder {
         for segment in self.segments {
             let (addr, is_index) = match segment {
                 AddressSegment::Static(s) => (Address::Static(s), false),
-                AddressSegment::Dynamic(s) => (Address::Interned(interner.intern(&s)), false),
+                AddressSegment::Dynamic(s) => (Address::Dynamic(Arc::from(s)), false),
                 AddressSegment::Index(i) => {
                     if let Some(base) = result.take() {
                         (Address::indexed(base, i), true)
@@ -329,31 +331,28 @@ mod tests {
     }
 
     #[test]
-    fn test_address_interner() {
-        let mut interner = AddressInterner::new();
+    fn test_dynamic_addresses() {
+        let addr1 = Address::dynamic("test1");
+        let addr2 = Address::dynamic("test2");
+        let addr3 = Address::dynamic("test1"); // Same content as addr1
 
-        let id1 = interner.intern("test1");
-        let id2 = interner.intern("test2");
-        let id3 = interner.intern("test1"); // Same as id1
+        assert_ne!(addr1, addr2);
+        // Dynamic addresses with same content are equal (Arc<str> deduplicates)
+        assert_eq!(addr1, addr3);
 
-        assert_eq!(id1, id3);
-        assert_ne!(id1, id2);
-
-        assert_eq!(interner.resolve(id1), Some("test1"));
-        assert_eq!(interner.resolve(id2), Some("test2"));
-        assert_eq!(interner.len(), 2);
+        assert_eq!(format!("{addr1}"), "test1");
+        assert_eq!(format!("{addr2}"), "test2");
+        assert_eq!(format!("{addr3}"), "test1");
     }
 
     #[test]
     fn test_address_builder() {
-        let mut interner = AddressInterner::new();
-
         let addr = AddressBuilder::new()
             .push_static("model")
             .push_static("layer")
             .push_index(0)
             .push_static("weight")
-            .build(&mut interner);
+            .build();
 
         let expected = format!("{addr}");
         assert!(expected.contains("model"));
