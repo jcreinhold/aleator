@@ -18,8 +18,9 @@ use std::time::Instant;
 ///
 /// ```rust
 /// use aleator::inference::{ForwardSampling, InferenceConfig};
-/// use aleator::{normal, Context};
-/// use aleator_core::backend::NativeBackend;
+/// use aleator::Context;
+/// use aleator_core::backend::{NativeBackend, TensorOps};
+/// use aleator_core::distributions::normal;
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let sampler = ForwardSampling::<NativeBackend<f64>>::new();

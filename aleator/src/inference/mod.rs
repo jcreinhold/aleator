@@ -20,13 +20,15 @@
 //! ## Forward Sampling
 //! ```rust
 //! use aleator::inference::{ForwardSampling, InferenceConfig};
-//! use aleator::{normal, Context};
-//! use aleator_core::backend::NativeBackend;
+//! use aleator::Context;
+//! use aleator_core::backend::{NativeBackend, TensorOps};
+//! use aleator_core::distributions::normal;
 //!
+//! let backend = NativeBackend::<f64>::new();
 //! let sampler = ForwardSampling::new();
 //! let config = InferenceConfig::new(1000);
-//! let result = sampler.sample(&|ctx: &mut Context<NativeBackend>| {
-//!     let x = ctx.sample("x", &normal(0.0, 1.0))?;
+//! let result = sampler.sample(&backend, &|ctx: &mut Context<NativeBackend>| {
+//!     let x = ctx.sample("x", &normal(&backend, 0.0, 1.0))?;
 //!     Ok(x)
 //! }, &config)?;
 //! # Ok::<(), aleator::inference::InferenceError>(())
@@ -36,15 +38,17 @@
 //! ```rust
 //! use aleator::inference::mcmc::{MetropolisHastings, MCMCSampler};
 //! use aleator::inference::MCMCConfig;
-//! use aleator::{beta, bernoulli, Context};
-//! use aleator_core::backend::NativeBackend;
+//! use aleator::Context;
+//! use aleator_core::backend::{NativeBackend, TensorOps};
+//! use aleator_core::distributions::{beta, bernoulli};
 //!
+//! let backend = NativeBackend::<f64>::new();
 //! let mcmc = MetropolisHastings::new(0.1)?;
 //! let config = MCMCConfig::new().chains(4).warmup(1000).samples(2000);
 //! let result = mcmc.sample(|ctx: &mut Context<NativeBackend>| {
-//!     let theta = ctx.sample("theta", &beta(1.0, 1.0))?;
-//!     ctx.observe("obs", &bernoulli(theta), 1.0)?;
-//!     Ok(theta)
+//!     let theta = ctx.sample("theta", &beta(&backend, 1.0, 1.0))?;
+//!     ctx.observe("obs", &bernoulli(&backend, theta.as_scalar()), backend.scalar(1.0))?;
+//!     Ok(theta.as_scalar())
 //! }, config)?;
 //! # Ok::<(), aleator::inference::InferenceError>(())
 //! ```
@@ -100,13 +104,15 @@ pub enum Algorithm {
 ///
 /// ```rust
 /// use aleator::inference::Program;
-/// use aleator::{normal, Context};
-/// use aleator_core::backend::NativeBackend;
+/// use aleator::Context;
+/// use aleator_core::backend::{NativeBackend, TensorOps};
+/// use aleator_core::distributions::normal;
 ///
+/// let backend = NativeBackend::<f64>::new();
 /// // Closure automatically implements Program
 /// let program = |ctx: &mut Context<NativeBackend>| -> Result<f64, aleator::context::ContextError> {
-///     let x = ctx.sample("x", &normal(0.0, 1.0))?;
-///     Ok(x)
+///     let x = ctx.sample("x", &normal(&backend, 0.0, 1.0))?;
+///     Ok(x.as_scalar())
 /// };
 ///
 /// // Can be used with any inference algorithm
@@ -166,13 +172,15 @@ where
 ///
 /// ```rust
 /// use aleator::inference::{infer, InferenceConfig};
-/// use aleator::{normal, Context};
-/// use aleator_core::backend::NativeBackend;
+/// use aleator::Context;
+/// use aleator_core::backend::{NativeBackend, TensorOps};
+/// use aleator_core::distributions::normal;
 ///
 /// let config = InferenceConfig::new(100);
 /// let result = infer(|ctx: &mut Context<NativeBackend>| {
-///     let x = ctx.sample("x", &normal(0.0, 1.0))?;
-///     Ok(x)
+///     let backend = NativeBackend::<f64>::new();
+///     let x = ctx.sample("x", &normal(&backend, 0.0, 1.0))?;
+///     Ok(x.as_scalar())
 /// }, config)?;
 /// # Ok::<(), aleator::inference::InferenceError>(())
 /// ```

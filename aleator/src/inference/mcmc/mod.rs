@@ -14,19 +14,21 @@
 //! ```rust
 //! use aleator::inference::mcmc::{MetropolisHastings, MCMCSampler};
 //! use aleator::inference::MCMCConfig;
-//! use aleator::{beta, bernoulli, Context};
-//! use aleator_core::backend::NativeBackend;
+//! use aleator::Context;
+//! use aleator_core::backend::{NativeBackend, TensorOps};
+//! use aleator_core::distributions::{beta, bernoulli};
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! // Create MCMC sampler
+//! // Create backend and MCMC sampler
+//! let backend = NativeBackend::<f64>::new();
 //! let mcmc = MetropolisHastings::new(0.1)?;
 //! let config = MCMCConfig::new().chains(4).warmup(1000).samples(2000);
 //!
 //! // Sample from Beta-Bernoulli model
 //! let result = mcmc.sample(|ctx: &mut Context<NativeBackend>| {
-//!     let theta = ctx.sample("theta", &beta(1.0, 1.0))?;
-//!     ctx.observe("obs", &bernoulli(theta), 1.0)?;
-//!     Ok(theta)
+//!     let theta = ctx.sample("theta", &beta(&backend, 1.0, 1.0))?;
+//!     ctx.observe("obs", &bernoulli(&backend, theta.as_scalar()), backend.scalar(1.0))?;
+//!     Ok(theta.as_scalar())
 //! }, config)?;
 //!
 //! println!("Convergence: R-hat = {:.3}", result.diagnostics.r_hat);
