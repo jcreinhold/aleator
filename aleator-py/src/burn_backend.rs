@@ -19,14 +19,14 @@ use std::collections::HashMap;
 
 /// Backend type for automatic differentiation
 #[cfg(feature = "burn-backend")]
-pub type AutodiffBackend = BurnBackend<Autodiff<NdArray>>;
+pub type AutodiffBackend = BurnBackend<Autodiff<NdArray<f64>>>;
 
 /// Python wrapper for BurnTensor with gradient tracking
 #[pyclass(name = "AutodiffScalar")]
 #[derive(Clone)]
 pub struct PyAutodiffScalar {
     #[cfg(feature = "burn-backend")]
-    inner: Option<BurnTensor<Autodiff<NdArray>>>,
+    inner: Option<BurnTensor<Autodiff<NdArray<f64>>>>,
     #[cfg(not(feature = "burn-backend"))]
     _phantom: std::marker::PhantomData<()>,
 }

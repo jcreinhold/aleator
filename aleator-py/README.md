@@ -205,6 +205,10 @@ The bindings are optimized for performance:
 3. **Parallel Chains**: Multiple chains run in parallel using Rust threads
 4. **Vectorization**: Batch operations avoid Python loops
 
+### Float Precision
+
+The Python bindings use 64-bit floating point (f64/float64) exclusively for maximum precision and compatibility with NumPy's default dtype. Users requiring 32-bit float support for memory-constrained applications should use the Rust API directly, which provides full generic float support.
+
 ## Development
 
 This package is built with [maturin](https://github.com/PyO3/maturin) and PyO3.
