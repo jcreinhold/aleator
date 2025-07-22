@@ -46,3 +46,15 @@ path = "src/bin/analyze_profile.rs"
 [[bin]]
 name = "profile_with_timing"
 path = "src/bin/profile_with_timing.rs"
+
+[[bin]]
+name = "profile_memory_allocation"
+path = "src/bin/profile_memory_allocation.rs"
+
+[[bin]]
+name = "profile_scaling"
+path = "src/bin/profile_scaling.rs"
+
+[[bin]]
+name = "profile_comparative"
+path = "src/bin/profile_comparative.rs"

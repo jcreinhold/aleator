@@ -54,7 +54,9 @@ debug = true
 
 ## Available Profiling Binaries
 
-### `profile_metropolis_hastings`
+### Core Profiling Tools
+
+#### `profile_metropolis_hastings`
 
 Profiles the Metropolis-Hastings MCMC sampler with various model complexities:
 
@@ -70,9 +72,53 @@ Each model is run with different configurations:
 - Multi-chain: 4 chains with 1000 warmup, 2000 samples
 - Long Run: 2 chains with 5000 warmup, 10000 samples
 
-### `profile_quick_test`
+#### `profile_quick_test`
 
 A minimal profiling binary for testing samply setup. Runs a simple coin flip model with 1000 warmup and 2000 samples.
+
+#### `profile_forward_sampling`
+
+Profiles the forward sampling algorithm with various model complexities and sample sizes.
+
+#### `profile_hierarchical_model`
+
+Focused profiling of hierarchical models to identify addressing system bottlenecks.
+
+### Advanced Analysis Tools
+
+#### `profile_comparative`
+
+Comprehensive comparison of different inference algorithms:
+
+- Side-by-side Forward Sampling vs Metropolis-Hastings
+- Performance ratios and acceptance rates
+- Automatic summary generation with insights
+
+#### `profile_memory_allocation`
+
+Tracks memory allocation patterns using a custom allocator:
+
+- Allocations per sample
+- Total memory usage
+- String allocation overhead analysis
+- Hierarchical vs simple model comparison
+
+#### `profile_scaling`
+
+Analyzes performance scaling characteristics:
+
+- MCMC scaling with parameter count (1 to 100 parameters)
+- Forward sampling scaling with model size
+- Distribution complexity impact
+- Performance degradation analysis
+
+#### `profile_distribution_sampling`
+
+Raw distribution sampling benchmarks:
+
+- Samples per second for each distribution type
+- Log probability calculation performance
+- Identifies slowest distributions (Beta)
 
 ## Using Samply
 

@@ -66,6 +66,7 @@ htmlcov/
 .ruff_cache/
 .hypothesis/
 profile.json.gz
+profiling_results/
 
 # IDE
 .idea/
