@@ -325,8 +325,12 @@ impl MCMCSampler for MetropolisHastings {
         let chain_data = chain_results?;
 
         // Extract samples and acceptance rates
-        let chains: Vec<Vec<f64>> = chain_data.iter().map(|(samples, _)| samples.clone()).collect();
-        let acceptance_rates: Vec<f64> = chain_data.iter().map(|(_, rate)| *rate).collect();
+        let mut chains: Vec<Vec<f64>> = Vec::with_capacity(chain_data.len());
+        let mut acceptance_rates: Vec<f64> = Vec::with_capacity(chain_data.len());
+        for (samples, rate) in chain_data {
+            chains.push(samples);
+            acceptance_rates.push(rate);
+        }
         let mean_acceptance_rate = acceptance_rates.iter().sum::<f64>() / acceptance_rates.len() as f64;
 
         // Compute diagnostics
@@ -340,7 +344,11 @@ impl MCMCSampler for MetropolisHastings {
         diagnostics.acceptance_rate = mean_acceptance_rate;
 
         // Flatten samples across chains
-        let samples: Vec<f64> = chains.iter().flatten().copied().collect();
+        let total_samples = chains.iter().map(Vec::len).sum();
+        let mut samples: Vec<f64> = Vec::with_capacity(total_samples);
+        for chain in &chains {
+            samples.extend_from_slice(chain);
+        }
 
         let elapsed = start_time.elapsed();
         if config.verbose {

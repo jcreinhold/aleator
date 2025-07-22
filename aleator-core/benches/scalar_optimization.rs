@@ -7,7 +7,8 @@ use aleator_core::backend::{
     ComputeBackend, TensorOps,
     native::{NativeBackend, OptimizedNativeBackend},
 };
-use criterion::{BenchmarkId, Criterion, black_box, criterion_group, criterion_main};
+use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
+use std::hint::black_box;
 
 /// Benchmark scalar addition operations
 fn bench_scalar_addition(c: &mut Criterion) {

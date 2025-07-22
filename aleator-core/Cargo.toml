@@ -16,19 +16,20 @@ workspace = true
 [dependencies]
 burn = { workspace = true, optional = true, features = ["autodiff", "ndarray"] }
 num-traits = { workspace = true }
+once_cell = "1.21"
 rand = { workspace = true }
 rand_chacha = { workspace = true }
 rand_distr = { workspace = true }
-statrs = "0.17"
+statrs = "0.18"
 thiserror = { workspace = true }
 
 [dev-dependencies]
 aleator = { path = "../aleator" }
 aleator-derive = { path = "../aleator-derive" }
 approx = { workspace = true }
-criterion = { version = "0.5", features = ["html_reports"] }
+criterion = { version = "0.6", features = ["html_reports"] }
 futures = "0.3"
-proptest = "1.6"
+proptest = "1.7"
 rand = { workspace = true }
 rand_chacha = { workspace = true }
 tokio = { version = "1", features = ["macros", "rt", "time"] }

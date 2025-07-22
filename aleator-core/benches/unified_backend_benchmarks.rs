@@ -5,8 +5,9 @@
 
 use aleator_core::backend::{ComputeBackend, NativeBackend};
 use aleator_core::distributions::*;
-use criterion::{BenchmarkId, Criterion, black_box, criterion_group, criterion_main};
+use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use rand::rng;
+use std::hint::black_box;
 
 fn bench_scalar_operations(c: &mut Criterion) {
     let mut group = c.benchmark_group("scalar_operations");

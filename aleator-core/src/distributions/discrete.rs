@@ -2,6 +2,7 @@
 
 use super::{Distribution, DistributionInfo};
 use crate::backend::{ComputeBackend, TensorOps, float_type::AleatorFloat};
+use once_cell::sync::OnceCell;
 use rand::Rng;
 use rand_distr::Bernoulli as RandBernoulli;
 
@@ -33,6 +34,8 @@ pub struct Bernoulli<B: ComputeBackend> {
     // Cached for log_prob computation
     log_p: B::Tensor,
     log_1_minus_p: B::Tensor,
+    // Cached distribution object for efficient sampling
+    cached_dist: OnceCell<RandBernoulli>,
 }
 
 impl<B: ComputeBackend> Bernoulli<B> {
@@ -70,6 +73,7 @@ impl<B: ComputeBackend> Bernoulli<B> {
             p: p_tensor,
             log_p,
             log_1_minus_p,
+            cached_dist: OnceCell::new(),
         }
     }
 
@@ -117,6 +121,7 @@ impl<B: ComputeBackend> Bernoulli<B> {
             p,
             log_p,
             log_1_minus_p,
+            cached_dist: OnceCell::new(),
         }
     }
 
@@ -134,9 +139,15 @@ impl<B: ComputeBackend> Bernoulli<B> {
 }
 
 impl<B: ComputeBackend> Distribution<B> for Bernoulli<B> {
+    #[inline]
     fn sample<R: Rng>(&self, rng: &mut R) -> B::Tensor {
-        let p = B::Scalar::to_f64(self.p.as_scalar());
-        let dist = RandBernoulli::new(p).expect("Valid Bernoulli parameter");
+        // Get or create the cached distribution
+        let dist = self.cached_dist.get_or_init(|| {
+            let p = B::Scalar::to_f64(self.p.as_scalar());
+            RandBernoulli::new(p).expect("Valid Bernoulli parameter")
+        });
+
+        // Sample from the cached distribution
         B::Tensor::scalar(if rng.sample(dist) {
             B::Scalar::one()
         } else {
@@ -144,6 +155,7 @@ impl<B: ComputeBackend> Distribution<B> for Bernoulli<B> {
         })
     }
 
+    #[inline]
     fn log_prob(&self, value: &B::Tensor) -> B::Tensor {
         let value_scalar = value.as_scalar();
         let epsilon = B::Scalar::from_f64(f64::EPSILON);
@@ -265,6 +277,7 @@ impl<B: ComputeBackend> Categorical<B> {
 }
 
 impl<B: ComputeBackend> Distribution<B> for Categorical<B> {
+    #[inline]
     fn sample<R: Rng>(&self, rng: &mut R) -> B::Tensor {
         let u: f64 = rng.random();
 
@@ -283,6 +296,7 @@ impl<B: ComputeBackend> Distribution<B> for Categorical<B> {
         B::Tensor::scalar(B::Scalar::from_f64(category as f64))
     }
 
+    #[inline]
     fn log_prob(&self, value: &B::Tensor) -> B::Tensor {
         let value_scalar = value.as_scalar();
         let value_f64 = B::Scalar::to_f64(value_scalar);

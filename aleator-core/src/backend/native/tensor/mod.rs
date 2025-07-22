@@ -173,10 +173,12 @@ where
 {
     type Scalar = F;
 
+    #[inline]
     fn scalar(value: Self::Scalar) -> Self {
         Self::new(vec![value], vec![])
     }
 
+    #[inline]
     fn as_scalar(&self) -> Self::Scalar {
         assert!(
             self.shape.is_empty(),
@@ -186,6 +188,7 @@ where
         self.data[0]
     }
 
+    #[inline]
     fn shape(&self) -> &[usize] {
         &self.shape
     }

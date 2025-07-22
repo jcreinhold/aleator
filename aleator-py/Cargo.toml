@@ -22,7 +22,7 @@ numpy = "0.25"
 pyo3 = { version = "0.25", features = ["extension-module"] }
 rand = { workspace = true }
 rand_distr = { workspace = true }
-rayon = "1.10"
+rayon = { workspace = true }
 thiserror = { workspace = true }
 
 [build-dependencies]

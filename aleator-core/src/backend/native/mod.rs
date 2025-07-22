@@ -102,36 +102,44 @@ where
 
     // === Arithmetic Operations ===
 
+    #[inline]
     fn add(&self, a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
         apply_elementwise_binary(a, b, |x, y| x + y)
     }
 
+    #[inline]
     fn sub(&self, a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
         apply_elementwise_binary(a, b, |x, y| x - y)
     }
 
+    #[inline]
     fn mul(&self, a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
         apply_elementwise_binary(a, b, |x, y| x * y)
     }
 
+    #[inline]
     fn div(&self, a: &Self::Tensor, b: &Self::Tensor) -> Self::Tensor {
         apply_elementwise_binary(a, b, |x, y| x / y)
     }
 
+    #[inline]
     fn neg(&self, x: &Self::Tensor) -> Self::Tensor {
         apply_elementwise_unary(x, |v| -v)
     }
 
     // === Mathematical Functions ===
 
+    #[inline]
     fn exp(&self, x: &Self::Tensor) -> Self::Tensor {
         apply_elementwise_unary(x, F::exp)
     }
 
+    #[inline]
     fn log(&self, x: &Self::Tensor) -> Self::Tensor {
         apply_elementwise_unary(x, F::ln)
     }
 
+    #[inline]
     fn sqrt(&self, x: &Self::Tensor) -> Self::Tensor {
         apply_elementwise_unary(x, F::sqrt)
     }
@@ -140,6 +148,7 @@ where
         apply_elementwise_binary(base, exp, F::powf)
     }
 
+    #[inline]
     fn abs(&self, x: &Self::Tensor) -> Self::Tensor {
         apply_elementwise_unary(x, num_traits::Float::abs)
     }
@@ -304,6 +313,7 @@ where
 // === Helper Functions ===
 
 /// Apply a unary operation element-wise.
+#[inline]
 fn apply_elementwise_unary<F, Op>(tensor: &SimpleTensor<F>, op: Op) -> SimpleTensor<F>
 where
     F: Float,
@@ -314,6 +324,7 @@ where
 }
 
 /// Apply a binary operation element-wise with broadcasting.
+#[inline]
 fn apply_elementwise_binary<F, Op>(a: &SimpleTensor<F>, b: &SimpleTensor<F>, op: Op) -> SimpleTensor<F>
 where
     F: Float,
