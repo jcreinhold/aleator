@@ -13,7 +13,7 @@ fn benchmark_regular_trace_cloning(c: &mut Criterion) {
         // Small trace (5 sites)
         let mut ctx = Context::new(backend.clone());
         for i in 0..5 {
-            let _ = ctx.sample(&format!("param_{i}"), &normal(&backend, 0.0, 1.0)).unwrap();
+            let _ = ctx.sample(format!("param_{i}"), &normal(&backend, 0.0, 1.0)).unwrap();
         }
         let trace = ctx.trace();
         let trace_ref = trace.read().unwrap();
@@ -25,7 +25,7 @@ fn benchmark_regular_trace_cloning(c: &mut Criterion) {
         // Medium trace (50 sites)
         let mut ctx = Context::new(backend.clone());
         for i in 0..50 {
-            let _ = ctx.sample(&format!("param_{i}"), &normal(&backend, 0.0, 1.0)).unwrap();
+            let _ = ctx.sample(format!("param_{i}"), &normal(&backend, 0.0, 1.0)).unwrap();
         }
         let trace = ctx.trace();
         let trace_ref = trace.read().unwrap();
@@ -37,7 +37,7 @@ fn benchmark_regular_trace_cloning(c: &mut Criterion) {
         // Large trace (500 sites)
         let mut ctx = Context::new(backend.clone());
         for i in 0..500 {
-            let _ = ctx.sample(&format!("param_{i}"), &normal(&backend, 0.0, 1.0)).unwrap();
+            let _ = ctx.sample(format!("param_{i}"), &normal(&backend, 0.0, 1.0)).unwrap();
         }
         let trace = ctx.trace();
         let trace_ref = trace.read().unwrap();
@@ -53,7 +53,7 @@ fn benchmark_cow_trace_cloning(c: &mut Criterion) {
         // Small trace (5 sites)
         let mut ctx = MCMCContext::new(backend.clone());
         for i in 0..5 {
-            let _ = ctx.sample(&format!("param_{i}"), &normal(&backend, 0.0, 1.0)).unwrap();
+            let _ = ctx.sample(format!("param_{i}"), &normal(&backend, 0.0, 1.0)).unwrap();
         }
         let trace = ctx.trace();
 
@@ -64,7 +64,7 @@ fn benchmark_cow_trace_cloning(c: &mut Criterion) {
         // Medium trace (50 sites)
         let mut ctx = MCMCContext::new(backend.clone());
         for i in 0..50 {
-            let _ = ctx.sample(&format!("param_{i}"), &normal(&backend, 0.0, 1.0)).unwrap();
+            let _ = ctx.sample(format!("param_{i}"), &normal(&backend, 0.0, 1.0)).unwrap();
         }
         let trace = ctx.trace();
 
@@ -75,7 +75,7 @@ fn benchmark_cow_trace_cloning(c: &mut Criterion) {
         // Large trace (500 sites)
         let mut ctx = MCMCContext::new(backend.clone());
         for i in 0..500 {
-            let _ = ctx.sample(&format!("param_{i}"), &normal(&backend, 0.0, 1.0)).unwrap();
+            let _ = ctx.sample(format!("param_{i}"), &normal(&backend, 0.0, 1.0)).unwrap();
         }
         let trace = ctx.trace();
 
@@ -90,7 +90,7 @@ fn benchmark_cow_trace_update(c: &mut Criterion) {
         // Create a trace with 50 sites
         let mut ctx = MCMCContext::new(backend.clone());
         for i in 0..50 {
-            let _ = ctx.sample(&format!("param_{i}"), &normal(&backend, 0.0, 1.0)).unwrap();
+            let _ = ctx.sample(format!("param_{i}"), &normal(&backend, 0.0, 1.0)).unwrap();
         }
         let trace = ctx.trace();
 
@@ -118,7 +118,7 @@ fn benchmark_mcmc_iteration(c: &mut Criterion) {
         let theta = ctx.sample("theta", &beta(&backend, 2.0, 2.0))?;
         for i in 0..10 {
             ctx.observe(
-                &format!("obs_{i}"),
+                format!("obs_{i}"),
                 &bernoulli(&backend, theta.as_scalar()),
                 backend.scalar(1.0),
             )?;
@@ -130,7 +130,7 @@ fn benchmark_mcmc_iteration(c: &mut Criterion) {
         let theta = ctx.sample("theta", &beta(&backend, 2.0, 2.0))?;
         for i in 0..10 {
             ctx.observe(
-                &format!("obs_{i}"),
+                format!("obs_{i}"),
                 &bernoulli(&backend, theta.as_scalar()),
                 backend.scalar(1.0),
             )?;

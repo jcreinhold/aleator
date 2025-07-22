@@ -53,7 +53,7 @@ fn test_cow_trace_sharing_behavior() {
 
     // Create a model with multiple parameters
     for i in 0..10 {
-        let _ = ctx.sample(&format!("param_{i}"), &beta(&backend, 2.0, 2.0)).unwrap();
+        let _ = ctx.sample(format!("param_{i}"), &beta(&backend, 2.0, 2.0)).unwrap();
     }
 
     // Get sharing stats before cloning (sites are shared from the start now)

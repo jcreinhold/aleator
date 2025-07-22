@@ -177,7 +177,7 @@ fn test_transform_preserves_posterior() -> Result<(), InferenceError> {
             // 3 successes
             for i in 0..3 {
                 ctx.observe(
-                    &format!("success_{i}"),
+                    format!("success_{i}"),
                     &bernoulli(ctx.backend(), p.as_scalar()),
                     ctx.backend().scalar(1.0),
                 )?;
@@ -186,7 +186,7 @@ fn test_transform_preserves_posterior() -> Result<(), InferenceError> {
             // 7 failures
             for i in 0..7 {
                 ctx.observe(
-                    &format!("failure_{i}"),
+                    format!("failure_{i}"),
                     &bernoulli(ctx.backend(), p.as_scalar()),
                     ctx.backend().scalar(0.0),
                 )?;

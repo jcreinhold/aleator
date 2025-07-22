@@ -28,8 +28,7 @@ impl BenchmarkResult {
     fn print(&self) {
         let accept_str = self
             .acceptance_rate
-            .map(|r| format!("{:.1}%", r * 100.0))
-            .unwrap_or_else(|| "N/A".to_string());
+            .map_or_else(|| "N/A".to_string(), |r| format!("{:.1}%", r * 100.0));
 
         println!(
             "{:<20} | {:<25} | {:>10} | {:>12.0} | {:>10} | {:>10.4}",
@@ -55,7 +54,7 @@ fn profile_coin_flip_model() -> Vec<BenchmarkResult> {
                 &|ctx: &mut Context<NativeBackend<f64>>| {
                     let theta = ctx.sample("theta", &beta(&backend, 1.0f64, 1.0f64))?;
                     for i in 0..5 {
-                        ctx.sample(&format!("flip_{i}"), &bernoulli(&backend, theta.as_scalar()))?;
+                        ctx.sample(format!("flip_{i}"), &bernoulli(&backend, theta.as_scalar()))?;
                     }
                     Ok(theta.as_scalar())
                 },
@@ -90,7 +89,7 @@ fn profile_coin_flip_model() -> Vec<BenchmarkResult> {
                     let theta = ctx.sample("theta", &beta(ctx.backend(), 1.0f64, 1.0f64))?;
                     for i in 0..5 {
                         ctx.observe(
-                            &format!("flip_{i}"),
+                            format!("flip_{i}"),
                             &bernoulli(ctx.backend(), theta.as_scalar()),
                             ctx.backend().scalar(1.0f64),
                         )?;
@@ -135,7 +134,7 @@ fn profile_normal_model() -> Vec<BenchmarkResult> {
                     let mu = ctx.sample("mu", &normal(&backend, 0.0f64, 1.0f64))?;
                     let sigma = ctx.sample("sigma", &gamma(&backend, 2.0f64, 1.0f64))?;
                     for i in 0..10 {
-                        ctx.sample(&format!("x_{i}"), &normal(&backend, mu.as_scalar(), sigma.as_scalar()))?;
+                        ctx.sample(format!("x_{i}"), &normal(&backend, mu.as_scalar(), sigma.as_scalar()))?;
                     }
                     Ok(mu.as_scalar())
                 },
@@ -171,7 +170,7 @@ fn profile_normal_model() -> Vec<BenchmarkResult> {
                     let sigma = ctx.sample("sigma", &gamma(ctx.backend(), 2.0f64, 1.0f64))?;
                     for i in 0..10 {
                         ctx.observe(
-                            &format!("x_{i}"),
+                            format!("x_{i}"),
                             &normal(ctx.backend(), mu.as_scalar(), sigma.as_scalar()),
                             ctx.backend().scalar(1.0f64),
                         )?;
@@ -216,17 +215,15 @@ fn profile_hierarchical_model() -> Vec<BenchmarkResult> {
                     let global_mu = ctx.sample("global_mu", &normal(&backend, 0.0f64, 1.0f64))?;
                     let global_sigma = ctx.sample("global_sigma", &gamma(&backend, 2.0f64, 1.0f64))?;
 
-                    let mut group_means = Vec::new();
                     for g in 0..3 {
                         let group_mean = ctx.sample(
-                            &format!("group_{g}_mean"),
+                            format!("group_{g}_mean"),
                             &normal(&backend, global_mu.as_scalar(), global_sigma.as_scalar()),
                         )?;
-                        group_means.push(group_mean.as_scalar());
 
                         for i in 0..5 {
                             ctx.sample(
-                                &format!("group_{g}_obs_{i}"),
+                                format!("group_{g}_obs_{i}"),
                                 &normal(&backend, group_mean.as_scalar(), 0.5f64),
                             )?;
                         }
@@ -267,13 +264,13 @@ fn profile_hierarchical_model() -> Vec<BenchmarkResult> {
 
                     for g in 0..3 {
                         let group_mean = ctx.sample(
-                            &format!("group_{g}_mean"),
+                            format!("group_{g}_mean"),
                             &normal(ctx.backend(), global_mu.as_scalar(), global_sigma.as_scalar()),
                         )?;
 
                         for i in 0..5 {
                             ctx.observe(
-                                &format!("group_{g}_obs_{i}"),
+                                format!("group_{g}_obs_{i}"),
                                 &normal(ctx.backend(), group_mean.as_scalar(), 0.5f64),
                                 ctx.backend().scalar(1.0f64),
                             )?;
@@ -323,7 +320,7 @@ fn generate_summary_report(all_results: &[BenchmarkResult]) {
             algo_results.iter().map(|r| r.samples_per_sec).sum::<f64>() / algo_results.len() as f64;
 
         println!("\n{algorithm}:");
-        println!("  Average throughput: {:.0} samples/sec", avg_samples_per_sec);
+        println!("  Average throughput: {avg_samples_per_sec:.0} samples/sec");
 
         if algorithm == &"Metropolis-Hastings" {
             let avg_acceptance =
@@ -352,7 +349,7 @@ fn generate_summary_report(all_results: &[BenchmarkResult]) {
     if let (Some(fs), Some(mh)) = (coin_flip_fs, coin_flip_mh) {
         let ratio = fs.samples_per_sec / mh.samples_per_sec;
         println!("Coin Flip Model:");
-        println!("  Forward Sampling is {:.1}x faster than Metropolis-Hastings", ratio);
+        println!("  Forward Sampling is {ratio:.1}x faster than Metropolis-Hastings");
     }
 
     let normal_fs = all_results
@@ -365,7 +362,7 @@ fn generate_summary_report(all_results: &[BenchmarkResult]) {
     if let (Some(fs), Some(mh)) = (normal_fs, normal_mh) {
         let ratio = fs.samples_per_sec / mh.samples_per_sec;
         println!("\nNormal-Normal Model:");
-        println!("  Forward Sampling is {:.1}x faster than Metropolis-Hastings", ratio);
+        println!("  Forward Sampling is {ratio:.1}x faster than Metropolis-Hastings");
     }
 
     // Key insights

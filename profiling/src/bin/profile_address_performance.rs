@@ -21,7 +21,7 @@ fn main() {
         for j in 0..n_params {
             let _value = ctx
                 .sample(
-                    &format!("param_{}_{}", i % 10, j),
+                    format!("param_{}_{}", i % 10, j),
                     &normal(ctx.backend(), 0.0f64, 1.0f64),
                 )
                 .unwrap();
@@ -40,9 +40,7 @@ fn main() {
     let start = Instant::now();
     for _i in 0..n_iterations {
         for _j in 0..n_params {
-            let _value = ctx
-                .sample_static("param", &normal(ctx.backend(), 0.0f64, 1.0f64))
-                .unwrap();
+            let _value = ctx.sample("param", &normal(ctx.backend(), 0.0f64, 1.0f64)).unwrap();
             // Note: This reuses the same address, which is not realistic
             // but shows the best-case performance
         }
@@ -62,7 +60,7 @@ fn main() {
         for j in 0..n_params {
             let index = u32::try_from((i % 10) * n_params + j).expect("index overflow");
             let _value = ctx
-                .sample_indexed("param", index, &normal(ctx.backend(), 0.0f64, 1.0f64))
+                .sample(("param", index), &normal(ctx.backend(), 0.0f64, 1.0f64))
                 .unwrap();
         }
     }

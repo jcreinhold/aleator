@@ -23,7 +23,7 @@ fn main() {
 
     for i in 0..n_samples {
         let _ = ctx
-            .sample(&format!("normal_{i}"), &normal(&backend, 0.0f64, 1.0f64))
+            .sample(format!("normal_{i}"), &normal(&backend, 0.0f64, 1.0f64))
             .unwrap();
     }
 
@@ -39,7 +39,7 @@ fn main() {
 
     for i in 0..n_samples {
         let _ = ctx
-            .sample(&format!("beta_{i}"), &beta(&backend, 2.0f64, 5.0f64))
+            .sample(format!("beta_{i}"), &beta(&backend, 2.0f64, 5.0f64))
             .unwrap();
     }
 
@@ -52,7 +52,7 @@ fn main() {
 
     for i in 0..n_samples {
         let _ = ctx
-            .sample(&format!("gamma_{i}"), &gamma(&backend, 2.0f64, 1.0f64))
+            .sample(format!("gamma_{i}"), &gamma(&backend, 2.0f64, 1.0f64))
             .unwrap();
     }
 

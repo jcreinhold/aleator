@@ -44,7 +44,7 @@ fn test_mh_beta_bernoulli_conjugacy() -> Result<(), InferenceError> {
             // Using the safe factory function to match actual usage
             for i in 0..4 {
                 ctx.observe(
-                    &format!("obs_{i}"),
+                    format!("obs_{i}"),
                     &bernoulli(ctx.backend(), theta_scalar),
                     ctx.backend().scalar(0.0),
                 )?;

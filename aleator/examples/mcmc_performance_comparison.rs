@@ -23,7 +23,7 @@ fn main() {
             // Observe data
             for i in 0..*n_obs {
                 ctx.observe(
-                    &format!("obs_{i}"),
+                    format!("obs_{i}"),
                     &bernoulli(&backend, theta.as_scalar()),
                     backend.scalar(if i % 2 == 0 { 1.0 } else { 0.0 }),
                 )?;
@@ -39,7 +39,7 @@ fn main() {
             // Observe data
             for i in 0..*n_obs {
                 ctx.observe(
-                    &format!("obs_{i}"),
+                    format!("obs_{i}"),
                     &bernoulli(&backend, theta.as_scalar()),
                     backend.scalar(if i % 2 == 0 { 1.0 } else { 0.0 }),
                 )?;

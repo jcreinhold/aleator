@@ -20,16 +20,16 @@ fn hierarchical_model_old(
     // Group-level
     for group in 0..n_groups {
         let group_mean = ctx.sample(
-            &format!("group_{}_mean", group),
+            format!("group_{group}_mean"),
             &normal(ctx.backend(), global_mean_scalar, global_std_scalar),
         )?;
         let group_mean_scalar = group_mean.as_scalar();
 
         // Observations
         for obs in 0..obs_per_group {
-            let value = 0.1f64 * (obs as f64) + group_mean_scalar;
+            let value = 0.1f64.mul_add(obs as f64, group_mean_scalar);
             ctx.observe(
-                &format!("group_{}_obs_{}", group, obs),
+                format!("group_{group}_obs_{obs}"),
                 &normal(ctx.backend(), group_mean_scalar, 1.0f64),
                 ctx.backend().scalar(value),
             )?;
@@ -44,29 +44,27 @@ fn hierarchical_model_new(
     obs_per_group: usize,
 ) -> Result<(), ContextError> {
     // Hyperpriors - use static addresses
-    let global_mean = ctx.sample_static("global_mean", &normal(ctx.backend(), 0.0f64, 5.0f64))?;
+    let global_mean = ctx.sample("global_mean", &normal(ctx.backend(), 0.0f64, 5.0f64))?;
     let global_mean_scalar = global_mean.as_scalar();
 
-    let global_std = ctx.sample_static("global_std", &gamma(ctx.backend(), 2.0f64, 2.0f64))?;
+    let global_std = ctx.sample("global_std", &gamma(ctx.backend(), 2.0f64, 2.0f64))?;
     let global_std_scalar = global_std.as_scalar();
 
     // Group-level - use indexed addresses
     for group in 0..n_groups {
-        let group_mean = ctx.sample_indexed(
-            "group_mean",
-            group as u32,
+        let group_mean = ctx.sample(
+            ("group_mean", u32::try_from(group).unwrap()),
             &normal(ctx.backend(), global_mean_scalar, global_std_scalar),
         )?;
         let group_mean_scalar = group_mean.as_scalar();
 
         // Observations - use hierarchical indexed addresses
         for obs in 0..obs_per_group {
-            let value = 0.1f64 * (obs as f64) + group_mean_scalar;
+            let value = 0.1f64.mul_add(obs as f64, group_mean_scalar);
             // Use a combined index for group and observation
-            let combined_index = (group * obs_per_group + obs) as u32;
-            ctx.observe_indexed(
-                "obs",
-                combined_index,
+            let combined_index = u32::try_from(group * obs_per_group + obs).unwrap();
+            ctx.observe(
+                ("obs", combined_index),
                 &normal(ctx.backend(), group_mean_scalar, 1.0f64),
                 ctx.backend().scalar(value),
             )?;
@@ -86,10 +84,7 @@ fn main() {
     ];
 
     for (n_groups, obs_per_group, n_iterations) in configs {
-        println!(
-            "\nConfiguration: {} groups × {} observations × {} iterations",
-            n_groups, obs_per_group, n_iterations
-        );
+        println!("\nConfiguration: {n_groups} groups × {obs_per_group} observations × {n_iterations} iterations");
         println!(
             "Total samples per iteration: {}",
             2 + n_groups + n_groups * obs_per_group
@@ -121,14 +116,8 @@ fn main() {
 
         // Results
         println!("\nResults:");
-        println!(
-            "  String-based: {:?} ({:.0} samples/sec)",
-            old_duration, old_samples_per_sec
-        );
-        println!(
-            "  Indexed:      {:?} ({:.0} samples/sec)",
-            new_duration, new_samples_per_sec
-        );
+        println!("  String-based: {old_duration:?} ({old_samples_per_sec:.0} samples/sec)",);
+        println!("  Indexed:      {new_duration:?} ({new_samples_per_sec:.0} samples/sec)",);
         println!("  Speedup:      {:.2}x", new_samples_per_sec / old_samples_per_sec);
         println!(
             "  Improvement:  {:.1}%",

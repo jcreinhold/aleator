@@ -81,7 +81,7 @@ fn profile_simple_model() {
                 let theta = ctx.sample("theta", &beta(ctx.backend(), 1.0f64, 1.0f64))?;
                 for i in 0..5 {
                     ctx.observe(
-                        &format!("obs_{i}"),
+                        format!("obs_{i}"),
                         &bernoulli(ctx.backend(), theta.as_scalar()),
                         ctx.backend().scalar(1.0f64),
                     )?;
@@ -126,13 +126,13 @@ fn profile_hierarchical_model() {
 
                 for group in 0..3 {
                     let group_mean = ctx.sample(
-                        &format!("group_{group}_mean"),
+                        format!("group_{group}_mean"),
                         &normal(ctx.backend(), mu.as_scalar(), sigma.as_scalar()),
                     )?;
 
                     for obs in 0..5 {
                         ctx.observe(
-                            &format!("group_{group}_obs_{obs}"),
+                            format!("group_{group}_obs_{obs}"),
                             &normal(ctx.backend(), group_mean.as_scalar(), 0.5f64),
                             ctx.backend().scalar(1.0f64),
                         )?;

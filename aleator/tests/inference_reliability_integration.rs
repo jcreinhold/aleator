@@ -134,7 +134,7 @@ fn test_simple_redundancy() {
         |ctx: &mut Context<NativeBackend>| {
             let mut working = 0;
             for i in 0..3 {
-                let works = ctx.with_scope(&format!("component_{i}"), |ctx| {
+                let works = ctx.with_scope(format!("component_{i}"), |ctx| {
                     ctx.sample("status", &bernoulli(ctx.backend(), p))
                 })?;
                 if works.as_scalar() > 0.5 {

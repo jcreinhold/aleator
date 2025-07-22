@@ -19,6 +19,7 @@
 //! Today is sunny with temperature 75.1°F
 //! ```
 
+use aleator::address::Address;
 use aleator::context::Context;
 use aleator::inference::{InferenceConfig, InferenceError, infer};
 use aleator::{bernoulli, normal};
@@ -60,17 +61,17 @@ pub fn generate_weather_prediction() -> Result<WeatherPrediction, InferenceError
         |ctx: &mut Context<NativeBackend<f64>>| {
             // Sample weather type: 1.0 = sunny, 0.0 = cloudy
             // We use a Bernoulli distribution with probability 0.7 for sunny days
-            let is_sunny_value = ctx.sample("weather_type", &bernoulli(ctx.backend(), 0.7))?;
+            let is_sunny_value = ctx.sample(Address::static_addr("weather_type"), &bernoulli(ctx.backend(), 0.7))?;
             let is_sunny = is_sunny_value.as_scalar() > 0.5;
 
             // Sample temperature based on weather type
             // Sunny days are warmer on average than cloudy days
             let temperature = if is_sunny {
                 // Sunny days: mean temperature 75°F with standard deviation 5°F
-                ctx.sample("temperature", &normal(ctx.backend(), 75.0, 5.0))?
+                ctx.sample(Address::static_addr("temperature"), &normal(ctx.backend(), 75.0, 5.0))?
             } else {
                 // Cloudy days: mean temperature 60°F with standard deviation 8°F
-                ctx.sample("temperature", &normal(ctx.backend(), 60.0, 8.0))?
+                ctx.sample(Address::static_addr("temperature"), &normal(ctx.backend(), 60.0, 8.0))?
             };
 
             Ok(WeatherPrediction {
@@ -102,13 +103,13 @@ pub fn generate_weather_forecast(num_days: usize) -> Result<Vec<WeatherPredictio
     let result = infer(
         |ctx: &mut Context<NativeBackend<f64>>| {
             // Same model as above, but we'll generate multiple samples
-            let is_sunny_value = ctx.sample("weather_type", &bernoulli(ctx.backend(), 0.7))?;
+            let is_sunny_value = ctx.sample(Address::static_addr("weather_type"), &bernoulli(ctx.backend(), 0.7))?;
             let is_sunny = is_sunny_value.as_scalar() > 0.5;
 
             let temperature = if is_sunny {
-                ctx.sample("temperature", &normal(ctx.backend(), 75.0, 5.0))?
+                ctx.sample(Address::static_addr("temperature"), &normal(ctx.backend(), 75.0, 5.0))?
             } else {
-                ctx.sample("temperature", &normal(ctx.backend(), 60.0, 8.0))?
+                ctx.sample(Address::static_addr("temperature"), &normal(ctx.backend(), 60.0, 8.0))?
             };
 
             Ok(WeatherPrediction {

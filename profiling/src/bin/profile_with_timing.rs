@@ -35,11 +35,7 @@ fn coin_flip_model(ctx: &mut Context<NativeBackend<f64>>) -> Result<f64, aleator
 
     for i in 0..10 {
         let observation = ctx.backend().scalar(1.0f64);
-        ctx.observe(
-            &format!("flip_{i}"),
-            &bernoulli(ctx.backend(), bias_scalar),
-            observation,
-        )?;
+        ctx.observe(format!("flip_{i}"), &bernoulli(ctx.backend(), bias_scalar), observation)?;
     }
 
     Ok(bias_scalar)
@@ -58,7 +54,7 @@ fn hierarchical_model(ctx: &mut Context<NativeBackend<f64>>) -> Result<f64, alea
 
     for group in 0..n_groups {
         let group_mean = ctx.sample(
-            &format!("group_{group}_mean"),
+            format!("group_{group}_mean"),
             &normal(ctx.backend(), global_mean_scalar, global_std_scalar),
         )?;
         group_means.push(group_mean.as_scalar());
@@ -68,7 +64,7 @@ fn hierarchical_model(ctx: &mut Context<NativeBackend<f64>>) -> Result<f64, alea
             let value = 0.2f64.mul_add(obs_idx as f64, 0.1f64.mul_add(group as f64, 0.5));
             let observation = ctx.backend().scalar(value);
             ctx.observe(
-                &format!("obs_{group}_{obs_idx}"),
+                format!("obs_{group}_{obs_idx}"),
                 &normal(ctx.backend(), group_means[group], 1.0f64),
                 observation,
             )?;

@@ -1,5 +1,7 @@
 //! Demonstration of trace cloning performance improvements
 
+#![allow(clippy::cast_sign_loss)]
+
 use aleator::address::Address;
 use aleator::context::{Context, MCMCContext};
 use aleator::{beta, normal};
@@ -19,7 +21,10 @@ fn main() {
         let mut regular_ctx = Context::new(backend.clone());
         for i in 0..*size {
             let _ = regular_ctx
-                .sample(&format!("param_{i}"), &normal(&backend, 0.0, 1.0))
+                .sample(
+                    Address::indexed(Address::static_addr("param"), i as u32),
+                    &normal(&backend, 0.0, 1.0),
+                )
                 .unwrap();
         }
 
@@ -35,7 +40,10 @@ fn main() {
         let mut cow_ctx = MCMCContext::new(backend.clone());
         for i in 0..*size {
             let _ = cow_ctx
-                .sample(&format!("param_{i}"), &normal(&backend, 0.0, 1.0))
+                .sample(
+                    Address::indexed(Address::static_addr("param"), i as u32),
+                    &normal(&backend, 0.0, 1.0),
+                )
                 .unwrap();
         }
 
@@ -60,7 +68,12 @@ fn main() {
 
     let mut ctx = MCMCContext::new(backend.clone());
     for i in 0..20 {
-        let _ = ctx.sample(&format!("param_{i}"), &beta(&backend, 2.0, 2.0)).unwrap();
+        let _ = ctx
+            .sample(
+                Address::indexed(Address::static_addr("param"), i),
+                &beta(&backend, 2.0, 2.0),
+            )
+            .unwrap();
     }
 
     let trace = ctx.trace();
@@ -75,7 +88,7 @@ fn main() {
     let mut copy2 = copy1.propose_copy();
     copy2
         .update_site(
-            &Address::Static("param_5"),
+            &Address::static_addr("param_5"),
             backend.scalar(0.5),
             backend.scalar(-1.0),
             &backend,

@@ -21,10 +21,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut ctx = Context::new(backend.clone());
     let dist = normal(&backend, 0.0, 1.0);
 
-    // Good: Zero allocation
+    // Good: Zero allocation with string literals (automatically creates static addresses)
     let start = Instant::now();
     for _ in 0..10_000 {
-        let _bias = ctx.sample_static("bias", &dist)?;
+        let _bias = ctx.sample("bias", &dist)?; // String literal → static address
     }
     let static_time = start.elapsed();
     println!("   Static address time: {static_time:?}");
@@ -50,10 +50,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut ctx = Context::new(backend.clone());
 
-    // Good: Avoids string allocation in loops
+    // Good: Avoids string allocation in loops using tuples
     let start = Instant::now();
-    for i in 0..10_000 {
-        let _weight = ctx.sample_indexed("weights", i, &dist)?;
+    for i in 0u32..10_000u32 {
+        let _weight = ctx.sample(("weights", i), &dist)?; // Tuple → indexed address
     }
     let indexed_time = start.elapsed();
     println!("   Indexed address time: {indexed_time:?}");
@@ -64,14 +64,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut ctx = Context::new(backend);
 
-    // Model structure
+    // Model structure using ergonomic scope interface
     ctx.enter_scope("encoder");
-    let _enc_weight = ctx.sample_static("weight", &dist)?;
-    let _enc_bias = ctx.sample_static("bias", &dist)?;
+    let _enc_weight = ctx.sample("weight", &dist)?; // String literal → static address
+    let _enc_bias = ctx.sample("bias", &dist)?; // String literal → static address
 
     ctx.enter_scope("attention"); // Now in "encoder/attention"
-    let _attn_q = ctx.sample_static("query", &dist)?;
-    let _attn_k = ctx.sample_static("key", &dist)?;
+    let _attn_q = ctx.sample("query", &dist)?; // String literal → static address
+    let _attn_k = ctx.sample("key", &dist)?; // String literal → static address
     ctx.exit_scope(); // Back to "encoder"
 
     ctx.exit_scope(); // Back to root

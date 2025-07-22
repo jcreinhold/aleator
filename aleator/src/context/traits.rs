@@ -1,6 +1,7 @@
 //! Traits for abstracting over different context types.
 
 use super::{ContextError, ExecutionTrace};
+use crate::address::Address;
 use aleator_core::backend::ComputeBackend;
 use aleator_core::distributions::Distribution;
 
@@ -14,7 +15,7 @@ pub trait ProbabilisticContext<B: ComputeBackend + Clone> {
     /// # Errors
     ///
     /// Returns an error if the sampling process fails.
-    fn sample<D>(&mut self, address: &str, distribution: &D) -> Result<B::Tensor, ContextError>
+    fn sample<D>(&mut self, address: Address, distribution: &D) -> Result<B::Tensor, ContextError>
     where
         D: Distribution<B>;
 
@@ -23,7 +24,7 @@ pub trait ProbabilisticContext<B: ComputeBackend + Clone> {
     /// # Errors
     ///
     /// Returns an error if the observation process fails.
-    fn observe<D>(&mut self, address: &str, distribution: &D, observed_value: B::Tensor) -> Result<(), ContextError>
+    fn observe<D>(&mut self, address: Address, distribution: &D, observed_value: B::Tensor) -> Result<(), ContextError>
     where
         D: Distribution<B>;
 
@@ -31,7 +32,7 @@ pub trait ProbabilisticContext<B: ComputeBackend + Clone> {
     fn backend(&self) -> &B;
 
     /// Enter a new scope.
-    fn enter_scope(&mut self, name: &str);
+    fn enter_scope(&mut self, scope: Address);
 
     /// Exit the current scope.
     fn exit_scope(&mut self);
@@ -41,7 +42,7 @@ pub trait ProbabilisticContext<B: ComputeBackend + Clone> {
     /// # Errors
     ///
     /// Returns an error if the closure execution fails.
-    fn with_scope<T, F>(&mut self, name: &str, f: F) -> Result<T, ContextError>
+    fn with_scope<T, F>(&mut self, scope: Address, f: F) -> Result<T, ContextError>
     where
         F: FnOnce(&mut Self) -> Result<T, ContextError>;
 

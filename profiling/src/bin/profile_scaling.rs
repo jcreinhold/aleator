@@ -32,12 +32,12 @@ fn profile_mcmc_scaling() {
                     let mut sum = 0.0f64;
 
                     for p in 0..n_params {
-                        let param = ctx.sample(&format!("param_{p}"), &beta(ctx.backend(), 1.0f64, 1.0f64))?;
+                        let param = ctx.sample(format!("param_{p}"), &beta(ctx.backend(), 1.0f64, 1.0f64))?;
                         sum += param.as_scalar();
 
                         for o in 0..obs_per_param {
                             ctx.observe(
-                                &format!("param_{p}_obs_{o}"),
+                                format!("param_{p}_obs_{o}"),
                                 &bernoulli(ctx.backend(), param.as_scalar()),
                                 ctx.backend().scalar(1.0f64),
                             )?;
@@ -89,7 +89,7 @@ fn profile_forward_sampling_scaling() {
                     let mut values = Vec::with_capacity(n_params);
 
                     for p in 0..n_params {
-                        let value = ctx.sample(&format!("param_{p}"), &normal(&backend, 0.0f64, 1.0f64))?;
+                        let value = ctx.sample(format!("param_{p}"), &normal(&backend, 0.0f64, 1.0f64))?;
                         values.push(value.as_scalar());
                     }
 
@@ -159,7 +159,7 @@ fn profile_distribution_scaling() {
                             // All normal distributions
                             let mut sum = 0.0f64;
                             for i in 0..5 {
-                                let x = ctx.sample(&format!("normal_{i}"), &normal(ctx.backend(), 0.0f64, 1.0f64))?;
+                                let x = ctx.sample(format!("normal_{i}"), &normal(ctx.backend(), 0.0f64, 1.0f64))?;
                                 sum += x.as_scalar();
                             }
                             sum / 5.0
@@ -175,7 +175,7 @@ fn profile_distribution_scaling() {
                             // All beta distributions (slower)
                             let mut sum = 0.0f64;
                             for i in 0..5 {
-                                let x = ctx.sample(&format!("beta_{i}"), &beta(ctx.backend(), 2.0f64, 5.0f64))?;
+                                let x = ctx.sample(format!("beta_{i}"), &beta(ctx.backend(), 2.0f64, 5.0f64))?;
                                 sum += x.as_scalar();
                             }
                             sum / 5.0
@@ -184,7 +184,7 @@ fn profile_distribution_scaling() {
                             // All gamma distributions
                             let mut sum = 0.0f64;
                             for i in 0..5 {
-                                let x = ctx.sample(&format!("gamma_{i}"), &gamma(ctx.backend(), 2.0f64, 1.0f64))?;
+                                let x = ctx.sample(format!("gamma_{i}"), &gamma(ctx.backend(), 2.0f64, 1.0f64))?;
                                 sum += x.as_scalar();
                             }
                             sum / 5.0

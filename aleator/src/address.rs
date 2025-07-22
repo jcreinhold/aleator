@@ -173,6 +173,71 @@ impl fmt::Display for Address {
     }
 }
 
+/// Trait for types that can be converted to an Address.
+///
+/// This trait provides ergonomic address creation while preserving
+/// performance characteristics:
+/// - `&'static str` → Static address (fastest, ~1ns)
+/// - `String` → Dynamic address (~25ns, heap allocation)
+/// - `&String` → Dynamic address (~25ns, heap allocation + clone)
+/// - `(base, index)` → Indexed address
+///
+/// # Examples
+///
+/// ```rust
+/// # use aleator::address::{Address, IntoAddress};
+/// // Static string literals become static addresses
+/// let addr1: Address = "bias".into_address();
+/// assert!(addr1.is_static());
+///
+/// // Dynamic strings become dynamic addresses
+/// let name = format!("param_{}", 42);
+/// let addr2: Address = name.into_address();
+///
+/// // Tuples become indexed addresses
+/// let addr3: Address = ("weights", 5u32).into_address();
+/// assert_eq!(format!("{addr3}"), "weights[5]");
+/// ```
+pub trait IntoAddress {
+    /// Convert this value into an Address.
+    fn into_address(self) -> Address;
+}
+
+impl IntoAddress for &'static str {
+    #[inline]
+    fn into_address(self) -> Address {
+        Address::static_addr(self)
+    }
+}
+
+impl IntoAddress for String {
+    #[inline]
+    fn into_address(self) -> Address {
+        Address::dynamic(self)
+    }
+}
+
+impl IntoAddress for &String {
+    #[inline]
+    fn into_address(self) -> Address {
+        Address::dynamic(self.clone())
+    }
+}
+
+impl IntoAddress for Address {
+    #[inline]
+    fn into_address(self) -> Address {
+        self
+    }
+}
+
+impl<T: IntoAddress, I: Into<u32>> IntoAddress for (T, I) {
+    #[inline]
+    fn into_address(self) -> Address {
+        Address::indexed(self.0.into_address(), self.1.into())
+    }
+}
+
 /// Builder for constructing addresses incrementally
 #[allow(clippy::missing_const_for_fn)] // Vec::new() is not const in stable Rust
 pub struct AddressBuilder {
@@ -383,5 +448,107 @@ mod tests {
         assert!(display.contains("groups"));
         assert!(display.contains("[0]"));
         assert!(display.contains("value"));
+    }
+
+    // IntoAddress trait tests
+    #[test]
+    fn test_into_address_static_str() {
+        let addr: Address = "bias".into_address();
+        assert!(addr.is_static());
+        assert_eq!(addr.as_static(), Some("bias"));
+        assert_eq!(format!("{addr}"), "bias");
+    }
+
+    #[test]
+    fn test_into_address_string() {
+        let dynamic_name = format!("param_{}", 42);
+        let addr: Address = dynamic_name.into_address();
+        assert!(!addr.is_static());
+        assert_eq!(format!("{addr}"), "param_42");
+    }
+
+    #[test]
+    fn test_into_address_string_ref() {
+        let dynamic_name = format!("param_{}", 42);
+        let addr: Address = (&dynamic_name).into_address();
+        assert!(!addr.is_static());
+        assert_eq!(format!("{addr}"), "param_42");
+    }
+
+    #[test]
+    fn test_into_address_static_str_literal() {
+        // String literals are &'static str and should create static addresses
+        let addr: Address = "static_param".into_address();
+        assert!(addr.is_static());
+        assert_eq!(format!("{addr}"), "static_param");
+    }
+
+    #[test]
+    fn test_into_address_format_ref() {
+        // Common pattern: &format!(...) should work
+        let addr: Address = (&format!("param_{}", 123)).into_address();
+        assert!(!addr.is_static());
+        assert_eq!(format!("{addr}"), "param_123");
+    }
+
+    #[test]
+    fn test_into_address_address() {
+        let original = Address::static_addr("test");
+        let addr: Address = original.clone().into_address();
+        assert_eq!(addr, original);
+    }
+
+    #[test]
+    fn test_into_address_tuple_static_u32() {
+        let addr: Address = ("weights", 5u32).into_address();
+        assert_eq!(format!("{addr}"), "weights[5]");
+    }
+
+    #[test]
+    fn test_into_address_tuple_static_u16() {
+        let addr: Address = ("params", 10u16).into_address();
+        assert_eq!(format!("{addr}"), "params[10]");
+    }
+
+    #[test]
+    fn test_into_address_tuple_string_index() {
+        let base_name = format!("layer_{}", 3);
+        let addr: Address = (base_name, 7u32).into_address();
+        assert_eq!(format!("{addr}"), "layer_3[7]");
+    }
+
+    #[test]
+    fn test_into_address_nested_tuples() {
+        // Create indexed address, then index it again
+        let base_addr: Address = ("matrix", 2u32).into_address();
+        let nested_addr: Address = (base_addr, 5u32).into_address();
+        assert_eq!(format!("{nested_addr}"), "matrix[2][5]");
+    }
+
+    #[test]
+    fn test_into_address_various_integer_types() {
+        // Test different integer types that implement Into<u32>
+        let addr1: Address = ("test", 1u8).into_address();
+        let addr2: Address = ("test", 1u16).into_address();
+        let addr3: Address = ("test", 1u32).into_address();
+
+        assert_eq!(format!("{addr1}"), "test[1]");
+        assert_eq!(format!("{addr2}"), "test[1]");
+        assert_eq!(format!("{addr3}"), "test[1]");
+
+        // Note: usize does not implement Into<u32> to prevent overflow on 32-bit systems
+        // Use explicit conversion: ("test", idx.try_into().unwrap()).into_address() if needed
+    }
+
+    #[test]
+    fn test_into_address_performance_contract() {
+        // Static strings should create static addresses
+        let static_addr: Address = "bias".into_address();
+        assert!(static_addr.is_static());
+
+        // Dynamic strings should create dynamic addresses
+        let dynamic_name = String::from("dynamic_param");
+        let dynamic_addr: Address = dynamic_name.into_address();
+        assert!(!dynamic_addr.is_static());
     }
 }

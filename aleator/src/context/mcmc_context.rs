@@ -7,7 +7,7 @@ use super::cow_trace::CowExecutionTrace;
 use super::error::ContextError;
 use super::trace::{ExecutionTrace, SampleSite};
 use super::traits::ProbabilisticContext;
-use crate::address::Address;
+use crate::address::{Address, IntoAddress};
 use aleator_core::backend::ComputeBackend;
 use aleator_core::distributions::Distribution;
 use rand::rngs::StdRng;
@@ -88,11 +88,12 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
     /// # Errors
     ///
     /// Returns an error if the sampling process fails.
-    pub fn sample<D>(&mut self, address: &str, distribution: &D) -> Result<B::Tensor, ContextError>
+    pub fn sample<A, D>(&mut self, address: A, distribution: &D) -> Result<B::Tensor, ContextError>
     where
+        A: IntoAddress,
         D: Distribution<B>,
     {
-        let full_address = self.make_address_optimized(address);
+        let full_address = self.make_address_from_addr(address.into_address());
 
         // Check replay trace first
         if let Some(replay) = &self.replay_trace {
@@ -138,11 +139,12 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
     /// # Errors
     ///
     /// Returns an error if the observation process fails.
-    pub fn observe<D>(&mut self, address: &str, distribution: &D, observed_value: B::Tensor) -> Result<(), ContextError>
+    pub fn observe<A, D>(&mut self, address: A, distribution: &D, observed_value: B::Tensor) -> Result<(), ContextError>
     where
+        A: IntoAddress,
         D: Distribution<B>,
     {
-        let full_address = self.make_address_optimized(address);
+        let full_address = self.make_address_from_addr(address.into_address());
         let log_prob = distribution.log_prob(&observed_value);
 
         // Record observation in trace
@@ -159,15 +161,13 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
         Ok(())
     }
 
-    /// Optimized address creation that reuses string buffers and caches results.
-    fn make_address_optimized(&self, name: &str) -> Address {
-        let local_addr = Address::dynamic(name);
-
+    /// Helper to build hierarchical addresses from Address types.
+    fn make_address_from_addr(&self, local: Address) -> Address {
         if self.address_stack.is_empty() {
-            local_addr
+            local
         } else {
             // Build hierarchical address from stack
-            let mut result = local_addr;
+            let mut result = local;
             for parent in self.address_stack.iter().rev() {
                 result = Address::hierarchical(parent.clone(), result);
             }
@@ -209,9 +209,8 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
     }
 
     /// Enter a new scope.
-    pub fn enter_scope(&mut self, name: &str) {
-        let addr = Address::dynamic(name);
-        self.address_stack.push(addr);
+    pub fn enter_scope<A: IntoAddress>(&mut self, scope: A) {
+        self.address_stack.push(scope.into_address());
     }
 
     /// Exit the current scope.
@@ -224,11 +223,12 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
     /// # Errors
     ///
     /// Returns an error if the closure returns an error.
-    pub fn with_scope<T, F>(&mut self, name: &str, f: F) -> Result<T, ContextError>
+    pub fn with_scope<A, T, F>(&mut self, scope: A, f: F) -> Result<T, ContextError>
     where
+        A: IntoAddress,
         F: FnOnce(&mut Self) -> Result<T, ContextError>,
     {
-        self.enter_scope(name);
+        self.enter_scope(scope);
         let result = f(self);
         self.exit_scope();
         result
@@ -293,14 +293,14 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
 }
 
 impl<B: ComputeBackend + Clone> ProbabilisticContext<B> for MCMCContext<B> {
-    fn sample<D>(&mut self, address: &str, distribution: &D) -> Result<B::Tensor, ContextError>
+    fn sample<D>(&mut self, address: Address, distribution: &D) -> Result<B::Tensor, ContextError>
     where
         D: Distribution<B>,
     {
         self.sample(address, distribution)
     }
 
-    fn observe<D>(&mut self, address: &str, distribution: &D, observed_value: B::Tensor) -> Result<(), ContextError>
+    fn observe<D>(&mut self, address: Address, distribution: &D, observed_value: B::Tensor) -> Result<(), ContextError>
     where
         D: Distribution<B>,
     {
@@ -311,19 +311,19 @@ impl<B: ComputeBackend + Clone> ProbabilisticContext<B> for MCMCContext<B> {
         self.backend()
     }
 
-    fn enter_scope(&mut self, name: &str) {
-        self.enter_scope(name);
+    fn enter_scope(&mut self, scope: Address) {
+        self.enter_scope(scope);
     }
 
     fn exit_scope(&mut self) {
         self.exit_scope();
     }
 
-    fn with_scope<T, F>(&mut self, name: &str, f: F) -> Result<T, ContextError>
+    fn with_scope<T, F>(&mut self, scope: Address, f: F) -> Result<T, ContextError>
     where
         F: FnOnce(&mut Self) -> Result<T, ContextError>,
     {
-        self.with_scope(name, f)
+        self.with_scope(scope, f)
     }
 
     fn execution_trace(&self) -> ExecutionTrace<B> {

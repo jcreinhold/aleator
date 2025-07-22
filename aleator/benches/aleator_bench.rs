@@ -34,7 +34,7 @@ fn bench_hierarchical_model(c: &mut Criterion) {
                         ctx.with_scope("observations", |ctx| {
                             let mut sum = 0.0;
                             for i in 0..5 {
-                                let x = ctx.with_scope(&i.to_string(), |ctx| {
+                                let x = ctx.with_scope(i.to_string(), |ctx| {
                                     ctx.sample("x", &normal(ctx.backend(), mu.as_scalar(), sigma.as_scalar().abs()))
                                 })?;
                                 sum += x.as_scalar();

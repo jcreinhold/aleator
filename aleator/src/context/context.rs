@@ -4,7 +4,7 @@ use super::error::ContextError;
 use super::parameter_store::ParameterStore;
 use super::trace::{ExecutionTrace, SampleSite};
 use super::traits::ProbabilisticContext;
-use crate::address::Address;
+use crate::address::{Address, IntoAddress};
 use aleator_core::backend::ComputeBackend;
 use aleator_core::distributions::Distribution;
 use rand::rngs::StdRng;
@@ -80,11 +80,12 @@ impl<B: ComputeBackend + Clone> Context<B> {
     /// # Panics
     ///
     /// May panic if the trace lock is poisoned.
-    pub fn sample<D>(&mut self, address: &str, distribution: &D) -> Result<B::Tensor, ContextError>
+    pub fn sample<A, D>(&mut self, address: A, distribution: &D) -> Result<B::Tensor, ContextError>
     where
+        A: IntoAddress,
         D: Distribution<B>,
     {
-        let full_address = self.make_address(address);
+        let full_address = self.make_address_from_addr(address.into_address());
 
         // Check replay trace first
         if let Some(replay) = &self.replay_trace {
@@ -158,269 +159,18 @@ impl<B: ComputeBackend + Clone> Context<B> {
     /// # Panics
     ///
     /// May panic if the trace lock is poisoned.
-    pub fn observe<D>(&mut self, address: &str, distribution: &D, observed_value: B::Tensor) -> Result<(), ContextError>
+    pub fn observe<A, D>(&mut self, address: A, distribution: &D, observed_value: B::Tensor) -> Result<(), ContextError>
     where
+        A: IntoAddress,
         D: Distribution<B>,
     {
-        let full_address = self.make_address(address);
+        let full_address = self.make_address_from_addr(address.into_address());
         let log_prob = distribution.log_prob(&observed_value);
 
         // Record observation in trace
         let dist_info = distribution.dist_info();
         let site = SampleSite {
             address: full_address,
-            value: observed_value,
-            log_prob,
-            distribution_type: dist_info.type_name,
-            is_observed: true,
-        };
-
-        self.trace.write().unwrap().add(site, &self.backend);
-
-        Ok(())
-    }
-
-    /// Zero-allocation sampling for static addresses.
-    ///
-    /// This method avoids string allocation by using a compile-time static string.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the sampling process fails.
-    ///
-    /// # Panics
-    ///
-    /// May panic if the trace lock is poisoned.
-    pub fn sample_static<D>(&mut self, address: &'static str, distribution: &D) -> Result<B::Tensor, ContextError>
-    where
-        D: Distribution<B>,
-    {
-        // Use the static address directly for zero allocation
-        let addr = Address::static_addr(address);
-        let full_address = self.make_address_from_addr(addr);
-
-        // Check replay trace first
-        if let Some(replay) = &self.replay_trace {
-            if let Some(site) = replay.get(&full_address) {
-                let value = site.value.clone();
-                let log_prob = distribution.log_prob(&value);
-
-                // Record in current trace
-                let dist_info = distribution.dist_info();
-                let site = SampleSite {
-                    address: full_address.clone(),
-                    value: value.clone(),
-                    log_prob,
-                    distribution_type: dist_info.type_name,
-                    is_observed: false,
-                };
-
-                self.trace.write().unwrap().add(site, &self.backend);
-
-                return Ok(value);
-            }
-        }
-
-        // Check parameter store
-        if let Some(store) = &self.parameter_store {
-            let address_str = format!("{full_address}");
-            if let Some(value) = store.get(&address_str) {
-                let log_prob = distribution.log_prob(value);
-
-                // Record in trace
-                let dist_info = distribution.dist_info();
-                let site = SampleSite {
-                    address: full_address,
-                    value: value.clone(),
-                    log_prob,
-                    distribution_type: dist_info.type_name,
-                    is_observed: false,
-                };
-
-                self.trace.write().unwrap().add(site, &self.backend);
-
-                return Ok(value.clone());
-            }
-        }
-
-        // Sample new value
-        let value = distribution.sample(&mut self.rng);
-        let log_prob = distribution.log_prob(&value);
-
-        // Record in trace
-        let dist_info = distribution.dist_info();
-        let site = SampleSite {
-            address: full_address,
-            value: value.clone(),
-            log_prob,
-            distribution_type: dist_info.type_name,
-            is_observed: false,
-        };
-
-        self.trace.write().unwrap().add(site, &self.backend);
-
-        Ok(value)
-    }
-
-    /// Efficient indexed sampling for loops.
-    ///
-    /// This method avoids string allocation by using a base address and numeric index.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the sampling process fails.
-    ///
-    /// # Panics
-    ///
-    /// May panic if the trace lock is poisoned.
-    pub fn sample_indexed<D>(
-        &mut self,
-        base: &'static str,
-        index: u32,
-        distribution: &D,
-    ) -> Result<B::Tensor, ContextError>
-    where
-        D: Distribution<B>,
-    {
-        // Create indexed address directly for zero allocation
-        let base_addr = Address::static_addr(base);
-        let full_base = self.make_address_from_addr(base_addr);
-        let indexed_addr = Address::indexed(full_base, index);
-
-        // Check replay trace first
-        if let Some(replay) = &self.replay_trace {
-            if let Some(site) = replay.get(&indexed_addr) {
-                let value = site.value.clone();
-                let log_prob = distribution.log_prob(&value);
-
-                // Record in current trace
-                let dist_info = distribution.dist_info();
-                let site = SampleSite {
-                    address: indexed_addr.clone(),
-                    value: value.clone(),
-                    log_prob,
-                    distribution_type: dist_info.type_name,
-                    is_observed: false,
-                };
-
-                self.trace.write().unwrap().add(site, &self.backend);
-
-                return Ok(value);
-            }
-        }
-
-        // Check parameter store
-        if let Some(store) = &self.parameter_store {
-            let address_str = format!("{indexed_addr}");
-            if let Some(value) = store.get(&address_str) {
-                let log_prob = distribution.log_prob(value);
-
-                // Record in trace
-                let dist_info = distribution.dist_info();
-                let site = SampleSite {
-                    address: indexed_addr,
-                    value: value.clone(),
-                    log_prob,
-                    distribution_type: dist_info.type_name,
-                    is_observed: false,
-                };
-
-                self.trace.write().unwrap().add(site, &self.backend);
-
-                return Ok(value.clone());
-            }
-        }
-
-        // Sample new value
-        let value = distribution.sample(&mut self.rng);
-        let log_prob = distribution.log_prob(&value);
-
-        // Record in trace
-        let dist_info = distribution.dist_info();
-        let site = SampleSite {
-            address: indexed_addr,
-            value: value.clone(),
-            log_prob,
-            distribution_type: dist_info.type_name,
-            is_observed: false,
-        };
-
-        self.trace.write().unwrap().add(site, &self.backend);
-
-        Ok(value)
-    }
-
-    /// Zero-allocation observation for static addresses.
-    ///
-    /// This method avoids string allocation by using a compile-time static string.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the observation process fails.
-    ///
-    /// # Panics
-    ///
-    /// May panic if the trace lock is poisoned.
-    pub fn observe_static<D>(
-        &mut self,
-        address: &'static str,
-        distribution: &D,
-        observed_value: B::Tensor,
-    ) -> Result<(), ContextError>
-    where
-        D: Distribution<B>,
-    {
-        // Use the static address directly for zero allocation
-        let addr = Address::static_addr(address);
-        let full_address = self.make_address_from_addr(addr);
-        let log_prob = distribution.log_prob(&observed_value);
-
-        // Record observation in trace
-        let dist_info = distribution.dist_info();
-        let site = SampleSite {
-            address: full_address,
-            value: observed_value,
-            log_prob,
-            distribution_type: dist_info.type_name,
-            is_observed: true,
-        };
-
-        self.trace.write().unwrap().add(site, &self.backend);
-
-        Ok(())
-    }
-
-    /// Efficient indexed observation for loops.
-    ///
-    /// This method avoids string allocation by using a base address and numeric index.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the observation process fails.
-    ///
-    /// # Panics
-    ///
-    /// May panic if the trace lock is poisoned.
-    pub fn observe_indexed<D>(
-        &mut self,
-        base: &'static str,
-        index: u32,
-        distribution: &D,
-        observed_value: B::Tensor,
-    ) -> Result<(), ContextError>
-    where
-        D: Distribution<B>,
-    {
-        // Create indexed address directly for zero allocation
-        let base_addr = Address::static_addr(base);
-        let full_base = self.make_address_from_addr(base_addr);
-        let indexed_addr = Address::indexed(full_base, index);
-        let log_prob = distribution.log_prob(&observed_value);
-
-        // Record observation in trace
-        let dist_info = distribution.dist_info();
-        let site = SampleSite {
-            address: indexed_addr,
             value: observed_value,
             log_prob,
             distribution_type: dist_info.type_name,
@@ -464,9 +214,8 @@ impl<B: ComputeBackend + Clone> Context<B> {
     }
 
     /// Enter a new scope.
-    pub fn enter_scope(&mut self, name: &str) {
-        let addr = Address::dynamic(name);
-        self.address_stack.push(addr);
+    pub fn enter_scope<A: IntoAddress>(&mut self, scope: A) {
+        self.address_stack.push(scope.into_address());
     }
 
     /// Exit the current scope.
@@ -479,11 +228,12 @@ impl<B: ComputeBackend + Clone> Context<B> {
     /// # Errors
     ///
     /// Returns an error if the closure execution fails.
-    pub fn with_scope<T, F>(&mut self, name: &str, f: F) -> Result<T, ContextError>
+    pub fn with_scope<A, T, F>(&mut self, scope: A, f: F) -> Result<T, ContextError>
     where
+        A: IntoAddress,
         F: FnOnce(&mut Self) -> Result<T, ContextError>,
     {
-        self.enter_scope(name);
+        self.enter_scope(scope);
         let result = f(self);
         self.exit_scope();
         result
@@ -528,12 +278,6 @@ impl<B: ComputeBackend + Clone> Context<B> {
             .map_err(ContextError::NumericalInstability)
     }
 
-    // Helper to build hierarchical addresses from strings (backward compatibility)
-    fn make_address(&self, local: &str) -> Address {
-        let local_addr = Address::dynamic(local);
-        self.make_address_from_addr(local_addr)
-    }
-
     // Helper to build hierarchical addresses from Address types
     fn make_address_from_addr(&self, local: Address) -> Address {
         if self.address_stack.is_empty() {
@@ -550,14 +294,14 @@ impl<B: ComputeBackend + Clone> Context<B> {
 }
 
 impl<B: ComputeBackend + Clone> ProbabilisticContext<B> for Context<B> {
-    fn sample<D>(&mut self, address: &str, distribution: &D) -> Result<B::Tensor, ContextError>
+    fn sample<D>(&mut self, address: Address, distribution: &D) -> Result<B::Tensor, ContextError>
     where
         D: Distribution<B>,
     {
         self.sample(address, distribution)
     }
 
-    fn observe<D>(&mut self, address: &str, distribution: &D, observed_value: B::Tensor) -> Result<(), ContextError>
+    fn observe<D>(&mut self, address: Address, distribution: &D, observed_value: B::Tensor) -> Result<(), ContextError>
     where
         D: Distribution<B>,
     {
@@ -568,19 +312,19 @@ impl<B: ComputeBackend + Clone> ProbabilisticContext<B> for Context<B> {
         self.backend()
     }
 
-    fn enter_scope(&mut self, name: &str) {
-        self.enter_scope(name);
+    fn enter_scope(&mut self, scope: Address) {
+        self.enter_scope(scope);
     }
 
     fn exit_scope(&mut self) {
         self.exit_scope();
     }
 
-    fn with_scope<T, F>(&mut self, name: &str, f: F) -> Result<T, ContextError>
+    fn with_scope<T, F>(&mut self, scope: Address, f: F) -> Result<T, ContextError>
     where
         F: FnOnce(&mut Self) -> Result<T, ContextError>,
     {
-        self.with_scope(name, f)
+        self.with_scope(scope, f)
     }
 
     fn execution_trace(&self) -> ExecutionTrace<B> {

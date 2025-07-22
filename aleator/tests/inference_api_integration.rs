@@ -80,7 +80,7 @@ fn test_hierarchical_model() {
                     let mut group_values = Vec::new();
 
                     for i in 0..3 {
-                        let value = ctx.with_scope(&i.to_string(), |ctx| {
+                        let value = ctx.with_scope(i.to_string(), |ctx| {
                             ctx.sample("value", &normal(ctx.backend(), global_mean.as_scalar(), 2.0))
                         })?;
                         group_values.push(value.as_scalar());

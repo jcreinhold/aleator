@@ -39,7 +39,7 @@ fn main() {
                     // Group-level
                     for group in 0..n_groups {
                         let group_mean = ctx.sample(
-                            &format!("group_{group}_mean"),
+                            format!("group_{group}_mean"),
                             &normal(ctx.backend(), global_mean_scalar, global_std_scalar),
                         )?;
                         let group_mean_scalar = group_mean.as_scalar();
@@ -50,7 +50,7 @@ fn main() {
                             let value = 0.1f64.mul_add(obs as f64, group_mean_scalar);
                             let observation = ctx.backend().scalar(value);
                             ctx.observe(
-                                &format!("obs_{group}_{obs}"),
+                                format!("obs_{group}_{obs}"),
                                 &normal(ctx.backend(), group_mean_scalar, 1.0f64),
                                 observation,
                             )?;

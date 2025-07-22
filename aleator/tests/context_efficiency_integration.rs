@@ -208,7 +208,7 @@ fn test_trace_structure_caching() -> Result<(), Box<dyn std::error::Error>> {
             // Fixed number of observations (consistent trace structure)
             for i in 0..3 {
                 ctx.observe(
-                    &format!("obs_{i}"),
+                    format!("obs_{i}"),
                     &normal(ctx.backend(), param.as_scalar(), 0.1),
                     ctx.backend().scalar(0.0),
                 )?;
@@ -248,7 +248,7 @@ fn benchmark_mcmc_optimization_performance() -> Result<(), Box<dyn std::error::E
             for i in 0..10 {
                 let obs_value = if i < 6 { 1.0 } else { 0.0 }; // 6 successes, 4 failures
                 ctx.observe(
-                    &format!("obs_{i}"),
+                    format!("obs_{i}"),
                     &bernoulli(ctx.backend(), theta_clamped),
                     ctx.backend().scalar(obs_value),
                 )?;
@@ -348,7 +348,7 @@ fn test_context_vs_mcmc_context_performance() -> Result<(), Box<dyn std::error::
             for i in 0..5 {
                 let obs_value = if i < 3 { 1.0 } else { 0.0 }; // 3 successes, 2 failures
                 ctx.observe(
-                    &format!("obs_{i}"),
+                    format!("obs_{i}"),
                     &bernoulli(ctx.backend(), theta_clamped),
                     ctx.backend().scalar(obs_value),
                 )?;
@@ -380,7 +380,7 @@ fn test_context_vs_mcmc_context_performance() -> Result<(), Box<dyn std::error::
             for i in 0..5 {
                 let obs_value = if i < 3 { 1.0 } else { 0.0 }; // 3 successes, 2 failures
                 ctx.observe(
-                    &format!("obs_{i}"),
+                    format!("obs_{i}"),
                     &bernoulli(ctx.backend(), theta_clamped),
                     ctx.backend().scalar(obs_value),
                 )?;

@@ -127,6 +127,7 @@ impl<B: ComputeBackend + Clone> Default for ForwardSampling<B> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::address::Address;
     use crate::context::Context;
     use crate::{beta, normal};
     use aleator_core::backend::NativeBackend;
@@ -140,7 +141,7 @@ mod tests {
         let result = sampler.sample(
             &backend,
             &|ctx: &mut Context<NativeBackend<f64>>| {
-                let x = ctx.sample("x", &normal(ctx.backend(), 0.0, 1.0))?;
+                let x = ctx.sample(Address::static_addr("x"), &normal(ctx.backend(), 0.0, 1.0))?;
                 Ok(x.as_scalar())
             },
             &config,
@@ -167,7 +168,7 @@ mod tests {
         let result1 = sampler.sample(
             &backend,
             &|ctx: &mut Context<NativeBackend<f64>>| {
-                let x = ctx.sample("x", &beta(ctx.backend(), 2.0, 3.0))?;
+                let x = ctx.sample(Address::static_addr("x"), &beta(ctx.backend(), 2.0, 3.0))?;
                 Ok(x.as_scalar())
             },
             &config,
@@ -176,7 +177,7 @@ mod tests {
         let result2 = sampler.sample(
             &backend,
             &|ctx: &mut Context<NativeBackend<f64>>| {
-                let x = ctx.sample("x", &beta(ctx.backend(), 2.0, 3.0))?;
+                let x = ctx.sample(Address::static_addr("x"), &beta(ctx.backend(), 2.0, 3.0))?;
                 Ok(x.as_scalar())
             },
             &config,
