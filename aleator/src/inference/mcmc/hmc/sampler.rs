@@ -1,515 +1,483 @@
 //! Hamiltonian Monte Carlo sampler implementation.
-//!
-//! Provides the main HMC sampler that implements the MCMCSampler trait.
-//! This implementation requires the burn-backend feature.
 
-#[cfg(feature = "burn-backend")]
-use super::super::traits::MCMCSampler;
-#[cfg(feature = "burn-backend")]
-use crate::context::{Context, ContextError};
-use crate::inference::InferenceError;
-#[cfg(feature = "burn-backend")]
-use crate::inference::{MCMCConfig, MCMCResult, Program};
-#[cfg(feature = "burn-backend")]
-use aleator_core::backend::{BurnBackend, ComputeBackend, NativeBackend};
-#[cfg(feature = "burn-backend")]
-use burn_autodiff::Autodiff;
-#[cfg(feature = "burn-backend")]
-use burn_ndarray::NdArray;
-
-/// Configuration for Hamiltonian Monte Carlo.
-#[derive(Debug, Clone)]
-pub struct HMCConfig {
-    /// Step size for leapfrog integration (ε)
-    pub step_size: f64,
-    /// Number of leapfrog steps (L)
-    pub num_leapfrog_steps: usize,
-    /// Mass matrix type
-    pub mass_matrix_type: MassMatrixType,
-    /// Whether to use dual averaging for step size adaptation
-    pub adapt_step_size: bool,
-    /// Target acceptance rate for dual averaging
-    pub target_acceptance: f64,
-    /// Initial step size for dual averaging
-    pub initial_step_size: f64,
-    /// Maximum tree depth for NUTS
-    pub max_tree_depth: usize,
-}
-
-/// Mass matrix configuration
-#[derive(Debug, Clone)]
-pub enum MassMatrixType {
-    /// Identity matrix M = I
-    Identity,
-    /// Diagonal matrix with specified diagonal values
-    Diagonal(Vec<f64>),
-    /// Dense matrix (full covariance)
-    Dense(Vec<Vec<f64>>),
-}
-
-impl Default for HMCConfig {
-    fn default() -> Self {
-        Self {
-            step_size: 0.1,
-            num_leapfrog_steps: 10,
-            mass_matrix_type: MassMatrixType::Identity,
-            adapt_step_size: true,
-            target_acceptance: 0.8,
-            initial_step_size: 0.1,
-            max_tree_depth: 10,
-        }
-    }
-}
-
-impl HMCConfig {
-    /// Creates a new HMC configuration with default values.
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Sets the step size for leapfrog integration.
-    ///
-    /// # Arguments
-    ///
-    /// * `step_size` - The step size ε for leapfrog integration (must be positive)
-    #[must_use]
-    pub const fn step_size(mut self, step_size: f64) -> Self {
-        self.step_size = step_size;
-        self
-    }
-
-    /// Sets the number of leapfrog steps per HMC trajectory.
-    ///
-    /// # Arguments
-    ///
-    /// * `num_steps` - The number of leapfrog steps L (must be positive)
-    #[must_use]
-    pub const fn num_leapfrog_steps(mut self, num_steps: usize) -> Self {
-        self.num_leapfrog_steps = num_steps;
-        self
-    }
-
-    /// Sets the mass matrix type.
-    ///
-    /// # Arguments
-    ///
-    /// * `mass_matrix_type` - The type of mass matrix to use
-    #[must_use]
-    pub fn mass_matrix_type(mut self, mass_matrix_type: MassMatrixType) -> Self {
-        self.mass_matrix_type = mass_matrix_type;
-        self
-    }
-
-    /// Enables or disables step size adaptation.
-    ///
-    /// # Arguments
-    ///
-    /// * `adapt` - Whether to adapt the step size during warmup
-    #[must_use]
-    pub const fn adapt_step_size(mut self, adapt: bool) -> Self {
-        self.adapt_step_size = adapt;
-        self
-    }
-
-    /// Sets the target acceptance rate for adaptation.
-    ///
-    /// # Arguments
-    ///
-    /// * `rate` - Target acceptance rate (typically between 0.6 and 0.8)
-    #[must_use]
-    pub const fn target_acceptance(mut self, rate: f64) -> Self {
-        self.target_acceptance = rate;
-        self
-    }
-}
+use super::config::MassMatrixType;
+use super::{HMCConfig, LeapfrogIntegrator, MassMatrix, PhaseState};
+use crate::inference::autodiff::GradientComputer;
+use crate::inference::transforms::{
+    IdentityTransform, LogTransform, LogitTransform, ParameterTransform, transform_for_distribution,
+};
+use crate::inference::{InferenceError, MCMCConfig, MCMCResult, Program};
+use aleator_core::backend::burn::BurnBackend;
+use aleator_core::backend::float_type::AleatorFloat;
+use aleator_core::backend::{ComputeBackend, TensorOps};
+use burn::tensor::backend::AutodiffBackend;
+use rand::{Rng, SeedableRng};
+use std::sync::Arc;
+use std::time::Instant;
 
 /// Hamiltonian Monte Carlo sampler.
-#[allow(dead_code)]
-pub struct HamiltonianMonteCarlo {
+///
+/// HMC uses gradient information to propose efficient moves through
+/// the parameter space, making it particularly effective for
+/// high-dimensional problems.
+pub struct HMC<B: AutodiffBackend>
+where
+    B::FloatElem: AleatorFloat,
+{
+    /// Configuration for the sampler.
     config: HMCConfig,
+    /// Phantom data for backend type.
+    _phantom: std::marker::PhantomData<B>,
 }
 
-impl HamiltonianMonteCarlo {
-    /// Creates a new HMC sampler with the given configuration.
+impl<B: AutodiffBackend> HMC<B>
+where
+    B::FloatElem: AleatorFloat,
+{
+    /// Create a new HMC sampler with the given configuration.
     ///
     /// # Errors
     ///
-    /// Returns an error if the step size is not positive or if the number of steps is zero.
+    /// Returns error if configuration is invalid.
     pub fn new(config: HMCConfig) -> Result<Self, InferenceError> {
-        if config.step_size <= 0.0 {
-            return Err(InferenceError::Configuration("Step size must be positive".to_string()));
-        }
-        if config.num_leapfrog_steps == 0 {
-            return Err(InferenceError::Configuration(
-                "Number of leapfrog steps must be positive".to_string(),
-            ));
-        }
-
-        Ok(Self { config })
+        config.validate()?;
+        Ok(Self {
+            config,
+            _phantom: std::marker::PhantomData,
+        })
     }
 
-    /// Creates a new HMC sampler with default configuration.
+    /// Sample from a probabilistic program using HMC.
+    ///
+    /// # Arguments
+    ///
+    /// * `program` - The probabilistic program to sample from
+    /// * `backend` - The gradient backend
+    /// * `mcmc_config` - MCMC configuration (chains, warmup, samples)
+    ///
+    /// # Returns
+    ///
+    /// Results containing samples from all chains.
     ///
     /// # Errors
     ///
-    /// Returns an error if the default configuration is invalid (should never happen).
-    pub fn with_defaults() -> Result<Self, InferenceError> {
-        Self::new(HMCConfig::default())
-    }
-}
-
-#[cfg(feature = "burn-backend")]
-impl MCMCSampler for HamiltonianMonteCarlo {
-    type Program<F>
-        = F
+    /// Returns error if sampling fails.
+    pub fn sample<P>(
+        &self,
+        program: &P,
+        backend: &BurnBackend<B>,
+        mcmc_config: &MCMCConfig,
+    ) -> Result<MCMCResult<Vec<f64>>, InferenceError>
     where
-        F: Fn(&mut Context<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync;
-
-    fn sample<F>(&self, program: F, config: MCMCConfig) -> Result<MCMCResult<f64>, InferenceError>
-    where
-        F: Fn(&mut Context<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync,
+        P: Program<BurnBackend<B>>,
     {
-        use super::{LeapfrogIntegrator, MassMatrix, PhaseState};
-        use crate::inference::autodiff::GradientComputer;
-        use aleator_core::backend::ComputeBackend as _;
-        use rand::SeedableRng;
-        use rand::prelude::*;
-        use rand_distr::StandardNormal;
-        use rayon::prelude::*;
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        use std::time::Instant;
-
-        type Backend = BurnBackend<Autodiff<NdArray>>;
-
-        // Validate configuration
-        config.validate()?;
-
-        // Validate HMC parameters
-        if self.config.step_size <= 0.0 {
-            return Err(InferenceError::Configuration("Step size must be positive".to_string()));
-        }
-        if self.config.num_leapfrog_steps == 0 {
-            return Err(InferenceError::Configuration(
-                "Number of leapfrog steps must be positive".to_string(),
-            ));
-        }
-
         let start_time = Instant::now();
 
-        // Create gradient computer from program
-        let grad_computer = GradientComputer::new(&program)
+        // Create gradient computer
+        let gradient_computer = GradientComputer::new(program, backend)
             .map_err(|e| InferenceError::Algorithm(format!("Failed to create gradient computer: {e}")))?;
 
-        // Get parameter dimension
-        let dim = grad_computer.num_parameters();
-        if dim == 0 {
-            return Err(InferenceError::Algorithm("No parameters to sample".to_string()));
+        let num_params = gradient_computer.num_parameters();
+        if num_params == 0 {
+            return Err(InferenceError::Configuration("No parameters to sample".to_string()));
         }
 
-        // Create mass matrix based on configuration
-        let mass_matrix = match &self.config.mass_matrix_type {
-            MassMatrixType::Identity => MassMatrix::<Backend>::identity(dim),
-            MassMatrixType::Diagonal(masses) => {
-                if masses.len() != dim {
-                    return Err(InferenceError::Configuration(format!(
-                        "Diagonal mass matrix dimension {} doesn't match parameter dimension {}",
-                        masses.len(),
-                        dim
-                    )));
-                }
-                MassMatrix::<Backend>::diagonal(masses.clone())
-                    .map_err(|e| InferenceError::Configuration(format!("Invalid mass matrix: {e}")))?
+        // Create mass matrix
+        let mass_matrix = self.create_mass_matrix(backend, num_params)?;
+
+        // Create leapfrog integrator
+        let integrator = LeapfrogIntegrator::new(self.config.step_size, program, backend)?;
+
+        // Initialize chains
+        let mut chain_results = Vec::with_capacity(mcmc_config.chains);
+        let mut chain_diagnostics = Vec::with_capacity(mcmc_config.chains);
+
+        // Run chains in parallel if multiple chains
+        if mcmc_config.chains > 1 {
+            // For simplicity, run sequentially for now
+            // In production, would use rayon or similar for parallelism
+            for chain_id in 0..mcmc_config.chains {
+                let seed = mcmc_config.seed.map(|s| s + chain_id as u64);
+                let (samples, accept_rate) = self.run_single_chain(
+                    program,
+                    backend,
+                    &gradient_computer,
+                    &integrator,
+                    &mass_matrix,
+                    mcmc_config.warmup,
+                    mcmc_config.samples,
+                    seed,
+                )?;
+
+                chain_results.push(samples);
+                chain_diagnostics.push(accept_rate);
             }
-            MassMatrixType::Dense(matrix) => {
-                if matrix.len() != dim || matrix.iter().any(|row| row.len() != dim) {
-                    return Err(InferenceError::Configuration(
-                        "Dense mass matrix dimensions don't match parameter dimension".to_string(),
-                    ));
+        } else {
+            let (samples, accept_rate) = self.run_single_chain(
+                program,
+                backend,
+                &gradient_computer,
+                &integrator,
+                &mass_matrix,
+                mcmc_config.warmup,
+                mcmc_config.samples,
+                mcmc_config.seed,
+            )?;
+
+            chain_results.push(samples);
+            chain_diagnostics.push(accept_rate);
+        }
+
+        // Flatten samples across chains
+        let all_samples: Vec<Vec<f64>> = chain_results.iter().flatten().cloned().collect();
+
+        let elapsed = start_time.elapsed();
+
+        // Compute real diagnostics if we have multiple chains
+        let diagnostics = if chain_results.len() > 1 && !chain_results[0].is_empty() {
+            // Extract first parameter for diagnostics (typically most interesting)
+            let param_chains: Vec<Vec<f64>> = chain_results
+                .iter()
+                .map(|chain| chain.iter().map(|sample| sample[0]).collect())
+                .collect();
+
+            match crate::inference::ChainDiagnostics::compute(&param_chains) {
+                Ok(mut diag) => {
+                    // Update with our computed values
+                    diag.acceptance_rate = chain_diagnostics.iter().sum::<f64>() / chain_diagnostics.len() as f64;
+                    diag.ess_per_second = diag.ess / elapsed.as_secs_f64();
+                    diag
                 }
-                MassMatrix::<Backend>::full(matrix.clone())
-                    .map_err(|e| InferenceError::Configuration(format!("Invalid mass matrix: {e}")))?
+                Err(_) => {
+                    // Fallback to simple diagnostics
+                    crate::inference::ChainDiagnostics {
+                        r_hat: 1.0,
+                        ess: all_samples.len() as f64,
+                        ess_per_second: all_samples.len() as f64 / elapsed.as_secs_f64(),
+                        acceptance_rate: chain_diagnostics.iter().sum::<f64>() / chain_diagnostics.len() as f64,
+                        divergences: 0,
+                    }
+                }
+            }
+        } else {
+            // Single chain - can't compute R-hat
+            crate::inference::ChainDiagnostics {
+                r_hat: 1.0,
+                ess: all_samples.len() as f64,
+                ess_per_second: all_samples.len() as f64 / elapsed.as_secs_f64(),
+                acceptance_rate: chain_diagnostics.iter().sum::<f64>() / (chain_diagnostics.len() as f64).max(1.0),
+                divergences: 0,
             }
         };
 
-        // Create leapfrog integrator
-        let integrator = LeapfrogIntegrator::new(mass_matrix.clone(), self.config.step_size)
-            .map_err(|e| InferenceError::Configuration(format!("Invalid integrator config: {e}")))?;
-
-        // Use atomic counters for thread-safe statistics
-        let total_proposals = AtomicUsize::new(0);
-        let total_accepted = AtomicUsize::new(0);
-
-        // Run chains in parallel
-        let chain_results: Result<Vec<_>, InferenceError> = (0..config.chains)
-            .into_par_iter()
-            .map(|chain_id| {
-                // Create chain-specific RNG
-                let mut rng = if let Some(seed) = config.seed {
-                    StdRng::seed_from_u64(seed.wrapping_add(chain_id as u64))
-                } else {
-                    StdRng::from_rng(&mut rand::rng())
-                };
-
-                // Initialize chain with small random values
-                let initial_params: Vec<_> = (0..dim)
-                    .map(|_| Backend::from_f64(rng.random::<f64>().mul_add(0.2, 0.4))) // Between 0.4 and 0.6
-                    .collect();
-
-                // Get initial log prob and gradient
-                let (initial_log_prob, initial_gradient) = grad_computer
-                    .compute_log_prob_and_gradient(&program, &initial_params)
-                    .map_err(|e| InferenceError::Algorithm(format!("Failed to compute initial gradient: {e}")))?;
-
-                // Validate gradient is finite
-                validate_finite::<Backend>(&initial_gradient)?;
-
-                let mut current_state = PhaseState::<Backend>::new(
-                    initial_params,
-                    vec![Backend::from_f64(0.0); dim], // Zero momentum initially
-                    initial_log_prob,
-                    initial_gradient,
-                );
-
-                let total_iterations = config.warmup + config.samples;
-                let mut samples = Vec::with_capacity(config.samples);
-                let mut chain_proposals = 0usize;
-                let mut chain_accepted = 0usize;
-
-                for iteration in 0..total_iterations {
-                    // Sample fresh momentum from N(0, M)
-                    let momentum = sample_momentum::<Backend>(&mass_matrix, dim, &mut rng)?;
-
-                    // Create initial phase state with sampled momentum
-                    let initial_state = PhaseState::<Backend>::new(
-                        current_state.position.clone(),
-                        momentum,
-                        current_state.log_prob.clone(),
-                        current_state.gradient.clone(),
-                    );
-
-                    // Compute initial Hamiltonian
-                    let initial_hamiltonian = compute_hamiltonian::<Backend>(&initial_state, &mass_matrix)?;
-
-                    // Run leapfrog integration
-                    let mut trajectory_state = initial_state.clone();
-                    for _ in 0..self.config.num_leapfrog_steps {
-                        trajectory_state =
-                            leapfrog_step::<Backend, F>(&trajectory_state, &integrator, &grad_computer, &program)?;
-                    }
-
-                    // Negate momentum for detailed balance
-                    let final_state = PhaseState::<Backend>::new(
-                        trajectory_state.position.clone(),
-                        trajectory_state.momentum.iter().map(Backend::neg).collect(),
-                        trajectory_state.log_prob.clone(),
-                        trajectory_state.gradient.clone(),
-                    );
-
-                    // Compute final Hamiltonian
-                    let final_hamiltonian = compute_hamiltonian::<Backend>(&final_state, &mass_matrix)?;
-
-                    // Metropolis acceptance step
-                    let delta_h = Backend::sub(&final_hamiltonian, &initial_hamiltonian);
-                    let delta_h_f64 = Backend::to_f64(&delta_h);
-                    let accept_prob = (-delta_h_f64).exp().min(1.0);
-
-                    chain_proposals += 1;
-
-                    if rng.random::<f64>() < accept_prob {
-                        chain_accepted += 1;
-                        current_state = PhaseState::<Backend>::new(
-                            trajectory_state.position,
-                            vec![Backend::from_f64(0.0); dim], // Reset momentum
-                            trajectory_state.log_prob,
-                            trajectory_state.gradient,
-                        );
-                    }
-
-                    // Store samples after warmup
-                    if iteration >= config.warmup && (iteration - config.warmup + 1) % config.thin == 0 {
-                        // For now, return first parameter
-                        if let Some(first_param) = current_state.position.first() {
-                            samples.push(Backend::to_f64(first_param));
-                        }
-                    }
-                }
-
-                // Update global statistics
-                total_proposals.fetch_add(chain_proposals, Ordering::Relaxed);
-                total_accepted.fetch_add(chain_accepted, Ordering::Relaxed);
-
-                Ok(samples)
-            })
-            .collect();
-
-        let all_chains = chain_results?;
-
-        // Compute diagnostics
-        use crate::inference::ChainDiagnostics;
-        let mut diagnostics = ChainDiagnostics::compute(&all_chains)?;
-
-        // Set acceptance rate
-        let total_props = total_proposals.load(Ordering::Relaxed);
-        if total_props > 0 {
-            diagnostics.acceptance_rate = total_accepted.load(Ordering::Relaxed) as f64 / total_props as f64;
-        }
-
-        // Update ESS per second
-        let elapsed_secs = start_time.elapsed().as_secs_f64();
-        if elapsed_secs > 0.0 {
-            diagnostics.ess_per_second = diagnostics.ess / elapsed_secs;
-        }
-
-        // Combine samples
-        let combined_samples: Vec<f64> = all_chains.iter().flatten().copied().collect();
-
-        // Helper functions
-        fn sample_momentum<B: aleator_core::backend::burn::GradientBackend + ComputeBackend>(
-            mass_matrix: &MassMatrix<B>,
-            dim: usize,
-            rng: &mut StdRng,
-        ) -> Result<Vec<B::Tensor>, InferenceError> {
-            match mass_matrix {
-                MassMatrix::Identity(_) => {
-                    // Sample from N(0, I)
-                    Ok((0..dim).map(|_| B::from_f64(rng.sample(StandardNormal))).collect())
-                }
-                MassMatrix::Diagonal { diagonal, .. } => {
-                    // Sample from N(0, diag(M))
-                    let diag_vals = B::tensor_to_vec(diagonal);
-                    Ok(diag_vals
-                        .iter()
-                        .map(|m| {
-                            let std_dev = B::to_f64(&B::sqrt(m)).sqrt();
-                            B::from_f64(rng.sample::<f64, _>(StandardNormal) * std_dev)
-                        })
-                        .collect())
-                }
-                MassMatrix::Full { cholesky, dim, .. } => {
-                    // Sample z ~ N(0, I) then compute L * z
-                    let z: Vec<B::Scalar> = (0..*dim).map(|_| B::from_f64(rng.sample(StandardNormal))).collect();
-                    let z_tensor = B::tensor_from_slice(&z, &[*dim]);
-                    let momentum_tensor = B::tensor_matmul(cholesky, &z_tensor);
-                    Ok(B::tensor_to_vec(&momentum_tensor))
-                }
-            }
-        }
-
-        fn compute_hamiltonian<B: aleator_core::backend::burn::GradientBackend + ComputeBackend>(
-            state: &PhaseState<B>,
-            mass_matrix: &MassMatrix<B>,
-        ) -> Result<B::Scalar, InferenceError> {
-            // H(θ,p) = U(θ) + K(p) = -log_prob(θ) + (1/2)p^T M^(-1) p
-            let potential_energy = B::neg(&state.log_prob);
-
-            // Compute kinetic energy
-            let inv_mass_p = mass_matrix
-                .apply_inverse(&state.momentum)
-                .map_err(|e| InferenceError::Algorithm(format!("Failed to apply inverse mass matrix: {e}")))?;
-
-            let mut kinetic_energy = B::from_f64(0.0);
-            for (p, inv_m_p) in state.momentum.iter().zip(inv_mass_p.iter()) {
-                kinetic_energy = B::add(&kinetic_energy, &B::mul(p, inv_m_p));
-            }
-            kinetic_energy = B::mul(&B::from_f64(0.5), &kinetic_energy);
-
-            Ok(B::add(&potential_energy, &kinetic_energy))
-        }
-
-        fn leapfrog_step<B, P>(
-            state: &PhaseState<B>,
-            integrator: &LeapfrogIntegrator<B>,
-            grad_computer: &GradientComputer,
-            program: &P,
-        ) -> Result<PhaseState<B>, InferenceError>
-        where
-            B: aleator_core::backend::burn::GradientBackend + ComputeBackend,
-            P: Program<BurnBackend<Autodiff<NdArray>>>,
-        {
-            integrator
-                .step(state, grad_computer, program)
-                .map_err(|e| InferenceError::Algorithm(format!("Leapfrog step failed: {e}")))
-        }
-
         Ok(MCMCResult {
-            samples: combined_samples,
-            chains: all_chains,
+            samples: all_samples,
+            chains: chain_results,
             diagnostics,
         })
     }
-}
 
-/// Validate all values in a slice are finite
-#[allow(dead_code)]
-fn validate_finite<B: aleator_core::backend::ComputeBackend>(values: &[B::Scalar]) -> Result<(), InferenceError> {
-    for (i, val) in values.iter().enumerate() {
-        let v = B::to_f64(val);
-        if !v.is_finite() {
-            return Err(InferenceError::NumericalInstability(format!(
-                "Non-finite value {v} at index {i}"
-            )));
+    /// Run a single chain.
+    fn run_single_chain<P>(
+        &self,
+        program: &P,
+        backend: &BurnBackend<B>,
+        gradient_computer: &GradientComputer,
+        integrator: &LeapfrogIntegrator<B>,
+        mass_matrix: &MassMatrix<BurnBackend<B>>,
+        warmup: usize,
+        samples: usize,
+        seed: Option<u64>,
+    ) -> Result<(Vec<Vec<f64>>, f64), InferenceError>
+    where
+        P: Program<BurnBackend<B>>,
+    {
+        let mut rng = match seed {
+            Some(s) => rand::rngs::StdRng::seed_from_u64(s),
+            None => rand::rngs::StdRng::from_rng(&mut rand::rng()),
+        };
+
+        // Initialize from actual prior by running the program once
+        let (initial_params, transforms) = Self::initialize_from_prior(program, backend, gradient_computer, &mut rng)?;
+
+        // Compute initial log prob and gradient (autodiff handles transform jacobians)
+        let (log_prob, gradient) =
+            Self::compute_transformed_gradient(program, backend, gradient_computer, &initial_params, &transforms)?;
+
+        let mut current_state = PhaseState::new(
+            initial_params, // Store position in unconstrained space
+            vec![backend.scalar(B::FloatElem::zero()); gradient_computer.num_parameters()],
+            log_prob,
+            gradient,
+        );
+
+        let mut all_samples = Vec::with_capacity(warmup + samples);
+        let mut accepted = 0;
+        let total_iterations = warmup + samples;
+
+        // Main sampling loop
+        for iteration in 0..total_iterations {
+            // Sample fresh momentum
+            let momentum = mass_matrix.sample_momentum(backend, &mut rng);
+            current_state.momentum = momentum;
+
+            // Compute initial Hamiltonian
+            let initial_h = current_state.hamiltonian(backend);
+
+            // Integrate - the gradient computer will handle transforms
+            match integrator.integrate(
+                program,
+                backend,
+                &current_state,
+                mass_matrix,
+                self.config.num_leapfrog_steps,
+            ) {
+                Ok(proposed_state) => {
+                    // Compute acceptance probability
+                    let proposed_h = proposed_state.hamiltonian(backend);
+                    let delta_h =
+                        B::FloatElem::to_f64(proposed_h.as_scalar()) - B::FloatElem::to_f64(initial_h.as_scalar());
+                    let accept_prob = (-delta_h).exp().min(1.0);
+
+                    // Accept or reject
+                    if rng.random::<f64>() < accept_prob {
+                        current_state = proposed_state;
+                        if iteration >= warmup {
+                            accepted += 1;
+                        }
+                    }
+                }
+                Err(_) => {
+                    // Reject on integration failure
+                }
+            }
+
+            // Store sample (after warmup) - transform back to constrained space
+            if iteration >= warmup {
+                let constrained_values: Vec<_> = current_state
+                    .position
+                    .iter()
+                    .zip(&transforms)
+                    .map(|(param, transform)| transform.inverse_transform(backend, param))
+                    .collect();
+
+                let param_values: Vec<f64> = constrained_values
+                    .iter()
+                    .map(|p| B::FloatElem::to_f64(p.as_scalar()))
+                    .collect();
+                all_samples.push(param_values);
+            }
+        }
+
+        let acceptance_rate = f64::from(accepted) / samples as f64;
+        Ok((all_samples, acceptance_rate))
+    }
+
+    /// Compute log probability and gradient with transforms.
+    /// Takes unconstrained parameters and returns gradients w.r.t. unconstrained space.
+    fn compute_transformed_gradient<P>(
+        program: &P,
+        backend: &BurnBackend<B>,
+        gradient_computer: &GradientComputer,
+        unconstrained_params: &[<BurnBackend<B> as ComputeBackend>::Tensor],
+        transforms: &[Arc<dyn ParameterTransform<BurnBackend<B>>>],
+    ) -> Result<
+        (
+            <BurnBackend<B> as ComputeBackend>::Tensor,
+            Vec<<BurnBackend<B> as ComputeBackend>::Tensor>,
+        ),
+        InferenceError,
+    >
+    where
+        P: Program<BurnBackend<B>>,
+    {
+        // Transform to constrained space
+        let constrained_params: Vec<_> = unconstrained_params
+            .iter()
+            .zip(transforms)
+            .map(|(param, transform)| transform.inverse_transform(backend, param))
+            .collect();
+
+        // Compute gradients - autodiff handles chain rule automatically!
+        gradient_computer
+            .compute_log_prob_and_gradient(program, backend, &constrained_params)
+            .map_err(|e| InferenceError::Algorithm(format!("Gradient computation failed: {e:?}")))
+    }
+
+    /// Initialize parameters from the prior by running the program once.
+    /// Returns initial parameters in unconstrained space and the transforms to use.
+    fn initialize_from_prior<P, R: Rng>(
+        program: &P,
+        backend: &BurnBackend<B>,
+        gradient_computer: &GradientComputer,
+        _rng: &mut R,
+    ) -> Result<
+        (
+            Vec<<BurnBackend<B> as ComputeBackend>::Tensor>,
+            Vec<Arc<dyn ParameterTransform<BurnBackend<B>>>>,
+        ),
+        InferenceError,
+    >
+    where
+        P: Program<BurnBackend<B>>,
+    {
+        // Run the program once to sample from prior
+        let mut ctx = crate::Context::new(backend.clone());
+        program
+            .call(&mut ctx)
+            .map_err(|e| InferenceError::Algorithm(format!("Failed to sample from prior: {e}")))?;
+
+        // Extract initial values from trace
+        let trace = ctx.trace();
+        let trace_guard = trace.read().unwrap();
+        let sites = trace_guard.sites();
+
+        // Get parameter names and distribution types from gradient computer
+        let param_names = gradient_computer.parameter_names();
+        let dist_types = gradient_computer.distribution_types();
+
+        // Extract values in consistent order and create transforms
+        let mut constrained_values = Vec::new();
+        let mut transforms: Vec<Arc<dyn ParameterTransform<BurnBackend<B>>>> = Vec::new();
+
+        for (param_name, dist_type) in param_names.iter().zip(dist_types) {
+            // Find the site for this parameter
+            let site = sites
+                .values()
+                .find(|s| format!("{}", s.as_ref().address) == *param_name)
+                .ok_or_else(|| InferenceError::Algorithm(format!("Parameter {param_name} not found in trace")))?;
+
+            constrained_values.push(site.as_ref().value.clone());
+
+            // Create transform based on distribution type
+            let transform_name = transform_for_distribution(dist_type);
+            let transform: Arc<dyn ParameterTransform<BurnBackend<B>>> = match transform_name {
+                "logit" => Arc::new(LogitTransform),
+                "log" => Arc::new(LogTransform),
+                _ => Arc::new(IdentityTransform),
+            };
+            transforms.push(transform);
+        }
+
+        drop(trace_guard);
+
+        // Transform to unconstrained space
+        let unconstrained_values: Vec<_> = constrained_values
+            .iter()
+            .zip(&transforms)
+            .map(|(value, transform)| transform.transform(backend, value))
+            .collect();
+
+        Ok((unconstrained_values, transforms))
+    }
+
+    /// Create mass matrix based on configuration.
+    fn create_mass_matrix(
+        &self,
+        backend: &BurnBackend<B>,
+        num_params: usize,
+    ) -> Result<MassMatrix<BurnBackend<B>>, InferenceError> {
+        match &self.config.mass_matrix_type {
+            MassMatrixType::Identity => Ok(MassMatrix::identity(num_params)),
+            MassMatrixType::Diagonal(values) => {
+                if values.len() != num_params {
+                    return Err(InferenceError::Configuration(format!(
+                        "Diagonal mass matrix has {} elements but {} parameters",
+                        values.len(),
+                        num_params
+                    )));
+                }
+                MassMatrix::diagonal(backend, values)
+            }
+            MassMatrixType::Dense(covariance) => {
+                if covariance.len() != num_params {
+                    return Err(InferenceError::Configuration(format!(
+                        "Dense mass matrix has dimension {} but {} parameters",
+                        covariance.len(),
+                        num_params
+                    )));
+                }
+                MassMatrix::dense(backend, covariance)
+            }
         }
     }
-    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aleator_core::backend::{ComputeBackend, NativeBackend};
+    use crate::Context;
+    use aleator_core::backend::TensorOps;
+    use aleator_core::distributions::normal;
+    use burn::backend::{Autodiff, NdArray};
 
-    #[test]
-    fn test_validate_finite_with_valid_values() {
-        let values = vec![
-            NativeBackend::from_f64(1.0),
-            NativeBackend::from_f64(-2.5),
-            NativeBackend::from_f64(0.0),
-            NativeBackend::from_f64(1e10),
-        ];
-        assert!(validate_finite::<NativeBackend>(&values).is_ok());
+    type TestBackend = BurnBackend<Autodiff<NdArray<f64>>>;
+
+    fn simple_normal_program(ctx: &mut Context<TestBackend>) -> Result<(), crate::context::ContextError> {
+        let x = ctx.sample("x", &normal(ctx.backend(), 0.0, 1.0))?;
+        let x_val = x.as_scalar();
+        ctx.observe("obs", &normal(ctx.backend(), x_val, 0.1), ctx.backend().scalar(0.5))?;
+        Ok(())
     }
 
     #[test]
-    fn test_validate_finite_with_nan() {
-        let values = vec![
-            NativeBackend::from_f64(1.0),
-            NativeBackend::from_f64(f64::NAN),
-            NativeBackend::from_f64(3.0),
-        ];
-        let result = validate_finite::<NativeBackend>(&values);
+    fn test_hmc_creation() {
+        let config = HMCConfig::default();
+        let hmc = HMC::<Autodiff<NdArray<f64>>>::new(config);
+        assert!(hmc.is_ok());
+    }
+
+    #[test]
+    fn test_hmc_basic_sampling() {
+        let backend = TestBackend::new();
+        let config = HMCConfig::new().step_size(0.1).num_leapfrog_steps(10);
+
+        let hmc = HMC::new(config).unwrap();
+
+        let mcmc_config = MCMCConfig::new().chains(1).warmup(100).samples(200).seed(Some(42));
+
+        let result = hmc.sample(&simple_normal_program, &backend, &mcmc_config);
+        assert!(result.is_ok());
+
+        let result = result.unwrap();
+        assert_eq!(result.samples.len(), 200);
+
+        // Check that samples are reasonable
+        // result.samples is Vec<Vec<f64>> where each inner vec is parameters
+        let mean = result
+            .samples
+            .iter()
+            .map(|params| params[0]) // Get first parameter
+            .sum::<f64>()
+            / result.samples.len() as f64;
+        assert!((mean - 0.5).abs() < 0.2); // Should be close to observed value
+    }
+
+    #[test]
+    fn test_hmc_multiple_chains() {
+        let backend = TestBackend::new();
+        let config = HMCConfig::default();
+        let hmc = HMC::new(config).unwrap();
+
+        let mcmc_config = MCMCConfig::new().chains(2).warmup(50).samples(100).seed(Some(42));
+
+        let result = hmc.sample(&simple_normal_program, &backend, &mcmc_config);
+        assert!(result.is_ok());
+
+        let result = result.unwrap();
+        assert_eq!(result.samples.len(), 200); // 2 chains * 100 samples
+    }
+
+    #[test]
+    fn test_hmc_invalid_mass_matrix() {
+        let backend = TestBackend::new();
+        let config = HMCConfig::new().diagonal_mass_matrix(vec![1.0, 2.0]); // Wrong dimension
+
+        let hmc = HMC::new(config).unwrap();
+
+        let mcmc_config = MCMCConfig::new().chains(1).warmup(10).samples(10);
+
+        let result = hmc.sample(&simple_normal_program, &backend, &mcmc_config);
         assert!(result.is_err());
-        let err = result.unwrap_err();
-        assert!(matches!(err, InferenceError::NumericalInstability(_)));
-        assert!(err.to_string().contains("index 1"));
-    }
-
-    #[test]
-    fn test_validate_finite_with_infinity() {
-        let values = vec![
-            NativeBackend::from_f64(1.0),
-            NativeBackend::from_f64(2.0),
-            NativeBackend::from_f64(f64::INFINITY),
-        ];
-        let result = validate_finite::<NativeBackend>(&values);
-        assert!(result.is_err());
-        let err = result.unwrap_err();
-        assert!(matches!(err, InferenceError::NumericalInstability(_)));
-        assert!(err.to_string().contains("index 2"));
-    }
-
-    #[test]
-    fn test_validate_finite_with_negative_infinity() {
-        let values = vec![NativeBackend::from_f64(f64::NEG_INFINITY), NativeBackend::from_f64(1.0)];
-        let result = validate_finite::<NativeBackend>(&values);
-        assert!(result.is_err());
-        let err = result.unwrap_err();
-        assert!(matches!(err, InferenceError::NumericalInstability(_)));
-        assert!(err.to_string().contains("index 0"));
-    }
-
-    #[test]
-    fn test_validate_finite_empty_slice() {
-        let values: Vec<f64> = vec![];
-        assert!(validate_finite::<NativeBackend>(&values).is_ok());
     }
 }

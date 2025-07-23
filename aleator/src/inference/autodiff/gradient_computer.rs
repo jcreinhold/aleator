@@ -55,6 +55,8 @@ pub enum GradientError {
 pub struct GradientComputer {
     /// Names of the program's parameters
     parameter_names: Vec<String>,
+    /// Distribution types for each parameter
+    distribution_types: Vec<String>,
     /// Number of parameters
     num_params: usize,
 }
@@ -73,11 +75,12 @@ impl GradientComputer {
         B: AutodiffBackend,
         B::FloatElem: AleatorFloat,
     {
-        let parameter_names = discover_parameters(program, backend)?;
+        let (parameter_names, distribution_types) = discover_parameters(program, backend)?;
         let num_params = parameter_names.len();
 
         Ok(Self {
             parameter_names,
+            distribution_types,
             num_params,
         })
     }
@@ -90,6 +93,11 @@ impl GradientComputer {
     /// Get the parameter names.
     pub fn parameter_names(&self) -> &[String] {
         &self.parameter_names
+    }
+
+    /// Get the distribution types for each parameter.
+    pub fn distribution_types(&self) -> &[String] {
+        &self.distribution_types
     }
 
     /// Compute log probability and gradients for the given parameters.
@@ -224,7 +232,10 @@ impl GradientComputer {
 /// # Panics
 ///
 /// Panics if trace is not unwrappable.
-pub fn discover_parameters<P, B>(program: &P, backend: &BurnBackend<B>) -> Result<Vec<String>, GradientError>
+pub fn discover_parameters<P, B>(
+    program: &P,
+    backend: &BurnBackend<B>,
+) -> Result<(Vec<String>, Vec<String>), GradientError>
 where
     P: Program<BurnBackend<B>>,
     B: AutodiffBackend,
@@ -236,16 +247,25 @@ where
     let trace = ctx.trace();
     let trace_guard = trace.read().unwrap();
     let sites = trace_guard.sites();
-    let mut param_names: Vec<String> = sites
+
+    // Collect parameter info as (name, distribution_type) pairs
+    let mut param_info: Vec<(String, String)> = sites
         .values()
         .filter(|site| !site.as_ref().is_observed)
-        .map(|site| format!("{}", site.as_ref().address))
+        .map(|site| {
+            let site_ref = site.as_ref();
+            (format!("{}", site_ref.address), site_ref.distribution_type.clone())
+        })
         .collect();
     drop(trace_guard);
 
-    // Sort parameter names to ensure consistent ordering
-    param_names.sort();
-    Ok(param_names)
+    // Sort by parameter names to ensure consistent ordering
+    param_info.sort_by(|a, b| a.0.cmp(&b.0));
+
+    // Split into separate vectors
+    let (param_names, dist_types): (Vec<_>, Vec<_>) = param_info.into_iter().unzip();
+
+    Ok((param_names, dist_types))
 }
 
 /// Compute gradients for arbitrary programs using parameter injection.
@@ -345,8 +365,9 @@ mod tests {
             Ok(())
         }
 
-        let params = discover_parameters(&test_program, &backend).unwrap();
-        assert_eq!(params, vec!["x", "y"]);
+        let (param_names, dist_types) = discover_parameters(&test_program, &backend).unwrap();
+        assert_eq!(param_names, vec!["x", "y"]);
+        assert_eq!(dist_types, vec!["Normal", "Normal"]);
     }
 
     #[test]
@@ -364,6 +385,7 @@ mod tests {
         let gradient_computer = GradientComputer::new(&test_program, &backend).unwrap();
         assert_eq!(gradient_computer.num_parameters(), 1);
         assert_eq!(gradient_computer.parameter_names(), vec!["x"]);
+        assert_eq!(gradient_computer.distribution_types(), vec!["Normal"]);
 
         let params = vec![backend.scalar(1.0)];
         let (log_prob, gradients) = gradient_computer

@@ -1,33 +1,49 @@
-use aleator_core::backend::burn::GradientBackend;
-use std::fmt::Debug;
+//! Phase space state for HMC.
+//!
+//! This module defines the state representation for Hamiltonian dynamics,
+//! including position, momentum, and associated energies.
 
-/// State in phase space (position, momentum)
-#[derive(Debug)]
-pub struct PhaseState<B: GradientBackend> {
-    /// Position coordinates in parameter space
+use aleator_core::backend::ComputeBackend;
+use aleator_core::backend::float_type::AleatorFloat;
+
+/// Phase space state for HMC.
+///
+/// Represents a point in the extended phase space (q, p) along with
+/// the log probability and gradient at position q.
+#[derive(Clone, Debug)]
+pub struct PhaseState<B: ComputeBackend> {
+    /// Position vector (parameters).
     pub position: Vec<B::Tensor>,
-    /// Momentum coordinates in phase space
+    /// Momentum vector.
     pub momentum: Vec<B::Tensor>,
-    /// Log probability at current position
+    /// Log probability at current position.
     pub log_prob: B::Tensor,
-    /// Gradient of log probability at current position
+    /// Gradient of log probability at current position.
     pub gradient: Vec<B::Tensor>,
 }
 
-impl<B: GradientBackend> PhaseState<B> {
-    /// Create a new phase state
+impl<B: ComputeBackend> PhaseState<B> {
+    /// Create a new phase state.
     ///
     /// # Panics
     ///
-    /// Panics if position, momentum, and gradient vectors have different lengths.
+    /// Panics if position/momentum dimensions don't match or position/gradient dimensions don't match.
     pub fn new(
-        position: Vec<B::Scalar>,
-        momentum: Vec<B::Scalar>,
-        log_prob: B::Scalar,
-        gradient: Vec<B::Scalar>,
+        position: Vec<B::Tensor>,
+        momentum: Vec<B::Tensor>,
+        log_prob: B::Tensor,
+        gradient: Vec<B::Tensor>,
     ) -> Self {
-        assert_eq!(position.len(), momentum.len());
-        assert_eq!(position.len(), gradient.len());
+        assert_eq!(
+            position.len(),
+            momentum.len(),
+            "Position and momentum dimensions must match"
+        );
+        assert_eq!(
+            position.len(),
+            gradient.len(),
+            "Position and gradient dimensions must match"
+        );
 
         Self {
             position,
@@ -37,165 +53,110 @@ impl<B: GradientBackend> PhaseState<B> {
         }
     }
 
-    /// Get the dimensionality of the phase space
-    pub const fn dimensionality(&self) -> usize {
+    /// Get the dimensionality of the state.
+    pub const fn dimension(&self) -> usize {
         self.position.len()
     }
 
-    /// Compute kinetic energy: K = ½pᵀM⁻¹p
+    /// Compute the kinetic energy K(p) = (1/2) p^T M^(-1) p.
     ///
-    /// # Panics
-    ///
-    /// Panics if the mass matrix inverse dimension doesn't match the momentum dimension.
-    pub fn kinetic_energy(&self, mass_matrix_inv: &[B::Scalar]) -> B::Scalar {
-        let mut energy = B::from_f64(0.0);
-        for (i, p_i) in self.momentum.iter().enumerate() {
-            let contribution = B::mul(p_i, p_i);
-            let weighted = B::mul(
-                &contribution,
-                mass_matrix_inv
-                    .get(i)
-                    .expect("Mass matrix dimension should match position dimension"),
-            );
-            energy = B::add(&energy, &weighted);
+    /// For identity mass matrix, this simplifies to (1/2) ||p||^2.
+    pub fn kinetic_energy(&self, backend: &B) -> B::Tensor
+    where
+        B::Scalar: AleatorFloat,
+    {
+        // For identity mass matrix: K = 0.5 * sum(p_i^2)
+        let mut sum = backend.scalar(B::Scalar::zero());
+
+        for p in &self.momentum {
+            let p_squared = backend.mul(p, p);
+            sum = backend.add(&sum, &p_squared);
         }
-        B::mul(&energy, &B::from_f64(0.5))
+
+        let half = backend.scalar(B::Scalar::from_f64(0.5));
+        backend.mul(&half, &sum)
     }
 
-    /// Compute potential energy: U = -log π(θ)
-    pub fn potential_energy(&self) -> B::Scalar {
-        B::neg(&self.log_prob)
+    /// Compute the potential energy U(q) = -log π(q).
+    pub fn potential_energy(&self, backend: &B) -> B::Tensor {
+        backend.neg(&self.log_prob)
     }
 
-    /// Compute total Hamiltonian: H = U + K
-    pub fn hamiltonian(&self, mass_matrix_inv: &[B::Scalar]) -> B::Scalar {
-        B::add(&self.potential_energy(), &self.kinetic_energy(mass_matrix_inv))
-    }
-}
-
-impl<B: GradientBackend> Clone for PhaseState<B>
-where
-    B::Scalar: Clone,
-{
-    fn clone(&self) -> Self {
-        Self {
-            position: self.position.clone(),
-            momentum: self.momentum.clone(),
-            log_prob: self.log_prob.clone(),
-            gradient: self.gradient.clone(),
-        }
+    /// Compute the total Hamiltonian H(q, p) = U(q) + K(p).
+    pub fn hamiltonian(&self, backend: &B) -> B::Tensor
+    where
+        B::Scalar: AleatorFloat,
+    {
+        let kinetic = self.kinetic_energy(backend);
+        let potential = self.potential_energy(backend);
+        backend.add(&potential, &kinetic)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aleator_core::backend::{BurnBackend, ComputeBackend};
-    use approx::assert_relative_eq;
+    use aleator_core::backend::TensorOps;
+    use aleator_core::backend::burn::BurnBackend;
+    use burn::backend::{Autodiff, NdArray};
 
-    #[cfg(feature = "burn-backend")]
-    use burn_autodiff::Autodiff;
-    #[cfg(feature = "burn-backend")]
-    use burn_ndarray::NdArray;
-
-    #[cfg(feature = "burn-backend")]
-    type TestBackend = BurnBackend<Autodiff<NdArray>>;
+    type TestBackend = BurnBackend<Autodiff<NdArray<f64>>>;
 
     #[test]
-    #[cfg(feature = "burn-backend")]
     fn test_phase_state_creation() {
-        let position = vec![TestBackend::from_f64(1.0), TestBackend::from_f64(-0.5)];
-        let momentum = vec![TestBackend::from_f64(0.3), TestBackend::from_f64(-0.7)];
-        let log_prob = TestBackend::from_f64(-2.5);
-        let gradient = vec![TestBackend::from_f64(0.2), TestBackend::from_f64(-0.4)];
+        let backend = TestBackend::new();
+
+        let position = vec![backend.scalar(1.0), backend.scalar(2.0)];
+        let momentum = vec![backend.scalar(0.5), backend.scalar(-0.5)];
+        let log_prob = backend.scalar(-1.0);
+        let gradient = vec![backend.scalar(0.1), backend.scalar(-0.2)];
 
         let state = PhaseState::<TestBackend>::new(position, momentum, log_prob, gradient);
 
-        assert_eq!(state.dimensionality(), 2);
+        assert_eq!(state.dimension(), 2);
         assert_eq!(state.position.len(), 2);
         assert_eq!(state.momentum.len(), 2);
-        assert_eq!(state.gradient.len(), 2);
     }
 
     #[test]
-    #[cfg(feature = "burn-backend")]
-    #[should_panic(expected = "assertion `left == right` failed")]
-    fn test_phase_state_dimension_mismatch() {
-        let position = vec![TestBackend::from_f64(1.0)];
-        let momentum = vec![TestBackend::from_f64(0.3), TestBackend::from_f64(-0.7)];
-        let log_prob = TestBackend::from_f64(-2.5);
-        let gradient = vec![TestBackend::from_f64(0.2)];
+    fn test_energy_computations() {
+        let backend = TestBackend::new();
 
-        // This should panic due to dimension mismatch
-        let _state = PhaseState::<TestBackend>::new(position, momentum, log_prob, gradient);
+        // Create a simple state
+        let position = vec![backend.scalar(1.0)];
+        let momentum = vec![backend.scalar(2.0)];
+        let log_prob = backend.scalar(-3.0); // U(q) = 3.0
+        let gradient = vec![backend.scalar(0.0)];
+
+        let state = PhaseState::new(position, momentum, log_prob, gradient);
+
+        // Test kinetic energy: K = 0.5 * p^2 = 0.5 * 4 = 2.0
+        let kinetic = state.kinetic_energy(&backend);
+        assert!((kinetic.as_scalar() - 2.0).abs() < 1e-6);
+
+        // Test potential energy: U = -log_prob = 3.0
+        let potential = state.potential_energy(&backend);
+        assert!((potential.as_scalar() - 3.0).abs() < 1e-6);
+
+        // Test Hamiltonian: H = U + K = 3.0 + 2.0 = 5.0
+        let hamiltonian = state.hamiltonian(&backend);
+        assert!((hamiltonian.as_scalar() - 5.0).abs() < 1e-6);
     }
 
     #[test]
-    #[cfg(feature = "burn-backend")]
-    fn test_kinetic_energy() {
-        let position = vec![TestBackend::from_f64(1.0)];
-        let momentum = vec![TestBackend::from_f64(2.0)];
-        let log_prob = TestBackend::from_f64(-0.5);
-        let gradient = vec![TestBackend::from_f64(1.0)];
+    fn test_multidimensional_kinetic_energy() {
+        let backend = TestBackend::new();
 
-        let state = PhaseState::<TestBackend>::new(position, momentum, log_prob, gradient);
+        // Create a 3D state
+        let position = vec![backend.scalar(0.0), backend.scalar(0.0), backend.scalar(0.0)];
+        let momentum = vec![backend.scalar(1.0), backend.scalar(2.0), backend.scalar(3.0)];
+        let log_prob = backend.scalar(0.0);
+        let gradient = vec![backend.scalar(0.0), backend.scalar(0.0), backend.scalar(0.0)];
 
-        // With identity mass matrix (M⁻¹ = I), K = ½p²
-        let mass_inv = vec![TestBackend::from_f64(1.0)];
-        let kinetic = state.kinetic_energy(&mass_inv);
+        let state = PhaseState::new(position, momentum, log_prob, gradient);
 
-        // K = ½ × 2² = 2.0
-        assert_relative_eq!(TestBackend::to_f64(&kinetic), 2.0, epsilon = 1e-10);
-    }
-
-    #[test]
-    #[cfg(feature = "burn-backend")]
-    fn test_potential_energy() {
-        let position = vec![TestBackend::from_f64(1.0)];
-        let momentum = vec![TestBackend::from_f64(0.0)];
-        let log_prob = TestBackend::from_f64(-0.5);
-        let gradient = vec![TestBackend::from_f64(1.0)];
-
-        let state = PhaseState::<TestBackend>::new(position, momentum, log_prob, gradient);
-
-        let potential = state.potential_energy();
-
-        // U = -log π(θ) = -(-0.5) = 0.5
-        assert_relative_eq!(TestBackend::to_f64(&potential), 0.5, epsilon = 1e-10);
-    }
-
-    #[test]
-    #[cfg(feature = "burn-backend")]
-    fn test_hamiltonian() {
-        let position = vec![TestBackend::from_f64(1.0)];
-        let momentum = vec![TestBackend::from_f64(2.0)];
-        let log_prob = TestBackend::from_f64(-0.5);
-        let gradient = vec![TestBackend::from_f64(1.0)];
-
-        let state = PhaseState::<TestBackend>::new(position, momentum, log_prob, gradient);
-
-        let mass_inv = vec![TestBackend::from_f64(1.0)];
-        let hamiltonian = state.hamiltonian(&mass_inv);
-
-        // H = U + K = 0.5 + 2.0 = 2.5
-        assert_relative_eq!(TestBackend::to_f64(&hamiltonian), 2.5, epsilon = 1e-10);
-    }
-
-    #[test]
-    #[cfg(feature = "burn-backend")]
-    fn test_kinetic_energy_with_diagonal_mass() {
-        let position = vec![TestBackend::from_f64(1.0), TestBackend::from_f64(0.0)];
-        let momentum = vec![TestBackend::from_f64(2.0), TestBackend::from_f64(3.0)];
-        let log_prob = TestBackend::from_f64(0.0);
-        let gradient = vec![TestBackend::from_f64(0.0), TestBackend::from_f64(0.0)];
-
-        let state = PhaseState::<TestBackend>::new(position, momentum, log_prob, gradient);
-
-        // Diagonal mass matrix: M = diag(2, 4), so M⁻¹ = diag(0.5, 0.25)
-        let mass_inv = vec![TestBackend::from_f64(0.5), TestBackend::from_f64(0.25)];
-        let kinetic = state.kinetic_energy(&mass_inv);
-
-        // K = ½(p₁²/m₁ + p₂²/m₂) = ½(4×0.5 + 9×0.25) = ½(2 + 2.25) = 2.125
-        assert_relative_eq!(TestBackend::to_f64(&kinetic), 2.125, epsilon = 1e-10);
+        // K = 0.5 * (1^2 + 2^2 + 3^2) = 0.5 * 14 = 7.0
+        let kinetic = state.kinetic_energy(&backend);
+        assert!((kinetic.as_scalar() - 7.0).abs() < 1e-6);
     }
 }

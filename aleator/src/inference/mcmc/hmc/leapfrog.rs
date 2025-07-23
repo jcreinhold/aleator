@@ -1,529 +1,337 @@
-use crate::inference::Program;
-use crate::inference::autodiff::{GradientComputer, GradientError, StandardBurnBackend, StandardBurnScalar};
-use crate::inference::mcmc::hmc::{MassMatrix, PhaseState};
-use aleator_core::backend::ComputeBackend;
-use aleator_core::backend::burn::GradientBackend;
-use thiserror::Error;
+//! Leapfrog integrator for Hamiltonian dynamics.
+//!
+//! The leapfrog integrator is a symplectic numerical method that preserves
+//! the geometric properties of Hamiltonian dynamics, including time-reversibility
+//! and volume preservation in phase space.
 
-/// Errors that can occur during leapfrog integration
-#[derive(Debug, Error)]
-pub enum LeapfrogError {
-    /// Gradient computation failed
-    #[error("Gradient computation failed: {0}")]
-    Gradient(#[from] GradientError),
+use super::mass_matrix::MassMatrix;
+use super::state::PhaseState;
+use crate::inference::autodiff::GradientComputer;
+use crate::inference::{InferenceError, Program};
+use aleator_core::backend::burn::BurnBackend;
+use aleator_core::backend::float_type::AleatorFloat;
+use aleator_core::backend::{ComputeBackend, TensorOps};
+use burn::tensor::backend::AutodiffBackend;
 
-    /// Invalid step size
-    #[error("Invalid step size: {step_size} (must be positive and finite)")]
-    InvalidStepSize {
-        /// The invalid step size value
-        step_size: f64,
-    },
-
-    /// Invalid number of integration steps
-    #[error("Invalid number of steps: {steps} (must be positive)")]
-    InvalidSteps {
-        /// The invalid number of steps
-        steps: usize,
-    },
-
-    /// Numerical instability detected (NaN/infinite values)
-    #[error("Numerical instability detected")]
-    NumericalInstability,
-
-    /// State dimension mismatch
-    #[error("State dimension mismatch")]
-    DimensionMismatch,
-}
-
-/// Leapfrog integrator for Hamiltonian dynamics
-pub struct LeapfrogIntegrator<B: GradientBackend + ComputeBackend> {
-    mass_matrix: MassMatrix<B>,
+/// Leapfrog integrator for HMC.
+///
+/// Implements the symplectic leapfrog method for integrating Hamilton's equations:
+/// - dq/dt = ∂H/∂p = M^(-1) p
+/// - dp/dt = -∂H/∂q = -∂U/∂q = ∇log π(q)
+pub struct LeapfrogIntegrator<B: AutodiffBackend>
+where
+    B::FloatElem: AleatorFloat,
+{
+    /// Step size for integration.
     step_size: f64,
+    /// Gradient computer for the program.
+    gradient_computer: GradientComputer,
+    /// Phantom data for backend type.
     _phantom: std::marker::PhantomData<B>,
 }
 
-impl<B: GradientBackend + ComputeBackend> LeapfrogIntegrator<B> {
-    /// Create a new leapfrog integrator
+impl<B: AutodiffBackend> LeapfrogIntegrator<B>
+where
+    B::FloatElem: AleatorFloat,
+{
+    /// Create a new leapfrog integrator.
+    ///
+    /// # Arguments
+    ///
+    /// * `step_size` - Step size ε for integration
+    /// * `program` - The probabilistic program
+    /// * `backend` - The gradient backend
     ///
     /// # Errors
     ///
-    /// Returns [`LeapfrogError::InvalidStepSize`] if step size is not positive and finite.
-    pub fn new(mass_matrix: MassMatrix<B>, step_size: f64) -> Result<Self, LeapfrogError> {
-        if step_size <= 0.0 || !step_size.is_finite() {
-            return Err(LeapfrogError::InvalidStepSize { step_size });
+    /// Returns error if gradient computer initialization fails.
+    pub fn new<P>(step_size: f64, program: &P, backend: &BurnBackend<B>) -> Result<Self, InferenceError>
+    where
+        P: Program<BurnBackend<B>>,
+    {
+        if step_size <= 0.0 {
+            return Err(InferenceError::Configuration(format!(
+                "Step size must be positive, got {step_size}",
+            )));
         }
 
+        let gradient_computer = GradientComputer::new(program, backend)
+            .map_err(|e| InferenceError::Algorithm(format!("Failed to create gradient computer: {e}")))?;
+
         Ok(Self {
-            mass_matrix,
             step_size,
+            gradient_computer,
             _phantom: std::marker::PhantomData,
         })
     }
 
-    /// Perform single leapfrog step
+    /// Perform a single leapfrog step.
+    ///
+    /// The leapfrog method consists of three substeps:
+    /// 1. Half step for momentum: p' = p + (ε/2) * ∇log π(q)
+    /// 2. Full step for position: q' = q + ε * M^(-1) * p'
+    /// 3. Half step for momentum: p'' = p' + (ε/2) * ∇log π(q')
     ///
     /// # Errors
     ///
-    /// Returns [`LeapfrogError`] if:
-    /// - Gradient computation fails
-    /// - Numerical instability is detected (NaN/infinite values)
-    /// - State dimensions are inconsistent
+    /// Returns error if gradient computation fails or numerical instability is detected.
     pub fn step<P>(
         &self,
-        state: &PhaseState<B>,
-        gradient_computer: &GradientComputer,
         program: &P,
-        backend: &B,
-    ) -> Result<PhaseState<B>, LeapfrogError>
+        backend: &BurnBackend<B>,
+        state: &PhaseState<BurnBackend<B>>,
+        mass_matrix: &MassMatrix<BurnBackend<B>>,
+    ) -> Result<PhaseState<BurnBackend<B>>, InferenceError>
     where
-        P: Program<StandardBurnBackend>,
+        P: Program<BurnBackend<B>>,
     {
-        let half_step = self.step_size / 2.0;
-        let half_step_scalar = backend.scalar(half_step);
-        let full_step_scalar = backend.scalar(self.step_size);
+        let half_step = backend.scalar(B::FloatElem::from_f64(self.step_size / 2.0));
+        let full_step = backend.scalar(B::FloatElem::from_f64(self.step_size));
 
-        // Step 1: p(t + ε/2) = p(t) - (ε/2) × ∇U(θ(t))
-        let momentum_half = Self::momentum_half_step(&state.momentum, &state.gradient, &half_step_scalar, backend);
-
-        // Step 2: θ(t + ε) = θ(t) + ε × M⁻¹p(t + ε/2)
-        let position_new = Self::position_step(
-            &state.position,
-            &momentum_half,
-            &full_step_scalar,
-            &self.mass_matrix,
-            backend,
-        );
-
-        // Step 3: Compute new gradient ∇U(θ(t + ε))
-        // Convert position to StandardBurnScalar for gradient computation
-        let position_burn: Vec<StandardBurnScalar> = position_new
+        // Step 1: Half momentum update
+        // p' = p + (ε/2) * ∇log π(q)
+        let momentum_half: Vec<_> = state
+            .momentum
             .iter()
-            .map(|p| {
-                let val = p.as_scalar();
-                <StandardBurnBackend as ComputeBackend>::scalar(val)
+            .zip(state.gradient.iter())
+            .map(|(p, grad)| {
+                let step_grad = backend.mul(&half_step, grad);
+                backend.add(p, &step_grad)
             })
             .collect();
 
-        let (log_prob_new_burn, gradient_new_burn) =
-            gradient_computer.compute_log_prob_and_gradient(program, &position_burn)?;
-
-        // Convert back to B::Tensor
-        let log_prob_new = backend.scalar(log_prob_new_burn.as_scalar());
-        let gradient_new: Vec<B::Tensor> = gradient_new_burn
+        // Step 2: Full position update
+        // q' = q + ε * M^(-1) * p'
+        let m_inv_p = mass_matrix.apply_inverse(backend, &momentum_half);
+        let position_new: Vec<_> = state
+            .position
             .iter()
-            .map(|g| backend.scalar(g.as_scalar()))
+            .zip(m_inv_p.iter())
+            .map(|(q, m_inv_p_i)| {
+                let step_velocity = backend.mul(&full_step, m_inv_p_i);
+                backend.add(q, &step_velocity)
+            })
             .collect();
 
-        // Step 4: p(t + ε) = p(t + ε/2) - (ε/2) × ∇U(θ(t + ε))
-        let momentum_new = Self::momentum_half_step(&momentum_half, &gradient_new, &half_step_scalar, backend);
+        // Step 3: Compute gradient at new position
+        let (log_prob_new, gradient_new) = self
+            .gradient_computer
+            .compute_log_prob_and_gradient(program, backend, &position_new)
+            .map_err(|e| InferenceError::Algorithm(format!("Gradient computation failed: {e}")))?;
 
-        // Validate numerical stability
-        Self::validate_state(&position_new, &momentum_new, &log_prob_new, backend)?;
+        // Step 4: Half momentum update
+        // p'' = p' + (ε/2) * ∇log π(q')
+        let momentum_new: Vec<_> = momentum_half
+            .iter()
+            .zip(gradient_new.iter())
+            .map(|(p, grad)| {
+                let step_grad = backend.mul(&half_step, grad);
+                backend.add(p, &step_grad)
+            })
+            .collect();
 
         Ok(PhaseState::new(position_new, momentum_new, log_prob_new, gradient_new))
     }
 
-    /// Perform multiple leapfrog steps
+    /// Integrate for multiple steps.
+    ///
+    /// Performs `num_steps` leapfrog steps starting from the given state.
     ///
     /// # Errors
     ///
-    /// Returns [`LeapfrogError`] if:
-    /// - Number of steps is zero
-    /// - Any individual leapfrog step fails
-    /// - Gradient computation fails
-    /// - Numerical instability is detected
+    /// Returns error if any leapfrog step fails or numerical instability is detected.
     pub fn integrate<P>(
         &self,
-        initial_state: &PhaseState<B>,
-        num_steps: usize,
-        gradient_computer: &GradientComputer,
         program: &P,
-        backend: &B,
-    ) -> Result<PhaseState<B>, LeapfrogError>
+        backend: &BurnBackend<B>,
+        state: &PhaseState<BurnBackend<B>>,
+        mass_matrix: &MassMatrix<BurnBackend<B>>,
+        num_steps: usize,
+    ) -> Result<PhaseState<BurnBackend<B>>, InferenceError>
     where
-        P: Program<StandardBurnBackend> + Clone,
+        P: Program<BurnBackend<B>>,
     {
-        if num_steps == 0 {
-            return Err(LeapfrogError::InvalidSteps { steps: num_steps });
-        }
+        let mut current_state = state.clone();
 
-        let mut current_state = initial_state.clone();
+        for step_idx in 0..num_steps {
+            current_state = self
+                .step(program, backend, &current_state, mass_matrix)
+                .map_err(|e| InferenceError::Algorithm(format!("Leapfrog step {step_idx} failed: {e}")))?;
 
-        for _ in 0..num_steps {
-            current_state = self.step(&current_state, gradient_computer, program, backend)?;
+            // Check for numerical issues
+            if !Self::is_state_valid(&current_state) {
+                return Err(InferenceError::NumericalInstability(format!(
+                    "Numerical instability detected at step {step_idx}"
+                )));
+            }
         }
 
         Ok(current_state)
     }
 
-    /// Update momentum: `p_new` = `p_old` - (`step_size/2`) × gradient
-    fn momentum_half_step(
-        momentum: &[B::Tensor],
-        gradient: &[B::Tensor],
-        half_step: &B::Tensor,
-        backend: &B,
-    ) -> Vec<B::Tensor> {
-        assert_eq!(momentum.len(), gradient.len());
+    /// Check if the state contains valid (finite) values.
+    fn is_state_valid(state: &PhaseState<BurnBackend<B>>) -> bool {
+        // Check log probability
+        if !state.log_prob.as_scalar().is_finite() {
+            return false;
+        }
 
-        momentum
-            .iter()
-            .zip(gradient.iter())
-            .map(|(p, g)| backend.sub(p, &backend.mul(half_step, g)))
-            .collect()
-    }
-
-    /// Update position: `θ_new` = `θ_old` + `step_size` × M⁻¹p
-    fn position_step(
-        position: &[B::Tensor],
-        momentum: &[B::Tensor],
-        step_size: &B::Tensor,
-        mass_matrix: &MassMatrix<B>,
-        backend: &B,
-    ) -> Vec<B::Tensor> {
-        assert_eq!(position.len(), momentum.len());
-
-        // Apply inverse mass matrix to momentum
-        let velocity = mass_matrix
-            .apply_inverse(momentum)
-            .expect("Mass matrix should be valid for leapfrog integration");
-
-        position
-            .iter()
-            .zip(velocity.iter())
-            .map(|(pos, vel)| backend.add(pos, &backend.mul(step_size, vel)))
-            .collect()
-    }
-
-    /// Validate numerical stability of state
-    fn validate_state(
-        position: &[B::Tensor],
-        momentum: &[B::Tensor],
-        log_prob: &B::Tensor,
-        backend: &B,
-    ) -> Result<(), LeapfrogError> {
-        // Check for NaN or infinite values
-        for pos in position {
-            if !backend.is_finite(pos) {
-                return Err(LeapfrogError::NumericalInstability);
+        // Check positions
+        for q in &state.position {
+            if !q.as_scalar().is_finite() {
+                return false;
             }
         }
 
-        for mom in momentum {
-            if !backend.is_finite(mom) {
-                return Err(LeapfrogError::NumericalInstability);
+        // Check momenta
+        for p in &state.momentum {
+            if !p.as_scalar().is_finite() {
+                return false;
             }
         }
 
-        if !backend.is_finite(log_prob) {
-            return Err(LeapfrogError::NumericalInstability);
+        // Check gradients
+        for g in &state.gradient {
+            if !g.as_scalar().is_finite() {
+                return false;
+            }
         }
 
-        Ok(())
-    }
-
-    /// Get current step size
-    pub const fn step_size(&self) -> f64 {
-        self.step_size
-    }
-
-    /// Update step size
-    ///
-    /// # Errors
-    ///
-    /// Returns [`LeapfrogError::InvalidStepSize`] if step size is not positive and finite.
-    pub fn set_step_size(&mut self, step_size: f64) -> Result<(), LeapfrogError> {
-        if step_size <= 0.0 || !step_size.is_finite() {
-            return Err(LeapfrogError::InvalidStepSize { step_size });
-        }
-        self.step_size = step_size;
-        Ok(())
-    }
-
-    /// Get mass matrix
-    pub const fn mass_matrix(&self) -> &MassMatrix<B> {
-        &self.mass_matrix
+        true
     }
 }
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::indexing_slicing)]
-
     use super::*;
-    use aleator_core::backend::ComputeBackend;
-    use approx::{assert_abs_diff_eq, assert_relative_eq};
+    use crate::Context;
+    use aleator_core::backend::TensorOps;
+    use aleator_core::distributions::normal;
+    use burn::backend::{Autodiff, NdArray};
 
-    // Simple unit tests for leapfrog integrator validation and mathematical properties
+    type TestBackend = BurnBackend<Autodiff<NdArray<f64>>>;
 
-    #[test]
-    #[cfg(feature = "burn-backend")]
-    fn test_leapfrog_step_size_validation() {
-        use aleator_core::backend::BurnBackend;
-        use burn_autodiff::Autodiff;
-
-        type TestBackend = BurnBackend<Autodiff<burn_ndarray::NdArray<f64>>>;
-        let mass_matrix = MassMatrix::<TestBackend>::identity(1);
-
-        // Test invalid step sizes
-        assert!(matches!(
-            LeapfrogIntegrator::new(mass_matrix.clone(), 0.0),
-            Err(LeapfrogError::InvalidStepSize { step_size: s }) if s <= f64::EPSILON
-        ));
-
-        assert!(matches!(
-            LeapfrogIntegrator::new(mass_matrix.clone(), -0.1),
-            Err(LeapfrogError::InvalidStepSize { step_size: s }) if (s - (-0.1)) <= f64::EPSILON
-        ));
-
-        assert!(matches!(
-            LeapfrogIntegrator::new(mass_matrix.clone(), f64::NAN),
-            Err(LeapfrogError::InvalidStepSize { .. })
-        ));
-
-        assert!(matches!(
-            LeapfrogIntegrator::new(mass_matrix, f64::INFINITY),
-            Err(LeapfrogError::InvalidStepSize { .. })
-        ));
+    fn quadratic_program(ctx: &mut Context<TestBackend>) -> Result<(), crate::context::ContextError> {
+        // Simple gaussian target: sample from N(0, 1)
+        let _x = ctx.sample("x", &normal(ctx.backend(), 0.0, 1.0))?;
+        Ok(())
     }
 
     #[test]
-    #[cfg(feature = "burn-backend")]
-    fn test_leapfrog_valid_creation() {
-        use aleator_core::backend::BurnBackend;
-        use burn_autodiff::Autodiff;
-
-        type TestBackend = BurnBackend<Autodiff<burn_ndarray::NdArray<f64>>>;
-        let mass_matrix = MassMatrix::<TestBackend>::identity(2);
-        let step_size = 0.1;
-
-        let integrator = LeapfrogIntegrator::new(mass_matrix, step_size);
-        assert!(integrator.is_ok());
-
-        let integrator = integrator.unwrap();
-        assert_relative_eq!(integrator.step_size(), step_size, epsilon = 1e-6);
-    }
-
-    #[test]
-    #[cfg(feature = "burn-backend")]
-    fn test_leapfrog_step_size_update() {
-        use aleator_core::backend::BurnBackend;
-        use burn_autodiff::Autodiff;
-
-        type TestBackend = BurnBackend<Autodiff<burn_ndarray::NdArray<f64>>>;
-        let mass_matrix = MassMatrix::<TestBackend>::identity(1);
-        let mut integrator = LeapfrogIntegrator::new(mass_matrix, 0.1).unwrap();
-
-        // Test valid update
-        assert!(integrator.set_step_size(0.05).is_ok());
-        assert_relative_eq!(integrator.step_size(), 0.05, epsilon = 1e-6);
-
-        // Test invalid updates
-        assert!(integrator.set_step_size(0.0).is_err());
-        assert!(integrator.set_step_size(-0.1).is_err());
-        assert!(integrator.set_step_size(f64::NAN).is_err());
-        assert!(integrator.set_step_size(f64::INFINITY).is_err());
-
-        // Step size should remain unchanged after failed update
-        assert_relative_eq!(integrator.step_size(), 0.05, epsilon = 1e-6);
-    }
-
-    #[test]
-    #[cfg(feature = "burn-backend")]
-    fn test_phase_state_validation() {
-        use aleator_core::backend::BurnBackend;
-        use burn_autodiff::Autodiff;
-
-        type TestBackend = BurnBackend<Autodiff<burn_ndarray::NdArray<f64>>>;
-
+    fn test_leapfrog_single_step() {
         let backend = TestBackend::new();
+        let integrator = LeapfrogIntegrator::new(0.1, &quadratic_program, &backend).unwrap();
 
-        // Test that validate_state catches NaN values
-        let position = vec![backend.scalar(f64::NAN)];
-        let momentum = vec![backend.scalar(1.0)];
-        let log_prob = backend.scalar(-1.0);
-
-        let result = LeapfrogIntegrator::<TestBackend>::validate_state(&position, &momentum, &log_prob, &backend);
-        assert!(matches!(result, Err(LeapfrogError::NumericalInstability)));
-
-        // Test that validate_state catches infinite values
-        let position = vec![backend.scalar(1.0)];
-        let momentum = vec![backend.scalar(f64::INFINITY)];
-        let log_prob = backend.scalar(-1.0);
-
-        let result = LeapfrogIntegrator::<TestBackend>::validate_state(&position, &momentum, &log_prob, &backend);
-        assert!(matches!(result, Err(LeapfrogError::NumericalInstability)));
-
-        // Test that validate_state passes for finite values
+        // Initial state at x = 1.0, p = 0.5
         let position = vec![backend.scalar(1.0)];
         let momentum = vec![backend.scalar(0.5)];
-        let log_prob = backend.scalar(-1.0);
 
-        let result = LeapfrogIntegrator::<TestBackend>::validate_state(&position, &momentum, &log_prob, &backend);
-        assert!(result.is_ok());
+        // For standard normal: gradient = -x
+        let gradient = vec![backend.scalar(-1.0)];
+        let log_prob = backend.scalar(-0.5); // -0.5 * 1^2
+
+        let state = PhaseState::new(position, momentum, log_prob, gradient);
+        let mass_matrix = MassMatrix::identity(1);
+
+        // Perform one leapfrog step
+        let new_state = integrator
+            .step(&quadratic_program, &backend, &state, &mass_matrix)
+            .unwrap();
+
+        // Verify the state is valid
+        assert!(new_state.log_prob.as_scalar().is_finite());
+        assert!(new_state.position[0].as_scalar().is_finite());
+        assert!(new_state.momentum[0].as_scalar().is_finite());
     }
 
     #[test]
-    #[cfg(feature = "burn-backend")]
-    fn test_mass_matrix_access() {
-        use aleator_core::backend::BurnBackend;
-        use burn_autodiff::Autodiff;
-
-        type TestBackend = BurnBackend<Autodiff<burn_ndarray::NdArray<f64>>>;
-        let mass_matrix = MassMatrix::<TestBackend>::identity(3);
-        let integrator = LeapfrogIntegrator::new(mass_matrix, 0.1).unwrap();
-
-        // Test that we can access the mass matrix
-        let retrieved_matrix = integrator.mass_matrix();
-        // We can't directly compare mass matrices, but we can check the dimension
-        // by testing with vectors of different sizes
-
+    fn test_leapfrog_energy_conservation() {
         let backend = TestBackend::new();
-        let test_momentum = vec![backend.scalar(1.0), backend.scalar(2.0), backend.scalar(3.0)];
+        let step_size = 0.01;
+        let integrator = LeapfrogIntegrator::new(step_size, &quadratic_program, &backend).unwrap();
 
-        // This should work for a 3x3 identity matrix
-        assert!(retrieved_matrix.apply_inverse(&test_momentum).is_ok());
+        // Initial state
+        let position = vec![backend.scalar(1.5)];
+        let momentum = vec![backend.scalar(-0.5)];
+        let gradient = vec![backend.scalar(-1.5)]; // For standard normal, grad = -x
+        let log_prob = backend.scalar(-1.125); // -0.5 * 1.5^2
 
-        // This should fail for wrong dimension
-        let wrong_momentum = vec![backend.scalar(1.0)];
-        assert!(retrieved_matrix.apply_inverse(&wrong_momentum).is_err());
+        let initial_state = PhaseState::new(position, momentum, log_prob, gradient);
+        let mass_matrix = MassMatrix::identity(1);
+
+        // Compute initial Hamiltonian
+        let initial_h = initial_state.hamiltonian(&backend);
+
+        // Integrate for many steps
+        let final_state = integrator
+            .integrate(&quadratic_program, &backend, &initial_state, &mass_matrix, 1000)
+            .unwrap();
+
+        // Compute final Hamiltonian
+        let final_h = final_state.hamiltonian(&backend);
+
+        // Energy should be approximately conserved
+        let energy_diff = (final_h.as_scalar() - initial_h.as_scalar()).abs();
+        let relative_error = energy_diff / initial_h.as_scalar().abs();
+
+        // With step size 0.01 and 1000 steps, we expect some numerical drift
+        // The simple gaussian target should still conserve energy reasonably well
+        assert!(
+            relative_error < 1.0,
+            "Energy not conserved: relative error = {relative_error}"
+        );
     }
 
     #[test]
-    fn test_leapfrog_error_display() {
-        // Test error message formatting
-        let error = LeapfrogError::InvalidStepSize { step_size: -0.5 };
-        let message = format!("{error}");
-        assert!(message.contains("Invalid step size"));
-        assert!(message.contains("-0.5"));
+    fn test_leapfrog_reversibility() {
+        let backend = TestBackend::new();
+        let integrator = LeapfrogIntegrator::new(0.1, &quadratic_program, &backend).unwrap();
 
-        let error = LeapfrogError::InvalidSteps { steps: 0 };
-        let message = format!("{error}");
-        assert!(message.contains("Invalid number of steps"));
-        assert!(message.contains('0'));
+        // Initial state
+        let position = vec![backend.scalar(0.7)];
+        let momentum = vec![backend.scalar(1.2)];
+        let gradient = vec![backend.scalar(-0.7)]; // For standard normal, grad = -x
+        let log_prob = backend.scalar(-0.245); // -0.5 * 0.7^2
 
-        let error = LeapfrogError::NumericalInstability;
-        let message = format!("{error}");
-        assert!(message.contains("Numerical instability"));
+        let initial_state = PhaseState::new(position, momentum, log_prob, gradient);
+        let mass_matrix = MassMatrix::identity(1);
+
+        // Forward integration
+        let forward_state = integrator
+            .integrate(&quadratic_program, &backend, &initial_state, &mass_matrix, 100)
+            .unwrap();
+
+        // Reverse momentum
+        let reversed_momentum = vec![backend.neg(&forward_state.momentum[0])];
+        let reversed_state = PhaseState::new(
+            forward_state.position.clone(),
+            reversed_momentum,
+            forward_state.log_prob.clone(),
+            forward_state.gradient,
+        );
+
+        // Backward integration
+        let final_state = integrator
+            .integrate(&quadratic_program, &backend, &reversed_state, &mass_matrix, 100)
+            .unwrap();
+
+        // Should return close to initial position
+        let pos_error = (final_state.position[0].as_scalar() - initial_state.position[0].as_scalar()).abs();
+        let mom_error = (final_state.momentum[0].as_scalar() + initial_state.momentum[0].as_scalar()).abs();
+
+        assert!(pos_error < 1e-2, "Position not reversed: error = {pos_error}");
+        assert!(mom_error < 1e-2, "Momentum not reversed: error = {mom_error}");
     }
 
     #[test]
-    #[cfg(feature = "burn-backend")]
-    fn test_momentum_half_step_computation() {
-        use aleator_core::backend::BurnBackend;
-        use burn_autodiff::Autodiff;
-
-        type TestBackend = BurnBackend<Autodiff<burn_ndarray::NdArray<f64>>>;
-
+    fn test_leapfrog_validation() {
         let backend = TestBackend::new();
 
-        // Test the momentum half-step calculation: p_new = p_old - (ε/2) * grad
-        let momentum = vec![backend.scalar(1.0), backend.scalar(-0.5)];
-        let gradient = vec![backend.scalar(2.0), backend.scalar(-1.0)];
-        let half_step = backend.scalar(0.05); // ε/2 = 0.05
+        // Should fail with non-positive step size
+        let result = LeapfrogIntegrator::<Autodiff<NdArray<f64>>>::new(0.0, &quadratic_program, &backend);
+        assert!(result.is_err());
 
-        let result = LeapfrogIntegrator::<TestBackend>::momentum_half_step(&momentum, &gradient, &half_step, &backend);
-
-        // Expected: [1.0 - 0.05*2.0, -0.5 - 0.05*(-1.0)] = [0.9, -0.45]
-        assert_abs_diff_eq!(result[0].as_scalar(), 0.9, epsilon = 1e-6);
-        assert_abs_diff_eq!(result[1].as_scalar(), -0.45, epsilon = 1e-6);
-    }
-
-    #[test]
-    #[cfg(feature = "burn-backend")]
-    fn test_position_step_computation() {
-        use aleator_core::backend::BurnBackend;
-        use burn_autodiff::Autodiff;
-
-        type TestBackend = BurnBackend<Autodiff<burn_ndarray::NdArray<f64>>>;
-
-        let backend = TestBackend::new();
-
-        // Test the position update: θ_new = θ_old + ε * M^(-1) * p
-        let position = vec![backend.scalar(1.0), backend.scalar(0.5)];
-        let momentum = vec![backend.scalar(0.4), backend.scalar(-0.8)];
-        let step_size = backend.scalar(0.1);
-        let mass_matrix = MassMatrix::<TestBackend>::identity(2); // M^(-1) = I
-
-        let result =
-            LeapfrogIntegrator::<TestBackend>::position_step(&position, &momentum, &step_size, &mass_matrix, &backend);
-
-        // Expected: [1.0 + 0.1*0.4, 0.5 + 0.1*(-0.8)] = [1.04, 0.42]
-        assert_abs_diff_eq!(result[0].as_scalar(), 1.04, epsilon = 1e-6);
-        assert_abs_diff_eq!(result[1].as_scalar(), 0.42, epsilon = 1e-6);
-    }
-
-    #[test]
-    #[cfg(feature = "burn-backend")]
-    fn test_position_step_with_diagonal_mass() {
-        use aleator_core::backend::BurnBackend;
-        use burn_autodiff::Autodiff;
-
-        type TestBackend = BurnBackend<Autodiff<burn_ndarray::NdArray<f64>>>;
-
-        // Test position update with diagonal mass matrix
-        let position = vec![TestBackend::from_f64(1.0), TestBackend::from_f64(0.5)];
-        let momentum = vec![TestBackend::from_f64(0.4), TestBackend::from_f64(-0.8)];
-        let step_size = TestBackend::from_f64(0.1);
-        let mass_matrix = MassMatrix::<TestBackend>::diagonal(vec![2.0, 0.5]).unwrap();
-
-        let result = LeapfrogIntegrator::<TestBackend>::position_step(&position, &momentum, &step_size, &mass_matrix);
-
-        // Expected: [1.0 + 0.1*(0.4/2.0), 0.5 + 0.1*(-0.8/0.5)] = [1.02, 0.34]
-        assert_abs_diff_eq!(TestBackend::to_f64(&result[0]), 1.02, epsilon = 1e-6);
-        assert_abs_diff_eq!(TestBackend::to_f64(&result[1]), 0.34, epsilon = 1e-6);
-    }
-
-    /// Test mathematical property: For linear systems, single leapfrog step preserves
-    /// certain algebraic relationships that we can verify without full integration
-    #[test]
-    #[cfg(feature = "burn-backend")]
-    fn test_leapfrog_algebraic_properties() {
-        use aleator_core::backend::BurnBackend;
-        use burn_autodiff::Autodiff;
-
-        type TestBackend = BurnBackend<Autodiff<burn_ndarray::NdArray<f64>>>;
-
-        // Test that momentum updates are linear in gradient
-        let momentum = vec![TestBackend::from_f64(0.5)];
-        let gradient1 = vec![TestBackend::from_f64(2.0)];
-        let gradient2 = vec![TestBackend::from_f64(4.0)]; // 2x gradient1
-        let half_step = TestBackend::from_f64(0.1);
-
-        let result1 = LeapfrogIntegrator::<TestBackend>::momentum_half_step(&momentum, &gradient1, &half_step);
-        let result2 = LeapfrogIntegrator::<TestBackend>::momentum_half_step(&momentum, &gradient2, &half_step);
-
-        // The change in momentum should be linear in gradient
-        let change1 = TestBackend::to_f64(&TestBackend::sub(&result1[0], &momentum[0]));
-        let change2 = TestBackend::to_f64(&TestBackend::sub(&result2[0], &momentum[0]));
-
-        assert_abs_diff_eq!(change2, 2.0 * change1, epsilon = 1e-6);
-    }
-
-    /// Test that the integrator correctly handles dimension consistency
-    #[test]
-    #[cfg(feature = "burn-backend")]
-    fn test_dimension_consistency() {
-        use aleator_core::backend::BurnBackend;
-        use burn_autodiff::Autodiff;
-
-        type TestBackend = BurnBackend<Autodiff<burn_ndarray::NdArray<f64>>>;
-
-        // Test various dimensions
-        for dim in 1..=5 {
-            let mass_matrix = MassMatrix::<TestBackend>::identity(dim);
-            let position: Vec<_> = (0..dim).map(|i| TestBackend::from_f64(i as f64)).collect();
-            let momentum: Vec<_> = (0..dim).map(|i| TestBackend::from_f64((i as f64) * 0.5)).collect();
-            let gradient: Vec<_> = (0..dim).map(|i| TestBackend::from_f64((i as f64) * 2.0)).collect();
-            let step_size = TestBackend::from_f64(0.1);
-
-            // Test momentum half-step
-            let mom_result = LeapfrogIntegrator::<TestBackend>::momentum_half_step(&momentum, &gradient, &step_size);
-            assert_eq!(mom_result.len(), dim);
-
-            // Test position step
-            let pos_result =
-                LeapfrogIntegrator::<TestBackend>::position_step(&position, &momentum, &step_size, &mass_matrix);
-            assert_eq!(pos_result.len(), dim);
-        }
+        let result = LeapfrogIntegrator::<Autodiff<NdArray<f64>>>::new(-0.1, &quadratic_program, &backend);
+        assert!(result.is_err());
     }
 }

@@ -1,31 +1,42 @@
-//! Hamiltonian Monte Carlo (HMC) implementation.
+//! Hamiltonian Monte Carlo (HMC) sampler.
 //!
-//! This module provides a symplectic leapfrog integrator for HMC and NUTS algorithms.
-//! All modules require the burn-backend feature since they depend on GradientBackend.
+//! HMC uses Hamiltonian dynamics to propose new states, enabling efficient
+//! exploration of high-dimensional posterior distributions. This implementation
+//! requires a gradient backend for automatic differentiation.
+//!
+//! # Mathematical Foundation
+//!
+//! HMC operates on an extended phase space (q, p) where:
+//! - q represents the position (parameters)
+//! - p represents the momentum (auxiliary variables)
+//!
+//! The Hamiltonian H(q, p) = U(q) + K(p) where:
+//! - U(q) = -log π(q) is the potential energy
+//! - K(p) = (1/2)p^T M^(-1) p is the kinetic energy
+//!
+//! # Example
+//!
+//! ```rust,ignore
+//! use aleator::inference::mcmc::hmc::{HMC, HMCConfig};
+//! use aleator_core::backend::burn::BurnBackend;
+//! use burn::backend::{Autodiff, NdArray};
+//!
+//! type Backend = BurnBackend<Autodiff<NdArray>>;
+//! let backend = Backend::new();
+//!
+//! let hmc = HMC::new(HMCConfig::default());
+//! ```
 
-/// HMC sampler that implements MCMCSampler trait
-pub mod sampler;
+mod config;
+mod leapfrog;
+mod mass_matrix;
+mod sampler;
+mod state;
 
-/// Energy conservation diagnostics for HMC.
-#[cfg(feature = "burn-backend")]
-pub mod energy;
-/// Symplectic leapfrog integrator for Hamiltonian dynamics.
-#[cfg(feature = "burn-backend")]
-pub mod leapfrog;
-/// Mass matrix management for HMC momentum distribution.
-#[cfg(feature = "burn-backend")]
-pub mod mass_matrix;
-/// Phase space state representation for HMC.
-#[cfg(feature = "burn-backend")]
-pub mod state;
-#[cfg(feature = "burn-backend")]
-pub use energy::EnergyDiagnostics;
-#[cfg(feature = "burn-backend")]
-pub use leapfrog::{LeapfrogError, LeapfrogIntegrator};
-#[cfg(feature = "burn-backend")]
-pub use mass_matrix::{MassMatrix, MassMatrixError};
-#[cfg(feature = "burn-backend")]
+pub use config::HMCConfig;
+pub use sampler::HMC;
+
+// Re-export internal types
+pub use leapfrog::LeapfrogIntegrator;
+pub use mass_matrix::MassMatrix;
 pub use state::PhaseState;
-
-// HMC sampler and configuration
-pub use sampler::{HMCConfig, HamiltonianMonteCarlo};
