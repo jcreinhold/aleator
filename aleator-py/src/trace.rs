@@ -82,7 +82,9 @@ impl PyExecutionTrace {
     fn sites(&self, py: Python<'_>) -> PyResult<Vec<Py<PyTraceSite>>> {
         let mut sites = Vec::new();
         for site in self.inner.sites().values() {
-            let py_site = PyTraceSite { inner: site.clone() };
+            let py_site = PyTraceSite {
+                inner: site.as_ref().clone(),
+            };
             sites.push(Py::new(py, py_site)?);
         }
         Ok(sites)
@@ -90,7 +92,10 @@ impl PyExecutionTrace {
 
     /// Get a specific site by address
     fn get_site(&self, py: Python<'_>, address: &str) -> PyResult<Option<Py<PyTraceSite>>> {
-        if let Some(site) = self.inner.get_by_string(address) {
+        // Convert string to Address
+        let addr = aleator::address::Address::dynamic(address);
+
+        if let Some(site) = self.inner.get(&addr) {
             let py_site = PyTraceSite { inner: site.clone() };
             Ok(Some(Py::new(py, py_site)?))
         } else {
@@ -107,8 +112,10 @@ impl PyExecutionTrace {
     fn filter_sites(&self, py: Python<'_>, observed: bool) -> PyResult<Vec<Py<PyTraceSite>>> {
         let mut sites = Vec::new();
         for site in self.inner.sites().values() {
-            if site.is_observed == observed {
-                let py_site = PyTraceSite { inner: site.clone() };
+            if site.as_ref().is_observed == observed {
+                let py_site = PyTraceSite {
+                    inner: site.as_ref().clone(),
+                };
                 sites.push(Py::new(py, py_site)?);
             }
         }

@@ -1,7 +1,7 @@
 //! Common traits and interfaces for MCMC algorithms.
 
 use super::super::{InferenceError, MCMCConfig, MCMCResult};
-use crate::context::{Context, ContextError};
+use crate::context::{ContextError, MCMCContext};
 use aleator_core::backend::{ComputeBackend, NativeBackend};
 
 /// Trait for MCMC sampling algorithms.
@@ -11,7 +11,7 @@ pub trait MCMCSampler {
     /// The type of probabilistic program this sampler accepts.
     type Program<F>
     where
-        F: Fn(&mut Context<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync;
+        F: Fn(&mut MCMCContext<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync;
 
     /// Sample from a probabilistic program using this MCMC algorithm.
     ///
@@ -29,7 +29,7 @@ pub trait MCMCSampler {
     /// An `MCMCResult` containing samples from all chains and convergence diagnostics.
     fn sample<F>(&self, program: F, config: MCMCConfig) -> Result<MCMCResult<f64>, InferenceError>
     where
-        F: Fn(&mut Context<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync;
+        F: Fn(&mut MCMCContext<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync;
 
     /// Run a single MCMC chain.
     ///
@@ -45,7 +45,7 @@ pub trait MCMCSampler {
         chain_id: usize,
     ) -> Result<Vec<f64>, InferenceError>
     where
-        F: Fn(&mut Context<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync;
+        F: Fn(&mut MCMCContext<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync;
 }
 
 /// Tensor-based state for internal MCMC computations.

@@ -238,8 +238,8 @@ where
     let sites = trace_guard.sites();
     let mut param_names: Vec<String> = sites
         .values()
-        .filter(|site| !site.is_observed)
-        .map(|site| format!("{}", site.address))
+        .filter(|site| !site.as_ref().is_observed)
+        .map(|site| format!("{}", site.as_ref().address))
         .collect();
     drop(trace_guard);
 

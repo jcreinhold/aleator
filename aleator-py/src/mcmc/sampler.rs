@@ -4,7 +4,7 @@ use crate::error::inference_error_to_pyerr;
 use crate::mcmc::config::PyMCMCConfig;
 use crate::mcmc::context::PyMCMCContext;
 use crate::mcmc::result::PyMCMCResult;
-use aleator::context::{Context as RustContext, ContextError};
+use aleator::context::{ContextError, MCMCContext as RustMCMCContext};
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings as RustMH};
 use aleator_core::backend::NativeBackend;
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
@@ -74,7 +74,7 @@ impl PyMetropolisHastings {
         // The key fix is to ensure we release the GIL during computation
         let result = py.allow_threads(|| {
             mh_clone.sample(
-                |ctx: &mut RustContext<NativeBackend>| -> Result<f64, ContextError> {
+                |ctx: &mut RustMCMCContext<NativeBackend>| -> Result<f64, ContextError> {
                     // Acquire GIL only when calling Python
                     Python::with_gil(|py| {
                         // Create a temporary Python context wrapper

@@ -5,7 +5,7 @@
 
 use aleator::{
     beta,
-    context::Context,
+    context::MCMCContext,
     gamma,
     inference::MCMCConfig,
     inference::mcmc::{MCMCSampler, MetropolisHastings},
@@ -26,7 +26,7 @@ fn test_mcmc_samples_always_finite() {
         let mcmc = MetropolisHastings::new(step_size).unwrap();
         let config = MCMCConfig::new().chains(1).warmup(50).samples(100).seed(Some(42));
 
-        let result = mcmc.sample(|ctx: &mut Context<NativeBackend<f64>>| {
+        let result = mcmc.sample(|ctx: &mut MCMCContext<NativeBackend<f64>>| {
             let x = ctx.sample("x", &normal(ctx.backend(), mean, std))?;
             ctx.observe("obs", &normal(ctx.backend(), x.as_scalar(), 1.0), ctx.backend().scalar(obs))?;
             Ok(x.as_scalar())
@@ -61,7 +61,7 @@ fn test_beta_samples_in_bounds() {
         let mcmc = MetropolisHastings::new(step_size).unwrap();
         let config = MCMCConfig::new().chains(1).warmup(50).samples(100).seed(Some(123));
 
-        let result = mcmc.sample(|ctx: &mut Context<NativeBackend<f64>>| {
+        let result = mcmc.sample(|ctx: &mut MCMCContext<NativeBackend<f64>>| {
             let x = ctx.sample("x", &beta(ctx.backend(), alpha, beta_param))?;
             Ok(x.as_scalar())
         }, config);
@@ -86,7 +86,7 @@ fn test_gamma_samples_positive() {
         let mcmc = MetropolisHastings::new(step_size).unwrap();
         let config = MCMCConfig::new().chains(1).warmup(50).samples(100).seed(Some(456));
 
-        let result = mcmc.sample(|ctx: &mut Context<NativeBackend<f64>>| {
+        let result = mcmc.sample(|ctx: &mut MCMCContext<NativeBackend<f64>>| {
             let x = ctx.sample("x", &gamma(ctx.backend(), shape, rate))?;
             Ok(x.as_scalar())
         }, config);
@@ -113,7 +113,7 @@ fn test_multi_chain_consistency() {
             .samples(200)
             .seed(Some(789));
 
-        let result = mcmc.sample(|ctx: &mut Context<NativeBackend<f64>>| {
+        let result = mcmc.sample(|ctx: &mut MCMCContext<NativeBackend<f64>>| {
             let x = ctx.sample("x", &normal(ctx.backend(), 0.0, 1.0))?;
             Ok(x.as_scalar())
         }, config);
@@ -145,7 +145,7 @@ fn test_step_size_acceptance_relationship() {
 
     let config = MCMCConfig::new().chains(1).warmup(50).samples(500).seed(Some(42));
 
-    let simple_model = |ctx: &mut Context<NativeBackend<f64>>| {
+    let simple_model = |ctx: &mut MCMCContext<NativeBackend<f64>>| {
         let x = ctx.sample("x", &normal(ctx.backend(), 0.0, 1.0))?;
         Ok(x.as_scalar())
     };
@@ -177,7 +177,7 @@ fn test_diagnostics_mathematical_constraints() {
             .samples(200)
             .seed(Some(999));
 
-        let result = mcmc.sample(|ctx: &mut Context<NativeBackend<f64>>| {
+        let result = mcmc.sample(|ctx: &mut MCMCContext<NativeBackend<f64>>| {
             let x = ctx.sample("x", &normal(ctx.backend(), 0.0, 1.0))?;
             Ok(x.as_scalar())
         }, config);

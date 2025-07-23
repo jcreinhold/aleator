@@ -1,6 +1,7 @@
 //! Comparative analysis of different inference algorithms
 
 use aleator::Context;
+use aleator::context::MCMCContext;
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
 use aleator::inference::{ForwardSampling, InferenceConfig, MCMCConfig};
 use aleator_core::backend::{NativeBackend, TensorOps};
@@ -85,7 +86,7 @@ fn profile_coin_flip_model() -> Vec<BenchmarkResult> {
         let start = Instant::now();
         let result = mcmc
             .sample(
-                |ctx: &mut Context<NativeBackend<f64>>| {
+                |ctx: &mut MCMCContext<NativeBackend<f64>>| {
                     let theta = ctx.sample("theta", &beta(ctx.backend(), 1.0f64, 1.0f64))?;
                     for i in 0..5 {
                         ctx.observe(
@@ -165,7 +166,7 @@ fn profile_normal_model() -> Vec<BenchmarkResult> {
         let start = Instant::now();
         let result = mcmc
             .sample(
-                |ctx: &mut Context<NativeBackend<f64>>| {
+                |ctx: &mut MCMCContext<NativeBackend<f64>>| {
                     let mu = ctx.sample("mu", &normal(ctx.backend(), 0.0f64, 1.0f64))?;
                     let sigma = ctx.sample("sigma", &gamma(ctx.backend(), 2.0f64, 1.0f64))?;
                     for i in 0..10 {
@@ -258,7 +259,7 @@ fn profile_hierarchical_model() -> Vec<BenchmarkResult> {
         let start = Instant::now();
         let result = mcmc
             .sample(
-                |ctx: &mut Context<NativeBackend<f64>>| {
+                |ctx: &mut MCMCContext<NativeBackend<f64>>| {
                     let global_mu = ctx.sample("global_mu", &normal(ctx.backend(), 0.0f64, 1.0f64))?;
                     let global_sigma = ctx.sample("global_sigma", &gamma(ctx.backend(), 2.0f64, 1.0f64))?;
 

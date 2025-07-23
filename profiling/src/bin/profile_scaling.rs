@@ -1,6 +1,6 @@
 //! Profile scaling characteristics with different problem sizes
 
-use aleator::Context;
+use aleator::context::{Context, MCMCContext};
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
 use aleator::inference::{ForwardSampling, InferenceConfig, MCMCConfig};
 use aleator_core::backend::{NativeBackend, TensorOps};
@@ -28,7 +28,7 @@ fn profile_mcmc_scaling() {
 
         let result = mcmc
             .sample(
-                |ctx: &mut Context<NativeBackend<f64>>| {
+                |ctx: &mut MCMCContext<NativeBackend<f64>>| {
                     let mut sum = 0.0f64;
 
                     for p in 0..n_params {
@@ -153,7 +153,7 @@ fn profile_distribution_scaling() {
 
         let result = mcmc
             .sample(
-                |ctx: &mut Context<NativeBackend<f64>>| {
+                |ctx: &mut MCMCContext<NativeBackend<f64>>| {
                     let value = match model_config.n_distributions {
                         0 => {
                             // All normal distributions

@@ -1,6 +1,6 @@
 //! Integration tests for parameter transforms with MCMC.
 
-use aleator::Context;
+use aleator::context::MCMCContext;
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
 use aleator::inference::{InferenceError, MCMCConfig};
 use aleator_core::backend::{NativeBackend, TensorOps};
@@ -14,7 +14,7 @@ fn test_beta_transform_bounds() -> Result<(), InferenceError> {
     let config = MCMCConfig::new().chains(2).warmup(1000).samples(2000).seed(Some(42));
 
     let result = mcmc.sample(
-        |ctx: &mut Context<NativeBackend<f64>>| {
+        |ctx: &mut MCMCContext<NativeBackend<f64>>| {
             // Sample from Beta near boundaries
             let p = ctx.sample("p", &beta(ctx.backend(), 0.5, 0.5))?;
 
@@ -52,7 +52,7 @@ fn test_gamma_transform_positivity() -> Result<(), InferenceError> {
     let config = MCMCConfig::new().chains(2).warmup(1000).samples(2000).seed(Some(43));
 
     let result = mcmc.sample(
-        |ctx: &mut Context<NativeBackend<f64>>| {
+        |ctx: &mut MCMCContext<NativeBackend<f64>>| {
             // Sample from Gamma with low shape parameter (more extreme values)
             let rate = ctx.sample("rate", &gamma(ctx.backend(), 0.5, 1.0))?;
 
@@ -83,7 +83,7 @@ fn test_beta_extreme_values() -> Result<(), InferenceError> {
 
     // Test with Beta that concentrates near 0
     let result = mcmc.sample(
-        |ctx: &mut Context<NativeBackend<f64>>| {
+        |ctx: &mut MCMCContext<NativeBackend<f64>>| {
             let p = ctx.sample("p", &beta(ctx.backend(), 0.1, 10.0))?;
             Ok(p.as_scalar())
         },
@@ -95,7 +95,7 @@ fn test_beta_extreme_values() -> Result<(), InferenceError> {
 
     // Test with Beta that concentrates near 1
     let result = mcmc.sample(
-        |ctx: &mut Context<NativeBackend<f64>>| {
+        |ctx: &mut MCMCContext<NativeBackend<f64>>| {
             let p = ctx.sample("p", &beta(ctx.backend(), 10.0, 0.1))?;
             Ok(p.as_scalar())
         },
@@ -119,7 +119,7 @@ fn test_mixed_parameter_types() -> Result<(), InferenceError> {
 
     // Test Beta parameter
     let beta_result = mcmc.sample(
-        |ctx: &mut Context<NativeBackend<f64>>| {
+        |ctx: &mut MCMCContext<NativeBackend<f64>>| {
             let p = ctx.sample("p", &beta(ctx.backend(), 2.0, 2.0))?;
             Ok(p.as_scalar())
         },
@@ -128,7 +128,7 @@ fn test_mixed_parameter_types() -> Result<(), InferenceError> {
 
     // Test Normal parameter (unconstrained)
     let normal_result = mcmc.sample(
-        |ctx: &mut Context<NativeBackend<f64>>| {
+        |ctx: &mut MCMCContext<NativeBackend<f64>>| {
             let mu = ctx.sample("mu", &normal(ctx.backend(), 0.0, 1.0))?;
             Ok(mu.as_scalar())
         },
@@ -137,7 +137,7 @@ fn test_mixed_parameter_types() -> Result<(), InferenceError> {
 
     // Test Gamma parameter
     let gamma_result = mcmc.sample(
-        |ctx: &mut Context<NativeBackend<f64>>| {
+        |ctx: &mut MCMCContext<NativeBackend<f64>>| {
             let rate = ctx.sample("rate", &gamma(ctx.backend(), 2.0, 1.0))?;
             Ok(rate.as_scalar())
         },
@@ -171,7 +171,7 @@ fn test_transform_preserves_posterior() -> Result<(), InferenceError> {
     // Data: 3 successes, 7 failures
     // Posterior: Beta(2+3, 2+7) = Beta(5, 9)
     let result = mcmc.sample(
-        |ctx: &mut Context<NativeBackend<f64>>| {
+        |ctx: &mut MCMCContext<NativeBackend<f64>>| {
             let p = ctx.sample("p", &beta(ctx.backend(), 2.0, 2.0))?;
 
             // 3 successes

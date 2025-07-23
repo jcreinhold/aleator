@@ -3,7 +3,7 @@
 use crate::backend::PyNativeBackend;
 use crate::distributions::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormal, PyUniform};
 use crate::error::context_error_to_pyerr;
-use aleator::context::Context as RustContext;
+use aleator::context::MCMCContext as RustMCMCContext;
 use aleator_core::backend::{NativeBackend, TensorOps};
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
@@ -17,7 +17,7 @@ use std::sync::Arc;
 /// the duration of the MCMC sampling
 #[pyclass(name = "MCMCContext")]
 pub struct PyMCMCContext {
-    pub(crate) ctx_ptr: *mut RustContext<NativeBackend<f64>>,
+    pub(crate) ctx_ptr: *mut RustMCMCContext<NativeBackend<f64>>,
     pub(crate) backend: *const NativeBackend<f64>,
 }
 

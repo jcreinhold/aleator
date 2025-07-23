@@ -2,7 +2,7 @@
 //!
 //! Run with: samply record `./target/profiling/profile_quick_test`
 
-use aleator::Context;
+use aleator::context::MCMCContext;
 use aleator::inference::MCMCConfig;
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
 use aleator_core::backend::{NativeBackend, TensorOps};
@@ -20,7 +20,7 @@ fn main() {
 
     let result = sampler
         .sample(
-            |ctx: &mut Context<NativeBackend<f64>>| {
+            |ctx: &mut MCMCContext<NativeBackend<f64>>| {
                 let bias = ctx.sample("bias", &beta(ctx.backend(), 1.0f64, 1.0f64))?;
                 let bias_scalar = bias.as_scalar();
 

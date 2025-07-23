@@ -5,7 +5,7 @@
 #![allow(clippy::cast_possible_truncation)]
 #![allow(clippy::cast_sign_loss)]
 
-use aleator::Context;
+use aleator::context::MCMCContext;
 use aleator::inference::MCMCConfig;
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
 use aleator_core::backend::{NativeBackend, TensorOps};
@@ -29,7 +29,7 @@ impl TimingStats {
 }
 
 /// Simple coin flip model
-fn coin_flip_model(ctx: &mut Context<NativeBackend<f64>>) -> Result<f64, aleator::context::ContextError> {
+fn coin_flip_model(ctx: &mut MCMCContext<NativeBackend<f64>>) -> Result<f64, aleator::context::ContextError> {
     let bias = ctx.sample("bias", &beta(ctx.backend(), 1.0f64, 1.0f64))?;
     let bias_scalar = bias.as_scalar();
 
@@ -42,7 +42,7 @@ fn coin_flip_model(ctx: &mut Context<NativeBackend<f64>>) -> Result<f64, aleator
 }
 
 /// Hierarchical model
-fn hierarchical_model(ctx: &mut Context<NativeBackend<f64>>) -> Result<f64, aleator::context::ContextError> {
+fn hierarchical_model(ctx: &mut MCMCContext<NativeBackend<f64>>) -> Result<f64, aleator::context::ContextError> {
     let global_mean = ctx.sample("global_mean", &normal(ctx.backend(), 0.0f64, 5.0f64))?;
     let global_mean_scalar = global_mean.as_scalar();
 
@@ -76,7 +76,7 @@ fn hierarchical_model(ctx: &mut Context<NativeBackend<f64>>) -> Result<f64, alea
 
 fn profile_model(
     name: &str,
-    model_fn: fn(&mut Context<NativeBackend<f64>>) -> Result<f64, aleator::context::ContextError>,
+    model_fn: fn(&mut MCMCContext<NativeBackend<f64>>) -> Result<f64, aleator::context::ContextError>,
     config: MCMCConfig,
 ) -> Vec<TimingStats> {
     println!("\nProfiling {name}...");
@@ -99,7 +99,7 @@ fn profile_model(
 
     // Time initialization by running once
     let start_init = Instant::now();
-    let mut ctx = Context::new(NativeBackend::new());
+    let mut ctx = MCMCContext::new(NativeBackend::new());
     let _ = model_fn(&mut ctx).expect("Model should run");
     timings[1].total_time = start_init.elapsed();
     timings[1].call_count = 1;

@@ -1,6 +1,6 @@
 //! Profile hierarchical model performance specifically
 
-use aleator::Context;
+use aleator::context::MCMCContext;
 use aleator::inference::MCMCConfig;
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
 use aleator_core::backend::{NativeBackend, TensorOps};
@@ -28,7 +28,7 @@ fn main() {
 
         let result = sampler
             .sample(
-                |ctx: &mut Context<NativeBackend<f64>>| {
+                |ctx: &mut MCMCContext<NativeBackend<f64>>| {
                     // Hyperpriors
                     let global_mean = ctx.sample("global_mean", &normal(ctx.backend(), 0.0f64, 5.0f64))?;
                     let global_mean_scalar = global_mean.as_scalar();

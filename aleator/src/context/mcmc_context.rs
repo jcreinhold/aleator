@@ -3,7 +3,6 @@
 //! This module provides `MCMCContext`, a high-performance alternative to the standard
 //! `Context` that is specifically optimized for MCMC sampling loops.
 
-use super::cow_trace::CowExecutionTrace;
 use super::error::ContextError;
 use super::trace::{ExecutionTrace, SampleSite};
 use super::traits::ProbabilisticContext;
@@ -26,7 +25,7 @@ pub struct MCMCContext<B: ComputeBackend + Clone> {
     backend: B,
 
     /// Direct execution trace using copy-on-write optimization.
-    trace: CowExecutionTrace<B>,
+    trace: ExecutionTrace<B>,
 
     /// Random number generator.
     rng: Box<dyn RngCore + Send>,
@@ -35,13 +34,13 @@ pub struct MCMCContext<B: ComputeBackend + Clone> {
     address_stack: Vec<Address>,
 
     /// Optional trace to replay for deterministic execution.
-    replay_trace: Option<CowExecutionTrace<B>>,
+    replay_trace: Option<ExecutionTrace<B>>,
 }
 
 impl<B: ComputeBackend + Clone> MCMCContext<B> {
     /// Creates a new MCMC-optimized context.
     pub fn new(backend: B) -> Self {
-        let trace = CowExecutionTrace::new(&backend);
+        let trace = ExecutionTrace::new(&backend);
         Self {
             backend,
             trace,
@@ -53,7 +52,7 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
 
     /// Creates a new context with a seeded RNG.
     pub fn with_seed(backend: B, seed: u64) -> Self {
-        let trace = CowExecutionTrace::new(&backend);
+        let trace = ExecutionTrace::new(&backend);
         Self {
             backend,
             trace,
@@ -68,7 +67,7 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
     /// Use this when you know the approximate number of sample sites to avoid
     /// repeated allocations during MCMC.
     pub fn with_capacity(backend: B, _capacity: usize) -> Self {
-        let trace = CowExecutionTrace::new(&backend);
+        let trace = ExecutionTrace::new(&backend);
         Self {
             backend,
             trace,
@@ -176,23 +175,23 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
     }
 
     /// Get the current trace (direct access).
-    pub const fn trace(&self) -> &CowExecutionTrace<B> {
+    pub const fn trace(&self) -> &ExecutionTrace<B> {
         &self.trace
     }
 
     /// Get mutable access to the trace.
-    pub const fn trace_mut(&mut self) -> &mut CowExecutionTrace<B> {
+    pub const fn trace_mut(&mut self) -> &mut ExecutionTrace<B> {
         &mut self.trace
     }
 
     /// Get the trace as a regular `ExecutionTrace` (for compatibility).
     pub fn execution_trace(&self) -> ExecutionTrace<B> {
-        self.trace.to_trace(&self.backend)
+        self.trace.clone()
     }
 
     /// Create a new context with trace replay.
-    pub fn with_trace_replay(backend: B, replay_trace: CowExecutionTrace<B>) -> Self {
-        let trace = CowExecutionTrace::new(&backend);
+    pub fn with_trace_replay(backend: B, replay_trace: ExecutionTrace<B>) -> Self {
+        let trace = ExecutionTrace::new(&backend);
         Self {
             backend,
             trace,
@@ -204,8 +203,7 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
 
     /// Create a new context with trace replay from a regular `ExecutionTrace`.
     pub fn with_execution_trace_replay(backend: B, replay_trace: &ExecutionTrace<B>) -> Self {
-        let cow_trace = CowExecutionTrace::from_trace(replay_trace);
-        Self::with_trace_replay(backend, cow_trace)
+        Self::with_trace_replay(backend, replay_trace.clone())
     }
 
     /// Enter a new scope.
@@ -268,7 +266,7 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
 
         Self {
             backend: self.backend.clone(),
-            trace: CowExecutionTrace::new(&self.backend),
+            trace: ExecutionTrace::new(&self.backend),
             rng: Box::new(StdRng::from_os_rng()),
             address_stack: self.address_stack.clone(),
             replay_trace: Some(proposed_trace),

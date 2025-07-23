@@ -27,7 +27,7 @@ fn test_mcmc_optimization_correctness() -> Result<(), Box<dyn std::error::Error>
 
     // Test Normal-Normal conjugate model (known analytical solution)
     let result = mcmc.sample(
-        |ctx: &mut Context<NativeBackend<f64>>| {
+        |ctx: &mut MCMCContext<NativeBackend<f64>>| {
             // Mathematical derivation:
             // Prior: N(0, 2) → precision = 1/4
             // Data: N(theta, 1) with observation = 2
@@ -87,7 +87,7 @@ fn test_single_parameter_optimization() -> Result<(), Box<dyn std::error::Error>
 
     let start = Instant::now();
     let result = mcmc.sample(
-        |ctx: &mut Context<NativeBackend<f64>>| {
+        |ctx: &mut MCMCContext<NativeBackend<f64>>| {
             // Simple Normal-Normal conjugate model
             // Prior: N(μ₀=0, τ²=4), Data: N(θ, σ²=1) with x=2
             // Posterior precision: 1/τ² + 1/σ² = 1/4 + 1/1 = 5/4
@@ -131,7 +131,7 @@ fn test_multi_parameter_optimization() -> Result<(), Box<dyn std::error::Error>>
     let config = MCMCConfig::new().chains(1).warmup(50).samples(100).seed(Some(456));
 
     let result = mcmc.sample(
-        |ctx: &mut Context<NativeBackend<f64>>| {
+        |ctx: &mut MCMCContext<NativeBackend<f64>>| {
             // Multi-parameter model: Independent normal priors
             let theta1 = ctx.sample("theta1", &normal(ctx.backend(), 0.0, 1.0))?;
             let theta2 = ctx.sample("theta2", &normal(ctx.backend(), 0.0, 1.0))?;
@@ -178,7 +178,7 @@ fn test_context_reuse_efficiency() -> Result<(), Box<dyn std::error::Error>> {
     let config = MCMCConfig::new().chains(1).warmup(10).samples(20).seed(Some(789));
 
     let result = mcmc.sample(
-        |ctx: &mut Context<NativeBackend<f64>>| {
+        |ctx: &mut MCMCContext<NativeBackend<f64>>| {
             let x = ctx.sample("x", &normal(ctx.backend(), 0.0, 1.0))?;
             Ok(x.as_scalar())
         },
@@ -202,7 +202,7 @@ fn test_trace_structure_caching() -> Result<(), Box<dyn std::error::Error>> {
 
     // Model with consistent trace structure across iterations
     let result = mcmc.sample(
-        |ctx: &mut Context<NativeBackend<f64>>| {
+        |ctx: &mut MCMCContext<NativeBackend<f64>>| {
             let param = ctx.sample("main_param", &normal(ctx.backend(), 0.0, 1.0))?;
 
             // Fixed number of observations (consistent trace structure)
@@ -239,7 +239,7 @@ fn benchmark_mcmc_optimization_performance() -> Result<(), Box<dyn std::error::E
 
     let start = Instant::now();
     let result = mcmc.sample(
-        |ctx: &mut Context<NativeBackend<f64>>| {
+        |ctx: &mut MCMCContext<NativeBackend<f64>>| {
             // Beta-Bernoulli model with multiple observations
             let theta = ctx.sample("theta", &beta(ctx.backend(), 1.0, 1.0))?;
             let theta_clamped = theta.as_scalar().clamp(0.001, 0.999);
@@ -292,7 +292,7 @@ fn test_optimized_numerical_stability() -> Result<(), Box<dyn std::error::Error>
     let config = MCMCConfig::new().chains(1).warmup(50).samples(100).seed(Some(42));
 
     let result = mcmc.sample(
-        |ctx: &mut Context<NativeBackend<f64>>| {
+        |ctx: &mut MCMCContext<NativeBackend<f64>>| {
             // Test with extreme but valid parameter values
             let x = ctx.sample("x", &normal(ctx.backend(), -10.0, 0.1))?;
             ctx.observe(

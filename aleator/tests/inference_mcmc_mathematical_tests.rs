@@ -8,7 +8,7 @@
 
 use aleator::{
     bernoulli, beta,
-    context::Context,
+    context::MCMCContext,
     inference::mcmc::{MCMCSampler, MetropolisHastings},
     inference::{InferenceError, MCMCConfig},
     normal,
@@ -122,7 +122,7 @@ fn test_detailed_balance_simple_normal() -> Result<(), InferenceError> {
         .seed(Some(12345));
 
     let result = mcmc.sample(
-        |ctx: &mut Context<NativeBackend<f64>>| {
+        |ctx: &mut MCMCContext<NativeBackend<f64>>| {
             // Sample mean from N(0, 1) prior
             let mean = ctx.sample("mean", &normal(ctx.backend(), 0.0, 1.0))?;
             let mean_scalar = mean.as_scalar();
@@ -189,7 +189,7 @@ fn test_detailed_balance_beta_bernoulli() -> Result<(), InferenceError> {
         .seed(Some(54321));
 
     let result = mcmc.sample(
-        |ctx: &mut Context<NativeBackend<f64>>| {
+        |ctx: &mut MCMCContext<NativeBackend<f64>>| {
             // Sample probability from Beta(2, 2) prior
             let p = ctx.sample("p", &beta(ctx.backend(), 2.0, 2.0))?;
             let p_scalar = p.as_scalar();
@@ -259,7 +259,7 @@ fn test_stationary_distribution_convergence() -> Result<(), InferenceError> {
         .seed(Some(98765));
 
     let result = mcmc.sample(
-        |ctx: &mut Context<NativeBackend<f64>>| {
+        |ctx: &mut MCMCContext<NativeBackend<f64>>| {
             // Sample probability from Beta(2, 2) prior
             let p = ctx.sample("p", &beta(ctx.backend(), 2.0, 2.0))?;
             let p_scalar = p.as_scalar();
@@ -315,7 +315,7 @@ fn test_mcmc_ergodicity_mixing() -> Result<(), InferenceError> {
         .seed(Some(13579));
 
     let result = mcmc.sample(
-        |ctx: &mut Context<NativeBackend<f64>>| {
+        |ctx: &mut MCMCContext<NativeBackend<f64>>| {
             // Sample mean from N(0, 1) prior
             let mean = ctx.sample("mean", &normal(ctx.backend(), 0.0, 1.0))?;
             let mean_scalar = mean.as_scalar();

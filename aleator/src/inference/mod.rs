@@ -38,14 +38,14 @@
 //! ```rust
 //! use aleator::inference::mcmc::{MetropolisHastings, MCMCSampler};
 //! use aleator::inference::MCMCConfig;
-//! use aleator::Context;
+//! use aleator::context::MCMCContext;
 //! use aleator_core::backend::{NativeBackend, TensorOps};
 //! use aleator_core::distributions::{beta, bernoulli};
 //!
 //! let backend = NativeBackend::<f64>::new();
 //! let mcmc = MetropolisHastings::new(0.1)?;
 //! let config = MCMCConfig::new().chains(4).warmup(1000).samples(2000);
-//! let result = mcmc.sample(|ctx: &mut Context<NativeBackend>| {
+//! let result = mcmc.sample(|ctx: &mut MCMCContext<NativeBackend<f64>>| {
 //!     let theta = ctx.sample("theta", &beta(&backend, 1.0, 1.0))?;
 //!     ctx.observe("obs", &bernoulli(&backend, theta.as_scalar()), backend.scalar(1.0))?;
 //!     Ok(theta.as_scalar())

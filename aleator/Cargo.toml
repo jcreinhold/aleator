@@ -37,11 +37,3 @@ rand_chacha = { workspace = true }
 [[bench]]
 harness = false
 name = "aleator_bench"
-
-[[bench]]
-harness = false
-name = "trace_cloning_benchmark"
-
-# [[bench]]
-# harness = false
-# name = "hmc_leapfrog_bench" # Disabled - incompatible with current API

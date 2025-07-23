@@ -1,6 +1,6 @@
 //! Profile memory allocation patterns in MCMC algorithms
 
-use aleator::Context;
+use aleator::context::MCMCContext;
 use aleator::inference::MCMCConfig;
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
 use aleator_core::backend::{NativeBackend, TensorOps};
@@ -77,7 +77,7 @@ fn profile_simple_model() {
 
     let result = mcmc
         .sample(
-            |ctx: &mut Context<NativeBackend<f64>>| {
+            |ctx: &mut MCMCContext<NativeBackend<f64>>| {
                 let theta = ctx.sample("theta", &beta(ctx.backend(), 1.0f64, 1.0f64))?;
                 for i in 0..5 {
                     ctx.observe(
@@ -120,7 +120,7 @@ fn profile_hierarchical_model() {
 
     let result = mcmc
         .sample(
-            |ctx: &mut Context<NativeBackend<f64>>| {
+            |ctx: &mut MCMCContext<NativeBackend<f64>>| {
                 let mu = ctx.sample("mu", &normal(ctx.backend(), 0.0f64, 1.0f64))?;
                 let sigma = ctx.sample("sigma", &gamma(ctx.backend(), 2.0f64, 1.0f64))?;
 

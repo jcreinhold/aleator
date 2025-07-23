@@ -3,7 +3,7 @@
 //! This binary runs various models through the MH sampler to identify performance hotspots.
 //! Use with samply: `samply record cargo run --profile profiling --bin profile_metropolis_hastings`
 
-use aleator::Context;
+use aleator::context::MCMCContext;
 use aleator::inference::MCMCConfig;
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
 use aleator_core::backend::{NativeBackend, TensorOps};
@@ -11,7 +11,7 @@ use aleator_core::distributions::{bernoulli, beta, gamma, normal};
 use std::time::Instant;
 
 /// Simple coin flip model with Beta-Bernoulli conjugacy
-fn coin_flip_model(ctx: &mut Context<NativeBackend<f64>>) -> Result<f64, aleator::context::ContextError> {
+fn coin_flip_model(ctx: &mut MCMCContext<NativeBackend<f64>>) -> Result<f64, aleator::context::ContextError> {
     // Prior on bias
     let bias = ctx.sample("bias", &beta(ctx.backend(), 1.0f64, 1.0f64))?;
     let bias_scalar = bias.as_scalar();
@@ -26,7 +26,7 @@ fn coin_flip_model(ctx: &mut Context<NativeBackend<f64>>) -> Result<f64, aleator
 }
 
 /// Normal-Normal conjugate model
-fn normal_model(ctx: &mut Context<NativeBackend<f64>>) -> Result<f64, aleator::context::ContextError> {
+fn normal_model(ctx: &mut MCMCContext<NativeBackend<f64>>) -> Result<f64, aleator::context::ContextError> {
     // Prior on mean
     let mean = ctx.sample("mean", &normal(ctx.backend(), 0.0f64, 10.0f64))?;
     let mean_scalar = mean.as_scalar();
@@ -46,7 +46,7 @@ fn normal_model(ctx: &mut Context<NativeBackend<f64>>) -> Result<f64, aleator::c
 }
 
 /// Gamma-Poisson model (tests transform performance)
-fn gamma_poisson_model(ctx: &mut Context<NativeBackend<f64>>) -> Result<f64, aleator::context::ContextError> {
+fn gamma_poisson_model(ctx: &mut MCMCContext<NativeBackend<f64>>) -> Result<f64, aleator::context::ContextError> {
     // Prior on rate parameter
     let rate = ctx.sample("rate", &gamma(ctx.backend(), 2.0f64, 1.0f64))?;
     let rate_scalar = rate.as_scalar();
@@ -68,7 +68,7 @@ fn gamma_poisson_model(ctx: &mut Context<NativeBackend<f64>>) -> Result<f64, ale
 }
 
 /// Hierarchical model (tests nested sampling and string allocation performance)
-fn hierarchical_model(ctx: &mut Context<NativeBackend<f64>>) -> Result<f64, aleator::context::ContextError> {
+fn hierarchical_model(ctx: &mut MCMCContext<NativeBackend<f64>>) -> Result<f64, aleator::context::ContextError> {
     // Hyperprior
     let global_mean = ctx.sample("global_mean", &normal(ctx.backend(), 0.0f64, 5.0f64))?;
     let global_mean_scalar = global_mean.as_scalar();
@@ -105,7 +105,7 @@ fn hierarchical_model(ctx: &mut Context<NativeBackend<f64>>) -> Result<f64, alea
 
 fn run_profiling_session(
     name: &str,
-    model_fn: fn(&mut Context<NativeBackend<f64>>) -> Result<f64, aleator::context::ContextError>,
+    model_fn: fn(&mut MCMCContext<NativeBackend<f64>>) -> Result<f64, aleator::context::ContextError>,
 ) {
     println!("\n{}", "=".repeat(60));
     println!("Profiling: {name}");

@@ -1,8 +1,8 @@
-//! Metropolis-Hastings MCMC implementation.
+//! Optimized Metropolis-Hastings MCMC implementation using COW traces.
 
 use super::traits::{MCMCSampler, TensorState};
 use crate::address::Address;
-use crate::context::{Context, ContextError, ExecutionTrace};
+use crate::context::{ContextError, ExecutionTrace, MCMCContext};
 use crate::inference::transforms::{
     IdentityTransform, LogTransform, LogitTransform, ParameterTransform, transform_for_distribution,
 };
@@ -28,7 +28,7 @@ use std::time::Instant;
 /// ```rust
 /// use aleator::inference::mcmc::{MetropolisHastings, MCMCSampler};
 /// use aleator::inference::MCMCConfig;
-/// use aleator::{Context};
+/// use aleator::context::MCMCContext;
 /// use aleator_core::backend::{NativeBackend, TensorOps};
 /// use aleator_core::distributions::{normal, beta};
 ///
@@ -37,7 +37,7 @@ use std::time::Instant;
 /// let mcmc = MetropolisHastings::new(0.1)?;
 /// let config = MCMCConfig::new().chains(2).warmup(500).samples(1000);
 ///
-/// let result = mcmc.sample(|ctx: &mut Context<NativeBackend<f64>>| {
+/// let result = mcmc.sample(|ctx: &mut MCMCContext<NativeBackend<f64>>| {
 ///     let theta = ctx.sample("theta", &beta(ctx.backend(), 1.0, 3.0))?;
 ///     // Add observations here with ctx.observe(...)
 ///     Ok(theta.as_scalar())
@@ -74,8 +74,7 @@ impl MetropolisHastings {
 
     /// Run a single Metropolis-Hastings chain.
     ///
-    /// This version works entirely with tensors internally and only converts
-    /// to f64 when storing samples for the final result.
+    /// This version uses copy-on-write traces to minimize cloning overhead.
     ///
     /// Returns (samples, `acceptance_rate`)
     fn run_single_parameter_chain<F>(
@@ -86,7 +85,7 @@ impl MetropolisHastings {
         progress: Option<&AtomicUsize>,
     ) -> Result<(Vec<f64>, f64), InferenceError>
     where
-        F: Fn(&mut Context<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync,
+        F: Fn(&mut MCMCContext<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync,
     {
         let backend = NativeBackend::new();
         let mut rng = StdRng::seed_from_u64(config.seed.unwrap_or(0) + chain_id as u64);
@@ -96,9 +95,14 @@ impl MetropolisHastings {
         let mut samples = Vec::with_capacity(config.samples);
         let total_iterations = config.warmup + config.samples;
 
-        // Initialize: find the parameter by running the program once
+        // Initialize with MCMCContext for better performance
         let (mut current_state, template_trace, parameter_address, transform) =
             Self::initialize_chain(&program, &backend)?;
+
+        // Pre-warm the address cache if we know common addresses
+        let mut mcmc_context = MCMCContext::with_capacity(backend.clone(), 50);
+        let param_str = format!("{parameter_address}");
+        mcmc_context.prewarm_cache(&[&param_str]);
 
         let mut accepts = 0usize;
 
@@ -115,12 +119,11 @@ impl MetropolisHastings {
 
             // Check if proposed value is valid in constrained space
             if !transform.is_valid_constrained(&proposal_constrained) {
-                // Invalid proposal, automatically reject
                 continue;
             }
 
-            // Evaluate at the proposed parameter value using cached template
-            let proposed_state_result = Self::evaluate_at_parameter_cached(
+            // Evaluate at the proposed parameter value using COW trace
+            let proposed_state_result = Self::evaluate_at_parameter(
                 &program,
                 proposal_constrained_scalar,
                 &template_trace,
@@ -133,7 +136,7 @@ impl MetropolisHastings {
             // Handle proposal evaluation
             match proposed_state_result {
                 Ok(proposed_state) => {
-                    // Compute acceptance ratio using tensors
+                    // Compute acceptance ratio
                     let log_ratio = backend.sub(&proposed_state.log_prob, &current_state.log_prob);
                     let log_ratio_scalar = log_ratio.as_scalar();
                     let accept_prob = log_ratio_scalar.min(0.0).exp();
@@ -145,13 +148,12 @@ impl MetropolisHastings {
                     }
                 }
                 Err(InferenceError::NumericalInstability(_)) => {
-                    // Proposal led to -inf log prob (outside support), automatically reject
-                    // by keeping current state
+                    // Proposal led to -inf log prob, automatically reject
                 }
-                Err(e) => return Err(e), // Other errors should still propagate
+                Err(e) => return Err(e),
             }
 
-            // Store sample after warmup (transform back to constrained space)
+            // Store sample after warmup
             if i >= config.warmup {
                 let constrained_sample = transform.inverse_transform(&backend, &current_state.value);
                 samples.push(constrained_sample.as_scalar());
@@ -186,69 +188,59 @@ impl MetropolisHastings {
         InferenceError,
     >
     where
-        F: Fn(&mut Context<NativeBackend<f64>>) -> Result<f64, ContextError>,
+        F: Fn(&mut MCMCContext<NativeBackend<f64>>) -> Result<f64, ContextError>,
     {
-        let mut ctx = Context::new(backend.clone());
+        let mut ctx = MCMCContext::new(backend.clone());
         let _output =
             program(&mut ctx).map_err(|e| InferenceError::Algorithm(format!("Failed to run initial program: {e}")))?;
 
-        let trace_lock = ctx.trace();
-        let (state, template_trace, parameter_address, transform) = {
-            let trace = trace_lock.read().unwrap();
+        let trace = ctx.trace();
 
-            // Find the first sampled (non-observed) parameter
-            let parameter_site = trace
-                .sites()
-                .values()
-                .find(|site| !site.is_observed)
-                .ok_or_else(|| InferenceError::Algorithm("No sampled parameters found in trace".to_string()))?;
+        // Find the first sampled (non-observed) parameter
+        let parameter_site = trace
+            .iter()
+            .find(|site| !site.is_observed)
+            .ok_or_else(|| InferenceError::Algorithm("No sampled parameters found in trace".to_string()))?;
 
-            let parameter_address = parameter_site.address.clone();
-            let parameter_value = parameter_site.value.clone();
-            let distribution_type = &parameter_site.distribution_type;
-            let log_prob = trace.total_log_prob().clone();
+        let parameter_address = parameter_site.address.clone();
+        let parameter_value = parameter_site.value.clone();
+        let distribution_type = &parameter_site.distribution_type;
+        let log_prob = trace.total_log_prob().clone();
 
-            // Select transform based on distribution type
-            let transform_name = transform_for_distribution(distribution_type);
-            let transform: Box<dyn ParameterTransform<NativeBackend<f64>>> = match transform_name {
-                "logit" => Box::new(LogitTransform),
-                "log" => Box::new(LogTransform),
-                _ => Box::new(IdentityTransform),
-            };
-
-            // Transform initial value to unconstrained space
-            let unconstrained_value = transform.transform(backend, &parameter_value);
-
-            // Compute Jacobian correction for log probability
-            let log_jacobian = transform.log_abs_det_jacobian(backend, &unconstrained_value);
-            let corrected_log_prob = backend.add(&log_prob, &log_jacobian);
-
-            // Validate log probability
-            let log_prob_scalar = corrected_log_prob.as_scalar();
-            if !log_prob_scalar.is_finite() {
-                return Err(InferenceError::NumericalInstability(format!(
-                    "Initial log probability is not finite: {log_prob_scalar}"
-                )));
-            }
-
-            // Create initial state with unconstrained value and corrected log prob
-            let state = TensorState::new(unconstrained_value, corrected_log_prob);
-
-            // Clone the trace for template
-            let template_trace = trace.clone();
-            drop(trace);
-
-            (state, template_trace, parameter_address, transform)
+        // Select transform based on distribution type
+        let transform_name = transform_for_distribution(distribution_type);
+        let transform: Box<dyn ParameterTransform<NativeBackend<f64>>> = match transform_name {
+            "logit" => Box::new(LogitTransform),
+            "log" => Box::new(LogTransform),
+            _ => Box::new(IdentityTransform),
         };
+
+        // Transform initial value to unconstrained space
+        let unconstrained_value = transform.transform(backend, &parameter_value);
+
+        // Compute Jacobian correction for log probability
+        let log_jacobian = transform.log_abs_det_jacobian(backend, &unconstrained_value);
+        let corrected_log_prob = backend.add(&log_prob, &log_jacobian);
+
+        // Validate log probability
+        let log_prob_scalar = corrected_log_prob.as_scalar();
+        if !log_prob_scalar.is_finite() {
+            return Err(InferenceError::NumericalInstability(format!(
+                "Initial log probability is not finite: {log_prob_scalar}"
+            )));
+        }
+
+        // Create initial state with unconstrained value and corrected log prob
+        let state = TensorState::new(unconstrained_value, corrected_log_prob);
+
+        // Get the COW trace for efficient copying
+        let template_trace = trace.clone();
 
         Ok((state, template_trace, parameter_address, transform))
     }
 
-    /// Optimized version that uses cached template trace to avoid redundant program execution.
-    ///
-    /// This directly modifies the cached trace template instead of re-running the program
-    /// for the reference trace, reducing computational cost from 2 to 1 program execution per iteration.
-    fn evaluate_at_parameter_cached<F>(
+    /// Optimized evaluation using COW trace.
+    fn evaluate_at_parameter<F>(
         program: &F,
         parameter_value: f64,
         template_trace: &ExecutionTrace<NativeBackend<f64>>,
@@ -258,32 +250,30 @@ impl MetropolisHastings {
         unconstrained_value: &<NativeBackend<f64> as ComputeBackend>::Tensor,
     ) -> Result<TensorState<NativeBackend<f64>>, InferenceError>
     where
-        F: Fn(&mut Context<NativeBackend<f64>>) -> Result<f64, ContextError>,
+        F: Fn(&mut MCMCContext<NativeBackend<f64>>) -> Result<f64, ContextError>,
     {
-        // Step 1: Create a modified trace directly from the template
+        // Create a COW copy of the trace (very cheap!)
         let mut modified_trace = template_trace.propose_copy();
         let proposed_value = backend.scalar(parameter_value);
         let placeholder_log_prob = backend.scalar(0.0);
 
-        // Step 2: Update the parameter site with the proposed value
+        // Update only the parameter site (COW makes this efficient)
         modified_trace
             .update_site(parameter_address, proposed_value, placeholder_log_prob, backend)
             .map_err(|e| InferenceError::Algorithm(format!("Failed to update parameter site: {e}")))?;
 
-        // Step 3: Create replay context and run the program (only once!)
-        let mut replay_ctx = Context::with_trace_replay(backend.clone(), modified_trace);
+        // Create replay context with the modified COW trace
+        let mut replay_ctx = MCMCContext::with_trace_replay(backend.clone(), modified_trace);
         let _output = program(&mut replay_ctx)
             .map_err(|e| InferenceError::Algorithm(format!("Failed to run replay program: {e}")))?;
 
-        // Step 4: Extract the total log probability from the replayed trace
-        let final_trace_lock = replay_ctx.trace();
-        let log_prob = final_trace_lock.read().unwrap().total_log_prob().clone();
+        // Extract the total log probability
+        let log_prob = replay_ctx.trace().total_log_prob().clone();
 
-        // Step 5: Add Jacobian correction for the transform
+        // Add Jacobian correction for the transform
         let log_jacobian = transform.log_abs_det_jacobian(backend, unconstrained_value);
         let corrected_log_prob = backend.add(&log_prob, &log_jacobian);
 
-        // Return the state in unconstrained space with corrected log probability
         Ok(TensorState::new(unconstrained_value.clone(), corrected_log_prob))
     }
 }
@@ -292,11 +282,16 @@ impl MCMCSampler for MetropolisHastings {
     type Program<F>
         = F
     where
-        F: Fn(&mut Context<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync;
+        F: Fn(&mut MCMCContext<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync;
 
+    /// Sample using optimized `MCMCContext` implementation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the sampling process fails or if configuration is invalid.
     fn sample<F>(&self, program: F, config: MCMCConfig) -> Result<MCMCResult<f64>, InferenceError>
     where
-        F: Fn(&mut Context<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync,
+        F: Fn(&mut MCMCContext<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync,
     {
         let start_time = Instant::now();
         let progress = AtomicUsize::new(0);
@@ -304,7 +299,7 @@ impl MCMCSampler for MetropolisHastings {
 
         if config.verbose {
             eprintln!(
-                "Running {} chains with {} warmup and {} samples each",
+                "Running {} chains with {} warmup and {} samples each (COW optimized)",
                 config.chains, config.warmup, config.samples
             );
         }
@@ -325,12 +320,8 @@ impl MCMCSampler for MetropolisHastings {
         let chain_data = chain_results?;
 
         // Extract samples and acceptance rates
-        let mut chains: Vec<Vec<f64>> = Vec::with_capacity(chain_data.len());
-        let mut acceptance_rates: Vec<f64> = Vec::with_capacity(chain_data.len());
-        for (samples, rate) in chain_data {
-            chains.push(samples);
-            acceptance_rates.push(rate);
-        }
+        let chains: Vec<Vec<f64>> = chain_data.iter().map(|(samples, _)| samples.clone()).collect();
+        let acceptance_rates: Vec<f64> = chain_data.iter().map(|(_, rate)| *rate).collect();
         let mean_acceptance_rate = acceptance_rates.iter().sum::<f64>() / acceptance_rates.len() as f64;
 
         // Compute diagnostics
@@ -340,15 +331,10 @@ impl MCMCSampler for MetropolisHastings {
             ChainDiagnostics::default()
         };
 
-        // Update acceptance rate in diagnostics
         diagnostics.acceptance_rate = mean_acceptance_rate;
 
         // Flatten samples across chains
-        let total_samples = chains.iter().map(Vec::len).sum();
-        let mut samples: Vec<f64> = Vec::with_capacity(total_samples);
-        for chain in &chains {
-            samples.extend_from_slice(chain);
-        }
+        let samples: Vec<f64> = chains.iter().flatten().copied().collect();
 
         let elapsed = start_time.elapsed();
         if config.verbose {
@@ -373,7 +359,7 @@ impl MCMCSampler for MetropolisHastings {
         chain_id: usize,
     ) -> Result<Vec<f64>, InferenceError>
     where
-        F: Fn(&mut Context<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync,
+        F: Fn(&mut MCMCContext<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync,
     {
         let (samples, _) = self.run_single_parameter_chain(&program, &config, chain_id, None)?;
         Ok(samples)
