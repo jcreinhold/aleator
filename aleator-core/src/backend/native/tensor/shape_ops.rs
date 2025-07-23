@@ -1,18 +1,19 @@
-//! Shape manipulation operations for `SimpleTensor`
+//! Shape manipulation operations for `BaseTensor`
 //!
 //! This module contains operations that change tensor shapes:
 //! reshape, broadcast, squeeze, unsqueeze, and transpose.
 
 #![allow(clippy::needless_range_loop)] // Explicit loops are clearer for tensor operations
 
-use super::{SimpleTensor, indices_to_flat};
+use super::{BaseTensor, SimpleTensor, indices_to_flat};
+use crate::backend::float_type::AleatorFloat;
 use num_traits::Float;
 
-/// Shape manipulation operations for `SimpleTensor`
+/// Shape manipulation operations for `BaseTensor`
 pub struct ShapeOperations;
 
 impl ShapeOperations {
-    /// Reshape tensor to new shape
+    /// Reshape tensor to new shape (`BaseTensor` version)
     ///
     /// The total number of elements must remain the same
     ///
@@ -20,7 +21,7 @@ impl ShapeOperations {
     ///
     /// Panics if the total number of elements in the new shape doesn't match
     /// the current tensor's element count.
-    pub fn reshape<F: Float>(tensor: &SimpleTensor<F>, shape: &[usize]) -> SimpleTensor<F> {
+    pub fn reshape_base<F: Float>(tensor: &BaseTensor<F>, shape: &[usize]) -> BaseTensor<F> {
         let expected_numel = if shape.is_empty() { 1 } else { shape.iter().product() };
         assert_eq!(
             tensor.numel(),
@@ -31,10 +32,10 @@ impl ShapeOperations {
             expected_numel
         );
 
-        SimpleTensor::new(tensor.data.clone(), shape.to_vec())
+        BaseTensor::new(tensor.data.clone(), shape.to_vec())
     }
 
-    /// Broadcast tensor to target shape
+    /// Broadcast tensor to target shape (`BaseTensor` version)
     ///
     /// Follows `NumPy` broadcasting rules
     ///
@@ -42,7 +43,7 @@ impl ShapeOperations {
     ///
     /// Panics if the source shape is incompatible with the target shape
     /// according to broadcasting rules.
-    pub fn broadcast<F: Float>(tensor: &SimpleTensor<F>, target_shape: &[usize]) -> SimpleTensor<F> {
+    pub fn broadcast_base<F: Float>(tensor: &BaseTensor<F>, target_shape: &[usize]) -> BaseTensor<F> {
         let src_shape = &tensor.shape;
 
         // Handle 0D tensor broadcasting
@@ -54,7 +55,7 @@ impl ShapeOperations {
                 target_shape.iter().product()
             };
             let data = vec![tensor.data[0]; size];
-            return SimpleTensor::new(data, target_shape.to_vec());
+            return BaseTensor::new(data, target_shape.to_vec());
         }
 
         // Check if broadcast is valid
@@ -94,11 +95,11 @@ impl ShapeOperations {
             result[i] = tensor.data[src_idx];
         }
 
-        SimpleTensor::new(result, target_shape.to_vec())
+        BaseTensor::new(result, target_shape.to_vec())
     }
 
-    /// Remove dimensions of size 1
-    pub fn squeeze<F: Float>(tensor: &SimpleTensor<F>) -> SimpleTensor<F> {
+    /// Remove dimensions of size 1 (`BaseTensor` version)
+    pub fn squeeze_base<F: Float>(tensor: &BaseTensor<F>) -> BaseTensor<F> {
         // 0D tensors remain unchanged
         if tensor.shape.is_empty() {
             return tensor.clone();
@@ -113,20 +114,20 @@ impl ShapeOperations {
             new_shape
         };
 
-        SimpleTensor::new(tensor.data.clone(), new_shape)
+        BaseTensor::new(tensor.data.clone(), new_shape)
     }
 
-    /// Add dimension of size 1 at specified axis
+    /// Add dimension of size 1 at specified axis (`BaseTensor` version)
     ///
     /// # Panics
     ///
     /// Panics if the axis is out of bounds for the tensor's dimensions
     /// or if axis is not 0 for a 0D tensor.
-    pub fn unsqueeze<F: Float>(tensor: &SimpleTensor<F>, axis: usize) -> SimpleTensor<F> {
+    pub fn unsqueeze_base<F: Float>(tensor: &BaseTensor<F>, axis: usize) -> BaseTensor<F> {
         // For 0D tensor, axis must be 0
         if tensor.shape.is_empty() {
             assert_eq!(axis, 0, "Invalid axis {axis} for 0D tensor");
-            return SimpleTensor::new(tensor.data.clone(), vec![1]);
+            return BaseTensor::new(tensor.data.clone(), vec![1]);
         }
 
         assert!(
@@ -139,15 +140,15 @@ impl ShapeOperations {
         let mut new_shape = tensor.shape.clone();
         new_shape.insert(axis, 1);
 
-        SimpleTensor::new(tensor.data.clone(), new_shape)
+        BaseTensor::new(tensor.data.clone(), new_shape)
     }
 
-    /// Transpose last two dimensions
+    /// Transpose last two dimensions (`BaseTensor` version)
     ///
     /// # Panics
     ///
     /// Panics if the tensor has fewer than 2 dimensions.
-    pub fn transpose<F: Float>(tensor: &SimpleTensor<F>) -> SimpleTensor<F> {
+    pub fn transpose_base<F: Float>(tensor: &BaseTensor<F>) -> BaseTensor<F> {
         assert!(tensor.shape.len() >= 2);
 
         let mut new_shape = tensor.shape.clone();
@@ -168,6 +169,91 @@ impl ShapeOperations {
             result[dst_flat] = tensor.data[src_flat];
         }
 
-        SimpleTensor::new(result, new_shape)
+        BaseTensor::new(result, new_shape)
+    }
+}
+
+// Extension methods for SimpleTensor enum
+impl ShapeOperations {
+    /// Reshape `SimpleTensor` to new shape
+    ///
+    /// # Panics
+    ///
+    /// Panics if reshaping a scalar to a shape with more than one element.
+    pub fn reshape<F: AleatorFloat>(tensor: &SimpleTensor<F>, shape: &[usize]) -> SimpleTensor<F> {
+        match tensor {
+            SimpleTensor::Scalar(v) if shape.is_empty() => SimpleTensor::Scalar(*v),
+            SimpleTensor::Scalar(v) => {
+                let expected_numel: usize = shape.iter().product();
+                assert_eq!(1, expected_numel, "Cannot reshape scalar to shape {shape:?}");
+                SimpleTensor::from_slice(&[*v], shape)
+            }
+            SimpleTensor::Tensor(t) => {
+                let reshaped = Self::reshape_base(t, shape);
+                if shape.is_empty() && reshaped.numel() == 1 {
+                    SimpleTensor::Scalar(reshaped.data[0])
+                } else {
+                    SimpleTensor::Tensor(reshaped)
+                }
+            }
+        }
+    }
+
+    /// Broadcast `SimpleTensor` to target shape
+    pub fn broadcast<F: AleatorFloat>(tensor: &SimpleTensor<F>, target_shape: &[usize]) -> SimpleTensor<F> {
+        match tensor {
+            SimpleTensor::Scalar(v) => {
+                if target_shape.is_empty() {
+                    SimpleTensor::Scalar(*v)
+                } else {
+                    let size: usize = target_shape.iter().product();
+                    let data = vec![*v; size];
+                    SimpleTensor::from_slice(&data, target_shape)
+                }
+            }
+            SimpleTensor::Tensor(t) => SimpleTensor::Tensor(Self::broadcast_base(t, target_shape)),
+        }
+    }
+
+    /// Squeeze `SimpleTensor`
+    pub fn squeeze<F: AleatorFloat>(tensor: &SimpleTensor<F>) -> SimpleTensor<F> {
+        match tensor {
+            SimpleTensor::Scalar(_) => tensor.clone(),
+            SimpleTensor::Tensor(t) => {
+                let squeezed = Self::squeeze_base(t);
+                if squeezed.shape.is_empty() && squeezed.numel() == 1 {
+                    SimpleTensor::Scalar(squeezed.data[0])
+                } else {
+                    SimpleTensor::Tensor(squeezed)
+                }
+            }
+        }
+    }
+
+    /// Unsqueeze `SimpleTensor`
+    ///
+    /// # Panics
+    ///
+    /// Panics if axis is not 0 for scalar tensors.
+    pub fn unsqueeze<F: AleatorFloat>(tensor: &SimpleTensor<F>, axis: usize) -> SimpleTensor<F> {
+        match tensor {
+            SimpleTensor::Scalar(v) => {
+                assert_eq!(axis, 0, "Invalid axis {axis} for scalar tensor");
+                SimpleTensor::from_slice(&[*v], &[1])
+            }
+            SimpleTensor::Tensor(t) => SimpleTensor::Tensor(Self::unsqueeze_base(t, axis)),
+        }
+    }
+
+    /// Transpose `SimpleTensor`
+    ///
+    /// # Panics
+    ///
+    /// Panics if called on a scalar tensor.
+    pub fn transpose<F: AleatorFloat>(tensor: &SimpleTensor<F>) -> SimpleTensor<F> {
+        match tensor {
+            SimpleTensor::Scalar(_) => panic!("Cannot transpose scalar tensor"),
+            SimpleTensor::Tensor(t) => SimpleTensor::Tensor(Self::transpose_base(t)),
+        }
     }
 }

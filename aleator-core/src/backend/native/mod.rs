@@ -3,11 +3,9 @@
 //! This backend provides pure Rust computation without external dependencies,
 //! using only tensors internally (scalars are 0D tensors).
 
-pub mod optimized_backend;
 pub mod tensor;
 
-pub use self::optimized_backend::OptimizedNativeBackend;
-pub use self::tensor::SimpleTensor;
+pub use self::tensor::{BaseTensor, SimpleTensor};
 use crate::backend::{ComputeBackend, TensorOps, float_type::AleatorFloat};
 use num_traits::{Float, FloatConst, FromPrimitive, Signed, ToPrimitive};
 use std::fmt::{self, Debug};
@@ -51,7 +49,7 @@ where
     F: Float + FromPrimitive + ToPrimitive + Debug + Send + Sync + 'static + AleatorFloat,
 {
     /// Create a scalar (0D tensor) from a float value.
-    pub fn scalar(&self, value: F) -> SimpleTensor<F> {
+    pub const fn scalar(&self, value: F) -> SimpleTensor<F> {
         SimpleTensor::scalar(value)
     }
 
@@ -199,8 +197,11 @@ where
         match axis {
             None => {
                 // Sum all elements to scalar
-                let total: F = x.data.iter().copied().sum();
-                SimpleTensor::new(vec![total], vec![])
+                let total: F = match x {
+                    SimpleTensor::Scalar(v) => *v,
+                    SimpleTensor::Tensor(t) => t.data.iter().copied().sum(),
+                };
+                SimpleTensor::scalar(total)
             }
             Some(axis) => reduce_along_axis(x, axis, |iter: &mut dyn Iterator<Item = &F>| iter.copied().sum()),
         }
@@ -210,9 +211,15 @@ where
         match axis {
             None => {
                 // Mean of all elements
-                let sum: F = x.data.iter().copied().sum();
-                let count = F::from_usize(x.numel()).expect("usize to F conversion");
-                SimpleTensor::new(vec![sum / count], vec![])
+                let (sum, count) = match x {
+                    SimpleTensor::Scalar(v) => (*v, 1),
+                    SimpleTensor::Tensor(t) => {
+                        let s: F = t.data.iter().copied().sum();
+                        (s, t.numel())
+                    }
+                };
+                let count_f = F::from_usize(count).expect("usize to F conversion");
+                SimpleTensor::scalar(sum / count_f)
             }
             Some(axis) => reduce_along_axis(x, axis, |iter: &mut dyn Iterator<Item = &F>| {
                 let values: Vec<F> = iter.copied().collect();
@@ -227,8 +234,11 @@ where
         match axis {
             None => {
                 // Max of all elements
-                let max = x.data.iter().copied().fold(<F as Float>::neg_infinity(), F::max);
-                SimpleTensor::new(vec![max], vec![])
+                let max = match x {
+                    SimpleTensor::Scalar(v) => *v,
+                    SimpleTensor::Tensor(t) => t.data.iter().copied().fold(<F as Float>::neg_infinity(), F::max),
+                };
+                SimpleTensor::scalar(max)
             }
             Some(axis) => reduce_along_axis(x, axis, |iter: &mut dyn Iterator<Item = &F>| {
                 iter.copied().fold(<F as Float>::neg_infinity(), F::max)
@@ -240,8 +250,11 @@ where
         match axis {
             None => {
                 // Min of all elements
-                let min = x.data.iter().copied().fold(<F as Float>::infinity(), F::min);
-                SimpleTensor::new(vec![min], vec![])
+                let min = match x {
+                    SimpleTensor::Scalar(v) => *v,
+                    SimpleTensor::Tensor(t) => t.data.iter().copied().fold(<F as Float>::infinity(), F::min),
+                };
+                SimpleTensor::scalar(min)
             }
             Some(axis) => reduce_along_axis(x, axis, |iter: &mut dyn Iterator<Item = &F>| {
                 iter.copied().fold(<F as Float>::infinity(), F::min)
@@ -265,15 +278,18 @@ where
         use self::tensor::shape_ops::ShapeOperations;
         match axis {
             None => ShapeOperations::squeeze(x),
-            Some(axis) => {
-                let mut new_shape = x.shape.clone();
-                if axis < new_shape.len() && new_shape[axis] == 1 {
-                    new_shape.remove(axis);
-                    SimpleTensor::new(x.data.clone(), new_shape)
-                } else {
-                    x.clone()
+            Some(axis) => match x {
+                SimpleTensor::Scalar(_) => x.clone(),
+                SimpleTensor::Tensor(t) => {
+                    let mut new_shape = t.shape.clone();
+                    if axis < new_shape.len() && new_shape[axis] == 1 {
+                        new_shape.remove(axis);
+                        SimpleTensor::from_slice(&t.data, &new_shape)
+                    } else {
+                        x.clone()
+                    }
                 }
-            }
+            },
         }
     }
 
@@ -302,11 +318,17 @@ where
     // === Utility Functions ===
 
     fn is_finite(&self, x: &Self::Tensor) -> bool {
-        x.data.iter().all(|v| <F as AleatorFloat>::is_finite(*v))
+        match x {
+            SimpleTensor::Scalar(v) => <F as AleatorFloat>::is_finite(*v),
+            SimpleTensor::Tensor(t) => t.data.iter().all(|v| <F as AleatorFloat>::is_finite(*v)),
+        }
     }
 
     fn has_nan(&self, x: &Self::Tensor) -> bool {
-        x.data.iter().any(|v| v.is_nan())
+        match x {
+            SimpleTensor::Scalar(v) => v.is_nan(),
+            SimpleTensor::Tensor(t) => t.data.iter().any(|v| v.is_nan()),
+        }
     }
 }
 
@@ -316,38 +338,55 @@ where
 #[inline]
 fn apply_elementwise_unary<F, Op>(tensor: &SimpleTensor<F>, op: Op) -> SimpleTensor<F>
 where
-    F: Float,
+    F: AleatorFloat,
     Op: Fn(F) -> F,
 {
-    let result_data: Vec<F> = tensor.data.iter().map(|&x| op(x)).collect();
-    SimpleTensor::new(result_data, tensor.shape.clone())
+    match tensor {
+        SimpleTensor::Scalar(v) => SimpleTensor::Scalar(op(*v)),
+        SimpleTensor::Tensor(t) => {
+            let result_data: Vec<F> = t.data.iter().map(|&x| op(x)).collect();
+            SimpleTensor::Tensor(BaseTensor::new(result_data, t.shape.clone()))
+        }
+    }
 }
 
 /// Apply a binary operation element-wise with broadcasting.
 #[inline]
 fn apply_elementwise_binary<F, Op>(a: &SimpleTensor<F>, b: &SimpleTensor<F>, op: Op) -> SimpleTensor<F>
 where
-    F: Float,
+    F: AleatorFloat,
     Op: Fn(F, F) -> F,
 {
-    // Handle scalar fast path
-    if a.shape.is_empty() && b.shape.is_empty() {
-        return SimpleTensor::new(vec![op(a.data[0], b.data[0])], vec![]);
+    match (a, b) {
+        // Pure scalar operation - no allocation!
+        (SimpleTensor::Scalar(x), SimpleTensor::Scalar(y)) => SimpleTensor::Scalar(op(*x, *y)),
+
+        // Scalar-tensor broadcasting
+        (SimpleTensor::Scalar(s), SimpleTensor::Tensor(t)) => {
+            let result_data: Vec<F> = t.data.iter().map(|&x| op(*s, x)).collect();
+            SimpleTensor::Tensor(BaseTensor::new(result_data, t.shape.clone()))
+        }
+        (SimpleTensor::Tensor(t), SimpleTensor::Scalar(s)) => {
+            let result_data: Vec<F> = t.data.iter().map(|&x| op(x, *s)).collect();
+            SimpleTensor::Tensor(BaseTensor::new(result_data, t.shape.clone()))
+        }
+
+        // Tensor-tensor
+        (SimpleTensor::Tensor(a_t), SimpleTensor::Tensor(b_t)) => {
+            // Broadcast to common shape
+            let result_shape = broadcast_shapes(&a_t.shape, &b_t.shape);
+            let a_broadcast = broadcast_to(a, &result_shape);
+            let b_broadcast = broadcast_to(b, &result_shape);
+
+            match (&a_broadcast, &b_broadcast) {
+                (SimpleTensor::Tensor(a_b), SimpleTensor::Tensor(b_b)) => {
+                    let result_data: Vec<F> = a_b.data.iter().zip(&b_b.data).map(|(&x, &y)| op(x, y)).collect();
+                    SimpleTensor::Tensor(BaseTensor::new(result_data, result_shape))
+                }
+                _ => unreachable!("broadcast_to should always return tensors for tensor inputs"),
+            }
+        }
     }
-
-    // Broadcast to common shape
-    let result_shape = broadcast_shapes(&a.shape, &b.shape);
-    let a_broadcast = broadcast_to(a, &result_shape);
-    let b_broadcast = broadcast_to(b, &result_shape);
-
-    let result_data: Vec<F> = a_broadcast
-        .data
-        .iter()
-        .zip(&b_broadcast.data)
-        .map(|(&x, &y)| op(x, y))
-        .collect();
-
-    SimpleTensor::new(result_data, result_shape)
 }
 
 /// Compute the broadcast shape of two shapes.
@@ -382,59 +421,69 @@ fn broadcast_shapes(a: &[usize], b: &[usize]) -> Vec<usize> {
 }
 
 /// Broadcast tensor to target shape.
-fn broadcast_to<F: Float>(tensor: &SimpleTensor<F>, shape: &[usize]) -> SimpleTensor<F> {
+fn broadcast_to<F: AleatorFloat>(tensor: &SimpleTensor<F>, shape: &[usize]) -> SimpleTensor<F> {
     use self::tensor::shape_ops::ShapeOperations;
     ShapeOperations::broadcast(tensor, shape)
 }
 
 /// Reduce along a specific axis.
+#[allow(clippy::panic)] // Panics for invalid operations are expected
 fn reduce_along_axis<F, Op>(tensor: &SimpleTensor<F>, axis: usize, op: Op) -> SimpleTensor<F>
 where
-    F: Float,
+    F: AleatorFloat,
     Op: Fn(&mut dyn Iterator<Item = &F>) -> F,
 {
-    assert!(axis < tensor.shape.len(), "Axis {axis} out of bounds");
+    // Handle scalar tensors
+    match tensor {
+        SimpleTensor::Scalar(_v) => {
+            // Can't reduce a scalar along any axis
+            panic!("Cannot reduce scalar tensor along axis {axis}");
+        }
+        SimpleTensor::Tensor(t) => {
+            assert!(axis < t.shape.len(), "Axis {axis} out of bounds");
 
-    // Calculate result shape
-    let mut result_shape = tensor.shape.clone();
-    result_shape.remove(axis);
+            // Calculate result shape
+            let mut result_shape = t.shape.clone();
+            result_shape.remove(axis);
 
-    // Calculate strides
-    let mut strides = vec![1; tensor.shape.len()];
-    for i in (0..tensor.shape.len() - 1).rev() {
-        strides[i] = strides[i + 1] * tensor.shape[i + 1];
-    }
-
-    let result_size: usize = result_shape.iter().product::<usize>().max(1);
-    let mut result_data = vec![F::zero(); result_size];
-
-    // Iterate over result positions
-    for (result_idx, result_elem) in result_data.iter_mut().enumerate() {
-        let mut values = vec![];
-
-        // Collect all values along the reduction axis
-        for axis_val in 0..tensor.shape[axis] {
-            let mut tensor_idx = 0;
-            let mut temp_result_idx = result_idx;
-
-            for dim in (0..tensor.shape.len()).rev() {
-                if dim == axis {
-                    tensor_idx += axis_val * strides[dim];
-                } else {
-                    let dim_idx = if dim > axis { dim - 1 } else { dim };
-                    let dim_size = result_shape.get(dim_idx).copied().unwrap_or(1);
-                    if dim_size > 0 {
-                        tensor_idx += (temp_result_idx % dim_size) * strides[dim];
-                        temp_result_idx /= dim_size;
-                    }
-                }
+            // Calculate strides
+            let mut strides = vec![1; t.shape.len()];
+            for i in (0..t.shape.len() - 1).rev() {
+                strides[i] = strides[i + 1] * t.shape[i + 1];
             }
 
-            values.push(&tensor.data[tensor_idx]);
+            let result_size: usize = result_shape.iter().product::<usize>().max(1);
+            let mut result_data = vec![<F as AleatorFloat>::zero(); result_size];
+
+            // Iterate over result positions
+            for (result_idx, result_elem) in result_data.iter_mut().enumerate() {
+                let mut values = vec![];
+
+                // Collect all values along the reduction axis
+                for axis_val in 0..t.shape[axis] {
+                    let mut tensor_idx = 0;
+                    let mut temp_result_idx = result_idx;
+
+                    for dim in (0..t.shape.len()).rev() {
+                        if dim == axis {
+                            tensor_idx += axis_val * strides[dim];
+                        } else {
+                            let dim_idx = if dim > axis { dim - 1 } else { dim };
+                            let dim_size = result_shape.get(dim_idx).copied().unwrap_or(1);
+                            if dim_size > 0 {
+                                tensor_idx += (temp_result_idx % dim_size) * strides[dim];
+                                temp_result_idx /= dim_size;
+                            }
+                        }
+                    }
+
+                    values.push(&t.data[tensor_idx]);
+                }
+
+                *result_elem = op(&mut values.iter().copied());
+            }
+
+            SimpleTensor::from_slice(&result_data, &result_shape)
         }
-
-        *result_elem = op(&mut values.iter().copied());
     }
-
-    SimpleTensor::new(result_data, result_shape)
 }

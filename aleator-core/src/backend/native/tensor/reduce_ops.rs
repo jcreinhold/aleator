@@ -1,12 +1,12 @@
-//! Reduction operations for `SimpleTensor`
+//! Reduction operations for `BaseTensor`
 //!
 //! This module contains operations that reduce tensor dimensions:
 //! sum, mean, max, and min along specified axes.
 
-use super::{SimpleTensor, indices_to_flat};
+use super::{BaseTensor, indices_to_flat};
 use num_traits::{Float, FromPrimitive};
 
-/// Reduction operations for `SimpleTensor`
+/// Reduction operations for `BaseTensor`
 #[allow(dead_code)]
 pub(super) struct ReductionOperations;
 
@@ -14,9 +14,9 @@ pub(super) struct ReductionOperations;
 impl ReductionOperations {
     /// Sum along specified axis
     pub fn sum_axis<F: Float + std::iter::Sum + std::ops::AddAssign>(
-        tensor: &SimpleTensor<F>,
+        tensor: &BaseTensor<F>,
         axis: usize,
-    ) -> SimpleTensor<F> {
+    ) -> BaseTensor<F> {
         assert!(axis < tensor.shape.len());
 
         let mut new_shape = tensor.shape.clone();
@@ -25,7 +25,7 @@ impl ReductionOperations {
         if new_shape.is_empty() {
             // Result is a scalar
             let sum: F = tensor.data.iter().copied().sum();
-            return SimpleTensor::new(vec![sum], vec![]);
+            return BaseTensor::new(vec![sum], vec![]);
         }
 
         let new_size: usize = new_shape.iter().product();
@@ -45,23 +45,23 @@ impl ReductionOperations {
             result[dst_flat] += tensor.data[i];
         }
 
-        SimpleTensor::new(result, new_shape)
+        BaseTensor::new(result, new_shape)
     }
 
     /// Mean along specified axis
     pub fn mean_axis<F: Float + std::iter::Sum + FromPrimitive + std::ops::AddAssign>(
-        tensor: &SimpleTensor<F>,
+        tensor: &BaseTensor<F>,
         axis: usize,
-    ) -> SimpleTensor<F> {
+    ) -> BaseTensor<F> {
         let sum = Self::sum_axis(tensor, axis);
         let axis_size = F::from(tensor.shape[axis]).unwrap();
 
         let result_data: Vec<F> = sum.data.iter().map(|&x| x / axis_size).collect();
-        SimpleTensor::new(result_data, sum.shape)
+        BaseTensor::new(result_data, sum.shape)
     }
 
     /// Maximum along specified axis
-    pub fn max_axis<F: Float>(tensor: &SimpleTensor<F>, axis: usize) -> SimpleTensor<F> {
+    pub fn max_axis<F: Float>(tensor: &BaseTensor<F>, axis: usize) -> BaseTensor<F> {
         assert!(axis < tensor.shape.len());
 
         let mut new_shape = tensor.shape.clone();
@@ -84,11 +84,11 @@ impl ReductionOperations {
             result[dst_flat] = result[dst_flat].max(tensor.data[i]);
         }
 
-        SimpleTensor::new(result, new_shape)
+        BaseTensor::new(result, new_shape)
     }
 
     /// Minimum along specified axis
-    pub fn min_axis<F: Float>(tensor: &SimpleTensor<F>, axis: usize) -> SimpleTensor<F> {
+    pub fn min_axis<F: Float>(tensor: &BaseTensor<F>, axis: usize) -> BaseTensor<F> {
         assert!(axis < tensor.shape.len());
 
         let mut new_shape = tensor.shape.clone();
@@ -111,6 +111,6 @@ impl ReductionOperations {
             result[dst_flat] = result[dst_flat].min(tensor.data[i]);
         }
 
-        SimpleTensor::new(result, new_shape)
+        BaseTensor::new(result, new_shape)
     }
 }

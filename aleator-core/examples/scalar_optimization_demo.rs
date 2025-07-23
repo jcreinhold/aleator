@@ -1,14 +1,21 @@
-//! Demonstration of scalar optimization performance benefits
+//! Demonstration of scalar operation performance with optimized tensor implementation
+//!
+//! This example shows the performance characteristics of scalar operations
+//! in the native backend, which uses an enum-based tensor representation
+//! to avoid heap allocation for scalar values.
 
-use aleator_core::backend::{
-    ComputeBackend, TensorOps,
-    native::{NativeBackend, OptimizedNativeBackend},
-};
+#![allow(clippy::uninlined_format_args)]
+#![allow(clippy::cast_possible_truncation)]
+#![allow(clippy::cast_lossless)]
+
+use aleator_core::backend::{ComputeBackend, TensorOps, native::NativeBackend};
 use std::time::Instant;
 
 fn main() {
-    println!("Scalar Optimization Performance Demonstration");
-    println!("============================================\n");
+    println!("Scalar Operation Performance Demonstration");
+    println!("=========================================\n");
+    println!("The NativeBackend now uses an optimized tensor representation");
+    println!("that avoids heap allocation for scalar operations.\n");
 
     // Warm up
     let warmup_iterations = 1000;
@@ -29,227 +36,177 @@ fn main() {
     // Test 4: Memory allocation stress
     println!("\nTest 4: Allocation Stress (1000 temporary scalars)");
     benchmark_allocation_stress(100, 1000);
+
+    // Test 5: Mixed scalar and tensor operations
+    println!("\nTest 5: Mixed Operations (scalar * tensor)");
+    benchmark_mixed_operations(warmup_iterations, benchmark_iterations);
 }
 
 fn benchmark_scalar_addition(warmup: usize, iterations: usize) {
-    let native_backend = NativeBackend::<f64>::new();
-    let optimized_backend = OptimizedNativeBackend::<f64>::new();
+    let backend = NativeBackend::<f64>::new();
 
     // Warmup
     for _ in 0..warmup {
-        let x = native_backend.scalar(2.0);
-        let y = native_backend.scalar(3.0);
-        let _ = native_backend.add(&x, &y);
+        let x = backend.scalar(2.0);
+        let y = backend.scalar(3.0);
+        let _ = backend.add(&x, &y);
     }
 
-    // NativeBackend timing
+    // Timing with optimized backend
     let start = Instant::now();
     for i in 0..iterations {
-        let x = native_backend.scalar(i as f64);
-        let y = native_backend.scalar((i + 1) as f64);
-        let z = native_backend.add(&x, &y);
-        let _ = z.as_scalar(); // Force evaluation
+        let x = backend.scalar(i as f64);
+        let y = backend.scalar((i + 1) as f64);
+        let z = backend.add(&x, &y);
+        std::hint::black_box(z.as_scalar());
     }
-    let native_time = start.elapsed();
+    let elapsed = start.elapsed();
 
-    // OptimizedNativeBackend timing
-    let start = Instant::now();
-    for i in 0..iterations {
-        let x = optimized_backend.scalar(i as f64);
-        let y = optimized_backend.scalar((i + 1) as f64);
-        let z = optimized_backend.add(&x, &y);
-        let _ = z.as_scalar(); // Force evaluation
-    }
-    let optimized_time = start.elapsed();
-
+    println!("  Time for {} iterations: {:?}", iterations, elapsed);
+    println!("  Average time per operation: {:?}", elapsed / iterations as u32);
     println!(
-        "  NativeBackend:          {:?} ({:.2} ops/sec)",
-        native_time,
-        iterations as f64 / native_time.as_secs_f64()
-    );
-    println!(
-        "  OptimizedNativeBackend: {:?} ({:.2} ops/sec)",
-        optimized_time,
-        iterations as f64 / optimized_time.as_secs_f64()
-    );
-    println!(
-        "  Speedup: {:.2}x",
-        native_time.as_secs_f64() / optimized_time.as_secs_f64()
+        "  Operations per second: {:.0}",
+        iterations as f64 / elapsed.as_secs_f64()
     );
 }
 
 fn benchmark_log_prob_expression(warmup: usize, iterations: usize) {
-    let native_backend = NativeBackend::<f64>::new();
-    let optimized_backend = OptimizedNativeBackend::<f64>::new();
+    let backend = NativeBackend::<f64>::new();
 
     // Warmup
     for _ in 0..warmup {
-        let x = native_backend.scalar(1.5);
-        let mean = native_backend.scalar(0.0);
-        let std = native_backend.scalar(1.0);
-        let diff = native_backend.sub(&x, &mean);
-        let std_sq = native_backend.mul(&std, &std);
-        let two = native_backend.scalar(2.0);
-        let two_std_sq = native_backend.mul(&two, &std_sq);
-        let diff_sq = native_backend.mul(&diff, &diff);
-        let _ = native_backend.div(&diff_sq, &two_std_sq);
+        let x = backend.scalar(1.5);
+        let mean = backend.scalar(0.0);
+        let std = backend.scalar(1.0);
+        let diff = backend.sub(&x, &mean);
+        let std_sq = backend.mul(&std, &std);
+        let two = backend.scalar(2.0);
+        let two_std_sq = backend.mul(&two, &std_sq);
+        let diff_sq = backend.mul(&diff, &diff);
+        let _ = backend.div(&diff_sq, &two_std_sq);
     }
 
-    // NativeBackend timing
+    // Timing
     let start = Instant::now();
     for i in 0..iterations {
-        let x = native_backend.scalar((i as f64).mul_add(0.00001, 1.5));
-        let mean = native_backend.scalar(0.0);
-        let std = native_backend.scalar(1.0);
+        let x = backend.scalar((i as f64) * 0.01);
+        let mean = backend.scalar(0.0);
+        let std = backend.scalar(1.0);
 
-        let diff = native_backend.sub(&x, &mean);
-        let std_sq = native_backend.mul(&std, &std);
-        let two = native_backend.scalar(2.0);
-        let two_std_sq = native_backend.mul(&two, &std_sq);
-        let diff_sq = native_backend.mul(&diff, &diff);
-        let result = native_backend.div(&diff_sq, &two_std_sq);
-        let _ = result.as_scalar();
+        // Compute (x - mean)^2 / (2 * std^2)
+        let diff = backend.sub(&x, &mean);
+        let std_sq = backend.mul(&std, &std);
+        let two = backend.scalar(2.0);
+        let two_std_sq = backend.mul(&two, &std_sq);
+        let diff_sq = backend.mul(&diff, &diff);
+        let result = backend.div(&diff_sq, &two_std_sq);
+
+        std::hint::black_box(result.as_scalar());
     }
-    let native_time = start.elapsed();
+    let elapsed = start.elapsed();
 
-    // OptimizedNativeBackend timing
-    let start = Instant::now();
-    for i in 0..iterations {
-        let x = optimized_backend.scalar((i as f64).mul_add(0.00001, 1.5));
-        let mean = optimized_backend.scalar(0.0);
-        let std = optimized_backend.scalar(1.0);
-
-        let diff = optimized_backend.sub(&x, &mean);
-        let std_sq = optimized_backend.mul(&std, &std);
-        let two = optimized_backend.scalar(2.0);
-        let two_std_sq = optimized_backend.mul(&two, &std_sq);
-        let diff_sq = optimized_backend.mul(&diff, &diff);
-        let result = optimized_backend.div(&diff_sq, &two_std_sq);
-        let _ = result.as_scalar();
-    }
-    let optimized_time = start.elapsed();
-
+    println!("  Time for {} iterations: {:?}", iterations, elapsed);
+    println!("  Average time per expression: {:?}", elapsed / iterations as u32);
     println!(
-        "  NativeBackend:          {:?} ({:.2} ops/sec)",
-        native_time,
-        iterations as f64 / native_time.as_secs_f64()
-    );
-    println!(
-        "  OptimizedNativeBackend: {:?} ({:.2} ops/sec)",
-        optimized_time,
-        iterations as f64 / optimized_time.as_secs_f64()
-    );
-    println!(
-        "  Speedup: {:.2}x",
-        native_time.as_secs_f64() / optimized_time.as_secs_f64()
+        "  Expressions per second: {:.0}",
+        iterations as f64 / elapsed.as_secs_f64()
     );
 }
 
 fn benchmark_sequential_ops(warmup: usize, iterations: usize) {
-    let native_backend = NativeBackend::<f64>::new();
-    let optimized_backend = OptimizedNativeBackend::<f64>::new();
+    let backend = NativeBackend::<f64>::new();
 
     // Warmup
     for _ in 0..warmup {
-        let mut sum = native_backend.scalar(0.0);
+        let mut sum = backend.scalar(0.0);
         for i in 0..10 {
-            let value = native_backend.scalar(f64::from(i));
-            sum = native_backend.add(&sum, &value);
+            let value = backend.scalar(i as f64);
+            sum = backend.add(&sum, &value);
         }
+        std::hint::black_box(sum.as_scalar());
     }
 
-    // NativeBackend timing
+    // Timing
     let start = Instant::now();
-    let mut sum = native_backend.scalar(0.0);
+    let mut sum = backend.scalar(0.0);
     for i in 0..iterations {
-        let value = native_backend.scalar(i as f64);
-        sum = native_backend.add(&sum, &value);
+        let value = backend.scalar(i as f64);
+        sum = backend.add(&sum, &value);
     }
-    let _ = sum.as_scalar();
-    let native_time = start.elapsed();
+    let elapsed = start.elapsed();
+    let final_sum = sum.as_scalar();
 
-    // OptimizedNativeBackend timing
-    let start = Instant::now();
-    let mut sum = optimized_backend.scalar(0.0);
-    for i in 0..iterations {
-        let value = optimized_backend.scalar(i as f64);
-        sum = optimized_backend.add(&sum, &value);
-    }
-    let _ = sum.as_scalar();
-    let optimized_time = start.elapsed();
-
+    println!("  Time for {} accumulations: {:?}", iterations, elapsed);
+    println!("  Average time per operation: {:?}", elapsed / iterations as u32);
     println!(
-        "  NativeBackend:          {:?} ({:.2} ops/sec)",
-        native_time,
-        iterations as f64 / native_time.as_secs_f64()
+        "  Operations per second: {:.0}",
+        iterations as f64 / elapsed.as_secs_f64()
     );
-    println!(
-        "  OptimizedNativeBackend: {:?} ({:.2} ops/sec)",
-        optimized_time,
-        iterations as f64 / optimized_time.as_secs_f64()
-    );
-    println!(
-        "  Speedup: {:.2}x",
-        native_time.as_secs_f64() / optimized_time.as_secs_f64()
-    );
+    println!("  Final sum: {}", final_sum);
 }
 
-fn benchmark_allocation_stress(warmup: usize, size: usize) {
-    let native_backend = NativeBackend::<f64>::new();
-    let optimized_backend = OptimizedNativeBackend::<f64>::new();
+fn benchmark_allocation_stress(warmup: usize, scalar_count: usize) {
+    let backend = NativeBackend::<f64>::new();
 
     // Warmup
     for _ in 0..warmup {
-        for i in 0..10 {
-            let x = native_backend.scalar(f64::from(i));
-            let y = native_backend.scalar(f64::from(i + 1));
-            let z = native_backend.add(&x, &y);
-            let _ = z.as_scalar();
-        }
-    }
-
-    let iterations = 1000i32; // Number of times to repeat the allocation test
-
-    // NativeBackend timing
-    let start = Instant::now();
-    for _ in 0..iterations {
-        let mut results = Vec::with_capacity(size);
-        for i in 0..size {
-            let x = native_backend.scalar(i as f64);
-            let y = native_backend.scalar((i + 1) as f64);
-            let z = native_backend.add(&x, &y);
+        let mut results = Vec::with_capacity(100);
+        for i in 0..100 {
+            let x = backend.scalar(i as f64);
+            let y = backend.scalar((i + 1) as f64);
+            let z = backend.add(&x, &y);
             results.push(z.as_scalar());
         }
-        let _ = results[size / 2]; // Prevent optimization
+        std::hint::black_box(results);
     }
-    let native_time = start.elapsed();
 
-    // OptimizedNativeBackend timing
+    // Timing
+    let iterations = 1000;
     let start = Instant::now();
     for _ in 0..iterations {
-        let mut results = Vec::with_capacity(size);
-        for i in 0..size {
-            let x = optimized_backend.scalar(i as f64);
-            let y = optimized_backend.scalar((i + 1) as f64);
-            let z = optimized_backend.add(&x, &y);
+        let mut results = Vec::with_capacity(scalar_count);
+        for i in 0..scalar_count {
+            let x = backend.scalar(i as f64);
+            let y = backend.scalar((i + 1) as f64);
+            let z = backend.add(&x, &y);
             results.push(z.as_scalar());
         }
-        let _ = results[size / 2]; // Prevent optimization
+        std::hint::black_box(results);
     }
-    let optimized_time = start.elapsed();
+    let elapsed = start.elapsed();
 
     println!(
-        "  NativeBackend:          {:?} ({:.2} iters/sec)",
-        native_time,
-        f64::from(iterations) / native_time.as_secs_f64()
+        "  Time for {} iterations of {} scalars: {:?}",
+        iterations, scalar_count, elapsed
     );
+    println!("  Average time per iteration: {:?}", elapsed / iterations as u32);
+    println!("  Total scalar operations: {}", iterations * scalar_count * 3); // create x, y, and add
+}
+
+fn benchmark_mixed_operations(warmup: usize, iterations: usize) {
+    let backend = NativeBackend::<f64>::new();
+    let tensor = backend.from_slice(&[1.0, 2.0, 3.0, 4.0], &[2, 2]);
+
+    // Warmup
+    for _ in 0..warmup {
+        let scalar = backend.scalar(2.5);
+        let result = backend.mul(&scalar, &tensor);
+        std::hint::black_box(result.to_vec());
+    }
+
+    // Timing
+    let start = Instant::now();
+    for i in 0..iterations {
+        let scalar = backend.scalar((i as f64) * 0.01);
+        let result = backend.mul(&scalar, &tensor);
+        std::hint::black_box(result.to_vec());
+    }
+    let elapsed = start.elapsed();
+
+    println!("  Time for {} scalar-tensor multiplications: {:?}", iterations, elapsed);
+    println!("  Average time per operation: {:?}", elapsed / iterations as u32);
     println!(
-        "  OptimizedNativeBackend: {:?} ({:.2} iters/sec)",
-        optimized_time,
-        f64::from(iterations) / optimized_time.as_secs_f64()
-    );
-    println!(
-        "  Speedup: {:.2}x",
-        native_time.as_secs_f64() / optimized_time.as_secs_f64()
+        "  Operations per second: {:.0}",
+        iterations as f64 / elapsed.as_secs_f64()
     );
 }
