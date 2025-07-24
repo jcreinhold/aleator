@@ -26,7 +26,7 @@ pub type AutodiffBackend = BurnBackend<Autodiff<NdArray<f64>>>;
 #[derive(Clone)]
 pub struct PyAutodiffScalar {
     #[cfg(feature = "burn-backend")]
-    inner: Option<BurnTensor<Autodiff<NdArray<f64>>>>,
+    pub(crate) inner: Option<BurnTensor<Autodiff<NdArray<f64>>>>,
     #[cfg(not(feature = "burn-backend"))]
     _phantom: std::marker::PhantomData<()>,
 }

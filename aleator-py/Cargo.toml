@@ -33,6 +33,6 @@ codegen-units = 1
 lto = true
 
 [features]
-burn-backend = ["aleator-core/burn-backend", "burn"]
+burn-backend = ["aleator/burn-backend", "aleator-core/burn-backend", "burn"]
 default = ["std"]
 std = ["rand/std", "rand_distr/std", "thiserror/std"]

@@ -16,6 +16,15 @@ class NativeBackend:
 
     def __init__(self) -> None: ...
 
+class BurnBackend:
+    """Burn backend with automatic differentiation support."""
+
+    def __init__(self) -> None: ...
+    @property
+    def supports_autodiff(self) -> bool: ...
+    @property
+    def backend_type(self) -> str: ...
+
 # Core Classes
 
 class TraceSite:
@@ -225,6 +234,51 @@ class MetropolisHastings:
     def step_size(self, value: float) -> None: ...
     def sample(self, program: Callable[[Context], float], config: MCMCConfig) -> MCMCResult: ...
 
+class HMCConfig:
+    """Configuration for Hamiltonian Monte Carlo sampler."""
+
+    def __init__(
+        self,
+        step_size: float = 0.1,
+        num_leapfrog_steps: int = 10,
+        adapt_mass_matrix: bool = True,
+        adapt_step_size: bool = True,
+        target_accept_rate: float = 0.65,
+        max_energy_divergence: float = 1000.0,
+    ) -> None: ...
+    @property
+    def step_size(self) -> float: ...
+    @step_size.setter
+    def step_size(self, value: float) -> None: ...
+    @property
+    def num_leapfrog_steps(self) -> int: ...
+    @num_leapfrog_steps.setter
+    def num_leapfrog_steps(self, value: int) -> None: ...
+    @property
+    def adapt_mass_matrix(self) -> bool: ...
+    @adapt_mass_matrix.setter
+    def adapt_mass_matrix(self, value: bool) -> None: ...
+    @property
+    def adapt_step_size(self) -> bool: ...
+    @adapt_step_size.setter
+    def adapt_step_size(self, value: bool) -> None: ...
+    @property
+    def target_accept_rate(self) -> float: ...
+    @target_accept_rate.setter
+    def target_accept_rate(self, value: float) -> None: ...
+    @property
+    def max_energy_divergence(self) -> float: ...
+    @max_energy_divergence.setter
+    def max_energy_divergence(self, value: float) -> None: ...
+
+class HMC:
+    """Hamiltonian Monte Carlo sampler."""
+
+    def __init__(self, config: HMCConfig | None = None) -> None: ...
+    @property
+    def config(self) -> HMCConfig: ...
+    def sample(self, program: Callable[[Context], float], config: MCMCConfig) -> MCMCResult: ...
+
 # Context Classes
 
 class Context:
@@ -283,6 +337,7 @@ def forward_sample(
 __all__ = [
     # Backend
     "NativeBackend",
+    "BurnBackend",
     # Core
     "TraceSite",
     "ExecutionTrace",
@@ -310,6 +365,8 @@ __all__ = [
     "ChainDiagnostics",
     "MCMCResult",
     "MetropolisHastings",
+    "HMCConfig",
+    "HMC",
     # Utility
     "forward_sample",
     # Burn backend

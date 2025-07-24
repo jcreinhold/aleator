@@ -2,8 +2,11 @@
 
 mod backend;
 mod burn_backend;
+mod burn_backend_wrapper;
 mod context;
+mod context_generic;
 mod distributions;
+mod distributions_generic;
 mod error;
 mod init_method;
 mod mcmc;
@@ -49,6 +52,13 @@ fn _aleator_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<mcmc::PyMCMCResult>()?;
     m.add_class::<mcmc::PyChainDiagnostics>()?;
 
+    // HMC types (when burn-backend is available)
+    #[cfg(feature = "burn-backend")]
+    {
+        m.add_class::<mcmc::PyHMCConfig>()?;
+        m.add_class::<mcmc::PyHMC>()?;
+    }
+
     // Init method types and factory functions
     m.add_class::<init_method::PyInitMethod>()?;
     m.add_class::<init_method::PyFromPrior>()?;
@@ -63,6 +73,24 @@ fn _aleator_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<burn_backend::PyGradients>()?;
     m.add_function(wrap_pyfunction!(burn_backend::backward, m)?)?;
     m.add_function(wrap_pyfunction!(burn_backend::is_burn_backend_available, m)?)?;
+
+    // Burn backend wrapper
+    m.add_class::<burn_backend_wrapper::PyBurnBackend>()?;
+
+    // HMC types (if burn-backend enabled)
+    #[cfg(feature = "burn-backend")]
+    {
+        m.add_class::<mcmc::PyHMCConfig>()?;
+        m.add_class::<mcmc::PyHMC>()?;
+    }
+
+    // Generic distributions
+    m.add_class::<distributions_generic::PyNormalGeneric>()?;
+    m.add_function(wrap_pyfunction!(distributions_generic::py_normal_generic, m)?)?;
+    m.add_function(wrap_pyfunction!(distributions_generic::normal_auto, m)?)?;
+
+    // Generic context
+    m.add_class::<context_generic::PyContextGeneric>()?;
 
     Ok(())
 }

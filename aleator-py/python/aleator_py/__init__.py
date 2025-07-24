@@ -5,11 +5,13 @@ from ._aleator_py import (
     AutodiffScalar,
     Bernoulli,
     Beta,
+    BurnBackend,
     Categorical,
     # MCMC
     ChainDiagnostics,
     # Core
     Context,
+    ContextGeneric,
     ExecutionTrace,
     Gamma,
     Gradients,
@@ -22,6 +24,7 @@ from ._aleator_py import (
     NativeBackend,
     # Distributions
     Normal,
+    NormalGeneric,
     TraceSite,
     Uniform,
     backward,
@@ -36,18 +39,28 @@ from ._aleator_py import (
     is_burn_backend_available,
     jittered,
     normal,
+    normal_generic,
     # Context scope
     scope,
     uniform,
 )
+
+# Try to import HMC types if burn-backend is available
+try:
+    from ._aleator_py import HMC, HMCConfig
+    _HMC_AVAILABLE = True
+except ImportError:
+    _HMC_AVAILABLE = False
 
 __version__ = "0.1.0"
 
 __all__ = [
     # Backend
     "NativeBackend",
+    "BurnBackend",
     # Core
     "Context",
+    "ContextGeneric",
     "ExecutionTrace",
     "TraceSite",
     # Distributions (classes)
@@ -56,6 +69,7 @@ __all__ = [
     "Categorical",
     "Gamma",
     "Normal",
+    "NormalGeneric",
     "Uniform",
     # Distribution factories
     "beta",
@@ -63,6 +77,7 @@ __all__ = [
     "categorical",
     "gamma",
     "normal",
+    "normal_generic",
     "uniform",
     # Sampling utilities
     "forward_sample",
@@ -86,3 +101,7 @@ __all__ = [
     # Version
     "__version__",
 ]
+
+# Add HMC to __all__ if available
+if _HMC_AVAILABLE:
+    __all__.extend(["HMC", "HMCConfig"])
