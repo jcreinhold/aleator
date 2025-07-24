@@ -93,8 +93,8 @@ impl PyNormalOld {
     }
 }
 
-/// Beta distribution
-#[pyclass(name = "Beta")]
+/// Beta distribution (old implementation)
+#[pyclass(name = "BetaOld")]
 pub struct PyBeta {
     pub inner: Beta<NativeBackend<f64>>,
     backend: Arc<NativeBackend<f64>>,
@@ -559,9 +559,9 @@ pub fn py_normal(backend: &PyNativeBackend, mean: f64, std: f64) -> PyResult<PyN
     PyNormalOld::new(backend, mean, std)
 }
 
-/// Factory function for Beta distribution
+/// Factory function for Beta distribution (old implementation)
 #[pyfunction]
-#[pyo3(name = "beta")]
+#[pyo3(name = "beta_old")]
 pub fn py_beta(backend: &PyNativeBackend, alpha: f64, beta_val: f64) -> PyResult<PyBeta> {
     PyBeta::new(backend, alpha, beta_val)
 }

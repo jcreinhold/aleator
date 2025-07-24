@@ -3,6 +3,8 @@
 //! This module provides a way to wrap Python callables as Rust Programs
 //! that can be used with HMC and other gradient-based inference methods.
 
+#![allow(dead_code)] // This module will be used when HMC is fully implemented
+
 #[cfg(feature = "burn-backend")]
 use aleator::context::{Context, ContextError};
 #[cfg(feature = "burn-backend")]

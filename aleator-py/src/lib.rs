@@ -1,5 +1,13 @@
 //! Python bindings for Aleator probabilistic programming library
 
+// Allow some clippy warnings that are common in PyO3 code
+#![allow(clippy::unused_self)] // PyO3 methods require self even if unused
+#![allow(clippy::missing_const_for_fn)] // PyO3 methods can't be const
+#![allow(clippy::wildcard_imports)] // Common in tests
+#![allow(clippy::float_cmp)] // Exact comparisons are fine in tests
+#![allow(clippy::approx_constant)] // Fine in tests
+#![allow(clippy::unnecessary_literal_bound)] // PyO3 lifetime requirements
+
 mod backend;
 mod burn_backend;
 mod burn_backend_wrapper;
@@ -33,10 +41,12 @@ fn _aleator_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
 
     // Distribution types
     m.add_class::<distributions::PyNormal>()?;
+    m.add_class::<distributions::PyBeta>()?;
     m.add_class::<distributions::BackendContext>()?;
 
     // Distribution factory functions
     m.add_function(wrap_pyfunction!(distributions::normal, m)?)?;
+    m.add_function(wrap_pyfunction!(distributions::beta, m)?)?;
     m.add_function(wrap_pyfunction!(distributions::backend_context, m)?)?;
 
     // MCMC types

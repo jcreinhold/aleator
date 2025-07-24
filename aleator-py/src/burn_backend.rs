@@ -35,9 +35,7 @@ impl PyAutodiffScalar {
     /// Create from a burn tensor (internal use)
     #[cfg(feature = "burn-backend")]
     pub fn new_from_tensor(tensor: BurnTensor<Autodiff<NdArray<f64>>>) -> Self {
-        Self {
-            inner: Some(tensor),
-        }
+        Self { inner: Some(tensor) }
     }
 }
 

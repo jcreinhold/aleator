@@ -60,7 +60,7 @@ impl PyBurnBackend {
 
     /// Get the backend type name
     #[getter]
-    fn backend_type(&self) -> &str {
+    fn backend_type(&self) -> &'static str {
         "BurnBackend<Autodiff<NdArray<f64>>>"
     }
 

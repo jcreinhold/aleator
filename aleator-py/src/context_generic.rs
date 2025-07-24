@@ -88,39 +88,41 @@ impl PyContextGeneric {
 
             match (&self.context_type, &self.backend_type) {
                 (ContextType::Native(ctx), BackendType::Native(backend)) => {
-                    let mut ctx = ctx
-                        .lock()
-                        .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
+                    let value = {
+                        let mut ctx = ctx
+                            .lock()
+                            .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
 
-                    // Create the Rust distribution
-                    use aleator_core::distributions::normal;
-                    let rust_dist = normal(&**backend, dist.mean(), dist.std());
+                        // Create the Rust distribution
+                        use aleator_core::distributions::normal;
+                        let rust_dist = normal(&**backend, dist.mean(), dist.std());
 
-                    // Sample from it
-                    let value = ctx
-                        .sample(name.to_string(), &rust_dist)
-                        .map_err(context_error_to_pyerr)?;
+                        // Sample from it
+                        ctx.sample(name.to_string(), &rust_dist)
+                            .map_err(context_error_to_pyerr)?
+                    };
 
                     Ok(PyFloat::new(py, value.as_scalar()).into())
                 }
                 #[cfg(feature = "burn-backend")]
                 (ContextType::Burn(ctx), BackendType::Burn(backend)) => {
-                    let mut ctx = ctx
-                        .lock()
-                        .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
+                    let value = {
+                        let mut ctx = ctx
+                            .lock()
+                            .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
 
-                    // Create the Rust distribution
-                    use aleator_core::distributions::normal;
-                    let rust_dist = normal(&**backend, dist.mean(), dist.std());
+                        // Create the Rust distribution
+                        use aleator_core::distributions::normal;
+                        let rust_dist = normal(&**backend, dist.mean(), dist.std());
 
-                    // Sample from it
-                    let value = ctx
-                        .sample(name.to_string(), &rust_dist)
-                        .map_err(context_error_to_pyerr)?;
+                        // Sample from it
+                        ctx.sample(name.to_string(), &rust_dist)
+                            .map_err(context_error_to_pyerr)?
+                    };
 
                     // Return as AutodiffScalar
                     let scalar = PyAutodiffScalar { inner: Some(value) };
-                    Py::new(py, scalar).map(std::convert::Into::into)
+                    Py::new(py, scalar).map(Into::into)
                 }
                 _ => Err(PyRuntimeError::new_err("Context and distribution backend mismatch")),
             }
@@ -139,11 +141,7 @@ impl PyContextGeneric {
 
             match &self.context_type {
                 ContextType::Native(ctx) => {
-                    let mut ctx = ctx
-                        .lock()
-                        .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
-
-                    // Extract float value
+                    // Extract float value first
                     let val: f64 = value.extract()?;
 
                     // Create the Rust distribution
@@ -153,7 +151,9 @@ impl PyContextGeneric {
                         let tensor = backend.scalar(val);
 
                         // Observe it
-                        ctx.observe(name.to_string(), &rust_dist, tensor)
+                        ctx.lock()
+                            .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?
+                            .observe(name.to_string(), &rust_dist, tensor)
                             .map_err(context_error_to_pyerr)?;
                         Ok(())
                     } else {
@@ -162,11 +162,7 @@ impl PyContextGeneric {
                 }
                 #[cfg(feature = "burn-backend")]
                 ContextType::Burn(ctx) => {
-                    let mut ctx = ctx
-                        .lock()
-                        .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
-
-                    // Extract value - could be float or AutodiffScalar
+                    // Extract value first - could be float or AutodiffScalar
                     if let BackendType::Burn(backend) = &self.backend_type {
                         use aleator_core::distributions::normal;
                         let rust_dist = normal(&**backend, dist.mean(), dist.std());
@@ -185,8 +181,9 @@ impl PyContextGeneric {
                             return Err(PyTypeError::new_err("Value must be float or AutodiffScalar"));
                         };
 
-                        // Observe it
-                        ctx.observe(name.to_string(), &rust_dist, tensor)
+                        ctx.lock()
+                            .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?
+                            .observe(name.to_string(), &rust_dist, tensor)
                             .map_err(context_error_to_pyerr)?;
                         Ok(())
                     } else {
@@ -231,21 +228,17 @@ impl PyContextGeneric {
     /// Clear the execution trace
     pub fn clear_trace(&mut self) -> PyResult<()> {
         match &self.context_type {
-            ContextType::Native(ctx) => {
-                let _ = ctx
-                    .lock()
-                    .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?
-                    .clear_trace();
-                Ok(())
-            }
+            ContextType::Native(ctx) => ctx
+                .lock()
+                .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?
+                .clear_trace()
+                .map_err(|e| PyRuntimeError::new_err(format!("Failed to clear trace: {e}"))),
             #[cfg(feature = "burn-backend")]
-            ContextType::Burn(ctx) => {
-                let mut ctx = ctx
-                    .lock()
-                    .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?
-                    .clear_trace();
-                Ok(())
-            }
+            ContextType::Burn(ctx) => ctx
+                .lock()
+                .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?
+                .clear_trace()
+                .map_err(|e| PyRuntimeError::new_err(format!("Failed to clear trace: {e}"))),
         }
     }
 
