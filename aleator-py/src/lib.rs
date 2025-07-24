@@ -7,6 +7,7 @@ mod context;
 mod context_generic;
 mod distributions;
 mod distributions_generic;
+mod distributions_unified;
 mod error;
 mod init_method;
 mod mcmc;
@@ -91,6 +92,12 @@ fn _aleator_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
 
     // Generic context
     m.add_class::<context_generic::PyContextGeneric>()?;
+
+    // Unified distributions (new architecture)
+    m.add_class::<distributions_unified::PyNormalUnified>()?;
+    m.add_function(wrap_pyfunction!(distributions_unified::normal, m)?)?;
+    m.add_function(wrap_pyfunction!(distributions_unified::backend_context, m)?)?;
+    m.add_class::<distributions_unified::BackendContext>()?;
 
     Ok(())
 }

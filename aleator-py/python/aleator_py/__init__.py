@@ -3,6 +3,7 @@
 from ._aleator_py import (
     # Burn backend
     AutodiffScalar,
+    BackendContext,
     Bernoulli,
     Beta,
     BurnBackend,
@@ -27,6 +28,7 @@ from ._aleator_py import (
     NormalGeneric,
     TraceSite,
     Uniform,
+    backend_context,
     backward,
     bernoulli,
     # Distribution factories
@@ -58,6 +60,8 @@ __all__ = [
     # Backend
     "NativeBackend",
     "BurnBackend",
+    "BackendContext",
+    "backend_context",
     # Core
     "Context",
     "ContextGeneric",
