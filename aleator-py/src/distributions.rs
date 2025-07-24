@@ -1,623 +1,388 @@
-//! Python wrappers for probability distributions
+//! Probability distributions with automatic backend selection
+//!
+//! This module provides the main distribution API for Aleator's Python bindings.
+//! Distributions automatically work with both NativeBackend (CPU) and BurnBackend 
+//! (autodiff), selecting the appropriate implementation based on context.
+//!
+//! ## Features
+//!
+//! - **Automatic Backend Selection**: Distributions choose the right backend automatically
+//! - **Type Preservation**: Operations preserve tensor types (float vs AutodiffScalar)
+//! - **Zero Overhead**: No runtime dispatch for common cases
+//! - **Clean API**: Simple, Pythonic interface that "just works"
+
+use std::sync::{Arc, RwLock};
+use pyo3::prelude::*;
+use pyo3::exceptions::{PyTypeError, PyValueError};
+use pyo3::types::PyFloat;
+use rand::{SeedableRng, rngs::StdRng, Rng};
+
+use aleator_core::backend::NativeBackend;
+use aleator_core::distributions::{Distribution, normal as core_normal};
+
+#[cfg(feature = "burn-backend")]
+use {
+    crate::burn_backend::PyAutodiffScalar,
+    crate::burn_backend_wrapper::PyBurnBackend,
+    aleator_core::backend::burn::{BurnBackend, BurnTensor},
+    aleator_core::backend::ComputeBackend,
+    burn::backend::{Autodiff, NdArray},
+};
 
 use crate::backend::PyNativeBackend;
-use aleator_core::backend::{NativeBackend, TensorOps};
-use aleator_core::distributions::{
-    Bernoulli, Beta, Categorical, Distribution, Gamma, Normal, Uniform, bernoulli, beta, categorical, gamma, normal,
-    uniform,
-};
-use numpy::{IntoPyArray, PyArray1, PyArrayMethods};
-use pyo3::exceptions::{PyTypeError, PyValueError};
-use pyo3::prelude::*;
-use rand::SeedableRng;
-use rand::rngs::StdRng;
-use std::sync::Arc;
 
-/// Normal (Gaussian) distribution
+/// Thread-local storage for the current backend context
+thread_local! {
+    static CURRENT_BACKEND: RwLock<Option<BackendSelection>> = RwLock::new(None);
+}
+
+/// Backend selection for distributions
+#[derive(Clone)]
+enum BackendSelection {
+    Native(Arc<NativeBackend<f64>>),
+    #[cfg(feature = "burn-backend")]
+    Burn(Arc<BurnBackend<Autodiff<NdArray<f64>>>>),
+}
+
+/// Internal distribution representation that handles both backends
+/// 
+/// We use concrete types instead of trait objects because Distribution
+/// is not object-safe due to generic methods.
+enum DistributionImpl {
+    NativeNormal(aleator_core::distributions::Normal<NativeBackend<f64>>),
+    #[cfg(feature = "burn-backend")]
+    BurnNormal(aleator_core::distributions::Normal<BurnBackend<Autodiff<NdArray<f64>>>>),
+}
+
+/// Normal (Gaussian) distribution with automatic backend selection
+///
+/// This distribution works seamlessly with both native (CPU) and burn (autodiff) 
+/// backends. The backend is automatically selected based on the current context 
+/// or can be explicitly specified.
+///
+/// Examples:
+///     >>> # Simple usage - uses default backend
+///     >>> dist = aleator.Normal(0.0, 1.0)
+///     >>> sample = dist.sample()
+///     
+///     >>> # Explicit backend
+///     >>> backend = aleator.BurnBackend()
+///     >>> dist = aleator.Normal(0.0, 1.0, backend=backend)
+///     >>> sample = dist.sample()  # Returns AutodiffScalar
+///     
+///     >>> # Context-based backend selection
+///     >>> with aleator.backend_context("burn"):
+///     ...     dist = aleator.Normal(0.0, 1.0)  # Uses burn backend
 #[pyclass(name = "Normal")]
 pub struct PyNormal {
-    pub inner: Normal<NativeBackend<f64>>,
-    backend: Arc<NativeBackend<f64>>,
+    /// Parameters stored for repr and property access
     mean: f64,
     std: f64,
+    /// Lazy-initialized distribution implementation
+    impl_: Arc<RwLock<Option<DistributionImpl>>>,
+    /// Explicitly set backend (if any)
+    explicit_backend: Option<BackendSelection>,
 }
 
 #[pymethods]
 impl PyNormal {
     #[new]
-    pub fn new(backend: &PyNativeBackend, mean: f64, std: f64) -> PyResult<Self> {
+    #[pyo3(signature = (mean, std, *, backend=None))]
+    pub fn new(mean: f64, std: f64, backend: Option<&Bound<'_, PyAny>>) -> PyResult<Self> {
         if std <= 0.0 {
             return Err(PyValueError::new_err("Standard deviation must be positive"));
         }
+
+        let explicit_backend = if let Some(backend_obj) = backend {
+            Some(parse_backend(backend_obj)?)
+        } else {
+            None
+        };
+
         Ok(Self {
-            inner: normal(&*backend.inner, mean, std),
-            backend: Arc::clone(&backend.inner),
             mean,
             std,
+            impl_: Arc::new(RwLock::new(None)),
+            explicit_backend,
         })
     }
 
+    /// Mean of the distribution
     #[getter]
-    const fn mean(&self) -> f64 {
+    fn mean(&self) -> f64 {
         self.mean
     }
 
+    /// Standard deviation of the distribution
     #[getter]
-    const fn std(&self) -> f64 {
+    fn std(&self) -> f64 {
         self.std
     }
 
-    #[pyo3(signature = (seed=None))]
-    fn sample(&self, seed: Option<u64>) -> f64 {
-        let mut rng = match seed {
-            Some(s) => StdRng::seed_from_u64(s),
-            None => StdRng::from_os_rng(),
+    /// Sample a value from the distribution
+    ///
+    /// Returns:
+    ///     float: For native backend
+    ///     AutodiffScalar: For burn backend
+    #[pyo3(signature = (*, seed=None))]
+    fn sample(&self, py: Python, seed: Option<u64>) -> PyResult<PyObject> {
+        let dist_impl = self.get_or_create_impl()?;
+        
+        let mut rng = if let Some(s) = seed {
+            StdRng::seed_from_u64(s)
+        } else {
+            // Generate a random seed
+            let seed_bytes: [u8; 32] = rand::rng().random();
+            StdRng::from_seed(seed_bytes)
         };
-        self.inner.sample(&mut rng).as_scalar()
+
+        match dist_impl.as_ref().unwrap() {
+            DistributionImpl::NativeNormal(dist) => {
+                let value = dist.sample(&mut rng);
+                use aleator_core::backend::TensorOps;
+                let float_value = value.as_scalar();
+                Ok(PyFloat::new(py, float_value).into())
+            }
+            #[cfg(feature = "burn-backend")]
+            DistributionImpl::BurnNormal(dist) => {
+                let tensor = dist.sample(&mut rng);
+                let scalar = PyAutodiffScalar::new_from_tensor(tensor);
+                Py::new(py, scalar).map(|obj| obj.into())
+            }
+        }
     }
 
-    #[pyo3(signature = (n, seed=None))]
-    fn sample_n<'py>(&self, py: Python<'py>, n: usize, seed: Option<u64>) -> Bound<'py, PyArray1<f64>> {
-        let mut rng = match seed {
-            Some(s) => StdRng::seed_from_u64(s),
-            None => StdRng::from_os_rng(),
+    /// Compute log probability of a value
+    ///
+    /// Args:
+    ///     value: The value to compute log probability for
+    ///            Can be float or AutodiffScalar
+    ///
+    /// Returns:
+    ///     float: For native backend
+    ///     AutodiffScalar: For burn backend
+    fn log_prob(&self, py: Python, value: &Bound<'_, PyAny>) -> PyResult<PyObject> {
+        let dist_impl = self.get_or_create_impl()?;
+        
+        match dist_impl.as_ref().unwrap() {
+            DistributionImpl::NativeNormal(dist) => {
+                let v = extract_float_value(value)?;
+                let backend = NativeBackend::new();
+                let tensor_value = backend.scalar(v);
+                let log_p = dist.log_prob(&tensor_value);
+                use aleator_core::backend::TensorOps;
+                let float_log_p = log_p.as_scalar();
+                Ok(PyFloat::new(py, float_log_p).into())
+            }
+            #[cfg(feature = "burn-backend")]
+            DistributionImpl::BurnNormal(dist) => {
+                let tensor = extract_burn_value(value)?;
+                let log_p = dist.log_prob(&tensor);
+                let scalar = PyAutodiffScalar::new_from_tensor(log_p);
+                Py::new(py, scalar).map(|obj| obj.into())
+            }
+        }
+    }
+
+    /// Get the backend type being used
+    ///
+    /// Returns:
+    ///     str: "native" or "burn"
+    #[getter]
+    fn backend_type(&self) -> PyResult<&'static str> {
+        let dist_impl = self.get_or_create_impl()?;
+        match dist_impl.as_ref().unwrap() {
+            DistributionImpl::NativeNormal(_) => Ok("native"),
+            #[cfg(feature = "burn-backend")]
+            DistributionImpl::BurnNormal(_) => Ok("burn"),
+        }
+    }
+
+    fn __repr__(&self) -> PyResult<String> {
+        let backend = if self.impl_.read().unwrap().is_some() {
+            self.backend_type()?
+        } else {
+            "auto"
         };
-        let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng).as_scalar()).collect();
-        samples.into_pyarray(py)
-    }
-
-    fn log_prob(&self, value: f64) -> f64 {
-        let tensor = self.backend.scalar(value);
-        self.inner.log_prob(&tensor).as_scalar()
-    }
-
-    fn log_prob_batch<'py>(
-        &self,
-        py: Python<'py>,
-        values: &Bound<'py, PyArray1<f64>>,
-    ) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        let values_readonly = values.readonly();
-        let values_slice = values_readonly.as_slice()?;
-        let log_probs: Vec<f64> = values_slice
-            .iter()
-            .map(|&v| {
-                let tensor = self.backend.scalar(v);
-                self.inner.log_prob(&tensor).as_scalar()
-            })
-            .collect();
-        Ok(log_probs.into_pyarray(py))
-    }
-
-    fn __repr__(&self) -> String {
-        format!("Normal(mean={:.1}, std={:.1})", self.mean, self.std)
+        Ok(format!("Normal(mean={:.1}, std={:.1}, backend={})", self.mean, self.std, backend))
     }
 }
 
-/// Beta distribution
-#[pyclass(name = "Beta")]
-pub struct PyBeta {
-    pub inner: Beta<NativeBackend<f64>>,
-    backend: Arc<NativeBackend<f64>>,
-    alpha: f64,
-    beta: f64,
-}
-
-#[pymethods]
-impl PyBeta {
-    #[new]
-    pub fn new(backend: &PyNativeBackend, alpha: f64, beta_val: f64) -> PyResult<Self> {
-        if alpha <= 0.0 || beta_val <= 0.0 {
-            return Err(PyValueError::new_err("Alpha and beta must be positive"));
-        }
-        Ok(Self {
-            inner: beta(&*backend.inner, alpha, beta_val),
-            backend: Arc::clone(&backend.inner),
-            alpha,
-            beta: beta_val,
-        })
-    }
-
-    #[getter]
-    const fn alpha(&self) -> f64 {
-        self.alpha
-    }
-
-    #[getter]
-    const fn beta(&self) -> f64 {
-        self.beta
-    }
-
-    #[pyo3(signature = (seed=None))]
-    fn sample(&self, seed: Option<u64>) -> f64 {
-        let mut rng = match seed {
-            Some(s) => StdRng::seed_from_u64(s),
-            None => StdRng::from_os_rng(),
-        };
-        self.inner.sample(&mut rng).as_scalar()
-    }
-
-    #[pyo3(signature = (n, seed=None))]
-    fn sample_n<'py>(&self, py: Python<'py>, n: usize, seed: Option<u64>) -> Bound<'py, PyArray1<f64>> {
-        let mut rng = match seed {
-            Some(s) => StdRng::seed_from_u64(s),
-            None => StdRng::from_os_rng(),
-        };
-        let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng).as_scalar()).collect();
-        samples.into_pyarray(py)
-    }
-
-    fn log_prob(&self, value: f64) -> PyResult<f64> {
-        // Return -inf for out-of-bounds values instead of error
-        if !(0.0..=1.0).contains(&value) {
-            return Ok(f64::NEG_INFINITY);
-        }
-        let tensor = self.backend.scalar(value);
-        Ok(self.inner.log_prob(&tensor).as_scalar())
-    }
-
-    fn log_prob_batch<'py>(
-        &self,
-        py: Python<'py>,
-        values: &Bound<'py, PyArray1<f64>>,
-    ) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        let values_readonly = values.readonly();
-        let values_slice = values_readonly.as_slice()?;
-
-        // Don't validate - handle out-of-bounds values in the map below
-
-        let log_probs: Vec<f64> = values_slice
-            .iter()
-            .map(|&v| {
-                if (0.0..=1.0).contains(&v) {
-                    let tensor = self.backend.scalar(v);
-                    self.inner.log_prob(&tensor).as_scalar()
-                } else {
-                    f64::NEG_INFINITY
-                }
-            })
-            .collect();
-        Ok(log_probs.into_pyarray(py))
-    }
-
-    fn __repr__(&self) -> String {
-        format!("Beta(alpha={:.1}, beta={:.1})", self.alpha, self.beta)
-    }
-}
-
-/// Uniform distribution
-#[pyclass(name = "Uniform")]
-pub struct PyUniform {
-    pub inner: Uniform<NativeBackend<f64>>,
-    backend: Arc<NativeBackend<f64>>,
-    low: f64,
-    high: f64,
-}
-
-#[pymethods]
-impl PyUniform {
-    #[new]
-    pub fn new(backend: &PyNativeBackend, low: f64, high: f64) -> PyResult<Self> {
-        if low >= high {
-            return Err(PyValueError::new_err("Low must be less than high"));
-        }
-        Ok(Self {
-            inner: uniform(&*backend.inner, low, high),
-            backend: Arc::clone(&backend.inner),
-            low,
-            high,
-        })
-    }
-
-    #[getter]
-    const fn low(&self) -> f64 {
-        self.low
-    }
-
-    #[getter]
-    const fn high(&self) -> f64 {
-        self.high
-    }
-
-    #[pyo3(signature = (seed=None))]
-    fn sample(&self, seed: Option<u64>) -> f64 {
-        let mut rng = match seed {
-            Some(s) => StdRng::seed_from_u64(s),
-            None => StdRng::from_os_rng(),
-        };
-        self.inner.sample(&mut rng).as_scalar()
-    }
-
-    #[pyo3(signature = (n, seed=None))]
-    fn sample_n<'py>(&self, py: Python<'py>, n: usize, seed: Option<u64>) -> Bound<'py, PyArray1<f64>> {
-        let mut rng = match seed {
-            Some(s) => StdRng::seed_from_u64(s),
-            None => StdRng::from_os_rng(),
-        };
-        let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng).as_scalar()).collect();
-        samples.into_pyarray(py)
-    }
-
-    fn log_prob(&self, value: f64) -> PyResult<f64> {
-        // Return -inf for out-of-bounds values instead of error
-        if !(self.low..=self.high).contains(&value) {
-            return Ok(f64::NEG_INFINITY);
-        }
-        let tensor = self.backend.scalar(value);
-        Ok(self.inner.log_prob(&tensor).as_scalar())
-    }
-
-    fn log_prob_batch<'py>(
-        &self,
-        py: Python<'py>,
-        values: &Bound<'py, PyArray1<f64>>,
-    ) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        let values_readonly = values.readonly();
-        let values_slice = values_readonly.as_slice()?;
-
-        // Don't validate - just return -inf for out-of-bounds values
-
-        let log_probs: Vec<f64> = values_slice
-            .iter()
-            .map(|&v| {
-                if (self.low..=self.high).contains(&v) {
-                    let tensor = self.backend.scalar(v);
-                    self.inner.log_prob(&tensor).as_scalar()
-                } else {
-                    f64::NEG_INFINITY
-                }
-            })
-            .collect();
-        Ok(log_probs.into_pyarray(py))
-    }
-
-    fn __repr__(&self) -> String {
-        format!("Uniform(low={:.1}, high={:.1})", self.low, self.high)
-    }
-}
-
-/// Gamma distribution
-#[pyclass(name = "Gamma")]
-pub struct PyGamma {
-    pub inner: Gamma<NativeBackend<f64>>,
-    backend: Arc<NativeBackend<f64>>,
-    shape: f64,
-    rate: f64,
-}
-
-#[pymethods]
-impl PyGamma {
-    #[new]
-    pub fn new(backend: &PyNativeBackend, shape: f64, rate: f64) -> PyResult<Self> {
-        if shape <= 0.0 || rate <= 0.0 {
-            return Err(PyValueError::new_err("Shape and rate must be positive"));
-        }
-        Ok(Self {
-            inner: gamma(&*backend.inner, shape, rate),
-            backend: Arc::clone(&backend.inner),
-            shape,
-            rate,
-        })
-    }
-
-    #[getter]
-    const fn shape(&self) -> f64 {
-        self.shape
-    }
-
-    #[getter]
-    const fn rate(&self) -> f64 {
-        self.rate
-    }
-
-    #[pyo3(signature = (seed=None))]
-    fn sample(&self, seed: Option<u64>) -> f64 {
-        let mut rng = match seed {
-            Some(s) => StdRng::seed_from_u64(s),
-            None => StdRng::from_os_rng(),
-        };
-        self.inner.sample(&mut rng).as_scalar()
-    }
-
-    #[pyo3(signature = (n, seed=None))]
-    fn sample_n<'py>(&self, py: Python<'py>, n: usize, seed: Option<u64>) -> Bound<'py, PyArray1<f64>> {
-        let mut rng = match seed {
-            Some(s) => StdRng::seed_from_u64(s),
-            None => StdRng::from_os_rng(),
-        };
-        let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng).as_scalar()).collect();
-        samples.into_pyarray(py)
-    }
-
-    fn log_prob(&self, value: f64) -> PyResult<f64> {
-        if value <= 0.0 {
-            return Err(PyValueError::new_err("Value must be positive"));
-        }
-        let tensor = self.backend.scalar(value);
-        Ok(self.inner.log_prob(&tensor).as_scalar())
-    }
-
-    fn log_prob_batch<'py>(
-        &self,
-        py: Python<'py>,
-        values: &Bound<'py, PyArray1<f64>>,
-    ) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        let values_readonly = values.readonly();
-        let values_slice = values_readonly.as_slice()?;
-
-        // Validate all values are positive
-        for &v in values_slice {
-            if v <= 0.0 {
-                return Err(PyValueError::new_err("All values must be positive"));
+impl PyNormal {
+    /// Get or lazily create the distribution implementation
+    fn get_or_create_impl(&self) -> PyResult<std::sync::RwLockReadGuard<'_, Option<DistributionImpl>>> {
+        // Fast path: already initialized
+        {
+            let guard = self.impl_.read().unwrap();
+            if guard.is_some() {
+                return Ok(guard);
             }
         }
 
-        let log_probs: Vec<f64> = values_slice
-            .iter()
-            .map(|&v| {
-                let tensor = self.backend.scalar(v);
-                self.inner.log_prob(&tensor).as_scalar()
-            })
-            .collect();
-        Ok(log_probs.into_pyarray(py))
-    }
-
-    fn __repr__(&self) -> String {
-        format!("Gamma(shape={:.1}, rate={:.1})", self.shape, self.rate)
-    }
-}
-
-/// Bernoulli distribution
-#[pyclass(name = "Bernoulli")]
-pub struct PyBernoulli {
-    pub inner: Bernoulli<NativeBackend<f64>>,
-    backend: Arc<NativeBackend<f64>>,
-    p: f64,
-}
-
-#[pymethods]
-impl PyBernoulli {
-    #[new]
-    pub fn new(backend: &PyNativeBackend, p: f64) -> PyResult<Self> {
-        if !(0.0..=1.0).contains(&p) {
-            return Err(PyValueError::new_err("Probability must be in [0, 1]"));
-        }
-        Ok(Self {
-            inner: bernoulli(&*backend.inner, p),
-            backend: Arc::clone(&backend.inner),
-            p,
-        })
-    }
-
-    #[getter]
-    const fn p(&self) -> f64 {
-        self.p
-    }
-
-    #[pyo3(signature = (seed=None))]
-    fn sample(&self, seed: Option<u64>) -> f64 {
-        let mut rng = match seed {
-            Some(s) => StdRng::seed_from_u64(s),
-            None => StdRng::from_os_rng(),
-        };
-        self.inner.sample(&mut rng).as_scalar()
-    }
-
-    #[pyo3(signature = (n, seed=None))]
-    fn sample_n<'py>(&self, py: Python<'py>, n: usize, seed: Option<u64>) -> Bound<'py, PyArray1<f64>> {
-        let mut rng = match seed {
-            Some(s) => StdRng::seed_from_u64(s),
-            None => StdRng::from_os_rng(),
-        };
-        let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng).as_scalar()).collect();
-        samples.into_pyarray(py)
-    }
-
-    fn log_prob(&self, value: f64) -> PyResult<f64> {
-        // Return -inf for invalid values instead of error
-        if value.abs() > f64::EPSILON && (value - 1.0).abs() > f64::EPSILON {
-            return Ok(f64::NEG_INFINITY);
-        }
-        let tensor = self.backend.scalar(value);
-        Ok(self.inner.log_prob(&tensor).as_scalar())
-    }
-
-    fn log_prob_batch<'py>(
-        &self,
-        py: Python<'py>,
-        values: &Bound<'py, PyArray1<f64>>,
-    ) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        let values_readonly = values.readonly();
-        let values_slice = values_readonly.as_slice()?;
-
-        // Don't validate - just return -inf for invalid values
-
-        let log_probs: Vec<f64> = values_slice
-            .iter()
-            .map(|&v| {
-                if v.abs() > f64::EPSILON && (v - 1.0).abs() > f64::EPSILON {
-                    f64::NEG_INFINITY
-                } else {
-                    let tensor = self.backend.scalar(v);
-                    self.inner.log_prob(&tensor).as_scalar()
-                }
-            })
-            .collect();
-        Ok(log_probs.into_pyarray(py))
-    }
-
-    fn __repr__(&self) -> String {
-        format!("Bernoulli(p={:.1})", self.p)
-    }
-}
-
-/// Categorical distribution
-#[pyclass(name = "Categorical")]
-pub struct PyCategorical {
-    pub inner: Categorical<NativeBackend<f64>>,
-    backend: Arc<NativeBackend<f64>>,
-    probs: Vec<f64>,
-}
-
-#[pymethods]
-impl PyCategorical {
-    #[new]
-    pub fn new(backend: &PyNativeBackend, probs: Vec<f64>) -> PyResult<Self> {
-        // Validate probabilities
-        if probs.is_empty() {
-            return Err(PyValueError::new_err("Probabilities cannot be empty"));
-        }
-        if probs.iter().any(|&p| p < 0.0 || !p.is_finite()) {
-            return Err(PyValueError::new_err("Probabilities must be non-negative and finite"));
-        }
-        let sum: f64 = probs.iter().sum();
-        if (sum - 1.0).abs() > 1e-6 {
-            return Err(PyValueError::new_err("Probabilities must sum to 1"));
-        }
-        Ok(Self {
-            inner: categorical(&*backend.inner, &probs),
-            backend: Arc::clone(&backend.inner),
-            probs,
-        })
-    }
-
-    #[getter]
-    fn probs(&self, py: Python<'_>) -> PyResult<PyObject> {
-        Ok(self.probs.clone().into_pyobject(py)?.into_any().into())
-    }
-
-    #[pyo3(signature = (seed=None))]
-    fn sample(&self, seed: Option<u64>) -> f64 {
-        let mut rng = match seed {
-            Some(s) => StdRng::seed_from_u64(s),
-            None => StdRng::from_os_rng(),
-        };
-        self.inner.sample(&mut rng).as_scalar()
-    }
-
-    #[pyo3(signature = (n, seed=None))]
-    fn sample_n<'py>(&self, py: Python<'py>, n: usize, seed: Option<u64>) -> Bound<'py, PyArray1<f64>> {
-        let mut rng = match seed {
-            Some(s) => StdRng::seed_from_u64(s),
-            None => StdRng::from_os_rng(),
-        };
-        let samples: Vec<f64> = (0..n).map(|_| self.inner.sample(&mut rng).as_scalar()).collect();
-        samples.into_pyarray(py)
-    }
-
-    fn log_prob(&self, value: f64) -> PyResult<f64> {
-        if value < 0.0 || value.fract().abs() > f64::EPSILON {
-            return Err(PyValueError::new_err("Value must be a valid category index"));
-        }
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let index = value as usize;
-        if index >= self.probs.len() {
-            return Err(PyValueError::new_err("Value must be a valid category index"));
-        }
-        let tensor = self.backend.scalar(value);
-        Ok(self.inner.log_prob(&tensor).as_scalar())
-    }
-
-    fn log_prob_batch<'py>(
-        &self,
-        py: Python<'py>,
-        values: &Bound<'py, PyArray1<f64>>,
-    ) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        let values_readonly = values.readonly();
-        let values_slice = values_readonly.as_slice()?;
-
-        // Validate all values are valid indices
-        for &v in values_slice {
-            if v < 0.0 || v.fract().abs() > f64::EPSILON {
-                return Err(PyValueError::new_err("All values must be valid category indices"));
-            }
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let index = v as usize;
-            if index >= self.probs.len() {
-                return Err(PyValueError::new_err("All values must be valid category indices"));
+        // Slow path: need to initialize
+        {
+            let mut guard = self.impl_.write().unwrap();
+            if guard.is_none() {
+                *guard = Some(self.create_impl()?);
             }
         }
 
-        let log_probs: Vec<f64> = values_slice
-            .iter()
-            .map(|&v| {
-                let tensor = self.backend.scalar(v);
-                self.inner.log_prob(&tensor).as_scalar()
-            })
-            .collect();
-        Ok(log_probs.into_pyarray(py))
+        Ok(self.impl_.read().unwrap())
     }
 
-    fn __repr__(&self) -> String {
-        format!("Categorical(probs={:?})", self.probs)
+    /// Create the distribution implementation based on backend selection
+    fn create_impl(&self) -> PyResult<DistributionImpl> {
+        // Priority: explicit backend > context backend > default (native)
+        let backend = if let Some(ref backend) = self.explicit_backend {
+            backend.clone()
+        } else if let Some(backend) = get_context_backend() {
+            backend
+        } else {
+            BackendSelection::Native(Arc::new(NativeBackend::new()))
+        };
+
+        match backend {
+            BackendSelection::Native(backend) => {
+                let dist = core_normal(backend.as_ref(), self.mean, self.std);
+                Ok(DistributionImpl::NativeNormal(dist))
+            }
+            #[cfg(feature = "burn-backend")]
+            BackendSelection::Burn(backend) => {
+                // Pass f64 values directly - they implement IntoScalar
+                let dist = core_normal(backend.as_ref(), self.mean, self.std);
+                Ok(DistributionImpl::BurnNormal(dist))
+            }
+        }
     }
 }
 
-/// Factory function for Normal distribution
-#[pyfunction]
-#[pyo3(name = "normal")]
-pub fn py_normal(backend: &PyNativeBackend, mean: f64, std: f64) -> PyResult<PyNormal> {
-    PyNormal::new(backend, mean, std)
+/// Parse a Python object as a backend
+fn parse_backend(backend: &Bound<'_, PyAny>) -> PyResult<BackendSelection> {
+    // Check for NativeBackend
+    if let Ok(native) = backend.extract::<PyRef<PyNativeBackend>>() {
+        return Ok(BackendSelection::Native(native.inner.clone()));
+    }
+    
+    // Check for BurnBackend
+    #[cfg(feature = "burn-backend")]
+    if let Ok(burn) = backend.extract::<PyRef<PyBurnBackend>>() {
+        return Ok(BackendSelection::Burn(burn.inner.clone()));
+    }
+    
+    Err(PyTypeError::new_err("Invalid backend type. Expected NativeBackend or BurnBackend"))
 }
 
-/// Factory function for Beta distribution
-#[pyfunction]
-#[pyo3(name = "beta")]
-pub fn py_beta(backend: &PyNativeBackend, alpha: f64, beta_val: f64) -> PyResult<PyBeta> {
-    PyBeta::new(backend, alpha, beta_val)
+/// Extract a float value from Python object (float or AutodiffScalar)
+fn extract_float_value(value: &Bound<'_, PyAny>) -> PyResult<f64> {
+    // Try direct float extraction
+    if let Ok(v) = value.extract::<f64>() {
+        return Ok(v);
+    }
+    
+    // Try AutodiffScalar
+    #[cfg(feature = "burn-backend")]
+    if let Ok(scalar) = value.extract::<PyRef<PyAutodiffScalar>>() {
+        return scalar.value();
+    }
+    
+    Err(PyTypeError::new_err("Expected float or AutodiffScalar"))
 }
 
-/// Factory function for Uniform distribution
-#[pyfunction]
-#[pyo3(name = "uniform")]
-pub fn py_uniform(backend: &PyNativeBackend, low: f64, high: f64) -> PyResult<PyUniform> {
-    PyUniform::new(backend, low, high)
+/// Extract a burn tensor value from Python object
+#[cfg(feature = "burn-backend")]
+fn extract_burn_value(value: &Bound<'_, PyAny>) -> PyResult<BurnTensor<Autodiff<NdArray<f64>>>> {
+    // Try AutodiffScalar first
+    if let Ok(scalar) = value.extract::<PyRef<PyAutodiffScalar>>() {
+        if let Some(ref tensor) = scalar.inner {
+            return Ok(tensor.clone());
+        } else {
+            return Err(PyTypeError::new_err("AutodiffScalar not initialized"));
+        }
+    }
+    
+    // Try float and convert
+    if let Ok(v) = value.extract::<f64>() {
+        let backend = BurnBackend::<Autodiff<NdArray<f64>>>::new();
+        let tensor = backend.scalar(v);
+        return Ok(tensor);
+    }
+    
+    Err(PyTypeError::new_err("Expected float or AutodiffScalar"))
 }
 
-/// Factory function for Gamma distribution
-#[pyfunction]
-#[pyo3(name = "gamma")]
-pub fn py_gamma(backend: &PyNativeBackend, shape: f64, rate: f64) -> PyResult<PyGamma> {
-    PyGamma::new(backend, shape, rate)
+/// Get the current backend from thread-local context
+fn get_context_backend() -> Option<BackendSelection> {
+    CURRENT_BACKEND.with(|backend| backend.read().unwrap().clone())
 }
 
-/// Factory function for Bernoulli distribution
-#[pyfunction]
-#[pyo3(name = "bernoulli")]
-pub fn py_bernoulli(backend: &PyNativeBackend, p: f64) -> PyResult<PyBernoulli> {
-    PyBernoulli::new(backend, p)
+/// Context manager for backend selection
+#[pyclass]
+pub struct BackendContext {
+    previous: Option<BackendSelection>,
+    new_backend: BackendSelection,
 }
 
-/// Factory function for Categorical distribution
-#[pyfunction]
-#[pyo3(name = "categorical")]
-pub fn py_categorical(backend: &PyNativeBackend, probs: Vec<f64>) -> PyResult<PyCategorical> {
-    PyCategorical::new(backend, probs)
+#[pymethods]
+impl BackendContext {
+    fn __enter__(&mut self) -> PyResult<()> {
+        self.previous = CURRENT_BACKEND.with(|backend| backend.read().unwrap().clone());
+        CURRENT_BACKEND.with(|backend| {
+            *backend.write().unwrap() = Some(self.new_backend.clone());
+        });
+        Ok(())
+    }
+
+    fn __exit__(
+        &mut self,
+        _exc_type: Option<&Bound<'_, PyAny>>,
+        _exc_value: Option<&Bound<'_, PyAny>>,
+        _traceback: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<bool> {
+        CURRENT_BACKEND.with(|backend| {
+            *backend.write().unwrap() = self.previous.take();
+        });
+        Ok(false)
+    }
 }
 
-/// Forward sampling utility function
+/// Create a backend context for automatic backend selection
+///
+/// Args:
+///     backend: Either a backend object or string ("native" or "burn")
+///
+/// Example:
+///     >>> with aleator.backend_context("burn"):
+///     ...     dist = aleator.Normal(0, 1)  # Uses burn backend
 #[pyfunction]
-#[pyo3(name = "forward_sample")]
-#[pyo3(signature = (distribution, n, seed=None))]
-pub fn forward_sample<'py>(
-    py: Python<'py>,
-    distribution: &Bound<'_, PyAny>,
-    n: usize,
-    seed: Option<u64>,
-) -> PyResult<Bound<'py, PyArray1<f64>>> {
-    // Dispatch to the appropriate sample_n method
-    if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-        Ok(dist.sample_n(py, n, seed))
-    } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-        Ok(dist.sample_n(py, n, seed))
-    } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
-        Ok(dist.sample_n(py, n, seed))
-    } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
-        Ok(dist.sample_n(py, n, seed))
-    } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
-        Ok(dist.sample_n(py, n, seed))
-    } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
-        Ok(dist.sample_n(py, n, seed))
+pub fn backend_context(backend: &Bound<'_, PyAny>) -> PyResult<BackendContext> {
+    let backend_selection = if let Ok(s) = backend.extract::<String>() {
+        match s.as_str() {
+            "native" => BackendSelection::Native(Arc::new(NativeBackend::new())),
+            #[cfg(feature = "burn-backend")]
+            "burn" => BackendSelection::Burn(Arc::new(BurnBackend::new())),
+            _ => return Err(PyValueError::new_err("Invalid backend string. Expected 'native' or 'burn'")),
+        }
     } else {
-        Err(PyTypeError::new_err("Unsupported distribution type"))
-    }
+        parse_backend(backend)?
+    };
+
+    Ok(BackendContext {
+        previous: None,
+        new_backend: backend_selection,
+    })
+}
+
+/// Create a Normal distribution
+///
+/// Args:
+///     mean: Mean of the distribution
+///     std: Standard deviation (must be positive)
+///     backend: Optional backend to use (NativeBackend or BurnBackend)
+///
+/// Returns:
+///     Normal distribution instance
+#[pyfunction]
+#[pyo3(signature = (mean, std, *, backend=None))]
+pub fn normal(mean: f64, std: f64, backend: Option<&Bound<'_, PyAny>>) -> PyResult<PyNormal> {
+    PyNormal::new(mean, std, backend)
 }

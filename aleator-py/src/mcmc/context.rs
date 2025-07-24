@@ -1,7 +1,7 @@
 //! MCMC context wrapper for Python-Rust bridging
 
 use crate::backend::PyNativeBackend;
-use crate::distributions::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormal, PyUniform};
+use crate::distributions_old::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormalOld, PyUniform};
 use crate::error::context_error_to_pyerr;
 use aleator::context::MCMCContext as RustMCMCContext;
 use aleator_core::backend::{NativeBackend, TensorOps};
@@ -34,23 +34,23 @@ impl PyMCMCContext {
         let ctx = unsafe { &mut *self.ctx_ptr };
 
         // Try each distribution type
-        let result = if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-            ctx.sample(name.to_string(), &dist.inner)
+        let result = if let Ok(dist) = distribution.extract::<PyRef<PyNormalOld>>() {
+            ctx.sample(name.to_string(), &(*dist).inner)
                 .map_err(context_error_to_pyerr)?
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-            ctx.sample(name.to_string(), &dist.inner)
+            ctx.sample(name.to_string(), &(*dist).inner)
                 .map_err(context_error_to_pyerr)?
         } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
-            ctx.sample(name.to_string(), &dist.inner)
+            ctx.sample(name.to_string(), &(*dist).inner)
                 .map_err(context_error_to_pyerr)?
         } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
-            ctx.sample(name.to_string(), &dist.inner)
+            ctx.sample(name.to_string(), &(*dist).inner)
                 .map_err(context_error_to_pyerr)?
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
-            ctx.sample(name.to_string(), &dist.inner)
+            ctx.sample(name.to_string(), &(*dist).inner)
                 .map_err(context_error_to_pyerr)?
         } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
-            ctx.sample(name.to_string(), &dist.inner)
+            ctx.sample(name.to_string(), &(*dist).inner)
                 .map_err(context_error_to_pyerr)?
         } else {
             return Err(PyTypeError::new_err("Unsupported distribution type"));
@@ -69,23 +69,23 @@ impl PyMCMCContext {
         let value_tensor = backend.scalar(value);
 
         // Try each distribution type
-        if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-            ctx.observe(name.to_string(), &dist.inner, value_tensor)
+        if let Ok(dist) = distribution.extract::<PyRef<PyNormalOld>>() {
+            ctx.observe(name.to_string(), &(*dist).inner, value_tensor)
                 .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-            ctx.observe(name.to_string(), &dist.inner, value_tensor)
+            ctx.observe(name.to_string(), &(*dist).inner, value_tensor)
                 .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
-            ctx.observe(name.to_string(), &dist.inner, value_tensor)
+            ctx.observe(name.to_string(), &(*dist).inner, value_tensor)
                 .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
-            ctx.observe(name.to_string(), &dist.inner, value_tensor)
+            ctx.observe(name.to_string(), &(*dist).inner, value_tensor)
                 .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
-            ctx.observe(name.to_string(), &dist.inner, value_tensor)
+            ctx.observe(name.to_string(), &(*dist).inner, value_tensor)
                 .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
-            ctx.observe(name.to_string(), &dist.inner, value_tensor)
+            ctx.observe(name.to_string(), &(*dist).inner, value_tensor)
                 .map_err(context_error_to_pyerr)
         } else {
             return Err(PyTypeError::new_err("Unsupported distribution type"));

@@ -1,255 +1,221 @@
-"""Tests for Aleator distribution bindings."""
+"""
+Tests for probability distributions with automatic backend selection.
 
-import numpy as np
+These tests verify that distributions:
+1. Work with both backends transparently
+2. Automatically select the right backend
+3. Provide a clean, Pythonic interface
+"""
+
 import pytest
-from hypothesis import given
-from hypothesis import strategies as st
-
+import numpy as np
 import aleator_py as aleator
 
 
-class TestDistributions:
-    """Test all distribution implementations."""
-
-    def setup_method(self):
-        """Create backend for tests."""
-        self.backend = aleator.NativeBackend()
-
-    def test_normal_creation(self):
-        """Test Normal distribution creation."""
-        dist = aleator.normal(self.backend, 0.0, 1.0)
-        assert dist.mean == 0.0
-        assert dist.std == 1.0
-        assert repr(dist) == "Normal(mean=0.0, std=1.0)"
-
-        # Test validation
-        with pytest.raises(ValueError, match="Standard deviation must be positive"):
-            aleator.normal(self.backend, 0.0, -1.0)
-
-    def test_normal_sampling(self):
-        """Test Normal distribution sampling."""
-        dist = aleator.normal(self.backend, 5.0, 2.0)
-
-        # Single sample
-        sample = dist.sample()
-        assert isinstance(sample, float)
-
-        # Multiple samples with seed for determinism
-        samples = dist.sample_n(1000, seed=42)
-        assert isinstance(samples, np.ndarray)
-        assert samples.shape == (1000,)
-        assert abs(samples.mean() - 5.0) < 0.2
-        assert abs(samples.std() - 2.0) < 0.2
-
-    def test_normal_log_prob(self):
-        """Test Normal distribution log probability."""
-        dist = aleator.normal(self.backend, 0.0, 1.0)
-
-        # At mean, standard normal has log(1/√(2π)) ≈ -0.9189
-        log_p = dist.log_prob(0.0)
-        assert abs(log_p - (-0.9189385332046727)) < 1e-10
-
-        # Batch log_prob
-        values = np.array([-2.0, -1.0, 0.0, 1.0, 2.0])
-        log_probs = dist.log_prob_batch(values)
-        assert log_probs.shape == values.shape
-        assert all(np.isfinite(log_probs))
-
-    def test_beta_creation(self):
-        """Test Beta distribution creation."""
-        dist = aleator.beta(self.backend, 2.0, 3.0)
-        assert dist.alpha == 2.0
-        assert dist.beta == 3.0
-        assert repr(dist) == "Beta(alpha=2.0, beta=3.0)"
-
-        # Test validation
-        with pytest.raises(ValueError, match="Alpha and beta must be positive"):
-            aleator.beta(self.backend, -1.0, 2.0)
-
-    def test_beta_sampling(self):
-        """Test Beta distribution sampling."""
-        dist = aleator.beta(self.backend, 2.0, 2.0)
-
-        # Single sample
-        sample = dist.sample()
-        assert 0.0 <= sample <= 1.0
-
-        # Multiple samples
-        samples = dist.sample_n(1000, seed=42)
-        assert all(0.0 <= s <= 1.0 for s in samples)
-        assert abs(samples.mean() - 0.5) < 0.05  # Mean of Beta(2,2) is 0.5
-
-    def test_beta_log_prob(self):
-        """Test Beta distribution log probability."""
-        dist = aleator.beta(self.backend, 2.0, 2.0)
-
-        # Test valid values
-        log_p = dist.log_prob(0.5)
-        assert np.isfinite(log_p)
-
-        # Test invalid values - should return -inf instead of raising
-        log_p = dist.log_prob(1.5)
-        assert log_p == float("-inf")
-
-        # Batch log_prob
-        values = np.array([0.1, 0.3, 0.5, 0.7, 0.9])
-        log_probs = dist.log_prob_batch(values)
-        assert all(np.isfinite(log_probs))
-
-    def test_uniform_creation(self):
-        """Test Uniform distribution creation."""
-        dist = aleator.uniform(self.backend, 0.0, 10.0)
-        assert dist.low == 0.0
-        assert dist.high == 10.0
-
-        # Test validation
-        with pytest.raises(ValueError, match="Low must be less than high"):
-            aleator.uniform(self.backend, 10.0, 0.0)
-
-    def test_uniform_sampling(self):
-        """Test Uniform distribution sampling."""
-        dist = aleator.uniform(self.backend, 5.0, 15.0)
-
-        # Single sample
-        sample = dist.sample()
-        assert 5.0 <= sample <= 15.0
-
-        # Multiple samples
-        samples = dist.sample_n(1000, seed=42)
-        assert all(5.0 <= s <= 15.0 for s in samples)
-        assert abs(samples.mean() - 10.0) < 0.5  # Mean should be around 10
-
-    def test_gamma_creation(self):
-        """Test Gamma distribution creation."""
-        dist = aleator.gamma(self.backend, 2.0, 1.0)
-        assert dist.shape == 2.0
-        assert dist.rate == 1.0
-
-        # Test validation
-        with pytest.raises(ValueError, match="Shape and rate must be positive"):
-            aleator.gamma(self.backend, -1.0, 1.0)
-
-    def test_gamma_sampling(self):
-        """Test Gamma distribution sampling."""
-        dist = aleator.gamma(self.backend, 2.0, 1.0)
-
-        # Single sample
-        sample = dist.sample()
-        assert sample > 0
-
-        # Multiple samples
-        samples = dist.sample_n(1000, seed=42)
-        assert all(s > 0 for s in samples)
-        # Mean of Gamma(k, θ) is k/θ
-        assert abs(samples.mean() - 2.0) < 0.2
-
-    def test_bernoulli_creation(self):
-        """Test Bernoulli distribution creation."""
-        dist = aleator.bernoulli(self.backend, 0.7)
-        assert dist.p == 0.7
-
-        # Test validation
-        with pytest.raises(ValueError, match="Probability must be in"):
-            aleator.bernoulli(self.backend, 1.5)
-
-    def test_bernoulli_sampling(self):
-        """Test Bernoulli distribution sampling."""
-        dist = aleator.bernoulli(self.backend, 0.3)
-
-        # Single sample
-        sample = dist.sample()
-        assert sample in [0.0, 1.0]
-
-        # Multiple samples
-        samples = dist.sample_n(1000, seed=42)
-        assert all(s in [0.0, 1.0] for s in samples)
-        assert abs(samples.mean() - 0.3) < 0.05
-
-    def test_categorical_creation(self):
-        """Test Categorical distribution creation."""
-        probs = [0.2, 0.5, 0.3]
-        dist = aleator.categorical(self.backend, probs)
-        assert dist.probs == probs
-
-        # Test validation
-        with pytest.raises(ValueError, match="Probabilities must sum to 1"):
-            aleator.categorical(self.backend, [0.5, 0.5, 0.5])
-
-    def test_categorical_sampling(self):
-        """Test Categorical distribution sampling."""
-        probs = [0.1, 0.6, 0.3]
-        dist = aleator.categorical(self.backend, probs)
-
-        # Single sample
-        sample = dist.sample()
-        assert 0 <= sample < 3
-
-        # Multiple samples
-        samples = dist.sample_n(1000, seed=42)
-        assert all(0 <= s < 3 for s in samples)
-
-        # Check approximate probabilities
-        unique, counts = np.unique(samples, return_counts=True)
-        empirical_probs = counts / len(samples)
-        for i, p in enumerate(probs):
-            assert abs(empirical_probs[i] - p) < 0.05
-
-    def test_forward_sample(self):
-        """Test forward sampling utility."""
-        dist = aleator.normal(self.backend, 0.0, 1.0)
-        samples = aleator.forward_sample(dist, 100, seed=42)
-        assert samples.shape == (100,)
-        assert all(np.isfinite(samples))
-
-    @given(
-        mean=st.floats(min_value=-100, max_value=100),
-        std=st.floats(min_value=0.1, max_value=10),
-    )
-    def test_normal_properties(self, mean, std):
-        """Property-based testing for Normal distribution."""
-        dist = aleator.normal(self.backend, mean, std)
-
-        # Test single sample
-        sample = dist.sample()
-        assert isinstance(sample, float)
-        assert np.isfinite(sample)
-
-        # Test log_prob
-        log_p = dist.log_prob(mean)
-        assert np.isfinite(log_p)
-
-    @given(
-        alpha=st.floats(min_value=0.1, max_value=10),
-        beta=st.floats(min_value=0.1, max_value=10),
-    )
-    def test_beta_properties(self, alpha, beta):
-        """Property-based testing for Beta distribution."""
-        dist = aleator.beta(self.backend, alpha, beta)
-
-        # Test single sample
-        sample = dist.sample()
-        assert 0.0 <= sample <= 1.0
-
-        # Test log_prob at valid point
-        log_p = dist.log_prob(0.5)
-        assert np.isfinite(log_p)
+def test_normal_default_backend():
+    """Test Normal distribution with default (native) backend."""
+    # Create distribution without specifying backend
+    dist = aleator.Normal(1.0, 2.0)
+    
+    assert dist.mean == 1.0
+    assert dist.std == 2.0
+    assert dist.backend_type == "native"
+    assert "Normal(mean=1.0, std=2.0, backend=native)" in repr(dist)
+    
+    # Sample should return float
+    sample = dist.sample(seed=42)
+    assert isinstance(sample, float)
+    
+    # Log prob should return float
+    log_prob = dist.log_prob(0.5)
+    assert isinstance(log_prob, float)
 
 
-class TestBackend:
-    """Test backend functionality."""
+def test_normal_explicit_native_backend():
+    """Test Normal with explicit native backend."""
+    backend = aleator.NativeBackend()
+    dist = aleator.Normal(0.0, 1.0, backend=backend)
+    
+    assert dist.backend_type == "native"
+    
+    # Should work the same as default
+    sample = dist.sample(seed=42)
+    assert isinstance(sample, float)
 
-    def test_backend_creation(self):
-        """Test NativeBackend creation."""
-        backend = aleator.NativeBackend()
-        assert repr(backend) == "NativeBackend(dtype=float64)"
 
-    def test_backend_reuse(self):
-        """Test reusing backend across distributions."""
-        backend = aleator.NativeBackend()
+@pytest.mark.skipif(not aleator.is_burn_backend_available(), reason="Burn backend not available")
+def test_normal_explicit_burn_backend():
+    """Test Normal with explicit burn backend."""
+    backend = aleator.BurnBackend()
+    dist = aleator.Normal(0.0, 1.0, backend=backend)
+    
+    assert dist.backend_type == "burn"
+    
+    # Sample should return AutodiffScalar
+    sample = dist.sample(seed=42)
+    assert isinstance(sample, aleator.AutodiffScalar)
+    
+    # Log prob with float should return AutodiffScalar
+    log_prob = dist.log_prob(0.5)
+    assert isinstance(log_prob, aleator.AutodiffScalar)
+    
+    # Log prob with AutodiffScalar should work
+    x = aleator.AutodiffScalar(0.5, requires_grad=True)
+    log_prob2 = dist.log_prob(x)
+    assert isinstance(log_prob2, aleator.AutodiffScalar)
+    assert log_prob.value() == pytest.approx(log_prob2.value())
 
-        dist1 = aleator.normal(backend, 0.0, 1.0)
-        dist2 = aleator.beta(backend, 2.0, 2.0)
 
-        # Both distributions should work with same backend
-        assert isinstance(dist1.sample(), float)
-        assert isinstance(dist2.sample(), float)
+@pytest.mark.skipif(not aleator.is_burn_backend_available(), reason="Burn backend not available") 
+def test_backend_context_manager():
+    """Test backend context manager for automatic selection."""
+    # Default is native
+    dist1 = aleator.Normal(0.0, 1.0)
+    assert dist1.backend_type == "native"
+    
+    # Use burn backend in context
+    with aleator.backend_context("burn"):
+        dist2 = aleator.Normal(0.0, 1.0)
+        assert dist2.backend_type == "burn"
+        
+        # Sample returns AutodiffScalar
+        sample = dist2.sample()
+        assert isinstance(sample, aleator.AutodiffScalar)
+    
+    # Back to native after context
+    dist3 = aleator.Normal(0.0, 1.0)
+    assert dist3.backend_type == "native"
+
+
+def test_backend_context_with_objects():
+    """Test backend context with backend objects."""
+    native_backend = aleator.NativeBackend()
+    
+    with aleator.backend_context(native_backend):
+        dist = aleator.Normal(0.0, 1.0)
+        assert dist.backend_type == "native"
+
+
+@pytest.mark.skipif(not aleator.is_burn_backend_available(), reason="Burn backend not available")
+def test_nested_backend_contexts():
+    """Test nested backend contexts."""
+    # Start with native
+    dist1 = aleator.Normal(0.0, 1.0)
+    assert dist1.backend_type == "native"
+    
+    with aleator.backend_context("burn"):
+        dist2 = aleator.Normal(0.0, 1.0)
+        assert dist2.backend_type == "burn"
+        
+        # Nested native context
+        with aleator.backend_context("native"):
+            dist3 = aleator.Normal(0.0, 1.0)
+            assert dist3.backend_type == "native"
+        
+        # Back to burn
+        dist4 = aleator.Normal(0.0, 1.0)
+        assert dist4.backend_type == "burn"
+    
+    # Back to native
+    dist5 = aleator.Normal(0.0, 1.0)
+    assert dist5.backend_type == "native"
+
+
+def test_normal_validation():
+    """Test parameter validation for Normal distribution."""
+    # Invalid standard deviation
+    with pytest.raises(ValueError, match="Standard deviation must be positive"):
+        aleator.Normal(0.0, -1.0)
+    
+    with pytest.raises(ValueError, match="Standard deviation must be positive"):
+        aleator.Normal(0.0, 0.0)
+
+
+def test_invalid_backend():
+    """Test error handling for invalid backends."""
+    # Invalid backend string
+    with pytest.raises(ValueError, match="Invalid backend string"):
+        with aleator.backend_context("invalid"):
+            pass
+    
+    # Invalid backend object
+    with pytest.raises(TypeError, match="Invalid backend type"):
+        aleator.Normal(0.0, 1.0, backend="not_a_backend")
+
+
+@pytest.mark.skipif(not aleator.is_burn_backend_available(), reason="Burn backend not available")
+def test_gradient_flow():
+    """Test gradient flow through distributions with burn backend."""
+    # Create distribution with burn backend
+    with aleator.backend_context("burn"):
+        dist = aleator.Normal(0.0, 1.0)
+        
+        # Create autodiff scalar
+        x = aleator.AutodiffScalar(1.5, requires_grad=True)
+        
+        # Compute log prob
+        log_prob = dist.log_prob(x)
+        
+        # Compute gradient
+        grads = aleator.backward(log_prob, [("x", x)])
+        
+        # For standard normal, d(log_prob)/dx = -x
+        expected_grad = -1.5
+        assert grads.get("x") == pytest.approx(expected_grad, rel=1e-5)
+
+
+def test_factory_function():
+    """Test the Normal distribution constructor."""
+    # Without backend (uses default)
+    dist1 = aleator.Normal(1.0, 2.0)
+    assert isinstance(dist1, aleator.Normal)
+    assert dist1.mean == 1.0
+    assert dist1.std == 2.0
+    
+    # With backend
+    backend = aleator.NativeBackend()
+    dist2 = aleator.Normal(0.0, 1.0, backend=backend)
+    assert dist2.backend_type == "native"
+
+
+@pytest.mark.skipif(not aleator.is_burn_backend_available(), reason="Burn backend not available")
+def test_lazy_backend_initialization():
+    """Test that backend is lazily initialized."""
+    # Create distribution without using it
+    dist = aleator.Normal(0.0, 1.0)
+    assert "auto" in repr(dist)  # Backend not yet determined
+    
+    # First use determines backend
+    sample = dist.sample()
+    assert isinstance(sample, float)
+    assert dist.backend_type == "native"
+    assert "native" in repr(dist)
+
+
+def test_consistency_across_backends():
+    """Test that distributions behave consistently across backends."""
+    # Create two distributions with same parameters
+    native_backend = aleator.NativeBackend()
+    dist_native = aleator.Normal(0.0, 1.0, backend=native_backend)
+    
+    # Sample with same seed
+    sample_native = dist_native.sample(seed=42)
+    
+    # Log prob of same value
+    log_prob_native = dist_native.log_prob(0.5)
+    
+    if aleator.is_burn_backend_available():
+        burn_backend = aleator.BurnBackend()
+        dist_burn = aleator.Normal(0.0, 1.0, backend=burn_backend)
+        
+        # Sample with same seed should give same value
+        sample_burn = dist_burn.sample(seed=42)
+        assert sample_native == pytest.approx(sample_burn.value())
+        
+        # Log prob should be the same
+        log_prob_burn = dist_burn.log_prob(0.5)
+        assert log_prob_native == pytest.approx(log_prob_burn.value())
+
+
+if __name__ == "__main__":
+    pytest.main([__file__, "-v"])

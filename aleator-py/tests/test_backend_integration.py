@@ -1,7 +1,7 @@
-"""Tests for Python bindings with unified tensor backend.
+"""Tests for Python bindings backend integration.
 
 These tests validate that the Python bindings work correctly
-with the new unified tensor backend architecture from aleator-core.
+with the tensor backend architecture from aleator-core.
 """
 
 import time
@@ -12,15 +12,15 @@ import pytest
 import aleator_py as aleator
 
 
-class TestUnifiedBackendIntegration:
-    """Test the unified backend integration through Python interface."""
+class TestBackendIntegration:
+    """Test backend integration through Python interface."""
 
     def setup_method(self):
         """Create backend for tests."""
         self.backend = aleator.NativeBackend()
 
     def test_distribution_creation(self):
-        """Test that distributions can be created with unified backend."""
+        """Test that distributions can be created with the backend."""
         # Test scalar distributions
         normal_dist = aleator.normal(self.backend, 0.0, 1.0)
         assert normal_dist.mean == 0.0
@@ -296,7 +296,7 @@ class TestUnifiedBackendIntegration:
 
         except (AttributeError, ImportError):
             # Skip if PyContext not available or not updated yet
-            pytest.skip("PyContext not available or not updated for unified backend")
+            pytest.skip("PyContext not available or not updated for backend integration")
 
     def test_forward_sampling(self):
         """Test forward sampling functionality."""

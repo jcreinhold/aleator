@@ -1,7 +1,7 @@
 //! Python wrapper for execution context
 
 use crate::backend::PyNativeBackend;
-use crate::distributions::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormal, PyUniform};
+use crate::distributions_old::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormalOld, PyUniform};
 use crate::error::context_error_to_pyerr;
 use crate::trace::PyExecutionTrace;
 use aleator::context::Context as RustContext;
@@ -44,23 +44,23 @@ impl PyContext {
             .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
 
         // Try each distribution type
-        let result = if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-            ctx.sample(name.to_string(), &dist.inner)
+        let result = if let Ok(dist) = distribution.extract::<PyRef<PyNormalOld>>() {
+            ctx.sample(name.to_string(), &(*dist).inner)
                 .map_err(context_error_to_pyerr)?
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-            ctx.sample(name.to_string(), &dist.inner)
+            ctx.sample(name.to_string(), &(*dist).inner)
                 .map_err(context_error_to_pyerr)?
         } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
-            ctx.sample(name.to_string(), &dist.inner)
+            ctx.sample(name.to_string(), &(*dist).inner)
                 .map_err(context_error_to_pyerr)?
         } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
-            ctx.sample(name.to_string(), &dist.inner)
+            ctx.sample(name.to_string(), &(*dist).inner)
                 .map_err(context_error_to_pyerr)?
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
-            ctx.sample(name.to_string(), &dist.inner)
+            ctx.sample(name.to_string(), &(*dist).inner)
                 .map_err(context_error_to_pyerr)?
         } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
-            ctx.sample(name.to_string(), &dist.inner)
+            ctx.sample(name.to_string(), &(*dist).inner)
                 .map_err(context_error_to_pyerr)?
         } else {
             drop(ctx);
@@ -82,23 +82,23 @@ impl PyContext {
         let value_tensor = self.backend.scalar(value);
 
         // Try each distribution type
-        let result = if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-            ctx.observe(name.to_string(), &dist.inner, value_tensor)
+        let result = if let Ok(dist) = distribution.extract::<PyRef<PyNormalOld>>() {
+            ctx.observe(name.to_string(), &(*dist).inner, value_tensor)
                 .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-            ctx.observe(name.to_string(), &dist.inner, value_tensor)
+            ctx.observe(name.to_string(), &(*dist).inner, value_tensor)
                 .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
-            ctx.observe(name.to_string(), &dist.inner, value_tensor)
+            ctx.observe(name.to_string(), &(*dist).inner, value_tensor)
                 .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
-            ctx.observe(name.to_string(), &dist.inner, value_tensor)
+            ctx.observe(name.to_string(), &(*dist).inner, value_tensor)
                 .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
-            ctx.observe(name.to_string(), &dist.inner, value_tensor)
+            ctx.observe(name.to_string(), &(*dist).inner, value_tensor)
                 .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
-            ctx.observe(name.to_string(), &dist.inner, value_tensor)
+            ctx.observe(name.to_string(), &(*dist).inner, value_tensor)
                 .map_err(context_error_to_pyerr)
         } else {
             drop(ctx);
@@ -125,28 +125,28 @@ impl PyContext {
         let mut samples = Vec::with_capacity(capacity);
 
         for name in names {
-            let sample = if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-                ctx.sample(&name, &dist.inner)
+            let sample = if let Ok(dist) = distribution.extract::<PyRef<PyNormalOld>>() {
+                ctx.sample(&name, &(*dist).inner)
                     .map_err(context_error_to_pyerr)?
                     .as_scalar()
             } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-                ctx.sample(&name, &dist.inner)
+                ctx.sample(&name, &(*dist).inner)
                     .map_err(context_error_to_pyerr)?
                     .as_scalar()
             } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
-                ctx.sample(&name, &dist.inner)
+                ctx.sample(&name, &(*dist).inner)
                     .map_err(context_error_to_pyerr)?
                     .as_scalar()
             } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
-                ctx.sample(&name, &dist.inner)
+                ctx.sample(&name, &(*dist).inner)
                     .map_err(context_error_to_pyerr)?
                     .as_scalar()
             } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
-                ctx.sample(&name, &dist.inner)
+                ctx.sample(&name, &(*dist).inner)
                     .map_err(context_error_to_pyerr)?
                     .as_scalar()
             } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
-                ctx.sample(&name, &dist.inner)
+                ctx.sample(&name, &(*dist).inner)
                     .map_err(context_error_to_pyerr)?
                     .as_scalar()
             } else {
@@ -180,23 +180,23 @@ impl PyContext {
         for (name, &value) in names.into_iter().zip(values_slice.iter()) {
             let value_tensor = self.backend.scalar(value);
 
-            if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-                ctx.observe(&name, &dist.inner, value_tensor)
+            if let Ok(dist) = distribution.extract::<PyRef<PyNormalOld>>() {
+                ctx.observe(&name, &(*dist).inner, value_tensor)
                     .map_err(context_error_to_pyerr)?;
             } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-                ctx.observe(&name, &dist.inner, value_tensor)
+                ctx.observe(&name, &(*dist).inner, value_tensor)
                     .map_err(context_error_to_pyerr)?;
             } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
-                ctx.observe(&name, &dist.inner, value_tensor)
+                ctx.observe(&name, &(*dist).inner, value_tensor)
                     .map_err(context_error_to_pyerr)?;
             } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
-                ctx.observe(&name, &dist.inner, value_tensor)
+                ctx.observe(&name, &(*dist).inner, value_tensor)
                     .map_err(context_error_to_pyerr)?;
             } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
-                ctx.observe(&name, &dist.inner, value_tensor)
+                ctx.observe(&name, &(*dist).inner, value_tensor)
                     .map_err(context_error_to_pyerr)?;
             } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
-                ctx.observe(&name, &dist.inner, value_tensor)
+                ctx.observe(&name, &(*dist).inner, value_tensor)
                     .map_err(context_error_to_pyerr)?;
             } else {
                 drop(ctx);

@@ -7,11 +7,12 @@ mod context;
 mod context_generic;
 mod distributions;
 mod distributions_generic;
-mod distributions_unified;
+mod distributions_old;
 mod error;
 mod init_method;
 mod mcmc;
 mod trace;
+mod type_converters;
 
 use pyo3::prelude::*;
 use pyo3::wrap_pyfunction;
@@ -32,20 +33,11 @@ fn _aleator_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
 
     // Distribution types
     m.add_class::<distributions::PyNormal>()?;
-    m.add_class::<distributions::PyBeta>()?;
-    m.add_class::<distributions::PyUniform>()?;
-    m.add_class::<distributions::PyGamma>()?;
-    m.add_class::<distributions::PyBernoulli>()?;
-    m.add_class::<distributions::PyCategorical>()?;
+    m.add_class::<distributions::BackendContext>()?;
 
     // Distribution factory functions
-    m.add_function(wrap_pyfunction!(distributions::py_normal, m)?)?;
-    m.add_function(wrap_pyfunction!(distributions::py_beta, m)?)?;
-    m.add_function(wrap_pyfunction!(distributions::py_uniform, m)?)?;
-    m.add_function(wrap_pyfunction!(distributions::py_gamma, m)?)?;
-    m.add_function(wrap_pyfunction!(distributions::py_bernoulli, m)?)?;
-    m.add_function(wrap_pyfunction!(distributions::py_categorical, m)?)?;
-    m.add_function(wrap_pyfunction!(distributions::forward_sample, m)?)?;
+    m.add_function(wrap_pyfunction!(distributions::normal, m)?)?;
+    m.add_function(wrap_pyfunction!(distributions::backend_context, m)?)?;
 
     // MCMC types
     m.add_class::<mcmc::PyMetropolisHastings>()?;
@@ -93,11 +85,22 @@ fn _aleator_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Generic context
     m.add_class::<context_generic::PyContextGeneric>()?;
 
-    // Unified distributions (new architecture)
-    m.add_class::<distributions_unified::PyNormalUnified>()?;
-    m.add_function(wrap_pyfunction!(distributions_unified::normal, m)?)?;
-    m.add_function(wrap_pyfunction!(distributions_unified::backend_context, m)?)?;
-    m.add_class::<distributions_unified::BackendContext>()?;
+    // Old distribution types (to be removed)
+    m.add_class::<distributions_old::PyNormalOld>()?;
+    m.add_class::<distributions_old::PyBeta>()?;
+    m.add_class::<distributions_old::PyUniform>()?;
+    m.add_class::<distributions_old::PyGamma>()?;
+    m.add_class::<distributions_old::PyBernoulli>()?;
+    m.add_class::<distributions_old::PyCategorical>()?;
+
+    // Old distribution factory functions (to be removed)
+    m.add_function(wrap_pyfunction!(distributions_old::py_normal, m)?)?;
+    m.add_function(wrap_pyfunction!(distributions_old::py_beta, m)?)?;
+    m.add_function(wrap_pyfunction!(distributions_old::py_uniform, m)?)?;
+    m.add_function(wrap_pyfunction!(distributions_old::py_gamma, m)?)?;
+    m.add_function(wrap_pyfunction!(distributions_old::py_bernoulli, m)?)?;
+    m.add_function(wrap_pyfunction!(distributions_old::py_categorical, m)?)?;
+    m.add_function(wrap_pyfunction!(distributions_old::forward_sample, m)?)?;
 
     Ok(())
 }
