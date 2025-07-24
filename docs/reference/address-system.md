@@ -98,15 +98,12 @@ pub enum Address {
     Interned(InternedId),
 
     /// Indexed address for loops (structural: no string concatenation)
-    Indexed {
-        base: Arc<Address>,
-        index: u32
-    },
+    Indexed { base: Arc<Address>, index: u32 },
 
     /// Hierarchical address (recursive: no string join operations)
     Hierarchical {
         parent: Arc<Address>,
-        child: Arc<Address>
+        child: Arc<Address>,
     },
 }
 ```
@@ -260,7 +257,7 @@ pub struct AddressInterner {
 impl AddressInterner {
     pub fn intern(&mut self, s: &str) -> InternedId {
         if let Some(&id) = self.lookup.get(s) {
-            return id;  // Already interned
+            return id; // Already interned
         }
 
         let id = InternedId(self.strings.len() as u32);

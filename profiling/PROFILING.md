@@ -29,8 +29,8 @@ The workspace includes an optimized `profiling` profile that enables release opt
 
 ```toml
 [profile.profiling]
-inherits = "release"
 debug = true
+inherits = "release"
 ```
 
 ## Quick Start
