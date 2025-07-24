@@ -178,7 +178,9 @@ mod tests {
 
     #[test]
     fn test_backend_value_float() {
-        pyo3::prepare_freethreaded_python();
+        // Note: We use Python::with_gil() which works with PyO3's auto-initialize feature.
+        // Do NOT use prepare_freethreaded_python() here unless specifically targeting
+        // experimental free-threaded Python 3.13t builds (which we currently don't).
         Python::with_gil(|py| {
             let float_obj = PyFloat::new(py, std::f64::consts::PI);
             let backend_val = BackendValue::from_py(&float_obj.as_borrowed()).unwrap();

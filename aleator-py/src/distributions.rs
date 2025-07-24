@@ -64,18 +64,20 @@ enum DistributionImpl {
 /// or can be explicitly specified.
 ///
 /// Examples:
-///     >>> # Simple usage - uses default backend
-///     >>> dist = aleator.Normal(0.0, 1.0)
-///     >>> sample = dist.sample()
+/// ```python
+/// # Simple usage - uses default backend
+/// dist = aleator.Normal(0.0, 1.0)
+/// sample = dist.sample()
 ///
-///     >>> # Explicit backend
-///     >>> backend = aleator.BurnBackend()
-///     >>> dist = aleator.Normal(0.0, 1.0, backend=backend)
-///     >>> sample = dist.sample()  # Returns AutodiffScalar
+/// # Explicit backend
+/// backend = aleator.BurnBackend()
+/// dist = aleator.Normal(0.0, 1.0, backend=backend)
+/// sample = dist.sample()  # Returns AutodiffScalar
 ///
-///     >>> # Context-based backend selection
-///     >>> with aleator.backend_context("burn"):
-///     ...     dist = aleator.Normal(0.0, 1.0)  # Uses burn backend
+/// # Context-based backend selection
+/// with aleator.backend_context("burn"):
+///     dist = aleator.Normal(0.0, 1.0)  # Uses burn backend
+/// ```
 #[pyclass(name = "Normal")]
 pub struct PyNormal {
     /// Parameters stored for repr and property access
@@ -408,18 +410,20 @@ pub fn normal(mean: f64, std: f64, backend: Option<&Bound<'_, PyAny>>) -> PyResu
 /// or can be explicitly specified.
 ///
 /// Examples:
-///     >>> # Simple usage - uses default backend
-///     >>> dist = aleator.Beta(2.0, 5.0)
-///     >>> sample = dist.sample()
+/// ```python
+/// # Simple usage - uses default backend
+/// dist = aleator.Beta(2.0, 5.0)
+/// sample = dist.sample()
 ///
-///     >>> # Explicit backend
-///     >>> backend = aleator.BurnBackend()
-///     >>> dist = aleator.Beta(2.0, 5.0, backend=backend)
-///     >>> sample = dist.sample()  # Returns AutodiffScalar
+/// # Explicit backend
+/// backend = aleator.BurnBackend()
+/// dist = aleator.Beta(2.0, 5.0, backend=backend)
+/// sample = dist.sample()  # Returns AutodiffScalar
 ///
-///     >>> # Context-based backend selection
-///     >>> with aleator.backend_context("burn"):
-///     ...     dist = aleator.Beta(2.0, 5.0)  # Uses burn backend
+/// # Context-based backend selection
+/// with aleator.backend_context("burn"):
+///     dist = aleator.Beta(2.0, 5.0)  # Uses burn backend
+/// ```
 #[pyclass(name = "Beta")]
 pub struct PyBeta {
     /// Parameters stored for repr and property access

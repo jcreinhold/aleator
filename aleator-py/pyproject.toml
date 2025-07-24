@@ -37,6 +37,10 @@ dev = [
 ]
 
 [tool.maturin]
+# IMPORTANT: This enables the extension-module feature when building wheels.
+# This feature is NOT enabled by default in Cargo.toml to allow tests to run.
+# See README_DEVELOPMENT.md for detailed explanation of this configuration.
+features = ["extension-module"]
 module-name = "aleator_py._aleator_py"
 python-source = "python"
 

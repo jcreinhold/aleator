@@ -336,6 +336,7 @@ The codebase is prepared for:
 5. **HMC Implementation**: Requires `burn-backend` feature flag, not enabled by default
 6. **Python 3.13 Free-Threaded Mode**: ABI3 features are incompatible with free-threaded builds - use separate build configurations
 7. **PyO3 Signal Handling**: Use `py.check_signals()?` in long-running operations for proper Ctrl-C handling
+8. **PyO3 Extension Module Configuration**: The `extension-module` feature is NOT default to allow `cargo test` to work. See aleator-py/README_DEVELOPMENT.md for the full explanation of this critical configuration choice.
 
 ## Testing Inference Algorithms
 

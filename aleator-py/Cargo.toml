@@ -1,3 +1,39 @@
+# PyO3 Extension Module Configuration
+#
+# This crate uses PyO3 to create Python bindings for Aleator. The configuration
+# is carefully designed to handle the conflicting requirements of:
+#
+# 1. Building a Python extension module (for distribution via pip/maturin)
+# 2. Running Rust unit tests that use PyO3 types
+#
+# The Challenge:
+# -------------
+# When building a Python extension module, PyO3's `extension-module` feature:
+# - Disables linking to libpython (required for manylinux compliance)
+# - Expects Python symbols to be provided by the Python interpreter at runtime
+# - Causes linker errors when running `cargo test` due to undefined Python symbols
+#   (e.g., _PyFloat_AsDouble, _PyErr_Clear, _PyGILState_Ensure, etc.)
+#
+# The Solution:
+# ------------
+# 1. Make `extension-module` an optional (non-default) feature
+# 2. Use `auto-initialize` to embed a Python interpreter for tests
+# 3. Configure maturin to enable `extension-module` when building wheels
+#
+# This allows:
+# - `cargo test` to work without linker errors (no extension-module)
+# - `maturin develop/build` to create proper Python extensions (with extension-module)
+# - Tests that create Python objects (e.g., PyFloat) to run successfully
+#
+# Additional Notes:
+# ----------------
+# - The `abi3-py313` feature provides stable ABI support for Python 3.13+
+# - Both `cdylib` and `rlib` crate types are needed:
+#   - `cdylib`: For the Python extension module
+#   - `rlib`: For Rust integration tests (if any)
+# - Do NOT use `prepare_freethreaded_python()` unless targeting experimental
+#   free-threaded Python builds (Python 3.13t)
+
 [package]
 authors = ["Aleator Team"]
 description = "Python bindings for Aleator probabilistic programming library"
@@ -11,7 +47,7 @@ version.workspace = true
 workspace = true
 
 [lib]
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]
 name = "aleator_py"
 
 [dependencies]
@@ -19,7 +55,11 @@ aleator = { path = "../aleator" }
 aleator-core = { path = "../aleator-core" }
 burn = { workspace = true, optional = true, features = ["autodiff", "ndarray"] }
 numpy = "0.25"
-pyo3 = { version = "0.25", features = ["extension-module"] }
+# PyO3 configuration:
+# - abi3-py313: Use Python stable ABI for forward compatibility
+# - auto-initialize: Embed Python interpreter for running tests
+#   (without this, tests using Python types will panic with "Python not initialized")
+pyo3 = { version = "0.25", features = ["abi3-py313", "auto-initialize"] }
 rand = { workspace = true }
 rand_distr = { workspace = true }
 rayon = { workspace = true }
@@ -33,6 +73,19 @@ codegen-units = 1
 lto = true
 
 [features]
-burn-backend = ["aleator/burn-backend", "aleator-core/burn-backend", "burn"]
+# Optional Burn backend for automatic differentiation support
+burn-backend = ["aleator-core/burn-backend", "aleator/burn-backend", "burn"]
+
+# Default features - notably does NOT include extension-module
 default = ["std"]
+
+# PyO3 extension-module feature - MUST be optional (not default) to allow tests to run
+# When enabled:
+# - Configures PyO3 to build a Python extension module
+# - Disables linking to libpython (for manylinux compliance)
+# - Causes undefined symbol errors when running cargo test
+# Maturin automatically enables this when building Python wheels (see pyproject.toml)
+extension-module = ["pyo3/extension-module"]
+
+# Standard library features for dependencies
 std = ["rand/std", "rand_distr/std", "thiserror/std"]
