@@ -1,20 +1,26 @@
 //! Generic context wrapper that works with either Native or Burn backends
 //!
 //! This module provides a Python-friendly context that can work with
-//! either NativeBackend or BurnBackend for automatic differentiation support.
+//! either `NativeBackend` or `BurnBackend` for automatic differentiation support.
 
 use crate::backend::PyNativeBackend;
+#[cfg(feature = "burn-backend")]
 use crate::burn_backend::PyAutodiffScalar;
+#[cfg(feature = "burn-backend")]
 use crate::burn_backend_wrapper::PyBurnBackend;
 use crate::distributions_generic::{BackendType, PyNormalGeneric};
 use crate::error::context_error_to_pyerr;
 use aleator::context::Context as RustContext;
 #[cfg(feature = "burn-backend")]
+use aleator_core::backend::ComputeBackend;
+#[cfg(feature = "burn-backend")]
 use aleator_core::backend::burn::BurnBackend;
-use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
+use aleator_core::backend::{NativeBackend, TensorOps};
 #[cfg(feature = "burn-backend")]
 use burn::backend::{Autodiff, NdArray};
-use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
+#[cfg(feature = "burn-backend")]
+use pyo3::exceptions::PyValueError;
+use pyo3::exceptions::{PyRuntimeError, PyTypeError};
 use pyo3::prelude::*;
 use pyo3::types::PyFloat;
 use std::sync::{Arc, Mutex};
@@ -114,7 +120,7 @@ impl PyContextGeneric {
 
                     // Return as AutodiffScalar
                     let scalar = PyAutodiffScalar { inner: Some(value) };
-                    Py::new(py, scalar).map(|obj| obj.into())
+                    Py::new(py, scalar).map(std::convert::Into::into)
                 }
                 _ => Err(PyRuntimeError::new_err("Context and distribution backend mismatch")),
             }
@@ -199,10 +205,10 @@ impl PyContextGeneric {
     pub fn total_log_prob(&self) -> PyResult<f64> {
         match &self.context_type {
             ContextType::Native(ctx) => {
-                let ctx = ctx
+                let trace = ctx
                     .lock()
-                    .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
-                let trace = ctx.trace();
+                    .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?
+                    .trace();
                 let trace_lock = trace
                     .read()
                     .map_err(|_| PyRuntimeError::new_err("Failed to read trace"))?;
@@ -210,10 +216,10 @@ impl PyContextGeneric {
             }
             #[cfg(feature = "burn-backend")]
             ContextType::Burn(ctx) => {
-                let ctx = ctx
+                let trace = ctx
                     .lock()
-                    .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
-                let trace = ctx.trace();
+                    .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?
+                    .trace();
                 let trace_lock = trace
                     .read()
                     .map_err(|_| PyRuntimeError::new_err("Failed to read trace"))?;
@@ -226,18 +232,18 @@ impl PyContextGeneric {
     pub fn clear_trace(&mut self) -> PyResult<()> {
         match &self.context_type {
             ContextType::Native(ctx) => {
-                let mut ctx = ctx
+                let _ = ctx
                     .lock()
-                    .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
-                ctx.clear_trace();
+                    .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?
+                    .clear_trace();
                 Ok(())
             }
             #[cfg(feature = "burn-backend")]
             ContextType::Burn(ctx) => {
                 let mut ctx = ctx
                     .lock()
-                    .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
-                ctx.clear_trace();
+                    .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?
+                    .clear_trace();
                 Ok(())
             }
         }
@@ -245,7 +251,7 @@ impl PyContextGeneric {
 
     /// Get the backend type as a string
     #[getter]
-    fn backend_type(&self) -> &str {
+    const fn backend_type(&self) -> &str {
         match &self.backend_type {
             BackendType::Native(_) => "Native",
             #[cfg(feature = "burn-backend")]

@@ -84,7 +84,7 @@ impl PyHMCConfig {
 
     /// Get the step size
     #[getter]
-    fn step_size(&self) -> f64 {
+    const fn step_size(&self) -> f64 {
         self.inner.step_size
     }
 
@@ -100,7 +100,7 @@ impl PyHMCConfig {
 
     /// Get the number of leapfrog steps
     #[getter]
-    fn num_leapfrog_steps(&self) -> usize {
+    const fn num_leapfrog_steps(&self) -> usize {
         self.inner.num_leapfrog_steps
     }
 
@@ -116,31 +116,31 @@ impl PyHMCConfig {
 
     /// Get whether to adapt mass matrix
     #[getter]
-    fn adapt_mass_matrix(&self) -> bool {
+    const fn adapt_mass_matrix(&self) -> bool {
         self.inner.adapt_mass_matrix
     }
 
     /// Set whether to adapt mass matrix
     #[setter]
-    fn set_adapt_mass_matrix(&mut self, adapt: bool) {
+    const fn set_adapt_mass_matrix(&mut self, adapt: bool) {
         self.inner.adapt_mass_matrix = adapt;
     }
 
     /// Get whether to adapt step size
     #[getter]
-    fn adapt_step_size(&self) -> bool {
+    const fn adapt_step_size(&self) -> bool {
         self.inner.adapt_step_size
     }
 
     /// Set whether to adapt step size
     #[setter]
-    fn set_adapt_step_size(&mut self, adapt: bool) {
+    const fn set_adapt_step_size(&mut self, adapt: bool) {
         self.inner.adapt_step_size = adapt;
     }
 
     /// Get the target acceptance rate
     #[getter]
-    fn target_accept_rate(&self) -> f64 {
+    const fn target_accept_rate(&self) -> f64 {
         self.inner.target_accept_rate
     }
 
@@ -156,7 +156,7 @@ impl PyHMCConfig {
 
     /// Get the maximum energy divergence
     #[getter]
-    fn max_energy_divergence(&self) -> f64 {
+    const fn max_energy_divergence(&self) -> f64 {
         self.inner.max_energy_divergence
     }
 

@@ -157,11 +157,11 @@ impl PyHMC {
 
                         // You can add observations here to test posterior sampling
                         // For example, observe some data points
-                        for i in 0..5 {
+                        for i in 0u32..5u32 {
                             ctx.observe(
-                                format!("obs_{}", i),
+                                ("obs", i),
                                 &aleator_core::distributions::normal(ctx.backend(), self.mean, self.std),
-                                ctx.backend().scalar(0.5 * i as f64),
+                                ctx.backend().scalar(0.5 * f64::from(i)),
                             )?;
                         }
 
@@ -191,7 +191,7 @@ impl PyHMC {
                         .map(|chain| {
                             chain
                                 .into_iter()
-                                .map(|params| params.get(0).copied().unwrap_or(0.0))
+                                .map(|params| params.first().copied().unwrap_or(0.0))
                                 .collect()
                         })
                         .collect();

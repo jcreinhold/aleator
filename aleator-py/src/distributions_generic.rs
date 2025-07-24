@@ -1,14 +1,18 @@
 //! Generic distribution wrappers that work with either Native or Burn backends
 //!
 //! This module provides Python wrappers for distributions that can work with
-//! either NativeBackend or BurnBackend for automatic differentiation support.
+//! either `NativeBackend` or `BurnBackend` for automatic differentiation support.
 
 use crate::backend::PyNativeBackend;
+#[cfg(feature = "burn-backend")]
 use crate::burn_backend::PyAutodiffScalar;
+#[cfg(feature = "burn-backend")]
 use crate::burn_backend_wrapper::PyBurnBackend;
 #[cfg(feature = "burn-backend")]
+use aleator_core::backend::ComputeBackend;
+#[cfg(feature = "burn-backend")]
 use aleator_core::backend::burn::BurnBackend;
-use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
+use aleator_core::backend::{NativeBackend, TensorOps};
 use aleator_core::distributions::{Distribution, normal};
 #[cfg(feature = "burn-backend")]
 use burn::backend::{Autodiff, NdArray};
@@ -103,7 +107,7 @@ impl PyNormalGeneric {
                 let sample = dist.sample(&mut rng);
                 // Return as AutodiffScalar
                 let scalar = PyAutodiffScalar { inner: Some(sample) };
-                Py::new(py, scalar).map(|obj| obj.into())
+                Py::new(py, scalar).map(std::convert::Into::into)
             }
         }
     }
@@ -130,7 +134,7 @@ impl PyNormalGeneric {
                     let dist = normal(&**backend, self.mean, self.std);
                     let log_prob = dist.log_prob(&tensor);
                     let scalar = PyAutodiffScalar { inner: Some(log_prob) };
-                    Py::new(py, scalar).map(|obj| obj.into())
+                    Py::new(py, scalar).map(std::convert::Into::into)
                 } else if let Ok(autodiff_scalar) = value.downcast::<PyAutodiffScalar>() {
                     // Use AutodiffScalar directly
                     let autodiff_scalar = autodiff_scalar.borrow();
@@ -138,7 +142,7 @@ impl PyNormalGeneric {
                         let dist = normal(&**backend, self.mean, self.std);
                         let log_prob = dist.log_prob(tensor);
                         let scalar = PyAutodiffScalar { inner: Some(log_prob) };
-                        Py::new(py, scalar).map(|obj| obj.into())
+                        Py::new(py, scalar).map(std::convert::Into::into)
                     } else {
                         Err(PyValueError::new_err("AutodiffScalar not initialized"))
                     }
@@ -176,5 +180,5 @@ pub fn py_normal_generic(backend: &Bound<'_, PyAny>, mean: f64, std: f64) -> PyR
 pub fn normal_auto(backend: &Bound<'_, PyAny>, mean: f64, std: f64) -> PyResult<PyObject> {
     let py = backend.py();
     let dist = PyNormalGeneric::new(backend, mean, std)?;
-    Py::new(py, dist).map(|obj| obj.into())
+    Py::new(py, dist).map(std::convert::Into::into)
 }

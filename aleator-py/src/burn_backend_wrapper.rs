@@ -1,6 +1,6 @@
-//! Python wrapper for BurnBackend to expose it as a computation backend
+//! Python wrapper for `BurnBackend` to expose it as a computation backend
 //!
-//! This module provides the PyBurnBackend class that wraps BurnBackend<Autodiff<NdArray<f64>>>
+//! This module provides the `PyBurnBackend` class that wraps `BurnBackend<Autodiff<NdArray<f64>>>`
 //! to enable automatic differentiation in Python.
 
 #[cfg(feature = "burn-backend")]
