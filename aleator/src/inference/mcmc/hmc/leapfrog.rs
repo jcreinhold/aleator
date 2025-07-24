@@ -4,6 +4,7 @@
 //! the geometric properties of Hamiltonian dynamics, including time-reversibility
 //! and volume preservation in phase space.
 
+use super::divergence::{DivergenceType, LeapfrogResult};
 use super::mass_matrix::MassMatrix;
 use super::state::PhaseState;
 use crate::inference::autodiff::GradientComputer;
@@ -133,7 +134,83 @@ where
         Ok(PhaseState::new(position_new, momentum_new, log_prob_new, gradient_new))
     }
 
-    /// Integrate for multiple steps.
+    /// Integrate for multiple steps with divergence detection.
+    ///
+    /// Performs `num_steps` leapfrog steps starting from the given state.
+    /// Monitors for both numerical instability and energy divergences.
+    ///
+    /// # Arguments
+    ///
+    /// * `max_energy_divergence` - Maximum allowed energy increase before declaring divergence
+    ///
+    /// # Returns
+    ///
+    /// Returns `LeapfrogResult` which can be either successful integration or divergence info.
+    pub fn integrate_with_divergence_check<P>(
+        &self,
+        program: &P,
+        backend: &BurnBackend<B>,
+        state: &PhaseState<BurnBackend<B>>,
+        mass_matrix: &MassMatrix<BurnBackend<B>>,
+        num_steps: usize,
+        max_energy_divergence: f64,
+    ) -> LeapfrogResult<BurnBackend<B>>
+    where
+        P: Program<BurnBackend<B>>,
+    {
+        let mut current_state = state.clone();
+        let initial_energy = state.hamiltonian(backend);
+
+        for step_idx in 0..num_steps {
+            // Try to take a leapfrog step
+            let next_state = match self.step(program, backend, &current_state, mass_matrix) {
+                Ok(state) => state,
+                Err(_) => {
+                    // Step failed - likely gradient computation error
+                    return LeapfrogResult::Diverged {
+                        divergence_type: DivergenceType::NumericalInstability {
+                            details: format!("Gradient computation failed at step {step_idx}"),
+                        },
+                        step: step_idx,
+                        last_valid_state: Some(current_state),
+                    };
+                }
+            };
+
+            // Check for numerical issues (NaN/Inf)
+            if !Self::is_state_valid(&next_state) {
+                return LeapfrogResult::Diverged {
+                    divergence_type: DivergenceType::NumericalInstability {
+                        details: format!("NaN or Inf detected at step {step_idx}"),
+                    },
+                    step: step_idx,
+                    last_valid_state: Some(current_state),
+                };
+            }
+
+            // Check for energy divergence
+            let current_energy = next_state.hamiltonian(backend);
+            let energy_change = backend.sub(&current_energy, &initial_energy);
+            let energy_change_scalar = energy_change.as_scalar();
+
+            if energy_change_scalar > B::FloatElem::from_f64(max_energy_divergence) {
+                return LeapfrogResult::Diverged {
+                    divergence_type: DivergenceType::EnergyDivergence {
+                        energy_change: B::FloatElem::to_f64(energy_change_scalar),
+                        threshold: max_energy_divergence,
+                    },
+                    step: step_idx,
+                    last_valid_state: Some(current_state),
+                };
+            }
+
+            current_state = next_state;
+        }
+
+        LeapfrogResult::Success(current_state)
+    }
+
+    /// Integrate for multiple steps (legacy method without divergence detection).
     ///
     /// Performs `num_steps` leapfrog steps starting from the given state.
     ///
@@ -151,22 +228,32 @@ where
     where
         P: Program<BurnBackend<B>>,
     {
-        let mut current_state = state.clone();
-
-        for step_idx in 0..num_steps {
-            current_state = self
-                .step(program, backend, &current_state, mass_matrix)
-                .map_err(|e| InferenceError::Algorithm(format!("Leapfrog step {step_idx} failed: {e}")))?;
-
-            // Check for numerical issues
-            if !Self::is_state_valid(&current_state) {
-                return Err(InferenceError::NumericalInstability(format!(
-                    "Numerical instability detected at step {step_idx}"
-                )));
+        // Use the new method with a very high divergence threshold (effectively disabled)
+        match self.integrate_with_divergence_check(
+            program,
+            backend,
+            state,
+            mass_matrix,
+            num_steps,
+            1e10, // Very high threshold
+        ) {
+            LeapfrogResult::Success(state) => Ok(state),
+            LeapfrogResult::Diverged {
+                divergence_type, step, ..
+            } => {
+                match divergence_type {
+                    DivergenceType::NumericalInstability { details } => {
+                        Err(InferenceError::NumericalInstability(format!("Step {step}: {details}")))
+                    }
+                    DivergenceType::EnergyDivergence { .. } => {
+                        // This shouldn't happen with the high threshold
+                        Err(InferenceError::NumericalInstability(format!(
+                            "Unexpected energy divergence at step {step}"
+                        )))
+                    }
+                }
             }
         }
-
-        Ok(current_state)
     }
 
     /// Check if the state contains valid (finite) values.

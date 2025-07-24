@@ -17,6 +17,10 @@ pub struct HMCConfig {
     pub adapt_step_size: bool,
     /// Target acceptance rate for step size adaptation.
     pub target_accept_rate: f64,
+    /// Maximum allowed energy divergence before declaring a divergent transition.
+    /// Default is 1000.0, which catches extreme divergences while allowing
+    /// normal fluctuations in energy due to discretization error.
+    pub max_energy_divergence: f64,
 }
 
 /// Type of mass matrix to use.
@@ -39,6 +43,7 @@ impl Default for HMCConfig {
             adapt_mass_matrix: true,
             adapt_step_size: true,
             target_accept_rate: 0.65,
+            max_energy_divergence: 1000.0,
         }
     }
 }
@@ -105,6 +110,13 @@ impl HMCConfig {
         self
     }
 
+    /// Set the maximum allowed energy divergence.
+    #[must_use]
+    pub const fn max_energy_divergence(mut self, max_divergence: f64) -> Self {
+        self.max_energy_divergence = max_divergence;
+        self
+    }
+
     /// Validate the configuration.
     ///
     /// # Errors
@@ -131,6 +143,13 @@ impl HMCConfig {
             )));
         }
 
+        if self.max_energy_divergence <= 0.0 || !self.max_energy_divergence.is_finite() {
+            return Err(InferenceError::Configuration(format!(
+                "Maximum energy divergence must be positive and finite, got {}",
+                self.max_energy_divergence
+            )));
+        }
+
         Ok(())
     }
 }
@@ -148,6 +167,7 @@ mod tests {
         assert!(config.adapt_mass_matrix);
         assert!(config.adapt_step_size);
         assert!((config.target_accept_rate - 0.65).abs() < f64::EPSILON);
+        assert!((config.max_energy_divergence - 1000.0).abs() < f64::EPSILON);
     }
 
     #[test]

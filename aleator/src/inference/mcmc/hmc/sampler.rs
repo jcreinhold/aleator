@@ -1,6 +1,38 @@
 //! Hamiltonian Monte Carlo sampler implementation.
+//!
+//! # Design Philosophy
+//!
+//! HMC works by simulating Hamiltonian dynamics in an extended phase space that
+//! includes both position (parameters) and momentum variables. This allows for
+//! efficient exploration of the posterior distribution, especially in high dimensions.
+//!
+//! ## Why HMC Works in Unconstrained Space
+//!
+//! HMC must work in unconstrained space (ℝⁿ) for several mathematical reasons:
+//!
+//! 1. **Hamiltonian Dynamics**: The leapfrog integrator assumes the position space
+//!    is ℝⁿ. Boundaries would cause reflections that break detailed balance.
+//!
+//! 2. **Momentum Updates**: Momentum updates can push parameters outside constraint
+//!    boundaries, leading to invalid proposals and poor efficiency.
+//!
+//! 3. **Gradient Computation**: Gradients can be undefined or infinite at boundaries,
+//!    causing numerical instability.
+//!
+//! ## Transform Integration
+//!
+//! This implementation delegates all transform handling to `GradientComputer`:
+//!
+//! ```text
+//! HMC (unconstrained y) → GradientComputer → Program (constrained x)
+//!                      ← gradients ∇_y    ←
+//! ```
+//!
+//! This separation of concerns keeps HMC focused on the dynamics simulation
+//! while `GradientComputer` handles the mathematical complexity of transforms.
 
 use super::config::MassMatrixType;
+use super::divergence::LeapfrogResult;
 use super::{HMCConfig, LeapfrogIntegrator, MassMatrix, PhaseState};
 use crate::inference::autodiff::GradientComputer;
 use crate::inference::transforms::{
@@ -18,8 +50,25 @@ use std::time::Instant;
 /// Hamiltonian Monte Carlo sampler.
 ///
 /// HMC uses gradient information to propose efficient moves through
-/// the parameter space, making it particularly effective for
-/// high-dimensional problems.
+/// the parameter space by simulating Hamiltonian dynamics. This makes
+/// it particularly effective for high-dimensional problems compared to
+/// random-walk methods.
+///
+/// # Key Features
+///
+/// - Works in unconstrained space for mathematical correctness
+/// - Automatically handles parameter transforms via `GradientComputer`
+/// - Supports various mass matrix types (identity, diagonal, dense)
+/// - Provides detailed diagnostics including divergence detection
+///
+/// # Mathematical Foundation
+///
+/// HMC samples from the joint distribution p(θ, ρ) ∝ exp(-H(θ, ρ)) where:
+/// - θ: position (parameters in unconstrained space)
+/// - ρ: momentum (auxiliary variables)
+/// - H(θ, ρ) = U(θ) + K(ρ): Hamiltonian (total energy)
+/// - U(θ) = -log p(θ|data): potential energy
+/// - K(ρ) = ½ρᵀM⁻¹ρ: kinetic energy
 pub struct HMC<B: AutodiffBackend>
 where
     B::FloatElem: AleatorFloat,
@@ -91,6 +140,7 @@ where
         // Initialize chains
         let mut chain_results = Vec::with_capacity(mcmc_config.chains);
         let mut chain_diagnostics = Vec::with_capacity(mcmc_config.chains);
+        let mut total_divergences = 0;
 
         // Run chains in parallel if multiple chains
         if mcmc_config.chains > 1 {
@@ -98,7 +148,7 @@ where
             // In production, would use rayon or similar for parallelism
             for chain_id in 0..mcmc_config.chains {
                 let seed = mcmc_config.seed.map(|s| s + chain_id as u64);
-                let (samples, accept_rate) = self.run_single_chain(
+                let (samples, accept_rate, divergences) = self.run_single_chain(
                     program,
                     backend,
                     &gradient_computer,
@@ -107,13 +157,16 @@ where
                     mcmc_config.warmup,
                     mcmc_config.samples,
                     seed,
+                    mcmc_config.verbose,
+                    chain_id,
                 )?;
 
                 chain_results.push(samples);
                 chain_diagnostics.push(accept_rate);
+                total_divergences += divergences;
             }
         } else {
-            let (samples, accept_rate) = self.run_single_chain(
+            let (samples, accept_rate, divergences) = self.run_single_chain(
                 program,
                 backend,
                 &gradient_computer,
@@ -122,10 +175,13 @@ where
                 mcmc_config.warmup,
                 mcmc_config.samples,
                 mcmc_config.seed,
+                mcmc_config.verbose,
+                0, // chain_id = 0 for single chain
             )?;
 
             chain_results.push(samples);
             chain_diagnostics.push(accept_rate);
+            total_divergences += divergences;
         }
 
         // Flatten samples across chains
@@ -146,6 +202,7 @@ where
                     // Update with our computed values
                     diag.acceptance_rate = chain_diagnostics.iter().sum::<f64>() / chain_diagnostics.len() as f64;
                     diag.ess_per_second = diag.ess / elapsed.as_secs_f64();
+                    diag.divergences = total_divergences;
                     diag
                 }
                 Err(_) => {
@@ -155,7 +212,7 @@ where
                         ess: all_samples.len() as f64,
                         ess_per_second: all_samples.len() as f64 / elapsed.as_secs_f64(),
                         acceptance_rate: chain_diagnostics.iter().sum::<f64>() / chain_diagnostics.len() as f64,
-                        divergences: 0,
+                        divergences: total_divergences,
                     }
                 }
             }
@@ -166,9 +223,20 @@ where
                 ess: all_samples.len() as f64,
                 ess_per_second: all_samples.len() as f64 / elapsed.as_secs_f64(),
                 acceptance_rate: chain_diagnostics.iter().sum::<f64>() / (chain_diagnostics.len() as f64).max(1.0),
-                divergences: 0,
+                divergences: total_divergences,
             }
         };
+
+        // Warn about divergences
+        if total_divergences > 0 {
+            eprintln!("⚠️  Warning: {total_divergences} divergent transitions detected. Consider:");
+            eprintln!("   - Reducing step size (current: {})", self.config.step_size);
+            eprintln!("   - Increasing target acceptance rate");
+            eprintln!("   - Reparameterizing the model");
+            if mcmc_config.verbose {
+                eprintln!("   - Check verbose output above for divergence details");
+            }
+        }
 
         Ok(MCMCResult {
             samples: all_samples,
@@ -188,7 +256,9 @@ where
         warmup: usize,
         samples: usize,
         seed: Option<u64>,
-    ) -> Result<(Vec<Vec<f64>>, f64), InferenceError>
+        verbose: bool,
+        chain_id: usize,
+    ) -> Result<(Vec<Vec<f64>>, f64, usize), InferenceError>
     where
         P: Program<BurnBackend<B>>,
     {
@@ -200,12 +270,13 @@ where
         // Initialize from actual prior by running the program once
         let (initial_params, transforms) = Self::initialize_from_prior(program, backend, gradient_computer, &mut rng)?;
 
-        // Compute initial log prob and gradient (autodiff handles transform jacobians)
-        let (log_prob, gradient) =
-            Self::compute_transformed_gradient(program, backend, gradient_computer, &initial_params, &transforms)?;
+        // Compute initial log prob and gradient (GradientComputer handles transforms internally)
+        let (log_prob, gradient) = gradient_computer
+            .compute_log_prob_and_gradient(program, backend, &initial_params)
+            .map_err(|e| InferenceError::Algorithm(format!("Gradient computation failed: {e:?}")))?;
 
         let mut current_state = PhaseState::new(
-            initial_params, // Store position in unconstrained space
+            initial_params, // Working in unconstrained space
             vec![backend.scalar(B::FloatElem::zero()); gradient_computer.num_parameters()],
             log_prob,
             gradient,
@@ -213,6 +284,7 @@ where
 
         let mut all_samples = Vec::with_capacity(warmup + samples);
         let mut accepted = 0;
+        let mut divergences = 0;
         let total_iterations = warmup + samples;
 
         // Main sampling loop
@@ -224,15 +296,16 @@ where
             // Compute initial Hamiltonian
             let initial_h = current_state.hamiltonian(backend);
 
-            // Integrate - the gradient computer will handle transforms
-            match integrator.integrate(
+            // Integrate with divergence detection
+            match integrator.integrate_with_divergence_check(
                 program,
                 backend,
                 &current_state,
                 mass_matrix,
                 self.config.num_leapfrog_steps,
+                self.config.max_energy_divergence,
             ) {
-                Ok(proposed_state) => {
+                LeapfrogResult::Success(proposed_state) => {
                     // Compute acceptance probability
                     let proposed_h = proposed_state.hamiltonian(backend);
                     let delta_h =
@@ -247,8 +320,24 @@ where
                         }
                     }
                 }
-                Err(_) => {
-                    // Reject on integration failure
+                LeapfrogResult::Diverged {
+                    divergence_type, step, ..
+                } => {
+                    // Track divergence
+                    divergences += 1;
+
+                    // Log divergence details if verbose
+                    if verbose {
+                        eprintln!(
+                            "Chain {}: Divergence at iteration {} (step {}): {}",
+                            chain_id,
+                            iteration,
+                            step,
+                            divergence_type.description()
+                        );
+                    }
+
+                    // Reject the proposal (keep current state)
                 }
             }
 
@@ -270,41 +359,35 @@ where
         }
 
         let acceptance_rate = f64::from(accepted) / samples as f64;
-        Ok((all_samples, acceptance_rate))
-    }
 
-    /// Compute log probability and gradient with transforms.
-    /// Takes unconstrained parameters and returns gradients w.r.t. unconstrained space.
-    fn compute_transformed_gradient<P>(
-        program: &P,
-        backend: &BurnBackend<B>,
-        gradient_computer: &GradientComputer,
-        unconstrained_params: &[<BurnBackend<B> as ComputeBackend>::Tensor],
-        transforms: &[Arc<dyn ParameterTransform<BurnBackend<B>>>],
-    ) -> Result<
-        (
-            <BurnBackend<B> as ComputeBackend>::Tensor,
-            Vec<<BurnBackend<B> as ComputeBackend>::Tensor>,
-        ),
-        InferenceError,
-    >
-    where
-        P: Program<BurnBackend<B>>,
-    {
-        // Transform to constrained space
-        let constrained_params: Vec<_> = unconstrained_params
-            .iter()
-            .zip(transforms)
-            .map(|(param, transform)| transform.inverse_transform(backend, param))
-            .collect();
+        // Log final statistics if verbose
+        if verbose {
+            eprintln!(
+                "Chain {}: Acceptance rate = {:.1}%, Divergences = {}",
+                chain_id,
+                acceptance_rate * 100.0,
+                divergences
+            );
+        }
 
-        // Compute gradients - autodiff handles chain rule automatically!
-        gradient_computer
-            .compute_log_prob_and_gradient(program, backend, &constrained_params)
-            .map_err(|e| InferenceError::Algorithm(format!("Gradient computation failed: {e:?}")))
+        Ok((all_samples, acceptance_rate, divergences))
     }
 
     /// Initialize parameters from the prior by running the program once.
+    ///
+    /// This method is crucial for correct HMC operation with constrained distributions:
+    ///
+    /// 1. **Samples from prior**: Runs the program once to get initial values from the actual prior
+    /// 2. **Extracts constrained values**: These are in the natural space (e.g., [0,1] for Beta)
+    /// 3. **Creates transforms**: Based on distribution types (e.g., logit for Beta, log for Gamma)
+    /// 4. **Transforms to unconstrained**: Converts initial values to ℝⁿ for HMC to work with
+    ///
+    /// # Why This Design?
+    ///
+    /// - **Correctness**: Starting from the actual prior ensures proper initialization
+    /// - **Consistency**: Transform selection matches what `GradientComputer` expects
+    /// - **Efficiency**: HMC can explore freely in unconstrained space without boundaries
+    ///
     /// Returns initial parameters in unconstrained space and the transforms to use.
     fn initialize_from_prior<P, R: Rng>(
         program: &P,
@@ -361,7 +444,13 @@ where
 
         drop(trace_guard);
 
-        // Transform to unconstrained space
+        // Transform to unconstrained space for HMC to work in
+        // CRITICAL: This is where we convert from the program's natural constrained
+        // space to the unconstrained space that HMC requires for correct dynamics.
+        // Example transformations:
+        // - Beta in [0,1] → ℝ via logit: y = log(x/(1-x))
+        // - Gamma in (0,∞) → ℝ via log: y = log(x)
+        // - Normal in ℝ → ℝ via identity: y = x
         let unconstrained_values: Vec<_> = constrained_values
             .iter()
             .zip(&transforms)

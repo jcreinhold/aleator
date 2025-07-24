@@ -60,7 +60,6 @@ mod hmc_constrained_bugs {
     }
 
     #[test]
-    #[ignore = "HMC lacks transform support for constrained distributions"]
     fn test_hmc_beta_boundaries() {
         let backend = TestBackend::new();
 
@@ -99,7 +98,6 @@ mod hmc_constrained_bugs {
     }
 
     #[test]
-    #[ignore = "HMC lacks transform support for positive-constrained distributions"]
     fn test_hmc_gamma_positivity() {
         let backend = TestBackend::new();
 
@@ -170,13 +168,13 @@ mod hmc_constrained_bugs {
 
         let result = hmc.sample(&BoundaryBeta, &backend, &mcmc_config).unwrap();
 
-        // Near boundaries, acceptance rate should be very low
-        // because many proposals will be outside [0,1]
+        // With transforms, HMC should work well even near boundaries
+        // because it operates in unconstrained space
         println!("Acceptance rate near boundary: {}", result.diagnostics.acceptance_rate);
 
         assert!(
-            result.diagnostics.acceptance_rate < 0.3,
-            "High acceptance rate {} suggests HMC isn't struggling with boundaries",
+            result.diagnostics.acceptance_rate > 0.5,
+            "Low acceptance rate {} suggests transforms aren't working properly",
             result.diagnostics.acceptance_rate
         );
 
@@ -191,7 +189,6 @@ mod hmc_constrained_bugs {
     }
 
     #[test]
-    #[ignore = "HMC missing Jacobian corrections for transforms"]
     fn test_hmc_transform_jacobian() {
         let backend = TestBackend::new();
 
@@ -211,7 +208,7 @@ mod hmc_constrained_bugs {
             }
         }
 
-        let config = HMCConfig::new().step_size(0.5).num_leapfrog_steps(10);
+        let config = HMCConfig::new().step_size(0.01).num_leapfrog_steps(50);
 
         let hmc = HMC::new(config).unwrap();
 
@@ -221,6 +218,14 @@ mod hmc_constrained_bugs {
 
         // Without proper Jacobian, posterior will be biased
         let mean = result.samples.iter().map(|s| s[0]).sum::<f64>() / result.samples.len() as f64;
+        let std = {
+            let variance =
+                result.samples.iter().map(|s| (s[0] - mean).powi(2)).sum::<f64>() / (result.samples.len() - 1) as f64;
+            variance.sqrt()
+        };
+
+        println!("Posterior mean: {mean:.4}, std: {std:.4}");
+        println!("Acceptance rate: {:.4}", result.diagnostics.acceptance_rate);
 
         // True posterior should be close to 3.0
         // Without Jacobian correction, it will be biased

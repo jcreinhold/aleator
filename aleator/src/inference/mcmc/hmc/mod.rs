@@ -28,6 +28,7 @@
 //! ```
 
 mod config;
+mod divergence;
 mod leapfrog;
 mod mass_matrix;
 mod sampler;
