@@ -14,6 +14,7 @@ use rand_distr::{Distribution, Normal};
 use rayon::prelude::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
+use tracing::{info, instrument};
 
 /// Metropolis-Hastings MCMC sampler.
 ///
@@ -77,6 +78,7 @@ impl MetropolisHastings {
     /// This version uses copy-on-write traces to minimize cloning overhead.
     ///
     /// Returns (samples, `acceptance_rate`)
+    #[instrument(skip(self, program, progress), fields(chain_id))]
     fn run_single_parameter_chain<F>(
         &self,
         program: F,
@@ -167,9 +169,11 @@ impl MetropolisHastings {
 
         let acceptance_rate = accepts as f64 / total_iterations as f64;
 
-        if config.verbose {
-            eprintln!("Chain {}: Acceptance rate = {:.1}%", chain_id, 100.0 * acceptance_rate);
-        }
+        info!(
+            chain_id,
+            acceptance_rate = format!("{:.1}%", 100.0 * acceptance_rate),
+            "Chain completed"
+        );
 
         Ok((samples, acceptance_rate))
     }
@@ -289,32 +293,26 @@ impl MCMCSampler for MetropolisHastings {
     /// # Errors
     ///
     /// Returns an error if the sampling process fails or if configuration is invalid.
+    #[instrument(skip(self, program), fields(chains = config.chains, samples = config.samples))]
     fn sample<F>(&self, program: F, config: MCMCConfig) -> Result<MCMCResult<f64>, InferenceError>
     where
         F: Fn(&mut MCMCContext<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync,
     {
         let start_time = Instant::now();
-        let progress = AtomicUsize::new(0);
+        let _progress = AtomicUsize::new(0);
         let total_work = config.chains * (config.warmup + config.samples);
 
-        if config.verbose {
-            eprintln!(
-                "Running {} chains with {} warmup and {} samples each (COW optimized)",
-                config.chains, config.warmup, config.samples
-            );
-        }
+        info!(
+            chains = config.chains,
+            warmup = config.warmup,
+            samples = config.samples,
+            "Starting MCMC sampling (COW optimized)"
+        );
 
         // Run chains in parallel
         let chain_results: Result<Vec<_>, _> = (0..config.chains)
             .into_par_iter()
-            .map(|chain_id| {
-                self.run_single_parameter_chain(
-                    &program,
-                    &config,
-                    chain_id,
-                    if config.verbose { Some(&progress) } else { None },
-                )
-            })
+            .map(|chain_id| self.run_single_parameter_chain(&program, &config, chain_id, None))
             .collect();
 
         let chain_data = chain_results?;
@@ -337,13 +335,11 @@ impl MCMCSampler for MetropolisHastings {
         let samples: Vec<f64> = chains.iter().flatten().copied().collect();
 
         let elapsed = start_time.elapsed();
-        if config.verbose {
-            eprintln!(
-                "MCMC completed in {:.2}s ({:.0} samples/sec)",
-                elapsed.as_secs_f64(),
-                total_work as f64 / elapsed.as_secs_f64()
-            );
-        }
+        info!(
+            elapsed_secs = format!("{:.2}", elapsed.as_secs_f64()),
+            samples_per_sec = format!("{:.0}", total_work as f64 / elapsed.as_secs_f64()),
+            "MCMC completed"
+        );
 
         Ok(MCMCResult {
             samples,
@@ -352,6 +348,7 @@ impl MCMCSampler for MetropolisHastings {
         })
     }
 
+    #[instrument(skip(self, program), fields(chain_id))]
     fn sample_single_chain<F>(
         &self,
         program: F,

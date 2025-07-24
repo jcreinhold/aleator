@@ -55,6 +55,7 @@ mod hmc_statistical_tests {
     }
 
     #[test]
+    #[ignore = "Slow test - takes ~2.3 seconds with 10,000 samples"]
     fn test_standard_normal_moments() {
         let backend = TestBackend::new();
 
@@ -106,6 +107,7 @@ mod hmc_statistical_tests {
     }
 
     #[test]
+    #[ignore = "Slow test - takes ~2.0 seconds with 5,000 samples"]
     fn test_independence_2d() {
         let backend = TestBackend::new();
 

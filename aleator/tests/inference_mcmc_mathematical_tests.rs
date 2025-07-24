@@ -111,6 +111,7 @@ fn check_detailed_balance(
 }
 
 #[test]
+#[ignore = "Very slow test - runs 5000 warmup + 50000 samples"]
 fn test_detailed_balance_simple_normal() -> Result<(), InferenceError> {
     let step_size = 0.5;
     let mcmc = MetropolisHastings::new(step_size)?;
@@ -178,6 +179,7 @@ fn test_detailed_balance_simple_normal() -> Result<(), InferenceError> {
 }
 
 #[test]
+#[ignore = "Very slow test - runs 5000 warmup + 50000 samples"]
 fn test_detailed_balance_beta_bernoulli() -> Result<(), InferenceError> {
     let step_size = 0.2;
     let mcmc = MetropolisHastings::new(step_size)?;

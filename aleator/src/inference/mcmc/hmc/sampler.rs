@@ -46,6 +46,7 @@ use burn::tensor::backend::AutodiffBackend;
 use rand::{Rng, SeedableRng};
 use std::sync::Arc;
 use std::time::Instant;
+use tracing::{debug, info, instrument, warn};
 
 /// Hamiltonian Monte Carlo sampler.
 ///
@@ -111,6 +112,7 @@ where
     /// # Errors
     ///
     /// Returns error if sampling fails.
+    #[instrument(skip(self, program, backend), fields(chains = mcmc_config.chains, samples = mcmc_config.samples))]
     pub fn sample<P>(
         &self,
         program: &P,
@@ -157,7 +159,6 @@ where
                     mcmc_config.warmup,
                     mcmc_config.samples,
                     seed,
-                    mcmc_config.verbose,
                     chain_id,
                 )?;
 
@@ -175,7 +176,6 @@ where
                 mcmc_config.warmup,
                 mcmc_config.samples,
                 mcmc_config.seed,
-                mcmc_config.verbose,
                 0, // chain_id = 0 for single chain
             )?;
 
@@ -229,13 +229,13 @@ where
 
         // Warn about divergences
         if total_divergences > 0 {
-            eprintln!("⚠️  Warning: {total_divergences} divergent transitions detected. Consider:");
-            eprintln!("   - Reducing step size (current: {})", self.config.step_size);
-            eprintln!("   - Increasing target acceptance rate");
-            eprintln!("   - Reparameterizing the model");
-            if mcmc_config.verbose {
-                eprintln!("   - Check verbose output above for divergence details");
-            }
+            warn!(
+                divergences = total_divergences,
+                step_size = self.config.step_size,
+                "Divergent transitions detected. Consider: \
+                 reducing step size, increasing target acceptance rate, \
+                 or reparameterizing the model"
+            );
         }
 
         Ok(MCMCResult {
@@ -246,6 +246,10 @@ where
     }
 
     /// Run a single chain.
+    #[instrument(
+        skip(self, program, backend, gradient_computer, integrator, mass_matrix),
+        fields(chain_id)
+    )]
     fn run_single_chain<P>(
         &self,
         program: &P,
@@ -256,7 +260,6 @@ where
         warmup: usize,
         samples: usize,
         seed: Option<u64>,
-        verbose: bool,
         chain_id: usize,
     ) -> Result<(Vec<Vec<f64>>, f64, usize), InferenceError>
     where
@@ -326,16 +329,14 @@ where
                     // Track divergence
                     divergences += 1;
 
-                    // Log divergence details if verbose
-                    if verbose {
-                        eprintln!(
-                            "Chain {}: Divergence at iteration {} (step {}): {}",
-                            chain_id,
-                            iteration,
-                            step,
-                            divergence_type.description()
-                        );
-                    }
+                    // Log divergence details
+                    debug!(
+                        chain_id,
+                        iteration,
+                        step,
+                        divergence_type = %divergence_type.description(),
+                        "Divergence detected"
+                    );
 
                     // Reject the proposal (keep current state)
                 }
@@ -360,15 +361,15 @@ where
 
         let acceptance_rate = f64::from(accepted) / samples as f64;
 
-        // Log final statistics if verbose
-        if verbose {
-            eprintln!(
-                "Chain {}: Acceptance rate = {:.1}%, Divergences = {}",
-                chain_id,
-                acceptance_rate * 100.0,
-                divergences
-            );
-        }
+        // Log final statistics
+        info!(
+            chain_id,
+            acceptance_rate = format!("{:.1}%", acceptance_rate * 100.0),
+            divergences,
+            warmup,
+            samples,
+            "Chain completed"
+        );
 
         Ok((all_samples, acceptance_rate, divergences))
     }
@@ -419,15 +420,22 @@ where
         let param_names = gradient_computer.parameter_names();
         let dist_types = gradient_computer.distribution_types();
 
+        // Build a lookup map for efficient parameter access
+        // This avoids the expensive format!() call in the hot path
+        let mut param_lookup = std::collections::HashMap::new();
+        for (addr, site) in sites {
+            let addr_str = addr.to_string();
+            param_lookup.insert(addr_str, site);
+        }
+
         // Extract values in consistent order and create transforms
         let mut constrained_values = Vec::new();
         let mut transforms: Vec<Arc<dyn ParameterTransform<BurnBackend<B>>>> = Vec::new();
 
         for (param_name, dist_type) in param_names.iter().zip(dist_types) {
-            // Find the site for this parameter
-            let site = sites
-                .values()
-                .find(|s| format!("{}", s.as_ref().address) == *param_name)
+            // Find the site for this parameter using the lookup map
+            let site = param_lookup
+                .get(param_name)
                 .ok_or_else(|| InferenceError::Algorithm(format!("Parameter {param_name} not found in trace")))?;
 
             constrained_values.push(site.as_ref().value.clone());

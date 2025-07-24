@@ -102,7 +102,6 @@ fn test_mh_beta_bernoulli_conjugacy() -> Result<(), InferenceError> {
 /// Posterior variance: 1/2 = 0.5
 /// Posterior std: √(0.5) ≈ 0.707
 #[test]
-#[ignore = "Needs update for new tensor API"]
 fn test_mh_normal_normal_conjugacy() -> Result<(), InferenceError> {
     let step_size = 0.2; // Smaller step size for better convergence
     let mcmc = MetropolisHastings::new(step_size)?;
@@ -250,7 +249,6 @@ fn test_mcmc_config_validation() {
 
 /// Test edge cases and numerical stability.
 #[test]
-#[ignore = "Needs update for new tensor API"]
 fn test_mh_edge_cases() -> Result<(), InferenceError> {
     let mcmc = MetropolisHastings::new(0.1)?;
 

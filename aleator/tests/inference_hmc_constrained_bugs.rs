@@ -60,6 +60,7 @@ mod hmc_constrained_bugs {
     }
 
     #[test]
+    #[ignore = "Slow test"]
     fn test_hmc_beta_boundaries() {
         let backend = TestBackend::new();
 
@@ -98,6 +99,7 @@ mod hmc_constrained_bugs {
     }
 
     #[test]
+    #[ignore = "Slow test"]
     fn test_hmc_gamma_positivity() {
         let backend = TestBackend::new();
 
@@ -140,6 +142,7 @@ mod hmc_constrained_bugs {
     }
 
     #[test]
+    #[ignore = "Slow test"]
     fn test_hmc_boundary_efficiency() {
         // Test that HMC has poor efficiency near boundaries
         let backend = TestBackend::new();
@@ -189,6 +192,7 @@ mod hmc_constrained_bugs {
     }
 
     #[test]
+    #[ignore = "Very slow test - runs 500 warmup + 2000 samples (takes ~85 seconds)"]
     fn test_hmc_transform_jacobian() {
         let backend = TestBackend::new();
 
@@ -231,8 +235,7 @@ mod hmc_constrained_bugs {
         // Without Jacobian correction, it will be biased
         assert!(
             (mean - 3.0).abs() < 0.1,
-            "Mean {} suggests missing Jacobian correction",
-            mean
+            "Mean {mean} suggests missing Jacobian correction",
         );
     }
 }

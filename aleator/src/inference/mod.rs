@@ -194,3 +194,41 @@ where
     let sampler = ForwardSampling::new();
     sampler.sample(&backend, &program, &config)
 }
+
+/// Initialize tracing for inference algorithms.
+///
+/// This function initializes the tracing subscriber with an environment filter
+/// that reads from the `RUST_LOG` environment variable. This allows you to
+/// control logging verbosity at runtime.
+///
+/// # Environment Variables
+///
+/// - `RUST_LOG`: Controls logging level. Examples:
+///   - `RUST_LOG=info` - Show info, warn, and error messages
+///   - `RUST_LOG=aleator=debug` - Show debug messages for aleator crate
+///   - `RUST_LOG=aleator::inference::mcmc=trace` - Show trace messages for MCMC
+///
+/// # Examples
+///
+/// ```rust,no_run
+/// use aleator::inference::init_tracing;
+///
+/// // Initialize tracing at the start of your program
+/// init_tracing();
+///
+/// // Now run inference with logging enabled
+/// // Set RUST_LOG=info to see chain progress
+/// // Set RUST_LOG=debug to see divergence details
+/// ```
+///
+/// # Panics
+///
+/// This function will panic if called multiple times, as only one global
+/// subscriber can be set. Call this once at the start of your program.
+pub fn init_tracing() {
+    use tracing_subscriber::EnvFilter;
+
+    tracing_subscriber::fmt()
+        .with_env_filter(EnvFilter::from_default_env())
+        .init();
+}

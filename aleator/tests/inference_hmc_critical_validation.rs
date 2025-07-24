@@ -33,7 +33,6 @@ mod hmc_critical_tests {
     }
 
     #[test]
-    #[ignore = "Current implementation incorrectly initializes from N(0,1) instead of prior"]
     fn test_prior_initialization() {
         let backend = TestBackend::new();
 

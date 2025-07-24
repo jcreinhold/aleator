@@ -163,18 +163,15 @@ where
 
         for step_idx in 0..num_steps {
             // Try to take a leapfrog step
-            let next_state = match self.step(program, backend, &current_state, mass_matrix) {
-                Ok(state) => state,
-                Err(_) => {
-                    // Step failed - likely gradient computation error
-                    return LeapfrogResult::Diverged {
-                        divergence_type: DivergenceType::NumericalInstability {
-                            details: format!("Gradient computation failed at step {step_idx}"),
-                        },
-                        step: step_idx,
-                        last_valid_state: Some(current_state),
-                    };
-                }
+            let Ok(next_state) = self.step(program, backend, &current_state, mass_matrix) else {
+                // Step failed - likely gradient computation error
+                return LeapfrogResult::Diverged {
+                    divergence_type: DivergenceType::NumericalInstability {
+                        details: format!("Gradient computation failed at step {step_idx}"),
+                    },
+                    step: step_idx,
+                    last_valid_state: Some(current_state),
+                };
             };
 
             // Check for numerical issues (NaN/Inf)

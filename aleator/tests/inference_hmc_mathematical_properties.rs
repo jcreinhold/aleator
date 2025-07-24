@@ -8,12 +8,11 @@
 #[cfg(feature = "burn-backend")]
 mod hmc_property_tests {
     use aleator::Context;
-    use aleator::inference::mcmc::hmc::{HMC, HMCConfig, LeapfrogIntegrator, MassMatrix, PhaseState};
-    use aleator::inference::{MCMCConfig, Program};
+    use aleator::inference::Program;
+    use aleator::inference::mcmc::hmc::{LeapfrogIntegrator, MassMatrix, PhaseState};
     use aleator_core::backend::burn::BurnBackend;
     use aleator_core::backend::{ComputeBackend, TensorOps};
     use aleator_core::distributions::normal;
-    use approx::assert_relative_eq;
     use burn::backend::{Autodiff, NdArray};
     use proptest::prelude::*;
 
@@ -141,42 +140,6 @@ mod hmc_property_tests {
         assert!(mom_error < 1e-10, "Momentum not reversed: error = {mom_error}");
     }
 
-    #[test]
-    #[ignore = "Replaced by more robust test in inference_hmc_statistical_validation.rs"]
-    fn test_acceptance_rate_gaussian() {
-        let backend = TestBackend::new();
-        let program = QuadraticProgram::new(1.0);
-
-        let config = HMCConfig::new()
-            .step_size(1.0) // Standard step size for unit variance Gaussian
-            .num_leapfrog_steps(10)
-            .adapt_step_size(false)
-            .adapt_mass_matrix(false);
-
-        let hmc = HMC::new(config).unwrap();
-
-        let mcmc_config = MCMCConfig::new().chains(1).warmup(100).samples(500).seed(Some(42));
-
-        let result = hmc.sample(&program, &backend, &mcmc_config).unwrap();
-
-        // For well-tuned HMC on Gaussian, acceptance should be 60-90%
-        assert!(
-            result.diagnostics.acceptance_rate > 0.6 && result.diagnostics.acceptance_rate < 0.9,
-            "Acceptance rate {} outside expected range [0.6, 0.9]",
-            result.diagnostics.acceptance_rate
-        );
-
-        // Check that samples have correct statistics
-        // result.samples is Vec<Vec<f64>> where each inner vec is the parameter values
-        let x_samples: Vec<f64> = result.samples.iter().map(|params| params[0]).collect();
-        let mean = x_samples.iter().sum::<f64>() / x_samples.len() as f64;
-        let variance = x_samples.iter().map(|&x| (x - mean) * (x - mean)).sum::<f64>() / (x_samples.len() - 1) as f64;
-
-        // Should be close to standard normal
-        assert_relative_eq!(mean, 0.0, epsilon = 0.1);
-        assert_relative_eq!(variance, 1.0, epsilon = 0.2);
-    }
-
     // Property-based tests
     proptest! {
         #[test]
@@ -258,34 +221,6 @@ mod hmc_property_tests {
         ) {
             let alpha = (-energy_diff).exp().min(1.0);
             prop_assert!((0.0..=1.0).contains(&alpha));
-        }
-    }
-
-    #[test]
-    #[ignore = "Statistical test with inherent variability - see statistical validation tests"]
-    fn test_diagonal_mass_matrix_sampling() {
-        let backend = TestBackend::new();
-        let masses = vec![1.0, 4.0, 0.25];
-        let mass_matrix = MassMatrix::diagonal(&backend, &masses).unwrap();
-
-        let mut rng = rand::rng();
-
-        // Sample many momenta
-        let n_samples = 1000;
-        let mut variances = [0.0; 3];
-
-        for _ in 0..n_samples {
-            let momentum = mass_matrix.sample_momentum(&backend, &mut rng);
-            for (i, p) in momentum.iter().enumerate() {
-                let p_val = p.as_scalar();
-                variances[i] += p_val * p_val;
-            }
-        }
-
-        // Check that variances match mass matrix
-        for (i, &mass) in masses.iter().enumerate() {
-            variances[i] /= f64::from(n_samples);
-            assert_relative_eq!(variances[i], mass, epsilon = 0.15);
         }
     }
 }

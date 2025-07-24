@@ -9,6 +9,7 @@ use aleator_core::backend::ComputeBackend;
 
 /// Information about a divergent transition.
 #[derive(Clone, Debug)]
+#[allow(dead_code)] // Will be used in future for detailed diagnostics
 pub struct DivergenceInfo<B: ComputeBackend> {
     /// The step number where divergence occurred (0-indexed).
     pub step_number: usize,
