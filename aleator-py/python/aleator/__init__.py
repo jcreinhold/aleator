@@ -1,6 +1,6 @@
 """Python bindings for Aleator probabilistic programming library."""
 
-from ._aleator_py import (
+from ._aleator import (
     # Burn backend
     AutodiffScalar,
     BackendContext,
@@ -8,51 +8,44 @@ from ._aleator_py import (
     Beta,
     BurnBackend,
     Categorical,
-    # MCMC
     ChainDiagnostics,
     # Core
     Context,
-    ContextGeneric,
     ExecutionTrace,
+    FromPrior,
+    FromValue,
     Gamma,
     Gradients,
+    # HMC
+    HMCConfig,
     # Init methods
     InitMethod,
+    Jittered,
     MCMCConfig,
     MCMCResult,
+    # MCMC
     MetropolisHastings,
     # Backend
     NativeBackend,
-    # Distributions
+    # Distributions (classes)
     Normal,
-    NormalGeneric,
     TraceSite,
     Uniform,
     backend_context,
     backward,
     bernoulli,
-    # Distribution factories
     beta,
     categorical,
-    forward_sample,
     from_prior,
     from_value,
     gamma,
-    is_burn_backend_available,
     jittered,
+    # Distribution factories
     normal,
-    normal_generic,
     # Context scope
     scope,
     uniform,
 )
-
-# Try to import HMC types if burn-backend is available
-try:
-    from ._aleator_py import HMC, HMCConfig
-    _HMC_AVAILABLE = True
-except ImportError:
-    _HMC_AVAILABLE = False
 
 __version__ = "0.1.0"
 
@@ -64,34 +57,32 @@ __all__ = [
     "backend_context",
     # Core
     "Context",
-    "ContextGeneric",
     "ExecutionTrace",
     "TraceSite",
     # Distributions (classes)
+    "Normal",
     "Beta",
+    "Uniform",
+    "Gamma",
     "Bernoulli",
     "Categorical",
-    "Gamma",
-    "Normal",
-    "NormalGeneric",
-    "Uniform",
     # Distribution factories
+    "normal",
     "beta",
+    "uniform",
+    "gamma",
     "bernoulli",
     "categorical",
-    "gamma",
-    "normal",
-    "normal_generic",
-    "uniform",
-    # Sampling utilities
-    "forward_sample",
     # MCMC
-    "ChainDiagnostics",
-    "InitMethod",
+    "MetropolisHastings",
     "MCMCConfig",
     "MCMCResult",
-    "MetropolisHastings",
+    "ChainDiagnostics",
     # Init methods
+    "InitMethod",
+    "FromPrior",
+    "FromValue",
+    "Jittered",
     "from_prior",
     "from_value",
     "jittered",
@@ -101,11 +92,8 @@ __all__ = [
     "AutodiffScalar",
     "Gradients",
     "backward",
-    "is_burn_backend_available",
+    # HMC
+    "HMCConfig",
     # Version
     "__version__",
 ]
-
-# Add HMC to __all__ if available
-if _HMC_AVAILABLE:
-    __all__.extend(["HMC", "HMCConfig"])

@@ -105,7 +105,7 @@ impl PyMCMCConfig {
 
     /// Create a default configuration
     #[staticmethod]
-    pub fn default() -> Self {
+    pub fn create_default() -> Self {
         Self {
             inner: RustConfig::default(),
         }

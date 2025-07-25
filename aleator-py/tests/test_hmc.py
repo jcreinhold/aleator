@@ -3,20 +3,9 @@
 import numpy as np
 import pytest
 
-import aleator_py as aleator
+import aleator
 
 
-class TestBurnBackendAvailability:
-    """Test burn backend availability detection."""
-
-    def test_burn_backend_availability_check(self):
-        """Test that we can check burn backend availability."""
-        # This should always work, returning True or False
-        available = aleator.is_burn_backend_available()
-        assert isinstance(available, bool)
-
-
-@pytest.mark.skipif(not aleator.is_burn_backend_available(), reason="HMC requires burn-backend")
 class TestHMCConfig:
     """Test HMC configuration."""
 
@@ -93,7 +82,6 @@ class TestHMCConfig:
             config.num_leapfrog_steps = 0
 
 
-@pytest.mark.skipif(not aleator.is_burn_backend_available(), reason="HMC requires burn-backend")
 class TestHMCSampler:
     """Test HMC sampler."""
 
@@ -119,7 +107,8 @@ class TestHMCSampler:
 
         def model(ctx):
             # Simple standard normal
-            x = ctx.sample("x", aleator.normal(ctx.backend(), 0.0, 1.0))
+            backend = ctx.backend()
+            x = ctx.sample("x", aleator.normal(backend, 0.0, 1.0))
             return x
 
         result = hmc.sample(model, config)
@@ -140,7 +129,8 @@ class TestHMCSampler:
 
         def beta_model(ctx):
             # Sample from Beta(2, 5)
-            theta = ctx.sample("theta", aleator.beta(ctx.backend(), 2.0, 5.0))
+            backend = ctx.backend()
+            theta = ctx.sample("theta", aleator.beta(backend, 2.0, 5.0))
             return theta
 
         result = hmc.sample(beta_model, config)
@@ -191,25 +181,3 @@ class TestHMCSampler:
         data_mean = np.mean(observed_data)
         posterior_mean = result.mean()
         assert abs(posterior_mean - data_mean) < 0.5
-
-
-class TestHMCWithoutBurnBackend:
-    """Test HMC behavior when burn-backend is not available."""
-    
-    def test_always_available_function(self):
-        """Test that availability check always works."""
-        # This should always work regardless of backend
-        available = aleator.is_burn_backend_available()
-        assert isinstance(available, bool)
-
-    @pytest.mark.skipif(aleator.is_burn_backend_available(), reason="Test for when burn backend is not available")
-    def test_hmc_not_available_error(self):
-        """Test that HMC class is not available when burn-backend is not available."""
-        # HMC should not exist as an attribute when burn-backend is disabled
-        assert not hasattr(aleator, 'HMC')
-
-    @pytest.mark.skipif(aleator.is_burn_backend_available(), reason="Test for when burn backend is not available")
-    def test_hmc_config_without_backend(self):
-        """Test that HMCConfig is not available when burn-backend is not available."""
-        # HMCConfig should not exist as an attribute when burn-backend is disabled
-        assert not hasattr(aleator, 'HMCConfig')

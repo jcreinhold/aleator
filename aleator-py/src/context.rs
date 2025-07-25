@@ -1,6 +1,7 @@
 //! Python wrapper for execution context
 
 use crate::backend::PyNativeBackend;
+use crate::burn_backend_wrapper::PyBurnBackend;
 use crate::distributions::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormal, PyUniform};
 use crate::error::context_error_to_pyerr;
 use crate::trace::PyExecutionTrace;
@@ -11,102 +12,174 @@ use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use std::sync::{Arc, Mutex};
 
-/// Python wrapper for execution context
+use aleator_core::backend::burn::BurnBackend;
+
+use burn::backend::{Autodiff, NdArray};
+
+/// Enum to hold different backend types for the unified context
+enum ContextBackend {
+    Native {
+        context: Arc<Mutex<RustContext<NativeBackend<f64>>>>,
+        backend: Arc<NativeBackend<f64>>,
+    },
+
+    Burn {
+        context: Arc<Mutex<RustContext<BurnBackend<Autodiff<NdArray<f64>>>>>>,
+        #[allow(dead_code)] // Will be used when burn backend methods are implemented
+        backend: Arc<BurnBackend<Autodiff<NdArray<f64>>>>,
+    },
+}
+
+/// Python wrapper for execution context that supports multiple backends
+///
+/// This unified context can work with either NativeBackend or BurnBackend,
+/// providing a consistent API regardless of the backend choice.
 #[pyclass(name = "Context")]
 pub struct PyContext {
-    pub inner: Arc<Mutex<RustContext<NativeBackend<f64>>>>,
-    backend: Arc<NativeBackend<f64>>,
+    /// The backend-specific context and backend instance
+    backend_context: ContextBackend,
 }
 
 #[pymethods]
 impl PyContext {
+    /// Create a new unified context that works with any supported backend
+    ///
+    /// Args:
+    ///     backend: Either a NativeBackend or BurnBackend instance
+    ///     seed: Optional random seed (currently ignored, TODO: implement)
+    ///
+    /// Example:
+    ///     >>> native_backend = aleator.NativeBackend()
+    ///     >>> ctx = aleator.Context(native_backend)
+    ///     >>>
+    ///     >>> # Or with burn backend:
+    ///     >>> burn_backend = aleator.BurnBackend()
+    ///     >>> ctx = aleator.Context(burn_backend)
     #[new]
     #[pyo3(signature = (backend, seed=None))]
-    pub fn new(backend: &PyNativeBackend, seed: Option<u64>) -> Self {
-        let backend_ref = (*backend.inner).clone();
+    #[allow(unused_variables)] // burn_backend may be unused when feature is disabled
+    pub fn new(backend: &Bound<'_, PyAny>, seed: Option<u64>) -> PyResult<Self> {
+        // For now, ignore seed - TODO: Add seed support to aleator Context API
+        let _ = seed;
 
-        // For now, create a standard context and ignore seed
-        // TODO: Add seed support to aleator Context API
-        let _ = seed; // silence unused warning
-        let ctx = RustContext::new(backend_ref);
+        let backend_context = if let Ok(native_backend) = backend.extract::<PyRef<PyNativeBackend>>() {
+            // Native backend case
+            let backend_ref = (*native_backend.inner).clone();
+            let ctx = RustContext::new(backend_ref);
+            ContextBackend::Native {
+                context: Arc::new(Mutex::new(ctx)),
+                backend: Arc::clone(&native_backend.inner),
+            }
+        } else if let Ok(burn_backend) = backend.extract::<PyRef<PyBurnBackend>>() {
+            // Burn backend case
 
-        Self {
-            inner: Arc::new(Mutex::new(ctx)),
-            backend: Arc::clone(&backend.inner),
-        }
+            let backend_arc = burn_backend.inner_backend();
+            let backend_ref = (**backend_arc).clone();
+            let ctx = RustContext::new(backend_ref);
+            ContextBackend::Burn {
+                context: Arc::new(Mutex::new(ctx)),
+                backend: Arc::clone(backend_arc),
+            }
+        } else {
+            return Err(PyTypeError::new_err("Expected NativeBackend or BurnBackend"));
+        };
+
+        Ok(Self { backend_context })
     }
 
     /// Sample from a distribution at a given address
+    ///
+    /// Works with any backend type and returns f64 values for consistent Python interface.
     pub fn sample(&mut self, name: &str, distribution: &Bound<'_, PyAny>) -> PyResult<f64> {
-        let mut ctx = self
-            .inner
-            .lock()
-            .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
+        match &self.backend_context {
+            ContextBackend::Native { context, .. } => {
+                let mut ctx = context
+                    .lock()
+                    .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
 
-        // Try each distribution type
-        let result = if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-            dist.with_native_distribution(|inner| ctx.sample(name.to_string(), inner))?
-                .map_err(context_error_to_pyerr)?
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-            dist.with_native_distribution(|inner| ctx.sample(name.to_string(), inner))?
-                .map_err(context_error_to_pyerr)?
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
-            dist.with_native_distribution(|inner| ctx.sample(name.to_string(), inner))?
-                .map_err(context_error_to_pyerr)?
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
-            dist.with_native_distribution(|inner| ctx.sample(name.to_string(), inner))?
-                .map_err(context_error_to_pyerr)?
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
-            dist.with_native_distribution(|inner| ctx.sample(name.to_string(), inner))?
-                .map_err(context_error_to_pyerr)?
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
-            dist.with_native_distribution(|inner| ctx.sample(name.to_string(), inner))?
-                .map_err(context_error_to_pyerr)?
-        } else {
-            drop(ctx);
-            return Err(PyTypeError::new_err("Unsupported distribution type"));
-        };
+                // Try each distribution type with native backend
+                let result = if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
+                    dist.with_native_distribution(|inner| ctx.sample(name.to_string(), inner))?
+                        .map_err(context_error_to_pyerr)?
+                } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
+                    dist.with_native_distribution(|inner| ctx.sample(name.to_string(), inner))?
+                        .map_err(context_error_to_pyerr)?
+                } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
+                    dist.with_native_distribution(|inner| ctx.sample(name.to_string(), inner))?
+                        .map_err(context_error_to_pyerr)?
+                } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
+                    dist.with_native_distribution(|inner| ctx.sample(name.to_string(), inner))?
+                        .map_err(context_error_to_pyerr)?
+                } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
+                    dist.with_native_distribution(|inner| ctx.sample(name.to_string(), inner))?
+                        .map_err(context_error_to_pyerr)?
+                } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
+                    dist.with_native_distribution(|inner| ctx.sample(name.to_string(), inner))?
+                        .map_err(context_error_to_pyerr)?
+                } else {
+                    return Err(PyTypeError::new_err("Unsupported distribution type"));
+                };
 
-        drop(ctx);
-        Ok(result.as_scalar())
+                Ok(result.as_scalar())
+            }
+
+            ContextBackend::Burn { .. } => {
+                // For burn backend, we need to use with_burn_distribution methods
+                // TODO: Implement with_burn_distribution methods on distributions
+                // For now, return an error indicating this needs implementation
+                Err(PyRuntimeError::new_err(
+                    "Burn backend sampling not yet implemented. Need with_burn_distribution methods.",
+                ))
+            }
+        }
     }
 
     /// Observe a value from a distribution
+    ///
+    /// Works with any backend type, converting f64 values to appropriate tensor types.
     pub fn observe(&mut self, name: &str, distribution: &Bound<'_, PyAny>, value: f64) -> PyResult<()> {
-        let mut ctx = self
-            .inner
-            .lock()
-            .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
+        match &self.backend_context {
+            ContextBackend::Native { context, backend } => {
+                let mut ctx = context
+                    .lock()
+                    .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
 
-        // Convert f64 to tensor
-        let value_tensor = self.backend.scalar(value);
+                // Convert f64 to tensor using native backend
+                let value_tensor = backend.scalar(value);
 
-        // Try each distribution type
-        let result = if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-            dist.with_native_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
-                .map_err(context_error_to_pyerr)
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-            dist.with_native_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
-                .map_err(context_error_to_pyerr)
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
-            dist.with_native_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
-                .map_err(context_error_to_pyerr)
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
-            dist.with_native_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
-                .map_err(context_error_to_pyerr)
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
-            dist.with_native_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
-                .map_err(context_error_to_pyerr)
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
-            dist.with_native_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
-                .map_err(context_error_to_pyerr)
-        } else {
-            drop(ctx);
-            return Err(PyTypeError::new_err("Unsupported distribution type"));
-        };
+                // Try each distribution type with native backend
+                if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
+                    dist.with_native_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
+                        .map_err(context_error_to_pyerr)
+                } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
+                    dist.with_native_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
+                        .map_err(context_error_to_pyerr)
+                } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
+                    dist.with_native_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
+                        .map_err(context_error_to_pyerr)
+                } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
+                    dist.with_native_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
+                        .map_err(context_error_to_pyerr)
+                } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
+                    dist.with_native_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
+                        .map_err(context_error_to_pyerr)
+                } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
+                    dist.with_native_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
+                        .map_err(context_error_to_pyerr)
+                } else {
+                    return Err(PyTypeError::new_err("Unsupported distribution type"));
+                }
+            }
 
-        drop(ctx);
-        result
+            ContextBackend::Burn { .. } => {
+                // For burn backend, we need to use with_burn_distribution methods
+                // TODO: Implement with_burn_distribution methods on distributions
+                // For now, return an error indicating this needs implementation
+                Err(PyRuntimeError::new_err(
+                    "Burn backend observation not yet implemented. Need with_burn_distribution methods.",
+                ))
+            }
+        }
     }
 
     /// Batch sample multiple values - more efficient than multiple sample calls
@@ -116,46 +189,53 @@ impl PyContext {
         names: Vec<String>,
         distribution: &Bound<'_, PyAny>,
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        let mut ctx = self
-            .inner
-            .lock()
-            .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
+        match &self.backend_context {
+            ContextBackend::Native { context, .. } => {
+                let mut ctx = context
+                    .lock()
+                    .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
 
-        let capacity = names.len();
-        let mut samples = Vec::with_capacity(capacity);
+                let capacity = names.len();
+                let mut samples = Vec::with_capacity(capacity);
 
-        for name in names {
-            let sample = if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-                dist.with_native_distribution(|inner| ctx.sample(&name, inner))?
-                    .map_err(context_error_to_pyerr)?
-                    .as_scalar()
-            } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-                dist.with_native_distribution(|inner| ctx.sample(&name, inner))?
-                    .map_err(context_error_to_pyerr)?
-                    .as_scalar()
-            } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
-                dist.with_native_distribution(|inner| ctx.sample(&name, inner))?
-                    .map_err(context_error_to_pyerr)?
-                    .as_scalar()
-            } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
-                dist.with_native_distribution(|inner| ctx.sample(&name, inner))?
-                    .map_err(context_error_to_pyerr)?
-                    .as_scalar()
-            } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
-                dist.with_native_distribution(|inner| ctx.sample(&name, inner))?
-                    .map_err(context_error_to_pyerr)?
-                    .as_scalar()
-            } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
-                dist.with_native_distribution(|inner| ctx.sample(&name, inner))?
-                    .map_err(context_error_to_pyerr)?
-                    .as_scalar()
-            } else {
-                return Err(PyTypeError::new_err("Unsupported distribution type"));
-            };
-            samples.push(sample);
+                for name in names {
+                    let sample = if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
+                        dist.with_native_distribution(|inner| ctx.sample(&name, inner))?
+                            .map_err(context_error_to_pyerr)?
+                            .as_scalar()
+                    } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
+                        dist.with_native_distribution(|inner| ctx.sample(&name, inner))?
+                            .map_err(context_error_to_pyerr)?
+                            .as_scalar()
+                    } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
+                        dist.with_native_distribution(|inner| ctx.sample(&name, inner))?
+                            .map_err(context_error_to_pyerr)?
+                            .as_scalar()
+                    } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
+                        dist.with_native_distribution(|inner| ctx.sample(&name, inner))?
+                            .map_err(context_error_to_pyerr)?
+                            .as_scalar()
+                    } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
+                        dist.with_native_distribution(|inner| ctx.sample(&name, inner))?
+                            .map_err(context_error_to_pyerr)?
+                            .as_scalar()
+                    } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
+                        dist.with_native_distribution(|inner| ctx.sample(&name, inner))?
+                            .map_err(context_error_to_pyerr)?
+                            .as_scalar()
+                    } else {
+                        return Err(PyTypeError::new_err("Unsupported distribution type"));
+                    };
+                    samples.push(sample);
+                }
+
+                Ok(samples.into_pyarray(py))
+            }
+
+            ContextBackend::Burn { .. } => Err(PyRuntimeError::new_err(
+                "Burn backend batch sampling not yet implemented.",
+            )),
         }
-
-        Ok(samples.into_pyarray(py))
     }
 
     /// Batch observe multiple values - more efficient than multiple observe calls
@@ -172,91 +252,155 @@ impl PyContext {
             return Err(PyValueError::new_err("Names and values must have the same length"));
         }
 
-        let mut ctx = self
-            .inner
-            .lock()
-            .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
+        match &self.backend_context {
+            ContextBackend::Native { context, backend } => {
+                let mut ctx = context
+                    .lock()
+                    .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
 
-        for (name, &value) in names.into_iter().zip(values_slice.iter()) {
-            let value_tensor = self.backend.scalar(value);
+                for (name, &value) in names.into_iter().zip(values_slice.iter()) {
+                    let value_tensor = backend.scalar(value);
 
-            if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-                dist.with_native_distribution(|inner| ctx.observe(&name, inner, value_tensor.clone()))?
-                    .map_err(context_error_to_pyerr)?;
-            } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-                dist.with_native_distribution(|inner| ctx.observe(&name, inner, value_tensor.clone()))?
-                    .map_err(context_error_to_pyerr)?;
-            } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
-                dist.with_native_distribution(|inner| ctx.observe(&name, inner, value_tensor.clone()))?
-                    .map_err(context_error_to_pyerr)?;
-            } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
-                dist.with_native_distribution(|inner| ctx.observe(&name, inner, value_tensor.clone()))?
-                    .map_err(context_error_to_pyerr)?;
-            } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
-                dist.with_native_distribution(|inner| ctx.observe(&name, inner, value_tensor.clone()))?
-                    .map_err(context_error_to_pyerr)?;
-            } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
-                dist.with_native_distribution(|inner| ctx.observe(&name, inner, value_tensor.clone()))?
-                    .map_err(context_error_to_pyerr)?;
-            } else {
-                drop(ctx);
-                return Err(PyTypeError::new_err("Unsupported distribution type"));
+                    if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
+                        dist.with_native_distribution(|inner| ctx.observe(&name, inner, value_tensor.clone()))?
+                            .map_err(context_error_to_pyerr)?;
+                    } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
+                        dist.with_native_distribution(|inner| ctx.observe(&name, inner, value_tensor.clone()))?
+                            .map_err(context_error_to_pyerr)?;
+                    } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
+                        dist.with_native_distribution(|inner| ctx.observe(&name, inner, value_tensor.clone()))?
+                            .map_err(context_error_to_pyerr)?;
+                    } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
+                        dist.with_native_distribution(|inner| ctx.observe(&name, inner, value_tensor.clone()))?
+                            .map_err(context_error_to_pyerr)?;
+                    } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
+                        dist.with_native_distribution(|inner| ctx.observe(&name, inner, value_tensor.clone()))?
+                            .map_err(context_error_to_pyerr)?;
+                    } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
+                        dist.with_native_distribution(|inner| ctx.observe(&name, inner, value_tensor.clone()))?
+                            .map_err(context_error_to_pyerr)?;
+                    } else {
+                        return Err(PyTypeError::new_err("Unsupported distribution type"));
+                    }
+                }
+
+                Ok(())
             }
-        }
 
-        drop(ctx);
-        Ok(())
+            ContextBackend::Burn { .. } => Err(PyRuntimeError::new_err(
+                "Burn backend batch observation not yet implemented.",
+            )),
+        }
     }
 
     /// Enter a hierarchical scope
     pub fn enter_scope(&mut self, name: &str) -> PyResult<()> {
-        self.inner
-            .lock()
-            .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?
-            .enter_scope(name.to_string());
-        Ok(())
+        match &self.backend_context {
+            ContextBackend::Native { context, .. } => {
+                context
+                    .lock()
+                    .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?
+                    .enter_scope(name.to_string());
+                Ok(())
+            }
+
+            ContextBackend::Burn { context, .. } => {
+                context
+                    .lock()
+                    .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?
+                    .enter_scope(name.to_string());
+                Ok(())
+            }
+        }
     }
 
-    /// Exit the current scope
+    /// Exit the current scope  
     pub fn exit_scope(&mut self) -> PyResult<()> {
-        self.inner
-            .lock()
-            .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?
-            .exit_scope();
-        Ok(())
+        match &self.backend_context {
+            ContextBackend::Native { context, .. } => {
+                context
+                    .lock()
+                    .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?
+                    .exit_scope();
+                Ok(())
+            }
+
+            ContextBackend::Burn { context, .. } => {
+                context
+                    .lock()
+                    .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?
+                    .exit_scope();
+                Ok(())
+            }
+        }
     }
 
     /// Get the current execution trace
     pub fn trace(&self) -> PyResult<PyExecutionTrace> {
-        let ctx = self
-            .inner
-            .lock()
-            .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
+        match &self.backend_context {
+            ContextBackend::Native { context, .. } => {
+                let ctx = context
+                    .lock()
+                    .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
 
-        let trace_lock = ctx.trace();
-        drop(ctx); // Drop early to avoid holding the lock
+                let trace_lock = ctx.trace();
+                drop(ctx); // Drop early to avoid holding the lock
 
-        let trace = trace_lock
-            .read()
-            .map_err(|_| PyRuntimeError::new_err("Failed to read trace"))?;
+                let trace = trace_lock
+                    .read()
+                    .map_err(|_| PyRuntimeError::new_err("Failed to read trace"))?;
 
-        Ok(PyExecutionTrace { inner: trace.clone() })
+                Ok(PyExecutionTrace::from_native_trace(&trace))
+            }
+
+            ContextBackend::Burn { context, .. } => {
+                let ctx = context
+                    .lock()
+                    .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
+
+                let trace_lock = ctx.trace();
+                drop(ctx); // Drop early to avoid holding the lock
+
+                let trace = trace_lock
+                    .read()
+                    .map_err(|_| PyRuntimeError::new_err("Failed to read trace"))?;
+
+                Ok(PyExecutionTrace::from_burn_trace(&trace))
+            }
+        }
     }
 
     /// Clear the trace (for reusing context)
     pub fn clear_trace(&mut self) -> PyResult<()> {
-        self.inner
-            .lock()
-            .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?
-            .clear_trace()
-            .map_err(context_error_to_pyerr)
+        match &self.backend_context {
+            ContextBackend::Native { context, .. } => context
+                .lock()
+                .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?
+                .clear_trace()
+                .map_err(context_error_to_pyerr),
+
+            ContextBackend::Burn { context, .. } => context
+                .lock()
+                .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?
+                .clear_trace()
+                .map_err(context_error_to_pyerr),
+        }
     }
 
     /// Get the backend associated with this context
+    ///
+    /// Note: Returns PyNativeBackend for backwards compatibility, even if using burn backend.
+    /// In the future, this could return a union type or be replaced with backend-specific methods.
     #[getter]
-    pub fn backend(&self) -> PyNativeBackend {
-        PyNativeBackend {
-            inner: Arc::clone(&self.backend),
+    pub fn backend(&self) -> PyResult<PyNativeBackend> {
+        match &self.backend_context {
+            ContextBackend::Native { backend, .. } => Ok(PyNativeBackend {
+                inner: Arc::clone(backend),
+            }),
+
+            ContextBackend::Burn { .. } => Err(PyRuntimeError::new_err(
+                "Cannot get NativeBackend from context using BurnBackend. Use dedicated methods instead.",
+            )),
         }
     }
 }
@@ -266,15 +410,27 @@ impl PyContext {
 pub fn scope<'py>(py: Python<'py>, ctx: &mut PyContext, name: &str) -> PyResult<Bound<'py, ScopeManager>> {
     ctx.enter_scope(name)?;
     let scope = ScopeManager {
-        ctx: Arc::clone(&ctx.inner),
+        // Store a reference to the context's backend_context for unified access
+        backend_context: match &ctx.backend_context {
+            ContextBackend::Native { context, .. } => ScopeBackendContext::Native(Arc::clone(context)),
+
+            ContextBackend::Burn { context, .. } => ScopeBackendContext::Burn(Arc::clone(context)),
+        },
     };
     Bound::new(py, scope)
+}
+
+/// Backend context for scope manager
+enum ScopeBackendContext {
+    Native(Arc<Mutex<RustContext<NativeBackend<f64>>>>),
+
+    Burn(Arc<Mutex<RustContext<BurnBackend<Autodiff<NdArray<f64>>>>>>),
 }
 
 /// Scope manager for hierarchical addressing
 #[pyclass(name = "_ScopeManager")]
 pub struct ScopeManager {
-    ctx: Arc<Mutex<RustContext<NativeBackend<f64>>>>,
+    backend_context: ScopeBackendContext,
 }
 
 #[pymethods]
@@ -290,10 +446,19 @@ impl ScopeManager {
         _exc_value: Option<&Bound<'_, PyAny>>,
         _traceback: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<bool> {
-        self.ctx
-            .lock()
-            .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?
-            .exit_scope();
+        match &self.backend_context {
+            ScopeBackendContext::Native(ctx) => {
+                ctx.lock()
+                    .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?
+                    .exit_scope();
+            }
+
+            ScopeBackendContext::Burn(ctx) => {
+                ctx.lock()
+                    .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?
+                    .exit_scope();
+            }
+        }
         Ok(false) // Don't suppress exceptions
     }
 }

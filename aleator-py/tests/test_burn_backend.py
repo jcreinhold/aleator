@@ -4,25 +4,18 @@ import math
 
 import pytest
 
-import aleator_py as aleator
+import aleator
 
 
 class TestBurnBackendAvailability:
     """Test burn backend availability."""
 
-    def test_is_burn_backend_available(self):
-        """Test checking burn backend availability."""
-        available = aleator.is_burn_backend_available()
-        assert isinstance(available, bool)
-
-    @pytest.mark.skipif(aleator.is_burn_backend_available(), reason="Burn backend is available")
     def test_error_when_burn_not_available(self):
         """Test error messages when burn backend is not available."""
         with pytest.raises(RuntimeError, match="Burn backend not available"):
             aleator.AutodiffScalar(1.0)
 
 
-@pytest.mark.skipif(not aleator.is_burn_backend_available(), reason="Burn backend not available")
 class TestAutodiffScalar:
     """Test AutodiffScalar functionality."""
 
@@ -98,7 +91,6 @@ class TestAutodiffScalar:
         assert x.cos().value() == pytest.approx(0.0, abs=1e-7)
 
 
-@pytest.mark.skipif(not aleator.is_burn_backend_available(), reason="Burn backend not available")
 class TestGradientComputation:
     """Test gradient computation functionality."""
 
@@ -159,7 +151,6 @@ class TestGradientComputation:
         assert all_grads["y"] == pytest.approx(1.0)
 
 
-@pytest.mark.skipif(not aleator.is_burn_backend_available(), reason="Burn backend not available")
 class TestAutodiffIntegration:
     """Test integration with Aleator's probabilistic programming."""
 
@@ -208,7 +199,6 @@ class TestAutodiffIntegration:
         assert grads.get("b") == pytest.approx(-50.0)
 
 
-@pytest.mark.skipif(not aleator.is_burn_backend_available(), reason="Burn backend not available")
 class TestEdgeCases:
     """Test edge cases and error handling."""
 
@@ -244,7 +234,6 @@ class TestEdgeCases:
         assert math.isnan(result.value())
 
 
-@pytest.mark.skipif(not aleator.is_burn_backend_available(), reason="Burn backend not available")
 class TestPerformance:
     """Test performance-related aspects."""
 

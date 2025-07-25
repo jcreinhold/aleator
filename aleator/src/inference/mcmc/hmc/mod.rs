@@ -34,7 +34,7 @@ mod mass_matrix;
 mod sampler;
 mod state;
 
-pub use config::HMCConfig;
+pub use config::{HMCConfig, MassMatrixType};
 pub use sampler::HMC;
 
 // Re-export internal types

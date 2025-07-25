@@ -5,10 +5,9 @@ import time
 
 import pytest
 
-import aleator_py as aleator
+import aleator
 
 
-@pytest.mark.skipif(not aleator.is_burn_backend_available(), reason="Burn backend not available")
 class TestAdvancedGradients:
     """Test advanced gradient computation scenarios."""
 
@@ -89,7 +88,6 @@ class TestAdvancedGradients:
         assert grads.get("y") == pytest.approx(18.0)
 
 
-@pytest.mark.skipif(not aleator.is_burn_backend_available(), reason="Burn backend not available")
 class TestRealWorldApplications:
     """Test real-world applications of automatic differentiation."""
 
@@ -188,7 +186,6 @@ class TestRealWorldApplications:
         assert grads.get("b") == pytest.approx(expected_db, rel=1e-4)
 
 
-@pytest.mark.skipif(not aleator.is_burn_backend_available(), reason="Burn backend not available")
 class TestPerformanceCharacteristics:
     """Test and demonstrate performance characteristics."""
 
@@ -275,7 +272,6 @@ class TestPerformanceCharacteristics:
         assert grads.get("x") is not None
 
 
-@pytest.mark.skipif(not aleator.is_burn_backend_available(), reason="Burn backend not available")
 class TestNumericalAccuracy:
     """Test numerical accuracy of gradient computations."""
 
@@ -332,7 +328,6 @@ class TestNumericalAccuracy:
             assert grad == pytest.approx(expected, rel=1e-4)
 
 
-@pytest.mark.skipif(not aleator.is_burn_backend_available(), reason="Burn backend not available")
 class TestIntegrationWithAleator:
     """Test integration with Aleator's probabilistic programming features."""
 

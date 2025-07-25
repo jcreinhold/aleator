@@ -6,12 +6,11 @@ showing how to implement the same probabilistic models across different librarie
 
 import time
 
+import aleator_py as aleator
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy.stats import beta as scipy_beta
 from scipy.stats import norm
-
-import aleator_py as aleator
 
 
 def benchmark_beta_binomial():

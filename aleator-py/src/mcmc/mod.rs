@@ -9,13 +9,9 @@ pub mod diagnostics;
 pub mod result;
 pub mod sampler;
 
-// HMC modules (only available with burn-backend feature)
-#[cfg(feature = "burn-backend")]
+// HMC modules (always available since we require burn-backend)
 pub mod burn_program;
-#[cfg(feature = "burn-backend")]
 pub mod hmc_config;
-#[cfg(feature = "burn-backend")]
-pub mod hmc_sampler;
 
 // Re-export key types for convenience
 pub use config::PyMCMCConfig;
@@ -23,8 +19,5 @@ pub use diagnostics::PyChainDiagnostics;
 pub use result::PyMCMCResult;
 pub use sampler::PyMetropolisHastings;
 
-// Re-export HMC types when available
-#[cfg(feature = "burn-backend")]
+// Re-export HMC types
 pub use hmc_config::PyHMCConfig;
-#[cfg(feature = "burn-backend")]
-pub use hmc_sampler::PyHMC;

@@ -1,8 +1,7 @@
 """Basic usage examples for Aleator Python bindings."""
 
-import numpy as np
-
 import aleator_py as aleator
+import numpy as np
 
 
 def example_distributions():

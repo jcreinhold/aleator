@@ -107,9 +107,7 @@ def hierarchical_model(ctx):
     # Individual parameters
     n_individuals = 10
     for i in range(n_individuals):
-        theta_i = ctx.sample(
-            f"theta_{i}", aleator.normal(backend, group_mean, group_std)
-        )
+        theta_i = ctx.sample(f"theta_{i}", aleator.normal(backend, group_mean, group_std))
 
         # Observations for individual i
         for j, obs in enumerate(observations[i]):

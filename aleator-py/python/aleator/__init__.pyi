@@ -5,7 +5,7 @@ from collections.abc import Callable
 import numpy as np
 from numpy.typing import NDArray
 
-from .burn_backend import AutodiffScalar, Gradients, backward, is_burn_backend_available
+from .burn_backend import AutodiffScalar, Gradients, backward
 
 __version__: str
 
@@ -373,5 +373,4 @@ __all__ = [
     "AutodiffScalar",
     "Gradients",
     "backward",
-    "is_burn_backend_available",
 ]

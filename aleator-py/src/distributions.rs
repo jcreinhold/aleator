@@ -55,16 +55,15 @@ use aleator_core::distributions::{
     normal as core_normal, uniform as core_uniform,
 };
 
-#[cfg(feature = "burn-backend")]
 use {
     crate::burn_backend::PyAutodiffScalar,
     crate::burn_backend_wrapper::PyBurnBackend,
-    aleator_core::backend::ComputeBackend,
-    aleator_core::backend::burn::{BurnBackend, BurnTensor},
+    aleator_core::backend::burn::BurnBackend,
     burn::backend::{Autodiff, NdArray},
 };
 
 use crate::backend::PyNativeBackend;
+use crate::tensor_conversion::{to_burn_tensor, to_native_scalar, validate_numeric};
 
 // Thread-local storage for the current backend context
 thread_local! {
@@ -75,7 +74,6 @@ thread_local! {
 #[derive(Clone)]
 enum BackendSelection {
     Native(Arc<NativeBackend<f64>>),
-    #[cfg(feature = "burn-backend")]
     Burn(Arc<BurnBackend<Autodiff<NdArray<f64>>>>),
 }
 
@@ -83,24 +81,19 @@ enum BackendSelection {
 ///
 /// We use concrete types instead of trait objects because Distribution
 /// is not object-safe due to generic methods.
+#[allow(clippy::enum_variant_names)]
 enum DistributionImpl {
     NativeNormal(aleator_core::distributions::Normal<NativeBackend<f64>>),
-    #[cfg(feature = "burn-backend")]
     BurnNormal(aleator_core::distributions::Normal<BurnBackend<Autodiff<NdArray<f64>>>>),
     NativeBeta(aleator_core::distributions::Beta<NativeBackend<f64>>),
-    #[cfg(feature = "burn-backend")]
     BurnBeta(aleator_core::distributions::Beta<BurnBackend<Autodiff<NdArray<f64>>>>),
     NativeUniform(aleator_core::distributions::Uniform<NativeBackend<f64>>),
-    #[cfg(feature = "burn-backend")]
     BurnUniform(aleator_core::distributions::Uniform<BurnBackend<Autodiff<NdArray<f64>>>>),
     NativeGamma(aleator_core::distributions::Gamma<NativeBackend<f64>>),
-    #[cfg(feature = "burn-backend")]
     BurnGamma(aleator_core::distributions::Gamma<BurnBackend<Autodiff<NdArray<f64>>>>),
     NativeBernoulli(aleator_core::distributions::Bernoulli<NativeBackend<f64>>),
-    #[cfg(feature = "burn-backend")]
     BurnBernoulli(aleator_core::distributions::Bernoulli<BurnBackend<Autodiff<NdArray<f64>>>>),
     NativeCategorical(aleator_core::distributions::Categorical<NativeBackend<f64>>),
-    #[cfg(feature = "burn-backend")]
     BurnCategorical(aleator_core::distributions::Categorical<BurnBackend<Autodiff<NdArray<f64>>>>),
 }
 
@@ -144,6 +137,10 @@ impl PyNormal {
         if std <= 0.0 {
             return Err(PyValueError::new_err("Standard deviation must be positive"));
         }
+
+        // Validate numeric parameters
+        validate_numeric(mean, "mean")?;
+        validate_numeric(std, "std")?;
 
         let explicit_backend = if let Some(backend_obj) = backend {
             Some(parse_backend(backend_obj)?)
@@ -195,7 +192,6 @@ impl PyNormal {
                 let float_value = value.as_scalar();
                 Ok(PyFloat::new(py, float_value).into())
             }
-            #[cfg(feature = "burn-backend")]
             DistributionImpl::BurnNormal(dist) => {
                 let tensor = dist.sample(&mut rng);
                 let scalar = PyAutodiffScalar::new_from_tensor(tensor);
@@ -219,7 +215,7 @@ impl PyNormal {
 
         match dist_impl.as_ref().unwrap() {
             DistributionImpl::NativeNormal(dist) => {
-                let v = extract_float_value(value)?;
+                let v = to_native_scalar(value)?;
                 let backend = NativeBackend::new();
                 let tensor_value = backend.scalar(v);
                 let log_p = dist.log_prob(&tensor_value);
@@ -227,9 +223,8 @@ impl PyNormal {
                 let float_log_p = log_p.as_scalar();
                 Ok(PyFloat::new(py, float_log_p).into())
             }
-            #[cfg(feature = "burn-backend")]
             DistributionImpl::BurnNormal(dist) => {
-                let tensor = extract_burn_value(value)?;
+                let tensor = to_burn_tensor(value, false)?;
                 let log_p = dist.log_prob(&tensor);
                 let scalar = PyAutodiffScalar::new_from_tensor(log_p);
                 Py::new(py, scalar).map(Into::into)
@@ -247,7 +242,6 @@ impl PyNormal {
         let dist_impl = self.get_or_create_impl()?;
         match dist_impl.as_ref().unwrap() {
             DistributionImpl::NativeNormal(_) => Ok("native"),
-            #[cfg(feature = "burn-backend")]
             DistributionImpl::BurnNormal(_) => Ok("burn"),
             _ => unreachable!("Normal distribution should only contain Normal variants"),
         }
@@ -303,9 +297,30 @@ impl PyNormal {
         let impl_ = self.get_or_create_impl()?;
         match impl_.as_ref().unwrap() {
             DistributionImpl::NativeNormal(dist) => Ok(f(dist)),
-            #[cfg(feature = "burn-backend")]
             DistributionImpl::BurnNormal(_) => Err(PyTypeError::new_err(
                 "Distribution is using burn backend, but native backend is required",
+            )),
+            _ => unreachable!("Normal distribution should only contain Normal variants"),
+        }
+    }
+
+    /// Access the underlying burn distribution for low-level operations.
+    ///
+    /// This method provides access to the concrete burn distribution type
+    /// for use with contexts that expect a concrete distribution type.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the distribution is not using the burn backend.
+    pub fn with_burn_distribution<F, R>(&self, f: F) -> PyResult<R>
+    where
+        F: FnOnce(&aleator_core::distributions::Normal<BurnBackend<Autodiff<NdArray<f64>>>>) -> R,
+    {
+        let impl_ = self.get_or_create_impl()?;
+        match impl_.as_ref().unwrap() {
+            DistributionImpl::BurnNormal(dist) => Ok(f(dist)),
+            DistributionImpl::NativeNormal(_) => Err(PyTypeError::new_err(
+                "Distribution is using native backend, but burn backend is required",
             )),
             _ => unreachable!("Normal distribution should only contain Normal variants"),
         }
@@ -327,7 +342,7 @@ impl PyNormal {
                 let dist = core_normal(backend.as_ref(), self.mean, self.std);
                 Ok(DistributionImpl::NativeNormal(dist))
             }
-            #[cfg(feature = "burn-backend")]
+
             BackendSelection::Burn(backend) => {
                 // Pass f64 values directly - they implement IntoScalar
                 let dist = core_normal(backend.as_ref(), self.mean, self.std);
@@ -345,51 +360,14 @@ fn parse_backend(backend: &Bound<'_, PyAny>) -> PyResult<BackendSelection> {
     }
 
     // Check for BurnBackend
-    #[cfg(feature = "burn-backend")]
+
     if let Ok(burn) = backend.extract::<PyRef<PyBurnBackend>>() {
-        return Ok(BackendSelection::Burn(Arc::clone(&burn.inner)));
+        return Ok(BackendSelection::Burn(Arc::clone(burn.inner_backend())));
     }
 
     Err(PyTypeError::new_err(
         "Invalid backend type. Expected NativeBackend or BurnBackend",
     ))
-}
-
-/// Extract a float value from Python object (float or `AutodiffScalar`)
-fn extract_float_value(value: &Bound<'_, PyAny>) -> PyResult<f64> {
-    // Try direct float extraction
-    if let Ok(v) = value.extract::<f64>() {
-        return Ok(v);
-    }
-
-    // Try AutodiffScalar
-    #[cfg(feature = "burn-backend")]
-    if let Ok(scalar) = value.extract::<PyRef<PyAutodiffScalar>>() {
-        return scalar.value();
-    }
-
-    Err(PyTypeError::new_err("Expected float or AutodiffScalar"))
-}
-
-/// Extract a burn tensor value from Python object
-#[cfg(feature = "burn-backend")]
-fn extract_burn_value(value: &Bound<'_, PyAny>) -> PyResult<BurnTensor<Autodiff<NdArray<f64>>>> {
-    // Try AutodiffScalar first
-    if let Ok(scalar) = value.extract::<PyRef<PyAutodiffScalar>>() {
-        if let Some(ref tensor) = scalar.inner {
-            return Ok(tensor.clone());
-        }
-        return Err(PyTypeError::new_err("AutodiffScalar not initialized"));
-    }
-
-    // Try float and convert
-    if let Ok(v) = value.extract::<f64>() {
-        let backend = BurnBackend::<Autodiff<NdArray<f64>>>::new();
-        let tensor = backend.scalar(v);
-        return Ok(tensor);
-    }
-
-    Err(PyTypeError::new_err("Expected float or AutodiffScalar"))
 }
 
 /// Get the current backend from thread-local context
@@ -440,7 +418,7 @@ pub fn backend_context(backend: &Bound<'_, PyAny>) -> PyResult<BackendContext> {
     let backend_selection = if let Ok(s) = backend.extract::<String>() {
         match s.as_str() {
             "native" => BackendSelection::Native(Arc::new(NativeBackend::new())),
-            #[cfg(feature = "burn-backend")]
+
             "burn" => BackendSelection::Burn(Arc::new(BurnBackend::new())),
             _ => {
                 return Err(PyValueError::new_err(
@@ -460,17 +438,18 @@ pub fn backend_context(backend: &Bound<'_, PyAny>) -> PyResult<BackendContext> {
 
 /// Create a Normal distribution
 ///
+/// Factory function for Normal distribution.
+///
 /// Args:
+///     backend: Backend to use (NativeBackend or BurnBackend)
 ///     mean: Mean of the distribution
 ///     std: Standard deviation (must be positive)
-///     backend: Optional backend to use (NativeBackend or BurnBackend)
 ///
 /// Returns:
 ///     Normal distribution instance
 #[pyfunction]
-#[pyo3(signature = (mean, std, *, backend=None))]
-pub fn normal(mean: f64, std: f64, backend: Option<&Bound<'_, PyAny>>) -> PyResult<PyNormal> {
-    PyNormal::new(mean, std, backend)
+pub fn normal(backend: &Bound<'_, PyAny>, mean: f64, std: f64) -> PyResult<PyNormal> {
+    PyNormal::new(mean, std, Some(backend))
 }
 
 /// Beta distribution with automatic backend selection
@@ -513,6 +492,10 @@ impl PyBeta {
         if alpha <= 0.0 || beta <= 0.0 {
             return Err(PyValueError::new_err("Alpha and beta must be positive"));
         }
+
+        // Validate numeric parameters
+        validate_numeric(alpha, "alpha")?;
+        validate_numeric(beta, "beta")?;
 
         let explicit_backend = if let Some(backend_obj) = backend {
             Some(parse_backend(backend_obj)?)
@@ -564,7 +547,7 @@ impl PyBeta {
                 let float_value = value.as_scalar();
                 Ok(PyFloat::new(py, float_value).into())
             }
-            #[cfg(feature = "burn-backend")]
+
             DistributionImpl::BurnBeta(dist) => {
                 let tensor = dist.sample(&mut rng);
                 let scalar = PyAutodiffScalar::new_from_tensor(tensor);
@@ -587,7 +570,7 @@ impl PyBeta {
         let dist_impl = self.get_or_create_impl()?;
 
         // Check if value is in valid range [0, 1]
-        let float_val = extract_float_value(value)?;
+        let float_val = to_native_scalar(value)?;
         if !(0.0..=1.0).contains(&float_val) {
             return Ok(PyFloat::new(py, f64::NEG_INFINITY).into());
         }
@@ -601,9 +584,9 @@ impl PyBeta {
                 let float_log_p = log_p.as_scalar();
                 Ok(PyFloat::new(py, float_log_p).into())
             }
-            #[cfg(feature = "burn-backend")]
+
             DistributionImpl::BurnBeta(dist) => {
-                let tensor = extract_burn_value(value)?;
+                let tensor = to_burn_tensor(value, false)?;
                 let log_p = dist.log_prob(&tensor);
                 let scalar = PyAutodiffScalar::new_from_tensor(log_p);
                 Py::new(py, scalar).map(Into::into)
@@ -621,7 +604,7 @@ impl PyBeta {
         let dist_impl = self.get_or_create_impl()?;
         match dist_impl.as_ref().unwrap() {
             DistributionImpl::NativeBeta(_) => Ok("native"),
-            #[cfg(feature = "burn-backend")]
+
             DistributionImpl::BurnBeta(_) => Ok("burn"),
             _ => unreachable!("Beta distribution should only contain Beta variants"),
         }
@@ -677,9 +660,31 @@ impl PyBeta {
         let impl_ = self.get_or_create_impl()?;
         match impl_.as_ref().unwrap() {
             DistributionImpl::NativeBeta(dist) => Ok(f(dist)),
-            #[cfg(feature = "burn-backend")]
+
             DistributionImpl::BurnBeta(_) => Err(PyTypeError::new_err(
                 "Distribution is using burn backend, but native backend is required",
+            )),
+            _ => unreachable!("Beta distribution should only contain Beta variants"),
+        }
+    }
+
+    /// Access the underlying burn distribution for low-level operations.
+    ///
+    /// This method provides access to the concrete burn distribution type
+    /// for use with contexts that expect a concrete distribution type.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the distribution is not using the burn backend.
+    pub fn with_burn_distribution<F, R>(&self, f: F) -> PyResult<R>
+    where
+        F: FnOnce(&aleator_core::distributions::Beta<BurnBackend<Autodiff<NdArray<f64>>>>) -> R,
+    {
+        let impl_ = self.get_or_create_impl()?;
+        match impl_.as_ref().unwrap() {
+            DistributionImpl::BurnBeta(dist) => Ok(f(dist)),
+            DistributionImpl::NativeBeta(_) => Err(PyTypeError::new_err(
+                "Distribution is using native backend, but burn backend is required",
             )),
             _ => unreachable!("Beta distribution should only contain Beta variants"),
         }
@@ -701,7 +706,7 @@ impl PyBeta {
                 let dist = core_beta(backend.as_ref(), self.alpha, self.beta);
                 Ok(DistributionImpl::NativeBeta(dist))
             }
-            #[cfg(feature = "burn-backend")]
+
             BackendSelection::Burn(backend) => {
                 // Pass f64 values directly - they implement IntoScalar
                 let dist = core_beta(backend.as_ref(), self.alpha, self.beta);
@@ -713,17 +718,18 @@ impl PyBeta {
 
 /// Create a Beta distribution
 ///
+/// Factory function for Beta distribution.
+///
 /// Args:
+///     backend: Backend to use (NativeBackend or BurnBackend)
 ///     alpha: Alpha parameter (must be positive)
 ///     beta: Beta parameter (must be positive)
-///     backend: Optional backend to use (NativeBackend or BurnBackend)
 ///
 /// Returns:
 ///     Beta distribution instance
 #[pyfunction]
-#[pyo3(signature = (alpha, beta, *, backend=None))]
-pub fn beta(alpha: f64, beta: f64, backend: Option<&Bound<'_, PyAny>>) -> PyResult<PyBeta> {
-    PyBeta::new(alpha, beta, backend)
+pub fn beta(backend: &Bound<'_, PyAny>, alpha: f64, beta: f64) -> PyResult<PyBeta> {
+    PyBeta::new(alpha, beta, Some(backend))
 }
 
 /// Uniform distribution with automatic backend selection
@@ -766,6 +772,10 @@ impl PyUniform {
         if low >= high {
             return Err(PyValueError::new_err("Low must be less than high"));
         }
+
+        // Validate numeric parameters
+        validate_numeric(low, "low")?;
+        validate_numeric(high, "high")?;
 
         let explicit_backend = if let Some(backend_obj) = backend {
             Some(parse_backend(backend_obj)?)
@@ -817,7 +827,7 @@ impl PyUniform {
                 let float_value = value.as_scalar();
                 Ok(PyFloat::new(py, float_value).into())
             }
-            #[cfg(feature = "burn-backend")]
+
             DistributionImpl::BurnUniform(dist) => {
                 let tensor = dist.sample(&mut rng);
                 let scalar = PyAutodiffScalar::new_from_tensor(tensor);
@@ -840,7 +850,7 @@ impl PyUniform {
         let dist_impl = self.get_or_create_impl()?;
 
         // Check if value is in valid range [low, high]
-        let float_val = extract_float_value(value)?;
+        let float_val = to_native_scalar(value)?;
         if float_val < self.low || float_val > self.high {
             return Ok(PyFloat::new(py, f64::NEG_INFINITY).into());
         }
@@ -854,9 +864,9 @@ impl PyUniform {
                 let float_log_p = log_p.as_scalar();
                 Ok(PyFloat::new(py, float_log_p).into())
             }
-            #[cfg(feature = "burn-backend")]
+
             DistributionImpl::BurnUniform(dist) => {
-                let tensor = extract_burn_value(value)?;
+                let tensor = to_burn_tensor(value, false)?;
                 let log_p = dist.log_prob(&tensor);
                 let scalar = PyAutodiffScalar::new_from_tensor(log_p);
                 Py::new(py, scalar).map(Into::into)
@@ -874,7 +884,7 @@ impl PyUniform {
         let dist_impl = self.get_or_create_impl()?;
         match dist_impl.as_ref().unwrap() {
             DistributionImpl::NativeUniform(_) => Ok("native"),
-            #[cfg(feature = "burn-backend")]
+
             DistributionImpl::BurnUniform(_) => Ok("burn"),
             _ => unreachable!("Uniform distribution should only contain Uniform variants"),
         }
@@ -930,9 +940,31 @@ impl PyUniform {
         let impl_ = self.get_or_create_impl()?;
         match impl_.as_ref().unwrap() {
             DistributionImpl::NativeUniform(dist) => Ok(f(dist)),
-            #[cfg(feature = "burn-backend")]
+
             DistributionImpl::BurnUniform(_) => Err(PyTypeError::new_err(
                 "Distribution is using burn backend, but native backend is required",
+            )),
+            _ => unreachable!("Uniform distribution should only contain Uniform variants"),
+        }
+    }
+
+    /// Access the underlying burn distribution for low-level operations.
+    ///
+    /// This method provides access to the concrete burn distribution type
+    /// for use with contexts that expect a concrete distribution type.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the distribution is not using the burn backend.
+    pub fn with_burn_distribution<F, R>(&self, f: F) -> PyResult<R>
+    where
+        F: FnOnce(&aleator_core::distributions::Uniform<BurnBackend<Autodiff<NdArray<f64>>>>) -> R,
+    {
+        let impl_ = self.get_or_create_impl()?;
+        match impl_.as_ref().unwrap() {
+            DistributionImpl::BurnUniform(dist) => Ok(f(dist)),
+            DistributionImpl::NativeUniform(_) => Err(PyTypeError::new_err(
+                "Distribution is using native backend, but burn backend is required",
             )),
             _ => unreachable!("Uniform distribution should only contain Uniform variants"),
         }
@@ -954,7 +986,7 @@ impl PyUniform {
                 let dist = core_uniform(backend.as_ref(), self.low, self.high);
                 Ok(DistributionImpl::NativeUniform(dist))
             }
-            #[cfg(feature = "burn-backend")]
+
             BackendSelection::Burn(backend) => {
                 // Pass f64 values directly - they implement IntoScalar
                 let dist = core_uniform(backend.as_ref(), self.low, self.high);
@@ -966,17 +998,18 @@ impl PyUniform {
 
 /// Create a Uniform distribution
 ///
+/// Factory function for Uniform distribution.
+///
 /// Args:
+///     backend: Backend to use (NativeBackend or BurnBackend)
 ///     low: Lower bound of the distribution
 ///     high: Upper bound (must be greater than low)
-///     backend: Optional backend to use (NativeBackend or BurnBackend)
 ///
 /// Returns:
 ///     Uniform distribution instance
 #[pyfunction]
-#[pyo3(signature = (low, high, *, backend=None))]
-pub fn uniform(low: f64, high: f64, backend: Option<&Bound<'_, PyAny>>) -> PyResult<PyUniform> {
-    PyUniform::new(low, high, backend)
+pub fn uniform(backend: &Bound<'_, PyAny>, low: f64, high: f64) -> PyResult<PyUniform> {
+    PyUniform::new(low, high, Some(backend))
 }
 
 /// Gamma distribution with automatic backend selection
@@ -1019,6 +1052,10 @@ impl PyGamma {
         if shape <= 0.0 || rate <= 0.0 {
             return Err(PyValueError::new_err("Shape and rate must be positive"));
         }
+
+        // Validate numeric parameters
+        validate_numeric(shape, "shape")?;
+        validate_numeric(rate, "rate")?;
 
         let explicit_backend = if let Some(backend_obj) = backend {
             Some(parse_backend(backend_obj)?)
@@ -1070,7 +1107,7 @@ impl PyGamma {
                 let float_value = value.as_scalar();
                 Ok(PyFloat::new(py, float_value).into())
             }
-            #[cfg(feature = "burn-backend")]
+
             DistributionImpl::BurnGamma(dist) => {
                 let tensor = dist.sample(&mut rng);
                 let scalar = PyAutodiffScalar::new_from_tensor(tensor);
@@ -1093,7 +1130,7 @@ impl PyGamma {
         let dist_impl = self.get_or_create_impl()?;
 
         // Check if value is positive
-        let float_val = extract_float_value(value)?;
+        let float_val = to_native_scalar(value)?;
         if float_val <= 0.0 {
             return Ok(PyFloat::new(py, f64::NEG_INFINITY).into());
         }
@@ -1107,9 +1144,9 @@ impl PyGamma {
                 let float_log_p = log_p.as_scalar();
                 Ok(PyFloat::new(py, float_log_p).into())
             }
-            #[cfg(feature = "burn-backend")]
+
             DistributionImpl::BurnGamma(dist) => {
-                let tensor = extract_burn_value(value)?;
+                let tensor = to_burn_tensor(value, false)?;
                 let log_p = dist.log_prob(&tensor);
                 let scalar = PyAutodiffScalar::new_from_tensor(log_p);
                 Py::new(py, scalar).map(Into::into)
@@ -1127,7 +1164,7 @@ impl PyGamma {
         let dist_impl = self.get_or_create_impl()?;
         match dist_impl.as_ref().unwrap() {
             DistributionImpl::NativeGamma(_) => Ok("native"),
-            #[cfg(feature = "burn-backend")]
+
             DistributionImpl::BurnGamma(_) => Ok("burn"),
             _ => unreachable!("Gamma distribution should only contain Gamma variants"),
         }
@@ -1183,9 +1220,31 @@ impl PyGamma {
         let impl_ = self.get_or_create_impl()?;
         match impl_.as_ref().unwrap() {
             DistributionImpl::NativeGamma(dist) => Ok(f(dist)),
-            #[cfg(feature = "burn-backend")]
+
             DistributionImpl::BurnGamma(_) => Err(PyTypeError::new_err(
                 "Distribution is using burn backend, but native backend is required",
+            )),
+            _ => unreachable!("Gamma distribution should only contain Gamma variants"),
+        }
+    }
+
+    /// Access the underlying burn distribution for low-level operations.
+    ///
+    /// This method provides access to the concrete burn distribution type
+    /// for use with contexts that expect a concrete distribution type.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the distribution is not using the burn backend.
+    pub fn with_burn_distribution<F, R>(&self, f: F) -> PyResult<R>
+    where
+        F: FnOnce(&aleator_core::distributions::Gamma<BurnBackend<Autodiff<NdArray<f64>>>>) -> R,
+    {
+        let impl_ = self.get_or_create_impl()?;
+        match impl_.as_ref().unwrap() {
+            DistributionImpl::BurnGamma(dist) => Ok(f(dist)),
+            DistributionImpl::NativeGamma(_) => Err(PyTypeError::new_err(
+                "Distribution is using native backend, but burn backend is required",
             )),
             _ => unreachable!("Gamma distribution should only contain Gamma variants"),
         }
@@ -1207,7 +1266,7 @@ impl PyGamma {
                 let dist = core_gamma(backend.as_ref(), self.shape, self.rate);
                 Ok(DistributionImpl::NativeGamma(dist))
             }
-            #[cfg(feature = "burn-backend")]
+
             BackendSelection::Burn(backend) => {
                 // Pass f64 values directly - they implement IntoScalar
                 let dist = core_gamma(backend.as_ref(), self.shape, self.rate);
@@ -1219,17 +1278,18 @@ impl PyGamma {
 
 /// Create a Gamma distribution
 ///
+/// Factory function for Gamma distribution.
+///
 /// Args:
+///     backend: Backend to use (NativeBackend or BurnBackend)
 ///     shape: Shape parameter (must be positive)
 ///     rate: Rate parameter (must be positive)
-///     backend: Optional backend to use (NativeBackend or BurnBackend)
 ///
 /// Returns:
 ///     Gamma distribution instance
 #[pyfunction]
-#[pyo3(signature = (shape, rate, *, backend=None))]
-pub fn gamma(shape: f64, rate: f64, backend: Option<&Bound<'_, PyAny>>) -> PyResult<PyGamma> {
-    PyGamma::new(shape, rate, backend)
+pub fn gamma(backend: &Bound<'_, PyAny>, shape: f64, rate: f64) -> PyResult<PyGamma> {
+    PyGamma::new(shape, rate, Some(backend))
 }
 
 /// Bernoulli distribution with automatic backend selection
@@ -1272,6 +1332,9 @@ impl PyBernoulli {
             return Err(PyValueError::new_err("Probability must be in [0, 1]"));
         }
 
+        // Validate numeric parameters
+        validate_numeric(p, "p")?;
+
         let explicit_backend = if let Some(backend_obj) = backend {
             Some(parse_backend(backend_obj)?)
         } else {
@@ -1313,7 +1376,7 @@ impl PyBernoulli {
                 use aleator_core::backend::TensorOps;
                 Ok(value.as_scalar() > 0.5)
             }
-            #[cfg(feature = "burn-backend")]
+
             DistributionImpl::BurnBernoulli(dist) => {
                 let tensor = dist.sample(&mut rng);
                 use aleator_core::backend::TensorOps;
@@ -1344,7 +1407,7 @@ impl PyBernoulli {
                 let float_log_p = log_p.as_scalar();
                 Ok(PyFloat::new(py, float_log_p).into())
             }
-            #[cfg(feature = "burn-backend")]
+
             DistributionImpl::BurnBernoulli(dist) => {
                 use aleator_core::backend::ComputeBackend;
                 use aleator_core::backend::burn::BurnBackend;
@@ -1368,7 +1431,7 @@ impl PyBernoulli {
         let dist_impl = self.get_or_create_impl()?;
         match dist_impl.as_ref().unwrap() {
             DistributionImpl::NativeBernoulli(_) => Ok("native"),
-            #[cfg(feature = "burn-backend")]
+
             DistributionImpl::BurnBernoulli(_) => Ok("burn"),
             _ => unreachable!("Bernoulli distribution should only contain Bernoulli variants"),
         }
@@ -1421,9 +1484,31 @@ impl PyBernoulli {
         let impl_ = self.get_or_create_impl()?;
         match impl_.as_ref().unwrap() {
             DistributionImpl::NativeBernoulli(dist) => Ok(f(dist)),
-            #[cfg(feature = "burn-backend")]
+
             DistributionImpl::BurnBernoulli(_) => Err(PyTypeError::new_err(
                 "Distribution is using burn backend, but native backend is required",
+            )),
+            _ => unreachable!("Bernoulli distribution should only contain Bernoulli variants"),
+        }
+    }
+
+    /// Access the underlying burn distribution for low-level operations.
+    ///
+    /// This method provides access to the concrete burn distribution type
+    /// for use with contexts that expect a concrete distribution type.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the distribution is not using the burn backend.
+    pub fn with_burn_distribution<F, R>(&self, f: F) -> PyResult<R>
+    where
+        F: FnOnce(&aleator_core::distributions::Bernoulli<BurnBackend<Autodiff<NdArray<f64>>>>) -> R,
+    {
+        let impl_ = self.get_or_create_impl()?;
+        match impl_.as_ref().unwrap() {
+            DistributionImpl::BurnBernoulli(dist) => Ok(f(dist)),
+            DistributionImpl::NativeBernoulli(_) => Err(PyTypeError::new_err(
+                "Distribution is using native backend, but burn backend is required",
             )),
             _ => unreachable!("Bernoulli distribution should only contain Bernoulli variants"),
         }
@@ -1445,7 +1530,7 @@ impl PyBernoulli {
                 let dist = core_bernoulli(backend.as_ref(), self.p);
                 Ok(DistributionImpl::NativeBernoulli(dist))
             }
-            #[cfg(feature = "burn-backend")]
+
             BackendSelection::Burn(backend) => {
                 // Pass f64 values directly - they implement IntoScalar
                 let dist = core_bernoulli(backend.as_ref(), self.p);
@@ -1457,16 +1542,17 @@ impl PyBernoulli {
 
 /// Create a Bernoulli distribution
 ///
+/// Factory function for Bernoulli distribution.
+///
 /// Args:
+///     backend: Backend to use (NativeBackend or BurnBackend)
 ///     p: Probability of success (must be in [0, 1])
-///     backend: Optional backend to use (NativeBackend or BurnBackend)
 ///
 /// Returns:
 ///     Bernoulli distribution instance
 #[pyfunction]
-#[pyo3(signature = (p, *, backend=None))]
-pub fn bernoulli(p: f64, backend: Option<&Bound<'_, PyAny>>) -> PyResult<PyBernoulli> {
-    PyBernoulli::new(p, backend)
+pub fn bernoulli(backend: &Bound<'_, PyAny>, p: f64) -> PyResult<PyBernoulli> {
+    PyBernoulli::new(p, Some(backend))
 }
 
 /// Categorical distribution with automatic backend selection
@@ -1514,8 +1600,14 @@ impl PyCategorical {
         if probs.is_empty() {
             return Err(PyValueError::new_err("Probabilities cannot be empty"));
         }
-        if probs.iter().any(|&p| p < 0.0 || !p.is_finite()) {
-            return Err(PyValueError::new_err("Probabilities must be non-negative and finite"));
+        // Validate each probability value
+        for (i, &p) in probs.iter().enumerate() {
+            validate_numeric(p, &format!("probs[{i}]"))?;
+            if p < 0.0 {
+                return Err(PyValueError::new_err(format!(
+                    "probs[{i}] must be non-negative, got {p}"
+                )));
+            }
         }
 
         let sum: f64 = probs.iter().sum();
@@ -1578,7 +1670,7 @@ impl PyCategorical {
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                 Ok(index as usize)
             }
-            #[cfg(feature = "burn-backend")]
+
             DistributionImpl::BurnCategorical(dist) => {
                 let tensor = dist.sample(&mut rng);
                 use aleator_core::backend::TensorOps;
@@ -1620,7 +1712,7 @@ impl PyCategorical {
                 let float_log_p = log_p.as_scalar();
                 Ok(PyFloat::new(py, float_log_p).into())
             }
-            #[cfg(feature = "burn-backend")]
+
             DistributionImpl::BurnCategorical(dist) => {
                 use aleator_core::backend::ComputeBackend;
                 use aleator_core::backend::burn::BurnBackend;
@@ -1644,7 +1736,7 @@ impl PyCategorical {
         let dist_impl = self.get_or_create_impl()?;
         match dist_impl.as_ref().unwrap() {
             DistributionImpl::NativeCategorical(_) => Ok("native"),
-            #[cfg(feature = "burn-backend")]
+
             DistributionImpl::BurnCategorical(_) => Ok("burn"),
             _ => unreachable!("Categorical distribution should only contain Categorical variants"),
         }
@@ -1714,9 +1806,31 @@ impl PyCategorical {
         let impl_ = self.get_or_create_impl()?;
         match impl_.as_ref().unwrap() {
             DistributionImpl::NativeCategorical(dist) => Ok(f(dist)),
-            #[cfg(feature = "burn-backend")]
+
             DistributionImpl::BurnCategorical(_) => Err(PyTypeError::new_err(
                 "Distribution is using burn backend, but native backend is required",
+            )),
+            _ => unreachable!("Categorical distribution should only contain Categorical variants"),
+        }
+    }
+
+    /// Access the underlying burn distribution for low-level operations.
+    ///
+    /// This method provides access to the concrete burn distribution type
+    /// for use with contexts that expect a concrete distribution type.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the distribution is not using the burn backend.
+    pub fn with_burn_distribution<F, R>(&self, f: F) -> PyResult<R>
+    where
+        F: FnOnce(&aleator_core::distributions::Categorical<BurnBackend<Autodiff<NdArray<f64>>>>) -> R,
+    {
+        let impl_ = self.get_or_create_impl()?;
+        match impl_.as_ref().unwrap() {
+            DistributionImpl::BurnCategorical(dist) => Ok(f(dist)),
+            DistributionImpl::NativeCategorical(_) => Err(PyTypeError::new_err(
+                "Distribution is using native backend, but burn backend is required",
             )),
             _ => unreachable!("Categorical distribution should only contain Categorical variants"),
         }
@@ -1742,7 +1856,7 @@ impl PyCategorical {
                 let dist = core_categorical(backend.as_ref(), &self.probs);
                 Ok(DistributionImpl::NativeCategorical(dist))
             }
-            #[cfg(feature = "burn-backend")]
+
             BackendSelection::Burn(backend) => {
                 let dist = core_categorical(backend.as_ref(), &self.probs);
                 Ok(DistributionImpl::BurnCategorical(dist))
@@ -1753,14 +1867,15 @@ impl PyCategorical {
 
 /// Create a Categorical distribution
 ///
+/// Factory function for Categorical distribution.
+///
 /// Args:
+///     backend: Backend to use (NativeBackend or BurnBackend)
 ///     probs: Probability weights for each category (will be normalized)
-///     backend: Optional backend to use (NativeBackend or BurnBackend)
 ///
 /// Returns:
 ///     Categorical distribution instance
 #[pyfunction]
-#[pyo3(signature = (probs, *, backend=None))]
-pub fn categorical(probs: Vec<f64>, backend: Option<&Bound<'_, PyAny>>) -> PyResult<PyCategorical> {
-    PyCategorical::new(probs, backend)
+pub fn categorical(backend: &Bound<'_, PyAny>, probs: Vec<f64>) -> PyResult<PyCategorical> {
+    PyCategorical::new(probs, Some(backend))
 }

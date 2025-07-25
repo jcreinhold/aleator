@@ -47,11 +47,11 @@ version.workspace = true
 workspace = true
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib"]
 name = "aleator_py"
 
 [dependencies]
-aleator = { path = "../aleator" }
+aleator = { path = "../aleator", features = ["burn-backend"] }
 aleator-core = { path = "../aleator-core" }
 burn = { workspace = true, optional = true, features = ["autodiff", "ndarray"] }
 numpy = "0.25"
@@ -76,8 +76,8 @@ lto = true
 # Optional Burn backend for automatic differentiation support
 burn-backend = ["aleator-core/burn-backend", "aleator/burn-backend", "burn"]
 
-# Default features - notably does NOT include extension-module
-default = ["std"]
+# Default features - includes burn-backend since Python users need autodiff
+default = ["burn-backend", "std"]
 
 # PyO3 extension-module feature - MUST be optional (not default) to allow tests to run
 # When enabled:

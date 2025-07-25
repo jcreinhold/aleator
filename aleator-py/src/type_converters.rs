@@ -10,14 +10,12 @@ use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3::types::{PyFloat, PyList, PyTuple};
 
-#[cfg(feature = "burn-backend")]
 use crate::burn_backend::PyAutodiffScalar;
 
 /// Backend-agnostic value type that can represent either a float or `AutodiffScalar`
 #[derive(Clone)]
 pub enum BackendValue {
     Float(f64),
-    #[cfg(feature = "burn-backend")]
     Autodiff(PyAutodiffScalar),
 }
 
@@ -30,7 +28,7 @@ impl BackendValue {
         }
 
         // Try AutodiffScalar
-        #[cfg(feature = "burn-backend")]
+
         if let Ok(scalar) = obj.extract::<PyRef<PyAutodiffScalar>>() {
             return Ok(Self::Autodiff(scalar.clone()));
         }
@@ -42,7 +40,7 @@ impl BackendValue {
     pub fn to_py(&self, py: Python) -> PyResult<PyObject> {
         match self {
             Self::Float(v) => Ok(PyFloat::new(py, *v).into()),
-            #[cfg(feature = "burn-backend")]
+
             Self::Autodiff(scalar) => Py::new(py, scalar.clone()).map(Into::into),
         }
     }
@@ -51,7 +49,7 @@ impl BackendValue {
     pub fn as_float(&self) -> PyResult<f64> {
         match self {
             Self::Float(v) => Ok(*v),
-            #[cfg(feature = "burn-backend")]
+
             Self::Autodiff(scalar) => scalar.value(),
         }
     }
@@ -83,7 +81,6 @@ impl TypePreservingReturn {
     }
 
     /// Create a type-preserving return from an autodiff scalar
-    #[cfg(feature = "burn-backend")]
     pub fn from_autodiff(scalar: PyAutodiffScalar) -> Self {
         Self {
             value: BackendValue::Autodiff(scalar),
@@ -95,7 +92,7 @@ impl TypePreservingReturn {
     pub fn matching(input: &BackendValue, output_value: f64) -> Self {
         match input {
             BackendValue::Float(_) => Self::from_float(output_value),
-            #[cfg(feature = "burn-backend")]
+
             BackendValue::Autodiff(_) => {
                 // Create new autodiff scalar with the output value
                 use aleator_core::backend::ComputeBackend;
@@ -152,7 +149,6 @@ pub mod checks {
     }
 
     /// Check if a Python object is an `AutodiffScalar`
-    #[cfg(feature = "burn-backend")]
     pub fn is_autodiff_scalar(obj: &Bound<'_, PyAny>) -> bool {
         obj.extract::<PyRef<PyAutodiffScalar>>().is_ok()
     }
@@ -163,7 +159,6 @@ pub mod checks {
             return true;
         }
 
-        #[cfg(feature = "burn-backend")]
         if is_autodiff_scalar(obj) {
             return true;
         }

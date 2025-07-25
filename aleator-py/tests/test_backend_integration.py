@@ -9,7 +9,7 @@ import time
 import numpy as np
 import pytest
 
-import aleator_py as aleator
+import aleator
 
 
 class TestBackendIntegration:
@@ -41,7 +41,7 @@ class TestBackendIntegration:
         bernoulli_dist = aleator.bernoulli(self.backend, 0.7)
         assert bernoulli_dist.p == 0.7
 
-        categorical_dist = aleator.categorical(self.backend, [0.2, 0.3, 0.5])
+        categorical_dist = aleator.categorical([0.2, 0.3, 0.5], backend=self.backend)
         assert len(categorical_dist.probs) == 3
 
     def test_sampling_consistency(self):
@@ -130,7 +130,7 @@ class TestBackendIntegration:
             aleator.categorical(self.backend, [])  # Empty probabilities
 
         with pytest.raises(ValueError):
-            aleator.categorical(self.backend, [0.3, 0.3, 0.3])  # Don't sum to 1
+            aleator.categorical([0.3, 0.3, 0.3], backend=self.backend)  # Don't sum to 1
 
     def test_numpy_integration(self):
         """Test seamless integration with NumPy arrays."""
@@ -175,7 +175,7 @@ class TestBackendIntegration:
         assert set(unique_values).issubset({0.0, 1.0})
 
         # Categorical should be integers in [0, n)
-        categorical_dist = aleator.categorical(self.backend, [0.2, 0.3, 0.5])
+        categorical_dist = aleator.categorical([0.2, 0.3, 0.5], backend=self.backend)
         samples = categorical_dist.sample_n(1000, seed=42)
         assert all(samples >= 0)
         assert all(samples < 3)
@@ -260,7 +260,7 @@ class TestBackendIntegration:
             aleator.gamma(self.backend, 2.0, 1.0),
             aleator.uniform(self.backend, 0.0, 1.0),
             aleator.bernoulli(self.backend, 0.5),
-            aleator.categorical(self.backend, [0.25, 0.25, 0.25, 0.25]),
+            aleator.categorical([0.25, 0.25, 0.25, 0.25], backend=self.backend),
         ]
 
         # Sample from all distributions

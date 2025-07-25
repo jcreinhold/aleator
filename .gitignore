@@ -42,7 +42,7 @@ uv.lock
 
 # PyO3/Maturin
 *.whl
-aleator-py/python/aleator_py/_aleator_py*.so
+aleator-py/python/aleator/_aleator*.so
 
 # Benchmarks
 benchmarks/results/

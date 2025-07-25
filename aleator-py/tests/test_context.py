@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-import aleator_py as aleator
+import aleator
 
 
 class TestContext:

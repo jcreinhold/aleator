@@ -5,30 +5,21 @@
 
 #![allow(dead_code)] // This module will be used when HMC is fully implemented
 
-#[cfg(feature = "burn-backend")]
 use aleator::context::{Context, ContextError};
-#[cfg(feature = "burn-backend")]
 use aleator::inference::Program;
-#[cfg(feature = "burn-backend")]
 use aleator_core::backend::burn::BurnBackend;
-#[cfg(feature = "burn-backend")]
 use burn::backend::{Autodiff, NdArray};
-#[cfg(not(feature = "burn-backend"))]
-use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
-#[cfg(feature = "burn-backend")]
 use std::sync::Arc;
 
 /// Python program wrapper for burn backend
 ///
 /// This struct wraps a Python callable to implement the Rust Program trait,
 /// allowing Python functions to be used with gradient-based inference methods.
-#[cfg(feature = "burn-backend")]
 pub struct PyBurnProgram {
     pub callable: Arc<PyObject>,
 }
 
-#[cfg(feature = "burn-backend")]
 impl PyBurnProgram {
     pub fn new(callable: PyObject) -> Self {
         Self {
@@ -37,7 +28,6 @@ impl PyBurnProgram {
     }
 }
 
-#[cfg(feature = "burn-backend")]
 impl Program<BurnBackend<Autodiff<NdArray<f64>>>> for PyBurnProgram {
     type Output = ();
 
@@ -65,20 +55,9 @@ impl Program<BurnBackend<Autodiff<NdArray<f64>>>> for PyBurnProgram {
 /// Create a burn program from a Python callable
 #[pyfunction]
 pub fn create_burn_program(callable: PyObject) -> PyResult<PyObject> {
-    #[cfg(feature = "burn-backend")]
-    {
-        Python::with_gil(|_py| {
-            // For now, just return the callable back
-            // In a full implementation, we would create a proper wrapper
-            Ok(callable)
-        })
-    }
-
-    #[cfg(not(feature = "burn-backend"))]
-    {
-        let _ = callable;
-        Err(PyRuntimeError::new_err(
-            "Burn backend is not available. Install with burn-backend feature.",
-        ))
-    }
+    Python::with_gil(|_py| {
+        // For now, just return the callable back
+        // In a full implementation, we would create a proper wrapper
+        Ok(callable)
+    })
 }

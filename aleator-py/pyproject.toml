@@ -14,7 +14,7 @@ dependencies = ["numpy>=2.0.0", "typing-extensions>=4.12.0"]
 description = "Python bindings for Aleator probabilistic programming library"
 keywords = ["bayesian", "mcmc", "probabilistic-programming", "statistics"]
 license = "MIT"
-name = "aleator-py"
+name = "aleator"
 readme = "README.md"
 requires-python = ">=3.13"
 version = "0.1.0"
@@ -40,8 +40,8 @@ dev = [
 # IMPORTANT: This enables the extension-module feature when building wheels.
 # This feature is NOT enabled by default in Cargo.toml to allow tests to run.
 # See README_DEVELOPMENT.md for detailed explanation of this configuration.
-features = ["extension-module"]
-module-name = "aleator_py._aleator_py"
+features = ["burn-backend", "extension-module"]
+module-name = "aleator._aleator"
 python-source = "python"
 
 [tool.ruff]
@@ -75,7 +75,7 @@ select = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["aleator_py"]
+known-first-party = ["aleator"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/*.pyi" = ["F401"]

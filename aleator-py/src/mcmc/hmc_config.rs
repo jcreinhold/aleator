@@ -1,9 +1,6 @@
 //! HMC configuration for Python bindings
 
-#[cfg(feature = "burn-backend")]
 use aleator::inference::mcmc::hmc::HMCConfig as RustHMCConfig;
-#[cfg(not(feature = "burn-backend"))]
-use pyo3::exceptions::PyRuntimeError;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
@@ -24,15 +21,10 @@ use pyo3::prelude::*;
 ///     >>> config = aleator.HMCConfig(step_size=0.05, num_leapfrog_steps=20)
 ///     >>> config.adapt_step_size = False  # Disable step size adaptation
 #[pyclass(name = "HMCConfig")]
-#[derive(Clone)]
 pub struct PyHMCConfig {
-    #[cfg(feature = "burn-backend")]
     pub inner: RustHMCConfig,
-    #[cfg(not(feature = "burn-backend"))]
-    _placeholder: std::marker::PhantomData<()>,
 }
 
-#[cfg(feature = "burn-backend")]
 #[pymethods]
 impl PyHMCConfig {
     #[new]
@@ -44,7 +36,7 @@ impl PyHMCConfig {
         target_accept_rate=0.65,
         max_energy_divergence=1000.0
     ))]
-    fn new(
+    pub fn new(
         step_size: f64,
         num_leapfrog_steps: usize,
         adapt_mass_matrix: bool,
@@ -74,8 +66,9 @@ impl PyHMCConfig {
         let config = RustHMCConfig::new()
             .step_size(step_size)
             .num_leapfrog_steps(num_leapfrog_steps)
-            .adapt_mass_matrix(adapt_mass_matrix)
+            .diagonal_mass_matrix(vec![1.0, 2.0])
             .adapt_step_size(adapt_step_size)
+            .adapt_mass_matrix(adapt_mass_matrix)
             .target_accept_rate(target_accept_rate)
             .max_energy_divergence(max_energy_divergence);
 
@@ -90,7 +83,7 @@ impl PyHMCConfig {
 
     /// Set the step size
     #[setter]
-    fn set_step_size(&mut self, step_size: f64) -> PyResult<()> {
+    pub fn set_step_size(&mut self, step_size: f64) -> PyResult<()> {
         if step_size <= 0.0 || !step_size.is_finite() {
             return Err(PyValueError::new_err("Step size must be positive and finite"));
         }
@@ -106,7 +99,7 @@ impl PyHMCConfig {
 
     /// Set the number of leapfrog steps
     #[setter]
-    fn set_num_leapfrog_steps(&mut self, steps: usize) -> PyResult<()> {
+    pub fn set_num_leapfrog_steps(&mut self, steps: usize) -> PyResult<()> {
         if steps == 0 {
             return Err(PyValueError::new_err("Number of leapfrog steps must be at least 1"));
         }
@@ -116,37 +109,37 @@ impl PyHMCConfig {
 
     /// Get whether to adapt mass matrix
     #[getter]
-    const fn adapt_mass_matrix(&self) -> bool {
+    pub fn adapt_mass_matrix(&self) -> bool {
         self.inner.adapt_mass_matrix
     }
 
     /// Set whether to adapt mass matrix
     #[setter]
-    const fn set_adapt_mass_matrix(&mut self, adapt: bool) {
+    pub fn set_adapt_mass_matrix(&mut self, adapt: bool) {
         self.inner.adapt_mass_matrix = adapt;
     }
 
     /// Get whether to adapt step size
     #[getter]
-    const fn adapt_step_size(&self) -> bool {
+    pub fn adapt_step_size(&self) -> bool {
         self.inner.adapt_step_size
     }
 
     /// Set whether to adapt step size
     #[setter]
-    const fn set_adapt_step_size(&mut self, adapt: bool) {
+    pub fn set_adapt_step_size(&mut self, adapt: bool) {
         self.inner.adapt_step_size = adapt;
     }
 
     /// Get the target acceptance rate
     #[getter]
-    const fn target_accept_rate(&self) -> f64 {
+    pub fn target_accept_rate(&self) -> f64 {
         self.inner.target_accept_rate
     }
 
     /// Set the target acceptance rate
     #[setter]
-    fn set_target_accept_rate(&mut self, rate: f64) -> PyResult<()> {
+    pub fn set_target_accept_rate(&mut self, rate: f64) -> PyResult<()> {
         if rate <= 0.0 || rate >= 1.0 {
             return Err(PyValueError::new_err("Target acceptance rate must be in (0, 1)"));
         }
@@ -162,7 +155,7 @@ impl PyHMCConfig {
 
     /// Set the maximum energy divergence
     #[setter]
-    fn set_max_energy_divergence(&mut self, max_divergence: f64) -> PyResult<()> {
+    pub fn set_max_energy_divergence(&mut self, max_divergence: f64) -> PyResult<()> {
         if max_divergence <= 0.0 || !max_divergence.is_finite() {
             return Err(PyValueError::new_err(
                 "Maximum energy divergence must be positive and finite",
@@ -183,32 +176,5 @@ impl PyHMCConfig {
             self.inner.target_accept_rate,
             self.inner.max_energy_divergence
         )
-    }
-}
-
-// When burn-backend is not available, provide a stub implementation
-#[cfg(not(feature = "burn-backend"))]
-#[pymethods]
-impl PyHMCConfig {
-    #[new]
-    #[pyo3(signature = (
-        step_size=0.1,
-        num_leapfrog_steps=10,
-        adapt_mass_matrix=true,
-        adapt_step_size=true,
-        target_accept_rate=0.65,
-        max_energy_divergence=1000.0
-    ))]
-    fn new(
-        _step_size: f64,
-        _num_leapfrog_steps: usize,
-        _adapt_mass_matrix: bool,
-        _adapt_step_size: bool,
-        _target_accept_rate: f64,
-        _max_energy_divergence: f64,
-    ) -> PyResult<Self> {
-        Err(PyRuntimeError::new_err(
-            "HMCConfig requires the burn-backend feature. Install with: pip install aleator[burn]",
-        ))
     }
 }
