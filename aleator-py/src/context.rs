@@ -6,7 +6,7 @@ use crate::distributions::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormal
 use crate::error::context_error_to_pyerr;
 use crate::trace::PyExecutionTrace;
 use aleator::context::Context as RustContext;
-use aleator_core::backend::{NativeBackend, TensorOps};
+use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
 use numpy::{IntoPyArray, PyArray1, PyArrayMethods};
 use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
@@ -123,13 +123,36 @@ impl PyContext {
                 Ok(result.as_scalar())
             }
 
-            ContextBackend::Burn { .. } => {
-                // For burn backend, we need to use with_burn_distribution methods
-                // TODO: Implement with_burn_distribution methods on distributions
-                // For now, return an error indicating this needs implementation
-                Err(PyRuntimeError::new_err(
-                    "Burn backend sampling not yet implemented. Need with_burn_distribution methods.",
-                ))
+            ContextBackend::Burn { context, .. } => {
+                let mut ctx = context
+                    .lock()
+                    .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
+
+                // Try each distribution type using with_burn_distribution
+                let result = if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
+                    dist.with_burn_distribution(|inner| ctx.sample(name.to_string(), inner))?
+                        .map_err(context_error_to_pyerr)?
+                } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
+                    dist.with_burn_distribution(|inner| ctx.sample(name.to_string(), inner))?
+                        .map_err(context_error_to_pyerr)?
+                } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
+                    dist.with_burn_distribution(|inner| ctx.sample(name.to_string(), inner))?
+                        .map_err(context_error_to_pyerr)?
+                } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
+                    dist.with_burn_distribution(|inner| ctx.sample(name.to_string(), inner))?
+                        .map_err(context_error_to_pyerr)?
+                } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
+                    dist.with_burn_distribution(|inner| ctx.sample(name.to_string(), inner))?
+                        .map_err(context_error_to_pyerr)?
+                } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
+                    dist.with_burn_distribution(|inner| ctx.sample(name.to_string(), inner))?
+                        .map_err(context_error_to_pyerr)?
+                } else {
+                    return Err(PyTypeError::new_err("Unsupported distribution type"));
+                };
+
+                // Convert burn tensor to f64
+                Ok(result.as_scalar())
             }
         }
     }
@@ -171,13 +194,36 @@ impl PyContext {
                 }
             }
 
-            ContextBackend::Burn { .. } => {
-                // For burn backend, we need to use with_burn_distribution methods
-                // TODO: Implement with_burn_distribution methods on distributions
-                // For now, return an error indicating this needs implementation
-                Err(PyRuntimeError::new_err(
-                    "Burn backend observation not yet implemented. Need with_burn_distribution methods.",
-                ))
+            ContextBackend::Burn { context, backend } => {
+                let mut ctx = context
+                    .lock()
+                    .map_err(|_| PyRuntimeError::new_err("Failed to lock context"))?;
+
+                // Convert f64 to burn tensor
+                let value_tensor = backend.scalar(value);
+
+                // Try each distribution type using with_burn_distribution
+                if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
+                    dist.with_burn_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
+                        .map_err(context_error_to_pyerr)
+                } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
+                    dist.with_burn_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
+                        .map_err(context_error_to_pyerr)
+                } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
+                    dist.with_burn_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
+                        .map_err(context_error_to_pyerr)
+                } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
+                    dist.with_burn_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
+                        .map_err(context_error_to_pyerr)
+                } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
+                    dist.with_burn_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
+                        .map_err(context_error_to_pyerr)
+                } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
+                    dist.with_burn_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
+                        .map_err(context_error_to_pyerr)
+                } else {
+                    return Err(PyTypeError::new_err("Unsupported distribution type"));
+                }
             }
         }
     }
@@ -392,15 +438,21 @@ impl PyContext {
     /// Note: Returns PyNativeBackend for backwards compatibility, even if using burn backend.
     /// In the future, this could return a union type or be replaced with backend-specific methods.
     #[getter]
-    pub fn backend(&self) -> PyResult<PyNativeBackend> {
+    pub fn backend(&self, py: Python<'_>) -> PyResult<PyObject> {
         match &self.backend_context {
-            ContextBackend::Native { backend, .. } => Ok(PyNativeBackend {
-                inner: Arc::clone(backend),
-            }),
+            ContextBackend::Native { backend, .. } => {
+                let native_backend = PyNativeBackend {
+                    inner: Arc::clone(backend),
+                };
+                Ok(native_backend.into_pyobject(py)?.into())
+            }
 
-            ContextBackend::Burn { .. } => Err(PyRuntimeError::new_err(
-                "Cannot get NativeBackend from context using BurnBackend. Use dedicated methods instead.",
-            )),
+            ContextBackend::Burn { backend, .. } => {
+                let burn_backend = PyBurnBackend {
+                    inner: Arc::clone(backend),
+                };
+                Ok(burn_backend.into_pyobject(py)?.into())
+            }
         }
     }
 }

@@ -12,6 +12,31 @@ pub struct PyMCMCResult {
     pub inner: RustMCMCResult<f64>,
 }
 
+impl PyMCMCResult {
+    /// Convert from `MCMCResult<Vec<f64>>` to `PyMCMCResult`
+    /// This flattens the vector samples into scalar samples
+    pub fn from_mcmc_result(result: RustMCMCResult<Vec<f64>>) -> Self {
+        // For HMC, we get Vec<f64> for each sample (multiple parameters)
+        // For now, we'll just take the first parameter
+        // In a full implementation, we'd handle multiple parameters properly
+        let samples: Vec<f64> = result.samples.iter().filter_map(|v| v.first().copied()).collect();
+
+        let chains: Vec<Vec<f64>> = result
+            .chains
+            .iter()
+            .map(|chain| chain.iter().filter_map(|v| v.first().copied()).collect())
+            .collect();
+
+        let inner = RustMCMCResult {
+            samples,
+            chains,
+            diagnostics: result.diagnostics,
+        };
+
+        Self { inner }
+    }
+}
+
 #[pymethods]
 impl PyMCMCResult {
     /// Get all samples as numpy array

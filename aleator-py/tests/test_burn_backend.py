@@ -7,15 +7,6 @@ import pytest
 import aleator
 
 
-class TestBurnBackendAvailability:
-    """Test burn backend availability."""
-
-    def test_error_when_burn_not_available(self):
-        """Test error messages when burn backend is not available."""
-        with pytest.raises(RuntimeError, match="Burn backend not available"):
-            aleator.AutodiffScalar(1.0)
-
-
 class TestAutodiffScalar:
     """Test AutodiffScalar functionality."""
 

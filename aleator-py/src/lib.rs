@@ -63,6 +63,7 @@ fn _aleator(m: &Bound<'_, PyModule>) -> PyResult<()> {
 
     // HMC types
     m.add_class::<mcmc::PyHMCConfig>()?;
+    m.add_class::<mcmc::PyHMC>()?;
 
     // Init method types and factory functions
     m.add_class::<init_method::PyInitMethod>()?;

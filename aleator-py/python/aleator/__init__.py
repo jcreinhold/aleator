@@ -17,6 +17,7 @@ from ._aleator import (
     Gamma,
     Gradients,
     # HMC
+    HMC,
     HMCConfig,
     # Init methods
     InitMethod,
@@ -93,6 +94,7 @@ __all__ = [
     "Gradients",
     "backward",
     # HMC
+    "HMC",
     "HMCConfig",
     # Version
     "__version__",

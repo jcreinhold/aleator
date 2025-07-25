@@ -77,11 +77,11 @@ impl PyMetropolisHastings {
                 |ctx: &mut RustMCMCContext<NativeBackend>| -> Result<f64, ContextError> {
                     // Acquire GIL only when calling Python
                     Python::with_gil(|py| {
-                        // Create a temporary Python context wrapper
-                        let py_ctx = PyMCMCContext {
-                            ctx_ptr: std::ptr::from_mut(ctx),
-                            backend: std::ptr::from_ref::<NativeBackend<f64>>(ctx.backend()),
-                        };
+                        // Create a temporary Python context wrapper using the unified API
+                        let py_ctx = PyMCMCContext::from_native_mcmc_context(
+                            std::ptr::from_mut(ctx),
+                            std::ptr::from_ref::<NativeBackend<f64>>(ctx.backend()),
+                        );
 
                         // Create Python object
                         let py_ctx_ref = Py::new(py, py_ctx)?;
@@ -89,6 +89,9 @@ impl PyMetropolisHastings {
                         // Call the Python program function
                         let result = program_wrapper.call1(py, (py_ctx_ref.clone_ref(py),))?;
                         let value: f64 = result.extract(py)?;
+
+                        // Invalidate the context to prevent use after this scope
+                        py_ctx_ref.borrow_mut(py).invalidate();
 
                         // Explicitly drop the Python object while we still have the GIL
                         // This ensures it's dropped on the same thread that created it

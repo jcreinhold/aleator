@@ -21,6 +21,7 @@ use pyo3::prelude::*;
 ///     >>> config = aleator.HMCConfig(step_size=0.05, num_leapfrog_steps=20)
 ///     >>> config.adapt_step_size = False  # Disable step size adaptation
 #[pyclass(name = "HMCConfig")]
+#[derive(Clone)]
 pub struct PyHMCConfig {
     pub inner: RustHMCConfig,
 }
@@ -66,7 +67,6 @@ impl PyHMCConfig {
         let config = RustHMCConfig::new()
             .step_size(step_size)
             .num_leapfrog_steps(num_leapfrog_steps)
-            .diagonal_mass_matrix(vec![1.0, 2.0])
             .adapt_step_size(adapt_step_size)
             .adapt_mass_matrix(adapt_mass_matrix)
             .target_accept_rate(target_accept_rate)

@@ -28,6 +28,15 @@ impl PyBurnBackend {
     pub(crate) fn inner_backend(&self) -> &Arc<BurnBackend<Autodiff<NdArray<f64>>>> {
         &self.inner
     }
+
+    /// Create a new `PyBurnBackend` for internal use
+    #[allow(dead_code)] // May be used in future when we allow direct backend instantiation
+    pub(crate) fn new_internal() -> Self {
+        let backend = BurnBackend::<Autodiff<NdArray<f64>>>::new();
+        Self {
+            inner: Arc::new(backend),
+        }
+    }
 }
 
 #[pymethods]
