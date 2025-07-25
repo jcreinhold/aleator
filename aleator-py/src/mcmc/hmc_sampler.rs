@@ -77,23 +77,42 @@ impl PyHMC {
     /// Args:
     ///     num_samples (int): Number of samples to generate
     ///     num_warmup (int, optional): Number of warmup samples. Default: 0
+    ///     chains (int, optional): Number of parallel chains to run. Default: 1
+    ///     seed (int, optional): Random seed for reproducibility. Default: None
     ///
     /// Returns:
-    ///     dict: Dictionary mapping parameter names to lists of samples
+    ///     dict: When chains=1, returns dict[str, list[float]]
+    ///     list: When chains>1, returns list[dict[str, list[float]]] for each chain
     ///
     /// Example:
     ///     >>> def model(ctx):
     ///     ...     theta = ctx.sample("theta", aleator.beta(ctx.backend, 2.0, 5.0))
     ///     ...
     ///     >>> hmc = aleator.HMC(model)
+    ///     >>> # Single chain
     ///     >>> samples = hmc.sample(1000, num_warmup=500)
     ///     >>> print(f"Mean theta: {np.mean(samples['theta'])}")
-    #[pyo3(signature = (num_samples, num_warmup=0))]
-    pub fn sample(&self, num_samples: usize, num_warmup: usize) -> PyResult<PyObject> {
+    ///     >>> # Multiple chains
+    ///     >>> chains = hmc.sample(1000, num_warmup=500, chains=4)
+    ///     >>> print(f"R-hat: {compute_rhat(chains)}")
+    #[pyo3(signature = (num_samples, num_warmup=0, chains=1, seed=None))]
+    pub fn sample(
+        &self,
+        num_samples: usize,
+        num_warmup: usize,
+        chains: usize,
+        seed: Option<u64>,
+    ) -> PyResult<PyObject> {
         // Validate parameters
         if num_samples == 0 {
             return Err(pyo3::exceptions::PyValueError::new_err(
                 "Number of samples must be positive",
+            ));
+        }
+
+        if chains == 0 {
+            return Err(pyo3::exceptions::PyValueError::new_err(
+                "Number of chains must be positive",
             ));
         }
 
@@ -106,11 +125,12 @@ impl PyHMC {
         // Create burn backend
         let backend = BurnBackend::<Autodiff<NdArray<f64>>>::new();
 
-        // Create MCMC config with single chain for HMC
+        // Create MCMC config with user-specified chains
         let mcmc_config = RustMCMCConfig::default()
-            .chains(1)
+            .chains(chains)
             .warmup(num_warmup)
-            .samples(num_samples);
+            .samples(num_samples)
+            .seed(seed);
 
         // Run HMC sampling
         let result = self
@@ -121,24 +141,67 @@ impl PyHMC {
         // Get parameter names from the burn program
         let param_names = super::burn_program::get_parameter_names();
 
-        // Convert to Python dict of samples
+        // Convert results based on number of chains
         Python::with_gil(|py| {
-            let dict = pyo3::types::PyDict::new(py);
+            if chains == 1 {
+                // Single chain: return dict[str, list[float]]
+                let dict = pyo3::types::PyDict::new(py);
 
-            // Extract samples for each parameter
-            for (param_idx, param_name) in param_names.iter().enumerate() {
-                let param_samples: Vec<f64> = result
-                    .samples
-                    .iter()
-                    .filter_map(|v| v.get(param_idx).copied())
-                    .collect();
+                // Extract samples for each parameter
+                for (param_idx, param_name) in param_names.iter().enumerate() {
+                    let param_samples: Vec<f64> = result
+                        .samples
+                        .iter()
+                        .filter_map(|v| v.get(param_idx).copied())
+                        .collect();
 
-                // Convert Vec<f64> to Python list
-                let py_list = pyo3::types::PyList::new(py, param_samples)?;
-                dict.set_item(param_name, py_list)?;
+                    // Convert Vec<f64> to Python list
+                    let py_list = pyo3::types::PyList::new(py, param_samples)?;
+                    dict.set_item(param_name, py_list)?;
+                }
+
+                Ok(dict.into())
+            } else {
+                // Multiple chains: return list[dict[str, list[float]]]
+                let chain_list = pyo3::types::PyList::empty(py);
+
+                // TODO: This needs to be updated once parallel chains are implemented
+                // For now, we'll simulate multiple chains by running sequentially
+                // This is a temporary workaround until the Rust implementation supports parallel chains
+
+                for chain_id in 0..chains {
+                    // Create chain-specific config with offset seed
+                    let chain_config = RustMCMCConfig::default()
+                        .chains(1)
+                        .warmup(num_warmup)
+                        .samples(num_samples)
+                        .seed(seed.map(|s| s + chain_id as u64));
+
+                    // Run sampling for this chain
+                    let chain_result = self
+                        .sampler
+                        .sample(self.program.as_ref(), &backend, &chain_config)
+                        .map_err(inference_error_to_pyerr)?;
+
+                    // Convert chain results to dict
+                    let chain_dict = pyo3::types::PyDict::new(py);
+
+                    for (param_idx, param_name) in param_names.iter().enumerate() {
+                        let param_samples: Vec<f64> = chain_result
+                            .samples
+                            .iter()
+                            .filter_map(|v| v.get(param_idx).copied())
+                            .collect();
+
+                        let py_list = pyo3::types::PyList::new(py, param_samples)?;
+                        chain_dict.set_item(param_name, py_list)?;
+                    }
+
+                    chain_list.append(chain_dict)?;
+                }
+
+                Ok(chain_list.into())
             }
-
-            Ok(dict.into())
         })
     }
 
