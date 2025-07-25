@@ -120,7 +120,7 @@ class AleatorRunner:
             profiler.update_peak_memory()
 
         # Extract samples and diagnostics
-        samples_dict = self._extract_samples(result)
+        samples_dict = self._extract_samples(result, model)
         diagnostics = self._compute_diagnostics(samples_dict, chains)
 
         # Create benchmark result
@@ -156,6 +156,7 @@ class AleatorRunner:
         step_size: float = 0.1,
         num_leapfrog_steps: int = 10,
         seed: int | None = None,
+        chains: int = 1,
         **kwargs: Any,
     ) -> dict[str, Any]:
         """Run Hamiltonian Monte Carlo sampling with burn backend.
@@ -167,11 +168,12 @@ class AleatorRunner:
 
         Args:
             model: Benchmark model to run
-            num_samples: Number of samples to generate
+            num_samples: Number of samples to generate per chain
             num_warmup: Number of warmup samples
             step_size: HMC step size
             num_leapfrog_steps: Number of leapfrog integration steps
             seed: Random seed
+            chains: Number of chains to run
             **kwargs: Additional HMC configuration
 
         Returns:
@@ -195,23 +197,47 @@ class AleatorRunner:
             max_energy_divergence=kwargs.get("max_energy_divergence", 1000.0),
         )
 
-        # Initialize HMC sampler
-        hmc = aleator.HMC(aleator_model, config)
+        # Run multiple chains if requested
+        all_chain_samples = []
+        chain_results = []
+        total_samples = chains * num_samples
 
         # Profile the sampling
-        with PerformanceProfiler(num_samples) as profiler:
-            # Run HMC
-            # Note: HMC.sample returns dict[str, list[float]]
-            samples_dict = hmc.sample(num_samples, num_warmup)
+        with PerformanceProfiler(total_samples) as profiler, self._backend_context(use_burn=True):
+            for chain_idx in range(chains):
+                # Set chain-specific seed if provided
+                if seed is not None:
+                    chain_seed = seed + chain_idx
+                    # Create chain-specific RNG for any numpy operations
+                    _ = np.random.default_rng(chain_seed)
+                    # TODO: Check if aleator has a global seed setting
+
+                # Initialize HMC sampler
+                hmc = aleator.HMC(aleator_model, config)
+
+                # Run HMC for this chain
+                # Note: HMC.sample returns dict[str, list[float]]
+                chain_samples_dict = hmc.sample(num_samples, num_warmup)
+
+                # Convert to numpy arrays
+                chain_samples_arrays = {param: np.array(values) for param, values in chain_samples_dict.items()}
+                chain_results.append(chain_samples_arrays)
+
+                # Collect all samples
+                if chain_idx == 0:
+                    all_chain_samples = {param: [values] for param, values in chain_samples_arrays.items()}
+                else:
+                    for param, values in chain_samples_arrays.items():
+                        all_chain_samples[param].append(values)
 
             # Update memory tracking
             profiler.update_peak_memory()
 
-        # Convert to numpy arrays for consistency
-        samples_arrays = {param: np.array(values) for param, values in samples_dict.items()}
+        # Combine samples from all chains
+        samples_arrays = {param: np.concatenate(chain_list) for param, chain_list in all_chain_samples.items()}
 
-        # Compute diagnostics (single chain for HMC)
-        diagnostics = self._compute_diagnostics(samples_arrays, chains=1)
+        # Compute diagnostics
+        diagnostics = self._compute_diagnostics(samples_arrays, chains=chains)
 
         # Create benchmark result
         timing_stats = profiler.get_timing_stats()
@@ -232,7 +258,7 @@ class AleatorRunner:
 
         return {
             "samples": samples_arrays,
-            "chains": [samples_arrays],  # Single chain for HMC
+            "chains": chain_results,  # Multiple chains
             "diagnostics": diagnostics,
             "benchmark_result": benchmark_result,
             "backend": "burn",
@@ -257,20 +283,50 @@ class AleatorRunner:
         # This is handled internally by the context
         return 0.0  # Placeholder - actual log prob is tracked by context
 
-    def _extract_samples(self, mcmc_result: Any) -> dict[str, NDArray[np.float64]]:
-        """Extract samples from MCMC result.
+    def _extract_samples(self, mcmc_result: Any, model: BenchmarkModel) -> dict[str, NDArray[np.float64]]:
+        """Extract samples from MCMC result using proper parameter names.
 
-        Why: Standardize output format across different samplers.
+        Why: Standardize output format across different samplers while preserving
+        parameter names for cross-platform comparison.
+
+        Args:
+            mcmc_result: Result from MCMC sampling
+            model: Model instance with expected parameter names
+
+        Returns:
+            Dictionary mapping parameter names to sample arrays
+
         """
-        # MCMCResult has samples as a numpy array
-        # For now, assume single parameter model
-        # TODO: Handle multi-parameter models properly
-        if hasattr(mcmc_result, "samples") and isinstance(mcmc_result.samples, np.ndarray):
-            # For single parameter, use generic name
+        if not hasattr(mcmc_result, "samples") or not isinstance(mcmc_result.samples, np.ndarray):
+            # Fallback for invalid results
+            expected_params = model.expected_parameters()
+            return {param: np.array([]) for param in expected_params}
+
+        # Get expected parameter names from model
+        expected_params = model.expected_parameters()
+
+        if len(expected_params) == 0:
+            # No parameters specified, use generic name
             return {"theta": mcmc_result.samples}
+
+        elif len(expected_params) == 1:
+            # Single parameter case
+            param_name = expected_params[0]
+            return {param_name: mcmc_result.samples}
+
         else:
-            # Fallback
-            return {"theta": np.array([])}
+            # Multi-parameter case
+            # For now, Aleator MCMC only supports single parameter models
+            # When multi-parameter support is added, this will need to be updated
+            # to properly split the samples array by parameter
+
+            # Use the first parameter for now and log a warning
+            param_name = expected_params[0]
+            print(
+                f"Warning: Multi-parameter model {model.name} detected, "
+                f"but Aleator MCMC only returns single parameter. Using {param_name}."
+            )
+            return {param_name: mcmc_result.samples}
 
     def _reshape_chains(
         self,

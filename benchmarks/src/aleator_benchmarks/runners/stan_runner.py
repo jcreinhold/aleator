@@ -3,6 +3,7 @@
 from typing import Any
 
 import cmdstanpy
+import numpy as np
 
 from ..models.base import BenchmarkModel
 from ..performance import BenchmarkResult, PerformanceProfiler
@@ -88,27 +89,47 @@ class StanRunner:
             profiler.update_peak_memory()
 
         # Extract results
-        samples_dict = fit.stan_variables()
+        stan_variables = fit.stan_variables()
 
-        # Get parameter of interest (first parameter by default)
+        # Get expected parameter names from model
         expected_params = model.expected_parameters()
+
+        # Create properly formatted sample dictionary matching Aleator format
+        formatted_samples = {}
+
         if expected_params:
-            primary_param = expected_params[0]
-            if primary_param in samples_dict:
-                combined_samples = samples_dict[primary_param].flatten()
+            # Use expected parameter names
+            for param_name in expected_params:
+                if param_name in stan_variables:
+                    # Stan returns samples as (chains, samples) or flattened
+                    param_samples = stan_variables[param_name]
+                    if param_samples.ndim > 1:
+                        # Flatten if multi-dimensional (chains x samples)
+                        formatted_samples[param_name] = param_samples.flatten()
+                    else:
+                        formatted_samples[param_name] = param_samples
+                else:
+                    # Parameter not found, create empty array
+                    formatted_samples[param_name] = np.array([])
+        # No expected parameters specified, use first available parameter
+        elif stan_variables:
+            first_key = next(iter(stan_variables.keys()))
+            param_samples = stan_variables[first_key]
+            if param_samples.ndim > 1:
+                formatted_samples["theta"] = param_samples.flatten()
             else:
-                # Fallback to first available parameter
-                first_key = next(iter(samples_dict.keys()))
-                combined_samples = samples_dict[first_key].flatten()
+                formatted_samples["theta"] = param_samples
         else:
-            # If no expected parameters, use first available
-            first_key = next(iter(samples_dict.keys()))
-            combined_samples = samples_dict[first_key].flatten()
+            formatted_samples["theta"] = np.array([])
+
+        # Get primary parameter for chain extraction and diagnostics
+        primary_param = expected_params[0] if expected_params else "theta"
+        combined_samples = formatted_samples.get(primary_param, np.array([]))
 
         # Extract chains for diagnostics
         param_chains = []
-        if expected_params and expected_params[0] in samples_dict:
-            param_samples = samples_dict[expected_params[0]]
+        if expected_params and expected_params[0] in stan_variables:
+            param_samples = stan_variables[expected_params[0]]
             if param_samples.ndim == 2:  # (chains, samples)
                 param_chains = [param_samples[i] for i in range(param_samples.shape[0])]
             else:  # Flattened
@@ -158,9 +179,9 @@ class StanRunner:
         )
 
         return {
-            "samples": combined_samples,
+            "samples": formatted_samples,
             "chains": param_chains,
-            "all_samples": samples_dict,
+            "all_samples": formatted_samples,
             "diagnostics": {
                 "r_hat": r_hat,
                 "ess_bulk": ess_bulk,

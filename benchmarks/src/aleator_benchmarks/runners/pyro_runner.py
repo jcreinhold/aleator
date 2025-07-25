@@ -1,5 +1,6 @@
 """Pyro model execution with NUTS."""
 
+import pickle
 from typing import Any
 
 import numpy as np
@@ -70,6 +71,18 @@ class PyroRunner:
         # Move data to device
         data = {k: v.to(self.device) for k, v in data.items()}
 
+        # Handle parameter name mapping for Pyro models
+        # Many Pyro models expect 'observations' instead of 'y'
+        if "y" in data and "observations" not in data:
+            data["observations"] = data["y"]
+
+        # Filter data to only include parameters expected by the Pyro model
+        # Most Pyro models in this benchmark only need 'observations'
+        import inspect
+
+        sig = inspect.signature(pyro_model)
+        filtered_data = {k: v for k, v in data.items() if k in sig.parameters}
+
         # Setup NUTS kernel
         nuts_kwargs = {
             "jit_compile": False,  # Start conservative, can enable for production
@@ -80,22 +93,50 @@ class PyroRunner:
         if step_size is not None:
             nuts_kwargs["step_size"] = step_size
 
+        # Set target acceptance probability if provided
+        if "target_accept_prob" in kwargs:
+            nuts_kwargs["target_accept_prob"] = kwargs["target_accept_prob"]
+
         nuts_kernel = NUTS(pyro_model, **nuts_kwargs)
 
         # Setup MCMC
         total_samples = num_chains * num_samples
-        mcmc = MCMC(
-            nuts_kernel,
-            num_samples=num_samples,
-            warmup_steps=warmup_steps,
-            num_chains=num_chains,
-            mp_context="spawn" if num_chains > 1 else None,
-        )
+
+        # Setup MCMC with multiprocessing detection
+        use_multiprocessing = num_chains > 1
+
+        # Test if model is serializable for multiprocessing
+        if use_multiprocessing:
+            try:
+                # Test serialization by attempting to pickle the model
+                pickle.dumps(pyro_model)
+                print("Model is serializable, using multiprocessing")
+                mcmc = MCMC(
+                    nuts_kernel,
+                    num_samples=num_samples,
+                    warmup_steps=warmup_steps,
+                    num_chains=num_chains,
+                    mp_context="spawn",
+                )
+            except (AttributeError, TypeError, pickle.PicklingError) as e:
+                # Multiprocessing failed due to serialization, use single-threaded
+                print(f"Warning: Model not serializable ({type(e).__name__}), using single-threaded mode")
+                use_multiprocessing = False
+
+        if not use_multiprocessing:
+            mcmc = MCMC(
+                nuts_kernel,
+                num_samples=num_samples,
+                warmup_steps=warmup_steps,
+                num_chains=1,  # Force single chain for compatibility
+                mp_context=None,
+            )
+            num_chains = 1  # Update chain count for downstream processing
 
         # Profile the sampling
         with PerformanceProfiler(total_samples) as profiler:
             # Run MCMC
-            mcmc.run(**data)
+            mcmc.run(**filtered_data)
 
             # Update memory tracking
             profiler.update_peak_memory()
@@ -103,44 +144,54 @@ class PyroRunner:
         # Extract results
         samples_dict = mcmc.get_samples()
 
-        # Get parameter of interest
+        # Get expected parameter names from model
         expected_params = model.expected_parameters()
+
+        # Create properly formatted sample dictionary matching Aleator/Stan format
+        formatted_samples = {}
+
         if expected_params:
-            primary_param = expected_params[0]
-            if primary_param in samples_dict:
-                param_samples = samples_dict[primary_param]
-            else:
-                # Fallback to first available parameter
-                first_key = next(iter(samples_dict.keys()))
-                param_samples = samples_dict[first_key]
-        else:
-            # If no expected parameters, use first available
+            # Use expected parameter names
+            for param_name in expected_params:
+                if param_name in samples_dict:
+                    # Convert tensor to numpy and flatten if needed
+                    param_samples = samples_dict[param_name]
+                    if isinstance(param_samples, torch.Tensor):
+                        param_samples_np = param_samples.cpu().numpy()
+                    else:
+                        param_samples_np = np.array(param_samples)
+
+                    if param_samples_np.ndim > 1:
+                        formatted_samples[param_name] = param_samples_np.flatten()
+                    else:
+                        formatted_samples[param_name] = param_samples_np
+                else:
+                    # Parameter not found, create empty array
+                    formatted_samples[param_name] = np.array([])
+        # No expected parameters specified, use first available parameter
+        elif samples_dict:
             first_key = next(iter(samples_dict.keys()))
             param_samples = samples_dict[first_key]
-
-        # Convert to numpy and flatten
-        if isinstance(param_samples, torch.Tensor):
-            param_samples_np = param_samples.cpu().numpy()
-        else:
-            param_samples_np = np.array(param_samples)
-
-        # Handle multidimensional parameters
-        if param_samples_np.ndim > 1:
-            # For multidimensional parameters, take the first dimension
-            combined_samples = param_samples_np.flatten()
-
-            # Extract chains (assuming shape is (total_samples,) or (chains, samples_per_chain))
-            if param_samples_np.ndim == 2 and param_samples_np.shape[0] == num_chains:
-                param_chains = [param_samples_np[i] for i in range(num_chains)]
+            if isinstance(param_samples, torch.Tensor):
+                param_samples_np = param_samples.cpu().numpy()
             else:
-                # Reconstruct chains from flattened samples
-                samples_per_chain = len(combined_samples) // num_chains
-                param_chains = [
-                    combined_samples[i * samples_per_chain : (i + 1) * samples_per_chain] for i in range(num_chains)
-                ]
+                param_samples_np = np.array(param_samples)
+
+            if param_samples_np.ndim > 1:
+                formatted_samples["theta"] = param_samples_np.flatten()
+            else:
+                formatted_samples["theta"] = param_samples_np
         else:
-            combined_samples = param_samples_np.flatten()
-            # Reconstruct chains
+            formatted_samples["theta"] = np.array([])
+
+        # Get primary parameter for chain extraction and diagnostics
+        primary_param = expected_params[0] if expected_params else "theta"
+        combined_samples = formatted_samples.get(primary_param, np.array([]))
+
+        # Extract chains for diagnostics
+        param_chains = []
+        if len(combined_samples) > 0:
+            # Reconstruct chains from flattened samples
             samples_per_chain = len(combined_samples) // num_chains
             param_chains = [
                 combined_samples[i * samples_per_chain : (i + 1) * samples_per_chain] for i in range(num_chains)
@@ -205,9 +256,9 @@ class PyroRunner:
         )
 
         return {
-            "samples": combined_samples,
+            "samples": formatted_samples,
             "chains": param_chains,
-            "all_samples": {k: v.cpu().numpy() if isinstance(v, torch.Tensor) else v for k, v in samples_dict.items()},
+            "all_samples": formatted_samples,
             "diagnostics": {
                 "r_hat": param_r_hat,
                 "ess": param_ess,

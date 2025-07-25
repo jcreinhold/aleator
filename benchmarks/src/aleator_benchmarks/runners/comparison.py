@@ -19,6 +19,70 @@ from .pyro_runner import PyroRunner
 from .stan_runner import StanRunner
 
 
+def _safe_extract_samples(result: dict[str, Any] | None, model: BenchmarkModel) -> dict[str, np.ndarray]:
+    """Safely extract samples from results, handling different data formats.
+
+    Args:
+        result: Result dictionary from a sampler (may be None)
+        model: Model instance for getting expected parameter names
+
+    Returns:
+        Dictionary mapping parameter names to sample arrays
+
+    """
+    if not result or "samples" not in result:
+        # No samples available
+        expected_params = model.expected_parameters()
+        return {param: np.array([]) for param in expected_params or ["theta"]}
+
+    samples = result["samples"]
+
+    if isinstance(samples, dict):
+        # Samples are already in dictionary format
+        return {key: np.asarray(value) for key, value in samples.items()}
+
+    elif isinstance(samples, np.ndarray):
+        # Samples are a numpy array, need to map to parameter names
+        expected_params = model.expected_parameters()
+        if len(expected_params) == 1:
+            return {expected_params[0]: samples}
+        elif len(expected_params) == 0:
+            return {"theta": samples}
+        else:
+            # Multi-parameter case - for now use first parameter name
+            print(f"Warning: Multi-parameter model but samples returned as single array. Using {expected_params[0]}.")
+            return {expected_params[0]: samples}
+
+    else:
+        # Unknown format, return empty
+        expected_params = model.expected_parameters()
+        return {param: np.array([]) for param in expected_params or ["theta"]}
+
+
+def _safe_extract_chains(result: dict[str, Any] | None, param_name: str) -> list[np.ndarray] | None:
+    """Safely extract chain data for a specific parameter.
+
+    Args:
+        result: Result dictionary from a sampler (may be None)
+        param_name: Name of parameter to extract
+
+    Returns:
+        List of chain arrays or None if not available
+
+    """
+    if not result or "chains" not in result:
+        return None
+
+    chains = result["chains"]
+    if not chains:
+        return None
+
+    try:
+        return [np.asarray(chain[param_name]) for chain in chains if param_name in chain]
+    except (KeyError, TypeError):
+        return None
+
+
 @dataclass
 class ComparisonResult:
     """Results from comparing implementations."""
@@ -115,50 +179,74 @@ class BenchmarkComparison:
         self.console.print(f"\n🔬 Benchmarking: {model.name}", style="bold blue")
         self.console.print(f"   {model.description}")
 
-        # Run Aleator
-        self.console.print("   Running Aleator...", end="")
+        # Run Aleator with HMC (matching Stan/Pyro)
+        self.console.print("   Running Aleator (HMC)...", end="")
         start_time = time.time()
         try:
-            aleator_result = self.aleator_runner.run_metropolis_hastings(model, **mcmc_config)
+            # Extract HMC-specific parameters with defaults matching Stan/Pyro
+            hmc_params = {
+                "num_samples": mcmc_config.get("samples", 1000),
+                "num_warmup": mcmc_config.get("warmup", 1000),
+                "step_size": mcmc_config.get("step_size", 1.0),  # Match Stan/Pyro default
+                "num_leapfrog_steps": mcmc_config.get("num_leapfrog_steps", 10),
+                "seed": mcmc_config.get("seed"),
+                "chains": mcmc_config.get("chains", 4),
+                # Align with Stan/Pyro defaults
+                "target_accept_rate": mcmc_config.get("target_accept_rate", 0.8),  # Match Stan's adapt_delta
+                "adapt_step_size": mcmc_config.get("adapt_step_size", True),
+                "adapt_mass_matrix": mcmc_config.get("adapt_mass_matrix", True),
+            }
+
+            aleator_result = self.aleator_runner.run_hmc(model, **hmc_params)
+            aleator_result["algorithm"] = "HMC"  # Add algorithm indicator
             aleator_time = time.time() - start_time
             self.console.print(f" ✓ ({aleator_time:.1f}s)", style="green")
         except Exception as e:
             aleator_result = None
             self.console.print(f" ✗ Error: {e}", style="red")
 
-        # Run Stan
+        # Run Stan with NUTS
         stan_result = None
         if self.stan_runner:
-            self.console.print("   Running Stan...", end="")
+            self.console.print("   Running Stan (NUTS)...", end="")
             start_time = time.time()
             try:
-                stan_result = self.stan_runner.run_sampling(
-                    model,
-                    chains=mcmc_config["chains"],
-                    iter_warmup=mcmc_config["warmup"],
-                    iter_sampling=mcmc_config["samples"],
-                    thin=mcmc_config["thin"],
-                    seed=mcmc_config["seed"],
-                )
+                # Stan uses adapt_delta for target acceptance rate
+                stan_params = {
+                    "chains": mcmc_config.get("chains", 4),
+                    "iter_warmup": mcmc_config.get("warmup", 1000),
+                    "iter_sampling": mcmc_config.get("samples", 1000),
+                    "thin": mcmc_config.get("thin", 1),
+                    "seed": mcmc_config.get("seed"),
+                    "adapt_delta": mcmc_config.get("adapt_delta", 0.8),  # Explicit for consistency
+                }
+
+                stan_result = self.stan_runner.run_sampling(model, **stan_params)
+                stan_result["algorithm"] = "NUTS"  # Add algorithm indicator
                 stan_time = time.time() - start_time
                 self.console.print(f" ✓ ({stan_time:.1f}s)", style="green")
             except Exception as e:
                 self.console.print(f" ✗ Error: {e}", style="red")
 
-        # Run Pyro
+        # Run Pyro with NUTS
         pyro_result = None
         if self.pyro_runner:
-            self.console.print("   Running Pyro...", end="")
+            self.console.print("   Running Pyro (NUTS)...", end="")
             start_time = time.time()
             try:
-                pyro_result = self.pyro_runner.run_sampling(
-                    model,
-                    num_samples=mcmc_config["samples"],
-                    warmup_steps=mcmc_config["warmup"],
-                    num_chains=mcmc_config["chains"],
-                    thin=mcmc_config["thin"],
-                    seed=mcmc_config["seed"],
-                )
+                # Pyro NUTS configuration
+                pyro_params = {
+                    "num_samples": mcmc_config.get("samples", 1000),
+                    "warmup_steps": mcmc_config.get("warmup", 1000),
+                    "num_chains": mcmc_config.get("chains", 4),
+                    "thin": mcmc_config.get("thin", 1),
+                    "seed": mcmc_config.get("seed"),
+                    "step_size": mcmc_config.get("step_size", 1.0),
+                    "target_accept_prob": mcmc_config.get("target_accept_prob", 0.8),  # Explicit for consistency
+                }
+
+                pyro_result = self.pyro_runner.run_sampling(model, **pyro_params)
+                pyro_result["algorithm"] = "NUTS"  # Add algorithm indicator
                 pyro_time = time.time() - start_time
                 self.console.print(f" ✓ ({pyro_time:.1f}s)", style="green")
             except Exception as e:
@@ -174,90 +262,130 @@ class BenchmarkComparison:
 
         # Cross-validation between implementations
         if aleator_result and stan_result:
-            # Extract samples for the first parameter (assuming single parameter)
-            aleator_param = next(iter(aleator_result["samples"].keys()))
-            stan_param = next(iter(stan_result["samples"].keys()))
+            # Safely extract samples from both implementations
+            aleator_samples = _safe_extract_samples(aleator_result, model)
+            stan_samples = _safe_extract_samples(stan_result, model)
 
-            # Extract chain data if available
-            aleator_chain_data = None
-            if aleator_result.get("chains"):
-                aleator_chain_data = [chain[aleator_param] for chain in aleator_result["chains"]]
+            # Find common parameters (use first common parameter)
+            common_params = set(aleator_samples.keys()) & set(stan_samples.keys())
+            if common_params:
+                param_name = next(iter(common_params))
 
-            stan_chain_data = None
-            if stan_result.get("chains"):
-                stan_chain_data = [chain[stan_param] for chain in stan_result["chains"]]
+                # Extract chain data if available
+                aleator_chain_data = _safe_extract_chains(aleator_result, param_name)
+                stan_chain_data = _safe_extract_chains(stan_result, param_name)
 
-            comparison_result.aleator_vs_stan = validate_posterior_equivalence(
-                aleator_result["samples"][aleator_param],
-                stan_result["samples"][stan_param],
-                aleator_chain_data,
-                stan_chain_data,
-            )
-            comparison_result.aleator_vs_stan_perf = compare_performance(
-                aleator_result["benchmark_result"],
-                stan_result["benchmark_result"],
-            )
+                comparison_result.aleator_vs_stan = validate_posterior_equivalence(
+                    aleator_samples[param_name],
+                    stan_samples[param_name],
+                    aleator_chain_data,
+                    stan_chain_data,
+                )
+                comparison_result.aleator_vs_stan_perf = compare_performance(
+                    aleator_result["benchmark_result"],
+                    stan_result["benchmark_result"],
+                )
 
         if aleator_result and pyro_result:
-            # Extract samples for the first parameter
-            aleator_param = next(iter(aleator_result["samples"].keys()))
-            pyro_param = next(iter(pyro_result["samples"].keys()))
+            # Safely extract samples from both implementations
+            aleator_samples = _safe_extract_samples(aleator_result, model)
+            pyro_samples = _safe_extract_samples(pyro_result, model)
 
-            # Extract chain data if available
-            aleator_chain_data = None
-            if aleator_result.get("chains"):
-                aleator_chain_data = [chain[aleator_param] for chain in aleator_result["chains"]]
+            # Find common parameters (use first common parameter)
+            common_params = set(aleator_samples.keys()) & set(pyro_samples.keys())
+            if common_params:
+                param_name = next(iter(common_params))
 
-            pyro_chain_data = None
-            if pyro_result.get("chains"):
-                pyro_chain_data = [chain[pyro_param] for chain in pyro_result["chains"]]
+                # Extract chain data if available
+                aleator_chain_data = _safe_extract_chains(aleator_result, param_name)
+                pyro_chain_data = _safe_extract_chains(pyro_result, param_name)
 
-            comparison_result.aleator_vs_pyro = validate_posterior_equivalence(
-                aleator_result["samples"][aleator_param],
-                pyro_result["samples"][pyro_param],
-                aleator_chain_data,
-                pyro_chain_data,
-            )
-            comparison_result.aleator_vs_pyro_perf = compare_performance(
-                aleator_result["benchmark_result"],
-                pyro_result["benchmark_result"],
-            )
+                comparison_result.aleator_vs_pyro = validate_posterior_equivalence(
+                    aleator_samples[param_name],
+                    pyro_samples[param_name],
+                    aleator_chain_data,
+                    pyro_chain_data,
+                )
+                comparison_result.aleator_vs_pyro_perf = compare_performance(
+                    aleator_result["benchmark_result"],
+                    pyro_result["benchmark_result"],
+                )
 
         if stan_result and pyro_result:
-            comparison_result.stan_vs_pyro = validate_posterior_equivalence(
-                stan_result["samples"],
-                pyro_result["samples"],
-                stan_result.get("chains"),
-                pyro_result.get("chains"),
-            )
+            # Safely extract samples from both implementations
+            stan_samples = _safe_extract_samples(stan_result, model)
+            pyro_samples = _safe_extract_samples(pyro_result, model)
+
+            # Find common parameters (use first common parameter)
+            common_params = set(stan_samples.keys()) & set(pyro_samples.keys())
+            if common_params:
+                param_name = next(iter(common_params))
+
+                # Extract chain data if available
+                stan_chain_data = _safe_extract_chains(stan_result, param_name)
+                pyro_chain_data = _safe_extract_chains(pyro_result, param_name)
+
+                comparison_result.stan_vs_pyro = validate_posterior_equivalence(
+                    stan_samples[param_name],
+                    pyro_samples[param_name],
+                    stan_chain_data,
+                    pyro_chain_data,
+                )
 
         # Analytical validation (if available)
         analytical = model.analytical_solution()
         if analytical:
             if aleator_result:
-                # Get the first parameter's samples (assuming single parameter for now)
-                param_name = next(iter(aleator_result["samples"].keys()))
-                aleator_param_samples = aleator_result["samples"][param_name]
+                # Safely extract samples
+                aleator_samples = _safe_extract_samples(aleator_result, model)
+                if aleator_samples:
+                    # Get the first parameter's samples
+                    param_name = next(iter(aleator_samples.keys()))
+                    aleator_param_samples = aleator_samples[param_name]
 
-                comparison_result.aleator_vs_analytical = validate_posterior_equivalence(
-                    aleator_param_samples,
-                    np.random.normal(analytical.mean, analytical.std, len(aleator_param_samples)),
-                    true_value=analytical.mean if isinstance(analytical.mean, float) else None,
-                )
+                    if len(aleator_param_samples) > 0:
+                        # Use modern RNG for reproducible analytical samples
+                        rng = np.random.default_rng(42)
+                        analytical_samples = rng.normal(analytical.mean, analytical.std, len(aleator_param_samples))
+                        comparison_result.aleator_vs_analytical = validate_posterior_equivalence(
+                            aleator_param_samples,
+                            analytical_samples,
+                            true_value=analytical.mean if isinstance(analytical.mean, float) else None,
+                        )
 
             if stan_result:
-                comparison_result.stan_vs_analytical = validate_posterior_equivalence(
-                    stan_result["samples"],
-                    np.random.normal(analytical.mean, analytical.std, len(stan_result["samples"])),
-                    true_value=analytical.mean if isinstance(analytical.mean, float) else None,
-                )
+                # Safely extract Stan samples
+                stan_samples = _safe_extract_samples(stan_result, model)
+                if stan_samples:
+                    param_name = next(iter(stan_samples.keys()))
+                    stan_param_samples = stan_samples[param_name]
+
+                    if len(stan_param_samples) > 0:
+                        # Use modern RNG for reproducible analytical samples
+                        rng = np.random.default_rng(43)
+                        analytical_samples = rng.normal(analytical.mean, analytical.std, len(stan_param_samples))
+                        comparison_result.stan_vs_analytical = validate_posterior_equivalence(
+                            stan_param_samples,
+                            analytical_samples,
+                            true_value=analytical.mean if isinstance(analytical.mean, float) else None,
+                        )
 
             if pyro_result:
-                comparison_result.pyro_vs_analytical = validate_posterior_equivalence(
-                    pyro_result["samples"],
-                    np.random.normal(analytical.mean, analytical.std, len(pyro_result["samples"])),
-                    true_value=analytical.mean if isinstance(analytical.mean, float) else None,
-                )
+                # Safely extract Pyro samples
+                pyro_samples = _safe_extract_samples(pyro_result, model)
+                if pyro_samples:
+                    param_name = next(iter(pyro_samples.keys()))
+                    pyro_param_samples = pyro_samples[param_name]
+
+                    if len(pyro_param_samples) > 0:
+                        # Use modern RNG for reproducible analytical samples
+                        rng = np.random.default_rng(44)
+                        analytical_samples = rng.normal(analytical.mean, analytical.std, len(pyro_param_samples))
+                        comparison_result.pyro_vs_analytical = validate_posterior_equivalence(
+                            pyro_param_samples,
+                            analytical_samples,
+                            true_value=analytical.mean if isinstance(analytical.mean, float) else None,
+                        )
 
         # Save results
         if save_results:
