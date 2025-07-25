@@ -58,7 +58,7 @@ class ExecutionTrace:
 class Normal:
     """Normal (Gaussian) distribution."""
 
-    def __init__(self, backend: NativeBackend, mean: float, std: float) -> None: ...
+    def __init__(self, mean: float, std: float, *, backend: NativeBackend | BurnBackend | None = None) -> None: ...
     @property
     def mean(self) -> float: ...
     @property
@@ -78,7 +78,7 @@ class Normal:
 class Beta:
     """Beta distribution."""
 
-    def __init__(self, backend: NativeBackend, alpha: float, beta: float) -> None: ...
+    def __init__(self, alpha: float, beta: float, *, backend: NativeBackend | BurnBackend | None = None) -> None: ...
     @property
     def alpha(self) -> float: ...
     @property
@@ -91,7 +91,7 @@ class Beta:
 class Uniform:
     """Uniform distribution."""
 
-    def __init__(self, backend: NativeBackend, low: float, high: float) -> None: ...
+    def __init__(self, low: float, high: float, *, backend: NativeBackend | BurnBackend | None = None) -> None: ...
     @property
     def low(self) -> float: ...
     @property
@@ -104,7 +104,7 @@ class Uniform:
 class Gamma:
     """Gamma distribution."""
 
-    def __init__(self, backend: NativeBackend, shape: float, rate: float) -> None: ...
+    def __init__(self, shape: float, rate: float, *, backend: NativeBackend | BurnBackend | None = None) -> None: ...
     @property
     def shape(self) -> float: ...
     @property
@@ -117,7 +117,7 @@ class Gamma:
 class Bernoulli:
     """Bernoulli distribution."""
 
-    def __init__(self, backend: NativeBackend, p: float) -> None: ...
+    def __init__(self, p: float, *, backend: NativeBackend | BurnBackend | None = None) -> None: ...
     @property
     def p(self) -> float: ...
     def sample(self, seed: int | None = None) -> float: ...
@@ -128,7 +128,7 @@ class Bernoulli:
 class Categorical:
     """Categorical distribution."""
 
-    def __init__(self, backend: NativeBackend, probs: list[float]) -> None: ...
+    def __init__(self, probs: list[float], *, backend: NativeBackend | BurnBackend | None = None) -> None: ...
     @property
     def probs(self) -> list[float]: ...
     def sample(self, seed: int | None = None) -> float: ...
@@ -138,22 +138,22 @@ class Categorical:
 
 # Distribution Factory Functions
 
-def normal(backend: NativeBackend, mean: float, std: float) -> Normal:
+def normal(backend: NativeBackend | BurnBackend, mean: float, std: float) -> Normal:
     """Create a Normal distribution."""
 
-def beta(backend: NativeBackend, alpha: float, beta: float) -> Beta:
+def beta(backend: NativeBackend | BurnBackend, alpha: float, beta: float) -> Beta:
     """Create a Beta distribution."""
 
-def uniform(backend: NativeBackend, low: float, high: float) -> Uniform:
+def uniform(backend: NativeBackend | BurnBackend, low: float, high: float) -> Uniform:
     """Create a Uniform distribution."""
 
-def gamma(backend: NativeBackend, shape: float, rate: float) -> Gamma:
+def gamma(backend: NativeBackend | BurnBackend, shape: float, rate: float) -> Gamma:
     """Create a Gamma distribution."""
 
-def bernoulli(backend: NativeBackend, p: float) -> Bernoulli:
+def bernoulli(backend: NativeBackend | BurnBackend, p: float) -> Bernoulli:
     """Create a Bernoulli distribution."""
 
-def categorical(backend: NativeBackend, probs: list[float]) -> Categorical:
+def categorical(backend: NativeBackend | BurnBackend, probs: list[float]) -> Categorical:
     """Create a Categorical distribution."""
 
 # MCMC Classes
@@ -274,19 +274,19 @@ class HMCConfig:
 class HMC:
     """Hamiltonian Monte Carlo sampler."""
 
-    def __init__(self, config: HMCConfig | None = None) -> None: ...
+    def __init__(self, model: Callable[[MCMCContext], None], config: HMCConfig | None = None) -> None: ...
     @property
     def config(self) -> HMCConfig: ...
-    def sample(self, program: Callable[[Context], float], config: MCMCConfig) -> MCMCResult: ...
+    def sample(self, num_samples: int, num_warmup: int = 0) -> dict[str, list[float]]: ...
 
 # Context Classes
 
 class Context:
     """Execution context for probabilistic programs."""
 
-    def __init__(self, backend: NativeBackend, seed: int | None = None) -> None: ...
+    def __init__(self, backend: NativeBackend | BurnBackend, seed: int | None = None) -> None: ...
     @property
-    def backend(self) -> NativeBackend: ...
+    def backend(self) -> NativeBackend | BurnBackend: ...
     def sample(self, name: str, distribution: Normal | Beta | Uniform | Gamma | Bernoulli | Categorical) -> float: ...
     def observe(
         self,
@@ -309,6 +309,20 @@ class Context:
     def exit_scope(self) -> None: ...
     def trace(self) -> ExecutionTrace: ...
     def clear_trace(self) -> None: ...
+
+class MCMCContext:
+    """MCMC execution context for probabilistic programs."""
+
+    def backend(self) -> NativeBackend | BurnBackend: ...
+    def sample(self, name: str, distribution: Normal | Beta | Uniform | Gamma | Bernoulli | Categorical) -> float: ...
+    def observe(
+        self,
+        name: str,
+        distribution: Normal | Beta | Uniform | Gamma | Bernoulli | Categorical,
+        value: float,
+    ) -> None: ...
+    def enter_scope(self, name: str) -> None: ...
+    def exit_scope(self) -> None: ...
 
 def scope(ctx: Context, name: str) -> _ScopeManager:
     """Create a scope context manager."""

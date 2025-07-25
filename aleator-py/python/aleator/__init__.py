@@ -1,6 +1,8 @@
 """Python bindings for Aleator probabilistic programming library."""
 
 from ._aleator import (
+    # HMC
+    HMC,
     # Burn backend
     AutodiffScalar,
     BackendContext,
@@ -16,8 +18,6 @@ from ._aleator import (
     FromValue,
     Gamma,
     Gradients,
-    # HMC
-    HMC,
     HMCConfig,
     # Init methods
     InitMethod,
