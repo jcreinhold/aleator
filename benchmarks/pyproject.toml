@@ -1,9 +1,14 @@
 [project]
 dependencies = [
-  "aleator-py",
+  "aleator",
+  "arviz>=0.20.0",
   "cmdstanpy>=1.2.5",
+  "memory-profiler>=0.61.0",
   "numpy>=2.0.0",
   "pandas>=2.2.0",
+  "plotly>=5.27.0",
+  "psutil>=6.1.1",
+  "py-spy>=0.4.0",
   "pyro-ppl>=1.9.1",
   "rich>=13.9.0",
   "scipy>=1.15.0",
@@ -42,9 +47,15 @@ target-version = "py313"
 
 [tool.ruff.lint]
 ignore = [
+  "ANN401",
   "D203",
   "D213",
+  "N803",
+  "N806",
   "PLR2004",
+  "RUF001",
+  "RUF002",
+  "RUF003",
   "S101",    # Use of assert detected (pytest uses asserts)
   "S603",    # subprocess call: check for execution of untrusted input
   "S607",    # Starting a process with a partial executable path
@@ -55,7 +66,6 @@ select = [
   "C4",   # flake8-comprehensions
   "D",    # pydocstyle
   "E",    # pycodestyle errors
-  "ERA",  # eradicate
   "F",    # pyflakes
   "FURB", # refurb
   "I",    # isort
@@ -77,16 +87,14 @@ select = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["aleator_py"]
+known-first-party = ["aleator"]
 
 [tool.ruff.lint.per-file-ignores]
 "scripts/run_benchmarks.py" = ["PLR0913"] # Too many arguments (typer commands)
-"src/aleator_benchmarks/models/base.py" = ["ANN401"] # Protocol definitions need Any
-"src/aleator_benchmarks/models/conjugate.py" = ["ANN401", "PLC0415"] # Model functions need Any, scipy imports
-"src/aleator_benchmarks/models/standard.py" = ["ANN401", "N803"] # Model functions need Any, X/y naming convention
-"src/aleator_benchmarks/performance.py" = ["ANN401", "PLC0415", "PLR0913"] # Performance profiling
+"src/aleator_benchmarks/models/conjugate.py" = ["PLC0415"] # scipy imports
+"src/aleator_benchmarks/models/standard.py" = ["N803"] # Model functions need Any, X/y naming convention
+"src/aleator_benchmarks/performance.py" = ["PLC0415", "PLR0913"] # Performance profiling
 "src/aleator_benchmarks/runners/*.py" = [
-  "ANN401",
   "NPY002",
   "PD901",
   "PLC0415",
@@ -110,7 +118,7 @@ module = ["tests.*"]
 
 [[tool.mypy.overrides]]
 ignore_missing_imports = true
-module = ["aleator_py", "arviz.*", "cmdstanpy.*", "plotly.*"]
+module = ["aleator", "arviz.*", "cmdstanpy.*", "memory_profiler.*", "plotly.*", "py_spy.*"]
 
 [[tool.mypy.overrides]]
 disallow_untyped_calls = false
@@ -125,7 +133,7 @@ module = ["aleator_benchmarks.models.*", "aleator_benchmarks.runners.*"]
 addopts = [
   "--cov-report=html",
   "--cov-report=term-missing",
-  "--cov=aleator_py",
+  "--cov=aleator",
   "--cov=src",
   "--strict-config",
   "--strict-markers",
@@ -161,4 +169,4 @@ exclude_lines = [
 allow-direct-references = true
 
 [tool.uv.sources]
-aleator-py = { path = "../aleator-py", editable = true }
+aleator = { path = "../aleator-py", editable = true }

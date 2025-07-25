@@ -119,7 +119,7 @@ class BenchmarkComparison:
         self.console.print("   Running Aleator...", end="")
         start_time = time.time()
         try:
-            aleator_result = self.aleator_runner.run_mcmc(model, **mcmc_config)
+            aleator_result = self.aleator_runner.run_metropolis_hastings(model, **mcmc_config)
             aleator_time = time.time() - start_time
             self.console.print(f" ✓ ({aleator_time:.1f}s)", style="green")
         except Exception as e:
@@ -174,11 +174,24 @@ class BenchmarkComparison:
 
         # Cross-validation between implementations
         if aleator_result and stan_result:
+            # Extract samples for the first parameter (assuming single parameter)
+            aleator_param = next(iter(aleator_result["samples"].keys()))
+            stan_param = next(iter(stan_result["samples"].keys()))
+
+            # Extract chain data if available
+            aleator_chain_data = None
+            if aleator_result.get("chains"):
+                aleator_chain_data = [chain[aleator_param] for chain in aleator_result["chains"]]
+
+            stan_chain_data = None
+            if stan_result.get("chains"):
+                stan_chain_data = [chain[stan_param] for chain in stan_result["chains"]]
+
             comparison_result.aleator_vs_stan = validate_posterior_equivalence(
-                aleator_result["samples"],
-                stan_result["samples"],
-                aleator_result.get("chains"),
-                stan_result.get("chains"),
+                aleator_result["samples"][aleator_param],
+                stan_result["samples"][stan_param],
+                aleator_chain_data,
+                stan_chain_data,
             )
             comparison_result.aleator_vs_stan_perf = compare_performance(
                 aleator_result["benchmark_result"],
@@ -186,11 +199,24 @@ class BenchmarkComparison:
             )
 
         if aleator_result and pyro_result:
+            # Extract samples for the first parameter
+            aleator_param = next(iter(aleator_result["samples"].keys()))
+            pyro_param = next(iter(pyro_result["samples"].keys()))
+
+            # Extract chain data if available
+            aleator_chain_data = None
+            if aleator_result.get("chains"):
+                aleator_chain_data = [chain[aleator_param] for chain in aleator_result["chains"]]
+
+            pyro_chain_data = None
+            if pyro_result.get("chains"):
+                pyro_chain_data = [chain[pyro_param] for chain in pyro_result["chains"]]
+
             comparison_result.aleator_vs_pyro = validate_posterior_equivalence(
-                aleator_result["samples"],
-                pyro_result["samples"],
-                aleator_result.get("chains"),
-                pyro_result.get("chains"),
+                aleator_result["samples"][aleator_param],
+                pyro_result["samples"][pyro_param],
+                aleator_chain_data,
+                pyro_chain_data,
             )
             comparison_result.aleator_vs_pyro_perf = compare_performance(
                 aleator_result["benchmark_result"],
@@ -209,9 +235,13 @@ class BenchmarkComparison:
         analytical = model.analytical_solution()
         if analytical:
             if aleator_result:
+                # Get the first parameter's samples (assuming single parameter for now)
+                param_name = next(iter(aleator_result["samples"].keys()))
+                aleator_param_samples = aleator_result["samples"][param_name]
+
                 comparison_result.aleator_vs_analytical = validate_posterior_equivalence(
-                    aleator_result["samples"],
-                    np.random.normal(analytical.mean, analytical.std, len(aleator_result["samples"])),
+                    aleator_param_samples,
+                    np.random.normal(analytical.mean, analytical.std, len(aleator_param_samples)),
                     true_value=analytical.mean if isinstance(analytical.mean, float) else None,
                 )
 
@@ -289,7 +319,9 @@ class BenchmarkComparison:
                 if isinstance(value, dict):
                     processed[key] = process_dict(value)
                 elif isinstance(value, list):
-                    processed[key] = [make_serializable(item) for item in value]
+                    processed[key] = [
+                        process_dict(item) if isinstance(item, dict) else make_serializable(item) for item in value
+                    ]
                 else:
                     processed[key] = make_serializable(value)
             return processed

@@ -17,7 +17,7 @@ model {
   mu ~ normal(0, 5);           // weakly informative prior
   tau ~ cauchy(0, 5);          // weakly informative prior, half-cauchy due to constraint
   theta_raw ~ normal(0, 1);    // non-centered parameterization
-  
+
   // Likelihood
   y ~ normal(theta, sigma);
 }

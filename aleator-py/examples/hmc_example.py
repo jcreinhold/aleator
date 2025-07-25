@@ -11,7 +11,7 @@ import aleator
 
 
 def main():
-    """Example of using HMC (Hamiltonian Monte Carlo) with aleator."""
+    """HMC example (Hamiltonian Monte Carlo) with aleator."""
     # Configure HMC sampler
     config = aleator.HMCConfig(step_size=0.1, num_leapfrog_steps=10, adapt_step_size=True, adapt_mass_matrix=True)
 

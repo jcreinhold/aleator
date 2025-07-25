@@ -14,6 +14,12 @@ from rich.console import Console
 # Add src to path for imports
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
+from aleator_benchmarks.models.challenging import (
+    BananaModel,
+    HighDimensionalGaussianModel,
+    HorseshoeModel,
+    NealsFunnelModel,
+)
 from aleator_benchmarks.models.conjugate import (
     BetaBernoulliModel,
     GammaExponentialModel,
@@ -21,6 +27,7 @@ from aleator_benchmarks.models.conjugate import (
 )
 from aleator_benchmarks.models.standard import (
     EightSchoolsModel,
+    HierarchicalLinearModel,
     LinearRegressionModel,
     LogisticRegressionModel,
 )
@@ -126,8 +133,9 @@ def standard(
     # Define models
     models = [
         EightSchoolsModel(),
-        LogisticRegressionModel(n_features=3, n_observations=100),
-        LinearRegressionModel(n_features=2, n_observations=50),
+        LogisticRegressionModel(n_features=3, n_samples=100),
+        LinearRegressionModel(n_features=2, n_samples=50),
+        HierarchicalLinearModel(n_groups=8, n_per_group=5),
     ]
 
     # MCMC configuration
@@ -150,6 +158,73 @@ def standard(
             status = "✓ EQUIVALENT" if valid else "✗ DIFFERENT"
             ks_p = result.aleator_vs_stan.ks_test_p_value
             console.print(f"   {result.model_name} (Aleator vs Stan): {status} (KS p={ks_p:.3f})")
+
+
+@app.command()
+def challenging(
+    output_dir: str = typer.Option("results/challenging", help="Output directory for results"),
+    chains: int = typer.Option(4, help="Number of MCMC chains"),
+    warmup: int = typer.Option(2000, help="Number of warmup iterations"),
+    samples: int = typer.Option(2000, help="Number of sampling iterations"),
+    seed: int = typer.Option(42, help="Random seed"),
+    enable_stan: bool = typer.Option(True, help="Enable Stan comparison"),
+    enable_pyro: bool = typer.Option(True, help="Enable Pyro comparison"),
+) -> None:
+    """Run benchmarks on challenging models designed to stress-test samplers.
+
+    These models have difficult posterior geometries (funnels, bananas, high correlations)
+    that expose sampler weaknesses and require careful tuning.
+    """
+    console.print("🔥 Running challenging model benchmarks", style="bold red")
+    console.print("Models with difficult geometries that stress-test MCMC samplers.")
+
+    # Initialize comparison framework
+    comparison = BenchmarkComparison(
+        output_dir=output_dir,
+        enable_stan=enable_stan,
+        enable_pyro=enable_pyro,
+        console=console,
+    )
+
+    # Define models
+    # Start with easier challenging models, then harder ones
+    models = [
+        BananaModel(curvature=0.1, scale=10.0),
+        NealsFunnelModel(n_dimensions=10),
+        HighDimensionalGaussianModel(n_dimensions=50, correlation=0.95),
+        HorseshoeModel(n_features=30, sparsity=0.1),
+    ]
+
+    # MCMC configuration - more warmup for challenging models
+    mcmc_config = {
+        "chains": chains,
+        "warmup": warmup,
+        "samples": samples,
+        "thin": 1,
+        "seed": seed,
+    }
+
+    # Run benchmarks
+    results = comparison.run_benchmark_suite(models, mcmc_config)
+
+    # Performance summary
+    console.print("\n⚡ CHALLENGING MODEL PERFORMANCE", style="bold yellow")
+    for result in results:
+        console.print(f"\n{result.model_name}:")
+
+        # Aleator performance
+        if result.aleator_result and result.aleator_result.benchmark_result:
+            br = result.aleator_result.benchmark_result
+            console.print(
+                f"   Aleator: ESS={br.effective_sample_size:.0f}, "
+                + f"R-hat={br.r_hat_final:.3f}, "
+                + f"Time={br.elapsed_seconds:.1f}s"
+            )
+
+        # Comparison results
+        if result.aleator_vs_stan:
+            status = "✓" if result.aleator_vs_stan.is_performance_competitive() else "✗"
+            console.print(f"   vs Stan: {status} " + f"(ESS ratio={result.aleator_vs_stan.ess_ratio:.2f})")
 
 
 @app.command()
@@ -328,8 +403,8 @@ def full_suite(
         GammaExponentialModel(alpha_prior=2.0, beta_prior=1.0),
         # Standard models
         EightSchoolsModel(),
-        LogisticRegressionModel(n_features=3, n_observations=100),
-        LinearRegressionModel(n_features=2, n_observations=50),
+        LogisticRegressionModel(n_features=3, n_samples=100),
+        LinearRegressionModel(n_features=2, n_samples=50),
     ]
 
     # Run comprehensive benchmark

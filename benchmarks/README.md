@@ -51,6 +51,8 @@ cd ../aleator-py
 uv run maturin develop --release
 ```
 
+**Note**: The benchmarks now use the new `aleator` Python bindings with burn backend support for HMC sampling.
+
 ### Basic Usage
 
 Check installations:
@@ -69,6 +71,12 @@ Run standard PPL benchmarks:
 
 ```bash
 uv run python scripts/run_benchmarks.py standard
+```
+
+Run challenging models (stress-test samplers):
+
+```bash
+uv run python scripts/run_benchmarks.py challenging
 ```
 
 Run full benchmark suite:
@@ -94,6 +102,16 @@ uv run python scripts/run_benchmarks.py full-suite
 | **Eight Schools**       | Hierarchical model (Rubin 1981) | 8 school effects, hyperparameters |
 | **Logistic Regression** | Binary classification           | Regression coefficients           |
 | **Linear Regression**   | Continuous outcomes             | Coefficients + error variance     |
+| **Hierarchical Linear** | Mixed effects model             | Group effects + variance components |
+
+### Challenging Models (Stress Tests)
+
+| Model                    | Description                           | Challenge                        |
+| ------------------------ | ------------------------------------- | -------------------------------- |
+| **Neal's Funnel**        | Hierarchical with extreme scales      | Funnel geometry, scale variation |
+| **Banana Distribution**  | Rosenbrock banana-shaped posterior    | Curved, narrow valley           |
+| **High-Dim Gaussian**    | Correlated Gaussian (50-200D)         | Dimensionality, correlation     |
+| **Horseshoe Prior**      | Sparse regression with heavy tails    | Multiple scales, sparsity       |
 
 ## 🔬 Validation Framework
 
