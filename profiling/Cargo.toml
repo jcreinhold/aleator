@@ -10,9 +10,15 @@ version.workspace = true
 [lints]
 workspace = true
 
+[features]
+burn-backend = []
+
 [dependencies]
-aleator = { path = "../aleator" }
-aleator-core = { path = "../aleator-core" }
+aleator = { path = "../aleator", features = ["burn-backend"] }
+aleator-core = { path = "../aleator-core", features = ["burn-backend"] }
+burn = { workspace = true }
+dhat = "0.3.2"
+pprof = { version = "0.15.0", features = ["criterion", "flamegraph", "prost-codec"] }
 rand = { workspace = true }
 rand_chacha = { workspace = true }
 
@@ -58,3 +64,19 @@ path = "src/bin/profile_scaling.rs"
 [[bin]]
 name = "profile_comparative"
 path = "src/bin/profile_comparative.rs"
+
+[[bin]]
+name = "profile_hmc_parallel"
+path = "src/bin/profile_hmc_parallel.rs"
+
+[[bin]]
+name = "profile_hmc_single"
+path = "src/bin/profile_hmc_single.rs"
+
+[[bin]]
+name = "profile_hmc_dhat"
+path = "src/bin/profile_hmc_dhat.rs"
+
+[[bin]]
+name = "profile_hmc_low_overhead"
+path = "src/bin/profile_hmc_low_overhead.rs"
