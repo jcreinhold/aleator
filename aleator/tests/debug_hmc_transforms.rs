@@ -15,6 +15,7 @@ mod debug_tests {
     type TestBackend = BurnBackend<Autodiff<NdArray<f64>>>;
 
     /// Simple program with Gamma prior
+    #[derive(Clone)]
     struct SimpleGamma;
 
     impl Program<TestBackend> for SimpleGamma {
@@ -69,6 +70,7 @@ mod debug_tests {
     }
 
     /// Program with Gamma prior and observation
+    #[derive(Clone)]
     struct ObservedGamma;
 
     impl Program<TestBackend> for ObservedGamma {

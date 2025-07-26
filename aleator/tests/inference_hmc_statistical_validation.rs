@@ -16,6 +16,7 @@ mod hmc_statistical_tests {
 
     /// Standard normal target distribution.
     /// This is the simplest case where we know exact moments.
+    #[derive(Clone)]
     struct StandardNormal;
 
     impl Program<TestBackend> for StandardNormal {
@@ -28,6 +29,7 @@ mod hmc_statistical_tests {
     }
 
     /// 2D independent normals for testing correlation.
+    #[derive(Clone)]
     struct IndependentNormals2D;
 
     impl Program<TestBackend> for IndependentNormals2D {
@@ -41,6 +43,7 @@ mod hmc_statistical_tests {
     }
 
     /// Shifted normal for metamorphic testing.
+    #[derive(Clone)]
     struct ShiftedNormal {
         mean: f64,
     }

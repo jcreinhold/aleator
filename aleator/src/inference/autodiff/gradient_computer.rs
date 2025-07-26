@@ -126,6 +126,7 @@ pub enum GradientError {
 ///   3. Adds Jacobian correction to log p(x)
 ///   4. Returns ∇_y log p(y) via autodiff
 /// ```
+#[derive(Clone)]
 pub struct GradientComputer {
     /// Names of the program's parameters in discovery order
     parameter_names: Vec<String>,

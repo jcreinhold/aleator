@@ -14,6 +14,7 @@ mod debug_jacobian {
     type TestBackend = BurnBackend<Autodiff<NdArray<f64>>>;
 
     /// Test if Gamma prior sampling works correctly
+    #[derive(Clone)]
     struct GammaPriorOnly;
 
     impl Program<TestBackend> for GammaPriorOnly {
@@ -55,6 +56,7 @@ mod debug_jacobian {
     }
 
     /// Test the exact same program as in the failing test
+    #[derive(Clone)]
     struct ExactTransformTest;
 
     impl Program<TestBackend> for ExactTransformTest {

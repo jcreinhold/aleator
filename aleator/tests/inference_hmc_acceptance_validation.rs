@@ -197,7 +197,9 @@ mod hmc_acceptance_tests {
         let backend = TestBackend::new();
 
         // Program that can produce NaN
+        #[derive(Clone)]
         struct NaNProgram;
+
         impl Program<TestBackend> for NaNProgram {
             type Output = ();
 

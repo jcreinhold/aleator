@@ -27,25 +27,17 @@
 //! let hmc = HMC::new(HMCConfig::default());
 //! ```
 
-mod affinity;
-mod chain_runner;
 mod config;
 mod divergence;
 mod leapfrog;
 mod mass_matrix;
-mod memory_pool;
 mod sampler;
 mod state;
-mod thread_pool;
 
 pub use config::{HMCConfig, MassMatrixType};
 pub use sampler::HMC;
 
-// Re-export internal types
-pub use affinity::{AffinityStrategy, NumaPolicy, PerformanceConfig};
-pub use chain_runner::run_chain_with_state;
+// Re-export internal types that may be useful for advanced usage
 pub use leapfrog::LeapfrogIntegrator;
 pub use mass_matrix::MassMatrix;
-pub use memory_pool::{MemoryPool, TransformWorkspace};
 pub use state::PhaseState;
-pub use thread_pool::{ChainConfig, ChainResult, HMCThreadPool, HMCThreadState};

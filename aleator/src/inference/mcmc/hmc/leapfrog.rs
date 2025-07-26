@@ -19,6 +19,7 @@ use burn::tensor::backend::AutodiffBackend;
 /// Implements the symplectic leapfrog method for integrating Hamilton's equations:
 /// - dq/dt = ∂H/∂p = M^(-1) p
 /// - dp/dt = -∂H/∂q = -∂U/∂q = ∇log π(q)
+#[derive(Clone)]
 pub struct LeapfrogIntegrator<B: AutodiffBackend>
 where
     B::FloatElem: AleatorFloat,

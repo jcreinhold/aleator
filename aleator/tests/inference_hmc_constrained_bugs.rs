@@ -19,6 +19,7 @@ mod hmc_constrained_bugs {
     type TestBackend = BurnBackend<Autodiff<NdArray<f64>>>;
 
     /// Program with Beta prior - constrained to [0,1].
+    #[derive(Clone)]
     struct BetaPrior;
 
     impl Program<TestBackend> for BetaPrior {
@@ -43,6 +44,7 @@ mod hmc_constrained_bugs {
     }
 
     /// Program with Gamma prior - constrained to positive values.
+    #[derive(Clone)]
     struct GammaPrior;
 
     impl Program<TestBackend> for GammaPrior {
@@ -148,6 +150,7 @@ mod hmc_constrained_bugs {
         let backend = TestBackend::new();
 
         // Program with Beta pushed toward boundary
+        #[derive(Clone)]
         struct BoundaryBeta;
         impl Program<TestBackend> for BoundaryBeta {
             type Output = ();
@@ -197,6 +200,7 @@ mod hmc_constrained_bugs {
         let backend = TestBackend::new();
 
         // Program where transform Jacobian matters
+        #[derive(Clone)]
         struct TransformTest;
         impl Program<TestBackend> for TransformTest {
             type Output = ();

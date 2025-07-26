@@ -23,6 +23,7 @@ thread_local! {
 ///
 /// The callable must accept a single `MCMCContext` argument and define a
 /// probabilistic model using `sample()` and `observe()` calls.
+#[derive(Clone)]
 pub struct PyBurnProgram {
     pub callable: Arc<PyObject>,
 }

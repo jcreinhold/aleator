@@ -17,6 +17,7 @@ mod hmc_critical_tests {
     type TestBackend = BurnBackend<Autodiff<NdArray<f64>>>;
 
     /// Program with non-standard prior to test initialization.
+    #[derive(Clone)]
     struct NonStandardPrior {
         prior_mean: f64,
         prior_std: f64,
@@ -70,6 +71,7 @@ mod hmc_critical_tests {
         let backend = TestBackend::new();
 
         // Simple program that converges quickly
+        #[derive(Clone)]
         struct SimpleNormal;
         impl Program<TestBackend> for SimpleNormal {
             type Output = ();
@@ -116,6 +118,7 @@ mod hmc_critical_tests {
         let backend = TestBackend::new();
 
         // Program that causes NaN for large x values
+        #[derive(Clone)]
         struct UnstableProgram;
         impl Program<TestBackend> for UnstableProgram {
             type Output = ();
@@ -169,6 +172,7 @@ mod hmc_critical_tests {
         let backend = TestBackend::new();
 
         // Well-specified target
+        #[derive(Clone)]
         struct TargetNormal;
         impl Program<TestBackend> for TargetNormal {
             type Output = ();
