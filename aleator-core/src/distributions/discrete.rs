@@ -2,7 +2,7 @@
 
 use super::{Distribution, DistributionInfo};
 use crate::backend::{ComputeBackend, TensorOps, float_type::AleatorFloat};
-use crate::sampling::{bernoulli, uniform};
+// Note: We inline sampling implementations to use passed RNG parameter directly
 
 /// Bernoulli distribution (coin flip).
 ///
@@ -134,10 +134,12 @@ impl<B: ComputeBackend> Bernoulli<B> {
 
 impl<B: ComputeBackend> Distribution<B> for Bernoulli<B> {
     #[inline]
-    fn sample(&self, _rng: &mut fastrand::Rng) -> B::Tensor {
-        // Use our high-performance Bernoulli sampling
+    fn sample(&self, rng: &mut fastrand::Rng) -> B::Tensor {
+        // Use deterministic Bernoulli sampling with the provided RNG
         let p = B::Scalar::to_f64(self.p.as_scalar());
-        let result = bernoulli(p);
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let threshold = (p * 18_446_744_073_709_551_616.0) as u64;
+        let result = rng.u64(..) < threshold;
         B::Tensor::scalar(if result { B::Scalar::one() } else { B::Scalar::zero() })
     }
 
@@ -264,9 +266,9 @@ impl<B: ComputeBackend> Categorical<B> {
 
 impl<B: ComputeBackend> Distribution<B> for Categorical<B> {
     #[inline]
-    fn sample(&self, _rng: &mut fastrand::Rng) -> B::Tensor {
-        // Use our uniform sampling for categorical
-        let u = uniform(0.0, 1.0);
+    fn sample(&self, rng: &mut fastrand::Rng) -> B::Tensor {
+        // Use deterministic uniform sampling with the provided RNG
+        let u = rng.f64();
 
         // Binary search for the category
         let category = self

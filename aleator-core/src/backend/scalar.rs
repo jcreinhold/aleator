@@ -17,7 +17,7 @@ use std::fmt::{self, Debug, Display};
 /// ```rust
 /// use aleator_core::backend::{Scalar, NativeBackend};
 /// use aleator_core::distributions::{Normal, Distribution};
-/// use rand::thread_rng;
+/// use aleator_core::sampling::new_rng;
 ///
 /// // Create scalars
 /// let backend = NativeBackend::<f64>::new();
@@ -25,8 +25,8 @@ use std::fmt::{self, Debug, Display};
 /// let std = Scalar::<NativeBackend<f64>>::new(1.0);
 ///
 /// // Use in distributions (example - would need proper distribution constructor)
-/// // let dist = Normal::new(&backend, mean, std);
-/// // let mut rng = thread_rng();
+/// // let dist = Normal::new(backend, mean.into(), std.into());
+/// // let mut rng = new_rng();
 /// // let sample: f64 = dist.sample(&mut rng).as_scalar();
 /// ```
 #[derive(Clone)]

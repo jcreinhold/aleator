@@ -2,7 +2,7 @@
 
 use super::{Distribution, DistributionInfo};
 use crate::backend::{ComputeBackend, TensorOps, float_type::AleatorFloat};
-use crate::sampling::{beta, gamma, normal, uniform};
+// Note: We inline sampling implementations to use passed RNG parameter directly
 use core::f64::consts::PI;
 
 /// Normal (Gaussian) distribution.
@@ -81,11 +81,12 @@ impl<B: ComputeBackend> Normal<B> {
 
 impl<B: ComputeBackend> Distribution<B> for Normal<B> {
     #[inline]
-    fn sample(&self, _rng: &mut fastrand::Rng) -> B::Tensor {
-        // Use our high-performance normal sampling
+    fn sample(&self, rng: &mut fastrand::Rng) -> B::Tensor {
+        // Use deterministic Ziggurat sampling with the provided RNG
         let mean_f64 = B::Scalar::to_f64(self.mean.as_scalar());
         let std_f64 = B::Scalar::to_f64(self.std.as_scalar());
-        let sample = normal(mean_f64, std_f64);
+        let z = crate::sampling::ziggurat_normal(rng);
+        let sample = z.mul_add(std_f64, mean_f64);
         B::Tensor::scalar(B::Scalar::from_f64(sample))
     }
 
@@ -181,11 +182,12 @@ impl<B: ComputeBackend> Uniform<B> {
 
 impl<B: ComputeBackend> Distribution<B> for Uniform<B> {
     #[inline]
-    fn sample(&self, _rng: &mut fastrand::Rng) -> B::Tensor {
-        // Use our high-performance uniform sampling
+    fn sample(&self, rng: &mut fastrand::Rng) -> B::Tensor {
+        // Use deterministic uniform sampling with the provided RNG
         let min_f64 = B::Scalar::to_f64(self.min.as_scalar());
         let max_f64 = B::Scalar::to_f64(self.max.as_scalar());
-        let sample = uniform(min_f64, max_f64);
+        let u = rng.f64();
+        let sample = u.mul_add(max_f64 - min_f64, min_f64);
         B::Tensor::scalar(B::Scalar::from_f64(sample))
     }
 
@@ -285,11 +287,34 @@ impl<B: ComputeBackend> Beta<B> {
 
 impl<B: ComputeBackend> Distribution<B> for Beta<B> {
     #[inline]
-    fn sample(&self, _rng: &mut fastrand::Rng) -> B::Tensor {
-        // Use our high-performance beta sampling
+    fn sample(&self, rng: &mut fastrand::Rng) -> B::Tensor {
+        // Use deterministic beta sampling with the provided RNG
         let alpha = B::Scalar::to_f64(self.alpha.as_scalar());
         let beta_param = B::Scalar::to_f64(self.beta.as_scalar());
-        let sample = beta(alpha, beta_param);
+        
+        // Inline beta sampling logic to use passed RNG
+        let sample = match (alpha, beta_param) {
+            (1.0, 1.0) => rng.f64(),
+            (1.0, b) => 1.0 - rng.f64().powf(1.0 / b),
+            (a, 1.0) => rng.f64().powf(1.0 / a),
+            (a, b) if a < 1.0 && b < 1.0 => {
+                // Johnk's method: efficient for small parameters
+                loop {
+                    let u = rng.f64().powf(1.0 / a);
+                    let v = rng.f64().powf(1.0 / b);
+                    let sum = u + v;
+                    if sum <= 1.0 {
+                        break if sum > 0.0 { u / sum } else { 0.5 };
+                    }
+                }
+            }
+            _ => {
+                // Standard gamma ratio method
+                let x = crate::sampling::gamma_with_rng(alpha, 1.0, rng);
+                x / (x + crate::sampling::gamma_with_rng(beta_param, 1.0, rng))
+            }
+        };
+        
         B::Tensor::scalar(B::Scalar::from_f64(sample))
     }
 
@@ -399,13 +424,13 @@ impl<B: ComputeBackend> Gamma<B> {
 
 impl<B: ComputeBackend> Distribution<B> for Gamma<B> {
     #[inline]
-    fn sample(&self, _rng: &mut fastrand::Rng) -> B::Tensor {
-        // Use our high-performance gamma sampling
-        // Note: our sample_gamma uses scale parameterization, not rate
+    fn sample(&self, rng: &mut fastrand::Rng) -> B::Tensor {
+        // Use deterministic gamma sampling with the provided RNG
+        // Note: our gamma_with_rng uses scale parameterization, not rate
         let shape = B::Scalar::to_f64(self.shape.as_scalar());
         let rate = B::Scalar::to_f64(self.rate.as_scalar());
         let scale = 1.0 / rate;
-        let sample = gamma(shape, scale);
+        let sample = crate::sampling::gamma_with_rng(shape, scale, rng);
         B::Tensor::scalar(B::Scalar::from_f64(sample))
     }
 
