@@ -5,8 +5,8 @@
 
 use aleator_core::backend::{ComputeBackend, NativeBackend};
 use aleator_core::distributions::*;
+use aleator_core::sampling::new_rng;
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
-use rand::rng;
 use std::hint::black_box;
 
 fn bench_scalar_operations(c: &mut Criterion) {
@@ -116,7 +116,7 @@ fn bench_distribution_sampling(c: &mut Criterion) {
     let mut group = c.benchmark_group("distribution_sampling");
 
     let backend = NativeBackend::<f64>::new();
-    let mut rng = rng();
+    let mut rng = new_rng();
 
     // Normal distribution
     let normal_dist = normal(&backend, 0.0, 1.0);
@@ -350,7 +350,7 @@ fn bench_complex_distributions(c: &mut Criterion) {
     let mut group = c.benchmark_group("complex_distributions");
 
     let backend = NativeBackend::<f64>::new();
-    let mut rng = rng();
+    let mut rng = new_rng();
 
     // Batch sampling
     for n in &[100, 1000, 10000] {
@@ -438,7 +438,7 @@ fn bench_backend_comparison(c: &mut Criterion) {
     });
 
     // Distribution operations
-    let mut rng = rng();
+    let mut rng = new_rng();
 
     group.bench_function("native_normal_sampling", |b| {
         let dist = normal(&native_backend, 0.0, 1.0);

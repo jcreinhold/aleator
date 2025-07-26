@@ -12,8 +12,8 @@ mod hmc_acceptance_tests {
     use aleator_core::backend::burn::BurnBackend;
     use aleator_core::backend::{ComputeBackend, TensorOps};
     use aleator_core::distributions::normal;
+    use aleator_core::sampling::new_rng_seeded;
     use burn::backend::{Autodiff, NdArray};
-    use rand::SeedableRng;
 
     type TestBackend = BurnBackend<Autodiff<NdArray<f64>>>;
 
@@ -113,7 +113,7 @@ mod hmc_acceptance_tests {
         let backend = TestBackend::new();
         let mass_matrix = MassMatrix::<TestBackend>::identity(2);
 
-        let mut rng = rand::rngs::StdRng::seed_from_u64(12345);
+        let mut rng = new_rng_seeded(12345);
 
         // Sample momentum multiple times
         let mut samples = Vec::new();
@@ -161,7 +161,7 @@ mod hmc_acceptance_tests {
             .compute_log_prob_and_gradient(&program, &backend, &position)
             .unwrap();
 
-        let mut rng = rand::rngs::StdRng::seed_from_u64(42);
+        let mut rng = new_rng_seeded(42);
         let momentum = mass_matrix.sample_momentum(&backend, &mut rng);
 
         let initial_state = PhaseState::new(position, momentum, log_prob, gradient);

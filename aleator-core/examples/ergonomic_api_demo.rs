@@ -5,8 +5,7 @@
 
 use aleator_core::backend::{ComputeBackend, IntoScalar, NativeBackend, TensorOps};
 use aleator_core::distributions::{Distribution, beta, gamma, normal, uniform};
-use rand::SeedableRng;
-use rand::rngs::StdRng;
+use aleator_core::sampling::new_rng_seeded;
 
 fn main() {
     println!("=== Aleator Ergonomic API Demo ===\n");
@@ -29,7 +28,7 @@ fn demo_simple_usage(backend: &NativeBackend<f64>) {
     // NEW way - just use literals!
     let dist = normal(backend, 0.0, 1.0);
 
-    let mut rng = StdRng::seed_from_u64(42);
+    let mut rng = new_rng_seeded(42);
     let sample = dist.sample(&mut rng);
     println!("Standard normal sample: {:.4}", sample.as_scalar());
 
@@ -66,7 +65,7 @@ fn demo_generic_function(backend: &NativeBackend<f64>) {
     }
 
     let (mean_dist, precision_dist) = create_prior(backend);
-    let mut rng = StdRng::seed_from_u64(123);
+    let mut rng = new_rng_seeded(123);
 
     println!("Prior samples:");
     println!(
@@ -90,7 +89,7 @@ fn demo_f32_backend() {
     // Use f32 literals for type clarity
     let dist = normal(&backend, 0.0f32, 1.0f32);
 
-    let mut rng = StdRng::seed_from_u64(456);
+    let mut rng = new_rng_seeded(456);
     let sample = dist.sample(&mut rng).as_scalar();
 
     println!("Standard normal (f32) sample: {sample:.4}");

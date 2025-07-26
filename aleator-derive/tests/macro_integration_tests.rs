@@ -10,8 +10,8 @@
 use aleator_core::backend::NativeBackend;
 use aleator_core::distributions::*;
 use aleator_core::prelude::*;
+use aleator_core::sampling::new_rng;
 use aleator_derive::Model;
-use rand::rng;
 
 // This is what we expect to work once the macro is updated
 #[derive(Model)]
@@ -47,7 +47,7 @@ fn test_simple_model_generation() {
 #[test]
 fn test_manual_model_implementation() {
     let backend = NativeBackend::<f64>::new();
-    let mut rng = rng();
+    let mut rng = new_rng();
 
     // Manual implementation of what the macro should generate
     struct ManualModel {
@@ -58,7 +58,7 @@ fn test_manual_model_implementation() {
     }
 
     impl ManualModel {
-        fn sample<R: rand::Rng>(backend: &NativeBackend<f64>, rng: &mut R) -> Self {
+        fn sample(backend: &NativeBackend<f64>, rng: &mut fastrand::Rng) -> Self {
             let normal_dist = normal(backend, 0.0, 1.0);
             let gamma_dist = gamma(backend, 2.0, 1.0);
 
@@ -129,7 +129,7 @@ fn test_complex_model_metadata() {
 #[test]
 fn test_manual_complex_model() {
     let backend = NativeBackend::<f64>::new();
-    let mut rng = rng();
+    let mut rng = new_rng();
 
     // Manual implementation of complex model
     struct ManualLinearRegression {
@@ -141,7 +141,7 @@ fn test_manual_complex_model() {
     }
 
     impl ManualLinearRegression {
-        fn sample<R: rand::Rng>(backend: &NativeBackend<f64>, rng: &mut R) -> Self {
+        fn sample(backend: &NativeBackend<f64>, rng: &mut fastrand::Rng) -> Self {
             let normal_wide = normal(backend, 0.0, 10.0);
             let gamma_dist = gamma(backend, 1.0, 1.0);
 
@@ -235,7 +235,7 @@ fn test_model_default_implementation() {
 fn test_model_with_extreme_parameters() {
     // Test models with edge case parameter values
     let backend = NativeBackend::<f64>::new();
-    let mut rng = rng();
+    let mut rng = new_rng();
 
     struct ExtremeModel {
         tiny_variance: f64,
@@ -243,7 +243,7 @@ fn test_model_with_extreme_parameters() {
     }
 
     impl ExtremeModel {
-        fn sample<R: rand::Rng>(backend: &NativeBackend<f64>, rng: &mut R) -> Self {
+        fn sample(backend: &NativeBackend<f64>, rng: &mut fastrand::Rng) -> Self {
             let tiny_normal = normal(backend, 0.0, 1e-6);
             let large_normal = normal(backend, 1e6, 1e3);
 

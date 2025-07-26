@@ -24,7 +24,7 @@ fn concrete_f64_example() {
     let _dist3 = uniform(&backend, -10.0, 10.0); // -10.0 and 10.0 inferred as f64
 
     // Sampling works naturally
-    let mut rng = rand::rng();
+    let mut rng = aleator_core::sampling::new_rng();
     let sample = dist1.sample(&mut rng).as_scalar();
     println!("Sample from N(0,1): {sample:.3}");
 }
@@ -46,7 +46,7 @@ fn concrete_f32_example() {
     // You can also be explicit if desired
     let _dist3 = uniform(&backend, -10.0f32, 10.0f32); // Explicit f32 literals
 
-    let mut rng = rand::rng();
+    let mut rng = aleator_core::sampling::new_rng();
     let sample = dist1.sample(&mut rng).as_scalar();
     println!("Sample from N(0,1) [f32]: {sample:.3}");
 }

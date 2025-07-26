@@ -222,7 +222,7 @@ mod tests {
     use super::*;
     use aleator_core::backend::TensorOps;
     use aleator_core::backend::burn::BurnBackend;
-    use aleator_core::sampling::create_rng;
+    use aleator_core::sampling::new_rng;
     use approx::assert_relative_eq;
     use burn::backend::{Autodiff, NdArray};
 
@@ -236,7 +236,7 @@ mod tests {
         assert_eq!(mass.dimension(), 3);
 
         // Test momentum sampling
-        let mut rng = create_rng();
+        let mut rng = new_rng();
         let momentum = mass.sample_momentum(&backend, &mut rng);
         assert_eq!(momentum.len(), 3);
 
@@ -284,7 +284,7 @@ mod tests {
     fn test_mass_matrix_momentum_sampling() {
         let backend = TestBackend::new();
         let mass = MassMatrix::<TestBackend>::identity(100);
-        let mut rng = create_rng();
+        let mut rng = new_rng();
 
         // Sample many momenta and check statistical properties
         let n_samples = 1000;

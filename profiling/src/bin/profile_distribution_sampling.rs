@@ -2,7 +2,7 @@
 
 use aleator_core::backend::NativeBackend;
 use aleator_core::distributions::{Distribution, bernoulli, beta, gamma, normal, uniform};
-use rand::rng;
+use aleator_core::sampling::new_rng;
 use std::time::Instant;
 
 fn profile_distribution<B: aleator_core::backend::ComputeBackend, D: Distribution<B>>(
@@ -10,7 +10,7 @@ fn profile_distribution<B: aleator_core::backend::ComputeBackend, D: Distributio
     dist: &D,
     n_samples: usize,
 ) {
-    let mut rng = rng();
+    let mut rng = new_rng();
 
     // Warmup
     for _ in 0..1000 {

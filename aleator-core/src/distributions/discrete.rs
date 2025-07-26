@@ -13,13 +13,13 @@ use crate::sampling::{bernoulli, uniform};
 /// ```rust
 /// use aleator_core::distributions::{Bernoulli, Distribution};
 /// use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
-/// use aleator_core::rng::thread_rng;
+/// use aleator_core::sampling::new_rng;
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// let p = backend.scalar(0.5);
 /// // Fair coin
 /// let fair_coin = Bernoulli::new(backend.clone(), 0.5);
-/// let mut rng = thread_rng();
+/// let mut rng = new_rng();
 /// let flip = fair_coin.sample(&mut rng);
 /// let result = flip.as_scalar();
 /// assert!((result - 0.0).abs() < f64::EPSILON || (result - 1.0).abs() < f64::EPSILON);
@@ -172,13 +172,13 @@ impl<B: ComputeBackend> Distribution<B> for Bernoulli<B> {
 /// ```rust
 /// use aleator_core::distributions::{Categorical, Distribution};
 /// use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
-/// use aleator_core::rng::thread_rng;
+/// use aleator_core::sampling::new_rng;
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// // Dice roll (uniform over 6 outcomes)
 /// let probs = &[1.0/6.0; 6];
 /// let dice = Categorical::new(backend.clone(), probs);
-/// let mut rng = thread_rng();
+/// let mut rng = new_rng();
 /// let roll = dice.sample(&mut rng);
 /// let category = roll.as_scalar() as usize;
 /// assert!(category < 6);

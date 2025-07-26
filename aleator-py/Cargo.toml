@@ -60,8 +60,7 @@ numpy = "0.25"
 # - auto-initialize: Embed Python interpreter for running tests
 #   (without this, tests using Python types will panic with "Python not initialized")
 pyo3 = { version = "0.25", features = ["abi3-py313", "auto-initialize"] }
-rand = "0.9"
-rand_distr = "0.5"
+fastrand = { workspace = true }
 thiserror = { workspace = true }
 
 [build-dependencies]
@@ -87,4 +86,4 @@ default = ["burn-backend", "std"]
 extension-module = ["pyo3/extension-module"]
 
 # Standard library features for dependencies
-std = ["rand/std", "rand_distr/std", "thiserror/std"]
+std = ["thiserror/std"]

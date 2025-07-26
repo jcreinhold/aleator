@@ -43,10 +43,10 @@
 //! - **Log probability**: Returns type based on backend to enable gradient computation.
 //! - **Parameters**: Stored as f64 for efficiency, converted on demand.
 
+use aleator_core::sampling::{new_rng, new_rng_seeded};
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyFloat;
-use rand::{Rng, SeedableRng, rngs::StdRng};
 use std::sync::{Arc, RwLock};
 
 use aleator_core::backend::NativeBackend;
@@ -178,11 +178,9 @@ impl PyNormal {
         let dist_impl = self.get_or_create_impl()?;
 
         let mut rng = if let Some(s) = seed {
-            StdRng::seed_from_u64(s)
+            new_rng_seeded(s)
         } else {
-            // Generate a random seed
-            let seed_bytes: [u8; 32] = rand::rng().random();
-            StdRng::from_seed(seed_bytes)
+            new_rng()
         };
 
         match dist_impl.as_ref().unwrap() {
@@ -533,11 +531,9 @@ impl PyBeta {
         let dist_impl = self.get_or_create_impl()?;
 
         let mut rng = if let Some(s) = seed {
-            StdRng::seed_from_u64(s)
+            new_rng_seeded(s)
         } else {
-            // Generate a random seed
-            let seed_bytes: [u8; 32] = rand::rng().random();
-            StdRng::from_seed(seed_bytes)
+            new_rng()
         };
 
         match dist_impl.as_ref().unwrap() {
@@ -813,11 +809,9 @@ impl PyUniform {
         let dist_impl = self.get_or_create_impl()?;
 
         let mut rng = if let Some(s) = seed {
-            StdRng::seed_from_u64(s)
+            new_rng_seeded(s)
         } else {
-            // Generate a random seed
-            let seed_bytes: [u8; 32] = rand::rng().random();
-            StdRng::from_seed(seed_bytes)
+            new_rng()
         };
 
         match dist_impl.as_ref().unwrap() {
@@ -1093,11 +1087,9 @@ impl PyGamma {
         let dist_impl = self.get_or_create_impl()?;
 
         let mut rng = if let Some(s) = seed {
-            StdRng::seed_from_u64(s)
+            new_rng_seeded(s)
         } else {
-            // Generate a random seed
-            let seed_bytes: [u8; 32] = rand::rng().random();
-            StdRng::from_seed(seed_bytes)
+            new_rng()
         };
 
         match dist_impl.as_ref().unwrap() {
@@ -1363,11 +1355,9 @@ impl PyBernoulli {
         let dist_impl = self.get_or_create_impl()?;
 
         let mut rng = if let Some(s) = seed {
-            StdRng::seed_from_u64(s)
+            new_rng_seeded(s)
         } else {
-            // Generate a random seed
-            let seed_bytes: [u8; 32] = rand::rng().random();
-            StdRng::from_seed(seed_bytes)
+            new_rng()
         };
 
         match dist_impl.as_ref().unwrap() {
@@ -1653,11 +1643,9 @@ impl PyCategorical {
         let dist_impl = self.get_or_create_impl()?;
 
         let mut rng = if let Some(s) = seed {
-            StdRng::seed_from_u64(s)
+            new_rng_seeded(s)
         } else {
-            // Generate a random seed
-            let seed_bytes: [u8; 32] = rand::rng().random();
-            StdRng::from_seed(seed_bytes)
+            new_rng()
         };
 
         match dist_impl.as_ref().unwrap() {

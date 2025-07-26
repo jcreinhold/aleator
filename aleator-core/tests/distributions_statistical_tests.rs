@@ -38,7 +38,6 @@ use aleator_core::{
     },
 };
 use approx::assert_relative_eq;
-use rand::Rng;
 
 /// Simple statistics for Vec<f64>
 trait SimpleStats {
@@ -64,10 +63,9 @@ impl SimpleStats for Vec<f64> {
 }
 
 /// Generate samples from a distribution with a seeded RNG
-fn generate_samples_seeded<D, R>(dist: &D, n: usize, rng: &mut R) -> Vec<f64>
+fn generate_samples_seeded<D>(dist: &D, n: usize, rng: &mut fastrand::Rng) -> Vec<f64>
 where
     D: Distribution<NativeBackend>,
-    R: Rng,
 {
     (0..n).map(|_| dist.sample(rng).as_scalar()).collect()
 }

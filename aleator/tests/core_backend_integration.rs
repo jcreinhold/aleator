@@ -7,13 +7,13 @@
 use aleator_core::backend::{ComputeBackend, NativeBackend};
 use aleator_core::distributions::*;
 use aleator_core::prelude::*;
-use rand::rng;
+use aleator_core::sampling::new_rng;
 
 // Test the basic aleator-core functionality directly since there are import issues in main aleator
 #[test]
 fn test_basic_backend_integration() {
     let backend = NativeBackend::<f64>::new();
-    let mut rng = rng();
+    let mut rng = new_rng();
 
     // Test that we can create and use distributions
     let normal_dist = normal(&backend, 0.0, 1.0);
@@ -30,7 +30,7 @@ fn test_basic_backend_integration() {
 #[test]
 fn test_distribution_factory_functions() {
     let backend = NativeBackend::<f64>::new();
-    let mut rng = rng();
+    let mut rng = new_rng();
 
     // Test all factory functions work with the unified backend
     let normal_dist = normal(&backend, 0.0, 1.0);
@@ -119,7 +119,7 @@ fn test_backend_mathematical_functions() {
 #[test]
 fn test_distribution_edge_cases() {
     let backend = NativeBackend::<f64>::new();
-    let mut rng = rng();
+    let mut rng = new_rng();
 
     // Test distributions with edge case parameters
     let tiny_std_normal = normal(&backend, 0.0, 1e-8);
@@ -169,7 +169,7 @@ fn test_log_probability_consistency() {
 #[test]
 fn test_multiple_distributions() {
     let backend = NativeBackend::<f64>::new();
-    let mut rng = rng();
+    let mut rng = new_rng();
 
     // Test working with multiple distributions simultaneously
     let normal1 = normal(&backend, 0.0, 1.0);
@@ -246,7 +246,7 @@ fn test_error_handling() {
 #[test]
 fn test_convenience_functions() {
     let backend = NativeBackend::<f64>::new();
-    let mut rng = rng();
+    let mut rng = new_rng();
 
     // Test convenience constructor functions
     let std_normal = standard_normal(&backend);

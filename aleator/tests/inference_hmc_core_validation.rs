@@ -11,8 +11,8 @@ mod hmc_core_tests {
     use aleator::inference::{Program, autodiff::GradientComputer};
     use aleator_core::backend::burn::BurnBackend;
     use aleator_core::backend::{ComputeBackend, TensorOps};
+    use aleator_core::sampling::new_rng_seeded;
     use burn::backend::{Autodiff, NdArray};
-    use rand::SeedableRng;
 
     type TestBackend = BurnBackend<Autodiff<NdArray<f64>>>;
 
@@ -210,7 +210,7 @@ mod hmc_core_tests {
         let backend = TestBackend::new();
         let mass_matrix = MassMatrix::<TestBackend>::identity(1);
 
-        let mut rng = rand::rngs::StdRng::seed_from_u64(99999);
+        let mut rng = new_rng_seeded(99999);
 
         // Sample momentum many times and check they're different
         let mut prev_momentum: Option<f64> = None;

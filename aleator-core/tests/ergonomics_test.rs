@@ -2,8 +2,7 @@
 
 use aleator_core::backend::{ComputeBackend, IntoScalar, IntoTensor, NativeBackend, TensorOps};
 use aleator_core::distributions::{Distribution, bernoulli, beta, gamma, normal, uniform};
-use rand::SeedableRng;
-use rand::rngs::StdRng;
+use aleator_core::sampling::new_rng_seeded;
 
 #[test]
 fn test_ergonomic_distribution_creation() {
@@ -14,7 +13,7 @@ fn test_ergonomic_distribution_creation() {
 
     // New ergonomic way - just use literals!
     let dist = normal(&backend, 0.0, 1.0);
-    let mut rng = StdRng::seed_from_u64(42);
+    let mut rng = new_rng_seeded(42);
     let sample = dist.sample(&mut rng);
     let sample_value = sample.as_scalar();
     assert!(sample_value.is_finite());
@@ -44,7 +43,7 @@ fn test_f32_backend() {
 
     // Works with f32 backend too!
     let dist = normal(&backend, 0.0f32, 1.0f32);
-    let mut rng = StdRng::seed_from_u64(42);
+    let mut rng = new_rng_seeded(42);
     let sample = dist.sample(&mut rng);
     let sample_value = sample.as_scalar();
     assert!(sample_value.is_finite());
@@ -68,7 +67,7 @@ fn test_generic_function() {
     let backend = NativeBackend::<f64>::new();
     let (normal_dist, uniform_dist) = create_distributions(&backend);
 
-    let mut rng = StdRng::seed_from_u64(42);
+    let mut rng = new_rng_seeded(42);
     let _n_sample = normal_dist.sample(&mut rng);
     let u_sample = uniform_dist.sample(&mut rng);
     let u_value = u_sample.as_scalar();

@@ -59,7 +59,7 @@ mod parse;
 /// ```ignore
 /// use aleator_derive::Model;
 /// use aleator_core::backend::NativeBackend;
-/// use rand::rng;
+/// use aleator_core::sampling::new_rng;
 ///
 /// #[derive(Model)]
 /// struct CacheModel {
@@ -71,7 +71,7 @@ mod parse;
 /// }
 ///
 /// let backend = NativeBackend::<f64>::new();
-/// let mut rng = rng();
+/// let mut rng = new_rng();
 /// let model = CacheModel::sample(&backend, &mut rng);
 /// let log_prob = model.log_prob(&backend);
 /// ```

@@ -15,20 +15,19 @@ use aleator_core::test_utils::{
     RECOMMENDED_SAMPLES_STATISTICAL, STANDARD_TEST_SEEDS, adaptive_tolerance, test_rng, with_seeds,
 };
 use approx::assert_relative_eq;
-use rand::Rng;
+// fastrand::Rng is used directly by Distribution trait
 
 /// Test distribution statistical properties with many samples
-fn test_distribution_properties<D, B, R>(
+fn test_distribution_properties<D, B>(
     dist: &D,
     expected_mean: f64,
     expected_var: f64,
     name: &str,
-    rng: &mut R,
+    rng: &mut fastrand::Rng,
     seed: u64,
 ) where
     D: Distribution<B>,
     B: ComputeBackend<Scalar = f64>,
-    R: Rng,
 {
     // Sample many values
     let n_samples = RECOMMENDED_SAMPLES_STATISTICAL;

@@ -16,10 +16,10 @@
 //! ```rust
 //! use aleator_core::distributions::{Distribution, normal, uniform, gamma};
 //! use aleator_core::backend::{NativeBackend, TensorOps};
-//! use aleator_core::rng::thread_rng;
+//! use aleator_core::sampling::new_rng;
 //!
 //! let backend = NativeBackend::<f64>::new();
-//! let mut rng = thread_rng();
+//! let mut rng = new_rng();
 //!
 //! // Response time modeling
 //! let response_time = normal(&backend, 100.0, 20.0);
@@ -116,11 +116,11 @@ pub trait Distribution<B: ComputeBackend>: Send + Sync {
     /// ```rust
     /// use aleator_core::distributions::{Distribution, normal};
     /// use aleator_core::backend::NativeBackend;
-    /// use aleator_core::rng::thread_rng;
+    /// use aleator_core::sampling::new_rng;
     ///
     /// let backend = NativeBackend::<f64>::new();
     /// let dist = normal(&backend, 0.0, 1.0);
-    /// let mut rng = thread_rng();
+    /// let mut rng = new_rng();
     /// let sample = dist.sample(&mut rng);
     /// ```
     fn sample(&self, rng: &mut fastrand::Rng) -> B::Tensor;
@@ -166,11 +166,11 @@ pub trait Distribution<B: ComputeBackend>: Send + Sync {
     /// ```rust
     /// use aleator_core::distributions::{Distribution, normal};
     /// use aleator_core::backend::NativeBackend;
-    /// use aleator_core::rng::thread_rng;
+    /// use aleator_core::sampling::new_rng;
     ///
     /// let backend = NativeBackend::<f64>::new();
     /// let dist = normal(&backend, 0.0, 1.0);
-    /// let mut rng = thread_rng();
+    /// let mut rng = new_rng();
     /// let samples = dist.sample_n(&mut rng, 1000);
     /// assert_eq!(samples.len(), 1000);
     /// ```

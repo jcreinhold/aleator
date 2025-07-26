@@ -14,12 +14,12 @@ use core::f64::consts::PI;
 /// ```rust
 /// use aleator_core::distributions::{Normal, Distribution};
 /// use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
-/// use aleator_core::rng::thread_rng;
+/// use aleator_core::sampling::new_rng;
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// let normal = Normal::new(backend.clone(), 100.0, 20.0);
 ///
-/// let mut rng = thread_rng();
+/// let mut rng = new_rng();
 /// let sample = normal.sample(&mut rng);
 /// println!("Sampled: {}", sample.as_scalar());
 /// ```
@@ -129,11 +129,11 @@ impl<B: ComputeBackend> Distribution<B> for Normal<B> {
 /// ```rust
 /// use aleator_core::distributions::{Uniform, Distribution};
 /// use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
-/// use aleator_core::rng::thread_rng;
+/// use aleator_core::sampling::new_rng;
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// let uniform = Uniform::new(backend.clone(), 0.0, 1.0);
-/// let mut rng = thread_rng();
+/// let mut rng = new_rng();
 /// let sample = uniform.sample(&mut rng);
 /// assert!((0.0..1.0).contains(&sample.as_scalar()));
 /// ```
@@ -223,12 +223,12 @@ impl<B: ComputeBackend> Distribution<B> for Uniform<B> {
 /// ```rust
 /// use aleator_core::distributions::{Beta, Distribution};
 /// use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
-/// use aleator_core::rng::thread_rng;
+/// use aleator_core::sampling::new_rng;
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// // Uniform prior over probabilities
 /// let beta = Beta::new(backend.clone(), 1.0, 1.0);
-/// let mut rng = thread_rng();
+/// let mut rng = new_rng();
 /// let sample = beta.sample(&mut rng);
 /// assert!((0.0..=1.0).contains(&sample.as_scalar()));
 /// ```
@@ -337,12 +337,12 @@ impl<B: ComputeBackend> Distribution<B> for Beta<B> {
 /// ```rust
 /// use aleator_core::distributions::{Gamma, Distribution};
 /// use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
-/// use aleator_core::rng::thread_rng;
+/// use aleator_core::sampling::new_rng;
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// // Model request processing time
 /// let gamma = Gamma::new(backend.clone(), 2.0, 0.5);
-/// let mut rng = thread_rng();
+/// let mut rng = new_rng();
 /// let sample = gamma.sample(&mut rng);
 /// assert!(sample.as_scalar() > 0.0);
 /// ```

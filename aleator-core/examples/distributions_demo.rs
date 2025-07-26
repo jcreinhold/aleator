@@ -6,15 +6,14 @@
 use aleator_core::backend::NativeBackend;
 use aleator_core::backend::TensorOps;
 use aleator_core::distributions::{Distribution, bernoulli, beta, categorical, gamma, normal, uniform};
-use rand::SeedableRng;
-use rand_chacha::ChaCha8Rng;
+use aleator_core::sampling::new_rng_seeded;
 
 fn main() {
     // Create a backend - in this case, the native Rust backend
     let backend = NativeBackend::<f64>::new();
 
     // Create a reproducible RNG
-    let mut rng = ChaCha8Rng::seed_from_u64(42);
+    let mut rng = new_rng_seeded(42);
 
     println!("=== V2 Distribution Examples ===\n");
 

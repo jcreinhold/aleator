@@ -1,8 +1,8 @@
 //! Simple test to verify Model derive macro basic functionality.
 
 use aleator_core::backend::NativeBackend;
+use aleator_core::sampling::new_rng;
 use aleator_derive::Model;
-use rand::rng;
 
 #[test]
 fn test_model_derives_successfully() {
@@ -22,7 +22,7 @@ fn test_model_derives_successfully() {
 
     // Verify we can sample from the model
     let backend = NativeBackend::<f64>::new();
-    let mut rng = rng();
+    let mut rng = new_rng();
     let sampled = TestModel::sample(&backend, &mut rng);
 
     // Verify log_prob method exists
