@@ -13,7 +13,6 @@ use aleator_core::backend::burn::BurnBackend;
 use aleator_core::backend::{ComputeBackend, TensorOps};
 use aleator_core::distributions::{bernoulli, beta, gamma, normal};
 use burn::backend::{Autodiff, NdArray};
-use std::iter::zip;
 use std::time::Instant;
 
 type Backend = BurnBackend<Autodiff<NdArray<f64>>>;
