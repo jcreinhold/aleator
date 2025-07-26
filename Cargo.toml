@@ -99,9 +99,6 @@ criterion = { version = "0.6", features = ["html_reports"] }
 doc-comment = "0.3"
 proptest = "1.7"
 
-# Burn dependencies
-burn = { version = "0.18.0", features = ["autodiff", "ndarray"] }
-
 # Profiling profile - release optimizations with debug info
 [profile.profiling]
 debug = true
