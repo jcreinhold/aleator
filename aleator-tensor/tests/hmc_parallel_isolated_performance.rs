@@ -3,8 +3,6 @@
 //! This test demonstrates the performance improvements achieved by
 //! the thread-isolated architecture compared to the shared Arc approach.
 
-#![cfg(feature = "burn-backend")]
-
 use aleator::Context;
 use aleator::inference::mcmc::hmc::{DefaultBackendFactory, HMC, HMCConfig, ProgramFactory};
 use aleator::inference::{MCMCConfig, Program};
