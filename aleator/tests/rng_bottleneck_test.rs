@@ -1,7 +1,9 @@
 //! Test to verify if random number generation is the parallelization bottleneck
 
-use rand::rngs::{OsRng, StdRng};
-use rand::{Rng, RngCore, SeedableRng};
+#![allow(clippy::cast_sign_loss)]
+
+use rand::rngs::StdRng;
+use rand::{Rng, SeedableRng};
 use std::thread;
 use std::time::Instant;
 
@@ -15,14 +17,14 @@ fn test_rng_bottleneck() {
     let threads = 4;
 
     // Test 1: Sequential RNG usage
-    println!("1️⃣  Sequential RNG generation ({} iterations)", iterations);
+    println!("1️⃣  Sequential RNG generation ({iterations} iterations)");
     let sequential_start = Instant::now();
 
-    let mut total = 0.0;
     for _ in 0..threads {
         let mut rng = StdRng::from_os_rng();
+        let mut _total = 0.0;
         for _ in 0..iterations {
-            total += rng.random::<f64>();
+            _total += rng.random::<f64>();
         }
     }
 
@@ -55,7 +57,7 @@ fn test_rng_bottleneck() {
     let parallel_os_time = parallel_os_start.elapsed();
     println!("   Parallel OsRng time: {:.2}s", parallel_os_time.as_secs_f64());
     let os_speedup = sequential_time.as_secs_f64() / parallel_os_time.as_secs_f64();
-    println!("   Speedup: {:.2}x\n", os_speedup);
+    println!("   Speedup: {os_speedup:.2}x\n");
 
     // Test 3: Parallel with seeded RNG (no OS contention)
     println!("3️⃣  Parallel with seeded RNG (no OS contention)");
@@ -83,7 +85,7 @@ fn test_rng_bottleneck() {
     let parallel_seed_time = parallel_seed_start.elapsed();
     println!("   Parallel seeded time: {:.2}s", parallel_seed_time.as_secs_f64());
     let seed_speedup = sequential_time.as_secs_f64() / parallel_seed_time.as_secs_f64();
-    println!("   Speedup: {:.2}x\n", seed_speedup);
+    println!("   Speedup: {seed_speedup:.2}x\n");
 
     // Test 4: Creating new RNG from OsRng in loop (worst case)
     println!("4️⃣  Parallel with RNG creation in loop (worst case)");
@@ -117,7 +119,7 @@ fn test_rng_bottleneck() {
         parallel_create_time.as_secs_f64()
     );
     let create_speedup = sequential_time.as_secs_f64() / parallel_create_time.as_secs_f64();
-    println!("   Speedup: {:.2}x\n", create_speedup);
+    println!("   Speedup: {create_speedup:.2}x\n");
 
     // Analysis
     println!("📊 ANALYSIS");
@@ -125,12 +127,12 @@ fn test_rng_bottleneck() {
 
     if os_speedup < 2.0 && seed_speedup > 3.0 {
         println!("✅ Confirmed: OsRng initialization is the bottleneck!");
-        println!("   - OsRng speedup: {:.2}x (poor)", os_speedup);
-        println!("   - Seeded speedup: {:.2}x (good)", seed_speedup);
+        println!("   - OsRng speedup: {os_speedup:.2}x (poor)");
+        println!("   - Seeded speedup: {seed_speedup:.2}x (good)");
         println!("\n💡 Solution: Use seeded RNGs or pre-initialize RNGs per thread");
     } else if create_speedup < 1.5 {
         println!("✅ Confirmed: Creating RNGs from OsRng has severe contention!");
-        println!("   - RNG creation speedup: {:.2}x", create_speedup);
+        println!("   - RNG creation speedup: {create_speedup:.2}x");
         println!("\n💡 Solution: Pre-create RNGs with seeds, avoid from_os_rng() in hot paths");
     } else {
         println!("❌ RNG doesn't appear to be the bottleneck");

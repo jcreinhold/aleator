@@ -11,14 +11,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // Sample bias from Beta(2, 5)
         let bias = ctx.sample("bias", &beta(ctx.backend(), 2.0, 5.0))?;
         let bias_value = bias.as_scalar();
-        println!("  Sampled bias: {:.4}", bias_value);
+        println!("  Sampled bias: {bias_value:.4}");
 
         // Observe some coin flips
-        let observations = vec![true, false, false, true, false];
+        let observations = [true, false, false, true, false];
         for (i, &obs) in observations.iter().enumerate() {
             let obs_tensor = ctx.backend().scalar(if obs { 1.0 } else { 0.0 });
             ctx.observe(
-                &format!("flip_{}", i),
+                ("flip", u32::try_from(i).unwrap()),
                 &bernoulli(ctx.backend(), bias_value),
                 obs_tensor,
             )?;
@@ -39,8 +39,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let dist = normal(&backend, 100.0, 15.0);
     let mut ctx2 = Context::new(backend);
 
-    for i in 0..5 {
-        let sample = ctx2.sample(&format!("response_time_{}", i), &dist)?;
+    for i in 0u32..5u32 {
+        let sample = ctx2.sample(("response_time", i), &dist)?;
         println!("  Response time {}: {:.2}ms", i, sample.as_scalar());
     }
 

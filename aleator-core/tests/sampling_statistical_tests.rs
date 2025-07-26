@@ -20,6 +20,9 @@
 //! confidence intervals, and unreliable scientific conclusions. These tests ensure
 //! our implementations are not just "close enough" but mathematically correct.
 
+#![allow(clippy::cast_sign_loss)]
+#![allow(clippy::cast_possible_truncation)]
+
 use aleator_core::sampling::*;
 
 /// Tolerance for statistical tests.
@@ -77,6 +80,7 @@ fn excess_kurtosis(samples: &[f64]) -> f64 {
 ///
 /// Why linear interpolation: For continuous distributions, this gives unbiased
 /// estimates of population quantiles. The method matches most statistical software.
+#[allow(clippy::many_single_char_names)]
 fn quantile(samples: &mut [f64], p: f64) -> f64 {
     samples.sort_by(|a, b| a.partial_cmp(b).unwrap());
     let n = samples.len();
@@ -87,7 +91,7 @@ fn quantile(samples: &mut [f64], p: f64) -> f64 {
     if k >= n - 1 {
         samples[n - 1]
     } else {
-        samples[k] * (1.0 - f) + samples[k + 1] * f
+        samples[k].mul_add(1.0 - f, samples[k + 1] * f)
     }
 }
 
@@ -147,7 +151,7 @@ fn test_bernoulli_comprehensive() {
 
     for &p in &test_probs {
         let n = 100_000;
-        let samples: Vec<_> = (0..n).map(|_| bernoulli(p) as u8 as f64).collect();
+        let samples: Vec<_> = (0..n).map(|_| f64::from(u8::from(bernoulli(p)))).collect();
         let (mean, var) = mean_variance(&samples);
 
         // Theoretical moments for Bernoulli(p)
@@ -155,29 +159,31 @@ fn test_bernoulli_comprehensive() {
         let expected_var = p * (1.0 - p);
 
         // Edge cases need special handling
-        if p == 0.0 || p == 1.0 {
-            assert_eq!(var, 0.0, "Degenerate Bernoulli should have zero variance");
-            assert_eq!(mean, p, "Degenerate Bernoulli should have exact mean");
+        if (p - 0.0).abs() <= f64::EPSILON || (p - 1.0).abs() <= f64::EPSILON {
+            assert!(
+                (var - 0.0).abs() <= f64::EPSILON,
+                "Degenerate Bernoulli should have zero variance"
+            );
+            assert!(
+                (mean - p).abs() <= f64::EPSILON,
+                "Degenerate Bernoulli should have exact mean"
+            );
         } else {
             assert!(
                 (mean - expected_mean).abs() < MEAN_TOL,
-                "Bernoulli({}) mean: {} vs {}",
-                p,
-                mean,
-                expected_mean
+                "Bernoulli({p}) mean: {mean} vs {expected_mean}"
             );
             assert!(
                 (var - expected_var).abs() < VAR_TOL,
-                "Bernoulli({}) variance: {} vs {}",
-                p,
-                var,
-                expected_var
+                "Bernoulli({p}) variance: {var} vs {expected_var}"
             );
         }
 
         // Verify all samples are 0 or 1
         assert!(
-            samples.iter().all(|&x| x == 0.0 || x == 1.0),
+            samples
+                .iter()
+                .all(|&x| (x - 0.0).abs() <= f64::EPSILON || (x - 1.0).abs() <= f64::EPSILON),
             "Bernoulli samples must be binary"
         );
     }
@@ -207,26 +213,21 @@ fn test_beta_comprehensive() {
         let expected_var = (alpha * beta_param) / ((alpha + beta_param).powi(2) * (alpha + beta_param + 1.0));
 
         println!(
-            "Beta({}, {}) [{}]: mean={:.6} (expected {:.6}), var={:.6} (expected {:.6})",
-            alpha, beta_param, name, mean, expected_mean, var, expected_var
+            "Beta({alpha}, {beta_param}) [{name}]: mean={mean:.6} (expected {expected_mean:.6}), var={var:.6} (expected {expected_var:.6})"
         );
 
         assert!(
             (mean - expected_mean).abs() < MEAN_TOL,
-            "Beta({}, {}) mean off",
-            alpha,
-            beta_param
+            "Beta({alpha}, {beta_param}) mean off",
         );
         assert!(
             (var - expected_var).abs() < VAR_TOL,
-            "Beta({}, {}) variance off",
-            alpha,
-            beta_param
+            "Beta({alpha}, {beta_param}) variance off",
         );
 
         // All samples must be in [0, 1]
         assert!(
-            samples.iter().all(|&x| x >= 0.0 && x <= 1.0),
+            samples.iter().all(|&x| (0.0..=1.0).contains(&x)),
             "Beta samples outside [0, 1]"
         );
 
@@ -235,10 +236,7 @@ fn test_beta_comprehensive() {
             let skew = skewness(&samples);
             assert!(
                 skew.abs() < SKEW_TOL,
-                "Beta({}, {}) should be symmetric, skewness: {}",
-                alpha,
-                alpha,
-                skew
+                "Beta({alpha}, {alpha}) should be symmetric, skewness: {skew}",
             );
         }
     }
@@ -266,21 +264,16 @@ fn test_gamma_comprehensive() {
         let expected_var = shape * scale * scale;
 
         println!(
-            "Gamma({}, {}): mean={:.6} (expected {:.6}), var={:.6} (expected {:.6})",
-            shape, scale, mean, expected_mean, var, expected_var
+            "Gamma({shape}, {scale}): mean={mean:.6} (expected {expected_mean:.6}), var={var:.6} (expected {expected_var:.6})"
         );
 
         assert!(
             (mean - expected_mean).abs() < expected_mean * 0.02,
-            "Gamma({}, {}) mean off",
-            shape,
-            scale
+            "Gamma({shape}, {scale}) mean off",
         );
         assert!(
             (var - expected_var).abs() < expected_var * 0.04,
-            "Gamma({}, {}) variance off",
-            shape,
-            scale
+            "Gamma({shape}, {scale}) variance off",
         );
 
         // All samples must be positive
@@ -293,7 +286,7 @@ fn test_gamma_comprehensive() {
             let scaled_samples: Vec<_> = samples.iter().map(|&x| x * c).collect();
             let (scaled_mean, _) = mean_variance(&scaled_samples);
             assert!(
-                (scaled_mean - expected_mean * c).abs() < expected_mean * c * 0.02,
+                (expected_mean.mul_add(-c, scaled_mean)).abs() < expected_mean * c * 0.02,
                 "Gamma scaling property violated"
             );
         }
@@ -315,13 +308,11 @@ fn test_exponential_comprehensive() {
 
         assert!(
             (mean - expected_mean).abs() < expected_mean * 0.02,
-            "Exponential({}) mean off",
-            rate
+            "Exponential({rate}) mean off",
         );
         assert!(
             (var - expected_var).abs() < expected_var * 0.04,
-            "Exponential({}) variance off",
-            rate
+            "Exponential({rate}) variance off",
         );
 
         // Test memoryless property: P(X > s + t | X > s) = P(X > t)
@@ -338,7 +329,7 @@ fn test_exponential_comprehensive() {
             .collect();
 
         let (min_mean, _) = mean_variance(&min_samples);
-        let expected_min_mean = 1.0 / (n_exp as f64 * rate);
+        let expected_min_mean = 1.0 / (f64::from(n_exp) * rate);
         assert!(
             (min_mean - expected_min_mean).abs() < expected_min_mean * 0.05,
             "Exponential memoryless property violated"
@@ -347,11 +338,10 @@ fn test_exponential_comprehensive() {
         // Test quantiles
         let mut sorted = samples.clone();
         let q50 = quantile(&mut sorted, 0.5);
-        let expected_q50 = 0.693147 / rate; // -ln(0.5) / rate
+        let expected_q50 = std::f64::consts::LN_2 / rate; // -ln(0.5) / rate
         assert!(
             (q50 - expected_q50).abs() < expected_q50 * QUANTILE_TOL,
-            "Exponential({}) median off",
-            rate
+            "Exponential({rate}) median off",
         );
     }
 }
@@ -366,41 +356,37 @@ fn test_poisson_comprehensive() {
         let samples: Vec<_> = (0..n).map(|_| poisson(lambda)).collect();
 
         // Calculate moments
-        let mean = samples.iter().sum::<u64>() as f64 / n as f64;
-        let var = samples.iter().map(|&x| (x as f64 - mean).powi(2)).sum::<f64>() / n as f64;
+        let mean = samples.iter().sum::<u64>() as f64 / f64::from(n);
+        let var = samples.iter().map(|&x| (x as f64 - mean).powi(2)).sum::<f64>() / f64::from(n);
 
         // For Poisson, mean = variance = λ
-        println!(
-            "Poisson({}): mean={:.6}, var={:.6} (expected both {:.6})",
-            lambda, mean, var, lambda
-        );
+        println!("Poisson({lambda}): mean={mean:.6}, var={var:.6} (expected both {lambda:.6})");
 
         assert!(
             (mean - lambda).abs() < lambda.sqrt() * 0.02,
-            "Poisson({}) mean off",
-            lambda
+            "Poisson({lambda}) mean off",
         );
-        assert!((var - lambda).abs() < lambda * 0.04, "Poisson({}) variance off", lambda);
+        assert!((var - lambda).abs() < lambda * 0.04, "Poisson({lambda}) variance off");
 
         // Test factorial moments: E[X(X-1)...(X-k+1)] = λ^k
         if lambda < 10.0 {
             // More stable for small lambda
-            let second_factorial = samples.iter().map(|&x| (x * x.saturating_sub(1)) as f64).sum::<f64>() / n as f64;
+            let second_factorial =
+                samples.iter().map(|&x| (x * x.saturating_sub(1)) as f64).sum::<f64>() / f64::from(n);
             let expected_second = lambda * lambda;
             assert!(
                 (second_factorial - expected_second).abs() < expected_second * 0.1,
-                "Poisson({}) second factorial moment off",
-                lambda
+                "Poisson({lambda}) second factorial moment off",
             );
         }
 
         // Test tail behavior for large λ - should see some moderately extreme values
         if lambda >= 50.0 {
             // Use 3-sigma instead of 5-sigma for more reasonable expectation
-            let extreme_threshold = lambda + 3.0 * lambda.sqrt();
+            let extreme_threshold = 3.0f64.mul_add(lambda.sqrt(), lambda);
             let extreme_count = samples.iter().filter(|&&x| x as f64 > extreme_threshold).count();
             // Expect ~0.135% of samples beyond 3 sigma
-            let expected_count = (n as f64 * 0.00135).max(1.0) as usize;
+            let expected_count = (f64::from(n) * 0.00135).max(1.0) as usize;
             assert!(
                 extreme_count >= expected_count / 10,
                 "Poisson({}) tail behavior: found {} extreme values, expected at least {}",
@@ -429,14 +415,14 @@ fn test_dirichlet_comprehensive() {
         let n = 20_000;
         let mut samples = vec![vec![0.0; k]; n];
 
-        for i in 0..n {
-            dirichlet(&alpha, &mut samples[i]);
+        for sample in samples.iter_mut().take(n) {
+            dirichlet(&alpha, sample);
         }
 
         // Test simplex constraint: sum to 1
         for sample in &samples {
             let sum: f64 = sample.iter().sum();
-            assert!((sum - 1.0).abs() < 1e-10, "Dirichlet sample doesn't sum to 1: {}", sum);
+            assert!((sum - 1.0).abs() < 1e-10, "Dirichlet sample doesn't sum to 1: {sum}");
             assert!(
                 sample.iter().all(|&x| x >= 0.0),
                 "Dirichlet sample has negative components"
@@ -454,20 +440,15 @@ fn test_dirichlet_comprehensive() {
             let expected_mean = alpha_i / alpha_sum;
             let expected_var = (alpha_i * (alpha_sum - alpha_i)) / (alpha_sum * alpha_sum * (alpha_sum + 1.0));
 
-            println!(
-                "Dirichlet({:?})[{}]: mean={:.6} (expected {:.6})",
-                alpha, i, mean, expected_mean
-            );
+            println!("Dirichlet({alpha:?})[{i}]: mean={mean:.6} (expected {expected_mean:.6})");
 
             assert!(
                 (mean - expected_mean).abs() < MEAN_TOL,
-                "Dirichlet marginal {} mean off",
-                i
+                "Dirichlet marginal {i} mean off",
             );
             assert!(
                 (var - expected_var).abs() < VAR_TOL,
-                "Dirichlet marginal {} variance off",
-                i
+                "Dirichlet marginal {i} variance off",
             );
         }
 
@@ -513,20 +494,16 @@ fn test_uniform_comprehensive() {
         let (mean, var) = mean_variance(&samples);
 
         // Theoretical moments for Uniform(a, b)
-        let expected_mean = (a + b) / 2.0;
+        let expected_mean = f64::midpoint(a, b);
         let expected_var = (b - a).powi(2) / 12.0;
 
         assert!(
             (mean - expected_mean).abs() < (b - a) * 0.01,
-            "Uniform({}, {}) mean off",
-            a,
-            b
+            "Uniform({a}, {b}) mean off",
         );
         assert!(
             (var - expected_var).abs() < expected_var * 0.02,
-            "Uniform({}, {}) variance off",
-            a,
-            b
+            "Uniform({a}, {b}) variance off",
         );
 
         // Test bounds strictly
@@ -543,14 +520,10 @@ fn test_uniform_comprehensive() {
         let ks_stat = ks_statistic(&mut normalized1, &mut normalized2);
         // Critical value for K-S test at α=0.001 with large n
         // Using more stringent alpha to reduce false positives
-        let critical_value = 1.95 / (n as f64).sqrt();
+        let critical_value = 1.95 / f64::from(n).sqrt();
         assert!(
             ks_stat < critical_value,
-            "Uniform({}, {}) fails K-S test: {} > {}",
-            a,
-            b,
-            ks_stat,
-            critical_value
+            "Uniform({a}, {b}) fails K-S test: {ks_stat} > {critical_value}",
         );
     }
 }
@@ -564,7 +537,7 @@ fn test_categorical_comprehensive() {
         // Very skewed
         vec![1000.0, 1.0, 1.0, 1.0],
         // Many categories (tests binary search path)
-        (0..20).map(|i| (i + 1) as f64).collect(),
+        (0..20).map(|i| f64::from(i + 1)).collect(),
         // Powers of 2 (numerical stability)
         vec![1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0, 128.0],
         // Single category
@@ -584,7 +557,7 @@ fn test_categorical_comprehensive() {
 
         // Calculate expected frequencies
         let sum: f64 = weights.iter().sum();
-        let expected: Vec<_> = weights.iter().map(|&w| n as f64 * w / sum).collect();
+        let expected: Vec<_> = weights.iter().map(|&w| f64::from(n) * w / sum).collect();
 
         // Chi-squared test
         let chi2 = chi_squared_test(&counts, &expected);
@@ -655,15 +628,14 @@ fn test_extreme_parameters() {
     // Very small positive numbers
     let tiny = 1e-300;
     let result = gamma(tiny, 1.0);
-    assert!(result.is_finite(), "Gamma({}, 1.0) should be finite", tiny);
+    assert!(result.is_finite(), "Gamma({tiny}, 1.0) should be finite");
 
     // Very large parameters
     let huge = 1e100;
     let result = exponential(huge);
     assert!(
         result.is_finite() && result > 0.0,
-        "Exponential({}) should be finite and positive",
-        huge
+        "Exponential({huge}) should be finite and positive",
     );
 
     // Beta near boundaries
@@ -696,9 +668,7 @@ fn test_performance_characteristics() {
     // Ziggurat should be at most 2x slower than uniform
     assert!(
         ziggurat_time < uniform_time * 2,
-        "Ziggurat too slow: {:?} vs uniform {:?}",
-        ziggurat_time,
-        uniform_time
+        "Ziggurat too slow: {ziggurat_time:?} vs uniform {uniform_time:?}",
     );
 
     // Test bulk generation is actually faster
@@ -708,16 +678,14 @@ fn test_performance_characteristics() {
     let bulk_time = start.elapsed();
 
     let start = Instant::now();
-    for i in 0..100_000 {
-        bulk_output[i] = randn();
+    for item in bulk_output.iter_mut().take(100_000) {
+        *item = randn();
     }
     let individual_time = start.elapsed();
 
     // Bulk should be at least as fast (often faster due to better cache usage)
     assert!(
         bulk_time.as_secs_f64() <= individual_time.as_secs_f64() * 1.1,
-        "Bulk generation not optimized: {:?} vs {:?}",
-        bulk_time,
-        individual_time
+        "Bulk generation not optimized: {bulk_time:?} vs {individual_time:?}",
     );
 }

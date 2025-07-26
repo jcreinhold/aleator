@@ -10,6 +10,7 @@ use aleator_core::backend::burn::BurnBackend;
 use aleator_core::backend::{ComputeBackend, TensorOps};
 use aleator_core::distributions::normal;
 use burn::backend::{Autodiff, NdArray};
+use std::iter::zip;
 use std::time::Instant;
 
 type TestBackend = BurnBackend<Autodiff<NdArray<f64>>>;
@@ -28,17 +29,17 @@ impl Program<TestBackend> for HeavyModel {
         // Many parameters to increase autodiff cost
         let mut params = Vec::new();
 
-        for i in 0..self.n_parameters {
-            let param = ctx.sample(format!("param_{}", i), &normal(ctx.backend(), 0.0, 1.0))?;
+        for i in 0u32..u32::try_from(self.n_parameters).unwrap() {
+            let param = ctx.sample(("param", i), &normal(ctx.backend(), 0.0, 1.0))?;
             params.push(param);
         }
 
         // Complex computation involving all parameters
-        for obs_idx in 0..self.n_observations {
+        for obs_idx in 0u32..u32::try_from(self.n_observations).unwrap() {
             // Compute weighted sum of parameters (expensive due to autodiff)
             let mut sum = ctx.backend().scalar(0.0);
-            for (i, param) in params.iter().enumerate() {
-                let weight = ((i + obs_idx) % 7) as f64 / 7.0;
+            for (i, param) in zip(0u32..u32::try_from(params.len()).unwrap(), params.iter()) {
+                let weight = f64::from((i + obs_idx) % 7) / 7.0;
                 let weight_tensor = ctx.backend().scalar(weight);
                 let weighted = ctx.backend().mul(param, &weight_tensor);
                 sum = ctx.backend().add(&sum, &weighted);
@@ -50,9 +51,9 @@ impl Program<TestBackend> for HeavyModel {
             let mean = ctx.backend().exp(&scaled);
 
             // Observe with tight precision (makes gradient computation more sensitive)
-            let obs_value = 0.5 + (obs_idx as f64 * 0.01);
+            let obs_value = f64::from(obs_idx).mul_add(0.01, 0.5);
             ctx.observe(
-                format!("obs_{}", obs_idx),
+                ("obs", obs_idx),
                 &normal(ctx.backend(), mean.as_scalar(), 0.01),
                 ctx.backend().scalar(obs_value),
             )?;
@@ -107,22 +108,22 @@ fn test_heavy_model_parallelization() {
 
     println!("\n🏋️  Heavy Computation Parallelization Test");
     println!("==========================================");
-    println!("Model: {} parameters, {} observations", n_parameters, n_observations);
+    println!("Model: {n_parameters} parameters, {n_observations} observations");
     println!(
         "Computational cost: ~{} autodiff operations per gradient",
         n_parameters * n_observations
     );
-    println!("Chains: {}, Warmup: {}, Samples: {}\n", chains, warmup, samples);
+    println!("Chains: {chains}, Warmup: {warmup}, Samples: {samples}\n");
 
     // 1. Sequential execution
     println!("Running SEQUENTIAL execution...");
     let sequential_start = Instant::now();
 
     let backend = TestBackend::new();
-    let hmc = HMC::new(hmc_config.clone()).unwrap();
+    let hmc = HMC::new(hmc_config).unwrap();
 
     for chain_id in 0..chains {
-        println!("  Chain {} starting...", chain_id);
+        println!("  Chain {chain_id} starting...");
         let chain_start = Instant::now();
 
         let chain_seed = seed.map(|s| s + chain_id as u64);
@@ -210,7 +211,7 @@ fn test_heavy_model_parallelization() {
 
     let avg_chain_time = sequential_time.as_secs_f64() / chains as f64;
     println!("\n📈 Per-chain timing:");
-    println!("   Average sequential chain: {:.2}s", avg_chain_time);
+    println!("   Average sequential chain: {avg_chain_time:.2}s");
     println!(
         "   Parallel overhead: ~{:.2}s",
         parallel_time.as_secs_f64() - avg_chain_time

@@ -182,9 +182,10 @@ mod special {
 impl AleatorFloat for f32 {
     // Distribution methods removed - use aleator-core distributions
 
+    #[allow(clippy::cast_possible_truncation)]
     fn randn() -> Self {
         use crate::sampling::randn;
-        randn() as f32
+        randn() as Self
     }
 
     fn ln_gamma(x: Self) -> Self {

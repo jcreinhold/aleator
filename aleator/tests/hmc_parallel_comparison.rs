@@ -55,7 +55,7 @@ impl Program<TestBackend> for HierarchicalModel {
     }
 }
 
-/// Factory for creating HierarchicalModel instances
+/// Factory for creating `HierarchicalModel` instances
 struct HierarchicalModelFactory {
     n_groups: usize,
     observations_per_group: usize,
@@ -106,14 +106,14 @@ fn test_three_way_performance_comparison() {
         observations_per_group,
         2 + 2 * n_groups
     );
-    println!("Chains: {}, Warmup: {}, Samples: {}\n", chains, warmup, samples);
+    println!("Chains: {chains}, Warmup: {warmup}, Samples: {samples}\n");
 
     // 1. Sequential execution (baseline)
     println!("1️⃣  Running SEQUENTIAL execution (4 chains one after another)...");
     let sequential_start = Instant::now();
 
     let backend = TestBackend::new();
-    let hmc = HMC::new(hmc_config.clone()).unwrap();
+    let hmc = HMC::new(hmc_config).unwrap();
 
     for chain_id in 0..chains {
         let chain_seed = seed.map(|s| s + chain_id as u64);
@@ -194,7 +194,7 @@ fn test_three_way_performance_comparison() {
         );
         println!("   This confirms severe contention in the Arc<Backend> approach");
     } else {
-        println!("✅ Standard parallel speedup: {:.2}x", standard_speedup);
+        println!("✅ Standard parallel speedup: {standard_speedup:.2}x");
     }
 
     if isolated_speedup > standard_speedup {

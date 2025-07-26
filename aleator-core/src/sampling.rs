@@ -23,7 +23,13 @@
 //! - Gamma: ~1.05 iterations average (96% acceptance for Marsaglia-Tsang)
 //! - Poisson: O(1) for λ>10 (PTRS), O(λ) for small λ (optimized Knuth)
 
-#![allow(clippy::excessive_precision)]
+#![allow(
+    clippy::excessive_precision,
+    clippy::many_single_char_names,
+    clippy::inline_always,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss
+)]
 
 use crate::ziggurat_tables::{ZIG_NORM_F, ZIG_NORM_R, ZIG_NORM_X};
 use std::cell::RefCell;
@@ -47,7 +53,7 @@ thread_local! {
 /// - exp=0: creates values in [1, 2)
 /// - exp=1: creates values in [2, 4)
 #[inline(always)]
-fn into_float_with_exponent(bits: u64, exp: i32) -> f64 {
+const fn into_float_with_exponent(bits: u64, exp: i32) -> f64 {
     // Use upper 52 bits for mantissa, set exponent to 1023 + exp
     let mantissa = (bits >> 12) | ((1023 + exp) as u64) << 52;
     f64::from_bits(mantissa)
@@ -68,7 +74,7 @@ fn normal_pdf(x: f64) -> f64 {
 /// Why Ziggurat: 3-4x faster than Box-Muller. The algorithm divides the normal
 /// distribution into horizontal strips (like a ziggurat pyramid). 98% of samples
 /// fall in the rectangular regions where we need only one random number and a
-/// comparison. Only 2% require the expensive exp() calculation.
+/// comparison. Only 2% require the expensive `exp()` calculation.
 ///
 /// Bit manipulation: The reference implementation extracts multiple values from
 /// a single u64 for efficiency:
@@ -90,7 +96,7 @@ pub fn randn() -> f64 {
 /// Core Ziggurat implementation following the reference exactly.
 ///
 /// Why separate function: Allows us to pass the RNG directly without
-/// RefCell complications, and matches the structure of the reference.
+/// `RefCell` complications, and matches the structure of the reference.
 #[inline(always)]
 fn ziggurat_normal(rng: &mut fastrand::Rng) -> f64 {
     loop {
@@ -118,7 +124,7 @@ fn ziggurat_normal(rng: &mut fastrand::Rng) -> f64 {
 
         // Wedge test: sample uniformly from f[i+1] to f[i] and check against PDF
         // Reference: if f_tab[i+1] + (f_tab[i] - f_tab[i+1]) * rng.random() < pdf(x)
-        let y = ZIG_NORM_F[i + 1] + (ZIG_NORM_F[i] - ZIG_NORM_F[i + 1]) * rng.f64();
+        let y = (ZIG_NORM_F[i] - ZIG_NORM_F[i + 1]).mul_add(rng.f64(), ZIG_NORM_F[i + 1]);
         if y < normal_pdf(x) {
             return x;
         }
@@ -131,6 +137,7 @@ fn ziggurat_normal(rng: &mut fastrand::Rng) -> f64 {
 /// We use rejection sampling with exponentials. The condition -2*y < x*x ensures
 /// we're sampling from the tail of the normal distribution correctly.
 #[inline(never)]
+#[allow(clippy::while_float)]
 fn zero_case(rng: &mut fastrand::Rng, u: f64) -> f64 {
     // Initialize with values that make the loop condition true on first iteration
     let mut x = 1.0_f64;
@@ -150,14 +157,14 @@ fn zero_case(rng: &mut fastrand::Rng, u: f64) -> f64 {
     if u < 0.0 { x - ZIG_NORM_R } else { ZIG_NORM_R - x }
 }
 
-/// Sample from Normal(mean, std_dev).
+/// Sample from Normal(mean, `std_dev`).
 ///
 /// Why inline(always): Trivial transform that should compile to just
-/// a multiply-add after the randn() call. Modern CPUs have dedicated
+/// a multiply-add after the `randn()` call. Modern CPUs have dedicated
 /// FMA (fused multiply-add) instructions that do this in one cycle.
 #[inline(always)]
 pub fn normal(mean: f64, std_dev: f64) -> f64 {
-    randn() * std_dev + mean
+    randn().mul_add(std_dev, mean)
 }
 
 /// Sample from Exponential(rate) using branchless bit manipulation.
@@ -173,7 +180,7 @@ pub fn exponential(rate: f64) -> f64 {
     RNG.with(|cell| {
         let mut rng = cell.borrow_mut();
         let u = rng.u64(..) >> 11 | 1; // Ensure non-zero
-        let x = u as f64 * 1.1102230246251565e-16; // 2^-53
+        let x = u as f64 * 1.110_223_024_625_156_5e-16; // 2^-53
         -x.ln() / rate
     })
 }
@@ -187,8 +194,7 @@ pub fn exponential(rate: f64) -> f64 {
 pub fn uniform(a: f64, b: f64) -> f64 {
     RNG.with(|cell| {
         let mut rng = cell.borrow_mut();
-        let result = a + (b - a) * rng.f64();
-        result
+        (b - a).mul_add(rng.f64(), a)
     })
 }
 
@@ -196,16 +202,15 @@ pub fn uniform(a: f64, b: f64) -> f64 {
 ///
 /// Why integer threshold: Converting probability to u64 threshold enables
 /// integer comparison, which is faster than floating-point comparison on
-/// most CPUs. This compiles to just: random_u64 < threshold.
+/// most CPUs. This compiles to just: `random_u64` < threshold.
 ///
 /// The magic constant 2^64 scales [0,1) to the full u64 range.
 #[inline(always)]
 pub fn bernoulli(p: f64) -> bool {
     RNG.with(|cell| {
         let mut rng = cell.borrow_mut();
-        let threshold = (p * 18446744073709551616.0) as u64;
-        let result = rng.u64(..) < threshold;
-        result
+        let threshold = (p * 18_446_744_073_709_551_616.0) as u64;
+        rng.u64(..) < threshold
     })
 }
 
@@ -247,27 +252,27 @@ fn gamma_marsaglia_tsang(shape: f64) -> f64 {
         loop {
             // Generate standard normal inline to avoid nested RefCell borrow
             let z = loop {
-                let u1 = 2.0 * rng.f64() - 1.0;
-                let u2 = 2.0 * rng.f64() - 1.0;
-                let s = u1 * u1 + u2 * u2;
+                let u1 = 2.0f64.mul_add(rng.f64(), -1.0);
+                let u2 = 2.0f64.mul_add(rng.f64(), -1.0);
+                let s = u1.mul_add(u1, u2 * u2);
 
                 if s > 0.0 && s < 1.0 {
                     let factor = (-2.0 * s.ln() / s).sqrt();
                     break u1 * factor;
                 }
             };
-            let v = (1.0 + c * z).powi(3);
+            let v = c.mul_add(z, 1.0).powi(3);
 
             if v > 0.0 {
                 let u = rng.f64();
 
                 // Fast accept: 96% of the time
-                if u < 1.0 - 0.0331 * z * z * z * z {
+                if u < (0.0331 * z * z * z).mul_add(-z, 1.0) {
                     return d * v;
                 }
 
                 // Full test for the 4% that fail squeeze
-                if u.ln() < 0.5 * z * z + d * (1.0 - v + v.ln()) {
+                if u.ln() < (0.5 * z).mul_add(z, d * (1.0 - v + v.ln())) {
                     return d * v;
                 }
             }
@@ -291,18 +296,15 @@ pub fn beta(alpha: f64, beta_param: f64) -> f64 {
     match (alpha, beta_param) {
         (1.0, 1.0) => RNG.with(|cell| {
             let mut rng = cell.borrow_mut();
-            let result = rng.f64();
-            result
+            rng.f64()
         }),
         (1.0, b) => RNG.with(|cell| {
             let mut rng = cell.borrow_mut();
-            let result = 1.0 - rng.f64().powf(1.0 / b);
-            result
+            1.0 - rng.f64().powf(1.0 / b)
         }),
         (a, 1.0) => RNG.with(|cell| {
             let mut rng = cell.borrow_mut();
-            let result = rng.f64().powf(1.0 / a);
-            result
+            rng.f64().powf(1.0 / a)
         }),
         (a, b) if a < 1.0 && b < 1.0 => {
             // Johnk's method: efficient for small parameters
@@ -356,8 +358,8 @@ pub fn poisson(lambda: f64) -> u64 {
         // Generating Poisson Random Variables", Insurance: Mathematics and Economics
         let smu = lambda.sqrt();
         let loglam = lambda.ln();
-        let b = 0.931 + 2.53 * smu;
-        let a = -0.059 + 0.02483 * b;
+        let b = 2.53f64.mul_add(smu, 0.931);
+        let a = 0.02483f64.mul_add(b, -0.059);
         let invalpha = 1.1239 + 1.1328 / (b - 3.4); // Fixed constant from NumPy
         let vr = 0.9277 - 3.6224 / (b - 2.0);
 
@@ -367,7 +369,7 @@ pub fn poisson(lambda: f64) -> u64 {
                 let u = rng.f64() - 0.5;
                 let v = rng.f64();
                 let us = 0.5 - u.abs();
-                let k = ((2.0 * a / us + b) * u + lambda + 0.43).floor() as i64;
+                let k = ((2.0 * a / us + b).mul_add(u, lambda) + 0.43).floor() as i64;
 
                 // Combined quick acceptance (NumPy optimization)
                 if us >= 0.07 && v <= vr {
@@ -382,7 +384,7 @@ pub fn poisson(lambda: f64) -> u64 {
                 // Full acceptance test using log-gamma
                 // Accept if: log(V * invalpha * (a/us² + b)) ≤ -λ + k*log(λ) - log(k!)
                 let log_accept = v.ln() + invalpha.ln() - (a / (us * us) + b).ln();
-                let log_pmf = -lambda + k as f64 * loglam - log_factorial(k as u64);
+                let log_pmf = (k as f64).mul_add(loglam, -lambda) - log_factorial(k as u64);
 
                 if log_accept <= log_pmf {
                     return k as u64;
@@ -415,10 +417,9 @@ pub fn categorical(weights: &[f64]) -> usize {
             }
 
             // binary_search_by returns Ok(i) for exact match, Err(i) for insertion point
-            match cumsum.binary_search_by(|probe| probe.partial_cmp(&u).unwrap_or(std::cmp::Ordering::Less)) {
-                Ok(i) => i,
-                Err(i) => i,
-            }
+            cumsum
+                .binary_search_by(|probe| probe.partial_cmp(&u).unwrap_or(std::cmp::Ordering::Less))
+                .unwrap_or_else(|i| i)
         } else {
             // Linear search for small arrays
             let mut acc = 0.0;
@@ -434,6 +435,10 @@ pub fn categorical(weights: &[f64]) -> usize {
 }
 
 /// Sample from Dirichlet(alpha) distribution.
+///
+/// # Panics
+///
+/// Panics if `alpha.len() != output.len()`.
 ///
 /// Why gamma method: Dirichlet is defined as normalized independent gammas.
 /// This is not just convenient but numerically stable - the normalization
@@ -475,9 +480,9 @@ pub fn seed(seed: u64) {
 
 // ===== BULK GENERATION FOR MAXIMUM PERFORMANCE =====
 
-/// Fill array with Normal(mean, std_dev) samples using optimized Ziggurat.
+/// Fill array with Normal(mean, `std_dev`) samples using optimized Ziggurat.
 ///
-/// Why two-pass approach: Ziggurat randn() is a single-value algorithm.
+/// Why two-pass approach: Ziggurat `randn()` is a single-value algorithm.
 /// We could inline it for bulk generation, but the code complexity isn't
 /// worth the minor gain. The vectorizable multiply-add loop provides most
 /// of the bulk generation benefit.
@@ -487,9 +492,9 @@ pub fn randn_fill(output: &mut [f64]) {
     }
 }
 
-/// Fill array with Normal(mean, std_dev) samples.
+/// Fill array with Normal(mean, `std_dev`) samples.
 ///
-/// Why split generation and transformation: The randn() -> normal(μ,σ)
+/// Why split generation and transformation: The `randn()` -> normal(μ,σ)
 /// transform (x*σ + μ) is perfectly vectorizable. Modern compilers will
 /// auto-vectorize this loop if the arrays are well-aligned.
 #[inline]
@@ -497,7 +502,7 @@ pub fn normal_fill(mean: f64, std_dev: f64, output: &mut [f64]) {
     randn_fill(output);
     // Compiler can vectorize this loop
     for x in output.iter_mut() {
-        *x = *x * std_dev + mean;
+        *x = (*x).mul_add(std_dev, mean);
     }
 }
 
@@ -512,7 +517,7 @@ pub fn exponential_fill(rate: f64, output: &mut [f64]) {
         let inv_rate = 1.0 / rate;
         for x in output.iter_mut() {
             let u = rng.u64(..) >> 11 | 1;
-            let v = u as f64 * 1.1102230246251565e-16;
+            let v = u as f64 * 1.110_223_024_625_156_5e-16;
             *x = -v.ln() * inv_rate;
         }
     });
@@ -528,7 +533,7 @@ pub fn uniform_fill(a: f64, b: f64, output: &mut [f64]) {
         let mut rng = cell.borrow_mut();
         let range = b - a;
         for x in output.iter_mut() {
-            *x = a + range * rng.f64();
+            *x = range.mul_add(rng.f64(), a);
         }
     });
 }
@@ -549,7 +554,7 @@ pub fn gamma_fill(shape: f64, scale: f64, output: &mut [f64]) {
 /// Create an independent RNG for parallel tasks.
 ///
 /// Why new RNG per thread: Eliminates all synchronization. Each thread
-/// operates on independent WyRand state, enabling perfect parallel scaling.
+/// operates on independent `WyRand` state, enabling perfect parallel scaling.
 #[inline]
 pub fn new_rng() -> fastrand::Rng {
     fastrand::Rng::new()
@@ -574,12 +579,12 @@ pub fn new_rng_seeded(seed: u64) -> fastrand::Rng {
 const SMALL_LOG_FACTORIALS: [f64; 21] = [
     0.0,
     0.0,
-    0.6931_471_805_599_453_09,
-    1.7917_594_692_280_550_00,
-    3.1780_538_303_479_456_19,
-    4.7874_917_427_820_459_94,
-    6.5792_512_120_101_009_95,
-    8.5251_613_610_654_143_00,
+    0.693_147_180_559_945_309,
+    1.791_759_469_228_055_000,
+    3.178_053_830_347_945_619,
+    4.787_491_742_782_045_994,
+    6.579_251_212_010_100_995,
+    8.525_161_361_065_414_299,
     10.604_602_902_745_250_228,
     12.801_827_480_081_469_611,
     15.104_412_573_075_516_295,
@@ -599,14 +604,15 @@ const SMALL_LOG_FACTORIALS: [f64; 21] = [
 ///
 /// Why inline: Critical for PTRS algorithm performance. The function
 /// is small enough that call overhead matters in the tight rejection loop.
-#[inline(always)]
+#[inline]
+#[allow(clippy::cast_possible_truncation)]
 fn log_factorial(n: u64) -> f64 {
     if n <= 20 {
         SMALL_LOG_FACTORIALS[n as usize]
     } else {
         // Stirling's approximation: ln(n!) ≈ n*ln(n) - n + 0.5*ln(2πn)
         let n_f64 = n as f64;
-        n_f64 * n_f64.ln() - n_f64 + 0.5 * (2.0 * std::f64::consts::PI * n_f64).ln()
+        n_f64.mul_add(n_f64.ln(), -n_f64) + 0.5f64.mul_add((2.0 * std::f64::consts::PI * n_f64).ln(), 0.0)
     }
 }
 
@@ -655,22 +661,22 @@ mod tests {
         let kurt = kurtosis(&samples, mean, std_dev);
 
         println!("randn() statistics (n=100,000):");
-        println!("  mean={:.6} (expected: 0.0, tolerance: ±0.01)", mean);
-        println!("  variance={:.6} (expected: 1.0, tolerance: ±0.02)", var);
-        println!("  skewness={:.6} (expected: 0.0, tolerance: ±0.02)", skew);
-        println!("  kurtosis={:.6} (expected: 3.0, tolerance: ±0.05)", kurt);
+        println!("  mean={mean:.6} (expected: 0.0, tolerance: ±0.01)");
+        println!("  variance={var:.6} (expected: 1.0, tolerance: ±0.02)");
+        println!("  skewness={skew:.6} (expected: 0.0, tolerance: ±0.02)");
+        println!("  kurtosis={kurt:.6} (expected: 3.0, tolerance: ±0.05)");
 
         // Test mean (should be very close to 0)
-        assert!(mean.abs() < 0.01, "Mean {:.6} outside tolerance", mean);
+        assert!(mean.abs() < 0.01, "Mean {mean:.6} outside tolerance");
 
         // Test variance (should be very close to 1)
-        assert!((var - 1.0).abs() < 0.02, "Variance {:.6} outside tolerance", var);
+        assert!((var - 1.0).abs() < 0.02, "Variance {var:.6} outside tolerance");
 
         // Test skewness (should be very close to 0)
-        assert!(skew.abs() < 0.02, "Skewness {:.6} outside tolerance", skew);
+        assert!(skew.abs() < 0.02, "Skewness {skew:.6} outside tolerance");
 
         // Test kurtosis (should be very close to 3)
-        assert!((kurt - 3.0).abs() < 0.05, "Kurtosis {:.6} outside tolerance", kurt);
+        assert!((kurt - 3.0).abs() < 0.05, "Kurtosis {kurt:.6} outside tolerance");
     }
 
     #[test]
@@ -685,14 +691,14 @@ mod tests {
         let beyond_4_sigma = samples.iter().filter(|&&x| x.abs() > 4.0).count();
 
         // Expected frequencies for normal distribution
-        let expect_2_sigma = n_samples as f64 * 0.0455; // ~4.55%
-        let expect_3_sigma = n_samples as f64 * 0.0027; // ~0.27%
-        let expect_4_sigma = n_samples as f64 * 0.0000633; // ~0.00633%
+        let expect_2_sigma = f64::from(n_samples) * 0.0455; // ~4.55%
+        let expect_3_sigma = f64::from(n_samples) * 0.0027; // ~0.27%
+        let expect_4_sigma = f64::from(n_samples) * 0.000_063_3; // ~0.00633%
 
         println!("Tail frequency test (n=1,000,000):");
-        println!("  |x| > 2σ: {} (expected: {:.0})", beyond_2_sigma, expect_2_sigma);
-        println!("  |x| > 3σ: {} (expected: {:.0})", beyond_3_sigma, expect_3_sigma);
-        println!("  |x| > 4σ: {} (expected: {:.0})", beyond_4_sigma, expect_4_sigma);
+        println!("  |x| > 2σ: {beyond_2_sigma} (expected: {expect_2_sigma:.0})");
+        println!("  |x| > 3σ: {beyond_3_sigma} (expected: {expect_3_sigma:.0})");
+        println!("  |x| > 4σ: {beyond_4_sigma} (expected: {expect_4_sigma:.0})");
 
         // Allow 10% relative error in tail frequencies
         let tol = 0.1;
@@ -709,10 +715,7 @@ mod tests {
         let (mean, var) = stats(&samples);
         // Standard error for mean: σ/√n = 2/√100000 ≈ 0.006
         // Using 3σ confidence: 0.018
-        println!(
-            "Normal(5.0, 2.0): mean={:.6}, var={:.6} (expected: mean=5.0, var=4.0)",
-            mean, var
-        );
+        println!("Normal(5.0, 2.0): mean={mean:.6}, var={var:.6} (expected: mean=5.0, var=4.0)");
         assert!((mean - 5.0).abs() < 0.02);
         assert!((var - 4.0).abs() < 0.08);
     }
@@ -724,10 +727,7 @@ mod tests {
 
         let (mean, var) = stats(&samples);
         // Exponential(λ): mean = 1/λ, variance = 1/λ²
-        println!(
-            "Exponential(2.0): mean={:.6}, var={:.6} (expected: mean=0.5, var=0.25)",
-            mean, var
-        );
+        println!("Exponential(2.0): mean={mean:.6}, var={var:.6} (expected: mean=0.5, var=0.25)");
         assert!((mean - 0.5).abs() < 0.01);
         assert!((var - 0.25).abs() < 0.01);
     }
@@ -740,8 +740,8 @@ mod tests {
             let (mean, var) = stats(&samples);
 
             // Gamma(α,θ): mean = αθ, variance = αθ²
-            assert!((mean - shape).abs() < 0.1, "shape={}, mean={}", shape, mean);
-            assert!((var - shape).abs() < 0.2, "shape={}, var={}", shape, var);
+            assert!((mean - shape).abs() < 0.1, "shape={shape}, mean={mean}");
+            assert!((var - shape).abs() < 0.2, "shape={shape}, var={var}");
         }
     }
 
@@ -755,15 +755,12 @@ mod tests {
         }
 
         // Check proportions match weights
-        let total = counts.iter().sum::<u32>() as f64;
+        let total = f64::from(counts.iter().sum::<u32>());
         for (i, &expected) in weights.iter().enumerate() {
-            let observed = counts[i] as f64 / total * 10.0; // Scale to weight sum
+            let observed = f64::from(counts[i]) / total * 10.0; // Scale to weight sum
             assert!(
                 (observed - expected).abs() < 0.1,
-                "category {}: expected {}, got {}",
-                i,
-                expected,
-                observed
+                "category {i}: expected {expected}, got {observed}"
             );
         }
     }
@@ -773,24 +770,21 @@ mod tests {
         use std::thread;
 
         // Each thread should produce different sequences
-        let handles: Vec<_> = (0..4)
+        let results: Vec<_> = (0..4)
             .map(|i| {
                 thread::spawn(move || {
                     seed(i);
                     (0..100).map(|_| randn()).collect::<Vec<_>>()
                 })
             })
+            .map(|h| h.join().unwrap())
             .collect();
-
-        let results: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
 
         // Verify different threads got different sequences
         for i in 0..3 {
-            assert_ne!(
-                results[i][0],
-                results[i + 1][0],
-                "Threads {} and {} produced identical sequences",
-                i,
+            assert!(
+                (results[i][0] - results[i + 1][0]).abs() > 1e-6,
+                "Threads {i} and {} produced identical sequences",
                 i + 1
             );
         }
@@ -804,7 +798,7 @@ mod tests {
         assert!((mean - 0.5).abs() < 0.02, "Beta(1,1) should have mean 0.5");
 
         // All samples should be in [0,1]
-        assert!(samples.iter().all(|&x| x >= 0.0 && x <= 1.0));
+        assert!(samples.iter().all(|&x| (0.0..=1.0).contains(&x)));
     }
 
     #[test]
@@ -812,12 +806,12 @@ mod tests {
         // Test small lambda (Knuth algorithm)
         let samples: Vec<_> = (0..10_000).map(|_| poisson(2.0)).collect();
         let mean = samples.iter().sum::<u64>() as f64 / samples.len() as f64;
-        assert!((mean - 2.0).abs() < 0.1, "Poisson(2) mean: {}", mean);
+        assert!((mean - 2.0).abs() < 0.1, "Poisson(2) mean: {mean}");
 
         // Test large lambda (PTRS algorithm)
         let samples: Vec<_> = (0..10_000).map(|_| poisson(50.0)).collect();
         let mean = samples.iter().sum::<u64>() as f64 / samples.len() as f64;
-        assert!((mean - 50.0).abs() < 1.0, "Poisson(50) mean: {}", mean);
+        assert!((mean - 50.0).abs() < 1.0, "Poisson(50) mean: {mean}");
     }
 
     #[test]
