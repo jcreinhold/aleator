@@ -51,16 +51,15 @@ crate-type = ["cdylib"]
 name = "aleator_py"
 
 [dependencies]
-aleator = { path = "../aleator", features = ["burn-backend"] }
+aleator = { path = "../aleator" }
 aleator-core = { path = "../aleator-core" }
-burn = { workspace = true, optional = true, features = ["autodiff", "ndarray"] }
 numpy = "0.25"
 # PyO3 configuration:
 # - abi3-py313: Use Python stable ABI for forward compatibility
 # - auto-initialize: Embed Python interpreter for running tests
 #   (without this, tests using Python types will panic with "Python not initialized")
-pyo3 = { version = "0.25", features = ["abi3-py313", "auto-initialize"] }
 fastrand = { workspace = true }
+pyo3 = { version = "0.25", features = ["abi3-py313", "auto-initialize"] }
 thiserror = { workspace = true }
 
 [build-dependencies]
@@ -71,11 +70,7 @@ codegen-units = 1
 lto = true
 
 [features]
-# Optional Burn backend for automatic differentiation support
-burn-backend = ["aleator-core/burn-backend", "aleator/burn-backend", "burn"]
-
-# Default features - includes burn-backend since Python users need autodiff
-default = ["burn-backend", "std"]
+default = ["std"]
 
 # PyO3 extension-module feature - MUST be optional (not default) to allow tests to run
 # When enabled:

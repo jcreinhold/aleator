@@ -6,8 +6,8 @@
 //! # Available Algorithms
 //!
 //! - **Metropolis-Hastings**: Classic random-walk MCMC with tunable step size
-//! - **HMC**: Hamiltonian Monte Carlo (future implementation)
-//! - **NUTS**: No U-Turn Sampler (future implementation)
+//! - **HMC**: Hamiltonian Monte Carlo (see aleator-tensor crate)
+//! - **NUTS**: No U-Turn Sampler (see aleator-tensor crate)
 //!
 //! # Examples
 //!
@@ -38,9 +38,6 @@
 
 pub mod metropolis_hastings;
 pub mod traits;
-
-#[cfg(feature = "burn-backend")]
-pub mod hmc;
 
 // Re-export main types
 pub use metropolis_hastings::MetropolisHastings;

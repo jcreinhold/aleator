@@ -12,8 +12,8 @@
 //!
 //! ## MCMC Algorithms
 //! - **`MetropolisHastings`**: Classic random-walk MCMC
-//! - **HMC**: Hamiltonian Monte Carlo (future)
-//! - **NUTS**: No U-Turn Sampler (future)
+//! - **HMC**: Hamiltonian Monte Carlo (see aleator-tensor crate)
+//! - **NUTS**: No U-Turn Sampler (see aleator-tensor crate)
 //!
 //! # Examples
 //!
@@ -61,9 +61,7 @@ pub mod mcmc;
 pub mod results;
 pub mod transforms;
 
-// Automatic differentiation components (requires burn-backend feature)
-#[cfg(feature = "burn-backend")]
-pub mod autodiff;
+// Note: autodiff components have been moved to aleator-tensor crate
 
 // Re-export core types and configs
 pub use config::{InferenceConfig, InitMethod, MCMCConfig};
@@ -87,9 +85,9 @@ pub enum Algorithm {
     ForwardSampling,
     /// Metropolis-Hastings MCMC algorithm.
     MetropolisHastings,
-    /// Hamiltonian Monte Carlo (future implementation).
+    /// Hamiltonian Monte Carlo (see aleator-tensor crate).
     HMC,
-    /// No U-Turn Sampler (future implementation).
+    /// No U-Turn Sampler (see aleator-tensor crate).
     NUTS,
     /// Variational inference (future implementation).
     Variational,

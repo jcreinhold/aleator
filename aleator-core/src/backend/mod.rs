@@ -59,18 +59,12 @@ pub mod native;
 pub mod scalar;
 pub mod tensor_ops;
 
-#[cfg(feature = "burn-backend")]
-pub mod burn;
-
 // Re-exports for the unified backend system
 pub use compute::ComputeBackend;
 pub use into_scalar::IntoScalar;
 pub use native::NativeBackend;
 pub use scalar::{IntoTensor, Scalar};
 pub use tensor_ops::TensorOps;
-
-#[cfg(feature = "burn-backend")]
-pub use burn::BurnBackend;
 
 // Tests for backend functionality are in their respective modules
 

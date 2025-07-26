@@ -37,9 +37,6 @@ pub use distributions::Distribution;
 // === Backend Implementations ===
 pub use backend::NativeBackend;
 
-#[cfg(feature = "burn-backend")]
-pub use backend::BurnBackend;
-
 // === Distribution Factory Functions ===
 pub use distributions::{bernoulli, beta, categorical, gamma, normal, uniform};
 
@@ -48,7 +45,4 @@ pub use distributions::{bernoulli, beta, categorical, gamma, normal, uniform};
 pub mod prelude {
     pub use crate::backend::{ComputeBackend, NativeBackend, TensorOps};
     pub use crate::distributions::{Distribution, bernoulli, beta, categorical, gamma, normal, uniform};
-
-    #[cfg(feature = "burn-backend")]
-    pub use crate::backend::BurnBackend;
 }

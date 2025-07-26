@@ -1,0 +1,340 @@
+//! Core execution context implementation.
+
+use super::error::ContextError;
+use super::parameter_store::ParameterStore;
+use super::trace::{ExecutionTrace, SampleSite};
+use super::traits::ProbabilisticContext;
+use crate::address::{Address, IntoAddress};
+use crate::backend::ComputeBackend;
+use crate::distributions::Distribution;
+use crate::sampling::{new_rng, new_rng_seeded};
+use std::sync::{Arc, RwLock};
+
+/// Program state encapsulating trace and random number generation.
+///
+/// IMPORTANT: Must be thread-safe for parallel inference!
+pub struct Context<B: ComputeBackend + Clone> {
+    /// The backend instance
+    backend: B,
+
+    /// The execution trace, wrapped for thread-safe access.
+    trace: Arc<RwLock<ExecutionTrace<B>>>,
+
+    /// Random number generator (each thread gets its own).
+    rng: fastrand::Rng,
+
+    /// Stack of address components for hierarchical naming.
+    address_stack: Vec<Address>,
+
+    /// Optional trace to replay for deterministic execution.
+    replay_trace: Option<ExecutionTrace<B>>,
+
+    /// Optional parameter store for injected values.
+    parameter_store: Option<ParameterStore<B>>,
+}
+
+// Ensure Context is Send + Sync
+unsafe impl<B: ComputeBackend + Clone + Send + Sync> Send for Context<B> where B::Tensor: Send + Sync {}
+
+unsafe impl<B: ComputeBackend + Clone + Send + Sync> Sync for Context<B> where B::Tensor: Send + Sync {}
+
+impl<B: ComputeBackend + Clone> Context<B> {
+    /// Creates a new context with a default RNG.
+    pub fn new(backend: B) -> Self {
+        let trace = ExecutionTrace::new(&backend);
+        Self {
+            backend,
+            trace: Arc::new(RwLock::new(trace)),
+            rng: new_rng(),
+            address_stack: Vec::new(),
+            replay_trace: None,
+            parameter_store: None,
+        }
+    }
+
+    /// Creates a new context with a seeded RNG.
+    pub fn with_seed(backend: B, seed: u64) -> Self {
+        let trace = ExecutionTrace::new(&backend);
+        Self {
+            backend,
+            trace: Arc::new(RwLock::new(trace)),
+            rng: new_rng_seeded(seed),
+            address_stack: Vec::new(),
+            replay_trace: None,
+            parameter_store: None,
+        }
+    }
+
+    /// Get a reference to the backend.
+    pub const fn backend(&self) -> &B {
+        &self.backend
+    }
+
+    /// Sample from a distribution.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the sampling process fails.
+    ///
+    /// # Panics
+    ///
+    /// May panic if the trace lock is poisoned.
+    pub fn sample<A, D>(&mut self, address: A, distribution: &D) -> Result<B::Tensor, ContextError>
+    where
+        A: IntoAddress,
+        D: Distribution<B>,
+    {
+        let full_address = self.make_address_from_addr(address.into_address());
+
+        // Check replay trace first
+        if let Some(replay) = &self.replay_trace {
+            if let Some(site) = replay.get(&full_address) {
+                let value = site.value.clone();
+                let log_prob = distribution.log_prob(&value);
+
+                // Record in current trace
+                let dist_info = distribution.dist_info();
+                let site = SampleSite {
+                    address: full_address.clone(),
+                    value: value.clone(),
+                    log_prob,
+                    distribution_type: dist_info.type_name,
+                    is_observed: false,
+                };
+
+                self.trace.write().unwrap().add(site, &self.backend);
+
+                return Ok(value);
+            }
+        }
+
+        // Check parameter store
+        if let Some(store) = &self.parameter_store {
+            let address_str = format!("{full_address}");
+            if let Some(value) = store.get(&address_str) {
+                let log_prob = distribution.log_prob(value);
+
+                // Record in trace
+                let dist_info = distribution.dist_info();
+                let site = SampleSite {
+                    address: full_address,
+                    value: value.clone(),
+                    log_prob,
+                    distribution_type: dist_info.type_name,
+                    is_observed: false,
+                };
+
+                self.trace.write().unwrap().add(site, &self.backend);
+
+                return Ok(value.clone());
+            }
+        }
+
+        // Sample new value
+        let value = distribution.sample(&mut self.rng);
+        let log_prob = distribution.log_prob(&value);
+
+        // Record in trace
+        let dist_info = distribution.dist_info();
+        let site = SampleSite {
+            address: full_address,
+            value: value.clone(),
+            log_prob,
+            distribution_type: dist_info.type_name,
+            is_observed: false,
+        };
+
+        self.trace.write().unwrap().add(site, &self.backend);
+
+        Ok(value)
+    }
+
+    /// Observe a value from a distribution.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the observation process fails.
+    ///
+    /// # Panics
+    ///
+    /// May panic if the trace lock is poisoned.
+    pub fn observe<A, D>(&mut self, address: A, distribution: &D, observed_value: B::Tensor) -> Result<(), ContextError>
+    where
+        A: IntoAddress,
+        D: Distribution<B>,
+    {
+        let full_address = self.make_address_from_addr(address.into_address());
+        let log_prob = distribution.log_prob(&observed_value);
+
+        // Record observation in trace
+        let dist_info = distribution.dist_info();
+        let site = SampleSite {
+            address: full_address,
+            value: observed_value,
+            log_prob,
+            distribution_type: dist_info.type_name,
+            is_observed: true,
+        };
+
+        self.trace.write().unwrap().add(site, &self.backend);
+
+        Ok(())
+    }
+
+    /// Get the current trace.
+    pub fn trace(&self) -> Arc<RwLock<ExecutionTrace<B>>> {
+        Arc::clone(&self.trace)
+    }
+
+    /// Create a new context with trace replay.
+    pub fn with_trace_replay(backend: B, replay_trace: ExecutionTrace<B>) -> Self {
+        let trace = ExecutionTrace::new(&backend);
+        Self {
+            backend,
+            trace: Arc::new(RwLock::new(trace)),
+            rng: new_rng(),
+            address_stack: Vec::new(),
+            replay_trace: Some(replay_trace),
+            parameter_store: None,
+        }
+    }
+
+    /// Create a new context with parameter store.
+    pub fn with_parameters(backend: B, parameter_store: ParameterStore<B>) -> Self {
+        let trace = ExecutionTrace::new(&backend);
+        Self {
+            backend,
+            trace: Arc::new(RwLock::new(trace)),
+            rng: new_rng(),
+            address_stack: Vec::new(),
+            replay_trace: None,
+            parameter_store: Some(parameter_store),
+        }
+    }
+
+    /// Enter a new scope.
+    pub fn enter_scope<A: IntoAddress>(&mut self, scope: A) {
+        self.address_stack.push(scope.into_address());
+    }
+
+    /// Exit the current scope.
+    pub fn exit_scope(&mut self) {
+        self.address_stack.pop();
+    }
+
+    /// Execute within a scope.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the closure execution fails.
+    pub fn with_scope<A, T, F>(&mut self, scope: A, f: F) -> Result<T, ContextError>
+    where
+        A: IntoAddress,
+        F: FnOnce(&mut Self) -> Result<T, ContextError>,
+    {
+        self.enter_scope(scope);
+        let result = f(self);
+        self.exit_scope();
+        result
+    }
+
+    /// Clears the execution trace.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the lock is poisoned.
+    pub fn clear_trace(&mut self) -> Result<(), ContextError> {
+        let backend = self.backend.clone();
+        self.trace
+            .write()
+            .map_err(|_| ContextError::InvalidState("Failed to acquire write lock".to_string()))?
+            .clear(&backend);
+        Ok(())
+    }
+
+    /// Gets the current total log probability.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the lock is poisoned.
+    pub fn log_prob(&self) -> Result<B::Tensor, ContextError> {
+        self.trace
+            .read()
+            .map_err(|_| ContextError::InvalidState("Failed to acquire read lock".to_string()))
+            .map(|guard| guard.total_log_prob().clone())
+    }
+
+    /// Validates the current trace for numerical stability.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if any values or log probabilities are invalid.
+    pub fn validate(&self) -> Result<(), ContextError> {
+        self.trace
+            .read()
+            .map_err(|_| ContextError::InvalidState("Failed to acquire read lock".to_string()))?
+            .validate_numerical_stability(&self.backend)
+            .map_err(ContextError::NumericalInstability)
+    }
+
+    // Helper to build hierarchical addresses from Address types
+    fn make_address_from_addr(&self, local: Address) -> Address {
+        if self.address_stack.is_empty() {
+            local
+        } else {
+            // Build hierarchical address from stack
+            let mut result = local;
+            for parent in self.address_stack.iter().rev() {
+                result = Address::hierarchical(parent.clone(), result);
+            }
+            result
+        }
+    }
+}
+
+impl<B: ComputeBackend + Clone> ProbabilisticContext<B> for Context<B> {
+    fn sample<D>(&mut self, address: Address, distribution: &D) -> Result<B::Tensor, ContextError>
+    where
+        D: Distribution<B>,
+    {
+        self.sample(address, distribution)
+    }
+
+    fn observe<D>(&mut self, address: Address, distribution: &D, observed_value: B::Tensor) -> Result<(), ContextError>
+    where
+        D: Distribution<B>,
+    {
+        self.observe(address, distribution, observed_value)
+    }
+
+    fn backend(&self) -> &B {
+        self.backend()
+    }
+
+    fn enter_scope(&mut self, scope: Address) {
+        self.enter_scope(scope);
+    }
+
+    fn exit_scope(&mut self) {
+        self.exit_scope();
+    }
+
+    fn with_scope<T, F>(&mut self, scope: Address, f: F) -> Result<T, ContextError>
+    where
+        F: FnOnce(&mut Self) -> Result<T, ContextError>,
+    {
+        self.with_scope(scope, f)
+    }
+
+    fn execution_trace(&self) -> ExecutionTrace<B> {
+        self.trace.read().unwrap().clone()
+    }
+
+    fn log_prob(&self) -> Result<B::Tensor, ContextError> {
+        self.log_prob()
+    }
+
+    fn clear_trace(&mut self) -> Result<(), ContextError> {
+        self.clear_trace()
+    }
+}

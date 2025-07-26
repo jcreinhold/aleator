@@ -6,11 +6,6 @@
 use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
 use approx::assert_relative_eq;
 
-#[cfg(feature = "burn-backend")]
-use aleator_core::backend::BurnBackend;
-#[cfg(feature = "burn-backend")]
-use burn::backend::NdArray;
-
 /// Test suite that validates any `ComputeBackend` implementation with f64 scalars
 fn test_compute_backend_compliance<B: ComputeBackend<Scalar = f64>>(backend: &B, name: &str) {
     println!("Testing ComputeBackend compliance for: {name}");
@@ -261,33 +256,10 @@ fn test_native_backend_compliance() {
     test_compute_backend_compliance(&backend, "NativeBackend<f64>");
 }
 
-#[cfg(feature = "burn-backend")]
-#[test]
-fn test_burn_backend_compliance() {
-    // Use NdArray<f64> for the burn backend to match our test requirements
-    let backend = BurnBackend::<NdArray<f64>>::new();
-    test_compute_backend_compliance(&backend, "BurnBackend<NdArray<f64>>");
-}
-
 #[test]
 fn test_backend_consistency() {
     // Test that different backends give same results for same operations
-    #[cfg(feature = "burn-backend")]
-    {
-        let native = NativeBackend::<f64>::new();
-        let burn = BurnBackend::<NdArray<f64>>::new();
-
-        // Same operations on both backends
-        let data = vec![1.0, 2.0, 3.0, 4.0];
-
-        let native_tensor = native.create_from_slice(&data, &[2, 2]);
-        let burn_tensor = burn.create_from_slice(&data, &[2, 2]);
-
-        let native_sum = native.sum(&native_tensor, None);
-        let burn_sum = burn.sum(&burn_tensor, None);
-
-        assert_relative_eq!(native_sum.as_scalar(), burn_sum.as_scalar(), epsilon = 1e-5);
-    }
+    // (Burn backend tests have been moved to aleator-tensor)
 }
 
 #[test]

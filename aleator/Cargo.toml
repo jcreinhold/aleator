@@ -14,13 +14,9 @@ version.workspace = true
 [lints]
 workspace = true
 
-[features]
-burn-backend = ["aleator-core/burn-backend", "dep:burn"]
-
 [dependencies]
 aleator-core = { path = "../aleator-core", version = "0.1.0" }
 aleator-derive = { path = "../aleator-derive", version = "0.1.0" }
-burn = { workspace = true, optional = true, features = ["autodiff", "ndarray"] }
 core_affinity = "0.8"
 fastrand = { workspace = true }
 num_cpus = "1.16"
@@ -34,7 +30,7 @@ approx = { workspace = true }
 criterion = { workspace = true, features = ["html_reports"] }
 doc-comment = { workspace = true }
 proptest = { workspace = true }
-rand = "0.9" # Only for rng_bottleneck_test.rs performance comparison
+rand = "0.9"                                                  # Only for rng_bottleneck_test.rs performance comparison
 
 [[bench]]
 harness = false
