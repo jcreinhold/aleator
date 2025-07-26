@@ -13,6 +13,7 @@ use aleator_core::backend::burn::BurnBackend;
 use aleator_core::backend::{ComputeBackend, TensorOps};
 use aleator_core::distributions::{bernoulli, beta, gamma, normal};
 use burn::backend::{Autodiff, NdArray};
+use std::iter::zip;
 use std::time::Instant;
 
 type Backend = BurnBackend<Autodiff<NdArray<f64>>>;
@@ -39,7 +40,7 @@ impl Program<Backend> for CoinFlipModel {
         // Likelihood: observe coin flips
         for (i, &obs) in self.observations.iter().enumerate() {
             ctx.observe(
-                format!("flip_{i}"),
+                ("flip", i),
                 &bernoulli(ctx.backend(), bias.as_scalar()),
                 ctx.backend().scalar(if obs { 1.0 } else { 0.0 }),
             )?;
@@ -71,7 +72,7 @@ impl Program<Backend> for NormalModel {
         // Observe data points with known variance
         for (i, &obs) in self.observations.iter().enumerate() {
             ctx.observe(
-                format!("obs_{i}"),
+                ("obs", i),
                 &normal(ctx.backend(), mean.as_scalar(), 1.0),
                 ctx.backend().scalar(obs),
             )?;

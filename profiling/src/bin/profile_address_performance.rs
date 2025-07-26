@@ -17,11 +17,11 @@ fn main() {
     let mut ctx = Context::new(backend);
 
     let start = Instant::now();
-    for i in 0..n_iterations {
-        for j in 0..n_params {
+    for i in 0u32..n_iterations {
+        for j in 0u32..n_params {
             let _value = ctx
                 .sample(
-                    format!("param_{}_{}", i % 10, j),
+                    ("param", (i % 10) * n_params + j),
                     &normal(ctx.backend(), 0.0f64, 1.0f64),
                 )
                 .unwrap();

@@ -32,7 +32,7 @@ impl Program<TestBackend> for CoinFlipModel {
         // Observe coin flips
         for (i, &obs) in self.observations.iter().enumerate() {
             ctx.observe(
-                format!("flip_{i}"),
+                ("flip", u32::try_from(i).unwrap()),
                 &bernoulli(ctx.backend(), bias.as_scalar()),
                 ctx.backend().scalar(if obs { 1.0 } else { 0.0 }),
             )?;

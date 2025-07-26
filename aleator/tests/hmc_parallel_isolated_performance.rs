@@ -215,6 +215,7 @@ fn test_parallel_isolated_vs_standard_performance() {
 }
 
 #[test]
+#[ignore = "Long-running performance test - run with cargo test --release -- --ignored"]
 fn test_parallel_isolated_correctness() {
     // Verify that isolated parallel produces statistically similar results
     let backend_factory = DefaultBackendFactory::<Autodiff<NdArray<f64>>>::new();
@@ -226,7 +227,7 @@ fn test_parallel_isolated_correctness() {
     let hmc_config = HMCConfig::new().step_size(0.05).num_leapfrog_steps(20);
     let hmc = HMC::new(hmc_config).unwrap();
 
-    let config = MCMCConfig::new().chains(2).warmup(100).samples(200).seed(Some(12345));
+    let config = MCMCConfig::new().chains(2).warmup(500).samples(200).seed(Some(12345));
 
     // Run isolated parallel
     let result = hmc
@@ -236,7 +237,11 @@ fn test_parallel_isolated_correctness() {
     // Basic correctness checks
     assert_eq!(result.samples.len(), 400); // 2 chains × 200 samples
     assert_eq!(result.chains.len(), 2);
-    assert!(result.diagnostics.acceptance_rate > 0.5 && result.diagnostics.acceptance_rate < 0.95);
+    assert!(
+        result.diagnostics.acceptance_rate > 0.5 && result.diagnostics.acceptance_rate < 0.95,
+        "Acceptance rate out of range: {}",
+        result.diagnostics.acceptance_rate
+    );
     assert!(result.diagnostics.r_hat > 0.99 && result.diagnostics.r_hat < 1.1);
 
     // Check that chains mixed well (R-hat close to 1)

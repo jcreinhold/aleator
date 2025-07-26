@@ -54,8 +54,8 @@ fn profile_coin_flip_model() -> Vec<BenchmarkResult> {
                 &backend,
                 &|ctx: &mut Context<NativeBackend<f64>>| {
                     let theta = ctx.sample("theta", &beta(&backend, 1.0f64, 1.0f64))?;
-                    for i in 0..5 {
-                        ctx.sample(format!("flip_{i}"), &bernoulli(&backend, theta.as_scalar()))?;
+                    for i in 0u32..5u32 {
+                        ctx.sample(("flip", i), &bernoulli(&backend, theta.as_scalar()))?;
                     }
                     Ok(theta.as_scalar())
                 },
@@ -88,9 +88,9 @@ fn profile_coin_flip_model() -> Vec<BenchmarkResult> {
             .sample(
                 |ctx: &mut MCMCContext<NativeBackend<f64>>| {
                     let theta = ctx.sample("theta", &beta(ctx.backend(), 1.0f64, 1.0f64))?;
-                    for i in 0..5 {
+                    for i in 0u32..5u32 {
                         ctx.observe(
-                            format!("flip_{i}"),
+                            ("flip", i),
                             &bernoulli(ctx.backend(), theta.as_scalar()),
                             ctx.backend().scalar(1.0f64),
                         )?;
@@ -134,8 +134,8 @@ fn profile_normal_model() -> Vec<BenchmarkResult> {
                 &|ctx: &mut Context<NativeBackend<f64>>| {
                     let mu = ctx.sample("mu", &normal(&backend, 0.0f64, 1.0f64))?;
                     let sigma = ctx.sample("sigma", &gamma(&backend, 2.0f64, 1.0f64))?;
-                    for i in 0..10 {
-                        ctx.sample(format!("x_{i}"), &normal(&backend, mu.as_scalar(), sigma.as_scalar()))?;
+                    for i in 0u32..10u32 {
+                        ctx.sample(("x", i), &normal(&backend, mu.as_scalar(), sigma.as_scalar()))?;
                     }
                     Ok(mu.as_scalar())
                 },
@@ -169,9 +169,9 @@ fn profile_normal_model() -> Vec<BenchmarkResult> {
                 |ctx: &mut MCMCContext<NativeBackend<f64>>| {
                     let mu = ctx.sample("mu", &normal(ctx.backend(), 0.0f64, 1.0f64))?;
                     let sigma = ctx.sample("sigma", &gamma(ctx.backend(), 2.0f64, 1.0f64))?;
-                    for i in 0..10 {
+                    for i in 0u32..10u32 {
                         ctx.observe(
-                            format!("x_{i}"),
+                            ("x", i),
                             &normal(ctx.backend(), mu.as_scalar(), sigma.as_scalar()),
                             ctx.backend().scalar(1.0f64),
                         )?;
@@ -216,15 +216,15 @@ fn profile_hierarchical_model() -> Vec<BenchmarkResult> {
                     let global_mu = ctx.sample("global_mu", &normal(&backend, 0.0f64, 1.0f64))?;
                     let global_sigma = ctx.sample("global_sigma", &gamma(&backend, 2.0f64, 1.0f64))?;
 
-                    for g in 0..3 {
+                    for g in 0u32..3u32 {
                         let group_mean = ctx.sample(
-                            format!("group_{g}_mean"),
+                            ("group_mean", g),
                             &normal(&backend, global_mu.as_scalar(), global_sigma.as_scalar()),
                         )?;
 
-                        for i in 0..5 {
+                        for i in 0u32..5u32 {
                             ctx.sample(
-                                format!("group_{g}_obs_{i}"),
+                                ("group_obs", g * 5 + i),
                                 &normal(&backend, group_mean.as_scalar(), 0.5f64),
                             )?;
                         }
@@ -263,15 +263,15 @@ fn profile_hierarchical_model() -> Vec<BenchmarkResult> {
                     let global_mu = ctx.sample("global_mu", &normal(ctx.backend(), 0.0f64, 1.0f64))?;
                     let global_sigma = ctx.sample("global_sigma", &gamma(ctx.backend(), 2.0f64, 1.0f64))?;
 
-                    for g in 0..3 {
+                    for g in 0u32..3u32 {
                         let group_mean = ctx.sample(
-                            format!("group_{g}_mean"),
+                            ("group_mean", g),
                             &normal(ctx.backend(), global_mu.as_scalar(), global_sigma.as_scalar()),
                         )?;
 
-                        for i in 0..5 {
+                        for i in 0u32..5u32 {
                             ctx.observe(
-                                format!("group_{g}_obs_{i}"),
+                                ("group_obs", g * 5 + i),
                                 &normal(ctx.backend(), group_mean.as_scalar(), 0.5f64),
                                 ctx.backend().scalar(1.0f64),
                             )?;

@@ -306,4 +306,4 @@ Parameter injection transforms probabilistic programs into mathematical function
 
 This isn't a workaround or a hack. It's the right abstraction. Programs define probability distributions. Parameter injection lets us evaluate those distributions at specific points. Everything else—HMC, NUTS, variational inference—builds on this foundation.
 
-Sometimes the best solutions are the simplest ones. As Orwell knew, good prose is like a windowpane—it lets you see through to the meaning without distortion. Parameter injection is like that: a clear window from programs to gradients.
+Sometimes the best solutions are the simplest ones. Parameter injection is simple: a clear window from programs to gradients.

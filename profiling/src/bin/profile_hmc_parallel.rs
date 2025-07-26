@@ -13,6 +13,7 @@ use aleator_core::backend::burn::BurnBackend;
 use aleator_core::backend::{ComputeBackend, TensorOps};
 use aleator_core::distributions::{bernoulli, beta, gamma, normal};
 use burn::backend::{Autodiff, NdArray};
+use std::iter::zip;
 use std::time::Instant;
 
 type Backend = BurnBackend<Autodiff<NdArray<f64>>>;
@@ -76,9 +77,12 @@ impl Program<Backend> for CoinFlipModel {
         let bias = ctx.sample("bias", &beta(ctx.backend(), 1.0, 1.0))?;
 
         // Likelihood: observe coin flips
-        for (i, &obs) in self.observations.iter().enumerate() {
+        for (i, &obs) in zip(
+            0..u32::try_from(self.observations.len()).unwrap(),
+            self.observations.iter(),
+        ) {
             ctx.observe(
-                format!("flip_{i}"),
+                ("flip", i),
                 &bernoulli(ctx.backend(), bias.as_scalar()),
                 ctx.backend().scalar(if obs { 1.0 } else { 0.0 }),
             )?;
@@ -108,9 +112,12 @@ impl Program<Backend> for NormalModel {
         let mean = ctx.sample("mean", &normal(ctx.backend(), 0.0, 10.0))?;
 
         // Observe data points
-        for (i, &obs) in self.observations.iter().enumerate() {
+        for (i, &obs) in zip(
+            0..u32::try_from(self.observations.len()).unwrap(),
+            self.observations.iter(),
+        ) {
             ctx.observe(
-                format!("obs_{i}"),
+                ("obs", i),
                 &normal(ctx.backend(), mean.as_scalar(), 1.0),
                 ctx.backend().scalar(obs),
             )?;
@@ -143,20 +150,22 @@ impl Program<Backend> for HierarchicalModel {
         // Hyperpriors
         let global_mean = ctx.sample("global_mean", &normal(ctx.backend(), 0.0, 5.0))?;
         let global_std = ctx.sample("global_std", &gamma(ctx.backend(), 2.0, 2.0))?;
+        let n_groups = u32::try_from(self.n_groups).unwrap();
+        let observations_per_group = u32::try_from(self.observations_per_group).unwrap();
 
         // Group-level parameters and observations
-        for group in 0..self.n_groups {
+        for group in 0u32..n_groups {
             let group_mean = ctx.sample(
-                format!("group_{group}_mean"),
+                ("group_mean", group),
                 &normal(ctx.backend(), global_mean.as_scalar(), global_std.as_scalar()),
             )?;
 
             // Observations per group
-            for obs_idx in 0..self.observations_per_group {
+            for obs_idx in 0..observations_per_group {
                 #[allow(clippy::cast_precision_loss)]
                 let value = 0.2f64.mul_add(obs_idx as f64, 0.1f64.mul_add(group as f64, 0.5));
                 ctx.observe(
-                    format!("obs_{group}_{obs_idx}"),
+                    ("obs", group * observations_per_group + obs_idx),
                     &normal(ctx.backend(), group_mean.as_scalar(), 1.0),
                     ctx.backend().scalar(value),
                 )?;

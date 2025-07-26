@@ -206,9 +206,9 @@ fn test_trace_structure_caching() -> Result<(), Box<dyn std::error::Error>> {
             let param = ctx.sample("main_param", &normal(ctx.backend(), 0.0, 1.0))?;
 
             // Fixed number of observations (consistent trace structure)
-            for i in 0..3 {
+            for i in 0u32..3u32 {
                 ctx.observe(
-                    format!("obs_{i}"),
+                    ("obs", i),
                     &normal(ctx.backend(), param.as_scalar(), 0.1),
                     ctx.backend().scalar(0.0),
                 )?;
@@ -245,10 +245,10 @@ fn benchmark_mcmc_optimization_performance() -> Result<(), Box<dyn std::error::E
             let theta_clamped = theta.as_scalar().clamp(0.001, 0.999);
 
             // 10 observations to create realistic computational load
-            for i in 0..10 {
+            for i in 0u32..10u32 {
                 let obs_value = if i < 6 { 1.0 } else { 0.0 }; // 6 successes, 4 failures
                 ctx.observe(
-                    format!("obs_{i}"),
+                    ("obs", i),
                     &bernoulli(ctx.backend(), theta_clamped),
                     ctx.backend().scalar(obs_value),
                 )?;
@@ -345,10 +345,10 @@ fn test_context_vs_mcmc_context_performance() -> Result<(), Box<dyn std::error::
             let theta_clamped = theta.as_scalar().clamp(0.001, 0.999);
 
             // Multiple observations to create realistic computational load
-            for i in 0..5 {
+            for i in 0u32..5u32 {
                 let obs_value = if i < 3 { 1.0 } else { 0.0 }; // 3 successes, 2 failures
                 ctx.observe(
-                    format!("obs_{i}"),
+                    ("obs", i),
                     &bernoulli(ctx.backend(), theta_clamped),
                     ctx.backend().scalar(obs_value),
                 )?;
@@ -377,10 +377,10 @@ fn test_context_vs_mcmc_context_performance() -> Result<(), Box<dyn std::error::
             let theta_clamped = theta.as_scalar().clamp(0.001, 0.999);
 
             // Multiple observations to create realistic computational load
-            for i in 0..5 {
+            for i in 0u32..5u32 {
                 let obs_value = if i < 3 { 1.0 } else { 0.0 }; // 3 successes, 2 failures
                 ctx.observe(
-                    format!("obs_{i}"),
+                    ("obs", i),
                     &bernoulli(ctx.backend(), theta_clamped),
                     ctx.backend().scalar(obs_value),
                 )?;
@@ -399,12 +399,12 @@ fn test_context_vs_mcmc_context_performance() -> Result<(), Box<dyn std::error::
     println!("=== Context Performance Comparison ===");
     println!("Total trials: 10 x {} iterations", WARMUP + SAMPLES);
     println!("Standard Context:");
-    println!("  Total time: {:.2?}", regular_total_time);
-    println!("  Avg per sample: {:.2?}", regular_avg_time);
+    println!("  Total time: {regular_total_time:.2?}");
+    println!("  Avg per sample: {regular_avg_time:.2?}");
     println!("MCMCContext:");
-    println!("  Total time: {:.2?}", mcmc_total_time);
-    println!("  Avg per sample: {:.2?}", mcmc_avg_time);
-    println!("Speedup: {:.2}x", speedup);
+    println!("  Total time: {mcmc_total_time:.2?}");
+    println!("  Avg per sample: {mcmc_avg_time:.2?}");
+    println!("Speedup: {speedup:.2}x");
 
     // MCMCContext should provide some performance benefit
     println!("MCMCContext provides {:.1}% improvement", (speedup - 1.0) * 100.0);

@@ -22,7 +22,7 @@ fn main() {
         for i in 0..*size {
             let _ = regular_ctx
                 .sample(
-                    Address::indexed(Address::static_addr("param"), i as u32),
+                    Address::indexed(Address::static_addr("param"), i),
                     &normal(&backend, 0.0, 1.0),
                 )
                 .unwrap();
@@ -41,7 +41,7 @@ fn main() {
         for i in 0..*size {
             let _ = cow_ctx
                 .sample(
-                    Address::indexed(Address::static_addr("param"), i as u32),
+                    Address::indexed(Address::static_addr("param"), i),
                     &normal(&backend, 0.0, 1.0),
                 )
                 .unwrap();

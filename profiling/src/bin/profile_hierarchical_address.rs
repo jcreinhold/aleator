@@ -18,18 +18,18 @@ fn hierarchical_model_old(
     let global_std_scalar = global_std.as_scalar();
 
     // Group-level
-    for group in 0..n_groups {
+    for group in 0u32..u32::try_from(n_groups).unwrap() {
         let group_mean = ctx.sample(
-            format!("group_{group}_mean"),
+            ("group_mean", group),
             &normal(ctx.backend(), global_mean_scalar, global_std_scalar),
         )?;
         let group_mean_scalar = group_mean.as_scalar();
 
         // Observations
-        for obs in 0..obs_per_group {
+        for obs in 0u32..u32::try_from(obs_per_group).unwrap() {
             let value = 0.1f64.mul_add(obs as f64, group_mean_scalar);
             ctx.observe(
-                format!("group_{group}_obs_{obs}"),
+                ("group_obs", group * u32::try_from(obs_per_group).unwrap() + obs),
                 &normal(ctx.backend(), group_mean_scalar, 1.0f64),
                 ctx.backend().scalar(value),
             )?;

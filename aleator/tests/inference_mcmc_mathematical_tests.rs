@@ -129,9 +129,9 @@ fn test_detailed_balance_simple_normal() -> Result<(), InferenceError> {
             let mean_scalar = mean.as_scalar();
 
             // Observe some data points (likelihood)
-            for i in 0..5 {
+            for i in 0u32..5u32 {
                 ctx.observe(
-                    format!("obs_{i}"),
+                    ("obs", i),
                     &normal(ctx.backend(), mean_scalar, 0.5),
                     ctx.backend().scalar(1.0),
                 )?;
@@ -200,7 +200,7 @@ fn test_detailed_balance_beta_bernoulli() -> Result<(), InferenceError> {
             let observations = [1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0];
             for (i, &obs) in observations.iter().enumerate() {
                 ctx.observe(
-                    format!("flip_{i}"),
+                    ("flip", u32::try_from(i).unwrap()),
                     &bernoulli(ctx.backend(), p_scalar),
                     ctx.backend().scalar(obs),
                 )?;
@@ -272,7 +272,7 @@ fn test_stationary_distribution_convergence() -> Result<(), InferenceError> {
             let observations = [1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0]; // 5 successes, 3 failures
             for (i, &obs) in observations.iter().enumerate() {
                 ctx.observe(
-                    format!("flip_{i}"),
+                    ("flip", u32::try_from(i).unwrap()),
                     &bernoulli(ctx.backend(), p_scalar),
                     ctx.backend().scalar(obs),
                 )?;
@@ -323,9 +323,9 @@ fn test_mcmc_ergodicity_mixing() -> Result<(), InferenceError> {
             let mean_scalar = mean.as_scalar();
 
             // Observe some data points (likelihood)
-            for i in 0..5 {
+            for i in 0u32..5u32 {
                 ctx.observe(
-                    format!("obs_{i}"),
+                    ("obs", i),
                     &normal(ctx.backend(), mean_scalar, 0.5),
                     ctx.backend().scalar(1.0),
                 )?;

@@ -12,6 +12,7 @@ use pprof::protos::Message;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::Write;
+use std::iter::zip;
 use std::time::Instant;
 
 type Backend = BurnBackend<Autodiff<NdArray<f64>>>;
@@ -34,9 +35,12 @@ impl Program<Backend> for CoinFlipModel {
     fn call(&self, ctx: &mut Context<Backend>) -> Result<Self::Output, aleator::context::ContextError> {
         let bias = ctx.sample("bias", &beta(ctx.backend(), 1.0, 1.0))?;
 
-        for (i, &obs) in self.observations.iter().enumerate() {
+        for (i, &obs) in zip(
+            0u32..u32::try_from(self.observations.len()).unwrap(),
+            self.observations.iter(),
+        ) {
             ctx.observe(
-                format!("flip_{i}"),
+                ("flip", i),
                 &bernoulli(ctx.backend(), bias.as_scalar()),
                 ctx.backend().scalar(if obs { 1.0 } else { 0.0 }),
             )?;

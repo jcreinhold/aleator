@@ -42,9 +42,9 @@ fn test_mh_beta_bernoulli_conjugacy() -> Result<(), InferenceError> {
 
             // Observe 4 failures (bernoulli with probability theta, observed 0)
             // Using the safe factory function to match actual usage
-            for i in 0..4 {
+            for i in 0u32..4u32 {
                 ctx.observe(
-                    format!("obs_{i}"),
+                    ("obs", i),
                     &bernoulli(ctx.backend(), theta_scalar),
                     ctx.backend().scalar(0.0),
                 )?;

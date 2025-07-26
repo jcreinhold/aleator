@@ -53,7 +53,7 @@ fn main() {
     let base = Address::static_addr("params");
     let start = Instant::now();
     for i in 0..ITERATIONS {
-        let addr = black_box(Address::indexed(base.clone(), i.try_into().unwrap()));
+        let addr = black_box(Address::indexed(base.clone(), i));
         black_box(&addr);
     }
     let indexed_time = start.elapsed();

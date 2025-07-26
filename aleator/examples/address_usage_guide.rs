@@ -37,9 +37,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Necessary when name is computed
     let start = Instant::now();
-    for i in 0..10_000 {
-        let name = format!("param_{}", i % 100);
-        let _param = ctx.sample(&name, &dist)?;
+    for i in 0u32..10_000u32 {
+        let _param = ctx.sample(("param", i % 100), &dist)?;
     }
     let dynamic_time = start.elapsed();
     println!("   Dynamic address time: {dynamic_time:?}");

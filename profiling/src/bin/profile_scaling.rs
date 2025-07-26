@@ -40,13 +40,13 @@ fn profile_mcmc_scaling() {
                 |ctx: &mut MCMCContext<NativeBackend<f64>>| {
                     let mut sum = 0.0f64;
 
-                    for p in 0..n_params {
-                        let param = ctx.sample(format!("param_{p}"), &beta(ctx.backend(), 1.0f64, 1.0f64))?;
+                    for p in 0u32..n_params {
+                        let param = ctx.sample(("param", p), &beta(ctx.backend(), 1.0f64, 1.0f64))?;
                         sum += param.as_scalar();
 
-                        for o in 0..obs_per_param {
+                        for o in 0u32..obs_per_param {
                             ctx.observe(
-                                format!("param_{p}_obs_{o}"),
+                                ("obs", p * obs_per_param + o),
                                 &bernoulli(ctx.backend(), param.as_scalar()),
                                 ctx.backend().scalar(1.0f64),
                             )?;
@@ -82,7 +82,7 @@ fn profile_forward_sampling_scaling() {
     let sampler = ForwardSampling::new();
 
     // Test different model complexities
-    let param_counts = vec![1, 10, 100, 1000];
+    let param_counts = vec![1u32, 10u32, 100u32, 1000u32];
 
     println!("\nParameters | Samples | Time (ms) | Samples/sec");
     println!("-----------|---------|-----------|------------");
@@ -95,10 +95,10 @@ fn profile_forward_sampling_scaling() {
             .sample(
                 &backend,
                 &|ctx: &mut Context<NativeBackend<f64>>| {
-                    let mut values = Vec::with_capacity(n_params);
+                    let mut values = Vec::with_capacity(n_params as usize);
 
-                    for p in 0..n_params {
-                        let value = ctx.sample(format!("param_{p}"), &normal(&backend, 0.0f64, 1.0f64))?;
+                    for p in 0u32..n_params {
+                        let value = ctx.sample(("param", p), &normal(&backend, 0.0f64, 1.0f64))?;
                         values.push(value.as_scalar());
                     }
 
@@ -167,8 +167,8 @@ fn profile_distribution_scaling() {
                         0 => {
                             // All normal distributions
                             let mut sum = 0.0f64;
-                            for i in 0..5 {
-                                let x = ctx.sample(format!("normal_{i}"), &normal(ctx.backend(), 0.0f64, 1.0f64))?;
+                            for i in 0u32..5 {
+                                let x = ctx.sample(("normal", i), &normal(ctx.backend(), 0.0f64, 1.0f64))?;
                                 sum += x.as_scalar();
                             }
                             sum / 5.0
@@ -183,8 +183,8 @@ fn profile_distribution_scaling() {
                         2 => {
                             // All beta distributions (slower)
                             let mut sum = 0.0f64;
-                            for i in 0..5 {
-                                let x = ctx.sample(format!("beta_{i}"), &beta(ctx.backend(), 2.0f64, 5.0f64))?;
+                            for i in 0u32..5 {
+                                let x = ctx.sample(("beta", i), &beta(ctx.backend(), 2.0f64, 5.0f64))?;
                                 sum += x.as_scalar();
                             }
                             sum / 5.0
@@ -192,8 +192,8 @@ fn profile_distribution_scaling() {
                         _ => {
                             // All gamma distributions
                             let mut sum = 0.0f64;
-                            for i in 0..5 {
-                                let x = ctx.sample(format!("gamma_{i}"), &gamma(ctx.backend(), 2.0f64, 1.0f64))?;
+                            for i in 0u32..5 {
+                                let x = ctx.sample(("gamma", i), &gamma(ctx.backend(), 2.0f64, 1.0f64))?;
                                 sum += x.as_scalar();
                             }
                             sum / 5.0
@@ -246,14 +246,14 @@ impl Program<BurnBackendType> for ScalableBurnModel {
     ) -> Result<Self::Output, aleator::context::ContextError> {
         let mut _sum = 0.0f64;
 
-        for p in 0..self.n_params {
-            let param = ctx.sample(format!("param_{p}"), &beta(ctx.backend(), 1.0, 1.0))?;
+        for p in 0u32..u32::try_from(self.n_params).unwrap() {
+            let param = ctx.sample(("param", p), &beta(ctx.backend(), 1.0, 1.0))?;
             _sum += param.as_scalar();
 
             // Add observations for each parameter
-            for o in 0..10 {
+            for o in 0u32..10 {
                 ctx.observe(
-                    format!("param_{p}_obs_{o}"),
+                    ("obs", p * 10 + o),
                     &bernoulli(ctx.backend(), param.as_scalar()),
                     ctx.backend().scalar(1.0),
                 )?;

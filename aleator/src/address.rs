@@ -95,17 +95,33 @@ impl Address {
 
     /// Creates an indexed address for array-like parameters.
     ///
-    /// More efficient than `format!("param[{}]", i)` in loops.
+    /// More efficient than `format!("param[{}]", i)` in loops. Accepts any integer
+    /// type through the `IntoIndex` trait, eliminating manual casting.
+    ///
+    /// # Examples
     ///
     /// ```
     /// # use aleator::address::Address;
     /// let weights = Address::static_addr("weights");
-    /// let w_5 = Address::indexed(weights, 5);  // "weights[5]"
+    ///
+    /// // Direct usage with literals
+    /// let w_5 = Address::indexed(weights.clone(), 5);  // "weights[5]"
+    ///
+    /// // Natural iteration without casting
+    /// let values = vec![1.0, 2.0, 3.0];
+    /// for i in 0..values.len() {
+    ///     let w_i = Address::indexed(weights.clone(), i);  // No cast needed!
+    /// }
     /// ```
-    pub fn indexed(base: Self, index: u32) -> Self {
+    ///
+    /// # Performance
+    ///
+    /// The generic index parameter has zero runtime cost - the compiler monomorphizes
+    /// this function for each integer type, generating optimal code for each case.
+    pub fn indexed<I: IntoIndex>(base: Self, index: I) -> Self {
         Self::Indexed {
             base: Arc::new(base),
-            index,
+            index: index.into_index(),
         }
     }
 
@@ -231,10 +247,112 @@ impl IntoAddress for Address {
     }
 }
 
-impl<T: IntoAddress, I: Into<u32>> IntoAddress for (T, I) {
+/// Trait for types convertible to address indices.
+///
+/// This trait enables ergonomic indexing with any integer type while maintaining
+/// internal efficiency. We use u32 internally because:
+///
+/// 1. **Memory efficiency**: Keeping Address enum small improves cache utilization
+/// 2. **Sufficient range**: 4 billion indices exceeds any practical parameter array
+/// 3. **Platform consistency**: Avoids size variations between 32/64-bit systems
+///
+/// The trait panics on overflow rather than returning Result because indices
+/// exceeding u32::MAX indicate algorithmic errors, not runtime conditions.
+pub trait IntoIndex {
+    /// Convert to u32 index, panicking on overflow.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the value cannot be represented as u32. This is intentional:
+    /// attempting to index beyond 4 billion elements indicates a logic error,
+    /// not a recoverable runtime condition.
+    fn into_index(self) -> u32;
+}
+
+// Zero-cost conversions for types that always fit.
+// These compile to no-ops or single instructions.
+
+impl IntoIndex for u8 {
+    #[inline(always)]
+    fn into_index(self) -> u32 {
+        u32::from(self) // Compiler: zero-extend byte to dword
+    }
+}
+
+impl IntoIndex for u16 {
+    #[inline(always)]
+    fn into_index(self) -> u32 {
+        u32::from(self) // Compiler: zero-extend word to dword
+    }
+}
+
+impl IntoIndex for u32 {
+    #[inline(always)]
+    fn into_index(self) -> u32 {
+        self // Compiler: no-op
+    }
+}
+
+impl IntoIndex for usize {
+    #[inline]
+    fn into_index(self) -> u32 {
+        // On 32-bit platforms, this compiles to a no-op.
+        // On 64-bit platforms, this is a single truncation instruction
+        // with a bounds check that branch prediction will optimize.
+        match u32::try_from(self) {
+            Ok(index) => index,
+            Err(_) => {
+                panic!(
+                    "Address index {self} exceeds maximum of {} (u32::MAX). \
+                     This likely indicates an algorithmic error - no parameter \
+                     should have billions of elements.",
+                    u32::MAX
+                );
+            }
+        }
+    }
+}
+
+// Optional support for signed integers when iteration uses them.
+// Less common but supports patterns like: for i in -10..10
+
+impl IntoIndex for i32 {
+    #[inline]
+    fn into_index(self) -> u32 {
+        // Branch prediction will optimize the common non-negative case
+        assert!(
+            self >= 0,
+            "Address index cannot be negative: {self}. \
+             Use unsigned types for indices or ensure non-negative values."
+        );
+        self as u32 // Safe: we've verified non-negative
+    }
+}
+
+impl IntoIndex for i64 {
+    #[inline]
+    fn into_index(self) -> u32 {
+        // Two checks: non-negative and within u32 range
+        match u32::try_from(self) {
+            Ok(index) => index,
+            Err(_) => {
+                if self < 0 {
+                    panic!(
+                        "Address index cannot be negative: {self}. \
+                         Use unsigned types for indices."
+                    );
+                } else {
+                    panic!("Address index {self} exceeds maximum of {} (u32::MAX).", u32::MAX);
+                }
+            }
+        }
+    }
+}
+
+impl<T: IntoAddress, I: IntoIndex> IntoAddress for (T, I) {
     #[inline]
     fn into_address(self) -> Address {
-        Address::indexed(self.0.into_address(), self.1.into())
+        Address::indexed(self.0.into_address(), self.1)
     }
 }
 
@@ -276,9 +394,12 @@ impl AddressBuilder {
     }
 
     /// Add an index segment
+    ///
+    /// Accepts any integer type, automatically converting to internal representation.
+    /// This maintains the builder pattern's ergonomics while preserving type safety.
     #[must_use]
-    pub fn push_index(mut self, index: u32) -> Self {
-        self.segments.push(AddressSegment::Index(index));
+    pub fn push_index<I: IntoIndex>(mut self, index: I) -> Self {
+        self.segments.push(AddressSegment::Index(index.into_index()));
         self
     }
 
@@ -550,5 +671,138 @@ mod tests {
         let dynamic_name = String::from("dynamic_param");
         let dynamic_addr: Address = dynamic_name.into_address();
         assert!(!dynamic_addr.is_static());
+    }
+
+    // Tests for IntoIndex trait
+    #[test]
+    fn test_into_index_unsigned_types() {
+        // Test all unsigned types that should work
+        assert_eq!(5u8.into_index(), 5u32);
+        assert_eq!(255u8.into_index(), 255u32);
+
+        assert_eq!(1000u16.into_index(), 1000u32);
+        assert_eq!(65535u16.into_index(), 65535u32);
+
+        assert_eq!(1_000_000u32.into_index(), 1_000_000u32);
+        assert_eq!(u32::MAX.into_index(), u32::MAX);
+
+        // Test usize on this platform
+        assert_eq!(42usize.into_index(), 42u32);
+        assert_eq!(1_000_000usize.into_index(), 1_000_000u32);
+    }
+
+    #[test]
+    fn test_into_index_signed_types() {
+        // Positive values should work
+        assert_eq!(0i32.into_index(), 0u32);
+        assert_eq!(42i32.into_index(), 42u32);
+        assert_eq!(1_000_000i32.into_index(), 1_000_000u32);
+
+        assert_eq!(0i64.into_index(), 0u32);
+        assert_eq!(42i64.into_index(), 42u32);
+        assert_eq!(1_000_000i64.into_index(), 1_000_000u32);
+    }
+
+    #[test]
+    #[should_panic(expected = "Address index cannot be negative")]
+    fn test_into_index_negative_i32() {
+        (-1i32).into_index();
+    }
+
+    #[test]
+    #[should_panic(expected = "Address index cannot be negative")]
+    fn test_into_index_negative_i64() {
+        (-1000i64).into_index();
+    }
+
+    #[test]
+    #[cfg(target_pointer_width = "64")]
+    #[should_panic(expected = "exceeds maximum")]
+    fn test_into_index_usize_overflow() {
+        // This test only makes sense on 64-bit platforms
+        let huge_index = (u32::MAX as usize) + 1;
+        huge_index.into_index();
+    }
+
+    #[test]
+    #[should_panic(expected = "exceeds maximum")]
+    fn test_into_index_i64_overflow() {
+        let huge_index = (u32::MAX as i64) + 1;
+        huge_index.into_index();
+    }
+
+    #[test]
+    fn test_indexed_address_with_various_types() {
+        let base = Address::static_addr("param");
+
+        // Test with each integer type
+        let addr_u8 = Address::indexed(base.clone(), 42u8);
+        let addr_u16 = Address::indexed(base.clone(), 42u16);
+        let addr_u32 = Address::indexed(base.clone(), 42u32);
+        let addr_usize = Address::indexed(base.clone(), 42usize);
+        let addr_i32 = Address::indexed(base.clone(), 42i32);
+        let addr_i64 = Address::indexed(base.clone(), 42i64);
+
+        // All should produce the same address
+        assert_eq!(format!("{addr_u8}"), "param[42]");
+        assert_eq!(format!("{addr_u16}"), "param[42]");
+        assert_eq!(format!("{addr_u32}"), "param[42]");
+        assert_eq!(format!("{addr_usize}"), "param[42]");
+        assert_eq!(format!("{addr_i32}"), "param[42]");
+        assert_eq!(format!("{addr_i64}"), "param[42]");
+    }
+
+    #[test]
+    fn test_natural_iteration_pattern() {
+        // This test demonstrates the primary use case: natural iteration
+        let base = Address::static_addr("weights");
+        let values = vec![1.0, 2.0, 3.0, 4.0, 5.0];
+
+        // Before: required explicit casting
+        // for i in 0..values.len() {
+        //     let addr = Address::indexed(base.clone(), i as u32);
+        // }
+
+        // After: works naturally
+        let mut addresses = Vec::new();
+        for i in 0..values.len() {
+            addresses.push(Address::indexed(base.clone(), i));
+        }
+
+        assert_eq!(addresses.len(), 5);
+        assert_eq!(format!("{}", addresses[0]), "weights[0]");
+        assert_eq!(format!("{}", addresses[4]), "weights[4]");
+    }
+
+    #[test]
+    fn test_address_builder_with_usize() {
+        // Test that AddressBuilder also works with usize
+        let addr = AddressBuilder::new()
+            .push_static("model")
+            .push_static("layer")
+            .push_index(0usize) // No cast needed
+            .push_static("weight")
+            .build();
+
+        let display = format!("{addr}");
+        assert!(display.contains("model"));
+        assert!(display.contains("layer"));
+        assert!(display.contains("[0]"));
+        assert!(display.contains("weight"));
+    }
+
+    #[test]
+    fn test_into_address_tuple_with_usize() {
+        // Test tuple conversion with usize
+        let index: usize = 10;
+        let addr: Address = ("params", index).into_address();
+        assert_eq!(format!("{addr}"), "params[10]");
+
+        // Test with array length
+        let array = [1, 2, 3, 4, 5];
+        for i in 0..array.len() {
+            let addr: Address = ("array", i).into_address();
+            assert_eq!(format!("{addr}"), format!("array[{i}]"));
+        }
     }
 }

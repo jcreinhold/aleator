@@ -28,7 +28,7 @@ let bias = ctx.sample("bias", &beta(1.0, 1.0))?; // Uniform prior
 // Flip the coin 10 times
 let flips = vec![1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0]; // 7 heads
 for (i, &flip) in flips.iter().enumerate() {
-    ctx.observe(&format!("flip_{}", i), &bernoulli(bias), flip)?;
+    ctx.observe(("flip", u32::try_from(i).unwrap()), &bernoulli(bias), flip)?;
 }
 ```
 

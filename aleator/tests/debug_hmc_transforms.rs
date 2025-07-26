@@ -97,7 +97,7 @@ mod debug_tests {
 
         let hmc = HMC::new(config).unwrap();
 
-        let mcmc_config = MCMCConfig::new().chains(1).warmup(50).samples(100).seed(Some(123));
+        let mcmc_config = MCMCConfig::new().chains(1).warmup(100).samples(100).seed(Some(123));
 
         let result = hmc.sample(&ObservedGamma, &backend, &mcmc_config).unwrap();
 

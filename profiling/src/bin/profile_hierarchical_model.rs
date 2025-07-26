@@ -37,20 +37,20 @@ fn main() {
                     let global_std_scalar = global_std.as_scalar();
 
                     // Group-level
-                    for group in 0..n_groups {
+                    for group in 0u32..n_groups {
                         let group_mean = ctx.sample(
-                            format!("group_{group}_mean"),
+                            ("group_mean", group),
                             &normal(ctx.backend(), global_mean_scalar, global_std_scalar),
                         )?;
                         let group_mean_scalar = group_mean.as_scalar();
 
                         // Observations
-                        for obs in 0..obs_per_group {
+                        for obs in 0u32..obs_per_group {
                             #[allow(clippy::cast_lossless)]
                             let value = 0.1f64.mul_add(obs as f64, group_mean_scalar);
                             let observation = ctx.backend().scalar(value);
                             ctx.observe(
-                                format!("obs_{group}_{obs}"),
+                                ("obs", group * obs_per_group + obs),
                                 &normal(ctx.backend(), group_mean_scalar, 1.0f64),
                                 observation,
                             )?;

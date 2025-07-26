@@ -8,6 +8,7 @@ use aleator::inference::MCMCConfig;
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
 use aleator_core::backend::{NativeBackend, TensorOps};
 use aleator_core::distributions::{bernoulli, beta, gamma, normal};
+use std::iter::zip;
 use std::time::Instant;
 
 /// Simple coin flip model with Beta-Bernoulli conjugacy
@@ -17,9 +18,9 @@ fn coin_flip_model(ctx: &mut MCMCContext<NativeBackend<f64>>) -> Result<f64, ale
     let bias_scalar = bias.as_scalar();
 
     // Observe 10 coin flips (all heads for strong likelihood)
-    for i in 0..10 {
+    for i in 0u32..10 {
         let observation = ctx.backend().scalar(1.0f64);
-        ctx.observe(format!("flip_{i}"), &bernoulli(ctx.backend(), bias_scalar), observation)?;
+        ctx.observe(("flip", i), &bernoulli(ctx.backend(), bias_scalar), observation)?;
     }
 
     Ok(bias_scalar)
@@ -33,13 +34,9 @@ fn normal_model(ctx: &mut MCMCContext<NativeBackend<f64>>) -> Result<f64, aleato
 
     // Observe data points
     let data = [1.2, 0.8, 1.5, 0.9, 1.1, 1.3, 0.7, 1.4, 1.0, 1.2];
-    for (i, &obs) in data.iter().enumerate() {
+    for (i, &obs) in zip(0u32..u32::try_from(data.len()).unwrap(), data.iter()) {
         let observation = ctx.backend().scalar(obs);
-        ctx.observe(
-            format!("obs_{i}"),
-            &normal(ctx.backend(), mean_scalar, 1.0f64),
-            observation,
-        )?;
+        ctx.observe(("obs", i), &normal(ctx.backend(), mean_scalar, 1.0f64), observation)?;
     }
 
     Ok(mean_scalar)
@@ -54,11 +51,11 @@ fn gamma_poisson_model(ctx: &mut MCMCContext<NativeBackend<f64>>) -> Result<f64,
     // For now, observe via Normal approximation since we don't have Poisson yet
     // This still tests the log transform on Gamma
     let data = [3.0, 5.0, 2.0, 4.0, 6.0, 3.0, 4.0, 5.0];
-    for (i, &obs) in data.iter().enumerate() {
+    for (i, &obs) in zip(0u32..u32::try_from(data.len()).unwrap(), data.iter()) {
         // Approximate Poisson likelihood with Normal
         let observation = ctx.backend().scalar(obs);
         ctx.observe(
-            format!("count_{i}"),
+            ("count", i),
             &normal(ctx.backend(), rate_scalar, rate_scalar.sqrt()),
             observation,
         )?;
@@ -80,21 +77,21 @@ fn hierarchical_model(ctx: &mut MCMCContext<NativeBackend<f64>>) -> Result<f64, 
     let n_groups = 5;
     let mut group_means = Vec::new();
 
-    for group in 0..n_groups {
+    for group in 0u32..n_groups {
         let group_mean = ctx.sample(
-            format!("group_{group}_mean"),
+            ("group_mean", group),
             &normal(ctx.backend(), global_mean_scalar, global_std_scalar),
         )?;
         group_means.push(group_mean.as_scalar());
 
         // Observations per group
-        for obs_idx in 0..10 {
+        for obs_idx in 0u32..10 {
             #[allow(clippy::cast_lossless)]
             let value = 0.2f64.mul_add(obs_idx as f64, 0.1f64.mul_add(group as f64, 0.5));
             let observation = ctx.backend().scalar(value);
             ctx.observe(
-                format!("obs_{group}_{obs_idx}"),
-                &normal(ctx.backend(), group_means[group], 1.0f64),
+                ("obs", group * 10 + obs_idx),
+                &normal(ctx.backend(), group_mean.as_scalar(), 1.0f64),
                 observation,
             )?;
         }

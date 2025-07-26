@@ -24,9 +24,9 @@ fn main() {
                 let bias = ctx.sample("bias", &beta(ctx.backend(), 1.0f64, 1.0f64))?;
                 let bias_scalar = bias.as_scalar();
 
-                for i in 0..5 {
+                for i in 0u32..5 {
                     let observation = ctx.backend().scalar(1.0f64);
-                    ctx.observe(format!("flip_{i}"), &bernoulli(ctx.backend(), bias_scalar), observation)?;
+                    ctx.observe(("flip", i), &bernoulli(ctx.backend(), bias_scalar), observation)?;
                 }
 
                 Ok(bias_scalar)

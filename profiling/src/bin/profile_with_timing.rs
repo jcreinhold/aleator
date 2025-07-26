@@ -33,9 +33,9 @@ fn coin_flip_model(ctx: &mut MCMCContext<NativeBackend<f64>>) -> Result<f64, ale
     let bias = ctx.sample("bias", &beta(ctx.backend(), 1.0f64, 1.0f64))?;
     let bias_scalar = bias.as_scalar();
 
-    for i in 0..10 {
+    for i in 0u32..10 {
         let observation = ctx.backend().scalar(1.0f64);
-        ctx.observe(format!("flip_{i}"), &bernoulli(ctx.backend(), bias_scalar), observation)?;
+        ctx.observe(("flip", i), &bernoulli(ctx.backend(), bias_scalar), observation)?;
     }
 
     Ok(bias_scalar)
@@ -52,20 +52,20 @@ fn hierarchical_model(ctx: &mut MCMCContext<NativeBackend<f64>>) -> Result<f64, 
     let n_groups = 5;
     let mut group_means = Vec::new();
 
-    for group in 0..n_groups {
+    for group in 0u32..n_groups {
         let group_mean = ctx.sample(
-            format!("group_{group}_mean"),
+            ("group_mean", group),
             &normal(ctx.backend(), global_mean_scalar, global_std_scalar),
         )?;
         group_means.push(group_mean.as_scalar());
 
-        for obs_idx in 0..10 {
+        for obs_idx in 0u32..10 {
             #[allow(clippy::cast_lossless)]
             let value = 0.2f64.mul_add(obs_idx as f64, 0.1f64.mul_add(group as f64, 0.5));
             let observation = ctx.backend().scalar(value);
             ctx.observe(
-                format!("obs_{group}_{obs_idx}"),
-                &normal(ctx.backend(), group_means[group], 1.0f64),
+                ("obs", group * 10 + obs_idx),
+                &normal(ctx.backend(), group_mean.as_scalar(), 1.0f64),
                 observation,
             )?;
         }

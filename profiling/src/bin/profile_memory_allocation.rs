@@ -90,9 +90,9 @@ fn profile_simple_model() {
         .sample(
             |ctx: &mut MCMCContext<NativeBackend<f64>>| {
                 let theta = ctx.sample("theta", &beta(ctx.backend(), 1.0f64, 1.0f64))?;
-                for i in 0..5 {
+                for i in 0u32..5 {
                     ctx.observe(
-                        format!("obs_{i}"),
+                        ("obs", i),
                         &bernoulli(ctx.backend(), theta.as_scalar()),
                         ctx.backend().scalar(1.0f64),
                     )?;
@@ -135,15 +135,15 @@ fn profile_hierarchical_model() {
                 let mu = ctx.sample("mu", &normal(ctx.backend(), 0.0f64, 1.0f64))?;
                 let sigma = ctx.sample("sigma", &gamma(ctx.backend(), 2.0f64, 1.0f64))?;
 
-                for group in 0..3 {
+                for group in 0u32..3 {
                     let group_mean = ctx.sample(
-                        format!("group_{group}_mean"),
+                        ("group_mean", group),
                         &normal(ctx.backend(), mu.as_scalar(), sigma.as_scalar()),
                     )?;
 
-                    for obs in 0..5 {
+                    for obs in 0u32..5 {
                         ctx.observe(
-                            format!("group_{group}_obs_{obs}"),
+                            ("group_obs", group * 5 + obs),
                             &normal(ctx.backend(), group_mean.as_scalar(), 0.5f64),
                             ctx.backend().scalar(1.0f64),
                         )?;
@@ -170,32 +170,6 @@ fn profile_hierarchical_model() {
     print_stats("Memory profile");
 }
 
-fn profile_string_allocations() {
-    println!("\n==================================================");
-    println!("Profiling: String Allocation Overhead");
-    println!("==================================================");
-
-    // Test string allocation patterns
-    reset_stats();
-
-    // Simulate address generation
-    let mut addresses = Vec::new();
-    for i in 0..1000 {
-        addresses.push(format!("parameter_{i}"));
-        for j in 0..10 {
-            addresses.push(format!("parameter_{i}_observation_{j}"));
-        }
-    }
-
-    print_stats("String allocation (11,000 addresses)");
-
-    // Clear to trigger deallocation
-    drop(addresses);
-
-    println!("\nAfter cleanup:");
-    print_stats("Post-deallocation");
-}
-
 #[cfg(feature = "burn-backend")]
 type BurnBackendType = BurnBackend<Autodiff<NdArray<f64>>>;
 
@@ -209,9 +183,9 @@ impl Program<BurnBackendType> for SimpleBurnModel {
 
     fn call(&self, ctx: &mut Context<BurnBackendType>) -> Result<Self::Output, aleator::context::ContextError> {
         let theta = ctx.sample("theta", &beta(ctx.backend(), 1.0, 1.0))?;
-        for i in 0..5 {
+        for i in 0u32..5 {
             ctx.observe(
-                format!("obs_{i}"),
+                ("obs", i),
                 &bernoulli(ctx.backend(), theta.as_scalar()),
                 ctx.backend().scalar(1.0),
             )?;
@@ -232,15 +206,15 @@ impl Program<BurnBackendType> for HierarchicalBurnModel {
         let mu = ctx.sample("mu", &normal(ctx.backend(), 0.0, 1.0))?;
         let sigma = ctx.sample("sigma", &gamma(ctx.backend(), 2.0, 1.0))?;
 
-        for group in 0..3 {
+        for group in 0u32..3 {
             let group_mean = ctx.sample(
-                format!("group_{group}_mean"),
+                ("group_mean", group),
                 &normal(ctx.backend(), mu.as_scalar(), sigma.as_scalar()),
             )?;
 
-            for obs in 0..5 {
+            for obs in 0u32..5 {
                 ctx.observe(
-                    format!("group_{group}_obs_{obs}"),
+                    ("group_obs", group * 5 + obs),
                     &normal(ctx.backend(), group_mean.as_scalar(), 0.5),
                     ctx.backend().scalar(1.0),
                 )?;
@@ -363,7 +337,6 @@ fn main() {
 
     profile_simple_model();
     profile_hierarchical_model();
-    profile_string_allocations();
 
     #[cfg(feature = "burn-backend")]
     {

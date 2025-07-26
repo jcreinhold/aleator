@@ -6,10 +6,6 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Aleator is a probabilistic programming language (PPL) crate inspired by Pyro, implemented in Rust. It provides a framework for defining probabilistic programs, sampling from distributions, and performing inference.
 
-## Architecture
-
-After significant simplification, the codebase is now organized as:
-
 ### Workspace Structure
 
 ```
@@ -35,8 +31,8 @@ aleator/
 # Run all tests
 cargo test --workspace
 
-# Run with all warnings as errors
-cargo clippy --workspace --all-targets --all-features -- -D warnings
+# Run clippy across the all crates
+cargo clippy --workspace --all-targets --features "std,burn-backend"
 
 # Format code
 cargo fmt
@@ -45,7 +41,7 @@ cargo fmt
 cargo bench
 
 # Build and test everything
-cargo test --workspace --all-targets --all-features
+cargo test --workspace --all-targets --features "std,burn-backend"
 
 # Run specific test categories
 cargo test --package aleator inference
@@ -72,89 +68,14 @@ uv run ruff format .           # Format code
 uv run ruff check .            # Lint code
 uv run mypy aleator_py/        # Type checking
 uv run pytest tests/          # Run tests
-
-# Test with both regular and free-threaded Python 3.13
-python3.13 -m maturin develop
-python3.13t -m maturin develop  # Free-threaded build
 ```
-
-## Current API Usage
-
-### Basic Model Definition
-
-Models are defined as functions that take a Context:
-
-```rust
-use aleator::{bernoulli, beta, normal, Context};
-use aleator_core::backend::NativeBackend;
-
-fn coin_flip_model(ctx: &mut Context<NativeBackend>) -> Result<()> {
-    let bias = ctx.sample("bias", &beta(1.0, 1.0))?;
-
-    // Observe coin flips
-    for i in 0..10 {
-        ctx.observe(&format!("flip_{}", i), &bernoulli(bias), true)?;
-    }
-
-    Ok(())
-}
-```
-
-### Running Inference
-
-```rust
-use aleator::inference::{infer, InferenceConfig};
-
-let config = InferenceConfig::new(10_000)
-    .with_chains(4)
-    .with_warmup(1_000);
-
-let result = infer(coin_flip_model, config)?;
-
-// Extract results
-let mean_bias = result.mean("bias");
-let r_hat = result.r_hat("bias");
-```
-
-## Core Abstractions
-
-### ComputationBackend
-
-The foundation for future autodiff integration:
-
-```rust
-pub trait ComputationBackend: Send + Sync + Debug + 'static {
-    type Scalar: Copy + PartialOrd + Debug + Send + Sync;
-
-    fn from_f64(x: f64) -> Self::Scalar;
-    fn to_f64(x: Self::Scalar) -> f64;
-    // ... mathematical operations
-}
-```
-
-### Distribution Trait
-
-All distributions implement:
-
-```rust
-pub trait Distribution<B: ComputationBackend = NativeBackend>: Send + Sync {
-    fn sample<R: Rng>(&self, rng: &mut R) -> B::Scalar;
-    fn log_prob(&self, value: B::Scalar) -> B::Scalar;
-}
-```
-
-### Type Constraints
-
-- `PositiveReal<B>` - Values > 0 (for standard deviations, rates)
-- `Probability<B>` - Values in [0, 1] (for probabilities)
 
 ## Key Components
 
 ### aleator-core
 
-- **backend/**: `ComputationBackend` trait and `NativeBackend` implementation
+- **backend/**: `ComputateBackend` trait backend implementations like `NativeBackend`
 - **distributions/**: All probability distributions with factory functions
-- **types.rs**: Mathematical type constraints
 
 ### aleator
 
@@ -175,7 +96,6 @@ pub trait Distribution<B: ComputationBackend = NativeBackend>: Send + Sync {
 - **Context API**: PyContext with sample/observe methods for model definition
 - **Type hints**: Full mypy compatibility with zero-copy NumPy operations
 - **Python 3.13 Ready**: Supports both regular and free-threaded builds with stable ABI
-- **Burn Backend**: Initial support for autodiff via PyAutodiffScalar (experimental)
 
 ## Testing Philosophy
 
@@ -213,13 +133,6 @@ Pattern: `tutorial_<number>_<topic>.rs`
 - `tutorial_03_linear_predictions.rs` - Linear regression and parameter estimation
 
 ## Best Practices
-
-### Adding Distributions
-
-1. Implement in `aleator-core/src/distributions/`
-2. Add factory function in `factory.rs`
-3. Use backend abstraction for all operations
-4. Add unit tests for internals, integration tests for public API
 
 ### Code Style
 
@@ -305,38 +218,19 @@ select = ["B", "C4", "E", "F", "I", "UP", "W"]
 
 ### Production Ready
 
-- **Metropolis-Hastings MCMC**: ~9.5k samples/sec with parallel chains, R̂ diagnostics
+- **Metropolis-Hastings MCMC**: Parallel chains, R̂ diagnostics
 - **Forward Sampling**: Prior sampling with ~11.3M samples/sec for simple models
-
-### In Development
-
-- **HMC**: Core implementation exists, awaiting burn-backend feature completion
 - **Benchmarking Suite**: Comparative performance testing vs Stan/Pyro
-
-### Planned (Awaiting Autodiff)
-
-- **NUTS**: Extension of HMC with adaptive step sizes
-- **Variational Inference**: Architecture supports it, implementation pending
-- **Advanced Diagnostics**: ESS, convergence warnings, enhanced trace analysis
-
-## Future Work
-
-The codebase is prepared for:
-
-- NUTS/HMC samplers (trace replay infrastructure ready)
-- Autodiff integration via Burn (backend abstraction in place)
-- Variational inference (distribution framework supports it)
 
 ## Gotchas
 
-1. **Address System**: Static addresses for compile-time names (~1ns), dynamic for runtime (~25ns). Use `sample_static()` when possible.
+1. **Address System**: Static addresses for compile-time names (~1ns), dynamic for runtime (~25ns). Avoid using `format!(...)` in sample statements and use the indexed address system for nested addresses.
 2. **Context Types**: `Context` (thread-safe) vs `MCMCContext` (single-threaded) - choose based on use case
 3. **Distribution Storage**: Traces store type names and parameters as strings (limitation for serialization)
 4. **Python Bindings**: Full MCMC inference pipeline available, including diagnostics and parallel chains
 5. **HMC Implementation**: Requires `burn-backend` feature flag, not enabled by default
-6. **Python 3.13 Free-Threaded Mode**: ABI3 features are incompatible with free-threaded builds - use separate build configurations
-7. **PyO3 Signal Handling**: Use `py.check_signals()?` in long-running operations for proper Ctrl-C handling
-8. **PyO3 Extension Module Configuration**: The `extension-module` feature is NOT default to allow `cargo test` to work. See aleator-py/README_DEVELOPMENT.md for the full explanation of this critical configuration choice.
+6. **PyO3 Signal Handling**: Use `py.check_signals()?` in long-running operations for proper Ctrl-C handling
+7. **PyO3 Extension Module Configuration**: The `extension-module` feature is NOT default to allow `cargo test` to work. See `aleator-py/docs/DEVELOPMENT_GUIDE.md` for the full explanation of this critical configuration choice.
 
 ## Testing Inference Algorithms
 
