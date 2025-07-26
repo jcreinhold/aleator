@@ -1,6 +1,6 @@
 //! Demonstrates the ergonomic indexed address creation with automatic type conversion.
 //!
-//! The IntoIndex trait eliminates manual casting when working with different integer types,
+//! The `IntoIndex` trait eliminates manual casting when working with different integer types,
 //! making code cleaner and less error-prone.
 
 use aleator::Context;
@@ -30,7 +30,7 @@ fn main() {
 
     // 2. Natural array iteration - the primary use case
     println!("\n2. Natural array iteration (no casting needed!):");
-    let data = vec![1.0, 2.0, 3.0, 4.0, 5.0];
+    let data = [1.0, 2.0, 3.0, 4.0, 5.0];
 
     // Before: Required manual casting
     // for i in 0..data.len() {
@@ -38,9 +38,9 @@ fn main() {
     // }
 
     // After: Works naturally with usize from .len()
-    for i in 0..data.len() {
+    for (i, datum) in data.iter().enumerate() {
         let addr = Address::indexed(weights.clone(), i);
-        println!("   {addr} = {}", data[i]);
+        println!("   {addr} = {datum}");
     }
 
     // 3. Using with probabilistic context
@@ -84,7 +84,7 @@ fn main() {
 
     // This works fine on all platforms
     let max_u32_index = u32::MAX;
-    let addr_max = Address::indexed(weights.clone(), max_u32_index);
+    let addr_max = Address::indexed(weights, max_u32_index);
     println!("   Maximum valid index: {addr_max}");
 
     // On 64-bit systems, this would panic if you try to use an index > u32::MAX

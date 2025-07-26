@@ -291,7 +291,7 @@ impl<B: ComputeBackend> Distribution<B> for Beta<B> {
         // Use deterministic beta sampling with the provided RNG
         let alpha = B::Scalar::to_f64(self.alpha.as_scalar());
         let beta_param = B::Scalar::to_f64(self.beta.as_scalar());
-        
+
         // Inline beta sampling logic to use passed RNG
         let sample = match (alpha, beta_param) {
             (1.0, 1.0) => rng.f64(),
@@ -314,7 +314,7 @@ impl<B: ComputeBackend> Distribution<B> for Beta<B> {
                 x / (x + crate::sampling::gamma_with_rng(beta_param, 1.0, rng))
             }
         };
-        
+
         B::Tensor::scalar(B::Scalar::from_f64(sample))
     }
 

@@ -1,4 +1,7 @@
 //! Python bindings for Aleator probabilistic programming library
+//!
+//! This module provides optimized Python bindings for scalar-first probabilistic programming.
+//! All operations work directly with f64 values for optimal performance.
 
 // Allow some clippy warnings that are common in PyO3 code
 #![allow(clippy::unused_self)] // PyO3 methods require self even if unused
@@ -9,16 +12,12 @@
 #![allow(clippy::unnecessary_literal_bound)] // PyO3 lifetime requirements
 
 mod backend;
-mod burn_backend;
-mod burn_backend_wrapper;
 mod context;
 mod distributions;
 mod error;
 mod init_method;
 mod mcmc;
-mod tensor_conversion;
 mod trace;
-mod type_converters;
 
 use pyo3::prelude::*;
 use pyo3::wrap_pyfunction;
@@ -44,7 +43,6 @@ fn _aleator(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<distributions::PyGamma>()?;
     m.add_class::<distributions::PyBernoulli>()?;
     m.add_class::<distributions::PyCategorical>()?;
-    m.add_class::<distributions::BackendContext>()?;
 
     // Distribution factory functions
     m.add_function(wrap_pyfunction!(distributions::normal, m)?)?;
@@ -53,17 +51,12 @@ fn _aleator(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(distributions::gamma, m)?)?;
     m.add_function(wrap_pyfunction!(distributions::bernoulli, m)?)?;
     m.add_function(wrap_pyfunction!(distributions::categorical, m)?)?;
-    m.add_function(wrap_pyfunction!(distributions::backend_context, m)?)?;
 
     // MCMC types
     m.add_class::<mcmc::PyMetropolisHastings>()?;
     m.add_class::<mcmc::PyMCMCConfig>()?;
     m.add_class::<mcmc::PyMCMCResult>()?;
     m.add_class::<mcmc::PyChainDiagnostics>()?;
-
-    // HMC types
-    m.add_class::<mcmc::PyHMCConfig>()?;
-    m.add_class::<mcmc::PyHMC>()?;
 
     // Init method types and factory functions
     m.add_class::<init_method::PyInitMethod>()?;
@@ -74,12 +67,5 @@ fn _aleator(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(init_method::from_value, m)?)?;
     m.add_function(wrap_pyfunction!(init_method::jittered, m)?)?;
 
-    // Burn backend types (if feature enabled)
-    m.add_class::<burn_backend::PyAutodiffScalar>()?;
-    m.add_class::<burn_backend::PyGradients>()?;
-    m.add_function(wrap_pyfunction!(burn_backend::backward, m)?)?;
-
-    // Burn backend wrapper
-    m.add_class::<burn_backend_wrapper::PyBurnBackend>()?;
     Ok(())
 }

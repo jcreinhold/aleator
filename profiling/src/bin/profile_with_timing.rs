@@ -50,14 +50,12 @@ fn hierarchical_model(ctx: &mut MCMCContext<NativeBackend<f64>>) -> Result<f64, 
     let global_std_scalar = global_std.as_scalar();
 
     let n_groups = 5;
-    let mut group_means = Vec::new();
 
     for group in 0u32..n_groups {
         let group_mean = ctx.sample(
             ("group_mean", group),
             &normal(ctx.backend(), global_mean_scalar, global_std_scalar),
         )?;
-        group_means.push(group_mean.as_scalar());
 
         for obs_idx in 0u32..10 {
             #[allow(clippy::cast_lossless)]

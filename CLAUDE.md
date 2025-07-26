@@ -32,7 +32,7 @@ aleator/
 cargo test --workspace
 
 # Run clippy across the all crates
-cargo clippy --workspace --all-targets --features "std,burn-backend"
+cargo clippy --workspace --all-targets --features "std"
 
 # Format code
 cargo fmt
@@ -41,7 +41,7 @@ cargo fmt
 cargo bench
 
 # Build and test everything
-cargo test --workspace --all-targets --features "std,burn-backend"
+cargo test --workspace --all-targets --features "std"
 
 # Run specific test categories
 cargo test --package aleator inference
@@ -228,7 +228,6 @@ select = ["B", "C4", "E", "F", "I", "UP", "W"]
 2. **Context Types**: `Context` (thread-safe) vs `MCMCContext` (single-threaded) - choose based on use case
 3. **Distribution Storage**: Traces store type names and parameters as strings (limitation for serialization)
 4. **Python Bindings**: Full MCMC inference pipeline available, including diagnostics and parallel chains
-5. **HMC Implementation**: Requires `burn-backend` feature flag, not enabled by default
 6. **PyO3 Signal Handling**: Use `py.check_signals()?` in long-running operations for proper Ctrl-C handling
 7. **PyO3 Extension Module Configuration**: The `extension-module` feature is NOT default to allow `cargo test` to work. See `aleator-py/docs/DEVELOPMENT_GUIDE.md` for the full explanation of this critical configuration choice.
 

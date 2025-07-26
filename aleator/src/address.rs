@@ -40,6 +40,10 @@
 //! fixed names known at compile time. Use dynamic addresses only when the
 //! name depends on runtime data.
 
+#![allow(clippy::inline_always)]
+#![allow(clippy::panic)]
+#![allow(clippy::cast_sign_loss)]
+
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
@@ -257,7 +261,7 @@ impl IntoAddress for Address {
 /// 3. **Platform consistency**: Avoids size variations between 32/64-bit systems
 ///
 /// The trait panics on overflow rather than returning Result because indices
-/// exceeding u32::MAX indicate algorithmic errors, not runtime conditions.
+/// exceeding `u32::MAX` indicate algorithmic errors, not runtime conditions.
 pub trait IntoIndex {
     /// Convert to u32 index, panicking on overflow.
     ///
@@ -293,6 +297,7 @@ impl IntoIndex for u32 {
     }
 }
 
+#[allow(clippy::match_wild_err_arm)]
 impl IntoIndex for usize {
     #[inline]
     fn into_index(self) -> u32 {
@@ -337,10 +342,7 @@ impl IntoIndex for i64 {
             Ok(index) => index,
             Err(_) => {
                 if self < 0 {
-                    panic!(
-                        "Address index cannot be negative: {self}. \
-                         Use unsigned types for indices."
-                    );
+                    panic!("Address index cannot be negative: {self}. Use unsigned types for indices.");
                 } else {
                     panic!("Address index {self} exceeds maximum of {} (u32::MAX).", u32::MAX);
                 }
@@ -727,7 +729,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "exceeds maximum")]
     fn test_into_index_i64_overflow() {
-        let huge_index = (u32::MAX as i64) + 1;
+        let huge_index = i64::from(u32::MAX) + 1;
         huge_index.into_index();
     }
 
@@ -741,7 +743,7 @@ mod tests {
         let addr_u32 = Address::indexed(base.clone(), 42u32);
         let addr_usize = Address::indexed(base.clone(), 42usize);
         let addr_i32 = Address::indexed(base.clone(), 42i32);
-        let addr_i64 = Address::indexed(base.clone(), 42i64);
+        let addr_i64 = Address::indexed(base, 42i64);
 
         // All should produce the same address
         assert_eq!(format!("{addr_u8}"), "param[42]");
@@ -756,7 +758,7 @@ mod tests {
     fn test_natural_iteration_pattern() {
         // This test demonstrates the primary use case: natural iteration
         let base = Address::static_addr("weights");
-        let values = vec![1.0, 2.0, 3.0, 4.0, 5.0];
+        let values = [1.0, 2.0, 3.0, 4.0, 5.0];
 
         // Before: required explicit casting
         // for i in 0..values.len() {

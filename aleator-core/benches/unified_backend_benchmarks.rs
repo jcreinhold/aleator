@@ -6,7 +6,7 @@
 use aleator_core::backend::{ComputeBackend, NativeBackend};
 use aleator_core::distributions::*;
 use aleator_core::sampling::new_rng;
-use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
+use criterion::{BenchmarkId, Criterion, criterion_group};
 use std::hint::black_box;
 
 fn bench_scalar_operations(c: &mut Criterion) {
@@ -408,57 +408,6 @@ fn bench_memory_efficiency(c: &mut Criterion) {
     group.finish();
 }
 
-#[cfg(feature = "burn-backend")]
-fn bench_backend_comparison(c: &mut Criterion) {
-    use aleator_core::backend::BurnBackend;
-
-    let mut group = c.benchmark_group("backend_comparison");
-
-    let native_backend = NativeBackend::<f64>::new();
-    let burn_backend = BurnBackend::<burn::backend::NdArray<f64>>::new();
-
-    let data: Vec<f64> = (0..10000).map(f64::from).collect();
-
-    // Native backend operations
-    group.bench_function("native_tensor_sum", |b| {
-        let tensor = native_backend.create_from_slice(&data, &[10000]);
-        b.iter(|| {
-            let result = native_backend.sum(black_box(&tensor), None);
-            black_box(result)
-        });
-    });
-
-    // Burn backend operations
-    group.bench_function("burn_tensor_sum", |b| {
-        let tensor = burn_backend.create_from_slice(&data, &[10000]);
-        b.iter(|| {
-            let result = burn_backend.sum(black_box(&tensor), None);
-            black_box(result)
-        });
-    });
-
-    // Distribution operations
-    let mut rng = new_rng();
-
-    group.bench_function("native_normal_sampling", |b| {
-        let dist = normal(&native_backend, 0.0, 1.0);
-        b.iter(|| {
-            let sample = dist.sample(black_box(&mut rng));
-            black_box(sample)
-        });
-    });
-
-    group.bench_function("burn_normal_sampling", |b| {
-        let dist = normal(&burn_backend, 0.0, 1.0);
-        b.iter(|| {
-            let sample = dist.sample(black_box(&mut rng));
-            black_box(sample)
-        });
-    });
-
-    group.finish();
-}
-
 criterion_group!(
     benches,
     bench_scalar_operations,
@@ -472,12 +421,3 @@ criterion_group!(
     bench_complex_distributions,
     bench_memory_efficiency,
 );
-
-#[cfg(feature = "burn-backend")]
-criterion_group!(burn_benches, bench_backend_comparison);
-
-#[cfg(feature = "burn-backend")]
-criterion_main!(benches, burn_benches);
-
-#[cfg(not(feature = "burn-backend"))]
-criterion_main!(benches);

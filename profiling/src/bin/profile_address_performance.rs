@@ -58,7 +58,7 @@ fn main() {
     let start = Instant::now();
     for i in 0..n_iterations {
         for j in 0..n_params {
-            let index = u32::try_from((i % 10) * n_params + j).expect("index overflow");
+            let index = (i % 10) * n_params + j;
             let _value = ctx
                 .sample(("param", index), &normal(ctx.backend(), 0.0f64, 1.0f64))
                 .unwrap();

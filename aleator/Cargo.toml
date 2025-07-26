@@ -17,10 +17,7 @@ workspace = true
 [dependencies]
 aleator-core = { path = "../aleator-core", version = "0.1.0" }
 aleator-derive = { path = "../aleator-derive", version = "0.1.0" }
-core_affinity = "0.8"
 fastrand = { workspace = true }
-num_cpus = "1.16"
-serde = { workspace = true, features = ["derive"] }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }

@@ -27,7 +27,7 @@ fn hierarchical_model_old(
 
         // Observations
         for obs in 0u32..u32::try_from(obs_per_group).unwrap() {
-            let value = 0.1f64.mul_add(obs as f64, group_mean_scalar);
+            let value = 0.1f64.mul_add(f64::from(obs), group_mean_scalar);
             ctx.observe(
                 ("group_obs", group * u32::try_from(obs_per_group).unwrap() + obs),
                 &normal(ctx.backend(), group_mean_scalar, 1.0f64),

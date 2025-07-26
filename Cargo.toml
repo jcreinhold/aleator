@@ -83,7 +83,6 @@ needless_collect = "warn" # Avoid unnecessary collect() calls
 # Core dependencies
 libm = "0.2"
 num-traits = { version = "0.2", default-features = false, features = ["libm"] }
-serde = { version = "1.0", features = ["derive"] }
 thiserror = "2.0"
 
 # Logging and instrumentation

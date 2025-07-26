@@ -49,6 +49,117 @@ where
     }
 }
 
+/// Two-sample Kolmogorov-Smirnov test statistic.
+///
+/// The KS test is a non-parametric test that compares two empirical cumulative
+/// distribution functions (ECDFs) to determine if two samples come from the same
+/// distribution. It's sensitive to differences in location, scale, and shape.
+///
+/// # Mathematical Background
+///
+/// The test statistic is: D_{n,m} = `sup_x` |`F_n(x)` - `G_m(x)`|
+/// where:
+/// - `F_n(x)` = empirical CDF of sample 1 = (# observations ≤ x) / n
+/// - `G_m(x)` = empirical CDF of sample 2 = (# observations ≤ x) / m
+/// - The supremum is taken over all x values
+///
+/// # Key Insight
+///
+/// The maximum difference between two step functions (ECDFs) can only occur
+/// at the jump points (i.e., at the observed sample values). Therefore, we
+/// only need to check the difference at each sample point from both arrays.
+///
+/// # Algorithm
+///
+/// 1. Sort both samples
+/// 2. Use two pointers to traverse both sorted arrays
+/// 3. At each step, we're at some x value (the smaller of samples1[i] or samples2[j])
+/// 4. Compute both ECDFs at this x value
+/// 5. Track the maximum absolute difference
+/// 6. Continue until all values from both samples are processed
+///
+/// # Arguments
+///
+/// * `samples1` - First sample (will be sorted in-place)
+/// * `samples2` - Second sample (will be sorted in-place)
+///
+/// # Returns
+///
+/// The KS test statistic D_{n,m} (maximum absolute difference between ECDFs)
+///
+/// # Panics
+///
+/// Panics if the comparison of the samples fails.
+pub fn ks_statistic(samples1: &mut [f64], samples2: &mut [f64]) -> f64 {
+    // Sort both samples to compute ECDFs efficiently
+    samples1.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    samples2.sort_by(|a, b| a.partial_cmp(b).unwrap());
+
+    let n1 = samples1.len() as f64;
+    let n2 = samples2.len() as f64;
+    let mut i = 0; // Index for samples1
+    let mut j = 0; // Index for samples2
+    let mut max_diff: f64 = 0.0;
+
+    // Main loop: process values from both arrays in sorted order
+    while i < samples1.len() && j < samples2.len() {
+        // Current x value is the smaller of the two current values
+        let x = if samples1[i] <= samples2[j] {
+            samples1[i]
+        } else {
+            samples2[j]
+        };
+
+        // Compute F_n(x): proportion of samples1 <= x
+        // Since samples1 is sorted, this is (i + k) / n1 where k is the number
+        // of samples1 values equal to x starting at position i
+        let mut i_end = i;
+        while i_end < samples1.len() && samples1[i_end] <= x {
+            i_end += 1;
+        }
+        let cdf1 = i_end as f64 / n1;
+
+        // Compute G_m(x): proportion of samples2 <= x
+        let mut j_end = j;
+        while j_end < samples2.len() && samples2[j_end] <= x {
+            j_end += 1;
+        }
+        let cdf2 = j_end as f64 / n2;
+
+        // Update maximum difference
+        let diff = (cdf1 - cdf2).abs();
+        max_diff = max_diff.max(diff);
+
+        // Move past all values equal to x in both arrays
+        i = i_end;
+        j = j_end;
+    }
+
+    // CRITICAL: Process remaining values in samples1 (if any)
+    // At this point, all samples2 values have been processed, so G_m(x) = 1.0
+    // for all remaining x values in samples1
+    while i < samples1.len() {
+        let cdf1 = (i + 1) as f64 / n1; // F_n at samples1[i]
+        let cdf2 = 1.0; // G_m = 1.0 (all samples2 <= samples1[i])
+        let diff = (cdf1 - cdf2).abs();
+        max_diff = max_diff.max(diff);
+        i += 1;
+    }
+
+    // CRITICAL: Process remaining values in samples2 (if any)
+    // At this point, all samples1 values have been processed, so F_n(x) = 1.0
+    // for all remaining x values in samples2
+    while j < samples2.len() {
+        let cdf1 = 1.0; // F_n = 1.0 (all samples1 <= samples2[j])
+        let cdf2 = (j + 1) as f64 / n2; // G_m at samples2[j]
+        let diff = (cdf1 - cdf2).abs();
+        max_diff = max_diff.max(diff);
+        j += 1;
+    }
+
+    max_diff
+}
+
 /// Calculate the critical value for Kolmogorov-Smirnov test with Bonferroni correction.
 ///
 /// The Bonferroni correction adjusts the significance level when performing
@@ -247,6 +358,32 @@ mod tests {
 
         // For small samples, tolerance should be larger
         assert!(adaptive_tolerance(10, 0.1) > 0.3); // scaling factor = sqrt(100) = 10
+    }
+
+    #[test]
+    fn test_identical_distributions() {
+        let mut s1 = vec![1.0, 2.0, 3.0, 4.0, 5.0];
+        let mut s2 = vec![1.0, 2.0, 3.0, 4.0, 5.0];
+        assert!((ks_statistic(&mut s1, &mut s2) - 0.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn test_completely_separated() {
+        let mut s1 = vec![1.0, 2.0, 3.0];
+        let mut s2 = vec![4.0, 5.0, 6.0];
+        assert!((ks_statistic(&mut s1, &mut s2) - 1.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn test_overlapping_distributions() {
+        let mut s1 = vec![1.0, 2.0, 3.0, 4.0];
+        let mut s2 = vec![2.0, 3.0, 4.0, 5.0];
+        // At x=1: F(1)=0.25, G(1)=0.00, diff=0.25
+        // At x=2: F(2)=0.50, G(2)=0.25, diff=0.25
+        // At x=3: F(3)=0.75, G(3)=0.50, diff=0.25
+        // At x=4: F(4)=1.00, G(4)=0.75, diff=0.25
+        // At x=5: F(5)=1.00, G(5)=1.00, diff=0.00
+        assert!((ks_statistic(&mut s1, &mut s2) - 0.25).abs() < f64::EPSILON);
     }
 
     #[test]

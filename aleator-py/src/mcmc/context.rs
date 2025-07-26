@@ -1,58 +1,29 @@
-//! Unified MCMC context wrapper for Python-Rust bridging with enum-based dynamic dispatch
+//! MCMC context wrapper for Python-Rust bridging
 //!
-//! # Design Philosophy
-//!
-//! This module implements a unified `PyMCMCContext` that handles both Native and Burn backends
-//! through enum-based dynamic dispatch. This approach solves the fundamental lifetime constraint
-//! issue when passing Rust contexts to Python while maintaining performance and safety.
-//!
-//! ## Why Enum-Based Dynamic Dispatch?
-//!
-//! 1. **Single Python Interface**: Users see one `MCMCContext` class regardless of backend
-//! 2. **Minimal Performance Impact**: Only one enum match per method call (1-2 CPU cycles)
-//! 3. **Type Safety**: Backend type is tracked and checked at runtime
-//! 4. **Extensibility**: Easy to add new backends without changing the Python API
-//!
-//! ## Safety Considerations
-//!
-//! The context uses raw pointers with careful lifetime management:
-//! - Pointers are only valid during the `Program::call` execution
-//! - An `is_valid` flag prevents use-after-free
-//! - All access happens within GIL-protected sections
+//! This module provides a simplified context that only supports the Native backend,
+//! optimized for scalar operations with minimal overhead.
 
 use crate::backend::PyNativeBackend;
-use crate::burn_backend_wrapper::PyBurnBackend;
 use crate::distributions::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormal, PyUniform};
 use crate::error::context_error_to_pyerr;
 use aleator::context::{Context as RustContext, MCMCContext as RustMCMCContext};
-use aleator_core::backend::burn::BurnBackend;
-use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
-use burn::backend::{Autodiff, NdArray};
+use aleator_core::backend::{NativeBackend, TensorOps};
 use pyo3::exceptions::{PyRuntimeError, PyTypeError};
 use pyo3::prelude::*;
 use std::sync::Arc;
 
-/// Backend type enumeration for dispatch
-#[derive(Debug, Clone, Copy)]
-enum BackendType {
-    Native,
-    Burn,
-}
-
-/// Unified MCMC context that works with both Native and Burn backends
+/// MCMC context that works with Native backend only
 ///
-/// This implementation uses enum-based dynamic dispatch to handle different
-/// backend types while maintaining a single Python interface. The overhead
-/// is negligible (1-2 CPU cycles per method call) compared to the actual
-/// computation costs.
+/// This implementation provides direct access to native MCMC operations
+/// with minimal overhead. All values are returned as f64 for optimal performance.
 #[pyclass(name = "MCMCContext")]
 pub struct PyMCMCContext {
-    /// Type of backend for dispatch decisions
-    backend_type: BackendType,
-    /// Opaque pointer to the actual context (cast based on backend_type)
+    /// Raw pointer to the actual context
     ctx_ptr: *mut std::ffi::c_void,
-    /// Opaque pointer to the backend (for observe operations)
-    backend_ptr: *mut std::ffi::c_void,
+    /// Raw pointer to the backend
+    backend_ptr: *const NativeBackend<f64>,
+    /// Flag to track if this is an MCMCContext (true) or regular Context (false)
+    is_mcmc_context: bool,
     /// Safety flag to prevent use-after-free
     is_valid: bool,
 }
@@ -63,38 +34,25 @@ unsafe impl Send for PyMCMCContext {}
 unsafe impl Sync for PyMCMCContext {}
 
 impl PyMCMCContext {
-    /// Create a new `PyMCMCContext` for Native backend (from `MCMCContext`)
+    /// Create a new `PyMCMCContext` from `MCMCContext`
     pub fn from_native_mcmc_context(
         ctx: *mut RustMCMCContext<NativeBackend<f64>>,
         backend: *const NativeBackend<f64>,
     ) -> Self {
         Self {
-            backend_type: BackendType::Native,
             ctx_ptr: ctx.cast::<std::ffi::c_void>(),
-            backend_ptr: backend.cast_mut().cast::<std::ffi::c_void>(),
+            backend_ptr: backend,
+            is_mcmc_context: true,
             is_valid: true,
         }
     }
 
-    /// Create a new `PyMCMCContext` for Native backend (from `Context`)
+    /// Create a new `PyMCMCContext` from regular `Context`
     pub fn from_native_context(ctx: *mut RustContext<NativeBackend<f64>>, backend: *const NativeBackend<f64>) -> Self {
         Self {
-            backend_type: BackendType::Native,
             ctx_ptr: ctx.cast::<std::ffi::c_void>(),
-            backend_ptr: backend.cast_mut().cast::<std::ffi::c_void>(),
-            is_valid: true,
-        }
-    }
-
-    /// Create a new `PyMCMCContext` for Burn backend
-    pub fn from_burn_context(
-        ctx: *mut RustContext<BurnBackend<Autodiff<NdArray<f64>>>>,
-        backend: *const BurnBackend<Autodiff<NdArray<f64>>>,
-    ) -> Self {
-        Self {
-            backend_type: BackendType::Burn,
-            ctx_ptr: ctx.cast::<std::ffi::c_void>(),
-            backend_ptr: backend.cast_mut().cast::<std::ffi::c_void>(),
+            backend_ptr: backend,
+            is_mcmc_context: false,
             is_valid: true,
         }
     }
@@ -122,39 +80,35 @@ impl PyMCMCContext {
 impl PyMCMCContext {
     /// Sample from a distribution
     ///
-    /// This method uses enum dispatch to handle both Native and Burn backends.
-    /// The performance overhead is minimal compared to the actual sampling computation.
+    /// Args:
+    ///     name: Address/name for this sample site
+    ///     distribution: Distribution to sample from
+    ///
+    /// Returns:
+    ///     float: Sampled value
     pub fn sample(&mut self, name: &str, distribution: &Bound<'_, PyAny>) -> PyResult<f64> {
         self.check_valid()?;
 
-        match self.backend_type {
-            BackendType::Native => {
-                // For Native backend, we support both MCMCContext and Context
-                // Try MCMCContext first (more common in MCMC sampling)
-                if let Ok(result) = self.sample_native_mcmc(name, distribution) {
-                    return Ok(result);
-                }
-                // Fall back to regular Context
-                self.sample_native_context(name, distribution)
-            }
-            BackendType::Burn => self.sample_burn(name, distribution),
+        if self.is_mcmc_context {
+            self.sample_mcmc_context(name, distribution)
+        } else {
+            self.sample_regular_context(name, distribution)
         }
     }
 
     /// Observe a value from a distribution
+    ///
+    /// Args:
+    ///     name: Address/name for this observation site
+    ///     distribution: Distribution to observe from
+    ///     value: Observed value
     pub fn observe(&mut self, name: &str, distribution: &Bound<'_, PyAny>, value: f64) -> PyResult<()> {
         self.check_valid()?;
 
-        match self.backend_type {
-            BackendType::Native => {
-                // For Native backend, we support both MCMCContext and Context
-                if self.observe_native_mcmc(name, distribution, value).is_ok() {
-                    return Ok(());
-                }
-                // Fall back to regular Context
-                self.observe_native_context(name, distribution, value)
-            }
-            BackendType::Burn => self.observe_burn(name, distribution, value),
+        if self.is_mcmc_context {
+            self.observe_mcmc_context(name, distribution, value)
+        } else {
+            self.observe_regular_context(name, distribution, value)
         }
     }
 
@@ -162,104 +116,70 @@ impl PyMCMCContext {
     pub fn enter_scope(&mut self, name: &str) -> PyResult<()> {
         self.check_valid()?;
 
-        match self.backend_type {
-            BackendType::Native => {
-                // Try MCMCContext first
-                if let Some(ctx) = unsafe { (self.ctx_ptr.cast::<RustMCMCContext<NativeBackend<f64>>>()).as_mut() } {
-                    ctx.enter_scope(name.to_string());
-                    return Ok(());
-                }
-                // Fall back to regular Context
-                let ctx = unsafe { &mut *(self.ctx_ptr.cast::<RustContext<NativeBackend<f64>>>()) };
-                ctx.enter_scope(name.to_string());
-                Ok(())
-            }
-            BackendType::Burn => {
-                let ctx = unsafe { &mut *(self.ctx_ptr.cast::<RustContext<BurnBackend<Autodiff<NdArray<f64>>>>>()) };
-                ctx.enter_scope(name.to_string());
-                Ok(())
-            }
+        if self.is_mcmc_context {
+            let ctx = unsafe { &mut *(self.ctx_ptr.cast::<RustMCMCContext<NativeBackend<f64>>>()) };
+            ctx.enter_scope(name.to_string());
+        } else {
+            let ctx = unsafe { &mut *(self.ctx_ptr.cast::<RustContext<NativeBackend<f64>>>()) };
+            ctx.enter_scope(name.to_string());
         }
+        Ok(())
     }
 
     /// Exit the current scope
     pub fn exit_scope(&mut self) -> PyResult<()> {
         self.check_valid()?;
 
-        match self.backend_type {
-            BackendType::Native => {
-                // Try MCMCContext first
-                if let Some(ctx) = unsafe { (self.ctx_ptr.cast::<RustMCMCContext<NativeBackend<f64>>>()).as_mut() } {
-                    ctx.exit_scope();
-                    return Ok(());
-                }
-                // Fall back to regular Context
-                let ctx = unsafe { &mut *(self.ctx_ptr.cast::<RustContext<NativeBackend<f64>>>()) };
-                ctx.exit_scope();
-                Ok(())
-            }
-            BackendType::Burn => {
-                let ctx = unsafe { &mut *(self.ctx_ptr.cast::<RustContext<BurnBackend<Autodiff<NdArray<f64>>>>>()) };
-                ctx.exit_scope();
-                Ok(())
-            }
+        if self.is_mcmc_context {
+            let ctx = unsafe { &mut *(self.ctx_ptr.cast::<RustMCMCContext<NativeBackend<f64>>>()) };
+            ctx.exit_scope();
+        } else {
+            let ctx = unsafe { &mut *(self.ctx_ptr.cast::<RustContext<NativeBackend<f64>>>()) };
+            ctx.exit_scope();
         }
+        Ok(())
     }
 
     /// Get the backend
     pub fn backend(&self, py: Python<'_>) -> PyResult<PyObject> {
         self.check_valid()?;
 
-        match self.backend_type {
-            BackendType::Native => {
-                let backend = unsafe { &*(self.backend_ptr.cast::<NativeBackend<f64>>()) };
-                let py_backend = PyNativeBackend {
-                    inner: Arc::new(backend.clone()),
-                };
-                Ok(Py::new(py, py_backend)?.into_any())
-            }
-            BackendType::Burn => {
-                let backend = unsafe { &*(self.backend_ptr.cast::<BurnBackend<Autodiff<NdArray<f64>>>>()) };
-                let py_backend = PyBurnBackend {
-                    inner: Arc::new(backend.clone()),
-                };
-                Ok(Py::new(py, py_backend)?.into_any())
-            }
-        }
+        let backend = unsafe { &*self.backend_ptr };
+        let py_backend = PyNativeBackend {
+            inner: Arc::new(backend.clone()),
+        };
+        Ok(Py::new(py, py_backend)?.into_any())
     }
 
     fn __repr__(&self) -> String {
-        let backend_str = match self.backend_type {
-            BackendType::Native => "Native",
-            BackendType::Burn => "Burn",
-        };
-        format!("MCMCContext(backend={}, valid={})", backend_str, self.is_valid)
+        let ctx_type = if self.is_mcmc_context { "MCMCContext" } else { "Context" };
+        format!("{}(backend=Native, valid={})", ctx_type, self.is_valid)
     }
 }
 
-// Private helper methods for Native backend sampling
+// Private helper methods for sampling
 impl PyMCMCContext {
-    fn sample_native_mcmc(&mut self, name: &str, distribution: &Bound<'_, PyAny>) -> PyResult<f64> {
+    fn sample_mcmc_context(&mut self, name: &str, distribution: &Bound<'_, PyAny>) -> PyResult<f64> {
         let ctx = unsafe { &mut *(self.ctx_ptr.cast::<RustMCMCContext<NativeBackend<f64>>>()) };
 
         // Try each distribution type
         let result = if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-            dist.with_native_distribution(|inner| ctx.sample(name.to_string(), inner))?
+            ctx.sample(name.to_string(), dist.native_dist())
                 .map_err(context_error_to_pyerr)?
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-            dist.with_native_distribution(|inner| ctx.sample(name.to_string(), inner))?
+            ctx.sample(name.to_string(), dist.native_dist())
                 .map_err(context_error_to_pyerr)?
         } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
-            dist.with_native_distribution(|inner| ctx.sample(name.to_string(), inner))?
+            ctx.sample(name.to_string(), dist.native_dist())
                 .map_err(context_error_to_pyerr)?
         } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
-            dist.with_native_distribution(|inner| ctx.sample(name.to_string(), inner))?
+            ctx.sample(name.to_string(), dist.native_dist())
                 .map_err(context_error_to_pyerr)?
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
-            dist.with_native_distribution(|inner| ctx.sample(name.to_string(), inner))?
+            ctx.sample(name.to_string(), dist.native_dist())
                 .map_err(context_error_to_pyerr)?
         } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
-            dist.with_native_distribution(|inner| ctx.sample(name.to_string(), inner))?
+            ctx.sample(name.to_string(), dist.native_dist())
                 .map_err(context_error_to_pyerr)?
         } else {
             return Err(PyTypeError::new_err("Unsupported distribution type"));
@@ -268,27 +188,27 @@ impl PyMCMCContext {
         Ok(result.as_scalar())
     }
 
-    fn sample_native_context(&mut self, name: &str, distribution: &Bound<'_, PyAny>) -> PyResult<f64> {
+    fn sample_regular_context(&mut self, name: &str, distribution: &Bound<'_, PyAny>) -> PyResult<f64> {
         let ctx = unsafe { &mut *(self.ctx_ptr.cast::<RustContext<NativeBackend<f64>>>()) };
 
-        // Similar implementation but using Context instead of MCMCContext
+        // Try each distribution type
         let result = if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-            dist.with_native_distribution(|inner| ctx.sample(name.to_string(), inner))?
+            ctx.sample(name.to_string(), dist.native_dist())
                 .map_err(context_error_to_pyerr)?
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-            dist.with_native_distribution(|inner| ctx.sample(name.to_string(), inner))?
+            ctx.sample(name.to_string(), dist.native_dist())
                 .map_err(context_error_to_pyerr)?
         } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
-            dist.with_native_distribution(|inner| ctx.sample(name.to_string(), inner))?
+            ctx.sample(name.to_string(), dist.native_dist())
                 .map_err(context_error_to_pyerr)?
         } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
-            dist.with_native_distribution(|inner| ctx.sample(name.to_string(), inner))?
+            ctx.sample(name.to_string(), dist.native_dist())
                 .map_err(context_error_to_pyerr)?
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
-            dist.with_native_distribution(|inner| ctx.sample(name.to_string(), inner))?
+            ctx.sample(name.to_string(), dist.native_dist())
                 .map_err(context_error_to_pyerr)?
         } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
-            dist.with_native_distribution(|inner| ctx.sample(name.to_string(), inner))?
+            ctx.sample(name.to_string(), dist.native_dist())
                 .map_err(context_error_to_pyerr)?
         } else {
             return Err(PyTypeError::new_err("Unsupported distribution type"));
@@ -297,119 +217,58 @@ impl PyMCMCContext {
         Ok(result.as_scalar())
     }
 
-    fn sample_burn(&mut self, name: &str, distribution: &Bound<'_, PyAny>) -> PyResult<f64> {
-        let ctx = unsafe { &mut *(self.ctx_ptr.cast::<RustContext<BurnBackend<Autodiff<NdArray<f64>>>>>()) };
-
-        // Try each distribution type with burn backend
-        let result = if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-            dist.with_burn_distribution(|inner| ctx.sample(name.to_string(), inner))?
-                .map_err(context_error_to_pyerr)?
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-            dist.with_burn_distribution(|inner| ctx.sample(name.to_string(), inner))?
-                .map_err(context_error_to_pyerr)?
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
-            dist.with_burn_distribution(|inner| ctx.sample(name.to_string(), inner))?
-                .map_err(context_error_to_pyerr)?
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
-            dist.with_burn_distribution(|inner| ctx.sample(name.to_string(), inner))?
-                .map_err(context_error_to_pyerr)?
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
-            dist.with_burn_distribution(|inner| ctx.sample(name.to_string(), inner))?
-                .map_err(context_error_to_pyerr)?
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
-            dist.with_burn_distribution(|inner| ctx.sample(name.to_string(), inner))?
-                .map_err(context_error_to_pyerr)?
-        } else {
-            return Err(PyTypeError::new_err("Unsupported distribution type"));
-        };
-
-        Ok(result.as_scalar())
-    }
-}
-
-// Private helper methods for Native backend observation
-impl PyMCMCContext {
-    fn observe_native_mcmc(&mut self, name: &str, distribution: &Bound<'_, PyAny>, value: f64) -> PyResult<()> {
+    fn observe_mcmc_context(&mut self, name: &str, distribution: &Bound<'_, PyAny>, value: f64) -> PyResult<()> {
         let ctx = unsafe { &mut *(self.ctx_ptr.cast::<RustMCMCContext<NativeBackend<f64>>>()) };
-        let backend = unsafe { &*(self.backend_ptr.cast::<NativeBackend<f64>>()) };
+        let backend = unsafe { &*self.backend_ptr };
 
         let value_tensor = backend.scalar(value);
 
         if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-            dist.with_native_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
+            ctx.observe(name.to_string(), dist.native_dist(), value_tensor)
                 .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-            dist.with_native_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
+            ctx.observe(name.to_string(), dist.native_dist(), value_tensor)
                 .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
-            dist.with_native_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
+            ctx.observe(name.to_string(), dist.native_dist(), value_tensor)
                 .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
-            dist.with_native_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
+            ctx.observe(name.to_string(), dist.native_dist(), value_tensor)
                 .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
-            dist.with_native_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
+            ctx.observe(name.to_string(), dist.native_dist(), value_tensor)
                 .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
-            dist.with_native_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
+            ctx.observe(name.to_string(), dist.native_dist(), value_tensor)
                 .map_err(context_error_to_pyerr)
         } else {
             Err(PyTypeError::new_err("Unsupported distribution type"))
         }
     }
 
-    fn observe_native_context(&mut self, name: &str, distribution: &Bound<'_, PyAny>, value: f64) -> PyResult<()> {
+    fn observe_regular_context(&mut self, name: &str, distribution: &Bound<'_, PyAny>, value: f64) -> PyResult<()> {
         let ctx = unsafe { &mut *(self.ctx_ptr.cast::<RustContext<NativeBackend<f64>>>()) };
-        let backend = unsafe { &*(self.backend_ptr.cast::<NativeBackend<f64>>()) };
+        let backend = unsafe { &*self.backend_ptr };
 
         let value_tensor = backend.scalar(value);
 
         if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-            dist.with_native_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
+            ctx.observe(name.to_string(), dist.native_dist(), value_tensor)
                 .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-            dist.with_native_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
+            ctx.observe(name.to_string(), dist.native_dist(), value_tensor)
                 .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
-            dist.with_native_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
+            ctx.observe(name.to_string(), dist.native_dist(), value_tensor)
                 .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
-            dist.with_native_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
+            ctx.observe(name.to_string(), dist.native_dist(), value_tensor)
                 .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
-            dist.with_native_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
+            ctx.observe(name.to_string(), dist.native_dist(), value_tensor)
                 .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
-            dist.with_native_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
-                .map_err(context_error_to_pyerr)
-        } else {
-            Err(PyTypeError::new_err("Unsupported distribution type"))
-        }
-    }
-
-    fn observe_burn(&mut self, name: &str, distribution: &Bound<'_, PyAny>, value: f64) -> PyResult<()> {
-        let ctx = unsafe { &mut *(self.ctx_ptr.cast::<RustContext<BurnBackend<Autodiff<NdArray<f64>>>>>()) };
-        let backend = unsafe { &*(self.backend_ptr.cast::<BurnBackend<Autodiff<NdArray<f64>>>>()) };
-
-        let value_tensor = backend.scalar(value);
-
-        if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-            dist.with_burn_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
-                .map_err(context_error_to_pyerr)
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-            dist.with_burn_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
-                .map_err(context_error_to_pyerr)
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
-            dist.with_burn_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
-                .map_err(context_error_to_pyerr)
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
-            dist.with_burn_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
-                .map_err(context_error_to_pyerr)
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
-            dist.with_burn_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
-                .map_err(context_error_to_pyerr)
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
-            dist.with_burn_distribution(|inner| ctx.observe(name.to_string(), inner, value_tensor.clone()))?
+            ctx.observe(name.to_string(), dist.native_dist(), value_tensor)
                 .map_err(context_error_to_pyerr)
         } else {
             Err(PyTypeError::new_err("Unsupported distribution type"))

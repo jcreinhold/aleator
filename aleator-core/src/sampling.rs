@@ -270,34 +270,34 @@ fn gamma_marsaglia_tsang(shape: f64) -> f64 {
 pub fn gamma_marsaglia_tsang_with_rng(shape: f64, rng: &mut fastrand::Rng) -> f64 {
     let d = shape - 1.0 / 3.0;
     let c = 1.0 / (9.0 * d).sqrt();
-        loop {
-            // Generate standard normal inline to avoid nested RefCell borrow
-            let z = loop {
-                let u1 = 2.0f64.mul_add(rng.f64(), -1.0);
-                let u2 = 2.0f64.mul_add(rng.f64(), -1.0);
-                let s = u1.mul_add(u1, u2 * u2);
+    loop {
+        // Generate standard normal inline to avoid nested RefCell borrow
+        let z = loop {
+            let u1 = 2.0f64.mul_add(rng.f64(), -1.0);
+            let u2 = 2.0f64.mul_add(rng.f64(), -1.0);
+            let s = u1.mul_add(u1, u2 * u2);
 
-                if s > 0.0 && s < 1.0 {
-                    let factor = (-2.0 * s.ln() / s).sqrt();
-                    break u1 * factor;
-                }
-            };
-            let v = c.mul_add(z, 1.0).powi(3);
+            if s > 0.0 && s < 1.0 {
+                let factor = (-2.0 * s.ln() / s).sqrt();
+                break u1 * factor;
+            }
+        };
+        let v = c.mul_add(z, 1.0).powi(3);
 
-            if v > 0.0 {
-                let u = rng.f64();
+        if v > 0.0 {
+            let u = rng.f64();
 
-                // Fast accept: 96% of the time
-                if u < (0.0331 * z * z * z).mul_add(-z, 1.0) {
-                    return d * v;
-                }
+            // Fast accept: 96% of the time
+            if u < (0.0331 * z * z * z).mul_add(-z, 1.0) {
+                return d * v;
+            }
 
-                // Full test for the 4% that fail squeeze
-                if u.ln() < (0.5 * z).mul_add(z, d * (1.0 - v + v.ln())) {
-                    return d * v;
-                }
+            // Full test for the 4% that fail squeeze
+            if u.ln() < (0.5 * z).mul_add(z, d * (1.0 - v + v.ln())) {
+                return d * v;
             }
         }
+    }
 }
 
 /// Sample from Beta(alpha, beta) with optimized special cases.
