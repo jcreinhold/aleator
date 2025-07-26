@@ -9,8 +9,7 @@
 use crate::inference::InferenceError;
 use aleator_core::backend::ComputeBackend;
 use aleator_core::backend::float_type::AleatorFloat;
-use rand::Rng;
-use rand_distr::Distribution;
+use aleator_core::sampling::randn;
 
 /// Mass matrix for HMC kinetic energy.
 ///
@@ -127,7 +126,7 @@ impl<B: ComputeBackend> MassMatrix<B> {
     }
 
     /// Sample momentum from N(0, M).
-    pub fn sample_momentum<R: Rng>(&self, backend: &B, rng: &mut R) -> Vec<B::Tensor>
+    pub fn sample_momentum(&self, backend: &B, _rng: &mut fastrand::Rng) -> Vec<B::Tensor>
     where
         B::Scalar: AleatorFloat,
     {
@@ -136,7 +135,7 @@ impl<B: ComputeBackend> MassMatrix<B> {
                 // Sample from N(0, I)
                 (0..*dim)
                     .map(|_| {
-                        let z: f64 = rand_distr::StandardNormal.sample(rng);
+                        let z = randn();
                         backend.scalar(B::Scalar::from_f64(z))
                     })
                     .collect()
@@ -146,7 +145,7 @@ impl<B: ComputeBackend> MassMatrix<B> {
                 values
                     .iter()
                     .map(|m_i| {
-                        let z: f64 = rand_distr::StandardNormal.sample(rng);
+                        let z = randn();
                         let std = backend.sqrt(m_i);
                         backend.mul(&std, &backend.scalar(B::Scalar::from_f64(z)))
                     })
@@ -156,7 +155,7 @@ impl<B: ComputeBackend> MassMatrix<B> {
                 // Sample z ~ N(0, I), then p = L * z
                 let z: Vec<B::Tensor> = (0..*dim)
                     .map(|_| {
-                        let val: f64 = rand_distr::StandardNormal.sample(rng);
+                        let val = randn();
                         backend.scalar(B::Scalar::from_f64(val))
                     })
                     .collect();
@@ -223,6 +222,7 @@ mod tests {
     use super::*;
     use aleator_core::backend::TensorOps;
     use aleator_core::backend::burn::BurnBackend;
+    use aleator_core::sampling::create_rng;
     use approx::assert_relative_eq;
     use burn::backend::{Autodiff, NdArray};
 
@@ -236,7 +236,7 @@ mod tests {
         assert_eq!(mass.dimension(), 3);
 
         // Test momentum sampling
-        let mut rng = rand::rng();
+        let mut rng = create_rng();
         let momentum = mass.sample_momentum(&backend, &mut rng);
         assert_eq!(momentum.len(), 3);
 
@@ -284,7 +284,7 @@ mod tests {
     fn test_mass_matrix_momentum_sampling() {
         let backend = TestBackend::new();
         let mass = MassMatrix::<TestBackend>::identity(100);
-        let mut rng = rand::rng();
+        let mut rng = create_rng();
 
         // Sample many momenta and check statistical properties
         let n_samples = 1000;

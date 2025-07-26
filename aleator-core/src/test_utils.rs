@@ -7,10 +7,9 @@
 
 #![allow(dead_code)] // These utilities may not all be used immediately
 
-use rand::SeedableRng;
-use rand_chacha::ChaCha8Rng;
+use crate::sampling::new_rng_seeded;
 
-/// Standard test RNG using `ChaCha8` for reproducibility across platforms.
+/// Standard test RNG using fastrand for reproducibility across platforms.
 ///
 /// # Arguments
 /// * `seed` - The seed value for deterministic random number generation
@@ -18,10 +17,10 @@ use rand_chacha::ChaCha8Rng;
 /// # Example
 /// ```rust,ignore
 /// let mut rng = test_rng(12345);
-/// let value: f64 = rng.random();
+/// let value: f64 = rng.f64();
 /// ```
-pub fn test_rng(seed: u64) -> ChaCha8Rng {
-    ChaCha8Rng::seed_from_u64(seed)
+pub fn test_rng(seed: u64) -> fastrand::Rng {
+    new_rng_seeded(seed)
 }
 
 /// Run a test function with multiple random seeds to ensure robustness.
@@ -42,7 +41,7 @@ pub fn test_rng(seed: u64) -> ChaCha8Rng {
 /// ```
 pub fn with_seeds<F>(seeds: &[u64], mut test_fn: F)
 where
-    F: FnMut(u64, &mut ChaCha8Rng),
+    F: FnMut(u64, &mut fastrand::Rng),
 {
     for &seed in seeds {
         let mut rng = test_rng(seed);
@@ -202,7 +201,6 @@ pub const POWER: f64 = 0.80;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rand::Rng;
 
     #[test]
     fn test_deterministic_rng() {
@@ -211,8 +209,8 @@ mod tests {
         let mut rng2 = test_rng(42);
 
         for _ in 0..100 {
-            let v1: f64 = rng1.random();
-            let v2: f64 = rng2.random();
+            let v1 = rng1.f64();
+            let v2 = rng2.f64();
             // Deterministic RNG should produce exactly identical values
             assert_eq!(
                 v1.to_bits(),
@@ -228,8 +226,8 @@ mod tests {
         let mut rng1 = test_rng(42);
         let mut rng2 = test_rng(43);
 
-        let values1: Vec<f64> = (0..100).map(|_| rng1.random()).collect();
-        let values2: Vec<f64> = (0..100).map(|_| rng2.random()).collect();
+        let values1: Vec<f64> = (0..100).map(|_| rng1.f64()).collect();
+        let values2: Vec<f64> = (0..100).map(|_| rng2.f64()).collect();
 
         assert_ne!(values1, values2, "Different seeds should produce different sequences");
     }

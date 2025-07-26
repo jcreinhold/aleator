@@ -72,11 +72,10 @@ pub fn generate_model_impl(input: &DeriveInput, fields: &[ModelField]) -> syn::R
             ///
             /// * `backend` - The computation backend to use for tensor operations
             /// * `rng` - Random number generator
-            pub fn sample<B, R>(backend: &B, rng: &mut R) -> Self
+            pub fn sample<B>(backend: &B, rng: &mut ::fastrand::Rng) -> Self
             where
                 B: ::aleator_core::backend::ComputeBackend + Clone,
                 B::Scalar: ::std::convert::From<f64> + ::aleator_core::backend::float_type::AleatorFloat,
-                R: ::rand::Rng,
             {
                 #sample_impl
             }

@@ -5,8 +5,6 @@
 //! float types in the future.
 
 use num_traits::{Float, FloatConst, FromPrimitive, One, ToPrimitive, Zero};
-use rand::Rng;
-use rand_distr::{Beta, Distribution, Gamma, Normal, Uniform};
 use std::fmt::Debug;
 use std::iter::Sum;
 use std::ops::AddAssign;
@@ -33,38 +31,11 @@ pub trait AleatorFloat:
     + AddAssign
     + PartialOrd
 {
-    /// Associated distribution types
-    type NormalDist: Distribution<Self> + Send + Sync;
-    type BetaDist: Distribution<Self> + Send + Sync;
-    type GammaDist: Distribution<Self> + Send + Sync;
-    type UniformDist: Distribution<Self> + Send + Sync;
-
-    /// Create a normal distribution
-    ///
-    /// # Errors
-    /// Returns error if parameters are invalid (e.g., negative standard deviation)
-    fn normal_dist(mean: Self, std: Self) -> Result<Self::NormalDist, String>;
-
-    /// Create a beta distribution
-    ///
-    /// # Errors
-    /// Returns error if alpha or beta are not positive
-    fn beta_dist(alpha: Self, beta: Self) -> Result<Self::BetaDist, String>;
-
-    /// Create a gamma distribution
-    ///
-    /// # Errors
-    /// Returns error if shape or scale are not positive
-    fn gamma_dist(shape: Self, scale: Self) -> Result<Self::GammaDist, String>;
-
-    /// Create a uniform distribution
-    ///
-    /// # Errors
-    /// Returns error if min >= max
-    fn uniform_dist(min: Self, max: Self) -> Result<Self::UniformDist, String>;
+    // Note: Distribution creation methods removed after migrating away from rand_distr.
+    // Use aleator-core's distribution factory functions instead.
 
     /// Sample from a standard normal distribution
-    fn sample_standard_normal<R: Rng>(rng: &mut R) -> Self;
+    fn randn() -> Self;
 
     /// Natural logarithm of the gamma function
     fn ln_gamma(x: Self) -> Self;
@@ -209,30 +180,11 @@ mod special {
 
 // Implementation for f32
 impl AleatorFloat for f32 {
-    type NormalDist = Normal<Self>;
-    type BetaDist = Beta<Self>;
-    type GammaDist = Gamma<Self>;
-    type UniformDist = Uniform<Self>;
+    // Distribution methods removed - use aleator-core distributions
 
-    fn normal_dist(mean: Self, std: Self) -> Result<Self::NormalDist, String> {
-        Normal::new(mean, std).map_err(|e| e.to_string())
-    }
-
-    fn beta_dist(alpha: Self, beta: Self) -> Result<Self::BetaDist, String> {
-        Beta::new(alpha, beta).map_err(|e| e.to_string())
-    }
-
-    fn gamma_dist(shape: Self, scale: Self) -> Result<Self::GammaDist, String> {
-        Gamma::new(shape, scale).map_err(|e| e.to_string())
-    }
-
-    fn uniform_dist(min: Self, max: Self) -> Result<Self::UniformDist, String> {
-        Uniform::new(min, max).map_err(|e| e.to_string())
-    }
-
-    fn sample_standard_normal<R: Rng>(rng: &mut R) -> Self {
-        let dist = Normal::new(0.0f32, 1.0f32).unwrap();
-        rng.sample(dist)
+    fn randn() -> Self {
+        use crate::sampling::randn;
+        randn() as f32
     }
 
     fn ln_gamma(x: Self) -> Self {
@@ -246,30 +198,11 @@ impl AleatorFloat for f32 {
 
 // Implementation for f64
 impl AleatorFloat for f64 {
-    type NormalDist = Normal<Self>;
-    type BetaDist = Beta<Self>;
-    type GammaDist = Gamma<Self>;
-    type UniformDist = Uniform<Self>;
+    // Distribution methods removed - use aleator-core distributions
 
-    fn normal_dist(mean: Self, std: Self) -> Result<Self::NormalDist, String> {
-        Normal::new(mean, std).map_err(|e| e.to_string())
-    }
-
-    fn beta_dist(alpha: Self, beta: Self) -> Result<Self::BetaDist, String> {
-        Beta::new(alpha, beta).map_err(|e| e.to_string())
-    }
-
-    fn gamma_dist(shape: Self, scale: Self) -> Result<Self::GammaDist, String> {
-        Gamma::new(shape, scale).map_err(|e| e.to_string())
-    }
-
-    fn uniform_dist(min: Self, max: Self) -> Result<Self::UniformDist, String> {
-        Uniform::new(min, max).map_err(|e| e.to_string())
-    }
-
-    fn sample_standard_normal<R: Rng>(rng: &mut R) -> Self {
-        let dist = Normal::new(0.0f64, 1.0f64).unwrap();
-        rng.sample(dist)
+    fn randn() -> Self {
+        use crate::sampling::randn;
+        randn()
     }
 
     fn ln_gamma(x: Self) -> Self {
@@ -315,18 +248,5 @@ mod tests {
         assert_relative_eq!(<f64 as AleatorFloat>::ln_gamma(0.5), expected, epsilon = 1e-10);
     }
 
-    #[test]
-    fn test_distribution_creation() {
-        // Test f32
-        let _normal_f32 = f32::normal_dist(0.0, 1.0).unwrap();
-        let _beta_f32 = f32::beta_dist(1.0, 1.0).unwrap();
-        let _gamma_f32 = f32::gamma_dist(2.0, 1.0).unwrap();
-        let _uniform_f32 = f32::uniform_dist(0.0, 1.0).unwrap();
-
-        // Test f64
-        let _normal_f64 = f64::normal_dist(0.0, 1.0).unwrap();
-        let _beta_f64 = f64::beta_dist(1.0, 1.0).unwrap();
-        let _gamma_f64 = f64::gamma_dist(2.0, 1.0).unwrap();
-        let _uniform_f64 = f64::uniform_dist(0.0, 1.0).unwrap();
-    }
+    // Distribution creation test removed - use aleator-core distributions instead
 }

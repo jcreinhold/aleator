@@ -9,8 +9,7 @@ use super::traits::ProbabilisticContext;
 use crate::address::{Address, IntoAddress};
 use aleator_core::backend::ComputeBackend;
 use aleator_core::distributions::Distribution;
-use rand::rngs::StdRng;
-use rand::{RngCore, SeedableRng};
+use aleator_core::sampling::{new_rng, new_rng_seeded};
 
 /// High-performance Context optimized specifically for MCMC algorithms.
 ///
@@ -28,7 +27,7 @@ pub struct MCMCContext<B: ComputeBackend + Clone> {
     trace: ExecutionTrace<B>,
 
     /// Random number generator.
-    rng: Box<dyn RngCore + Send>,
+    rng: fastrand::Rng,
 
     /// Stack of address components for hierarchical naming.
     address_stack: Vec<Address>,
@@ -44,7 +43,7 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
         Self {
             backend,
             trace,
-            rng: Box::new(StdRng::from_os_rng()),
+            rng: new_rng(),
             address_stack: Vec::new(),
             replay_trace: None,
         }
@@ -56,7 +55,7 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
         Self {
             backend,
             trace,
-            rng: Box::new(StdRng::seed_from_u64(seed)),
+            rng: new_rng_seeded(seed),
             address_stack: Vec::new(),
             replay_trace: None,
         }
@@ -71,7 +70,7 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
         Self {
             backend,
             trace,
-            rng: Box::new(StdRng::from_os_rng()),
+            rng: new_rng(),
             address_stack: Vec::with_capacity(4), // Most models have shallow hierarchies
             replay_trace: None,
         }
@@ -195,7 +194,7 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
         Self {
             backend,
             trace,
-            rng: Box::new(StdRng::from_os_rng()),
+            rng: new_rng(),
             address_stack: Vec::new(),
             replay_trace: Some(replay_trace),
         }
@@ -267,7 +266,7 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
         Self {
             backend: self.backend.clone(),
             trace: ExecutionTrace::new(&self.backend),
-            rng: Box::new(StdRng::from_os_rng()),
+            rng: new_rng(),
             address_stack: self.address_stack.clone(),
             replay_trace: Some(proposed_trace),
         }

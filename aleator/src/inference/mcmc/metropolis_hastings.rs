@@ -8,10 +8,7 @@ use crate::inference::transforms::{
 };
 use crate::inference::{ChainDiagnostics, InferenceError, MCMCConfig, MCMCResult};
 use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
-use rand::rngs::StdRng;
-use rand::{Rng, SeedableRng};
-use rand_distr::{Distribution, Normal};
-use rayon::prelude::*;
+use aleator_core::sampling::{new_rng_seeded, normal, uniform};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 use tracing::{info, instrument};
@@ -90,9 +87,7 @@ impl MetropolisHastings {
         F: Fn(&mut MCMCContext<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync,
     {
         let backend = NativeBackend::new();
-        let mut rng = StdRng::seed_from_u64(config.seed.unwrap_or(0) + chain_id as u64);
-        let proposal_dist = Normal::new(0.0, self.step_size)
-            .map_err(|e| InferenceError::Algorithm(format!("Invalid proposal distribution: {e}")))?;
+        let _rng = new_rng_seeded(config.seed.unwrap_or(0) + chain_id as u64);
 
         let mut samples = Vec::with_capacity(config.samples);
         let total_iterations = config.warmup + config.samples;
@@ -110,7 +105,8 @@ impl MetropolisHastings {
 
         for i in 0..total_iterations {
             // Propose new state in unconstrained space
-            let proposal_delta = proposal_dist.sample(&mut rng);
+            // Use our high-performance normal sampling for proposal
+            let proposal_delta = normal(0.0, self.step_size);
             let current_unconstrained = current_state.value.as_scalar();
             let proposal_unconstrained = current_unconstrained + proposal_delta;
             let proposal_unconstrained_tensor = backend.scalar(proposal_unconstrained);
@@ -144,7 +140,7 @@ impl MetropolisHastings {
                     let accept_prob = log_ratio_scalar.min(0.0).exp();
 
                     // Accept or reject
-                    if rng.random_range(0.0..1.0) < accept_prob {
+                    if uniform(0.0, 1.0) < accept_prob {
                         current_state = proposed_state;
                         accepts += 1;
                     }
@@ -309,13 +305,13 @@ impl MCMCSampler for MetropolisHastings {
             "Starting MCMC sampling (COW optimized)"
         );
 
-        // Run chains in parallel
-        let chain_results: Result<Vec<_>, _> = (0..config.chains)
-            .into_par_iter()
-            .map(|chain_id| self.run_single_parameter_chain(&program, &config, chain_id, None))
-            .collect();
+        // Run chains - sequentially for now (parallel requires more setup)
+        let mut chain_results = Vec::with_capacity(config.chains);
+        for chain_id in 0..config.chains {
+            chain_results.push(self.run_single_parameter_chain(&program, &config, chain_id, None)?);
+        }
 
-        let chain_data = chain_results?;
+        let chain_data = chain_results;
 
         // Extract samples and acceptance rates
         let chains: Vec<Vec<f64>> = chain_data.iter().map(|(samples, _)| samples.clone()).collect();

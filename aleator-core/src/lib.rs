@@ -16,8 +16,11 @@
 
 #![cfg_attr(not(feature = "std"), no_std)]
 
+pub mod ziggurat_tables;
+
 pub mod backend;
 pub mod distributions;
+pub mod sampling;
 pub mod shape;
 
 /// Internal test utilities module

@@ -60,9 +60,8 @@ numpy = "0.25"
 # - auto-initialize: Embed Python interpreter for running tests
 #   (without this, tests using Python types will panic with "Python not initialized")
 pyo3 = { version = "0.25", features = ["abi3-py313", "auto-initialize"] }
-rand = { workspace = true }
-rand_distr = { workspace = true }
-rayon = { workspace = true }
+rand = "0.9"
+rand_distr = "0.5"
 thiserror = { workspace = true }
 
 [build-dependencies]

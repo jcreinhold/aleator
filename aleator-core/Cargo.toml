@@ -15,11 +15,9 @@ workspace = true
 
 [dependencies]
 burn = { workspace = true, optional = true, features = ["autodiff", "ndarray"] }
+fastrand = { workspace = true }
 num-traits = { workspace = true }
 once_cell = "1.21"
-rand = { workspace = true }
-rand_chacha = { workspace = true }
-rand_distr = { workspace = true }
 statrs = "0.18"
 thiserror = { workspace = true }
 
@@ -30,13 +28,11 @@ approx = { workspace = true }
 criterion = { version = "0.6", features = ["html_reports"] }
 futures = "0.3"
 proptest = "1.7"
-rand = { workspace = true }
-rand_chacha = { workspace = true }
 tokio = { version = "1", features = ["macros", "rt", "time"] }
 
 [features]
 burn-backend = ["burn"]
 default = ["std"]
-std = ["rand/std", "rand_distr/std", "thiserror/std"]
+std = ["thiserror/std"]
 test-utils = ["std"]
 tokio = ["std"]

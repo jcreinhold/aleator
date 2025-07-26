@@ -54,11 +54,11 @@ fn test_parallel_vs_sequential_performance() {
 
     // Test configuration
     let chains = 4;
-    let warmup = 1000;  // Increased workload
+    let warmup = 1000; // Increased workload
     let samples = 1000; // Increased workload
     let seed = Some(42);
 
-    println!("Performance Test: {} chains, {} warmup, {} samples", chains, warmup, samples);
+    println!("Performance Test: {chains} chains, {warmup} warmup, {samples} samples",);
     println!("=====================================================");
 
     // Sequential execution (1 chain × 4 times)
@@ -71,7 +71,7 @@ fn test_parallel_vs_sequential_performance() {
             .warmup(warmup)
             .samples(samples)
             .seed(chain_seed);
-        
+
         let _result = hmc.sample(&model, &backend, &config).unwrap();
     }
     let sequential_time = sequential_start.elapsed();
@@ -95,7 +95,7 @@ fn test_parallel_vs_sequential_performance() {
     println!("--------");
     println!("Sequential time: {:.2}s", sequential_time.as_secs_f64());
     println!("Parallel time:   {:.2}s", parallel_time.as_secs_f64());
-    println!("Speedup:         {:.2}x", speedup);
+    println!("Speedup:         {speedup:.2}x");
     println!();
 
     // We expect at least 2x speedup (allowing for overhead)
@@ -134,11 +134,7 @@ fn test_parallel_correctness() {
     let hmc = HMC::new(HMCConfig::default()).unwrap();
 
     // Test with multiple chains
-    let config = MCMCConfig::new()
-        .chains(2)
-        .warmup(50)
-        .samples(100)
-        .seed(Some(42));
+    let config = MCMCConfig::new().chains(2).warmup(50).samples(100).seed(Some(42));
 
     let result = hmc.sample(&model, &backend, &config).unwrap();
 

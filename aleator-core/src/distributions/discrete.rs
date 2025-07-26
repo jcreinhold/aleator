@@ -2,9 +2,7 @@
 
 use super::{Distribution, DistributionInfo};
 use crate::backend::{ComputeBackend, TensorOps, float_type::AleatorFloat};
-use once_cell::sync::OnceCell;
-use rand::Rng;
-use rand_distr::Bernoulli as RandBernoulli;
+use crate::sampling::{bernoulli, uniform};
 
 /// Bernoulli distribution (coin flip).
 ///
@@ -15,13 +13,13 @@ use rand_distr::Bernoulli as RandBernoulli;
 /// ```rust
 /// use aleator_core::distributions::{Bernoulli, Distribution};
 /// use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
-/// use rand::rng;
+/// use aleator_core::rng::thread_rng;
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// let p = backend.scalar(0.5);
 /// // Fair coin
 /// let fair_coin = Bernoulli::new(backend.clone(), 0.5);
-/// let mut rng = rng();
+/// let mut rng = thread_rng();
 /// let flip = fair_coin.sample(&mut rng);
 /// let result = flip.as_scalar();
 /// assert!((result - 0.0).abs() < f64::EPSILON || (result - 1.0).abs() < f64::EPSILON);
@@ -34,8 +32,6 @@ pub struct Bernoulli<B: ComputeBackend> {
     // Cached for log_prob computation
     log_p: B::Tensor,
     log_1_minus_p: B::Tensor,
-    // Cached distribution object for efficient sampling
-    cached_dist: OnceCell<RandBernoulli>,
 }
 
 impl<B: ComputeBackend> Bernoulli<B> {
@@ -73,7 +69,6 @@ impl<B: ComputeBackend> Bernoulli<B> {
             p: p_tensor,
             log_p,
             log_1_minus_p,
-            cached_dist: OnceCell::new(),
         }
     }
 
@@ -121,7 +116,6 @@ impl<B: ComputeBackend> Bernoulli<B> {
             p,
             log_p,
             log_1_minus_p,
-            cached_dist: OnceCell::new(),
         }
     }
 
@@ -140,19 +134,11 @@ impl<B: ComputeBackend> Bernoulli<B> {
 
 impl<B: ComputeBackend> Distribution<B> for Bernoulli<B> {
     #[inline]
-    fn sample<R: Rng>(&self, rng: &mut R) -> B::Tensor {
-        // Get or create the cached distribution
-        let dist = self.cached_dist.get_or_init(|| {
-            let p = B::Scalar::to_f64(self.p.as_scalar());
-            RandBernoulli::new(p).expect("Valid Bernoulli parameter")
-        });
-
-        // Sample from the cached distribution
-        B::Tensor::scalar(if rng.sample(dist) {
-            B::Scalar::one()
-        } else {
-            B::Scalar::zero()
-        })
+    fn sample(&self, _rng: &mut fastrand::Rng) -> B::Tensor {
+        // Use our high-performance Bernoulli sampling
+        let p = B::Scalar::to_f64(self.p.as_scalar());
+        let result = bernoulli(p);
+        B::Tensor::scalar(if result { B::Scalar::one() } else { B::Scalar::zero() })
     }
 
     #[inline]
@@ -186,13 +172,13 @@ impl<B: ComputeBackend> Distribution<B> for Bernoulli<B> {
 /// ```rust
 /// use aleator_core::distributions::{Categorical, Distribution};
 /// use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
-/// use rand::rng;
+/// use aleator_core::rng::thread_rng;
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// // Dice roll (uniform over 6 outcomes)
 /// let probs = &[1.0/6.0; 6];
 /// let dice = Categorical::new(backend.clone(), probs);
-/// let mut rng = rng();
+/// let mut rng = thread_rng();
 /// let roll = dice.sample(&mut rng);
 /// let category = roll.as_scalar() as usize;
 /// assert!(category < 6);
@@ -278,8 +264,9 @@ impl<B: ComputeBackend> Categorical<B> {
 
 impl<B: ComputeBackend> Distribution<B> for Categorical<B> {
     #[inline]
-    fn sample<R: Rng>(&self, rng: &mut R) -> B::Tensor {
-        let u: f64 = rng.random();
+    fn sample(&self, _rng: &mut fastrand::Rng) -> B::Tensor {
+        // Use our uniform sampling for categorical
+        let u = uniform(0.0, 1.0);
 
         // Binary search for the category
         let category = self

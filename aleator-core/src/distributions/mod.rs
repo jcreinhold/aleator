@@ -16,10 +16,10 @@
 //! ```rust
 //! use aleator_core::distributions::{Distribution, normal, uniform, gamma};
 //! use aleator_core::backend::{NativeBackend, TensorOps};
-//! use rand::rng;
+//! use aleator_core::rng::thread_rng;
 //!
 //! let backend = NativeBackend::<f64>::new();
-//! let mut rng = rng();
+//! let mut rng = thread_rng();
 //!
 //! // Response time modeling
 //! let response_time = normal(&backend, 100.0, 20.0);
@@ -36,7 +36,6 @@
 //! ```
 
 use crate::backend::ComputeBackend;
-use rand::Rng;
 
 /// Information about a distribution for tracing and transforms.
 #[derive(Debug, Clone)]
@@ -95,12 +94,12 @@ pub enum DistributionError {
 /// ```rust
 /// use aleator_core::distributions::{Distribution, normal};
 /// use aleator_core::backend::{NativeBackend, TensorOps};
-/// use rand::rng;
+/// use aleator_core::rng::thread_rng;
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// let dist = normal(&backend, 0.0, 1.0);
 ///
-/// let mut rng = rng();
+/// let mut rng = thread_rng();
 /// let sample = dist.sample(&mut rng);
 /// println!("Sampled: {}", sample.as_scalar());
 ///
@@ -117,14 +116,14 @@ pub trait Distribution<B: ComputeBackend>: Send + Sync {
     /// ```rust
     /// use aleator_core::distributions::{Distribution, normal};
     /// use aleator_core::backend::NativeBackend;
-    /// use rand::rng;
+    /// use aleator_core::rng::thread_rng;
     ///
     /// let backend = NativeBackend::<f64>::new();
     /// let dist = normal(&backend, 0.0, 1.0);
-    /// let mut rng = rng();
+    /// let mut rng = thread_rng();
     /// let sample = dist.sample(&mut rng);
     /// ```
-    fn sample<R: Rng>(&self, rng: &mut R) -> B::Tensor;
+    fn sample(&self, rng: &mut fastrand::Rng) -> B::Tensor;
 
     /// Compute the log probability density/mass at the given value.
     ///
@@ -167,15 +166,15 @@ pub trait Distribution<B: ComputeBackend>: Send + Sync {
     /// ```rust
     /// use aleator_core::distributions::{Distribution, normal};
     /// use aleator_core::backend::NativeBackend;
-    /// use rand::rng;
+    /// use aleator_core::rng::thread_rng;
     ///
     /// let backend = NativeBackend::<f64>::new();
     /// let dist = normal(&backend, 0.0, 1.0);
-    /// let mut rng = rng();
+    /// let mut rng = thread_rng();
     /// let samples = dist.sample_n(&mut rng, 1000);
     /// assert_eq!(samples.len(), 1000);
     /// ```
-    fn sample_n<R: Rng>(&self, rng: &mut R, n: usize) -> Vec<B::Tensor> {
+    fn sample_n(&self, rng: &mut fastrand::Rng, n: usize) -> Vec<B::Tensor> {
         (0..n).map(|_| self.sample(rng)).collect()
     }
 }
@@ -184,13 +183,13 @@ pub trait Distribution<B: ComputeBackend>: Send + Sync {
 mod tests {
     use super::*;
     use crate::backend::{TensorOps, native::NativeBackend};
-    use rand::rng;
+    use crate::sampling::new_rng;
 
     #[test]
     fn test_distribution_trait() {
         let backend = NativeBackend::<f64>::new();
         let dist = normal(&backend, 0.0, 1.0);
-        let mut rng = rng();
+        let mut rng = new_rng();
 
         // Test single sample
         let sample = dist.sample(&mut rng);

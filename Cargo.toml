@@ -83,8 +83,6 @@ needless_collect = "warn" # Avoid unnecessary collect() calls
 # Core dependencies
 libm = "0.2"
 num-traits = { version = "0.2", default-features = false, features = ["libm"] }
-rand = "0.9"
-rand_distr = "0.5"
 serde = { version = "1.0", features = ["derive"] }
 thiserror = "2.0"
 
@@ -92,17 +90,14 @@ thiserror = "2.0"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
-# Random number generators
-rand_chacha = "0.9"
+# Random number generation - lean and fast
+fastrand = "2.3"
 
 # Development dependencies
 approx = "0.5"
 criterion = { version = "0.6", features = ["html_reports"] }
 doc-comment = "0.3"
 proptest = "1.7"
-
-# Parallelization
-rayon = "1.10"
 
 # Burn dependencies
 burn = { version = "0.18.0", features = ["autodiff", "ndarray"] }

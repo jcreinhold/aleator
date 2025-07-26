@@ -74,8 +74,8 @@ use crate::inference::{InferenceError, MCMCConfig, MCMCResult, Program};
 use aleator_core::backend::burn::BurnBackend;
 use aleator_core::backend::float_type::AleatorFloat;
 use aleator_core::backend::{ComputeBackend, TensorOps};
+use aleator_core::sampling::{new_rng, new_rng_seeded, uniform};
 use burn::tensor::backend::AutodiffBackend;
-use rand::{Rng, SeedableRng};
 use std::sync::Arc;
 use std::time::Instant;
 use tracing::{debug, info, instrument, warn};
@@ -160,6 +160,7 @@ where
     where
         P: Program<BurnBackend<B>> + Clone + Send + Sync,
     {
+        // For maximum performance with many chains, consider using sample_parallel_isolated
         let start_time = Instant::now();
 
         // Create gradient computer
@@ -342,9 +343,7 @@ where
             for handle in handles {
                 let (samples, accept_rate, divergences) = handle
                     .join()
-                    .map_err(|_| {
-                        InferenceError::Algorithm("Thread panicked during chain execution".to_string())
-                    })??;
+                    .map_err(|_| InferenceError::Algorithm("Thread panicked during chain execution".to_string()))??;
 
                 chain_results.push(samples);
                 chain_diagnostics.push(accept_rate);
@@ -376,8 +375,8 @@ where
         P: Program<BurnBackend<B>>,
     {
         let mut rng = match seed {
-            Some(s) => rand::rngs::StdRng::seed_from_u64(s),
-            None => rand::rngs::StdRng::from_rng(&mut rand::rng()),
+            Some(s) => new_rng_seeded(s),
+            None => new_rng(),
         };
 
         // Initialize from actual prior by running the program once
@@ -426,7 +425,7 @@ where
                     let accept_prob = (-delta_h).exp().min(1.0);
 
                     // Accept or reject
-                    if rng.random::<f64>() < accept_prob {
+                    if uniform(0.0, 1.0) < accept_prob {
                         current_state = proposed_state;
                         if iteration >= warmup {
                             accepted += 1;
@@ -548,11 +547,11 @@ where
     /// - **Efficiency**: HMC can explore freely in unconstrained space without boundaries
     ///
     /// Returns initial parameters in unconstrained space and the transforms to use.
-    fn initialize_from_prior<P, R: Rng>(
+    fn initialize_from_prior<P>(
         program: &P,
         backend: &BurnBackend<B>,
         gradient_computer: &GradientComputer,
-        _rng: &mut R,
+        _rng: &mut fastrand::Rng,
     ) -> Result<
         (
             Vec<<BurnBackend<B> as ComputeBackend>::Tensor>,

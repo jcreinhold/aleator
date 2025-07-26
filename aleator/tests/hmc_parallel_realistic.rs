@@ -10,7 +10,7 @@ use aleator::inference::mcmc::hmc::{HMC, HMCConfig};
 use aleator::inference::{MCMCConfig, Program};
 use aleator_core::backend::burn::BurnBackend;
 use aleator_core::backend::{ComputeBackend, TensorOps};
-use aleator_core::distributions::{bernoulli, beta, gamma, normal};
+use aleator_core::distributions::{gamma, normal};
 use burn::backend::{Autodiff, NdArray};
 use std::time::Instant;
 
@@ -32,23 +32,20 @@ impl Program<TestBackend> for HierarchicalModel {
         let global_std = ctx.sample("global_std", &gamma(ctx.backend(), 2.0, 2.0))?;
 
         // Group-level parameters
-        for group in 0..self.n_groups {
+        for group in 0u32..u32::try_from(self.n_groups).unwrap() {
             let group_mean = ctx.sample(
-                format!("group_{}_mean", group),
+                ("group_mean", group),
                 &normal(ctx.backend(), global_mean.as_scalar(), global_std.as_scalar()),
             )?;
-            
-            let group_std = ctx.sample(
-                format!("group_{}_std", group),
-                &gamma(ctx.backend(), 2.0, 1.0),
-            )?;
+
+            let group_std = ctx.sample(("group_std", group), &gamma(ctx.backend(), 2.0, 1.0))?;
 
             // Observations within group
-            for obs in 0..self.observations_per_group {
+            for obs in 0u32..u32::try_from(self.observations_per_group).unwrap() {
                 // Create synthetic observation
-                let value = 0.1 * group as f64 + 0.01 * obs as f64 + 0.5;
+                let value = 0.1f64.mul_add(f64::from(group), 0.01 * f64::from(obs));
                 ctx.observe(
-                    format!("obs_{}_{}", group, obs),
+                    ("obs", group * u32::try_from(self.observations_per_group).unwrap() + obs),
                     &normal(ctx.backend(), group_mean.as_scalar(), group_std.as_scalar()),
                     ctx.backend().scalar(value),
                 )?;
@@ -67,10 +64,10 @@ fn test_realistic_parallel_performance() {
         n_groups: 3,
         observations_per_group: 5,
     };
-    
+
     let backend = TestBackend::new();
     let hmc_config = HMCConfig::new()
-        .step_size(0.05)  // Reasonable step size
+        .step_size(0.05) // Reasonable step size
         .num_leapfrog_steps(20); // Moderate computation
     let hmc = HMC::new(hmc_config).unwrap();
 
@@ -80,10 +77,13 @@ fn test_realistic_parallel_performance() {
     let samples = 200;
     let seed = Some(42);
 
-    println!("Realistic Performance Test: {} chains, {} warmup, {} samples", chains, warmup, samples);
-    println!("Model: {} groups × {} observations = {} parameters", 
-             model.n_groups, model.observations_per_group, 
-             2 + 2 * model.n_groups); // global_mean, global_std + group means and stds
+    println!("Realistic Performance Test: {chains} chains, {warmup} warmup, {samples} samples");
+    println!(
+        "Model: {} groups × {} observations = {} parameters",
+        model.n_groups,
+        model.observations_per_group,
+        2 + 2 * model.n_groups
+    ); // global_mean, global_std + group means and stds
     println!("==============================================================");
 
     // Sequential execution (1 chain × 4 times)
@@ -97,9 +97,9 @@ fn test_realistic_parallel_performance() {
             .warmup(warmup)
             .samples(samples)
             .seed(chain_seed);
-        
+
         let _result = hmc.sample(&model, &backend, &config).unwrap();
-        println!("  Chain {} completed", chain_id);
+        println!("  Chain {chain_id} completed");
     }
     let sequential_time = sequential_start.elapsed();
 
@@ -122,7 +122,7 @@ fn test_realistic_parallel_performance() {
     println!("==========");
     println!("Sequential time: {:.2}s", sequential_time.as_secs_f64());
     println!("Parallel time:   {:.2}s", parallel_time.as_secs_f64());
-    println!("Speedup:         {:.2}x", speedup);
+    println!("Speedup:         {speedup:.2}x");
     println!("Efficiency:      {:.1}%", (speedup / chains as f64) * 100.0);
     println!();
 
@@ -148,8 +148,8 @@ fn test_realistic_parallel_performance() {
     }
 
     println!("\n💡 Insights:");
-    println!("- Perfect linear speedup: {}x", chains);
-    println!("- Actual speedup: {:.2}x", speedup);
+    println!("- Perfect linear speedup: {chains}x");
+    println!("- Actual speedup: {speedup:.2}x");
     println!("- Parallel efficiency: {:.1}%", (speedup / chains as f64) * 100.0);
     println!("- Lost to overhead: {:.1}%", (1.0 - speedup / chains as f64) * 100.0);
 }
@@ -161,19 +161,15 @@ fn test_verify_model_works() {
         n_groups: 2,
         observations_per_group: 3,
     };
-    
+
     let backend = TestBackend::new();
     let hmc = HMC::new(HMCConfig::default()).unwrap();
-    let config = MCMCConfig::new()
-        .chains(1)
-        .warmup(10)
-        .samples(10)
-        .seed(Some(42));
+    let config = MCMCConfig::new().chains(1).warmup(10).samples(10).seed(Some(42));
 
     let result = hmc.sample(&model, &backend, &config).unwrap();
-    
+
     assert_eq!(result.samples.len(), 10);
     assert!(result.diagnostics.acceptance_rate > 0.0);
-    
+
     println!("✅ Model validation passed");
 }

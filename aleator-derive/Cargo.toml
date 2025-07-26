@@ -25,7 +25,6 @@ syn = { version = "2.0", features = ["derive", "parsing", "printing", "proc-macr
 aleator = { path = "../aleator" }
 aleator-core = { path = "../aleator-core" }
 proptest = { workspace = true }
-rand = { workspace = true }
 
 [profile.dev]
 # Optimize procedural macro dependencies for faster compilation

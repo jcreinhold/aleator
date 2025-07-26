@@ -19,8 +19,8 @@ aleator-core = { path = "../aleator-core", features = ["burn-backend"] }
 burn = { workspace = true }
 dhat = "0.3.2"
 pprof = { version = "0.15.0", features = ["criterion", "flamegraph", "prost-codec"] }
-rand = { workspace = true }
-rand_chacha = { workspace = true }
+rand = "0.9"
+rand_chacha = "0.9"
 
 [dev-dependencies]
 inferno = "0.11"

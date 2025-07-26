@@ -7,8 +7,7 @@ use super::traits::ProbabilisticContext;
 use crate::address::{Address, IntoAddress};
 use aleator_core::backend::ComputeBackend;
 use aleator_core::distributions::Distribution;
-use rand::rngs::StdRng;
-use rand::{RngCore, SeedableRng};
+use aleator_core::sampling::{new_rng, new_rng_seeded};
 use std::sync::{Arc, RwLock};
 
 /// Program state encapsulating trace and random number generation.
@@ -22,7 +21,7 @@ pub struct Context<B: ComputeBackend + Clone> {
     trace: Arc<RwLock<ExecutionTrace<B>>>,
 
     /// Random number generator (each thread gets its own).
-    rng: Box<dyn RngCore + Send>,
+    rng: fastrand::Rng,
 
     /// Stack of address components for hierarchical naming.
     address_stack: Vec<Address>,
@@ -46,7 +45,7 @@ impl<B: ComputeBackend + Clone> Context<B> {
         Self {
             backend,
             trace: Arc::new(RwLock::new(trace)),
-            rng: Box::new(StdRng::from_os_rng()),
+            rng: new_rng(),
             address_stack: Vec::new(),
             replay_trace: None,
             parameter_store: None,
@@ -59,7 +58,7 @@ impl<B: ComputeBackend + Clone> Context<B> {
         Self {
             backend,
             trace: Arc::new(RwLock::new(trace)),
-            rng: Box::new(StdRng::seed_from_u64(seed)),
+            rng: new_rng_seeded(seed),
             address_stack: Vec::new(),
             replay_trace: None,
             parameter_store: None,
@@ -193,7 +192,7 @@ impl<B: ComputeBackend + Clone> Context<B> {
         Self {
             backend,
             trace: Arc::new(RwLock::new(trace)),
-            rng: Box::new(StdRng::from_os_rng()),
+            rng: new_rng(),
             address_stack: Vec::new(),
             replay_trace: Some(replay_trace),
             parameter_store: None,
@@ -206,7 +205,7 @@ impl<B: ComputeBackend + Clone> Context<B> {
         Self {
             backend,
             trace: Arc::new(RwLock::new(trace)),
-            rng: Box::new(StdRng::from_os_rng()),
+            rng: new_rng(),
             address_stack: Vec::new(),
             replay_trace: None,
             parameter_store: Some(parameter_store),

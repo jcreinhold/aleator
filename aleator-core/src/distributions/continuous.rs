@@ -2,10 +2,8 @@
 
 use super::{Distribution, DistributionInfo};
 use crate::backend::{ComputeBackend, TensorOps, float_type::AleatorFloat};
+use crate::sampling::{beta, gamma, normal, uniform};
 use core::f64::consts::PI;
-use once_cell::sync::OnceCell;
-use rand::Rng;
-use rand_distr::{Beta as RandBeta, Gamma as RandGamma, Normal as RandNormal};
 
 /// Normal (Gaussian) distribution.
 ///
@@ -16,12 +14,12 @@ use rand_distr::{Beta as RandBeta, Gamma as RandGamma, Normal as RandNormal};
 /// ```rust
 /// use aleator_core::distributions::{Normal, Distribution};
 /// use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
-/// use rand::rng;
+/// use aleator_core::rng::thread_rng;
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// let normal = Normal::new(backend.clone(), 100.0, 20.0);
 ///
-/// let mut rng = rng();
+/// let mut rng = thread_rng();
 /// let sample = normal.sample(&mut rng);
 /// println!("Sampled: {}", sample.as_scalar());
 /// ```
@@ -30,8 +28,6 @@ pub struct Normal<B: ComputeBackend> {
     backend: B,
     mean: B::Tensor,
     std: B::Tensor,
-    // Cached distribution object for efficient sampling
-    cached_dist: OnceCell<RandNormal<f64>>,
 }
 
 impl<B: ComputeBackend> Normal<B> {
@@ -47,7 +43,6 @@ impl<B: ComputeBackend> Normal<B> {
             mean: B::Tensor::scalar(mean),
             std: B::Tensor::scalar(std),
             backend,
-            cached_dist: OnceCell::new(),
         }
     }
 
@@ -56,12 +51,7 @@ impl<B: ComputeBackend> Normal<B> {
     #[allow(dead_code)]
     pub(crate) const fn from_tensors(backend: B, mean: B::Tensor, std: B::Tensor) -> Self {
         // TODO: Add runtime check that std > 0
-        Self {
-            backend,
-            mean,
-            std,
-            cached_dist: OnceCell::new(),
-        }
+        Self { backend, mean, std }
     }
 
     /// Standard normal distribution (mean=0, std=1).
@@ -91,16 +81,11 @@ impl<B: ComputeBackend> Normal<B> {
 
 impl<B: ComputeBackend> Distribution<B> for Normal<B> {
     #[inline]
-    fn sample<R: Rng>(&self, rng: &mut R) -> B::Tensor {
-        // Get or create the cached distribution
-        let dist = self.cached_dist.get_or_init(|| {
-            let mean_f64 = B::Scalar::to_f64(self.mean.as_scalar());
-            let std_f64 = B::Scalar::to_f64(self.std.as_scalar());
-            RandNormal::<f64>::new(mean_f64, std_f64).expect("Valid normal parameters")
-        });
-
-        // Sample from the cached distribution
-        let sample = rng.sample(dist);
+    fn sample(&self, _rng: &mut fastrand::Rng) -> B::Tensor {
+        // Use our high-performance normal sampling
+        let mean_f64 = B::Scalar::to_f64(self.mean.as_scalar());
+        let std_f64 = B::Scalar::to_f64(self.std.as_scalar());
+        let sample = normal(mean_f64, std_f64);
         B::Tensor::scalar(B::Scalar::from_f64(sample))
     }
 
@@ -144,11 +129,11 @@ impl<B: ComputeBackend> Distribution<B> for Normal<B> {
 /// ```rust
 /// use aleator_core::distributions::{Uniform, Distribution};
 /// use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
-/// use rand::rng;
+/// use aleator_core::rng::thread_rng;
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// let uniform = Uniform::new(backend.clone(), 0.0, 1.0);
-/// let mut rng = rng();
+/// let mut rng = thread_rng();
 /// let sample = uniform.sample(&mut rng);
 /// assert!((0.0..1.0).contains(&sample.as_scalar()));
 /// ```
@@ -196,11 +181,12 @@ impl<B: ComputeBackend> Uniform<B> {
 
 impl<B: ComputeBackend> Distribution<B> for Uniform<B> {
     #[inline]
-    fn sample<R: Rng>(&self, rng: &mut R) -> B::Tensor {
-        let u: f64 = rng.random();
+    fn sample(&self, _rng: &mut fastrand::Rng) -> B::Tensor {
+        // Use our high-performance uniform sampling
         let min_f64 = B::Scalar::to_f64(self.min.as_scalar());
         let max_f64 = B::Scalar::to_f64(self.max.as_scalar());
-        B::Tensor::scalar(B::Scalar::from_f64(u.mul_add(max_f64 - min_f64, min_f64)))
+        let sample = uniform(min_f64, max_f64);
+        B::Tensor::scalar(B::Scalar::from_f64(sample))
     }
 
     #[inline]
@@ -237,12 +223,12 @@ impl<B: ComputeBackend> Distribution<B> for Uniform<B> {
 /// ```rust
 /// use aleator_core::distributions::{Beta, Distribution};
 /// use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
-/// use rand::rng;
+/// use aleator_core::rng::thread_rng;
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// // Uniform prior over probabilities
 /// let beta = Beta::new(backend.clone(), 1.0, 1.0);
-/// let mut rng = rng();
+/// let mut rng = thread_rng();
 /// let sample = beta.sample(&mut rng);
 /// assert!((0.0..=1.0).contains(&sample.as_scalar()));
 /// ```
@@ -254,8 +240,6 @@ pub struct Beta<B: ComputeBackend> {
     beta: B::Tensor,
     // Cached for log_prob computation
     log_beta_fn: B::Tensor,
-    // Cached distribution object for efficient sampling
-    cached_dist: OnceCell<RandBeta<f64>>,
 }
 
 impl<B: ComputeBackend> Beta<B> {
@@ -283,7 +267,6 @@ impl<B: ComputeBackend> Beta<B> {
             alpha: alpha_tensor,
             beta: beta_tensor,
             log_beta_fn,
-            cached_dist: OnceCell::new(),
         }
     }
 
@@ -302,16 +285,11 @@ impl<B: ComputeBackend> Beta<B> {
 
 impl<B: ComputeBackend> Distribution<B> for Beta<B> {
     #[inline]
-    fn sample<R: Rng>(&self, rng: &mut R) -> B::Tensor {
-        // Get or create the cached distribution
-        let dist = self.cached_dist.get_or_init(|| {
-            let alpha = B::Scalar::to_f64(self.alpha.as_scalar());
-            let beta = B::Scalar::to_f64(self.beta.as_scalar());
-            RandBeta::<f64>::new(alpha, beta).expect("Valid beta parameters")
-        });
-
-        // Sample from the cached distribution
-        let sample = rng.sample(dist);
+    fn sample(&self, _rng: &mut fastrand::Rng) -> B::Tensor {
+        // Use our high-performance beta sampling
+        let alpha = B::Scalar::to_f64(self.alpha.as_scalar());
+        let beta_param = B::Scalar::to_f64(self.beta.as_scalar());
+        let sample = beta(alpha, beta_param);
         B::Tensor::scalar(B::Scalar::from_f64(sample))
     }
 
@@ -359,12 +337,12 @@ impl<B: ComputeBackend> Distribution<B> for Beta<B> {
 /// ```rust
 /// use aleator_core::distributions::{Gamma, Distribution};
 /// use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
-/// use rand::rng;
+/// use aleator_core::rng::thread_rng;
 ///
 /// let backend = NativeBackend::<f64>::new();
 /// // Model request processing time
 /// let gamma = Gamma::new(backend.clone(), 2.0, 0.5);
-/// let mut rng = rng();
+/// let mut rng = thread_rng();
 /// let sample = gamma.sample(&mut rng);
 /// assert!(sample.as_scalar() > 0.0);
 /// ```
@@ -375,8 +353,6 @@ pub struct Gamma<B: ComputeBackend> {
     rate: B::Tensor,
     // Cached for log_prob computation
     log_normalizer: B::Tensor,
-    // Cached distribution object for efficient sampling
-    cached_dist: OnceCell<RandGamma<f64>>,
 }
 
 impl<B: ComputeBackend> Gamma<B> {
@@ -405,7 +381,6 @@ impl<B: ComputeBackend> Gamma<B> {
             shape: shape_tensor,
             rate: rate_tensor,
             log_normalizer,
-            cached_dist: OnceCell::new(),
         }
     }
 
@@ -424,17 +399,13 @@ impl<B: ComputeBackend> Gamma<B> {
 
 impl<B: ComputeBackend> Distribution<B> for Gamma<B> {
     #[inline]
-    fn sample<R: Rng>(&self, rng: &mut R) -> B::Tensor {
-        // Get or create the cached distribution
-        let dist = self.cached_dist.get_or_init(|| {
-            let shape = B::Scalar::to_f64(self.shape.as_scalar());
-            let rate = B::Scalar::to_f64(self.rate.as_scalar());
-            let scale = 1.0 / rate;
-            RandGamma::<f64>::new(shape, scale).expect("Valid gamma parameters")
-        });
-
-        // Sample from the cached distribution
-        let sample = rng.sample(dist);
+    fn sample(&self, _rng: &mut fastrand::Rng) -> B::Tensor {
+        // Use our high-performance gamma sampling
+        // Note: our sample_gamma uses scale parameterization, not rate
+        let shape = B::Scalar::to_f64(self.shape.as_scalar());
+        let rate = B::Scalar::to_f64(self.rate.as_scalar());
+        let scale = 1.0 / rate;
+        let sample = gamma(shape, scale);
         B::Tensor::scalar(B::Scalar::from_f64(sample))
     }
 
