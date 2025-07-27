@@ -8,8 +8,7 @@
 
 #![allow(clippy::many_single_char_names)]
 
-use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
-use aleator_core::distributions::{Distribution, beta, gamma, normal, uniform};
+use aleator_core::distributions::{Distribution, beta, categorical, gamma, normal, uniform};
 use aleator_core::test_utils::test_rng;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::Mutex;
@@ -51,7 +50,7 @@ impl TrackingAllocator {
                 .compare_exchange_weak(peak, current, Ordering::Relaxed, Ordering::Relaxed)
             {
                 Ok(_) => break,
-                Err(new_peak) => peak = new_peak,
+                Err(actual) => peak = actual,
             }
         }
     }
@@ -61,10 +60,8 @@ unsafe impl GlobalAlloc for TrackingAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let ptr = unsafe { System.alloc(layout) };
         if !ptr.is_null() {
-            let size = layout.size();
-            let allocated = self.allocated.fetch_add(size, Ordering::Relaxed).saturating_add(size);
-            let deallocated = self.deallocated.load(Ordering::Relaxed);
-            let current = allocated.saturating_sub(deallocated);
+            self.allocated.fetch_add(layout.size(), Ordering::Relaxed);
+            let current = self.current_usage();
             self.update_peak(current);
         }
         ptr
@@ -79,219 +76,161 @@ unsafe impl GlobalAlloc for TrackingAllocator {
 #[global_allocator]
 static ALLOCATOR: TrackingAllocator = TrackingAllocator::new();
 
-// Mutex to serialize memory tests
-static MEMORY_TEST_LOCK: Mutex<()> = Mutex::new(());
+/// Mutex to ensure tests run serially
+static TEST_MUTEX: Mutex<()> = Mutex::new(());
+
+/// Helper to run a test with memory tracking
+fn with_memory_tracking<F: FnOnce()>(f: F) -> (usize, usize) {
+    let _guard = TEST_MUTEX.lock().unwrap();
+
+    // Reset allocator stats
+    ALLOCATOR.reset();
+
+    // Run the test
+    f();
+
+    // Get final stats
+    let final_usage = ALLOCATOR.current_usage();
+    let peak_usage = ALLOCATOR.peak.load(Ordering::Relaxed);
+
+    (final_usage, peak_usage)
+}
 
 #[test]
-#[ignore = "Must be run serially due to global allocator"]
-fn test_no_memory_leaks_in_operations() {
-    // Handle poisoned mutex gracefully
-    let _guard = match MEMORY_TEST_LOCK.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    ALLOCATOR.reset();
-    let initial_usage = ALLOCATOR.current_usage();
-
-    let backend = NativeBackend::<f64>::new();
-
-    // Perform various operations
-    {
-        let dist = normal(&backend, 0.0, 1.0);
+fn test_normal_distribution_memory() {
+    let (final_usage, peak_usage) = with_memory_tracking(|| {
         let mut rng = test_rng(42);
 
-        // Sample multiple times
-        for _ in 0..100 {
+        // Create and sample from normal distribution
+        let dist = normal(0.0, 1.0);
+        for _ in 0..10000 {
             let _ = dist.sample(&mut rng);
         }
-    } // dist should be dropped here
 
-    // Allow some variance for global state, but should be roughly the same
-    let final_usage = ALLOCATOR.current_usage();
-    let leak_threshold = 50_000; // 50KB tolerance for global state
+        // Distribution should be dropped here
+    });
 
+    // Normal distribution is simple and shouldn't leak
     assert!(
-        final_usage <= initial_usage + leak_threshold,
-        "Memory leak detected: initial={}, final={}, diff={}",
-        initial_usage,
-        final_usage,
-        final_usage.saturating_sub(initial_usage)
+        final_usage < 10000,
+        "Normal distribution leaked memory: {final_usage} bytes"
+    );
+    assert!(
+        peak_usage < 50000,
+        "Normal distribution used too much peak memory: {peak_usage} bytes"
     );
 }
 
 #[test]
-#[ignore = "Must be run serially due to global allocator"]
-fn test_distribution_memory_usage() {
-    // Handle poisoned mutex gracefully
-    let _guard = match MEMORY_TEST_LOCK.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    ALLOCATOR.reset();
-    let backend = NativeBackend::<f64>::new();
-
-    // Test that distributions don't use excessive memory
-    let initial = ALLOCATOR.current_usage();
-
-    let _normal = normal(&backend, 0.0, 1.0);
-    let _uniform = uniform(&backend, 0.0, 1.0);
-    let _beta = beta(&backend, 2.0, 2.0);
-    let _gamma = gamma(&backend, 2.0, 1.0);
-
-    let after_creation = ALLOCATOR.current_usage();
-    let used = after_creation.saturating_sub(initial);
-
-    // Each distribution should use less than 1KB
-    assert!(used < 4_000, "Distributions using too much memory: {used} bytes");
-}
-
-#[test]
-#[ignore = "Must be run serially due to global allocator"]
-fn test_distribution_batch_operations_memory() {
-    // Handle poisoned mutex gracefully
-    let _guard = match MEMORY_TEST_LOCK.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    ALLOCATOR.reset();
-    let backend = NativeBackend::<f64>::new();
-
-    let initial = ALLOCATOR.current_usage();
-    let dist = normal(&backend, 0.0, 1.0);
-
-    // Test batch sampling memory usage
-    {
+fn test_categorical_distribution_memory() {
+    let (final_usage, peak_usage) = with_memory_tracking(|| {
         let mut rng = test_rng(42);
-        let samples = dist.sample_n(&mut rng, 1000);
-        assert_eq!(samples.len(), 1000);
 
-        // Check memory usage during batch operation
-        let during = ALLOCATOR.current_usage();
-        let batch_memory = during.saturating_sub(initial);
+        // Create categorical with many categories
+        let probs: Vec<f64> = (0..100).map(|i| f64::from(i + 1)).collect();
+        let dist = categorical(&probs);
 
-        // Should be reasonable for 1000 samples (each tensor is small)
-        assert!(
-            batch_memory < 100_000,
-            "Batch operation using too much memory: {batch_memory} bytes",
-        );
-    }
+        for _ in 0..10000 {
+            let _ = dist.sample(&mut rng);
+        }
 
-    // Memory should be mostly freed after batch
-    let final_usage = ALLOCATOR.current_usage();
-    assert!(final_usage < initial + 10_000, "Memory not freed after batch operation");
-}
+        // Distribution should be dropped here
+    });
 
-#[test]
-#[ignore = "Must be run serially due to global allocator"]
-fn test_chain_operations_memory() {
-    // This test verifies that chained operations don't leak memory
-    // by checking that memory usage stays bounded
-    // Handle poisoned mutex gracefully
-    let _guard = match MEMORY_TEST_LOCK.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-
-    // Run the operations twice and compare memory usage
-    // The second run should use similar or less memory (no accumulation)
-
-    ALLOCATOR.reset();
-    let backend = NativeBackend::<f64>::new();
-
-    // First run to warm up
-    let a = backend.scalar(2.0);
-    let b = backend.scalar(3.0);
-
-    for _ in 0..50 {
-        let c = backend.add(&a, &b);
-        let d = backend.mul(&c, &a);
-        let e = backend.exp(&d);
-        let _ = backend.log(&e);
-    }
-
-    let memory_after_first = ALLOCATOR.current_usage();
-
-    // Second run - should reuse memory, not accumulate
-    for _ in 0..50 {
-        let c = backend.add(&a, &b);
-        let d = backend.mul(&c, &a);
-        let e = backend.exp(&d);
-        let _ = backend.log(&e);
-    }
-
-    let memory_after_second = ALLOCATOR.current_usage();
-
-    // Memory should not have grown significantly
-    let growth = memory_after_second.saturating_sub(memory_after_first);
-
+    // Categorical may allocate for normalized probabilities
+    // But should clean up after itself
     assert!(
-        growth < 10_000,
-        "Memory grew by {growth} bytes between runs (first: {memory_after_first}, second: {memory_after_second}), indicating a leak",
+        final_usage < 10000,
+        "Categorical distribution leaked memory: {final_usage} bytes"
+    );
+    assert!(
+        peak_usage < 50000,
+        "Categorical distribution used too much peak memory: {peak_usage} bytes"
     );
 }
 
 #[test]
-#[ignore = "Must be run serially due to global allocator"]
-fn test_tensor_operations_memory() {
-    // Handle poisoned mutex gracefully
-    let _guard = match MEMORY_TEST_LOCK.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    ALLOCATOR.reset();
-    let backend = NativeBackend::<f64>::new();
+fn test_multiple_distributions_memory() {
+    let (final_usage, peak_usage) = with_memory_tracking(|| {
+        let mut rng = test_rng(42);
 
-    let initial = ALLOCATOR.current_usage();
+        // Create multiple distributions
+        let n = normal(0.0, 1.0);
+        let u = uniform(0.0, 1.0);
+        let b = beta(2.0, 2.0);
+        let g = gamma(2.0, 1.0);
 
-    // Create and manipulate tensors
-    {
-        let data = vec![1.0; 1000];
-        let tensor = backend.create_from_slice(&data, &[10, 100]);
+        // Sample from all
+        for _ in 0..1000 {
+            let _ = n.sample(&mut rng);
+            let _ = u.sample(&mut rng);
+            let _ = b.sample(&mut rng);
+            let _ = g.sample(&mut rng);
+        }
 
-        let reshaped = backend.reshape(&tensor, &[1000]);
-        let broadcasted = backend.broadcast(&backend.scalar(2.0), &[1000]);
-        let result = backend.mul(&reshaped, &broadcasted);
+        // All distributions should be dropped here
+    });
 
-        assert_eq!(result.shape(), &[1000]);
-    }
-
-    let final_usage = ALLOCATOR.current_usage();
-    let leak_threshold = 20_000; // 20KB tolerance
-
+    // Should clean up all allocations
     assert!(
-        final_usage <= initial + leak_threshold,
-        "Tensor operations leaked memory: {} bytes",
-        final_usage.saturating_sub(initial)
+        final_usage < 10000,
+        "Multiple distributions leaked memory: {final_usage} bytes"
+    );
+    assert!(
+        peak_usage < 50000,
+        "Multiple distributions used too much peak memory: {peak_usage} bytes"
     );
 }
 
 #[test]
-#[ignore = "Must be run serially due to global allocator"]
-fn test_long_running_operations() {
-    // Handle poisoned mutex gracefully
-    let _guard = match MEMORY_TEST_LOCK.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    ALLOCATOR.reset();
-    let backend = NativeBackend::<f64>::new();
+fn test_distribution_cloning_memory() {
+    let (final_usage, peak_usage) = with_memory_tracking(|| {
+        let mut rng = test_rng(42);
 
-    let initial = ALLOCATOR.current_usage();
-    let dist = uniform(&backend, 0.0, 1.0);
-    let mut rng = test_rng(42);
+        // Create and clone distributions
+        let original = categorical(&[0.2, 0.3, 0.5]);
+        let cloned = original.clone();
 
-    // Simulate long-running operation
-    for _ in 0..10_000 {
-        let sample = dist.sample(&mut rng);
-        let _ = dist.log_prob(&sample);
-    }
+        // Sample from both
+        for _ in 0..1000 {
+            let _ = original.sample(&mut rng);
+            let _ = cloned.sample(&mut rng);
+        }
 
-    let final_usage = ALLOCATOR.current_usage();
-    let memory_growth = final_usage.saturating_sub(initial);
+        // Both should be dropped here
+    });
 
-    // Memory usage should not grow significantly over time
+    // Cloning should properly manage memory
     assert!(
-        memory_growth < 50_000,
-        "Memory usage grew too much during long operation: {memory_growth} bytes",
+        final_usage < 10000,
+        "Cloned distributions leaked memory: {final_usage} bytes"
+    );
+    assert!(
+        peak_usage < 50000,
+        "Cloned distributions used too much peak memory: {peak_usage} bytes"
+    );
+}
+
+#[test]
+fn test_repeated_creation_memory() {
+    let (final_usage, peak_usage) = with_memory_tracking(|| {
+        let mut rng = test_rng(42);
+
+        // Repeatedly create and drop distributions
+        for _ in 0..1000 {
+            let dist = normal(0.0, 1.0);
+            let _ = dist.sample(&mut rng);
+            // dist dropped here
+        }
+    });
+
+    // Should not accumulate memory over iterations
+    assert!(
+        final_usage < 10000,
+        "Repeated creation leaked memory: {final_usage} bytes"
+    );
+    assert!(
+        peak_usage < 50000,
+        "Repeated creation used too much peak memory: {peak_usage} bytes"
     );
 }

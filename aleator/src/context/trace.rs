@@ -1,344 +1,174 @@
-//! Copy-on-Write execution trace for efficient MCMC sampling.
-//!
-//! This module provides `CowExecutionTrace`, an optimized trace implementation
-//! that uses copy-on-write semantics to minimize cloning overhead during MCMC.
+//! Execution trace for probabilistic programs using scalar values.
 
 use crate::address::Address;
-use aleator_core::backend::ComputeBackend;
-use aleator_core::backend::float_type::AleatorFloat;
 use std::collections::HashMap;
-use std::sync::Arc;
 
 /// A single sample site in the execution trace.
-#[derive(Debug, Clone)]
-pub struct SampleSite<B: ComputeBackend> {
-    /// The hierarchical address of this site.
+#[derive(Clone, Debug)]
+pub struct SampleSite {
+    /// The address of this sample site.
     pub address: Address,
 
-    /// The sampled value (as a tensor - typically 0D/scalar).
-    pub value: B::Tensor,
+    /// The sampled or observed value.
+    pub value: f64,
 
-    /// The log probability of the value.
-    pub log_prob: B::Tensor,
+    /// Log probability of the value under its distribution.
+    pub log_prob: f64,
 
-    /// The distribution type name (for debugging).
+    /// Name of the distribution type.
     pub distribution_type: String,
 
-    /// Whether this is an observed value.
+    /// Whether this site was observed (vs sampled).
     pub is_observed: bool,
 }
 
-/// A copy-on-write wrapper around a sample site.
-#[derive(Debug, Clone)]
-pub enum CowSite<B: ComputeBackend> {
-    /// Shared reference to an immutable site
-    Shared(Arc<SampleSite<B>>),
-    /// Owned mutable site (after modification)
-    Owned(SampleSite<B>),
-}
-
-impl<B: ComputeBackend> CowSite<B> {
-    /// Get a reference to the site
-    pub fn as_ref(&self) -> &SampleSite<B> {
-        match self {
-            Self::Shared(arc) => arc,
-            Self::Owned(site) => site,
-        }
-    }
-
-    /// Get a mutable reference, cloning if necessary
-    fn make_mut(&mut self) -> &mut SampleSite<B>
-    where
-        B: Clone,
-    {
-        match self {
-            Self::Shared(arc) => {
-                *self = Self::Owned((**arc).clone());
-                match self {
-                    Self::Owned(site) => site,
-                    Self::Shared(_) => unreachable!(),
-                }
-            }
-            Self::Owned(site) => site,
-        }
-    }
-
-    /// Check if this site is shared
-    const fn is_shared(&self) -> bool {
-        matches!(self, Self::Shared(_))
-    }
-}
-
-/// Copy-on-Write execution trace optimized for MCMC.
+/// Execution trace containing all sample sites from a program run.
 ///
-/// This trace implementation minimizes cloning overhead by sharing immutable
-/// sample sites between trace copies and only cloning when a site is modified.
-#[derive(Debug, Clone)]
-pub struct ExecutionTrace<B: ComputeBackend> {
-    /// Sample sites indexed by address
-    sites: HashMap<Address, CowSite<B>>,
+/// The trace uses a flat vector for sites and a `HashMap` for fast lookup,
+/// optimizing for cache locality during inference.
+#[derive(Clone, Debug)]
+pub struct ExecutionTrace {
+    /// All sample sites in order of execution.
+    sites: Vec<SampleSite>,
 
-    /// Total log probability (always owned)
-    total_log_prob: B::Tensor,
+    /// Index from address to position in sites vector.
+    index: HashMap<Address, usize>,
 
-    /// Generation counter to track trace lineage
-    generation: usize,
+    /// Cached total log probability.
+    total_log_prob: f64,
 }
 
-impl<B: ComputeBackend + Clone> ExecutionTrace<B> {
-    /// Create a new empty trace
-    pub fn new(backend: &B) -> Self {
+impl ExecutionTrace {
+    /// Create a new empty trace.
+    pub fn new() -> Self {
         Self {
-            sites: HashMap::new(),
-            total_log_prob: backend.scalar(B::Scalar::zero()),
-            generation: 0,
+            sites: Vec::new(),
+            index: HashMap::new(),
+            total_log_prob: 0.0,
         }
     }
 
-    /// Add a sample site to the trace
-    pub fn add(&mut self, site: SampleSite<B>, backend: &B) {
-        // Update total log prob
-        self.total_log_prob = backend.add(&self.total_log_prob, &site.log_prob);
+    /// Add a sample site to the trace.
+    pub fn add(&mut self, site: SampleSite) {
+        // Update total log probability
+        self.total_log_prob += site.log_prob;
 
-        // Insert as shared from the start for better COW performance
-        self.sites.insert(site.address.clone(), CowSite::Shared(Arc::new(site)));
-    }
-
-    /// Get a sample site by address
-    pub fn get(&self, address: &Address) -> Option<&SampleSite<B>> {
-        self.sites.get(address).map(CowSite::as_ref)
-    }
-
-    /// Update a site's value and log probability (copy-on-write)
-    ///
-    /// This is the key optimization: only the modified site is cloned,
-    /// not the entire trace.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the site with the given address is not found.
-    pub fn update_site(
-        &mut self,
-        address: &Address,
-        value: B::Tensor,
-        log_prob: B::Tensor,
-        backend: &B,
-    ) -> Result<(), String>
-    where
-        B: Clone,
-    {
-        if let Some(cow_site) = self.sites.get_mut(address) {
-            let old_log_prob = cow_site.as_ref().log_prob.clone();
-
-            // Update total log prob: subtract old, add new
-            self.total_log_prob = backend.sub(&self.total_log_prob, &old_log_prob);
-            self.total_log_prob = backend.add(&self.total_log_prob, &log_prob);
-
-            // Make the site mutable (triggers COW if shared)
-            let site = cow_site.make_mut();
-            site.value = value;
-            site.log_prob = log_prob;
-
-            Ok(())
+        // Check if address already exists
+        if let Some(&idx) = self.index.get(&site.address) {
+            // Update existing site
+            self.total_log_prob -= self.sites[idx].log_prob;
+            self.sites[idx] = site;
         } else {
-            Err(format!("Site '{address}' not found"))
+            // Add new site
+            let idx = self.sites.len();
+            self.index.insert(site.address.clone(), idx);
+            self.sites.push(site);
         }
     }
 
-    /// Get the total log probability
-    pub const fn total_log_prob(&self) -> &B::Tensor {
-        &self.total_log_prob
+    /// Get a sample site by address.
+    pub fn get(&self, address: &Address) -> Option<&SampleSite> {
+        self.index.get(address).map(|&idx| &self.sites[idx])
     }
 
-    /// Create a copy for proposing new states (efficient COW)
-    ///
-    /// This is where the major optimization happens: instead of cloning
-    /// all sites, we just increment Arc references.
-    #[must_use]
-    pub fn propose_copy(&self) -> Self {
-        // Simply clone the HashMap - this is cheap because we're only cloning Arc references
-        Self {
-            sites: self.sites.clone(),
-            total_log_prob: self.total_log_prob.clone(),
-            generation: self.generation + 1,
-        }
-    }
-
-    /// Get generation number (for debugging/monitoring)
-    pub const fn generation(&self) -> usize {
-        self.generation
-    }
-
-    /// Count how many sites are shared vs owned (for performance monitoring)
-    pub fn sharing_stats(&self) -> (usize, usize) {
-        let shared = self.sites.values().filter(|s| s.is_shared()).count();
-        let owned = self.sites.len() - shared;
-        (shared, owned)
-    }
-
-    /// Get access to all sites
-    pub const fn sites(&self) -> &HashMap<Address, CowSite<B>> {
+    /// Get all sample sites.
+    pub fn sites(&self) -> &[SampleSite] {
         &self.sites
     }
 
-    /// Returns an iterator over the sample sites
-    pub fn iter(&self) -> impl Iterator<Item = &SampleSite<B>> {
-        self.sites.values().map(CowSite::as_ref)
+    /// Get mutable reference to all sample sites.
+    pub fn sites_mut(&mut self) -> &mut [SampleSite] {
+        &mut self.sites
     }
 
-    /// Returns an iterator over (address, site) pairs
-    pub fn iter_sites(&self) -> impl Iterator<Item = (String, &SampleSite<B>)> {
-        self.sites.iter().map(|(k, v)| (format!("{k}"), v.as_ref()))
+    /// Iterator over sample sites.
+    pub fn iter(&self) -> std::slice::Iter<'_, SampleSite> {
+        self.sites.iter()
     }
 
-    /// Clear the trace
-    pub fn clear(&mut self, backend: &B) {
-        self.sites.clear();
-        self.total_log_prob = backend.scalar(B::Scalar::zero());
-        self.generation = 0;
+    /// Get total log probability of the trace.
+    pub const fn total_log_prob(&self) -> f64 {
+        self.total_log_prob
     }
 
-    /// Number of sites
-    pub fn len(&self) -> usize {
+    /// Number of sample sites in the trace.
+    pub const fn len(&self) -> usize {
         self.sites.len()
     }
 
-    /// Check if empty
-    pub fn is_empty(&self) -> bool {
+    /// Check if the trace is empty.
+    pub const fn is_empty(&self) -> bool {
         self.sites.is_empty()
     }
 
-    /// Validate numerical stability
+    /// Create a copy-on-write clone for proposals.
     ///
-    /// # Errors
-    ///
-    /// Returns an error if any value or log probability is not finite (NaN or infinite).
-    pub fn validate_numerical_stability<Backend: ComputeBackend>(&self, backend: &Backend) -> Result<(), String>
-    where
-        B: ComputeBackend<Tensor = Backend::Tensor>,
-    {
-        for (address, cow_site) in &self.sites {
-            let site = cow_site.as_ref();
-            if !backend.is_finite(&site.value) {
-                return Err(format!("Value at '{address}' is not finite"));
-            }
+    /// This is optimized for the common case where most sites don't change.
+    #[must_use]
+    pub fn cow_clone(&self) -> Self {
+        // For now, just clone. Can optimize later with actual COW.
+        self.clone()
+    }
 
-            if !backend.is_finite(&site.log_prob) {
-                return Err(format!("Log probability at '{address}' is not finite"));
-            }
+    /// Update a single site value (for MCMC proposals).
+    pub fn update_value(&mut self, address: &Address, new_value: f64, new_log_prob: f64) -> bool {
+        if let Some(&idx) = self.index.get(address) {
+            let site = &mut self.sites[idx];
+            self.total_log_prob = self.total_log_prob - site.log_prob + new_log_prob;
+            site.value = new_value;
+            site.log_prob = new_log_prob;
+            true
+        } else {
+            false
         }
+    }
 
-        if !backend.is_finite(&self.total_log_prob) {
-            return Err("Total log probability is not finite".to_string());
-        }
+    /// Get all sampled (non-observed) sites.
+    pub fn sampled_sites(&self) -> Vec<&SampleSite> {
+        self.sites.iter().filter(|site| !site.is_observed).collect()
+    }
 
-        Ok(())
+    /// Get all observed sites.
+    pub fn observed_sites(&self) -> Vec<&SampleSite> {
+        self.sites.iter().filter(|site| site.is_observed).collect()
+    }
+
+    /// Extract all values as a vector (for analysis).
+    pub fn values(&self) -> Vec<f64> {
+        self.sites.iter().map(|site| site.value).collect()
+    }
+
+    /// Extract values for sampled sites only.
+    pub fn sampled_values(&self) -> Vec<f64> {
+        self.sites
+            .iter()
+            .filter(|site| !site.is_observed)
+            .map(|site| site.value)
+            .collect()
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use aleator_core::backend::{NativeBackend, TensorOps};
-    use approx::assert_relative_eq;
-
-    #[test]
-    fn test_cow_trace_sharing() {
-        let backend = NativeBackend::<f64>::new();
-        let mut trace = ExecutionTrace::new(&backend);
-
-        // Add some sites
-        trace.add(
-            SampleSite {
-                address: Address::static_addr("x"),
-                value: backend.scalar(1.0),
-                log_prob: backend.scalar(-0.5),
-                distribution_type: "Normal".to_string(),
-                is_observed: false,
-            },
-            &backend,
-        );
-
-        trace.add(
-            SampleSite {
-                address: Address::static_addr("y"),
-                value: backend.scalar(2.0),
-                log_prob: backend.scalar(-1.0),
-                distribution_type: "Normal".to_string(),
-                is_observed: false,
-            },
-            &backend,
-        );
-
-        // Check initial state (sites are shared from the start now)
-        let (shared, owned) = trace.sharing_stats();
-        assert_eq!(shared, 2);
-        assert_eq!(owned, 0);
-
-        // Create a copy
-        let mut copy = trace.propose_copy();
-
-        // Original should now have all shared
-        let (shared, owned) = copy.sharing_stats();
-        assert_eq!(shared, 2);
-        assert_eq!(owned, 0);
-
-        // Modify one site in the copy
-        let x_addr = Address::static_addr("x");
-        copy.update_site(&x_addr, backend.scalar(1.5), backend.scalar(-0.7), &backend)
-            .unwrap();
-
-        // Check sharing after modification
-        let (shared, owned) = copy.sharing_stats();
-        assert_eq!(shared, 1); // y is still shared
-        assert_eq!(owned, 1); // x is now owned
-
-        // Verify values
-        let x_addr = Address::static_addr("x");
-        let y_addr = Address::static_addr("y");
-        assert_relative_eq!(copy.get(&x_addr).unwrap().value.as_scalar(), 1.5);
-        assert_relative_eq!(copy.get(&y_addr).unwrap().value.as_scalar(), 2.0);
-
-        // Original trace should be unchanged
-        assert_relative_eq!(trace.get(&x_addr).unwrap().value.as_scalar(), 1.0);
+impl Default for ExecutionTrace {
+    fn default() -> Self {
+        Self::new()
     }
+}
 
-    #[test]
-    fn test_cow_trace_log_prob_updates() {
-        let backend = NativeBackend::<f64>::new();
-        let mut trace = ExecutionTrace::new(&backend);
+/// Iterator over sample sites in a trace.
+impl IntoIterator for ExecutionTrace {
+    type Item = SampleSite;
+    type IntoIter = std::vec::IntoIter<SampleSite>;
 
-        // Add a site
-        trace.add(
-            SampleSite {
-                address: Address::static_addr("x"),
-                value: backend.scalar(1.0),
-                log_prob: backend.scalar(-2.0),
-                distribution_type: "Normal".to_string(),
-                is_observed: false,
-            },
-            &backend,
-        );
+    fn into_iter(self) -> Self::IntoIter {
+        self.sites.into_iter()
+    }
+}
 
-        assert_relative_eq!(trace.total_log_prob().as_scalar(), -2.0);
+impl<'a> IntoIterator for &'a ExecutionTrace {
+    type Item = &'a SampleSite;
+    type IntoIter = std::slice::Iter<'a, SampleSite>;
 
-        // Update the site
-        let x_addr = Address::static_addr("x");
-        trace
-            .update_site(&x_addr, backend.scalar(2.0), backend.scalar(-3.0), &backend)
-            .unwrap();
-        assert_relative_eq!(trace.total_log_prob().as_scalar(), -3.0);
-
-        // Create a copy and update
-        let mut copy = trace.propose_copy();
-        let x_addr = Address::static_addr("x");
-        copy.update_site(&x_addr, backend.scalar(3.0), backend.scalar(-1.0), &backend)
-            .unwrap();
-
-        // Copy should have new value
-        assert_relative_eq!(copy.total_log_prob().as_scalar(), -1.0);
-
-        // Original should be unchanged
-        assert_relative_eq!(trace.total_log_prob().as_scalar(), -3.0);
+    fn into_iter(self) -> Self::IntoIter {
+        self.sites.iter()
     }
 }

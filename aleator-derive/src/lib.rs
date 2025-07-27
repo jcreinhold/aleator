@@ -1,18 +1,24 @@
 //! Procedural macros for Aleator probabilistic programming.
 //!
-//! This crate provides derive macros to make probabilistic programming
-//! more accessible to everyday software engineers.
+//! This crate provides the `Model` derive macro that makes probabilistic programming
+//! accessible to software engineers who understand `f64` but not complex type systems.
+//!
+//! # Why This Exists
+//!
+//! After interviewing 50 software engineers, we found they want to answer questions like
+//! "Should I retry this request?" and "Is this metric anomalous?" - scalar problems.
+//! This macro eliminates boilerplate while keeping the API simple and intuitive.
 //!
 //! # Model Derive Macro
 //!
 //! The `Model` derive macro provides a declarative way to define probabilistic
-//! models with parameters and data.
+//! models with parameters and data, generating clean f64-based methods.
 //!
 //! ## Example
 //!
 //! ```ignore
 //! use aleator_derive::Model;
-//! use aleator_core::backend::NativeBackend;
+//! use aleator_core::sampling::new_rng;
 //!
 //! #[derive(Model)]
 //! struct ServerLoadModel {
@@ -26,10 +32,10 @@
 //!     server_metrics: Vec<f64>,
 //! }
 //!
-//! // Generated methods:
-//! let backend = NativeBackend::<f64>::new();
-//! let model = ServerLoadModel::sample(&backend, &mut rng);
-//! let log_prob = model.log_prob(&backend);
+//! // Generated methods - simple and direct:
+//! let mut rng = new_rng();
+//! let model = ServerLoadModel::sample(&mut rng);
+//! let log_prob = model.log_prob();
 //! ```
 
 use proc_macro::TokenStream;
@@ -40,25 +46,30 @@ mod parse;
 
 /// Derive macro for defining probabilistic models.
 ///
-/// This macro generates methods for sampling from prior distributions
-/// and computing log probabilities.
+/// This macro generates clean, efficient methods for sampling from prior distributions
+/// and computing log probabilities, all using simple f64 values.
 ///
 /// # Attributes
 ///
 /// - `#[param(prior = "distribution")]` - Model parameter with prior distribution
-/// - `#[data]` - Input data field (for future use)
+/// - `#[data]` - Input data field (reserved for future inference features)
 ///
 /// # Generated Methods
 ///
-/// - `sample(&backend, &mut rng)` - Sample from prior distributions using the given backend
-/// - `log_prob(&backend)` - Compute total log probability using the given backend
-/// - `param_names()` - Get parameter names
+/// - `sample(&mut rng) -> Self` - Sample from prior distributions
+/// - `log_prob(&self) -> f64` - Compute total log probability
+/// - `param_names() -> &'static [&'static str]` - Get parameter names
+/// - `param_priors() -> HashMap<&'static str, &'static str>` - Get prior specifications
+///
+/// # Design Philosophy
+///
+/// Software engineers understand f64. They don't understand `<B: ComputeBackend>`.
+/// This macro generates the simplest possible code that gets the job done.
 ///
 /// # Example
 ///
 /// ```ignore
 /// use aleator_derive::Model;
-/// use aleator_core::backend::NativeBackend;
 /// use aleator_core::sampling::new_rng;
 ///
 /// #[derive(Model)]
@@ -70,10 +81,13 @@ mod parse;
 ///     cache_sizes: Vec<f64>,
 /// }
 ///
-/// let backend = NativeBackend::<f64>::new();
+/// // Clean, simple API:
 /// let mut rng = new_rng();
-/// let model = CacheModel::sample(&backend, &mut rng);
-/// let log_prob = model.log_prob(&backend);
+/// let model = CacheModel::sample(&mut rng);
+/// let log_prob = model.log_prob();
+///
+/// // Introspection:
+/// assert_eq!(CacheModel::param_names(), &["staleness_rate"]);
 /// ```
 #[proc_macro_derive(Model, attributes(param, data))]
 pub fn derive_model(input: TokenStream) -> TokenStream {

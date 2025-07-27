@@ -4,7 +4,6 @@
 #![allow(clippy::cast_sign_loss)]
 
 use aleator::Context;
-use aleator_core::backend::NativeBackend;
 use aleator_core::distributions::{beta, gamma, normal};
 use std::time::Instant;
 
@@ -12,17 +11,16 @@ fn main() {
     println!("Forward Sampling Profiling");
     println!("=========================");
 
-    let backend = NativeBackend::<f64>::new();
     let n_samples = 100_000;
 
     // Simple prior sampling
     println!("\nSampling {n_samples} values from each distribution:");
 
     let start = Instant::now();
-    let mut ctx = Context::new(backend.clone());
+    let mut ctx = Context::new();
 
     for i in 0u32..u32::try_from(n_samples).unwrap() {
-        let _ = ctx.sample(("normal", i), &normal(&backend, 0.0f64, 1.0f64)).unwrap();
+        let _ = ctx.sample(("normal", i), &normal(0.0f64, 1.0f64)).unwrap();
     }
 
     let elapsed = start.elapsed();
@@ -33,10 +31,10 @@ fn main() {
 
     // Beta sampling
     let start = Instant::now();
-    let mut ctx = Context::new(backend.clone());
+    let mut ctx = Context::new();
 
     for i in 0u32..u32::try_from(n_samples).unwrap() {
-        let _ = ctx.sample(("beta", i), &beta(&backend, 2.0f64, 5.0f64)).unwrap();
+        let _ = ctx.sample(("beta", i), &beta(2.0f64, 5.0f64)).unwrap();
     }
 
     let elapsed = start.elapsed();
@@ -44,10 +42,10 @@ fn main() {
 
     // Gamma sampling
     let start = Instant::now();
-    let mut ctx = Context::new(backend.clone());
+    let mut ctx = Context::new();
 
     for i in 0u32..u32::try_from(n_samples).unwrap() {
-        let _ = ctx.sample(("gamma", i), &gamma(&backend, 2.0f64, 1.0f64)).unwrap();
+        let _ = ctx.sample(("gamma", i), &gamma(2.0f64, 1.0f64)).unwrap();
     }
 
     let elapsed = start.elapsed();

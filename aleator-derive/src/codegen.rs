@@ -8,14 +8,14 @@ use syn::DeriveInput;
 
 use crate::parse::{FieldAttr, ModelField};
 
-/// Add backend parameter to distribution factory function call
-fn add_backend_to_distribution(dist_str: &str) -> TokenStream {
+/// Parse distribution factory function call and add f64 suffixes to float literals
+fn parse_distribution(dist_str: &str) -> TokenStream {
     // Extract distribution name and parameters
     if let Some(paren_idx) = dist_str.find('(') {
         let dist_name = &dist_str[..paren_idx];
         let params = &dist_str[paren_idx..];
 
-        // Insert backend as first parameter
+        // Extract parameters without parentheses
         let params_without_parens = &params[1..params.len() - 1];
 
         // Split parameters and add f64 suffix to float literals
@@ -37,7 +37,7 @@ fn add_backend_to_distribution(dist_str: &str) -> TokenStream {
             .collect::<Vec<_>>()
             .join(", ");
 
-        let new_call = format!("::aleator_core::{dist_name}(backend, {params_with_types})");
+        let new_call = format!("::aleator_core::{dist_name}({params_with_types})");
 
         new_call
             .parse()
@@ -70,30 +70,17 @@ pub fn generate_model_impl(input: &DeriveInput, fields: &[ModelField]) -> syn::R
             ///
             /// # Arguments
             ///
-            /// * `backend` - The computation backend to use for tensor operations
             /// * `rng` - Random number generator
-            pub fn sample<B>(backend: &B, rng: &mut ::fastrand::Rng) -> Self
-            where
-                B: ::aleator_core::backend::ComputeBackend + Clone,
-                B::Scalar: ::std::convert::From<f64> + ::aleator_core::backend::float_type::AleatorFloat,
-            {
+            pub fn sample(rng: &mut ::fastrand::Rng) -> Self {
                 #sample_impl
             }
 
             /// Compute the total log probability.
             ///
-            /// # Arguments
-            ///
-            /// * `backend` - The computation backend to use for tensor operations
-            ///
             /// # Returns
             ///
             /// The sum of log probabilities for all parameters
-            pub fn log_prob<B>(&self, backend: &B) -> B::Scalar
-            where
-                B: ::aleator_core::backend::ComputeBackend + Clone,
-                B::Scalar: ::std::convert::From<f64> + ::aleator_core::backend::float_type::AleatorFloat,
-            {
+            pub fn log_prob(&self) -> f64 {
                 #log_prob_impl
             }
 
@@ -140,10 +127,8 @@ fn generate_log_prob_method(fields: &[ModelField]) -> TokenStream {
     });
 
     quote! {
-        use ::aleator_core::backend::float_type::AleatorFloat;
-        use ::std::ops::AddAssign;
-        let mut total = B::Scalar::zero();
-        #(total.add_assign(#log_prob_exprs);)*
+        let mut total = 0.0f64;
+        #(total += #log_prob_exprs;)*
         total
     }
 }
@@ -181,30 +166,25 @@ fn generate_param_info(fields: &[ModelField]) -> TokenStream {
 
 /// Parse a distribution string and generate sampling code
 fn parse_distribution_sample(dist_str: &str) -> TokenStream {
-    // Parse the distribution string to add backend parameter
-    let dist_with_backend = add_backend_to_distribution(dist_str);
+    // Parse the distribution string
+    let dist_call = parse_distribution(dist_str);
     quote! {
         {
             use ::aleator_core::Distribution;
-            use ::aleator_core::backend::TensorOps;
-            use ::aleator_core::backend::float_type::AleatorFloat;
-            let dist = #dist_with_backend;
-            B::Scalar::to_f64(dist.sample(rng).as_scalar())
+            let dist = #dist_call;
+            dist.sample(rng)
         }
     }
 }
 
 /// Parse a distribution string and generate `log_prob` code
 fn parse_distribution_log_prob(dist_str: &str, field_name: &syn::Ident) -> TokenStream {
-    let dist_with_backend = add_backend_to_distribution(dist_str);
+    let dist_call = parse_distribution(dist_str);
     quote! {
         {
             use ::aleator_core::Distribution;
-            use ::aleator_core::backend::TensorOps;
-            use ::aleator_core::backend::float_type::AleatorFloat;
-            let dist = #dist_with_backend;
-            let value_tensor = backend.scalar(B::Scalar::from_f64(self.#field_name));
-            dist.log_prob(&value_tensor).as_scalar()
+            let dist = #dist_call;
+            dist.log_prob(self.#field_name)
         }
     }
 }

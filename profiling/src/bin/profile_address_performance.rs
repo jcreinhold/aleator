@@ -1,7 +1,7 @@
 //! Profile address system performance improvements
 
-use aleator::{Context, normal};
-use aleator_core::backend::NativeBackend;
+use aleator::Context;
+use aleator_core::distributions::normal;
 use std::time::Instant;
 
 fn main() {
@@ -11,19 +11,15 @@ fn main() {
     let n_iterations = 10_000;
     let n_params = 100;
 
-    // Test 1: Old string-based API
+    // Test 1: String-based addressing (backward compatibility)
     println!("Test 1: String-based addressing (backward compatibility)");
-    let backend = NativeBackend::<f64>::new();
-    let mut ctx = Context::new(backend);
+    let mut ctx = Context::new();
 
     let start = Instant::now();
     for i in 0u32..n_iterations {
         for j in 0u32..n_params {
             let _value = ctx
-                .sample(
-                    ("param", (i % 10) * n_params + j),
-                    &normal(ctx.backend(), 0.0f64, 1.0f64),
-                )
+                .sample(("param", (i % 10) * n_params + j), &normal(0.0f64, 1.0f64))
                 .unwrap();
         }
     }
@@ -34,13 +30,12 @@ fn main() {
 
     // Test 2: New static address API
     println!("\nTest 2: Static addressing (zero allocation)");
-    let backend = NativeBackend::<f64>::new();
-    let mut ctx = Context::new(backend);
+    let mut ctx = Context::new();
 
     let start = Instant::now();
     for _i in 0..n_iterations {
         for _j in 0..n_params {
-            let _value = ctx.sample("param", &normal(ctx.backend(), 0.0f64, 1.0f64)).unwrap();
+            let _value = ctx.sample("param", &normal(0.0f64, 1.0f64)).unwrap();
             // Note: This reuses the same address, which is not realistic
             // but shows the best-case performance
         }
@@ -52,16 +47,13 @@ fn main() {
 
     // Test 3: New indexed address API
     println!("\nTest 3: Indexed addressing (efficient loops)");
-    let backend = NativeBackend::<f64>::new();
-    let mut ctx = Context::new(backend);
+    let mut ctx = Context::new();
 
     let start = Instant::now();
     for i in 0..n_iterations {
         for j in 0..n_params {
             let index = (i % 10) * n_params + j;
-            let _value = ctx
-                .sample(("param", index), &normal(ctx.backend(), 0.0f64, 1.0f64))
-                .unwrap();
+            let _value = ctx.sample(("param", index), &normal(0.0f64, 1.0f64)).unwrap();
         }
     }
     let indexed_duration = start.elapsed();

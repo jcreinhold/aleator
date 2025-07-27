@@ -46,7 +46,7 @@ The COW magic:
 pub fn propose_copy(&self) -> Self {
     // Just clone Arc references - no actual data copying!
     Self {
-        sites: self.sites.clone(),  // HashMap<Address, Arc<Site>>
+        sites: self.sites.clone(), // HashMap<Address, Arc<Site>>
         total_log_prob: self.total_log_prob.clone(),
         generation: self.generation + 1,
     }

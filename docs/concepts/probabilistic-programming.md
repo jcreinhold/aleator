@@ -29,9 +29,8 @@ In probabilistic programming, functions return distributions over possible outpu
 
 ```rust
 use aleator::{Context, normal};
-use aleator_core::backend::NativeBackend;
 
-let mut ctx = Context::<NativeBackend>::new();
+let mut ctx = Context::new();
 let height = ctx.sample("height", &normal(1.0 + age * 0.1, 0.2))?;
 ```
 
@@ -72,10 +71,13 @@ The model runs "backward"—from observations to likely causes. This is Bayesian
 Once you've conditioned on data, inference algorithms explore which parameter values are plausible:
 
 ```rust
-use aleator::inference::{infer, InferenceConfig};
+use aleator::inference::{metropolis_hastings, MHConfig};
 
-let config = InferenceConfig::new(10000);
-let result = infer(|ctx| {
+let config = MHConfig::new()
+    .with_samples(10000)
+    .with_warmup(1000);
+
+let result = metropolis_hastings(|ctx| {
     // Your model here
     Ok(())
 }, config)?;
@@ -109,9 +111,8 @@ Here's how probabilistic programming handles it:
 
 ```rust
 use aleator::{beta, bernoulli, Context};
-use aleator_core::backend::NativeBackend;
 
-let mut ctx = Context::<NativeBackend>::new();
+let mut ctx = Context::new();
 
 // Each variant has an unknown conversion rate
 let rate_a = ctx.sample("rate_a", &beta(1.0, 1.0))?;
@@ -120,17 +121,17 @@ let rate_b = ctx.sample("rate_b", &beta(1.0, 1.0))?;
 // Observe conversions for each user
 for (i, &converted) in conversions_a.iter().enumerate() {
     ctx.observe(
-        &format!("obs_a_{}", i),
+        ("obs_a", i),
         &bernoulli(rate_a),
-        converted
+        if converted { 1.0 } else { 0.0 }
     )?;
 }
 
 for (i, &converted) in conversions_b.iter().enumerate() {
     ctx.observe(
-        &format!("obs_b_{}", i),
+        ("obs_b", i),
         &bernoulli(rate_b),
-        converted
+        if converted { 1.0 } else { 0.0 }
     )?;
 }
 

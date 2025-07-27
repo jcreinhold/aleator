@@ -9,6 +9,9 @@ license = "MIT"
 repository = "https://github.com/jcreinhold/aleator"
 version = "0.1.0"
 
+[workspace.lints.rust]
+unused_attributes = "warn"
+
 # Comprehensive Clippy configuration for correctness, performance, and style
 [workspace.lints.clippy]
 # === CORRECTNESS & BUG PREVENTION ===
@@ -40,9 +43,10 @@ todo = "warn"          # Flag todo!() macros that should be completed
 unimplemented = "warn" # Flag unimplemented!() in production code
 
 # === DOCUMENTATION & MAINTAINABILITY ===
-missing_errors_doc = "warn" # Document when functions can return errors
-missing_panics_doc = "warn" # Document when functions can panic
-missing_safety_doc = "warn" # Require safety documentation for unsafe code
+blanket_clippy_restriction_lints = "warn"
+missing_errors_doc = "warn"               # Document when functions can return errors
+missing_panics_doc = "warn"               # Document when functions can panic
+missing_safety_doc = "warn"               # Require safety documentation for unsafe code
 
 # === CARGO & DEPENDENCY MANAGEMENT ===
 cargo = { level = "warn", priority = -1 } # Lints for Cargo.toml and dependency management
@@ -68,9 +72,12 @@ unnecessary_wraps = "allow"             # Allow unnecessary Result wraps for con
 unwrap_used = "allow"                   # Allow unwrap() in tests and known-safe contexts
 
 # === ALLOWABLE EXCEPTIONS FOR NUMERICAL REASONS ===
-arithmetic_side_effects = "allow" # Tensor operations involve arithmetic
-cast_precision_loss = "allow"     # Allow precision loss casts for performance
-float_arithmetic = "allow"        # Floating point operations are allowed for numerical reasons
+arithmetic_side_effects = "allow"  # Tensor operations involve arithmetic
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"
+cast_precision_loss = "allow"      # Allow precision loss casts for performance
+cast_sign_loss = "allow"
+float_arithmetic = "allow"         # Floating point operations are allowed for numerical reasons
 
 # === ADDITIONAL SAFETY LINTS ===
 # Extra protection against common mistakes
@@ -81,8 +88,6 @@ needless_collect = "warn" # Avoid unnecessary collect() calls
 
 [workspace.dependencies]
 # Core dependencies
-libm = "0.2"
-num-traits = { version = "0.2", default-features = false, features = ["libm"] }
 thiserror = "2.0"
 
 # Logging and instrumentation

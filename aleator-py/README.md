@@ -1,34 +1,21 @@
 # Aleator Python Bindings
 
-High-performance Python bindings for [Aleator](https://github.com/your-org/aleator), a scalar-first probabilistic programming library implemented in Rust. These bindings provide direct access to optimized sampling algorithms with minimal overhead.
+Fast, simple probabilistic programming for Python. Direct access to Rust's performance with a Pythonic API.
 
-## Features
+## Why Aleator?
 
-- **Scalar-First Performance**: Direct f64 operations for minimal overhead
-- **Type Safe**: Full type hints and mypy compatibility for Python 3.13+
-- **Optimized Algorithms**: Ziggurat (normal), Marsaglia-Tsang (gamma), Johnk's (beta)
-- **Complete Distribution Set**: Normal, Beta, Uniform, Gamma, Bernoulli, Categorical
-- **MCMC Inference**: Metropolis-Hastings with R̂ convergence diagnostics
-- **Parallel Chains**: Multi-chain MCMC with automatic parallelization
-- **Zero Allocations**: All operations work with stack-allocated values
+Real engineering problems need probabilistic reasoning:
+
+- "Should I retry this failed request?"
+- "Is this metric anomalous?"
+- "What's the optimal cache size?"
+
+These aren't tensor problems. They're scalar problems. Aleator gives you blazing-fast probabilistic programming without the complexity.
 
 ## Installation
 
 ```bash
-pip install aleator-py
-```
-
-Or build from source with [maturin](https://github.com/PyO3/maturin):
-
-```bash
-# Install Rust toolchain if needed
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-
-# Clone and build
-git clone https://github.com/your-org/aleator
-cd aleator/aleator-py
-pip install maturin
-maturin develop --release
+pip install aleator
 ```
 
 ## Quick Start
@@ -36,201 +23,229 @@ maturin develop --release
 ```python
 import aleator
 
-# Define a simple model
-def coin_flip_model(ctx):
-    # Prior: uniform belief about coin fairness
-    p = ctx.sample("p", aleator.beta(1.0, 1.0))
-    
-    # Observed data: 7 heads, 3 tails
-    flips = [1, 0, 1, 1, 0, 1, 1, 1, 0, 1]
-    for i, flip in enumerate(flips):
-        ctx.observe(f"flip_{i}", aleator.bernoulli(p), float(flip))
 
-# Run MCMC inference
-mcmc = aleator.MetropolisHastings(
-    coin_flip_model,
-    aleator.MCMCConfig(num_samples=10000, warmup=1000, num_chains=4)
-)
-result = mcmc.run({})
+# Simple A/B test analysis
+def ab_test_model(ctx, data):
+    # Priors
+    rate_a = ctx.sample("rate_a", aleator.beta(1.0, 1.0))
+    rate_b = ctx.sample("rate_b", aleator.beta(1.0, 1.0))
 
-# Analyze results
-print(f"Posterior mean of p: {result.summary()['p']['mean']:.3f}")
-print(f"R-hat: {result.diagnostics.rhat['p']:.3f}")
+    # Observe the data
+    for click in data["clicks_a"]:
+        ctx.observe(
+            f"click_a_{click['id']}", aleator.bernoulli(rate_a), click["converted"]
+        )
+
+    for click in data["clicks_b"]:
+        ctx.observe(
+            f"click_b_{click['id']}", aleator.bernoulli(rate_b), click["converted"]
+        )
+
+
+# Run inference
+data = {
+    "clicks_a": [
+        {"id": i, "converted": float(i % 10 < 3)} for i in range(100)
+    ],  # 30% conversion
+    "clicks_b": [
+        {"id": i, "converted": float(i % 10 < 4)} for i in range(100)
+    ],  # 40% conversion
+}
+
+sampler = aleator.MetropolisHastings(ab_test_model, samples=10_000)
+result = sampler.run(data)
+
+# Check if B is better
+prob_b_better = np.mean(result.samples["rate_b"] > result.samples["rate_a"])
+print(f"Probability B is better: {prob_b_better:.1%}")
 ```
 
-## Usage Guide
+## Core Concepts
 
 ### Distributions
 
-Create and use probability distributions with scalar-first API:
+Direct, simple constructors:
 
 ```python
-# Continuous distributions - direct factory functions
-normal = aleator.normal(0.0, 1.0)        # mean=0, std=1
-beta = aleator.beta(2.0, 2.0)           # alpha=2, beta=2
-uniform = aleator.uniform(0.0, 10.0)    # low=0, high=10
-gamma = aleator.gamma(2.0, 1.0)         # shape=2, rate=1
+# Continuous
+normal = aleator.normal(mean=0, std=1)
+beta = aleator.beta(alpha=2, beta=5)
+uniform = aleator.uniform(low=0, high=10)
+gamma = aleator.gamma(shape=2, rate=1)
 
-# Discrete distributions
-bernoulli = aleator.bernoulli(0.7)                      # p=0.7
-categorical = aleator.categorical([0.2, 0.5, 0.3])      # probs
+# Discrete
+bernoulli = aleator.bernoulli(p=0.7)
+categorical = aleator.categorical(probs=[0.2, 0.5, 0.3])
 
-# Sampling - returns scalar float directly
-sample = normal.sample()                 # Minimal overhead
-sample_seeded = normal.sample(seed=42)   # Deterministic
-
-# Log probabilities - direct f64 operations
-log_p = normal.log_prob(0.0)            # Fast computation
+# Direct sampling - returns float
+sample = normal.sample()  # No tensors, just a number
 ```
 
-### Context-based Modeling
+### Context API
 
-Build probabilistic models using the Context API:
+Clean, intuitive model building:
 
 ```python
-def hierarchical_model(ctx):
-    # Hyperpriors - direct scalar values
-    group_mean = ctx.sample("group_mean", aleator.normal(0.0, 10.0))
-    group_std = ctx.sample("group_std", aleator.gamma(2.0, 2.0))
-    
-    # Individual parameters
-    n_individuals = 10
-    for i in range(n_individuals):
-        # Sample individual effect - note group_std is used directly
-        theta_i = ctx.sample(f"theta_{i}", aleator.normal(group_mean, group_std))
-        
-        # Observations for individual i
-        for j, obs in enumerate(observations[i]):
-            ctx.observe(f"obs_{i}_{j}", aleator.normal(theta_i, 1.0), obs)
+def my_model(ctx):
+    # Sample from priors
+    temperature = ctx.sample("temp", aleator.normal(20, 2))
+
+    # Observe data
+    ctx.observe("sensor_1", aleator.normal(temperature, 0.1), 19.8)
+    ctx.observe("sensor_2", aleator.normal(temperature, 0.1), 20.1)
 ```
 
 ### MCMC Inference
 
-Configure and run MCMC sampling:
+Production-ready with parallel chains:
 
 ```python
-# Configure MCMC
-config = aleator.MCMCConfig(
-    num_samples=10000,     # Post-warmup samples per chain
-    warmup=1000,          # Warmup iterations per chain
-    num_chains=4,         # Number of parallel chains
-    seed=42,              # Random seed for reproducibility
-    progress_bar=True,    # Show sampling progress
+# Configure sampler
+sampler = aleator.MetropolisHastings(
+    model_fn=my_model,
+    samples=10_000,
+    warmup=1_000,
+    chains=4,  # Parallel chains
 )
 
-# Create sampler and run
-mcmc = aleator.MetropolisHastings(model_function, config)
-result = mcmc.run({})  # Empty dict for models without data
+# Run inference
+result = sampler.run()
 
-# Or with observed data
-data = {"observations": [1.2, 0.8, 1.5, 0.9]}
-result = mcmc.run(data)
+# Automatic diagnostics
+print(f"R-hat: {result.diagnostics.rhat}")  # Should be < 1.01
+print(f"ESS: {result.diagnostics.ess}")  # Effective sample size
 ```
 
-### Analyzing Results
+## Real-World Examples
 
-Work with MCMC results:
+### Anomaly Detection
 
 ```python
-# Summary statistics for all parameters
-summary = result.summary()
-for param, stats in summary.items():
-    print(f"{param}: mean={stats['mean']:.3f}, std={stats['std']:.3f}")
-    print(f"  95% CI: [{stats['2.5%']:.3f}, {stats['97.5%']:.3f}]")
+def anomaly_detector(history):
+    """Check if latest value is anomalous"""
+    mean = np.mean(history[:-1])
+    std = np.std(history[:-1])
 
-# Access raw samples as dict of arrays
-samples = result.samples  # Dict[str, List[float]]
+    # How likely is the latest value?
+    dist = aleator.normal(mean, std)
+    log_prob = dist.log_prob(history[-1])
 
-# Convergence diagnostics
-diag = result.diagnostics
-for param, rhat in diag.rhat.items():
-    print(f"{param}: R-hat={rhat:.3f}, ESS={diag.ess[param]:.0f}")
-
-print(f"Overall acceptance rate: {diag.acceptance_rate:.2%}")
-
-# Check convergence
-if max(diag.rhat.values()) > 1.01:
-    print("Warning: Chains may not have converged (R-hat > 1.01)")
+    # Very unlikely = anomaly
+    return log_prob < -6  # ~0.0025 probability
 ```
 
-## API Reference
+### Service Reliability
 
-### Core Classes
+```python
+def estimate_uptime(ctx, outages):
+    # Prior: most services are reliable
+    mtbf = ctx.sample("mtbf", aleator.gamma(100, 1))  # Mean time between failures
 
-- `Context`: Execution context for probabilistic programs
-- `ExecutionTrace`: Record of all sample/observe operations
-- `TraceSite`: Individual sample or observation site
+    # Observe outage intervals
+    for i, interval in enumerate(outages):
+        ctx.observe(f"interval_{i}", aleator.exponential(1 / mtbf), interval)
 
-### Distributions
+    return mtbf
 
-- `Normal(mean, std)`: Normal/Gaussian distribution
-- `Beta(alpha, beta)`: Beta distribution
-- `Uniform(low, high)`: Continuous uniform distribution
-- `Gamma(shape, rate)`: Gamma distribution
-- `Bernoulli(p)`: Bernoulli distribution
-- `Categorical(probs)`: Categorical distribution
 
-### MCMC
+# Estimate from data
+sampler = aleator.MetropolisHastings(estimate_uptime, samples=5_000)
+result = sampler.run([24, 48, 12, 96, 36])  # Hours between outages
 
-- `MetropolisHastings(step_size)`: MH sampler
-- `MCMCConfig(...)`: MCMC configuration
-- `MCMCResult`: Container for samples and diagnostics
-- `ChainDiagnostics`: Convergence metrics
+print(f"Expected uptime: {result.mean('mtbf'):.1f} hours")
+```
 
-### Initialization Methods
+### Capacity Planning
 
-- `from_prior()`: Initialize from prior distribution
-- `from_value(values)`: Initialize from specific values
-- `jittered(scale)`: Initialize with random jitter
+```python
+def capacity_model(ctx, usage_data):
+    # Model parameters
+    base_load = ctx.sample("base", aleator.normal(50, 10))
+    peak_factor = ctx.sample("peak", aleator.gamma(2, 1))
+    noise = ctx.sample("noise", aleator.gamma(2, 1))
 
-## Performance Notes
+    # Observe usage patterns
+    for t, usage in enumerate(usage_data):
+        hour = t % 24
+        is_peak = 9 <= hour <= 17
+        expected = base_load * (peak_factor if is_peak else 1.0)
+        ctx.observe(f"usage_{t}", aleator.normal(expected, noise), usage)
+```
 
-The bindings are optimized for scalar-first performance:
+## Performance
 
-1. **Direct Operations**: All distributions return f64 scalars directly
-2. **Optimized Algorithms**: 
-   - Normal: Ziggurat algorithm for fast sampling
-   - Gamma: Marsaglia-Tsang method
-   - Beta: Johnk's method for α,β < 1, gamma ratio otherwise
-3. **Zero Allocations**: Stack-based operations throughout
-4. **Parallel Chains**: Multiple chains run in parallel using Rust threads
-5. **GIL Management**: Long operations release the GIL with periodic signal checks
+Aleator is fast because it's simple:
 
-Run the benchmarks with `pytest benchmarks/` to measure performance on your system.
+- **Direct f64 operations** - No tensor overhead
+- **Optimized algorithms** - Ziggurat for normal, Marsaglia-Tsang for gamma
+- **Parallel chains** - Automatic parallelization
+- **Zero-copy integration** - NumPy arrays without copying
+
+Benchmark on your system:
+
+```bash
+python -m pytest benchmarks/ -v
+```
+
+## Advanced Features
+
+### Custom Initialization
+
+```python
+# Start from specific values
+init = aleator.from_value({"param1": 0.5, "param2": 1.0})
+
+# Or with jitter
+init = aleator.jittered(scale=0.1)
+
+sampler = aleator.MetropolisHastings(model, init=init)
+```
+
+### Trace Analysis
+
+```python
+# Get full execution trace
+ctx = aleator.Context()
+model(ctx)
+trace = ctx.trace()
+
+# Analyze random choices
+for site in trace.sites:
+    print(f"{site.name}: {site.value} (log_p={site.log_prob})")
+```
+
+### Progress Monitoring
+
+```python
+sampler = aleator.MetropolisHastings(
+    model,
+    samples=100_000,
+    progress=True,  # Show progress bar
+)
+```
 
 ## Development
 
-This package is built with [maturin](https://github.com/PyO3/maturin) and PyO3.
+Built with Rust and PyO3 for maximum performance.
 
-### Building
+### Building from source
 
 ```bash
-# Development build
-maturin develop
+# Install Rust
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 
-# Release build
+# Build with maturin
+pip install maturin
 maturin develop --release
-
-# Build wheel
-maturin build --release
 ```
 
-### Testing
+### Running tests
 
 ```bash
-# Run tests
 pytest tests/
-
-# With coverage
-pytest tests/ --cov=aleator_py
-```
-
-### Type Checking
-
-```bash
-mypy aleator_py/
+mypy aleator/
 ```
 
 ## License
 
-Same as the main Aleator project.
+Licensed under Apache 2.0 or MIT at your option.

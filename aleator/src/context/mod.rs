@@ -27,24 +27,21 @@
 //!
 //! ```
 //! use aleator::context::Context;
-//! use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
 //! use aleator_core::distributions;
 //!
-//! // Create backend and context
-//! let backend = NativeBackend::<f64>::new();
-//! let mut ctx = Context::<NativeBackend<f64>>::new(backend.clone());
+//! // Create context
+//! let mut ctx = Context::new();
 //!
-//! // Sample from distributions
-//! let dist = distributions::normal(&backend, 0.0, 1.0);
+//! // Sample from distributions  
+//! let dist = distributions::normal(0.0, 1.0);
 //! let x = ctx.sample("x", &dist).unwrap();
 //!
 //! // Observe data
-//! ctx.observe("data", &dist, backend.scalar(1.5)).unwrap();
+//! ctx.observe("data", &dist, 1.5).unwrap();
 //!
 //! // Get the trace
-//! let trace = ctx.trace();
-//! let trace_read = trace.read().unwrap();
-//! println!("Total log probability: {}", trace_read.total_log_prob().as_scalar());
+//! let trace = ctx.trace().unwrap();
+//! println!("Total log probability: {}", trace.total_log_prob());
 //! ```
 
 #[allow(clippy::module_inception)]

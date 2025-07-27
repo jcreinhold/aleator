@@ -1,8 +1,6 @@
 //! Identity transformation for unconstrained parameters.
 
 use super::ParameterTransform;
-use aleator_core::backend::ComputeBackend;
-use aleator_core::backend::float_type::AleatorFloat;
 
 /// Identity transform for unconstrained parameters.
 ///
@@ -11,21 +9,21 @@ use aleator_core::backend::float_type::AleatorFloat;
 #[derive(Debug, Clone, Copy)]
 pub struct IdentityTransform;
 
-impl<B: ComputeBackend> ParameterTransform<B> for IdentityTransform {
-    fn transform(&self, _backend: &B, constrained: &B::Tensor) -> B::Tensor {
-        constrained.clone()
+impl ParameterTransform for IdentityTransform {
+    fn transform(&self, constrained: f64) -> f64 {
+        constrained
     }
 
-    fn inverse_transform(&self, _backend: &B, unconstrained: &B::Tensor) -> B::Tensor {
-        unconstrained.clone()
+    fn inverse_transform(&self, unconstrained: f64) -> f64 {
+        unconstrained
     }
 
-    fn log_abs_det_jacobian(&self, backend: &B, _unconstrained: &B::Tensor) -> B::Tensor {
+    fn log_abs_det_jacobian(&self, _unconstrained: f64) -> f64 {
         // For identity transform, jacobian is 1, log(1) = 0
-        backend.scalar(B::Scalar::zero())
+        0.0
     }
 
-    fn is_valid_constrained(&self, _constrained: &B::Tensor) -> bool {
+    fn is_valid_constrained(&self, _constrained: f64) -> bool {
         true // All values are valid
     }
 }
@@ -33,31 +31,24 @@ impl<B: ComputeBackend> ParameterTransform<B> for IdentityTransform {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aleator_core::backend::{NativeBackend, TensorOps};
 
-    // Minimal unit test for internal implementation details
     #[test]
     fn identity_transform_preserves_zero() {
-        let backend = NativeBackend::<f64>::new();
         let transform = IdentityTransform;
-        let zero = backend.scalar(<f64 as AleatorFloat>::zero());
+        let zero = 0.0;
 
         // Internal detail: identity transform should preserve exact zero
-        let result =
-            <IdentityTransform as ParameterTransform<NativeBackend<f64>>>::transform(&transform, &backend, &zero);
-        assert!(result.as_scalar().abs() < f64::EPSILON);
+        let result = transform.transform(zero);
+        assert!(result.abs() < f64::EPSILON);
     }
 
     #[test]
     fn identity_transform_has_zero_jacobian() {
-        let backend = NativeBackend::<f64>::new();
         let transform = IdentityTransform;
-        let value = backend.scalar(<f64 as AleatorFloat>::from_f64(42.0));
+        let value = 42.0;
 
         // Internal detail: log jacobian is always exactly zero
-        let log_jac = <IdentityTransform as ParameterTransform<NativeBackend<f64>>>::log_abs_det_jacobian(
-            &transform, &backend, &value,
-        );
-        assert!(log_jac.as_scalar().abs() < f64::EPSILON);
+        let log_jac = transform.log_abs_det_jacobian(value);
+        assert!(log_jac.abs() < f64::EPSILON);
     }
 }

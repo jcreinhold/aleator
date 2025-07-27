@@ -18,9 +18,8 @@ Let's make this real. You find a coin and want to know if it's fair. You flip it
 
 ```rust
 use aleator::{beta, bernoulli, Context};
-use aleator_core::backend::NativeBackend;
 
-let mut ctx = Context::<NativeBackend>::new();
+let mut ctx = Context::new();
 
 // Our belief about the coin's bias (0.5 = fair)
 let bias = ctx.sample("bias", &beta(1.0, 1.0))?; // Uniform prior
@@ -28,7 +27,7 @@ let bias = ctx.sample("bias", &beta(1.0, 1.0))?; // Uniform prior
 // Flip the coin 10 times
 let flips = vec![1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0]; // 7 heads
 for (i, &flip) in flips.iter().enumerate() {
-    ctx.observe(("flip", u32::try_from(i).unwrap()), &bernoulli(bias), flip)?;
+    ctx.observe(("flip", i), &bernoulli(bias), flip)?;
 }
 ```
 
@@ -53,15 +52,14 @@ The simplest way to do Bayesian inference is to:
 3. Keep the guess only if it matches your observed data
 
 ```rust
-use aleator::inference::{infer, InferenceConfig, Algorithm};
+use aleator::inference::{forward_sampling, InferenceConfig};
 
-// Forward sampling with rejection (conceptual - actual API uses MCMC)
-let config = InferenceConfig::new(1000)
-    .with_algorithm(Algorithm::ForwardSampling);
-let result = infer(|ctx| {
+// Forward sampling
+let config = InferenceConfig::new(1000);
+let result = forward_sampling(|ctx| {
     // Your model here
     Ok(())
-}, config)?;
+}, &config)?;
 ```
 
 This works great when your observations aren't too surprising. But if you're looking for a needle in a haystack (rare events), you'll be sampling forever.
@@ -75,14 +73,15 @@ Markov Chain Monte Carlo (MCMC) is smarter. Instead of starting from scratch eac
 Think of it like this: you're exploring a dark landscape with a flashlight, looking for the highest peaks. MCMC says: "Take a step in a random direction. If you're going uphill (better fit to data), definitely take the step. If you're going downhill, maybe take it anyway (to avoid getting stuck)."
 
 ```rust
-use aleator::inference::{infer, InferenceConfig, Algorithm};
+use aleator::inference::{metropolis_hastings, MHConfig};
+use aleator::normal;
 
 // MCMC with Metropolis-Hastings
-let config = InferenceConfig::new(10000)
-    .with_algorithm(Algorithm::MetropolisHastings)
+let config = MHConfig::new()
+    .with_samples(10000)
     .with_warmup(1000);
 
-let result = infer(|ctx| {
+let result = metropolis_hastings(|ctx| {
     // Your model - MCMC will explore the parameter space
     let param = ctx.sample("param", &normal(0.0, 1.0))?;
     ctx.observe("data", &normal(param, 0.1), observed_value)?;

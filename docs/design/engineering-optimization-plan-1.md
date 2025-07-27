@@ -14,15 +14,15 @@ This document provides a standalone, actionable plan for extracting tensor suppo
 
    ```rust
    // What users write:
-   let bias = ctx.sample("bias", &beta(ctx.backend(), 2.0, 5.0))?;
-   let bias_value = bias.as_scalar();  // Always needed!
-
-   // What actually happens:
-   // 1. Allocate tensor wrapper (~100ns)
-   // 2. Virtual dispatch through backend trait (~50ns)
-   // 3. Box allocation for dynamic dispatch (~150ns)
-   // 4. Extract scalar from tensor (~20ns)
-   // Total: ~320ns for what should be ~10ns
+      let bias = ctx.sample("bias", &beta(ctx.backend(), 2.0, 5.0))?;
+      let bias_value = bias.as_scalar();  // Always needed!
+   
+      // What actually happens:
+      // 1. Allocate tensor wrapper (~100ns)
+      // 2. Virtual dispatch through backend trait (~50ns)
+      // 3. Box allocation for dynamic dispatch (~150ns)
+      // 4. Extract scalar from tensor (~20ns)
+      // Total: ~320ns for what should be ~10ns
    ```
 
 2. **Backend coupling prevents optimization**:
@@ -81,18 +81,18 @@ mkdir -p src/{backend,distributions,inference,context}
 
 ```toml
 [package]
-name = "aleator-tensor"
-version = "0.1.0"
 authors = ["Jacob Reinhold"]
+description = "Tensor and autodiff support for Aleator probabilistic programming"
 edition = "2021"
 license = "MIT"
-description = "Tensor and autodiff support for Aleator probabilistic programming"
+name = "aleator-tensor"
+version = "0.1.0"
 
 [dependencies]
 aleator-core = { path = "../aleator-core", version = "0.1.0" }
 burn = { version = "0.18.0", features = ["autodiff", "ndarray"] }
-thiserror = "2.0"
 num-traits = "0.2"
+thiserror = "2.0"
 
 [dev-dependencies]
 criterion = "0.6"
@@ -193,8 +193,8 @@ mv aleator/src/inference/autodiff aleator-tensor/src/inference/
 //! - Gradient information significantly improves convergence
 //! - The 240x performance penalty is acceptable
 
-use aleator_core::Program;
 use crate::backend::ComputeBackend;
+use aleator_core::Program;
 
 pub struct HMC<B: ComputeBackend> {
     // Existing implementation
@@ -255,7 +255,7 @@ impl<T> NativeBackend<T> {
 // aleator-core/src/distributions/factory.rs
 //! Transition strategy: Support both APIs temporarily
 
-use crate::distributions::{Normal, Beta};
+use crate::distributions::{Beta, Normal};
 
 /// Create normal distribution (new scalar API)
 pub fn normal(mean: f64, std: f64) -> Normal {
@@ -281,11 +281,11 @@ pub use normal_with_backend as normal;
 # /Cargo.toml (workspace root)
 [workspace]
 members = [
-    "aleator",
-    "aleator-core",
-    "aleator-derive",
-    "aleator-tensor",  # New crate
-    "aleator-py",
+  "aleator",
+  "aleator-core",
+  "aleator-derive",
+  "aleator-py",
+  "aleator-tensor", # New crate
 ]
 
 [workspace.dependencies]
@@ -299,8 +299,8 @@ burn = { version = "0.18.0", features = ["autodiff", "ndarray"] }
 # aleator/Cargo.toml
 [features]
 default = ["scalar-only"]
-scalar-only = []  # New fast path
-tensor = ["dep:aleator-tensor"]  # Opt-in complexity
+scalar-only = []                # New fast path
+tensor = ["dep:aleator-tensor"] # Opt-in complexity
 
 [dependencies]
 aleator-core = { path = "../aleator-core" }
@@ -392,7 +392,7 @@ You DON'T need it for:
    // Before
    use aleator::backend::BurnBackend;
    use aleator::inference::HMC;
-
+   
    // After
    use aleator_tensor::{BurnBackend, HMC};
    ```

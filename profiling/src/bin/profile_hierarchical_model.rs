@@ -3,7 +3,6 @@
 use aleator::context::MCMCContext;
 use aleator::inference::MCMCConfig;
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
-use aleator_core::backend::{NativeBackend, TensorOps};
 use aleator_core::distributions::{gamma, normal};
 use std::time::Instant;
 
@@ -28,36 +27,30 @@ fn main() {
 
         let result = sampler
             .sample(
-                |ctx: &mut MCMCContext<NativeBackend<f64>>| {
+                |ctx: &mut MCMCContext| {
                     // Hyperpriors
-                    let global_mean = ctx.sample("global_mean", &normal(ctx.backend(), 0.0f64, 5.0f64))?;
-                    let global_mean_scalar = global_mean.as_scalar();
+                    let global_mean = ctx.sample("global_mean", &normal(0.0f64, 5.0f64))?;
 
-                    let global_std = ctx.sample("global_std", &gamma(ctx.backend(), 2.0f64, 2.0f64))?;
-                    let global_std_scalar = global_std.as_scalar();
+                    let global_std = ctx.sample("global_std", &gamma(2.0f64, 2.0f64))?;
 
                     // Group-level
                     for group in 0u32..n_groups {
-                        let group_mean = ctx.sample(
-                            ("group_mean", group),
-                            &normal(ctx.backend(), global_mean_scalar, global_std_scalar),
-                        )?;
-                        let group_mean_scalar = group_mean.as_scalar();
+                        let group_mean = ctx.sample(("group_mean", group), &normal(global_mean, global_std))?;
 
                         // Observations
                         for obs in 0u32..obs_per_group {
                             #[allow(clippy::cast_lossless)]
-                            let value = 0.1f64.mul_add(obs as f64, group_mean_scalar);
-                            let observation = ctx.backend().scalar(value);
+                            let value = 0.1f64.mul_add(obs as f64, group_mean);
+                            let observation = value;
                             ctx.observe(
                                 ("obs", group * obs_per_group + obs),
-                                &normal(ctx.backend(), group_mean_scalar, 1.0f64),
+                                &normal(group_mean, 1.0f64),
                                 observation,
                             )?;
                         }
                     }
 
-                    Ok(global_mean_scalar)
+                    Ok(global_mean)
                 },
                 config,
             )

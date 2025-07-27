@@ -6,102 +6,82 @@
 use aleator::context::MCMCContext;
 use aleator::inference::MCMCConfig;
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
-use aleator_core::backend::{NativeBackend, TensorOps};
 use aleator_core::distributions::{bernoulli, beta, gamma, normal};
 use std::iter::zip;
 use std::time::Instant;
 
 /// Simple coin flip model with Beta-Bernoulli conjugacy
-fn coin_flip_model(ctx: &mut MCMCContext<NativeBackend<f64>>) -> Result<f64, aleator::context::ContextError> {
+fn coin_flip_model(ctx: &mut MCMCContext) -> Result<f64, aleator::context::ContextError> {
     // Prior on bias
-    let bias = ctx.sample("bias", &beta(ctx.backend(), 1.0f64, 1.0f64))?;
-    let bias_scalar = bias.as_scalar();
+    let bias = ctx.sample("bias", &beta(1.0f64, 1.0f64))?;
 
     // Observe 10 coin flips (all heads for strong likelihood)
     for i in 0u32..10 {
-        let observation = ctx.backend().scalar(1.0f64);
-        ctx.observe(("flip", i), &bernoulli(ctx.backend(), bias_scalar), observation)?;
+        let observation = 1.0f64;
+        ctx.observe(("flip", i), &bernoulli(bias), observation)?;
     }
 
-    Ok(bias_scalar)
+    Ok(bias)
 }
 
 /// Normal-Normal conjugate model
-fn normal_model(ctx: &mut MCMCContext<NativeBackend<f64>>) -> Result<f64, aleator::context::ContextError> {
+fn normal_model(ctx: &mut MCMCContext) -> Result<f64, aleator::context::ContextError> {
     // Prior on mean
-    let mean = ctx.sample("mean", &normal(ctx.backend(), 0.0f64, 10.0f64))?;
-    let mean_scalar = mean.as_scalar();
+    let mean = ctx.sample("mean", &normal(0.0f64, 10.0f64))?;
 
     // Observe data points
     let data = [1.2, 0.8, 1.5, 0.9, 1.1, 1.3, 0.7, 1.4, 1.0, 1.2];
     for (i, &obs) in zip(0u32..u32::try_from(data.len()).unwrap(), data.iter()) {
-        let observation = ctx.backend().scalar(obs);
-        ctx.observe(("obs", i), &normal(ctx.backend(), mean_scalar, 1.0f64), observation)?;
+        let observation = obs;
+        ctx.observe(("obs", i), &normal(mean, 1.0f64), observation)?;
     }
 
-    Ok(mean_scalar)
+    Ok(mean)
 }
 
 /// Gamma-Poisson model (tests transform performance)
-fn gamma_poisson_model(ctx: &mut MCMCContext<NativeBackend<f64>>) -> Result<f64, aleator::context::ContextError> {
+fn gamma_poisson_model(ctx: &mut MCMCContext) -> Result<f64, aleator::context::ContextError> {
     // Prior on rate parameter
-    let rate = ctx.sample("rate", &gamma(ctx.backend(), 2.0f64, 1.0f64))?;
-    let rate_scalar = rate.as_scalar();
+    let rate = ctx.sample("rate", &gamma(2.0f64, 1.0f64))?;
 
     // For now, observe via Normal approximation since we don't have Poisson yet
     // This still tests the log transform on Gamma
     let data = [3.0, 5.0, 2.0, 4.0, 6.0, 3.0, 4.0, 5.0];
     for (i, &obs) in zip(0u32..u32::try_from(data.len()).unwrap(), data.iter()) {
         // Approximate Poisson likelihood with Normal
-        let observation = ctx.backend().scalar(obs);
-        ctx.observe(
-            ("count", i),
-            &normal(ctx.backend(), rate_scalar, rate_scalar.sqrt()),
-            observation,
-        )?;
+        let observation = obs;
+        ctx.observe(("count", i), &normal(rate, rate.sqrt()), observation)?;
     }
 
-    Ok(rate_scalar)
+    Ok(rate)
 }
 
 /// Hierarchical model (tests nested sampling and string allocation performance)
-fn hierarchical_model(ctx: &mut MCMCContext<NativeBackend<f64>>) -> Result<f64, aleator::context::ContextError> {
+fn hierarchical_model(ctx: &mut MCMCContext) -> Result<f64, aleator::context::ContextError> {
     // Hyperprior
-    let global_mean = ctx.sample("global_mean", &normal(ctx.backend(), 0.0f64, 5.0f64))?;
-    let global_mean_scalar = global_mean.as_scalar();
+    let global_mean = ctx.sample("global_mean", &normal(0.0f64, 5.0f64))?;
 
-    let global_std = ctx.sample("global_std", &gamma(ctx.backend(), 2.0f64, 2.0f64))?;
-    let global_std_scalar = global_std.as_scalar();
+    let global_std = ctx.sample("global_std", &gamma(2.0f64, 2.0f64))?;
 
     // Group-level parameters
     let n_groups = 5;
 
     for group in 0u32..n_groups {
-        let group_mean = ctx.sample(
-            ("group_mean", group),
-            &normal(ctx.backend(), global_mean_scalar, global_std_scalar),
-        )?;
+        let group_mean = ctx.sample(("group_mean", group), &normal(global_mean, global_std))?;
 
         // Observations per group
         for obs_idx in 0u32..10 {
             #[allow(clippy::cast_lossless)]
             let value = 0.2f64.mul_add(obs_idx as f64, 0.1f64.mul_add(group as f64, 0.5));
-            let observation = ctx.backend().scalar(value);
-            ctx.observe(
-                ("obs", group * 10 + obs_idx),
-                &normal(ctx.backend(), group_mean.as_scalar(), 1.0f64),
-                observation,
-            )?;
+            let observation = value;
+            ctx.observe(("obs", group * 10 + obs_idx), &normal(group_mean, 1.0f64), observation)?;
         }
     }
 
-    Ok(global_mean_scalar)
+    Ok(global_mean)
 }
 
-fn run_profiling_session(
-    name: &str,
-    model_fn: fn(&mut MCMCContext<NativeBackend<f64>>) -> Result<f64, aleator::context::ContextError>,
-) {
+fn run_profiling_session(name: &str, model_fn: fn(&mut MCMCContext) -> Result<f64, aleator::context::ContextError>) {
     println!("\n{}", "=".repeat(60));
     println!("Profiling: {name}");
     println!("{}", "=".repeat(60));

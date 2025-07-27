@@ -14,9 +14,13 @@ version.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["derive"]
+derive = ["dep:aleator-derive"]
+
 [dependencies]
 aleator-core = { path = "../aleator-core", version = "0.1.0" }
-aleator-derive = { path = "../aleator-derive", version = "0.1.0" }
+aleator-derive = { path = "../aleator-derive", version = "0.1.0", optional = true }
 fastrand = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
@@ -27,7 +31,6 @@ approx = { workspace = true }
 criterion = { workspace = true, features = ["html_reports"] }
 doc-comment = { workspace = true }
 proptest = { workspace = true }
-rand = "0.9"                                                  # Only for rng_bottleneck_test.rs performance comparison
 
 [[bench]]
 harness = false

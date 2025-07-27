@@ -19,7 +19,7 @@ aleator/
 ### Key Design Principles
 
 1. **Simple Made Easy**: Following Rich Hickey's philosophy, we maintain simple abstractions that do one thing well
-2. **Backend Abstraction**: All distributions are generic over `ComputationBackend` for future autodiff
+2. **Scalar-First Design**: Direct f64 operations throughout - no backends, no tensors, just fast floating-point math
 3. **Type Safety**: Mathematical constraints enforced at compile time
 4. **Minimal API Surface**: Factory functions provide the primary interface
 
@@ -74,8 +74,8 @@ uv run pytest tests/          # Run tests
 
 ### aleator-core
 
-- **backend/**: `ComputateBackend` trait backend implementations like `NativeBackend`
 - **distributions/**: All probability distributions with factory functions
+- **sampling.rs**: RNG utilities and sampling infrastructure
 
 ### aleator
 
@@ -126,11 +126,13 @@ Pattern: `<category>_<specific>_<type>.rs`
 
 ### Example File Naming Convention
 
-Pattern: `tutorial_<number>_<topic>.rs`
+Pattern: `<engineering_use_case>.rs`
 
-- `tutorial_01_weather_prediction.rs` - Basic sampling and probabilistic programs
-- `tutorial_02_uncertainty_modeling.rs` - Continuous distributions and uncertainty
-- `tutorial_03_linear_predictions.rs` - Linear regression and parameter estimation
+- `retry_strategy.rs` - Intelligent retry decisions using expected value
+- `anomaly_detection.rs` - Production metric anomaly detection
+- `ab_testing.rs` - Bayesian A/B test analysis
+- `sensor_calibration.rs` - Sensor drift and calibration modeling
+- `service_reliability.rs` - Circuit breakers and SLA calculations
 
 ## Best Practices
 

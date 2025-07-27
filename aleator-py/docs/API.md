@@ -84,7 +84,7 @@ config = aleator.HMCConfig(
     adapt_mass_matrix=True,
     adapt_step_size=True,
     target_accept_rate=0.65,
-    max_energy_divergence=1000.0
+    max_energy_divergence=1000.0,
 )
 ```
 
@@ -95,6 +95,7 @@ def model(ctx):
     # ctx is MCMCContext
     backend = ctx.backend()  # Note: method call
     x = ctx.sample("x", aleator.normal(backend, 0.0, 1.0))
+
 
 hmc = aleator.HMC(model, config)  # model is required first parameter
 samples = hmc.sample(num_samples=1000, num_warmup=500)

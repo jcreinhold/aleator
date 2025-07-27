@@ -2,72 +2,50 @@
 
 use aleator::context::ContextError;
 use aleator::{Context, gamma, normal};
-use aleator_core::backend::{NativeBackend, TensorOps};
 use std::time::Instant;
 
-fn hierarchical_model_old(
-    ctx: &mut Context<NativeBackend<f64>>,
-    n_groups: usize,
-    obs_per_group: usize,
-) -> Result<(), ContextError> {
+fn hierarchical_model_old(ctx: &mut Context, n_groups: usize, obs_per_group: usize) -> Result<(), ContextError> {
     // Hyperpriors
-    let global_mean = ctx.sample("global_mean", &normal(ctx.backend(), 0.0f64, 5.0f64))?;
-    let global_mean_scalar = global_mean.as_scalar();
+    let global_mean = ctx.sample("global_mean", &normal(0.0f64, 5.0f64))?;
 
-    let global_std = ctx.sample("global_std", &gamma(ctx.backend(), 2.0f64, 2.0f64))?;
-    let global_std_scalar = global_std.as_scalar();
+    let global_std = ctx.sample("global_std", &gamma(2.0f64, 2.0f64))?;
 
     // Group-level
     for group in 0u32..u32::try_from(n_groups).unwrap() {
-        let group_mean = ctx.sample(
-            ("group_mean", group),
-            &normal(ctx.backend(), global_mean_scalar, global_std_scalar),
-        )?;
-        let group_mean_scalar = group_mean.as_scalar();
+        let group_mean = ctx.sample(("group_mean", group), &normal(global_mean, global_std))?;
 
         // Observations
         for obs in 0u32..u32::try_from(obs_per_group).unwrap() {
-            let value = 0.1f64.mul_add(f64::from(obs), group_mean_scalar);
+            let value = 0.1f64.mul_add(f64::from(obs), group_mean);
             ctx.observe(
                 ("group_obs", group * u32::try_from(obs_per_group).unwrap() + obs),
-                &normal(ctx.backend(), group_mean_scalar, 1.0f64),
-                ctx.backend().scalar(value),
+                &normal(group_mean, 1.0f64),
+                value,
             )?;
         }
     }
     Ok(())
 }
 
-fn hierarchical_model_new(
-    ctx: &mut Context<NativeBackend<f64>>,
-    n_groups: usize,
-    obs_per_group: usize,
-) -> Result<(), ContextError> {
+fn hierarchical_model_new(ctx: &mut Context, n_groups: usize, obs_per_group: usize) -> Result<(), ContextError> {
     // Hyperpriors - use static addresses
-    let global_mean = ctx.sample("global_mean", &normal(ctx.backend(), 0.0f64, 5.0f64))?;
-    let global_mean_scalar = global_mean.as_scalar();
+    let global_mean = ctx.sample("global_mean", &normal(0.0f64, 5.0f64))?;
 
-    let global_std = ctx.sample("global_std", &gamma(ctx.backend(), 2.0f64, 2.0f64))?;
-    let global_std_scalar = global_std.as_scalar();
+    let global_std = ctx.sample("global_std", &gamma(2.0f64, 2.0f64))?;
 
     // Group-level - use indexed addresses
     for group in 0..n_groups {
         let group_mean = ctx.sample(
             ("group_mean", u32::try_from(group).unwrap()),
-            &normal(ctx.backend(), global_mean_scalar, global_std_scalar),
+            &normal(global_mean, global_std),
         )?;
-        let group_mean_scalar = group_mean.as_scalar();
 
         // Observations - use hierarchical indexed addresses
         for obs in 0..obs_per_group {
-            let value = 0.1f64.mul_add(obs as f64, group_mean_scalar);
+            let value = 0.1f64.mul_add(obs as f64, group_mean);
             // Use a combined index for group and observation
             let combined_index = u32::try_from(group * obs_per_group + obs).unwrap();
-            ctx.observe(
-                ("obs", combined_index),
-                &normal(ctx.backend(), group_mean_scalar, 1.0f64),
-                ctx.backend().scalar(value),
-            )?;
+            ctx.observe(("obs", combined_index), &normal(group_mean, 1.0f64), value)?;
         }
     }
     Ok(())
@@ -91,8 +69,7 @@ fn main() {
         );
 
         // Test old string-based approach
-        let backend = NativeBackend::<f64>::new();
-        let mut ctx = Context::new(backend);
+        let mut ctx = Context::new();
 
         let start = Instant::now();
         for _ in 0..n_iterations {
@@ -103,8 +80,7 @@ fn main() {
             (n_iterations * (2 + n_groups + n_groups * obs_per_group)) as f64 / old_duration.as_secs_f64();
 
         // Test new indexed approach
-        let backend = NativeBackend::<f64>::new();
-        let mut ctx = Context::new(backend);
+        let mut ctx = Context::new();
 
         let start = Instant::now();
         for _ in 0..n_iterations {

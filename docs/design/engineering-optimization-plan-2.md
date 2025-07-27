@@ -26,7 +26,7 @@ With tensor support moved to `aleator-tensor`, we can now:
        mean: B::Tensor,
        std: B::Tensor,
    }
-
+   
    // After (simple, direct):
    pub struct Normal {
        mean: f64,
@@ -38,11 +38,11 @@ With tensor support moved to `aleator-tensor`, we can now:
 
    ```rust
    // Before (320ns overhead):
-   let sample = dist.sample(&mut rng);  // Returns B::Tensor
-   let value = sample.as_scalar();       // Extract f64
-
-   // After (direct, 10ns):
-   let value = dist.sample(&mut rng);   // Returns f64 directly
+      let sample = dist.sample(&mut rng);  // Returns B::Tensor
+      let value = sample.as_scalar();       // Extract f64
+   
+      // After (direct, 10ns):
+      let value = dist.sample(&mut rng);   // Returns f64 directly
    ```
 
 3. **Use Copy types everywhere**:
@@ -100,7 +100,11 @@ impl Normal {
     /// Panics if std <= 0 with a clear message about the invalid parameter.
     #[inline]
     pub fn new(mean: f64, std: f64) -> Self {
-        assert!(std > 0.0, "Standard deviation must be positive, got {}", std);
+        assert!(
+            std > 0.0,
+            "Standard deviation must be positive, got {}",
+            std
+        );
         Self {
             mean,
             std,
@@ -163,7 +167,9 @@ impl Distribution for Normal {
         self.log_prob(x)
     }
 
-    fn name(&self) -> &'static str { "Normal" }
+    fn name(&self) -> &'static str {
+        "Normal"
+    }
 
     fn params(&self) -> Vec<(&'static str, f64)> {
         vec![("mean", self.mean), ("std", self.std)]
@@ -176,12 +182,11 @@ impl Distribution for Normal {
 #### 2.1 Direct scalar context
 
 ```rust
-// aleator-core/src/context.rs
 //! Execution context optimized for scalar probabilistic programs.
 
 use crate::address::Address;
 use crate::distributions::Distribution;
-use crate::trace::{Trace, Site};
+use crate::trace::{Site, Trace};
 use fastrand::Rng;
 
 /// Context for probabilistic programs using direct scalar values.
@@ -216,11 +221,7 @@ impl Context {
     /// - Static address: ~20ns total
     /// - Dynamic address: ~40ns (includes string formatting)
     #[inline]
-    pub fn sample(
-        &mut self,
-        address: impl Into<Address>,
-        dist: impl Distribution
-    ) -> f64 {
+    pub fn sample(&mut self, address: impl Into<Address>, dist: impl Distribution) -> f64 {
         let addr = address.into();
 
         // Fast path for replay
@@ -246,12 +247,7 @@ impl Context {
 
     /// Observe a value from distribution.
     #[inline]
-    pub fn observe(
-        &mut self,
-        address: impl Into<Address>,
-        dist: impl Distribution,
-        observed: f64,
-    ) {
+    pub fn observe(&mut self, address: impl Into<Address>, dist: impl Distribution, observed: f64) {
         let log_prob = dist.log_prob(observed);
 
         self.trace.record(Site {
@@ -268,7 +264,6 @@ impl Context {
 #### 2.2 Optimized trace structure
 
 ```rust
-// aleator-core/src/trace.rs
 //! Cache-friendly trace implementation using arena allocation.
 
 use crate::address::Address;
@@ -307,7 +302,7 @@ impl Trace {
     pub fn cow_clone(&self) -> Self {
         Self {
             sites: self.sites.clone(), // Cheap memcpy
-            index: self.index.clone(),  // Cheap with FxHash
+            index: self.index.clone(), // Cheap with FxHash
             total_log_prob: self.total_log_prob,
             generation: self.generation + 1,
         }
@@ -379,7 +374,6 @@ pub fn categorical(probs: &[f64]) -> Categorical {
 #### 4.1 Simple model trait
 
 ````rust
-// aleator-core/src/model.rs
 //! Model trait for probabilistic programs.
 
 use crate::Context;
@@ -430,10 +424,9 @@ macro_rules! model {
 #### 5.1 Direct, simple interface
 
 ```rust
-// aleator-core/src/inference/mod.rs
 //! Inference algorithms optimized for production use.
 
-use crate::{Model, Context};
+use crate::{Context, Model};
 
 /// Run Metropolis-Hastings inference.
 ///
@@ -534,7 +527,7 @@ impl Model for FailureModel {
             ctx.observe(
                 ("outcome", i),
                 bernoulli(p_success),
-                outcome.succeeded as i32 as f64
+                outcome.succeeded as i32 as f64,
             );
         }
         Ok(())
@@ -544,23 +537,37 @@ impl Model for FailureModel {
 fn main() {
     // Observed retry outcomes
     let data = vec![
-        RetryOutcome { attempt: 0, succeeded: false },
-        RetryOutcome { attempt: 1, succeeded: true },  // Transient!
-        RetryOutcome { attempt: 0, succeeded: false },
-        RetryOutcome { attempt: 1, succeeded: false }, // Permanent!
+        RetryOutcome {
+            attempt: 0,
+            succeeded: false,
+        },
+        RetryOutcome {
+            attempt: 1,
+            succeeded: true,
+        }, // Transient!
+        RetryOutcome {
+            attempt: 0,
+            succeeded: false,
+        },
+        RetryOutcome {
+            attempt: 1,
+            succeeded: false,
+        }, // Permanent!
     ];
 
     // Infer transient failure rate
-    let model = FailureModel { prior_transient_rate: 0.3 };
+    let model = FailureModel {
+        prior_transient_rate: 0.3,
+    };
     let samples = metropolis_hastings(&model, &data, Default::default()).unwrap();
 
     // Analyze results
-    let transient_rate: Vec<f64> = samples.iter()
-        .map(|s| s.get("transient_rate"))
-        .collect();
+    let transient_rate: Vec<f64> = samples.iter().map(|s| s.get("transient_rate")).collect();
 
-    println!("Estimated transient failure rate: {:.1}%",
-             transient_rate.mean() * 100.0);
+    println!(
+        "Estimated transient failure rate: {:.1}%",
+        transient_rate.mean() * 100.0
+    );
 }
 ```
 

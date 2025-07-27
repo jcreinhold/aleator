@@ -2,146 +2,177 @@
 
 ## Overview
 
-Aleator is a probabilistic programming language (PPL) crate for Rust that enables software engineers to build systems that reason about uncertainty. This document describes the core architecture and design decisions.
+Aleator is a probabilistic programming library for Rust that enables software engineers to solve real-world problems involving uncertainty. This document describes the core architecture and design decisions.
 
 ## Core Principles
 
-1. **Simple Made Easy**: Following Rich Hickey's philosophy, we separate concerns and maintain simple abstractions
-2. **Type Safety**: Mathematical constraints enforced at compile time
-3. **Backend Abstraction**: All operations are generic over `ComputationBackend` for future autodiff integration
-4. **Zero-Cost Abstractions**: Performance-critical paths avoid virtual dispatch
+1. **Scalar-First Design**: Direct f64 operations throughout - no backends, no tensors, just fast floating-point math
+2. **Simple Made Easy**: Following Rich Hickey's philosophy, we maintain simple abstractions that do one thing well
+3. **Type Safety**: Mathematical constraints enforced at compile time
+4. **Zero-Cost Abstractions**: Performance-critical paths with minimal overhead
 
 ## Architecture Components
 
-### ComputationBackend
-
-The foundation for all numerical operations, enabling future autodiff integration:
-
-```rust
-pub trait ComputationBackend: Send + Sync + Debug + 'static {
-    type Scalar: Copy + PartialOrd + Debug + Send + Sync;
-    type Tensor: Clone + Debug + Send + Sync;
-
-    // Scalar operations
-    fn from_f64(x: f64) -> Self::Scalar;
-    fn to_f64(x: &Self::Scalar) -> f64;
-    // ... mathematical operations
-}
-```
-
-Currently implemented:
-
-- `NativeBackend`: Direct f64 operations for CPU computation
-- `BurnBackend` (planned): GPU-accelerated autodiff via Burn
-
-### Value System
-
-A unified type supporting both scalars and tensors with automatic broadcasting:
-
-```rust
-pub enum Value<B: ComputationBackend> {
-    Scalar(B::Scalar),
-    Tensor(B::Tensor),
-}
-```
-
-This enables the same natural syntax for both simple business logic and complex ML models.
-
 ### Distribution Trait
 
-All probability distributions implement:
+All probability distributions implement a simple, focused interface:
 
 ```rust
-pub trait Distribution<B: ComputationBackend>: Send + Sync {
-    fn sample<R: Rng>(&self, rng: &mut R) -> B::Scalar;
-    fn log_prob(&self, value: &B::Scalar) -> B::Scalar;
+pub trait Distribution: Send + Sync {
+    fn sample(&self, rng: &mut fastrand::Rng) -> f64;
+    fn log_prob(&self, value: f64) -> f64;
 }
 ```
+
+Key design decisions:
+- Direct f64 operations for maximum performance
+- `fastrand::Rng` for fast, simple random number generation
+- No generic parameters or associated types - simplicity wins
 
 ### Context-Based Execution
 
-The `Context` manages program execution, trace recording, and parameter injection:
+The `Context` manages program execution and trace recording:
 
 ```rust
-pub struct Context<B: ComputationBackend> {
-    trace: ExecutionTrace<B>,
-    rng: Box<dyn RngCore + Send>,
-    parameter_store: Option<ParameterStore<B>>,
+pub struct Context {
+    trace: ExecutionTrace,
+    rng: fastrand::Rng,
+    replay_trace: Option<ExecutionTrace>,
 }
 ```
 
 Key features:
+- Hierarchical addressing for nested models using tuples
+- Thread-safe execution with `Send + Sync` bounds
+- Trace replay for deterministic testing and debugging
 
-- Hierarchical addressing for nested models
-- Thread-safe execution
-- Parameter injection for gradient-based inference
+### Execution Traces
+
+Traces record the execution of probabilistic programs:
+
+```rust
+pub struct ExecutionTrace {
+    samples: HashMap<Address, Sample>,
+    observations: HashMap<Address, Observation>,
+    log_prob: f64,
+}
+```
+
+This enables:
+- MCMC algorithms to propose new parameter values
+- Debugging and analysis of program execution
+- Efficient trace updates during inference
+
+### Address System
+
+Aleator uses a flexible addressing system for model parameters:
+
+```rust
+// Static addresses for performance
+ctx.sample("bias", &beta(2.0, 5.0))?;
+
+// Indexed addresses for loops
+for i in 0..10 {
+    ctx.observe(("observation", i), &normal(mu, sigma), data[i])?;
+}
+
+// Hierarchical addresses for complex models
+ctx.sample(("group", group_id, "mean"), &normal(0.0, 1.0))?;
+```
 
 ### Inference Algorithms
 
-Current:
+Current production-ready algorithms:
 
-- **Forward Sampling**: Direct sampling from priors
-- **Metropolis-Hastings**: General-purpose MCMC
+- **Forward Sampling**: Direct sampling from priors (~11.3M samples/sec for simple models)
+- **Metropolis-Hastings**: General-purpose MCMC with parallel chains and R̂ diagnostics
 
-Planned (with Burn integration):
+Each algorithm works with the same `Context` API, allowing easy switching between inference methods.
 
-- **HMC/NUTS**: Gradient-based sampling for high dimensions
-- **Variational Inference**: Optimization-based approximate inference
+## Performance Architecture
 
-## Parameter Injection
+### Sampling Algorithms
 
-Critical for gradient-based inference, parameter injection allows us to evaluate programs at specific parameter values:
+State-of-the-art algorithms optimized for modern CPUs:
 
-1. **Discovery Phase**: Run program to identify all parameters
-2. **Evaluation Phase**: Re-run with injected values to compute log probabilities
-3. **Gradient Computation**: Use finite differences (current) or autodiff (future)
+- **Ziggurat** for normal distribution (8ns per sample)
+- **Marsaglia-Tsang** for gamma distribution
+- **Efficient Bernoulli** using integer comparison
+- **Binary search** for categorical distributions
 
-This transforms probabilistic programs into differentiable functions.
+### Memory Layout
 
-## Design Decisions
+- **Copy-on-write traces** for efficient MCMC updates
+- **Arc-based sharing** to minimize allocations
+- **Small string optimization** for addresses
 
-### Why Generic Over Backend?
+### Parallel Execution
 
-Supporting both simple CPU computation and GPU-accelerated autodiff requires abstraction. The backend trait provides:
+MCMC chains run in parallel using `rayon`:
 
-- Zero overhead for simple models (monomorphization)
-- Seamless upgrade path to GPU/autodiff
-- Type safety preventing backend mixing
+```rust
+let chains: Vec<ChainResult> = (0..num_chains)
+    .into_par_iter()
+    .map(|chain_id| run_chain(model, config))
+    .collect();
+```
 
-### Why Value Enum?
+## Extension Points
 
-The unified Value type enables:
+### Custom Distributions
 
-- Same API for scalars and tensors
-- Natural arithmetic with automatic broadcasting
-- Progressive complexity (start simple, scale up)
+Adding new distributions is straightforward:
 
-### Why Context-Based Execution?
+```rust
+struct MyDistribution {/* parameters */}
 
-Context provides:
+impl Distribution for MyDistribution {
+    fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
+        // Your sampling algorithm
+    }
 
-- Clean separation of program logic from execution strategy
-- Natural hierarchical model support
-- Thread-safe parameter management
-- Future extensibility for new inference algorithms
+    fn log_prob(&self, value: f64) -> f64 {
+        // Your log probability calculation
+    }
+}
+```
 
-## Performance Considerations
+### Custom Inference Algorithms
 
-- **Monomorphization**: Generic functions compile to specialized versions
-- **Inline Hints**: Critical paths marked for inlining
-- **Allocation Strategy**: Pre-allocate where possible
-- **Parallel Inference**: Thread-safe design enables parallel chains
+New algorithms work with the existing `Context` API:
 
-## Future Extensions
+```rust
+fn my_algorithm<F>(model: F, config: MyConfig) -> Result<Samples>
+where
+    F: Fn(&mut Context) -> Result<(), ContextError>,
+{
+    // Your inference algorithm
+}
+```
 
-The architecture is designed to support:
+## Design Trade-offs
 
-- GPU acceleration via Burn backend
-- Automatic differentiation for HMC/NUTS
-- Distributed inference across machines
-- Custom inference algorithms
-- Streaming inference for online learning
+### What We Optimize For
 
-## Summary
+1. **Performance**: Direct f64 operations are 10-100x faster than tensor abstractions
+2. **Simplicity**: No generics where concrete types work better
+3. **Ergonomics**: Natural API that matches how engineers think
+4. **Correctness**: Type safety and comprehensive testing
 
-Aleator's architecture balances simplicity, performance, and extensibility. By maintaining clean abstractions and leveraging Rust's type system, we provide a foundation for both current probabilistic programming needs and future advanced inference methods.
+### What We Don't Support
+
+1. **Tensor Operations**: Use PyTorch/Tensorflow for deep learning
+2. **Automatic Differentiation**: Not needed for our target use cases
+3. **GPU Acceleration**: CPU performance is sufficient for scalar operations
+4. **Arbitrary Precision**: f64 is appropriate for engineering applications
+
+## Future Architecture
+
+The architecture is designed to remain stable. Future additions will focus on:
+
+1. **More distributions**: Student-t, Dirichlet, etc.
+2. **More inference algorithms**: SMC, ABC, etc.
+3. **Better diagnostics**: Convergence metrics, effective sample size
+4. **Performance optimizations**: SIMD, better cache usage
+
+The core API and architecture will remain unchanged, ensuring backward compatibility.

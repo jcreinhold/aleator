@@ -67,7 +67,7 @@ Create a lightweight autodiff engine specifically for probabilistic programming:
 
 ```rust
 // New design: stack-allocated dual numbers for common cases
-#[repr(C, align(32))]  // Cache-line aligned
+#[repr(C, align(32))] // Cache-line aligned
 pub struct DualScalar {
     value: f64,
     grad: f64,
@@ -76,7 +76,7 @@ pub struct DualScalar {
 // SIMD-friendly batch operations
 #[repr(C, align(32))]
 pub struct DualVector {
-    values: [f64; 8],  // AVX-512 width
+    values: [f64; 8], // AVX-512 width
     grads: [f64; 8],
 }
 
@@ -143,16 +143,16 @@ unsafe fn leapfrog_step_avx2(
 ) {
     let step_vec = _mm256_set1_pd(step_size);
     let half_step_vec = _mm256_set1_pd(0.5 * step_size);
-    
+
     for i in (0..position.len()).step_by(4) {
         let grad = _mm256_loadu_pd(gradient.as_ptr().add(i));
         let mom = _mm256_loadu_pd(momentum.as_ptr().add(i));
         let pos = _mm256_loadu_pd(position.as_ptr().add(i));
-        
+
         // momentum -= 0.5 * step_size * gradient
         let new_mom = _mm256_fmsub_pd(half_step_vec, grad, mom);
         _mm256_storeu_pd(momentum.as_mut_ptr().add(i), new_mom);
-        
+
         // position += step_size * momentum
         let new_pos = _mm256_fmadd_pd(step_vec, new_mom, pos);
         _mm256_storeu_pd(position.as_mut_ptr().add(i), new_pos);
@@ -207,7 +207,7 @@ impl HMCArena {
         // Return pre-allocated, zeroed memory
         // No allocation in hot path
     }
-    
+
     pub fn reset(&self) {
         // Fast reset between iterations
         self.workspace_offset.store(0, Ordering::Relaxed);
@@ -270,10 +270,10 @@ But more importantly, **vectorize across chains**:
 // Process all chains simultaneously with SIMD
 pub struct VectorizedHMC {
     // Store all chain states contiguously for SIMD
-    positions: Vec<f64>,      // [chain0_p0, chain1_p0, ..., chain0_p1, ...]
-    momenta: Vec<f64>,        // Same layout
-    gradients: Vec<f64>,      // Same layout
-    chain_stride: usize,      // Number of chains
+    positions: Vec<f64>, // [chain0_p0, chain1_p0, ..., chain0_p1, ...]
+    momenta: Vec<f64>,   // Same layout
+    gradients: Vec<f64>, // Same layout
+    chain_stride: usize, // Number of chains
 }
 
 // Single SIMD operation updates all chains
@@ -301,14 +301,14 @@ let jacobian = transform.log_abs_det_jacobian(backend, &unconstrained);
 pub struct CachedTransform<T: ParameterTransform> {
     transform: T,
     // Cache for common values
-    cache: DashMap<u64, (Tensor, Tensor)>,  // (transformed, jacobian)
+    cache: DashMap<u64, (Tensor, Tensor)>, // (transformed, jacobian)
 }
 
 // Even better: analytical Jacobians
 impl LogTransform {
     #[inline(always)]
     fn log_abs_det_jacobian_fast(&self, x: f64) -> f64 {
-        x  // log|det(J)| = log(exp(x)) = x
+        x // log|det(J)| = log(exp(x)) = x
     }
 }
 ```
@@ -334,12 +334,7 @@ fn fast_exp(x: f64) -> f64 {
 
 // Vectorized special functions
 #[target_feature(enable = "avx2")]
-unsafe fn gamma_log_prob_batch_avx2(
-    x: &[f64],
-    alpha: f64,
-    beta: f64,
-    out: &mut [f64],
-) {
+unsafe fn gamma_log_prob_batch_avx2(x: &[f64], alpha: f64, beta: f64, out: &mut [f64]) {
     // Optimized implementation using SIMD
 }
 ```
@@ -382,10 +377,8 @@ Create micro-benchmarks for each component:
 fn bench_gradient_computation(b: &mut Bencher) {
     let model = NormalNormalModel::new();
     let params = vec![0.0; 10];
-    
-    b.iter(|| {
-        black_box(compute_gradient(&model, &params))
-    });
+
+    b.iter(|| black_box(compute_gradient(&model, &params)));
 }
 
 #[bench]

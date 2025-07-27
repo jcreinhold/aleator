@@ -65,10 +65,6 @@ thiserror = { workspace = true }
 [build-dependencies]
 pyo3-build-config = "0.25"
 
-[profile.release]
-codegen-units = 1
-lto = true
-
 [features]
 default = ["std"]
 

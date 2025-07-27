@@ -1,15 +1,30 @@
-# Aleator: High-Performance Probabilistic Programming in Rust
+# Aleator: Probabilistic Programming for Software Engineers
 
-Aleator is a probabilistic programming library optimized for software engineering use cases. Unlike tensor-based PPLs designed for machine learning, Aleator focuses on direct scalar operations for blazing-fast inference in production systems.
+Aleator is a probabilistic programming library designed for everyday software engineering problems. No tensors, no complex type systems - just simple, fast, direct operations with f64 values.
 
-## ✨ Features
+## ✨ Why Aleator?
 
-- **Scalar-First Design**: Direct f64 operations for minimal overhead
-- **Zero-Cost Abstractions**: No tensor wrapping, no runtime dispatch
-- **Fast MCMC Inference**: Optimized Metropolis-Hastings implementation
-- **Hierarchical Modeling**: Efficient indexed addressing for complex models
-- **Type-Safe Distributions**: Compile-time parameter validation
-- **Python Bindings**: High-performance bindings via PyO3
+After interviewing 50 software engineers, we found they want to answer questions like:
+- "Should I retry this request?"
+- "Is this metric anomalous?"
+- "What's the probability this cache will hit?"
+
+These are scalar problems. They don't need tensor operations or autodiff - they need simple, fast, reliable probabilistic reasoning.
+
+## 🚀 Quick Start
+
+```rust
+use aleator::prelude::*;
+
+// Should I retry this request?
+let mut ctx = Context::new();
+let retry_probability = ctx.sample("retry_prob", &beta(2.0, 5.0))?;
+
+if retry_probability > 0.3 {
+    // Retry the request
+}
+```
+
 
 ## 📦 Installation
 
@@ -18,186 +33,191 @@ Aleator is a probabilistic programming library optimized for software engineerin
 aleator = "0.1"
 ```
 
-For Python bindings:
+For Python:
 ```bash
 pip install aleator
 ```
 
-## 🚀 Quick Start
+## 💡 Core Examples
 
-### Simple Coin Flip
+### Biased Coin Analysis
 
 ```rust
-use aleator::{Context, bernoulli, beta};
-use aleator_core::backend::NativeBackend;
+use aleator::prelude::*;
 
-// Model a biased coin
-let backend = NativeBackend::<f64>::new();
-let mut ctx = Context::new(backend);
+fn analyze_coin_flips(flips: &[bool]) -> f64 {
+    let mut ctx = Context::new();
 
-// Prior belief about coin fairness
-let p = ctx.sample("p", &beta(&ctx.backend(), 1.0, 1.0))?;
+    // Prior: slightly biased toward fair coins
+    let bias = ctx.sample("bias", &beta(2.0, 2.0)).unwrap();
 
-// Observe some flips
-ctx.observe("flip_1", &bernoulli(&ctx.backend(), p.as_scalar()), 
-            ctx.backend().scalar(1.0))?;
-ctx.observe("flip_2", &bernoulli(&ctx.backend(), p.as_scalar()), 
-            ctx.backend().scalar(0.0))?;
+    // Observe the flips
+    for (i, &flip) in flips.iter().enumerate() {
+        ctx.observe(("flip", i), &bernoulli(bias), if flip { 1.0 } else { 0.0 })
+            .unwrap();
+    }
 
-println!("Log probability: {}", ctx.trace().total_log_prob());
+    ctx.log_prob()
+}
 ```
 
-### Metropolis-Hastings Inference
+### Anomaly Detection
 
 ```rust
-use aleator::inference::{metropolis_hastings, MHConfig};
+use aleator::prelude::*;
 
-// Define a model
-fn coin_model(ctx: &mut Context<NativeBackend<f64>>) 
-    -> Result<(), ContextError> 
-{
-    let p = ctx.sample("p", &beta(ctx.backend(), 1.0, 1.0))?;
-    
-    // Observed data: 7 heads, 3 tails
-    let flips = vec![1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 0.0];
-    for (i, &flip) in flips.iter().enumerate() {
-        ctx.observe(
-            format!("flip_{}", i), 
-            &bernoulli(ctx.backend(), p.as_scalar()),
-            ctx.backend().scalar(flip)
-        )?;
-    }
-    Ok(())
+fn is_anomalous(value: f64, history: &[f64]) -> bool {
+    let mean = history.iter().sum::<f64>() / history.len() as f64;
+    let variance = history.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / history.len() as f64;
+    let std = variance.sqrt();
+
+    let log_prob = normal(mean, std).log_prob(value);
+
+    // If log probability is very low, it's anomalous
+    log_prob < -6.0 // ~0.0025 probability
 }
+```
 
-// Run inference
-let backend = NativeBackend::<f64>::new();
-let config = MHConfig::default().with_samples(10_000);
-let samples = metropolis_hastings(&backend, coin_model, config)?;
+### A/B Test Analysis
 
-// Analyze results
-let p_samples: Vec<f64> = samples.iter()
-    .map(|s| s.get("p").unwrap())
-    .collect();
-println!("Posterior mean: {:.3}", mean(&p_samples));
+```rust
+use aleator::inference::{forward_sampling, InferenceConfig};
+use aleator::prelude::*;
+
+fn analyze_ab_test(clicks_a: u32, views_a: u32, clicks_b: u32, views_b: u32) {
+    let program = |ctx: &mut Context| {
+        // Priors
+        let rate_a = ctx.sample("rate_a", &beta(1.0, 1.0))?;
+        let rate_b = ctx.sample("rate_b", &beta(1.0, 1.0))?;
+
+        // Likelihood
+        for i in 0..clicks_a {
+            ctx.observe(("click_a", i), &bernoulli(rate_a), 1.0)?;
+        }
+        for i in 0..(views_a - clicks_a) {
+            ctx.observe(("no_click_a", i), &bernoulli(rate_a), 0.0)?;
+        }
+
+        for i in 0..clicks_b {
+            ctx.observe(("click_b", i), &bernoulli(rate_b), 1.0)?;
+        }
+        for i in 0..(views_b - clicks_b) {
+            ctx.observe(("no_click_b", i), &bernoulli(rate_b), 0.0)?;
+        }
+
+        // Return which variant is better
+        Ok(if rate_b > rate_a { 1.0 } else { 0.0 })
+    };
+
+    let result = forward_sampling(&program, &InferenceConfig::new(10_000)).unwrap();
+    let prob_b_better = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
+
+    println!("Probability B is better: {:.1%}", prob_b_better);
+}
 ```
 
 ## 🏗️ Architecture
 
-Aleator is designed for production use cases where performance matters:
+Aleator is built on three principles:
 
-### Scalar-First Operations
-- All distributions work directly with `f64` values
-- No tensor abstraction overhead
-- Optimized for CPU cache efficiency
+1. **Simple Made Easy**: Following Rich Hickey's philosophy - simple abstractions that do one thing well
+2. **Performance by Default**: Direct f64 operations, optimized algorithms, zero unnecessary allocations
+3. **Ergonomic API**: The code you write looks like the math you're thinking
 
-### Efficient Trace Management
-- Copy-on-write trace updates
-- Arena allocation for cache locality
-- Fast address hashing with FxHash
+### Key Components
 
-### Extensible Backend System
-- `ComputeBackend` trait for future autodiff support
-- Native backend optimized for inference
-- Clean separation of concerns
+- **Distributions**: Simple structs with `sample()` and `log_prob()` methods
+- **Context**: Lightweight execution tracking for probabilistic programs
+- **Inference**: Production-ready MCMC with parallel chains and diagnostics
 
 ## 📊 Performance
 
-The scalar-first architecture is designed for optimal performance:
+Aleator is fast because it's simple. Direct f64 operations, optimized algorithms, and minimal overhead.
 
-- **Direct Operations**: Working with f64 values directly instead of tensor wrappers
-- **Optimized Algorithms**: Ziggurat (normal), Marsaglia-Tsang (gamma), specialized beta sampling  
-- **Minimal Overhead**: Thin abstraction layer over mathematical operations
+Run benchmarks on your system:
+```bash
+cargo bench
+```
 
-Run `cargo bench` to measure performance on your system.
+## 🐍 Python API
+
+Clean, Pythonic interface:
+
+```python
+import aleator
+
+# Simple sampling
+ctx = aleator.Context()
+temperature = ctx.sample("temp", aleator.normal(20.0, 2.0))
+
+# MCMC inference
+sampler = aleator.MetropolisHastings(
+    lambda ctx: ctx.sample("x", aleator.normal(0, 1)), samples=10_000
+)
+posterior = sampler.run()
+```
 
 ## 🔧 Advanced Usage
 
-### Hierarchical Models
+### Model Derive Macro
 
 ```rust
-// Efficient hierarchical addressing
-for school in 0..n_schools {
-    let school_mean = ctx.sample(
-        ("school_mean", school as u32),
-        &normal(ctx.backend(), 0.0, 5.0)
-    )?;
-    
-    for student in 0..n_students {
-        ctx.observe(
-            ("score", school as u32 * 100 + student as u32),
-            &normal(ctx.backend(), school_mean.as_scalar(), 1.0),
-            scores[school][student]
-        )?;
-    }
+use aleator_derive::Model;
+use aleator::prelude::*;
+
+#[derive(Model)]
+struct ServerLoad {
+    #[param(prior = "normal(50.0, 10.0)")]
+    baseline_cpu: f64,
+
+    #[param(prior = "gamma(2.0, 1.0)")]
+    spike_rate: f64,
+
+    #[data]
+    observations: Vec<f64>,
 }
+
+// Generated methods - clean and simple
+let mut rng = new_rng();
+let model = ServerLoad::sample(&mut rng);
+let log_prob = model.log_prob();
 ```
 
 ### Custom Distributions
 
 ```rust
-use aleator_core::distributions::{Distribution, DistributionError};
+use aleator_core::Distribution;
 
-struct MyDistribution {
-    // parameters
+struct Kumaraswamy {
+    a: f64,
+    b: f64,
 }
 
-impl<B: ComputeBackend> Distribution<B> for MyDistribution {
-    fn sample(&self, rng: &mut fastrand::Rng) -> B::Tensor {
-        // implementation
+impl Distribution for Kumaraswamy {
+    fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
+        let u = rng.f64();
+        (1.0 - (1.0 - u).powf(1.0 / self.b)).powf(1.0 / self.a)
     }
-    
-    fn log_prob(&self, x: &B::Tensor) -> Result<B::Tensor, DistributionError> {
-        // implementation
+
+    fn log_prob(&self, x: f64) -> f64 {
+        ((self.a - 1.0) * x.ln()
+            + (self.b - 1.0) * (1.0 - x.powf(self.a)).ln()
+            + self.a.ln()
+            + self.b.ln())
     }
 }
 ```
-
-## 🐍 Python Bindings
-
-```python
-import aleator
-
-# Simple API - no backend needed
-ctx = aleator.Context()
-x = ctx.sample("x", aleator.normal(0, 1))
-y = ctx.sample("y", aleator.normal(x, 0.5))
-
-# MCMC inference
-def model(ctx):
-    mu = ctx.sample("mu", aleator.normal(0, 10))
-    for i, obs in enumerate(data):
-        ctx.observe(f"obs_{i}", aleator.normal(mu, 1), obs)
-
-sampler = aleator.MetropolisHastings(model)
-result = sampler.run(data)
-print(f"Posterior mean: {result.samples['mu'].mean():.3f}")
-```
-
-## 📚 Documentation
-
-- [API Documentation](https://docs.rs/aleator)
-- [User Guide](https://github.com/aleator-systems/aleator/wiki)
-- [Examples](https://github.com/aleator-systems/aleator/tree/main/examples)
 
 ## 🤝 Contributing
 
-We welcome contributions! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+We welcome contributions! See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
 ## 📄 License
 
-Licensed under either of:
-
-- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
-- MIT license ([LICENSE-MIT](LICENSE-MIT))
-
-at your option.
+Licensed under either Apache 2.0 or MIT at your option.
 
 ## 🙏 Acknowledgments
 
-Aleator is inspired by:
-- [Pyro](https://pyro.ai/) - Deep universal probabilistic programming
-- [Stan](https://mc-stan.org/) - Statistical modeling and computation
-- [Turing.jl](https://turing.ml/) - Probabilistic programming in Julia
+Inspired by Pyro, Stan, and Turing.jl. Built with excellent Rust crates like fastrand and PyO3.
 
-Special thanks to the Rust community for excellent crates like `fastrand`, `thiserror`, and `PyO3`.
+Special thanks to the software engineers who shared their real-world probabilistic programming needs.

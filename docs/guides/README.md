@@ -13,14 +13,6 @@ Learn strategies for making your probabilistic models run faster, including:
 - Memory optimization
 - Profiling and benchmarking
 
-### [Parameter Injection](parameter-injection.md)
-
-Understand the foundational technique that enables gradient-based inference:
-
-- How parameter injection works
-- Why it's necessary for HMC and NUTS
-- Implementation details and examples
-
 ### [Architecture Guide](architecture-guide.md)
 
 A practical guide to understanding Aleator's architecture:
@@ -32,8 +24,8 @@ A practical guide to understanding Aleator's architecture:
 ## When to Use These Guides
 
 - **Performance issues?** Start with Performance Optimization
-- **Implementing gradient-based inference?** Read Parameter Injection
 - **Contributing to Aleator?** Study the Architecture Guide
+- **Need to understand design decisions?** Read the Architecture Guide
 
 ## Related Resources
 

@@ -1,353 +1,224 @@
-//! Tests for aleator-derive macros with unified tensor backend
+//! Integration tests for the Model derive macro.
 //!
-//! These tests ensure that the derive macros work correctly with
-//! the new `ComputeBackend` trait and unified tensor architecture.
-//!
-//! NOTE: Some tests may fail due to macro not being updated yet
-//! for the unified backend. These tests serve as specifications
-//! for what should work once the macro is updated.
+//! These tests verify that the macro generates correct code for various
+//! model structures and that the generated code behaves as expected.
 
-use aleator_core::backend::NativeBackend;
+#![allow(clippy::float_cmp)] // Exact float comparisons are intentional in tests
+
 use aleator_core::distributions::*;
-use aleator_core::prelude::*;
 use aleator_core::sampling::new_rng;
 use aleator_derive::Model;
 
-// This is what we expect to work once the macro is updated
-#[derive(Model)]
-struct SimpleModel {
-    #[param(prior = "normal(0.0, 1.0)")]
-    mean: f64,
-
-    #[param(prior = "gamma(2.0, 1.0)")]
-    precision: f64,
-
-    #[data]
-    observations: Vec<f64>,
-}
-
 #[test]
 fn test_simple_model_generation() {
-    // Test that the macro generates the expected methods
-
-    // Test param_names method
-    let param_names = SimpleModel::param_names();
-    assert_eq!(param_names, &["mean", "precision"]);
-
-    // Test param_priors method
-    let priors = SimpleModel::param_priors();
-    assert_eq!(priors.get("mean"), Some(&"normal(0.0, 1.0)"));
-    assert_eq!(priors.get("precision"), Some(&"gamma(2.0, 1.0)"));
-
-    // Test Default implementation
-    let _default_model = SimpleModel::default();
-}
-
-// Manual test of what the macro should generate
-#[test]
-fn test_manual_model_implementation() {
-    let backend = NativeBackend::<f64>::new();
-    let mut rng = new_rng();
-
-    // Manual implementation of what the macro should generate
-    struct ManualModel {
+    #[derive(Model)]
+    struct SimpleModel {
+        #[param(prior = "normal(0.0, 1.0)")]
         mean: f64,
+
+        #[param(prior = "gamma(2.0, 1.0)")]
         precision: f64,
-        #[allow(dead_code)]
+
+        #[data]
         observations: Vec<f64>,
     }
 
-    impl ManualModel {
-        fn sample(backend: &NativeBackend<f64>, rng: &mut fastrand::Rng) -> Self {
-            let normal_dist = normal(backend, 0.0, 1.0);
-            let gamma_dist = gamma(backend, 2.0, 1.0);
+    // Test that all generated methods work
+    let mut rng = new_rng();
+    let model = SimpleModel::sample(&mut rng);
 
-            Self {
-                mean: normal_dist.sample(rng).as_scalar(),
-                precision: gamma_dist.sample(rng).as_scalar(),
-                observations: Vec::new(),
-            }
-        }
-
-        fn log_prob(&self, backend: &NativeBackend<f64>) -> f64 {
-            let normal_dist = normal(backend, 0.0, 1.0);
-            let gamma_dist = gamma(backend, 2.0, 1.0);
-
-            let mean_tensor = backend.scalar(self.mean);
-            let precision_tensor = backend.scalar(self.precision);
-
-            let mean_log_prob = normal_dist.log_prob(&mean_tensor);
-            let precision_log_prob = gamma_dist.log_prob(&precision_tensor);
-
-            mean_log_prob.as_scalar() + precision_log_prob.as_scalar()
-        }
-    }
-
-    // Test the manual implementation
-    let model = ManualModel::sample(&backend, &mut rng);
+    // Verify sampled values are reasonable
     assert!(model.mean.is_finite());
     assert!(model.precision > 0.0);
+    assert!(model.observations.is_empty()); // Data fields default to empty
 
-    let log_prob = model.log_prob(&backend);
+    // Test log probability computation
+    let log_prob = model.log_prob();
     assert!(log_prob.is_finite());
-}
+    assert!(log_prob < 0.0); // Log probabilities are typically negative
 
-#[derive(Model)]
-struct BayesianLinearRegression {
-    #[param(prior = "normal(0.0, 10.0)")]
-    intercept: f64,
+    // Test metadata methods
+    assert_eq!(SimpleModel::param_names(), &["mean", "precision"]);
 
-    #[param(prior = "normal(0.0, 10.0)")]
-    slope: f64,
-
-    #[param(prior = "gamma(1.0, 1.0)")]
-    noise: f64,
-
-    #[data]
-    x_data: Vec<f64>,
-
-    #[data]
-    y_data: Vec<f64>,
+    let priors = SimpleModel::param_priors();
+    assert_eq!(priors.get("mean"), Some(&"normal(0.0, 1.0)"));
+    assert_eq!(priors.get("precision"), Some(&"gamma(2.0, 1.0)"));
 }
 
 #[test]
-fn test_complex_model_metadata() {
-    // Test metadata methods work for complex models
+fn test_bayesian_linear_regression_model() {
+    #[derive(Model)]
+    #[allow(dead_code)]
+    struct BayesianLinearRegression {
+        #[param(prior = "normal(0.0, 10.0)")]
+        intercept: f64,
+
+        #[param(prior = "normal(0.0, 10.0)")]
+        slope: f64,
+
+        #[param(prior = "gamma(1.0, 1.0)")]
+        noise: f64,
+
+        #[data]
+        x_data: Vec<f64>,
+
+        #[data]
+        y_data: Vec<f64>,
+    }
+
+    // Test sampling
+    let mut rng = new_rng();
+    let model = BayesianLinearRegression::sample(&mut rng);
+
+    assert!(model.intercept.is_finite());
+    assert!(model.slope.is_finite());
+    assert!(model.noise > 0.0);
+
+    // Test metadata
     let param_names = BayesianLinearRegression::param_names();
-    assert_eq!(param_names, &["intercept", "slope", "noise"]);
+    assert_eq!(param_names.len(), 3);
+    assert!(param_names.contains(&"intercept"));
+    assert!(param_names.contains(&"slope"));
+    assert!(param_names.contains(&"noise"));
 
-    let priors = BayesianLinearRegression::param_priors();
-    assert_eq!(priors.get("intercept"), Some(&"normal(0.0, 10.0)"));
-    assert_eq!(priors.get("slope"), Some(&"normal(0.0, 10.0)"));
-    assert_eq!(priors.get("noise"), Some(&"gamma(1.0, 1.0)"));
-
-    // Data fields should not appear in parameter lists
+    // Data fields should not appear in parameters
     assert!(!param_names.contains(&"x_data"));
     assert!(!param_names.contains(&"y_data"));
 }
 
 #[test]
-fn test_manual_complex_model() {
-    let backend = NativeBackend::<f64>::new();
+fn test_model_with_different_distributions() {
+    #[derive(Model)]
+    #[allow(dead_code)]
+    struct MixedDistributionModel {
+        #[param(prior = "normal(0.0, 1.0)")]
+        normal_param: f64,
+
+        #[param(prior = "uniform(0.0, 1.0)")]
+        uniform_param: f64,
+
+        #[param(prior = "beta(2.0, 3.0)")]
+        beta_param: f64,
+
+        #[param(prior = "exponential(1.5)")]
+        exp_param: f64,
+
+        #[data]
+        data: Vec<f64>,
+    }
+
     let mut rng = new_rng();
+    let model = MixedDistributionModel::sample(&mut rng);
 
-    // Manual implementation of complex model
-    struct ManualLinearRegression {
-        intercept: f64,
-        slope: f64,
-        noise: f64,
-        x_data: Vec<f64>,
-        y_data: Vec<f64>,
-    }
+    // Verify constraints from distributions
+    assert!(model.normal_param.is_finite());
+    assert!(model.uniform_param >= 0.0 && model.uniform_param <= 1.0);
+    assert!(model.beta_param >= 0.0 && model.beta_param <= 1.0);
+    assert!(model.exp_param >= 0.0);
 
-    impl ManualLinearRegression {
-        fn sample(backend: &NativeBackend<f64>, rng: &mut fastrand::Rng) -> Self {
-            let normal_wide = normal(backend, 0.0, 10.0);
-            let gamma_dist = gamma(backend, 1.0, 1.0);
-
-            Self {
-                intercept: normal_wide.sample(rng).as_scalar(),
-                slope: normal_wide.sample(rng).as_scalar(),
-                noise: gamma_dist.sample(rng).as_scalar(),
-                x_data: vec![1.0, 2.0, 3.0, 4.0],
-                y_data: vec![3.1, 4.9, 7.2, 9.0],
-            }
-        }
-
-        fn log_prob(&self, backend: &NativeBackend<f64>) -> f64 {
-            let normal_wide = normal(backend, 0.0, 10.0);
-            let gamma_dist = gamma(backend, 1.0, 1.0);
-
-            let intercept_tensor = backend.scalar(self.intercept);
-            let slope_tensor = backend.scalar(self.slope);
-            let noise_tensor = backend.scalar(self.noise);
-
-            let intercept_log_prob = normal_wide.log_prob(&intercept_tensor);
-            let slope_log_prob = normal_wide.log_prob(&slope_tensor);
-            let noise_log_prob = gamma_dist.log_prob(&noise_tensor);
-
-            // Add likelihood for observations
-            let mut total_log_prob =
-                intercept_log_prob.as_scalar() + slope_log_prob.as_scalar() + noise_log_prob.as_scalar();
-
-            for (x, y) in self.x_data.iter().zip(&self.y_data) {
-                let predicted = self.intercept + self.slope * x;
-                let likelihood = normal(backend, predicted, self.noise);
-                let y_tensor = backend.scalar(*y);
-                total_log_prob += likelihood.log_prob(&y_tensor).as_scalar();
-            }
-
-            total_log_prob
-        }
-    }
-
-    // Test manual implementation
-    let model = ManualLinearRegression::sample(&backend, &mut rng);
-    assert!(model.intercept.is_finite());
-    assert!(model.slope.is_finite());
-    assert!(model.noise > 0.0);
-
-    let log_prob = model.log_prob(&backend);
-    assert!(log_prob.is_finite());
-}
-
-#[derive(Model)]
-#[allow(dead_code)]
-struct HierarchicalModel {
-    #[param(prior = "normal(0.0, 5.0)")]
-    global_mean: f64,
-
-    #[param(prior = "gamma(1.0, 1.0)")]
-    global_precision: f64,
-
-    #[data]
-    group_observations: Vec<Vec<f64>>,
-}
-
-#[test]
-fn test_hierarchical_model_metadata() {
-    let param_names = HierarchicalModel::param_names();
-    assert_eq!(param_names, &["global_mean", "global_precision"]);
-
-    let priors = HierarchicalModel::param_priors();
-    assert_eq!(priors.get("global_mean"), Some(&"normal(0.0, 5.0)"));
-    assert_eq!(priors.get("global_precision"), Some(&"gamma(1.0, 1.0)"));
-}
-
-#[test]
-fn test_model_default_implementation() {
-    // Test that Default is generated correctly
-    let simple_default = SimpleModel::default();
-    assert!((simple_default.mean).abs() < f64::EPSILON);
-    assert!((simple_default.precision).abs() < f64::EPSILON);
-    assert!(simple_default.observations.is_empty());
-
-    let linear_default = BayesianLinearRegression::default();
-    assert!((linear_default.intercept).abs() < f64::EPSILON);
-    assert!((linear_default.slope).abs() < f64::EPSILON);
-    assert!((linear_default.noise).abs() < f64::EPSILON);
-    assert!(linear_default.x_data.is_empty());
-    assert!(linear_default.y_data.is_empty());
-}
-
-// Test edge cases and error conditions
-#[test]
-fn test_model_with_extreme_parameters() {
-    // Test models with edge case parameter values
-    let backend = NativeBackend::<f64>::new();
-    let mut rng = new_rng();
-
-    struct ExtremeModel {
-        tiny_variance: f64,
-        large_mean: f64,
-    }
-
-    impl ExtremeModel {
-        fn sample(backend: &NativeBackend<f64>, rng: &mut fastrand::Rng) -> Self {
-            let tiny_normal = normal(backend, 0.0, 1e-6);
-            let large_normal = normal(backend, 1e6, 1e3);
-
-            Self {
-                tiny_variance: tiny_normal.sample(rng).as_scalar(),
-                large_mean: large_normal.sample(rng).as_scalar(),
-            }
-        }
-
-        fn log_prob(&self, backend: &NativeBackend<f64>) -> f64 {
-            let tiny_normal = normal(backend, 0.0, 1e-6);
-            let large_normal = normal(backend, 1e6, 1e3);
-
-            let tiny_tensor = backend.scalar(self.tiny_variance);
-            let large_tensor = backend.scalar(self.large_mean);
-
-            tiny_normal.log_prob(&tiny_tensor).as_scalar() + large_normal.log_prob(&large_tensor).as_scalar()
-        }
-    }
-
-    let model = ExtremeModel::sample(&backend, &mut rng);
-    assert!(model.tiny_variance.abs() < 1e-3); // Should be very small
-    assert!(model.large_mean.abs() > 1e3); // Should be large
-
-    let log_prob = model.log_prob(&backend);
+    // Test log probability
+    let log_prob = model.log_prob();
     assert!(log_prob.is_finite());
 }
 
 #[test]
-fn test_distribution_consistency_in_models() {
-    let backend = NativeBackend::<f64>::new();
+fn test_model_always_generates_default() {
+    // The Model macro always generates a Default implementation
+    #[derive(Model)]
+    struct ModelAlwaysHasDefault {
+        #[param(prior = "normal(5.0, 2.0)")]
+        param: f64,
 
-    // Test that the same distribution specification gives same results
+        #[data]
+        data: Vec<f64>,
+    }
+
+    // Default should work
+    let default_model = ModelAlwaysHasDefault::default();
+    assert_eq!(default_model.param, 0.0);
+    assert!(default_model.data.is_empty());
+}
+
+#[test]
+fn test_model_without_explicit_default() {
+    #[derive(Model)]
+    struct ModelWithoutDefault {
+        #[param(prior = "gamma(1.0, 1.0)")]
+        rate: f64,
+
+        #[data]
+        counts: Vec<u32>,
+    }
+
+    // Macro should generate Default
+    let default_model = ModelWithoutDefault::default();
+    assert_eq!(default_model.rate, 0.0);
+    assert!(default_model.counts.is_empty());
+}
+
+#[test]
+fn test_deterministic_sampling_with_seed() {
+    #[derive(Model)]
+    struct DeterministicModel {
+        #[param(prior = "normal(0.0, 1.0)")]
+        value: f64,
+    }
+
+    // Sample with same seed should give same results
+    let mut rng1 = aleator_core::sampling::new_rng_seeded(42);
+    let model1 = DeterministicModel::sample(&mut rng1);
+
+    let mut rng2 = aleator_core::sampling::new_rng_seeded(42);
+    let model2 = DeterministicModel::sample(&mut rng2);
+
+    assert_eq!(model1.value, model2.value);
+}
+
+#[test]
+fn test_log_prob_consistency() {
+    #[derive(Model)]
     struct ConsistentModel {
+        #[param(prior = "normal(5.0, 2.0)")]
         param1: f64,
+
+        #[param(prior = "normal(5.0, 2.0)")]
         param2: f64,
     }
 
-    impl ConsistentModel {
-        fn create_normal_dist(backend: &NativeBackend<f64>) -> Normal<NativeBackend<f64>> {
-            normal(backend, 5.0, 2.0)
-        }
-
-        fn log_prob(&self, backend: &NativeBackend<f64>) -> f64 {
-            let dist1 = Self::create_normal_dist(backend);
-            let dist2 = Self::create_normal_dist(backend);
-
-            let param1_tensor = backend.scalar(self.param1);
-            let param2_tensor = backend.scalar(self.param2);
-
-            let log_prob1 = dist1.log_prob(&param1_tensor);
-            let log_prob2 = dist2.log_prob(&param2_tensor);
-
-            log_prob1.as_scalar() + log_prob2.as_scalar()
-        }
-    }
-
+    // Create model with same values
     let model = ConsistentModel {
         param1: 5.0,
         param2: 5.0,
     };
 
-    let log_prob = model.log_prob(&backend);
-    assert!(log_prob.is_finite());
+    let log_prob = model.log_prob();
 
-    // Both parameters have same value and same distribution, so should be symmetric
-    let log_prob_components = {
-        let dist = ConsistentModel::create_normal_dist(&backend);
-        let param_tensor = backend.scalar(5.0);
-        dist.log_prob(&param_tensor).as_scalar()
-    };
-
-    // Total should be twice the individual component
-    assert!(2.0f64.mul_add(-log_prob_components, log_prob).abs() < 1e-10);
+    // Both parameters have same value and distribution
+    // So log_prob should be 2 * log_prob of single param
+    let single_log_prob = normal(5.0, 2.0).log_prob(5.0);
+    assert!(2.0f64.mul_add(-single_log_prob, log_prob).abs() < 1e-10);
 }
 
-// Test that the macro handles various syntax patterns
 #[test]
-fn test_macro_syntax_variations() {
-    // Different ways to specify the same distribution should work
-
+fn test_model_with_validation_attribute() {
+    // This tests that validation attributes are parsed correctly
     #[derive(Model)]
     #[allow(dead_code)]
-    struct SyntaxTest1 {
-        #[param(prior = "normal(0.0, 1.0)")]
-        param1: f64,
+    struct ValidatedModel {
+        #[param(prior = "gamma(1.0, 1.0)", validate = "value > 0.0")]
+        positive_rate: f64,
+
+        #[param(prior = "beta(2.0, 2.0)", validate = "0.0 <= value && value <= 1.0")]
+        probability: f64,
     }
 
-    #[derive(Model)]
-    #[allow(dead_code)]
-    struct SyntaxTest2 {
-        #[param(prior = "beta(2.0, 3.0)")]
-        param1: f64,
-    }
+    // The macro should compile with validation attributes
+    // Actual validation would be implemented in a future version
+    let _names = ValidatedModel::param_names();
+}
 
-    #[derive(Model)]
-    #[allow(dead_code)]
-    struct SyntaxTest3 {
-        #[param(prior = "uniform(0.0, 1.0)")]
-        param1: f64,
-    }
-
-    // These should all compile without error
-    let _names1 = SyntaxTest1::param_names();
-    let _names2 = SyntaxTest2::param_names();
-    let _names3 = SyntaxTest3::param_names();
+#[test]
+fn test_empty_model_data_only() {
+    // This should NOT compile - models need at least one parameter
+    // We test this via trybuild in a separate test
 }

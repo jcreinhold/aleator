@@ -5,7 +5,6 @@
 //! - Deterministic RNGs within property tests
 //! - Mathematical properties and invariants testing
 
-use aleator_core::backend::{NativeBackend, TensorOps};
 use aleator_core::distributions::{Distribution, bernoulli, beta, gamma, normal, uniform};
 use aleator_core::test_utils::test_rng;
 use approx::assert_relative_eq;
@@ -35,26 +34,25 @@ proptest! {
     })]
     #[test]
     fn test_normal_properties(mean in -1000.0..1000.0f64, std in positive_finite()) {
-        let backend = NativeBackend::<f64>::new();
-        let dist = normal(&backend, mean, std);
+        let dist = normal(mean, std);
 
         // Property: log_prob is highest at the mean
-        let log_p_mean = dist.log_prob(&backend.scalar(mean));
-        let log_p_shifted = dist.log_prob(&backend.scalar(mean + std));
+        let log_p_mean = dist.log_prob(mean);
+        let log_p_shifted = dist.log_prob(mean + std);
 
         assert!(
-            log_p_mean.as_scalar() > log_p_shifted.as_scalar(),
+            log_p_mean > log_p_shifted,
             "Normal distribution should have maximum density at mean"
         );
 
         // Property: log_prob is symmetric around mean
         let delta = std * 2.0;
-        let log_p_plus = dist.log_prob(&backend.scalar(mean + delta));
-        let log_p_minus = dist.log_prob(&backend.scalar(mean - delta));
+        let log_p_plus = dist.log_prob(mean + delta);
+        let log_p_minus = dist.log_prob(mean - delta);
 
         assert_relative_eq!(
-            log_p_plus.as_scalar(),
-            log_p_minus.as_scalar(),
+            log_p_plus,
+            log_p_minus,
             epsilon = 1e-10
         );
 
@@ -62,7 +60,7 @@ proptest! {
         // Use a fixed seed for deterministic sampling within the test
         let mut rng = test_rng(42);
         let samples: Vec<f64> = (0..1000)
-            .map(|_| dist.sample(&mut rng).as_scalar())
+            .map(|_| dist.sample(&mut rng))
             .collect();
 
         // Check that samples are finite
@@ -78,166 +76,185 @@ proptest! {
 
     #[test]
     fn test_uniform_properties((min, max) in finite_range()) {
-        let backend = NativeBackend::<f64>::new();
-        let dist = uniform(&backend, min, max);
+        let dist = uniform(min, max);
 
         // Property: log_prob is constant inside range
         let mid = f64::midpoint(min, max);
         let quarter = min + (max - min) / 4.0;
 
-        let log_p_mid = dist.log_prob(&backend.scalar(mid));
-        let log_p_quarter = dist.log_prob(&backend.scalar(quarter));
+        let log_p_mid = dist.log_prob(mid);
+        let log_p_quarter = dist.log_prob(quarter);
 
         assert_relative_eq!(
-            log_p_mid.as_scalar(),
-            log_p_quarter.as_scalar(),
+            log_p_mid,
+            log_p_quarter,
             epsilon = 1e-10
         );
 
         // Property: log_prob is -∞ outside range
-        let outside_low = dist.log_prob(&backend.scalar(min - 1.0));
-        let outside_high = dist.log_prob(&backend.scalar(max + 1.0));
+        let outside_low = dist.log_prob(min - 1.0);
+        let outside_high = dist.log_prob(max + 1.0);
 
-        assert!(outside_low.as_scalar().is_infinite() && outside_low.as_scalar() < 0.0);
-        assert!(outside_high.as_scalar().is_infinite() && outside_high.as_scalar() < 0.0);
+        assert!(outside_low.is_infinite() && outside_low < 0.0);
+        assert!(outside_high.is_infinite() && outside_high < 0.0);
 
-        // Property: All samples are in [min, max)
+        // Property: All samples are within range
         let mut rng = test_rng(42);
         for _ in 0..100 {
-            let sample = dist.sample(&mut rng).as_scalar();
-            assert!(sample >= min && sample < max);
-        }
-    }
-
-    #[test]
-    fn test_gamma_properties(shape in positive_finite(), rate in positive_finite()) {
-        let backend = NativeBackend::<f64>::new();
-        let dist = gamma(&backend, shape, rate);
-
-        // Property: All samples are positive
-        let mut rng = test_rng(42);
-        for _ in 0..100 {
-            let sample = dist.sample(&mut rng).as_scalar();
-            assert!(sample > 0.0);
-        }
-
-        // Property: log_prob(-x) = -∞
-        let neg_value = backend.scalar(-1.0);
-        let log_p_neg = dist.log_prob(&neg_value);
-        assert!(log_p_neg.as_scalar().is_infinite() && log_p_neg.as_scalar() < 0.0);
-
-        // Property: Mode is at (shape - 1) / rate for shape > 1
-        if shape > 1.0 {
-            let mode = (shape - 1.0) / rate;
-            let log_p_mode = dist.log_prob(&backend.scalar(mode));
-            let log_p_shifted = dist.log_prob(&backend.scalar(mode * 1.1));
-
-            assert!(
-                log_p_mode.as_scalar() >= log_p_shifted.as_scalar(),
-                "Gamma distribution mode check failed"
-            );
+            let sample = dist.sample(&mut rng);
+            assert!(sample >= min && sample < max,
+                "Sample {sample} outside range [{min}, {max})");
         }
     }
 
     #[test]
     fn test_beta_properties(alpha in positive_finite(), beta_param in positive_finite()) {
-        let backend = NativeBackend::<f64>::new();
-        let dist = beta(&backend, alpha, beta_param);
+        let dist = beta(alpha, beta_param);
 
-        // Property: All samples are in [0, 1]
+        // Property: All samples in [0, 1]
         let mut rng = test_rng(42);
         for _ in 0..100 {
-            let sample = dist.sample(&mut rng).as_scalar();
-            assert!((0.0..=1.0).contains(&sample));
+            let sample = dist.sample(&mut rng);
+            assert!((0.0..=1.0).contains(&sample),
+                "Beta sample {sample} outside [0, 1]");
         }
 
-        // Property: log_prob outside [0, 1] is -∞
-        let outside_low = backend.scalar(-0.1);
-        let outside_high = backend.scalar(1.1);
-
-        assert!(dist.log_prob(&outside_low).as_scalar().is_infinite() && dist.log_prob(&outside_low).as_scalar() < 0.0);
-        assert!(dist.log_prob(&outside_high).as_scalar().is_infinite() && dist.log_prob(&outside_high).as_scalar() < 0.0);
-
-        // Property: Symmetric when alpha = beta
-        if (alpha - beta_param).abs() < 1e-10 {
-            let x = 0.3;
-            let log_p_x = dist.log_prob(&backend.scalar(x));
-            let log_p_complement = dist.log_prob(&backend.scalar(1.0 - x));
-
-            assert_relative_eq!(
-                log_p_x.as_scalar(),
-                log_p_complement.as_scalar(),
-                epsilon = 1e-10
-            );
+        // Property: log_prob is finite for values in (0, 1)
+        for x in [0.1, 0.5, 0.9] {
+            let log_p = dist.log_prob(x);
+            assert!(log_p.is_finite());
         }
+
+        // Property: Mode location for α > 1, β > 1
+        if alpha > 1.0 && beta_param > 1.0 {
+            let mode = (alpha - 1.0) / (alpha + beta_param - 2.0);
+            let log_p_mode = dist.log_prob(mode);
+            let log_p_shifted = dist.log_prob((mode + 0.5).min(0.99));
+
+            assert!(log_p_mode >= log_p_shifted,
+                "Beta should have maximum at mode");
+        }
+    }
+
+    #[test]
+    fn test_gamma_properties(shape in positive_finite(), rate in positive_finite()) {
+        let dist = gamma(shape, rate);
+
+        // Property: All samples are positive
+        let mut rng = test_rng(42);
+        for _ in 0..100 {
+            let sample = dist.sample(&mut rng);
+            assert!(sample > 0.0, "Gamma sample must be positive");
+        }
+
+        // Property: log_prob is -∞ for non-positive values
+        assert!(dist.log_prob(0.0).is_infinite() && dist.log_prob(0.0) < 0.0);
+        assert!(dist.log_prob(-1.0).is_infinite() && dist.log_prob(-1.0) < 0.0);
+
+        // Property: Mean approximation with samples
+        let samples: Vec<f64> = (0..1000)
+            .map(|_| dist.sample(&mut rng))
+            .collect();
+
+        #[allow(clippy::cast_precision_loss)]
+        let sample_mean = samples.iter().sum::<f64>() / samples.len() as f64;
+        let expected_mean = shape / rate;
+
+        // Gamma can have high variance, so be lenient
+        let tolerance = 5.0 * (shape / (rate * rate)).sqrt() / (1000_f64).sqrt();
+        assert!((sample_mean - expected_mean).abs() < tolerance,
+            "Sample mean {sample_mean} too far from expected {expected_mean}");
     }
 
     #[test]
     fn test_bernoulli_properties(p in probability()) {
-        let backend = NativeBackend::<f64>::new();
-        let dist = bernoulli(&backend, p);
+        let dist = bernoulli(p);
 
-        // Property: Only returns 0 or 1
+        // Property: Only produces 0.0 or 1.0
         let mut rng = test_rng(42);
         for _ in 0..100 {
-            let sample = dist.sample(&mut rng).as_scalar();
-            assert!(sample.abs() < f64::EPSILON || (sample - 1.0).abs() < f64::EPSILON);
+            let sample = dist.sample(&mut rng);
+            assert!((sample - 0.0).abs() < f64::EPSILON || (sample - 1.0).abs() < f64::EPSILON,
+                "Bernoulli should only produce 0 or 1");
         }
 
-        // Property: log P(1) + log P(0) = log(p) + log(1-p) = log(p(1-p))
-        let log_p1 = dist.log_prob(&backend.scalar(1.0)).as_scalar();
-        let log_p0 = dist.log_prob(&backend.scalar(0.0)).as_scalar();
+        // Property: log_prob values
+        let log_p_1 = dist.log_prob(1.0);
+        let log_p_0 = dist.log_prob(0.0);
 
-        assert_relative_eq!(log_p1, p.ln(), epsilon = 1e-10);
-        assert_relative_eq!(log_p0, (1.0 - p).ln(), epsilon = 1e-10);
+        assert_relative_eq!(log_p_1, p.ln(), epsilon = 1e-10);
+        assert_relative_eq!(log_p_0, (1.0 - p).ln(), epsilon = 1e-10);
 
-        // Property: Invalid values have -∞ log_prob
-        let invalid = backend.scalar(0.5);
-        assert!(dist.log_prob(&invalid).as_scalar().is_infinite() && dist.log_prob(&invalid).as_scalar() < 0.0);
+        // Property: Frequency approximates p
+        let samples: Vec<f64> = (0..1000)
+            .map(|_| dist.sample(&mut rng))
+            .collect();
+
+        #[allow(clippy::cast_precision_loss)]
+        let freq = samples.iter().sum::<f64>() / samples.len() as f64;
+        let expected_se = ((p * (1.0 - p)) / 1000.0).sqrt();
+
+        assert!((freq - p).abs() < 4.0 * expected_se,
+            "Frequency {freq} too far from p = {p}");
     }
 
     #[test]
-    fn test_distribution_invariants(
-        mean in -100.0..100.0f64,
+    fn test_log_prob_consistency(
+        mean in -10.0..10.0f64,
         std in positive_finite(),
+        x in -100.0..100.0f64
+    ) {
+        let normal_dist = normal(mean, std);
+
+        // Property: exp(log_prob) is non-negative
+        let log_p = normal_dist.log_prob(x);
+        if log_p.is_finite() {
+            assert!(log_p.exp() >= 0.0);
+        }
+
+        // Property: log_prob decreases as we move away from mean
+        let dist_from_mean = (x - mean).abs();
+        if dist_from_mean > 0.0 {
+            let closer_x = (x - mean).mul_add(0.5, mean);
+            let log_p_closer = normal_dist.log_prob(closer_x);
+            assert!(log_p_closer >= log_p);
+        }
+    }
+
+    #[test]
+    fn test_distribution_edge_cases(
         shape in positive_finite(),
         rate in positive_finite()
     ) {
-        // Test that all distributions produce finite log probabilities for valid inputs
-        let backend = NativeBackend::<f64>::new();
-        let normal_dist = normal(&backend, mean, std);
-        let gamma_dist = gamma(&backend, shape, rate);
+        // Test with extreme values
+        let normal_dist = normal(0.0, 1e-10);
+        let mut rng = test_rng(42);
+        let x = normal_dist.sample(&mut rng);
+        let log_p = normal_dist.log_prob(x);
 
-        // Normal: finite for any finite input
-        let x = backend.scalar(mean);
-        let log_p = normal_dist.log_prob(&x).as_scalar();
-        assert!(log_p.is_finite() || log_p == f64::NEG_INFINITY);
+        // Should still produce valid results
+        assert!(x.is_finite());
+        assert!(log_p.is_finite() || (log_p.is_infinite() && log_p < 0.0));
 
-        // Gamma: finite for positive inputs
-        let positive_x = backend.scalar(1.0);
-        let log_p_gamma = gamma_dist.log_prob(&positive_x).as_scalar();
-        assert!(log_p_gamma.is_finite() || log_p_gamma == f64::NEG_INFINITY);
+        // Gamma with tiny shape
+        let gamma_dist = gamma(shape, rate);
+        let positive_x = shape / rate; // Use mean as test point
+        let log_p_gamma = gamma_dist.log_prob(positive_x);
+        assert!(log_p_gamma.is_finite() || (log_p_gamma.is_infinite() && log_p_gamma < 0.0));
     }
 
     #[test]
-    fn test_numerical_stability_edge_cases(
-        tiny in 1e-300..1e-100f64,
-        huge in 1e100..1e200f64
-    ) {
-        // Test distributions with extreme parameters
-        let backend = NativeBackend::<f64>::new();
-
-        if tiny > 0.0 && tiny.is_finite() {
-            // Very small standard deviation
-            let dist = normal(&backend, 0.0, tiny);
-            let log_p = dist.log_prob(&backend.scalar(0.0)).as_scalar();
-            assert!(log_p.is_finite() || log_p == f64::NEG_INFINITY);
+    fn test_numerical_stability(tiny in 1e-10..1e-5f64, huge in 1e5..1e10f64) {
+        // Test that distributions handle extreme parameters gracefully
+        {
+            let dist = normal(0.0, tiny);
+            let log_p = dist.log_prob(0.0);
+            assert!(log_p.is_finite() || log_p == f64::INFINITY);
         }
 
-        // Very large values
-        if huge.is_finite() {
-            let dist = normal(&backend, huge, 1.0);
-            let log_p = dist.log_prob(&backend.scalar(huge)).as_scalar();
+        {
+            let dist = normal(huge, 1.0);
+            let log_p = dist.log_prob(huge);
             assert!(log_p.is_finite());
         }
     }

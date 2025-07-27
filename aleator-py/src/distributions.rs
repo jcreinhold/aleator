@@ -11,7 +11,6 @@
 //! - Zero allocations in hot paths
 //! - Cache-friendly memory layout
 
-use aleator_core::backend::NativeBackend;
 use aleator_core::distributions::{
     Distribution, bernoulli as core_bernoulli, beta as core_beta, categorical as core_categorical, gamma as core_gamma,
     normal as core_normal, uniform as core_uniform,
@@ -19,7 +18,6 @@ use aleator_core::distributions::{
 use aleator_core::sampling::{new_rng, new_rng_seeded};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use std::sync::Arc;
 
 /// Validate that a numeric parameter is finite
 fn validate_numeric(value: f64, name: &str) -> PyResult<()> {
@@ -44,8 +42,7 @@ fn validate_numeric(value: f64, name: &str) -> PyResult<()> {
 #[pyclass(name = "Normal")]
 #[derive(Clone)]
 pub struct PyNormal {
-    dist: aleator_core::distributions::Normal<NativeBackend<f64>>,
-    backend: Arc<NativeBackend<f64>>,
+    dist: aleator_core::distributions::Normal,
     mean: f64,
     std: f64,
 }
@@ -60,15 +57,9 @@ impl PyNormal {
         validate_numeric(mean, "mean")?;
         validate_numeric(std, "std")?;
 
-        let backend = Arc::new(NativeBackend::<f64>::new());
-        let dist = core_normal(&*backend, mean, std);
+        let dist = core_normal(mean, std);
 
-        Ok(Self {
-            dist,
-            backend,
-            mean,
-            std,
-        })
+        Ok(Self { dist, mean, std })
     }
 
     /// Mean of the distribution
@@ -98,9 +89,7 @@ impl PyNormal {
             new_rng()
         };
 
-        let tensor = self.dist.sample(&mut rng);
-        use aleator_core::backend::TensorOps;
-        tensor.as_scalar()
+        self.dist.sample(&mut rng)
     }
 
     /// Compute log probability of a value
@@ -111,10 +100,7 @@ impl PyNormal {
     /// Returns:
     ///     float: Log probability
     fn log_prob(&self, value: f64) -> f64 {
-        let tensor_value = self.backend.scalar(value);
-        let log_p = self.dist.log_prob(&tensor_value);
-        use aleator_core::backend::TensorOps;
-        log_p.as_scalar()
+        self.dist.log_prob(value)
     }
 
     fn __repr__(&self) -> String {
@@ -132,8 +118,7 @@ impl PyNormal {
 #[pyclass(name = "Beta")]
 #[derive(Clone)]
 pub struct PyBeta {
-    dist: aleator_core::distributions::Beta<NativeBackend<f64>>,
-    backend: Arc<NativeBackend<f64>>,
+    dist: aleator_core::distributions::Beta,
     alpha: f64,
     beta: f64,
 }
@@ -151,15 +136,9 @@ impl PyBeta {
         validate_numeric(alpha, "alpha")?;
         validate_numeric(beta, "beta")?;
 
-        let backend = Arc::new(NativeBackend::<f64>::new());
-        let dist = core_beta(&*backend, alpha, beta);
+        let dist = core_beta(alpha, beta);
 
-        Ok(Self {
-            dist,
-            backend,
-            alpha,
-            beta,
-        })
+        Ok(Self { dist, alpha, beta })
     }
 
     /// Alpha parameter
@@ -182,16 +161,11 @@ impl PyBeta {
             new_rng()
         };
 
-        let tensor = self.dist.sample(&mut rng);
-        use aleator_core::backend::TensorOps;
-        tensor.as_scalar()
+        self.dist.sample(&mut rng)
     }
 
     fn log_prob(&self, value: f64) -> f64 {
-        let tensor_value = self.backend.scalar(value);
-        let log_p = self.dist.log_prob(&tensor_value);
-        use aleator_core::backend::TensorOps;
-        log_p.as_scalar()
+        self.dist.log_prob(value)
     }
 
     fn __repr__(&self) -> String {
@@ -209,8 +183,7 @@ impl PyBeta {
 #[pyclass(name = "Uniform")]
 #[derive(Clone)]
 pub struct PyUniform {
-    dist: aleator_core::distributions::Uniform<NativeBackend<f64>>,
-    backend: Arc<NativeBackend<f64>>,
+    dist: aleator_core::distributions::Uniform,
     low: f64,
     high: f64,
 }
@@ -225,15 +198,9 @@ impl PyUniform {
         validate_numeric(low, "low")?;
         validate_numeric(high, "high")?;
 
-        let backend = Arc::new(NativeBackend::<f64>::new());
-        let dist = core_uniform(&*backend, low, high);
+        let dist = core_uniform(low, high);
 
-        Ok(Self {
-            dist,
-            backend,
-            low,
-            high,
-        })
+        Ok(Self { dist, low, high })
     }
 
     /// Lower bound
@@ -256,16 +223,11 @@ impl PyUniform {
             new_rng()
         };
 
-        let tensor = self.dist.sample(&mut rng);
-        use aleator_core::backend::TensorOps;
-        tensor.as_scalar()
+        self.dist.sample(&mut rng)
     }
 
     fn log_prob(&self, value: f64) -> f64 {
-        let tensor_value = self.backend.scalar(value);
-        let log_p = self.dist.log_prob(&tensor_value);
-        use aleator_core::backend::TensorOps;
-        log_p.as_scalar()
+        self.dist.log_prob(value)
     }
 
     fn __repr__(&self) -> String {
@@ -283,8 +245,7 @@ impl PyUniform {
 #[pyclass(name = "Gamma")]
 #[derive(Clone)]
 pub struct PyGamma {
-    dist: aleator_core::distributions::Gamma<NativeBackend<f64>>,
-    backend: Arc<NativeBackend<f64>>,
+    dist: aleator_core::distributions::Gamma,
     shape: f64,
     rate: f64,
 }
@@ -302,15 +263,9 @@ impl PyGamma {
         validate_numeric(shape, "shape")?;
         validate_numeric(rate, "rate")?;
 
-        let backend = Arc::new(NativeBackend::<f64>::new());
-        let dist = core_gamma(&*backend, shape, rate);
+        let dist = core_gamma(shape, rate);
 
-        Ok(Self {
-            dist,
-            backend,
-            shape,
-            rate,
-        })
+        Ok(Self { dist, shape, rate })
     }
 
     /// Shape parameter (alpha)
@@ -333,16 +288,11 @@ impl PyGamma {
             new_rng()
         };
 
-        let tensor = self.dist.sample(&mut rng);
-        use aleator_core::backend::TensorOps;
-        tensor.as_scalar()
+        self.dist.sample(&mut rng)
     }
 
     fn log_prob(&self, value: f64) -> f64 {
-        let tensor_value = self.backend.scalar(value);
-        let log_p = self.dist.log_prob(&tensor_value);
-        use aleator_core::backend::TensorOps;
-        log_p.as_scalar()
+        self.dist.log_prob(value)
     }
 
     fn __repr__(&self) -> String {
@@ -359,8 +309,7 @@ impl PyGamma {
 #[pyclass(name = "Bernoulli")]
 #[derive(Clone)]
 pub struct PyBernoulli {
-    dist: aleator_core::distributions::Bernoulli<NativeBackend<f64>>,
-    backend: Arc<NativeBackend<f64>>,
+    dist: aleator_core::distributions::Bernoulli,
     p: f64,
 }
 
@@ -373,10 +322,9 @@ impl PyBernoulli {
         }
         validate_numeric(p, "p")?;
 
-        let backend = Arc::new(NativeBackend::<f64>::new());
-        let dist = core_bernoulli(&*backend, p);
+        let dist = core_bernoulli(p);
 
-        Ok(Self { dist, backend, p })
+        Ok(Self { dist, p })
     }
 
     /// Probability of success
@@ -393,16 +341,11 @@ impl PyBernoulli {
             new_rng()
         };
 
-        let tensor = self.dist.sample(&mut rng);
-        use aleator_core::backend::TensorOps;
-        tensor.as_scalar()
+        self.dist.sample(&mut rng)
     }
 
     fn log_prob(&self, value: f64) -> f64 {
-        let tensor_value = self.backend.scalar(value);
-        let log_p = self.dist.log_prob(&tensor_value);
-        use aleator_core::backend::TensorOps;
-        log_p.as_scalar()
+        self.dist.log_prob(value)
     }
 
     fn __repr__(&self) -> String {
@@ -419,8 +362,7 @@ impl PyBernoulli {
 #[pyclass(name = "Categorical")]
 #[derive(Clone)]
 pub struct PyCategorical {
-    dist: aleator_core::distributions::Categorical<NativeBackend<f64>>,
-    backend: Arc<NativeBackend<f64>>,
+    dist: aleator_core::distributions::Categorical,
     probs_vec: Vec<f64>,
 }
 
@@ -444,14 +386,9 @@ impl PyCategorical {
             return Err(PyValueError::new_err(format!("probs must sum to 1.0, got {sum}")));
         }
 
-        let backend = Arc::new(NativeBackend::<f64>::new());
-        let dist = core_categorical(&*backend, &probs);
+        let dist = core_categorical(&probs);
 
-        Ok(Self {
-            dist,
-            backend,
-            probs_vec: probs,
-        })
+        Ok(Self { dist, probs_vec: probs })
     }
 
     /// Probabilities for each category
@@ -468,16 +405,11 @@ impl PyCategorical {
             new_rng()
         };
 
-        let tensor = self.dist.sample(&mut rng);
-        use aleator_core::backend::TensorOps;
-        tensor.as_scalar()
+        self.dist.sample(&mut rng)
     }
 
     fn log_prob(&self, value: f64) -> f64 {
-        let tensor_value = self.backend.scalar(value);
-        let log_p = self.dist.log_prob(&tensor_value);
-        use aleator_core::backend::TensorOps;
-        log_p.as_scalar()
+        self.dist.log_prob(value)
     }
 
     fn __repr__(&self) -> String {
@@ -536,42 +468,42 @@ pub fn categorical(probs: Vec<f64>) -> PyResult<PyCategorical> {
 // Extension methods for use with PyContext
 impl PyNormal {
     /// Get the underlying native distribution for use with contexts
-    pub fn native_dist(&self) -> &aleator_core::distributions::Normal<NativeBackend<f64>> {
+    pub fn native_dist(&self) -> &aleator_core::distributions::Normal {
         &self.dist
     }
 }
 
 impl PyBeta {
     /// Get the underlying native distribution for use with contexts
-    pub fn native_dist(&self) -> &aleator_core::distributions::Beta<NativeBackend<f64>> {
+    pub fn native_dist(&self) -> &aleator_core::distributions::Beta {
         &self.dist
     }
 }
 
 impl PyUniform {
     /// Get the underlying native distribution for use with contexts
-    pub fn native_dist(&self) -> &aleator_core::distributions::Uniform<NativeBackend<f64>> {
+    pub fn native_dist(&self) -> &aleator_core::distributions::Uniform {
         &self.dist
     }
 }
 
 impl PyGamma {
     /// Get the underlying native distribution for use with contexts
-    pub fn native_dist(&self) -> &aleator_core::distributions::Gamma<NativeBackend<f64>> {
+    pub fn native_dist(&self) -> &aleator_core::distributions::Gamma {
         &self.dist
     }
 }
 
 impl PyBernoulli {
     /// Get the underlying native distribution for use with contexts
-    pub fn native_dist(&self) -> &aleator_core::distributions::Bernoulli<NativeBackend<f64>> {
+    pub fn native_dist(&self) -> &aleator_core::distributions::Bernoulli {
         &self.dist
     }
 }
 
 impl PyCategorical {
     /// Get the underlying native distribution for use with contexts
-    pub fn native_dist(&self) -> &aleator_core::distributions::Categorical<NativeBackend<f64>> {
+    pub fn native_dist(&self) -> &aleator_core::distributions::Categorical {
         &self.dist
     }
 }

@@ -3,12 +3,11 @@
 //! This module provides a simplified context that works directly with f64 values
 //! for optimal performance in the scalar-first architecture.
 
-use crate::backend::PyNativeBackend;
 use crate::distributions::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormal, PyUniform};
 use crate::error::context_error_to_pyerr;
 use crate::trace::PyExecutionTrace;
 use aleator::Context as RustContext;
-use aleator_core::backend::{NativeBackend, TensorOps};
+use aleator::context::ProbabilisticContext;
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use std::sync::{Arc, Mutex};
@@ -42,8 +41,7 @@ use std::sync::{Arc, Mutex};
 /// ```
 #[pyclass(name = "Context")]
 pub struct PyContext {
-    context: Arc<Mutex<RustContext<NativeBackend<f64>>>>,
-    backend: Arc<NativeBackend<f64>>,
+    context: Arc<Mutex<RustContext>>,
 }
 
 #[pymethods]
@@ -57,12 +55,10 @@ impl PyContext {
     ///     >>> ctx = aleator.Context()
     #[new]
     fn new() -> PyResult<Self> {
-        let backend = Arc::new(NativeBackend::<f64>::new());
-        let context = RustContext::new((*backend).clone());
+        let context = RustContext::new();
 
         Ok(Self {
             context: Arc::new(Mutex::new(context)),
-            backend,
         })
     }
 
@@ -87,27 +83,21 @@ impl PyContext {
         if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
             ctx.sample(name.to_string(), dist.native_dist())
                 .map_err(context_error_to_pyerr)
-                .map(|tensor| tensor.as_scalar())
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
             ctx.sample(name.to_string(), dist.native_dist())
                 .map_err(context_error_to_pyerr)
-                .map(|tensor| tensor.as_scalar())
         } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
             ctx.sample(name.to_string(), dist.native_dist())
                 .map_err(context_error_to_pyerr)
-                .map(|tensor| tensor.as_scalar())
         } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
             ctx.sample(name.to_string(), dist.native_dist())
                 .map_err(context_error_to_pyerr)
-                .map(|tensor| tensor.as_scalar())
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
             ctx.sample(name.to_string(), dist.native_dist())
                 .map_err(context_error_to_pyerr)
-                .map(|tensor| tensor.as_scalar())
         } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
             ctx.sample(name.to_string(), dist.native_dist())
                 .map_err(context_error_to_pyerr)
-                .map(|tensor| tensor.as_scalar())
         } else {
             Err(PyTypeError::new_err("Unsupported distribution type"))
         }
@@ -127,26 +117,25 @@ impl PyContext {
     #[pyo3(signature = (name, distribution, value))]
     fn observe(&self, name: &str, distribution: &Bound<'_, PyAny>, value: f64) -> PyResult<()> {
         let mut ctx = self.context.lock().unwrap();
-        let value_tensor = self.backend.scalar(value);
 
         // Try each distribution type
         if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-            ctx.observe(name.to_string(), dist.native_dist(), value_tensor)
+            ctx.observe(name.to_string(), dist.native_dist(), value)
                 .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-            ctx.observe(name.to_string(), dist.native_dist(), value_tensor)
+            ctx.observe(name.to_string(), dist.native_dist(), value)
                 .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
-            ctx.observe(name.to_string(), dist.native_dist(), value_tensor)
+            ctx.observe(name.to_string(), dist.native_dist(), value)
                 .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
-            ctx.observe(name.to_string(), dist.native_dist(), value_tensor)
+            ctx.observe(name.to_string(), dist.native_dist(), value)
                 .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
-            ctx.observe(name.to_string(), dist.native_dist(), value_tensor)
+            ctx.observe(name.to_string(), dist.native_dist(), value)
                 .map_err(context_error_to_pyerr)
         } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
-            ctx.observe(name.to_string(), dist.native_dist(), value_tensor)
+            ctx.observe(name.to_string(), dist.native_dist(), value)
                 .map_err(context_error_to_pyerr)
         } else {
             Err(PyTypeError::new_err("Unsupported distribution type"))
@@ -187,8 +176,7 @@ impl PyContext {
     ///     >>> trace = ctx.get_trace()
     ///     >>> print(trace.total_log_prob)
     fn get_trace(&self) -> PyResult<PyExecutionTrace> {
-        let trace_lock = self.context.lock().unwrap().trace();
-        let trace = trace_lock.read().unwrap();
+        let trace = self.context.lock().unwrap().trace().map_err(context_error_to_pyerr)?;
         Ok(PyExecutionTrace::from_native_trace(&trace))
     }
 
@@ -207,24 +195,12 @@ impl PyContext {
         Ok(())
     }
 
-    /// Get the backend used by this context
-    ///
-    /// Returns:
-    ///     NativeBackend: The native backend instance
-    #[getter]
-    fn backend(&self) -> PyNativeBackend {
-        PyNativeBackend {
-            inner: Arc::clone(&self.backend),
-        }
-    }
-
     fn __repr__(&self) -> String {
-        let trace_lock = self.context.lock().unwrap().trace();
-        let trace = trace_lock.read().unwrap();
+        let trace = self.context.lock().unwrap().trace().unwrap_or_default();
         format!(
-            "Context(backend=Native, samples={}, observations={})",
-            trace.sites().values().filter(|s| !s.as_ref().is_observed).count(),
-            trace.sites().values().filter(|s| s.as_ref().is_observed).count()
+            "Context(samples={}, observations={})",
+            trace.sites().iter().filter(|s| !s.is_observed).count(),
+            trace.sites().iter().filter(|s| s.is_observed).count()
         )
     }
 }

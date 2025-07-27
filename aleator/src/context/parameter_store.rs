@@ -1,29 +1,36 @@
 //! Parameter store for injecting values into probabilistic programs.
 
-use aleator_core::backend::ComputeBackend;
 use std::collections::HashMap;
 
 /// Store for parameter values indexed by address.
+///
+/// This allows injecting specific values at sample sites for
+/// inference algorithms that need parameter control.
 #[derive(Debug, Clone)]
-pub struct ParameterStore<B: ComputeBackend> {
-    /// Stored parameter values as tensors.
-    pub(crate) values: HashMap<String, B::Tensor>,
+pub struct ParameterStore {
+    /// Stored parameter values.
+    values: HashMap<String, f64>,
 }
 
-impl<B: ComputeBackend> ParameterStore<B> {
+impl ParameterStore {
     /// Create a new empty parameter store.
     pub fn new() -> Self {
         Self { values: HashMap::new() }
     }
 
+    /// Create from a `HashMap`.
+    pub const fn from_map(values: HashMap<String, f64>) -> Self {
+        Self { values }
+    }
+
     /// Insert a parameter value.
-    pub fn insert(&mut self, address: impl Into<String>, value: B::Tensor) {
+    pub fn insert(&mut self, address: impl Into<String>, value: f64) {
         self.values.insert(address.into(), value);
     }
 
     /// Get a parameter value.
-    pub fn get(&self, address: &str) -> Option<&B::Tensor> {
-        self.values.get(address)
+    pub fn get(&self, address: &str) -> Option<f64> {
+        self.values.get(address).copied()
     }
 
     /// Check if a parameter exists.
@@ -47,10 +54,26 @@ impl<B: ComputeBackend> ParameterStore<B> {
     pub fn is_empty(&self) -> bool {
         self.values.is_empty()
     }
+
+    /// Get inner `HashMap`.
+    pub fn into_inner(self) -> HashMap<String, f64> {
+        self.values
+    }
+
+    /// Get reference to inner `HashMap`.
+    pub const fn as_map(&self) -> &HashMap<String, f64> {
+        &self.values
+    }
 }
 
-impl<B: ComputeBackend> Default for ParameterStore<B> {
+impl Default for ParameterStore {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+impl From<HashMap<String, f64>> for ParameterStore {
+    fn from(values: HashMap<String, f64>) -> Self {
+        Self { values }
     }
 }

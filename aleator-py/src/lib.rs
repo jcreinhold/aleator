@@ -11,7 +11,6 @@
 #![allow(clippy::approx_constant)] // Fine in tests
 #![allow(clippy::unnecessary_literal_bound)] // PyO3 lifetime requirements
 
-mod backend;
 mod context;
 mod distributions;
 mod error;
@@ -25,9 +24,6 @@ use pyo3::wrap_pyfunction;
 /// Aleator Python module
 #[pymodule]
 fn _aleator(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    // Backend types
-    m.add_class::<backend::PyNativeBackend>()?;
-
     // Context types
     m.add_class::<context::PyContext>()?;
     m.add_function(wrap_pyfunction!(context::scope, m)?)?;

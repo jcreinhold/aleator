@@ -5,7 +5,6 @@
 use aleator::context::MCMCContext;
 use aleator::inference::MCMCConfig;
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
-use aleator_core::backend::{NativeBackend, TensorOps};
 use aleator_core::distributions::{bernoulli, beta};
 use std::time::Instant;
 
@@ -20,16 +19,15 @@ fn main() {
 
     let result = sampler
         .sample(
-            |ctx: &mut MCMCContext<NativeBackend<f64>>| {
-                let bias = ctx.sample("bias", &beta(ctx.backend(), 1.0f64, 1.0f64))?;
-                let bias_scalar = bias.as_scalar();
+            |ctx: &mut MCMCContext| {
+                let bias = ctx.sample("bias", &beta(1.0f64, 1.0f64))?;
 
                 for i in 0u32..5 {
-                    let observation = ctx.backend().scalar(1.0f64);
-                    ctx.observe(("flip", i), &bernoulli(ctx.backend(), bias_scalar), observation)?;
+                    let observation = 1.0f64;
+                    ctx.observe(("flip", i), &bernoulli(bias), observation)?;
                 }
 
-                Ok(bias_scalar)
+                Ok(bias)
             },
             config,
         )

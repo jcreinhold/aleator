@@ -3,7 +3,6 @@
 use aleator::context::{Context, MCMCContext};
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
 use aleator::inference::{ForwardSampling, InferenceConfig, MCMCConfig};
-use aleator_core::backend::{NativeBackend, TensorOps};
 use aleator_core::distributions::{bernoulli, beta, gamma, normal};
 
 use std::time::Instant;
@@ -29,19 +28,15 @@ fn profile_mcmc_scaling() {
 
         let result = mcmc
             .sample(
-                |ctx: &mut MCMCContext<NativeBackend<f64>>| {
+                |ctx: &mut MCMCContext| {
                     let mut sum = 0.0f64;
 
                     for p in 0u32..n_params {
-                        let param = ctx.sample(("param", p), &beta(ctx.backend(), 1.0f64, 1.0f64))?;
-                        sum += param.as_scalar();
+                        let param = ctx.sample(("param", p), &beta(1.0f64, 1.0f64))?;
+                        sum += param;
 
                         for o in 0u32..obs_per_param {
-                            ctx.observe(
-                                ("obs", p * obs_per_param + o),
-                                &bernoulli(ctx.backend(), param.as_scalar()),
-                                ctx.backend().scalar(1.0f64),
-                            )?;
+                            ctx.observe(("obs", p * obs_per_param + o), &bernoulli(param), 1.0f64)?;
                         }
                     }
 
@@ -70,7 +65,6 @@ fn profile_forward_sampling_scaling() {
     println!("\n\nForward Sampling Scaling Analysis");
     println!("=================================");
 
-    let backend = NativeBackend::<f64>::new();
     let sampler = ForwardSampling::new();
 
     // Test different model complexities
@@ -85,16 +79,15 @@ fn profile_forward_sampling_scaling() {
 
         let _result = sampler
             .sample(
-                &backend,
-                &|ctx: &mut Context<NativeBackend<f64>>| {
-                    let mut values = Vec::with_capacity(n_params as usize);
+                &|ctx: &mut Context| {
+                    let mut sum = 0.0f64;
 
                     for p in 0u32..n_params {
-                        let value = ctx.sample(("param", p), &normal(&backend, 0.0f64, 1.0f64))?;
-                        values.push(value.as_scalar());
+                        let value = ctx.sample(("param", p), &normal(0.0f64, 1.0f64))?;
+                        sum += value;
                     }
 
-                    Ok(values)
+                    Ok(sum / f64::from(n_params))
                 },
                 &config,
             )
@@ -154,30 +147,30 @@ fn profile_distribution_scaling() {
 
         let result = mcmc
             .sample(
-                |ctx: &mut MCMCContext<NativeBackend<f64>>| {
+                |ctx: &mut MCMCContext| {
                     let value = match model_config.n_distributions {
                         0 => {
                             // All normal distributions
                             let mut sum = 0.0f64;
                             for i in 0u32..5 {
-                                let x = ctx.sample(("normal", i), &normal(ctx.backend(), 0.0f64, 1.0f64))?;
-                                sum += x.as_scalar();
+                                let x = ctx.sample(("normal", i), &normal(0.0f64, 1.0f64))?;
+                                sum += x;
                             }
                             sum / 5.0
                         }
                         1 => {
                             // Mixed simple distributions
-                            let x1 = ctx.sample("normal", &normal(ctx.backend(), 0.0f64, 1.0f64))?;
-                            let x2 = ctx.sample("beta", &beta(ctx.backend(), 2.0f64, 5.0f64))?;
-                            let x3 = ctx.sample("gamma", &gamma(ctx.backend(), 2.0f64, 1.0f64))?;
-                            (x1.as_scalar() + x2.as_scalar() + x3.as_scalar()) / 3.0
+                            let x1 = ctx.sample("normal", &normal(0.0f64, 1.0f64))?;
+                            let x2 = ctx.sample("beta", &beta(2.0f64, 5.0f64))?;
+                            let x3 = ctx.sample("gamma", &gamma(2.0f64, 1.0f64))?;
+                            (x1 + x2 + x3) / 3.0
                         }
                         2 => {
                             // All beta distributions (slower)
                             let mut sum = 0.0f64;
                             for i in 0u32..5 {
-                                let x = ctx.sample(("beta", i), &beta(ctx.backend(), 2.0f64, 5.0f64))?;
-                                sum += x.as_scalar();
+                                let x = ctx.sample(("beta", i), &beta(2.0f64, 5.0f64))?;
+                                sum += x;
                             }
                             sum / 5.0
                         }
@@ -185,8 +178,8 @@ fn profile_distribution_scaling() {
                             // All gamma distributions
                             let mut sum = 0.0f64;
                             for i in 0u32..5 {
-                                let x = ctx.sample(("gamma", i), &gamma(ctx.backend(), 2.0f64, 1.0f64))?;
-                                sum += x.as_scalar();
+                                let x = ctx.sample(("gamma", i), &gamma(2.0f64, 1.0f64))?;
+                                sum += x;
                             }
                             sum / 5.0
                         }

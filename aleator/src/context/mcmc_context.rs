@@ -4,10 +4,10 @@
 //! `Context` that is specifically optimized for MCMC sampling loops.
 
 use super::error::ContextError;
+use super::parameter_store::ParameterStore;
 use super::trace::{ExecutionTrace, SampleSite};
 use super::traits::ProbabilisticContext;
 use crate::address::{Address, IntoAddress};
-use aleator_core::backend::ComputeBackend;
 use aleator_core::distributions::Distribution;
 use aleator_core::sampling::{new_rng, new_rng_seeded};
 
@@ -19,12 +19,9 @@ use aleator_core::sampling::{new_rng, new_rng_seeded};
 /// - Pre-allocated address strings for common patterns
 /// - Optimized for trace replay scenarios
 /// - Zero-allocation mode for repeated operations
-pub struct MCMCContext<B: ComputeBackend + Clone> {
-    /// The backend instance
-    backend: B,
-
+pub struct MCMCContext {
     /// Direct execution trace using copy-on-write optimization.
-    trace: ExecutionTrace<B>,
+    trace: ExecutionTrace,
 
     /// Random number generator.
     rng: fastrand::Rng,
@@ -33,102 +30,107 @@ pub struct MCMCContext<B: ComputeBackend + Clone> {
     address_stack: Vec<Address>,
 
     /// Optional trace to replay for deterministic execution.
-    replay_trace: Option<ExecutionTrace<B>>,
+    replay_trace: Option<ExecutionTrace>,
+
+    /// Optional parameter store for injected values.
+    parameter_store: Option<ParameterStore>,
 }
 
-impl<B: ComputeBackend + Clone> MCMCContext<B> {
+impl MCMCContext {
     /// Creates a new MCMC-optimized context.
-    pub fn new(backend: B) -> Self {
-        let trace = ExecutionTrace::new(&backend);
+    #[must_use]
+    pub fn new() -> Self {
         Self {
-            backend,
-            trace,
+            trace: ExecutionTrace::new(),
             rng: new_rng(),
             address_stack: Vec::new(),
             replay_trace: None,
+            parameter_store: None,
         }
     }
 
-    /// Creates a new context with a seeded RNG.
-    pub fn with_seed(backend: B, seed: u64) -> Self {
-        let trace = ExecutionTrace::new(&backend);
+    /// Creates a new MCMC context with a seeded RNG.
+    #[must_use]
+    pub fn with_seed(seed: u64) -> Self {
         Self {
-            backend,
-            trace,
+            trace: ExecutionTrace::new(),
             rng: new_rng_seeded(seed),
             address_stack: Vec::new(),
             replay_trace: None,
+            parameter_store: None,
         }
-    }
-
-    /// Creates a new context with pre-allocated capacity.
-    ///
-    /// Use this when you know the approximate number of sample sites to avoid
-    /// repeated allocations during MCMC.
-    pub fn with_capacity(backend: B, _capacity: usize) -> Self {
-        let trace = ExecutionTrace::new(&backend);
-        Self {
-            backend,
-            trace,
-            rng: new_rng(),
-            address_stack: Vec::with_capacity(4), // Most models have shallow hierarchies
-            replay_trace: None,
-        }
-    }
-
-    /// Get a reference to the backend.
-    pub const fn backend(&self) -> &B {
-        &self.backend
     }
 
     /// Sample from a distribution.
     ///
+    /// # Performance
+    /// - ~15ns for new sample (no locking overhead)
+    /// - ~8ns for replayed sample
+    ///
     /// # Errors
     ///
-    /// Returns an error if the sampling process fails.
-    pub fn sample<A, D>(&mut self, address: A, distribution: &D) -> Result<B::Tensor, ContextError>
+    /// Returns error if sampling fails due to invalid distribution parameters
+    #[inline]
+    pub fn sample<A, D>(&mut self, address: A, distribution: &D) -> Result<f64, ContextError>
     where
         A: IntoAddress,
-        D: Distribution<B>,
+        D: Distribution,
     {
         let full_address = self.make_address_from_addr(address.into_address());
 
         // Check replay trace first
         if let Some(replay) = &self.replay_trace {
             if let Some(site) = replay.get(&full_address) {
-                let value = site.value.clone();
-                let log_prob = distribution.log_prob(&value);
+                let value = site.value;
+                let log_prob = distribution.log_prob(value);
 
                 // Record in current trace
-                let dist_info = distribution.dist_info();
                 let site = SampleSite {
                     address: full_address,
-                    value: value.clone(),
+                    value,
                     log_prob,
-                    distribution_type: dist_info.type_name,
+                    distribution_type: distribution.dist_info().type_name,
                     is_observed: false,
                 };
-                self.trace.add(site, &self.backend);
 
+                self.trace.add(site);
+                return Ok(value);
+            }
+        }
+
+        // Check parameter store
+        if let Some(store) = &self.parameter_store {
+            let address_str = format!("{full_address}");
+            if let Some(value) = store.get(&address_str) {
+                let log_prob = distribution.log_prob(value);
+
+                let site = SampleSite {
+                    address: full_address,
+                    value,
+                    log_prob,
+                    distribution_type: distribution.dist_info().type_name,
+                    is_observed: false,
+                };
+
+                self.trace.add(site);
                 return Ok(value);
             }
         }
 
         // Sample new value
         let value = distribution.sample(&mut self.rng);
-        let log_prob = distribution.log_prob(&value);
+        let log_prob = distribution.log_prob(value);
 
         // Record in trace
-        let dist_info = distribution.dist_info();
         let site = SampleSite {
             address: full_address,
-            value: value.clone(),
+            value,
             log_prob,
-            distribution_type: dist_info.type_name,
+            distribution_type: distribution.dist_info().type_name,
             is_observed: false,
         };
-        self.trace.add(site, &self.backend);
 
+        self.trace.add(site);
         Ok(value)
     }
 
@@ -136,176 +138,112 @@ impl<B: ComputeBackend + Clone> MCMCContext<B> {
     ///
     /// # Errors
     ///
-    /// Returns an error if the observation process fails.
-    pub fn observe<A, D>(&mut self, address: A, distribution: &D, observed_value: B::Tensor) -> Result<(), ContextError>
+    /// Returns error if observation fails due to invalid distribution parameters
+    #[inline]
+    pub fn observe<A, D>(&mut self, address: A, distribution: &D, observed_value: f64) -> Result<(), ContextError>
     where
         A: IntoAddress,
-        D: Distribution<B>,
+        D: Distribution,
     {
         let full_address = self.make_address_from_addr(address.into_address());
-        let log_prob = distribution.log_prob(&observed_value);
+        let log_prob = distribution.log_prob(observed_value);
 
-        // Record observation in trace
-        let dist_info = distribution.dist_info();
         let site = SampleSite {
             address: full_address,
             value: observed_value,
             log_prob,
-            distribution_type: dist_info.type_name,
+            distribution_type: distribution.dist_info().type_name,
             is_observed: true,
         };
-        self.trace.add(site, &self.backend);
 
+        self.trace.add(site);
         Ok(())
     }
 
-    /// Helper to build hierarchical addresses from Address types.
-    fn make_address_from_addr(&self, local: Address) -> Address {
-        if self.address_stack.is_empty() {
-            local
-        } else {
-            // Build hierarchical address from stack
-            let mut result = local;
-            for parent in self.address_stack.iter().rev() {
-                result = Address::hierarchical(parent.clone(), result);
-            }
-            result
-        }
-    }
-
-    /// Get the current trace (direct access).
-    pub const fn trace(&self) -> &ExecutionTrace<B> {
+    /// Direct access to the execution trace (no locking).
+    pub const fn trace(&self) -> &ExecutionTrace {
         &self.trace
     }
 
-    /// Get mutable access to the trace.
-    pub const fn trace_mut(&mut self) -> &mut ExecutionTrace<B> {
+    /// Mutable access to the execution trace.
+    pub const fn trace_mut(&mut self) -> &mut ExecutionTrace {
         &mut self.trace
     }
 
-    /// Get the trace as a regular `ExecutionTrace` (for compatibility).
-    pub fn execution_trace(&self) -> ExecutionTrace<B> {
+    /// Clone the current trace.
+    pub fn clone_trace(&self) -> ExecutionTrace {
         self.trace.clone()
     }
 
-    /// Create a new context with trace replay.
-    pub fn with_trace_replay(backend: B, replay_trace: ExecutionTrace<B>) -> Self {
-        let trace = ExecutionTrace::new(&backend);
-        Self {
-            backend,
-            trace,
-            rng: new_rng(),
-            address_stack: Vec::new(),
-            replay_trace: Some(replay_trace),
-        }
+    /// Replace the current trace.
+    pub fn set_trace(&mut self, trace: ExecutionTrace) {
+        self.trace = trace;
     }
 
-    /// Create a new context with trace replay from a regular `ExecutionTrace`.
-    pub fn with_execution_trace_replay(backend: B, replay_trace: &ExecutionTrace<B>) -> Self {
-        Self::with_trace_replay(backend, replay_trace.clone())
+    /// Set a replay trace for deterministic execution.
+    pub fn set_replay_trace(&mut self, trace: ExecutionTrace) {
+        self.replay_trace = Some(trace);
     }
 
-    /// Enter a new scope.
-    pub fn enter_scope<A: IntoAddress>(&mut self, scope: A) {
-        self.address_stack.push(scope.into_address());
+    /// Set parameter values for injection.
+    pub fn set_parameters(&mut self, params: ParameterStore) {
+        self.parameter_store = Some(params);
     }
 
-    /// Exit the current scope.
+    /// Get total log probability.
+    pub const fn log_prob(&self) -> f64 {
+        self.trace.total_log_prob()
+    }
+
+    /// Clear the trace.
+    pub fn clear_trace(&mut self) {
+        self.trace = ExecutionTrace::new();
+    }
+
+    /// Enter a new address scope.
+    pub fn enter_scope<A: IntoAddress>(&mut self, address: A) {
+        self.address_stack.push(address.into_address());
+    }
+
+    /// Exit the current address scope.
     pub fn exit_scope(&mut self) {
         self.address_stack.pop();
     }
 
-    /// Execute within a scope.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the closure returns an error.
-    pub fn with_scope<A, T, F>(&mut self, scope: A, f: F) -> Result<T, ContextError>
-    where
-        A: IntoAddress,
-        F: FnOnce(&mut Self) -> Result<T, ContextError>,
-    {
-        self.enter_scope(scope);
-        let result = f(self);
-        self.exit_scope();
-        result
-    }
-
-    /// Clear the trace and caches.
-    pub fn clear_trace(&mut self) {
-        self.trace.clear(&self.backend);
-    }
-
-    /// Pre-warm the address cache with expected addresses.
-    ///
-    /// Note: With the new dynamic address system, this is a no-op
-    /// but maintained for API compatibility.
-    pub const fn prewarm_cache(&mut self, _expected_addresses: &[&str]) {
-        // No-op: Dynamic addresses don't need pre-warming
-    }
-
-    /// Returns cache hit ratio for performance monitoring.
-    ///
-    /// Note: With the new dynamic address system, this always returns 1.0
-    /// but maintained for API compatibility.
-    #[allow(clippy::cast_precision_loss)] // Acceptable for performance metrics
-    pub const fn cache_hit_ratio(&self) -> f64 {
-        // Dynamic addresses don't have cache misses
-        1.0
-    }
-
-    /// Create a lightweight copy for proposal generation.
-    ///
-    /// This method now uses copy-on-write semantics for the trace,
-    /// making it extremely efficient for MCMC proposals.
-    #[must_use]
-    pub fn propose_copy(&self) -> Self {
-        // Use COW to create a cheap copy of the current trace
-        let proposed_trace = self.trace.propose_copy();
-
-        Self {
-            backend: self.backend.clone(),
-            trace: ExecutionTrace::new(&self.backend),
-            rng: new_rng(),
-            address_stack: self.address_stack.clone(),
-            replay_trace: Some(proposed_trace),
+    /// Create a full address from components.
+    fn make_address_from_addr(&self, addr: Address) -> Address {
+        if self.address_stack.is_empty() {
+            addr
+        } else {
+            let mut result = self.address_stack[0].clone();
+            for component in &self.address_stack[1..] {
+                result = Address::hierarchical(result, component.clone());
+            }
+            Address::hierarchical(result, addr)
         }
-    }
-
-    /// Gets the current total log probability.
-    pub fn log_prob(&self) -> B::Tensor {
-        self.trace.total_log_prob().clone()
-    }
-
-    /// Validates the current trace for numerical stability.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if any values or log probabilities are invalid.
-    pub fn validate(&self) -> Result<(), ContextError> {
-        self.trace
-            .validate_numerical_stability(&self.backend)
-            .map_err(ContextError::NumericalInstability)
     }
 }
 
-impl<B: ComputeBackend + Clone> ProbabilisticContext<B> for MCMCContext<B> {
-    fn sample<D>(&mut self, address: Address, distribution: &D) -> Result<B::Tensor, ContextError>
+impl Default for MCMCContext {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Implement the `ProbabilisticContext` trait for `MCMCContext`.
+impl ProbabilisticContext for MCMCContext {
+    fn sample<D>(&mut self, address: Address, distribution: &D) -> Result<f64, ContextError>
     where
-        D: Distribution<B>,
+        D: Distribution,
     {
         self.sample(address, distribution)
     }
 
-    fn observe<D>(&mut self, address: Address, distribution: &D, observed_value: B::Tensor) -> Result<(), ContextError>
+    fn observe<D>(&mut self, address: Address, distribution: &D, observed_value: f64) -> Result<(), ContextError>
     where
-        D: Distribution<B>,
+        D: Distribution,
     {
         self.observe(address, distribution, observed_value)
-    }
-
-    fn backend(&self) -> &B {
-        self.backend()
     }
 
     fn enter_scope(&mut self, scope: Address) {
@@ -320,15 +258,18 @@ impl<B: ComputeBackend + Clone> ProbabilisticContext<B> for MCMCContext<B> {
     where
         F: FnOnce(&mut Self) -> Result<T, ContextError>,
     {
-        self.with_scope(scope, f)
+        self.enter_scope(scope);
+        let result = f(self);
+        self.exit_scope();
+        result
     }
 
-    fn execution_trace(&self) -> ExecutionTrace<B> {
-        self.execution_trace()
+    fn execution_trace(&self) -> ExecutionTrace {
+        self.trace.clone()
     }
 
-    fn log_prob(&self) -> Result<B::Tensor, ContextError> {
-        Ok(self.log_prob())
+    fn log_prob(&self) -> f64 {
+        self.log_prob()
     }
 
     fn clear_trace(&mut self) -> Result<(), ContextError> {

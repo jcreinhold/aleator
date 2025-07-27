@@ -1,15 +1,10 @@
 //! Profile raw distribution sampling performance
 
-use aleator_core::backend::NativeBackend;
 use aleator_core::distributions::{Distribution, bernoulli, beta, gamma, normal, uniform};
 use aleator_core::sampling::new_rng;
 use std::time::Instant;
 
-fn profile_distribution<B: aleator_core::backend::ComputeBackend, D: Distribution<B>>(
-    name: &str,
-    dist: &D,
-    n_samples: usize,
-) {
+fn profile_distribution<D: Distribution>(name: &str, dist: &D, n_samples: usize) {
     let mut rng = new_rng();
 
     // Warmup
@@ -28,7 +23,7 @@ fn profile_distribution<B: aleator_core::backend::ComputeBackend, D: Distributio
     let value = dist.sample(&mut rng);
     let start = Instant::now();
     for _ in 0..n_samples {
-        let _ = dist.log_prob(&value);
+        let _ = dist.log_prob(value);
     }
     let log_prob_time = start.elapsed();
 
@@ -42,7 +37,6 @@ fn main() {
     println!("Distribution Sampling Performance");
     println!("================================");
 
-    let backend = NativeBackend::<f64>::new();
     let n_samples = 1_000_000;
 
     println!("\nProfiling {n_samples} samples per distribution:");
@@ -50,11 +44,11 @@ fn main() {
     println!("{}", "-".repeat(55));
 
     // Profile each distribution
-    profile_distribution("Normal", &normal(&backend, 0.0f64, 1.0f64), n_samples);
-    profile_distribution("Beta", &beta(&backend, 2.0f64, 5.0f64), n_samples);
-    profile_distribution("Gamma", &gamma(&backend, 2.0f64, 1.0f64), n_samples);
-    profile_distribution("Bernoulli", &bernoulli(&backend, 0.7f64), n_samples);
-    profile_distribution("Uniform", &uniform(&backend, 0.0f64, 1.0f64), n_samples);
+    profile_distribution("Normal", &normal(0.0f64, 1.0f64), n_samples);
+    profile_distribution("Beta", &beta(2.0f64, 5.0f64), n_samples);
+    profile_distribution("Gamma", &gamma(2.0f64, 1.0f64), n_samples);
+    profile_distribution("Bernoulli", &bernoulli(0.7f64), n_samples);
+    profile_distribution("Uniform", &uniform(0.0f64, 1.0f64), n_samples);
 
     println!("\n✅ Distribution profiling complete!");
 }

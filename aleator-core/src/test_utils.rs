@@ -19,6 +19,7 @@ use crate::sampling::new_rng_seeded;
 /// let mut rng = test_rng(12345);
 /// let value: f64 = rng.f64();
 /// ```
+#[must_use]
 pub fn test_rng(seed: u64) -> fastrand::Rng {
     new_rng_seeded(seed)
 }
@@ -95,7 +96,9 @@ pub fn ks_statistic(samples1: &mut [f64], samples2: &mut [f64]) -> f64 {
     samples1.sort_by(|a, b| a.partial_cmp(b).unwrap());
     samples2.sort_by(|a, b| a.partial_cmp(b).unwrap());
 
+    #[allow(clippy::cast_precision_loss)] // Test sample sizes are reasonable
     let n1 = samples1.len() as f64;
+    #[allow(clippy::cast_precision_loss)] // Test sample sizes are reasonable
     let n2 = samples2.len() as f64;
     let mut i = 0; // Index for samples1
     let mut j = 0; // Index for samples2
@@ -117,6 +120,7 @@ pub fn ks_statistic(samples1: &mut [f64], samples2: &mut [f64]) -> f64 {
         while i_end < samples1.len() && samples1[i_end] <= x {
             i_end += 1;
         }
+        #[allow(clippy::cast_precision_loss)] // Test indices are reasonable
         let cdf1 = i_end as f64 / n1;
 
         // Compute G_m(x): proportion of samples2 <= x
@@ -124,6 +128,7 @@ pub fn ks_statistic(samples1: &mut [f64], samples2: &mut [f64]) -> f64 {
         while j_end < samples2.len() && samples2[j_end] <= x {
             j_end += 1;
         }
+        #[allow(clippy::cast_precision_loss)] // Test indices are reasonable
         let cdf2 = j_end as f64 / n2;
 
         // Update maximum difference
@@ -200,6 +205,96 @@ pub fn adaptive_tolerance(n_samples: usize, base_tolerance: f64) -> f64 {
     base_tolerance * scaling_factor.max(1.0)
 }
 
+/// Inverse normal CDF (probit function) using Acklam's rational approximation.
+///
+/// Accurate to ~1.15e-9 relative error for most of the range.
+/// Based on Peter John Acklam's algorithm.
+fn inverse_normal_cdf(p: f64) -> f64 {
+    // Coefficients in rational approximations
+    const A: [f64; 6] = [
+        -3.969_683_028_665_376e1,
+        2.209_460_984_245_205e2,
+        -2.759_285_104_469_687e2,
+        1.383_577_518_672_69e2,
+        -3.066_479_806_614_716e1,
+        2.506_628_277_459_239,
+    ];
+    const B: [f64; 5] = [
+        -5.447_609_879_822_406e1,
+        1.615_858_368_580_409e2,
+        -1.556_989_798_598_866e2,
+        6.680_131_188_771_972e1,
+        -1.328_068_155_288_572e1,
+    ];
+    const C: [f64; 6] = [
+        -7.784_894_002_430_293e-3,
+        -3.223_964_580_411_365e-1,
+        -2.400_758_277_161_838,
+        -2.549_732_539_343_734,
+        4.374_664_141_464_968,
+        2.938_163_982_698_783,
+    ];
+    const D: [f64; 4] = [
+        7.784_695_709_041_462e-3,
+        3.224_671_290_700_398e-1,
+        2.445_134_137_142_996,
+        3.754_408_661_907_416,
+    ];
+
+    // Define break-points
+    const P_LOW: f64 = 0.02425;
+    const P_HIGH: f64 = 1.0 - 0.02425; // 0.97575
+
+    // Bounds check
+    if p <= 0.0 {
+        return f64::NEG_INFINITY;
+    }
+    if p >= 1.0 {
+        return f64::INFINITY;
+    }
+
+    // Rational approximation for lower region: 0 < p < p_low
+    if p < P_LOW {
+        let q = (-2.0 * p.ln()).sqrt();
+        return C[0]
+            .mul_add(q, C[1])
+            .mul_add(q, C[2])
+            .mul_add(q, C[3])
+            .mul_add(q, C[4])
+            .mul_add(q, C[5])
+            / D[0].mul_add(q, D[1]).mul_add(q, D[2]).mul_add(q, D[3]).mul_add(q, 1.0);
+    }
+
+    // Rational approximation for central region: p_low <= p <= p_high
+    if p <= P_HIGH {
+        let q = p - 0.5;
+        let r = q * q;
+        return A[0]
+            .mul_add(r, A[1])
+            .mul_add(r, A[2])
+            .mul_add(r, A[3])
+            .mul_add(r, A[4])
+            .mul_add(r, A[5])
+            * q
+            / B[0]
+                .mul_add(r, B[1])
+                .mul_add(r, B[2])
+                .mul_add(r, B[3])
+                .mul_add(r, B[4])
+                .mul_add(r, 1.0);
+    }
+
+    // Rational approximation for upper region: p_high < p < 1
+    let q = (-2.0 * (1.0 - p).ln()).sqrt();
+    -C[0]
+        .mul_add(q, C[1])
+        .mul_add(q, C[2])
+        .mul_add(q, C[3])
+        .mul_add(q, C[4])
+        .mul_add(q, C[5])
+        / D[0].mul_add(q, D[1]).mul_add(q, D[2]).mul_add(q, D[3]).mul_add(q, 1.0)
+}
+
 /// Calculate required sample size for a given statistical power.
 ///
 /// Uses standard power analysis formulas to determine the minimum
@@ -212,18 +307,11 @@ pub fn adaptive_tolerance(n_samples: usize, base_tolerance: f64) -> f64 {
 ///
 /// # Returns
 /// Required sample size (rounded up)
-///
-/// # Panics
-/// Panics if the standard normal distribution cannot be created (should never happen).
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub fn required_sample_size(effect_size: f64, power: f64, alpha: f64) -> usize {
-    use statrs::distribution::{ContinuousCDF, Normal};
-
-    let normal = Normal::new(0.0, 1.0).expect("Standard normal should be valid");
-
     // Critical values for two-tailed test
-    let z_alpha = normal.inverse_cdf(1.0 - alpha / 2.0);
-    let z_beta = normal.inverse_cdf(power);
+    let z_alpha = inverse_normal_cdf(1.0 - alpha / 2.0);
+    let z_beta = inverse_normal_cdf(power);
 
     // Standard sample size formula for difference of means
     let n = ((z_alpha + z_beta) / effect_size).powi(2);
@@ -312,6 +400,7 @@ pub const POWER: f64 = 0.80;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use approx::assert_relative_eq;
 
     #[test]
     fn test_deterministic_rng() {
@@ -424,5 +513,188 @@ mod tests {
             5,
         );
         assert!(result.is_ok());
+    }
+
+    #[test]
+    #[allow(clippy::float_cmp)]
+    fn test_boundary_conditions() {
+        // Test extreme values
+        assert_eq!(inverse_normal_cdf(0.0), f64::NEG_INFINITY);
+        assert_eq!(inverse_normal_cdf(1.0), f64::INFINITY);
+
+        // Test values very close to boundaries
+        assert!(inverse_normal_cdf(1e-10) < -6.0);
+        assert!(inverse_normal_cdf(1.0 - 1e-10) > 6.0);
+    }
+
+    #[test]
+    fn test_median() {
+        // The median (p=0.5) should give exactly 0
+        let result = inverse_normal_cdf(0.5);
+        assert_relative_eq!(result, 0.0, epsilon = 1e-15);
+    }
+
+    #[test]
+    fn test_symmetry() {
+        // Test that the function is antisymmetric around p=0.5
+        let test_probs = vec![0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.4];
+
+        for &p in &test_probs {
+            let lower = inverse_normal_cdf(p);
+            let upper = inverse_normal_cdf(1.0 - p);
+            assert_relative_eq!(lower, -upper, epsilon = 1e-9);
+        }
+    }
+
+    #[test]
+    fn test_known_quantiles() {
+        // Test well-known quantiles with 1e-6 precision
+        let test_cases = vec![
+            // (probability, expected_quantile)
+            (0.025, -1.959_963_984_540_05), // 2.5th percentile
+            (0.05, -1.644_853_626_951_47),  // 5th percentile
+            (0.10, -1.281_551_565_544_60),  // 10th percentile
+            (0.15, -1.036_433_389_493_79),  // 15th percentile
+            (0.20, -0.841_621_233_572_91),  // 20th percentile
+            (0.25, -0.674_489_750_196_08),  // 25th percentile (Q1)
+            (0.30, -0.524_400_512_708_04),  // 30th percentile
+            (0.40, -0.253_347_103_135_80),  // 40th percentile
+            (0.50, 0.0),                    // Median
+            (0.60, 0.253_347_103_135_80),   // 60th percentile
+            (0.70, 0.524_400_512_708_04),   // 70th percentile
+            (0.75, 0.674_489_750_196_08),   // 75th percentile (Q3)
+            (0.80, 0.841_621_233_572_91),   // 80th percentile
+            (0.85, 1.036_433_389_493_79),   // 85th percentile
+            (0.90, 1.281_551_565_544_60),   // 90th percentile
+            (0.95, 1.644_853_626_951_47),   // 95th percentile
+            (0.975, 1.959_963_984_540_05),  // 97.5th percentile
+            (0.99, 2.326_347_874_040_84),   // 99th percentile
+            (0.995, 2.575_829_303_548_90),  // 99.5th percentile
+            (0.999, 3.090_232_306_167_80),  // 99.9th percentile
+        ];
+
+        for (p, expected) in test_cases {
+            let actual = inverse_normal_cdf(p);
+            assert_relative_eq!(actual, expected, epsilon = 1e-6);
+        }
+    }
+
+    #[test]
+    fn test_central_region() {
+        // Test values in the central region (0.02425 <= p <= 0.97575)
+        let test_probs = vec![0.03, 0.1, 0.25, 0.4, 0.6, 0.75, 0.9, 0.97];
+
+        for &p in &test_probs {
+            let result = inverse_normal_cdf(p);
+            assert!(result.is_finite(), "Result should be finite for p={p}");
+
+            // Verify monotonicity - larger p should give larger result
+            if p < 0.97 {
+                let next_result = inverse_normal_cdf(p + 0.01);
+                assert!(
+                    next_result > result,
+                    "Function should be monotonic: f({}) > f({})",
+                    p + 0.01,
+                    p
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_tail_regions() {
+        // Test lower tail (p < 0.02425)
+        let lower_tail_tests = vec![
+            (0.001, -3.090_232_306_167_80),
+            (0.01, -2.326_347_874_040_84),
+            (0.02, -2.053_748_910_631_82),
+        ];
+
+        for (p, expected) in lower_tail_tests {
+            let actual = inverse_normal_cdf(p);
+            assert_relative_eq!(actual, expected, epsilon = 1e-6);
+        }
+
+        // Test upper tail (p > 0.97575)
+        let upper_tail_tests = vec![
+            (0.98, 2.053_748_910_631_82),
+            (0.99, 2.326_347_874_040_84),
+            (0.999, 3.090_232_306_167_80),
+        ];
+
+        for (p, expected) in upper_tail_tests {
+            let actual = inverse_normal_cdf(p);
+            assert_relative_eq!(actual, expected, epsilon = 1e-6);
+        }
+    }
+
+    #[test]
+    fn test_specific_regression_cases() {
+        // Test the specific cases mentioned in the user's example
+        let test_cases = vec![
+            (0.975, 1.96, "97.5th percentile"),
+            (0.95, 1.645, "95th percentile"),
+            (0.8, 0.842, "80th percentile"),
+            (0.9, 1.282, "90th percentile"),
+            (0.5, 0.0, "median"),
+            (0.025, -1.96, "2.5th percentile"),
+            (0.99, 2.326, "99th percentile"), // This was the problematic case
+        ];
+
+        for (p, expected, _) in test_cases {
+            let actual = inverse_normal_cdf(p);
+            assert_relative_eq!(actual, expected, epsilon = 0.01);
+        }
+    }
+
+    #[test]
+    fn test_numerical_stability() {
+        // Test that values very close to each other give very close results
+        let p1 = 0.5;
+        let p2 = 0.5 + 1e-10;
+        let result1 = inverse_normal_cdf(p1);
+        let result2 = inverse_normal_cdf(p2);
+
+        assert!(
+            (result2 - result1).abs() < 1e-7,
+            "Function should be numerically stable near p=0.5"
+        );
+
+        // Test stability near breakpoints
+        let breakpoints = vec![0.02425, 0.97575];
+        for &bp in &breakpoints {
+            let below = inverse_normal_cdf(bp - 1e-10);
+            let at = inverse_normal_cdf(bp);
+            let above = inverse_normal_cdf(bp + 1e-10);
+
+            // Results should be continuous at breakpoints
+            assert!(
+                (at - below).abs() < 1e-6,
+                "Discontinuity detected below breakpoint {bp}"
+            );
+            assert!(
+                (above - at).abs() < 1e-6,
+                "Discontinuity detected above breakpoint {bp}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_acklam_accuracy_claim() {
+        // Acklam claims relative error < 1.15e-9 for most of the range
+        // Test a variety of probabilities
+        let test_probs: Vec<f64> = (1..=99).map(|i| f64::from(i) / 100.0).collect();
+
+        for &p in &test_probs {
+            let result = inverse_normal_cdf(p);
+
+            // We can't verify the absolute accuracy without a reference implementation,
+            // but we can at least verify the result is reasonable
+            assert!(result.is_finite(), "Result should be finite for p={p}");
+            assert!(
+                result.abs() < 4.0,
+                "Result should be reasonable for p={p}: got {result}"
+            );
+        }
     }
 }

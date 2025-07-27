@@ -111,7 +111,7 @@ let one = B::Scalar::one();
 ```rust
 // In generic context - fails
 fn my_model<B: ComputeBackend>(backend: &B) {
-    let dist = normal(backend, 0.0, 1.0);  // Error: ambiguous type
+    let dist = normal(backend, 0.0, 1.0); // Error: ambiguous type
 }
 
 // Solution: explicit type annotations
@@ -209,10 +209,8 @@ pub struct Normal<B: ComputeBackend> {
 
 impl<B: ComputeBackend> Normal<B> {
     fn get_cached_dist(&self) -> &RandNormal<f64> {
-        self.cached_dist.get_or_init(|| {
-            RandNormal::<f64>::new(self.mean, self.std)
-                .expect("Valid parameters")
-        })
+        self.cached_dist
+            .get_or_init(|| RandNormal::<f64>::new(self.mean, self.std).expect("Valid parameters"))
     }
 }
 ```
@@ -253,7 +251,10 @@ pub enum Address {
     Indexed { base: Arc<Address>, index: u32 },
 
     /// Hierarchical address (recursive structure, no string concat)
-    Hierarchical { parent: Arc<Address>, child: Arc<Address> },
+    Hierarchical {
+        parent: Arc<Address>,
+        child: Arc<Address>,
+    },
 }
 ```
 

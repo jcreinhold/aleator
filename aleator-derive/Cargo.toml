@@ -26,11 +26,3 @@ aleator = { path = "../aleator" }
 aleator-core = { path = "../aleator-core" }
 fastrand = { workspace = true }
 proptest = { workspace = true }
-
-[profile.dev]
-# Optimize procedural macro dependencies for faster compilation
-opt-level = 3
-
-[profile.dev.package."*"]
-# Optimize all dependencies in debug mode
-opt-level = 3

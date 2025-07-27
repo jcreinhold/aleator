@@ -2,34 +2,30 @@
 
 use super::{ContextError, ExecutionTrace};
 use crate::address::Address;
-use aleator_core::backend::ComputeBackend;
 use aleator_core::distributions::Distribution;
 
 /// Trait for contexts that can be used in probabilistic programs.
 ///
 /// This trait abstracts over `Context` and `MCMCContext` to allow
 /// algorithms to work with either type efficiently.
-pub trait ProbabilisticContext<B: ComputeBackend + Clone> {
+pub trait ProbabilisticContext {
     /// Sample from a distribution.
     ///
     /// # Errors
     ///
     /// Returns an error if the sampling process fails.
-    fn sample<D>(&mut self, address: Address, distribution: &D) -> Result<B::Tensor, ContextError>
+    fn sample<D>(&mut self, address: Address, distribution: &D) -> Result<f64, ContextError>
     where
-        D: Distribution<B>;
+        D: Distribution;
 
     /// Observe a value from a distribution.
     ///
     /// # Errors
     ///
     /// Returns an error if the observation process fails.
-    fn observe<D>(&mut self, address: Address, distribution: &D, observed_value: B::Tensor) -> Result<(), ContextError>
+    fn observe<D>(&mut self, address: Address, distribution: &D, observed_value: f64) -> Result<(), ContextError>
     where
-        D: Distribution<B>;
-
-    /// Get a reference to the backend.
-    fn backend(&self) -> &B;
+        D: Distribution;
 
     /// Enter a new scope.
     fn enter_scope(&mut self, scope: Address);
@@ -47,14 +43,10 @@ pub trait ProbabilisticContext<B: ComputeBackend + Clone> {
         F: FnOnce(&mut Self) -> Result<T, ContextError>;
 
     /// Get the current execution trace.
-    fn execution_trace(&self) -> ExecutionTrace<B>;
+    fn execution_trace(&self) -> ExecutionTrace;
 
     /// Get the current total log probability.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the trace lock is poisoned or if retrieval fails.
-    fn log_prob(&self) -> Result<B::Tensor, ContextError>;
+    fn log_prob(&self) -> f64;
 
     /// Clear the trace.
     ///

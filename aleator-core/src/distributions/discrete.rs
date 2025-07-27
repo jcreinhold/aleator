@@ -1,306 +1,417 @@
-//! Discrete probability distributions using the new backend.
+//! Discrete probability distributions optimized for scalar operations.
+//!
+//! All distributions work directly with f64 values, eliminating the 10-100x
+//! overhead of tensor abstractions.
 
 use super::{Distribution, DistributionInfo};
-use crate::backend::{ComputeBackend, TensorOps, float_type::AleatorFloat};
-// Note: We inline sampling implementations to use passed RNG parameter directly
 
 /// Bernoulli distribution (coin flip).
 ///
 /// Models binary outcomes with probability `p` of success.
+/// Returns 1.0 for success and 0.0 for failure.
 ///
 /// # Examples
 ///
 /// ```rust
 /// use aleator_core::distributions::{Bernoulli, Distribution};
-/// use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
 /// use aleator_core::sampling::new_rng;
 ///
-/// let backend = NativeBackend::<f64>::new();
-/// let p = backend.scalar(0.5);
 /// // Fair coin
-/// let fair_coin = Bernoulli::new(backend.clone(), 0.5);
+/// let fair_coin = Bernoulli::new(0.5);
 /// let mut rng = new_rng();
 /// let flip = fair_coin.sample(&mut rng);
-/// let result = flip.as_scalar();
-/// assert!((result - 0.0).abs() < f64::EPSILON || (result - 1.0).abs() < f64::EPSILON);
+/// assert!(flip == 0.0 || flip == 1.0);
 /// ```
-#[derive(Debug, Clone)]
-pub struct Bernoulli<B: ComputeBackend> {
-    #[allow(dead_code)]
-    backend: B,
-    p: B::Tensor,
-    // Cached for log_prob computation
-    log_p: B::Tensor,
-    log_1_minus_p: B::Tensor,
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Bernoulli {
+    p: f64,
+    /// Precomputed log(p) for efficiency
+    log_p: f64,
+    /// Precomputed log(1-p) for efficiency
+    log_1_minus_p: f64,
 }
 
-impl<B: ComputeBackend> Bernoulli<B> {
+impl Bernoulli {
     /// Create a new Bernoulli distribution.
     ///
     /// # Panics
     ///
     /// Panics if `p` is not in [0, 1].
     #[must_use]
-    pub fn new(backend: B, p: B::Scalar) -> Self {
-        assert!(
-            p >= B::Scalar::zero() && p <= B::Scalar::one(),
-            "Probability must be in [0, 1]"
-        );
+    pub fn new(p: f64) -> Self {
+        assert!((0.0..=1.0).contains(&p), "Probability must be in [0, 1], got {p}");
 
-        let p_tensor = B::Tensor::scalar(p);
-        let one = B::Tensor::scalar(B::Scalar::one());
-        let one_minus_p = backend.sub(&one, &p_tensor);
-
-        // Precompute log probabilities
-        let log_p = if p > B::Scalar::zero() {
-            backend.log(&p_tensor)
-        } else {
-            B::Tensor::scalar(B::Scalar::neg_infinity())
-        };
-
-        let log_1_minus_p = if p < B::Scalar::one() {
-            backend.log(&one_minus_p)
-        } else {
-            B::Tensor::scalar(B::Scalar::neg_infinity())
-        };
+        // Precompute log probabilities, handling edge cases
+        let log_p = if p > 0.0 { p.ln() } else { f64::NEG_INFINITY };
+        let log_1_minus_p = if p < 1.0 { (1.0 - p).ln() } else { f64::NEG_INFINITY };
 
         Self {
-            backend,
-            p: p_tensor,
-            log_p,
-            log_1_minus_p,
-        }
-    }
-
-    /// Create from tensor with safety checks for MCMC.
-    ///
-    /// Clamps probability to (epsilon, 1-epsilon) to avoid numerical issues
-    /// with transforms during MCMC sampling.
-    #[must_use]
-    pub fn new_safe(backend: B, p: B::Scalar) -> Self {
-        let epsilon = B::Scalar::from_f64(1e-10);
-        let one = B::Scalar::one();
-        let p_clamped = if p < epsilon {
-            epsilon
-        } else if p > one - epsilon {
-            one - epsilon
-        } else {
-            p
-        };
-        Self::new(backend, p_clamped)
-    }
-
-    /// Create from tensor (for internal use).
-    #[must_use]
-    #[allow(dead_code)]
-    pub(crate) fn from_tensor(backend: B, p: B::Tensor) -> Self {
-        let one = B::Tensor::scalar(B::Scalar::one());
-        let one_minus_p = backend.sub(&one, &p);
-
-        // Handle edge cases for log probabilities
-        let p_scalar = p.as_scalar();
-        let log_p = if p_scalar > B::Scalar::zero() {
-            backend.log(&p)
-        } else {
-            B::Tensor::scalar(B::Scalar::neg_infinity())
-        };
-
-        let log_1_minus_p = if p_scalar < B::Scalar::one() {
-            backend.log(&one_minus_p)
-        } else {
-            B::Tensor::scalar(B::Scalar::neg_infinity())
-        };
-
-        Self {
-            backend,
             p,
             log_p,
             log_1_minus_p,
         }
     }
 
+    /// Create from probability with safety checks for MCMC.
+    ///
+    /// Clamps probability to [epsilon, 1-epsilon] to avoid numerical issues
+    /// with transforms during MCMC sampling.
+    #[must_use]
+    pub fn new_safe(p: f64) -> Self {
+        const EPSILON: f64 = 1e-10;
+        let p_clamped = p.clamp(EPSILON, 1.0 - EPSILON);
+        Self::new(p_clamped)
+    }
+
     /// Fair coin (p = 0.5).
     #[must_use]
-    pub fn fair(backend: B) -> Self {
-        Self::new(backend, B::Scalar::from_f64(0.5))
+    pub fn fair() -> Self {
+        Self {
+            p: 0.5,
+            log_p: -core::f64::consts::LN_2,
+            log_1_minus_p: -core::f64::consts::LN_2,
+        }
+    }
+
+    /// Always true (p = 1).
+    #[must_use]
+    pub const fn always() -> Self {
+        Self {
+            p: 1.0,
+            log_p: 0.0, // ln(1) = 0
+            log_1_minus_p: f64::NEG_INFINITY,
+        }
+    }
+
+    /// Never true (p = 0).
+    #[must_use]
+    pub const fn never() -> Self {
+        Self {
+            p: 0.0,
+            log_p: f64::NEG_INFINITY,
+            log_1_minus_p: 0.0, // ln(1) = 0
+        }
     }
 
     /// Get the probability parameter.
     #[must_use]
-    pub const fn p(&self) -> &B::Tensor {
-        &self.p
+    #[inline]
+    pub const fn p(&self) -> f64 {
+        self.p
     }
 }
 
-impl<B: ComputeBackend> Distribution<B> for Bernoulli<B> {
+impl Distribution for Bernoulli {
     #[inline]
-    fn sample(&self, rng: &mut fastrand::Rng) -> B::Tensor {
-        // Use deterministic Bernoulli sampling with the provided RNG
-        let p = B::Scalar::to_f64(self.p.as_scalar());
+    fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
+        // More efficient than generating a uniform and comparing
+        // Uses the fact that fastrand generates integers uniformly
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let threshold = (p * 18_446_744_073_709_551_616.0) as u64;
-        let result = rng.u64(..) < threshold;
-        B::Tensor::scalar(if result { B::Scalar::one() } else { B::Scalar::zero() })
+        let threshold = (self.p * 18_446_744_073_709_551_616.0) as u64;
+        if rng.u64(..) < threshold { 1.0 } else { 0.0 }
     }
 
     #[inline]
-    fn log_prob(&self, value: &B::Tensor) -> B::Tensor {
-        let value_scalar = value.as_scalar();
-        let epsilon = B::Scalar::from_f64(f64::EPSILON);
-
-        if (value_scalar - B::Scalar::one()).abs() < epsilon {
-            // value = 1
-            self.log_p.clone()
-        } else if value_scalar.abs() < epsilon {
-            // value = 0
-            self.log_1_minus_p.clone()
+    fn log_prob(&self, value: f64) -> f64 {
+        if (value - 1.0).abs() < f64::EPSILON {
+            self.log_p
+        } else if value.abs() < f64::EPSILON {
+            self.log_1_minus_p
         } else {
-            // Invalid value
-            B::Tensor::scalar(B::Scalar::neg_infinity())
+            f64::NEG_INFINITY
         }
     }
 
     fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new("Bernoulli", vec![B::Scalar::to_f64(self.p.as_scalar())])
+        DistributionInfo::new("Bernoulli", vec![self.p])
     }
 }
 
-/// Categorical distribution (discrete distribution over K categories).
+/// Categorical distribution (discrete choice).
 ///
-/// Models selection from K mutually exclusive categories.
+/// Models selection from a finite set of categories with given probabilities.
+/// Returns the selected category index as a f64 (0.0, 1.0, 2.0, ...).
 ///
 /// # Examples
 ///
 /// ```rust
 /// use aleator_core::distributions::{Categorical, Distribution};
-/// use aleator_core::backend::{ComputeBackend, NativeBackend, TensorOps};
 /// use aleator_core::sampling::new_rng;
 ///
-/// let backend = NativeBackend::<f64>::new();
-/// // Dice roll (uniform over 6 outcomes)
-/// let probs = &[1.0/6.0; 6];
-/// let dice = Categorical::new(backend.clone(), probs);
+/// // Biased die: 1=10%, 2=20%, 3=30%, 4=10%, 5=10%, 6=20%
+/// let die = Categorical::new(&[0.1, 0.2, 0.3, 0.1, 0.1, 0.2]);
 /// let mut rng = new_rng();
-/// let roll = dice.sample(&mut rng);
-/// let category = roll.as_scalar() as usize;
-/// assert!(category < 6);
+/// let roll = die.sample(&mut rng) as usize + 1; // Convert to 1-based
+/// assert!((1..=6).contains(&roll));
 /// ```
-#[derive(Debug, Clone)]
-pub struct Categorical<B: ComputeBackend> {
-    #[allow(dead_code)]
-    backend: B,
-    probs: Vec<B::Tensor>,
-    // Cached for log_prob computation
-    log_probs: Vec<B::Tensor>,
-    // Cumulative probabilities for sampling
-    cumsum: Vec<f64>,
+#[derive(Debug, Clone, PartialEq)]
+pub struct Categorical {
+    /// Normalized probabilities
+    probs: Vec<f64>,
+    /// Cumulative distribution function for sampling
+    cdf: Vec<f64>,
+    /// Precomputed log probabilities
+    log_probs: Vec<f64>,
 }
 
-impl<B: ComputeBackend> Categorical<B> {
+impl Categorical {
     /// Create a new categorical distribution.
     ///
+    /// Weights are automatically normalized to sum to 1.
+    ///
     /// # Panics
     ///
-    /// Panics if:
-    /// - `probs` is empty
-    /// - Any probability is negative
-    /// - Probabilities don't sum to 1 (within tolerance)
+    /// Panics if weights are empty or all non-positive.
     #[must_use]
-    pub fn new(backend: B, probs: &[f64]) -> Self {
-        assert!(!probs.is_empty(), "Probabilities cannot be empty");
-        assert!(probs.iter().all(|&p| p >= 0.0), "Probabilities must be non-negative");
+    pub fn new(weights: &[f64]) -> Self {
+        assert!(!weights.is_empty(), "Weights cannot be empty");
 
-        let sum: f64 = probs.iter().sum();
-        assert!((sum - 1.0).abs() < 1e-6, "Probabilities must sum to 1, got {sum}");
+        // Compute sum for normalization
+        let sum: f64 = weights.iter().sum();
+        assert!(sum > 0.0, "Weights must sum to positive value, got {sum}");
 
-        // Convert to tensors
-        let prob_tensors: Vec<B::Tensor> = probs
-            .iter()
-            .map(|&p| B::Tensor::scalar(B::Scalar::from_f64(p)))
-            .collect();
+        // Normalize probabilities
+        let probs: Vec<f64> = weights.iter().map(|&w| w / sum).collect();
+
+        // Compute CDF for efficient sampling
+        let mut cdf = Vec::with_capacity(probs.len());
+        let mut cumsum = 0.0;
+        for &p in &probs {
+            cumsum += p;
+            cdf.push(cumsum);
+        }
+        // Ensure last element is exactly 1.0 to avoid edge cases
+        if let Some(last) = cdf.last_mut() {
+            *last = 1.0;
+        }
 
         // Compute log probabilities
-        let log_probs: Vec<B::Tensor> = prob_tensors.iter().map(|p| backend.log(p)).collect();
+        let log_probs: Vec<f64> = probs
+            .iter()
+            .map(|&p| if p > 0.0 { p.ln() } else { f64::NEG_INFINITY })
+            .collect();
 
-        // Compute cumulative sum for sampling
-        let mut cumsum = Vec::with_capacity(probs.len());
-        let mut acc = 0.0;
-        for &p in probs {
-            acc += p;
-            cumsum.push(acc);
-        }
-
-        Self {
-            backend,
-            probs: prob_tensors,
-            log_probs,
-            cumsum,
-        }
+        Self { probs, cdf, log_probs }
     }
 
-    /// Create a uniform categorical distribution over n categories.
+    /// Create a uniform categorical distribution.
+    ///
+    /// All categories have equal probability 1/n.
     ///
     /// # Panics
     ///
-    /// Panics if n is 0.
+    /// Panics if `n == 0`.
     #[must_use]
-    pub fn uniform(backend: B, n: usize) -> Self {
+    pub fn uniform(n: usize) -> Self {
         assert!(n > 0, "Number of categories must be positive");
-        let prob = 1.0 / n as f64;
-        let probs = vec![prob; n];
-        Self::new(backend, &probs)
+
+        #[allow(clippy::cast_precision_loss)] // Safe for reasonable category counts
+        let p = 1.0 / n as f64;
+        let probs = vec![p; n];
+        let log_p = p.ln();
+        let log_probs = vec![log_p; n];
+
+        // CDF for uniform is just i/n
+        #[allow(clippy::cast_precision_loss)] // Safe for reasonable category counts
+        let cdf: Vec<f64> = (1..=n).map(|i| i as f64 / n as f64).collect();
+
+        Self { probs, cdf, log_probs }
     }
 
     /// Get the number of categories.
     #[must_use]
+    #[inline]
     pub const fn num_categories(&self) -> usize {
         self.probs.len()
     }
 
-    /// Get the probability of a specific category.
+    /// Get the probability of category k.
     #[must_use]
-    pub fn prob(&self, category: usize) -> Option<&B::Tensor> {
-        self.probs.get(category)
+    #[inline]
+    pub fn prob(&self, k: usize) -> Option<f64> {
+        self.probs.get(k).copied()
+    }
+
+    /// Get all probabilities.
+    #[must_use]
+    #[inline]
+    pub fn probs(&self) -> &[f64] {
+        &self.probs
     }
 }
 
-impl<B: ComputeBackend> Distribution<B> for Categorical<B> {
+impl Distribution for Categorical {
     #[inline]
-    fn sample(&self, rng: &mut fastrand::Rng) -> B::Tensor {
-        // Use deterministic uniform sampling with the provided RNG
+    fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
         let u = rng.f64();
 
-        // Binary search for the category
-        let category = self
-            .cumsum
-            .binary_search_by(|&cum| {
-                if cum <= u {
-                    std::cmp::Ordering::Less
-                } else {
-                    std::cmp::Ordering::Greater
-                }
-            })
-            .unwrap_or_else(|i| i);
-
-        B::Tensor::scalar(B::Scalar::from_f64(category as f64))
+        // Binary search for efficiency with many categories
+        // Find the first CDF value > u
+        match self.cdf.binary_search_by(|&cdf_val| {
+            if cdf_val <= u {
+                std::cmp::Ordering::Less
+            } else {
+                std::cmp::Ordering::Greater
+            }
+        }) {
+            #[allow(clippy::cast_precision_loss)] // Category indices fit in f64 mantissa
+            Ok(i) | Err(i) => i as f64, // Insert position is the category
+        }
     }
 
     #[inline]
-    fn log_prob(&self, value: &B::Tensor) -> B::Tensor {
-        let value_scalar = value.as_scalar();
-        let value_f64 = B::Scalar::to_f64(value_scalar);
-        #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
-        let category = value_f64.round() as usize;
-
-        if category < self.log_probs.len() && (value_f64 - category as f64).abs() < f64::EPSILON {
-            self.log_probs[category].clone()
+    fn log_prob(&self, value: f64) -> f64 {
+        // Check if value is a valid integer index
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let k = value as usize;
+        #[allow(clippy::cast_precision_loss)] // Category indices fit in f64 mantissa
+        if (value - k as f64).abs() < f64::EPSILON && k < self.log_probs.len() {
+            self.log_probs[k]
         } else {
-            B::Tensor::scalar(B::Scalar::neg_infinity())
+            f64::NEG_INFINITY
         }
     }
 
     fn dist_info(&self) -> DistributionInfo {
-        let probs: Vec<f64> = self.probs.iter().map(|t| B::Scalar::to_f64(t.as_scalar())).collect();
-        DistributionInfo::new("Categorical", probs)
+        DistributionInfo::new("Categorical", self.probs.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sampling::new_rng;
+
+    #[test]
+    fn test_bernoulli_fair() {
+        let dist = Bernoulli::fair();
+        assert!((dist.p() - 0.5).abs() < f64::EPSILON);
+
+        let mut rng = new_rng();
+        let mut successes = 0;
+        let n = 10000;
+
+        for _ in 0..n {
+            if (dist.sample(&mut rng) - 1.0).abs() < f64::EPSILON {
+                successes += 1;
+            }
+        }
+
+        // Should be approximately 50%
+        let rate = f64::from(successes) / f64::from(n);
+        assert!((rate - 0.5).abs() < 0.02);
+    }
+
+    #[test]
+    fn test_bernoulli_extreme() {
+        let always = Bernoulli::always();
+        let never = Bernoulli::never();
+        let mut rng = new_rng();
+
+        // Always should always return 1
+        for _ in 0..100 {
+            assert!((always.sample(&mut rng) - 1.0).abs() < f64::EPSILON);
+        }
+
+        // Never should always return 0
+        for _ in 0..100 {
+            assert!((never.sample(&mut rng) - 0.0).abs() < f64::EPSILON);
+        }
+    }
+
+    #[test]
+    fn test_bernoulli_log_prob() {
+        let dist = Bernoulli::new(0.7);
+
+        // Log prob of success
+        let log_p_1 = dist.log_prob(1.0);
+        assert!((log_p_1 - 0.7_f64.ln()).abs() < 1e-10);
+
+        // Log prob of failure
+        let log_p_0 = dist.log_prob(0.0);
+        assert!((log_p_0 - 0.3_f64.ln()).abs() < 1e-10);
+
+        // Invalid values
+        assert!((dist.log_prob(0.5)).is_infinite() && (dist.log_prob(0.5)).is_sign_negative());
+        assert!((dist.log_prob(2.0)).is_infinite() && (dist.log_prob(2.0)).is_sign_negative());
+    }
+
+    #[test]
+    fn test_categorical_uniform() {
+        let dist = Categorical::uniform(6);
+        assert!(dist.num_categories() == 6);
+
+        // All probabilities should be 1/6
+        for i in 0..6 {
+            assert!((dist.prob(i).unwrap() - 1.0 / 6.0).abs() < 1e-10);
+        }
+
+        let mut rng = new_rng();
+        let mut counts = vec![0; 6];
+        let n = 60000;
+
+        for _ in 0..n {
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let k = dist.sample(&mut rng) as usize;
+            counts[k] += 1;
+        }
+
+        // Each category should get approximately 1/6 of samples
+        for count in counts {
+            let rate = f64::from(count) / f64::from(n);
+            assert!((rate - 1.0 / 6.0).abs() < 0.01);
+        }
+    }
+
+    #[test]
+    fn test_categorical_weighted() {
+        // Weights don't need to sum to 1
+        let dist = Categorical::new(&[1.0, 2.0, 3.0, 4.0]);
+        assert!(dist.num_categories() == 4);
+
+        // Check normalized probabilities
+        assert!((dist.prob(0).unwrap() - 0.1).abs() < 1e-10);
+        assert!((dist.prob(1).unwrap() - 0.2).abs() < 1e-10);
+        assert!((dist.prob(2).unwrap() - 0.3).abs() < 1e-10);
+        assert!((dist.prob(3).unwrap() - 0.4).abs() < 1e-10);
+    }
+
+    #[test]
+    fn test_categorical_log_prob() {
+        let dist = Categorical::new(&[0.1, 0.3, 0.6]);
+
+        // Valid categories
+        assert!((dist.log_prob(0.0) - 0.1_f64.ln()).abs() < 1e-10);
+        assert!((dist.log_prob(1.0) - 0.3_f64.ln()).abs() < 1e-10);
+        assert!((dist.log_prob(2.0) - 0.6_f64.ln()).abs() < 1e-10);
+
+        // Invalid categories
+        assert!((dist.log_prob(3.0)).is_infinite() && (dist.log_prob(3.0)).is_sign_negative());
+        assert!((dist.log_prob(-1.0)).is_infinite() && (dist.log_prob(-1.0)).is_sign_negative());
+        assert!((dist.log_prob(0.5)).is_infinite() && (dist.log_prob(0.5)).is_sign_negative());
+    }
+
+    #[test]
+    #[should_panic(expected = "Probability must be in [0, 1]")]
+    fn test_bernoulli_invalid_p() {
+        let _ = Bernoulli::new(1.5);
+    }
+
+    #[test]
+    #[should_panic(expected = "Weights cannot be empty")]
+    fn test_categorical_empty() {
+        let _ = Categorical::new(&[]);
+    }
+
+    #[test]
+    #[should_panic(expected = "Weights must sum to positive value")]
+    fn test_categorical_all_zero() {
+        let _ = Categorical::new(&[0.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    #[should_panic(expected = "Number of categories must be positive")]
+    fn test_categorical_uniform_zero() {
+        let _ = Categorical::uniform(0);
     }
 }

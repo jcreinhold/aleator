@@ -2,17 +2,12 @@
 
 use super::super::{InferenceError, MCMCConfig, MCMCResult};
 use crate::context::{ContextError, MCMCContext};
-use aleator_core::backend::{ComputeBackend, NativeBackend};
 
 /// Trait for MCMC sampling algorithms.
 ///
-/// This trait provides a common interface for specific MCMC implementations.
+/// This trait provides a common interface for specific MCMC implementations
+/// using scalar operations for maximum performance.
 pub trait MCMCSampler {
-    /// The type of probabilistic program this sampler accepts.
-    type Program<F>
-    where
-        F: Fn(&mut MCMCContext<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync;
-
     /// Sample from a probabilistic program using this MCMC algorithm.
     ///
     /// # Arguments
@@ -29,7 +24,7 @@ pub trait MCMCSampler {
     /// An `MCMCResult` containing samples from all chains and convergence diagnostics.
     fn sample<F>(&self, program: F, config: MCMCConfig) -> Result<MCMCResult<f64>, InferenceError>
     where
-        F: Fn(&mut MCMCContext<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync;
+        F: Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync;
 
     /// Run a single MCMC chain.
     ///
@@ -45,24 +40,24 @@ pub trait MCMCSampler {
         chain_id: usize,
     ) -> Result<Vec<f64>, InferenceError>
     where
-        F: Fn(&mut MCMCContext<NativeBackend<f64>>) -> Result<f64, ContextError> + Send + Sync;
+        F: Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync;
 }
 
-/// Tensor-based state for internal MCMC computations.
+/// Scalar-based state for internal MCMC computations.
 ///
-/// This allows algorithms to work entirely with tensors internally,
-/// only converting to f64 when returning results to the user.
+/// This represents the current state of a parameter during MCMC sampling,
+/// working directly with f64 values for optimal performance.
 #[derive(Debug, Clone)]
-pub struct TensorState<B: ComputeBackend> {
-    /// Parameter value as tensor
-    pub value: B::Tensor,
-    /// Log probability as tensor
-    pub log_prob: B::Tensor,
+pub struct ScalarState {
+    /// Parameter value
+    pub value: f64,
+    /// Log probability density
+    pub log_prob: f64,
 }
 
-impl<B: ComputeBackend> TensorState<B> {
-    /// Creates a new tensor state.
-    pub const fn new(value: B::Tensor, log_prob: B::Tensor) -> Self {
+impl ScalarState {
+    /// Creates a new scalar state.
+    pub const fn new(value: f64, log_prob: f64) -> Self {
         Self { value, log_prob }
     }
 }

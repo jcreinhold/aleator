@@ -149,15 +149,15 @@ pub mod aleator::compat {
 
 ```rust
 pub enum Value {
-    Scalar(f64),        // Stack allocated, Copy
-    Array(Box<[f64]>),  // Heap allocated when needed
+    Scalar(f64),       // Stack allocated, Copy
+    Array(Box<[f64]>), // Heap allocated when needed
 }
 
 impl Value {
     #[inline(always)]
     pub fn as_scalar(&self) -> f64 {
         match self {
-            Value::Scalar(x) => *x,  // Zero cost
+            Value::Scalar(x) => *x, // Zero cost
             Value::Array(_) => panic!("Expected scalar"),
         }
     }
@@ -177,7 +177,7 @@ impl Value {
 // New: Arena-allocated contiguous storage
 pub struct Trace {
     sites: Vec<SampleSite>,
-    index: FxHashMap<Address, usize>,  // Fast hash
+    index: FxHashMap<Address, usize>, // Fast hash
 }
 ```
 

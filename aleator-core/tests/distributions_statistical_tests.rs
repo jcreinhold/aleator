@@ -31,7 +31,6 @@
 #![allow(clippy::cast_precision_loss)]
 
 use aleator_core::{
-    backend::{NativeBackend, TensorOps},
     distributions::{Distribution, beta, gamma, normal, uniform},
     test_utils::{
         RECOMMENDED_SAMPLES_STATISTICAL, STANDARD_TEST_SEEDS, adaptive_tolerance, ks_critical_value, with_seeds,
@@ -65,9 +64,9 @@ impl SimpleStats for Vec<f64> {
 /// Generate samples from a distribution with a seeded RNG
 fn generate_samples_seeded<D>(dist: &D, n: usize, rng: &mut fastrand::Rng) -> Vec<f64>
 where
-    D: Distribution<NativeBackend>,
+    D: Distribution,
 {
-    (0..n).map(|_| dist.sample(rng).as_scalar()).collect()
+    (0..n).map(|_| dist.sample(rng)).collect()
 }
 
 /// Compute KS statistic comparing samples to theoretical CDF
@@ -127,10 +126,9 @@ fn erf(x: f64) -> f64 {
 #[test]
 fn test_normal_kolmogorov_smirnov() {
     with_seeds(STANDARD_TEST_SEEDS, |seed, rng| {
-        let backend = NativeBackend::<f64>::new();
         let mean = 5.0;
         let std = 2.0;
-        let dist = normal(&backend, mean, std);
+        let dist = normal(mean, std);
 
         let samples = generate_samples_seeded(&dist, RECOMMENDED_SAMPLES_STATISTICAL, rng);
 
@@ -157,10 +155,9 @@ fn test_normal_kolmogorov_smirnov() {
 #[test]
 fn test_uniform_kolmogorov_smirnov() {
     with_seeds(STANDARD_TEST_SEEDS, |seed, rng| {
-        let backend = NativeBackend::<f64>::new();
         let min = 2.0;
         let max = 8.0;
-        let dist = uniform(&backend, min, max);
+        let dist = uniform(min, max);
 
         let samples = generate_samples_seeded(&dist, RECOMMENDED_SAMPLES_STATISTICAL, rng);
 
@@ -193,10 +190,9 @@ fn test_uniform_kolmogorov_smirnov() {
 #[test]
 fn test_beta_kolmogorov_smirnov() {
     with_seeds(STANDARD_TEST_SEEDS, |seed, rng| {
-        let backend = NativeBackend::<f64>::new();
         let alpha = 2.0;
         let beta_param = 3.0;
-        let dist = beta(&backend, alpha, beta_param);
+        let dist = beta(alpha, beta_param);
 
         let samples = generate_samples_seeded(&dist, RECOMMENDED_SAMPLES_STATISTICAL, rng);
 
@@ -225,10 +221,9 @@ fn test_beta_kolmogorov_smirnov() {
 #[test]
 fn test_gamma_kolmogorov_smirnov() {
     with_seeds(STANDARD_TEST_SEEDS, |seed, rng| {
-        let backend = NativeBackend::<f64>::new();
         let shape = 2.0;
         let rate = 1.5;
-        let dist = gamma(&backend, shape, rate);
+        let dist = gamma(shape, rate);
 
         let samples = generate_samples_seeded(&dist, RECOMMENDED_SAMPLES_STATISTICAL, rng);
 
@@ -257,8 +252,7 @@ fn test_gamma_kolmogorov_smirnov() {
 #[test]
 fn test_standard_normal_properties() {
     with_seeds(STANDARD_TEST_SEEDS, |seed, rng| {
-        let backend = NativeBackend::<f64>::new();
-        let dist = normal(&backend, 0.0, 1.0);
+        let dist = normal(0.0, 1.0);
 
         let samples = generate_samples_seeded(&dist, RECOMMENDED_SAMPLES_STATISTICAL, rng);
 
@@ -286,8 +280,7 @@ fn test_standard_normal_properties() {
 #[test]
 fn test_uniform_unit_interval() {
     with_seeds(STANDARD_TEST_SEEDS, |seed, rng| {
-        let backend = NativeBackend::<f64>::new();
-        let dist = uniform(&backend, 0.0, 1.0);
+        let dist = uniform(0.0, 1.0);
 
         let samples = generate_samples_seeded(&dist, RECOMMENDED_SAMPLES_STATISTICAL, rng);
 

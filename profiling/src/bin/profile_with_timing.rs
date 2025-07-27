@@ -8,7 +8,6 @@
 use aleator::context::MCMCContext;
 use aleator::inference::MCMCConfig;
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
-use aleator_core::backend::{NativeBackend, TensorOps};
 use aleator_core::distributions::{bernoulli, beta, gamma, normal};
 use std::time::{Duration, Instant};
 
@@ -29,52 +28,40 @@ impl TimingStats {
 }
 
 /// Simple coin flip model
-fn coin_flip_model(ctx: &mut MCMCContext<NativeBackend<f64>>) -> Result<f64, aleator::context::ContextError> {
-    let bias = ctx.sample("bias", &beta(ctx.backend(), 1.0f64, 1.0f64))?;
-    let bias_scalar = bias.as_scalar();
+fn coin_flip_model(ctx: &mut MCMCContext) -> Result<f64, aleator::context::ContextError> {
+    let bias = ctx.sample("bias", &beta(1.0f64, 1.0f64))?;
 
     for i in 0u32..10 {
-        let observation = ctx.backend().scalar(1.0f64);
-        ctx.observe(("flip", i), &bernoulli(ctx.backend(), bias_scalar), observation)?;
+        ctx.observe(("flip", i), &bernoulli(bias), 1.0f64)?;
     }
 
-    Ok(bias_scalar)
+    Ok(bias)
 }
 
 /// Hierarchical model
-fn hierarchical_model(ctx: &mut MCMCContext<NativeBackend<f64>>) -> Result<f64, aleator::context::ContextError> {
-    let global_mean = ctx.sample("global_mean", &normal(ctx.backend(), 0.0f64, 5.0f64))?;
-    let global_mean_scalar = global_mean.as_scalar();
+fn hierarchical_model(ctx: &mut MCMCContext) -> Result<f64, aleator::context::ContextError> {
+    let global_mean = ctx.sample("global_mean", &normal(0.0f64, 5.0f64))?;
 
-    let global_std = ctx.sample("global_std", &gamma(ctx.backend(), 2.0f64, 2.0f64))?;
-    let global_std_scalar = global_std.as_scalar();
+    let global_std = ctx.sample("global_std", &gamma(2.0f64, 2.0f64))?;
 
     let n_groups = 5;
 
     for group in 0u32..n_groups {
-        let group_mean = ctx.sample(
-            ("group_mean", group),
-            &normal(ctx.backend(), global_mean_scalar, global_std_scalar),
-        )?;
+        let group_mean = ctx.sample(("group_mean", group), &normal(global_mean, global_std))?;
 
         for obs_idx in 0u32..10 {
             #[allow(clippy::cast_lossless)]
             let value = 0.2f64.mul_add(obs_idx as f64, 0.1f64.mul_add(group as f64, 0.5));
-            let observation = ctx.backend().scalar(value);
-            ctx.observe(
-                ("obs", group * 10 + obs_idx),
-                &normal(ctx.backend(), group_mean.as_scalar(), 1.0f64),
-                observation,
-            )?;
+            ctx.observe(("obs", group * 10 + obs_idx), &normal(group_mean, 1.0f64), value)?;
         }
     }
 
-    Ok(global_mean_scalar)
+    Ok(global_mean)
 }
 
 fn profile_model(
     name: &str,
-    model_fn: fn(&mut MCMCContext<NativeBackend<f64>>) -> Result<f64, aleator::context::ContextError>,
+    model_fn: fn(&mut MCMCContext) -> Result<f64, aleator::context::ContextError>,
     config: MCMCConfig,
 ) -> Vec<TimingStats> {
     println!("\nProfiling {name}...");
@@ -97,7 +84,7 @@ fn profile_model(
 
     // Time initialization by running once
     let start_init = Instant::now();
-    let mut ctx = MCMCContext::new(NativeBackend::new());
+    let mut ctx = MCMCContext::new();
     let _ = model_fn(&mut ctx).expect("Model should run");
     timings[1].total_time = start_init.elapsed();
     timings[1].call_count = 1;

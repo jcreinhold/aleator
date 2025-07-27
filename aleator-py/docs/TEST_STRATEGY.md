@@ -97,7 +97,7 @@ def test_type_annotations_match_runtime():
     backend = aleator.BurnBackend()
     dist = aleator.Normal(0.0, 1.0, backend=backend)
     sample = dist.sample()
-    assert hasattr(sample, 'value')  # AutodiffScalar interface
+    assert hasattr(sample, "value")  # AutodiffScalar interface
 ```
 
 ### 3. Python Idioms

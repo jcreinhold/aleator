@@ -4,7 +4,6 @@ use aleator::Context;
 use aleator::context::MCMCContext;
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
 use aleator::inference::{ForwardSampling, InferenceConfig, MCMCConfig};
-use aleator_core::backend::{NativeBackend, TensorOps};
 use aleator_core::distributions::{bernoulli, beta, gamma, normal};
 use std::time::Instant;
 
@@ -44,20 +43,18 @@ fn profile_coin_flip_model() -> Vec<BenchmarkResult> {
 
     // Forward Sampling
     {
-        let backend = NativeBackend::<f64>::new();
         let sampler = ForwardSampling::new();
         let config = InferenceConfig::new(10000);
 
         let start = Instant::now();
         let result = sampler
             .sample(
-                &backend,
-                &|ctx: &mut Context<NativeBackend<f64>>| {
-                    let theta = ctx.sample("theta", &beta(&backend, 1.0f64, 1.0f64))?;
+                &|ctx: &mut Context| {
+                    let theta = ctx.sample("theta", &beta(1.0f64, 1.0f64))?;
                     for i in 0u32..5u32 {
-                        ctx.sample(("flip", i), &bernoulli(&backend, theta.as_scalar()))?;
+                        ctx.sample(("flip", i), &bernoulli(theta))?;
                     }
-                    Ok(theta.as_scalar())
+                    Ok(theta)
                 },
                 &config,
             )
@@ -86,16 +83,12 @@ fn profile_coin_flip_model() -> Vec<BenchmarkResult> {
         let start = Instant::now();
         let result = mcmc
             .sample(
-                |ctx: &mut MCMCContext<NativeBackend<f64>>| {
-                    let theta = ctx.sample("theta", &beta(ctx.backend(), 1.0f64, 1.0f64))?;
+                |ctx: &mut MCMCContext| {
+                    let theta = ctx.sample("theta", &beta(1.0f64, 1.0f64))?;
                     for i in 0u32..5u32 {
-                        ctx.observe(
-                            ("flip", i),
-                            &bernoulli(ctx.backend(), theta.as_scalar()),
-                            ctx.backend().scalar(1.0f64),
-                        )?;
+                        ctx.observe(("flip", i), &bernoulli(theta), 1.0f64)?;
                     }
-                    Ok(theta.as_scalar())
+                    Ok(theta)
                 },
                 config,
             )
@@ -123,21 +116,19 @@ fn profile_normal_model() -> Vec<BenchmarkResult> {
 
     // Forward Sampling
     {
-        let backend = NativeBackend::<f64>::new();
         let sampler = ForwardSampling::new();
         let config = InferenceConfig::new(10000);
 
         let start = Instant::now();
         let result = sampler
             .sample(
-                &backend,
-                &|ctx: &mut Context<NativeBackend<f64>>| {
-                    let mu = ctx.sample("mu", &normal(&backend, 0.0f64, 1.0f64))?;
-                    let sigma = ctx.sample("sigma", &gamma(&backend, 2.0f64, 1.0f64))?;
+                &|ctx: &mut Context| {
+                    let mu = ctx.sample("mu", &normal(0.0f64, 1.0f64))?;
+                    let sigma = ctx.sample("sigma", &gamma(2.0f64, 1.0f64))?;
                     for i in 0u32..10u32 {
-                        ctx.sample(("x", i), &normal(&backend, mu.as_scalar(), sigma.as_scalar()))?;
+                        ctx.sample(("x", i), &normal(mu, sigma))?;
                     }
-                    Ok(mu.as_scalar())
+                    Ok(mu)
                 },
                 &config,
             )
@@ -166,17 +157,13 @@ fn profile_normal_model() -> Vec<BenchmarkResult> {
         let start = Instant::now();
         let result = mcmc
             .sample(
-                |ctx: &mut MCMCContext<NativeBackend<f64>>| {
-                    let mu = ctx.sample("mu", &normal(ctx.backend(), 0.0f64, 1.0f64))?;
-                    let sigma = ctx.sample("sigma", &gamma(ctx.backend(), 2.0f64, 1.0f64))?;
+                |ctx: &mut MCMCContext| {
+                    let mu = ctx.sample("mu", &normal(0.0f64, 1.0f64))?;
+                    let sigma = ctx.sample("sigma", &gamma(2.0f64, 1.0f64))?;
                     for i in 0u32..10u32 {
-                        ctx.observe(
-                            ("x", i),
-                            &normal(ctx.backend(), mu.as_scalar(), sigma.as_scalar()),
-                            ctx.backend().scalar(1.0f64),
-                        )?;
+                        ctx.observe(("x", i), &normal(mu, sigma), 1.0f64)?;
                     }
-                    Ok(mu.as_scalar())
+                    Ok(mu)
                 },
                 config,
             )
@@ -204,33 +191,25 @@ fn profile_hierarchical_model() -> Vec<BenchmarkResult> {
 
     // Forward Sampling only - hierarchical MCMC is too slow for fair comparison
     {
-        let backend = NativeBackend::<f64>::new();
         let sampler = ForwardSampling::new();
         let config = InferenceConfig::new(1000);
 
         let start = Instant::now();
         let result = sampler
             .sample(
-                &backend,
-                &|ctx: &mut Context<NativeBackend<f64>>| {
-                    let global_mu = ctx.sample("global_mu", &normal(&backend, 0.0f64, 1.0f64))?;
-                    let global_sigma = ctx.sample("global_sigma", &gamma(&backend, 2.0f64, 1.0f64))?;
+                &|ctx: &mut Context| {
+                    let global_mu = ctx.sample("global_mu", &normal(0.0f64, 1.0f64))?;
+                    let global_sigma = ctx.sample("global_sigma", &gamma(2.0f64, 1.0f64))?;
 
                     for g in 0u32..3u32 {
-                        let group_mean = ctx.sample(
-                            ("group_mean", g),
-                            &normal(&backend, global_mu.as_scalar(), global_sigma.as_scalar()),
-                        )?;
+                        let group_mean = ctx.sample(("group_mean", g), &normal(global_mu, global_sigma))?;
 
                         for i in 0u32..5u32 {
-                            ctx.sample(
-                                ("group_obs", g * 5 + i),
-                                &normal(&backend, group_mean.as_scalar(), 0.5f64),
-                            )?;
+                            ctx.sample(("group_obs", g * 5 + i), &normal(group_mean, 0.5f64))?;
                         }
                     }
 
-                    Ok(global_mu.as_scalar())
+                    Ok(global_mu)
                 },
                 &config,
             )
@@ -259,26 +238,19 @@ fn profile_hierarchical_model() -> Vec<BenchmarkResult> {
         let start = Instant::now();
         let result = mcmc
             .sample(
-                |ctx: &mut MCMCContext<NativeBackend<f64>>| {
-                    let global_mu = ctx.sample("global_mu", &normal(ctx.backend(), 0.0f64, 1.0f64))?;
-                    let global_sigma = ctx.sample("global_sigma", &gamma(ctx.backend(), 2.0f64, 1.0f64))?;
+                |ctx: &mut MCMCContext| {
+                    let global_mu = ctx.sample("global_mu", &normal(0.0f64, 1.0f64))?;
+                    let global_sigma = ctx.sample("global_sigma", &gamma(2.0f64, 1.0f64))?;
 
                     for g in 0u32..3u32 {
-                        let group_mean = ctx.sample(
-                            ("group_mean", g),
-                            &normal(ctx.backend(), global_mu.as_scalar(), global_sigma.as_scalar()),
-                        )?;
+                        let group_mean = ctx.sample(("group_mean", g), &normal(global_mu, global_sigma))?;
 
                         for i in 0u32..5u32 {
-                            ctx.observe(
-                                ("group_obs", g * 5 + i),
-                                &normal(ctx.backend(), group_mean.as_scalar(), 0.5f64),
-                                ctx.backend().scalar(1.0f64),
-                            )?;
+                            ctx.observe(("group_obs", g * 5 + i), &normal(group_mean, 0.5f64), 1.0f64)?;
                         }
                     }
 
-                    Ok(global_mu.as_scalar())
+                    Ok(global_mu)
                 },
                 config,
             )

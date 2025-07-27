@@ -11,9 +11,17 @@ Design documents capture important technical decisions and proposals before impl
 - Enable discussion and review before coding
 - Preserve historical context for future developers
 
-## Current Proposals
+## Current Architecture
 
-- [`simple-autodiff-proposal.md`](./simple-autodiff-proposal.md) - Proposal for integrating Burn's automatic differentiation using simple functional abstractions
+- [`engineering-optimization-plan.md`](./engineering-optimization-plan.md) - Strategic migration to scalar-first design for software engineering use cases
+
+## Historical Documents
+
+The following documents are preserved for historical context but no longer reflect current architecture:
+
+- [`simple-autodiff-proposal.md`](./simple-autodiff-proposal.md) - [SUPERSEDED] Autodiff integration proposal
+- [`thoughts-on-autodiff.md`](./thoughts-on-autodiff.md) - [SUPERSEDED] Analysis of autodiff approaches
+- [`transforms_and_gradients_analysis.md`](./transforms_and_gradients_analysis.md) - [SUPERSEDED] Transform and gradient implementation
 
 ## Document Structure
 
