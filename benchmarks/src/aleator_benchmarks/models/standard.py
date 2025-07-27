@@ -77,51 +77,19 @@ class EightSchoolsModel(StandardModel):
         }
 
     def aleator_implementation(self) -> AleatorModelFunction:
-        """Aleator model implementation with non-centered parameterization.
+        """Aleator model implementation placeholder.
 
-        Why non-centered parameterization:
-        - Avoids funnel pathology in centered version
-        - Better geometry for HMC/NUTS samplers
-        - Standard practice for hierarchical models
+        Note: This model requires multi-parameter MCMC sampling (mu, tau, theta_raw_0, ..., theta_raw_7)
+        which is not yet supported by our scalar-first implementation. Our current design optimizes
+        for single-parameter models with address interning performance benefits.
         """
-        school_effects = self.school_effects
-        school_ses = self.school_ses
-        num_schools = self.num_schools
 
-        def model(ctx: Any) -> dict[str, Any]:
-            # Get backend from context
-            backend = ctx.backend()
-
-            # Hyperpriors
-            # Why these priors: Weakly informative for educational effects
-            mu_dist = aleator.normal(backend, 0.0, 5.0)
-            mu = ctx.sample("mu", mu_dist)
-
-            # Half-Cauchy prior for scale
-            # Why: Heavy tails allow for heterogeneity
-            # Note: We might need to use a folded normal or truncated distribution
-            # if Aleator doesn't have HalfCauchy
-            tau_dist = aleator.uniform(backend, 0.0, 20.0)  # Approximation
-            tau = ctx.sample("tau", tau_dist)
-
-            # Non-centered parameterization for school effects
-            # theta[j] = mu + tau * theta_raw[j]
-            theta = []
-            for j in range(num_schools):
-                theta_raw_dist = aleator.normal(backend, 0.0, 1.0)
-                theta_raw = ctx.sample(f"theta_raw_{j}", theta_raw_dist)
-                theta_j = mu + tau * theta_raw
-                theta.append(theta_j)
-
-                # Observed school effects
-                obs_dist = aleator.normal(backend, theta_j, school_ses[j])
-                ctx.observe(f"y_{j}", obs_dist, school_effects[j])
-
-            return {
-                "mu": mu,
-                "tau": tau,
-                "theta": theta,
-            }
+        def model(ctx: Any) -> Any:
+            raise NotImplementedError(
+                "Eight Schools model requires multi-parameter MCMC sampling. "
+                "Current scalar-first implementation focuses on single-parameter models. "
+                "Use conjugate models (beta_bernoulli, normal_normal, gamma_exponential) for benchmarking."
+            )
 
         return model
 
@@ -211,52 +179,18 @@ class LogisticRegressionModel(StandardModel):
         }
 
     def aleator_implementation(self) -> AleatorModelFunction:
-        """Aleator model implementation.
+        """Aleator model implementation placeholder.
 
-        Why this prior:
-        - Normal(0, 2.5) is weakly informative for log-odds
-        - Allows coefficients in reasonable range
-        - Standard choice in applied work
+        Note: This model requires multi-parameter MCMC sampling (alpha + beta_0, ..., beta_K)
+        which is not yet supported by our scalar-first implementation.
         """
-        X = self.X
-        y = self.y
-        n_features = self.n_features
-        n_samples = self.n_samples
 
-        def model(ctx: Any) -> dict[str, Any]:
-            # Get backend from context
-            backend = ctx.backend()
-
-            # Prior on intercept
-            alpha_dist = aleator.normal(backend, 0.0, 5.0)
-            alpha = ctx.sample("alpha", alpha_dist)
-
-            # Priors on coefficients
-            beta = []
-            for k in range(n_features):
-                beta_dist = aleator.normal(backend, 0.0, 2.5)
-                beta_k = ctx.sample(f"beta_{k}", beta_dist)
-                beta.append(beta_k)
-
-            # Likelihood
-            for i in range(n_samples):
-                # Compute linear predictor
-                logit = alpha
-                for k in range(n_features):
-                    logit = logit + beta[k] * X[i, k]
-
-                # Transform to probability using numpy
-                # This works since we're in MCMC context with scalar values
-                prob = 1.0 / (1.0 + np.exp(-logit))
-
-                # Observe outcome
-                obs_dist = aleator.bernoulli(backend, prob)
-                ctx.observe(f"y_{i}", obs_dist, float(y[i]))
-
-            return {
-                "alpha": alpha,
-                "beta": beta,
-            }
+        def model(ctx: Any) -> Any:
+            raise NotImplementedError(
+                "Logistic regression model requires multi-parameter MCMC sampling. "
+                "Current scalar-first implementation focuses on single-parameter models. "
+                "Use conjugate models for benchmarking mathematical correctness and performance."
+            )
 
         return model
 

@@ -23,6 +23,7 @@ use crate::address::Address;
 use fxhash::FxHashMap;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, RwLock};
+use tracing::{debug, trace};
 
 /// Unique identifier for an interned address.
 ///
@@ -86,6 +87,7 @@ impl AddressIntern {
 
         // Check if already interned
         if let Some(&id) = self.string_to_id.get(&arc_string) {
+            trace!(address = %arc_string, id = id.0, "Address cache hit");
             return id;
         }
 
@@ -94,7 +96,14 @@ impl AddressIntern {
         self.next_id += 1;
 
         self.string_to_id.insert(Arc::clone(&arc_string), id);
-        self.id_to_string.insert(id, arc_string);
+        self.id_to_string.insert(id, Arc::<str>::clone(&arc_string));
+
+        debug!(
+            address = %arc_string,
+            id = id.0,
+            total_addresses = self.string_to_id.len(),
+            "Interned new address"
+        );
 
         id
     }
@@ -181,12 +190,14 @@ pub fn intern_address(address: &Address) -> AddressId {
         let flattened = flatten_address(address);
         let arc_string: Arc<str> = Arc::from(flattened);
         if let Some(&id) = intern.string_to_id.get(&arc_string) {
+            trace!(address = %arc_string, id = id.0, "Address lookup (fast path)");
             return id;
         }
     }
 
     // Slow path: need to insert new address
     if let Ok(mut intern) = GLOBAL_INTERN.write() {
+        trace!("Address lookup (slow path): acquiring write lock");
         intern.intern_address(address)
     } else {
         // Lock poisoned - panic with clear message
@@ -210,7 +221,15 @@ pub fn get_address_string(id: AddressId) -> Option<String> {
 /// Useful for monitoring memory usage and performance characteristics
 /// in long-running applications.
 pub fn intern_stats() -> Option<InternStats> {
-    GLOBAL_INTERN.read().ok().map(|intern| intern.stats())
+    GLOBAL_INTERN.read().ok().map(|intern| {
+        let stats = intern.stats();
+        debug!(
+            total_addresses = stats.total_addresses,
+            memory_bytes = stats.memory_usage_estimate,
+            "Address intern stats"
+        );
+        stats
+    })
 }
 
 /// Flatten an Address enum to its canonical string representation.

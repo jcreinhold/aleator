@@ -11,7 +11,7 @@ use aleator_core::distributions::{Distribution, normal, uniform};
 use aleator_core::sampling::new_rng_seeded;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
-use tracing::{info, instrument};
+use tracing::{debug, info, instrument, trace};
 
 /// Metropolis-Hastings MCMC sampler.
 ///
@@ -94,6 +94,10 @@ impl MetropolisHastings {
         let mut accepts = 0usize;
 
         for i in 0..total_iterations {
+            if i < 5 || i % 100 == 0 {
+                // Log first 5 iterations and then every 100th
+                trace!("MCMC iteration {}", i);
+            }
             // Propose new state in unconstrained space
             let normal_dist = normal(0.0, self.step_size);
             let proposal_delta = normal_dist.sample(&mut rng);
@@ -108,6 +112,17 @@ impl MetropolisHastings {
             }
 
             // Evaluate at the proposed parameter value
+            if i < 5 {
+                // Log details for first 5 iterations
+                debug!(
+                    iteration = i,
+                    parameter = %parameter_address,
+                    proposed_value = proposal_constrained,
+                    current_value = transform.inverse_transform(current_state.value),
+                    "Proposing new value"
+                );
+            }
+
             let proposed_state_result = Self::evaluate_at_parameter(
                 &program,
                 proposal_constrained,
@@ -152,7 +167,7 @@ impl MetropolisHastings {
         let acceptance_rate = accepts as f64 / total_iterations as f64;
 
         info!(
-            chain_id,
+            chain_id = chain_id,
             acceptance_rate = format!("{:.1}%", 100.0 * acceptance_rate),
             "Chain completed"
         );
@@ -174,12 +189,31 @@ impl MetropolisHastings {
         let trace = ctx.trace();
 
         // Find the first sampled (non-observed) parameter
-        let parameter_site = trace
-            .iter()
-            .find(|site| !site.is_observed)
+        let all_params: Vec<_> = trace.iter().filter(|site| !site.is_observed).collect();
+
+        info!(parameter_count = all_params.len(), "Found total parameters in model");
+
+        for (i, param) in all_params.iter().enumerate() {
+            debug!(
+                index = i,
+                address = %param.address,
+                value = param.value,
+                distribution = param.distribution_type,
+                "Parameter details"
+            );
+        }
+
+        let parameter_site = all_params
+            .first()
             .ok_or_else(|| InferenceError::Algorithm("No sampled parameters found in trace".to_string()))?;
 
         let parameter_address = parameter_site.address.clone();
+
+        info!(
+            parameter = %parameter_address,
+            ignored_count = all_params.len() - 1,
+            "MCMC will update only parameter"
+        );
         let parameter_value = parameter_site.value;
         let distribution_type = &parameter_site.distribution_type;
         let log_prob = trace.total_log_prob();
@@ -230,6 +264,13 @@ impl MetropolisHastings {
         // Create a copy of the trace and update the parameter
         let mut modified_trace = template_trace.clone();
 
+        // Log all parameter values before modification
+        let params_before: Vec<_> = modified_trace
+            .iter()
+            .filter(|s| !s.is_observed)
+            .map(|s| format!("{} = {:.4}", s.address, s.value))
+            .collect();
+
         // Update the parameter site with the new value
         if let Some(site) = modified_trace
             .sites_mut()
@@ -239,6 +280,19 @@ impl MetropolisHastings {
             site.value = parameter_value;
             // log_prob will be recalculated when we run the program
         }
+
+        // Log all parameter values after modification
+        let params_after: Vec<_> = modified_trace
+            .iter()
+            .filter(|s| !s.is_observed)
+            .map(|s| format!("{} = {:.4}", s.address, s.value))
+            .collect();
+
+        trace!(
+            params_before = ?params_before,
+            params_after = ?params_after,
+            "Trace replay"
+        );
 
         // Create replay context with the modified trace
         let mut replay_ctx = MCMCContext::new();

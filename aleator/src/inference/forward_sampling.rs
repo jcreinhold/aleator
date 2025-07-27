@@ -5,6 +5,7 @@
 use super::{InferenceConfig, InferenceDiagnostics, InferenceError, InferenceResult, Program};
 use crate::context::Context;
 use std::time::Instant;
+use tracing::{debug, info};
 
 /// Forward sampling algorithm that samples from the prior distribution.
 ///
@@ -65,6 +66,8 @@ impl ForwardSampling {
     where
         P: Program<Context, Output = f64>,
     {
+        info!(num_samples = config.num_samples, "Starting forward sampling");
+
         let start_time = Instant::now();
         let mut samples = Vec::with_capacity(config.num_samples);
         let mut log_probs = Vec::with_capacity(config.num_samples);
@@ -79,10 +82,14 @@ impl ForwardSampling {
                 .map_err(|e| InferenceError::Algorithm(format!("Sample {i}: {e}")))?;
 
             // Extract final value and log probability
+            let log_prob = ctx.log_prob();
             samples.push(result);
-            log_probs.push(ctx.log_prob());
+            log_probs.push(log_prob);
 
-            // Progress reporting could be added here in the future
+            // Log progress for first few samples and milestones
+            if i < 5 || (i > 0 && i % 1000 == 0) {
+                debug!(sample = i, value = result, log_prob = log_prob, "Forward sample");
+            }
         }
 
         let duration = start_time.elapsed();
@@ -99,6 +106,13 @@ impl ForwardSampling {
             mean_log_prob,
             warnings: Vec::new(),
         };
+
+        info!(
+            elapsed_secs = duration.as_secs_f64(),
+            samples_per_sec = config.num_samples as f64 / duration.as_secs_f64(),
+            mean_log_prob = ?mean_log_prob,
+            "Forward sampling completed"
+        );
 
         Ok(InferenceResult {
             samples,

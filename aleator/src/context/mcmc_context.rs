@@ -10,6 +10,7 @@ use super::traits::ProbabilisticContext;
 use crate::address::{Address, IntoAddress};
 use aleator_core::distributions::Distribution;
 use aleator_core::sampling::{new_rng, new_rng_seeded};
+use tracing::{debug, trace};
 
 /// High-performance Context optimized specifically for MCMC algorithms.
 ///
@@ -84,6 +85,13 @@ impl MCMCContext {
                 let value = site.value;
                 let log_prob = distribution.log_prob(value);
 
+                trace!(
+                    address = %full_address,
+                    value = value,
+                    log_prob = log_prob,
+                    "Replaying sample"
+                );
+
                 // Record in current trace
                 let site = SampleSite {
                     address: full_address,
@@ -103,6 +111,13 @@ impl MCMCContext {
             if let Some(value) = store.get(&full_address) {
                 let log_prob = distribution.log_prob(value);
 
+                trace!(
+                    address = %full_address,
+                    value = value,
+                    log_prob = log_prob,
+                    "Using stored parameter"
+                );
+
                 let site = SampleSite {
                     address: full_address,
                     value,
@@ -119,6 +134,14 @@ impl MCMCContext {
         // Sample new value
         let value = distribution.sample(&mut self.rng);
         let log_prob = distribution.log_prob(value);
+
+        debug!(
+            address = %full_address,
+            distribution = distribution.dist_info().type_name,
+            value = value,
+            log_prob = log_prob,
+            "Sampling new value"
+        );
 
         // Record in trace
         let site = SampleSite {
@@ -146,6 +169,14 @@ impl MCMCContext {
     {
         let full_address = self.make_address_from_addr(address.into_address());
         let log_prob = distribution.log_prob(observed_value);
+
+        trace!(
+            address = %full_address,
+            distribution = distribution.dist_info().type_name,
+            observed_value = observed_value,
+            log_prob = log_prob,
+            "Observing"
+        );
 
         let site = SampleSite {
             address: full_address,
@@ -181,6 +212,12 @@ impl MCMCContext {
 
     /// Set a replay trace for deterministic execution.
     pub fn set_replay_trace(&mut self, trace: ExecutionTrace) {
+        debug!(
+            total_sites = trace.len(),
+            sampled_sites = trace.sampled_sites().len(),
+            observed_sites = trace.observed_sites().len(),
+            "Setting replay trace"
+        );
         self.replay_trace = Some(trace);
     }
 

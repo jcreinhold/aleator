@@ -1,6 +1,7 @@
 //! Convergence diagnostics for MCMC algorithms.
 
 use super::errors::InferenceError;
+use tracing::{debug, info, warn};
 
 /// Convergence diagnostics for MCMC chains.
 ///
@@ -70,6 +71,14 @@ impl ChainDiagnostics {
         // Compute effective sample size (simplified version)
         let ess = Self::compute_ess(chains)?;
 
+        debug!(
+            num_chains = chains.len(),
+            chain_length = chain_len,
+            r_hat = r_hat,
+            ess = ess,
+            "Computed chain diagnostics"
+        );
+
         Ok(Self {
             r_hat,
             ess,
@@ -92,18 +101,29 @@ impl ChainDiagnostics {
 
         if self.r_hat > 1.01 {
             warnings.push("High R-hat indicates poor convergence");
+            warn!(r_hat = self.r_hat, "High R-hat detected (should be < 1.01)");
         }
         if self.ess < 400.0 {
             warnings.push("Low effective sample size");
+            warn!(ess = self.ess, "Low effective sample size (should be > 400)");
         }
         if self.acceptance_rate < 0.2 {
             warnings.push("Low acceptance rate - consider smaller step size");
+            warn!(
+                acceptance_rate = self.acceptance_rate,
+                "Low acceptance rate - consider smaller step size"
+            );
         }
         if self.acceptance_rate > 0.7 {
             warnings.push("High acceptance rate - consider larger step size");
+            warn!(
+                acceptance_rate = self.acceptance_rate,
+                "High acceptance rate - consider larger step size"
+            );
         }
         if self.divergences > 0 {
             warnings.push("Divergent transitions detected");
+            warn!(divergences = self.divergences, "Divergent transitions detected");
         }
 
         warnings
@@ -228,6 +248,15 @@ impl ChainDiagnostics {
 
         // Clamp to be at least 1.0 to handle numerical precision issues
         let r_hat = r_hat.max(1.0);
+
+        if r_hat > 1.1 {
+            info!(
+                r_hat = r_hat,
+                between_chain_var = b,
+                within_chain_var = w,
+                "Convergence check: chains have not converged"
+            );
+        }
 
         Ok(r_hat)
     }

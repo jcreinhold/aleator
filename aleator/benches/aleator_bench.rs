@@ -43,7 +43,7 @@ fn bench_address_performance(c: &mut Criterion) {
     group.bench_function("dynamic_address_creation", |b| {
         b.iter(|| {
             let id = black_box(42);
-            black_box(Address::dynamic(format!("param_{}", id)))
+            black_box(Address::dynamic(format!("param_{id}")))
         });
     });
 
@@ -118,7 +118,7 @@ fn bench_distribution_sampling(c: &mut Criterion) {
     });
 
     // Throughput scaling: measure samples per second
-    for samples in [1_000, 10_000, 100_000].iter() {
+    for samples in &[1_000, 10_000, 100_000] {
         group.throughput(Throughput::Elements(*samples as u64));
         group.bench_with_input(
             BenchmarkId::new("normal_throughput", samples),
@@ -193,7 +193,7 @@ fn bench_inference_scaling(c: &mut Criterion) {
     });
 
     // Parameter scaling: trace size vs lookup cost
-    for num_params in [10, 25, 50].iter() {
+    for num_params in &[10, 25, 50] {
         group.bench_with_input(
             BenchmarkId::new("many_parameters", num_params),
             num_params,
@@ -207,7 +207,7 @@ fn bench_inference_scaling(c: &mut Criterion) {
                                     ctx.sample(Address::indexed(Address::static_addr("param"), i), &normal(0.0, 1.0))?;
                                 sum += x;
                             }
-                            Ok(sum / num_params as f64)
+                            Ok(sum / f64::from(num_params))
                         },
                         InferenceConfig::new(black_box(200)),
                     )
@@ -224,9 +224,9 @@ fn bench_inference_scaling(c: &mut Criterion) {
 // MCMCContext benchmarks
 // ============================================================================
 
-/// Benchmarks for MCMCContext operations.
+/// Benchmarks for `MCMCContext` operations.
 ///
-/// MCMCContext is optimized for single-threaded MCMC loops. These benchmarks
+/// `MCMCContext` is optimized for single-threaded MCMC loops. These benchmarks
 /// measure the overhead of context operations versus raw distribution sampling.
 fn bench_mcmc_performance(c: &mut Criterion) {
     let mut group = c.benchmark_group("mcmc_inference");
@@ -235,7 +235,7 @@ fn bench_mcmc_performance(c: &mut Criterion) {
 
     // Multi-parameter sampling: trace recording overhead
     group.bench_function("beta_bernoulli_model", |b| {
-        let observations = vec![1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 0.0];
+        let observations = [1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 0.0];
 
         b.iter(|| {
             let mut ctx = MCMCContext::with_seed(42);
@@ -258,8 +258,8 @@ fn bench_mcmc_performance(c: &mut Criterion) {
 
     // Linear regression model - realistic application
     group.bench_function("linear_regression", |b| {
-        let x_data = vec![1.0, 2.0, 3.0, 4.0, 5.0];
-        let y_data = vec![2.1, 4.2, 5.8, 8.1, 10.2]; // y ≈ 2x + noise
+        let x_data = [1.0, 2.0, 3.0, 4.0, 5.0];
+        let y_data = [2.1, 4.2, 5.8, 8.1, 10.2]; // y ≈ 2x + noise
 
         b.iter(|| {
             let mut ctx = MCMCContext::with_seed(42);
@@ -273,7 +273,7 @@ fn bench_mcmc_performance(c: &mut Criterion) {
                 // Likelihood
                 #[allow(unused_variables)]
                 for (i, (&x, &y)) in x_data.iter().zip(y_data.iter()).enumerate() {
-                    let mean = intercept + slope * x;
+                    let mean = slope.mul_add(x, intercept);
                     let addr = Address::indexed(Address::static_addr("y"), i);
                     let _ = ctx.sample(addr, &normal(mean, sigma))?;
                 }
@@ -298,7 +298,7 @@ fn bench_memory_efficiency(c: &mut Criterion) {
     let mut group = c.benchmark_group("memory_efficiency");
 
     // Test trace memory growth with increasing parameters
-    for num_params in [10, 50, 100, 200].iter() {
+    for num_params in &[10, 50, 100, 200] {
         group.bench_with_input(
             BenchmarkId::new("trace_memory_scaling", num_params),
             num_params,
@@ -341,8 +341,8 @@ fn bench_production_scenarios(c: &mut Criterion) {
 
     // Real-time recommendation scoring - latency-critical
     group.bench_function("recommendation_scoring", |b| {
-        let user_features = vec![0.5, -0.3, 1.2, 0.8];
-        let item_features = vec![1.1, 0.4, -0.6, 0.9];
+        let user_features = [0.5, -0.3, 1.2, 0.8];
+        let item_features = [1.1, 0.4, -0.6, 0.9];
 
         b.iter(|| {
             infer(
@@ -371,8 +371,8 @@ fn bench_production_scenarios(c: &mut Criterion) {
 
     // A/B test analysis - business intelligence
     group.bench_function("ab_test_analysis", |b| {
-        let control_conversions = vec![1, 0, 1, 1, 0, 1, 0, 0, 1, 1]; // 6/10
-        let treatment_conversions = vec![1, 1, 1, 0, 1, 1, 1, 0, 1, 1]; // 8/10
+        let control_conversions = [1, 0, 1, 1, 0, 1, 0, 0, 1, 1]; // 6/10
+        let treatment_conversions = [1, 1, 1, 0, 1, 1, 1, 0, 1, 1]; // 8/10
 
         b.iter(|| {
             infer(
