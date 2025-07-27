@@ -1,39 +1,31 @@
-"""Python bindings for Aleator probabilistic programming library."""
+"""Python bindings for Aleator probabilistic programming library.
+
+High-performance scalar-first probabilistic programming in Python.
+Optimized for real-time inference and production workloads.
+"""
 
 from ._aleator import (
-    # HMC
-    HMC,
-    # Burn backend
-    AutodiffScalar,
-    BackendContext,
     Bernoulli,
     Beta,
-    BurnBackend,
     Categorical,
     ChainDiagnostics,
-    # Core
+    # Core context and tracing
     Context,
     ExecutionTrace,
     FromPrior,
     FromValue,
     Gamma,
-    Gradients,
-    HMCConfig,
-    # Init methods
+    # Initialization methods
     InitMethod,
     Jittered,
     MCMCConfig,
     MCMCResult,
-    # MCMC
+    # MCMC sampling
     MetropolisHastings,
-    # Backend
-    NativeBackend,
-    # Distributions (classes)
+    # Distribution classes
     Normal,
     TraceSite,
     Uniform,
-    backend_context,
-    backward,
     bernoulli,
     beta,
     categorical,
@@ -41,9 +33,8 @@ from ._aleator import (
     from_value,
     gamma,
     jittered,
-    # Distribution factories
+    # Distribution factory functions
     normal,
-    # Context scope
     scope,
     uniform,
 )
@@ -51,35 +42,31 @@ from ._aleator import (
 __version__ = "0.1.0"
 
 __all__ = [
-    # Backend
-    "NativeBackend",
-    "BurnBackend",
-    "BackendContext",
-    "backend_context",
-    # Core
+    # Core context and tracing
     "Context",
     "ExecutionTrace",
     "TraceSite",
-    # Distributions (classes)
+    "scope",
+    # Distribution classes
     "Normal",
     "Beta",
     "Uniform",
     "Gamma",
     "Bernoulli",
     "Categorical",
-    # Distribution factories
+    # Distribution factory functions
     "normal",
     "beta",
     "uniform",
     "gamma",
     "bernoulli",
     "categorical",
-    # MCMC
+    # MCMC sampling
     "MetropolisHastings",
     "MCMCConfig",
     "MCMCResult",
     "ChainDiagnostics",
-    # Init methods
+    # Initialization methods
     "InitMethod",
     "FromPrior",
     "FromValue",
@@ -87,15 +74,6 @@ __all__ = [
     "from_prior",
     "from_value",
     "jittered",
-    # Context scope
-    "scope",
-    # Burn backend
-    "AutodiffScalar",
-    "Gradients",
-    "backward",
-    # HMC
-    "HMC",
-    "HMCConfig",
     # Version
     "__version__",
 ]

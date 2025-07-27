@@ -271,6 +271,7 @@ fn bench_mcmc_performance(c: &mut Criterion) {
                 let sigma = ctx.sample("sigma", &gamma(2.0, 1.0))?;
 
                 // Likelihood
+                #[allow(unused_variables)]
                 for (i, (&x, &y)) in x_data.iter().zip(y_data.iter()).enumerate() {
                     let mean = intercept + slope * x;
                     let addr = Address::indexed(Address::static_addr("y"), i);

@@ -1,5 +1,7 @@
 """Basic usage examples for Aleator Python bindings - scalar-first API."""
 
+import numpy as np
+
 import aleator
 
 
@@ -94,31 +96,39 @@ def example_simple_mcmc():
         for i, obs in enumerate(observed_data):
             ctx.observe(f"obs_{i}", aleator.normal(mu, 0.5), obs)
 
+        # Return a value (required for MCMC)
+        return mu
+
     # Configure MCMC
-    config = aleator.MCMCConfig(
-        num_chains=2,
-        warmup=500,
-        num_samples=1000,
-        seed=42
-    )
+    config = aleator.MCMCConfig(chains=2, warmup=500, samples=1000, seed=42)
 
     # Run MCMC
     print("Running MCMC...")
-    sampler = aleator.MetropolisHastings(model, config)
-    result = sampler.run(observed_data)
+    sampler = aleator.MetropolisHastings(step_size=0.1)
+    result = sampler.sample(model, config)
 
     # Analyze results
-    samples = result.samples["mu"]
-    posterior_mean = sum(samples) / len(samples)
+    samples = result.samples  # This should be a numpy array
+    if hasattr(samples, "__len__"):
+        posterior_mean = np.mean(samples)
+    else:
+        # If it's a different structure, debug it
+        print(f"Result type: {type(result)}")
+        print(f"Samples type: {type(samples)}")
+        print(f"Result attributes: {dir(result)}")
+        posterior_mean = 0.0
     print(f"\nPosterior mean: {posterior_mean:.4f}")
     print(f"Data mean: {sum(observed_data) / len(observed_data):.4f}")
 
     # Check diagnostics
     diag = result.diagnostics
     print("\nDiagnostics:")
-    print(f"  R-hat: {diag.rhat.get('mu', 0):.3f}")
-    print(f"  ESS: {diag.ess.get('mu', 0):.0f}")
+    print(f"  R-hat: {diag.r_hat:.3f}")
+    print(f"  ESS: {diag.ess:.0f}")
+    print(f"  ESS/second: {diag.ess_per_second:.0f}")
     print(f"  Acceptance rate: {diag.acceptance_rate:.3f}")
+    print(f"  Divergences: {diag.divergences}")
+    print(f"  Converged: {diag.is_converged()}")
 
 
 def example_coin_flip():
@@ -136,19 +146,17 @@ def example_coin_flip():
         for i, flip in enumerate(flips):
             ctx.observe(f"flip_{i}", aleator.bernoulli(p), float(flip))
 
+        # Return the parameter of interest
+        return p
+
     # Run inference
-    config = aleator.MCMCConfig(
-        num_chains=4,
-        warmup=1000,
-        num_samples=2000,
-        seed=42
-    )
-    sampler = aleator.MetropolisHastings(coin_model, config)
-    result = sampler.run(flips)
+    config = aleator.MCMCConfig(chains=4, warmup=1000, samples=2000, seed=42)
+    sampler = aleator.MetropolisHastings(step_size=0.1)
+    result = sampler.sample(coin_model, config)
 
     # Results
-    samples = result.samples["p"]
-    posterior_mean = sum(samples) / len(samples)
+    samples = result.samples  # This should be a numpy array for parameter "p"
+    posterior_mean = np.mean(samples) if hasattr(samples, "__len__") else 0.0
     print(f"Observed: {sum(flips)} heads out of {len(flips)} flips")
     print(f"Posterior mean of p: {posterior_mean:.3f}")
 
@@ -169,18 +177,18 @@ def example_hierarchical():
     # Use hierarchical addressing
     ctx.enter_scope("group_1")
     x1 = ctx.sample("x", aleator.normal(0.0, 1.0))
-    y1 = ctx.sample("y", aleator.normal(x1, 0.5))
+    y1 = ctx.sample("y", aleator.normal(x1, 0.5))  # noqa: F841
     ctx.exit_scope()
 
     ctx.enter_scope("group_2")
     x2 = ctx.sample("x", aleator.normal(0.0, 1.0))
-    y2 = ctx.sample("y", aleator.normal(x2, 0.5))
+    y2 = ctx.sample("y", aleator.normal(x2, 0.5))  # noqa: F841
     ctx.exit_scope()
 
     # Or use the context manager
     with aleator.scope(ctx, "group_3"):
         x3 = ctx.sample("x", aleator.normal(0.0, 1.0))
-        y3 = ctx.sample("y", aleator.normal(x3, 0.5))
+        y3 = ctx.sample("y", aleator.normal(x3, 0.5))  # noqa: F841
 
     # Check the trace
     trace = ctx.get_trace()

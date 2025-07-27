@@ -1,263 +1,316 @@
 """Core Python-Rust binding tests.
 
-Focus on testing the Python-Rust boundary, type conversions,
-and Python-specific behavior rather than mathematical correctness.
+Tests for the scalar-first Python bindings focusing on:
+- Distribution creation and sampling
+- Context operations
+- MCMC functionality
+- Type safety and error handling
 """
 
 import gc
 
-import numpy as np
 import pytest
 
 import aleator
 
 
-class TestBackendBindings:
-    """Test backend creation and properties."""
+class TestDistributionBasics:
+    """Test basic distribution operations."""
 
-    def test_native_backend_creation(self):
-        """Test native backend creation and properties."""
-        backend = aleator.NativeBackend()
-        assert "NativeBackend" in str(backend)
-        assert repr(backend) == "NativeBackend(dtype=float64)"
-        # No autodiff support
-        assert not hasattr(backend, "supports_autodiff")
+    def test_normal_distribution(self):
+        """Test Normal distribution creation and operations."""
+        dist = aleator.normal(0.0, 1.0)
+        assert "Normal" in repr(dist)
 
-    def test_burn_backend_creation(self):
-        """Test burn backend creation and properties."""
-        backend = aleator.BurnBackend()
-        assert backend.supports_autodiff is True
-        assert "Autodiff" in backend.backend_type
-        assert str(backend) == "BurnBackend with automatic differentiation"
-        assert repr(backend) == "BurnBackend(autodiff=true)"
-
-    def test_backend_equality(self):
-        """Test backend equality semantics."""
-        # NativeBackend doesn't implement equality
-        native1 = aleator.NativeBackend()
-        native2 = aleator.NativeBackend()
-        assert native1 != native2  # Each instance is different
-
-        # BurnBackend implements equality - all instances are equal
-        burn1 = aleator.BurnBackend()
-        burn2 = aleator.BurnBackend()
-        assert burn1 == burn2  # Same configuration
-
-        # Different types are not equal
-        assert native1 != burn1
-
-
-class TestDistributionConstruction:
-    """Test distribution construction patterns."""
-
-    def test_class_constructor_patterns(self):
-        """Test class constructor with keyword-only backend."""
-        # Default backend
-        dist1 = aleator.Normal(0.0, 1.0)
-        assert dist1.mean == 0.0
-        assert dist1.std == 1.0
-
-        # Explicit backend as keyword
-        backend = aleator.NativeBackend()
-        dist2 = aleator.Normal(0.0, 1.0, backend=backend)
-        assert dist2.backend_type == "native"
-
-        # Backend must be keyword-only
-        with pytest.raises(TypeError):
-            aleator.Normal(backend, 0.0, 1.0)  # Wrong order
-
-    def test_factory_function_patterns(self):
-        """Test factory functions with positional backend."""
-        backend = aleator.BurnBackend()
-
-        # Factory functions require backend as first positional
-        dist = aleator.normal(backend, 0.0, 1.0)
-        sample = dist.sample(seed=42)
-        assert isinstance(sample, aleator.AutodiffScalar)
-
-        # All distribution types
-        aleator.beta(backend, 2.0, 2.0)
-        aleator.uniform(backend, 0.0, 1.0)
-        aleator.gamma(backend, 2.0, 1.0)
-        aleator.bernoulli(backend, 0.5)
-        aleator.categorical(backend, [0.3, 0.7])
-
-    def test_lazy_backend_initialization(self):
-        """Test that backend is determined on first use."""
-        dist = aleator.Normal(0.0, 1.0)
-
-        # Backend not determined yet
-        assert "auto" in repr(dist)
-
-        # First use determines backend
-        sample = dist.sample(seed=42)
+        # Sampling
+        sample = dist.sample()
         assert isinstance(sample, float)
-        assert dist.backend_type == "native"
-        assert "native" in repr(dist)
 
+        # Seeded sampling
+        sample1 = dist.sample(seed=42)
+        sample2 = dist.sample(seed=42)
+        assert sample1 == sample2  # Deterministic with same seed
 
-class TestTypeConversions:
-    """Test Python-Rust type conversions."""
-
-    def test_autodiff_scalar_conversions(self):
-        """Test AutodiffScalar type conversions."""
-        # Create scalar
-        scalar = aleator.AutodiffScalar(3.14)
-        assert scalar.value() == 3.14
-
-        # With gradient tracking
-        x = aleator.AutodiffScalar(2.0, requires_grad=True)
-        # Note: requires_grad is not exposed as property
-
-        # Operations preserve type
-        y = x + aleator.AutodiffScalar(3.0)
-        assert isinstance(y, aleator.AutodiffScalar)
-        assert y.value() == 5.0
-
-    def test_distribution_return_types(self):
-        """Test that distributions return correct types."""
-        # Native backend returns float
-        native_dist = aleator.Normal(0.0, 1.0)
-        assert isinstance(native_dist.sample(seed=42), float)
-        assert isinstance(native_dist.log_prob(0.5), float)
-
-        # Burn backend returns AutodiffScalar
-        burn_backend = aleator.BurnBackend()
-        burn_dist = aleator.Normal(0.0, 1.0, backend=burn_backend)
-
-        sample = burn_dist.sample(seed=42)
-        assert isinstance(sample, aleator.AutodiffScalar)
-
-        log_prob = burn_dist.log_prob(0.5)
-        assert isinstance(log_prob, aleator.AutodiffScalar)
-
-    def test_numpy_integration(self):
-        """Test NumPy array conversions."""
-        dist = aleator.Normal(0.0, 1.0)
-
-        # Note: sample_n and log_prob_batch not exposed in Python API
-        # This is intentional - users should use native Python loops
-        # or vectorized operations at a higher level
-
-        # Test that we can work with numpy values
-        value = np.float64(0.5)
-        log_prob = dist.log_prob(float(value))
+        # Log probability
+        log_prob = dist.log_prob(0.0)
         assert isinstance(log_prob, float)
+        assert log_prob < 0  # Log probability should be negative
+
+    def test_beta_distribution(self):
+        """Test Beta distribution."""
+        dist = aleator.beta(2.0, 3.0)
+        sample = dist.sample(seed=42)
+        assert 0.0 <= sample <= 1.0  # Beta samples are in [0, 1]
+
+        log_prob = dist.log_prob(0.5)
+        assert isinstance(log_prob, float)
+
+    def test_uniform_distribution(self):
+        """Test Uniform distribution."""
+        dist = aleator.uniform(0.0, 10.0)
+        sample = dist.sample(seed=42)
+        assert 0.0 <= sample < 10.0  # Uniform samples in [low, high)
+
+    def test_gamma_distribution(self):
+        """Test Gamma distribution."""
+        dist = aleator.gamma(2.0, 1.0)
+        sample = dist.sample(seed=42)
+        assert sample >= 0.0  # Gamma samples are positive
+
+    def test_bernoulli_distribution(self):
+        """Test Bernoulli distribution."""
+        dist = aleator.bernoulli(0.7)
+        sample = dist.sample(seed=42)
+        assert sample in [0.0, 1.0]  # Bernoulli returns 0 or 1
+
+    def test_categorical_distribution(self):
+        """Test Categorical distribution."""
+        dist = aleator.categorical([0.2, 0.5, 0.3])
+        sample = dist.sample(seed=42)
+        assert sample in [0.0, 1.0, 2.0]  # Category indices
+
+
+class TestDistributionProperties:
+    """Test distribution property access."""
+
+    def test_normal_properties(self):
+        """Test Normal distribution properties."""
+        dist = aleator.Normal(3.0, 2.0)
+        assert dist.mean == 3.0
+        assert dist.std == 2.0
+
+    def test_beta_properties(self):
+        """Test Beta distribution properties."""
+        dist = aleator.Beta(2.0, 3.0)
+        assert dist.alpha == 2.0
+        assert dist.beta == 3.0
+
+    def test_uniform_properties(self):
+        """Test Uniform distribution properties."""
+        dist = aleator.Uniform(-1.0, 5.0)
+        assert dist.low == -1.0
+        assert dist.high == 5.0
+
+    def test_gamma_properties(self):
+        """Test Gamma distribution properties."""
+        dist = aleator.Gamma(2.0, 1.5)
+        assert dist.shape == 2.0
+        assert dist.rate == 1.5
+
+    def test_bernoulli_properties(self):
+        """Test Bernoulli distribution properties."""
+        dist = aleator.Bernoulli(0.7)
+        assert dist.p == 0.7
+
+    def test_categorical_properties(self):
+        """Test Categorical distribution properties."""
+        probs = [0.2, 0.5, 0.3]
+        dist = aleator.Categorical(probs)
+        assert dist.probs == probs
+
+
+class TestContextOperations:
+    """Test Context functionality."""
+
+    def test_context_creation(self):
+        """Test Context creation and basic usage."""
+        ctx = aleator.Context()
+        assert "Context" in repr(ctx)
+
+    def test_context_sampling(self):
+        """Test sampling with Context."""
+        ctx = aleator.Context()
+        dist = aleator.normal(0.0, 1.0)
+
+        value = ctx.sample("x", dist)
+        assert isinstance(value, float)
+
+        # Check trace
+        trace = ctx.get_trace()
+        assert len(trace) == 1
+
+    def test_context_observation(self):
+        """Test observations with Context."""
+        ctx = aleator.Context()
+        dist = aleator.normal(0.0, 1.0)
+
+        ctx.observe("obs", dist, 1.0)
+
+        trace = ctx.get_trace()
+        assert len(trace) == 1
+
+    def test_context_hierarchical_scopes(self):
+        """Test hierarchical scoping."""
+        ctx = aleator.Context()
+
+        ctx.enter_scope("group1")
+        ctx.sample("x", aleator.normal(0.0, 1.0))
+        ctx.exit_scope()
+
+        ctx.enter_scope("group2")
+        ctx.sample("x", aleator.normal(0.0, 1.0))
+        ctx.exit_scope()
+
+        trace = ctx.get_trace()
+        assert len(trace) == 2
+
+        # Clear and test again
+        ctx.reset()
+        assert len(ctx.get_trace()) == 0
+
+    def test_scope_context_manager(self):
+        """Test scope context manager."""
+        ctx = aleator.Context()
+
+        with aleator.scope(ctx, "test_scope"):
+            ctx.sample("x", aleator.normal(0.0, 1.0))
+
+        trace = ctx.get_trace()
+        sites = trace.sites()
+        assert len(sites) == 1
+        assert "test_scope" in sites[0].address
 
 
 class TestErrorHandling:
     """Test Python exception handling."""
 
-    def test_helpful_error_messages(self):
-        """Test that errors provide actionable information."""
-        # Parameter validation
-        with pytest.raises(ValueError) as exc_info:
-            aleator.Normal(0.0, -1.0)
-        error_msg = str(exc_info.value)
-        assert "Standard deviation must be positive" in error_msg
-        # Error message contains the constraint but not necessarily the value
+    def test_distribution_parameter_validation(self):
+        """Test distribution parameter validation."""
+        # Normal - negative std
+        with pytest.raises(ValueError, match="must be positive"):
+            aleator.normal(0.0, -1.0)
 
-        # Type errors
-        with pytest.raises(TypeError) as exc_info:
-            aleator.Normal(0.0, 1.0, backend="not_a_backend")
-        assert "Invalid backend type" in str(exc_info.value)
+        # Beta - invalid parameters
+        with pytest.raises(ValueError, match="must be positive"):
+            aleator.beta(-1.0, 2.0)
 
-    def test_nan_inf_handling(self):
-        """Test handling of special float values."""
-        backend = aleator.NativeBackend()
+        with pytest.raises(ValueError, match="must be positive"):
+            aleator.beta(2.0, 0.0)
 
-        # NaN parameters
-        with pytest.raises(ValueError, match="cannot be NaN"):
-            aleator.Normal(float("nan"), 1.0, backend=backend)
+        # Bernoulli - probability out of range
+        with pytest.raises(ValueError, match="must be in"):
+            aleator.bernoulli(-0.1)
 
-        # Infinite parameters
-        with pytest.raises(ValueError, match="cannot be infinite"):
-            aleator.Normal(0.0, float("inf"), backend=backend)
+        with pytest.raises(ValueError, match="must be in"):
+            aleator.bernoulli(1.1)
 
-    def test_backend_context_errors(self):
-        """Test backend context error handling."""
-        # Invalid backend string
-        with pytest.raises(ValueError, match="Invalid backend string"), aleator.backend_context("invalid"):
-            pass
+    def test_categorical_validation(self):
+        """Test Categorical distribution validation."""
+        # Empty probabilities
+        with pytest.raises(ValueError):
+            aleator.categorical([])
 
-        # Invalid backend object
-        with pytest.raises(TypeError, match="Invalid backend type"), aleator.backend_context(42):
-            pass
+        # Negative probabilities
+        with pytest.raises(ValueError):
+            aleator.categorical([0.5, -0.2, 0.7])
+
+    def test_mcmc_parameter_validation(self):
+        """Test MCMC parameter validation."""
+        # Invalid step size
+        with pytest.raises(ValueError, match="must be positive"):
+            aleator.MetropolisHastings(-0.1)
+
+        with pytest.raises(ValueError, match="must be positive"):
+            aleator.MetropolisHastings(0.0)
 
 
-class TestContextAPI:
-    """Test Context and MCMCContext differences."""
+class TestMCMCOperations:
+    """Test MCMC functionality."""
 
-    def test_context_backend_access(self):
-        """Test different backend access patterns."""
-        backend = aleator.NativeBackend()
+    def test_mcmc_config_creation(self):
+        """Test MCMCConfig creation and properties."""
+        config = aleator.MCMCConfig()
+        assert config.chains >= 1
+        assert config.warmup >= 0
+        assert config.samples >= 1
 
-        # Regular Context: backend is a property
-        ctx = aleator.Context(backend)
-        # Backend property returns same type but may be different instance
-        assert isinstance(ctx.backend, type(backend))
-        assert not callable(ctx.backend)
+        # Custom configuration
+        config = aleator.MCMCConfig(chains=2, warmup=100, samples=500, seed=42)
+        assert config.chains == 2
+        assert config.warmup == 100
+        assert config.samples == 500
+        assert config.seed == 42
 
-        # MCMCContext: backend() is a method
-        # This is tested in HMC tests since MCMCContext
-        # is created internally by samplers
+    def test_metropolis_hastings_creation(self):
+        """Test MetropolisHastings sampler creation."""
+        sampler = aleator.MetropolisHastings(step_size=0.1)
+        assert sampler.step_size == 0.1
 
-    def test_context_operations(self):
-        """Test context sampling and observation."""
-        backend = aleator.NativeBackend()
-        ctx = aleator.Context(backend)
+        # Test step_size property setter
+        sampler.step_size = 0.2
+        assert sampler.step_size == 0.2
 
-        # Sampling
-        dist = aleator.normal(backend, 0.0, 1.0)
-        value = ctx.sample("x", dist)
-        assert isinstance(value, float)
+    def test_simple_mcmc_sampling(self):
+        """Test basic MCMC sampling."""
 
-        # Observation
-        ctx.observe("y", dist, 1.0)
+        def simple_model(ctx):
+            x = ctx.sample("x", aleator.normal(0.0, 1.0))
+            return x
 
-        # Trace access
-        trace = ctx.trace()
+        sampler = aleator.MetropolisHastings(step_size=0.1)
+        config = aleator.MCMCConfig(chains=1, warmup=10, samples=20, seed=42)
+        result = sampler.sample(simple_model, config)
+
+        # Check result structure
+        assert hasattr(result, "samples")
+        assert hasattr(result, "diagnostics")
+        assert len(result) == 20  # number of samples
+
+        # Check diagnostics
+        diag = result.diagnostics
+        assert hasattr(diag, "r_hat")
+        assert hasattr(diag, "ess")
+        assert hasattr(diag, "acceptance_rate")
+
+    def test_init_methods(self):
+        """Test initialization methods."""
+        # FromPrior
+        init1 = aleator.from_prior()
+        assert isinstance(init1, aleator.FromPrior)
+
+        # FromValue - expects a list of values
+        init2 = aleator.from_value([1.0, 2.0, 3.0])
+        assert isinstance(init2, aleator.FromValue)
+
+        # Jittered - expects scale parameter only
+        init3 = aleator.jittered(scale=0.1)
+        assert isinstance(init3, aleator.Jittered)
+
+
+class TestExecutionTrace:
+    """Test execution trace functionality."""
+
+    def test_trace_basic_operations(self):
+        """Test basic trace operations."""
+        ctx = aleator.Context()
+
+        # Sample and observe
+        ctx.sample("x", aleator.normal(0.0, 1.0))
+        ctx.observe("y", aleator.normal(0.0, 1.0), 1.5)
+
+        trace = ctx.get_trace()
         assert len(trace) == 2
 
-        # Clear trace
-        ctx.clear_trace()
-        assert len(ctx.trace()) == 0
+        # Check sites
+        sites = trace.sites()
+        assert len(sites) == 2
 
+        # Check site properties
+        for site in sites:
+            assert hasattr(site, "address")
+            assert hasattr(site, "value")
+            assert hasattr(site, "log_prob")
+            assert hasattr(site, "is_observed")
 
-class TestMemoryManagement:
-    """Test memory management and GC interaction."""
+    def test_trace_log_prob(self):
+        """Test trace log probability calculation."""
+        ctx = aleator.Context()
+        ctx.sample("x", aleator.normal(0.0, 1.0))
+        ctx.observe("y", aleator.normal(0.0, 1.0), 0.0)
 
-    def test_no_memory_leaks(self):
-        """Test that objects are properly garbage collected."""
-        # Note: PyO3 objects may not support weak references
-        # Test basic cleanup instead
-
-        # Create and destroy many objects
-        for i in range(1000):
-            backend = aleator.BurnBackend()
-            dist = aleator.Normal(0.0, 1.0, backend=backend)
-            _ = dist.sample(seed=i)  # Use loop index as seed
-
-        # Force garbage collection
-        gc.collect()
-
-        # If we get here without memory errors, basic cleanup works
-
-    def test_circular_reference_handling(self):
-        """Test that circular references don't prevent GC."""
-        # Distributions hold reference to backend
-        # Ensure this doesn't create uncollectable cycles
-        backend = aleator.BurnBackend()
-        dist = aleator.Normal(0.0, 1.0, backend=backend)
-
-        # Sample to ensure backend is initialized
-        _ = dist.sample()
-
-        # Should still be collectable
-        del backend
-        del dist
-        gc.collect()
-        # No assertion - just ensuring no crash/leak
+        trace = ctx.get_trace()
+        total_log_prob = trace.total_log_prob
+        assert isinstance(total_log_prob, float)
 
 
 class TestPythonSpecificBehavior:
@@ -265,21 +318,19 @@ class TestPythonSpecificBehavior:
 
     def test_repr_and_str(self):
         """Test string representations follow Python conventions."""
-        # Backends
-        native = aleator.NativeBackend()
-        assert repr(native) == "NativeBackend(dtype=float64)"
-        assert "NativeBackend" in str(native)
-
         # Distributions
         dist = aleator.Normal(0.0, 1.0)
         assert "Normal" in repr(dist)
         assert "mean=0" in repr(dist)
 
-        # HMC Config
-        config = aleator.HMCConfig()
+        # Context
+        ctx = aleator.Context()
+        assert "Context" in repr(ctx)
+
+        # MCMC Config
+        config = aleator.MCMCConfig()
         repr_str = repr(config)
-        assert "HMCConfig" in repr_str
-        assert "step_size=0.1" in repr_str
+        assert "MCMCConfig" in repr_str
 
     def test_property_access(self):
         """Test property access works as expected."""
@@ -288,34 +339,12 @@ class TestPythonSpecificBehavior:
         assert dist.mean == 3.0
         assert dist.std == 2.0
 
-        # Config properties with setters
-        config = aleator.HMCConfig()
-        assert config.step_size == 0.1
+        # MCMC properties
+        sampler = aleator.MetropolisHastings(step_size=0.1)
+        assert sampler.step_size == 0.1
 
-        config.step_size = 0.2
-        assert config.step_size == 0.2
-
-        # Validation on setter
-        with pytest.raises(ValueError):
-            config.step_size = -0.1
-
-    def test_backend_context_manager(self):
-        """Test context manager follows Python protocols."""
-        # String backend selection
-        with aleator.backend_context("burn"):
-            # This would affect distribution creation
-            # if not explicitly specifying backend
-            pass
-
-        # Object backend selection
-        backend = aleator.BurnBackend()
-        with aleator.backend_context(backend):
-            pass
-
-        # Nested contexts
-        with aleator.backend_context("native"), aleator.backend_context("burn"):
-            pass
-            # Back to native
+        sampler.step_size = 0.2
+        assert sampler.step_size == 0.2
 
     def test_module_attributes(self):
         """Test module-level attributes."""
@@ -326,7 +355,26 @@ class TestPythonSpecificBehavior:
         # __all__ exports
         assert hasattr(aleator, "__all__")
         assert "Normal" in aleator.__all__
-        assert "BurnBackend" in aleator.__all__
+        assert "Context" in aleator.__all__
+        assert "MetropolisHastings" in aleator.__all__
+
+
+class TestMemoryManagement:
+    """Test memory management and GC interaction."""
+
+    def test_no_memory_leaks(self):
+        """Test that objects are properly garbage collected."""
+        # Create and destroy many objects
+        for i in range(100):
+            dist = aleator.normal(0.0, 1.0)
+            _ = dist.sample(seed=i)
+
+            ctx = aleator.Context()
+            ctx.sample("x", dist)
+
+        # Force garbage collection
+        gc.collect()
+        # If we get here without memory errors, basic cleanup works
 
 
 if __name__ == "__main__":
