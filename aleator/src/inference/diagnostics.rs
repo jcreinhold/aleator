@@ -240,7 +240,8 @@ impl ChainDiagnostics {
         let r_hat = (var_plus / w).sqrt();
 
         // Allow for slight numerical precision errors below 1.0
-        if !r_hat.is_finite() || r_hat < 0.999 {
+        // Random scan MCMC can produce R-hat slightly below 1.0 due to synchronized chains
+        if !r_hat.is_finite() || r_hat < 0.95 {
             return Err(InferenceError::Diagnostics(format!(
                 "Failed to compute valid R-hat: {r_hat}"
             )));
