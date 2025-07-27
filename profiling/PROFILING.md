@@ -1,6 +1,16 @@
 # Aleator Profiling Guide
 
-This guide explains how to profile Aleator's inference algorithms to identify performance hotspots.
+This guide explains how to profile Aleator to identify performance bottlenecks using flamegraphs and stack analysis.
+
+## Philosophy: Profiling vs Benchmarking
+
+This module focuses on **profiling** - answering "WHERE is time spent?" through:
+- Flamegraphs showing call stack hierarchies
+- Statistical sampling of CPU usage
+- Identifying unexpected bottlenecks
+- Guiding optimization efforts
+
+For **benchmarking** ("HOW FAST is it?"), see the `benchmarks/` directory.
 
 ## Setup
 
@@ -56,21 +66,20 @@ inherits = "release"
 
 ### Core Profiling Tools
 
+#### `profile_hot_path` (RECOMMENDED STARTING POINT)
+
+Profiles the absolute hot path: MCMC proposal evaluation loop.
+- Runs 1M iterations of the core evaluation
+- Minimal noise for clean flamegraphs
+- Shows Distribution::sample(), log_prob(), and trace overhead
+- Best for identifying optimization opportunities
+
 #### `profile_metropolis_hastings`
 
-Profiles the Metropolis-Hastings MCMC sampler with various model complexities:
-
-- **Coin Flip Model**: Beta-Bernoulli conjugacy (simple)
-- **Normal Model**: Normal-Normal conjugacy (moderate)
-- **Gamma-Poisson Model**: Tests transform performance
-- **Hierarchical Model**: Tests nested sampling and address allocation
-
-Each model is run with different configurations:
-
-- Warmup Heavy: 5000 warmup, 1000 samples
-- Sample Heavy: 1000 warmup, 5000 samples
-- Multi-chain: 4 chains with 1000 warmup, 2000 samples
-- Long Run: 2 chains with 5000 warmup, 10000 samples
+Profiles the complete MH algorithm with realistic workloads:
+- Multiple model complexities to identify scaling issues
+- Shows full algorithm overhead including initialization
+- Good for understanding end-to-end performance
 
 #### `profile_quick_test`
 
@@ -80,19 +89,13 @@ A minimal profiling binary for testing samply setup. Runs a simple coin flip mod
 
 Profiles the forward sampling algorithm with various model complexities and sample sizes.
 
-#### `profile_hierarchical_model`
-
-Focused profiling of hierarchical models to identify addressing system bottlenecks.
-
 ### Advanced Analysis Tools
 
 #### `profile_comparative`
 
-Comprehensive comparison of different inference algorithms:
-
-- Side-by-side Forward Sampling vs Metropolis-Hastings
-- Performance ratios and acceptance rates
-- Automatic summary generation with insights
+⚠️ Note: This is more of a benchmark than a profiler. It measures performance
+metrics rather than generating focused flamegraphs. Consider moving to benchmarks/
+for cleaner separation of concerns.
 
 #### `profile_memory_allocation`
 
@@ -152,25 +155,25 @@ Key areas to examine:
 
 ### Performance Hotspots to Look For
 
-1. **Distribution Sampling**:
+1. **Distribution Operations** (usually 40-60% of time):
    - `Distribution::sample` implementations
-   - Random number generation overhead
-   - Distribution object creation
+   - `Distribution::log_prob` calculations
+   - RNG state updates in `fastrand`
 
-2. **MCMC Specific**:
-   - `evaluate_at_parameter_cached` - proposal evaluation
-   - Transform calculations (`log_abs_det_jacobian`)
-   - Trace replay and updates
+2. **MCMC Overhead** (20-30%):
+   - Trace storage and lookup in HashMaps
+   - Context reset between proposals
+   - Log probability accumulation
 
-3. **Address System**:
-   - String allocation in `format!` calls
-   - HashMap lookups in trace storage
-   - Address interning overhead
+3. **Address System** (10-20%):
+   - String allocation if using dynamic addresses
+   - HashMap key hashing and comparison
+   - Should be ~0% with static addresses
 
-4. **Tensor Operations**:
-   - Backend arithmetic operations
-   - Scalar/tensor conversions
-   - Memory allocations
+4. **Memory Management**:
+   - Unexpected allocations in hot loops
+   - Vec reallocations if capacity not set
+   - String formatting overhead
 
 ## Optimization Workflow
 

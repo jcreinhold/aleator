@@ -6,5 +6,5 @@ echo "The Firefox Profiler will open automatically when profiling completes."
 echo "Press Ctrl+C to stop the local server after viewing the profile."
 echo ""
 
-# Run samply with the quick test first
+# Run samply with the quick test
 samply record ./target/profiling/profile_quick_test

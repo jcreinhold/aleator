@@ -1,41 +1,113 @@
 # Aleator Profiling
 
-Performance profiling suite for the Aleator probabilistic programming library.
+Focused profiling tools for identifying performance bottlenecks in Aleator using pprof-rs with system-optimized sampling rates.
+
+## Profiling vs Benchmarking
+
+- **Profiling** (this module): WHERE is time spent? Generates flamegraphs to identify bottlenecks.
+- **Benchmarking** (`benchmarks/`): HOW FAST is it? Measures latency, throughput, and compares with other libraries.
+
+## Setup
+
+```bash
+# First-time setup: tune sampling rate for your system
+./scripts/setup_profiling.sh
+
+# This will:
+# 1. Build profiling binaries
+# 2. Find optimal sampling frequency (removes profiler overhead)
+# 3. Create profiling_config.toml with optimized settings
+```
 
 ## Quick Start
 
 ```bash
-# Build profiling binaries
-cargo build --profile profiling -p aleator-profiling
+# Profile all targets with optimized settings
+./scripts/profile.sh all
 
-# Profile Metropolis-Hastings MCMC
-samply record ./target/profiling/profile_metropolis_hastings
+# Profile specific target
+./scripts/profile.sh hot-path
 
-# Quick test to verify setup
-samply record ./target/profiling/profile_quick_test
+# Available targets: all, hot-path, scaling, distribution, mh, trace, quick
 ```
 
-## What's Here
+## Profiling Targets
 
-- `src/bin/` - Profiling binaries for different algorithms
-- `scripts/` - Helper scripts for profiling workflows
-- `PROFILING.md` - Detailed profiling guide
+Each binary focuses on a specific bottleneck:
 
-## Key Findings
+1. **profile_hot_path**: Core MCMC proposal evaluation (1M iterations)
+2. **profile_trace_overhead**: HashMap scaling with parameter count (100 params, 100K iterations)  
+3. **profile_distribution_sampling**: Beta distribution bottlenecks (10M samples)
+4. **profile_metropolis_hastings**: Hierarchical model complexity (11K iterations)
+5. **profile_scaling**: Large model stress test (100 params, 1000 variables)
 
-Our profiling has identified several optimization opportunities:
+## Analyzing Results
 
-1. **Distribution caching**: ~10-15% speedup by caching distribution objects
-2. **Inline annotations**: ~5-10% speedup on hot path functions
-3. **Pre-allocation**: ~2-5% speedup in result processing
-4. **Address interning**: ~10-15% speedup for hierarchical models (in progress)
+Each profiling run generates three files in `profiling_results/`:
 
-## Firefox Profiler
+1. **`*_flamegraph.svg`**: Visual call stack (open in browser)
+2. **`*.pb`**: Protobuf for `go tool pprof` analysis
+3. **`*_stacks.txt`**: Debug output of stack traces
 
-Samply uses Firefox Profiler for visualization. After running `samply record`, it will:
+### Using pprof
 
-- Open Firefox automatically with the profile
-- Start a local server for symbol resolution
-- Show interactive flame graphs and timelines
+```bash
+# Interactive web UI
+go tool pprof -http=:8080 profiling_results/hot_path.pb
 
-Double-click any function in the profiler to see line-level sampling data!
+# Text-based analysis
+go tool pprof -text profiling_results/hot_path.pb
+go tool pprof -top profiling_results/hot_path.pb
+go tool pprof -list='aleator' profiling_results/hot_path.pb
+```
+
+### Expected Profile
+
+A well-optimized Aleator profile should show:
+- 40-60% in distribution operations (sample/log_prob)
+- 20-30% in MCMC bookkeeping (trace, context)
+- <5% in address system
+- <5% in memory allocation
+
+## Sampling Rate Optimization
+
+The profiling system automatically finds the optimal sampling frequency for your system:
+
+- **Too high**: Profiler overhead dominates measurements
+- **Too low**: Miss important stack traces
+- **Optimal**: Maximizes stack diversity while minimizing contamination
+
+```bash
+# Re-tune if system changes (new hardware, OS updates)
+./target/profiling/tune_sampling_rate
+
+# View current configuration
+cat profiling_config.toml
+```
+
+The tuning process tests frequencies from 10Hz to 5kHz, measuring overhead and profiler contamination to find the sweet spot.
+
+## Performance Engineering Best Practices
+
+### What Makes Good Profiling
+
+1. **Single Focus**: Each binary targets ONE specific bottleneck
+2. **Long Runtime**: Millions of iterations for statistical significance
+3. **Minimal Variation**: Same workload repeated to reduce flamegraph noise
+4. **No Output During Profiling**: Print only before/after to avoid syscall overhead
+
+### Reading Flamegraphs
+
+When analyzing results:
+- **Width = Time**: Wider bars consume more CPU cycles
+- **Height = Call Depth**: Deep stacks may indicate inefficiency
+- **Look for Patterns**: Repeated allocations, unexpected functions
+- **Compare Before/After**: Profile impact of optimizations
+
+## Strategic Value
+
+This module enables data-driven optimization by:
+- Proving WHERE time is actually spent (not guessing)
+- Validating optimization impact with before/after profiles
+- Identifying unexpected bottlenecks before production
+- Demonstrating professional performance engineering practices

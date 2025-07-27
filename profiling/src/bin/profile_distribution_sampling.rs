@@ -1,54 +1,80 @@
-//! Profile raw distribution sampling performance
+//! Profile Beta distribution sampling - the slowest distribution
+//!
+//! Why this profiling target:
+//! Beta distribution is ~3x slower than other distributions. This focused
+//! profiler runs millions of Beta samples to identify bottlenecks in the
+//! implementation, particularly in the gamma sampling it depends on.
+//!
+//! Expected flamegraph insights:
+//! - Gamma distribution sampling overhead
+//! - Log/exp operations in rejection sampling
+//! - RNG state updates
 
-use aleator_core::distributions::{Distribution, bernoulli, beta, gamma, normal, uniform};
+use aleator_core::distributions::{Distribution, beta};
 use aleator_core::sampling::new_rng;
-use std::time::Instant;
+use pprof::protos::Message;
+use std::fs::File;
+use std::io::Write;
 
-fn profile_distribution<D: Distribution>(name: &str, dist: &D, n_samples: usize) {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    println!("Beta Distribution Sampling Profile");
+    println!("=================================");
+    println!("Profiling the slowest distribution implementation...\n");
+
+    let dist = beta(2.0f64, 5.0f64);
     let mut rng = new_rng();
 
     // Warmup
-    for _ in 0..1000 {
+    for _ in 0..100_000 {
         let _ = dist.sample(&mut rng);
     }
+
+    println!("Running 10M Beta samples for profiling...");
+
+    // Create results directory
+    std::fs::create_dir_all("profiling_results")?;
+
+    // Start profiling
+    let guard = pprof::ProfilerGuardBuilder::default()
+        .frequency(1000)
+        .blocklist(&["libc", "libsystem", "pthread"])
+        .build()?;
 
     // Profile sampling
-    let start = Instant::now();
-    for _ in 0..n_samples {
-        let _ = dist.sample(&mut rng);
+    for _ in 0..10_000_000 {
+        let sample = dist.sample(&mut rng);
+        std::hint::black_box(sample);
     }
-    let sample_time = start.elapsed();
 
-    // Profile log_prob
-    let value = dist.sample(&mut rng);
-    let start = Instant::now();
-    for _ in 0..n_samples {
-        let _ = dist.log_prob(value);
-    }
-    let log_prob_time = start.elapsed();
+    // Generate reports
+    println!("\nGenerating profiling reports...");
+    let report = guard.report().build()?;
 
-    let sample_rate = n_samples as f64 / sample_time.as_secs_f64();
-    let log_prob_rate = n_samples as f64 / log_prob_time.as_secs_f64();
+    // Flamegraph
+    let mut file = File::create("profiling_results/beta_sampling_flamegraph.svg")?;
+    report.flamegraph(&mut file)?;
+    println!("✓ Flamegraph saved to: profiling_results/beta_sampling_flamegraph.svg");
 
-    println!("{name:<15} Sample: {sample_rate:.0} ops/sec, LogProb: {log_prob_rate:.0} ops/sec");
-}
+    // Protobuf
+    let profile = report.pprof()?;
+    let mut pb_file = File::create("profiling_results/beta_sampling.pb")?;
+    let mut content = Vec::new();
+    profile.encode(&mut content)?;
+    pb_file.write_all(&content)?;
+    println!("✓ Profile data saved to: profiling_results/beta_sampling.pb");
 
-fn main() {
-    println!("Distribution Sampling Performance");
-    println!("================================");
+    // Text report
+    let mut text_report = File::create("profiling_results/beta_sampling_stacks.txt")?;
+    writeln!(&mut text_report, "Beta Distribution Sampling Stack Traces")?;
+    writeln!(&mut text_report, "=======================================")?;
+    writeln!(&mut text_report, "10M samples of Beta(2.0, 5.0)")?;
+    writeln!(&mut text_report, "\n{report:#?}")?;
+    println!("✓ Stack traces saved to: profiling_results/beta_sampling_stacks.txt");
 
-    let n_samples = 1_000_000;
+    println!("\nKey bottlenecks to examine:");
+    println!("- beta::sample() implementation");
+    println!("- gamma::sample() calls (Beta uses 2 Gamma samples)");
+    println!("- Rejection sampling overhead");
 
-    println!("\nProfiling {n_samples} samples per distribution:");
-    println!("{:<15} {:>20} {:>20}", "Distribution", "Sample Rate", "LogProb Rate");
-    println!("{}", "-".repeat(55));
-
-    // Profile each distribution
-    profile_distribution("Normal", &normal(0.0f64, 1.0f64), n_samples);
-    profile_distribution("Beta", &beta(2.0f64, 5.0f64), n_samples);
-    profile_distribution("Gamma", &gamma(2.0f64, 1.0f64), n_samples);
-    profile_distribution("Bernoulli", &bernoulli(0.7f64), n_samples);
-    profile_distribution("Uniform", &uniform(0.0f64, 1.0f64), n_samples);
-
-    println!("\n✅ Distribution profiling complete!");
+    Ok(())
 }
