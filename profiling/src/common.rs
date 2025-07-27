@@ -92,12 +92,10 @@ pub fn generate_text_reports(report: &Report, base_name: &str) -> Result<(), Box
                 .skip(2) // Skip header
                 .filter(|line| {
                     // Show both aleator functions and their immediate dependencies
-                    let has_time = line.trim_start().chars().next().map_or(false, |c| c.is_ascii_digit());
-                    has_time && (
-                        line.contains("aleator")
-                        || line.contains("hashbrown")
-                        || line.contains("std::collections")
-                    ) && !line.contains("runtime.")
+                    let has_time = line.trim_start().chars().next().is_some_and(|c| c.is_ascii_digit());
+                    has_time
+                        && (line.contains("aleator") || line.contains("hashbrown") || line.contains("std::collections"))
+                        && !line.contains("runtime.")
                         && !line.contains("syscall.")
                         && !line.contains("_cgo_")
                 })

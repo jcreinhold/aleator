@@ -32,7 +32,7 @@
 //! // Create context
 //! let mut ctx = Context::new();
 //!
-//! // Sample from distributions  
+//! // Sample from distributions
 //! let dist = distributions::normal(0.0, 1.0);
 //! let x = ctx.sample("x", &dist).unwrap();
 //!

@@ -1,5 +1,4 @@
 //! Zero-allocation address system for probabilistic models.
-//!
 //! # Quick Reference
 //!
 //! | Address Type | Use When | Performance |
@@ -43,6 +42,11 @@
 #![allow(clippy::inline_always)]
 #![allow(clippy::panic)]
 #![allow(clippy::cast_sign_loss)]
+
+pub mod intern;
+
+// Re-export interning functions for convenience
+pub use intern::{AddressId, get_address_string, intern_address, intern_stats};
 
 use std::fmt;
 use std::hash::{Hash, Hasher};

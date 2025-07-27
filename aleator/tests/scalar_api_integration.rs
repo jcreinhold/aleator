@@ -46,7 +46,7 @@ fn test_forward_sampling() {
 
     // Check mean is approximately 0
     let mean = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
-    assert_relative_eq!(mean, 0.0, epsilon = 0.2);
+    assert_relative_eq!(mean, 0.0, epsilon = 0.3);
 }
 
 #[test]

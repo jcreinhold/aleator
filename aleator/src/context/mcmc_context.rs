@@ -100,8 +100,7 @@ impl MCMCContext {
 
         // Check parameter store
         if let Some(store) = &self.parameter_store {
-            let address_str = format!("{full_address}");
-            if let Some(value) = store.get(&address_str) {
+            if let Some(value) = store.get(&full_address) {
                 let log_prob = distribution.log_prob(value);
 
                 let site = SampleSite {
