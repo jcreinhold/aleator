@@ -68,41 +68,9 @@ pub trait IntoAddress {
 impl IntoAddress for &str {
     #[inline]
     fn into_address(self) -> Address {
-        // Check if it's a static string by trying to get a 'static lifetime
-        // This is a bit of a hack but works in practice
-        fn is_static(s: &str) -> bool {
-            let ptr = s.as_ptr() as usize;
-            // Static strings typically have high addresses in the binary
-            // This is a heuristic but works well in practice
-            ptr > 0x0001_0000_0000
-        }
-
-        if is_static(self) {
-            use fxhash::FxHashMap;
-            use std::sync::{LazyLock, RwLock};
-
-            static STATIC_CACHE: LazyLock<RwLock<FxHashMap<usize, AddressId>>> =
-                LazyLock::new(|| RwLock::new(FxHashMap::default()));
-
-            let ptr = self.as_ptr() as usize;
-
-            // Fast path: check cache
-            if let Ok(cache) = STATIC_CACHE.read() {
-                if let Some(&id) = cache.get(&ptr) {
-                    return Address(id);
-                }
-            }
-
-            // Slow path: intern and cache
-            let id = intern_string(self);
-            if let Ok(mut cache) = STATIC_CACHE.write() {
-                cache.insert(ptr, id);
-            }
-            Address(id)
-        } else {
-            // Dynamic string: just intern it
-            Address(intern_string(self))
-        }
+        // Simply intern the string - no caching of pointers
+        // The intern pool already provides efficient lookups
+        Address(intern_string(self))
     }
 }
 
