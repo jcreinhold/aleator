@@ -30,12 +30,12 @@ fn test_two_parameter_mcmc() {
 
     // Mean should be close to 1.0 (the observed value)
     let mean = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
-    assert!((mean - 1.0).abs() < 0.2, "Mean should be close to 1.0, got {}", mean);
+    assert!((mean - 1.0).abs() < 0.2, "Mean should be close to 1.0, got {mean}");
 
     // Should have reasonable acceptance rate (not 0 or 100%)
     let acceptance_rate = result.diagnostics.acceptance_rate;
-    assert!(acceptance_rate > 0.1, "Acceptance rate too low: {}", acceptance_rate);
-    assert!(acceptance_rate < 0.9, "Acceptance rate too high: {}", acceptance_rate);
+    assert!(acceptance_rate > 0.1, "Acceptance rate too low: {acceptance_rate}");
+    assert!(acceptance_rate < 0.9, "Acceptance rate too high: {acceptance_rate}");
 }
 
 #[test]
@@ -67,5 +67,5 @@ fn test_three_parameter_hierarchical_model() {
 
     // Mean should be somewhere around 2.25 (average of observations)
     let mean = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
-    assert!((mean - 2.25).abs() < 0.5, "Mean should be close to 2.25, got {}", mean);
+    assert!((mean - 2.25).abs() < 0.5, "Mean should be close to 2.25, got {mean}");
 }

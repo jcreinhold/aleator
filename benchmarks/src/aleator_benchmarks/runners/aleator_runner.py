@@ -167,15 +167,13 @@ class AleatorRunner:
 
         else:
             # Multi-parameter case
-            # For now, Aleator MCMC only supports single parameter models
-            # When multi-parameter support is added, this will need to be updated
-            # to properly split the samples array by parameter
-
-            # Use the first parameter for now and log a warning
+            # With our new Random Scan Metropolis-Hastings implementation,
+            # we only return samples for the primary parameter (what the model returns)
+            # This is a limitation but allows us to benchmark multi-parameter models
             param_name = expected_params[0]
             print(
-                f"Warning: Multi-parameter model {model.name} detected, "
-                f"but Aleator MCMC only returns single parameter. Using {param_name}."
+                f"Note: Multi-parameter model {model.name} - "
+                f"Aleator returns samples for primary parameter: {param_name}"
             )
             return {param_name: mcmc_result.samples}
 
@@ -306,8 +304,8 @@ class AleatorRunner:
 
             # Check MCMC configuration and sampler
             try:
-                config = aleator.MCMCConfig(chains=1, warmup=10, samples=10, seed=42)
-                sampler = aleator.MetropolisHastings(step_size=0.1)
+                _ = aleator.MCMCConfig(chains=1, warmup=10, samples=10, seed=42)
+                _ = aleator.MetropolisHastings(step_size=0.1)
                 info["mcmc"] = "ok"
             except Exception as e:
                 info["mcmc"] = f"error: {e}"

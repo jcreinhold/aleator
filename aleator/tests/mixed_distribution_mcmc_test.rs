@@ -37,12 +37,12 @@ fn test_mixed_bernoulli_normal_model() {
 
     // Mean should be close to 1.0 since observations point to positive regime
     let mean = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
-    assert!(mean > 0.8, "Should mostly sample is_positive=1, got mean {}", mean);
+    assert!(mean > 0.8, "Should mostly sample is_positive=1, got mean {mean}");
 
     // Should have reasonable acceptance rate for mixed model
     let acceptance_rate = result.diagnostics.acceptance_rate;
-    assert!(acceptance_rate > 0.05, "Acceptance rate too low: {}", acceptance_rate);
-    assert!(acceptance_rate < 0.95, "Acceptance rate too high: {}", acceptance_rate);
+    assert!(acceptance_rate > 0.05, "Acceptance rate too low: {acceptance_rate}");
+    assert!(acceptance_rate < 0.95, "Acceptance rate too high: {acceptance_rate}");
 }
 
 #[test]
@@ -54,10 +54,10 @@ fn test_beta_bernoulli_conjugate() {
 
         // Observe some coin flips (7 heads, 3 tails)
         for i in 0..7 {
-            ctx.observe(&format!("heads_{i}"), &bernoulli(theta), 1.0)?;
+            ctx.observe(("heads", i), &bernoulli(theta), 1.0)?;
         }
         for i in 0..3 {
-            ctx.observe(&format!("tails_{i}"), &bernoulli(theta), 0.0)?;
+            ctx.observe(("tails", i), &bernoulli(theta), 0.0)?;
         }
 
         Ok(theta)

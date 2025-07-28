@@ -47,8 +47,6 @@ use tracing::{debug, info, instrument, trace};
 struct ParameterInfo {
     /// Address of this parameter in the trace
     address: Address,
-    /// Initial value of the parameter
-    initial_value: f64,
     /// Distribution type (e.g., "Normal", "Beta", "Categorical")
     distribution_type: String,
     /// Transform name for unconstrained space
@@ -79,16 +77,14 @@ impl ParameterInfo {
 
         // Default step size based on distribution type
         let step_size = match site.distribution_type.as_str() {
-            "Beta" => 0.1, // Smaller for bounded distributions
-            "Uniform" => 0.1,
+            // Smaller for bounded distributions
+            "Beta" | "Uniform" => 0.1,
             "Normal" => 1.0,
-            "Gamma" => 0.5,
             _ => 0.5,
         };
 
         Self {
             address: site.address.clone(),
-            initial_value: site.value,
             distribution_type: site.distribution_type.clone(),
             transform_name: transform_name.to_string(),
             step_size,
@@ -174,6 +170,7 @@ impl ParameterInfo {
 /// ```
 #[derive(Debug, Clone)]
 pub struct MetropolisHastings {
+    #[allow(dead_code)]
     pub(super) step_size: f64,
 }
 
@@ -201,9 +198,8 @@ impl MetropolisHastings {
     /// This version updates multiple parameters using uniform random selection.
     ///
     /// Returns (samples, `acceptance_rate`)
-    #[instrument(skip(self, program, progress), fields(chain_id))]
+    #[instrument(skip(program, progress), fields(chain_id))]
     fn run_random_scan_chain<F>(
-        &self,
         program: F,
         config: &MCMCConfig,
         chain_id: usize,
@@ -230,7 +226,7 @@ impl MetropolisHastings {
         );
 
         // Current state tracks all parameter values in unconstrained space
-        let mut current_trace = template_trace.clone();
+        let mut current_trace = template_trace;
         let mut current_log_prob = current_trace.total_log_prob();
 
         for i in 0..total_iterations {
@@ -362,7 +358,7 @@ impl MetropolisHastings {
 
     /// Initialize all parameters by running the program once.
     ///
-    /// Returns (parameters, trace, `output_param_idx`) where output_param_idx
+    /// Returns (parameters, trace, `output_param_idx`) where `output_param_idx`
     /// is the index of the parameter returned by the model (for sampling).
     fn initialize_all_parameters<F>(program: &F) -> Result<(Vec<ParameterInfo>, ExecutionTrace, usize), InferenceError>
     where
@@ -432,80 +428,6 @@ impl MetropolisHastings {
                 proposal_dist.sample(rng)
             }
         }
-    }
-
-    /// Initialize the chain by running the program once and extracting the parameter.
-    fn initialize_chain<F>(
-        program: &F,
-    ) -> Result<(ScalarState, ExecutionTrace, Address, Box<dyn ParameterTransform>), InferenceError>
-    where
-        F: Fn(&mut MCMCContext) -> Result<f64, ContextError>,
-    {
-        let mut ctx = MCMCContext::new();
-        let _output =
-            program(&mut ctx).map_err(|e| InferenceError::Algorithm(format!("Failed to run initial program: {e}")))?;
-
-        let trace = ctx.trace();
-
-        // Find the first sampled (non-observed) parameter
-        let all_params: Vec<_> = trace.iter().filter(|site| !site.is_observed).collect();
-
-        info!(parameter_count = all_params.len(), "Found total parameters in model");
-
-        for (i, param) in all_params.iter().enumerate() {
-            debug!(
-                index = i,
-                address = %param.address,
-                value = param.value,
-                distribution = param.distribution_type,
-                "Parameter details"
-            );
-        }
-
-        let parameter_site = all_params
-            .first()
-            .ok_or_else(|| InferenceError::Algorithm("No sampled parameters found in trace".to_string()))?;
-
-        let parameter_address = parameter_site.address.clone();
-
-        info!(
-            parameter = %parameter_address,
-            ignored_count = all_params.len() - 1,
-            "MCMC will update only parameter"
-        );
-        let parameter_value = parameter_site.value;
-        let distribution_type = &parameter_site.distribution_type;
-        let log_prob = trace.total_log_prob();
-
-        // Select transform based on distribution type
-        let transform_name = transform_for_distribution(distribution_type);
-        let transform: Box<dyn ParameterTransform> = match transform_name {
-            "logit" => Box::new(LogitTransform),
-            "log" => Box::new(LogTransform),
-            _ => Box::new(IdentityTransform),
-        };
-
-        // Transform initial value to unconstrained space
-        let unconstrained_value = transform.transform(parameter_value);
-
-        // Compute Jacobian correction for log probability
-        let log_jacobian = transform.log_abs_det_jacobian(unconstrained_value);
-        let corrected_log_prob = log_prob + log_jacobian;
-
-        // Validate log probability
-        if !corrected_log_prob.is_finite() {
-            return Err(InferenceError::NumericalInstability(format!(
-                "Initial log probability is not finite: {corrected_log_prob}"
-            )));
-        }
-
-        // Create initial state with unconstrained value and corrected log prob
-        let state = ScalarState::new(unconstrained_value, corrected_log_prob);
-
-        // Get the trace for reuse
-        let template_trace = trace;
-
-        Ok((state, template_trace.clone(), parameter_address, transform))
     }
 
     /// Evaluate the program at a specific parameter value.
@@ -596,7 +518,7 @@ impl MCMCSampler for MetropolisHastings {
         // Run chains - sequentially for now (parallel requires more setup)
         let mut chain_results = Vec::with_capacity(config.chains);
         for chain_id in 0..config.chains {
-            chain_results.push(self.run_random_scan_chain(&program, &config, chain_id, None)?);
+            chain_results.push(Self::run_random_scan_chain(&program, &config, chain_id, None)?);
         }
 
         let chain_data = chain_results;
@@ -642,7 +564,7 @@ impl MCMCSampler for MetropolisHastings {
     where
         F: Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync,
     {
-        let (samples, _) = self.run_random_scan_chain(&program, &config, chain_id, None)?;
+        let (samples, _) = Self::run_random_scan_chain(&program, &config, chain_id, None)?;
         Ok(samples)
     }
 }

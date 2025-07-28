@@ -77,19 +77,40 @@ class EightSchoolsModel(StandardModel):
         }
 
     def aleator_implementation(self) -> AleatorModelFunction:
-        """Aleator model implementation placeholder.
+        """Aleator model implementation using non-centered parameterization.
 
-        Note: This model requires multi-parameter MCMC sampling (mu, tau, theta_raw_0, ..., theta_raw_7)
-        which is not yet supported by our scalar-first implementation. Our current design optimizes
-        for single-parameter models with address interning performance benefits.
+        The non-centered parameterization helps avoid the funnel geometry that
+        causes problems for many MCMC samplers.
         """
+        # Capture data in closure
+        school_effects = self.school_effects
+        school_ses = self.school_ses
+        num_schools = self.num_schools
 
         def model(ctx: Any) -> Any:
-            raise NotImplementedError(
-                "Eight Schools model requires multi-parameter MCMC sampling. "
-                "Current scalar-first implementation focuses on single-parameter models. "
-                "Use conjugate models (beta_bernoulli, normal_normal, gamma_exponential) for benchmarking."
-            )
+            # Population mean - weakly informative prior
+            mu = ctx.sample("mu", aleator.normal(0.0, 10.0))
+
+            # Population scale - half-Cauchy(5) approximated by half-normal
+            # Note: half-Cauchy would be ideal but using half-normal for simplicity
+            tau_raw = ctx.sample("tau_raw", aleator.normal(0.0, 5.0))
+            tau = abs(tau_raw)  # Ensure positive
+
+            # Non-centered parameterization for school effects
+            # This avoids the funnel and improves sampling
+            theta_raw = []
+            for i in range(num_schools):
+                theta_raw_i = ctx.sample(f"theta_raw_{i}", aleator.normal(0.0, 1.0))
+                theta_raw.append(theta_raw_i)
+
+            # Transform to centered parameterization
+            for i in range(num_schools):
+                theta_i = mu + tau * theta_raw[i]
+                # Observe school effects
+                ctx.observe(f"obs_{i}", aleator.normal(theta_i, school_ses[i]), school_effects[i])
+
+            # Return population mean as the primary parameter of interest
+            return mu
 
         return model
 
@@ -179,18 +200,37 @@ class LogisticRegressionModel(StandardModel):
         }
 
     def aleator_implementation(self) -> AleatorModelFunction:
-        """Aleator model implementation placeholder.
-
-        Note: This model requires multi-parameter MCMC sampling (alpha + beta_0, ..., beta_K)
-        which is not yet supported by our scalar-first implementation.
-        """
+        """Aleator model implementation for logistic regression."""
+        X = self.X
+        y = self.y
+        n_features = self.n_features
+        n_samples = self.n_samples
 
         def model(ctx: Any) -> Any:
-            raise NotImplementedError(
-                "Logistic regression model requires multi-parameter MCMC sampling. "
-                "Current scalar-first implementation focuses on single-parameter models. "
-                "Use conjugate models for benchmarking mathematical correctness and performance."
-            )
+            # Prior on intercept
+            alpha = ctx.sample("alpha", aleator.normal(0.0, 2.0))
+
+            # Priors on coefficients
+            beta = []
+            for k in range(n_features):
+                beta_k = ctx.sample(f"beta_{k}", aleator.normal(0.0, 1.0))
+                beta.append(beta_k)
+
+            # Likelihood
+            for i in range(n_samples):
+                # Compute logit
+                logit = alpha
+                for k in range(n_features):
+                    logit = logit + beta[k] * X[i, k]
+
+                # Convert to probability
+                p = 1.0 / (1.0 + np.exp(-logit))
+
+                # Observe outcome
+                ctx.observe(f"y_{i}", aleator.bernoulli(p), float(y[i]))
+
+            # Return intercept as primary parameter
+            return alpha
 
         return model
 
@@ -268,31 +308,25 @@ class LinearRegressionModel(StandardModel):
         }
 
     def aleator_implementation(self) -> AleatorModelFunction:
-        """Aleator model implementation."""
+        """Aleator model implementation using current API."""
         X = self.X
         y = self.y
         n_features = self.n_features
         n_samples = self.n_samples
 
-        def model(ctx: Any) -> dict[str, Any]:
-            # Get backend from context
-            backend = ctx.backend()
-
+        def model(ctx: Any) -> Any:
             # Prior on intercept
-            alpha_dist = aleator.normal(backend, 0.0, 10.0)
-            alpha = ctx.sample("alpha", alpha_dist)
+            alpha = ctx.sample("alpha", aleator.normal(0.0, 10.0))
 
             # Priors on coefficients
             beta = []
             for k in range(n_features):
-                beta_dist = aleator.normal(backend, 0.0, 5.0)
-                beta_k = ctx.sample(f"beta_{k}", beta_dist)
+                beta_k = ctx.sample(f"beta_{k}", aleator.normal(0.0, 5.0))
                 beta.append(beta_k)
 
             # Prior on noise standard deviation
             # Why Gamma(2, 2): Weakly informative, keeps sigma reasonable
-            sigma_dist = aleator.gamma(backend, 2.0, 2.0)
-            sigma = ctx.sample("sigma", sigma_dist)
+            sigma = ctx.sample("sigma", aleator.gamma(2.0, 2.0))
 
             # Likelihood
             for i in range(n_samples):
@@ -302,14 +336,10 @@ class LinearRegressionModel(StandardModel):
                     mu = mu + beta[k] * X[i, k]
 
                 # Observe outcome
-                obs_dist = aleator.normal(backend, mu, sigma)
-                ctx.observe(f"y_{i}", obs_dist, y[i])
+                ctx.observe(f"y_{i}", aleator.normal(mu, sigma), y[i])
 
-            return {
-                "alpha": alpha,
-                "beta": beta,
-                "sigma": sigma,
-            }
+            # Return primary parameter of interest (intercept)
+            return alpha
 
         return model
 
@@ -420,47 +450,32 @@ class HierarchicalLinearModel(StandardModel):
         n_groups = self.n_groups
         n_total = self.n_total
 
-        def model(ctx: Any) -> dict[str, Any]:
-            # Get backend from context
-            backend = ctx.backend()
-
+        def model(ctx: Any) -> Any:
             # Global parameters
-            alpha_dist = aleator.normal(backend, 0.0, 5.0)
-            alpha = ctx.sample("alpha", alpha_dist)
-
-            beta_dist = aleator.normal(backend, 0.0, 2.0)
-            beta = ctx.sample("beta", beta_dist)
+            alpha = ctx.sample("alpha", aleator.normal(0.0, 5.0))
+            beta = ctx.sample("beta", aleator.normal(0.0, 2.0))
 
             # Variance components
-            tau_dist = aleator.gamma(backend, 2.0, 2.0)
-            tau = ctx.sample("tau", tau_dist)
-
-            sigma_dist = aleator.gamma(backend, 2.0, 2.0)
-            sigma = ctx.sample("sigma", sigma_dist)
+            tau = ctx.sample("tau", aleator.gamma(2.0, 2.0))
+            sigma = ctx.sample("sigma", aleator.gamma(2.0, 2.0))
 
             # Group effects (non-centered)
-            u = []
+            u_raw = []
             for j in range(n_groups):
-                u_raw_dist = aleator.normal(backend, 0.0, 1.0)
-                u_raw = ctx.sample(f"u_raw_{j}", u_raw_dist)
-                u_j = tau * u_raw
-                u.append(u_j)
+                u_raw_j = ctx.sample(f"u_raw_{j}", aleator.normal(0.0, 1.0))
+                u_raw.append(u_raw_j)
 
             # Likelihood
             for i in range(n_total):
                 group_idx = group[i]
-                mu = alpha + u[group_idx] + beta * X[i]
+                # Transform to centered parameterization
+                u_j = tau * u_raw[group_idx]
+                mu = alpha + u_j + beta * X[i]
 
-                obs_dist = aleator.normal(backend, mu, sigma)
-                ctx.observe(f"y_{i}", obs_dist, y[i])
+                ctx.observe(f"y_{i}", aleator.normal(mu, sigma), y[i])
 
-            return {
-                "alpha": alpha,
-                "beta": beta,
-                "tau": tau,
-                "sigma": sigma,
-                "u": u,
-            }
+            # Return global intercept as primary parameter
+            return alpha
 
         return model
 
