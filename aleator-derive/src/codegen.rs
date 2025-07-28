@@ -156,8 +156,8 @@ fn generate_param_info(fields: &[ModelField]) -> TokenStream {
         }
 
         /// Get the prior specifications for all parameters.
-        pub fn param_priors() -> ::std::collections::HashMap<&'static str, &'static str> {
-            let mut priors = ::std::collections::HashMap::new();
+        pub fn param_priors() -> ::fxhash::FxHashMap<&'static str, &'static str> {
+            let mut priors = ::fxhash::FxHashMap::default();
             #(priors.insert(#param_names, #param_priors);)*
             priors
         }

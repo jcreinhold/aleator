@@ -212,13 +212,18 @@ impl MetropolisHastings {
     where
         F: Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync,
     {
+        // Initialize thread-local addresses for parallel execution
+        crate::address::init_common_addresses();
+
         let mut rng = new_rng_seeded(config.seed.unwrap_or(0) + chain_id as u64);
 
         let mut samples = Vec::with_capacity(config.samples);
         let total_iterations = config.warmup + config.samples;
 
         // Initialize chain by extracting ALL parameters
-        let (mut parameters, template_trace, output_param_idx) = Self::initialize_all_parameters(&program)?;
+        // Use chain-specific seed for deterministic initialization
+        let init_seed = config.seed.unwrap_or(0) + chain_id as u64;
+        let (mut parameters, template_trace, output_param_idx) = Self::initialize_all_parameters(&program, init_seed)?;
 
         if parameters.is_empty() {
             return Err(InferenceError::Algorithm("No parameters found in model".to_string()));
@@ -388,11 +393,17 @@ impl MetropolisHastings {
     ///
     /// Returns (parameters, trace, `output_param_idx`) where `output_param_idx`
     /// is the index of the parameter returned by the model (for sampling).
-    fn initialize_all_parameters<F>(program: &F) -> Result<(Vec<ParameterInfo>, ExecutionTrace, usize), InferenceError>
+    ///
+    /// Takes a seed to ensure deterministic initialization.
+    fn initialize_all_parameters<F>(
+        program: &F,
+        seed: u64,
+    ) -> Result<(Vec<ParameterInfo>, ExecutionTrace, usize), InferenceError>
     where
         F: Fn(&mut MCMCContext) -> Result<f64, ContextError>,
     {
-        let mut ctx = MCMCContext::new();
+        // DO NOT init addresses here - should already be initialized by caller
+        let mut ctx = MCMCContext::with_seed(seed);
         let output_value =
             program(&mut ctx).map_err(|e| InferenceError::Algorithm(format!("Failed to run initial program: {e}")))?;
 
@@ -609,7 +620,9 @@ impl MCMCSampler for MetropolisHastings {
         // We need parameter metadata which requires running the program once.
         // This overhead is acceptable because it happens only once after all sampling is complete.
         if let Some(first_chain_params) = all_param_samples.first() {
-            let (init_params, init_trace, _) = Self::initialize_all_parameters(&program)?;
+            // Use a deterministic seed for metadata extraction
+            let metadata_seed = config.seed.unwrap_or(0);
+            let (init_params, init_trace, _) = Self::initialize_all_parameters(&program, metadata_seed)?;
 
             // Pre-size our collections for efficiency
             parameter_samples.metadata.reserve(init_params.len());

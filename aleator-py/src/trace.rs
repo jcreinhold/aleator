@@ -4,8 +4,8 @@
 //! All traces use native backend with direct f64 values for optimal performance.
 
 use aleator::context::ExecutionTrace as RustTrace;
+use fxhash::FxHashMap;
 use pyo3::prelude::*;
-use std::collections::HashMap;
 
 /// Python wrapper for trace site
 ///
@@ -79,7 +79,7 @@ impl PyTraceSite {
 #[derive(Clone)]
 pub struct PyExecutionTrace {
     total_log_prob: f64,
-    sites: HashMap<String, PyTraceSite>,
+    sites: FxHashMap<String, PyTraceSite>,
 }
 
 #[pymethods]
@@ -96,7 +96,7 @@ impl PyExecutionTrace {
     }
 
     /// Get all sample sites as a dictionary (address -> site)
-    fn sites_dict(&self) -> HashMap<String, PyTraceSite> {
+    fn sites_dict(&self) -> FxHashMap<String, PyTraceSite> {
         self.sites.clone()
     }
 
@@ -111,7 +111,7 @@ impl PyExecutionTrace {
     }
 
     /// Get all values as a dictionary
-    fn values(&self) -> HashMap<String, f64> {
+    fn values(&self) -> FxHashMap<String, f64> {
         self.sites
             .iter()
             .map(|(addr, site)| (addr.clone(), site.value))
@@ -119,7 +119,7 @@ impl PyExecutionTrace {
     }
 
     /// Get all values for sample sites only
-    fn sample_values(&self) -> HashMap<String, f64> {
+    fn sample_values(&self) -> FxHashMap<String, f64> {
         self.sites
             .iter()
             .filter(|(_, site)| !site.is_observed)
@@ -128,7 +128,7 @@ impl PyExecutionTrace {
     }
 
     /// Get all values for observed sites only
-    fn observed_values(&self) -> HashMap<String, f64> {
+    fn observed_values(&self) -> FxHashMap<String, f64> {
         self.sites
             .iter()
             .filter(|(_, site)| site.is_observed)
@@ -166,7 +166,7 @@ impl PyExecutionTrace {
     /// Create from a native backend trace
     pub fn from_native_trace(trace: &RustTrace) -> Self {
         let total_log_prob = trace.total_log_prob();
-        let mut sites = HashMap::new();
+        let mut sites = FxHashMap::default();
 
         for site in trace.sites() {
             let py_site = PyTraceSite {

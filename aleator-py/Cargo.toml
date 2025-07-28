@@ -59,6 +59,7 @@ numpy = "0.25"
 # - auto-initialize: Embed Python interpreter for running tests
 #   (without this, tests using Python types will panic with "Python not initialized")
 fastrand = { workspace = true }
+fxhash = { workspace = true }
 pyo3 = { version = "0.25", features = ["abi3-py313", "auto-initialize"] }
 thiserror = { workspace = true }
 

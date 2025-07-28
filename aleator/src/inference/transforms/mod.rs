@@ -14,7 +14,7 @@ pub use identity::IdentityTransform;
 pub use log::LogTransform;
 pub use logit::LogitTransform;
 
-use std::collections::HashMap;
+use fxhash::FxHashMap;
 
 /// Trait for bijective transformations between constrained and unconstrained parameter spaces.
 ///
@@ -69,13 +69,13 @@ pub trait ParameterTransform: Send + Sync {
 
 /// Registry for parameter transforms based on constraint types
 pub struct TransformRegistry {
-    transforms: HashMap<String, Box<dyn ParameterTransform>>,
+    transforms: FxHashMap<String, Box<dyn ParameterTransform>>,
 }
 
 impl TransformRegistry {
     /// Create a new transform registry with default transforms
     pub fn new() -> Self {
-        let mut transforms = HashMap::new();
+        let mut transforms = FxHashMap::default();
 
         // Register default transforms
         transforms.insert(

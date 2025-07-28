@@ -3,9 +3,9 @@
 # System: macos
 # Date: auto-generated
 
-# Optimal sampling frequency (Hz) - increased to reduce profiler contamination
-sampling_frequency = 100
+# Optimal sampling frequency (Hz)
+sampling_frequency = 10
 
 # Tuning results:
-# Baseline runtime: 0.101s
+# Baseline runtime: 0.015s
 # Test iterations: 10000

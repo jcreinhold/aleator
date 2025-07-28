@@ -7,7 +7,7 @@
 
 pub mod intern;
 
-pub use intern::{AddressId, get_address_string, intern_stats, intern_string};
+pub use intern::{AddressId, clear_intern_pool, get_address_string, intern_stats, intern_string};
 
 use std::fmt;
 

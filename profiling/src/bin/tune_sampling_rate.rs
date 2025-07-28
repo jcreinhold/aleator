@@ -14,18 +14,28 @@ use std::time::Instant;
 
 /// Test workload that represents typical Aleator usage
 fn run_workload(iterations: u32) {
-    let bias_dist = beta(2.0f64, 2.0f64);
+    use aleator::inference::MCMCConfig;
+    use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
 
-    for _ in 0..iterations {
-        let mut ctx = MCMCContext::new();
-        let bias = ctx.sample("bias", &bias_dist).unwrap();
+    // Use a simple MCMC model that runs fast but exercises the key paths
+    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
+        let bias = ctx.sample("bias", &beta(2.0f64, 2.0f64))?;
 
         for i in 0usize..10 {
-            ctx.observe(("coin", i), &bernoulli(bias), 1.0f64).unwrap();
+            ctx.observe(("coin", i), &bernoulli(bias), 1.0f64)?;
         }
 
-        let _ = ctx.log_prob();
-    }
+        Ok(bias)
+    };
+
+    let mcmc = MetropolisHastings::new(0.5).unwrap();
+    let config = MCMCConfig::new()
+        .chains(1)
+        .warmup(100)
+        .samples(iterations as usize)
+        .seed(Some(42));
+
+    let _ = mcmc.sample(model, config);
 }
 
 /// Measure baseline performance without profiling

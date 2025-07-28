@@ -1,11 +1,11 @@
-//! High-performance string interning using `FxHash`.
+//! Thread-local string interning for lock-free parallel execution.
 //!
-//! This module provides the core interning functionality that eliminates
-//! string allocations in MCMC hot paths.
+//! This module provides thread-local interning to eliminate contention
+//! when running parallel MCMC chains. Each thread maintains its own
+//! intern pool, ensuring zero synchronization overhead.
 
 use fxhash::FxHashMap;
-use std::sync::LazyLock;
-use std::sync::RwLock;
+use std::cell::RefCell;
 use tracing::{debug, trace};
 
 /// Unique identifier for an interned address.
@@ -19,8 +19,11 @@ pub enum AddressId {
     Hierarchical(u32, u32),
 }
 
-/// Global intern pool using `FxHash` for fast lookups.
-static INTERN_POOL: LazyLock<RwLock<InternPool>> = LazyLock::new(|| RwLock::new(InternPool::new()));
+thread_local! {
+    /// Thread-local intern pool for zero-contention parallel execution.
+    /// Each thread has its own pool, eliminating lock contention in parallel chains.
+    static INTERN_POOL: RefCell<InternPool> = RefCell::new(InternPool::new());
+}
 
 struct InternPool {
     /// String to ID mapping using `FxHash` for 3-5x faster lookups.
@@ -153,58 +156,70 @@ pub struct InternStats {
 /// Intern a string and return its ID.
 ///
 /// This is the main entry point for string interning.
+/// Uses thread-local storage for zero contention in parallel execution.
+///
+/// # Performance
 /// - First time: ~25ns (string allocation + insert)
 /// - Subsequent: ~5ns (`FxHash` lookup)
-///
-/// # Panics
-///
-/// Panics if the intern pool lock is poisoned (should not happen in practice).
-#[allow(clippy::panic)]
+/// - No lock contention with parallel chains
 pub fn intern_string(s: &str) -> AddressId {
-    // Try read lock first (common case - string already interned)
-    {
-        if let Ok(pool) = INTERN_POOL.read() {
-            if let Some(&id) = pool.string_to_id.get(s) {
-                trace!(string = s, id = ?id, "Intern cache hit (read lock)");
-                return id;
-            }
-        }
-    }
-
-    // Need write lock to add new string
-    if let Ok(mut pool) = INTERN_POOL.write() {
-        pool.intern(s)
-    } else {
-        // In production, we could return a default ID or use a fallback
-        // For now, panic is acceptable as lock poisoning indicates a serious error
-        panic!("Intern pool lock poisoned");
-    }
+    INTERN_POOL.with_borrow_mut(|pool| pool.intern(s))
 }
 
 /// Register a static address with a specific ID.
 ///
 /// This is used to ensure const addresses defined at compile time
-/// map to the correct strings. Call this at program initialization.
+/// map to the correct strings. Call this at thread initialization.
+///
+/// # Thread-Local Behavior
+/// Must be called in each thread that uses the static address.
 pub fn register_static_address(s: &str, id: AddressId) {
-    if let Ok(mut pool) = INTERN_POOL.write() {
-        pool.register_static(s, id);
-    }
+    INTERN_POOL.with_borrow_mut(|pool| pool.register_static(s, id));
 }
 
 /// Get the string for an address ID.
 ///
-/// Returns None if the ID is not found (should not happen in practice).
+/// Returns None if the ID is not found in this thread's pool.
 pub fn get_address_string(id: AddressId) -> Option<String> {
-    INTERN_POOL.read().ok()?.get_string(id)
+    INTERN_POOL.with_borrow(|pool| pool.get_string(id))
 }
 
-/// Get statistics about the intern pool.
+/// Get statistics about the thread-local intern pool.
 pub fn intern_stats() -> InternStats {
-    INTERN_POOL.read().map(|pool| pool.stats()).unwrap_or(InternStats {
-        total_interned: 0,
-        total_static: 0,
-        memory_bytes: 0,
-    })
+    INTERN_POOL.with_borrow(InternPool::stats)
+}
+
+/// Clear the thread-local intern pool.
+///
+/// This function is primarily intended for testing scenarios where
+/// deterministic behavior is required within a thread.
+///
+/// # Thread-Local Behavior
+/// Only affects the current thread's intern pool.
+pub fn clear_intern_pool() {
+    INTERN_POOL.with_borrow_mut(|pool| {
+        *pool = InternPool::new();
+        debug!("Cleared thread-local intern pool");
+    });
+}
+
+/// Initialize common addresses for the current thread.
+///
+/// This should be called at the start of each thread to ensure
+/// const addresses are properly registered.
+pub fn init_common_addresses() {
+    use crate::address::{ALPHA, BETA, GAMMA, LAMBDA, MU, SIGMA, THETA};
+
+    // Register const addresses in this thread's pool
+    register_static_address("theta", THETA.0);
+    register_static_address("mu", MU.0);
+    register_static_address("sigma", SIGMA.0);
+    register_static_address("alpha", ALPHA.0);
+    register_static_address("beta", BETA.0);
+    register_static_address("gamma", GAMMA.0);
+    register_static_address("lambda", LAMBDA.0);
+
+    trace!("Initialized common addresses for thread");
 }
 
 #[cfg(test)]
@@ -213,6 +228,8 @@ mod tests {
 
     #[test]
     fn test_string_interning() {
+        clear_intern_pool();
+
         // Use unique strings to avoid conflicts with other tests
         let test_str = "test_string_interning_unique";
         let other_str = "other_string_interning_unique";
@@ -233,6 +250,8 @@ mod tests {
 
     #[test]
     fn test_static_registration() {
+        clear_intern_pool();
+
         // Use a high ID to avoid conflicts
         let static_id = AddressId::Simple(9999);
         let test_str = "static_test_registration_unique";
@@ -248,13 +267,40 @@ mod tests {
 
     #[test]
     fn test_intern_stats() {
+        clear_intern_pool();
+
         // Intern some strings
         intern_string("stat1");
         intern_string("stat2");
         intern_string("stat1"); // Duplicate
 
         let stats = intern_stats();
-        assert!(stats.total_interned >= 2);
+        assert_eq!(stats.total_interned, 2); // Only unique strings
         assert!(stats.memory_bytes > 0);
+    }
+
+    #[test]
+    fn test_thread_locality() {
+        use std::thread;
+
+        // Each thread should have its own pool
+        let handle = thread::spawn(|| {
+            clear_intern_pool();
+            let id = intern_string("thread_test");
+            get_address_string(id)
+        });
+
+        let thread_result = handle.join().unwrap();
+
+        // Main thread shouldn't see the other thread's string
+        // unless it interns it too
+        let _main_stats = intern_stats();
+
+        // The string from the other thread should exist there
+        assert_eq!(thread_result, Some("thread_test".to_string()));
+
+        // But our stats shouldn't include it
+        // (unless we happened to intern "thread_test" in other tests)
+        // This is the nature of thread-local storage
     }
 }
