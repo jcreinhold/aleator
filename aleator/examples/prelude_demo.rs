@@ -24,10 +24,8 @@ fn main() {
     println!("Sampled bias: {bias}");
 
     // Use indexed addresses
-    let weights_base = Address::static_addr("weights");
     for i in 0..3 {
-        let addr = Address::indexed(weights_base.clone(), i);
-        let w = ctx.sample(addr, &normal(0.0, 1.0)).unwrap();
+        let w = ctx.sample(("weights", i), &normal(0.0, 1.0)).unwrap();
         println!("Weight[{i}]: {w}");
     }
 

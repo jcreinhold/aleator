@@ -125,6 +125,11 @@ impl Distribution for Bernoulli {
     fn dist_info(&self) -> DistributionInfo {
         DistributionInfo::new("Bernoulli", vec![self.p])
     }
+
+    #[inline]
+    fn type_name(&self) -> &'static str {
+        "Bernoulli"
+    }
 }
 
 /// Categorical distribution (discrete choice).
@@ -274,6 +279,11 @@ impl Distribution for Categorical {
 
     fn dist_info(&self) -> DistributionInfo {
         DistributionInfo::new("Categorical", self.probs.clone())
+    }
+
+    #[inline]
+    fn type_name(&self) -> &'static str {
+        "Categorical"
     }
 }
 

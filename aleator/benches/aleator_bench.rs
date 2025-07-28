@@ -10,7 +10,7 @@
 //! 4. Memory allocation patterns
 //! 5. Composite workloads (multi-parameter models)
 
-use aleator::address::{Address, intern_address};
+use aleator::address::{IntoAddress, THETA, intern_string};
 use aleator::context::{Context, MCMCContext, ProbabilisticContext};
 use aleator::{
     beta, gamma,
@@ -34,46 +34,51 @@ use std::time::Duration;
 fn bench_address_performance(c: &mut Criterion) {
     let mut group = c.benchmark_group("address_system");
 
-    // Static addresses: zero heap allocation, pointer-based equality
-    group.bench_function("static_address_creation", |b| {
-        b.iter(|| black_box(Address::static_addr("parameter")));
+    // Const addresses: compile-time, zero cost
+    group.bench_function("const_address_usage", |b| {
+        b.iter(|| black_box(THETA));
     });
 
-    // Dynamic addresses: heap allocation + Arc for shared ownership
-    group.bench_function("dynamic_address_creation", |b| {
+    // Static string addresses: pointer caching
+    group.bench_function("static_string_address", |b| {
+        b.iter(|| black_box("parameter".into_address()));
+    });
+
+    // Dynamic string addresses: interning required
+    group.bench_function("dynamic_string_address", |b| {
         b.iter(|| {
             let id = black_box(42);
-            black_box(Address::dynamic(format!("param_{id}")))
+            black_box(format!("param_{id}").into_address())
         });
     });
 
-    // Indexed addresses: no string formatting, direct integer storage
+    // Indexed addresses: no string allocation
     group.bench_function("indexed_address_creation", |b| {
-        let base = Address::static_addr("weights");
         b.iter(|| {
             let index = black_box(5);
-            black_box(Address::indexed(base.clone(), index))
+            black_box(("weights", index).into_address())
         });
     });
 
-    // Hierarchical addresses: nested structure without string concatenation
-    group.bench_function("hierarchical_address_creation", |b| {
-        let parent = Address::static_addr("model");
-        let child = Address::static_addr("layer");
-        b.iter(|| black_box(Address::hierarchical(parent.clone(), child.clone())));
+    // Pre-interned addresses: reusing existing addresses
+    group.bench_function("preinterned_address_reuse", |b| {
+        let addr = "cached".into_address();
+        b.iter(|| black_box(addr.into_address()));
     });
 
-    // Address interning: first-time cost (includes string flattening)
-    group.bench_function("address_interning", |b| {
-        let addr = Address::static_addr("test_param");
-        b.iter(|| black_box(intern_address(&addr)));
+    // String interning: first-time cost
+    group.bench_function("string_interning_first", |b| {
+        let mut counter = 0;
+        b.iter(|| {
+            counter += 1;
+            black_box(intern_string(&format!("test_param_{}", counter)));
+        });
     });
 
-    // Interned address lookup: cached result, hash table lookup only
-    group.bench_function("interned_address_reuse", |b| {
-        let addr = Address::static_addr("cached_param");
-        let _id = intern_address(&addr); // Pre-populate cache
-        b.iter(|| black_box(intern_address(&addr)));
+    // String interning: cached lookup
+    group.bench_function("string_interning_cached", |b| {
+        let _ = intern_string("cached_param"); // Pre-populate
+        b.iter(|| black_box(intern_string("cached_param")));
     });
 
     group.finish();
@@ -170,14 +175,14 @@ fn bench_inference_scaling(c: &mut Criterion) {
         b.iter(|| {
             infer(
                 |ctx: &mut Context| {
-                    ctx.with_scope(Address::static_addr("model"), |ctx| {
+                    ctx.with_scope("model".into_address(), |ctx| {
                         let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
                         let sigma = ctx.sample("sigma", &gamma(2.0, 1.0))?;
 
-                        ctx.with_scope(Address::static_addr("observations"), |ctx| {
+                        ctx.with_scope("observations".into_address(), |ctx| {
                             let mut sum = 0.0;
                             for i in 0..3 {
-                                let x = ctx.with_scope(Address::indexed(Address::static_addr("obs"), i), |ctx| {
+                                let x = ctx.with_scope(("obs", i).into_address(), |ctx| {
                                     ctx.sample("value", &normal(mu, sigma))
                                 })?;
                                 sum += x;
@@ -203,8 +208,7 @@ fn bench_inference_scaling(c: &mut Criterion) {
                         |ctx: &mut Context| {
                             let mut sum = 0.0;
                             for i in 0..num_params {
-                                let x =
-                                    ctx.sample(Address::indexed(Address::static_addr("param"), i), &normal(0.0, 1.0))?;
+                                let x = ctx.sample(("param", i), &normal(0.0, 1.0))?;
                                 sum += x;
                             }
                             Ok(sum / f64::from(num_params))
@@ -246,7 +250,7 @@ fn bench_mcmc_performance(c: &mut Criterion) {
 
                 // Bernoulli likelihood (normal approximation)
                 for (i, &obs) in observations.iter().enumerate() {
-                    let addr = Address::indexed(Address::static_addr("obs"), i);
+                    let addr = ("obs", i).into_address();
                     let mean = if obs > 0.5 { theta } else { 1.0 - theta };
                     let _ = ctx.sample(addr, &normal(mean, 0.1))?;
                 }
@@ -274,7 +278,7 @@ fn bench_mcmc_performance(c: &mut Criterion) {
                 #[allow(unused_variables)]
                 for (i, (&x, &y)) in x_data.iter().zip(y_data.iter()).enumerate() {
                     let mean = slope.mul_add(x, intercept);
-                    let addr = Address::indexed(Address::static_addr("y"), i);
+                    let addr = ("y", i).into_address();
                     let _ = ctx.sample(addr, &normal(mean, sigma))?;
                 }
             }
@@ -309,7 +313,7 @@ fn bench_memory_efficiency(c: &mut Criterion) {
                             // Create many parameters to test memory scaling
                             let mut values = Vec::with_capacity(num_params);
                             for i in 0..num_params {
-                                let addr = Address::indexed(Address::static_addr("param"), i);
+                                let addr = ("param", i).into_address();
                                 let x = ctx.sample(addr, &normal(0.0, 1.0))?;
                                 values.push(x);
                             }
@@ -350,7 +354,7 @@ fn bench_production_scenarios(c: &mut Criterion) {
                     // User preference weights
                     let mut user_weights = Vec::new();
                     for i in 0..user_features.len() {
-                        let addr = Address::indexed(Address::static_addr("user_weight"), i);
+                        let addr = ("user_weight", i).into_address();
                         let w = ctx.sample(addr, &normal(0.0, 1.0))?;
                         user_weights.push(w);
                     }
@@ -383,13 +387,13 @@ fn bench_production_scenarios(c: &mut Criterion) {
 
                     // Observe conversion data (simplified)
                     for (i, &conv) in control_conversions.iter().enumerate() {
-                        let addr = Address::indexed(Address::static_addr("control"), i);
+                        let addr = ("control", i).into_address();
                         let rate = if conv == 1 { control_rate } else { 1.0 - control_rate };
                         let _ = ctx.sample(addr, &normal(rate, 0.1))?; // Approximation
                     }
 
                     for (i, &conv) in treatment_conversions.iter().enumerate() {
-                        let addr = Address::indexed(Address::static_addr("treatment"), i);
+                        let addr = ("treatment", i).into_address();
                         let rate = if conv == 1 {
                             treatment_rate
                         } else {

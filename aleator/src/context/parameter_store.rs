@@ -1,6 +1,6 @@
 //! Parameter store for injecting values into probabilistic programs.
 
-use crate::address::{Address, AddressId, intern_address};
+use crate::address::{Address, AddressId};
 use fxhash::FxHashMap;
 
 /// Store for parameter values indexed by address.
@@ -27,7 +27,7 @@ impl ParameterStore {
     ///
     /// Automatically interns the address for optimal performance.
     pub fn insert(&mut self, address: &Address, value: f64) {
-        let address_id = intern_address(address);
+        let address_id = address.id();
         self.values.insert(address_id, value);
     }
 
@@ -35,13 +35,13 @@ impl ParameterStore {
     ///
     /// Uses fast interned address lookup.
     pub fn get(&self, address: &Address) -> Option<f64> {
-        let address_id = intern_address(address);
+        let address_id = address.id();
         self.values.get(&address_id).copied()
     }
 
     /// Check if a parameter exists.
     pub fn contains(&self, address: &Address) -> bool {
-        let address_id = intern_address(address);
+        let address_id = address.id();
         self.values.contains_key(&address_id)
     }
 

@@ -97,6 +97,9 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # Random number generation - lean and fast
 fastrand = "2.3"
 
+# Fast (not cryptographically secure) and lightweight hashmap
+fxhash = "0.2"
+
 # Development dependencies
 approx = "0.5"
 criterion = { version = "0.6", features = ["html_reports"] }

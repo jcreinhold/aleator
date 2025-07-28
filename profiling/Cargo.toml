@@ -17,7 +17,10 @@ aleator = { path = "../aleator" }
 aleator-core = { path = "../aleator-core" }
 dhat = "0.3.2"
 fastrand = { workspace = true }
+fxhash = "0.2"
 pprof = { version = "0.15.0", features = ["criterion", "flamegraph", "prost-codec"] }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
 
 [dev-dependencies]
 inferno = "0.11"

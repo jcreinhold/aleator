@@ -174,7 +174,7 @@ impl PyExecutionTrace {
                 is_observed: site.is_observed,
                 value: site.value,
                 log_prob: site.log_prob,
-                distribution_name: site.distribution_type.clone(),
+                distribution_name: site.distribution_type.to_string(),
             };
             sites.insert(site.address.to_string(), py_site);
         }

@@ -30,7 +30,7 @@ pub struct Normal {
     std: f64,
     /// Precomputed log(std) for efficiency in `log_prob`
     log_std: f64,
-    /// Precomputed log(2π * std²) for efficiency  
+    /// Precomputed log(2π * std²) for efficiency
     log_2pi_std_sq: f64,
 }
 
@@ -96,6 +96,11 @@ impl Distribution for Normal {
 
     fn dist_info(&self) -> DistributionInfo {
         DistributionInfo::new("Normal", vec![self.mean, self.std])
+    }
+
+    #[inline]
+    fn type_name(&self) -> &'static str {
+        "Normal"
     }
 }
 
@@ -188,6 +193,11 @@ impl Distribution for Uniform {
     fn dist_info(&self) -> DistributionInfo {
         DistributionInfo::new("Uniform", vec![self.min, self.max])
     }
+
+    #[inline]
+    fn type_name(&self) -> &'static str {
+        "Uniform"
+    }
 }
 
 /// Beta distribution.
@@ -274,6 +284,11 @@ impl Distribution for Beta {
     fn dist_info(&self) -> DistributionInfo {
         DistributionInfo::new("Beta", vec![self.alpha, self.beta])
     }
+
+    #[inline]
+    fn type_name(&self) -> &'static str {
+        "Beta"
+    }
 }
 
 /// Gamma distribution.
@@ -359,6 +374,11 @@ impl Distribution for Gamma {
 
     fn dist_info(&self) -> DistributionInfo {
         DistributionInfo::new("Gamma", vec![self.shape, self.rate])
+    }
+
+    #[inline]
+    fn type_name(&self) -> &'static str {
+        "Gamma"
     }
 }
 

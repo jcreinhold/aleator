@@ -2,6 +2,7 @@
 
 use crate::mcmc::diagnostics::PyChainDiagnostics;
 use aleator::inference::MCMCResult as RustMCMCResult;
+use aleator::inference::results::ParameterSamples;
 use numpy::{IntoPyArray, PyArray1};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -30,6 +31,7 @@ impl PyMCMCResult {
         let inner = RustMCMCResult {
             samples,
             chains,
+            parameter_samples: ParameterSamples::new(), // TODO: Properly convert parameter samples from Vec<f64> result
             diagnostics: result.diagnostics,
         };
 

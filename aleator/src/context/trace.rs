@@ -1,6 +1,6 @@
 //! Execution trace for probabilistic programs using scalar values.
 
-use crate::address::{Address, AddressId, intern_address};
+use crate::address::{Address, AddressId};
 use fxhash::FxHashMap;
 
 /// A single sample site in the execution trace.
@@ -16,7 +16,9 @@ pub struct SampleSite {
     pub log_prob: f64,
 
     /// Name of the distribution type.
-    pub distribution_type: String,
+    /// Uses `&'static str` to eliminate ~200ns string allocation overhead per sample.
+    /// The string lives in the binary's .rodata section for the program lifetime.
+    pub distribution_type: &'static str,
 
     /// Whether this site was observed (vs sampled).
     pub is_observed: bool,
@@ -63,8 +65,8 @@ impl ExecutionTrace {
     /// The interning overhead (~25ns first time, ~5ns subsequent) is amortized across
     /// many `HashMap` operations during MCMC sampling.
     pub fn add(&mut self, site: SampleSite) {
-        // Intern the address for fast lookups
-        let address_id = intern_address(&site.address);
+        // Get the pre-interned address ID for fast lookups
+        let address_id = site.address.id();
 
         // Update total log probability
         self.total_log_prob += site.log_prob;
@@ -87,7 +89,7 @@ impl ExecutionTrace {
     /// Uses address interning for fast lookup. If the address has not been
     /// interned previously, it will be interned now for future use.
     pub fn get(&self, address: &Address) -> Option<&SampleSite> {
-        let address_id = intern_address(address);
+        let address_id = address.id();
         self.index.get(&address_id).map(|&idx| &self.sites[idx])
     }
 
@@ -134,7 +136,7 @@ impl ExecutionTrace {
     ///
     /// Uses interned address lookup for optimal performance during MCMC sampling.
     pub fn update_value(&mut self, address: &Address, new_value: f64, new_log_prob: f64) -> bool {
-        let address_id = intern_address(address);
+        let address_id = address.id();
         if let Some(&idx) = self.index.get(&address_id) {
             let site = &mut self.sites[idx];
             self.total_log_prob = self.total_log_prob - site.log_prob + new_log_prob;

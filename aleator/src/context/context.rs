@@ -91,10 +91,10 @@ impl Context {
 
                 // Record in current trace
                 let site = SampleSite {
-                    address: full_address.clone(),
+                    address: full_address,
                     value,
                     log_prob,
-                    distribution_type: distribution.dist_info().type_name,
+                    distribution_type: distribution.type_name(),
                     is_observed: false,
                 };
 
@@ -119,7 +119,7 @@ impl Context {
                     address: full_address,
                     value,
                     log_prob,
-                    distribution_type: distribution.dist_info().type_name,
+                    distribution_type: distribution.type_name(),
                     is_observed: false,
                 };
 
@@ -134,7 +134,7 @@ impl Context {
 
         debug!(
             address = %full_address,
-            distribution = distribution.dist_info().type_name,
+            distribution = distribution.type_name(),
             value = value,
             log_prob = log_prob,
             "Context: Sampling new value"
@@ -145,7 +145,7 @@ impl Context {
             address: full_address,
             value,
             log_prob,
-            distribution_type: distribution.dist_info().type_name,
+            distribution_type: distribution.type_name(),
             is_observed: false,
         };
 
@@ -173,7 +173,7 @@ impl Context {
 
         trace!(
             address = %full_address,
-            distribution = distribution.dist_info().type_name,
+            distribution = distribution.type_name(),
             observed_value = observed_value,
             log_prob = log_prob,
             "Context: Observing"
@@ -183,7 +183,7 @@ impl Context {
             address: full_address,
             value: observed_value,
             log_prob,
-            distribution_type: distribution.dist_info().type_name,
+            distribution_type: distribution.type_name(),
             is_observed: true,
         };
 
@@ -201,11 +201,11 @@ impl Context {
         A: IntoAddress,
         D: Distribution,
     {
-        let base_address = address.into_address();
+        let base_str = address.into_address().as_str();
         let mut samples = Vec::with_capacity(n);
 
         for i in 0..n {
-            let indexed_addr = Address::indexed(base_address.clone(), i);
+            let indexed_addr = format!("{base_str}[{i}]");
             samples.push(self.sample(indexed_addr, distribution)?);
         }
 
@@ -259,11 +259,18 @@ impl Context {
         if self.address_stack.is_empty() {
             addr
         } else {
-            let mut result = self.address_stack[0].clone();
+            let mut result = self.address_stack[0];
             for component in &self.address_stack[1..] {
-                result = Address::hierarchical(result, component.clone());
+                // Concatenate addresses with / separator
+                let result_str = result.as_str();
+                let component_str = component.as_str();
+                let combined = format!("{result_str}/{component_str}");
+                result = combined.into_address();
             }
-            Address::hierarchical(result, addr)
+            let result_str = result.as_str();
+            let addr_str = addr.as_str();
+            let combined = format!("{result_str}/{addr_str}");
+            combined.into_address()
         }
     }
 }

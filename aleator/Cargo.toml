@@ -22,7 +22,7 @@ derive = ["dep:aleator-derive"]
 aleator-core = { path = "../aleator-core", version = "0.1.0" }
 aleator-derive = { path = "../aleator-derive", version = "0.1.0", optional = true }
 fastrand = { workspace = true }
-fxhash = "0.2"
+fxhash = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }

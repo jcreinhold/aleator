@@ -29,13 +29,17 @@
 use super::traits::{MCMCSampler, ScalarState};
 use crate::address::Address;
 use crate::context::{ContextError, ExecutionTrace, MCMCContext};
+use crate::inference::results::{ParameterMetadata, ParameterSamples};
 use crate::inference::transforms::{
     IdentityTransform, LogTransform, LogitTransform, ParameterTransform, transform_for_distribution,
 };
 use crate::inference::{ChainDiagnostics, InferenceError, MCMCConfig, MCMCResult};
 use aleator_core::distributions::{Distribution, normal, uniform};
 use aleator_core::sampling::new_rng_seeded;
+use fxhash::FxHashMap;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
 use std::time::Instant;
 use tracing::{debug, info, instrument, trace};
 
@@ -48,9 +52,9 @@ struct ParameterInfo {
     /// Address of this parameter in the trace
     address: Address,
     /// Distribution type (e.g., "Normal", "Beta", "Categorical")
-    distribution_type: String,
+    distribution_type: &'static str,
     /// Transform name for unconstrained space
-    transform_name: String,
+    transform_name: &'static str,
     /// Step size for proposals (adaptive during warmup)
     step_size: f64,
     /// Number of accepted proposals
@@ -62,7 +66,7 @@ struct ParameterInfo {
 impl ParameterInfo {
     /// Get the transform for this parameter.
     fn get_transform(&self) -> Box<dyn ParameterTransform> {
-        match self.transform_name.as_str() {
+        match self.transform_name {
             "logit" => Box::new(LogitTransform),
             "log" => Box::new(LogTransform),
             _ => Box::new(IdentityTransform),
@@ -73,10 +77,10 @@ impl ParameterInfo {
 impl ParameterInfo {
     /// Create a new parameter info from a sample site.
     fn from_site(site: &crate::context::SampleSite) -> Self {
-        let transform_name = transform_for_distribution(&site.distribution_type);
+        let transform_name = transform_for_distribution(site.distribution_type);
 
         // Default step size based on distribution type
-        let step_size = match site.distribution_type.as_str() {
+        let step_size = match site.distribution_type {
             // Smaller for bounded distributions
             "Beta" | "Uniform" => 0.1,
             "Normal" => 1.0,
@@ -84,9 +88,9 @@ impl ParameterInfo {
         };
 
         Self {
-            address: site.address.clone(),
-            distribution_type: site.distribution_type.clone(),
-            transform_name: transform_name.to_string(),
+            address: site.address,
+            distribution_type: site.distribution_type,
+            transform_name,
             step_size,
             accepts: 0,
             proposals: 0,
@@ -197,14 +201,14 @@ impl MetropolisHastings {
     ///
     /// This version updates multiple parameters using uniform random selection.
     ///
-    /// Returns (samples, `acceptance_rate`)
+    /// Returns (samples, parameter_samples, `acceptance_rate`)
     #[instrument(skip(program, progress), fields(chain_id))]
     fn run_random_scan_chain<F>(
         program: F,
         config: &MCMCConfig,
         chain_id: usize,
         progress: Option<&AtomicUsize>,
-    ) -> Result<(Vec<f64>, f64), InferenceError>
+    ) -> Result<(Vec<f64>, FxHashMap<Address, Vec<f64>>, f64), InferenceError>
     where
         F: Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync,
     {
@@ -225,6 +229,17 @@ impl MetropolisHastings {
             "Initialized random scan chain with parameters"
         );
 
+        // Pre-allocate parameter sample storage with exact capacity to avoid reallocation.
+        // This is a critical performance optimization: each parameter will have exactly
+        // config.samples values, so we allocate that capacity upfront. This prevents
+        // the underlying Vec from needing to grow (and thus reallocate/copy) during sampling.
+        let mut parameter_samples: FxHashMap<Address, Vec<f64>> = FxHashMap::default();
+        parameter_samples.reserve(parameters.len()); // Pre-size the HashMap too
+
+        for param in &parameters {
+            parameter_samples.insert(param.address, Vec::with_capacity(config.samples));
+        }
+
         // Current state tracks all parameter values in unconstrained space
         let mut current_trace = template_trace;
         let mut current_log_prob = current_trace.total_log_prob();
@@ -236,6 +251,19 @@ impl MetropolisHastings {
                     .get(&parameters[output_param_idx].address)
                     .ok_or_else(|| InferenceError::Algorithm("Output parameter not found".to_string()))?;
                 samples.push(output_site.value);
+
+                // Store all parameter values. We iterate through our known parameters
+                // rather than the trace to maintain consistent ordering and avoid the
+                // overhead of dynamic address lookups. This is safe because we know
+                // all parameters exist in the trace (established during initialization).
+                for param in &parameters {
+                    // SAFETY: We know the parameter exists in both the trace and our storage
+                    // because we initialized both from the same parameter list. The unwrap()
+                    // calls here are safe and avoid the overhead of redundant error checking.
+                    let site = current_trace.get(&param.address).unwrap();
+                    let param_samples = parameter_samples.get_mut(&param.address).unwrap();
+                    param_samples.push(site.value);
+                }
             }
 
             // Randomly select parameter to update (uniform selection for detailed balance)
@@ -353,7 +381,7 @@ impl MetropolisHastings {
             );
         }
 
-        Ok((samples, acceptance_rate))
+        Ok((samples, parameter_samples, acceptance_rate))
     }
 
     /// Initialize all parameters by running the program once.
@@ -407,7 +435,7 @@ impl MetropolisHastings {
 
     /// Propose a new value for a parameter based on its type.
     fn propose_value(param: &ParameterInfo, current: f64, rng: &mut fastrand::Rng) -> f64 {
-        match param.distribution_type.as_str() {
+        match param.distribution_type {
             // Continuous distributions use Gaussian random walk
             "Normal" | "Beta" | "Gamma" | "Uniform" | "Exponential" => {
                 let proposal_dist = normal(current, param.step_size);
@@ -505,7 +533,6 @@ impl MCMCSampler for MetropolisHastings {
         F: Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync,
     {
         let start_time = Instant::now();
-        let _progress = AtomicUsize::new(0);
         let total_work = config.chains * (config.warmup + config.samples);
 
         info!(
@@ -515,17 +542,52 @@ impl MCMCSampler for MetropolisHastings {
             "Starting Random Scan MCMC sampling"
         );
 
-        // Run chains - sequentially for now (parallel requires more setup)
-        let mut chain_results = Vec::with_capacity(config.chains);
-        for chain_id in 0..config.chains {
-            chain_results.push(Self::run_random_scan_chain(&program, &config, chain_id, None)?);
-        }
+        // Fast path for single chain - no threading overhead
+        let chain_data = if config.chains == 1 {
+            vec![Self::run_random_scan_chain(&program, &config, 0, None)?]
+        } else {
+            // Run chains in parallel using scoped threads
+            let progress = Arc::new(AtomicUsize::new(0));
 
-        let chain_data = chain_results;
+            // Use scoped threads to allow borrowing
+            thread::scope(|s| -> Result<Vec<_>, InferenceError> {
+                let mut handles = Vec::with_capacity(config.chains);
 
-        // Extract samples and acceptance rates
-        let chains: Vec<Vec<f64>> = chain_data.iter().map(|(samples, _)| samples.clone()).collect();
-        let acceptance_rates: Vec<f64> = chain_data.iter().map(|(_, rate)| *rate).collect();
+                // Spawn threads for each chain
+                for chain_id in 0..config.chains {
+                    let config_clone = config.clone();
+                    let progress_clone = Arc::clone(&progress);
+                    let program_ref = &program;
+
+                    let handle = s.spawn(move || {
+                        Self::run_random_scan_chain(program_ref, &config_clone, chain_id, Some(&progress_clone))
+                    });
+
+                    handles.push(handle);
+                }
+
+                // Collect results from all threads
+                let mut results = Vec::with_capacity(config.chains);
+                for handle in handles {
+                    match handle.join() {
+                        Ok(result) => results.push(result?),
+                        Err(_) => {
+                            return Err(InferenceError::Algorithm(
+                                "Thread panicked during chain execution".to_string(),
+                            ));
+                        }
+                    }
+                }
+
+                Ok(results)
+            })?
+        };
+
+        // Extract samples, parameter samples, and acceptance rates
+        let chains: Vec<Vec<f64>> = chain_data.iter().map(|(samples, _, _)| samples.clone()).collect();
+        let all_param_samples: Vec<FxHashMap<Address, Vec<f64>>> =
+            chain_data.iter().map(|(_, params, _)| params.clone()).collect();
+        let acceptance_rates: Vec<f64> = chain_data.iter().map(|(_, _, rate)| *rate).collect();
         let mean_acceptance_rate = acceptance_rates.iter().sum::<f64>() / acceptance_rates.len() as f64;
 
         // Compute diagnostics
@@ -540,6 +602,76 @@ impl MCMCSampler for MetropolisHastings {
         // Flatten samples across chains
         let samples: Vec<f64> = chains.iter().flatten().copied().collect();
 
+        // Combine parameter samples from all chains into the final structure.
+        // This is done after all chains complete to minimize memory allocation during sampling.
+        let mut parameter_samples = ParameterSamples::new();
+
+        // We need parameter metadata which requires running the program once.
+        // This overhead is acceptable because it happens only once after all sampling is complete.
+        if let Some(first_chain_params) = all_param_samples.first() {
+            let (init_params, init_trace, _) = Self::initialize_all_parameters(&program)?;
+
+            // Pre-size our collections for efficiency
+            parameter_samples.metadata.reserve(init_params.len());
+            parameter_samples.samples.reserve(init_params.len());
+            parameter_samples.chains.reserve(init_params.len());
+
+            for param in &init_params {
+                // Extract initial value from trace for accuracy, with fallback chain
+                // Why: We prefer the original trace value over samples as it represents
+                // the true starting point before any transformations or sampling noise
+                let initial_value = init_trace.get(&param.address).map_or_else(
+                    || {
+                        // Fallback to first sample if trace lookup fails
+                        // This path should rarely execute - only in edge cases where
+                        // parameter wasn't properly traced during initialization
+                        first_chain_params
+                            .get(&param.address)
+                            .and_then(|v| v.first())
+                            .copied()
+                            .unwrap_or(0.0)
+                    },
+                    |site| site.value,
+                );
+
+                let metadata = ParameterMetadata {
+                    distribution_type: param.distribution_type,
+                    transform_type: param.transform_name,
+                    initial_value,
+                };
+                parameter_samples.metadata.insert(param.address, metadata);
+            }
+
+            // Combine samples from all chains. We iterate over addresses from the first chain
+            // to ensure consistent ordering. All chains have the same parameters by construction.
+            for address in first_chain_params.keys() {
+                // Collect per-chain samples. We know all chains have the same parameters,
+                // so we can safely unwrap here for better performance.
+                let chain_samples: Vec<Vec<f64>> = all_param_samples
+                    .iter()
+                    .map(|chain_params| chain_params.get(address).unwrap().clone())
+                    .collect();
+
+                // Pre-calculate total sample count for efficient allocation
+                let total_samples = chain_samples.iter().map(std::vec::Vec::len).sum();
+                let mut all_samples = Vec::with_capacity(total_samples);
+
+                // Flatten samples from all chains into a single vector
+                for chain in &chain_samples {
+                    all_samples.extend_from_slice(chain);
+                }
+
+                parameter_samples.samples.insert(*address, all_samples);
+                parameter_samples.chains.insert(*address, chain_samples);
+            }
+
+            debug!(
+                parameter_count = parameter_samples.samples.len(),
+                total_samples = config.chains * config.samples,
+                "Collected samples for all parameters"
+            );
+        }
+
         let elapsed = start_time.elapsed();
         info!(
             elapsed_secs = format!("{:.2}", elapsed.as_secs_f64()),
@@ -550,6 +682,7 @@ impl MCMCSampler for MetropolisHastings {
         Ok(MCMCResult {
             samples,
             chains,
+            parameter_samples,
             diagnostics,
         })
     }
@@ -564,7 +697,7 @@ impl MCMCSampler for MetropolisHastings {
     where
         F: Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync,
     {
-        let (samples, _) = Self::run_random_scan_chain(&program, &config, chain_id, None)?;
+        let (samples, _, _) = Self::run_random_scan_chain(&program, &config, chain_id, None)?;
         Ok(samples)
     }
 }
