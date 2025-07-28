@@ -213,9 +213,13 @@ mod tests {
 
     #[test]
     fn test_string_interning() {
-        let id1 = intern_string("test");
-        let id2 = intern_string("test");
-        let id3 = intern_string("other");
+        // Use unique strings to avoid conflicts with other tests
+        let test_str = "test_string_interning_unique";
+        let other_str = "other_string_interning_unique";
+
+        let id1 = intern_string(test_str);
+        let id2 = intern_string(test_str);
+        let id3 = intern_string(other_str);
 
         // Same string should get same ID
         assert_eq!(id1, id2);
@@ -223,21 +227,23 @@ mod tests {
         assert_ne!(id1, id3);
 
         // Should be able to get strings back
-        assert_eq!(get_address_string(id1), Some("test".to_string()));
-        assert_eq!(get_address_string(id3), Some("other".to_string()));
+        assert_eq!(get_address_string(id1), Some(test_str.to_string()));
+        assert_eq!(get_address_string(id3), Some(other_str.to_string()));
     }
 
     #[test]
     fn test_static_registration() {
-        let static_id = AddressId::Simple(1000);
-        register_static_address("static_test", static_id);
+        // Use a high ID to avoid conflicts
+        let static_id = AddressId::Simple(9999);
+        let test_str = "static_test_registration_unique";
+        register_static_address(test_str, static_id);
 
         // Interning the same string should return the static ID
-        let id = intern_string("static_test");
+        let id = intern_string(test_str);
         assert_eq!(id, static_id);
 
         // Should be able to get the string
-        assert_eq!(get_address_string(static_id), Some("static_test".to_string()));
+        assert_eq!(get_address_string(static_id), Some(test_str.to_string()));
     }
 
     #[test]

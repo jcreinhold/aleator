@@ -24,10 +24,10 @@ fn test_indexed_address_performance() {
     let elapsed = start.elapsed();
     let ns_per_sample = elapsed.as_nanos() / iterations as u128;
 
-    println!("Indexed address performance: {}ns per sample", ns_per_sample);
+    println!("Indexed address performance: {ns_per_sample}ns per sample");
 
     // Should be fast - under 100ns per sample
-    assert!(ns_per_sample < 100, "Indexed addresses too slow: {}ns", ns_per_sample);
+    assert!(ns_per_sample < 100, "Indexed addresses too slow: {ns_per_sample}ns");
 }
 
 #[test]
@@ -48,10 +48,10 @@ fn test_static_address_performance() {
     let elapsed = start.elapsed();
     let ns_per_sample = elapsed.as_nanos() / iterations as u128;
 
-    println!("Const address performance: {}ns per sample", ns_per_sample);
+    println!("Const address performance: {ns_per_sample}ns per sample");
 
     // Should be very fast - under 50ns per sample
-    assert!(ns_per_sample < 50, "Const addresses too slow: {}ns", ns_per_sample);
+    assert!(ns_per_sample < 50, "Const addresses too slow: {ns_per_sample}ns");
 }
 
 #[test]

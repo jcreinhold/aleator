@@ -141,7 +141,7 @@ fn test_multi_chain_parameter_collection() {
 /// Test indexed address parameters.
 #[test]
 fn test_indexed_parameter_collection() {
-    use aleator::address::{Address, IntoAddress};
+    use aleator::address::IntoAddress;
 
     // Model with indexed parameters
     let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
@@ -177,7 +177,6 @@ fn test_indexed_parameter_collection() {
 /// Test performance with many parameters.
 #[test]
 fn test_many_parameter_collection() {
-    use aleator::address::{Address, IntoAddress};
     use std::time::Instant;
 
     // Model with many parameters

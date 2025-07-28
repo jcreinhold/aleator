@@ -20,7 +20,7 @@ fn run_workload(iterations: u32) {
         let mut ctx = MCMCContext::new();
         let bias = ctx.sample("bias", &bias_dist).unwrap();
 
-        for i in 0u32..10 {
+        for i in 0usize..10 {
             ctx.observe(("coin", i), &bernoulli(bias), 1.0f64).unwrap();
         }
 

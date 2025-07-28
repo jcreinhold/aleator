@@ -32,7 +32,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             |ctx: &mut MCMCContext| {
                 let bias = ctx.sample("bias", &beta(1.0f64, 1.0f64))?;
 
-                for i in 0u32..5 {
+                for i in 0usize..5 {
                     let observation = 1.0f64;
                     ctx.observe(("flip", i), &bernoulli(bias), observation)?;
                 }

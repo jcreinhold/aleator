@@ -71,7 +71,7 @@ fn bench_address_performance(c: &mut Criterion) {
         let mut counter = 0;
         b.iter(|| {
             counter += 1;
-            black_box(intern_string(&format!("test_param_{}", counter)));
+            black_box(intern_string(&format!("test_param_{counter}")));
         });
     });
 

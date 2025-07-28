@@ -55,13 +55,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let mut sum = 0.0f64;
 
                 // Many parameters to stress trace storage
-                for p in 0..n_params {
+                for p in 0..n_params as usize {
                     let param = ctx.sample(("param", p), &beta(1.0f64, 1.0f64))?;
                     sum += param;
 
                     // Many observations to stress HashMap
-                    for o in 0..obs_per_param {
-                        ctx.observe(("obs", p * obs_per_param + o), &bernoulli(param), 1.0f64)?;
+                    for o in 0..obs_per_param as usize {
+                        ctx.observe(("obs", p * (obs_per_param as usize) + o), &bernoulli(param), 1.0f64)?;
                     }
                 }
 

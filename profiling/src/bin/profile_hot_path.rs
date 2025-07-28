@@ -31,7 +31,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for _ in 0..10_000 {
         let mut ctx = MCMCContext::new();
         let bias = ctx.sample("bias", &bias_dist).unwrap();
-        for i in 0u32..5 {
+        for i in 0usize..5 {
             ctx.observe(("coin", i), &bernoulli(bias), 1.0f64).unwrap();
         }
         let _ = ctx.log_prob();
@@ -53,7 +53,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let bias = ctx.sample("bias", &bias_dist).unwrap();
 
         // Evaluate likelihood
-        for i in 0u32..5 {
+        for i in 0usize..5 {
             ctx.observe(("coin", i), &bernoulli(bias), 1.0f64).unwrap();
         }
 
