@@ -25,6 +25,34 @@ pub struct AllocationStats {
     pub estimated_memory_bytes: usize,
 }
 
+/// Delta object for transaction-based trace modifications in MCMC proposals.
+///
+/// This structure captures the minimal state needed to rollback a parameter change,
+/// enabling O(1) in-place modifications instead of O(N) trace cloning. The delta
+/// pattern provides ACID-like properties for MCMC proposal evaluation.
+///
+/// # Why This Design
+/// MCMC proposal evaluation requires changing one parameter, evaluating the program,
+/// then either keeping or discarding the change. Traditional approaches clone the
+/// entire trace (expensive), modify the clone, and discard it if rejected. The delta
+/// approach modifies the original trace in-place and can rollback if needed.
+///
+/// # Mathematical Correctness
+/// The delta captures exactly the state needed to restore the trace to its pre-proposal
+/// condition, ensuring that rejected proposals leave the trace unchanged. This maintains
+/// the mathematical correctness of the MCMC chain.
+#[derive(Debug, Clone)]
+pub struct ProposalDelta {
+    /// Address of the parameter being modified
+    pub address: Address,
+    /// Original parameter value before proposal
+    pub old_value: f64,
+    /// Original log probability of the parameter before proposal
+    pub old_log_prob: f64,
+    /// Total log probability of the trace before proposal
+    pub old_total_log_prob: f64,
+}
+
 /// A single sample site in the execution trace.
 #[derive(Clone, Debug)]
 pub struct SampleSite {
@@ -256,6 +284,183 @@ impl ExecutionTrace {
                 + index_capacity * (std::mem::size_of::<crate::address::AddressId>() + std::mem::size_of::<usize>()),
         }
     }
+
+    /// Create a proposal delta capturing the current state of a parameter for rollback.
+    ///
+    /// This method is the foundation of our transaction-based MCMC optimization. By capturing
+    /// only the minimal state needed for rollback (4 f64 values + 1 Address), we avoid the
+    /// O(N) cost of cloning the entire trace. This is mathematically equivalent to cloning
+    /// but with O(1) memory and time complexity.
+    ///
+    /// # Why This Design
+    ///
+    /// Traditional MCMC implementations clone the entire trace to evaluate proposals, then
+    /// discard the clone if rejected. For a trace with N sites, this is O(N) in both time
+    /// and memory. Our delta approach captures only what changes, reducing this to O(1).
+    ///
+    /// The delta contains exactly the information needed to restore the trace to its
+    /// pre-proposal state, ensuring mathematical correctness of the MCMC chain.
+    ///
+    /// # Performance
+    ///
+    /// - Time: O(1) - Single `HashMap` lookup + struct creation
+    /// - Memory: Stack-allocated `ProposalDelta` (no heap allocation)
+    /// - Cache: Excellent locality - accessing only one site
+    ///
+    /// # Returns
+    ///
+    /// - `Some(delta)` if the parameter exists in the trace
+    /// - `None` if the parameter is not found (indicates programming error)
+    #[inline]
+    pub fn create_proposal_delta(&self, address: &Address) -> Option<ProposalDelta> {
+        let address_id = address.id();
+        let site_idx = self.index.get(&address_id)?;
+        let site = &self.sites[*site_idx];
+
+        tracing::trace!(
+            address = %address,
+            value = site.value,
+            log_prob = site.log_prob,
+            "Creating proposal delta for MCMC transaction"
+        );
+
+        Some(ProposalDelta {
+            address: site.address,
+            old_value: site.value,
+            old_log_prob: site.log_prob,
+            old_total_log_prob: self.total_log_prob,
+        })
+    }
+
+    /// Apply a parameter proposal in-place, enabling O(1) trace modification.
+    ///
+    /// This method modifies the trace directly rather than creating a copy, which is the
+    /// key to our performance optimization. The delta parameter ensures we can rollback
+    /// if the proposal is rejected, maintaining MCMC correctness.
+    ///
+    /// # Mathematical Correctness
+    ///
+    /// The total log probability is updated incrementally:
+    /// ```text
+    /// new_total = old_total - old_site_log_prob + new_site_log_prob
+    /// ```
+    ///
+    /// This is mathematically identical to recomputing from scratch but O(1) instead of O(N).
+    ///
+    /// # Why This Design
+    ///
+    /// By modifying in-place, we avoid:
+    /// - Allocating a new Vec<SampleSite> (O(N) memory)
+    /// - Copying all sites (O(N) time)
+    /// - Rebuilding the `HashMap` index (O(N) time)
+    /// - Cache pollution from accessing all sites
+    ///
+    /// # Safety
+    ///
+    /// The delta must be created from this trace immediately before calling `apply_proposal`.
+    /// Using a stale delta or one from a different trace is a logic error that will corrupt
+    /// the trace state.
+    ///
+    /// # Returns
+    ///
+    /// - `true` if the proposal was applied successfully
+    /// - `false` if the parameter address doesn't exist (indicates corruption)
+    #[inline]
+    pub fn apply_proposal(&mut self, delta: &ProposalDelta, new_value: f64, new_log_prob: f64) -> bool {
+        let address_id = delta.address.id();
+
+        if let Some(&site_idx) = self.index.get(&address_id) {
+            let site = &mut self.sites[site_idx];
+
+            // Incrementally update total log probability
+            // This maintains mathematical equivalence while being O(1)
+            self.total_log_prob = self.total_log_prob - site.log_prob + new_log_prob;
+
+            // Apply the proposal
+            site.value = new_value;
+            site.log_prob = new_log_prob;
+
+            tracing::trace!(
+                address = %delta.address,
+                old_value = delta.old_value,
+                new_value = new_value,
+                old_log_prob = delta.old_log_prob,
+                new_log_prob = new_log_prob,
+                old_total = delta.old_total_log_prob,
+                new_total = self.total_log_prob,
+                "Applied MCMC proposal in-place"
+            );
+
+            true
+        } else {
+            tracing::warn!(
+                address = %delta.address,
+                "Failed to apply proposal - parameter not found in trace"
+            );
+            false
+        }
+    }
+
+    /// Rollback a proposal, restoring the trace to its pre-proposal state.
+    ///
+    /// This method is called when a proposal is rejected by the Metropolis-Hastings
+    /// acceptance criterion. It uses the delta to restore the exact pre-proposal state,
+    /// ensuring the Markov chain maintains detailed balance.
+    ///
+    /// # Mathematical Correctness
+    ///
+    /// Rollback must restore the trace to be bitwise identical to its pre-proposal state.
+    /// This is critical for MCMC correctness - any deviation would violate detailed balance
+    /// and invalidate the theoretical guarantees of convergence to the posterior.
+    ///
+    /// # Why This Design
+    ///
+    /// The delta pattern allows us to implement "optimistic concurrency" for MCMC:
+    /// 1. Assume the proposal will be accepted (modify in-place)
+    /// 2. If rejected, rollback using the delta
+    /// 3. No allocation needed in either case
+    ///
+    /// This is inspired by database transaction logs but adapted for numerical computing.
+    ///
+    /// # Performance
+    ///
+    /// - Time: O(1) - Single `HashMap` lookup + three f64 assignments
+    /// - Memory: Zero allocation
+    /// - Cache: Touches only the modified site
+    ///
+    /// # Returns
+    ///
+    /// - `true` if rollback succeeded
+    /// - `false` if the parameter doesn't exist (indicates trace corruption)
+    #[inline]
+    pub fn rollback_proposal(&mut self, delta: &ProposalDelta) -> bool {
+        let address_id = delta.address.id();
+
+        if let Some(&site_idx) = self.index.get(&address_id) {
+            let site = &mut self.sites[site_idx];
+
+            // Restore original values
+            site.value = delta.old_value;
+            site.log_prob = delta.old_log_prob;
+            self.total_log_prob = delta.old_total_log_prob;
+
+            tracing::trace!(
+                address = %delta.address,
+                restored_value = delta.old_value,
+                restored_log_prob = delta.old_log_prob,
+                restored_total = delta.old_total_log_prob,
+                "Rolled back MCMC proposal"
+            );
+
+            true
+        } else {
+            tracing::error!(
+                address = %delta.address,
+                "Failed to rollback - parameter not found in trace"
+            );
+            false
+        }
+    }
 }
 
 impl Default for ExecutionTrace {
@@ -280,5 +485,231 @@ impl<'a> IntoIterator for &'a ExecutionTrace {
 
     fn into_iter(self) -> Self::IntoIter {
         self.sites.iter()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::address::IntoAddress;
+
+    /// Test that `ProposalDelta` correctly captures trace state.
+    #[test]
+    fn test_proposal_delta_creation() {
+        let mut trace = ExecutionTrace::new();
+        let address = "theta".into_address();
+
+        // Add a sample site
+        trace.add(SampleSite {
+            address,
+            value: 0.5,
+            log_prob: -1.2,
+            distribution_type: "Beta",
+            is_observed: false,
+        });
+
+        // Create delta
+        let delta = trace.create_proposal_delta(&address).unwrap();
+
+        // Verify delta captures current state
+        assert_eq!(delta.address, address);
+        assert!((delta.old_value - 0.5).abs() < f64::EPSILON);
+        assert!((delta.old_log_prob - -1.2).abs() < f64::EPSILON);
+        assert!((delta.old_total_log_prob - -1.2).abs() < f64::EPSILON);
+    }
+
+    /// Test that `apply_proposal` correctly modifies the trace in-place.
+    #[test]
+    fn test_apply_proposal() {
+        let mut trace = ExecutionTrace::new();
+        let address = "mu".into_address();
+
+        // Add initial site
+        trace.add(SampleSite {
+            address,
+            value: 1.0,
+            log_prob: -2.0,
+            distribution_type: "Normal",
+            is_observed: false,
+        });
+
+        // Create delta before modification
+        let delta = trace.create_proposal_delta(&address).unwrap();
+
+        // Apply proposal
+        let success = trace.apply_proposal(&delta, 2.5, -3.5);
+        assert!(success);
+
+        // Verify trace was modified
+        let site = trace.get(&address).unwrap();
+        assert!((site.value - 2.5).abs() < f64::EPSILON);
+        assert!((site.log_prob - -3.5).abs() < f64::EPSILON);
+        assert!((trace.total_log_prob() - -3.5).abs() < f64::EPSILON);
+    }
+
+    /// Test that rollback restores the exact pre-proposal state.
+    #[test]
+    fn test_rollback_proposal() {
+        let mut trace = ExecutionTrace::new();
+        let address = "sigma".into_address();
+
+        // Add initial site
+        trace.add(SampleSite {
+            address,
+            value: 3.0,
+            log_prob: -4.0,
+            distribution_type: "Gamma",
+            is_observed: false,
+        });
+
+        // Save original state
+        let original_value = 3.0;
+        let original_log_prob = -4.0;
+        let original_total = -4.0;
+
+        // Create delta and apply proposal
+        let delta = trace.create_proposal_delta(&address).unwrap();
+        trace.apply_proposal(&delta, 5.0, -6.0);
+
+        // Verify modification
+        assert!((trace.get(&address).unwrap().value - 5.0).abs() < 1e-10);
+        assert!((trace.total_log_prob() - -6.0).abs() < 1e-10);
+
+        // Rollback
+        let success = trace.rollback_proposal(&delta);
+        assert!(success);
+
+        // Verify exact restoration
+        let site = trace.get(&address).unwrap();
+        assert!((site.value - original_value).abs() < 1e-10);
+        assert!((site.log_prob - original_log_prob).abs() < 1e-10);
+        assert!((trace.total_log_prob() - original_total).abs() < 1e-10);
+    }
+
+    /// Test mathematical correctness of incremental log probability updates.
+    #[test]
+    fn test_incremental_log_prob_correctness() {
+        let mut trace = ExecutionTrace::new();
+
+        // Add multiple sites
+        let theta = "theta".into_address();
+        let mu = "mu".into_address();
+        let sigma = "sigma".into_address();
+
+        trace.add(SampleSite {
+            address: theta,
+            value: 0.3,
+            log_prob: -1.0,
+            distribution_type: "Beta",
+            is_observed: false,
+        });
+
+        trace.add(SampleSite {
+            address: mu,
+            value: 0.0,
+            log_prob: -2.0,
+            distribution_type: "Normal",
+            is_observed: false,
+        });
+
+        trace.add(SampleSite {
+            address: sigma,
+            value: 1.0,
+            log_prob: -3.0,
+            distribution_type: "Gamma",
+            is_observed: false,
+        });
+
+        // Initial total should be sum of all log probs
+        assert!((trace.total_log_prob() - -6.0).abs() < 1e-10);
+
+        // Modify one parameter
+        let delta = trace.create_proposal_delta(&mu).unwrap();
+        trace.apply_proposal(&delta, 2.0, -2.5);
+
+        // Total should be incrementally updated: -6.0 - (-2.0) + (-2.5) = -6.5
+        assert!((trace.total_log_prob() - -6.5).abs() < 1e-10);
+
+        // Rollback and verify
+        trace.rollback_proposal(&delta);
+        assert!((trace.total_log_prob() - -6.0).abs() < 1e-10);
+    }
+
+    /// Test that delta operations handle missing parameters gracefully.
+    #[test]
+    fn test_delta_missing_parameter() {
+        let trace = ExecutionTrace::new();
+        let missing = "missing".into_address();
+
+        // create_proposal_delta should return None for missing parameter
+        assert!(trace.create_proposal_delta(&missing).is_none());
+    }
+
+    /// Test the complete MCMC proposal workflow.
+    #[test]
+    fn test_mcmc_proposal_workflow() {
+        let mut trace = ExecutionTrace::new();
+        let param = "parameter".into_address();
+
+        // Initialize
+        trace.add(SampleSite {
+            address: param,
+            value: 1.5,
+            log_prob: -2.5,
+            distribution_type: "Normal",
+            is_observed: false,
+        });
+
+        // Simulate multiple proposals
+        for i in 0..10 {
+            let delta = trace.create_proposal_delta(&param).unwrap();
+            let new_value = f64::from(i).mul_add(0.1, 1.5);
+            let new_log_prob = f64::from(i).mul_add(-0.1, -2.5);
+
+            trace.apply_proposal(&delta, new_value, new_log_prob);
+
+            // Simulate rejection (50% of the time)
+            if i % 2 == 0 {
+                trace.rollback_proposal(&delta);
+                // Verify trace unchanged
+                assert!((trace.get(&param).unwrap().value - 1.5).abs() < 1e-6);
+                assert!((trace.total_log_prob() - -2.5).abs() < 1e-6);
+            } else {
+                // Accept - trace should be modified
+                assert!((trace.get(&param).unwrap().value - new_value).abs() < 1e-6);
+                assert!((trace.total_log_prob() - new_log_prob).abs() < 1e-6);
+
+                // Reset for next iteration
+                trace.update_value(&param, 1.5, -2.5);
+            }
+        }
+    }
+
+    /// Verify that delta operations maintain address interning integrity.
+    #[test]
+    fn test_delta_address_interning() {
+        let mut trace = ExecutionTrace::new();
+
+        // Use complex nested address to test interning
+        let address = "model/layer1/weight".into_address();
+
+        trace.add(SampleSite {
+            address,
+            value: 0.1,
+            log_prob: -0.5,
+            distribution_type: "Normal",
+            is_observed: false,
+        });
+
+        // Create delta and verify address ID is used efficiently
+        let delta = trace.create_proposal_delta(&address).unwrap();
+        trace.apply_proposal(&delta, 0.2, -0.6);
+
+        // The address in delta should be the same instance
+        assert_eq!(delta.address, address);
+
+        // Rollback should work with interned addresses
+        trace.rollback_proposal(&delta);
+        assert!((trace.get(&address).unwrap().value - 0.1).abs() < f64::EPSILON);
     }
 }
