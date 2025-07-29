@@ -62,6 +62,67 @@ impl MCMCContext {
         }
     }
 
+    /// Creates a new MCMC context with capacity hint for arena-like trace allocation.
+    ///
+    /// The capacity hint enables pre-allocation of the execution trace to eliminate
+    /// Vec reallocations during MCMC sampling. This optimization is most effective
+    /// for models with predictable parameter counts and iteration counts.
+    ///
+    /// # Performance Impact
+    /// Pre-allocation reduces trace building overhead from O(log n) amortized to O(1)
+    /// for workloads within capacity. Particularly beneficial for MCMC chains with
+    /// known parameter counts and iteration counts.
+    ///
+    /// # Arguments  
+    /// * `estimated_sites` - Expected number of sample sites (parameters × iterations)
+    ///
+    /// # Why This Design
+    /// We accept the capacity hint at `MCMCContext` creation because:
+    /// 1. MCMC workloads have predictable allocation patterns
+    /// 2. Capacity estimation is available from `MCMCConfig` parameters
+    /// 3. Early allocation maximizes cache locality benefits
+    /// 4. Avoids runtime allocation decisions in hot MCMC loops
+    #[must_use]
+    pub fn with_capacity_hint(estimated_sites: usize) -> Self {
+        tracing::debug!(
+            estimated_sites = estimated_sites,
+            "Creating MCMCContext with arena-like trace pre-allocation"
+        );
+
+        Self {
+            trace: ExecutionTrace::with_estimated_capacity(estimated_sites),
+            rng: new_rng(),
+            address_stack: Vec::new(),
+            replay_trace: None,
+            parameter_store: None,
+        }
+    }
+
+    /// Creates a new MCMC context with both seed and capacity hint.
+    ///
+    /// Combines deterministic RNG seeding with arena-like trace pre-allocation
+    /// for optimal performance in parallel MCMC chains with known workload patterns.
+    ///
+    /// # Arguments
+    /// * `seed` - RNG seed for deterministic sampling
+    /// * `estimated_sites` - Expected number of sample sites for pre-allocation
+    #[must_use]
+    pub fn with_seed_and_capacity(seed: u64, estimated_sites: usize) -> Self {
+        tracing::debug!(
+            seed = seed,
+            estimated_sites = estimated_sites,
+            "Creating seeded MCMCContext with arena-like trace pre-allocation"
+        );
+
+        Self {
+            trace: ExecutionTrace::with_estimated_capacity(estimated_sites),
+            rng: new_rng_seeded(seed),
+            address_stack: Vec::new(),
+            replay_trace: None,
+            parameter_store: None,
+        }
+    }
+
     /// Sample from a distribution.
     ///
     /// # Performance
@@ -234,6 +295,14 @@ impl MCMCContext {
     /// Clear the trace.
     pub fn clear_trace(&mut self) {
         self.trace = ExecutionTrace::new();
+    }
+
+    /// Get allocation statistics for the execution trace.
+    ///
+    /// Provides insights into memory utilization and pre-allocation effectiveness.
+    /// Useful for tuning capacity estimates and verifying arena-like behavior.
+    pub fn allocation_stats(&self) -> super::trace::AllocationStats {
+        self.trace.allocation_stats()
     }
 
     /// Enter a new address scope.

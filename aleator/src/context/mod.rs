@@ -57,5 +57,5 @@ pub use self::context::Context;
 pub use self::error::ContextError;
 pub use self::mcmc_context::MCMCContext;
 pub use self::parameter_store::ParameterStore;
-pub use self::trace::{ExecutionTrace, SampleSite};
+pub use self::trace::{AllocationStats, ExecutionTrace, SampleSite};
 pub use self::traits::ProbabilisticContext;

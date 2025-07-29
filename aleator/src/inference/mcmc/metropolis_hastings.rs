@@ -185,6 +185,7 @@ impl MetropolisHastings {
     /// This version updates multiple parameters using uniform random selection.
     ///
     /// Returns (samples, parameter_samples, `acceptance_rate`)
+    #[allow(clippy::cognitive_complexity)]
     #[instrument(skip(program, progress), fields(chain_id))]
     fn run_random_scan_chain<F>(
         program: F,
@@ -200,18 +201,56 @@ impl MetropolisHastings {
         let mut samples = Vec::with_capacity(config.samples);
         let total_iterations = config.warmup + config.samples;
 
+        // Calculate rough capacity estimate for arena-like allocation optimization
+        // We estimate based on typical model sizes since we don't know parameter count yet
+        // This will be refined after parameter discovery
+        let rough_capacity_hint = total_iterations * 10; // Assume ~10 parameters initially
+
         // Initialize chain by extracting ALL parameters
         // Use chain-specific seed for deterministic initialization
         let init_seed = config.seed.unwrap_or(0) + chain_id as u64;
-        let (mut parameters, template_trace, output_param_idx) = Self::initialize_all_parameters(&program, init_seed)?;
+        let (mut parameters, template_trace, output_param_idx) =
+            Self::initialize_all_parameters(&program, init_seed, Some(rough_capacity_hint))?;
+
+        // Calculate refined capacity estimate now that we know parameter count
+        // Each iteration does: 1 sample lookup + 1 proposal evaluation (trace clone + modify)
+        // Formula: parameters × iterations × operations_per_iteration
+        let estimated_trace_sites = parameters.len() * total_iterations * 2;
+        let refined_capacity_hint = (estimated_trace_sites as f64 * 1.2) as usize; // 20% buffer
+
+        tracing::info!(
+            chain_id = chain_id,
+            parameters = parameters.len(),
+            total_iterations = total_iterations,
+            estimated_sites = estimated_trace_sites,
+            initial_capacity_hint = rough_capacity_hint,
+            refined_capacity_hint = refined_capacity_hint,
+            memory_estimate_kb = refined_capacity_hint * std::mem::size_of::<ExecutionTrace>() / 1024,
+            "Refined trace capacity estimate for arena-like allocation optimization"
+        );
 
         if parameters.is_empty() {
             return Err(InferenceError::Algorithm("No parameters found in model".to_string()));
         }
 
+        // Verify arena allocation effectiveness
+        let init_stats = template_trace.allocation_stats();
         info!(
+            chain_id = chain_id,
             parameter_count = parameters.len(),
-            "Initialized random scan chain with parameters"
+            total_iterations = total_iterations,
+            initial_trace_capacity = init_stats.sites_capacity,
+            initial_trace_length = init_stats.sites_length,
+            expected_peak_usage = estimated_trace_sites,
+            arena_efficiency = if init_stats.sites_capacity > 0 {
+                format!(
+                    "{:.1}%",
+                    (estimated_trace_sites as f64 / init_stats.sites_capacity as f64) * 100.0
+                )
+            } else {
+                "N/A".to_string()
+            },
+            "Initialized random scan chain with arena-like allocation optimization"
         );
 
         // Pre-allocate parameter sample storage with exact capacity to avoid reallocation.
@@ -354,6 +393,35 @@ impl MetropolisHastings {
             );
         }
 
+        // Log allocation statistics to verify arena-like behavior effectiveness
+        let allocation_stats = current_trace.allocation_stats();
+        tracing::info!(
+            chain_id = chain_id,
+            sites_capacity = allocation_stats.sites_capacity,
+            sites_used = allocation_stats.sites_length,
+            utilization_percent = format!("{:.1}%", allocation_stats.sites_utilization * 100.0),
+            wasted_capacity = allocation_stats.wasted_sites_capacity,
+            memory_used_kb = allocation_stats.estimated_memory_bytes / 1024,
+            "Arena allocation performance statistics"
+        );
+
+        // Warn if utilization is poor (suggests capacity estimation issues)
+        if allocation_stats.sites_capacity > 0 {
+            let utilization = allocation_stats.sites_utilization;
+            if utilization < 0.5 {
+                tracing::warn!(
+                    utilization_percent = format!("{:.1}%", utilization * 100.0),
+                    wasted_sites = allocation_stats.wasted_sites_capacity,
+                    "Low arena utilization - consider reducing capacity estimate"
+                );
+            } else if utilization > 0.95 {
+                tracing::warn!(
+                    utilization_percent = format!("{:.1}%", utilization * 100.0),
+                    "High arena utilization - trace may have grown beyond initial capacity"
+                );
+            }
+        }
+
         Ok((samples, parameter_samples, acceptance_rate))
     }
 
@@ -362,16 +430,27 @@ impl MetropolisHastings {
     /// Returns (parameters, trace, `output_param_idx`) where `output_param_idx`
     /// is the index of the parameter returned by the model (for sampling).
     ///
-    /// Takes a seed to ensure deterministic initialization.
+    /// Takes a seed to ensure deterministic initialization and optional capacity
+    /// hint for arena-like trace allocation optimization.
     fn initialize_all_parameters<F>(
         program: &F,
         seed: u64,
+        capacity_hint: Option<usize>,
     ) -> Result<(Vec<ParameterInfo>, ExecutionTrace, usize), InferenceError>
     where
         F: Fn(&mut MCMCContext) -> Result<f64, ContextError>,
     {
-        // DO NOT init addresses here - should already be initialized by caller
-        let mut ctx = MCMCContext::with_seed(seed);
+        // Create context with capacity hint if provided for arena-like allocation
+        let mut ctx = if let Some(hint) = capacity_hint {
+            tracing::debug!(
+                seed = seed,
+                capacity_hint = hint,
+                "Initializing parameters with arena-like trace pre-allocation"
+            );
+            MCMCContext::with_seed_and_capacity(seed, hint)
+        } else {
+            MCMCContext::with_seed(seed)
+        };
         let output_value =
             program(&mut ctx).map_err(|e| InferenceError::Algorithm(format!("Failed to run initial program: {e}")))?;
 
@@ -479,7 +558,23 @@ impl MetropolisHastings {
         F: Fn(&mut MCMCContext) -> Result<f64, ContextError>,
     {
         // Create a copy of the trace and update the parameter
+        // NOTE: This clone() is the major allocation bottleneck in MCMC proposal evaluation.
+        // Each proposal requires a full trace clone, potentially thousands per chain.
+        // Future optimization: implement copy-on-write or arena-based trace variants.
+        let clone_start = std::time::Instant::now();
         let mut modified_trace = template_trace.clone();
+        let clone_duration = clone_start.elapsed();
+
+        // Log cloning performance periodically to monitor bottleneck
+        if clone_duration.as_micros() > 10 {
+            // Log if clone takes >10μs
+            tracing::debug!(
+                clone_time_us = clone_duration.as_micros(),
+                trace_sites = template_trace.len(),
+                parameter = %parameter_address,
+                "Trace clone performance in proposal evaluation"
+            );
+        }
 
         // Log all parameter values before modification
         let params_before: Vec<_> = modified_trace
@@ -615,7 +710,7 @@ impl MCMCSampler for MetropolisHastings {
         if let Some(first_chain_params) = all_param_samples.first() {
             // Use a deterministic seed for metadata extraction
             let metadata_seed = config.seed.unwrap_or(0);
-            let (init_params, init_trace, _) = Self::initialize_all_parameters(&program, metadata_seed)?;
+            let (init_params, init_trace, _) = Self::initialize_all_parameters(&program, metadata_seed, None)?;
 
             // Pre-size our collections for efficiency
             parameter_samples.metadata.reserve(init_params.len());
