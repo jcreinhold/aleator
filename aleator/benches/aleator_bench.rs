@@ -1,24 +1,15 @@
 //! Aleator Performance Benchmarks
 //!
-//! Microbenchmarks for critical code paths in aleator. Used to measure performance
-//! characteristics and detect regressions.
-//!
-//! Categories:
-//! 1. Address system operations (creation, interning, hashing)
-//! 2. Distribution sampling (normal, beta, gamma)
-//! 3. Inference overhead (forward sampling, trace operations)
-//! 4. Memory allocation patterns
-//! 5. Composite workloads (multi-parameter models)
+//! Focused benchmarks for critical code paths, specifically targeting:
+//! 1. MCMC delta optimization performance
+//! 2. Address system operations (MCMC dependency)
+//! 3. Core distribution sampling (baseline)
 
-use aleator::address::{IntoAddress, intern_string};
-use aleator::context::{Context, MCMCContext, ProbabilisticContext};
-use aleator::{
-    beta, gamma,
-    inference::{InferenceConfig, infer},
-    normal,
-};
+use aleator::address::IntoAddress;
+use aleator::context::MCMCContext;
+use aleator::{beta, normal};
 use aleator_core::distributions::Distribution;
-use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
+use criterion::{Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 use std::time::Duration;
 
@@ -26,54 +17,21 @@ use std::time::Duration;
 // Address system benchmarks
 // ============================================================================
 
-/// Benchmarks for address creation and interning operations.
-///
-/// Address operations are on the critical path for MCMC inference. These benchmarks
-/// measure the cost of different address types and validate that interning provides
-/// the expected performance improvement.
+/// Core address operations used in MCMC trace management.
 fn bench_address_performance(c: &mut Criterion) {
     let mut group = c.benchmark_group("address_system");
 
-    // Static string addresses: pointer caching
-    group.bench_function("static_string_address", |b| {
-        b.iter(|| black_box("parameter".into_address()));
+    // Static addresses (most common in MCMC)
+    group.bench_function("static_address", |b| {
+        b.iter(|| black_box("theta".into_address()));
     });
 
-    // Dynamic string addresses: interning required
-    group.bench_function("dynamic_string_address", |b| {
+    // Indexed addresses (for vectorized parameters)
+    group.bench_function("indexed_address", |b| {
         b.iter(|| {
-            let id = black_box(42);
-            black_box(format!("param_{id}").into_address())
+            let i = black_box(5);
+            black_box(("obs", i).into_address())
         });
-    });
-
-    // Indexed addresses: no string allocation
-    group.bench_function("indexed_address_creation", |b| {
-        b.iter(|| {
-            let index = black_box(5);
-            black_box(("weights", index).into_address())
-        });
-    });
-
-    // Pre-interned addresses: reusing existing addresses
-    group.bench_function("preinterned_address_reuse", |b| {
-        let addr = "cached".into_address();
-        b.iter(|| black_box(addr.into_address()));
-    });
-
-    // String interning: first-time cost
-    group.bench_function("string_interning_first", |b| {
-        let mut counter = 0;
-        b.iter(|| {
-            counter += 1;
-            black_box(intern_string(&format!("test_param_{counter}")));
-        });
-    });
-
-    // String interning: cached lookup
-    group.bench_function("string_interning_cached", |b| {
-        let _ = intern_string("cached_param"); // Pre-populate
-        b.iter(|| black_box(intern_string("cached_param")));
     });
 
     group.finish();
@@ -83,167 +41,47 @@ fn bench_address_performance(c: &mut Criterion) {
 // Distribution sampling benchmarks
 // ============================================================================
 
-/// Benchmarks for statistical distribution sampling operations.
-///
-/// Measures raw sampling throughput for core distributions used in probabilistic
-/// models. These form the computational kernel of inference algorithms.
+/// Core distribution sampling used in MCMC models.
 fn bench_distribution_sampling(c: &mut Criterion) {
     let mut group = c.benchmark_group("distribution_sampling");
 
-    // Normal: Box-Muller transform via fastrand
-    group.bench_function("normal_sampling", |b| {
+    // Normal distribution (most common)
+    group.bench_function("normal", |b| {
         let mut rng = fastrand::Rng::new();
-        b.iter(|| {
-            let dist = normal(0.0, 1.0);
-            black_box(dist.sample(&mut rng))
-        });
+        let dist = normal(0.0, 1.0);
+        b.iter(|| black_box(dist.sample(&mut rng)));
     });
 
-    // Beta: ratio-of-uniforms method or dual gamma
-    group.bench_function("beta_sampling", |b| {
+    // Beta distribution (used in beta-bernoulli model)
+    group.bench_function("beta", |b| {
         let mut rng = fastrand::Rng::new();
-        b.iter(|| {
-            let dist = beta(2.0, 3.0);
-            black_box(dist.sample(&mut rng))
-        });
+        let dist = beta(2.0, 2.0);
+        b.iter(|| black_box(dist.sample(&mut rng)));
     });
-
-    // Gamma: shape-scale parameterization
-    group.bench_function("gamma_sampling", |b| {
-        let mut rng = fastrand::Rng::new();
-        b.iter(|| {
-            let dist = gamma(2.0, 1.5);
-            black_box(dist.sample(&mut rng))
-        });
-    });
-
-    // Throughput scaling: measure samples per second
-    for samples in &[1_000, 10_000, 100_000] {
-        group.throughput(Throughput::Elements(*samples as u64));
-        group.bench_with_input(
-            BenchmarkId::new("normal_throughput", samples),
-            samples,
-            |b, &samples| {
-                let mut rng = fastrand::Rng::new();
-                let dist = normal(0.0, 1.0);
-                b.iter(|| {
-                    for _ in 0..samples {
-                        black_box(dist.sample(&mut rng));
-                    }
-                });
-            },
-        );
-    }
 
     group.finish();
 }
 
 // ============================================================================
-// Inference overhead benchmarks
+// MCMC delta optimization benchmarks
 // ============================================================================
 
-/// Benchmarks for forward sampling inference overhead.
-///
-/// Measures the cost of context operations, trace recording, and address handling
-/// relative to raw distribution sampling. Used to identify overhead sources.
-fn bench_inference_scaling(c: &mut Criterion) {
-    let mut group = c.benchmark_group("inference_scaling");
-    group.sample_size(10);
-    group.measurement_time(Duration::from_secs(30));
+/// Core MCMC performance benchmarks targeting delta optimization.
+fn bench_mcmc_delta_performance(c: &mut Criterion) {
+    let mut group = c.benchmark_group("mcmc_delta");
+    group.sample_size(20);
+    group.measurement_time(Duration::from_secs(60));
 
-    // Single parameter: baseline inference overhead
-    group.bench_function("simple_model_1_param", |b| {
-        b.iter(|| {
-            infer(
-                |ctx: &mut Context| {
-                    let x = ctx.sample("x", &normal(0.0, 1.0))?;
-                    Ok(x)
-                },
-                InferenceConfig::new(black_box(1000)),
-            )
-            .unwrap()
-        });
-    });
-
-    // Hierarchical addressing: scope stack overhead
-    group.bench_function("hierarchical_model_5_params", |b| {
-        b.iter(|| {
-            infer(
-                |ctx: &mut Context| {
-                    ctx.with_scope("model".into_address(), |ctx| {
-                        let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
-                        let sigma = ctx.sample("sigma", &gamma(2.0, 1.0))?;
-
-                        ctx.with_scope("observations".into_address(), |ctx| {
-                            let mut sum = 0.0;
-                            for i in 0..3 {
-                                let x = ctx.with_scope(("obs", i).into_address(), |ctx| {
-                                    ctx.sample("value", &normal(mu, sigma))
-                                })?;
-                                sum += x;
-                            }
-                            Ok(sum / 3.0)
-                        })
-                    })
-                },
-                InferenceConfig::new(black_box(500)),
-            )
-            .unwrap()
-        });
-    });
-
-    // Parameter scaling: trace size vs lookup cost
-    for num_params in &[10, 25, 50] {
-        group.bench_with_input(
-            BenchmarkId::new("many_parameters", num_params),
-            num_params,
-            |b, &num_params| {
-                b.iter(|| {
-                    infer(
-                        |ctx: &mut Context| {
-                            let mut sum = 0.0;
-                            for i in 0..num_params {
-                                let x = ctx.sample(("param", i), &normal(0.0, 1.0))?;
-                                sum += x;
-                            }
-                            Ok(sum / f64::from(num_params))
-                        },
-                        InferenceConfig::new(black_box(200)),
-                    )
-                    .unwrap()
-                });
-            },
-        );
-    }
-
-    group.finish();
-}
-
-// ============================================================================
-// MCMCContext benchmarks
-// ============================================================================
-
-/// Benchmarks for `MCMCContext` operations.
-///
-/// `MCMCContext` is optimized for single-threaded MCMC loops. These benchmarks
-/// measure the overhead of context operations versus raw distribution sampling.
-fn bench_mcmc_performance(c: &mut Criterion) {
-    let mut group = c.benchmark_group("mcmc_inference");
-    group.sample_size(10);
-    group.measurement_time(Duration::from_secs(45));
-
-    // Multi-parameter sampling: trace recording overhead
-    group.bench_function("beta_bernoulli_model", |b| {
+    // Beta-Bernoulli model: Tests delta-based proposal evaluation
+    group.bench_function("beta_bernoulli", |b| {
         let observations = [1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 0.0];
 
         b.iter(|| {
             let mut ctx = MCMCContext::with_seed(42);
 
-            for _ in 0..black_box(500) {
-                // Beta prior
+            for _ in 0..black_box(1000) {
                 let theta = ctx.sample("theta", &beta(2.0, 2.0))?;
 
-                // Bernoulli likelihood (normal approximation)
                 for (i, &obs) in observations.iter().enumerate() {
                     let addr = ("obs", i).into_address();
                     let mean = if obs > 0.5 { theta } else { 1.0 - theta };
@@ -255,178 +93,18 @@ fn bench_mcmc_performance(c: &mut Criterion) {
         });
     });
 
-    // Linear regression model - realistic application
-    group.bench_function("linear_regression", |b| {
-        let x_data = [1.0, 2.0, 3.0, 4.0, 5.0];
-        let y_data = [2.1, 4.2, 5.8, 8.1, 10.2]; // y ≈ 2x + noise
-
-        b.iter(|| {
-            let mut ctx = MCMCContext::with_seed(42);
-
-            for _ in 0..black_box(300) {
-                // Priors
-                let intercept = ctx.sample("intercept", &normal(0.0, 10.0))?;
-                let slope = ctx.sample("slope", &normal(0.0, 10.0))?;
-                let sigma = ctx.sample("sigma", &gamma(2.0, 1.0))?;
-
-                // Likelihood
-                #[allow(unused_variables)]
-                for (i, (&x, &y)) in x_data.iter().zip(y_data.iter()).enumerate() {
-                    let mean = slope.mul_add(x, intercept);
-                    let addr = ("y", i).into_address();
-                    let _ = ctx.sample(addr, &normal(mean, sigma))?;
-                }
-            }
-
-            Ok::<_, aleator::context::ContextError>(())
-        });
-    });
-
     group.finish();
 }
 
-// ========================================================================================
-// MEMORY EFFICIENCY CHARACTERIZATION
-// ========================================================================================
+// ============================================================================
+// Benchmark configuration
+// ============================================================================
 
-/// Benchmark memory usage patterns for different model types.
-///
-/// Strategic value: Proves that Aleator maintains low memory overhead even for
-/// complex models. Critical for deployment in memory-constrained environments.
-fn bench_memory_efficiency(c: &mut Criterion) {
-    let mut group = c.benchmark_group("memory_efficiency");
-
-    // Test trace memory growth with increasing parameters
-    for num_params in &[10, 50, 100, 200] {
-        group.bench_with_input(
-            BenchmarkId::new("trace_memory_scaling", num_params),
-            num_params,
-            |b, &num_params| {
-                b.iter(|| {
-                    infer(
-                        |ctx: &mut Context| {
-                            // Create many parameters to test memory scaling
-                            let mut values = Vec::with_capacity(num_params);
-                            for i in 0..num_params {
-                                let addr = ("param", i).into_address();
-                                let x = ctx.sample(addr, &normal(0.0, 1.0))?;
-                                values.push(x);
-                            }
-                            Ok(values.iter().sum::<f64>() / num_params as f64)
-                        },
-                        InferenceConfig::new(black_box(50)),
-                    )
-                    .unwrap()
-                });
-            },
-        );
-    }
-
-    group.finish();
-}
-
-// ========================================================================================
-// PRODUCTION SCENARIO BENCHMARKS
-// ========================================================================================
-
-/// Benchmark realistic production scenarios for business case validation.
-///
-/// Strategic value: Provides concrete performance metrics for common use cases
-/// that senior developers can relate to their actual requirements.
-fn bench_production_scenarios(c: &mut Criterion) {
-    let mut group = c.benchmark_group("production_scenarios");
-    group.sample_size(10);
-    group.measurement_time(Duration::from_secs(60));
-
-    // Real-time recommendation scoring - latency-critical
-    group.bench_function("recommendation_scoring", |b| {
-        let user_features = [0.5, -0.3, 1.2, 0.8];
-        let item_features = [1.1, 0.4, -0.6, 0.9];
-
-        b.iter(|| {
-            infer(
-                |ctx: &mut Context| {
-                    // User preference weights
-                    let mut user_weights = Vec::new();
-                    for i in 0..user_features.len() {
-                        let addr = ("user_weight", i).into_address();
-                        let w = ctx.sample(addr, &normal(0.0, 1.0))?;
-                        user_weights.push(w);
-                    }
-
-                    // Compute preference score
-                    let mut score = 0.0;
-                    for ((&uf, &if_), &uw) in user_features.iter().zip(item_features.iter()).zip(user_weights.iter()) {
-                        score += uf * if_ * uw;
-                    }
-
-                    Ok(score)
-                },
-                InferenceConfig::new(black_box(100)),
-            )
-            .unwrap()
-        });
-    });
-
-    // A/B test analysis - business intelligence
-    group.bench_function("ab_test_analysis", |b| {
-        let control_conversions = [1, 0, 1, 1, 0, 1, 0, 0, 1, 1]; // 6/10
-        let treatment_conversions = [1, 1, 1, 0, 1, 1, 1, 0, 1, 1]; // 8/10
-
-        b.iter(|| {
-            infer(
-                |ctx: &mut Context| {
-                    // Prior beliefs about conversion rates
-                    let control_rate = ctx.sample("control_rate", &beta(1.0, 1.0))?;
-                    let treatment_rate = ctx.sample("treatment_rate", &beta(1.0, 1.0))?;
-
-                    // Observe conversion data (simplified)
-                    for (i, &conv) in control_conversions.iter().enumerate() {
-                        let addr = ("control", i).into_address();
-                        let rate = if conv == 1 { control_rate } else { 1.0 - control_rate };
-                        let _ = ctx.sample(addr, &normal(rate, 0.1))?; // Approximation
-                    }
-
-                    for (i, &conv) in treatment_conversions.iter().enumerate() {
-                        let addr = ("treatment", i).into_address();
-                        let rate = if conv == 1 {
-                            treatment_rate
-                        } else {
-                            1.0 - treatment_rate
-                        };
-                        let _ = ctx.sample(addr, &normal(rate, 0.1))?; // Approximation
-                    }
-
-                    // Return difference (treatment effect)
-                    Ok(treatment_rate - control_rate)
-                },
-                InferenceConfig::new(black_box(200)),
-            )
-            .unwrap()
-        });
-    });
-
-    group.finish();
-}
-
-// ========================================================================================
-// BENCHMARK SUITE CONFIGURATION
-// ========================================================================================
-
-criterion_group!(address_benchmarks, bench_address_performance);
-
-criterion_group!(distribution_benchmarks, bench_distribution_sampling);
-
-criterion_group!(inference_benchmarks, bench_inference_scaling, bench_mcmc_performance);
-
-criterion_group!(memory_benchmarks, bench_memory_efficiency);
-
-criterion_group!(production_benchmarks, bench_production_scenarios);
-
-criterion_main!(
-    address_benchmarks,
-    distribution_benchmarks,
-    inference_benchmarks,
-    memory_benchmarks,
-    production_benchmarks
+criterion_group!(
+    core_benchmarks,
+    bench_address_performance,
+    bench_distribution_sampling,
+    bench_mcmc_delta_performance
 );
+
+criterion_main!(core_benchmarks);
