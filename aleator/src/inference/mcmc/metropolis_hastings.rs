@@ -630,37 +630,34 @@ impl MetropolisHastings {
                 "Created proposal delta (replacing clone)"
             );
 
-            // We need to compute the new log probability for this parameter value
-            // This requires getting the distribution from the site
-            let site = template_trace
-                .get(parameter_address)
-                .ok_or_else(|| InferenceError::Algorithm("Parameter site not found".to_string()))?;
-
-            // For now, we'll use a placeholder for the new log probability
-            // In a complete implementation, we'd need access to the distribution
-            // to compute distribution.log_prob(parameter_value)
-            // This is a limitation of the current architecture that we'll address
-            // in Phase 2 with distribution tracking
-            let new_log_prob = site.log_prob; // Placeholder - will be updated by replay
-
-            // Apply proposal in-place - O(1) operation
+            // Update parameter value directly in trace without updating total log prob yet
+            // The in-place replay will recompute all log probabilities correctly
             let apply_start = std::time::Instant::now();
-            let applied = crate::profile_zone!("delta_apply", {
-                template_trace.apply_proposal(&delta, parameter_value, new_log_prob)
+            let applied = crate::profile_zone!("value_update", {
+                if let Some(site) = template_trace.get_mut(parameter_address) {
+                    site.value = parameter_value;
+                    // Don't update log_prob yet - let replay do it correctly
+                    true
+                } else {
+                    false
+                }
             });
             if !applied {
                 return Err(InferenceError::Algorithm(
-                    "Failed to apply proposal to trace".to_string(),
+                    "Failed to update parameter value in trace".to_string(),
                 ));
             }
             let apply_duration = apply_start.elapsed();
 
-            // Log application performance
+            // Reset total log probability to 0 - it will be recomputed during replay
+            template_trace.reset_total_log_prob();
+
+            // Log value update performance
             tracing::trace!(
                 apply_time_ns = apply_duration.as_nanos(),
                 old_value = delta.old_value,
                 new_value = parameter_value,
-                "Applied proposal in-place"
+                "Updated parameter value and reset total (replay will recompute)"
             );
 
             // Create replay context for in-place replay optimization

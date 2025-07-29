@@ -519,6 +519,15 @@ impl ExecutionTrace {
     pub fn update_total_log_prob_delta(&mut self, delta: f64) {
         self.total_log_prob += delta;
     }
+
+    /// Reset the total log probability to zero.
+    ///
+    /// This is used during proposal evaluation when we need to recompute
+    /// the total log probability from scratch during replay.
+    #[inline]
+    pub const fn reset_total_log_prob(&mut self) {
+        self.total_log_prob = 0.0;
+    }
 }
 
 impl Default for ExecutionTrace {

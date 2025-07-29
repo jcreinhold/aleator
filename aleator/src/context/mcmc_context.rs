@@ -185,9 +185,6 @@ impl MCMCContext {
                             // Update site log prob
                             site.log_prob = new_log_prob;
 
-                            // Update total after releasing the mutable borrow
-                            let delta = new_log_prob - old_log_prob;
-
                             trace!(
                                 address = %full_address,
                                 value = value,
@@ -196,8 +193,8 @@ impl MCMCContext {
                                 "In-place replay sample"
                             );
 
-                            // Now update the total (after site borrow is released)
-                            trace.update_total_log_prob_delta(delta);
+                            // Add to total log probability (accumulating from scratch during replay)
+                            trace.update_total_log_prob_delta(new_log_prob);
 
                             return Ok(value);
                         }
@@ -316,9 +313,6 @@ impl MCMCContext {
                         // Update site log prob
                         site.log_prob = new_log_prob;
 
-                        // Calculate delta for total update
-                        let delta = new_log_prob - old_log_prob;
-
                         trace!(
                             address = %full_address,
                             observed_value = observed_value,
@@ -327,8 +321,8 @@ impl MCMCContext {
                             "In-place replay observe"
                         );
 
-                        // Now update the total (after site borrow is released)
-                        trace.update_total_log_prob_delta(delta);
+                        // Add to total log probability (accumulating from scratch during replay)
+                        trace.update_total_log_prob_delta(new_log_prob);
 
                         return Ok(());
                     }
