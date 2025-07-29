@@ -105,6 +105,7 @@ approx = "0.5"
 criterion = { version = "0.6", features = ["html_reports"] }
 doc-comment = "0.3"
 proptest = "1.7"
+tracy = "0.11"
 
 # Profiling profile - release optimizations with debug info
 [profile.profiling]

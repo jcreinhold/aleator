@@ -19,6 +19,7 @@ dhat = "0.3.2"
 fastrand = { workspace = true }
 fxhash = "0.2"
 pprof = { version = "0.15.0", features = ["criterion", "flamegraph", "prost-codec"] }
+serde_json = "1.0"
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 
@@ -52,3 +53,11 @@ path = "src/bin/profile_trace_overhead.rs"
 [[bin]]
 name = "tune_sampling_rate"
 path = "src/bin/tune_sampling_rate.rs"
+
+[[bin]]
+name = "profile_delta_optimization"
+path = "src/bin/profile_delta_optimization.rs"
+
+[[bin]]
+name = "infer_optimal_sampling_rate"
+path = "src/bin/infer_optimal_sampling_rate.rs"

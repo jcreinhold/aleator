@@ -52,13 +52,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let global_std = ctx.sample("global_std", &gamma(2.0f64, 2.0f64))?;
 
                 // Group-level parameters
-                for group in 0usize..5 {
+                for group in 0usize..50 {
                     let group_mean = ctx.sample(("group_mean", group), &normal(global_mean, global_std))?;
 
                     // Observations per group
-                    for obs_idx in 0usize..10 {
+                    for obs_idx in 0usize..100 {
                         let value = 0.1f64.mul_add(obs_idx as f64, group_mean);
-                        ctx.observe(("obs", group * 10 + obs_idx), &normal(group_mean, 1.0f64), value)?;
+                        ctx.observe(("obs", group * 100 + obs_idx), &normal(group_mean, 1.0f64), value)?;
                     }
                 }
 
