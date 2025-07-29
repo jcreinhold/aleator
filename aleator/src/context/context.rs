@@ -2,7 +2,8 @@
 
 use super::error::ContextError;
 use super::parameter_store::ParameterStore;
-use super::trace::{ExecutionTrace, SampleSite};
+use super::trace::ExecutionTrace;
+use super::types::SampleSite;
 use crate::address::{Address, IntoAddress};
 use aleator_core::distributions::Distribution;
 use aleator_core::sampling::{new_rng, new_rng_seeded};

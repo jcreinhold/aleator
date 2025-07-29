@@ -31,14 +31,14 @@ use crate::address::Address;
 use crate::context::{ContextError, ExecutionTrace, MCMCContext, ProposalDelta};
 use crate::inference::results::{ParameterMetadata, ParameterSamples};
 use crate::inference::{ChainDiagnostics, InferenceError, MCMCConfig, MCMCResult};
-use aleator_core::distributions::{Distribution, normal, uniform};
+use aleator_core::distributions::{Distribution, uniform};
 use aleator_core::sampling::new_rng_seeded;
 use fxhash::FxHashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::Instant;
-use tracing::{debug, info, instrument, trace};
+use tracing::{debug, info, instrument};
 
 /// Information about a parameter in the model.
 ///
@@ -297,13 +297,18 @@ impl MetropolisHastings {
 
                 param.proposals += 1;
 
-                // Get current value
+                // Get current value and proposal function
                 let current_site = current_trace
                     .get(&param.address)
                     .ok_or_else(|| InferenceError::Algorithm("Parameter not found in trace".to_string()))?;
 
-                // Propose new value directly in native space
-                let proposal = Self::propose_value(param, current_site.value, &mut rng);
+                // Get the proposal function from the trace
+                let proposal_fn = current_trace
+                    .get_proposal_fn(&param.address)
+                    .ok_or_else(|| InferenceError::Algorithm("Proposal function not found in trace".to_string()))?;
+
+                // Propose new value using the stored function pointer
+                let proposal = proposal_fn(current_site.value, param.step_size, &mut rng);
 
                 // Check validity based on distribution type
                 if !Self::is_valid_proposal(param.distribution_type, proposal) {
@@ -524,51 +529,12 @@ impl MetropolisHastings {
         Ok((parameters, trace.clone(), output_idx))
     }
 
-    /// Propose a new value for a parameter based on its type.
-    fn propose_value(param: &ParameterInfo, current: f64, rng: &mut fastrand::Rng) -> f64 {
-        match param.distribution_type {
-            // Normal: simple Gaussian random walk
-            "Normal" => normal(current, param.step_size).sample(rng),
-
-            // Beta/Uniform: Gaussian walk with reflection at boundaries
-            "Beta" => {
-                let proposed = normal(current, param.step_size).sample(rng);
-                // Reflect at boundaries
-                if proposed <= 0.0 {
-                    -proposed.min(0.99)
-                } else if proposed >= 1.0 {
-                    2.0 - proposed.max(0.01)
-                } else {
-                    proposed
-                }
-            }
-
-            "Uniform" => {
-                // For uniform, we don't know the bounds here, so just use Gaussian walk
-                // and let is_valid_proposal handle bounds checking
-                normal(current, param.step_size).sample(rng)
-            }
-
-            // Gamma/Exponential: work on log scale for better mixing
-            "Gamma" | "Exponential" => {
-                let log_current = current.ln();
-                let log_proposed = normal(log_current, param.step_size).sample(rng);
-                log_proposed.exp()
-            }
-
-            // Bernoulli: deterministic flip
-            "Bernoulli" => 1.0 - current,
-
-            // Default: Gaussian random walk
-            _ => {
-                trace!(
-                    distribution = param.distribution_type,
-                    "Unknown distribution type, using Gaussian proposal"
-                );
-                normal(current, param.step_size).sample(rng)
-            }
-        }
-    }
+    // The propose_value method is no longer needed!
+    // We now use function pointers stored in the trace for maximum efficiency.
+    // This eliminates:
+    // 1. String comparisons on distribution type
+    // 2. Dynamic dispatch overhead
+    // 3. The need to maintain this method when adding new distributions
 
     /// Check if a proposed value is valid for a distribution type.
     fn is_valid_proposal(distribution_type: &str, value: f64) -> bool {
@@ -630,17 +596,12 @@ impl MetropolisHastings {
                 "Created proposal delta (replacing clone)"
             );
 
-            // Update parameter value directly in trace without updating total log prob yet
-            // The in-place replay will recompute all log probabilities correctly
+            // Update parameter value directly in trace
+            // We use a dummy log_prob value since it will be recomputed during replay
             let apply_start = std::time::Instant::now();
             let applied = crate::profile_zone!("value_update", {
-                if let Some(site) = template_trace.get_mut(parameter_address) {
-                    site.value = parameter_value;
-                    // Don't update log_prob yet - let replay do it correctly
-                    true
-                } else {
-                    false
-                }
+                // Use the old log_prob temporarily - it will be updated during replay
+                template_trace.update_value(parameter_address, parameter_value, delta.old_log_prob)
             });
             if !applied {
                 return Err(InferenceError::Algorithm(

@@ -51,11 +51,13 @@ mod mcmc_context;
 mod parameter_store;
 mod trace;
 mod traits;
+mod types;
 
 // Re-export main types
 pub use self::context::Context;
 pub use self::error::ContextError;
 pub use self::mcmc_context::MCMCContext;
 pub use self::parameter_store::ParameterStore;
-pub use self::trace::{AllocationStats, ExecutionTrace, ProposalDelta, SampleSite};
+pub use self::trace::{AllocationStats, ExecutionTrace};
 pub use self::traits::ProbabilisticContext;
+pub use self::types::{ProposalDelta, SampleSite};

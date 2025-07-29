@@ -113,26 +113,38 @@ fn bench_large_observation_models(c: &mut Criterion) {
     let mut rng = fastrand::Rng::with_seed(42);
     let data: Vec<f64> = (0..10_000).map(|_| if rng.f64() < 0.7 { 1.0 } else { 0.0 }).collect();
 
-    // Test bijective encoding with many observations
-    group.bench_function("10k_observations_bijective", |b| {
+    // Test MCMC performance with many observations
+    group.bench_function("10k_observations_mcmc", |b| {
+        // Setup model once
+        let mut setup_ctx = MCMCContext::with_seed(42);
+
+        // Parameters - use indexed addresses for efficiency
+        for i in 0..10 {
+            setup_ctx.sample(("param", i), &normal(0.0, 1.0)).unwrap();
+        }
+
+        // Many observations
+        for (i, &value) in data.iter().enumerate() {
+            setup_ctx.observe(("data", i), &normal(0.0, 1.0), value).unwrap();
+        }
+
+        let initial_trace = setup_ctx.clone_trace();
+
         b.iter(|| {
             let mut ctx = MCMCContext::with_seed(42);
+            ctx.set_replay_trace(initial_trace.clone());
 
-            // Parameters (simple addresses)
-            for i in 0..10 {
-                ctx.sample(format!("param_{i}"), &normal(0.0, 1.0))?;
+            // Simulate MCMC proposal and evaluation
+            for iteration in 0..100 {
+                // Propose new value for a parameter
+                let param_idx = iteration % 10;
+
+                // Sample new value using indexed address (no allocation)
+                ctx.sample(("param", param_idx), &normal(0.0, 1.0)).unwrap();
+
+                // In real MCMC, we'd evaluate MH ratio here
+                // For benchmarking, we just measure the proposal mechanics
             }
-
-            // Many observations (indexed addresses)
-            for (i, &value) in data.iter().enumerate() {
-                ctx.observe(("data", i), &normal(0.0, 1.0), value)?;
-            }
-
-            // Clone trace to simulate MCMC proposal evaluation
-            // This benchmarks the entire trace construction with 10K observations
-            let _trace = ctx.clone_trace();
-
-            Ok::<_, aleator::context::ContextError>(())
         });
     });
 

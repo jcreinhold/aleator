@@ -3,9 +3,10 @@
 //! This module provides `MCMCContext`, a high-performance alternative to the standard
 //! `Context` that is specifically optimized for MCMC sampling loops.
 
+use super::SampleSite;
 use super::error::ContextError;
 use super::parameter_store::ParameterStore;
-use super::trace::{ExecutionTrace, SampleSite};
+use super::trace::ExecutionTrace;
 use super::traits::ProbabilisticContext;
 use crate::address::{Address, IntoAddress};
 use aleator_core::distributions::Distribution;
@@ -32,7 +33,7 @@ enum ReplayMode {
 /// - Optimized for trace replay scenarios
 /// - Zero-allocation mode for repeated operations
 pub struct MCMCContext {
-    /// Direct execution trace using copy-on-write optimization.
+    /// Optimized trace for MCMC workloads using separate worlds design.
     trace: ExecutionTrace,
 
     /// Random number generator.
@@ -176,25 +177,20 @@ impl MCMCContext {
                         // SAFETY: We control the lifetime and ensure single-threaded access
                         let trace = unsafe { &mut *trace_ptr };
 
-                        if let Some(site) = trace.get_mut(&full_address) {
-                            // Update log probability in-place
+                        // With ExecutionTrace, we need to use update_value directly
+                        if let Some(site) = trace.get(&full_address) {
                             let value = site.value;
-                            let old_log_prob = site.log_prob;
                             let new_log_prob = distribution.log_prob(value);
 
-                            // Update site log prob
-                            site.log_prob = new_log_prob;
+                            // Update the parameter's log probability
+                            trace.update_value(&full_address, value, new_log_prob);
 
                             trace!(
                                 address = %full_address,
                                 value = value,
-                                old_log_prob = old_log_prob,
                                 new_log_prob = new_log_prob,
                                 "In-place replay sample"
                             );
-
-                            // Add to total log probability (accumulating from scratch during replay)
-                            trace.update_total_log_prob_delta(new_log_prob);
 
                             return Ok(value);
                         }
@@ -305,28 +301,21 @@ impl MCMCContext {
                     // SAFETY: We control the lifetime and ensure single-threaded access
                     let trace = unsafe { &mut *trace_ptr };
 
-                    if let Some(site) = trace.get_mut(&full_address) {
-                        // Update log probability in-place
-                        let old_log_prob = site.log_prob;
-                        let new_log_prob = distribution.log_prob(observed_value);
+                    // Observations aren't stored but their log probability contribution
+                    // is tracked. In replay mode, we just need to update the total.
+                    let new_log_prob = distribution.log_prob(observed_value);
 
-                        // Update site log prob
-                        site.log_prob = new_log_prob;
+                    trace!(
+                        address = %full_address,
+                        observed_value = observed_value,
+                        new_log_prob = new_log_prob,
+                        "In-place replay observe"
+                    );
 
-                        trace!(
-                            address = %full_address,
-                            observed_value = observed_value,
-                            old_log_prob = old_log_prob,
-                            new_log_prob = new_log_prob,
-                            "In-place replay observe"
-                        );
+                    // Update total log probability
+                    trace.update_total_log_prob_delta(new_log_prob);
 
-                        // Add to total log probability (accumulating from scratch during replay)
-                        trace.update_total_log_prob_delta(new_log_prob);
-
-                        return Ok(());
-                    }
-                    return Err(ContextError::AddressNotFound(full_address.to_string()));
+                    return Ok(());
                 }
             }
 
@@ -553,7 +542,13 @@ impl ProbabilisticContext for MCMCContext {
     }
 
     fn execution_trace(&self) -> ExecutionTrace {
-        self.trace.clone()
+        // Convert ExecutionTrace to ExecutionTrace for compatibility
+        // This is a temporary shim during migration
+        let mut exec_trace = ExecutionTrace::new();
+        for site in self.trace.iter() {
+            exec_trace.add(site);
+        }
+        exec_trace
     }
 
     fn log_prob(&self) -> f64 {

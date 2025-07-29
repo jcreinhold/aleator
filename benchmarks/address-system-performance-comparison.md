@@ -13,33 +13,34 @@ The new address system delivers **substantial performance improvements** across 
 
 ### Address Operations
 
-| Operation | Old System | New System | Improvement | Notes |
-|-----------|------------|------------|-------------|-------|
-| Static/Const address | 1.07ns | 0.63ns | **-41%** | Now truly zero-cost |
-| Dynamic string | 33.56ns | 25.74ns | **-23%** | Still allocates but faster |
-| Indexed address | 13.77ns | 7.38ns | **-46%** | No string allocation! |
-| Static string (new) | N/A | 8.29ns | - | Pointer-cached optimization |
-| Pre-interned reuse | N/A | 0.63ns | - | Zero overhead for existing addresses |
+| Operation            | Old System | New System | Improvement | Notes                                |
+| -------------------- | ---------- | ---------- | ----------- | ------------------------------------ |
+| Static/Const address | 1.07ns     | 0.63ns     | **-41%**    | Now truly zero-cost                  |
+| Dynamic string       | 33.56ns    | 25.74ns    | **-23%**    | Still allocates but faster           |
+| Indexed address      | 13.77ns    | 7.38ns     | **-46%**    | No string allocation!                |
+| Static string (new)  | N/A        | 8.29ns     | -           | Pointer-cached optimization          |
+| Pre-interned reuse   | N/A        | 0.63ns     | -           | Zero overhead for existing addresses |
 
 ### String Interning Performance
 
-| Operation | Old System | New System | Notes |
-|-----------|------------|------------|-------|
-| First-time intern | ~33ns | 261ns | Higher due to proper measurement |
-| Cached lookup | 33.81ns | 8.54ns | **-75%** improvement |
+| Operation         | Old System | New System | Notes                            |
+| ----------------- | ---------- | ---------- | -------------------------------- |
+| First-time intern | ~33ns      | 261ns      | Higher due to proper measurement |
+| Cached lookup     | 33.81ns    | 8.54ns     | **-75%** improvement             |
 
 ### MCMC Inference
 
-| Benchmark | Old Time | New Time | Improvement |
-|-----------|----------|----------|-------------|
-| Beta-Bernoulli (500 iter) | 582µs | 156µs | **-73%** |
-| Single parameter (1000 samples) | 130µs | 63µs | **-51%** |
+| Benchmark                       | Old Time | New Time | Improvement |
+| ------------------------------- | -------- | -------- | ----------- |
+| Beta-Bernoulli (500 iter)       | 582µs    | 156µs    | **-73%**    |
+| Single parameter (1000 samples) | 130µs    | 63µs     | **-51%**    |
 
 ## Key Improvements
 
 ### 1. Two-Level Interning for Indexed Addresses
 
 Old system:
+
 ```rust
 // Each iteration allocates a new string!
 for i in 0..1000 {
@@ -49,6 +50,7 @@ for i in 0..1000 {
 ```
 
 New system:
+
 ```rust
 // Zero allocations after first!
 for i in 0..1000 {
@@ -80,6 +82,7 @@ The new system dramatically reduces allocations:
 - **New**: Same workload = 1 string allocation (just the base)
 
 For a typical MCMC run with 100 parameters over 10K iterations:
+
 - **Old**: 1M allocations (100 × 10K)
 - **New**: 100 allocations (one per unique parameter name)
 

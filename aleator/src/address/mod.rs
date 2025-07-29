@@ -8,7 +8,7 @@
 pub mod encoding;
 pub mod intern;
 
-pub use encoding::{decode_address_id, encode_address_id};
+// Note: encoding functions are deprecated - we no longer use bijective encoding
 pub use intern::{
     AddressId, clear_intern_pool, get_address_string, intern_stats, intern_string, register_static_address,
 };

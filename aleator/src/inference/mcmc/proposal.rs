@@ -9,6 +9,12 @@
 
 use aleator_core::distributions::{Distribution, normal};
 
+/// Function type for MCMC proposal generation.
+///
+/// This is a simple function pointer that can be stored efficiently
+/// and called with minimal overhead.
+pub type ProposalFn = fn(current: f64, step_size: f64, rng: &mut fastrand::Rng) -> f64;
+
 /// Trait for types that can propose new values during MCMC.
 ///
 /// This trait allows distributions to define how they should be
@@ -25,21 +31,90 @@ pub trait MCMCProposal {
     /// # Returns
     /// The proposed new value
     fn propose(&self, current: f64, step_size: f64, rng: &mut fastrand::Rng) -> f64;
+
+    /// Get a function pointer for this distribution's proposal method.
+    ///
+    /// This allows storing the proposal function efficiently in the trace
+    /// without needing to store the distribution type or parameters.
+    fn proposal_fn() -> ProposalFn
+    where
+        Self: Sized;
+}
+
+// Proposal functions as standalone functions for maximum efficiency
+
+/// Normal distribution proposal: Gaussian random walk.
+#[inline(always)]
+pub fn normal_proposal(current: f64, step_size: f64, rng: &mut fastrand::Rng) -> f64 {
+    normal(current, step_size).sample(rng)
+}
+
+/// Bernoulli distribution proposal: deterministic flip.
+#[inline(always)]
+pub fn bernoulli_proposal(current: f64, _step_size: f64, _rng: &mut fastrand::Rng) -> f64 {
+    1.0 - current
+}
+
+/// Beta distribution proposal: Gaussian walk with reflection at boundaries.
+#[inline(always)]
+pub fn beta_proposal(current: f64, step_size: f64, rng: &mut fastrand::Rng) -> f64 {
+    let proposed = normal(current, step_size).sample(rng);
+    // Reflect at boundaries
+    if proposed <= 0.0 {
+        (-proposed).min(0.99)
+    } else if proposed >= 1.0 {
+        (2.0 - proposed).max(0.01)
+    } else {
+        proposed
+    }
+}
+
+/// Gamma distribution proposal: Gaussian walk on log scale.
+#[inline(always)]
+pub fn gamma_proposal(current: f64, step_size: f64, rng: &mut fastrand::Rng) -> f64 {
+    // Work on log scale for better mixing
+    let log_current = current.ln();
+    let log_proposed = normal(log_current, step_size).sample(rng);
+    log_proposed.exp()
+}
+
+/// Uniform distribution proposal: simple Gaussian walk (bounds unknown).
+#[inline(always)]
+pub fn uniform_proposal(current: f64, step_size: f64, rng: &mut fastrand::Rng) -> f64 {
+    // For uniform without bounds, use simple Gaussian walk
+    normal(current, step_size).sample(rng)
+}
+
+/// Categorical distribution proposal: uniform random selection.
+#[inline(always)]
+pub fn categorical_proposal(_current: f64, _step_size: f64, rng: &mut fastrand::Rng) -> f64 {
+    // Without knowing the number of categories, sample from unit interval
+    rng.f64()
 }
 
 // Normal distribution: Gaussian random walk
 impl MCMCProposal for aleator_core::distributions::Normal {
     #[inline(always)]
     fn propose(&self, current: f64, step_size: f64, rng: &mut fastrand::Rng) -> f64 {
-        normal(current, step_size).sample(rng)
+        normal_proposal(current, step_size, rng)
+    }
+
+    #[inline(always)]
+    fn proposal_fn() -> ProposalFn {
+        normal_proposal
     }
 }
 
 // Bernoulli: Deterministic flip
 impl MCMCProposal for aleator_core::distributions::Bernoulli {
     #[inline(always)]
-    fn propose(&self, current: f64, _step_size: f64, _rng: &mut fastrand::Rng) -> f64 {
-        1.0 - current
+    fn propose(&self, current: f64, step_size: f64, rng: &mut fastrand::Rng) -> f64 {
+        bernoulli_proposal(current, step_size, rng)
+    }
+
+    #[inline(always)]
+    fn proposal_fn() -> ProposalFn {
+        bernoulli_proposal
     }
 }
 
@@ -47,17 +122,12 @@ impl MCMCProposal for aleator_core::distributions::Bernoulli {
 impl MCMCProposal for aleator_core::distributions::Beta {
     #[inline(always)]
     fn propose(&self, current: f64, step_size: f64, rng: &mut fastrand::Rng) -> f64 {
-        // Gaussian walk
-        let proposed = normal(current, step_size).sample(rng);
+        beta_proposal(current, step_size, rng)
+    }
 
-        // Reflect at boundaries
-        if proposed <= 0.0 {
-            -proposed.min(0.99)
-        } else if proposed >= 1.0 {
-            2.0 - proposed.max(0.01)
-        } else {
-            proposed
-        }
+    #[inline(always)]
+    fn proposal_fn() -> ProposalFn {
+        beta_proposal
     }
 }
 
@@ -65,10 +135,12 @@ impl MCMCProposal for aleator_core::distributions::Beta {
 impl MCMCProposal for aleator_core::distributions::Gamma {
     #[inline(always)]
     fn propose(&self, current: f64, step_size: f64, rng: &mut fastrand::Rng) -> f64 {
-        // Work on log scale for better mixing
-        let log_current = current.ln();
-        let log_proposed = normal(log_current, step_size).sample(rng);
-        log_proposed.exp()
+        gamma_proposal(current, step_size, rng)
+    }
+
+    #[inline(always)]
+    fn proposal_fn() -> ProposalFn {
+        gamma_proposal
     }
 }
 
@@ -94,6 +166,13 @@ impl MCMCProposal for aleator_core::distributions::Uniform {
         }
         result
     }
+
+    #[inline(always)]
+    fn proposal_fn() -> ProposalFn {
+        // For uniform, we need bounds but don't have them in the static function
+        // So we use the simple Gaussian walk
+        uniform_proposal
+    }
 }
 
 // Categorical: Random selection
@@ -102,6 +181,11 @@ impl MCMCProposal for aleator_core::distributions::Categorical {
     fn propose(&self, _current: f64, _step_size: f64, rng: &mut fastrand::Rng) -> f64 {
         // For categorical, just sample a new category uniformly
         (rng.f64() * self.num_categories() as f64).floor()
+    }
+
+    #[inline(always)]
+    fn proposal_fn() -> ProposalFn {
+        categorical_proposal
     }
 }
 
