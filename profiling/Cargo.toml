@@ -14,8 +14,8 @@ workspace = true
 tracy = ["aleator-core/tracy", "aleator/tracy", "dep:tracy-client"]
 
 [dependencies]
-aleator = { path = "../aleator", features = ["tracy"] }
-aleator-core = { path = "../aleator-core", features = ["tracy"] }
+aleator = { path = "../aleator" }
+aleator-core = { path = "../aleator-core" }
 dhat = "0.3.2"
 fastrand = { workspace = true }
 fxhash = "0.2"

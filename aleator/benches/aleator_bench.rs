@@ -97,6 +97,49 @@ fn bench_mcmc_delta_performance(c: &mut Criterion) {
 }
 
 // ============================================================================
+// Large-scale observation benchmarks
+// ============================================================================
+
+/// Benchmarks for models with many observations (real-world statistical use cases).
+///
+/// This tests the optimized bijective encoding with 10K observations,
+/// validating that the fixed constants eliminate the sparsity problem.
+fn bench_large_observation_models(c: &mut Criterion) {
+    let mut group = c.benchmark_group("large_observations");
+    group.sample_size(10);
+    group.measurement_time(Duration::from_secs(30));
+
+    // Generate 10K synthetic observations
+    let mut rng = fastrand::Rng::with_seed(42);
+    let data: Vec<f64> = (0..10_000).map(|_| if rng.f64() < 0.7 { 1.0 } else { 0.0 }).collect();
+
+    // Test bijective encoding with many observations
+    group.bench_function("10k_observations_bijective", |b| {
+        b.iter(|| {
+            let mut ctx = MCMCContext::with_seed(42);
+
+            // Parameters (simple addresses)
+            for i in 0..10 {
+                ctx.sample(format!("param_{i}"), &normal(0.0, 1.0))?;
+            }
+
+            // Many observations (indexed addresses)
+            for (i, &value) in data.iter().enumerate() {
+                ctx.observe(("data", i), &normal(0.0, 1.0), value)?;
+            }
+
+            // Clone trace to simulate MCMC proposal evaluation
+            // This benchmarks the entire trace construction with 10K observations
+            let _trace = ctx.clone_trace();
+
+            Ok::<_, aleator::context::ContextError>(())
+        });
+    });
+
+    group.finish();
+}
+
+// ============================================================================
 // Benchmark configuration
 // ============================================================================
 
@@ -104,7 +147,8 @@ criterion_group!(
     core_benchmarks,
     bench_address_performance,
     bench_distribution_sampling,
-    bench_mcmc_delta_performance
+    bench_mcmc_delta_performance,
+    bench_large_observation_models
 );
 
 criterion_main!(core_benchmarks);

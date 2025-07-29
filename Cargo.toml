@@ -106,7 +106,7 @@ criterion = { version = "0.6", features = ["html_reports"] }
 doc-comment = "0.3"
 proptest = "1.7"
 tracy = "0.11"
-tracy-client = { version = "0.17", features = ["enable"] }
+tracy-client = { version = "0.17" }
 
 # Profiling profile - release optimizations with debug info
 [profile.profiling]

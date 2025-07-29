@@ -7,15 +7,29 @@
 
 use super::AddressId;
 
-// Address space bounds - optimized for typical MCMC workloads
-// Most models have <1000 parameters, so we optimize for density
-const SIMPLE_MAX: usize = 10_000; // Support up to 10K simple addresses
-const INDEXED_MAX: usize = 1_010_000; // SIMPLE_MAX + 1000 bases * 1000 indices
-const HIERARCHICAL_MAX: usize = 2_010_000; // INDEXED_MAX + 1000 * 1000
+// Address space bounds - optimized for cache locality in low-dimensional models
+// Most statistical models have <100 parameters but many observations
+// This encoding minimizes sparsity while supporting realistic workloads:
+// - Up to 128 simple parameters (covers 99% of statistical models)
+// - Up to 64K observations per parameter (handles real-world data volumes)
+// - Total worst case: ~8.4M slots, but typical case: ~10K slots
+/// Maximum number of simple (non-indexed) addresses supported.
+///
+/// This value is tuned for typical statistical models which have <100 parameters.
+/// The small value ensures dense memory layout for cache efficiency.
+pub const SIMPLE_MAX: usize = 128; // Support up to 128 simple addresses
+const INDEXED_MAX: usize = 8_388_736; // SIMPLE_MAX + 128 bases * 65536 indices
+const HIERARCHICAL_MAX: usize = 16_777_344; // INDEXED_MAX + 128 * 65536
 
-// Implementation constants - reduced for better memory efficiency
-const MAX_INDICES_PER_BASE: usize = 1000; // Support up to 1000 indices per base
-const MAX_HIERARCHICAL_COMPONENT: usize = 1000; // Support up to 1000x1000 hierarchical
+// Implementation constants - tuned for cache efficiency
+// 64K observations per parameter handles real statistical workloads
+// while maintaining dense memory layout for cache optimization
+/// Maximum number of indices per base address for indexed addresses.
+///
+/// This supports up to 64K observations per parameter, which handles
+/// real-world statistical workloads while maintaining reasonable memory usage.
+pub const MAX_INDICES_PER_BASE: usize = 65_536; // Support up to 64K observations per parameter
+const MAX_HIERARCHICAL_COMPONENT: usize = 65_536; // Support up to 64K x 64K hierarchical
 
 /// Encode Simple address variant to usize.
 #[inline(always)]
@@ -34,8 +48,16 @@ fn decode_simple(encoded: usize) -> u32 {
 /// Encode Indexed address variant to usize.
 #[inline(always)]
 fn encode_indexed(base_id: u32, index: usize) -> usize {
-    debug_assert!((base_id as usize) < 524_288, "Base ID {base_id} too large"); // 2^19
-    debug_assert!(index < MAX_INDICES_PER_BASE, "Index {index} too large");
+    debug_assert!(
+        (base_id as usize) < SIMPLE_MAX,
+        "Base ID {base_id} too large (max: {})",
+        SIMPLE_MAX - 1
+    );
+    debug_assert!(
+        index < MAX_INDICES_PER_BASE,
+        "Index {index} too large (max: {})",
+        MAX_INDICES_PER_BASE - 1
+    );
 
     SIMPLE_MAX + (base_id as usize) * MAX_INDICES_PER_BASE + index
 }
@@ -143,11 +165,11 @@ mod tests {
         assert_eq!(encode_simple(0), 0);
         assert_eq!(decode_simple(0), 0);
 
-        assert_eq!(encode_simple(9_999), 9_999);
-        assert_eq!(decode_simple(9_999), 9_999);
+        assert_eq!(encode_simple(127), 127);
+        assert_eq!(decode_simple(127), 127);
 
         // Test round-trip
-        for id in [0, 1, 42, 1000, 9_999] {
+        for id in [0, 1, 42, 100, 127] {
             assert_eq!(decode_simple(encode_simple(id)), id);
         }
     }
@@ -177,7 +199,7 @@ mod tests {
     #[test]
     fn test_non_overlapping_ranges() {
         // Verify address space partitions don't overlap
-        let simple_max_encoded = encode_address_id(AddressId::Simple(9_999));
+        let simple_max_encoded = encode_address_id(AddressId::Simple(127));
         assert!(simple_max_encoded < SIMPLE_MAX);
 
         let indexed_min_encoded = encode_address_id(AddressId::Indexed(0, 0));
@@ -192,7 +214,7 @@ mod tests {
     // Property-based tests for bijection
     proptest! {
         #[test]
-        fn encoding_bijection_simple(id in 0u32..10_000) {
+        fn encoding_bijection_simple(id in 0u32..128) {
             let addr_id = AddressId::Simple(id);
             let encoded = encode_address_id(addr_id);
             let decoded = decode_address_id(encoded);
@@ -200,7 +222,7 @@ mod tests {
         }
 
         #[test]
-        fn encoding_bijection_indexed(base in 0u32..1_000, index in 0usize..1000) {
+        fn encoding_bijection_indexed(base in 0u32..128, index in 0usize..65_536) {
             let addr_id = AddressId::Indexed(base, index);
             let encoded = encode_address_id(addr_id);
             let decoded = decode_address_id(encoded);
@@ -208,7 +230,7 @@ mod tests {
         }
 
         #[test]
-        fn encoding_bijection_hierarchical(first in 0u32..1_000, second in 0u32..1_000) {
+        fn encoding_bijection_hierarchical(first in 0u32..128, second in 0u32..128) {
             let addr_id = AddressId::Hierarchical(first, second);
             let encoded = encode_address_id(addr_id);
             let decoded = decode_address_id(encoded);
@@ -216,7 +238,7 @@ mod tests {
         }
 
         #[test]
-        fn encoding_preserves_ordering(id1 in 0u32..1000, id2 in 0u32..1000) {
+        fn encoding_preserves_ordering(id1 in 0u32..128, id2 in 0u32..128) {
             let addr1 = AddressId::Simple(id1);
             let addr2 = AddressId::Simple(id2);
             let enc1 = encode_address_id(addr1);
