@@ -663,15 +663,15 @@ impl MetropolisHastings {
                 "Applied proposal in-place"
             );
 
-            // Create replay context with the modified trace
-            // Using set_replay_trace_ref to document the optimization opportunity
-            // Full elimination of this clone requires lifetime parameters
+            // Create replay context for in-place replay optimization
             let mut replay_ctx = crate::profile_zone!("replay_ctx_create", MCMCContext::new());
+
+            // Enable in-place replay mode - NO CLONE!
             crate::profile_zone!("replay_set_trace", {
-                replay_ctx.set_replay_trace_ref(template_trace);
+                replay_ctx.set_replay_trace_inplace(template_trace);
             });
 
-            // Run the program to recompute log probabilities
+            // Run the program to recompute log probabilities IN-PLACE
             let replay_start = std::time::Instant::now();
             let _output = crate::profile_zone!("program_replay", {
                 program(&mut replay_ctx)
@@ -679,16 +679,11 @@ impl MetropolisHastings {
             });
             let replay_duration = replay_start.elapsed();
 
-            // Extract the new total log probability
-            let new_total_log_prob = replay_ctx.trace().total_log_prob();
+            // Clear replay mode to ensure pointer safety
+            replay_ctx.clear_replay_mode();
 
-            // Update our trace with the correct total from the replay
-            // This is necessary because our placeholder log_prob was incorrect
-            template_trace.update_value(
-                parameter_address,
-                parameter_value,
-                new_total_log_prob - delta.old_total_log_prob + delta.old_log_prob,
-            );
+            // The total log probability has been updated in-place!
+            let new_total_log_prob = template_trace.total_log_prob();
 
             tracing::debug!(
                 parameter = %parameter_address,

@@ -473,6 +473,52 @@ impl ExecutionTrace {
             }
         })
     }
+
+    /// Get mutable access to a sample site by address.
+    ///
+    /// This method enables in-place replay optimization for MCMC by allowing
+    /// direct modification of log probabilities without rebuilding the trace.
+    ///
+    /// # Why This Design
+    ///
+    /// During MCMC replay, only log probabilities change - values remain constant.
+    /// This method allows updating log probabilities in-place, eliminating the need
+    /// to rebuild the entire trace during proposal evaluation.
+    ///
+    /// # Performance
+    ///
+    /// - Time: O(1) - Single `HashMap` lookup
+    /// - Memory: Zero allocation
+    /// - Cache: Excellent locality
+    #[inline]
+    pub fn get_mut(&mut self, address: &Address) -> Option<&mut SampleSite> {
+        let address_id = address.id();
+        self.index.get(&address_id).copied().map(|idx| &mut self.sites[idx])
+    }
+
+    /// Update the total log probability by a delta amount.
+    ///
+    /// This method supports in-place replay optimization by allowing incremental
+    /// updates to the total log probability as individual sites are modified.
+    ///
+    /// # Why This Design
+    ///
+    /// When updating log probabilities during replay, we need to maintain the
+    /// correct total. This method allows efficient incremental updates without
+    /// recomputing the sum from scratch.
+    ///
+    /// # Mathematical Correctness
+    ///
+    /// The total log probability is maintained as:
+    /// ```text
+    /// new_total = old_total + (new_site_log_prob - old_site_log_prob)
+    /// ```
+    ///
+    /// This is mathematically equivalent to recomputing from scratch but O(1).
+    #[inline]
+    pub fn update_total_log_prob_delta(&mut self, delta: f64) {
+        self.total_log_prob += delta;
+    }
 }
 
 impl Default for ExecutionTrace {
@@ -723,5 +769,114 @@ mod tests {
         // Rollback should work with interned addresses
         trace.rollback_proposal(&delta);
         assert!((trace.get(&address).unwrap().value - 0.1).abs() < f64::EPSILON);
+    }
+
+    /// Test `get_mut` functionality for in-place replay.
+    #[test]
+    fn test_get_mut() {
+        let mut trace = ExecutionTrace::new();
+        let address = "theta".into_address();
+
+        trace.add(SampleSite {
+            address,
+            value: 0.5,
+            log_prob: -1.0,
+            distribution_type: "Beta",
+            is_observed: false,
+        });
+
+        // Get mutable reference and modify
+        let site = trace.get_mut(&address).unwrap();
+        let old_log_prob = site.log_prob;
+        site.log_prob = -2.0;
+
+        // Verify modification
+        assert!((trace.get(&address).unwrap().log_prob - -2.0).abs() < f64::EPSILON);
+
+        // Note: total_log_prob is NOT automatically updated by get_mut
+        // This is intentional - caller must use update_total_log_prob_delta
+        assert!((trace.total_log_prob() - old_log_prob).abs() < f64::EPSILON);
+    }
+
+    /// Test `update_total_log_prob_delta` for incremental updates.
+    #[test]
+    fn test_update_total_log_prob_delta() {
+        let mut trace = ExecutionTrace::new();
+
+        // Add multiple sites
+        trace.add(SampleSite {
+            address: "a".into_address(),
+            value: 1.0,
+            log_prob: -1.0,
+            distribution_type: "Normal",
+            is_observed: false,
+        });
+
+        trace.add(SampleSite {
+            address: "b".into_address(),
+            value: 2.0,
+            log_prob: -2.0,
+            distribution_type: "Normal",
+            is_observed: false,
+        });
+
+        // Initial total should be -3.0
+        assert!((trace.total_log_prob() - -3.0).abs() < f64::EPSILON);
+
+        // Update using delta
+        trace.update_total_log_prob_delta(-0.5);
+        assert!((trace.total_log_prob() - -3.5).abs() < f64::EPSILON);
+
+        // Multiple updates
+        trace.update_total_log_prob_delta(1.0);
+        trace.update_total_log_prob_delta(-2.0);
+        assert!((trace.total_log_prob() - -4.5).abs() < f64::EPSILON);
+    }
+
+    /// Test in-place replay pattern.
+    #[test]
+    fn test_inplace_replay_pattern() {
+        let mut trace = ExecutionTrace::new();
+
+        // Set up initial trace
+        let addresses = ["theta", "mu", "sigma"];
+        let values = [0.3, 0.0, 1.0];
+        let log_probs = [-1.0, -2.0, -3.0];
+
+        for i in 0..3 {
+            trace.add(SampleSite {
+                address: addresses[i].into_address(),
+                value: values[i],
+                log_prob: log_probs[i],
+                distribution_type: "Normal",
+                is_observed: false,
+            });
+        }
+
+        // Simulate in-place replay updating log probabilities
+        let original_total = trace.total_log_prob();
+
+        // Update each site's log probability in-place
+        for (i, addr_str) in addresses.iter().enumerate() {
+            let addr = (*addr_str).into_address();
+            if let Some(site) = trace.get_mut(&addr) {
+                let old_log_prob = site.log_prob;
+                let new_log_prob = log_probs[i] - 0.5; // Simulate new computation
+                site.log_prob = new_log_prob;
+                trace.update_total_log_prob_delta(new_log_prob - old_log_prob);
+            }
+        }
+
+        // Verify total was updated correctly
+        let expected_total = original_total - 1.5; // 3 sites * -0.5 delta each
+        assert!((trace.total_log_prob() - expected_total).abs() < f64::EPSILON);
+
+        // Verify values unchanged (key property of replay)
+        for (i, addr_str) in addresses.iter().enumerate() {
+            let addr = (*addr_str).into_address();
+            let site = trace.get(&addr).unwrap();
+            assert!((site.value - values[i]).abs() < f64::EPSILON);
+            assert!((site.log_prob - (log_probs[i] - 0.5)).abs() < f64::EPSILON);
+        }
     }
 }
