@@ -16,16 +16,18 @@ workspace = true
 [dependencies]
 fastrand = { workspace = true }
 thiserror = { workspace = true }
+tracy-client = { workspace = true, optional = true }
 
 [dev-dependencies]
 aleator = { path = "../aleator" }
 aleator-derive = { path = "../aleator-derive" }
 approx = { workspace = true }
-criterion = { version = "0.6", features = ["html_reports"] }
-proptest = "1.7"
+criterion = { workspace = true }
+proptest = { workspace = true }
 
 [features]
 default = ["std"]
 std = ["thiserror/std"]
 test-utils = ["std"]
 tokio = ["std"]
+tracy = ["dep:tracy-client"]

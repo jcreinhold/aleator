@@ -138,10 +138,16 @@ impl MCMCContext {
         A: IntoAddress,
         D: Distribution,
     {
+        #[cfg(feature = "tracy")]
+        let _sample_zone = tracy_client::span!("ctx_sample");
+
         let full_address = self.make_address_from_addr(address.into_address());
 
         // Check replay trace first
         if let Some(replay) = &self.replay_trace {
+            #[cfg(feature = "tracy")]
+            let _replay_zone = tracy_client::span!("ctx_sample_replay");
+
             if let Some(site) = replay.get(&full_address) {
                 let value = site.value;
                 let log_prob = distribution.log_prob(value);
@@ -193,6 +199,9 @@ impl MCMCContext {
         }
 
         // Sample new value
+        #[cfg(feature = "tracy")]
+        let _fresh_zone = tracy_client::span!("ctx_sample_fresh");
+
         let value = distribution.sample(&mut self.rng);
         let log_prob = distribution.log_prob(value);
 
@@ -228,6 +237,9 @@ impl MCMCContext {
         A: IntoAddress,
         D: Distribution,
     {
+        #[cfg(feature = "tracy")]
+        let _observe_zone = tracy_client::span!("ctx_observe");
+
         let full_address = self.make_address_from_addr(address.into_address());
         let log_prob = distribution.log_prob(observed_value);
 

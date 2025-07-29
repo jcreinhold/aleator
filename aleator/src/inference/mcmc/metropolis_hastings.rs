@@ -269,6 +269,9 @@ impl MetropolisHastings {
         let mut current_log_prob = current_trace.total_log_prob();
 
         for i in 0..total_iterations {
+            #[cfg(feature = "tracy")]
+            let _mcmc_zone = tracy_client::span!("mcmc_iter");
+
             // Store sample after warmup (current state, regardless of whether we update)
             if i >= config.warmup {
                 let output_site = current_trace
@@ -394,6 +397,10 @@ impl MetropolisHastings {
             if let Some(p) = progress {
                 p.fetch_add(1, Ordering::Relaxed);
             }
+
+            // Mark frame boundary for tracy iteration timing
+            #[cfg(feature = "tracy")]
+            crate::profiling::frame_mark_named(&format!("chain_{chain_id}"));
         }
 
         // Compute overall acceptance rate
@@ -606,13 +613,20 @@ impl MetropolisHastings {
     where
         F: Fn(&mut MCMCContext) -> Result<f64, ContextError>,
     {
+        #[cfg(feature = "tracy")]
+        let _eval_zone = tracy_client::span!("mcmc_eval");
+
         // Create delta for potential rollback - O(1) operation
         let delta_start = std::time::Instant::now();
-        let delta = template_trace.create_proposal_delta(parameter_address).ok_or_else(|| {
-            InferenceError::Algorithm(format!(
-                "Parameter {parameter_address} not found in trace during proposal evaluation"
-            ))
-        })?;
+        let delta = {
+            #[cfg(feature = "tracy")]
+            let _delta_zone = tracy_client::span!("delta_create");
+            template_trace.create_proposal_delta(parameter_address).ok_or_else(|| {
+                InferenceError::Algorithm(format!(
+                    "Parameter {parameter_address} not found in trace during proposal evaluation"
+                ))
+            })?
+        };
         let delta_duration = delta_start.elapsed();
 
         // Log delta creation performance for verification
@@ -637,7 +651,12 @@ impl MetropolisHastings {
 
         // Apply proposal in-place - O(1) operation
         let apply_start = std::time::Instant::now();
-        if !template_trace.apply_proposal(&delta, parameter_value, new_log_prob) {
+        let applied = {
+            #[cfg(feature = "tracy")]
+            let _apply_zone = tracy_client::span!("delta_apply");
+            template_trace.apply_proposal(&delta, parameter_value, new_log_prob)
+        };
+        if !applied {
             return Err(InferenceError::Algorithm(
                 "Failed to apply proposal to trace".to_string(),
             ));
@@ -655,13 +674,25 @@ impl MetropolisHastings {
         // Create replay context with the modified trace
         // Using set_replay_trace_ref to document the optimization opportunity
         // Full elimination of this clone requires lifetime parameters
-        let mut replay_ctx = MCMCContext::new();
-        replay_ctx.set_replay_trace_ref(template_trace);
+        let mut replay_ctx = {
+            #[cfg(feature = "tracy")]
+            let _ctx_zone = tracy_client::span!("replay_ctx_create");
+            MCMCContext::new()
+        };
+        {
+            #[cfg(feature = "tracy")]
+            let _set_trace_zone = tracy_client::span!("replay_set_trace");
+            replay_ctx.set_replay_trace_ref(template_trace);
+        }
 
         // Run the program to recompute log probabilities
         let replay_start = std::time::Instant::now();
-        let _output = program(&mut replay_ctx)
-            .map_err(|e| InferenceError::Algorithm(format!("Failed to run replay program: {e}")))?;
+        let _output = {
+            #[cfg(feature = "tracy")]
+            let _replay_zone = tracy_client::span!("program_replay");
+            program(&mut replay_ctx)
+                .map_err(|e| InferenceError::Algorithm(format!("Failed to run replay program: {e}")))?
+        };
         let replay_duration = replay_start.elapsed();
 
         // Extract the new total log probability

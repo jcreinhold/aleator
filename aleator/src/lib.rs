@@ -26,6 +26,7 @@ pub use aleator_derive::Model;
 pub mod address;
 pub mod context;
 pub mod inference;
+pub mod profiling;
 
 // Re-export address types
 pub use address::{Address, AddressId, IntoAddress};

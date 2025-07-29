@@ -14,6 +14,7 @@
 pub mod ziggurat_tables;
 
 pub mod distributions;
+pub mod profiling;
 pub mod sampling;
 
 /// Internal test utilities module

@@ -80,6 +80,8 @@ impl Normal {
 impl Distribution for Normal {
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
+        #[cfg(feature = "tracy")]
+        let _zone = tracy_client::span!("normal_sample");
         // Use deterministic Ziggurat sampling with the provided RNG
         let z = crate::sampling::ziggurat_normal(rng);
         z.mul_add(self.std, self.mean)
@@ -87,6 +89,8 @@ impl Distribution for Normal {
 
     #[inline]
     fn log_prob(&self, value: f64) -> f64 {
+        #[cfg(feature = "tracy")]
+        let _zone = tracy_client::span!("normal_log_prob");
         // Standardize: z = (x - μ) / σ
         let z = (value - self.mean) / self.std;
 
@@ -265,11 +269,15 @@ impl Beta {
 impl Distribution for Beta {
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
+        #[cfg(feature = "tracy")]
+        let _zone = tracy_client::span!("beta_sample");
         crate::sampling::beta_with_rng(self.alpha, self.beta, rng)
     }
 
     #[inline]
     fn log_prob(&self, value: f64) -> f64 {
+        #[cfg(feature = "tracy")]
+        let _zone = tracy_client::span!("beta_log_prob");
         if value <= 0.0 || value >= 1.0 {
             return f64::NEG_INFINITY;
         }

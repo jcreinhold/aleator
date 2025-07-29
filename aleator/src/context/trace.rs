@@ -149,6 +149,9 @@ impl ExecutionTrace {
     /// The interning overhead (~25ns first time, ~5ns subsequent) is amortized across
     /// many `HashMap` operations during MCMC sampling.
     pub fn add(&mut self, site: SampleSite) {
+        #[cfg(feature = "tracy")]
+        let _zone = tracy_client::span!("trace_add");
+
         // Get the pre-interned address ID for fast lookups
         let address_id = site.address.id();
 
@@ -173,6 +176,8 @@ impl ExecutionTrace {
     /// Uses address interning for fast lookup. If the address has not been
     /// interned previously, it will be interned now for future use.
     pub fn get(&self, address: &Address) -> Option<&SampleSite> {
+        #[cfg(feature = "tracy")]
+        let _zone = tracy_client::span!("trace_get");
         let address_id = address.id();
         self.index.get(&address_id).map(|&idx| &self.sites[idx])
     }
@@ -220,6 +225,8 @@ impl ExecutionTrace {
     ///
     /// Uses interned address lookup for optimal performance during MCMC sampling.
     pub fn update_value(&mut self, address: &Address, new_value: f64, new_log_prob: f64) -> bool {
+        #[cfg(feature = "tracy")]
+        let _zone = tracy_client::span!("trace_update");
         let address_id = address.id();
         if let Some(&idx) = self.index.get(&address_id) {
             let site = &mut self.sites[idx];
@@ -313,6 +320,8 @@ impl ExecutionTrace {
     /// - `None` if the parameter is not found (indicates programming error)
     #[inline]
     pub fn create_proposal_delta(&self, address: &Address) -> Option<ProposalDelta> {
+        #[cfg(feature = "tracy")]
+        let _zone = tracy_client::span!("delta_create");
         let address_id = address.id();
         let site_idx = self.index.get(&address_id)?;
         let site = &self.sites[*site_idx];
@@ -367,6 +376,8 @@ impl ExecutionTrace {
     /// - `false` if the parameter address doesn't exist (indicates corruption)
     #[inline]
     pub fn apply_proposal(&mut self, delta: &ProposalDelta, new_value: f64, new_log_prob: f64) -> bool {
+        #[cfg(feature = "tracy")]
+        let _zone = tracy_client::span!("delta_apply");
         let address_id = delta.address.id();
 
         if let Some(&site_idx) = self.index.get(&address_id) {
@@ -434,6 +445,8 @@ impl ExecutionTrace {
     /// - `false` if the parameter doesn't exist (indicates trace corruption)
     #[inline]
     pub fn rollback_proposal(&mut self, delta: &ProposalDelta) -> bool {
+        #[cfg(feature = "tracy")]
+        let _zone = tracy_client::span!("delta_rollback");
         let address_id = delta.address.id();
 
         if let Some(&site_idx) = self.index.get(&address_id) {

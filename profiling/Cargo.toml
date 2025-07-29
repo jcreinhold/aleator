@@ -11,10 +11,11 @@ version.workspace = true
 workspace = true
 
 [features]
+tracy = ["aleator-core/tracy", "aleator/tracy", "dep:tracy-client"]
 
 [dependencies]
-aleator = { path = "../aleator" }
-aleator-core = { path = "../aleator-core" }
+aleator = { path = "../aleator", features = ["tracy"] }
+aleator-core = { path = "../aleator-core", features = ["tracy"] }
 dhat = "0.3.2"
 fastrand = { workspace = true }
 fxhash = "0.2"
@@ -22,6 +23,7 @@ pprof = { version = "0.15.0", features = ["criterion", "flamegraph", "prost-code
 serde_json = "1.0"
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
+tracy-client = { workspace = true, optional = true }
 
 [dev-dependencies]
 inferno = "0.11"
@@ -61,3 +63,11 @@ path = "src/bin/profile_delta_optimization.rs"
 [[bin]]
 name = "infer_optimal_sampling_rate"
 path = "src/bin/infer_optimal_sampling_rate.rs"
+
+[[bin]]
+name = "profile_tracy_mcmc"
+path = "src/bin/profile_tracy_mcmc.rs"
+
+[[bin]]
+name = "profile_tracy_comparison"
+path = "src/bin/profile_tracy_comparison.rs"
