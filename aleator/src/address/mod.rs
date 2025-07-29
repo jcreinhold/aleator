@@ -5,8 +5,10 @@
 
 #![allow(clippy::inline_always)]
 
+pub mod encoding;
 pub mod intern;
 
+pub use encoding::{decode_address_id, encode_address_id};
 pub use intern::{
     AddressId, clear_intern_pool, get_address_string, intern_stats, intern_string, register_static_address,
 };

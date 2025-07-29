@@ -43,6 +43,10 @@ pub use tracy::*;
 ///
 /// # Examples
 /// ```
+/// # use aleator::profile_zone;
+/// # fn evaluate_proposal(_trace: &(), _value: f64) -> f64 { 0.0 }
+/// # let trace = ();
+/// # let value = 1.0;
 /// let result = profile_zone!("mcmc_eval", {
 ///     // Code to profile
 ///     evaluate_proposal(&trace, value)
@@ -64,18 +68,23 @@ macro_rules! profile_zone {
 ///
 /// # Examples
 /// ```
+/// # use aleator::zone_guard;
 /// let _zone = zone_guard!("long_operation");
 /// // ... code ...
 /// drop(_zone); // Explicit end
 /// ```
 #[macro_export]
 macro_rules! zone_guard {
-    ($name:expr) => {
+    ($name:expr) => {{
         #[cfg(feature = "tracy")]
-        ::tracy_client::span!($name)
+        {
+            ::tracy_client::span!($name)
+        }
         #[cfg(not(feature = "tracy"))]
-        ()
-    };
+        {
+            ()
+        }
+    }};
 }
 
 /// Conditionally create a zone based on runtime logic.
@@ -85,6 +94,9 @@ macro_rules! zone_guard {
 ///
 /// # Examples
 /// ```
+/// # use aleator::profile_zone_if;
+/// # fn expensive_operation() {}
+/// # let i = 1000;
 /// profile_zone_if!(i % 1000 == 0, "sampled_iteration", {
 ///     expensive_operation()
 /// });
@@ -109,6 +121,7 @@ macro_rules! profile_zone_if {
 ///
 /// # Examples
 /// ```
+/// # use aleator::profile_frame;
 /// // Simple frame mark
 /// profile_frame!();
 ///
@@ -140,6 +153,8 @@ macro_rules! profile_frame {
 ///
 /// # Examples
 /// ```
+/// # use aleator::profile_plot;
+/// # let acceptance_rate = 0.85;
 /// profile_plot!("acceptance_rate", acceptance_rate);
 /// profile_plot!("log_prob", -2534.7);
 /// ```
@@ -158,6 +173,7 @@ macro_rules! profile_plot {
 ///
 /// # Examples
 /// ```
+/// # use aleator::profile_thread_name;
 /// profile_thread_name!("mcmc_chain_0");
 /// profile_thread_name!("worker_thread");
 /// ```

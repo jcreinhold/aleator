@@ -71,3 +71,7 @@ path = "src/bin/profile_tracy_mcmc.rs"
 [[bin]]
 name = "profile_tracy_comparison"
 path = "src/bin/profile_tracy_comparison.rs"
+
+[[bin]]
+name = "trace_debug"
+path = "src/bin/trace_debug.rs"
