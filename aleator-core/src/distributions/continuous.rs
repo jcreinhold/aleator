@@ -80,22 +80,22 @@ impl Normal {
 impl Distribution for Normal {
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
-        #[cfg(feature = "tracy")]
-        let _zone = tracy_client::span!("normal_sample");
-        // Use deterministic Ziggurat sampling with the provided RNG
-        let z = crate::sampling::ziggurat_normal(rng);
-        z.mul_add(self.std, self.mean)
+        crate::profile_zone!("normal_sample", {
+            // Use deterministic Ziggurat sampling with the provided RNG
+            let z = crate::sampling::ziggurat_normal(rng);
+            z.mul_add(self.std, self.mean)
+        })
     }
 
     #[inline]
     fn log_prob(&self, value: f64) -> f64 {
-        #[cfg(feature = "tracy")]
-        let _zone = tracy_client::span!("normal_log_prob");
-        // Standardize: z = (x - μ) / σ
-        let z = (value - self.mean) / self.std;
+        crate::profile_zone!("normal_log_prob", {
+            // Standardize: z = (x - μ) / σ
+            let z = (value - self.mean) / self.std;
 
-        // log(pdf) = -0.5 * z² - 0.5 * log(2π * σ²)
-        (-0.5 * z).mul_add(z, -(0.5 * self.log_2pi_std_sq))
+            // log(pdf) = -0.5 * z² - 0.5 * log(2π * σ²)
+            (-0.5 * z).mul_add(z, -(0.5 * self.log_2pi_std_sq))
+        })
     }
 
     fn dist_info(&self) -> DistributionInfo {
@@ -269,24 +269,24 @@ impl Beta {
 impl Distribution for Beta {
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
-        #[cfg(feature = "tracy")]
-        let _zone = tracy_client::span!("beta_sample");
-        crate::sampling::beta_with_rng(self.alpha, self.beta, rng)
+        crate::profile_zone!("beta_sample", {
+            crate::sampling::beta_with_rng(self.alpha, self.beta, rng)
+        })
     }
 
     #[inline]
     fn log_prob(&self, value: f64) -> f64 {
-        #[cfg(feature = "tracy")]
-        let _zone = tracy_client::span!("beta_log_prob");
-        if value <= 0.0 || value >= 1.0 {
-            return f64::NEG_INFINITY;
-        }
+        crate::profile_zone!("beta_log_prob", {
+            if value <= 0.0 || value >= 1.0 {
+                return f64::NEG_INFINITY;
+            }
 
-        // Use lgamma for numerical stability
-        let log_beta = crate::sampling::lgamma(self.alpha) + crate::sampling::lgamma(self.beta)
-            - crate::sampling::lgamma(self.alpha + self.beta);
+            // Use lgamma for numerical stability
+            let log_beta = crate::sampling::lgamma(self.alpha) + crate::sampling::lgamma(self.beta)
+                - crate::sampling::lgamma(self.alpha + self.beta);
 
-        (self.alpha - 1.0).mul_add(value.ln(), (self.beta - 1.0) * (1.0 - value).ln()) - log_beta
+            (self.alpha - 1.0).mul_add(value.ln(), (self.beta - 1.0) * (1.0 - value).ln()) - log_beta
+        })
     }
 
     fn dist_info(&self) -> DistributionInfo {

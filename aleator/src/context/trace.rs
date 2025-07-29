@@ -149,26 +149,25 @@ impl ExecutionTrace {
     /// The interning overhead (~25ns first time, ~5ns subsequent) is amortized across
     /// many `HashMap` operations during MCMC sampling.
     pub fn add(&mut self, site: SampleSite) {
-        #[cfg(feature = "tracy")]
-        let _zone = tracy_client::span!("trace_add");
+        crate::profile_zone!("trace_add", {
+            // Get the pre-interned address ID for fast lookups
+            let address_id = site.address.id();
 
-        // Get the pre-interned address ID for fast lookups
-        let address_id = site.address.id();
+            // Update total log probability
+            self.total_log_prob += site.log_prob;
 
-        // Update total log probability
-        self.total_log_prob += site.log_prob;
-
-        // Check if address already exists
-        if let Some(&idx) = self.index.get(&address_id) {
-            // Update existing site
-            self.total_log_prob -= self.sites[idx].log_prob;
-            self.sites[idx] = site;
-        } else {
-            // Add new site
-            let idx = self.sites.len();
-            self.index.insert(address_id, idx);
-            self.sites.push(site);
-        }
+            // Check if address already exists
+            if let Some(&idx) = self.index.get(&address_id) {
+                // Update existing site
+                self.total_log_prob -= self.sites[idx].log_prob;
+                self.sites[idx] = site;
+            } else {
+                // Add new site
+                let idx = self.sites.len();
+                self.index.insert(address_id, idx);
+                self.sites.push(site);
+            }
+        });
     }
 
     /// Get a sample site by address.
@@ -176,10 +175,10 @@ impl ExecutionTrace {
     /// Uses address interning for fast lookup. If the address has not been
     /// interned previously, it will be interned now for future use.
     pub fn get(&self, address: &Address) -> Option<&SampleSite> {
-        #[cfg(feature = "tracy")]
-        let _zone = tracy_client::span!("trace_get");
-        let address_id = address.id();
-        self.index.get(&address_id).map(|&idx| &self.sites[idx])
+        crate::profile_zone!("trace_get", {
+            let address_id = address.id();
+            self.index.get(&address_id).map(|&idx| &self.sites[idx])
+        })
     }
 
     /// Get all sample sites.
@@ -225,18 +224,18 @@ impl ExecutionTrace {
     ///
     /// Uses interned address lookup for optimal performance during MCMC sampling.
     pub fn update_value(&mut self, address: &Address, new_value: f64, new_log_prob: f64) -> bool {
-        #[cfg(feature = "tracy")]
-        let _zone = tracy_client::span!("trace_update");
-        let address_id = address.id();
-        if let Some(&idx) = self.index.get(&address_id) {
-            let site = &mut self.sites[idx];
-            self.total_log_prob = self.total_log_prob - site.log_prob + new_log_prob;
-            site.value = new_value;
-            site.log_prob = new_log_prob;
-            true
-        } else {
-            false
-        }
+        crate::profile_zone!("trace_update", {
+            let address_id = address.id();
+            if let Some(&idx) = self.index.get(&address_id) {
+                let site = &mut self.sites[idx];
+                self.total_log_prob = self.total_log_prob - site.log_prob + new_log_prob;
+                site.value = new_value;
+                site.log_prob = new_log_prob;
+                true
+            } else {
+                false
+            }
+        })
     }
 
     /// Get all sampled (non-observed) sites.
@@ -320,24 +319,24 @@ impl ExecutionTrace {
     /// - `None` if the parameter is not found (indicates programming error)
     #[inline]
     pub fn create_proposal_delta(&self, address: &Address) -> Option<ProposalDelta> {
-        #[cfg(feature = "tracy")]
-        let _zone = tracy_client::span!("delta_create");
-        let address_id = address.id();
-        let site_idx = self.index.get(&address_id)?;
-        let site = &self.sites[*site_idx];
+        crate::profile_zone!("delta_create", {
+            let address_id = address.id();
+            let site_idx = self.index.get(&address_id)?;
+            let site = &self.sites[*site_idx];
 
-        tracing::trace!(
-            address = %address,
-            value = site.value,
-            log_prob = site.log_prob,
-            "Creating proposal delta for MCMC transaction"
-        );
+            tracing::trace!(
+                address = %address,
+                value = site.value,
+                log_prob = site.log_prob,
+                "Creating proposal delta for MCMC transaction"
+            );
 
-        Some(ProposalDelta {
-            address: site.address,
-            old_value: site.value,
-            old_log_prob: site.log_prob,
-            old_total_log_prob: self.total_log_prob,
+            Some(ProposalDelta {
+                address: site.address,
+                old_value: site.value,
+                old_log_prob: site.log_prob,
+                old_total_log_prob: self.total_log_prob,
+            })
         })
     }
 
@@ -376,40 +375,40 @@ impl ExecutionTrace {
     /// - `false` if the parameter address doesn't exist (indicates corruption)
     #[inline]
     pub fn apply_proposal(&mut self, delta: &ProposalDelta, new_value: f64, new_log_prob: f64) -> bool {
-        #[cfg(feature = "tracy")]
-        let _zone = tracy_client::span!("delta_apply");
-        let address_id = delta.address.id();
+        crate::profile_zone!("delta_apply", {
+            let address_id = delta.address.id();
 
-        if let Some(&site_idx) = self.index.get(&address_id) {
-            let site = &mut self.sites[site_idx];
+            if let Some(&site_idx) = self.index.get(&address_id) {
+                let site = &mut self.sites[site_idx];
 
-            // Incrementally update total log probability
-            // This maintains mathematical equivalence while being O(1)
-            self.total_log_prob = self.total_log_prob - site.log_prob + new_log_prob;
+                // Incrementally update total log probability
+                // This maintains mathematical equivalence while being O(1)
+                self.total_log_prob = self.total_log_prob - site.log_prob + new_log_prob;
 
-            // Apply the proposal
-            site.value = new_value;
-            site.log_prob = new_log_prob;
+                // Apply the proposal
+                site.value = new_value;
+                site.log_prob = new_log_prob;
 
-            tracing::trace!(
-                address = %delta.address,
-                old_value = delta.old_value,
-                new_value = new_value,
-                old_log_prob = delta.old_log_prob,
-                new_log_prob = new_log_prob,
-                old_total = delta.old_total_log_prob,
-                new_total = self.total_log_prob,
-                "Applied MCMC proposal in-place"
-            );
+                tracing::trace!(
+                    address = %delta.address,
+                    old_value = delta.old_value,
+                    new_value = new_value,
+                    old_log_prob = delta.old_log_prob,
+                    new_log_prob = new_log_prob,
+                    old_total = delta.old_total_log_prob,
+                    new_total = self.total_log_prob,
+                    "Applied MCMC proposal in-place"
+                );
 
-            true
-        } else {
-            tracing::warn!(
-                address = %delta.address,
-                "Failed to apply proposal - parameter not found in trace"
-            );
-            false
-        }
+                true
+            } else {
+                tracing::warn!(
+                    address = %delta.address,
+                    "Failed to apply proposal - parameter not found in trace"
+                );
+                false
+            }
+        })
     }
 
     /// Rollback a proposal, restoring the trace to its pre-proposal state.
@@ -445,34 +444,34 @@ impl ExecutionTrace {
     /// - `false` if the parameter doesn't exist (indicates trace corruption)
     #[inline]
     pub fn rollback_proposal(&mut self, delta: &ProposalDelta) -> bool {
-        #[cfg(feature = "tracy")]
-        let _zone = tracy_client::span!("delta_rollback");
-        let address_id = delta.address.id();
+        crate::profile_zone!("delta_rollback", {
+            let address_id = delta.address.id();
 
-        if let Some(&site_idx) = self.index.get(&address_id) {
-            let site = &mut self.sites[site_idx];
+            if let Some(&site_idx) = self.index.get(&address_id) {
+                let site = &mut self.sites[site_idx];
 
-            // Restore original values
-            site.value = delta.old_value;
-            site.log_prob = delta.old_log_prob;
-            self.total_log_prob = delta.old_total_log_prob;
+                // Restore original values
+                site.value = delta.old_value;
+                site.log_prob = delta.old_log_prob;
+                self.total_log_prob = delta.old_total_log_prob;
 
-            tracing::trace!(
-                address = %delta.address,
-                restored_value = delta.old_value,
-                restored_log_prob = delta.old_log_prob,
-                restored_total = delta.old_total_log_prob,
-                "Rolled back MCMC proposal"
-            );
+                tracing::trace!(
+                    address = %delta.address,
+                    restored_value = delta.old_value,
+                    restored_log_prob = delta.old_log_prob,
+                    restored_total = delta.old_total_log_prob,
+                    "Rolled back MCMC proposal"
+                );
 
-            true
-        } else {
-            tracing::error!(
-                address = %delta.address,
-                "Failed to rollback - parameter not found in trace"
-            );
-            false
-        }
+                true
+            } else {
+                tracing::error!(
+                    address = %delta.address,
+                    "Failed to rollback - parameter not found in trace"
+                );
+                false
+            }
+        })
     }
 }
 

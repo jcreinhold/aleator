@@ -269,138 +269,136 @@ impl MetropolisHastings {
         let mut current_log_prob = current_trace.total_log_prob();
 
         for i in 0..total_iterations {
-            #[cfg(feature = "tracy")]
-            let _mcmc_zone = tracy_client::span!("mcmc_iter");
+            crate::profile_zone!("mcmc_iter", {
+                // Store sample after warmup (current state, regardless of whether we update)
+                if i >= config.warmup {
+                    let output_site = current_trace
+                        .get(&parameters[output_param_idx].address)
+                        .ok_or_else(|| InferenceError::Algorithm("Output parameter not found".to_string()))?;
+                    samples.push(output_site.value);
 
-            // Store sample after warmup (current state, regardless of whether we update)
-            if i >= config.warmup {
-                let output_site = current_trace
-                    .get(&parameters[output_param_idx].address)
-                    .ok_or_else(|| InferenceError::Algorithm("Output parameter not found".to_string()))?;
-                samples.push(output_site.value);
-
-                // Store all parameter values. We iterate through our known parameters
-                // rather than the trace to maintain consistent ordering and avoid the
-                // overhead of dynamic address lookups. This is safe because we know
-                // all parameters exist in the trace (established during initialization).
-                for param in &parameters {
-                    // SAFETY: We know the parameter exists in both the trace and our storage
-                    // because we initialized both from the same parameter list. The unwrap()
-                    // calls here are safe and avoid the overhead of redundant error checking.
-                    let site = current_trace.get(&param.address).unwrap();
-                    let param_samples = parameter_samples.get_mut(&param.address).unwrap();
-                    param_samples.push(site.value);
+                    // Store all parameter values. We iterate through our known parameters
+                    // rather than the trace to maintain consistent ordering and avoid the
+                    // overhead of dynamic address lookups. This is safe because we know
+                    // all parameters exist in the trace (established during initialization).
+                    for param in &parameters {
+                        // SAFETY: We know the parameter exists in both the trace and our storage
+                        // because we initialized both from the same parameter list. The unwrap()
+                        // calls here are safe and avoid the overhead of redundant error checking.
+                        let site = current_trace.get(&param.address).unwrap();
+                        let param_samples = parameter_samples.get_mut(&param.address).unwrap();
+                        param_samples.push(site.value);
+                    }
                 }
-            }
 
-            // Randomly select parameter to update (uniform selection for detailed balance)
-            let param_idx = uniform(0.0, parameters.len() as f64).sample(&mut rng) as usize;
-            let param = &mut parameters[param_idx];
+                // Randomly select parameter to update (uniform selection for detailed balance)
+                let param_idx = uniform(0.0, parameters.len() as f64).sample(&mut rng) as usize;
+                let param = &mut parameters[param_idx];
 
-            param.proposals += 1;
+                param.proposals += 1;
 
-            // Get current value
-            let current_site = current_trace
-                .get(&param.address)
-                .ok_or_else(|| InferenceError::Algorithm("Parameter not found in trace".to_string()))?;
+                // Get current value
+                let current_site = current_trace
+                    .get(&param.address)
+                    .ok_or_else(|| InferenceError::Algorithm("Parameter not found in trace".to_string()))?;
 
-            // Propose new value directly in native space
-            let proposal = Self::propose_value(param, current_site.value, &mut rng);
+                // Propose new value directly in native space
+                let proposal = Self::propose_value(param, current_site.value, &mut rng);
 
-            // Check validity based on distribution type
-            if !Self::is_valid_proposal(param.distribution_type, proposal) {
-                continue;
-            }
+                // Check validity based on distribution type
+                if !Self::is_valid_proposal(param.distribution_type, proposal) {
+                    continue;
+                }
 
-            // Log first few iterations
-            if i < 5 {
-                debug!(
-                    iteration = i,
-                    parameter = %param.address,
-                    proposed_value = proposal,
-                    current_value = current_site.value,
-                    "Random scan proposal"
-                );
-            }
+                // Log first few iterations
+                if i < 5 {
+                    debug!(
+                        iteration = i,
+                        parameter = %param.address,
+                        proposed_value = proposal,
+                        current_value = current_site.value,
+                        "Random scan proposal"
+                    );
+                }
 
-            // Evaluate at proposed value using delta-based approach
-            let proposed_state_result =
-                Self::evaluate_at_parameter(&program, proposal, &mut current_trace, &param.address);
+                // Evaluate at proposed value using delta-based approach
+                let proposed_state_result =
+                    Self::evaluate_at_parameter(&program, proposal, &mut current_trace, &param.address);
 
-            // Handle acceptance/rejection with rollback capability
-            match proposed_state_result {
-                Ok((proposed_state, delta)) => {
-                    // Compute Metropolis-Hastings acceptance ratio
-                    // log(α) = log(p(θ'|x)) - log(p(θ|x)) for symmetric proposals
-                    let log_ratio = proposed_state.log_prob - current_log_prob;
-                    let accept_prob = log_ratio.min(0.0).exp();
+                // Handle acceptance/rejection with rollback capability
+                match proposed_state_result {
+                    Ok((proposed_state, delta)) => {
+                        // Compute Metropolis-Hastings acceptance ratio
+                        // log(α) = log(p(θ'|x)) - log(p(θ|x)) for symmetric proposals
+                        let log_ratio = proposed_state.log_prob - current_log_prob;
+                        let accept_prob = log_ratio.min(0.0).exp();
 
-                    // Accept or reject based on MH criterion
-                    if uniform(0.0, 1.0).sample(&mut rng) < accept_prob {
-                        // ACCEPT: The trace has already been modified in-place
-                        // No need to update_value - it's already done!
-                        current_log_prob = proposed_state.log_prob;
-                        param.accepts += 1;
+                        // Accept or reject based on MH criterion
+                        if uniform(0.0, 1.0).sample(&mut rng) < accept_prob {
+                            // ACCEPT: The trace has already been modified in-place
+                            // No need to update_value - it's already done!
+                            current_log_prob = proposed_state.log_prob;
+                            param.accepts += 1;
 
-                        tracing::trace!(
-                            parameter = %param.address,
-                            old_value = delta.old_value,
-                            new_value = proposal,
-                            accept_prob = accept_prob,
-                            "Accepted proposal (trace already updated in-place)"
-                        );
-                    } else {
-                        // REJECT: Rollback the trace to its original state
-                        if !current_trace.rollback_proposal(&delta) {
-                            return Err(InferenceError::Algorithm(
-                                "Failed to rollback rejected proposal - trace corrupted".to_string(),
-                            ));
+                            tracing::trace!(
+                                parameter = %param.address,
+                                old_value = delta.old_value,
+                                new_value = proposal,
+                                accept_prob = accept_prob,
+                                "Accepted proposal (trace already updated in-place)"
+                            );
+                        } else {
+                            // REJECT: Rollback the trace to its original state
+                            if !current_trace.rollback_proposal(&delta) {
+                                return Err(InferenceError::Algorithm(
+                                    "Failed to rollback rejected proposal - trace corrupted".to_string(),
+                                ));
+                            }
+
+                            tracing::trace!(
+                                parameter = %param.address,
+                                proposed_value = proposal,
+                                current_value = delta.old_value,
+                                accept_prob = accept_prob,
+                                "Rejected proposal and rolled back trace"
+                            );
                         }
-
+                    }
+                    Err(InferenceError::NumericalInstability(_)) => {
+                        // Auto-reject numerical instabilities
+                        // No rollback needed as evaluate_at_parameter would have failed
+                        // before modifying the trace
                         tracing::trace!(
                             parameter = %param.address,
                             proposed_value = proposal,
-                            current_value = delta.old_value,
-                            accept_prob = accept_prob,
-                            "Rejected proposal and rolled back trace"
+                            "Auto-rejected due to numerical instability"
+                        );
+                    }
+                    Err(e) => return Err(e),
+                }
+
+                // Adapt step sizes during warmup
+                if i < config.warmup && i > 0 && i % 50 == 0 {
+                    param.adapt_step_size();
+
+                    if i % 200 == 0 {
+                        debug!(
+                            parameter = %param.address,
+                            acceptance_rate = format!("{:.1}%", param.acceptance_rate() * 100.0),
+                            step_size = param.step_size,
+                            "Warmup adaptation"
                         );
                     }
                 }
-                Err(InferenceError::NumericalInstability(_)) => {
-                    // Auto-reject numerical instabilities
-                    // No rollback needed as evaluate_at_parameter would have failed
-                    // before modifying the trace
-                    tracing::trace!(
-                        parameter = %param.address,
-                        proposed_value = proposal,
-                        "Auto-rejected due to numerical instability"
-                    );
+
+                // Update progress
+                if let Some(p) = progress {
+                    p.fetch_add(1, Ordering::Relaxed);
                 }
-                Err(e) => return Err(e),
-            }
 
-            // Adapt step sizes during warmup
-            if i < config.warmup && i > 0 && i % 50 == 0 {
-                param.adapt_step_size();
-
-                if i % 200 == 0 {
-                    debug!(
-                        parameter = %param.address,
-                        acceptance_rate = format!("{:.1}%", param.acceptance_rate() * 100.0),
-                        step_size = param.step_size,
-                        "Warmup adaptation"
-                    );
-                }
-            }
-
-            // Update progress
-            if let Some(p) = progress {
-                p.fetch_add(1, Ordering::Relaxed);
-            }
-
-            // Mark frame boundary for tracy iteration timing
-            #[cfg(feature = "tracy")]
-            crate::profiling::frame_mark_named(&format!("chain_{chain_id}"));
+                // Mark frame boundary for tracy iteration timing
+                crate::profile_frame!();
+            }); // End mcmc_iter zone
         }
 
         // Compute overall acceptance rate
@@ -613,111 +611,98 @@ impl MetropolisHastings {
     where
         F: Fn(&mut MCMCContext) -> Result<f64, ContextError>,
     {
-        #[cfg(feature = "tracy")]
-        let _eval_zone = tracy_client::span!("mcmc_eval");
+        crate::profile_zone!("mcmc_eval", {
+            // Create delta for potential rollback - O(1) operation
+            let delta_start = std::time::Instant::now();
+            let delta = crate::profile_zone!("delta_create", {
+                template_trace.create_proposal_delta(parameter_address).ok_or_else(|| {
+                    InferenceError::Algorithm(format!(
+                        "Parameter {parameter_address} not found in trace during proposal evaluation"
+                    ))
+                })?
+            });
+            let delta_duration = delta_start.elapsed();
 
-        // Create delta for potential rollback - O(1) operation
-        let delta_start = std::time::Instant::now();
-        let delta = {
-            #[cfg(feature = "tracy")]
-            let _delta_zone = tracy_client::span!("delta_create");
-            template_trace.create_proposal_delta(parameter_address).ok_or_else(|| {
-                InferenceError::Algorithm(format!(
-                    "Parameter {parameter_address} not found in trace during proposal evaluation"
-                ))
-            })?
-        };
-        let delta_duration = delta_start.elapsed();
+            // Log delta creation performance for verification
+            tracing::trace!(
+                delta_time_ns = delta_duration.as_nanos(),
+                parameter = %parameter_address,
+                "Created proposal delta (replacing clone)"
+            );
 
-        // Log delta creation performance for verification
-        tracing::trace!(
-            delta_time_ns = delta_duration.as_nanos(),
-            parameter = %parameter_address,
-            "Created proposal delta (replacing clone)"
-        );
+            // We need to compute the new log probability for this parameter value
+            // This requires getting the distribution from the site
+            let site = template_trace
+                .get(parameter_address)
+                .ok_or_else(|| InferenceError::Algorithm("Parameter site not found".to_string()))?;
 
-        // We need to compute the new log probability for this parameter value
-        // This requires getting the distribution from the site
-        let site = template_trace
-            .get(parameter_address)
-            .ok_or_else(|| InferenceError::Algorithm("Parameter site not found".to_string()))?;
+            // For now, we'll use a placeholder for the new log probability
+            // In a complete implementation, we'd need access to the distribution
+            // to compute distribution.log_prob(parameter_value)
+            // This is a limitation of the current architecture that we'll address
+            // in Phase 2 with distribution tracking
+            let new_log_prob = site.log_prob; // Placeholder - will be updated by replay
 
-        // For now, we'll use a placeholder for the new log probability
-        // In a complete implementation, we'd need access to the distribution
-        // to compute distribution.log_prob(parameter_value)
-        // This is a limitation of the current architecture that we'll address
-        // in Phase 2 with distribution tracking
-        let new_log_prob = site.log_prob; // Placeholder - will be updated by replay
+            // Apply proposal in-place - O(1) operation
+            let apply_start = std::time::Instant::now();
+            let applied = crate::profile_zone!("delta_apply", {
+                template_trace.apply_proposal(&delta, parameter_value, new_log_prob)
+            });
+            if !applied {
+                return Err(InferenceError::Algorithm(
+                    "Failed to apply proposal to trace".to_string(),
+                ));
+            }
+            let apply_duration = apply_start.elapsed();
 
-        // Apply proposal in-place - O(1) operation
-        let apply_start = std::time::Instant::now();
-        let applied = {
-            #[cfg(feature = "tracy")]
-            let _apply_zone = tracy_client::span!("delta_apply");
-            template_trace.apply_proposal(&delta, parameter_value, new_log_prob)
-        };
-        if !applied {
-            return Err(InferenceError::Algorithm(
-                "Failed to apply proposal to trace".to_string(),
-            ));
-        }
-        let apply_duration = apply_start.elapsed();
+            // Log application performance
+            tracing::trace!(
+                apply_time_ns = apply_duration.as_nanos(),
+                old_value = delta.old_value,
+                new_value = parameter_value,
+                "Applied proposal in-place"
+            );
 
-        // Log application performance
-        tracing::trace!(
-            apply_time_ns = apply_duration.as_nanos(),
-            old_value = delta.old_value,
-            new_value = parameter_value,
-            "Applied proposal in-place"
-        );
+            // Create replay context with the modified trace
+            // Using set_replay_trace_ref to document the optimization opportunity
+            // Full elimination of this clone requires lifetime parameters
+            let mut replay_ctx = crate::profile_zone!("replay_ctx_create", MCMCContext::new());
+            crate::profile_zone!("replay_set_trace", {
+                replay_ctx.set_replay_trace_ref(template_trace);
+            });
 
-        // Create replay context with the modified trace
-        // Using set_replay_trace_ref to document the optimization opportunity
-        // Full elimination of this clone requires lifetime parameters
-        let mut replay_ctx = {
-            #[cfg(feature = "tracy")]
-            let _ctx_zone = tracy_client::span!("replay_ctx_create");
-            MCMCContext::new()
-        };
-        {
-            #[cfg(feature = "tracy")]
-            let _set_trace_zone = tracy_client::span!("replay_set_trace");
-            replay_ctx.set_replay_trace_ref(template_trace);
-        }
+            // Run the program to recompute log probabilities
+            let replay_start = std::time::Instant::now();
+            let _output = crate::profile_zone!("program_replay", {
+                program(&mut replay_ctx)
+                    .map_err(|e| InferenceError::Algorithm(format!("Failed to run replay program: {e}")))?
+            });
+            let replay_duration = replay_start.elapsed();
 
-        // Run the program to recompute log probabilities
-        let replay_start = std::time::Instant::now();
-        let _output = {
-            #[cfg(feature = "tracy")]
-            let _replay_zone = tracy_client::span!("program_replay");
-            program(&mut replay_ctx)
-                .map_err(|e| InferenceError::Algorithm(format!("Failed to run replay program: {e}")))?
-        };
-        let replay_duration = replay_start.elapsed();
+            // Extract the new total log probability
+            let new_total_log_prob = replay_ctx.trace().total_log_prob();
 
-        // Extract the new total log probability
-        let new_total_log_prob = replay_ctx.trace().total_log_prob();
+            // Update our trace with the correct total from the replay
+            // This is necessary because our placeholder log_prob was incorrect
+            template_trace.update_value(
+                parameter_address,
+                parameter_value,
+                new_total_log_prob - delta.old_total_log_prob + delta.old_log_prob,
+            );
 
-        // Update our trace with the correct total from the replay
-        // This is necessary because our placeholder log_prob was incorrect
-        template_trace.update_value(
-            parameter_address,
-            parameter_value,
-            new_total_log_prob - delta.old_total_log_prob + delta.old_log_prob,
-        );
+            tracing::debug!(
+                parameter = %parameter_address,
+                old_value = delta.old_value,
+                new_value = parameter_value,
+                old_total_log_prob = delta.old_total_log_prob,
+                new_total_log_prob = new_total_log_prob,
+                replay_time_us = replay_duration.as_micros(),
+                total_time_us = (delta_duration + apply_duration + replay_duration).as_micros(),
+                "Evaluated proposal using delta approach"
+            );
 
-        tracing::debug!(
-            parameter = %parameter_address,
-            old_value = delta.old_value,
-            new_value = parameter_value,
-            old_total_log_prob = delta.old_total_log_prob,
-            new_total_log_prob = new_total_log_prob,
-            replay_time_us = replay_duration.as_micros(),
-            total_time_us = (delta_duration + apply_duration + replay_duration).as_micros(),
-            "Evaluated proposal using delta approach"
-        );
-
-        Ok((ScalarState::new(parameter_value, new_total_log_prob), delta))
+            Ok((ScalarState::new(parameter_value, new_total_log_prob), delta))
+        }) // End mcmc_eval zone
     }
 }
 

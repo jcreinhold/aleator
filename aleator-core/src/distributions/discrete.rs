@@ -104,26 +104,26 @@ impl Bernoulli {
 impl Distribution for Bernoulli {
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
-        #[cfg(feature = "tracy")]
-        let _zone = tracy_client::span!("bernoulli_sample");
-        // More efficient than generating a uniform and comparing
-        // Uses the fact that fastrand generates integers uniformly
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let threshold = (self.p * 18_446_744_073_709_551_616.0) as u64;
-        if rng.u64(..) < threshold { 1.0 } else { 0.0 }
+        crate::profile_zone!("bernoulli_sample", {
+            // More efficient than generating a uniform and comparing
+            // Uses the fact that fastrand generates integers uniformly
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let threshold = (self.p * 18_446_744_073_709_551_616.0) as u64;
+            if rng.u64(..) < threshold { 1.0 } else { 0.0 }
+        })
     }
 
     #[inline]
     fn log_prob(&self, value: f64) -> f64 {
-        #[cfg(feature = "tracy")]
-        let _zone = tracy_client::span!("bernoulli_log_prob");
-        if (value - 1.0).abs() < f64::EPSILON {
-            self.log_p
-        } else if value.abs() < f64::EPSILON {
-            self.log_1_minus_p
-        } else {
-            f64::NEG_INFINITY
-        }
+        crate::profile_zone!("bernoulli_log_prob", {
+            if (value - 1.0).abs() < f64::EPSILON {
+                self.log_p
+            } else if value.abs() < f64::EPSILON {
+                self.log_1_minus_p
+            } else {
+                f64::NEG_INFINITY
+            }
+        })
     }
 
     fn dist_info(&self) -> DistributionInfo {

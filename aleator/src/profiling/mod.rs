@@ -29,48 +29,142 @@ pub mod tracy;
 #[cfg(feature = "tracy")]
 pub use tracy::*;
 
-/// Zone creation macro that compiles to no-op without tracy feature.
+/// Instrument a block of code with a tracy zone.
+///
+/// This macro provides the cleanest API for tracy instrumentation by wrapping
+/// a block of code. The zone automatically ends when the block completes.
+///
+/// # Why Block-Based
+///
+/// Block-based instrumentation ensures proper zone lifetime management without
+/// polluting the local namespace or risking variable shadowing. This pattern
+/// mirrors Rust's ownership model - the zone lives exactly as long as the code
+/// it instruments.
 ///
 /// # Examples
 /// ```
-/// aleator::zone!("mcmc_iteration");
+/// let result = profile_zone!("mcmc_eval", {
+///     // Code to profile
+///     evaluate_proposal(&trace, value)
+/// });
 /// ```
 #[macro_export]
-macro_rules! zone {
+macro_rules! profile_zone {
+    ($name:expr, $body:expr) => {{
+        #[cfg(feature = "tracy")]
+        let _profiling_zone = ::tracy_client::span!($name);
+        $body
+    }};
+}
+
+/// Create a zone guard for manual lifetime control.
+///
+/// Use when you need explicit control over zone lifetime, such as conditional
+/// zones or zones that span multiple scopes. The zone ends when the guard is dropped.
+///
+/// # Examples
+/// ```
+/// let _zone = zone_guard!("long_operation");
+/// // ... code ...
+/// drop(_zone); // Explicit end
+/// ```
+#[macro_export]
+macro_rules! zone_guard {
     ($name:expr) => {
         #[cfg(feature = "tracy")]
-        let _zone = ::tracy_client::span!($name);
-    };
-    ($name:expr, $($rest:tt)*) => {
-        // Tracy span macro doesn't support custom key-value pairs
-        // Just create a basic span with the name
-        #[cfg(feature = "tracy")]
-        let _zone = ::tracy_client::span!($name);
+        ::tracy_client::span!($name)
+        #[cfg(not(feature = "tracy"))]
+        ()
     };
 }
 
-/// Create a named zone with runtime filtering capability.
+/// Conditionally create a zone based on runtime logic.
 ///
-/// Useful for conditional profiling in tight loops where overhead matters.
+/// Useful for reducing overhead in tight loops where profiling every iteration
+/// would distort measurements. The condition is only evaluated when tracy is enabled.
+///
+/// # Examples
+/// ```
+/// profile_zone_if!(i % 1000 == 0, "sampled_iteration", {
+///     expensive_operation()
+/// });
+/// ```
 #[macro_export]
-macro_rules! zone_named {
-    ($var:ident, $name:expr) => {
+macro_rules! profile_zone_if {
+    ($cond:expr, $name:expr, $body:expr) => {{
         #[cfg(feature = "tracy")]
-        let $var = $crate::profiling::span!($name);
-    };
+        let _profiling_zone = if $cond {
+            Some(::tracy_client::span!($name))
+        } else {
+            None
+        };
+        $body
+    }};
 }
 
 /// Mark a frame boundary for frame-time analysis.
 ///
-/// Essential for understanding MCMC iteration timing.
+/// Essential for understanding MCMC iteration timing. Frame marks help tracy
+/// understand iteration boundaries and compute frame times.
+///
+/// # Examples
+/// ```
+/// // Simple frame mark
+/// profile_frame!();
+///
+/// // Named frame mark (note: tracy-client doesn't support named frames,
+/// // but we keep the API for future compatibility)
+/// profile_frame!("chain_0");
+/// ```
 #[macro_export]
-macro_rules! frame_mark {
+macro_rules! profile_frame {
     () => {
         #[cfg(feature = "tracy")]
-        $crate::profiling::frame_mark();
+        ::tracy_client::frame_mark();
     };
     ($name:expr) => {
         #[cfg(feature = "tracy")]
-        $crate::profiling::frame_mark_named($name);
+        ::tracy_client::frame_mark(); // Named frames not supported yet
+    };
+}
+
+/// Plot a value in tracy's plot window.
+///
+/// Useful for tracking metrics like acceptance rates, log probabilities,
+/// or performance counters over time.
+///
+/// # Limitations
+///
+/// Tracy requires compile-time string literals for plot names. Dynamic
+/// plot names are not supported due to tracy's zero-allocation design.
+///
+/// # Examples
+/// ```
+/// profile_plot!("acceptance_rate", acceptance_rate);
+/// profile_plot!("log_prob", -2534.7);
+/// ```
+#[macro_export]
+macro_rules! profile_plot {
+    ($name:literal, $value:expr) => {
+        #[cfg(feature = "tracy")]
+        ::tracy_client::plot!($name, $value as f64);
+    };
+}
+
+/// Set the current thread name for tracy.
+///
+/// Thread names help identify different chains or worker threads in the
+/// profiler UI. Like plots, tracy requires compile-time string literals.
+///
+/// # Examples
+/// ```
+/// profile_thread_name!("mcmc_chain_0");
+/// profile_thread_name!("worker_thread");
+/// ```
+#[macro_export]
+macro_rules! profile_thread_name {
+    ($name:literal) => {
+        #[cfg(feature = "tracy")]
+        ::tracy_client::set_thread_name!($name);
     };
 }

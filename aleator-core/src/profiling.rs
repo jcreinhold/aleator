@@ -2,15 +2,15 @@
 //!
 //! Provides conditional tracy instrumentation for distribution operations.
 
-/// Zone creation macro that compiles to no-op without tracy feature.
+/// Instrument a block of code with a tracy zone.
+///
+/// This macro provides clean API for tracy instrumentation in distributions.
+/// The zone automatically ends when the block completes.
 #[macro_export]
-macro_rules! zone {
-    ($name:expr) => {
+macro_rules! profile_zone {
+    ($name:expr, $body:expr) => {{
         #[cfg(feature = "tracy")]
-        let _zone = tracy_client::span!($name);
-    };
-    ($name:expr, $($key:ident = $value:expr),*) => {
-        #[cfg(feature = "tracy")]
-        let _zone = tracy_client::span!($name, $($key = $value),*);
-    };
+        let _profiling_zone = ::tracy_client::span!($name);
+        $body
+    }};
 }

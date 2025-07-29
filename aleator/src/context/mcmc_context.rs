@@ -138,92 +138,85 @@ impl MCMCContext {
         A: IntoAddress,
         D: Distribution,
     {
-        #[cfg(feature = "tracy")]
-        let _sample_zone = tracy_client::span!("ctx_sample");
+        crate::profile_zone!("ctx_sample", {
+            let full_address = self.make_address_from_addr(address.into_address());
 
-        let full_address = self.make_address_from_addr(address.into_address());
+            // Check replay trace first
+            if let Some(replay) = &self.replay_trace {
+                if let Some(site) = crate::profile_zone!("ctx_sample_replay", replay.get(&full_address)) {
+                    let value = site.value;
+                    let log_prob = distribution.log_prob(value);
 
-        // Check replay trace first
-        if let Some(replay) = &self.replay_trace {
-            #[cfg(feature = "tracy")]
-            let _replay_zone = tracy_client::span!("ctx_sample_replay");
+                    trace!(
+                        address = %full_address,
+                        value = value,
+                        log_prob = log_prob,
+                        "Replaying sample"
+                    );
 
-            if let Some(site) = replay.get(&full_address) {
-                let value = site.value;
-                let log_prob = distribution.log_prob(value);
+                    // Record in current trace
+                    let site = SampleSite {
+                        address: full_address,
+                        value,
+                        log_prob,
+                        distribution_type: distribution.type_name(),
+                        is_observed: false,
+                    };
 
-                trace!(
-                    address = %full_address,
-                    value = value,
-                    log_prob = log_prob,
-                    "Replaying sample"
-                );
-
-                // Record in current trace
-                let site = SampleSite {
-                    address: full_address,
-                    value,
-                    log_prob,
-                    distribution_type: distribution.type_name(),
-                    is_observed: false,
-                };
-
-                self.trace.add(site);
-                return Ok(value);
+                    self.trace.add(site);
+                    return Ok(value);
+                }
             }
-        }
 
-        // Check parameter store
-        if let Some(store) = &self.parameter_store {
-            if let Some(value) = store.get(&full_address) {
-                let log_prob = distribution.log_prob(value);
+            // Check parameter store
+            if let Some(store) = &self.parameter_store {
+                if let Some(value) = store.get(&full_address) {
+                    let log_prob = distribution.log_prob(value);
 
-                trace!(
-                    address = %full_address,
-                    value = value,
-                    log_prob = log_prob,
-                    "Using stored parameter"
-                );
+                    trace!(
+                        address = %full_address,
+                        value = value,
+                        log_prob = log_prob,
+                        "Using stored parameter"
+                    );
 
-                let site = SampleSite {
-                    address: full_address,
-                    value,
-                    log_prob,
-                    distribution_type: distribution.type_name(),
-                    is_observed: false,
-                };
+                    let site = SampleSite {
+                        address: full_address,
+                        value,
+                        log_prob,
+                        distribution_type: distribution.type_name(),
+                        is_observed: false,
+                    };
 
-                self.trace.add(site);
-                return Ok(value);
+                    self.trace.add(site);
+                    return Ok(value);
+                }
             }
-        }
 
-        // Sample new value
-        #[cfg(feature = "tracy")]
-        let _fresh_zone = tracy_client::span!("ctx_sample_fresh");
+            // Sample new value
+            let value = crate::profile_zone!("ctx_sample_fresh", distribution.sample(&mut self.rng));
+            let log_prob = distribution.log_prob(value);
 
-        let value = distribution.sample(&mut self.rng);
-        let log_prob = distribution.log_prob(value);
+            debug!(
+                address = %full_address,
+                distribution = distribution.type_name(),
+                value = value,
+                log_prob = log_prob,
+                "Sampling new value"
+            );
 
-        debug!(
-            address = %full_address,
-            distribution = distribution.type_name(),
-            value = value,
-            log_prob = log_prob,
-            "Sampling new value"
-        );
+            // Record in trace
+            let site = SampleSite {
+                address: full_address,
+                value,
+                log_prob,
+                distribution_type: distribution.type_name(),
+                is_observed: false,
+            };
 
-        // Record in trace
-        let site = SampleSite {
-            address: full_address,
-            value,
-            log_prob,
-            distribution_type: distribution.type_name(),
-            is_observed: false,
-        };
-
-        self.trace.add(site);
-        Ok(value)
+            self.trace.add(site);
+            Ok(value)
+        }) // End ctx_sample zone
     }
 
     /// Observe a value from a distribution.
@@ -237,30 +230,29 @@ impl MCMCContext {
         A: IntoAddress,
         D: Distribution,
     {
-        #[cfg(feature = "tracy")]
-        let _observe_zone = tracy_client::span!("ctx_observe");
+        crate::profile_zone!("ctx_observe", {
+            let full_address = self.make_address_from_addr(address.into_address());
+            let log_prob = distribution.log_prob(observed_value);
 
-        let full_address = self.make_address_from_addr(address.into_address());
-        let log_prob = distribution.log_prob(observed_value);
+            trace!(
+                address = %full_address,
+                distribution = distribution.type_name(),
+                observed_value = observed_value,
+                log_prob = log_prob,
+                "Observing"
+            );
 
-        trace!(
-            address = %full_address,
-            distribution = distribution.type_name(),
-            observed_value = observed_value,
-            log_prob = log_prob,
-            "Observing"
-        );
+            let site = SampleSite {
+                address: full_address,
+                value: observed_value,
+                log_prob,
+                distribution_type: distribution.type_name(),
+                is_observed: true,
+            };
 
-        let site = SampleSite {
-            address: full_address,
-            value: observed_value,
-            log_prob,
-            distribution_type: distribution.type_name(),
-            is_observed: true,
-        };
-
-        self.trace.add(site);
-        Ok(())
+            self.trace.add(site);
+            Ok(())
+        }) // End ctx_observe zone
     }
 
     /// Direct access to the execution trace (no locking).

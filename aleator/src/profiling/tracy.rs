@@ -2,8 +2,15 @@
 //!
 //! This module provides direct access to tracy-client functionality with
 //! Aleator-specific configuration and helper functions.
+//!
+//! # Design Philosophy
+//!
+//! We expose tracy functionality through clean, idiomatic Rust macros that:
+//! 1. Compile away completely when tracy is disabled
+//! 2. Provide block-based instrumentation for natural scoping
+//! 3. Enable conditional profiling to reduce overhead
 
-pub use tracy_client::{Client, span};
+pub use tracy_client::{Client, Span, span};
 
 /// Create a colored span for better visualization.
 #[macro_export]
@@ -36,22 +43,4 @@ pub fn frame_mark() {
 pub fn frame_mark_named(_name: &str) {
     // tracy-client doesn't support named frame marks, just use regular frame_mark
     tracy_client::frame_mark();
-}
-
-/// Zone color constants for visual categorization.
-pub mod colors {
-    /// MCMC operations (proposal, evaluation, acceptance)
-    pub const MCMC: u32 = 0x00FF_0000; // Red
-
-    /// Trace operations (add, update, delta)
-    pub const TRACE: u32 = 0x0000_FF00; // Green
-
-    /// Distribution operations (sample, `log_prob`)
-    pub const DISTRIBUTION: u32 = 0x0000_00FF; // Blue
-
-    /// Address interning and lookup
-    pub const ADDRESS: u32 = 0x00FF_FF00; // Yellow
-
-    /// General computation
-    pub const COMPUTE: u32 = 0x00FF_00FF; // Magenta
 }
