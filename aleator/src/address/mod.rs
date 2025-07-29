@@ -7,7 +7,9 @@
 
 pub mod intern;
 
-pub use intern::{AddressId, clear_intern_pool, get_address_string, intern_stats, intern_string};
+pub use intern::{
+    AddressId, clear_intern_pool, get_address_string, intern_stats, intern_string, register_static_address,
+};
 
 use std::fmt;
 
@@ -144,40 +146,6 @@ impl IntoAddress for (&str, i32) {
     }
 }
 
-// Common pre-defined addresses for zero overhead
-
-/// Pre-defined address for theta parameter (zero allocation).
-pub const THETA: Address = Address::const_new(0);
-/// Pre-defined address for mu parameter (zero allocation).
-pub const MU: Address = Address::const_new(1);
-/// Pre-defined address for sigma parameter (zero allocation).
-pub const SIGMA: Address = Address::const_new(2);
-/// Pre-defined address for alpha parameter (zero allocation).
-pub const ALPHA: Address = Address::const_new(3);
-/// Pre-defined address for beta parameter (zero allocation).
-pub const BETA: Address = Address::const_new(4);
-/// Pre-defined address for gamma parameter (zero allocation).
-pub const GAMMA: Address = Address::const_new(5);
-/// Pre-defined address for lambda parameter (zero allocation).
-pub const LAMBDA: Address = Address::const_new(6);
-/// Pre-defined address for tau parameter (zero allocation).
-pub const TAU: Address = Address::const_new(7);
-
-/// Initialize the pre-defined addresses in the intern pool.
-/// Call this once at program startup.
-pub fn init_common_addresses() {
-    use crate::address::intern::register_static_address;
-
-    register_static_address("theta", THETA.id());
-    register_static_address("mu", MU.id());
-    register_static_address("sigma", SIGMA.id());
-    register_static_address("alpha", ALPHA.id());
-    register_static_address("beta", BETA.id());
-    register_static_address("gamma", GAMMA.id());
-    register_static_address("lambda", LAMBDA.id());
-    register_static_address("tau", TAU.id());
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -194,15 +162,6 @@ mod tests {
         assert_eq!(a1.id(), a2.id());
         assert_eq!(a1.id(), a3.id());
         assert_eq!(a1.id(), a4.id());
-    }
-
-    #[test]
-    fn test_const_addresses() {
-        init_common_addresses();
-
-        // Const addresses should match their string equivalents
-        let theta_str = "theta".into_address();
-        assert_eq!(THETA.as_str(), theta_str.as_str());
     }
 
     #[test]

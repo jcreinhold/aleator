@@ -56,15 +56,6 @@ impl InternPool {
         // Check if it's a pre-registered static address
         for (&id, registered) in &self.static_registry {
             if registered.as_ref() == s {
-                // Add to normal intern tables for consistency
-                self.string_to_id.insert(registered.clone(), id);
-                // For static addresses, ensure we have the right slot
-                if let AddressId::Simple(raw_id) = id {
-                    while self.id_to_string.len() <= raw_id as usize {
-                        self.id_to_string.push(Box::from(""));
-                    }
-                    self.id_to_string[raw_id as usize] = registered.clone();
-                }
                 trace!(string = s, id = ?id, "Found pre-registered static address");
                 return id;
             }
@@ -91,6 +82,19 @@ impl InternPool {
     /// Used for const addresses defined at compile time.
     fn register_static(&mut self, s: &str, id: AddressId) {
         let boxed: Box<str> = s.into();
+
+        // Also ensure the id_to_string vector has space for this ID
+        if let AddressId::Simple(raw_id) = id {
+            // Expand the vector to accommodate this ID
+            while self.id_to_string.len() <= raw_id as usize {
+                self.id_to_string.push(Box::from(""));
+            }
+            // Store the string at the correct index
+            self.id_to_string[raw_id as usize] = boxed.clone();
+            // Also add to string_to_id map
+            self.string_to_id.insert(boxed.clone(), id);
+        }
+
         self.static_registry.insert(id, boxed);
         debug!(string = s, id = ?id, "Registered static address");
     }
@@ -203,25 +207,6 @@ pub fn clear_intern_pool() {
     });
 }
 
-/// Initialize common addresses for the current thread.
-///
-/// This should be called at the start of each thread to ensure
-/// const addresses are properly registered.
-pub fn init_common_addresses() {
-    use crate::address::{ALPHA, BETA, GAMMA, LAMBDA, MU, SIGMA, THETA};
-
-    // Register const addresses in this thread's pool
-    register_static_address("theta", THETA.0);
-    register_static_address("mu", MU.0);
-    register_static_address("sigma", SIGMA.0);
-    register_static_address("alpha", ALPHA.0);
-    register_static_address("beta", BETA.0);
-    register_static_address("gamma", GAMMA.0);
-    register_static_address("lambda", LAMBDA.0);
-
-    trace!("Initialized common addresses for thread");
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -234,6 +219,7 @@ mod tests {
         let test_str = "test_string_interning_unique";
         let other_str = "other_string_interning_unique";
 
+        // First intern will trigger automatic initialization
         let id1 = intern_string(test_str);
         let id2 = intern_string(test_str);
         let id3 = intern_string(other_str);
@@ -244,8 +230,13 @@ mod tests {
         assert_ne!(id1, id3);
 
         // Should be able to get strings back
-        assert_eq!(get_address_string(id1), Some(test_str.to_string()));
-        assert_eq!(get_address_string(id3), Some(other_str.to_string()));
+        let retrieved1 = get_address_string(id1);
+        let retrieved3 = get_address_string(id3);
+
+        assert!(retrieved1.is_some());
+        assert!(retrieved3.is_some());
+        assert_eq!(retrieved1.unwrap(), test_str);
+        assert_eq!(retrieved3.unwrap(), other_str);
     }
 
     #[test]
@@ -286,21 +277,23 @@ mod tests {
         // Each thread should have its own pool
         let handle = thread::spawn(|| {
             clear_intern_pool();
+
+            // Intern a test string
             let id = intern_string("thread_test");
-            get_address_string(id)
+
+            // The ID should be valid and retrievable in this thread
+            let retrieved = get_address_string(id);
+            assert!(retrieved.is_some());
+            assert_eq!(retrieved.unwrap(), "thread_test");
+
+            // Return success
+            "Thread test passed"
         });
 
-        let thread_result = handle.join().unwrap();
+        let result = handle.join().unwrap();
+        assert_eq!(result, "Thread test passed");
 
-        // Main thread shouldn't see the other thread's string
-        // unless it interns it too
-        let _main_stats = intern_stats();
-
-        // The string from the other thread should exist there
-        assert_eq!(thread_result, Some("thread_test".to_string()));
-
-        // But our stats shouldn't include it
-        // (unless we happened to intern "thread_test" in other tests)
-        // This is the nature of thread-local storage
+        // Main thread has its own independent pool
+        // Thread-local storage means each thread is isolated
     }
 }

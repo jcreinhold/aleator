@@ -111,9 +111,9 @@ impl Default for TransformRegistry {
 /// Helper to determine transform based on distribution type
 pub fn transform_for_distribution(distribution_name: &str) -> &'static str {
     match distribution_name {
-        "Beta" | "Bernoulli" | "Binomial" => "logit",
+        "Beta" => "logit",
         "Gamma" | "Exponential" | "ChiSquared" | "InverseGamma" => "log",
-        _ => "identity", // Default to unconstrained
+        _ => "identity", // Default to unconstrained (including discrete like Bernoulli)
     }
 }
 
@@ -175,7 +175,7 @@ mod registry_tests {
     #[test]
     fn test_distribution_mapping() {
         assert_eq!(transform_for_distribution("Beta"), "logit");
-        assert_eq!(transform_for_distribution("Bernoulli"), "logit");
+        assert_eq!(transform_for_distribution("Bernoulli"), "identity");
         assert_eq!(transform_for_distribution("Gamma"), "log");
         assert_eq!(transform_for_distribution("Exponential"), "log");
         assert_eq!(transform_for_distribution("Normal"), "identity");

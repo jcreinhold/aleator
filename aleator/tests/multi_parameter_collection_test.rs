@@ -73,7 +73,7 @@ fn test_multi_parameter_collection() {
 
     let tau_meta = result.get_parameter_metadata_static("tau").unwrap();
     assert_eq!(tau_meta.distribution_type, "Gamma");
-    assert_eq!(tau_meta.transform_type, "log");
+    assert_eq!(tau_meta.transform_type, "identity");
 
     // Verify samples are changing (not stuck)
     let mu_variance = statistical_variance(mu_samples);

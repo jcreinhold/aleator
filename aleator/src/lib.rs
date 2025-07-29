@@ -28,7 +28,7 @@ pub mod context;
 pub mod inference;
 
 // Re-export address types
-pub use address::{Address, AddressId, IntoAddress, init_common_addresses};
+pub use address::{Address, AddressId, IntoAddress};
 
 // Maintain original exports
 // Re-export the core Distribution trait

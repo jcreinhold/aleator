@@ -30,9 +30,6 @@ use super::traits::{MCMCSampler, ScalarState};
 use crate::address::Address;
 use crate::context::{ContextError, ExecutionTrace, MCMCContext};
 use crate::inference::results::{ParameterMetadata, ParameterSamples};
-use crate::inference::transforms::{
-    IdentityTransform, LogTransform, LogitTransform, ParameterTransform, transform_for_distribution,
-};
 use crate::inference::{ChainDiagnostics, InferenceError, MCMCConfig, MCMCResult};
 use aleator_core::distributions::{Distribution, normal, uniform};
 use aleator_core::sampling::new_rng_seeded;
@@ -53,8 +50,6 @@ struct ParameterInfo {
     address: Address,
     /// Distribution type (e.g., "Normal", "Beta", "Categorical")
     distribution_type: &'static str,
-    /// Transform name for unconstrained space
-    transform_name: &'static str,
     /// Step size for proposals (adaptive during warmup)
     step_size: f64,
     /// Number of accepted proposals
@@ -64,33 +59,21 @@ struct ParameterInfo {
 }
 
 impl ParameterInfo {
-    /// Get the transform for this parameter.
-    fn get_transform(&self) -> Box<dyn ParameterTransform> {
-        match self.transform_name {
-            "logit" => Box::new(LogitTransform),
-            "log" => Box::new(LogTransform),
-            _ => Box::new(IdentityTransform),
-        }
-    }
-}
-
-impl ParameterInfo {
     /// Create a new parameter info from a sample site.
     fn from_site(site: &crate::context::SampleSite) -> Self {
-        let transform_name = transform_for_distribution(site.distribution_type);
-
         // Default step size based on distribution type
         let step_size = match site.distribution_type {
             // Smaller for bounded distributions
             "Beta" | "Uniform" => 0.1,
             "Normal" => 1.0,
+            "Gamma" | "Exponential" => 0.3,
+            "Bernoulli" => 0.0, // Not used for flip proposals
             _ => 0.5,
         };
 
         Self {
             address: site.address,
             distribution_type: site.distribution_type,
-            transform_name,
             step_size,
             accepts: 0,
             proposals: 0,
@@ -212,9 +195,6 @@ impl MetropolisHastings {
     where
         F: Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync,
     {
-        // Initialize thread-local addresses for parallel execution
-        crate::address::init_common_addresses();
-
         let mut rng = new_rng_seeded(config.seed.unwrap_or(0) + chain_id as u64);
 
         let mut samples = Vec::with_capacity(config.samples);
@@ -277,21 +257,16 @@ impl MetropolisHastings {
 
             param.proposals += 1;
 
-            // Get current value in unconstrained space
+            // Get current value
             let current_site = current_trace
                 .get(&param.address)
                 .ok_or_else(|| InferenceError::Algorithm("Parameter not found in trace".to_string()))?;
-            let transform = param.get_transform();
-            let current_unconstrained = transform.transform(current_site.value);
 
-            // Propose new value
-            let proposal_unconstrained = Self::propose_value(param, current_unconstrained, &mut rng);
+            // Propose new value directly in native space
+            let proposal = Self::propose_value(param, current_site.value, &mut rng);
 
-            // Transform to constrained space
-            let proposal_constrained = transform.inverse_transform(proposal_unconstrained);
-
-            // Check validity
-            if !transform.is_valid_constrained(proposal_constrained) {
+            // Check validity based on distribution type
+            if !Self::is_valid_proposal(param.distribution_type, proposal) {
                 continue;
             }
 
@@ -300,21 +275,14 @@ impl MetropolisHastings {
                 debug!(
                     iteration = i,
                     parameter = %param.address,
-                    proposed_value = proposal_constrained,
+                    proposed_value = proposal,
                     current_value = current_site.value,
                     "Random scan proposal"
                 );
             }
 
             // Evaluate at proposed value
-            let proposed_state_result = Self::evaluate_at_parameter(
-                &program,
-                proposal_constrained,
-                &current_trace,
-                &param.address,
-                &*transform,
-                proposal_unconstrained,
-            );
+            let proposed_state_result = Self::evaluate_at_parameter(&program, proposal, &current_trace, &param.address);
 
             // Handle acceptance/rejection
             match proposed_state_result {
@@ -328,7 +296,7 @@ impl MetropolisHastings {
                         // Update trace with new value
                         current_trace.update_value(
                             &param.address,
-                            proposal_constrained,
+                            proposal,
                             proposed_state.log_prob - current_log_prob + current_site.log_prob,
                         );
                         current_log_prob = proposed_state.log_prob;
@@ -447,25 +415,56 @@ impl MetropolisHastings {
     /// Propose a new value for a parameter based on its type.
     fn propose_value(param: &ParameterInfo, current: f64, rng: &mut fastrand::Rng) -> f64 {
         match param.distribution_type {
-            // Continuous distributions use Gaussian random walk
-            "Normal" | "Beta" | "Gamma" | "Uniform" | "Exponential" => {
-                let proposal_dist = normal(current, param.step_size);
-                proposal_dist.sample(rng)
+            // Normal: simple Gaussian random walk
+            "Normal" => normal(current, param.step_size).sample(rng),
+
+            // Beta/Uniform: Gaussian walk with reflection at boundaries
+            "Beta" => {
+                let proposed = normal(current, param.step_size).sample(rng);
+                // Reflect at boundaries
+                if proposed <= 0.0 {
+                    -proposed.min(0.99)
+                } else if proposed >= 1.0 {
+                    2.0 - proposed.max(0.01)
+                } else {
+                    proposed
+                }
             }
-            // Bernoulli uses flip proposal
-            "Bernoulli" => {
-                1.0 - current // Flip between 0 and 1
+
+            "Uniform" => {
+                // For uniform, we don't know the bounds here, so just use Gaussian walk
+                // and let is_valid_proposal handle bounds checking
+                normal(current, param.step_size).sample(rng)
             }
-            // Categorical would need more information (number of categories)
-            // For now, treat as continuous
+
+            // Gamma/Exponential: work on log scale for better mixing
+            "Gamma" | "Exponential" => {
+                let log_current = current.ln();
+                let log_proposed = normal(log_current, param.step_size).sample(rng);
+                log_proposed.exp()
+            }
+
+            // Bernoulli: deterministic flip
+            "Bernoulli" => 1.0 - current,
+
+            // Default: Gaussian random walk
             _ => {
                 trace!(
                     distribution = param.distribution_type,
                     "Unknown distribution type, using Gaussian proposal"
                 );
-                let proposal_dist = normal(current, param.step_size);
-                proposal_dist.sample(rng)
+                normal(current, param.step_size).sample(rng)
             }
+        }
+    }
+
+    /// Check if a proposed value is valid for a distribution type.
+    fn is_valid_proposal(distribution_type: &str, value: f64) -> bool {
+        match distribution_type {
+            "Beta" | "Bernoulli" => (0.0..=1.0).contains(&value),
+            "Gamma" | "Exponential" => value > 0.0,
+            "Uniform" => true, // We don't know bounds, so accept all
+            _ => value.is_finite(),
         }
     }
 
@@ -475,8 +474,6 @@ impl MetropolisHastings {
         parameter_value: f64,
         template_trace: &ExecutionTrace,
         parameter_address: &Address,
-        transform: &dyn ParameterTransform,
-        unconstrained_value: f64,
     ) -> Result<ScalarState, InferenceError>
     where
         F: Fn(&mut MCMCContext) -> Result<f64, ContextError>,
@@ -524,11 +521,7 @@ impl MetropolisHastings {
         // Extract the total log probability
         let log_prob = replay_ctx.trace().total_log_prob();
 
-        // Add Jacobian correction for the transform
-        let log_jacobian = transform.log_abs_det_jacobian(unconstrained_value);
-        let corrected_log_prob = log_prob + log_jacobian;
-
-        Ok(ScalarState::new(unconstrained_value, corrected_log_prob))
+        Ok(ScalarState::new(parameter_value, log_prob))
     }
 }
 
@@ -649,7 +642,7 @@ impl MCMCSampler for MetropolisHastings {
 
                 let metadata = ParameterMetadata {
                     distribution_type: param.distribution_type,
-                    transform_type: param.transform_name,
+                    transform_type: "identity", // No transforms in new design
                     initial_value,
                 };
                 parameter_samples.metadata.insert(param.address, metadata);

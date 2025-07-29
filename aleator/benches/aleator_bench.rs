@@ -10,7 +10,7 @@
 //! 4. Memory allocation patterns
 //! 5. Composite workloads (multi-parameter models)
 
-use aleator::address::{IntoAddress, THETA, intern_string};
+use aleator::address::{IntoAddress, intern_string};
 use aleator::context::{Context, MCMCContext, ProbabilisticContext};
 use aleator::{
     beta, gamma,
@@ -33,11 +33,6 @@ use std::time::Duration;
 /// the expected performance improvement.
 fn bench_address_performance(c: &mut Criterion) {
     let mut group = c.benchmark_group("address_system");
-
-    // Const addresses: compile-time, zero cost
-    group.bench_function("const_address_usage", |b| {
-        b.iter(|| black_box(THETA));
-    });
 
     // Static string addresses: pointer caching
     group.bench_function("static_string_address", |b| {
