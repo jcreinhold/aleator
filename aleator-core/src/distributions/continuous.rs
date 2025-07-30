@@ -4,7 +4,7 @@
 //! overhead of tensor abstractions. For gradient-based inference requiring
 //! autodiff, use the tensor-based distributions in `aleator-tensor` crate.
 
-use super::{Distribution, DistributionInfo, type_ids};
+use super::{Distribution, DistributionError, DistributionInfo, type_ids};
 use core::f64::consts::PI;
 
 /// Normal (Gaussian) distribution.
@@ -41,14 +41,28 @@ impl Normal {
     ///
     /// Panics if `std <= 0`.
     #[must_use]
+    #[allow(clippy::panic, clippy::expect_used)]
     pub fn new(mean: f64, std: f64) -> Self {
-        assert!(std > 0.0, "Standard deviation must be positive, got {std}");
-        Self {
+        Self::try_new(mean, std).expect("Invalid Normal distribution parameters")
+    }
+
+    /// Try to create a new normal distribution.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `std <= 0`.
+    pub fn try_new(mean: f64, std: f64) -> Result<Self, DistributionError> {
+        if std <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Standard deviation must be positive, got {std}"
+            )));
+        }
+        Ok(Self {
             mean,
             std,
             log_std: std.ln(),
             log_2pi_std_sq: (2.0 * PI * std * std).ln(),
-        }
+        })
     }
 
     /// Standard normal distribution (mean=0, std=1).
@@ -141,15 +155,29 @@ impl Uniform {
     ///
     /// Panics if `min >= max`.
     #[must_use]
+    #[allow(clippy::panic, clippy::expect_used)]
     pub fn new(min: f64, max: f64) -> Self {
-        assert!(min < max, "min must be less than max, got [{min}, {max})");
+        Self::try_new(min, max).expect("Invalid Uniform distribution parameters")
+    }
+
+    /// Try to create a new uniform distribution.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `min >= max`.
+    pub fn try_new(min: f64, max: f64) -> Result<Self, DistributionError> {
+        if min >= max {
+            return Err(DistributionError::InvalidParameter(format!(
+                "min must be less than max, got [{min}, {max})"
+            )));
+        }
         let width = max - min;
-        Self {
+        Ok(Self {
             min,
             max,
             width,
             neg_log_width: -(width.ln()),
-        }
+        })
     }
 
     /// Standard uniform distribution over [0, 1).
@@ -235,10 +263,28 @@ impl Beta {
     ///
     /// Panics if `alpha <= 0` or `beta <= 0`.
     #[must_use]
+    #[allow(clippy::panic, clippy::expect_used)]
     pub fn new(alpha: f64, beta: f64) -> Self {
-        assert!(alpha > 0.0, "Alpha must be positive, got {alpha}");
-        assert!(beta > 0.0, "Beta must be positive, got {beta}");
-        Self { alpha, beta }
+        Self::try_new(alpha, beta).expect("Invalid Beta distribution parameters")
+    }
+
+    /// Try to create a new beta distribution.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `alpha <= 0` or `beta <= 0`.
+    pub fn try_new(alpha: f64, beta: f64) -> Result<Self, DistributionError> {
+        if alpha <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Alpha must be positive, got {alpha}"
+            )));
+        }
+        if beta <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Beta must be positive, got {beta}"
+            )));
+        }
+        Ok(Self { alpha, beta })
     }
 
     /// Uniform distribution (Beta(1, 1)).
@@ -331,16 +377,43 @@ impl Gamma {
     ///
     /// Panics if `shape <= 0` or `rate <= 0`.
     #[must_use]
+    #[allow(clippy::panic, clippy::expect_used)]
     pub fn new(shape: f64, rate: f64) -> Self {
-        assert!(shape > 0.0, "Shape must be positive, got {shape}");
-        assert!(rate > 0.0, "Rate must be positive, got {rate}");
-        Self { shape, rate }
+        Self::try_new(shape, rate).expect("Invalid Gamma distribution parameters")
+    }
+
+    /// Try to create a new gamma distribution with shape and rate parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `shape <= 0` or `rate <= 0`.
+    pub fn try_new(shape: f64, rate: f64) -> Result<Self, DistributionError> {
+        if shape <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Shape must be positive, got {shape}"
+            )));
+        }
+        if rate <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Rate must be positive, got {rate}"
+            )));
+        }
+        Ok(Self { shape, rate })
     }
 
     /// Exponential distribution (Gamma(1, rate)).
     #[must_use]
     pub fn exponential(rate: f64) -> Self {
         Self::new(1.0, rate)
+    }
+
+    /// Try to create an exponential distribution (Gamma(1, rate)).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `rate <= 0`.
+    pub fn try_exponential(rate: f64) -> Result<Self, DistributionError> {
+        Self::try_new(1.0, rate)
     }
 
     /// Get the shape parameter.

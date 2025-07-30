@@ -3,7 +3,7 @@
 //! All distributions work directly with f64 values, eliminating the 10-100x
 //! overhead of tensor abstractions.
 
-use super::{Distribution, DistributionInfo, type_ids};
+use super::{Distribution, DistributionError, DistributionInfo, type_ids};
 
 /// Bernoulli distribution (coin flip).
 ///
@@ -38,18 +38,32 @@ impl Bernoulli {
     ///
     /// Panics if `p` is not in [0, 1].
     #[must_use]
+    #[allow(clippy::panic, clippy::expect_used)]
     pub fn new(p: f64) -> Self {
-        assert!((0.0..=1.0).contains(&p), "Probability must be in [0, 1], got {p}");
+        Self::try_new(p).expect("Invalid Bernoulli distribution parameters")
+    }
+
+    /// Try to create a new Bernoulli distribution.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `p` is not in [0, 1].
+    pub fn try_new(p: f64) -> Result<Self, DistributionError> {
+        if !(0.0..=1.0).contains(&p) {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Probability must be in [0, 1], got {p}"
+            )));
+        }
 
         // Precompute log probabilities, handling edge cases
         let log_p = if p > 0.0 { p.ln() } else { f64::NEG_INFINITY };
         let log_1_minus_p = if p < 1.0 { (1.0 - p).ln() } else { f64::NEG_INFINITY };
 
-        Self {
+        Ok(Self {
             p,
             log_p,
             log_1_minus_p,
-        }
+        })
     }
 
     /// Create from probability with safety checks for MCMC.
@@ -173,12 +187,32 @@ impl Categorical {
     ///
     /// Panics if weights are empty or all non-positive.
     #[must_use]
+    #[allow(clippy::panic, clippy::expect_used)]
     pub fn new(weights: &[f64]) -> Self {
-        assert!(!weights.is_empty(), "Weights cannot be empty");
+        Self::try_new(weights).expect("Invalid Categorical distribution parameters")
+    }
+
+    /// Try to create a new categorical distribution.
+    ///
+    /// Weights are automatically normalized to sum to 1.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if weights are empty or all non-positive.
+    pub fn try_new(weights: &[f64]) -> Result<Self, DistributionError> {
+        if weights.is_empty() {
+            return Err(DistributionError::InvalidParameter(
+                "Weights cannot be empty".to_string(),
+            ));
+        }
 
         // Compute sum for normalization
         let sum: f64 = weights.iter().sum();
-        assert!(sum > 0.0, "Weights must sum to positive value, got {sum}");
+        if sum <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Weights must sum to positive value, got {sum}"
+            )));
+        }
 
         // Normalize probabilities
         let probs: Vec<f64> = weights.iter().map(|&w| w / sum).collect();
@@ -201,7 +235,7 @@ impl Categorical {
             .map(|&p| if p > 0.0 { p.ln() } else { f64::NEG_INFINITY })
             .collect();
 
-        Self { probs, cdf, log_probs }
+        Ok(Self { probs, cdf, log_probs })
     }
 
     /// Create a uniform categorical distribution.
@@ -212,8 +246,24 @@ impl Categorical {
     ///
     /// Panics if `n == 0`.
     #[must_use]
+    #[allow(clippy::panic, clippy::expect_used)]
     pub fn uniform(n: usize) -> Self {
-        assert!(n > 0, "Number of categories must be positive");
+        Self::try_uniform(n).expect("Invalid Categorical distribution parameters")
+    }
+
+    /// Try to create a uniform categorical distribution.
+    ///
+    /// All categories have equal probability 1/n.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `n == 0`.
+    pub fn try_uniform(n: usize) -> Result<Self, DistributionError> {
+        if n == 0 {
+            return Err(DistributionError::InvalidParameter(
+                "Number of categories must be positive".to_string(),
+            ));
+        }
 
         #[allow(clippy::cast_precision_loss)] // Safe for reasonable category counts
         let p = 1.0 / n as f64;
@@ -225,7 +275,7 @@ impl Categorical {
         #[allow(clippy::cast_precision_loss)] // Safe for reasonable category counts
         let cdf: Vec<f64> = (1..=n).map(|i| i as f64 / n as f64).collect();
 
-        Self { probs, cdf, log_probs }
+        Ok(Self { probs, cdf, log_probs })
     }
 
     /// Get the number of categories.

@@ -25,7 +25,7 @@ pub mod sampling;
 pub mod test_utils;
 
 // === Core Traits ===
-pub use distributions::Distribution;
+pub use distributions::{Distribution, DistributionError};
 
 // === Distribution Factory Functions ===
 pub use distributions::{bernoulli, beta, categorical, gamma, normal, uniform};
