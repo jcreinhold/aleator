@@ -6,6 +6,7 @@
 //! **Note**: This module is intended for internal testing only.
 
 #![allow(dead_code)] // These utilities may not all be used immediately
+#![allow(clippy::unwrap_used, clippy::expect_used)] // Test utilities can use unwrap
 
 use crate::sampling::new_rng_seeded;
 

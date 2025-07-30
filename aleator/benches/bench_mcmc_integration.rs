@@ -1,4 +1,6 @@
 //! MCMC integration benchmarks - end-to-end model performance.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 //!
 //! This benchmark suite tests complete MCMC workflows with realistic models:
 //!

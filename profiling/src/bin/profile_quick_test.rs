@@ -3,6 +3,8 @@
 //! This binary runs a simple MCMC model to test that profiling
 //! infrastructure is working correctly.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use aleator::context::MCMCContext;
 use aleator::inference::MCMCConfig;
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};

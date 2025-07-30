@@ -1,5 +1,7 @@
 //! Integration tests for the scalar-first API.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use aleator::context::{Context, MCMCContext};
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
 use aleator::inference::{ForwardSampling, InferenceConfig, MCMCConfig, infer};

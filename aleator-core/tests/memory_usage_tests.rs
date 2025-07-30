@@ -7,6 +7,7 @@
 //! Running them concurrently will cause flaky failures.
 
 #![allow(clippy::many_single_char_names)]
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use aleator_core::distributions::{Distribution, beta, categorical, gamma, normal, uniform};
 use aleator_core::test_utils::test_rng;

@@ -5,6 +5,8 @@
 //! includes the exact mathematical derivation to verify MCMC convergence
 //! to the correct posterior distribution.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use aleator::context::MCMCContext;
 use aleator::inference::MCMCConfig;
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};

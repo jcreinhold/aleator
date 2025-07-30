@@ -79,7 +79,7 @@ impl ServiceHealth {
         }
 
         let mut sorted = self.response_times.clone();
-        sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
         let idx = (sorted.len() as f64 * 0.95) as usize;
         Some(sorted[idx.min(sorted.len() - 1)])
     }
@@ -217,7 +217,7 @@ fn select_service_endpoint(services: &[ServiceHealth]) -> Option<usize> {
         return scores
             .iter()
             .enumerate()
-            .max_by(|(_, a), (_, b)| a.partial_cmp(b).unwrap())
+            .max_by(|(_, a), (_, b)| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
             .map(|(i, _)| i);
     }
 

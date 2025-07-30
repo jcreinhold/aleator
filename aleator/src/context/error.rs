@@ -32,4 +32,8 @@ pub enum ContextError {
     /// RNG error.
     #[error("RNG error: {0}")]
     Rng(String),
+
+    /// Concurrency error (lock poisoned).
+    #[error("Concurrency error: {0}")]
+    ConcurrencyError(String),
 }

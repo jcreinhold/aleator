@@ -1,5 +1,7 @@
 //! Validates that the bijective encoding optimization fixes the sparsity issue.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use aleator::context::MCMCContext;
 use aleator_core::distributions::{bernoulli, normal};
 

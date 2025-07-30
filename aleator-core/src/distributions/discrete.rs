@@ -301,6 +301,7 @@ impl Distribution for Categorical {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use crate::sampling::new_rng;
@@ -366,7 +367,7 @@ mod tests {
 
         // All probabilities should be 1/6
         for i in 0..6 {
-            assert!((dist.prob(i).unwrap() - 1.0 / 6.0).abs() < 1e-10);
+            assert!((dist.prob(i).expect("prob should exist for valid index") - 1.0 / 6.0).abs() < 1e-10);
         }
 
         let mut rng = new_rng();
@@ -393,10 +394,10 @@ mod tests {
         assert!(dist.num_categories() == 4);
 
         // Check normalized probabilities
-        assert!((dist.prob(0).unwrap() - 0.1).abs() < 1e-10);
-        assert!((dist.prob(1).unwrap() - 0.2).abs() < 1e-10);
-        assert!((dist.prob(2).unwrap() - 0.3).abs() < 1e-10);
-        assert!((dist.prob(3).unwrap() - 0.4).abs() < 1e-10);
+        assert!((dist.prob(0).expect("prob should exist for index 0") - 0.1).abs() < 1e-10);
+        assert!((dist.prob(1).expect("prob should exist for index 1") - 0.2).abs() < 1e-10);
+        assert!((dist.prob(2).expect("prob should exist for index 2") - 0.3).abs() < 1e-10);
+        assert!((dist.prob(3).expect("prob should exist for index 3") - 0.4).abs() < 1e-10);
     }
 
     #[test]

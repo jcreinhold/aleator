@@ -3,6 +3,8 @@
 //! This program profiles the performance improvements from eliminating
 //! trace cloning during MCMC proposal evaluation.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use aleator::MCMCConfig;
 use aleator::context::MCMCContext;
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};

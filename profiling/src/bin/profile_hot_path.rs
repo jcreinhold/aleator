@@ -11,6 +11,8 @@
 //! - Trace storage/lookup overhead
 //! - Any unexpected allocations
 
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use aleator::context::MCMCContext;
 use aleator_core::distributions::{bernoulli, beta};
 use aleator_profiling::common;

@@ -2,6 +2,8 @@
 //!
 //! This benchmark suite tests forward sampling and other non-MCMC inference
 //! approaches that complement Metropolis-Hastings sampling:
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 //!
 //! 1. **Prior Sampling**: Forward sampling from prior distributions
 //! 2. **Conditional Sampling**: Sampling conditioned on partial observations

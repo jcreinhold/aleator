@@ -8,7 +8,7 @@ use crate::error::context_error_to_pyerr;
 use crate::trace::PyExecutionTrace;
 use aleator::Context as RustContext;
 use aleator::context::ProbabilisticContext;
-use pyo3::exceptions::PyTypeError;
+use pyo3::exceptions::{PyRuntimeError, PyTypeError};
 use pyo3::prelude::*;
 use std::sync::{Arc, Mutex};
 
@@ -77,7 +77,10 @@ impl PyContext {
     ///     >>> x = ctx.sample("x", aleator.normal(0.0, 1.0))
     #[pyo3(signature = (name, distribution))]
     fn sample(&self, name: &str, distribution: &Bound<'_, PyAny>) -> PyResult<f64> {
-        let mut ctx = self.context.lock().unwrap();
+        let mut ctx = self
+            .context
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("Context lock poisoned"))?;
 
         // Try each distribution type
         if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
@@ -116,7 +119,10 @@ impl PyContext {
     ///     >>> ctx.observe("y", aleator.normal(0.0, 1.0), 1.5)
     #[pyo3(signature = (name, distribution, value))]
     fn observe(&self, name: &str, distribution: &Bound<'_, PyAny>, value: f64) -> PyResult<()> {
-        let mut ctx = self.context.lock().unwrap();
+        let mut ctx = self
+            .context
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("Context lock poisoned"))?;
 
         // Try each distribution type
         if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
@@ -154,7 +160,10 @@ impl PyContext {
     ///     >>> x = ctx.sample("x", aleator.normal(0, 1))
     ///     >>> ctx.exit_scope()
     fn enter_scope(&self, name: &str) -> PyResult<()> {
-        self.context.lock().unwrap().enter_scope(name.to_string());
+        self.context
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("Context lock poisoned"))?
+            .enter_scope(name.to_string());
         Ok(())
     }
 
@@ -163,7 +172,10 @@ impl PyContext {
     /// Examples:
     ///     >>> ctx.exit_scope()
     fn exit_scope(&self) -> PyResult<()> {
-        self.context.lock().unwrap().exit_scope();
+        self.context
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("Context lock poisoned"))?
+            .exit_scope();
         Ok(())
     }
 
@@ -176,7 +188,12 @@ impl PyContext {
     ///     >>> trace = ctx.get_trace()
     ///     >>> print(trace.total_log_prob)
     fn get_trace(&self) -> PyResult<PyExecutionTrace> {
-        let trace = self.context.lock().unwrap().trace().map_err(context_error_to_pyerr)?;
+        let trace = self
+            .context
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("Context lock poisoned"))?
+            .trace()
+            .map_err(context_error_to_pyerr)?;
         Ok(PyExecutionTrace::from_native_trace(&trace))
     }
 
@@ -189,14 +206,19 @@ impl PyContext {
     fn reset(&self) -> PyResult<()> {
         self.context
             .lock()
-            .unwrap()
+            .map_err(|_| PyRuntimeError::new_err("Context lock poisoned"))?
             .clear_trace()
             .map_err(context_error_to_pyerr)?;
         Ok(())
     }
 
     fn __repr__(&self) -> String {
-        let trace = self.context.lock().unwrap().trace().unwrap_or_default();
+        let trace = self
+            .context
+            .lock()
+            .ok()
+            .and_then(|ctx| ctx.trace().ok())
+            .unwrap_or_default();
         format!(
             "Context(samples={}, observations={})",
             trace.sites().iter().filter(|s| !s.is_observed).count(),

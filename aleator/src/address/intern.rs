@@ -208,6 +208,7 @@ pub fn clear_intern_pool() {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 
@@ -235,8 +236,8 @@ mod tests {
 
         assert!(retrieved1.is_some());
         assert!(retrieved3.is_some());
-        assert_eq!(retrieved1.unwrap(), test_str);
-        assert_eq!(retrieved3.unwrap(), other_str);
+        assert_eq!(retrieved1.expect("test_str should be interned"), test_str);
+        assert_eq!(retrieved3.expect("other_str should be interned"), other_str);
     }
 
     #[test]

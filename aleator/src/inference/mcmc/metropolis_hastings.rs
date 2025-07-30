@@ -282,11 +282,18 @@ impl MetropolisHastings {
                     // overhead of dynamic address lookups. This is safe because we know
                     // all parameters exist in the trace (established during initialization).
                     for param in &parameters {
-                        // SAFETY: We know the parameter exists in both the trace and our storage
-                        // because we initialized both from the same parameter list. The unwrap()
-                        // calls here are safe and avoid the overhead of redundant error checking.
-                        let site = current_trace.get(&param.address).unwrap();
-                        let param_samples = parameter_samples.get_mut(&param.address).unwrap();
+                        // Get the parameter value from the trace. This should always succeed
+                        // because we initialized the parameter list from the trace, but we handle
+                        // the error case for robustness.
+                        let site = current_trace.get(&param.address).ok_or_else(|| {
+                            InferenceError::Algorithm(format!(
+                                "Parameter {} not found in trace during sampling",
+                                param.address
+                            ))
+                        })?;
+                        let param_samples = parameter_samples.get_mut(&param.address).ok_or_else(|| {
+                            InferenceError::Algorithm(format!("Parameter {} not found in samples map", param.address))
+                        })?;
                         param_samples.push(site.value);
                     }
                 }
@@ -765,12 +772,16 @@ impl MCMCSampler for MetropolisHastings {
             // Combine samples from all chains. We iterate over addresses from the first chain
             // to ensure consistent ordering. All chains have the same parameters by construction.
             for address in first_chain_params.keys() {
-                // Collect per-chain samples. We know all chains have the same parameters,
-                // so we can safely unwrap here for better performance.
+                // Collect per-chain samples. All chains should have the same parameters
+                // by construction, but we handle the error case for robustness.
                 let chain_samples: Vec<Vec<f64>> = all_param_samples
                     .iter()
-                    .map(|chain_params| chain_params.get(address).unwrap().clone())
-                    .collect();
+                    .map(|chain_params| {
+                        chain_params.get(address).cloned().ok_or_else(|| {
+                            InferenceError::Algorithm(format!("Parameter {address} not found in chain results"))
+                        })
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
 
                 // Pre-calculate total sample count for efficient allocation
                 let total_samples = chain_samples.iter().map(std::vec::Vec::len).sum();

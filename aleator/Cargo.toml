@@ -40,28 +40,24 @@ proptest = { workspace = true }
 
 [[bench]]
 harness = false
-name = "aleator_bench"
+name = "bench_mcmc_quick"
 
 [[bench]]
 harness = false
-name = "parallel_speedup"
+name = "bench_mcmc_micro"
 
 [[bench]]
 harness = false
-name = "multiparameter"
+name = "bench_mcmc_integration"
 
 [[bench]]
 harness = false
-name = "mcmc_inference"
+name = "bench_mcmc_parallel"
 
 [[bench]]
 harness = false
-name = "mcmc_micro_benchmarks"
+name = "bench_core_primitives"
 
 [[bench]]
 harness = false
-name = "mcmc_quick_benchmarks"
-
-[[bench]]
-harness = false
-name = "debug_bench"
+name = "bench_forward_sampling"

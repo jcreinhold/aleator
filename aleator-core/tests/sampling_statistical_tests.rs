@@ -26,6 +26,7 @@
 
 #![allow(clippy::cast_sign_loss)]
 #![allow(clippy::cast_possible_truncation)]
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use aleator_core::sampling::*;
 use aleator_core::test_utils::ks_statistic;

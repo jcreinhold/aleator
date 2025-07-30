@@ -80,10 +80,9 @@ impl Sensor {
         let observed_offset = measured_value - reference_value;
         self.bias = -observed_offset; // Correct for the observed bias
         self.hours_since_calibration = 0.0;
-        self.calibration_history.push((
-            self.calibration_history.last().unwrap().0 + self.hours_since_calibration,
-            observed_offset,
-        ));
+        let last_time = self.calibration_history.last().map_or(0.0, |(time, _)| *time);
+        self.calibration_history
+            .push((last_time + self.hours_since_calibration, observed_offset));
     }
 
     /// Estimate when recalibration is needed based on tolerance
@@ -221,7 +220,7 @@ fn redundant_sensors_example() {
 
             // Calculate median (robust to single sensor failure)
             let mut values: Vec<f64> = readings.iter().map(|(_, mean, _)| *mean).collect();
-            values.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            values.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
             let median = values[1]; // Middle of 3
 
             // Calculate weighted average (by inverse variance)

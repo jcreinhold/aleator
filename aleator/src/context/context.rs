@@ -101,7 +101,10 @@ impl Context {
                     is_observed: false,
                 };
 
-                self.trace.write().unwrap().add(site);
+                self.trace
+                    .write()
+                    .map_err(|_| ContextError::ConcurrencyError("Failed to acquire trace write lock".to_string()))?
+                    .add(site);
                 return Ok(value);
             }
         }
@@ -128,7 +131,10 @@ impl Context {
                     is_observed: false,
                 };
 
-                self.trace.write().unwrap().add(site);
+                self.trace
+                    .write()
+                    .map_err(|_| ContextError::ConcurrencyError("Failed to acquire trace write lock".to_string()))?
+                    .add(site);
                 return Ok(value);
             }
         }
@@ -156,7 +162,10 @@ impl Context {
             is_observed: false,
         };
 
-        self.trace.write().unwrap().add(site);
+        self.trace
+            .write()
+            .map_err(|_| ContextError::ConcurrencyError("Failed to acquire trace write lock".to_string()))?
+            .add(site);
         Ok(value)
     }
 
@@ -196,7 +205,10 @@ impl Context {
             is_observed: true,
         };
 
-        self.trace.write().unwrap().add(site);
+        self.trace
+            .write()
+            .map_err(|_| ContextError::ConcurrencyError("Failed to acquire trace write lock".to_string()))?
+            .add(site);
         Ok(())
     }
 
@@ -231,7 +243,10 @@ impl Context {
     ///
     /// May panic if the trace lock is poisoned
     pub fn trace(&self) -> Result<ExecutionTrace, ContextError> {
-        Ok(self.trace.read().unwrap().clone())
+        self.trace
+            .read()
+            .map_err(|_| ContextError::ConcurrencyError("Failed to acquire trace read lock".to_string()))
+            .map(|guard| guard.clone())
     }
 
     /// Get total log probability of the current trace.
@@ -240,7 +255,10 @@ impl Context {
     ///
     /// May panic if the trace lock is poisoned
     pub fn log_prob(&self) -> f64 {
-        self.trace.read().unwrap().total_log_prob()
+        self.trace
+            .read()
+            .map(|guard| guard.total_log_prob())
+            .unwrap_or(f64::NEG_INFINITY)
     }
 
     /// Set a replay trace for deterministic execution.
@@ -325,15 +343,24 @@ impl super::traits::ProbabilisticContext for Context {
     }
 
     fn execution_trace(&self) -> ExecutionTrace {
-        self.trace.read().unwrap().clone()
+        self.trace
+            .read()
+            .map_or_else(|_| ExecutionTrace::new(), |guard| guard.clone())
     }
 
     fn log_prob(&self) -> f64 {
-        self.trace.read().unwrap().total_log_prob()
+        self.trace
+            .read()
+            .map(|guard| guard.total_log_prob())
+            .unwrap_or(f64::NEG_INFINITY)
     }
 
     fn clear_trace(&mut self) -> Result<(), ContextError> {
-        *self.trace.write().unwrap() = ExecutionTrace::new();
+        *self
+            .trace
+            .write()
+            .map_err(|_| ContextError::ConcurrencyError("Failed to acquire trace write lock".to_string()))? =
+            ExecutionTrace::new();
         Ok(())
     }
 }

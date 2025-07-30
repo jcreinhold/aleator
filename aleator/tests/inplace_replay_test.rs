@@ -4,6 +4,8 @@
 //! mathematically identical results to the clone-based approach while
 //! providing significant performance improvements.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use aleator::MCMCConfig;
 use aleator::address::IntoAddress;
 use aleator::context::{ExecutionTrace, MCMCContext, SampleSite};

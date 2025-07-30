@@ -69,7 +69,10 @@ pub fn parse_model_fields(input: &syn::DeriveInput) -> syn::Result<Vec<ModelFiel
     for field in fields {
         if let Some(attr) = parse_field_attrs(field)? {
             model_fields.push(ModelField {
-                name: field.ident.clone().unwrap(),
+                name: field
+                    .ident
+                    .clone()
+                    .ok_or_else(|| syn::Error::new_spanned(field, "Field must have a name"))?,
                 ty: field.ty.clone(),
                 attr,
                 span: field.span(),
@@ -164,6 +167,7 @@ fn validate_distribution_name(prior_str: &str) -> syn::Result<()> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 

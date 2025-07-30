@@ -2,11 +2,12 @@
 //!
 //! This benchmark suite focuses on isolating specific performance characteristics
 //! of the MCMC implementation with stable, repeatable measurements:
-//!
 //! 1. **Hot Path Isolation**: Measures individual operations without full MCMC overhead
 //! 2. **Deterministic Workloads**: Fixed operations with predictable execution time
 //! 3. **Statistical Rigor**: Large sample sizes for reliable measurements
 //! 4. **Regression Testing**: Suitable for performance regression detection
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use aleator::context::MCMCContext;
 use aleator::inference::mcmc::compact_distribution::CompactDistribution;

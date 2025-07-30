@@ -4,6 +4,8 @@
 //! to find the sweet spot that maximizes stack trace diversity while
 //! minimizing profiler overhead.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use aleator::context::MCMCContext;
 use aleator_core::distributions::{bernoulli, beta};
 use pprof::ProfilerGuardBuilder;

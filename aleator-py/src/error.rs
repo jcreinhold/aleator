@@ -15,7 +15,9 @@ pub fn context_error_to_pyerr(err: ContextError) -> PyErr {
             PyFloatingPointError::new_err(err_str)
         }
         ContextError::DuplicateAddress(_) | ContextError::Distribution(_) => PyValueError::new_err(err_str),
-        ContextError::InvalidState(_) | ContextError::Rng(_) => PyRuntimeError::new_err(err_str),
+        ContextError::InvalidState(_) | ContextError::Rng(_) | ContextError::ConcurrencyError(_) => {
+            PyRuntimeError::new_err(err_str)
+        }
     }
 }
 

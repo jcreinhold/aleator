@@ -127,7 +127,7 @@ impl PyMCMCResult {
     #[allow(clippy::cast_precision_loss)]
     pub fn quantiles(&self, probs: Vec<f64>) -> PyResult<Vec<f64>> {
         let mut sorted_samples = self.inner.samples.clone();
-        sorted_samples.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        sorted_samples.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
 
         let n = sorted_samples.len();
         if n == 0 {
@@ -163,7 +163,7 @@ impl PyMCMCResult {
         }
 
         let mut sorted_samples = self.inner.samples.clone();
-        sorted_samples.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        sorted_samples.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
 
         let n = sorted_samples.len();
         if n == 0 {

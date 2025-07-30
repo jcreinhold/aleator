@@ -1,5 +1,7 @@
 //! Test mathematical correctness of the new trace implementation
 
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use aleator::address::IntoAddress;
 use aleator::context::MCMCContext;
 use aleator_core::distributions::{Distribution, beta, normal};

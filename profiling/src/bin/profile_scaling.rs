@@ -11,6 +11,8 @@
 //! - Memory allocation patterns
 //! - Cache miss impact with large working sets
 
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use aleator::context::MCMCContext;
 use aleator::inference::MCMCConfig;
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};

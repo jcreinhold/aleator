@@ -3,6 +3,8 @@
 //! This is a streamlined version of `mcmc_micro_benchmarks.rs` with shorter
 //! measurement times for rapid testing and development feedback.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use aleator::context::MCMCContext;
 use aleator::inference::mcmc::compact_distribution::CompactDistribution;
 use aleator_core::distributions::{Distribution, bernoulli, beta, categorical, gamma, normal, uniform};

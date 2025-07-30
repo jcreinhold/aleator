@@ -4,6 +4,7 @@
 //! and performance characteristics are maintained.
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use aleator::address::IntoAddress;
     use aleator::inference::ChainDiagnostics;

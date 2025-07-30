@@ -1,5 +1,7 @@
 //! Compare memory usage before and after optimization
 
+#![allow(clippy::expect_used)]
+
 use aleator::address::IntoAddress;
 use aleator::context::MCMCContext;
 use aleator_core::distributions::normal;
@@ -14,7 +16,9 @@ fn main() {
 
     println!("Adding 10 parameters...");
     for i in 0..10 {
-        let _ = ctx.sample(format!("param_{i}"), &normal(0.0, 1.0)).unwrap();
+        let _ = ctx
+            .sample(format!("param_{i}"), &normal(0.0, 1.0))
+            .expect("Sampling should succeed");
     }
 
     let stats_before_obs = ctx.trace().allocation_stats();
@@ -26,7 +30,8 @@ fn main() {
     println!("\nAdding 10,000 observations...");
     let start = Instant::now();
     for i in 0..10_000 {
-        ctx.observe(format!("obs_{i}"), &normal(0.0, 1.0), 0.5).unwrap();
+        ctx.observe(format!("obs_{i}"), &normal(0.0, 1.0), 0.5)
+            .expect("Observation should succeed");
     }
     let observe_time = start.elapsed();
 

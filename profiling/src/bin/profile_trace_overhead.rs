@@ -11,6 +11,8 @@
 //! - Memory allocation patterns
 //! - Benefits of pre-sized `HashMaps`
 
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use aleator::context::MCMCContext;
 use aleator_core::distributions::normal;
 use pprof::protos::Message;

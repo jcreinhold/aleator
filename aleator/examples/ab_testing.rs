@@ -108,7 +108,7 @@ impl BayesianABAnalysis {
         let prob_b_better = f64::from(b_wins) / self.num_samples as f64;
 
         // Calculate lift statistics
-        lifts.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        lifts.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
         let mean_lift = lifts.iter().sum::<f64>() / lifts.len() as f64;
         let median_lift = lifts[lifts.len() / 2];
         let lift_ci_low = lifts[(lifts.len() as f64 * 0.025) as usize];
