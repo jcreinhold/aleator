@@ -3,7 +3,7 @@
 //! All distributions work directly with f64 values, eliminating the 10-100x
 //! overhead of tensor abstractions.
 
-use super::{Distribution, DistributionInfo};
+use super::{Distribution, DistributionInfo, type_ids};
 
 /// Bernoulli distribution (coin flip).
 ///
@@ -126,8 +126,9 @@ impl Distribution for Bernoulli {
         })
     }
 
+    #[inline]
     fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new("Bernoulli", vec![self.p])
+        DistributionInfo::new("Bernoulli", [self.p, 0.0, 0.0, 0.0], 1, Some(type_ids::BERNOULLI))
     }
 
     #[inline]
@@ -281,8 +282,16 @@ impl Distribution for Categorical {
         }
     }
 
+    #[inline]
     fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new("Categorical", self.probs.clone())
+        // CRITICAL OPTIMIZATION: Store only count, not full probability vector
+        // This eliminates potentially large Vec cloning overhead for high-dimensional categorical
+        DistributionInfo::new(
+            "Categorical",
+            [self.probs.len() as f64, 0.0, 0.0, 0.0],
+            1,
+            Some(type_ids::CATEGORICAL),
+        )
     }
 
     #[inline]

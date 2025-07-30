@@ -4,7 +4,7 @@
 //! overhead of tensor abstractions. For gradient-based inference requiring
 //! autodiff, use the tensor-based distributions in `aleator-tensor` crate.
 
-use super::{Distribution, DistributionInfo};
+use super::{Distribution, DistributionInfo, type_ids};
 use core::f64::consts::PI;
 
 /// Normal (Gaussian) distribution.
@@ -98,8 +98,9 @@ impl Distribution for Normal {
         })
     }
 
+    #[inline]
     fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new("Normal", vec![self.mean, self.std])
+        DistributionInfo::new("Normal", [self.mean, self.std, 0.0, 0.0], 2, Some(type_ids::NORMAL))
     }
 
     #[inline]
@@ -194,8 +195,9 @@ impl Distribution for Uniform {
         }
     }
 
+    #[inline]
     fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new("Uniform", vec![self.min, self.max])
+        DistributionInfo::new("Uniform", [self.min, self.max, 0.0, 0.0], 2, Some(type_ids::UNIFORM))
     }
 
     #[inline]
@@ -289,8 +291,9 @@ impl Distribution for Beta {
         })
     }
 
+    #[inline]
     fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new("Beta", vec![self.alpha, self.beta])
+        DistributionInfo::new("Beta", [self.alpha, self.beta, 0.0, 0.0], 2, Some(type_ids::BETA))
     }
 
     #[inline]
@@ -380,8 +383,9 @@ impl Distribution for Gamma {
         ) - crate::sampling::lgamma(self.shape)
     }
 
+    #[inline]
     fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new("Gamma", vec![self.shape, self.rate])
+        DistributionInfo::new("Gamma", [self.shape, self.rate, 0.0, 0.0], 2, Some(type_ids::GAMMA))
     }
 
     #[inline]
