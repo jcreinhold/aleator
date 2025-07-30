@@ -16,13 +16,8 @@ tracy = ["aleator-core/tracy", "aleator/tracy", "dep:tracy-client"]
 [dependencies]
 aleator = { path = "../aleator" }
 aleator-core = { path = "../aleator-core" }
-dhat = "0.3.2"
-fastrand = { workspace = true }
-fxhash = "0.2"
 pprof = { version = "0.15.0", features = ["criterion", "flamegraph", "prost-codec"] }
 serde_json = "1.0"
-tracing = { workspace = true }
-tracing-subscriber = { workspace = true }
 tracy-client = { workspace = true, optional = true }
 
 [dev-dependencies]
