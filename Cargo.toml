@@ -112,3 +112,11 @@ tracy-client = { version = "0.17" }
 [profile.profiling]
 debug = true
 inherits = "release"
+
+# Benchmark profile - maximum optimization for stable performance measurements
+[profile.bench]
+codegen-units = 1    # Single codegen unit for max optimization
+debug = false        # No debug symbols for maximum performance
+inherits = "release"
+lto = "fat"          # Full link-time optimization
+panic = "abort"      # Smaller binary, faster execution

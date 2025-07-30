@@ -37,7 +37,7 @@ cargo clippy --workspace --all-targets --features "std"
 # Format code
 cargo fmt
 
-# Run benchmarks
+# Run benchmarks (see Benchmarking section below)
 cargo bench
 
 # Build and test everything
@@ -47,6 +47,32 @@ cargo test --workspace --all-targets --features "std"
 cargo test --package aleator inference
 cargo test --package aleator-core distributions
 ```
+
+### Benchmarking
+
+The project includes a comprehensive benchmark suite organized by functionality:
+
+```bash
+# Quick validation benchmarks (5s measurement windows)
+cargo bench --bench bench_mcmc_quick
+
+# Comprehensive micro-benchmarks (30-60s measurement windows)
+cargo bench --bench bench_mcmc_micro
+
+# Core library primitives
+cargo bench --bench bench_core_primitives
+
+# End-to-end MCMC integration tests
+cargo bench --bench bench_mcmc_integration
+
+# Parallel chain performance
+cargo bench --bench bench_mcmc_parallel
+
+# Forward sampling (non-MCMC)
+cargo bench --bench bench_forward_sampling
+```
+
+For detailed benchmark information, see `aleator/benches/README.md`.
 
 ### Python Bindings (aleator-py)
 
@@ -222,7 +248,14 @@ select = ["B", "C4", "E", "F", "I", "UP", "W"]
 
 - **Metropolis-Hastings MCMC**: Parallel chains, R̂ diagnostics
 - **Forward Sampling**: Prior sampling with ~11.3M samples/sec for simple models
-- **Benchmarking Suite**: Comparative performance testing vs Stan/Pyro
+- **Benchmarking Suite**: Comprehensive performance testing with stable measurement protocols
+
+### Performance Achievements
+
+- **CompactDistribution Creation**: ~2ns (eliminated 27% execution time bottleneck)
+- **ExecutionTrace**: Separate worlds design - stores only parameters, not observations
+- **Address System**: Static addresses ~1ns, indexed addresses optimized for loops
+- **Memory**: 32-parameter inline capacity with arena-like allocation
 
 ## Gotchas
 

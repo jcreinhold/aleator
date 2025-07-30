@@ -15,8 +15,10 @@ version.workspace = true
 workspace = true
 
 [features]
+benchmark-mode = []
 default = ["derive"]
 derive = ["dep:aleator-derive"]
+detailed-tracing = []
 tracy = ["dep:tracy-client"]
 
 [dependencies]
@@ -51,3 +53,15 @@ name = "multiparameter"
 [[bench]]
 harness = false
 name = "mcmc_inference"
+
+[[bench]]
+harness = false
+name = "mcmc_micro_benchmarks"
+
+[[bench]]
+harness = false
+name = "mcmc_quick_benchmarks"
+
+[[bench]]
+harness = false
+name = "debug_bench"

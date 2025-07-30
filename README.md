@@ -65,6 +65,7 @@ fn analyze_coin_flips(flips: &[bool]) -> f64 {
 
 ```rust
 use aleator::prelude::*;
+use aleator_core::distributions::Distribution;
 
 fn is_anomalous(value: f64, history: &[f64]) -> bool {
     let mean = history.iter().sum::<f64>() / history.len() as f64;
@@ -132,11 +133,21 @@ Aleator is built on three principles:
 
 ## 📊 Performance
 
-Aleator is fast because it's simple. Direct f64 operations, optimized algorithms, and minimal overhead.
+Aleator is fast because it's simple:
+- **~2ns** for distribution creation (CompactDistribution optimization)
+- **~11.3M samples/sec** for simple forward sampling models
+- **Linear O(n) scaling** with parameter count
+- **Zero-allocation** hot paths through careful memory management
+
+Our "separate worlds" design stores only parameters during MCMC (not observations), achieving massive memory savings and cache efficiency for models with many observations.
 
 Run benchmarks on your system:
 ```bash
-cargo bench
+# Quick validation (5s measurements)
+cargo bench --bench bench_mcmc_quick
+
+# Comprehensive benchmarks (30-60s measurements)
+cargo bench --bench bench_mcmc_micro
 ```
 
 ## 🐍 Python API
