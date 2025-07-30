@@ -92,6 +92,7 @@ where
 /// # Panics
 ///
 /// Panics if the comparison of the samples fails.
+#[allow(clippy::indexing_slicing)] // Bounds are checked by while conditions
 pub fn ks_statistic(samples1: &mut [f64], samples2: &mut [f64]) -> f64 {
     // Sort both samples to compute ECDFs efficiently
     samples1.sort_by(|a, b| a.partial_cmp(b).unwrap());

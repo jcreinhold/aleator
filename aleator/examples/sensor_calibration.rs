@@ -8,6 +8,8 @@
 //!
 //! Run with: `cargo run --example sensor_calibration`
 
+#![allow(clippy::indexing_slicing)]
+
 use aleator::prelude::*;
 
 /// Represents a sensor reading with calibration parameters

@@ -167,7 +167,7 @@ fn validate_distribution_name(prior_str: &str) -> syn::Result<()> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
 
@@ -184,7 +184,7 @@ mod tests {
                 assert_eq!(prior, "gamma(2.0, 1.0)");
                 assert!(validate.is_none());
             }
-            FieldAttr::Data => unreachable!("parse_param_attr should always return Param variant"),
+            FieldAttr::Data => panic!("parse_param_attr should always return Param variant"),
         }
     }
 

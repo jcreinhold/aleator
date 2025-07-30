@@ -9,6 +9,7 @@
 //! Run with: `cargo run --example service_reliability`
 
 #![allow(clippy::cast_possible_wrap)]
+#![allow(clippy::indexing_slicing)]
 
 use aleator::prelude::*;
 

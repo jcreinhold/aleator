@@ -257,6 +257,7 @@ pub fn uniform_categorical(n: usize) -> Categorical {
 }
 
 #[cfg(test)]
+#[allow(clippy::indexing_slicing)]
 mod tests {
     use super::*;
     use crate::distributions::Distribution;

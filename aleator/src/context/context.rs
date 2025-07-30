@@ -283,21 +283,24 @@ impl Context {
 
     /// Create a full address from components.
     fn make_address_from_addr(&self, addr: Address) -> Address {
-        if self.address_stack.is_empty() {
-            addr
-        } else {
-            let mut result = self.address_stack[0];
-            for component in &self.address_stack[1..] {
-                // Concatenate addresses with / separator
-                let result_str = result.as_str();
-                let component_str = component.as_str();
-                let combined = format!("{result_str}/{component_str}");
-                result = combined.into_address();
+        if let Some(first) = self.address_stack.first() {
+            let mut result = *first;
+            // Safe to slice from 1.. because we checked first() exists
+            if self.address_stack.len() > 1 {
+                for component in self.address_stack.get(1..).unwrap_or(&[]) {
+                    // Concatenate addresses with / separator
+                    let result_str = result.as_str();
+                    let component_str = component.as_str();
+                    let combined = format!("{result_str}/{component_str}");
+                    result = combined.into_address();
+                }
             }
             let result_str = result.as_str();
             let addr_str = addr.as_str();
             let combined = format!("{result_str}/{addr_str}");
             combined.into_address()
+        } else {
+            addr
         }
     }
 }

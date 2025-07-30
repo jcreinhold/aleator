@@ -38,11 +38,16 @@ style = { level = "warn", priority = -1 }    # General style improvements,
 
 # === SAFETY & RELIABILITY ===
 # These prevent common sources of runtime panics and unsafe behavior
+exit = "warn"             # Warn on std::process::exit() usage
 expect_used = "warn"      # Warn on expect() usage - should be used sparingly
+get_unwrap = "warn"       # Warn on get().unwrap() patterns
+indexing_slicing = "warn" # Warn on direct array/slice indexing - prefer .get() for safety
 panic = "warn"            # Flag explicit panic!() calls
 todo = "warn"             # Flag todo!() macros that should be completed
 unimplemented = "warn"    # Flag unimplemented!() in production code
+unreachable = "warn"      # Flag unreachable!() usage - can panic in production
 unwrap_in_result = "warn" # Warn on unwrap() inside functions returning Result
+unwrap_used = "warn"      # Warn on unwrap() usage - prefer expect() or proper error handling
 
 # === DOCUMENTATION & MAINTAINABILITY ===
 blanket_clippy_restriction_lints = "warn"
@@ -56,7 +61,6 @@ cargo = { level = "warn", priority = -1 } # Lints for Cargo.toml and dependency 
 # === ALLOWABLE EXCEPTIONS ===
 # These are often too pedantic for practical development
 cargo_common_metadata = "allow"         # Allow missing cargo metadata for personal projects
-indexing_slicing = "allow"              # Allow potential out-of-bounds panics because otherwise code becomes unreadable
 items_after_statements = "allow"        # Allow items after statements in functions
 lint_groups_priority = "allow"          # Allow lint group priority warnings
 missing_docs_in_private_items = "allow" # Too pedantic for personal projects
@@ -70,7 +74,6 @@ too_many_arguments = "allow"            # Sometimes functions legitimately need 
 too_many_lines = "allow"                # We'll manage function length ourselves
 type_complexity = "allow"               # Complex types are sometimes necessary
 unnecessary_wraps = "allow"             # Allow unnecessary Result wraps for consistency
-unwrap_used = "warn"                    # Warn on unwrap() usage - prefer expect() or proper error handling
 
 # === ALLOWABLE EXCEPTIONS FOR NUMERICAL REASONS ===
 arithmetic_side_effects = "allow"  # Tensor operations involve arithmetic

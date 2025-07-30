@@ -9,6 +9,8 @@
 //! - Adaptive tolerances based on sample size
 //! - Statistical power analysis for sample size selection
 
+#![allow(clippy::indexing_slicing)]
+
 use aleator_core::distributions::*;
 use aleator_core::test_utils::{
     RECOMMENDED_SAMPLES_STATISTICAL, STANDARD_TEST_SEEDS, adaptive_tolerance, test_rng, with_seeds,

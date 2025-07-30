@@ -275,8 +275,8 @@ impl Distribution for Categorical {
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let k = value as usize;
         #[allow(clippy::cast_precision_loss)] // Category indices fit in f64 mantissa
-        if (value - k as f64).abs() < f64::EPSILON && k < self.log_probs.len() {
-            self.log_probs[k]
+        if (value - k as f64).abs() < f64::EPSILON {
+            self.log_probs.get(k).copied().unwrap_or(f64::NEG_INFINITY)
         } else {
             f64::NEG_INFINITY
         }
@@ -301,7 +301,7 @@ impl Distribution for Categorical {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
     use crate::sampling::new_rng;

@@ -8,6 +8,8 @@
 //!
 //! Run with: `cargo run --example ab_testing`
 
+#![allow(clippy::indexing_slicing)]
+
 use aleator::Beta;
 use aleator::prelude::*;
 

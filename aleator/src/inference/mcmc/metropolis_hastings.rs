@@ -272,8 +272,11 @@ impl MetropolisHastings {
             crate::profile_zone!("mcmc_iter", {
                 // Store sample after warmup (current state, regardless of whether we update)
                 if i >= config.warmup {
+                    let output_param = parameters
+                        .get(output_param_idx)
+                        .ok_or_else(|| InferenceError::Algorithm("Invalid output parameter index".to_string()))?;
                     let output_site = current_trace
-                        .get(&parameters[output_param_idx].address)
+                        .get(&output_param.address)
                         .ok_or_else(|| InferenceError::Algorithm("Output parameter not found".to_string()))?;
                     samples.push(output_site.value);
 
@@ -300,7 +303,9 @@ impl MetropolisHastings {
 
                 // Randomly select parameter to update (uniform selection for detailed balance)
                 let param_idx = uniform(0.0, parameters.len() as f64).sample(&mut rng) as usize;
-                let param = &mut parameters[param_idx];
+                let param = parameters
+                    .get_mut(param_idx)
+                    .ok_or_else(|| InferenceError::Algorithm("Invalid parameter index".to_string()))?;
 
                 param.proposals += 1;
 

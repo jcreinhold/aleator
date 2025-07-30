@@ -101,6 +101,7 @@ pub fn randn() -> f64 {
 /// Why public: Enables deterministic sampling in Distribution implementations
 /// while preserving the thread-local optimization for general use.
 #[inline(always)]
+#[allow(clippy::indexing_slicing)] // Performance-critical algorithm with guaranteed bounds
 pub fn ziggurat_normal(rng: &mut fastrand::Rng) -> f64 {
     loop {
         // Extract index and sign from first random u64
@@ -111,11 +112,16 @@ pub fn ziggurat_normal(rng: &mut fastrand::Rng) -> f64 {
         // Convert to uniform in [-1, 1) for symmetric distribution
         // Reference: (bits >> 12).into_float_with_exponent(1) - 3.0
         let u = into_float_with_exponent(bits, 1) - 3.0;
+        // SAFETY: i is guaranteed to be in [0, 255] from (bits & 0xFF),
+        // and ZIG_NORM_X has 257 elements
+        debug_assert!(i < ZIG_NORM_X.len());
         let x = u * ZIG_NORM_X[i];
 
         // Fast accept path: |u| < x[i+1]/x[i]
         // Since u is in [-1, 1), test_x = |x| = |u * x[i]|
         let test_x = x.abs();
+        // SAFETY: i+1 is at most 256, and ZIG_NORM_X has 257 elements
+        debug_assert!(i + 1 < ZIG_NORM_X.len());
         if test_x < ZIG_NORM_X[i + 1] {
             return x;
         }
@@ -127,6 +133,8 @@ pub fn ziggurat_normal(rng: &mut fastrand::Rng) -> f64 {
 
         // Wedge test: sample uniformly from f[i+1] to f[i] and check against PDF
         // Reference: if f_tab[i+1] + (f_tab[i] - f_tab[i+1]) * rng.random() < pdf(x)
+        // SAFETY: i and i+1 are guaranteed to be valid indices
+        debug_assert!(i < ZIG_NORM_F.len() && i + 1 < ZIG_NORM_F.len());
         let y = (ZIG_NORM_F[i] - ZIG_NORM_F[i + 1]).mul_add(rng.f64(), ZIG_NORM_F[i + 1]);
         if y < normal_pdf(x) {
             return x;
@@ -438,9 +446,16 @@ pub fn categorical(weights: &[f64]) -> usize {
         if weights.len() > 16 {
             // Binary search for large arrays
             let mut cumsum = vec![0.0; weights.len()];
-            cumsum[0] = weights[0];
+            if let (Some(first), Some(cumsum_slot)) = (weights.first(), cumsum.get_mut(0)) {
+                *cumsum_slot = *first;
+            }
             for i in 1..weights.len() {
-                cumsum[i] = cumsum[i - 1] + weights[i];
+                if let Some(&w) = weights.get(i) {
+                    let prev = cumsum.get(i - 1).copied().unwrap_or(0.0);
+                    if let Some(cumsum_slot) = cumsum.get_mut(i) {
+                        *cumsum_slot = prev + w;
+                    }
+                }
             }
 
             // binary_search_by returns Ok(i) for exact match, Err(i) for insertion point
@@ -478,8 +493,11 @@ pub fn dirichlet(alpha: &[f64], output: &mut [f64]) {
 
     let mut sum = 0.0;
     for (i, &a) in alpha.iter().enumerate() {
-        output[i] = gamma(a, 1.0);
-        sum += output[i];
+        // Safe because we've asserted alpha.len() == output.len()
+        if let Some(out) = output.get_mut(i) {
+            *out = gamma(a, 1.0);
+            sum += *out;
+        }
     }
 
     // Normalize using multiplication by reciprocal
@@ -720,7 +738,13 @@ const SMALL_LOG_FACTORIALS: [f64; 21] = [
 #[allow(clippy::cast_possible_truncation)]
 fn log_factorial(n: u64) -> f64 {
     if n <= 20 {
-        SMALL_LOG_FACTORIALS[n as usize]
+        // Safe because SMALL_LOG_FACTORIALS has 21 elements (0-20) and we check n <= 20
+        SMALL_LOG_FACTORIALS.get(n as usize).copied().unwrap_or_else(|| {
+            // Fallback to Stirling's approximation if somehow out of bounds
+            #[allow(clippy::cast_precision_loss)]
+            let n_f64 = n as f64;
+            n_f64.mul_add(n_f64.ln(), -n_f64) + 0.5f64.mul_add((2.0 * std::f64::consts::PI * n_f64).ln(), 0.0)
+        })
     } else {
         // Stirling's approximation: ln(n!) ≈ n*ln(n) - n + 0.5*ln(2πn)
         #[allow(clippy::cast_precision_loss)] // Large factorials approximate anyway
@@ -730,7 +754,7 @@ fn log_factorial(n: u64) -> f64 {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
 

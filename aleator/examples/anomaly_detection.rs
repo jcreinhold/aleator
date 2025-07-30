@@ -6,6 +6,8 @@
 //!
 //! Run with: `cargo run --example anomaly_detection`
 
+#![allow(clippy::indexing_slicing)]
+
 use aleator::prelude::*;
 
 /// Represents a time-series metric with recent history

@@ -5,6 +5,8 @@
 //! - Deterministic RNGs within property tests
 //! - Mathematical properties and invariants testing
 
+#![allow(clippy::indexing_slicing)]
+
 use aleator_core::distributions::{Distribution, bernoulli, beta, gamma, normal, uniform};
 use aleator_core::test_utils::test_rng;
 use approx::assert_relative_eq;

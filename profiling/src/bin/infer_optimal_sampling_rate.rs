@@ -9,6 +9,8 @@
 //! - Contamination increases with frequency (logistic growth)
 //! - Optimal rate balances information vs contamination
 
+#![allow(clippy::indexing_slicing)]
+
 use aleator::IntoAddress;
 use aleator::context::MCMCContext;
 use aleator::inference::{

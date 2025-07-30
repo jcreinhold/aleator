@@ -109,7 +109,16 @@ impl IntoAddress for (&str, usize) {
         // Extract the raw ID from Simple variant
         match base_id {
             AddressId::Simple(raw_id) => Address(AddressId::Indexed(raw_id, self.1)),
-            _ => unreachable!("intern_string always returns Simple variant"),
+            AddressId::Indexed(_, _) => {
+                // This should never happen as intern_string only creates Simple variants
+                // But we handle it gracefully to avoid panics in production
+                tracing::error!("Unexpected Indexed variant from intern_string");
+                Address(base_id)
+            }
+            AddressId::Hierarchical(_, _) => {
+                tracing::error!("Unexpected Hierarchical variant from intern_string");
+                Address(base_id)
+            }
         }
     }
 }
@@ -120,7 +129,14 @@ impl IntoAddress for (String, usize) {
         let base_id = intern_string(&self.0);
         match base_id {
             AddressId::Simple(raw_id) => Address(AddressId::Indexed(raw_id, self.1)),
-            _ => unreachable!("intern_string always returns Simple variant"),
+            AddressId::Indexed(_, _) => {
+                tracing::error!("Unexpected Indexed variant from intern_string");
+                Address(base_id)
+            }
+            AddressId::Hierarchical(_, _) => {
+                tracing::error!("Unexpected Hierarchical variant from intern_string");
+                Address(base_id)
+            }
         }
     }
 }
@@ -131,7 +147,14 @@ impl IntoAddress for (&String, usize) {
         let base_id = intern_string(self.0);
         match base_id {
             AddressId::Simple(raw_id) => Address(AddressId::Indexed(raw_id, self.1)),
-            _ => unreachable!("intern_string always returns Simple variant"),
+            AddressId::Indexed(_, _) => {
+                tracing::error!("Unexpected Indexed variant from intern_string");
+                Address(base_id)
+            }
+            AddressId::Hierarchical(_, _) => {
+                tracing::error!("Unexpected Hierarchical variant from intern_string");
+                Address(base_id)
+            }
         }
     }
 }
@@ -143,7 +166,14 @@ impl IntoAddress for (&str, i32) {
         let base_id = intern_string(self.0);
         match base_id {
             AddressId::Simple(raw_id) => Address(AddressId::Indexed(raw_id, self.1 as usize)),
-            _ => unreachable!("intern_string always returns Simple variant"),
+            AddressId::Indexed(_, _) => {
+                tracing::error!("Unexpected Indexed variant from intern_string");
+                Address(base_id)
+            }
+            AddressId::Hierarchical(_, _) => {
+                tracing::error!("Unexpected Hierarchical variant from intern_string");
+                Address(base_id)
+            }
         }
     }
 }

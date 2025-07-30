@@ -1,6 +1,6 @@
 //! Test to verify that each chain has proper independent randomization.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 #[cfg(test)]
 mod chain_randomization_tests {

@@ -123,7 +123,10 @@ impl DistributionInfo {
 
         let mut param_array = [0.0; 4];
         for (i, &param) in parameters.iter().enumerate() {
-            param_array[i] = param;
+            // Safe because we've asserted parameters.len() <= 4 above
+            if let Some(slot) = param_array.get_mut(i) {
+                *slot = param;
+            }
         }
 
         Self::new(type_name, param_array, parameters.len() as u8, None)
@@ -265,6 +268,7 @@ pub trait Distribution: Send + Sync {
 }
 
 #[cfg(test)]
+#[allow(clippy::indexing_slicing)]
 mod tests {
     use super::*;
     use crate::sampling::new_rng;

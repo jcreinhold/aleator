@@ -395,6 +395,7 @@ impl Distribution for Gamma {
 }
 
 #[cfg(test)]
+#[allow(clippy::indexing_slicing)]
 mod tests {
     use super::*;
     use crate::sampling::new_rng;

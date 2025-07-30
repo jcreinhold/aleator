@@ -90,7 +90,10 @@ impl InternPool {
                 self.id_to_string.push(Box::from(""));
             }
             // Store the string at the correct index
-            self.id_to_string[raw_id as usize] = boxed.clone();
+            // Safe because we just expanded the vector to accommodate this ID
+            if let Some(slot) = self.id_to_string.get_mut(raw_id as usize) {
+                *slot = boxed.clone();
+            }
             // Also add to string_to_id map
             self.string_to_id.insert(boxed.clone(), id);
         }

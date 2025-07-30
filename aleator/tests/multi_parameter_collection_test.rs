@@ -1,6 +1,6 @@
 //! Tests for multi-parameter sample collection in MCMC.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use aleator::context::MCMCContext;
 use aleator::inference::MCMCConfig;

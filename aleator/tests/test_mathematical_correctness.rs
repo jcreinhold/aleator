@@ -1,6 +1,6 @@
 //! Test mathematical correctness of the new trace implementation
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use aleator::address::IntoAddress;
 use aleator::context::MCMCContext;
