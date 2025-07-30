@@ -48,8 +48,8 @@ use tracing::{debug, info, instrument};
 struct ParameterInfo {
     /// Address of this parameter in the trace
     address: Address,
-    /// Distribution type (e.g., "Normal", "Beta", "Categorical")
-    distribution_type: &'static str,
+    /// Compact distribution for proposals
+    distribution: crate::inference::mcmc::compact_distribution::CompactDistribution,
     /// Step size for proposals (adaptive during warmup)
     step_size: f64,
     /// Number of accepted proposals
@@ -62,7 +62,7 @@ impl ParameterInfo {
     /// Create a new parameter info from a sample site.
     fn from_site(site: &crate::context::SampleSite) -> Self {
         // Default step size based on distribution type
-        let step_size = match site.distribution_type {
+        let step_size = match site.distribution.type_name() {
             // Smaller for bounded distributions
             "Beta" | "Uniform" => 0.1,
             "Normal" => 1.0,
@@ -73,7 +73,7 @@ impl ParameterInfo {
 
         Self {
             address: site.address,
-            distribution_type: site.distribution_type,
+            distribution: site.distribution,
             step_size,
             accepts: 0,
             proposals: 0,
@@ -302,18 +302,15 @@ impl MetropolisHastings {
                     .get(&param.address)
                     .ok_or_else(|| InferenceError::Algorithm("Parameter not found in trace".to_string()))?;
 
-                // Get the proposal function from the trace
-                let proposal_fn = current_trace
-                    .get_proposal_fn(&param.address)
-                    .ok_or_else(|| InferenceError::Algorithm("Proposal function not found in trace".to_string()))?;
+                // Get the compact distribution from the trace
+                let compact_dist = current_trace
+                    .get_compact_distribution(&param.address)
+                    .ok_or_else(|| InferenceError::Algorithm("Distribution not found in trace".to_string()))?;
 
-                // Propose new value using the stored function pointer
-                let proposal = proposal_fn(current_site.value, param.step_size, &mut rng);
+                // Propose new value using the compact distribution
+                let proposal = compact_dist.propose(current_site.value, param.step_size, &mut rng);
 
-                // Check validity based on distribution type
-                if !Self::is_valid_proposal(param.distribution_type, proposal) {
-                    continue;
-                }
+                // The compact distribution already ensures valid proposals
 
                 // Log first few iterations
                 if i < 5 {
@@ -514,7 +511,7 @@ impl MetropolisHastings {
                 index = i,
                 address = %param_site.address,
                 value = param_site.value,
-                distribution = param_site.distribution_type,
+                distribution = %param_site.distribution.type_name(),
                 "Parameter details"
             );
 
@@ -527,23 +524,6 @@ impl MetropolisHastings {
         }
 
         Ok((parameters, trace.clone(), output_idx))
-    }
-
-    // The propose_value method is no longer needed!
-    // We now use function pointers stored in the trace for maximum efficiency.
-    // This eliminates:
-    // 1. String comparisons on distribution type
-    // 2. Dynamic dispatch overhead
-    // 3. The need to maintain this method when adding new distributions
-
-    /// Check if a proposed value is valid for a distribution type.
-    fn is_valid_proposal(distribution_type: &str, value: f64) -> bool {
-        match distribution_type {
-            "Beta" | "Bernoulli" => (0.0..=1.0).contains(&value),
-            "Gamma" | "Exponential" => value > 0.0,
-            "Uniform" => true, // We don't know bounds, so accept all
-            _ => value.is_finite(),
-        }
     }
 
     /// Evaluate the program at a specific parameter value using delta-based optimization.
@@ -775,7 +755,7 @@ impl MCMCSampler for MetropolisHastings {
                 );
 
                 let metadata = ParameterMetadata {
-                    distribution_type: param.distribution_type,
+                    distribution_type: param.distribution.type_name(),
                     transform_type: "identity", // No transforms in new design
                     initial_value,
                 };

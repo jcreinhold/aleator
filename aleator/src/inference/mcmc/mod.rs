@@ -34,11 +34,11 @@
 //! # }
 //! ```
 
+pub mod compact_distribution;
 pub mod metropolis_hastings;
-pub mod proposal;
 pub mod traits;
 
 // Re-export main types
+pub use compact_distribution::CompactDistribution;
 pub use metropolis_hastings::MetropolisHastings;
-pub use proposal::MCMCProposal;
 pub use traits::{MCMCSampler, ScalarState};

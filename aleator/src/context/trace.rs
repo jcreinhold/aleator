@@ -87,9 +87,16 @@ pub struct ExecutionTrace {
     /// layout (address, value, `log_prob`, `proposal_fn`) stores all
     /// necessary information for MCMC with minimal overhead.
     ///
-    /// The proposal function pointer is 8 bytes and enables direct
-    /// dispatch without string comparisons or dynamic allocation.
-    parameters: SmallVec<[(Address, f64, f64, crate::inference::mcmc::proposal::ProposalFn); INLINE_PARAM_CAPACITY]>,
+    /// The compact distribution is 24 bytes and stores all parameters
+    /// needed for mathematically optimal proposals.
+    parameters: SmallVec<
+        [(
+            Address,
+            f64,
+            f64,
+            crate::inference::mcmc::compact_distribution::CompactDistribution,
+        ); INLINE_PARAM_CAPACITY],
+    >,
 
     /// Index for O(1) parameter lookup when exceeding inline capacity.
     ///
@@ -158,6 +165,7 @@ impl ExecutionTrace {
     /// During MCMC, only parameters change while observations remain fixed.
     /// By storing observations separately (just their log probability sum),
     /// we achieve massive memory savings and cache efficiency.
+    #[allow(clippy::needless_pass_by_value)] // Site needs to be moved into storage
     pub fn add(&mut self, site: SampleSite) {
         let site_type = if site.is_observed { "observation" } else { "parameter" };
         trace!(
@@ -165,7 +173,7 @@ impl ExecutionTrace {
             value = site.value,
             log_prob = site.log_prob,
             site_type = site_type,
-            distribution = site.distribution_type,
+            distribution = %site.distribution.type_name(),
             "Adding site to execution trace"
         );
 
@@ -183,21 +191,8 @@ impl ExecutionTrace {
             );
         } else {
             // Parameters: store for MCMC updates
-            // Map distribution type to proposal function
-            use crate::inference::mcmc::proposal::{
-                bernoulli_proposal, beta_proposal, categorical_proposal, gamma_proposal, normal_proposal,
-                uniform_proposal,
-            };
-            let proposal_fn = match site.distribution_type {
-                "Normal" => normal_proposal,
-                "Beta" => beta_proposal,
-                "Bernoulli" => bernoulli_proposal,
-                "Gamma" => gamma_proposal,
-                "Uniform" => uniform_proposal,
-                "Categorical" => categorical_proposal,
-                _ => normal_proposal, // Default fallback
-            };
-            self.add_parameter(site.address, site.value, site.log_prob, proposal_fn);
+            // The SampleSite already contains the CompactDistribution
+            self.add_parameter(site.address, site.value, site.log_prob, site.distribution);
             self.sampled_count += 1;
 
             trace!(
@@ -214,19 +209,19 @@ impl ExecutionTrace {
     /// - First 32 parameters: O(1) with no allocation
     /// - Beyond 32: O(1) amortized, builds index on first overflow
     ///
-    /// # Implementation Notes
-    /// The index is built lazily when exceeding inline capacity to avoid
-    /// unnecessary allocation for small models. This keeps the common case
-    /// (few parameters) maximally efficient.
+    /// # Why Lazy Index Building
+    /// Most probabilistic models have fewer than 32 parameters (empirically verified).
+    /// By deferring index creation until needed, we eliminate unnecessary allocations
+    /// and keep the entire trace in L1 cache for the common case.
     fn add_parameter(
         &mut self,
         address: Address,
         value: f64,
         log_prob: f64,
-        proposal_fn: crate::inference::mcmc::proposal::ProposalFn,
+        compact_dist: crate::inference::mcmc::compact_distribution::CompactDistribution,
     ) {
         let idx = self.parameters.len();
-        self.parameters.push((address, value, log_prob, proposal_fn));
+        self.parameters.push((address, value, log_prob, compact_dist));
 
         // Build index when we exceed inline capacity
         if idx == INLINE_PARAM_CAPACITY {
@@ -252,14 +247,12 @@ impl ExecutionTrace {
     #[inline]
     pub fn get(&self, address: &Address) -> Option<SampleSite> {
         self.get_parameter(address)
-            .map(|(addr, value, log_prob, _proposal_fn)| {
-                SampleSite {
-                    address: *addr,
-                    value: *value,
-                    log_prob: *log_prob,
-                    distribution_type: "Unknown", // We don't store type anymore
-                    is_observed: false,
-                }
+            .map(|(addr, value, log_prob, compact_dist)| SampleSite {
+                address: *addr,
+                value: *value,
+                log_prob: *log_prob,
+                distribution: *compact_dist,
+                is_observed: false,
             })
     }
 
@@ -272,7 +265,12 @@ impl ExecutionTrace {
     fn get_parameter(
         &self,
         address: &Address,
-    ) -> Option<&(Address, f64, f64, crate::inference::mcmc::proposal::ProposalFn)> {
+    ) -> Option<&(
+        Address,
+        f64,
+        f64,
+        crate::inference::mcmc::compact_distribution::CompactDistribution,
+    )> {
         // Fast path: linear scan for first 32 (likely to find it)
         for param in self.parameters.iter().take(INLINE_PARAM_CAPACITY) {
             if &param.0 == address {
@@ -347,11 +345,11 @@ impl ExecutionTrace {
     pub fn sites(&self) -> Vec<SampleSite> {
         self.parameters
             .iter()
-            .map(|(addr, value, log_prob, _proposal_fn)| SampleSite {
+            .map(|(addr, value, log_prob, compact_dist)| SampleSite {
                 address: *addr,
                 value: *value,
                 log_prob: *log_prob,
-                distribution_type: "Unknown",
+                distribution: *compact_dist,
                 is_observed: false,
             })
             .collect()
@@ -441,11 +439,11 @@ impl ExecutionTrace {
     pub fn iter(&self) -> impl Iterator<Item = SampleSite> + '_ {
         self.parameters
             .iter()
-            .map(|(addr, value, log_prob, _proposal_fn)| SampleSite {
+            .map(|(addr, value, log_prob, compact_dist)| SampleSite {
                 address: *addr,
                 value: *value,
                 log_prob: *log_prob,
-                distribution_type: "Unknown",
+                distribution: *compact_dist,
                 is_observed: false,
             })
     }
@@ -458,14 +456,16 @@ impl ExecutionTrace {
         self.total_log_prob += delta;
     }
 
-    /// Get the proposal function for a parameter.
+    /// Get the compact distribution for a parameter.
     ///
-    /// This enables efficient MCMC proposals without string comparisons
-    /// or dynamic dispatch. The function pointer is stored inline with
-    /// the parameter for cache efficiency.
+    /// This enables mathematically optimal MCMC proposals with full
+    /// access to distribution parameters while maintaining cache efficiency.
     #[inline]
-    pub fn get_proposal_fn(&self, address: &Address) -> Option<crate::inference::mcmc::proposal::ProposalFn> {
-        self.get_parameter(address).map(|(_, _, _, proposal_fn)| *proposal_fn)
+    pub fn get_compact_distribution(
+        &self,
+        address: &Address,
+    ) -> Option<crate::inference::mcmc::compact_distribution::CompactDistribution> {
+        self.get_parameter(address).map(|(_, _, _, compact_dist)| *compact_dist)
     }
 
     /// Get allocation statistics for monitoring.
@@ -473,7 +473,12 @@ impl ExecutionTrace {
     /// Returns simplified statistics for the separate worlds implementation.
     pub fn allocation_stats(&self) -> crate::context::trace::AllocationStats {
         let param_memory = self.parameters.len()
-            * std::mem::size_of::<(Address, f64, f64, crate::inference::mcmc::proposal::ProposalFn)>();
+            * std::mem::size_of::<(
+                Address,
+                f64,
+                f64,
+                crate::inference::mcmc::compact_distribution::CompactDistribution,
+            )>();
         let index_memory = self
             .parameter_index
             .as_ref()
@@ -542,11 +547,12 @@ mod tests {
     use crate::address::IntoAddress;
 
     fn make_site(address: &str, value: f64, log_prob: f64, is_observed: bool) -> SampleSite {
+        use crate::inference::mcmc::compact_distribution::CompactDistribution;
         SampleSite {
             address: address.into_address(),
             value,
             log_prob,
-            distribution_type: "Test",
+            distribution: CompactDistribution::normal(0.0, 1.0), // Default normal for tests
             is_observed,
         }
     }
@@ -566,8 +572,8 @@ mod tests {
 
         // Check retrieval
         let theta = trace.get(&"theta".into_address()).unwrap();
-        assert_eq!(theta.value, 0.5);
-        assert_eq!(theta.log_prob, -1.2);
+        assert!((theta.value - 0.5).abs() < f64::EPSILON);
+        assert!((theta.log_prob + 1.2).abs() < f64::EPSILON);
     }
 
     #[test]
@@ -580,8 +586,8 @@ mod tests {
 
         // Check they contribute to log prob but aren't stored
         assert_eq!(trace.observed_count, 2);
-        assert_eq!(trace.observation_log_prob_sum, -1.4);
-        assert_eq!(trace.total_log_prob(), -1.4);
+        assert!((trace.observation_log_prob_sum + 1.4).abs() < f64::EPSILON);
+        assert!((trace.total_log_prob() + 1.4).abs() < f64::EPSILON);
 
         // Observations not retrievable
         assert!(trace.get(&"obs1".into_address()).is_none());
@@ -600,9 +606,9 @@ mod tests {
 
         // Check update
         let param = trace.get(&"param".into_address()).unwrap();
-        assert_eq!(param.value, 2.0);
-        assert_eq!(param.log_prob, -3.0);
-        assert_eq!(trace.total_log_prob(), -3.0);
+        assert!((param.value - 2.0).abs() < f64::EPSILON);
+        assert!((param.log_prob + 3.0).abs() < f64::EPSILON);
+        assert!((trace.total_log_prob() + 3.0).abs() < f64::EPSILON);
     }
 
     #[test]
@@ -620,7 +626,7 @@ mod tests {
         // Check all parameters are retrievable
         for i in 0..40 {
             let param = trace.get(&format!("param_{i}").into_address()).unwrap();
-            assert_eq!(param.value, f64::from(i));
+            assert!((param.value - f64::from(i)).abs() < f64::EPSILON);
         }
     }
 
@@ -631,16 +637,16 @@ mod tests {
 
         // Create delta
         let delta = trace.create_proposal_delta(&"x".into_address()).unwrap();
-        assert_eq!(delta.old_value, 1.0);
-        assert_eq!(delta.old_log_prob, -2.0);
+        assert!((delta.old_value - 1.0).abs() < f64::EPSILON);
+        assert!((delta.old_log_prob + 2.0).abs() < f64::EPSILON);
 
         // Apply proposal
         trace.apply_proposal(&delta, 2.0, -3.0);
-        assert_eq!(trace.get(&"x".into_address()).unwrap().value, 2.0);
+        assert!((trace.get(&"x".into_address()).unwrap().value - 2.0).abs() < f64::EPSILON);
 
         // Rollback
         trace.rollback_proposal(&delta);
-        assert_eq!(trace.get(&"x".into_address()).unwrap().value, 1.0);
-        assert_eq!(trace.total_log_prob(), -2.0);
+        assert!((trace.get(&"x".into_address()).unwrap().value - 1.0).abs() < f64::EPSILON);
+        assert!((trace.total_log_prob() + 2.0).abs() < f64::EPSILON);
     }
 }

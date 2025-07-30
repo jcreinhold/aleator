@@ -47,3 +47,7 @@ name = "parallel_speedup"
 [[bench]]
 harness = false
 name = "multiparameter"
+
+[[bench]]
+harness = false
+name = "mcmc_inference"

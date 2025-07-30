@@ -5,6 +5,13 @@ use crate::address::Address;
 /// A single sample site in the execution trace.
 ///
 /// Represents either a sampled parameter or an observed data point.
+///
+/// # Why This Design
+///
+/// We store the `CompactDistribution` directly because:
+/// 1. MCMC needs distribution parameters for optimal proposals
+/// 2. The 24-byte overhead is worth mathematical correctness
+/// 3. It eliminates string lookups and default parameters
 #[derive(Clone, Debug)]
 pub struct SampleSite {
     /// The address of this sample site.
@@ -16,9 +23,10 @@ pub struct SampleSite {
     /// Log probability of the value under its distribution.
     pub log_prob: f64,
 
-    /// Name of the distribution type.
-    /// Uses `&'static str` to eliminate ~200ns string allocation overhead per sample.
-    pub distribution_type: &'static str,
+    /// The distribution for this site.
+    /// For parameters: enables optimal MCMC proposals
+    /// For observations: could be used for posterior predictive checks
+    pub distribution: crate::inference::mcmc::compact_distribution::CompactDistribution,
 
     /// Whether this site was observed (vs sampled).
     pub is_observed: bool,

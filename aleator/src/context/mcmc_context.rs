@@ -216,7 +216,10 @@ impl MCMCContext {
                                 address: full_address,
                                 value,
                                 log_prob,
-                                distribution_type: distribution.type_name(),
+                                distribution:
+                                    crate::inference::mcmc::compact_distribution::CompactDistribution::from_distribution(
+                                        distribution,
+                                    ),
                                 is_observed: false,
                             };
 
@@ -246,7 +249,10 @@ impl MCMCContext {
                         address: full_address,
                         value,
                         log_prob,
-                        distribution_type: distribution.type_name(),
+                        distribution:
+                            crate::inference::mcmc::compact_distribution::CompactDistribution::from_distribution(
+                                distribution,
+                            ),
                         is_observed: false,
                     };
 
@@ -272,7 +278,9 @@ impl MCMCContext {
                 address: full_address,
                 value,
                 log_prob,
-                distribution_type: distribution.type_name(),
+                distribution: crate::inference::mcmc::compact_distribution::CompactDistribution::from_distribution(
+                    distribution,
+                ),
                 is_observed: false,
             };
 
@@ -334,7 +342,9 @@ impl MCMCContext {
                 address: full_address,
                 value: observed_value,
                 log_prob,
-                distribution_type: distribution.type_name(),
+                distribution: crate::inference::mcmc::compact_distribution::CompactDistribution::from_distribution(
+                    distribution,
+                ),
                 is_observed: true,
             };
 
