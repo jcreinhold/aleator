@@ -11,9 +11,7 @@
 //! - **`ForwardSampling`**: Samples from the prior distribution (no conditioning)
 //!
 //! ## MCMC Algorithms
-//! - **`MetropolisHastings`**: Classic random-walk MCMC
-//! - **HMC**: Hamiltonian Monte Carlo (see aleator-tensor crate)
-//! - **NUTS**: No U-Turn Sampler (see aleator-tensor crate)
+//! - **`MetropolisHastings`**: Classic random-walk MCMC with adaptive step size
 //!
 //! # Examples
 //!
@@ -35,12 +33,12 @@
 //! ```rust
 //! use aleator::inference::mcmc::{MetropolisHastings, MCMCSampler};
 //! use aleator::inference::MCMCConfig;
-//! use aleator::context::MCMCContext;
+//! use aleator::context::Context;
 //! use aleator_core::distributions::{beta, bernoulli};
 //!
 //! let mcmc = MetropolisHastings::new(0.1)?;
 //! let config = MCMCConfig::new().chains(4).warmup(1000).samples(2000);
-//! let result = mcmc.sample(|ctx: &mut MCMCContext| {
+//! let result = mcmc.sample(|ctx: &mut Context| {
 //!     let theta = ctx.sample("theta", &beta(1.0, 1.0))?;
 //!     ctx.observe("obs", &bernoulli(theta), 1.0)?;
 //!     Ok(theta)
@@ -54,9 +52,6 @@ pub mod errors;
 pub mod forward_sampling;
 pub mod mcmc;
 pub mod results;
-pub mod transforms;
-
-// Note: autodiff components have been moved to aleator-tensor crate
 
 // Re-export core types and configs
 pub use config::{InferenceConfig, InitMethod, MCMCConfig};
@@ -79,12 +74,6 @@ pub enum Algorithm {
     ForwardSampling,
     /// Metropolis-Hastings MCMC algorithm.
     MetropolisHastings,
-    /// Hamiltonian Monte Carlo (see aleator-tensor crate).
-    HMC,
-    /// No U-Turn Sampler (see aleator-tensor crate).
-    NUTS,
-    /// Variational inference (future implementation).
-    Variational,
 }
 
 /// Trait for probabilistic programs that can be executed with a context.

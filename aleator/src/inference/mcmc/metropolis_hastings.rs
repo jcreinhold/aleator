@@ -28,7 +28,7 @@
 
 use super::traits::{MCMCSampler, ScalarState};
 use crate::address::Address;
-use crate::context::{ContextError, ExecutionTrace, MCMCContext, ProposalDelta};
+use crate::context::{Context, ContextError, ExecutionTrace, ProposalDelta};
 use crate::inference::errors::{ParameterNotFoundError, ProgramExecutionError};
 use crate::inference::results::{ParameterMetadata, ParameterSamples};
 use crate::inference::{ChainDiagnostics, InferenceError, MCMCConfig, MCMCResult};
@@ -138,14 +138,14 @@ impl ParameterInfo {
 /// ```rust
 /// use aleator::inference::mcmc::{MetropolisHastings, MCMCSampler};
 /// use aleator::inference::MCMCConfig;
-/// use aleator::context::MCMCContext;
+/// use aleator::context::Context;
 /// use aleator_core::distributions::{beta, bernoulli};
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let mcmc = MetropolisHastings::new(0.1)?;
 /// let config = MCMCConfig::new().chains(2).warmup(500).samples(1000);
 ///
-/// let result = mcmc.sample(|ctx: &mut MCMCContext| {
+/// let result = mcmc.sample(|ctx: &mut Context| {
 ///     let theta = ctx.sample("theta", &beta(1.0, 3.0))?;
 ///     ctx.observe("obs", &bernoulli(theta), 1.0)?;
 ///     Ok(theta)
@@ -195,7 +195,7 @@ impl MetropolisHastings {
         progress: Option<&AtomicUsize>,
     ) -> Result<(Vec<f64>, FxHashMap<Address, Vec<f64>>, f64), InferenceError>
     where
-        F: Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync,
+        F: Fn(&mut Context) -> Result<f64, ContextError> + Send + Sync,
     {
         let mut rng = new_rng_seeded(config.seed.unwrap_or(0) + chain_id as u64);
 
@@ -489,7 +489,7 @@ impl MetropolisHastings {
         capacity_hint: Option<usize>,
     ) -> Result<(Vec<ParameterInfo>, ExecutionTrace, usize), InferenceError>
     where
-        F: Fn(&mut MCMCContext) -> Result<f64, ContextError>,
+        F: Fn(&mut Context) -> Result<f64, ContextError>,
     {
         // Create context with capacity hint if provided for arena-like allocation
         let mut ctx = if let Some(hint) = capacity_hint {
@@ -498,9 +498,9 @@ impl MetropolisHastings {
                 capacity_hint = hint,
                 "Initializing parameters with arena-like trace pre-allocation"
             );
-            MCMCContext::with_seed_and_capacity(seed, hint)
+            Context::with_seed_and_capacity(seed, hint)
         } else {
-            MCMCContext::with_seed(seed)
+            Context::with_seed(seed)
         };
         let output_value = program(&mut ctx).map_err(|e| {
             InferenceError::ProgramExecution(ProgramExecutionError {
@@ -573,7 +573,7 @@ impl MetropolisHastings {
         parameter_address: &Address,
     ) -> Result<(ScalarState, ProposalDelta), InferenceError>
     where
-        F: Fn(&mut MCMCContext) -> Result<f64, ContextError>,
+        F: Fn(&mut Context) -> Result<f64, ContextError>,
     {
         crate::profile_zone!("mcmc_eval", {
             // Create delta for potential rollback - O(1) operation
@@ -618,7 +618,7 @@ impl MetropolisHastings {
             );
 
             // Create replay context for in-place replay optimization
-            let mut replay_ctx = crate::profile_zone!("replay_ctx_create", MCMCContext::new());
+            let mut replay_ctx = crate::profile_zone!("replay_ctx_create", Context::new());
 
             // Enable in-place replay mode - NO CLONE!
             crate::profile_zone!("replay_set_trace", {
@@ -660,7 +660,7 @@ impl MetropolisHastings {
 }
 
 impl MCMCSampler for MetropolisHastings {
-    /// Sample using scalar MCMCContext for maximum performance.
+    /// Sample using scalar Context for maximum performance.
     ///
     /// # Errors
     ///
@@ -668,7 +668,7 @@ impl MCMCSampler for MetropolisHastings {
     #[instrument(skip(self, program), fields(chains = config.chains, samples = config.samples))]
     fn sample<F>(&self, program: F, config: MCMCConfig) -> Result<MCMCResult<f64>, InferenceError>
     where
-        F: Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync,
+        F: Fn(&mut Context) -> Result<f64, ContextError> + Send + Sync,
     {
         let start_time = Instant::now();
         let total_work = config.chains * (config.warmup + config.samples);
@@ -840,7 +840,7 @@ impl MCMCSampler for MetropolisHastings {
         chain_id: usize,
     ) -> Result<Vec<f64>, InferenceError>
     where
-        F: Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync,
+        F: Fn(&mut Context) -> Result<f64, ContextError> + Send + Sync,
     {
         let (samples, _, _) = Self::run_random_scan_chain(&program, &config, chain_id, None)?;
         Ok(samples)

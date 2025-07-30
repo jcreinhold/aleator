@@ -11,7 +11,7 @@
 #![allow(clippy::expect_used)]
 
 use aleator::address::IntoAddress;
-use aleator::context::{ExecutionTrace, MCMCContext};
+use aleator::context::{Context, ExecutionTrace};
 use aleator_core::distributions::{Distribution, bernoulli, beta, categorical, gamma, normal, uniform};
 use aleator_core::sampling::new_rng_seeded;
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
@@ -163,7 +163,7 @@ fn bench_trace_operations(c: &mut Criterion) {
 
             // Add parameters up to inline capacity
             for i in 0..black_box(20) {
-                let mut ctx = MCMCContext::new();
+                let mut ctx = Context::new();
                 ctx.set_trace(trace);
                 let _ = ctx.sample(("param", i), &normal(0.0, 1.0));
                 trace = ctx.clone_trace();
@@ -176,7 +176,7 @@ fn bench_trace_operations(c: &mut Criterion) {
     // Parameter lookup (hot path during MCMC)
     group.bench_function("trace_parameter_lookup", |b| {
         // Setup: create trace with parameters
-        let mut setup_ctx = MCMCContext::new();
+        let mut setup_ctx = Context::new();
         for i in 0..30 {
             let _ = setup_ctx.sample(("param", i), &normal(0.0, 1.0));
         }
@@ -195,7 +195,7 @@ fn bench_trace_operations(c: &mut Criterion) {
     // Parameter update (critical MCMC hot path)
     group.bench_function("trace_parameter_update", |b| {
         // Setup: create trace with parameters
-        let mut setup_ctx = MCMCContext::new();
+        let mut setup_ctx = Context::new();
         for i in 0..20 {
             let _ = setup_ctx.sample(("param", i), &normal(0.0, 1.0));
         }
@@ -239,7 +239,7 @@ fn bench_memory_allocation(c: &mut Criterion) {
             &capacity,
             |b, &cap| {
                 b.iter(|| {
-                    let mut ctx = MCMCContext::with_capacity_hint(cap);
+                    let mut ctx = Context::with_capacity_hint(cap);
 
                     // Fill to capacity
                     for i in 0..black_box(cap) {
@@ -256,7 +256,7 @@ fn bench_memory_allocation(c: &mut Criterion) {
     // Compare with and without capacity hint
     group.bench_function("no_capacity_hint", |b| {
         b.iter(|| {
-            let mut ctx = MCMCContext::new();
+            let mut ctx = Context::new();
 
             // Add many parameters (causes reallocation)
             for i in 0..black_box(50) {

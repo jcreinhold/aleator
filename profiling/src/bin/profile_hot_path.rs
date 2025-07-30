@@ -13,7 +13,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use aleator::context::MCMCContext;
+use aleator::context::Context;
 use aleator_core::distributions::{bernoulli, beta};
 use aleator_profiling::common;
 use pprof::protos::Message;
@@ -31,7 +31,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Warmup to ensure consistent CPU state
     println!("Warming up...");
     for _ in 0..10_000 {
-        let mut ctx = MCMCContext::new();
+        let mut ctx = Context::new();
         let bias = ctx.sample("bias", &bias_dist).unwrap();
         for i in 0usize..5 {
             ctx.observe(("coin", i), &bernoulli(bias), 1.0f64).unwrap();
@@ -49,7 +49,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The hot path: proposal evaluation in MCMC
     for _ in 0..iterations {
         // Create new context for each proposal (mimics MCMC behavior)
-        let mut ctx = MCMCContext::new();
+        let mut ctx = Context::new();
 
         // Sample from prior
         let bias = ctx.sample("bias", &bias_dist).unwrap();

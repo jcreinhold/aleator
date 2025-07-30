@@ -14,7 +14,7 @@
 //! ```rust
 //! use aleator::inference::mcmc::{MetropolisHastings, MCMCSampler};
 //! use aleator::inference::MCMCConfig;
-//! use aleator::context::MCMCContext;
+//! use aleator::context::Context;
 //! use aleator_core::distributions::{beta, bernoulli};
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -23,7 +23,7 @@
 //! let config = MCMCConfig::new().chains(4).warmup(1000).samples(2000);
 //!
 //! // Sample from Beta-Bernoulli model
-//! let result = mcmc.sample(|ctx: &mut MCMCContext| {
+//! let result = mcmc.sample(|ctx: &mut Context| {
 //!     let theta = ctx.sample("theta", &beta(1.0, 1.0))?;
 //!     ctx.observe("obs", &bernoulli(theta), 1.0)?;
 //!     Ok(theta)

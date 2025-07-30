@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use aleator::context::MCMCContext;
+use aleator::context::Context;
 use aleator::inference::MCMCConfig;
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
 use aleator_core::distributions::normal;
@@ -10,7 +10,7 @@ use aleator_core::distributions::normal;
 #[test]
 fn test_two_parameter_mcmc() {
     // Two-parameter model with observations
-    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
+    let model = |ctx: &mut Context| -> Result<f64, _> {
         let theta1 = ctx.sample("theta1", &normal(0.0, 1.0))?;
         let theta2 = ctx.sample("theta2", &normal(5.0, 1.0))?;
 
@@ -43,7 +43,7 @@ fn test_two_parameter_mcmc() {
 #[test]
 fn test_three_parameter_hierarchical_model() {
     // Hierarchical model with group mean and individual effects
-    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
+    let model = |ctx: &mut Context| -> Result<f64, _> {
         // Group mean
         let mu = ctx.sample("mu", &normal(0.0, 2.0))?;
 

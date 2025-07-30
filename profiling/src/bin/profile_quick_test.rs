@@ -5,7 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use aleator::context::MCMCContext;
+use aleator::context::Context;
 use aleator::inference::MCMCConfig;
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
 use aleator_core::distributions::{bernoulli, beta};
@@ -31,7 +31,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let result = sampler
         .sample(
-            |ctx: &mut MCMCContext| {
+            |ctx: &mut Context| {
                 let bias = ctx.sample("bias", &beta(1.0f64, 1.0f64))?;
 
                 for i in 0usize..5 {

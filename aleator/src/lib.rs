@@ -36,7 +36,7 @@ pub use address::{Address, AddressId, IntoAddress};
 pub use CoreDistribution as Distribution;
 
 // Context exports
-pub use context::{Context, ContextError, MCMCContext};
+pub use context::{Context, ContextError};
 
 // Inference exports
 pub use inference::{

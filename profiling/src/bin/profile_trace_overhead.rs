@@ -13,7 +13,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use aleator::context::MCMCContext;
+use aleator::context::Context;
 use aleator_core::distributions::normal;
 use pprof::protos::Message;
 use std::fs::File;
@@ -30,7 +30,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Warmup
     println!("Warming up...");
     for _ in 0..1000 {
-        let mut ctx = MCMCContext::new();
+        let mut ctx = Context::new();
         for i in 0..10 {
             let _ = ctx.sample(("param", i), &normal(0.0, 1.0)).unwrap();
         }
@@ -45,7 +45,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .build()?;
 
     // Profile with 100 parameters
-    let mut ctx = MCMCContext::new();
+    let mut ctx = Context::new();
     let dist = normal(0.0f64, 1.0f64);
 
     for _ in 0..100_000 {

@@ -6,8 +6,7 @@
 use crate::distributions::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormal, PyUniform};
 use crate::error::context_error_to_pyerr;
 use crate::trace::PyExecutionTrace;
-use aleator::Context as RustContext;
-use aleator::context::ProbabilisticContext;
+use aleator::context::{Context as RustContext, ExecutionTrace};
 use pyo3::exceptions::{PyRuntimeError, PyTypeError};
 use pyo3::prelude::*;
 use std::sync::{Arc, Mutex};
@@ -193,7 +192,7 @@ impl PyContext {
             .lock()
             .map_err(|_| PyRuntimeError::new_err("Context lock poisoned"))?
             .trace()
-            .map_err(context_error_to_pyerr)?;
+            .clone();
         Ok(PyExecutionTrace::from_native_trace(&trace))
     }
 
@@ -207,8 +206,7 @@ impl PyContext {
         self.context
             .lock()
             .map_err(|_| PyRuntimeError::new_err("Context lock poisoned"))?
-            .clear_trace()
-            .map_err(context_error_to_pyerr)?;
+            .clear_trace();
         Ok(())
     }
 
@@ -217,8 +215,7 @@ impl PyContext {
             .context
             .lock()
             .ok()
-            .and_then(|ctx| ctx.trace().ok())
-            .unwrap_or_default();
+            .map_or_else(ExecutionTrace::new, |ctx| ctx.trace().clone());
         format!(
             "Context(samples={}, observations={})",
             trace.sites().iter().filter(|s| !s.is_observed).count(),

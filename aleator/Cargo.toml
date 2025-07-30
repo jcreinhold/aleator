@@ -61,3 +61,7 @@ name = "bench_core_primitives"
 [[bench]]
 harness = false
 name = "bench_forward_sampling"
+
+[[bench]]
+harness = false
+name = "bench_observe_many"

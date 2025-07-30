@@ -9,7 +9,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use aleator::context::MCMCContext;
+use aleator::context::Context;
 use aleator::inference::mcmc::compact_distribution::CompactDistribution;
 use aleator_core::distributions::{Distribution, bernoulli, beta, categorical, gamma, normal, uniform};
 use aleator_core::sampling::new_rng_seeded;
@@ -76,7 +76,7 @@ fn bench_context_scaling(c: &mut Criterion) {
     for n_params in [1, 5, 16, 32, 64] {
         group.bench_with_input(BenchmarkId::new("sample_scaling", n_params), &n_params, |b, &n| {
             b.iter(|| {
-                let mut ctx = MCMCContext::new();
+                let mut ctx = Context::new();
                 for i in 0..n {
                     let value = ctx.sample(("param", i), &normal(0.0, 1.0)).unwrap();
                     black_box(value);
@@ -199,7 +199,7 @@ fn bench_mcmc_regression_baseline(c: &mut Criterion) {
     group.sample_size(50);
 
     // Simple deterministic model for stable timing
-    fn simple_model(ctx: &mut MCMCContext) -> Result<f64, aleator::context::ContextError> {
+    fn simple_model(ctx: &mut Context) -> Result<f64, aleator::context::ContextError> {
         // Single parameter, minimal observations
         let theta = ctx.sample("theta", &normal(0.0, 1.0))?;
 

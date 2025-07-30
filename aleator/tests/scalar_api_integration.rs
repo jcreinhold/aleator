@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use aleator::context::{Context, MCMCContext};
+use aleator::context::Context;
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
 use aleator::inference::{ForwardSampling, InferenceConfig, MCMCConfig, infer};
 use aleator_core::distributions::{bernoulli, beta, normal, uniform};
@@ -77,7 +77,7 @@ fn test_mcmc_basic() {
 
     let result = mcmc
         .sample(
-            |ctx: &mut MCMCContext| {
+            |ctx: &mut Context| {
                 let theta = ctx.sample("theta", &normal(0.0, 1.0))?;
                 Ok(theta)
             },
@@ -101,7 +101,7 @@ fn test_mcmc_with_observation() {
     // Simple Normal-Normal conjugate model
     let result = mcmc
         .sample(
-            |ctx: &mut MCMCContext| {
+            |ctx: &mut Context| {
                 let theta = ctx.sample("theta", &normal(0.0, 2.0))?;
                 ctx.observe("data", &normal(theta, 1.0), 2.0)?;
                 Ok(theta)

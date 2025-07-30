@@ -1,7 +1,7 @@
 //! Common traits and interfaces for MCMC algorithms.
 
 use super::super::{InferenceError, MCMCConfig, MCMCResult};
-use crate::context::{ContextError, MCMCContext};
+use crate::context::{Context, ContextError};
 
 /// Trait for MCMC sampling algorithms.
 ///
@@ -24,7 +24,7 @@ pub trait MCMCSampler {
     /// An `MCMCResult` containing samples from all chains and convergence diagnostics.
     fn sample<F>(&self, program: F, config: MCMCConfig) -> Result<MCMCResult<f64>, InferenceError>
     where
-        F: Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync;
+        F: Fn(&mut Context) -> Result<f64, ContextError> + Send + Sync;
 
     /// Run a single MCMC chain.
     ///
@@ -40,7 +40,7 @@ pub trait MCMCSampler {
         chain_id: usize,
     ) -> Result<Vec<f64>, InferenceError>
     where
-        F: Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync;
+        F: Fn(&mut Context) -> Result<f64, ContextError> + Send + Sync;
 }
 
 /// Scalar-based state for internal MCMC computations.

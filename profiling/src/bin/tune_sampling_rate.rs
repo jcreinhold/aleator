@@ -6,7 +6,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use aleator::context::MCMCContext;
+use aleator::context::Context;
 use aleator_core::distributions::{bernoulli, beta};
 use pprof::ProfilerGuardBuilder;
 use std::collections::HashSet;
@@ -20,7 +20,7 @@ fn run_workload(iterations: u32) {
     use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
 
     // Use a simple MCMC model that runs fast but exercises the key paths
-    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
+    let model = |ctx: &mut Context| -> Result<f64, _> {
         let bias = ctx.sample("bias", &beta(2.0f64, 2.0f64))?;
 
         for i in 0usize..10 {

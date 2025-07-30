@@ -5,7 +5,7 @@
 
 use crate::distributions::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormal, PyUniform};
 use crate::error::context_error_to_pyerr;
-use aleator::context::{Context as RustContext, MCMCContext as RustMCMCContext};
+use aleator::context::Context as RustContext;
 use pyo3::exceptions::{PyRuntimeError, PyTypeError};
 use pyo3::prelude::*;
 
@@ -17,8 +17,6 @@ use pyo3::prelude::*;
 pub struct PyMCMCContext {
     /// Raw pointer to the actual context
     ctx_ptr: *mut std::ffi::c_void,
-    /// Flag to track if this is an MCMCContext (true) or regular Context (false)
-    is_mcmc_context: bool,
     /// Safety flag to prevent use-after-free
     is_valid: bool,
 }
@@ -29,20 +27,10 @@ unsafe impl Send for PyMCMCContext {}
 unsafe impl Sync for PyMCMCContext {}
 
 impl PyMCMCContext {
-    /// Create a new `PyMCMCContext` from `MCMCContext`
-    pub fn from_native_mcmc_context(ctx: *mut RustMCMCContext) -> Self {
-        Self {
-            ctx_ptr: ctx.cast::<std::ffi::c_void>(),
-            is_mcmc_context: true,
-            is_valid: true,
-        }
-    }
-
-    /// Create a new `PyMCMCContext` from regular `Context`
+    /// Create a new `PyMCMCContext` from `Context`
     pub fn from_native_context(ctx: *mut RustContext) -> Self {
         Self {
             ctx_ptr: ctx.cast::<std::ffi::c_void>(),
-            is_mcmc_context: false,
             is_valid: true,
         }
     }
@@ -77,12 +65,7 @@ impl PyMCMCContext {
     ///     float: Sampled value
     pub fn sample(&mut self, name: &str, distribution: &Bound<'_, PyAny>) -> PyResult<f64> {
         self.check_valid()?;
-
-        if self.is_mcmc_context {
-            self.sample_mcmc_context(name, distribution)
-        } else {
-            self.sample_regular_context(name, distribution)
-        }
+        self.sample_context(name, distribution)
     }
 
     /// Observe a value from a distribution
@@ -93,25 +76,15 @@ impl PyMCMCContext {
     ///     value: Observed value
     pub fn observe(&mut self, name: &str, distribution: &Bound<'_, PyAny>, value: f64) -> PyResult<()> {
         self.check_valid()?;
-
-        if self.is_mcmc_context {
-            self.observe_mcmc_context(name, distribution, value)
-        } else {
-            self.observe_regular_context(name, distribution, value)
-        }
+        self.observe_context(name, distribution, value)
     }
 
     /// Enter a hierarchical scope
     pub fn enter_scope(&mut self, name: &str) -> PyResult<()> {
         self.check_valid()?;
 
-        if self.is_mcmc_context {
-            let ctx = unsafe { &mut *(self.ctx_ptr.cast::<RustMCMCContext>()) };
-            ctx.enter_scope(name.to_string());
-        } else {
-            let ctx = unsafe { &mut *(self.ctx_ptr.cast::<RustContext>()) };
-            ctx.enter_scope(name.to_string());
-        }
+        let ctx = unsafe { &mut *(self.ctx_ptr.cast::<RustContext>()) };
+        ctx.enter_scope(name.to_string());
         Ok(())
     }
 
@@ -119,54 +92,19 @@ impl PyMCMCContext {
     pub fn exit_scope(&mut self) -> PyResult<()> {
         self.check_valid()?;
 
-        if self.is_mcmc_context {
-            let ctx = unsafe { &mut *(self.ctx_ptr.cast::<RustMCMCContext>()) };
-            ctx.exit_scope();
-        } else {
-            let ctx = unsafe { &mut *(self.ctx_ptr.cast::<RustContext>()) };
-            ctx.exit_scope();
-        }
+        let ctx = unsafe { &mut *(self.ctx_ptr.cast::<RustContext>()) };
+        ctx.exit_scope();
         Ok(())
     }
 
     fn __repr__(&self) -> String {
-        let ctx_type = if self.is_mcmc_context { "MCMCContext" } else { "Context" };
-        format!("{}(valid={})", ctx_type, self.is_valid)
+        format!("MCMCContext(valid={})", self.is_valid)
     }
 }
 
 // Private helper methods for sampling
 impl PyMCMCContext {
-    fn sample_mcmc_context(&mut self, name: &str, distribution: &Bound<'_, PyAny>) -> PyResult<f64> {
-        let ctx = unsafe { &mut *(self.ctx_ptr.cast::<RustMCMCContext>()) };
-
-        // Try each distribution type
-        let result = if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-            ctx.sample(name.to_string(), dist.native_dist())
-                .map_err(context_error_to_pyerr)?
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-            ctx.sample(name.to_string(), dist.native_dist())
-                .map_err(context_error_to_pyerr)?
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
-            ctx.sample(name.to_string(), dist.native_dist())
-                .map_err(context_error_to_pyerr)?
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
-            ctx.sample(name.to_string(), dist.native_dist())
-                .map_err(context_error_to_pyerr)?
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
-            ctx.sample(name.to_string(), dist.native_dist())
-                .map_err(context_error_to_pyerr)?
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
-            ctx.sample(name.to_string(), dist.native_dist())
-                .map_err(context_error_to_pyerr)?
-        } else {
-            return Err(PyTypeError::new_err("Unsupported distribution type"));
-        };
-
-        Ok(result)
-    }
-
-    fn sample_regular_context(&mut self, name: &str, distribution: &Bound<'_, PyAny>) -> PyResult<f64> {
+    fn sample_context(&mut self, name: &str, distribution: &Bound<'_, PyAny>) -> PyResult<f64> {
         let ctx = unsafe { &mut *(self.ctx_ptr.cast::<RustContext>()) };
 
         // Try each distribution type
@@ -195,33 +133,7 @@ impl PyMCMCContext {
         Ok(result)
     }
 
-    fn observe_mcmc_context(&mut self, name: &str, distribution: &Bound<'_, PyAny>, value: f64) -> PyResult<()> {
-        let ctx = unsafe { &mut *(self.ctx_ptr.cast::<RustMCMCContext>()) };
-
-        if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
-            ctx.observe(name.to_string(), dist.native_dist(), value)
-                .map_err(context_error_to_pyerr)
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
-            ctx.observe(name.to_string(), dist.native_dist(), value)
-                .map_err(context_error_to_pyerr)
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
-            ctx.observe(name.to_string(), dist.native_dist(), value)
-                .map_err(context_error_to_pyerr)
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
-            ctx.observe(name.to_string(), dist.native_dist(), value)
-                .map_err(context_error_to_pyerr)
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
-            ctx.observe(name.to_string(), dist.native_dist(), value)
-                .map_err(context_error_to_pyerr)
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
-            ctx.observe(name.to_string(), dist.native_dist(), value)
-                .map_err(context_error_to_pyerr)
-        } else {
-            Err(PyTypeError::new_err("Unsupported distribution type"))
-        }
-    }
-
-    fn observe_regular_context(&mut self, name: &str, distribution: &Bound<'_, PyAny>, value: f64) -> PyResult<()> {
+    fn observe_context(&mut self, name: &str, distribution: &Bound<'_, PyAny>, value: f64) -> PyResult<()> {
         let ctx = unsafe { &mut *(self.ctx_ptr.cast::<RustContext>()) };
 
         if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {

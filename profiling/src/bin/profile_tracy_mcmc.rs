@@ -13,7 +13,7 @@
 //! Then connect the Tracy profiler GUI to capture and analyze the trace.
 
 #[cfg(feature = "tracy")]
-use aleator::context::MCMCContext;
+use aleator::context::Context;
 #[cfg(feature = "tracy")]
 use aleator_core::distributions::{bernoulli, beta};
 
@@ -24,7 +24,7 @@ use aleator_core::distributions::{bernoulli, beta};
 /// 2. Multiple observations stress-test trace operations
 /// 3. Simple enough to isolate MCMC overhead from model complexity
 #[cfg(feature = "tracy")]
-fn beta_bernoulli_model(ctx: &mut MCMCContext) -> Result<f64, aleator::context::ContextError> {
+fn beta_bernoulli_model(ctx: &mut Context) -> Result<f64, aleator::context::ContextError> {
     // Add model-level zone
     let _model_zone = tracy_client::span!("model_execution");
 

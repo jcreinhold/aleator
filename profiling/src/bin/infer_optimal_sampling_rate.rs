@@ -12,7 +12,7 @@
 #![allow(clippy::indexing_slicing)]
 
 use aleator::IntoAddress;
-use aleator::context::MCMCContext;
+use aleator::context::Context;
 use aleator::inference::{
     MCMCConfig,
     mcmc::{MCMCSampler, MetropolisHastings},
@@ -114,7 +114,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = MCMCConfig::new().chains(4).warmup(1000).samples(5000);
 
     let result = sampler.sample(
-        |ctx: &mut MCMCContext| {
+        |ctx: &mut Context| {
             // Model parameters with uncertainty
 
             // Overhead model: overhead = a * exp(b * log(freq))

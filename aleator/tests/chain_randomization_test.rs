@@ -5,7 +5,7 @@
 #[cfg(test)]
 mod chain_randomization_tests {
 
-    use aleator::context::MCMCContext;
+    use aleator::context::Context;
     use aleator::inference::MCMCConfig;
     use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
     use aleator_core::distributions::normal;
@@ -18,7 +18,7 @@ mod chain_randomization_tests {
             .with_env_filter(EnvFilter::from_default_env())
             .try_init();
 
-        let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
+        let model = |ctx: &mut Context| -> Result<f64, _> {
             let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
             let sigma = ctx.sample("sigma", &aleator_core::distributions::gamma(2.0, 2.0))?;
 
@@ -112,7 +112,7 @@ mod chain_randomization_tests {
         // Clear intern pool for deterministic behavior
         aleator::address::clear_intern_pool();
 
-        let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
+        let model = |ctx: &mut Context| -> Result<f64, _> {
             let theta = ctx.sample("theta", &normal(0.0, 1.0))?;
             ctx.observe("obs", &normal(theta, 0.1), 0.5)?;
             Ok(theta)

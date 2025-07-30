@@ -13,7 +13,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use aleator::context::MCMCContext;
+use aleator::context::Context;
 use aleator::inference::MCMCConfig;
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
 use aleator_core::distributions::{bernoulli, beta};
@@ -53,7 +53,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Run the large model
     let _result = mcmc
         .sample(
-            |ctx: &mut MCMCContext| {
+            |ctx: &mut Context| {
                 let mut sum = 0.0f64;
 
                 // Many parameters to stress trace storage

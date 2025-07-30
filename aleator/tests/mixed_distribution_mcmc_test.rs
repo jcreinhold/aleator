@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use aleator::context::MCMCContext;
+use aleator::context::Context;
 use aleator::inference::MCMCConfig;
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
 use aleator_core::distributions::{bernoulli, beta, normal};
@@ -10,7 +10,7 @@ use aleator_core::distributions::{bernoulli, beta, normal};
 #[test]
 fn test_mixed_bernoulli_normal_model() {
     // Model with both discrete (Bernoulli) and continuous (Normal) parameters
-    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
+    let model = |ctx: &mut Context| -> Result<f64, _> {
         // Discrete parameter (coin flip)
         let is_positive = ctx.sample("is_positive", &bernoulli(0.7))?;
 
@@ -52,7 +52,7 @@ fn test_mixed_bernoulli_normal_model() {
 #[test]
 fn test_beta_bernoulli_conjugate() {
     // Beta-Bernoulli conjugate model (classic coin flip)
-    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
+    let model = |ctx: &mut Context| -> Result<f64, _> {
         // Prior on coin bias
         let theta = ctx.sample("theta", &beta(2.0, 2.0))?;
 

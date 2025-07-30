@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use aleator::context::MCMCContext;
+use aleator::context::Context;
 use aleator::inference::MCMCConfig;
 use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
 use aleator_core::distributions::{bernoulli, beta, gamma, normal};
@@ -11,7 +11,7 @@ use aleator_core::distributions::{bernoulli, beta, gamma, normal};
 #[test]
 fn test_multi_parameter_collection() {
     // Hierarchical model with multiple parameters
-    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
+    let model = |ctx: &mut Context| -> Result<f64, _> {
         let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
         let tau = ctx.sample("tau", &gamma(2.0, 2.0))?;
         let sigma = ctx.sample("sigma", &gamma(1.0, 0.5))?;
@@ -92,7 +92,7 @@ fn test_multi_parameter_collection() {
 #[test]
 fn test_multi_chain_parameter_collection() {
     // Simple model for testing
-    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
+    let model = |ctx: &mut Context| -> Result<f64, _> {
         let alpha = ctx.sample("alpha", &beta(2.0, 2.0))?;
         let theta = ctx.sample("theta", &bernoulli(alpha))?;
         ctx.observe("obs", &bernoulli(alpha), 1.0)?;
@@ -146,7 +146,7 @@ fn test_indexed_parameter_collection() {
     use aleator::address::IntoAddress;
 
     // Model with indexed parameters
-    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
+    let model = |ctx: &mut Context| -> Result<f64, _> {
         let mut sum = 0.0;
 
         for i in 0..3 {
@@ -183,7 +183,7 @@ fn test_many_parameter_collection() {
 
     // Model with many parameters
     let num_params = 20;
-    let model = move |ctx: &mut MCMCContext| -> Result<f64, _> {
+    let model = move |ctx: &mut Context| -> Result<f64, _> {
         let mut sum = 0.0;
 
         for i in 0..num_params {

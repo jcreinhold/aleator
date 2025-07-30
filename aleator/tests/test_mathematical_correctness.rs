@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use aleator::address::IntoAddress;
-use aleator::context::MCMCContext;
+use aleator::context::Context;
 use aleator_core::distributions::{Distribution, beta, normal};
 
 #[test]
@@ -12,7 +12,7 @@ fn test_mathematical_correctness() {
 
     // Test 1: Basic parameter and observation tracking
     println!("Test 1: Basic parameter and observation tracking");
-    let mut ctx = MCMCContext::with_seed(42);
+    let mut ctx = Context::with_seed(42);
 
     // Sample parameters
     let _ = ctx
@@ -78,7 +78,7 @@ fn test_mathematical_correctness() {
 
     // Test 4: In-place replay updates log probabilities correctly
     println!("\nTest 4: In-place replay");
-    let mut replay_ctx = MCMCContext::with_seed(43);
+    let mut replay_ctx = Context::with_seed(43);
     replay_ctx.set_replay_trace_inplace(&mut trace_copy);
 
     // Reset log prob to test accumulation
@@ -114,7 +114,7 @@ fn test_mathematical_correctness() {
     println!("  Utilization: {:.1}%", stats.sites_utilization * 100.0);
 
     // Test with many observations
-    let mut big_ctx = MCMCContext::new();
+    let mut big_ctx = Context::new();
     let param = big_ctx
         .sample("param", &normal(0.0, 1.0))
         .expect("Sample param should succeed");
