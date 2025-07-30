@@ -8,6 +8,8 @@
 //! 3. **Trace Operations**: `ExecutionTrace` fundamental operations
 //! 4. **Memory Allocation**: Allocation patterns and capacity utilization
 
+#![allow(clippy::expect_used)]
+
 use aleator::address::IntoAddress;
 use aleator::context::{ExecutionTrace, MCMCContext};
 use aleator_core::distributions::{Distribution, bernoulli, beta, categorical, gamma, normal, uniform};
@@ -204,8 +206,10 @@ fn bench_trace_operations(c: &mut Criterion) {
             // Update parameters (simulating MCMC proposals)
             for i in 0..black_box(20) {
                 let addr = ("param", i).into_address();
-                let success = trace.update_value(&addr, f64::from(i), -0.5);
-                black_box(success);
+                trace
+                    .update_value(&addr, f64::from(i), -0.5)
+                    .expect("Update value should succeed in benchmark");
+                black_box(&trace);
             }
 
             black_box(trace.total_log_prob())

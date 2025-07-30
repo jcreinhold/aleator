@@ -15,12 +15,16 @@ fn test_mathematical_correctness() {
     let mut ctx = MCMCContext::with_seed(42);
 
     // Sample parameters
-    let _ = ctx.sample("theta", &beta(2.0, 2.0)).unwrap();
-    let mu = ctx.sample("mu", &normal(0.0, 1.0)).unwrap();
+    let _ = ctx
+        .sample("theta", &beta(2.0, 2.0))
+        .expect("Sample theta should succeed");
+    let mu = ctx.sample("mu", &normal(0.0, 1.0)).expect("Sample mu should succeed");
 
     // Observe data
-    ctx.observe("obs1", &normal(mu, 1.0), 0.5).unwrap();
-    ctx.observe("obs2", &normal(mu, 1.0), -0.3).unwrap();
+    ctx.observe("obs1", &normal(mu, 1.0), 0.5)
+        .expect("Observe obs1 should succeed");
+    ctx.observe("obs2", &normal(mu, 1.0), -0.3)
+        .expect("Observe obs2 should succeed");
 
     let trace = ctx.trace();
     println!("  Parameters sampled: {}", trace.sampled_sites().len());
@@ -33,7 +37,9 @@ fn test_mathematical_correctness() {
 
     // Create a proposal delta
     let mut trace_copy = trace.clone();
-    let delta = trace_copy.create_proposal_delta(&"theta".into_address()).unwrap();
+    let delta = trace_copy
+        .create_proposal_delta(&"theta".into_address())
+        .expect("Create delta should succeed");
     println!(
         "  Original theta: {:.6}, log_prob: {:.6}",
         delta.old_value, delta.old_log_prob
@@ -42,7 +48,9 @@ fn test_mathematical_correctness() {
     // Apply a new value
     let new_theta = 0.7;
     let new_log_prob = beta(2.0, 2.0).log_prob(new_theta);
-    trace_copy.apply_proposal(&delta, new_theta, new_log_prob);
+    trace_copy
+        .apply_proposal(&delta, new_theta, new_log_prob)
+        .expect("Apply proposal should succeed");
 
     println!("  New theta: {new_theta:.6}, log_prob: {new_log_prob:.6}");
     println!("  Total log prob after update: {:.6}", trace_copy.total_log_prob());
@@ -59,7 +67,9 @@ fn test_mathematical_correctness() {
 
     // Test 3: Rollback restores exact state
     println!("\nTest 3: Rollback restores exact state");
-    trace_copy.rollback_proposal(&delta);
+    trace_copy
+        .rollback_proposal(&delta)
+        .expect("Rollback should succeed in test");
     println!("  Total log prob after rollback: {:.6}", trace_copy.total_log_prob());
     assert!(
         (trace_copy.total_log_prob() - old_log_prob).abs() < 1e-10,
@@ -75,10 +85,18 @@ fn test_mathematical_correctness() {
     trace_copy.reset_total_log_prob();
 
     // Replay with same values but potentially different distributions
-    let _ = replay_ctx.sample("theta", &beta(3.0, 3.0)).unwrap(); // Different beta params
-    let _ = replay_ctx.sample("mu", &normal(0.5, 1.5)).unwrap(); // Different normal params
-    replay_ctx.observe("obs1", &normal(mu, 1.0), 0.5).unwrap();
-    replay_ctx.observe("obs2", &normal(mu, 1.0), -0.3).unwrap();
+    let _ = replay_ctx
+        .sample("theta", &beta(3.0, 3.0))
+        .expect("Replay sample theta should succeed"); // Different beta params
+    let _ = replay_ctx
+        .sample("mu", &normal(0.5, 1.5))
+        .expect("Replay sample mu should succeed"); // Different normal params
+    replay_ctx
+        .observe("obs1", &normal(mu, 1.0), 0.5)
+        .expect("Replay observe obs1 should succeed");
+    replay_ctx
+        .observe("obs2", &normal(mu, 1.0), -0.3)
+        .expect("Replay observe obs2 should succeed");
 
     replay_ctx.clear_replay_mode();
 
@@ -97,11 +115,15 @@ fn test_mathematical_correctness() {
 
     // Test with many observations
     let mut big_ctx = MCMCContext::new();
-    let param = big_ctx.sample("param", &normal(0.0, 1.0)).unwrap();
+    let param = big_ctx
+        .sample("param", &normal(0.0, 1.0))
+        .expect("Sample param should succeed");
 
     // Add 10k observations
     for i in 0..10_000 {
-        big_ctx.observe(format!("obs_{i}"), &normal(param, 1.0), 0.1).unwrap();
+        big_ctx
+            .observe(format!("obs_{i}"), &normal(param, 1.0), 0.1)
+            .expect("Observe should succeed");
     }
 
     let big_trace = big_ctx.trace();

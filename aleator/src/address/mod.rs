@@ -32,7 +32,7 @@ impl Address {
     /// Get the string representation for debugging.
     /// This allocates a string by looking up the interned value.
     pub fn as_str(&self) -> String {
-        get_address_string(self.0).unwrap_or_else(|| "<invalid address>".to_string())
+        get_address_string(self.0).unwrap_or_else(|| "<invalid address>".into())
     }
 
     /// Create a const address at compile time.

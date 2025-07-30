@@ -15,9 +15,11 @@ pub fn context_error_to_pyerr(err: ContextError) -> PyErr {
             PyFloatingPointError::new_err(err_str)
         }
         ContextError::DuplicateAddress(_) | ContextError::Distribution(_) => PyValueError::new_err(err_str),
-        ContextError::InvalidState(_) | ContextError::Rng(_) | ContextError::ConcurrencyError(_) => {
-            PyRuntimeError::new_err(err_str)
-        }
+        ContextError::InvalidState(_)
+        | ContextError::Rng(_)
+        | ContextError::ConcurrencyError
+        | ContextError::TraceUpdateFailed
+        | ContextError::TraceRollbackFailed => PyRuntimeError::new_err(err_str),
     }
 }
 
@@ -34,5 +36,11 @@ pub fn inference_error_to_pyerr(err: InferenceError) -> PyErr {
         InferenceError::InvalidChains(n) => PyValueError::new_err(format!("Invalid number of chains: {n}")),
         InferenceError::InvalidSampleCount => PyValueError::new_err("Invalid sample count"),
         InferenceError::InvalidThin(n) => PyValueError::new_err(format!("Invalid thinning interval: {n}")),
+        InferenceError::ThreadError => PyRuntimeError::new_err("Thread execution failed"),
+        InferenceError::InvalidValue(e) => PyValueError::new_err(e.to_string()),
+        InferenceError::ChainMismatch(e) => PyValueError::new_err(e.to_string()),
+        InferenceError::ParameterNotFound(e) => PyKeyError::new_err(e.to_string()),
+        InferenceError::InvalidChainSample(e) => PyValueError::new_err(e.to_string()),
+        InferenceError::ProgramExecution(e) => PyRuntimeError::new_err(e.to_string()),
     }
 }

@@ -22,6 +22,7 @@
 //! log probability. Observations contribute a pre-computed constant sum.
 
 use crate::address::Address;
+use crate::context::error::ContextError;
 use crate::context::types::{ProposalDelta, SampleSite};
 use fxhash::FxHashMap;
 use smallvec::SmallVec;
@@ -293,10 +294,10 @@ impl ExecutionTrace {
     /// This is the hot path during MCMC sampling, called millions of times.
     /// The implementation is optimized for cache efficiency and minimal branching.
     ///
-    /// # Returns
-    /// `true` if the parameter was found and updated, `false` otherwise.
+    /// # Errors
+    /// Returns `ContextError::TraceUpdateFailed` if the parameter was not found.
     #[inline]
-    pub fn update_value(&mut self, address: &Address, new_value: f64, new_log_prob: f64) -> bool {
+    pub fn update_value(&mut self, address: &Address, new_value: f64, new_log_prob: f64) -> Result<(), ContextError> {
         crate::profile_zone!("trace_update", {
             // Fast path: linear scan for first 32 (usually finds it)
             for (a, v, lp, _) in self.parameters.iter_mut().take(INLINE_PARAM_CAPACITY) {
@@ -304,7 +305,7 @@ impl ExecutionTrace {
                     self.total_log_prob += new_log_prob - *lp;
                     *v = new_value;
                     *lp = new_log_prob;
-                    return true;
+                    return Ok(());
                 }
             }
 
@@ -316,12 +317,12 @@ impl ExecutionTrace {
                         self.total_log_prob += new_log_prob - *lp;
                         *v = new_value;
                         *lp = new_log_prob;
-                        return true;
+                        return Ok(());
                     }
                 }
             }
 
-            false
+            Err(ContextError::TraceUpdateFailed)
         })
     }
 
@@ -418,8 +419,18 @@ impl ExecutionTrace {
     ///
     /// This is more efficient than the delta pattern when we know we'll
     /// accept the proposal (e.g., during forward sampling).
+    ///
+    /// # Errors
+    ///
+    /// Returns `ContextError::TraceUpdateFailed` if the parameter specified
+    /// in the delta was not found in the trace.
     #[inline]
-    pub fn apply_proposal(&mut self, delta: &ProposalDelta, new_value: f64, new_log_prob: f64) -> bool {
+    pub fn apply_proposal(
+        &mut self,
+        delta: &ProposalDelta,
+        new_value: f64,
+        new_log_prob: f64,
+    ) -> Result<(), ContextError> {
         self.update_value(&delta.address, new_value, new_log_prob)
     }
 
@@ -427,14 +438,15 @@ impl ExecutionTrace {
     ///
     /// Restores the parameter to its pre-proposal state, used when
     /// rejecting MCMC proposals.
+    ///
+    /// # Errors
+    /// Returns `ContextError::TraceRollbackFailed` if the parameter was not found.
     #[inline]
-    pub fn rollback_proposal(&mut self, delta: &ProposalDelta) -> bool {
-        let success = self.update_value(&delta.address, delta.old_value, delta.old_log_prob);
-        if success {
-            // Restore exact total (handles floating-point errors)
-            self.total_log_prob = delta.old_total_log_prob;
-        }
-        success
+    pub fn rollback_proposal(&mut self, delta: &ProposalDelta) -> Result<(), ContextError> {
+        self.update_value(&delta.address, delta.old_value, delta.old_log_prob)?;
+        // Restore exact total (handles floating-point errors)
+        self.total_log_prob = delta.old_total_log_prob;
+        Ok(())
     }
 
     /// Iterator over sample sites.
@@ -604,8 +616,7 @@ mod tests {
         trace.add(make_site("param", 1.0, -2.0, false));
 
         // Update it
-        let updated = trace.update_value(&"param".into_address(), 2.0, -3.0);
-        assert!(updated);
+        trace.update_value(&"param".into_address(), 2.0, -3.0).unwrap();
 
         // Check update
         let param = trace.get(&"param".into_address()).unwrap();
@@ -644,11 +655,11 @@ mod tests {
         assert!((delta.old_log_prob + 2.0).abs() < f64::EPSILON);
 
         // Apply proposal
-        trace.apply_proposal(&delta, 2.0, -3.0);
+        trace.apply_proposal(&delta, 2.0, -3.0).unwrap();
         assert!((trace.get(&"x".into_address()).unwrap().value - 2.0).abs() < f64::EPSILON);
 
         // Rollback
-        trace.rollback_proposal(&delta);
+        trace.rollback_proposal(&delta).unwrap();
         assert!((trace.get(&"x".into_address()).unwrap().value - 1.0).abs() < f64::EPSILON);
         assert!((trace.total_log_prob() + 2.0).abs() < f64::EPSILON);
     }

@@ -183,7 +183,9 @@ impl MCMCContext {
                             let new_log_prob = distribution.log_prob(value);
 
                             // Update the parameter's log probability
-                            trace.update_value(&full_address, value, new_log_prob);
+                            trace.update_value(&full_address, value, new_log_prob).map_err(|_| {
+                                ContextError::InvalidState("Failed to update trace value during in-place replay")
+                            })?;
 
                             trace!(
                                 address = %full_address,
@@ -194,7 +196,7 @@ impl MCMCContext {
 
                             return Ok(value);
                         }
-                        return Err(ContextError::AddressNotFound(full_address.to_string()));
+                        return Err(ContextError::AddressNotFound(full_address.to_string().into()));
                     }
                 }
                 ReplayMode::Clone => {

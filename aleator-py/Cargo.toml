@@ -76,4 +76,4 @@ default = ["std"]
 extension-module = ["pyo3/extension-module"]
 
 # Standard library features for dependencies
-std = ["thiserror/std"]
+std = []

@@ -50,6 +50,7 @@ fn beta_bernoulli_model(ctx: &mut MCMCContext) -> Result<f64, aleator::context::
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     eprintln!("ERROR: Tracy feature not enabled!");
     eprintln!("Run with: cargo run --bin profile_tracy_mcmc --features tracy --release");
+    #[allow(clippy::exit)]
     std::process::exit(1);
 }
 

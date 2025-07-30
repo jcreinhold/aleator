@@ -103,7 +103,7 @@ impl Context {
 
                 self.trace
                     .write()
-                    .map_err(|_| ContextError::ConcurrencyError("Failed to acquire trace write lock".to_string()))?
+                    .map_err(|_| ContextError::ConcurrencyError)?
                     .add(site);
                 return Ok(value);
             }
@@ -133,7 +133,7 @@ impl Context {
 
                 self.trace
                     .write()
-                    .map_err(|_| ContextError::ConcurrencyError("Failed to acquire trace write lock".to_string()))?
+                    .map_err(|_| ContextError::ConcurrencyError)?
                     .add(site);
                 return Ok(value);
             }
@@ -164,7 +164,7 @@ impl Context {
 
         self.trace
             .write()
-            .map_err(|_| ContextError::ConcurrencyError("Failed to acquire trace write lock".to_string()))?
+            .map_err(|_| ContextError::ConcurrencyError)?
             .add(site);
         Ok(value)
     }
@@ -207,7 +207,7 @@ impl Context {
 
         self.trace
             .write()
-            .map_err(|_| ContextError::ConcurrencyError("Failed to acquire trace write lock".to_string()))?
+            .map_err(|_| ContextError::ConcurrencyError)?
             .add(site);
         Ok(())
     }
@@ -245,7 +245,7 @@ impl Context {
     pub fn trace(&self) -> Result<ExecutionTrace, ContextError> {
         self.trace
             .read()
-            .map_err(|_| ContextError::ConcurrencyError("Failed to acquire trace read lock".to_string()))
+            .map_err(|_| ContextError::ConcurrencyError)
             .map(|guard| guard.clone())
     }
 
@@ -359,11 +359,7 @@ impl super::traits::ProbabilisticContext for Context {
     }
 
     fn clear_trace(&mut self) -> Result<(), ContextError> {
-        *self
-            .trace
-            .write()
-            .map_err(|_| ContextError::ConcurrencyError("Failed to acquire trace write lock".to_string()))? =
-            ExecutionTrace::new();
+        *self.trace.write().map_err(|_| ContextError::ConcurrencyError)? = ExecutionTrace::new();
         Ok(())
     }
 }

@@ -1,6 +1,7 @@
 //! Convergence diagnostics for MCMC algorithms.
 
-use super::errors::InferenceError;
+use super::InferenceError;
+use super::errors::{ChainMismatchError, InvalidChainSampleError, InvalidValueError};
 use tracing::{debug, info, warn};
 
 /// Convergence diagnostics for MCMC chains.
@@ -29,28 +30,27 @@ impl ChainDiagnostics {
     /// Returns an error if chains contain invalid data or insufficient samples.
     pub fn compute(chains: &[Vec<f64>]) -> Result<Self, InferenceError> {
         if chains.is_empty() {
-            return Err(InferenceError::Diagnostics("No chains provided".to_string()));
+            return Err(InferenceError::Diagnostics("No chains provided".into()));
         }
 
         let chain_len = chains
             .first()
-            .ok_or_else(|| InferenceError::Diagnostics("No chains provided".to_string()))?
+            .ok_or_else(|| InferenceError::Diagnostics("No chains provided".into()))?
             .len();
         if chain_len < 10 {
             return Err(InferenceError::Diagnostics(
-                "Insufficient samples for diagnostics (need at least 10)".to_string(),
+                "Insufficient samples for diagnostics (need at least 10)".into(),
             ));
         }
 
         // Verify all chains have same length
         for (i, chain) in chains.iter().enumerate() {
             if chain.len() != chain_len {
-                return Err(InferenceError::Diagnostics(format!(
-                    "Chain {} has different length: {} vs {}",
-                    i,
-                    chain.len(),
-                    chain_len
-                )));
+                return Err(InferenceError::ChainMismatch(ChainMismatchError {
+                    chain_index: i,
+                    chain_len: chain.len(),
+                    expected_len: chain_len,
+                }));
             }
         }
 
@@ -58,9 +58,11 @@ impl ChainDiagnostics {
         for (i, chain) in chains.iter().enumerate() {
             for (j, &value) in chain.iter().enumerate() {
                 if !value.is_finite() {
-                    return Err(InferenceError::Diagnostics(format!(
-                        "Chain {i} sample {j} is not finite: {value}"
-                    )));
+                    return Err(InferenceError::InvalidChainSample(InvalidChainSampleError {
+                        chain: i,
+                        sample: j,
+                        value,
+                    }));
                 }
             }
         }
@@ -136,24 +138,24 @@ impl ChainDiagnostics {
     /// Returns an error if any diagnostic value is invalid.
     pub fn validate(&self) -> Result<(), InferenceError> {
         if !self.r_hat.is_finite() || self.r_hat < 0.999 {
-            return Err(InferenceError::Diagnostics(format!(
-                "Invalid R-hat: {} (must be finite and >= 0.999)",
-                self.r_hat
-            )));
+            return Err(InferenceError::InvalidValue(InvalidValueError {
+                value: self.r_hat,
+                constraint: "must be finite and >= 0.999",
+            }));
         }
 
         if !self.ess.is_finite() || self.ess < 0.0 {
-            return Err(InferenceError::Diagnostics(format!(
-                "Invalid ESS: {} (must be finite and non-negative)",
-                self.ess
-            )));
+            return Err(InferenceError::InvalidValue(InvalidValueError {
+                value: self.ess,
+                constraint: "must be finite and non-negative",
+            }));
         }
 
         if !self.acceptance_rate.is_finite() || self.acceptance_rate < 0.0 || self.acceptance_rate > 1.0 {
-            return Err(InferenceError::Diagnostics(format!(
-                "Invalid acceptance rate: {} (must be in [0,1])",
-                self.acceptance_rate
-            )));
+            return Err(InferenceError::InvalidValue(InvalidValueError {
+                value: self.acceptance_rate,
+                constraint: "must be in [0,1]",
+            }));
         }
 
         Ok(())
@@ -164,7 +166,7 @@ impl ChainDiagnostics {
         let n_chains = chains.len();
         let n_samples = chains
             .first()
-            .ok_or_else(|| InferenceError::Diagnostics("No chains provided".to_string()))?
+            .ok_or_else(|| InferenceError::Diagnostics("No chains provided".into()))?
             .len();
 
         // R-hat is undefined for single chain - return 1.0 as a convention
@@ -242,9 +244,10 @@ impl ChainDiagnostics {
         // Allow for slight numerical precision errors below 1.0
         // Random scan MCMC can produce R-hat slightly below 1.0 due to synchronized chains
         if !r_hat.is_finite() || r_hat < 0.95 {
-            return Err(InferenceError::Diagnostics(format!(
-                "Failed to compute valid R-hat: {r_hat}"
-            )));
+            return Err(InferenceError::InvalidValue(InvalidValueError {
+                value: r_hat,
+                constraint: "must be finite and >= 0.95",
+            }));
         }
 
         // Clamp to be at least 1.0 to handle numerical precision issues

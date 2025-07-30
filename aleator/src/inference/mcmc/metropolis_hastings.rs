@@ -29,6 +29,7 @@
 use super::traits::{MCMCSampler, ScalarState};
 use crate::address::Address;
 use crate::context::{ContextError, ExecutionTrace, MCMCContext, ProposalDelta};
+use crate::inference::errors::{ParameterNotFoundError, ProgramExecutionError};
 use crate::inference::results::{ParameterMetadata, ParameterSamples};
 use crate::inference::{ChainDiagnostics, InferenceError, MCMCConfig, MCMCResult};
 use aleator_core::distributions::{Distribution, uniform};
@@ -174,7 +175,7 @@ impl MetropolisHastings {
     pub fn new(step_size: f64) -> Result<Self, InferenceError> {
         if step_size <= 0.0 || !step_size.is_finite() {
             return Err(InferenceError::Configuration(
-                "Step size must be positive and finite".to_string(),
+                "Step size must be positive and finite".into(),
             ));
         }
         Ok(Self { step_size })
@@ -230,7 +231,7 @@ impl MetropolisHastings {
         );
 
         if parameters.is_empty() {
-            return Err(InferenceError::Algorithm("No parameters found in model".to_string()));
+            return Err(InferenceError::Algorithm("No parameters found in model".into()));
         }
 
         // Verify arena allocation effectiveness
@@ -274,10 +275,10 @@ impl MetropolisHastings {
                 if i >= config.warmup {
                     let output_param = parameters
                         .get(output_param_idx)
-                        .ok_or_else(|| InferenceError::Algorithm("Invalid output parameter index".to_string()))?;
+                        .ok_or_else(|| InferenceError::Algorithm("Invalid output parameter index".into()))?;
                     let output_site = current_trace
                         .get(&output_param.address)
-                        .ok_or_else(|| InferenceError::Algorithm("Output parameter not found".to_string()))?;
+                        .ok_or_else(|| InferenceError::Algorithm("Output parameter not found".into()))?;
                     samples.push(output_site.value);
 
                     // Store all parameter values. We iterate through our known parameters
@@ -289,13 +290,16 @@ impl MetropolisHastings {
                         // because we initialized the parameter list from the trace, but we handle
                         // the error case for robustness.
                         let site = current_trace.get(&param.address).ok_or_else(|| {
-                            InferenceError::Algorithm(format!(
-                                "Parameter {} not found in trace during sampling",
-                                param.address
-                            ))
+                            InferenceError::ParameterNotFound(ParameterNotFoundError {
+                                parameter: param.address.to_string(),
+                                context: "in trace during sampling",
+                            })
                         })?;
                         let param_samples = parameter_samples.get_mut(&param.address).ok_or_else(|| {
-                            InferenceError::Algorithm(format!("Parameter {} not found in samples map", param.address))
+                            InferenceError::ParameterNotFound(ParameterNotFoundError {
+                                parameter: param.address.to_string(),
+                                context: "in samples map",
+                            })
                         })?;
                         param_samples.push(site.value);
                     }
@@ -305,19 +309,19 @@ impl MetropolisHastings {
                 let param_idx = uniform(0.0, parameters.len() as f64).sample(&mut rng) as usize;
                 let param = parameters
                     .get_mut(param_idx)
-                    .ok_or_else(|| InferenceError::Algorithm("Invalid parameter index".to_string()))?;
+                    .ok_or_else(|| InferenceError::Algorithm("Invalid parameter index".into()))?;
 
                 param.proposals += 1;
 
                 // Get current value and proposal function
                 let current_site = current_trace
                     .get(&param.address)
-                    .ok_or_else(|| InferenceError::Algorithm("Parameter not found in trace".to_string()))?;
+                    .ok_or_else(|| InferenceError::Algorithm("Parameter not found in trace".into()))?;
 
                 // Get the compact distribution from the trace
                 let compact_dist = current_trace
                     .get_compact_distribution(&param.address)
-                    .ok_or_else(|| InferenceError::Algorithm("Distribution not found in trace".to_string()))?;
+                    .ok_or_else(|| InferenceError::Algorithm("Distribution not found in trace".into()))?;
 
                 // Propose new value using the compact distribution
                 let proposal = compact_dist.propose(current_site.value, param.step_size, &mut rng);
@@ -363,11 +367,11 @@ impl MetropolisHastings {
                             );
                         } else {
                             // REJECT: Rollback the trace to its original state
-                            if !current_trace.rollback_proposal(&delta) {
-                                return Err(InferenceError::Algorithm(
-                                    "Failed to rollback rejected proposal - trace corrupted".to_string(),
-                                ));
-                            }
+                            current_trace.rollback_proposal(&delta).map_err(|_| {
+                                InferenceError::Algorithm(
+                                    "Failed to rollback rejected proposal - trace corrupted".into(),
+                                )
+                            })?;
 
                             tracing::trace!(
                                 parameter = %param.address,
@@ -498,8 +502,12 @@ impl MetropolisHastings {
         } else {
             MCMCContext::with_seed(seed)
         };
-        let output_value =
-            program(&mut ctx).map_err(|e| InferenceError::Algorithm(format!("Failed to run initial program: {e}")))?;
+        let output_value = program(&mut ctx).map_err(|e| {
+            InferenceError::ProgramExecution(ProgramExecutionError {
+                context: "Failed to run initial program",
+                source: Box::new(e),
+            })
+        })?;
 
         let trace = ctx.trace();
 
@@ -507,9 +515,7 @@ impl MetropolisHastings {
         let all_params: Vec<_> = trace.iter().filter(|site| !site.is_observed).collect();
 
         if all_params.is_empty() {
-            return Err(InferenceError::Algorithm(
-                "No sampled parameters found in trace".to_string(),
-            ));
+            return Err(InferenceError::Algorithm("No sampled parameters found in trace".into()));
         }
 
         info!(parameter_count = all_params.len(), "Found parameters in model");
@@ -574,9 +580,10 @@ impl MetropolisHastings {
             let delta_start = std::time::Instant::now();
             let delta = crate::profile_zone!("delta_create", {
                 template_trace.create_proposal_delta(parameter_address).ok_or_else(|| {
-                    InferenceError::Algorithm(format!(
-                        "Parameter {parameter_address} not found in trace during proposal evaluation"
-                    ))
+                    InferenceError::ParameterNotFound(ParameterNotFoundError {
+                        parameter: parameter_address.to_string(),
+                        context: "in trace during proposal evaluation",
+                    })
                 })?
             });
             let delta_duration = delta_start.elapsed();
@@ -591,15 +598,12 @@ impl MetropolisHastings {
             // Update parameter value directly in trace
             // We use a dummy log_prob value since it will be recomputed during replay
             let apply_start = std::time::Instant::now();
-            let applied = crate::profile_zone!("value_update", {
+            crate::profile_zone!("value_update", {
                 // Use the old log_prob temporarily - it will be updated during replay
-                template_trace.update_value(parameter_address, parameter_value, delta.old_log_prob)
+                template_trace
+                    .update_value(parameter_address, parameter_value, delta.old_log_prob)
+                    .map_err(|_| InferenceError::Algorithm("Failed to update parameter value in trace".into()))?;
             });
-            if !applied {
-                return Err(InferenceError::Algorithm(
-                    "Failed to update parameter value in trace".to_string(),
-                ));
-            }
             let apply_duration = apply_start.elapsed();
 
             // Reset total log probability to 0 - it will be recomputed during replay
@@ -624,8 +628,12 @@ impl MetropolisHastings {
             // Run the program to recompute log probabilities IN-PLACE
             let replay_start = std::time::Instant::now();
             let _output = crate::profile_zone!("program_replay", {
-                program(&mut replay_ctx)
-                    .map_err(|e| InferenceError::Algorithm(format!("Failed to run replay program: {e}")))?
+                program(&mut replay_ctx).map_err(|e| {
+                    InferenceError::ProgramExecution(ProgramExecutionError {
+                        context: "Failed to run replay program",
+                        source: Box::new(e),
+                    })
+                })?
             });
             let replay_duration = replay_start.elapsed();
 
@@ -702,9 +710,7 @@ impl MCMCSampler for MetropolisHastings {
                     match handle.join() {
                         Ok(result) => results.push(result?),
                         Err(_) => {
-                            return Err(InferenceError::Algorithm(
-                                "Thread panicked during chain execution".to_string(),
-                            ));
+                            return Err(InferenceError::ThreadError);
                         }
                     }
                 }
@@ -783,7 +789,10 @@ impl MCMCSampler for MetropolisHastings {
                     .iter()
                     .map(|chain_params| {
                         chain_params.get(address).cloned().ok_or_else(|| {
-                            InferenceError::Algorithm(format!("Parameter {address} not found in chain results"))
+                            InferenceError::ParameterNotFound(ParameterNotFoundError {
+                                parameter: address.to_string(),
+                                context: "in chain results",
+                            })
                         })
                     })
                     .collect::<Result<Vec<_>, _>>()?;

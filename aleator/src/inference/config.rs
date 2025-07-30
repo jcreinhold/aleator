@@ -1,6 +1,7 @@
 //! Configuration types for inference algorithms.
 
-use super::errors::InferenceError;
+use super::InferenceError;
+use super::errors::InvalidValueError;
 
 /// Configuration for inference algorithms.
 #[derive(Debug, Clone)]
@@ -66,7 +67,7 @@ impl InferenceConfig {
     /// Returns an error if the configuration is invalid.
     pub fn validate(&self) -> Result<(), InferenceError> {
         if self.num_samples == 0 {
-            return Err(InferenceError::Configuration("num_samples must be > 0".to_string()));
+            return Err(InferenceError::Configuration("num_samples must be > 0".into()));
         }
         Ok(())
     }
@@ -183,18 +184,20 @@ impl MCMCConfig {
         if let InitMethod::FromValue(ref values) = self.init_method {
             for &value in values {
                 if !value.is_finite() {
-                    return Err(InferenceError::Configuration(format!(
-                        "Invalid initial value: {value} (must be finite)"
-                    )));
+                    return Err(InferenceError::InvalidValue(InvalidValueError {
+                        value,
+                        constraint: "must be finite",
+                    }));
                 }
             }
         }
 
         if let InitMethod::Jittered(jitter) = self.init_method {
             if !jitter.is_finite() || jitter < 0.0 {
-                return Err(InferenceError::Configuration(format!(
-                    "Invalid jitter amount: {jitter} (must be finite and non-negative)"
-                )));
+                return Err(InferenceError::InvalidValue(InvalidValueError {
+                    value: jitter,
+                    constraint: "must be finite and non-negative",
+                }));
             }
         }
 

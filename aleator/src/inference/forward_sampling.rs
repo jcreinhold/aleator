@@ -2,6 +2,7 @@
 
 #![allow(clippy::arithmetic_side_effects)]
 
+use super::errors::ProgramExecutionError;
 use super::{InferenceConfig, InferenceDiagnostics, InferenceError, InferenceResult, Program};
 use crate::context::Context;
 use std::time::Instant;
@@ -77,9 +78,12 @@ impl ForwardSampling {
             let mut ctx = Context::new();
 
             // Run the probabilistic program
-            let result = program
-                .run(&mut ctx)
-                .map_err(|e| InferenceError::Algorithm(format!("Sample {i}: {e}")))?;
+            let result = program.run(&mut ctx).map_err(|e| {
+                InferenceError::ProgramExecution(ProgramExecutionError {
+                    context: "Failed to run forward sampling",
+                    source: Box::new(e),
+                })
+            })?;
 
             // Extract final value and log probability
             let log_prob = ctx.log_prob();
