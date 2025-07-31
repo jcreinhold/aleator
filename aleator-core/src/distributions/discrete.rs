@@ -350,6 +350,41 @@ impl Distribution for Categorical {
     }
 }
 
+impl crate::distributions::DiscreteDistribution for Bernoulli {
+    #[inline]
+    fn support(&self) -> Vec<f64> {
+        vec![0.0, 1.0]
+    }
+
+    #[inline]
+    fn support_size(&self) -> usize {
+        2
+    }
+
+    #[inline]
+    fn has_tractable_support(&self) -> bool {
+        true // Always tractable with only 2 values
+    }
+}
+
+impl crate::distributions::DiscreteDistribution for Categorical {
+    #[inline]
+    fn support(&self) -> Vec<f64> {
+        #[allow(clippy::cast_precision_loss)] // Safe for reasonable category counts
+        (0..self.num_categories()).map(|i| i as f64).collect()
+    }
+
+    #[inline]
+    fn support_size(&self) -> usize {
+        self.num_categories()
+    }
+
+    #[inline]
+    fn has_tractable_support(&self) -> bool {
+        self.num_categories() <= 10
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 mod tests {

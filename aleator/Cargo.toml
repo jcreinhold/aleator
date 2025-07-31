@@ -65,3 +65,7 @@ name = "bench_forward_sampling"
 [[bench]]
 harness = false
 name = "bench_observe_many"
+
+[[bench]]
+harness = false
+name = "bench_collapsed_sampling"

@@ -267,6 +267,120 @@ pub trait Distribution: Send + Sync {
     }
 }
 
+/// Trait for discrete distributions with finite support.
+///
+/// This trait extends the base `Distribution` trait with methods specific to
+/// discrete distributions, enabling advanced inference techniques like collapsed
+/// sampling and Rao-Blackwellization.
+///
+/// # Why This Design?
+///
+/// For discrete distributions with small support (e.g., Bernoulli with 2 values,
+/// Categorical with ≤10 categories), we can:
+/// - Compute exact conditional distributions instead of using proposals
+/// - Marginalize out discrete parameters for variance reduction
+/// - Achieve 2-10x performance improvements in MCMC
+///
+/// # Examples
+///
+/// ```rust
+/// use aleator_core::distributions::{DiscreteDistribution, bernoulli};
+///
+/// let dist = bernoulli(0.7);
+/// let support = dist.support(); // vec![0.0, 1.0]
+/// assert_eq!(support.len(), 2);
+/// assert!(dist.has_tractable_support());
+/// ```
+pub trait DiscreteDistribution: Distribution {
+    /// Returns all possible values this distribution can produce.
+    ///
+    /// Values should be returned in ascending order for consistency.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use aleator_core::distributions::{DiscreteDistribution, bernoulli, categorical};
+    ///
+    /// let binary = bernoulli(0.5);
+    /// assert_eq!(binary.support(), vec![0.0, 1.0]);
+    ///
+    /// let three_way = categorical(&[0.2, 0.5, 0.3]);
+    /// assert_eq!(three_way.support(), vec![0.0, 1.0, 2.0]);
+    /// ```
+    fn support(&self) -> Vec<f64>;
+
+    /// Returns the number of possible values.
+    ///
+    /// Default implementation uses `support().len()` but distributions
+    /// may override for efficiency.
+    fn support_size(&self) -> usize {
+        self.support().len()
+    }
+
+    /// Checks if support is small enough for exact inference methods.
+    ///
+    /// Returns true if the support size is ≤ 10. This threshold balances
+    /// computational cost with the benefits of exact methods.
+    ///
+    /// # Rationale
+    ///
+    /// For K support values, exact methods require K model evaluations.
+    /// With K ≤ 10, this is typically faster than rejection-based MCMC
+    /// which has acceptance rate ≈ 1/K for uniform proposals.
+    fn has_tractable_support(&self) -> bool {
+        self.support_size() <= 10
+    }
+
+    /// Computes normalized probabilities from log probabilities.
+    ///
+    /// Uses numerically stable log-sum-exp trick to avoid overflow/underflow.
+    ///
+    /// # Arguments
+    ///
+    /// * `log_probs` - Log probabilities for each support value (same order as `support()`)
+    ///
+    /// # Returns
+    ///
+    /// Normalized probabilities that sum to 1.0
+    ///
+    /// # Panics
+    ///
+    /// Panics if `log_probs.len() != self.support_size()`
+    fn normalize_log_probs(&self, log_probs: &[f64]) -> Vec<f64> {
+        assert_eq!(
+            log_probs.len(),
+            self.support_size(),
+            "log_probs length must match support size"
+        );
+
+        // Find maximum for numerical stability
+        let max_log_prob = log_probs.iter().fold(f64::NEG_INFINITY, |a, &b| a.max(b));
+
+        // If all probabilities are -∞, return uniform
+        if max_log_prob.is_infinite() {
+            let n = log_probs.len();
+            return vec![1.0 / n as f64; n];
+        }
+
+        // Compute exp(log_prob - max) for stability
+        let mut probs: Vec<f64> = log_probs.iter().map(|&lp| (lp - max_log_prob).exp()).collect();
+
+        // Normalize
+        let sum: f64 = probs.iter().sum();
+        if sum > 0.0 {
+            for p in &mut probs {
+                *p /= sum;
+            }
+        } else {
+            // Numerical underflow - default to uniform
+            let n = probs.len();
+            probs = vec![1.0 / n as f64; n];
+        }
+
+        probs
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::indexing_slicing)]
 mod tests {

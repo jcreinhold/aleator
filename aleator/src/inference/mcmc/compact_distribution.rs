@@ -342,6 +342,37 @@ impl CompactDistribution {
             }
         }
     }
+
+    /// Check if this represents a discrete distribution with tractable support.
+    ///
+    /// Returns true for discrete distributions where exact conditional sampling
+    /// is more efficient than proposal-based updates.
+    #[inline]
+    pub fn is_discrete_tractable(&self) -> bool {
+        match self.tag {
+            DistributionTag::Bernoulli => true,
+            DistributionTag::Categorical => self.param1 <= 10.0,
+            _ => false,
+        }
+    }
+
+    /// Get support for discrete distributions.
+    ///
+    /// Returns None for continuous distributions or discrete distributions
+    /// with intractable support.
+    #[inline]
+    pub fn discrete_support(&self) -> Option<Vec<f64>> {
+        match self.tag {
+            DistributionTag::Bernoulli => Some(vec![0.0, 1.0]),
+            DistributionTag::Categorical if self.param1 <= 10.0 => {
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let k = self.param1 as usize;
+                #[allow(clippy::cast_precision_loss)]
+                Some((0..k).map(|i| i as f64).collect())
+            }
+            _ => None,
+        }
+    }
 }
 
 // Verify our memory layout assumptions

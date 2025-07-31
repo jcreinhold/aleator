@@ -35,6 +35,7 @@
 //! ```
 
 pub mod compact_distribution;
+pub mod convergence;
 pub mod metropolis_hastings;
 pub mod traits;
 
