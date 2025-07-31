@@ -16,6 +16,7 @@ tracy = ["aleator-core/tracy", "aleator/tracy", "dep:tracy-client"]
 [dependencies]
 aleator = { path = "../aleator" }
 aleator-core = { path = "../aleator-core" }
+fastrand = { workspace = true }
 pprof = { version = "0.15.0", features = ["criterion", "flamegraph", "prost-codec"] }
 serde_json = "1.0"
 tracy-client = { workspace = true, optional = true }
@@ -66,3 +67,35 @@ path = "src/bin/profile_tracy_mcmc.rs"
 [[bin]]
 name = "profile_tracy_comparison"
 path = "src/bin/profile_tracy_comparison.rs"
+
+[[bin]]
+name = "profile_collapsed_sampling"
+path = "src/bin/profile_collapsed_sampling.rs"
+
+[[bin]]
+name = "profile_tracy_collapsed"
+path = "src/bin/profile_tracy_collapsed.rs"
+
+[[bin]]
+name = "profile_tracy_aligned"
+path = "src/bin/profile_tracy_aligned.rs"
+
+[[bin]]
+name = "profile_hot_path_extended"
+path = "src/bin/profile_hot_path_extended.rs"
+
+[[bin]]
+name = "profile_collapsed_extended"
+path = "src/bin/profile_collapsed_extended.rs"
+
+[[bin]]
+name = "profile_auto_addressing"
+path = "src/bin/profile_auto_addressing.rs"
+
+[[bin]]
+name = "profile_tracy_auto"
+path = "src/bin/profile_tracy_auto.rs"
+
+[[bin]]
+name = "profile_auto_comparison"
+path = "src/bin/profile_auto_comparison.rs"

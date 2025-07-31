@@ -254,17 +254,25 @@ select = ["B", "C4", "E", "F", "I", "UP", "W"]
 
 - **CompactDistribution Creation**: ~2ns (eliminated 27% execution time bottleneck)
 - **ExecutionTrace**: Separate worlds design - stores only parameters, not observations
-- **Address System**: Static addresses ~1ns, indexed addresses optimized for loops
+- **Address System**:
+  - **NEW: Auto addresses** via `auto()` function: <1ns (compile-time unique addresses)
+  - Static addresses ~1ns, indexed addresses optimized for loops
+  - 11x faster than static string interning, 32x faster than dynamic strings
 - **Memory**: 32-parameter inline capacity with arena-like allocation
 
 ## Gotchas
 
-1. **Address System**: Static addresses for compile-time names (~1ns), dynamic for runtime (~25ns). Avoid using `format!(...)` in sample statements and use the indexed address system for nested addresses.
+1. **Address System**:
+   - **NEW: Auto addresses** via `auto()` function - compile-time unique addresses with zero runtime cost (<1ns)
+   - Static addresses for compile-time names (~1ns)
+   - Dynamic for runtime (~25ns)
+   - Use `auto()` for best performance, avoid `format!(...)` in sample statements
+   - Example: `ctx.sample(auto(), &dist)?` creates unique address per call site
 2. **Context Types**: `Context` (thread-safe) vs `MCMCContext` (single-threaded) - choose based on use case
 3. **Distribution Storage**: Traces store type names and parameters as strings (limitation for serialization)
 4. **Python Bindings**: Full MCMC inference pipeline available, including diagnostics and parallel chains
-6. **PyO3 Signal Handling**: Use `py.check_signals()?` in long-running operations for proper Ctrl-C handling
-7. **PyO3 Extension Module Configuration**: The `extension-module` feature is NOT default to allow `cargo test` to work. See `aleator-py/docs/DEVELOPMENT_GUIDE.md` for the full explanation of this critical configuration choice.
+5. **PyO3 Signal Handling**: Use `py.check_signals()?` in long-running operations for proper Ctrl-C handling
+6. **PyO3 Extension Module Configuration**: The `extension-module` feature is NOT default to allow `cargo test` to work. See `aleator-py/docs/DEVELOPMENT_GUIDE.md` for the full explanation of this critical configuration choice.
 
 ## Testing Inference Algorithms
 

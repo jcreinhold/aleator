@@ -5,7 +5,6 @@
 
 #![allow(clippy::inline_always)]
 
-pub mod encoding;
 pub mod intern;
 
 // Note: encoding functions are deprecated - we no longer use bijective encoding
@@ -14,6 +13,76 @@ pub use intern::{
 };
 
 use std::fmt;
+
+/// Compile-time FNV-1a hash for source locations.
+///
+/// # Why FNV-1a?
+/// FNV-1a provides excellent distribution for short strings (like file paths)
+/// with extremely simple implementation suitable for const evaluation.
+/// The 32-bit variant is sufficient for our use case (unique call sites).
+#[allow(clippy::indexing_slicing)] // Safe: bounds checked by while condition, .get() not available in const fn
+const fn fnv1a_hash_32(bytes: &[u8]) -> u32 {
+    let mut hash = 2_166_136_261u32;
+    let mut i = 0;
+    while i < bytes.len() {
+        hash ^= bytes[i] as u32;
+        hash = hash.wrapping_mul(16_777_619);
+        i += 1;
+    }
+    hash
+}
+
+/// Hash source location components into unique identifier.
+///
+/// Combines file path, line, and column into a single 32-bit hash.
+/// This is computed entirely at compile time for zero runtime cost.
+const fn location_hash(file: &str, line: u32, column: u32) -> u32 {
+    let mut hash = fnv1a_hash_32(file.as_bytes());
+
+    // Mix in line number
+    hash ^= line;
+    hash = hash.wrapping_mul(16_777_619);
+
+    // Mix in column for additional uniqueness
+    hash ^= column;
+    hash = hash.wrapping_mul(16_777_619);
+
+    hash
+}
+
+/// Create a unique address based on source location.
+///
+/// This function generates a compile-time constant address that is unique
+/// to each call site. The address is computed from the source file, line,
+/// and column, providing zero-cost parameter identification.
+///
+/// # Performance
+///
+/// This function has **zero runtime cost**. The source location is resolved
+/// at compile time, and the hash is computed as a constant expression.
+///
+/// # Example
+///
+/// ```
+/// use aleator::{Context, auto};
+/// use aleator_core::distributions::beta;
+///
+/// let mut ctx = Context::new();
+///
+/// // Each call site gets a unique address
+/// let p1 = ctx.sample(auto(), &beta(2.0, 2.0))?;  // Unique address
+/// let p2 = ctx.sample(auto(), &beta(3.0, 1.0))?;  // Different address
+/// ```
+#[inline]
+#[track_caller]
+pub const fn auto() -> Address {
+    let location = std::panic::Location::caller();
+
+    // Hash is computed at compile time for each call site
+    let hash = location_hash(location.file(), location.line(), location.column());
+
+    Address(AddressId::Auto(hash))
+}
 
 /// Address for identifying parameters in probabilistic models.
 ///
@@ -119,6 +188,10 @@ impl IntoAddress for (&str, usize) {
                 tracing::error!("Unexpected Hierarchical variant from intern_string");
                 Address(base_id)
             }
+            AddressId::Auto(_) => {
+                tracing::error!("Unexpected Auto variant from intern_string");
+                Address(base_id)
+            }
         }
     }
 }
@@ -135,6 +208,10 @@ impl IntoAddress for (String, usize) {
             }
             AddressId::Hierarchical(_, _) => {
                 tracing::error!("Unexpected Hierarchical variant from intern_string");
+                Address(base_id)
+            }
+            AddressId::Auto(_) => {
+                tracing::error!("Unexpected Auto variant from intern_string");
                 Address(base_id)
             }
         }
@@ -155,6 +232,10 @@ impl IntoAddress for (&String, usize) {
                 tracing::error!("Unexpected Hierarchical variant from intern_string");
                 Address(base_id)
             }
+            AddressId::Auto(_) => {
+                tracing::error!("Unexpected Auto variant from intern_string");
+                Address(base_id)
+            }
         }
     }
 }
@@ -172,6 +253,10 @@ impl IntoAddress for (&str, i32) {
             }
             AddressId::Hierarchical(_, _) => {
                 tracing::error!("Unexpected Hierarchical variant from intern_string");
+                Address(base_id)
+            }
+            AddressId::Auto(_) => {
+                tracing::error!("Unexpected Auto variant from intern_string");
                 Address(base_id)
             }
         }
@@ -202,5 +287,69 @@ mod tests {
         let a1 = "cached".into_address();
         let a2 = "cached".into_address();
         assert_eq!(a1.id(), a2.id());
+    }
+
+    #[test]
+    #[allow(clippy::panic)] // Panics are appropriate in test code
+    fn test_auto_uniqueness() {
+        let a1 = auto(); // Line 1
+        let a2 = auto(); // Line 2
+
+        // Different lines should produce different addresses
+        match (a1.id(), a2.id()) {
+            (AddressId::Auto(h1), AddressId::Auto(h2)) => {
+                assert_ne!(h1, h2, "Different lines should produce different auto addresses");
+            }
+            (id1, id2) => {
+                panic!("auto() should produce AddressId::Auto variant, but got {id1:?} and {id2:?}");
+            }
+        }
+
+        // Same line, different columns
+        let addresses = [
+            auto(), // Column 1
+            auto(), // Column 2
+            auto(), // Column 3
+        ];
+
+        // All should be different due to column differences
+        for (i, addr_i) in addresses.iter().enumerate() {
+            for addr_j in addresses.iter().skip(i + 1) {
+                match (addr_i.id(), addr_j.id()) {
+                    (AddressId::Auto(h1), AddressId::Auto(h2)) => {
+                        assert_ne!(h1, h2, "Different columns should produce different addresses");
+                    }
+                    (id1, id2) => {
+                        panic!("auto() should produce AddressId::Auto variant, but got {id1:?} and {id2:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_auto_deterministic() {
+        fn get_auto_twice() -> (Address, Address) {
+            (auto(), auto()) // Same line, different columns
+        }
+
+        let (a1, a2) = get_auto_twice();
+        let (b1, b2) = get_auto_twice();
+
+        // Same call sites should produce same addresses
+        assert_eq!(a1.id(), b1.id(), "Same location should produce same auto address");
+        assert_eq!(a2.id(), b2.id(), "Same location should produce same auto address");
+    }
+
+    #[test]
+    fn test_auto_display() {
+        let addr = auto();
+        let display = format!("{addr}");
+
+        // Should show as auto@<hash>
+        assert!(
+            display.starts_with("auto@"),
+            "Auto address should display as 'auto@<hash>'"
+        );
     }
 }

@@ -30,7 +30,7 @@ smallvec = "1.15"
 thiserror = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
-tracy-client = { workspace = true, optional = true }
+tracy-client = { workspace = true, optional = true, features = ["enable"] }
 
 [dev-dependencies]
 approx = { workspace = true }
@@ -69,3 +69,7 @@ name = "bench_observe_many"
 [[bench]]
 harness = false
 name = "bench_collapsed_sampling"
+
+[[bench]]
+harness = false
+name = "bench_addressing"

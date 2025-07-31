@@ -29,7 +29,7 @@ pub mod inference;
 pub mod profiling;
 
 // Re-export address types
-pub use address::{Address, AddressId, IntoAddress};
+pub use address::{Address, AddressId, IntoAddress, auto};
 
 // Maintain original exports
 // Re-export the core Distribution trait
@@ -86,7 +86,7 @@ pub mod prelude {
     pub use crate::{Context, ContextError};
 
     // Address types
-    pub use crate::Address;
+    pub use crate::{Address, auto};
 
     // Sampling utilities
     pub use crate::{new_rng, new_rng_seeded};

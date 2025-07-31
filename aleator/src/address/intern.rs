@@ -17,6 +17,8 @@ pub enum AddressId {
     Indexed(u32, usize),
     /// Two interned strings (for hierarchical addresses)
     Hierarchical(u32, u32),
+    /// Auto-generated from source location (zero-cost)
+    Auto(u32),
 }
 
 thread_local! {
@@ -127,6 +129,11 @@ impl InternPool {
                 let parent = self.id_to_string.get(parent_id as usize)?;
                 let child = self.id_to_string.get(child_id as usize)?;
                 Some(format!("{parent}/{child}"))
+            }
+            AddressId::Auto(hash) => {
+                // Auto addresses are displayed with their hash
+                // Debug info is handled in the Address Display impl
+                Some(format!("auto@{hash:08x}"))
             }
         }
     }
