@@ -9,15 +9,9 @@ mod chain_randomization_tests {
     use aleator::inference::MCMCConfig;
     use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
     use aleator_core::distributions::normal;
-    use tracing_subscriber::EnvFilter;
 
     #[test]
     fn test_chain_randomization() {
-        // Initialize tracing
-        let _ = tracing_subscriber::fmt()
-            .with_env_filter(EnvFilter::from_default_env())
-            .try_init();
-
         let model = |ctx: &mut Context| -> Result<f64, _> {
             let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
             let sigma = ctx.sample("sigma", &aleator_core::distributions::gamma(2.0, 2.0))?;

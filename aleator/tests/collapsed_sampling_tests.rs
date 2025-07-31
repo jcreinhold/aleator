@@ -169,9 +169,6 @@ fn test_mixed_discrete_continuous() {
 /// the mathematical properties expected from exact sampling hold.
 #[test]
 fn test_collapsed_sampling_properties() {
-    // Initialize tracing for the test
-    let _ = tracing_subscriber::fmt().with_env_filter("aleator=debug").try_init();
-
     // Model with multiple Bernoulli parameters
     let program = |ctx: &mut Context| -> Result<f64, _> {
         // Single Bernoulli parameter to test

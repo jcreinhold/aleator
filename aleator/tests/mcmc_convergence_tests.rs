@@ -23,9 +23,6 @@ fn beta_bernoulli_model(_theta: f64) -> impl Fn(&mut Context) -> Result<f64, ale
 
 #[test]
 fn test_mcmc_convergence_diagnostics() {
-    // Initialize tracing for debugging
-    let _ = tracing_subscriber::fmt().with_env_filter("aleator=debug").try_init();
-
     let mcmc = MetropolisHastings::new(0.3).unwrap();
 
     // Configure MCMC with multiple chains for convergence testing
@@ -64,8 +61,6 @@ fn test_mcmc_convergence_diagnostics() {
 
 #[test]
 fn test_mcmc_fixed_sampling() {
-    let _ = tracing_subscriber::fmt().with_env_filter("aleator=warn").try_init();
-
     let mcmc = MetropolisHastings::new(0.3).unwrap();
 
     // Configure without early stopping
@@ -83,8 +78,6 @@ fn test_mcmc_fixed_sampling() {
 
 #[test]
 fn test_mcmc_convergence_quality() {
-    let _ = tracing_subscriber::fmt().with_env_filter("aleator=debug").try_init();
-
     let mcmc = MetropolisHastings::new(0.3).unwrap();
 
     // Use longer runs to ensure good convergence

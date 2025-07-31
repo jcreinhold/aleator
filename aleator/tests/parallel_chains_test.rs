@@ -148,13 +148,6 @@ fn test_parallel_chains_correctness() {
 /// Test that progress reporting works correctly.
 #[test]
 fn test_parallel_chains_progress() {
-    // Enable debug logging to see progress reports
-    let _guard = tracing::subscriber::set_default(
-        tracing_subscriber::FmtSubscriber::builder()
-            .with_max_level(tracing::Level::DEBUG)
-            .finish(),
-    );
-
     let model = |ctx: &mut Context| -> Result<f64, _> {
         let theta = ctx.sample("theta", &normal(0.0, 1.0))?;
         Ok(theta)

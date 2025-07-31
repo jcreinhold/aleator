@@ -260,13 +260,6 @@ fn test_hierarchical_normal_model() {
 /// the acceptance rates and ensuring they're reasonable for each parameter.
 #[test]
 fn test_parameter_update_verification() {
-    // Enable detailed tracing for this test
-    let _guard = tracing::subscriber::set_default(
-        tracing_subscriber::FmtSubscriber::builder()
-            .with_max_level(tracing::Level::INFO)
-            .finish(),
-    );
-
     let model = |ctx: &mut Context| -> Result<f64, _> {
         // Three parameters with different scales
         let alpha = ctx.sample("alpha", &normal(0.0, 10.0))?;

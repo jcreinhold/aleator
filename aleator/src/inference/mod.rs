@@ -52,6 +52,7 @@ pub mod errors;
 pub mod forward_sampling;
 pub mod mcmc;
 pub mod results;
+pub mod smc;
 
 // Re-export core types and configs
 pub use config::{InferenceConfig, InitMethod, MCMCConfig};
