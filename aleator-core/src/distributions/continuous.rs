@@ -96,7 +96,7 @@ impl Distribution for Normal {
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
         crate::profile_zone!("normal_sample", {
             // Use deterministic Ziggurat sampling with the provided RNG
-            let z = crate::sampling::ziggurat_normal(rng);
+            let z = crate::sampling::rng::ziggurat_normal(rng);
             z.mul_add(self.std, self.mean)
         })
     }

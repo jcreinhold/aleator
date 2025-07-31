@@ -5,7 +5,7 @@
 
 use crate::distributions::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormal, PyUniform};
 use crate::error::context_error_to_pyerr;
-use aleator::smc::SMCContext as RustSMCContext;
+use aleator::{Context, smc::SMCContext as RustSMCContext};
 use pyo3::exceptions::{PyRuntimeError, PyTypeError};
 use pyo3::prelude::*;
 

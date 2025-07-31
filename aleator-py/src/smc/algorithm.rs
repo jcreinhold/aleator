@@ -6,7 +6,7 @@
 use crate::smc::config::PySMCConfig;
 use crate::smc::context::PySMCContext;
 use crate::smc::result::PySMCResult;
-use aleator::core::ContextError;
+use aleator::ContextError;
 use aleator::smc::{SMC as RustSMC, SMCContext as RustSMCContext};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;

@@ -12,7 +12,7 @@ pub use intern::{
     AddressId, clear_intern_pool, get_address_string, intern_stats, intern_string, register_static_address,
 };
 
-use std::fmt;
+use core::fmt;
 
 /// Compile-time FNV-1a hash for source locations.
 ///
@@ -64,14 +64,20 @@ const fn location_hash(file: &str, line: u32, column: u32) -> u32 {
 /// # Example
 ///
 /// ```
-/// use aleator::core::{Context, auto};
+/// use aleator::{Context, auto};
+/// use aleator::forward_sampling::ForwardSamplingContext;
 /// use aleator_core::distributions::beta;
+/// use aleator_core::ContextError;
 ///
-/// let mut ctx = Context::new();
+/// fn example() -> Result<(), ContextError> {
+///     let mut ctx = ForwardSamplingContext::new();
 ///
-/// // Each call site gets a unique address
-/// let p1 = ctx.sample(auto(), &beta(2.0, 2.0))?;  // Unique address
-/// let p2 = ctx.sample(auto(), &beta(3.0, 1.0))?;  // Different address
+///     // Each call site gets a unique address
+///     let p1 = ctx.sample(auto(), &beta(2.0, 2.0))?;  // Unique address
+///     let p2 = ctx.sample(auto(), &beta(3.0, 1.0))?;  // Different address
+///     
+///     Ok(())
+/// }
 /// ```
 #[inline]
 #[track_caller]

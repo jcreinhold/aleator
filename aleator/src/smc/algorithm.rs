@@ -4,6 +4,7 @@
 //! weight updates, and resampling across sequential observations.
 
 use super::context::SMCContext;
+use super::error::SMCError;
 use super::{
     config::SMCConfig,
     particle::{Particle, ParticleSet},
@@ -11,8 +12,7 @@ use super::{
     result::{SMCResult, SMCStep},
     weights::{effective_sample_size, normalize_log_weights, should_resample},
 };
-use crate::core::ContextError;
-use crate::inference::InferenceError;
+use aleator_core::ContextError;
 use aleator_core::sampling::new_rng_seeded;
 use rayon::prelude::*;
 use std::time::Instant;
@@ -84,19 +84,14 @@ impl SMC {
     ///     SMCConfig::default()
     /// )?;
     /// ```
-    pub fn run<F, T, O>(
-        &self,
-        program: F,
-        observations: &[O],
-        config: &SMCConfig,
-    ) -> Result<SMCResult<T>, InferenceError>
+    pub fn run<F, T, O>(&self, program: F, observations: &[O], config: &SMCConfig) -> Result<SMCResult<T>, SMCError>
     where
         F: Fn(&mut SMCContext, &O, usize) -> Result<T, ContextError> + Send + Sync,
         T: Clone + Send + Sync,
         O: Sync,
     {
         // Validate configuration
-        config.validate().map_err(|e| InferenceError::Configuration(e.into()))?;
+        config.validate().map_err(|e| SMCError::Configuration(e.into()))?;
 
         let start_time = Instant::now();
         let n_particles = config.particles;
@@ -228,7 +223,7 @@ impl SMC {
         n_particles: usize,
         rng: &mut fastrand::Rng,
         parallel: bool,
-    ) -> Result<(), InferenceError>
+    ) -> Result<(), SMCError>
     where
         F: Fn(&mut SMCContext, &O, usize) -> Result<T, ContextError> + Send + Sync,
         T: Clone + Send + Sync,
@@ -276,7 +271,7 @@ impl SMC {
                                 value,
                             });
                         } else {
-                            return Err(InferenceError::Context(e));
+                            return Err(SMCError::Context(e));
                         }
                     }
                 }
@@ -306,7 +301,7 @@ impl SMC {
                                     value,
                                 });
                             }
-                            Err(e) => return Err(InferenceError::Context(e)),
+                            Err(e) => return Err(SMCError::Context(e)),
                         }
                     }
                 }
@@ -326,7 +321,7 @@ impl SMC {
         observation: &O,
         time: usize,
         parallel: bool,
-    ) -> Result<(), InferenceError>
+    ) -> Result<(), SMCError>
     where
         F: Fn(&mut SMCContext, &O, usize) -> Result<T, ContextError> + Send + Sync,
         T: Clone + Send + Sync,
@@ -476,8 +471,8 @@ impl<T: Clone> StreamingSMC<T> {
     /// # Errors
     ///
     /// Returns an error if configuration validation fails
-    pub fn new(config: SMCConfig) -> Result<Self, InferenceError> {
-        config.validate().map_err(|e| InferenceError::Configuration(e.into()))?;
+    pub fn new(config: SMCConfig) -> Result<Self, SMCError> {
+        config.validate().map_err(|e| SMCError::Configuration(e.into()))?;
 
         let seed = config.seed.unwrap_or_else(|| {
             std::time::SystemTime::now()
@@ -507,7 +502,7 @@ impl<T: Clone> StreamingSMC<T> {
     /// # Errors
     ///
     /// Returns an error indicating that streaming SMC is not yet implemented
-    pub fn step<F, O>(&mut self, _program: F, _observation: &O) -> Result<SMCStep<T>, InferenceError>
+    pub fn step<F, O>(&mut self, _program: F, _observation: &O) -> Result<SMCStep<T>, SMCError>
     where
         F: Fn(&mut SMCContext, O, usize) -> Result<T, ContextError>,
         T: Send + Sync,
@@ -515,9 +510,7 @@ impl<T: Clone> StreamingSMC<T> {
         // Similar logic to SMC::run but for single step
         // Implementation details omitted for brevity
 
-        Err(InferenceError::Configuration(
-            "Streaming SMC not yet implemented".into(),
-        ))
+        Err(SMCError::Configuration("Streaming SMC not yet implemented".into()))
     }
 
     /// Get current state
@@ -542,7 +535,7 @@ mod tests {
     #![allow(clippy::trivially_copy_pass_by_ref)]
     #![allow(clippy::expect_used)]
     use super::*;
-    use aleator_core::distributions::normal;
+    use aleator_core::{Context, distributions::normal};
 
     #[test]
     fn test_smc_basic() {

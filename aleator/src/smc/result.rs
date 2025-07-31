@@ -290,7 +290,7 @@ mod tests {
             .into_iter()
             .zip(log_weights)
             .map(|(value, log_weight)| {
-                let ctx = crate::metropolis_hastings::context::MCMCContext::new();
+                let ctx = crate::smc::SMCContext::new();
                 Particle {
                     trace: ctx.clone_trace(),
                     log_weight: log_weight - log_n, // Normalize to sum to 1

@@ -2,11 +2,11 @@
 
 #![allow(clippy::arithmetic_side_effects)]
 
-use super::ForwardSamplingConfig as InferenceConfig;
-use crate::core::Program;
-use crate::metropolis_hastings::{
-    InferenceError, InferenceResult, MCMCContext, error::ProgramExecutionError, result::InferenceDiagnostics,
+use super::{
+    ForwardSamplingConfig, ForwardSamplingContext, ForwardSamplingDiagnostics, ForwardSamplingError,
+    ForwardSamplingResult, ProgramExecutionError,
 };
+use aleator_core::Program;
 use std::time::Instant;
 use tracing::{debug, info};
 
@@ -19,15 +19,14 @@ use tracing::{debug, info};
 /// # Examples
 ///
 /// ```rust
-/// use aleator::forward_sampling::{ForwardSampling, ForwardSamplingConfig};
-/// use aleator::core::Context;
-/// use aleator_core::distributions::normal;
+/// use aleator::forward_sampling::{ForwardSampling, ForwardSamplingConfig, ForwardSamplingContext};
+/// use aleator_core::{Context, distributions::normal};
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let sampler = ForwardSampling::new();
 /// let config = ForwardSamplingConfig::new(1000);
 ///
-/// let result = sampler.sample(&|ctx: &mut Context| {
+/// let result = sampler.sample(&|ctx: &mut ForwardSamplingContext| {
 ///     ctx.sample("x", &normal(0.0, 1.0))
 /// }, &config)?;
 ///
@@ -65,9 +64,13 @@ impl ForwardSampling {
     /// # Errors
     ///
     /// Returns error if the program execution fails
-    pub fn sample<P>(&self, program: &P, config: &InferenceConfig) -> Result<InferenceResult<f64>, InferenceError>
+    pub fn sample<P>(
+        &self,
+        program: &P,
+        config: &ForwardSamplingConfig,
+    ) -> Result<ForwardSamplingResult<f64>, ForwardSamplingError>
     where
-        P: Program<MCMCContext, Output = f64>,
+        P: Program<ForwardSamplingContext, Output = f64>,
     {
         info!(num_samples = config.num_samples, "Starting forward sampling");
 
@@ -77,11 +80,11 @@ impl ForwardSampling {
 
         // Main sampling loop
         for i in 0..config.num_samples {
-            let mut ctx = MCMCContext::new();
+            let mut ctx = ForwardSamplingContext::new();
 
             // Run the probabilistic program
             let result = program.run(&mut ctx).map_err(|e| {
-                InferenceError::ProgramExecution(ProgramExecutionError {
+                ForwardSamplingError::ProgramExecution(ProgramExecutionError {
                     context: "Failed to run forward sampling",
                     source: Box::new(e),
                 })
@@ -107,10 +110,9 @@ impl ForwardSampling {
             Some(log_probs.iter().sum::<f64>() / log_probs.len() as f64)
         };
 
-        let diagnostics = InferenceDiagnostics {
-            acceptance_rate: None, // N/A for forward sampling
+        let diagnostics = ForwardSamplingDiagnostics {
             mean_log_prob,
-            warnings: Vec::new(),
+            samples_per_sec: config.num_samples as f64 / duration.as_secs_f64(),
         };
 
         info!(
@@ -120,7 +122,7 @@ impl ForwardSampling {
             "Forward sampling completed"
         );
 
-        Ok(InferenceResult {
+        Ok(ForwardSamplingResult {
             samples,
             elapsed_secs: duration.as_secs_f64(),
             effective_samples: config.num_samples, // All samples are independent

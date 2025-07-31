@@ -8,8 +8,7 @@
 //! Aleator is a Rust probabilistic programming language (PPL) crate designed for
 //! solving software engineering problems with probabilistic methods.
 
-// Core module with shared minimal abstractions
-pub mod core;
+// Algorithm implementations use vertical architecture - each is self-contained
 
 // Algorithm implementations (vertical architecture)
 pub mod forward_sampling;
@@ -33,8 +32,8 @@ pub use aleator_core::sampling::{new_rng, new_rng_seeded};
 #[cfg(feature = "derive")]
 pub use aleator_derive::Model;
 
-// Core re-exports
-pub use core::{Address, Context, ContextError, IntoAddress, Program, auto};
+// Core re-exports from aleator-core
+pub use aleator_core::{Address, Context, ContextError, IntoAddress, Program, auto, get_address_string, intern_string};
 
 // Maintain the Distribution alias for backward compatibility
 pub use CoreDistribution as Distribution;
@@ -45,15 +44,15 @@ pub mod inference {
     //! High-level inference API for backward compatibility and convenience.
 
     // Re-export algorithm implementations
-    pub use crate::forward_sampling::ForwardSampling;
+    pub use crate::forward_sampling::{ForwardSampling, ForwardSamplingConfig, ForwardSamplingContext};
     pub use crate::metropolis_hastings::{
         ChainDiagnostics, InferenceError, InferenceResult, InitMethod, MCMCConfig, MCMCContext, MCMCResult,
         MCMCSampler, MetropolisHastings, RHat, compute_ess, compute_rhat,
     };
     pub use crate::smc::{ResamplingMethod, SMC, SMCConfig, SMCContext, SMCResult};
 
-    // Legacy re-exports for compatibility
-    pub use crate::core::{Context, Program};
+    // Re-export core types
+    pub use aleator_core::{Context, Program};
 
     /// Simple forward sampling inference.
     ///
@@ -88,9 +87,17 @@ pub enum Error {
     #[error("Context error: {0}")]
     Context(#[from] ContextError),
 
-    /// Error in inference operations.
-    #[error("Inference error: {0}")]
-    Inference(#[from] metropolis_hastings::InferenceError),
+    /// Error in MCMC operations.
+    #[error("MCMC error: {0}")]
+    MCMC(#[from] metropolis_hastings::InferenceError),
+
+    /// Error in forward sampling operations.
+    #[error("Forward sampling error: {0}")]
+    ForwardSampling(#[from] forward_sampling::ForwardSamplingError),
+
+    /// Error in SMC operations.
+    #[error("SMC error: {0}")]
+    SMC(#[from] smc::SMCError),
 
     /// Error in distribution operations.
     #[error("Distribution error: {0}")]

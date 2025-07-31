@@ -4,7 +4,7 @@ use crate::error::inference_error_to_pyerr;
 use crate::mcmc::config::PyMCMCConfig;
 use crate::mcmc::context::PyMCMCContext;
 use crate::mcmc::result::PyMCMCResult;
-use aleator::core::ContextError;
+use aleator::ContextError;
 use aleator::metropolis_hastings::{MCMCContext as RustContext, MCMCSampler, MetropolisHastings as RustMH};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;

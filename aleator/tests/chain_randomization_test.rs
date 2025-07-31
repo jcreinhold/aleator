@@ -101,7 +101,7 @@ mod chain_randomization_tests {
     #[test]
     fn test_seed_determinism() {
         // Clear intern pool for deterministic behavior
-        aleator::core::address::clear_intern_pool();
+        aleator_core::address::clear_intern_pool();
 
         let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
             let theta = ctx.sample("theta", &normal(0.0, 1.0))?;
@@ -117,7 +117,7 @@ mod chain_randomization_tests {
         let result1 = mcmc.sample(model, config.clone()).unwrap();
 
         // Clear intern pool between runs to ensure identical starting state
-        aleator::core::address::clear_intern_pool();
+        aleator_core::address::clear_intern_pool();
 
         let result2 = mcmc.sample(model, config).unwrap();
 
@@ -129,7 +129,7 @@ mod chain_randomization_tests {
         println!("First 5 samples from run 2: {:?}", &theta2[..5.min(theta2.len())]);
 
         // Check intern stats
-        let stats = aleator::core::address::intern_stats();
+        let stats = aleator_core::address::intern_stats();
         println!(
             "\nIntern pool stats: {} interned, {} static",
             stats.total_interned, stats.total_static

@@ -1,6 +1,6 @@
 //! Parameter store for injecting values into probabilistic programs.
 
-use crate::core::{Address, AddressId};
+use aleator_core::{Address, AddressId};
 use fxhash::FxHashMap;
 
 /// Store for parameter values indexed by address.

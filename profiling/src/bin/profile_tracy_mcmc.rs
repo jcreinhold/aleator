@@ -24,7 +24,7 @@ use aleator_core::distributions::{bernoulli, beta};
 /// 2. Multiple observations stress-test trace operations
 /// 3. Simple enough to isolate MCMC overhead from model complexity
 #[cfg(feature = "tracy")]
-fn beta_bernoulli_model(ctx: &mut MCMCContext) -> Result<f64, aleator::core::ContextError> {
+fn beta_bernoulli_model(ctx: &mut MCMCContext) -> Result<f64, aleator::ContextError> {
     // Add model-level zone
     let _model_zone = tracy_client::span!("model_execution");
 

@@ -1,6 +1,6 @@
 //! Error types for inference operations.
 
-use crate::core::ContextError;
+use aleator_core::ContextError;
 use std::borrow::Cow;
 use std::fmt;
 use thiserror::Error;

@@ -1,0 +1,102 @@
+//! Core traits for probabilistic programming.
+//!
+//! This module defines the minimal traits that connect probabilistic programs
+//! to inference algorithms. These traits are intentionally simple, following
+//! Ousterhout's principle of deep modules.
+
+use crate::address::IntoAddress;
+use crate::distributions::Distribution;
+use crate::types::error::ContextError;
+
+/// A probabilistic program that can be executed by inference algorithms.
+///
+/// This trait represents the interface between user-defined probabilistic
+/// models and inference algorithms. The simple interface (just `run`) hides
+/// the complexity of probabilistic program execution.
+///
+/// # Implementation Note
+///
+/// This trait is implemented for closures, enabling the ergonomic API:
+/// ```ignore
+/// let program = |ctx: &mut Context| {
+///     let x = ctx.sample("x", &normal(0.0, 1.0))?;
+///     Ok(x)
+/// };
+/// ```
+pub trait Program<Ctx> {
+    /// The output type of the program.
+    type Output;
+
+    /// Execute the program with the given context.
+    ///
+    /// # Errors
+    ///
+    /// Returns `ContextError` if the program encounters an error during execution,
+    /// such as invalid distributions or sampling failures.
+    fn run(&self, ctx: &mut Ctx) -> Result<Self::Output, ContextError>;
+}
+
+// Implement Program for closures - this enables the ergonomic API
+impl<Ctx, T, F> Program<Ctx> for F
+where
+    F: Fn(&mut Ctx) -> Result<T, ContextError>,
+{
+    type Output = T;
+
+    fn run(&self, ctx: &mut Ctx) -> Result<Self::Output, ContextError> {
+        self(ctx)
+    }
+}
+
+/// Minimal context trait that all inference algorithms must provide.
+///
+/// This trait defines only the essential operations that probabilistic
+/// programs need: sampling from distributions and observing data.
+///
+/// # Design Rationale
+///
+/// Each inference algorithm (MCMC, SMC, forward sampling) implements this
+/// trait differently, hiding their complex internal mechanics behind these
+/// two simple methods. This is the key abstraction that enables vertical
+/// slice architecture - algorithms share this interface but nothing else.
+///
+/// # Type Parameters
+///
+/// The trait is not generic over the sample type - it always works with `f64`.
+/// This keeps the trait simple and avoids complex associated types. Algorithms
+/// that need to work with other types can wrap or transform values as needed.
+pub trait Context {
+    /// Sample a value from a distribution.
+    ///
+    /// This method generates a new sample from the given distribution and
+    /// records it at the specified address. How the sample is generated and
+    /// stored depends on the specific algorithm implementation.
+    ///
+    /// # Errors
+    ///
+    /// Returns `ContextError` if:
+    /// - The distribution parameters are invalid
+    /// - The address cannot be processed
+    /// - The context is in an invalid state
+    fn sample<A, D>(&mut self, address: A, distribution: &D) -> Result<f64, ContextError>
+    where
+        A: IntoAddress,
+        D: Distribution;
+
+    /// Observe a value from a distribution (condition on data).
+    ///
+    /// This method conditions the probabilistic program on observed data by
+    /// computing the log probability of the value under the distribution.
+    /// How this affects inference depends on the specific algorithm.
+    ///
+    /// # Errors
+    ///
+    /// Returns `ContextError` if:
+    /// - The distribution cannot compute the log probability
+    /// - The address cannot be processed
+    /// - The value is invalid for the distribution
+    fn observe<A, D>(&mut self, address: A, distribution: &D, value: f64) -> Result<(), ContextError>
+    where
+        A: IntoAddress,
+        D: Distribution;
+}

@@ -34,8 +34,8 @@ use super::result::{MCMCResult, ParameterMetadata, ParameterSamples};
 use super::trace::ExecutionTrace;
 use super::traits::{MCMCSampler, ScalarState};
 use super::types::ProposalDelta;
-use crate::core::Address;
-use crate::core::ContextError;
+use aleator_core::Address;
+use aleator_core::ContextError;
 use aleator_core::distributions::{Distribution, uniform};
 use aleator_core::sampling::new_rng_seeded;
 use fxhash::FxHashMap;
@@ -148,16 +148,16 @@ impl ParameterInfo {
 /// # Examples
 ///
 /// ```rust
-/// use aleator::metropolis_hastings::{MetropolisHastings, MCMCSampler};
+/// use aleator::metropolis_hastings::{MetropolisHastings, MCMCSampler, MCMCContext};
 /// use aleator::metropolis_hastings::MCMCConfig;
-/// use aleator::core::Context;
+/// use aleator::Context;
 /// use aleator_core::distributions::{beta, bernoulli};
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let mcmc = MetropolisHastings::new(0.1)?;
 /// let config = MCMCConfig::new().chains(2).warmup(500).samples(1000);
 ///
-/// let result = mcmc.sample(|ctx: &mut Context| {
+/// let result = mcmc.sample(|ctx: &mut MCMCContext| {
 ///     let theta = ctx.sample("theta", &beta(1.0, 3.0))?;
 ///     ctx.observe("obs", &bernoulli(theta), 1.0)?;
 ///     Ok(theta)

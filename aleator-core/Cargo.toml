@@ -15,7 +15,9 @@ workspace = true
 
 [dependencies]
 fastrand = { workspace = true }
+fxhash = { workspace = true }
 thiserror = { workspace = true }
+tracing = { workspace = true }
 tracy-client = { workspace = true, optional = true }
 
 [dev-dependencies]

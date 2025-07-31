@@ -41,12 +41,12 @@
 use super::parameter_store::ParameterStore;
 use super::trace::{AllocationStats, ExecutionTrace};
 use super::types::SampleSite;
-use crate::core::ContextError;
+use aleator_core::ContextError;
 
 // Now include the Context implementation directly in this module
-use crate::core::{Address, IntoAddress};
 use aleator_core::distributions::Distribution;
 use aleator_core::sampling::{new_rng, new_rng_seeded};
+use aleator_core::{Address, IntoAddress};
 use tracing::{debug, trace};
 
 /// Replay mode for `Context`.

@@ -3,7 +3,7 @@
 //! # Design Philosophy
 //!
 //! The particle representation is optimized for cache efficiency and minimal allocations:
-//! - Embeds `ExecutionTrace` directly to avoid pointer indirection
+//! - Embeds `SMCTrace` directly to avoid pointer indirection
 //! - Uses Structure-of-Arrays (`SoA`) layout for SIMD-friendly operations
 //! - Pre-allocates capacity to eliminate reallocation during inference
 //!
@@ -14,7 +14,7 @@
 //! or resampling. Our `SoA` design ensures that hot data (weights) are contiguous in
 //! memory, enabling vectorized operations and better cache performance.
 
-use crate::metropolis_hastings::trace::ExecutionTrace;
+use super::trace::SMCTrace;
 use tracing::trace;
 
 /// Single particle in the SMC ensemble
@@ -31,7 +31,7 @@ pub struct Particle<T> {
     /// - Efficient replay during resampling
     /// - Access to full parameter history
     /// - Compatibility with Aleator's existing Context infrastructure
-    pub trace: ExecutionTrace,
+    pub trace: SMCTrace,
 
     /// Log weight for numerical stability
     ///
@@ -53,7 +53,7 @@ pub struct Particle<T> {
 /// need to modify particles in place.
 pub struct ParticleMut<'a, T> {
     /// Mutable reference to the execution trace
-    pub trace: &'a mut ExecutionTrace,
+    pub trace: &'a mut SMCTrace,
     /// Mutable reference to the log weight
     pub log_weight: &'a mut f64,
     /// Mutable reference to the user-defined value
@@ -85,7 +85,7 @@ pub struct ParticleSet<T> {
     ///
     /// Traces are accessed during particle advancement and resampling.
     /// Keeping them separate allows efficient cloning during resampling.
-    pub(crate) traces: Vec<ExecutionTrace>,
+    pub(crate) traces: Vec<SMCTrace>,
 
     /// Log weights (hot data - accessed for every operation)
     ///
@@ -300,7 +300,7 @@ impl<T> ParticleSet<T> {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
-    use aleator_core::distributions::normal;
+    use aleator_core::{Context, distributions::normal};
 
     #[test]
     fn test_particle_set_basic_operations() {
@@ -311,7 +311,7 @@ mod tests {
         assert_eq!(particles.len(), 0);
 
         // Add particle
-        let mut ctx = crate::metropolis_hastings::context::MCMCContext::new();
+        let mut ctx = crate::smc::SMCContext::new();
         let value = ctx.sample("test", &normal(0.0, 1.0)).unwrap();
         let trace = ctx.clone_trace();
 
@@ -339,7 +339,7 @@ mod tests {
 
         // Add particles with different weights
         for i in 0..3 {
-            let mut ctx = crate::metropolis_hastings::context::MCMCContext::new();
+            let mut ctx = crate::smc::SMCContext::new();
             let value = ctx.sample("x", &normal(0.0, 1.0)).unwrap();
 
             particles.push(Particle {
@@ -370,7 +370,7 @@ mod tests {
         let mut particles: ParticleSet<i32> = ParticleSet::with_capacity(3);
 
         for i in 0..3 {
-            let mut ctx = crate::metropolis_hastings::context::MCMCContext::new();
+            let mut ctx = crate::smc::SMCContext::new();
             ctx.sample("x", &normal(0.0, 1.0)).unwrap();
 
             particles.push(Particle {

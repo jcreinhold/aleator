@@ -165,7 +165,7 @@ mod tests {
     #[test]
     fn test_parameter_samples_get_dynamic() {
         // Clear intern pool to ensure test isolation
-        aleator::core::address::clear_intern_pool();
+        aleator_core::address::clear_intern_pool();
 
         let samples = create_test_parameter_samples();
 
@@ -242,7 +242,7 @@ mod tests {
     #[test]
     fn test_parameter_samples_addresses() {
         // Clear intern pool to ensure consistent test behavior
-        aleator::core::address::clear_intern_pool();
+        aleator_core::address::clear_intern_pool();
 
         let samples = create_test_parameter_samples();
         let addresses = samples.parameter_addresses();

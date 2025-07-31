@@ -8,7 +8,7 @@ use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, Metropo
 use aleator_core::distributions::{bernoulli, beta};
 use std::time::Instant;
 
-fn beta_bernoulli_model(ctx: &mut MCMCContext) -> Result<f64, aleator::core::ContextError> {
+fn beta_bernoulli_model(ctx: &mut MCMCContext) -> Result<f64, aleator::ContextError> {
     let theta = ctx.sample("theta", &beta(2.0, 2.0))?;
     for i in 0..10 {
         ctx.observe(("x", i), &bernoulli(theta), 1.0)?;

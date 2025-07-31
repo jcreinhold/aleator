@@ -1,7 +1,7 @@
 //! Result types for inference algorithms.
 
 use super::diagnostics::ChainDiagnostics;
-use crate::core::{Address, IntoAddress};
+use aleator_core::{Address, IntoAddress};
 use fxhash::FxHashMap;
 
 /// Result of inference containing samples and metadata.

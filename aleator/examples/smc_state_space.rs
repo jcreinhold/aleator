@@ -4,9 +4,8 @@
 //! from a sequence of noisy observations. This is a simple example where
 //! we try to estimate a constant value from multiple measurements.
 
-use aleator::ContextError;
-use aleator::auto;
 use aleator::smc::{SMC, SMCConfig, SMCContext};
+use aleator::{Context, ContextError, auto};
 use aleator_core::distributions::normal;
 
 /// Simple filtering model where we estimate a constant parameter

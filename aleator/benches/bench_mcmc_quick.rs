@@ -97,7 +97,7 @@ fn bench_regression_quick(c: &mut Criterion) {
     group.sample_size(20);
 
     // Simple deterministic model
-    fn simple_model(ctx: &mut MCMCContext) -> Result<f64, aleator::core::ContextError> {
+    fn simple_model(ctx: &mut MCMCContext) -> Result<f64, aleator_core::ContextError> {
         let theta = ctx.sample("theta", &normal(0.0, 1.0))?;
         ctx.observe("obs", &normal(theta, 0.5), 0.0)?;
         Ok(theta)

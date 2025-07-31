@@ -5,8 +5,8 @@
 
 #![allow(clippy::unwrap_used, clippy::trivially_copy_pass_by_ref)]
 
-use aleator::ContextError;
 use aleator::smc::{SMC, SMCConfig, SMCContext};
+use aleator::{Context, ContextError};
 use aleator_core::distributions::{bernoulli, beta, normal};
 
 /// Test SMC on independent observations (no sequential dependency)

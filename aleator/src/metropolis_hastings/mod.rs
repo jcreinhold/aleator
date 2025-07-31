@@ -32,4 +32,4 @@ pub use trace::ExecutionTrace;
 pub use traits::MCMCSampler;
 
 // Re-export core types for convenience
-pub use crate::core::{Address, ContextError, IntoAddress, Program, auto};
+pub use aleator_core::{Address, ContextError, IntoAddress, Program, auto};

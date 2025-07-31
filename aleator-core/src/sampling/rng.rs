@@ -31,7 +31,7 @@
     clippy::cast_sign_loss
 )]
 
-use crate::ziggurat_tables::{ZIG_NORM_F, ZIG_NORM_R, ZIG_NORM_X};
+use crate::math::ziggurat::{ZIG_NORM_F, ZIG_NORM_R, ZIG_NORM_X};
 use std::cell::RefCell;
 
 thread_local! {

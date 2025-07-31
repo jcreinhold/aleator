@@ -3,9 +3,8 @@
 //! This example demonstrates SMC on a basic model where we observe
 //! a sequence of binary outcomes from a coin with unknown bias.
 
-use aleator::ContextError;
-use aleator::auto;
 use aleator::smc::{SMC, SMCConfig, SMCContext};
+use aleator::{Context, ContextError, auto};
 use aleator_core::distributions::{bernoulli, beta};
 
 /// Model for coin flips with unknown bias

@@ -22,8 +22,8 @@
 //! log probability. Observations contribute a pre-computed constant sum.
 
 use super::types::{ProposalDelta, SampleSite};
-use crate::core::Address;
-use crate::core::ContextError;
+use aleator_core::Address;
+use aleator_core::ContextError;
 use fxhash::FxHashMap;
 use smallvec::SmallVec;
 use tracing::{debug, trace};
@@ -541,7 +541,7 @@ impl IntoIterator for &ExecutionTrace {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::core::IntoAddress;
+    use aleator_core::IntoAddress;
 
     fn make_site(address: &str, value: f64, log_prob: f64, is_observed: bool) -> SampleSite {
         use crate::metropolis_hastings::exact_conditional::CompactDistribution;

@@ -1,100 +1,84 @@
 //! SMC-specific context that tracks observation likelihoods separately
 //!
-//! This module provides `SMCContext`, a thin wrapper around `Context` that
-//! intercepts observation calls to track their log-likelihood contributions
-//! separately from prior probabilities. This separation is essential for
-//! correct SMC weight calculations.
+//! This module provides `SMCContext`, a context implementation for Sequential
+//! Monte Carlo that tracks observation log-likelihood contributions separately
+//! from prior probabilities. This separation is essential for correct SMC
+//! weight calculations.
 
-use crate::core::ContextError;
-use crate::core::IntoAddress;
-use crate::metropolis_hastings::context::MCMCContext;
-use crate::metropolis_hastings::trace::ExecutionTrace;
-use aleator_core::distributions::Distribution;
+use super::trace::SMCTrace;
+use aleator_core::{Context, ContextError, Distribution, IntoAddress, new_rng_seeded};
+use fastrand::Rng;
 
 /// Context for Sequential Monte Carlo that tracks observation likelihoods
 ///
-/// `SMCContext` wraps the standard `Context` and adds tracking of observation
+/// `SMCContext` implements the `Context` trait and adds tracking of observation
 /// log-likelihoods separately from prior probabilities. This is necessary for
 /// SMC because particle weights should only include observation likelihoods,
 /// not prior probabilities.
+///
+/// # Design Rationale
+///
+/// In SMC, particle weights are updated based on how well each particle explains
+/// the observed data. The weight update formula is:
+///
+/// ```text
+/// w_t = w_{t-1} × P(y_t | x_t)
+/// ```
+///
+/// where `P(y_t | x_t)` is the likelihood of observation `y_t` given state `x_t`.
+/// Prior probabilities `P(x_t | x_{t-1})` do not appear in the weight update
+/// because they are implicitly handled by the proposal distribution.
 ///
 /// # Example
 ///
 /// ```rust,ignore
 /// let mut ctx = SMCContext::new();
 ///
-/// // Sampling works exactly like Context
+/// // Sampling works exactly like other contexts
 /// let x = ctx.sample("x", &normal(0.0, 1.0))?;
 ///
 /// // Observations are tracked separately
 /// ctx.observe("y", &normal(x, 0.1), data)?;
 ///
-/// // Get just the observation likelihood
+/// // Get just the observation likelihood for weight updates
 /// let weight = ctx.observation_log_likelihood();
 /// ```
 pub struct SMCContext {
-    /// The underlying context for trace and RNG management
-    inner: MCMCContext,
+    /// Random number generator
+    rng: Rng,
+
+    /// Execution trace storing all sites
+    trace: SMCTrace,
 
     /// Accumulated log-likelihood from observations only
+    ///
+    /// This is tracked separately from the total log probability
+    /// to enable correct weight calculations in SMC.
     obs_log_lik: f64,
+
+    /// Optional replay trace for trace replay mode
+    ///
+    /// When set, samples are replayed from this trace instead
+    /// of being generated from the RNG.
+    replay_trace: Option<SMCTrace>,
 }
 
 impl SMCContext {
     /// Create a new SMC context with default RNG
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            inner: MCMCContext::new(),
-            obs_log_lik: 0.0,
-        }
+        Self::with_seed(42)
     }
 
     /// Create a new SMC context with seeded RNG
     #[must_use]
     pub fn with_seed(seed: u64) -> Self {
         Self {
-            inner: MCMCContext::with_seed(seed),
+            rng: new_rng_seeded(seed),
+            trace: SMCTrace::new(),
             obs_log_lik: 0.0,
+            replay_trace: None,
         }
-    }
-
-    /// Sample from a distribution
-    ///
-    /// This passes through directly to the underlying context.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the underlying context sample fails.
-    pub fn sample<A, D>(&mut self, address: A, distribution: &D) -> Result<f64, ContextError>
-    where
-        A: IntoAddress,
-        D: Distribution,
-    {
-        self.inner.sample(address, distribution)
-    }
-
-    /// Observe a value from a distribution
-    ///
-    /// This records the observation in the underlying context AND
-    /// tracks the log-likelihood contribution separately for weight calculation.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the underlying context observe fails.
-    pub fn observe<A, D>(&mut self, address: A, distribution: &D, value: f64) -> Result<(), ContextError>
-    where
-        A: IntoAddress,
-        D: Distribution,
-    {
-        // Calculate observation likelihood
-        let log_lik = distribution.log_prob(value);
-
-        // Track it separately
-        self.obs_log_lik += log_lik;
-
-        // Also record in underlying context
-        self.inner.observe(address, distribution, value)
     }
 
     /// Get the accumulated observation log-likelihood
@@ -120,7 +104,7 @@ impl SMCContext {
     /// observation likelihoods.
     #[must_use]
     pub const fn log_prob(&self) -> f64 {
-        self.inner.log_prob()
+        self.trace.total_log_prob()
     }
 
     /// Get just the prior log probability (excluding observations)
@@ -128,53 +112,50 @@ impl SMCContext {
     /// This is computed as total log prob minus observation likelihood.
     #[must_use]
     pub fn prior_log_prob(&self) -> f64 {
-        self.inner.log_prob() - self.obs_log_lik
+        self.trace.total_log_prob() - self.obs_log_lik
     }
 
     /// Clone the execution trace
+    ///
+    /// Used during resampling to create new particles.
     #[must_use]
-    pub fn clone_trace(&self) -> ExecutionTrace {
-        self.inner.clone_trace()
+    pub fn clone_trace(&self) -> SMCTrace {
+        self.trace.clone()
     }
 
     /// Set the execution trace for replay
-    pub fn set_trace(&mut self, trace: ExecutionTrace) {
-        self.inner.set_trace(trace);
-        // Note: This includes observations, so obs_log_lik may be incorrect
-        // Users should call reset_observation_likelihood() if needed
+    ///
+    /// In replay mode, samples are read from the trace instead of
+    /// being generated randomly. This is used during resampling.
+    pub fn set_trace(&mut self, trace: SMCTrace) {
+        self.trace = trace.clone();
+        self.replay_trace = Some(trace);
+        // Recompute observation likelihood from trace
+        self.obs_log_lik = self
+            .trace
+            .sites()
+            .filter(|site| site.is_observation)
+            .map(|site| site.log_prob)
+            .sum();
     }
 
     /// Set trace for replay (samples only, no observations)
-    pub fn set_replay_trace(&mut self, trace: ExecutionTrace) {
-        self.inner.set_replay_trace(trace);
-        self.obs_log_lik = 0.0; // No observations in replay mode
+    ///
+    /// Used when replaying only the sampling part of a trace.
+    pub fn set_replay_trace(&mut self, trace: SMCTrace) {
+        self.replay_trace = Some(trace);
+        self.trace = SMCTrace::new();
+        self.obs_log_lik = 0.0;
     }
 
-    /// Create from existing context
+    /// Clear the context for reuse
     ///
-    /// Useful for converting a regular Context to `SMCContext`.
-    /// Note: The observation likelihood will be set to 0.
-    #[must_use]
-    pub const fn from_context(context: MCMCContext) -> Self {
-        Self {
-            inner: context,
-            obs_log_lik: 0.0,
-        }
-    }
-
-    /// Get reference to inner context
-    ///
-    /// Useful for operations that don't need SMC-specific tracking.
-    #[must_use]
-    pub const fn inner(&self) -> &MCMCContext {
-        &self.inner
-    }
-
-    /// Get mutable reference to inner context
-    ///
-    /// Warning: Direct modifications may break observation tracking.
-    pub const fn inner_mut(&mut self) -> &mut MCMCContext {
-        &mut self.inner
+    /// Resets the trace and observation likelihood while preserving
+    /// the RNG state.
+    pub fn clear(&mut self) {
+        self.trace.clear();
+        self.obs_log_lik = 0.0;
+        self.replay_trace = None;
     }
 }
 
@@ -184,11 +165,59 @@ impl Default for SMCContext {
     }
 }
 
-// Manual Debug implementation since Context doesn't implement Debug
+impl Context for SMCContext {
+    fn sample<A, D>(&mut self, address: A, distribution: &D) -> Result<f64, ContextError>
+    where
+        A: IntoAddress,
+        D: Distribution,
+    {
+        let addr = address.into_address();
+
+        // Check if we're in replay mode
+        let value = if let Some(replay_trace) = &self.replay_trace {
+            // Get value from replay trace
+            replay_trace.get(&addr).ok_or(ContextError::AddressMissing(addr))?
+        } else {
+            // Sample from distribution
+            distribution.sample(&mut self.rng)
+        };
+
+        // Compute log probability
+        let log_prob = distribution.log_prob(value);
+
+        // Add to trace
+        self.trace.add_sample(addr, value, log_prob)?;
+
+        Ok(value)
+    }
+
+    fn observe<A, D>(&mut self, address: A, distribution: &D, value: f64) -> Result<(), ContextError>
+    where
+        A: IntoAddress,
+        D: Distribution,
+    {
+        let addr = address.into_address();
+
+        // Calculate observation likelihood
+        let log_lik = distribution.log_prob(value);
+
+        // Track it separately for weight calculation
+        self.obs_log_lik += log_lik;
+
+        // Add to trace
+        self.trace.add_observation(addr, value, log_lik)?;
+
+        Ok(())
+    }
+}
+
+// Manual Debug implementation for cleaner output
 impl std::fmt::Debug for SMCContext {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SMCContext")
             .field("obs_log_lik", &self.obs_log_lik)
+            .field("trace_len", &self.trace.len())
+            .field("in_replay_mode", &self.replay_trace.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -198,6 +227,7 @@ mod tests {
     #![allow(clippy::expect_used)]
 
     use super::*;
+    use aleator_core::auto;
     use aleator_core::distributions::normal;
 
     #[test]
@@ -205,17 +235,18 @@ mod tests {
         let mut ctx = SMCContext::new();
 
         // Sample shouldn't affect observation likelihood
-        let x = ctx.sample("x", &normal(0.0, 1.0)).expect("sampling should work");
+        let x = ctx.sample(auto(), &normal(0.0, 1.0)).expect("sampling should work");
         assert!((ctx.observation_log_likelihood() - 0.0).abs() < f64::EPSILON);
 
         // Observe should track likelihood
-        ctx.observe("y", &normal(x, 1.0), x + 1.0)
+        ctx.observe(auto(), &normal(x, 1.0), x + 1.0)
             .expect("observation should work");
         let obs_lik = ctx.observation_log_likelihood();
         assert!(obs_lik < 0.0); // Should be negative (log of probability < 1)
 
         // Second observation should accumulate
-        ctx.observe("y2", &normal(x, 1.0), x).expect("observation should work");
+        ctx.observe(auto(), &normal(x, 1.0), x)
+            .expect("observation should work");
         assert!(ctx.observation_log_likelihood() < obs_lik); // More negative
     }
 
@@ -224,11 +255,12 @@ mod tests {
         let mut ctx = SMCContext::new();
 
         // Sample from prior
-        let x = ctx.sample("x", &normal(0.0, 1.0)).expect("sampling should work");
+        let x = ctx.sample(auto(), &normal(0.0, 1.0)).expect("sampling should work");
         let prior_log_prob = ctx.log_prob();
 
         // Add observation
-        ctx.observe("y", &normal(x, 1.0), 0.0).expect("observation should work");
+        ctx.observe(auto(), &normal(x, 1.0), 0.0)
+            .expect("observation should work");
 
         // Check separation
         assert!((ctx.prior_log_prob() - prior_log_prob).abs() < f64::EPSILON);
@@ -239,12 +271,36 @@ mod tests {
     fn test_reset_observation_likelihood() {
         let mut ctx = SMCContext::new();
 
-        let x = ctx.sample("x", &normal(0.0, 1.0)).expect("sampling should work");
-        ctx.observe("y", &normal(x, 1.0), 0.0).expect("observation should work");
+        let x = ctx.sample(auto(), &normal(0.0, 1.0)).expect("sampling should work");
+        ctx.observe(auto(), &normal(x, 1.0), 0.0)
+            .expect("observation should work");
 
         assert!(ctx.observation_log_likelihood() != 0.0);
 
         ctx.reset_observation_likelihood();
         assert!((ctx.observation_log_likelihood() - 0.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn test_trace_replay() {
+        let mut ctx1 = SMCContext::new();
+
+        // Execute program once
+        let x1 = ctx1.sample("x", &normal(0.0, 1.0)).expect("sampling should work");
+        let y1 = ctx1.sample("y", &normal(x1, 1.0)).expect("sampling should work");
+
+        // Get trace
+        let trace = ctx1.clone_trace();
+
+        // Replay in new context
+        let mut ctx2 = SMCContext::new();
+        ctx2.set_replay_trace(trace);
+
+        // Should get same values
+        let x2 = ctx2.sample("x", &normal(0.0, 1.0)).expect("replay should work");
+        let y2 = ctx2.sample("y", &normal(x2, 1.0)).expect("replay should work");
+
+        assert!((x1 - x2).abs() < f64::EPSILON);
+        assert!((y1 - y2).abs() < f64::EPSILON);
     }
 }

@@ -199,7 +199,7 @@ fn bench_mcmc_regression_baseline(c: &mut Criterion) {
     group.sample_size(50);
 
     // Simple deterministic model for stable timing
-    fn simple_model(ctx: &mut MCMCContext) -> Result<f64, aleator::core::ContextError> {
+    fn simple_model(ctx: &mut MCMCContext) -> Result<f64, aleator_core::ContextError> {
         // Single parameter, minimal observations
         let theta = ctx.sample("theta", &normal(0.0, 1.0))?;
 

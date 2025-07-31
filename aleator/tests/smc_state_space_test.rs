@@ -5,8 +5,8 @@
 
 #![allow(clippy::unwrap_used, clippy::trivially_copy_pass_by_ref)]
 
-use aleator::ContextError;
 use aleator::smc::{SMC, SMCConfig, SMCContext};
+use aleator::{Context, ContextError};
 use aleator_core::distributions::normal;
 
 /// Test a simple random walk model where state evolves over time
