@@ -3,6 +3,7 @@
 //! Provides the main SMC sampler that orchestrates particle evolution,
 //! weight updates, and resampling across sequential observations.
 
+use super::context::SMCContext;
 use super::{
     config::SMCConfig,
     particle::{Particle, ParticleSet},
@@ -10,7 +11,7 @@ use super::{
     result::{SMCResult, SMCStep},
     weights::{effective_sample_size, normalize_log_weights, should_resample},
 };
-use crate::context::{Context, ContextError};
+use crate::context::ContextError;
 use crate::inference::InferenceError;
 use aleator_core::sampling::new_rng_seeded;
 use rayon::prelude::*;
@@ -69,9 +70,14 @@ impl SMC {
     /// ```rust,ignore
     /// let smc = SMC::new();
     /// let result = smc.run(
-    ///     |ctx, obs| {
-    ///         let state = ctx.sample(auto(), &normal(0.0, 1.0))?;
-    ///         ctx.observe(auto(), &normal(state, 0.1), *obs)?;
+    ///     |ctx, obs, t| {
+    ///         let state = if t == 0 {
+    ///             ctx.sample("x0", &normal(0.0, 1.0))?
+    ///         } else {
+    ///             let prev = ctx.sample(("x", t-1), &normal(0.0, 0.0))?;
+    ///             ctx.sample(("x", t), &normal(prev, 1.0))?
+    ///         };
+    ///         ctx.observe("obs", &normal(state, 0.1), *obs)?;
     ///         Ok(state)
     ///     },
     ///     &observations,
@@ -85,7 +91,7 @@ impl SMC {
         config: &SMCConfig,
     ) -> Result<SMCResult<T>, InferenceError>
     where
-        F: Fn(&mut Context, &O) -> Result<T, ContextError> + Send + Sync,
+        F: Fn(&mut SMCContext, &O, usize) -> Result<T, ContextError> + Send + Sync,
         T: Clone + Send + Sync,
         O: Sync,
     {
@@ -141,18 +147,22 @@ impl SMC {
                     &mut particles,
                     &program,
                     observation,
+                    0, // time = 0 for first observation
                     n_particles,
                     &mut rng,
                     config.parallel_execution,
                 )?;
             } else {
                 // Advance existing particles
-                Self::advance_particles(&mut particles, &program, observation, config.parallel_execution)?;
+                Self::advance_particles(&mut particles, &program, observation, t, config.parallel_execution)?;
             }
 
             // Normalize weights and update marginal likelihood
             let log_increment = normalize_log_weights(particles.weights_mut());
-            log_marginal_likelihood += log_increment;
+            // For SMC, marginal likelihood is the average weight, not the sum
+            // So we need to divide by N (subtract log N)
+            let log_n = (n_particles as f64).ln();
+            log_marginal_likelihood += log_increment - log_n;
 
             trace!("Step {}: log likelihood increment = {:.4}", t, log_increment);
 
@@ -184,6 +194,10 @@ impl SMC {
             }
         }
 
+        // No need to normalize again - weights are already normalized after last observation
+        // If resampling occurred at the last step, weights are uniform (log 0.0)
+        // If not, they were normalized after the weight update
+
         // Extract final particles
         let final_particles = (0..particles.len()).filter_map(|i| particles.get(i)).collect();
 
@@ -210,12 +224,13 @@ impl SMC {
         particles: &mut ParticleSet<T>,
         program: F,
         observation: &O,
+        time: usize,
         n_particles: usize,
         rng: &mut fastrand::Rng,
         parallel: bool,
     ) -> Result<(), InferenceError>
     where
-        F: Fn(&mut Context, &O) -> Result<T, ContextError> + Send + Sync,
+        F: Fn(&mut SMCContext, &O, usize) -> Result<T, ContextError> + Send + Sync,
         T: Clone + Send + Sync,
         O: Sync,
     {
@@ -228,13 +243,19 @@ impl SMC {
             let results: Vec<_> = seeds
                 .par_iter()
                 .map(|&seed| {
-                    let mut ctx = Context::with_seed(seed);
-                    match program(&mut ctx, observation) {
-                        Ok(value) => Ok(Particle {
-                            trace: ctx.clone_trace(),
-                            log_weight: ctx.log_prob(),
-                            value,
-                        }),
+                    let mut ctx = SMCContext::with_seed(seed);
+
+                    match program(&mut ctx, observation, time) {
+                        Ok(value) => {
+                            // SMCContext tracks observation likelihood for us!
+                            let obs_log_lik = ctx.observation_log_likelihood();
+
+                            Ok(Particle {
+                                trace: ctx.clone_trace(),
+                                log_weight: obs_log_lik,
+                                value,
+                            })
+                        }
                         Err(e) => Err(e),
                     }
                 })
@@ -247,8 +268,8 @@ impl SMC {
                     Err(e) => {
                         warn!("Particle initialization failed: {}", e);
                         // Create a particle with -inf weight
-                        let mut ctx = Context::new();
-                        if let Ok(value) = program(&mut ctx, observation) {
+                        let mut ctx = SMCContext::new();
+                        if let Ok(value) = program(&mut ctx, observation, time) {
                             particles.push(Particle {
                                 trace: ctx.clone_trace(),
                                 log_weight: f64::NEG_INFINITY,
@@ -263,20 +284,21 @@ impl SMC {
         } else {
             // Sequential initialization
             for i in 0..n_particles {
-                let mut ctx = Context::with_seed(rng.u64(..));
-                match program(&mut ctx, observation) {
+                let mut ctx = SMCContext::with_seed(rng.u64(..));
+
+                match program(&mut ctx, observation, time) {
                     Ok(value) => {
                         particles.push(Particle {
                             trace: ctx.clone_trace(),
-                            log_weight: ctx.log_prob(),
+                            log_weight: ctx.observation_log_likelihood(),
                             value,
                         });
                     }
                     Err(e) => {
                         warn!("Particle {} initialization failed: {}", i, e);
                         // Try once more with different seed
-                        let mut ctx = Context::with_seed(rng.u64(..));
-                        match program(&mut ctx, observation) {
+                        let mut ctx = SMCContext::with_seed(rng.u64(..));
+                        match program(&mut ctx, observation, time) {
                             Ok(value) => {
                                 particles.push(Particle {
                                     trace: ctx.clone_trace(),
@@ -295,14 +317,18 @@ impl SMC {
     }
 
     /// Advance particles with new observation
+    ///
+    /// With `SMCContext`, we can cleanly track observation likelihoods
+    /// without complex trace manipulation.
     fn advance_particles<F, T, O>(
         particles: &mut ParticleSet<T>,
         program: F,
         observation: &O,
+        time: usize,
         parallel: bool,
     ) -> Result<(), InferenceError>
     where
-        F: Fn(&mut Context, &O) -> Result<T, ContextError> + Send + Sync,
+        F: Fn(&mut SMCContext, &O, usize) -> Result<T, ContextError> + Send + Sync,
         T: Clone + Send + Sync,
         O: Sync,
     {
@@ -328,18 +354,27 @@ impl SMC {
                 .zip(values.into_par_iter())
                 .zip(log_weights.into_par_iter())
                 .map(|((trace, old_value), old_weight)| {
-                    let mut ctx = Context::new();
+                    // Create SMCContext with replay trace
+                    let mut ctx = SMCContext::new();
                     ctx.set_replay_trace(trace);
-                    let initial_log_prob = ctx.log_prob();
 
-                    match program(&mut ctx, observation) {
+                    // Reset observation likelihood to track only new observation
+                    ctx.reset_observation_likelihood();
+
+                    match program(&mut ctx, observation, time) {
                         Ok(new_value) => {
-                            let weight_increment = ctx.log_prob() - initial_log_prob;
-                            (ctx.clone_trace(), old_weight + weight_increment, new_value)
+                            // Get observation likelihood for this step
+                            let obs_log_lik = ctx.observation_log_likelihood();
+                            let new_log_weight = old_weight + obs_log_lik;
+
+                            trace!(
+                                "Particle weight update: old={:.4}, obs_lik={:.4}, new={:.4}",
+                                old_weight, obs_log_lik, new_log_weight
+                            );
+
+                            (ctx.clone_trace(), new_log_weight, new_value)
                         }
                         Err(e) => {
-                            // Failed particle gets -inf weight
-                            // Keep the old value since we can't generate a new one
                             warn!("Particle failed to advance: {}", e);
                             (ctx.clone_trace(), f64::NEG_INFINITY, old_value)
                         }
@@ -357,26 +392,44 @@ impl SMC {
                 });
             }
         } else {
-            // Sequential processing with in-place updates
-            for i in 0..particles.len() {
-                if let Some(p) = particles.get_mut(i) {
-                    let mut ctx = Context::new();
-                    ctx.set_replay_trace(p.trace.clone());
-                    let initial_log_prob = ctx.log_prob();
+            // Sequential processing
+            let mut new_particles = Vec::with_capacity(particles.len());
 
-                    match program(&mut ctx, observation) {
+            for i in 0..particles.len() {
+                if let Some(p) = particles.get(i) {
+                    // Create SMCContext with replay trace
+                    let mut ctx = SMCContext::new();
+                    ctx.set_replay_trace(p.trace.clone());
+                    ctx.reset_observation_likelihood();
+
+                    match program(&mut ctx, observation, time) {
                         Ok(new_value) => {
-                            let weight_increment = ctx.log_prob() - initial_log_prob;
-                            *p.trace = ctx.clone_trace();
-                            *p.log_weight += weight_increment;
-                            *p.value = new_value;
+                            // Get observation likelihood for this step
+                            let obs_log_lik = ctx.observation_log_likelihood();
+                            let new_log_weight = p.log_weight + obs_log_lik;
+
+                            new_particles.push(Particle {
+                                trace: ctx.clone_trace(),
+                                log_weight: new_log_weight,
+                                value: new_value,
+                            });
                         }
                         Err(e) => {
                             warn!("Particle {} failed: {}", i, e);
-                            *p.log_weight = f64::NEG_INFINITY;
+                            new_particles.push(Particle {
+                                trace: p.trace.clone(),
+                                log_weight: f64::NEG_INFINITY,
+                                value: p.value.clone(),
+                            });
                         }
                     }
                 }
+            }
+
+            // Replace particles
+            particles.clear();
+            for particle in new_particles {
+                particles.push(particle);
             }
         }
 
@@ -456,7 +509,7 @@ impl<T: Clone> StreamingSMC<T> {
     /// Returns an error indicating that streaming SMC is not yet implemented
     pub fn step<F, O>(&mut self, _program: F, _observation: &O) -> Result<SMCStep<T>, InferenceError>
     where
-        F: Fn(&mut Context, &O) -> Result<T, ContextError>,
+        F: Fn(&mut SMCContext, O, usize) -> Result<T, ContextError>,
         T: Send + Sync,
     {
         // Similar logic to SMC::run but for single step
@@ -489,15 +542,19 @@ mod tests {
     #![allow(clippy::trivially_copy_pass_by_ref)]
     #![allow(clippy::expect_used)]
     use super::*;
-    use crate::address::auto;
     use aleator_core::distributions::normal;
 
     #[test]
     fn test_smc_basic() {
         // Simple state-space model
-        fn model(ctx: &mut Context, obs: &f64) -> Result<f64, ContextError> {
-            let state = ctx.sample(auto(), &normal(0.0, 1.0))?;
-            ctx.observe(auto(), &normal(state, 0.1), *obs)?;
+        fn model(ctx: &mut SMCContext, obs: &f64, t: usize) -> Result<f64, ContextError> {
+            let state = if t == 0 {
+                ctx.sample("x0", &normal(0.0, 1.0))?
+            } else {
+                // For simplicity, just sample new state
+                ctx.sample(("x", t), &normal(0.0, 1.0))?
+            };
+            ctx.observe("obs", &normal(state, 0.1), *obs)?;
             Ok(state)
         }
 

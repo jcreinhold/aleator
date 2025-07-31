@@ -42,6 +42,7 @@
 
 pub mod algorithm;
 pub mod config;
+pub mod context;
 pub mod particle;
 pub mod resampling;
 pub mod result;
@@ -50,6 +51,7 @@ pub mod weights;
 // Re-export main types
 pub use algorithm::{SMC, StreamingSMC};
 pub use config::{ResamplingMethod, SMCConfig};
+pub use context::SMCContext;
 pub use particle::{Particle, ParticleMut, ParticleSet};
 pub use resampling::{
     AncestorTracker, MultinomialResampling, ResamplingStrategy, ResidualResampling, StratifiedResampling,

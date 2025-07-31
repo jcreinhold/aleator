@@ -59,7 +59,22 @@ impl<T: Clone> SMCResult<T> {
     /// Get final particle weights (normalized)
     #[must_use]
     pub fn weights(&self) -> Vec<f64> {
-        self.particles.iter().map(|p| p.log_weight.exp()).collect()
+        // First get all log weights
+        let log_weights: Vec<f64> = self.particles.iter().map(|p| p.log_weight).collect();
+
+        // Find max for numerical stability
+        let max_log_weight = log_weights.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+
+        // If all weights are uniform (e.g., after resampling), return uniform weights
+        if log_weights.iter().all(|&w| (w - max_log_weight).abs() < 1e-10) {
+            let n = self.particles.len() as f64;
+            return vec![1.0 / n; self.particles.len()];
+        }
+
+        // Otherwise, normalize properly
+        let sum: f64 = log_weights.iter().map(|&w| (w - max_log_weight).exp()).sum();
+
+        log_weights.iter().map(|&w| (w - max_log_weight).exp() / sum).collect()
     }
 
     /// Get final log weights

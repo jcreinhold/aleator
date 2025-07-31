@@ -219,43 +219,6 @@ pub fn weighted_variance(values: &[f64], log_weights: &[f64], mean: f64) -> f64 
         .sum()
 }
 
-#[cfg(target_arch = "x86_64")]
-use std::arch::x86_64::*;
-
-/// SIMD-optimized ESS calculation for x86_64
-///
-/// Uses AVX2 instructions when available for ~2x speedup on large particle sets.
-/// Falls back to scalar implementation on other architectures.
-#[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "avx2")]
-unsafe fn effective_sample_size_avx2(log_weights: &[f64]) -> f64 {
-    let mut sum_sq = 0.0;
-    let mut i = 0;
-
-    // Process 4 doubles at a time with AVX2
-    while i + 4 <= log_weights.len() {
-        let lw = _mm256_loadu_pd(log_weights.as_ptr().add(i));
-
-        // exp(log_weight) - would need approximation for SIMD
-        // For now, fall back to scalar for correctness
-        for j in 0..4 {
-            let w = log_weights[i + j].exp();
-            sum_sq += w * w;
-        }
-
-        i += 4;
-    }
-
-    // Handle remaining elements
-    while i < log_weights.len() {
-        let w = log_weights[i].exp();
-        sum_sq += w * w;
-        i += 1;
-    }
-
-    1.0 / sum_sq
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::indexing_slicing)]

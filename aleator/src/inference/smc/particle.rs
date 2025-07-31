@@ -112,14 +112,14 @@ impl<T: Clone> ParticleSet<T> {
     /// Create new particle set with specified capacity
     ///
     /// Pre-allocates storage for the given number of particles to avoid
-    /// reallocation during inference. The log weights are initialized to
-    /// zero (uniform weights in log space).
+    /// reallocation during inference. Only allocates capacity, does not
+    /// initialize elements until particles are added.
     pub fn with_capacity(capacity: usize) -> Self {
         trace!("Creating particle set with capacity {}", capacity);
 
         Self {
             traces: Vec::with_capacity(capacity),
-            log_weights: vec![0.0; capacity], // Pre-allocate and zero-initialize
+            log_weights: Vec::with_capacity(capacity), // Consistent with other vectors
             values: Vec::with_capacity(capacity),
             count: 0,
             capacity,
@@ -140,13 +140,7 @@ impl<T: Clone> ParticleSet<T> {
         );
 
         self.traces.push(particle.trace);
-        if let Some(weight_slot) = self.log_weights.get_mut(self.count) {
-            *weight_slot = particle.log_weight;
-        } else {
-            // Should not happen with proper capacity management
-            debug_assert!(false, "Weight vector index out of bounds");
-            return;
-        }
+        self.log_weights.push(particle.log_weight);
         self.values.push(particle.value);
         self.count += 1;
 
@@ -182,14 +176,17 @@ impl<T: Clone> ParticleSet<T> {
     /// cloning. Used extensively in the particle advancement step.
     pub fn get_mut(&mut self, idx: usize) -> Option<ParticleMut<T>> {
         if idx < self.count {
-            // SAFETY: We ensure idx < count, and our vecs have at least count elements
-            unsafe {
-                Some(ParticleMut {
-                    trace: self.traces.get_unchecked_mut(idx),
-                    log_weight: self.log_weights.get_unchecked_mut(idx),
-                    value: self.values.get_unchecked_mut(idx),
-                })
-            }
+            // Safe bounds-checked access
+            // The compiler can optimize these checks when it can prove they're redundant
+            let trace = self.traces.get_mut(idx)?;
+            let log_weight = self.log_weights.get_mut(idx)?;
+            let value = self.values.get_mut(idx)?;
+
+            Some(ParticleMut {
+                trace,
+                log_weight,
+                value,
+            })
         } else {
             None
         }
@@ -201,8 +198,8 @@ impl<T: Clone> ParticleSet<T> {
     /// This is useful for reusing particle sets across multiple runs.
     pub fn clear(&mut self) {
         self.traces.clear();
+        self.log_weights.clear();
         self.values.clear();
-        self.log_weights.fill(0.0);
         self.count = 0;
     }
 
@@ -253,8 +250,8 @@ impl<T: Clone> ParticleSet<T> {
         let new_capacity = self.count + additional;
         if new_capacity > self.capacity {
             self.traces.reserve(additional);
+            self.log_weights.reserve(additional);
             self.values.reserve(additional);
-            self.log_weights.resize(new_capacity, 0.0);
             self.capacity = new_capacity;
         }
     }

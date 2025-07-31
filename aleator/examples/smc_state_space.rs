@@ -5,14 +5,14 @@
 //! we try to estimate a constant value from multiple measurements.
 
 use aleator::address::auto;
-use aleator::context::{Context, ContextError};
-use aleator::inference::smc::{SMC, SMCConfig};
+use aleator::context::ContextError;
+use aleator::inference::smc::{SMC, SMCConfig, SMCContext};
 use aleator_core::distributions::normal;
 
 /// Simple filtering model where we estimate a constant parameter
 /// from noisy observations
 #[allow(clippy::trivially_copy_pass_by_ref)]
-fn filtering_model(ctx: &mut Context, observation: &f64) -> Result<f64, ContextError> {
+fn filtering_model(ctx: &mut SMCContext, observation: &f64, _t: usize) -> Result<f64, ContextError> {
     // Sample the unknown parameter from prior
     let true_value = ctx.sample(auto(), &normal(0.0, 2.0))?;
 

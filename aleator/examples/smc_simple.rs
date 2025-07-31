@@ -4,13 +4,13 @@
 //! a sequence of binary outcomes from a coin with unknown bias.
 
 use aleator::address::auto;
-use aleator::context::{Context, ContextError};
-use aleator::inference::smc::{SMC, SMCConfig};
+use aleator::context::ContextError;
+use aleator::inference::smc::{SMC, SMCConfig, SMCContext};
 use aleator_core::distributions::{bernoulli, beta};
 
 /// Model for coin flips with unknown bias
 #[allow(clippy::trivially_copy_pass_by_ref)]
-fn coin_flip_model(ctx: &mut Context, observation: &f64) -> Result<f64, ContextError> {
+fn coin_flip_model(ctx: &mut SMCContext, observation: &f64, _t: usize) -> Result<f64, ContextError> {
     // Sample coin bias from prior
     let bias = ctx.sample(auto(), &beta(1.0, 1.0))?;
 
