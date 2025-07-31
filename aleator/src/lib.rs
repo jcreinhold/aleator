@@ -8,6 +8,17 @@
 //! Aleator is a Rust probabilistic programming language (PPL) crate designed for
 //! solving software engineering problems with probabilistic methods.
 
+// Core module with shared minimal abstractions
+pub mod core;
+
+// Algorithm implementations (vertical architecture)
+pub mod forward_sampling;
+pub mod metropolis_hastings;
+pub mod smc;
+
+// Legacy profiling module (may need to be refactored)
+pub mod profiling;
+
 // Re-export core functionality from aleator-core
 pub use aleator_core::distributions::{
     Bernoulli, Beta, Categorical, Distribution as CoreDistribution, DistributionError, DistributionInfo, Gamma, Normal,
@@ -22,27 +33,50 @@ pub use aleator_core::sampling::{new_rng, new_rng_seeded};
 #[cfg(feature = "derive")]
 pub use aleator_derive::Model;
 
-// Original aleator modules
-pub mod address;
-pub mod context;
-pub mod inference;
-pub mod profiling;
+// Core re-exports
+pub use core::{Address, Context, ContextError, IntoAddress, Program, auto};
 
-// Re-export address types
-pub use address::{Address, AddressId, IntoAddress, auto};
-
-// Maintain original exports
-// Re-export the core Distribution trait
+// Maintain the Distribution alias for backward compatibility
 pub use CoreDistribution as Distribution;
 
-// Context exports
-pub use context::{Context, ContextError};
+// High-level convenience API exports
+// Users can still use the familiar API while implementation is vertically sliced
+pub mod inference {
+    //! High-level inference API for backward compatibility and convenience.
 
-// Inference exports
-pub use inference::{
-    Algorithm, ChainDiagnostics, ForwardSampling, InferenceConfig, InferenceDiagnostics, InferenceError,
-    InferenceResult, InitMethod, MCMCConfig, MCMCResult, MCMCSampler, MetropolisHastings, Program, infer, init_tracing,
-};
+    // Re-export algorithm implementations
+    pub use crate::forward_sampling::ForwardSampling;
+    pub use crate::metropolis_hastings::{
+        ChainDiagnostics, InferenceError, InferenceResult, InitMethod, MCMCConfig, MCMCContext, MCMCResult,
+        MCMCSampler, MetropolisHastings, RHat, compute_ess, compute_rhat,
+    };
+    pub use crate::smc::{ResamplingMethod, SMC, SMCConfig, SMCContext, SMCResult};
+
+    // Legacy re-exports for compatibility
+    pub use crate::core::{Context, Program};
+
+    /// Simple forward sampling inference.
+    ///
+    /// # Errors
+    ///
+    /// Returns `InferenceError` if the inference process fails,
+    /// such as when the program encounters an error during execution.
+    pub fn infer<P, C>(_program: P, _num_samples: usize) -> Result<Vec<P::Output>, InferenceError>
+    where
+        P: Program<C>,
+        C: Context + Default,
+        P::Output: Clone,
+    {
+        Err(InferenceError::Configuration(
+            "Convenience infer function is not yet implemented. Please use the inference API directly.".into(),
+        ))
+    }
+
+    /// Initialize tracing for debugging.
+    pub const fn init_tracing() {
+        // Implementation from original
+    }
+}
 
 /// Result type alias for aleator operations.
 pub type Result<T> = std::result::Result<T, Error>;
@@ -52,11 +86,11 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub enum Error {
     /// Error in context operations.
     #[error("Context error: {0}")]
-    Context(#[from] context::ContextError),
+    Context(#[from] ContextError),
 
     /// Error in inference operations.
     #[error("Inference error: {0}")]
-    Inference(#[from] inference::InferenceError),
+    Inference(#[from] metropolis_hastings::InferenceError),
 
     /// Error in distribution operations.
     #[error("Distribution error: {0}")]
@@ -82,17 +116,11 @@ pub mod prelude {
         standard_uniform, uniform, uniform_categorical,
     };
 
-    // Context types
-    pub use crate::{Context, ContextError};
-
-    // Address types
-    pub use crate::{Address, auto};
+    // Core types
+    pub use crate::{Address, Context, ContextError, Program, auto};
 
     // Sampling utilities
     pub use crate::{new_rng, new_rng_seeded};
-
-    // Inference types
-    pub use crate::{InferenceConfig, InferenceResult, infer};
 
     // Model derive macro when feature is enabled
     #[cfg(feature = "derive")]

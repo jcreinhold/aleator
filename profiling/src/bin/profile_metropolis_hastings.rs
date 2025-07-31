@@ -13,9 +13,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use aleator::context::Context;
-use aleator::inference::MCMCConfig;
-use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
+use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use aleator_core::distributions::{gamma, normal};
 use pprof::protos::Message;
 use std::fs::File;
@@ -48,7 +46,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Run the hierarchical model
     let _result = sampler
         .sample(
-            |ctx: &mut Context| {
+            |ctx: &mut MCMCContext| {
                 // Hyperpriors
                 let global_mean = ctx.sample("global_mean", &normal(0.0f64, 5.0f64))?;
                 let global_std = ctx.sample("global_std", &gamma(2.0f64, 2.0f64))?;

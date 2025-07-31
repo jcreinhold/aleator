@@ -5,7 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use aleator::context::Context;
+use aleator::metropolis_hastings::MCMCContext;
 use aleator::{IntoAddress, auto};
 use aleator_core::distributions::{bernoulli, beta, normal};
 use aleator_profiling::common;
@@ -84,7 +84,7 @@ fn profile_context_operations() -> Result<(), Box<dyn std::error::Error>> {
     println!("\nContext with auto addresses ({iterations} iterations):");
     let start = Instant::now();
     for _ in 0..iterations {
-        let mut ctx = Context::new();
+        let mut ctx = MCMCContext::new();
         let p = ctx.sample(auto(), &beta(2.0, 2.0))?;
         ctx.observe(auto(), &bernoulli(p), 1.0)?;
         let _ = ctx.log_prob();
@@ -100,7 +100,7 @@ fn profile_context_operations() -> Result<(), Box<dyn std::error::Error>> {
     println!("\nContext with string addresses ({iterations} iterations):");
     let start = Instant::now();
     for i in 0..iterations {
-        let mut ctx = Context::new();
+        let mut ctx = MCMCContext::new();
         let p = ctx.sample(format!("p_{i}"), &beta(2.0, 2.0))?;
         ctx.observe(format!("obs_{i}"), &bernoulli(p), 1.0)?;
         let _ = ctx.log_prob();
@@ -129,7 +129,7 @@ fn profile_hot_path_comparison() -> Result<(), Box<dyn std::error::Error>> {
     println!("\nMCMC hot path with auto addresses ({iterations} iterations):");
     let start = Instant::now();
     for _ in 0..iterations {
-        let mut ctx = Context::new();
+        let mut ctx = MCMCContext::new();
 
         // Hierarchical model with auto addresses
         let global_mean = ctx.sample(auto(), &normal(0.0, 1.0))?;
@@ -157,7 +157,7 @@ fn profile_hot_path_comparison() -> Result<(), Box<dyn std::error::Error>> {
     println!("\nMCMC hot path with string addresses ({iterations} iterations):");
     let start = Instant::now();
     for iter in 0..iterations {
-        let mut ctx = Context::new();
+        let mut ctx = MCMCContext::new();
 
         // Same model with string addresses
         let global_mean = ctx.sample(format!("global_mean_{iter}"), &normal(0.0, 1.0))?;
@@ -233,7 +233,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         // Profile context operations
         for j in 0..10_000 {
-            let mut ctx = Context::new();
+            let mut ctx = MCMCContext::new();
 
             // Mix of auto and string addresses
             let p1 = ctx.sample(auto(), &beta(2.0, 2.0))?;

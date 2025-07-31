@@ -2,9 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use aleator::context::Context;
-use aleator::inference::MCMCConfig;
-use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
+use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use aleator_core::distributions::{bernoulli, beta, gamma, normal};
 use std::time::Instant;
 
@@ -12,7 +10,7 @@ use std::time::Instant;
 #[test]
 fn test_parallel_chains_different_seeds() {
     // Simple model for testing
-    let model = |ctx: &mut Context| -> Result<f64, _> {
+    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
         let theta = ctx.sample("theta", &normal(0.0, 1.0))?;
         ctx.observe("obs", &normal(theta, 0.1), 1.0)?;
         Ok(theta)
@@ -21,12 +19,7 @@ fn test_parallel_chains_different_seeds() {
     let mcmc = MetropolisHastings::new(0.5).unwrap();
 
     // Run with 4 chains
-    let config = MCMCConfig::new()
-        .chains(4)
-        .warmup(100)
-        .samples(100)
-        .seed(Some(42))
-        .compute_diagnostics(true);
+    let config = MCMCConfig::new().chains(4).warmup(100).samples(100).seed(Some(42));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -60,7 +53,7 @@ fn test_parallel_chains_different_seeds() {
 #[test]
 fn test_parallel_chains_speedup() {
     // Model with some computational cost
-    let model = |ctx: &mut Context| -> Result<f64, _> {
+    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
         let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
         let sigma = ctx.sample("sigma", &gamma(1.0, 0.5))?;
 
@@ -104,7 +97,7 @@ fn test_parallel_chains_speedup() {
 #[test]
 fn test_parallel_chains_correctness() {
     // Beta-Bernoulli conjugate model
-    let model = |ctx: &mut Context| -> Result<f64, _> {
+    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
         let theta = ctx.sample("theta", &beta(2.0, 2.0))?;
 
         // 7 successes, 3 failures - use unique addresses
@@ -121,12 +114,7 @@ fn test_parallel_chains_correctness() {
     let mcmc = MetropolisHastings::new(0.1).unwrap();
 
     // Run with multiple chains - more samples for better convergence
-    let config = MCMCConfig::new()
-        .chains(3)
-        .warmup(2000)
-        .samples(3000)
-        .seed(Some(456))
-        .compute_diagnostics(true);
+    let config = MCMCConfig::new().chains(3).warmup(2000).samples(3000).seed(Some(456));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -148,7 +136,7 @@ fn test_parallel_chains_correctness() {
 /// Test that progress reporting works correctly.
 #[test]
 fn test_parallel_chains_progress() {
-    let model = |ctx: &mut Context| -> Result<f64, _> {
+    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
         let theta = ctx.sample("theta", &normal(0.0, 1.0))?;
         Ok(theta)
     };

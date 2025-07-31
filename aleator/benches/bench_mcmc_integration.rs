@@ -9,9 +9,8 @@
 //! 3. **Real-World Scenarios**: Models representative of actual usage patterns
 //! 4. **Trace Efficiency**: Validates our separate worlds optimization
 
-use aleator::context::{Context, ContextError};
-use aleator::inference::MCMCConfig;
-use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
+use aleator::core::ContextError;
+use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use aleator_core::distributions::{bernoulli, beta, gamma, normal};
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
@@ -24,7 +23,7 @@ use std::time::Duration;
 /// Beta-Bernoulli conjugate model (coin flip with prior).
 ///
 /// Tests basic Bayesian inference with discrete observations.
-fn beta_bernoulli_model(ctx: &mut Context) -> Result<f64, ContextError> {
+fn beta_bernoulli_model(ctx: &mut MCMCContext) -> Result<f64, ContextError> {
     let theta = ctx.sample("theta", &beta(2.0, 2.0))?;
 
     // 10 coin flips (7 heads, 3 tails)
@@ -39,7 +38,7 @@ fn beta_bernoulli_model(ctx: &mut Context) -> Result<f64, ContextError> {
 /// Linear regression model with multiple predictors.
 ///
 /// Tests multi-parameter inference with continuous observations.
-fn linear_regression_model(ctx: &mut Context) -> Result<f64, ContextError> {
+fn linear_regression_model(ctx: &mut MCMCContext) -> Result<f64, ContextError> {
     // Regression coefficients
     let beta0 = ctx.sample("beta0", &normal(0.0, 5.0))?;
     let beta1 = ctx.sample("beta1", &normal(0.0, 2.0))?;
@@ -68,7 +67,7 @@ fn linear_regression_model(ctx: &mut Context) -> Result<f64, ContextError> {
 /// Hierarchical model with group-level parameters.
 ///
 /// Tests complex dependency structures and parameter hierarchies.
-fn hierarchical_model(ctx: &mut Context) -> Result<f64, ContextError> {
+fn hierarchical_model(ctx: &mut MCMCContext) -> Result<f64, ContextError> {
     // Global parameters
     let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
     let tau = ctx.sample("tau", &gamma(2.0, 2.0))?;
@@ -96,8 +95,8 @@ fn hierarchical_model(ctx: &mut Context) -> Result<f64, ContextError> {
 ///
 /// Tests how performance scales with parameter count (important for our
 /// 32-parameter inline capacity optimization).
-fn make_parameter_scaling_model(n_params: usize) -> impl Fn(&mut Context) -> Result<f64, ContextError> {
-    move |ctx: &mut Context| -> Result<f64, ContextError> {
+fn make_parameter_scaling_model(n_params: usize) -> impl Fn(&mut MCMCContext) -> Result<f64, ContextError> {
+    move |ctx: &mut MCMCContext| -> Result<f64, ContextError> {
         let mut params = Vec::with_capacity(n_params);
 
         // Sample parameters
@@ -119,8 +118,8 @@ fn make_parameter_scaling_model(n_params: usize) -> impl Fn(&mut Context) -> Res
 ///
 /// Tests the efficiency of our separate worlds design where observations
 /// are not stored during MCMC.
-fn make_observation_scaling_model(n_obs: usize) -> impl Fn(&mut Context) -> Result<f64, ContextError> {
-    move |ctx: &mut Context| -> Result<f64, ContextError> {
+fn make_observation_scaling_model(n_obs: usize) -> impl Fn(&mut MCMCContext) -> Result<f64, ContextError> {
+    move |ctx: &mut MCMCContext| -> Result<f64, ContextError> {
         // Only two parameters regardless of observation count
         let mu = ctx.sample("mu", &normal(0.0, 2.0))?;
         let sigma = ctx.sample("sigma", &gamma(2.0, 2.0))?;
@@ -239,7 +238,7 @@ fn bench_large_scale_integration(c: &mut Criterion) {
     // Model with moderate complexity: 25 parameters, 1000 observations
     group.bench_function("moderate_complexity", |b| {
         b.iter(|| {
-            let model = |ctx: &mut Context| -> Result<f64, ContextError> {
+            let model = |ctx: &mut MCMCContext| -> Result<f64, ContextError> {
                 // 25 parameters (within efficient range)
                 let mut params = Vec::new();
                 for i in 0..25 {

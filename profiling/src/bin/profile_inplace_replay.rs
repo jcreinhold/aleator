@@ -5,14 +5,12 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use aleator::MCMCConfig;
-use aleator::context::Context;
-use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
+use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use aleator_core::distributions::{bernoulli, beta, normal};
 use std::time::Instant;
 
 /// Simple model for profiling
-fn simple_model(ctx: &mut Context) -> Result<f64, aleator::context::ContextError> {
+fn simple_model(ctx: &mut MCMCContext) -> Result<f64, aleator::ContextError> {
     let theta = ctx.sample("theta", &beta(2.0, 3.0))?;
     let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
     let sigma = ctx.sample("sigma", &aleator_core::distributions::gamma(2.0, 2.0))?;
@@ -26,7 +24,7 @@ fn simple_model(ctx: &mut Context) -> Result<f64, aleator::context::ContextError
 }
 
 /// Larger model to stress test the optimization
-fn large_model(ctx: &mut Context) -> Result<f64, aleator::context::ContextError> {
+fn large_model(ctx: &mut MCMCContext) -> Result<f64, aleator::ContextError> {
     let mut sum = 0.0;
 
     // Many parameters to make trace operations more expensive

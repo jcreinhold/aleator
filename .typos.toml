@@ -56,6 +56,7 @@ isize = "isize"
 iter = "iter"
 json = "json"
 let = "let"
+lik = "lik"                     # Abbreviation for 'likelihood'
 linux = "linux"
 loop = "loop"
 macos = "macos"

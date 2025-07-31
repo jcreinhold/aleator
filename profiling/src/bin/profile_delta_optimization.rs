@@ -10,9 +10,7 @@
 //! - Program re-execution time
 //! - Absence of clone operations
 
-use aleator::context::Context;
-use aleator::inference::MCMCConfig;
-use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
+use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use aleator_core::distributions::{bernoulli, beta};
 use aleator_profiling::common;
 use pprof::protos::Message;
@@ -42,7 +40,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Warming up...");
     let warmup_start = Instant::now();
     let _warmup_result = sampler.sample(
-        |ctx: &mut Context| {
+        |ctx: &mut MCMCContext| {
             let theta = ctx.sample("theta", &beta(2.0, 2.0))?;
             for i in 0..10 {
                 ctx.observe(("x", i), &bernoulli(theta), 1.0)?;
@@ -61,7 +59,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Profile the MCMC run
     let profile_start = Instant::now();
     let result = sampler.sample(
-        |ctx: &mut Context| {
+        |ctx: &mut MCMCContext| {
             let theta = ctx.sample("theta", &beta(2.0, 2.0))?;
 
             // Use 10 observations to create a moderate-sized trace

@@ -5,7 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use aleator::context::Context;
+use aleator::metropolis_hastings::MCMCContext;
 use aleator::{IntoAddress, auto};
 use aleator_core::distributions::{bernoulli, beta};
 use aleator_profiling::common;
@@ -59,7 +59,7 @@ fn context_overhead_test() -> Result<(), Box<dyn std::error::Error>> {
     // Auto addressing in context
     let start = Instant::now();
     for _ in 0..iterations {
-        let mut ctx = Context::new();
+        let mut ctx = MCMCContext::new();
         let p = ctx.sample(auto(), &beta(2.0, 2.0))?;
         ctx.observe(auto(), &bernoulli(p), 1.0)?;
         std::hint::black_box(ctx.log_prob());
@@ -69,7 +69,7 @@ fn context_overhead_test() -> Result<(), Box<dyn std::error::Error>> {
     // String addressing in context
     let start = Instant::now();
     for i in 0..iterations {
-        let mut ctx = Context::new();
+        let mut ctx = MCMCContext::new();
         let p = ctx.sample(format!("p_{i}"), &beta(2.0, 2.0))?;
         ctx.observe(format!("obs_{i}"), &bernoulli(p), 1.0)?;
         std::hint::black_box(ctx.log_prob());
@@ -134,7 +134,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Profile mixed usage in realistic context
     println!("Profiling mixed usage in context...");
     for i in 0..1_000_000 {
-        let mut ctx = Context::new();
+        let mut ctx = MCMCContext::new();
 
         // Mix auto and string addresses
         let p1 = ctx.sample(auto(), &beta(2.0, 2.0))?;

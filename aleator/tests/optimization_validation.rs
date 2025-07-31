@@ -2,12 +2,12 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use aleator::context::Context;
+use aleator::metropolis_hastings::MCMCContext;
 use aleator_core::distributions::{bernoulli, normal};
 
 #[test]
 fn test_10k_observations_no_sparsity() {
-    let mut ctx = Context::new();
+    let mut ctx = MCMCContext::new();
 
     // Add 10 parameters (Simple addresses)
     for i in 0..10 {

@@ -4,13 +4,11 @@
 //! ultra-optimized operations. It runs the same workload with both profilers
 //! to show the dramatic difference in captured information.
 
-use aleator::context::Context;
-use aleator::inference::MCMCConfig;
-use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
+use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use aleator_core::distributions::{bernoulli, beta};
 use std::time::Instant;
 
-fn beta_bernoulli_model(ctx: &mut Context) -> Result<f64, aleator::context::ContextError> {
+fn beta_bernoulli_model(ctx: &mut MCMCContext) -> Result<f64, aleator::core::ContextError> {
     let theta = ctx.sample("theta", &beta(2.0, 2.0))?;
     for i in 0..10 {
         ctx.observe(("x", i), &bernoulli(theta), 1.0)?;

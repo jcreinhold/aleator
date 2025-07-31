@@ -7,9 +7,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use aleator::context::Context;
-use aleator::inference::MCMCConfig;
-use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
+use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use aleator_core::distributions::{bernoulli, beta, normal};
 
 /// Verify Normal-Normal conjugate posterior.
@@ -33,7 +31,7 @@ use aleator_core::distributions::{bernoulli, beta, normal};
 /// Therefore: θ|x ~ N(2.4, 0.8)
 #[test]
 fn test_normal_normal_conjugate() {
-    let model = |ctx: &mut Context| -> Result<f64, _> {
+    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
         // Prior: N(0, 4)
         let theta = ctx.sample("theta", &normal(0.0, 2.0))?;
 
@@ -89,7 +87,7 @@ fn test_normal_normal_conjugate() {
 /// - Mode: (α-1)/(α+β-2) = 4/6 = 2/3 ≈ 0.667
 #[test]
 fn test_beta_bernoulli_conjugate() {
-    let model = |ctx: &mut Context| -> Result<f64, _> {
+    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
         // Prior: Beta(2, 2)
         let theta = ctx.sample("theta", &beta(2.0, 2.0))?;
 
@@ -158,7 +156,7 @@ fn test_beta_bernoulli_conjugate() {
 #[test]
 fn test_multiparameter_independent_normals() {
     // Track which parameter gets sampled
-    let model = |ctx: &mut Context| -> Result<f64, _> {
+    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
         let theta1 = ctx.sample("theta1", &normal(0.0, 1.0))?;
         let theta2 = ctx.sample("theta2", &normal(0.0, 1.0))?;
 
@@ -206,7 +204,7 @@ fn test_multiparameter_independent_normals() {
 #[test]
 #[ignore = "Hierarchical models require advanced samplers like HMC for reliable convergence"]
 fn test_hierarchical_normal_model() {
-    let model = |ctx: &mut Context| -> Result<f64, _> {
+    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
         // Population mean with weak prior
         let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
 
@@ -227,8 +225,7 @@ fn test_hierarchical_normal_model() {
         .chains(3)
         .warmup(5000) // More warmup for better adaptation
         .samples(10000) // More samples for better convergence
-        .seed(Some(42))
-        .compute_diagnostics(true);
+        .seed(Some(42));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -260,7 +257,7 @@ fn test_hierarchical_normal_model() {
 /// the acceptance rates and ensuring they're reasonable for each parameter.
 #[test]
 fn test_parameter_update_verification() {
-    let model = |ctx: &mut Context| -> Result<f64, _> {
+    let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
         // Three parameters with different scales
         let alpha = ctx.sample("alpha", &normal(0.0, 10.0))?;
         let beta = ctx.sample("beta", &normal(0.0, 1.0))?;

@@ -6,11 +6,11 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use aleator::MCMCConfig;
-use aleator::address::IntoAddress;
-use aleator::context::{Context, ExecutionTrace, SampleSite};
-use aleator::inference::mcmc::compact_distribution::CompactDistribution;
-use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
+use aleator::IntoAddress;
+use aleator::metropolis_hastings::exact_conditional::CompactDistribution;
+use aleator::metropolis_hastings::trace::ExecutionTrace;
+use aleator::metropolis_hastings::types::SampleSite;
+use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use aleator_core::distributions::{bernoulli, beta, normal};
 use approx::{assert_relative_eq, assert_relative_ne};
 
@@ -18,7 +18,7 @@ use approx::{assert_relative_eq, assert_relative_ne};
 #[test]
 fn test_inplace_replay_correctness() {
     // Create a simple model
-    fn model(ctx: &mut Context) -> Result<f64, aleator::context::ContextError> {
+    fn model(ctx: &mut MCMCContext) -> Result<f64, aleator::ContextError> {
         let theta = ctx.sample("theta", &beta(2.0, 3.0))?;
         let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
 
@@ -82,7 +82,7 @@ fn test_inplace_log_prob_updates() {
     assert_relative_eq!(original_total, -3.5);
 
     // Create context for in-place replay
-    let mut ctx = Context::new();
+    let mut ctx = MCMCContext::new();
     ctx.set_replay_trace_inplace(&mut trace);
 
     // Simulate replay - should update log probabilities
@@ -117,7 +117,7 @@ fn test_inplace_replay_performance() {
     use std::time::Instant;
 
     // Create a larger model for performance testing
-    fn large_model(ctx: &mut Context) -> Result<f64, aleator::context::ContextError> {
+    fn large_model(ctx: &mut MCMCContext) -> Result<f64, aleator::ContextError> {
         let mut sum = 0.0;
 
         // Many parameters
@@ -182,7 +182,7 @@ fn test_inplace_replay_missing_address() {
         is_observed: false,
     });
 
-    let mut ctx = Context::new();
+    let mut ctx = MCMCContext::new();
     ctx.set_replay_trace_inplace(&mut trace);
 
     // This should succeed
@@ -208,7 +208,7 @@ fn test_replay_mode_clearing() {
         is_observed: false,
     });
 
-    let mut ctx = Context::new();
+    let mut ctx = MCMCContext::new();
 
     // Enable in-place replay
     ctx.set_replay_trace_inplace(&mut trace);

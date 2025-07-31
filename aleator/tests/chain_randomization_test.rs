@@ -5,14 +5,12 @@
 #[cfg(test)]
 mod chain_randomization_tests {
 
-    use aleator::context::Context;
-    use aleator::inference::MCMCConfig;
-    use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
+    use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
     use aleator_core::distributions::normal;
 
     #[test]
     fn test_chain_randomization() {
-        let model = |ctx: &mut Context| -> Result<f64, _> {
+        let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
             let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
             let sigma = ctx.sample("sigma", &aleator_core::distributions::gamma(2.0, 2.0))?;
 
@@ -29,8 +27,7 @@ mod chain_randomization_tests {
             .chains(4)
             .warmup(100) // More warmup for convergence
             .samples(200) // More samples for better R-hat
-            .seed(Some(42))
-            .compute_diagnostics(true);
+            .seed(Some(42));
 
         let result = mcmc.sample(model, config).unwrap();
 
@@ -104,9 +101,9 @@ mod chain_randomization_tests {
     #[test]
     fn test_seed_determinism() {
         // Clear intern pool for deterministic behavior
-        aleator::address::clear_intern_pool();
+        aleator::core::address::clear_intern_pool();
 
-        let model = |ctx: &mut Context| -> Result<f64, _> {
+        let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
             let theta = ctx.sample("theta", &normal(0.0, 1.0))?;
             ctx.observe("obs", &normal(theta, 0.1), 0.5)?;
             Ok(theta)
@@ -120,7 +117,7 @@ mod chain_randomization_tests {
         let result1 = mcmc.sample(model, config.clone()).unwrap();
 
         // Clear intern pool between runs to ensure identical starting state
-        aleator::address::clear_intern_pool();
+        aleator::core::address::clear_intern_pool();
 
         let result2 = mcmc.sample(model, config).unwrap();
 
@@ -132,7 +129,7 @@ mod chain_randomization_tests {
         println!("First 5 samples from run 2: {:?}", &theta2[..5.min(theta2.len())]);
 
         // Check intern stats
-        let stats = aleator::address::intern_stats();
+        let stats = aleator::core::address::intern_stats();
         println!(
             "\nIntern pool stats: {} interned, {} static",
             stats.total_interned, stats.total_static

@@ -5,8 +5,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use aleator::context::Context;
-use aleator::inference::mcmc::compact_distribution::CompactDistribution;
+use aleator::metropolis_hastings::exact_conditional::CompactDistribution;
+use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use aleator_core::distributions::{Distribution, bernoulli, beta, categorical, gamma, normal, uniform};
 use aleator_core::sampling::new_rng_seeded;
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
@@ -52,7 +52,7 @@ fn bench_context_quick(c: &mut Criterion) {
     for n_params in [1, 5, 16] {
         group.bench_with_input(BenchmarkId::new("sample_scaling", n_params), &n_params, |b, &n| {
             b.iter(|| {
-                let mut ctx = Context::new();
+                let mut ctx = MCMCContext::new();
                 for i in 0..n {
                     let value = ctx.sample(("param", i), &normal(0.0, 1.0)).unwrap();
                     black_box(value);
@@ -97,14 +97,13 @@ fn bench_regression_quick(c: &mut Criterion) {
     group.sample_size(20);
 
     // Simple deterministic model
-    fn simple_model(ctx: &mut Context) -> Result<f64, aleator::context::ContextError> {
+    fn simple_model(ctx: &mut MCMCContext) -> Result<f64, aleator::core::ContextError> {
         let theta = ctx.sample("theta", &normal(0.0, 1.0))?;
         ctx.observe("obs", &normal(theta, 0.5), 0.0)?;
         Ok(theta)
     }
 
-    use aleator::inference::MCMCConfig;
-    use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
+    // Already imported at the top
 
     let mcmc = MetropolisHastings::new(0.5).unwrap();
     let config = MCMCConfig::new().chains(1).warmup(10).samples(20).seed(Some(42));

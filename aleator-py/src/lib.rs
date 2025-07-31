@@ -16,6 +16,7 @@ mod distributions;
 mod error;
 mod init_method;
 mod mcmc;
+mod smc;
 mod trace;
 
 use pyo3::prelude::*;
@@ -53,6 +54,12 @@ fn _aleator(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<mcmc::PyMCMCConfig>()?;
     m.add_class::<mcmc::PyMCMCResult>()?;
     m.add_class::<mcmc::PyChainDiagnostics>()?;
+
+    // SMC types
+    m.add_class::<smc::PySMC>()?;
+    m.add_class::<smc::PySMCConfig>()?;
+    m.add_class::<smc::PySMCResult>()?;
+    m.add_class::<smc::PyResamplingMethod>()?;
 
     // Init method types and factory functions
     m.add_class::<init_method::PyInitMethod>()?;

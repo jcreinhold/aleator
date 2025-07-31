@@ -48,7 +48,7 @@ workspace = true
 
 [lib]
 crate-type = ["cdylib"]
-name = "aleator_py"
+name = "aleator"
 
 [dependencies]
 aleator = { path = "../aleator" }

@@ -5,11 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use aleator::context::Context;
-use aleator::inference::{
-    MCMCConfig,
-    mcmc::{MCMCSampler, MetropolisHastings},
-};
+use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use aleator_core::distributions::{bernoulli, beta, normal};
 use aleator_profiling::common;
 use pprof::protos::Message;
@@ -24,7 +20,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Warmup
     println!("Warming up...");
     for _ in 0..1000 {
-        let model = |ctx: &mut Context| -> Result<f64, aleator::context::ContextError> {
+        let model = |ctx: &mut MCMCContext| -> Result<f64, aleator::ContextError> {
             let p = ctx.sample("p", &beta(2.0, 2.0))?;
             for i in 0..10 {
                 let obs_value = if i < 7 { 1.0 } else { 0.0 };
@@ -46,7 +42,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Mixed continuous-discrete model with collapsed sampling
     for iter in 0..50 {
-        let model = |ctx: &mut Context| -> Result<f64, aleator::context::ContextError> {
+        let model = |ctx: &mut MCMCContext| -> Result<f64, aleator::ContextError> {
             // Continuous parameters
             let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
             let sigma = ctx.sample("sigma", &normal(1.0, 0.5))?;

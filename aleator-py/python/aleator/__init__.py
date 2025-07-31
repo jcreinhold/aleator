@@ -1,72 +1,80 @@
-"""Python bindings for Aleator probabilistic programming library.
+"""Aleator: High-performance probabilistic programming for Python.
 
-High-performance scalar-first probabilistic programming in Python.
-Optimized for real-time inference and production workloads.
+This module provides efficient implementations of Sequential Monte Carlo (SMC)
+and Markov Chain Monte Carlo (MCMC) algorithms with a scalar-first design
+for optimal performance.
+
+Example:
+    Basic MCMC sampling::
+
+        import aleator
+
+        # Define a model
+        def model(ctx):
+            # Prior
+            theta = ctx.sample("theta", aleator.beta(2, 2))
+
+            # Likelihood
+            for i in range(10):
+                ctx.observe(f"obs_{i}", aleator.bernoulli(theta), data[i])
+
+            return theta
+
+        # Run MCMC
+        sampler = aleator.MetropolisHastings(step_size=0.1)
+        config = aleator.MCMCConfig(chains=4, warmup=1000, samples=2000)
+        result = sampler.sample(model, config)
+
+        print(f"Posterior mean: {result.samples.mean():.3f}")
+
 """
 
-from ._aleator import (
-    Bernoulli,
-    Beta,
-    Categorical,
-    ChainDiagnostics,
-    # Core context and tracing
-    Context,
-    ExecutionTrace,
-    FromPrior,
-    FromValue,
-    Gamma,
-    # Initialization methods
-    InitMethod,
-    Jittered,
-    MCMCConfig,
-    MCMCResult,
-    # MCMC sampling
-    MetropolisHastings,
-    # Distribution classes
-    Normal,
-    TraceSite,
-    Uniform,
-    bernoulli,
-    beta,
-    categorical,
-    from_prior,
-    from_value,
-    gamma,
-    jittered,
-    # Distribution factory functions
-    normal,
-    scope,
-    uniform,
-)
+# Import everything from the compiled extension module
+# ruff: noqa: F403 F405
+from aleator._aleator import *
 
-__version__ = "0.1.0"
+# Version information
+try:
+    from importlib.metadata import version
+
+    __version__ = version("aleator")
+except Exception:
+    __version__ = "0.1.0"
 
 __all__ = [
-    # Core context and tracing
+    # Contexts
     "Context",
-    "ExecutionTrace",
-    "TraceSite",
+    "MCMCContext",
+    "SMCContext",
     "scope",
-    # Distribution classes
+    # Distributions
     "Normal",
     "Beta",
     "Uniform",
     "Gamma",
     "Bernoulli",
     "Categorical",
-    # Distribution factory functions
+    # Distribution factories
     "normal",
     "beta",
     "uniform",
     "gamma",
     "bernoulli",
     "categorical",
-    # MCMC sampling
+    # MCMC
     "MetropolisHastings",
     "MCMCConfig",
     "MCMCResult",
     "ChainDiagnostics",
-    # Initialization methods
+    # SMC
+    "SMC",
+    "SMCConfig",
+    "SMCResult",
+    "ResamplingMethod",
+    # Trace
+    "TraceSite",
+    "ExecutionTrace",
+    # Initialization
     "InitMethod",
     "FromPrior",
     "FromValue",
@@ -74,6 +82,4 @@ __all__ = [
     "from_prior",
     "from_value",
     "jittered",
-    # Version
-    "__version__",
 ]

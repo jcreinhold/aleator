@@ -4,8 +4,8 @@ use crate::error::inference_error_to_pyerr;
 use crate::mcmc::config::PyMCMCConfig;
 use crate::mcmc::context::PyMCMCContext;
 use crate::mcmc::result::PyMCMCResult;
-use aleator::context::{Context as RustContext, ContextError};
-use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings as RustMH};
+use aleator::core::ContextError;
+use aleator::metropolis_hastings::{MCMCContext as RustContext, MCMCSampler, MetropolisHastings as RustMH};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use std::sync::{Arc, Mutex};
@@ -99,7 +99,7 @@ impl PyMetropolisHastings {
                         Python::with_gil(|py| {
                             e.print(py);
                         });
-                        ContextError::InvalidLogProb(f64::NAN)
+                        ContextError::Custom("Python program execution failed".to_string())
                     })
                 },
                 config.inner.clone(),

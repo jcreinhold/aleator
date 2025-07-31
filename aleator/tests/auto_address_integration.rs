@@ -2,12 +2,13 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use aleator::{Context, IntoAddress, auto};
+use aleator::metropolis_hastings::MCMCContext;
+use aleator::{IntoAddress, auto};
 use aleator_core::distributions::{bernoulli, beta, normal};
 
 #[test]
 fn test_auto_with_context() {
-    let mut ctx = Context::new();
+    let mut ctx = MCMCContext::new();
 
     // Sample using auto addresses
     let p1 = ctx.sample(auto(), &beta(2.0, 2.0)).unwrap();
@@ -27,7 +28,7 @@ fn test_auto_with_context() {
 
 #[test]
 fn test_auto_in_loops() {
-    let mut ctx = Context::new();
+    let mut ctx = MCMCContext::new();
 
     // Use auto in a loop - each iteration gets same address
     for i in 0..5 {
@@ -44,8 +45,8 @@ fn test_auto_in_loops() {
 
 #[test]
 fn test_auto_vs_named_addresses() {
-    let mut ctx1 = Context::new();
-    let mut ctx2 = Context::new();
+    let mut ctx1 = MCMCContext::new();
+    let mut ctx2 = MCMCContext::new();
 
     // Model 1: Using auto addresses
     let p1 = ctx1.sample(auto(), &beta(2.0, 2.0)).unwrap();
@@ -62,13 +63,10 @@ fn test_auto_vs_named_addresses() {
 
 #[test]
 fn test_auto_with_mcmc() {
-    use aleator::inference::{
-        MCMCConfig,
-        mcmc::{MCMCSampler, MetropolisHastings},
-    };
+    use aleator::metropolis_hastings::{MCMCConfig, MCMCSampler, MetropolisHastings};
 
     // Define a simple model using auto addresses
-    let model = |ctx: &mut Context| -> Result<f64, aleator::ContextError> {
+    let model = |ctx: &mut MCMCContext| -> Result<f64, aleator::ContextError> {
         let p = ctx.sample(auto(), &beta(2.0, 2.0))?;
 
         // Multiple observations

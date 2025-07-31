@@ -2,8 +2,8 @@
 
 #![allow(clippy::unwrap_used)]
 
-use aleator::address::IntoAddress;
-use aleator::context::Context;
+use aleator::IntoAddress;
+use aleator::metropolis_hastings::MCMCContext;
 use aleator_core::distributions::normal;
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
@@ -19,7 +19,7 @@ fn bench_observation_methods(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new("individual", size), &size, |b, _| {
             b.iter(|| {
-                let mut ctx = Context::new();
+                let mut ctx = MCMCContext::new();
                 for (i, &value) in data.iter().enumerate() {
                     ctx.observe(format!("obs_{i}"), &distribution, black_box(value))
                         .unwrap();
@@ -30,7 +30,7 @@ fn bench_observation_methods(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new("many", size), &size, |b, _| {
             b.iter(|| {
-                let mut ctx = Context::new();
+                let mut ctx = MCMCContext::new();
                 ctx.observe_many("obs", &distribution, black_box(&data)).unwrap();
                 black_box(ctx.log_prob())
             });
@@ -48,7 +48,7 @@ fn bench_many_replay(c: &mut Criterion) {
         let data: Vec<f64> = (0..size).map(|i| f64::from(i) / 100.0).collect();
 
         // Setup initial trace
-        let mut ctx = Context::with_seed(42);
+        let mut ctx = MCMCContext::with_seed(42);
         let mu = ctx.sample("mu", &normal(0.0, 10.0)).unwrap();
         ctx.observe_many("obs", &normal(mu, 1.0), &data).unwrap();
         let mut trace = ctx.clone_trace();
@@ -58,7 +58,7 @@ fn bench_many_replay(c: &mut Criterion) {
                 // Update parameter
                 trace.update_value(&"mu".into_address(), 3.0, 0.0).unwrap();
 
-                let mut replay_ctx = Context::new();
+                let mut replay_ctx = MCMCContext::new();
                 replay_ctx.set_replay_trace_inplace(&mut trace);
 
                 // Replay with many observations

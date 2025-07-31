@@ -1,7 +1,7 @@
 //! Error conversion utilities for Python bindings
 
-use aleator::context::ContextError;
-use aleator::inference::InferenceError;
+use aleator::core::ContextError;
+use aleator::metropolis_hastings::InferenceError;
 use pyo3::PyErr;
 use pyo3::exceptions::{PyFloatingPointError, PyKeyError, PyRuntimeError, PyValueError};
 
@@ -11,15 +11,10 @@ pub fn context_error_to_pyerr(err: ContextError) -> PyErr {
     let err_str = err.to_string();
     match err {
         ContextError::AddressNotFound(_) => PyKeyError::new_err(err_str),
-        ContextError::InvalidLogProb(_) | ContextError::NumericalInstability(_) => {
-            PyFloatingPointError::new_err(err_str)
+        ContextError::Distribution(_) | ContextError::InvalidAddress(_) => PyValueError::new_err(err_str),
+        ContextError::InvalidState(_) | ContextError::TraceUpdateFailed(_) | ContextError::Custom(_) => {
+            PyRuntimeError::new_err(err_str)
         }
-        ContextError::DuplicateAddress(_) | ContextError::Distribution(_) => PyValueError::new_err(err_str),
-        ContextError::InvalidState(_)
-        | ContextError::Rng(_)
-        | ContextError::ConcurrencyError
-        | ContextError::TraceUpdateFailed
-        | ContextError::TraceRollbackFailed => PyRuntimeError::new_err(err_str),
     }
 }
 

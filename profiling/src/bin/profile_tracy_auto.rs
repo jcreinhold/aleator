@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 #[cfg(feature = "tracy")]
-use aleator::context::Context;
+use aleator::metropolis_hastings::MCMCContext;
 #[cfg(feature = "tracy")]
 use aleator::{IntoAddress, auto};
 #[cfg(feature = "tracy")]
@@ -81,7 +81,7 @@ fn profile_context_operations_tracy() -> Result<(), Box<dyn std::error::Error>> 
 
             let mut ctx = {
                 let _ctx_span = span!("context_creation");
-                Context::new()
+                MCMCContext::new()
             };
 
             let p = {
@@ -114,7 +114,7 @@ fn profile_context_operations_tracy() -> Result<(), Box<dyn std::error::Error>> 
 
             let mut ctx = {
                 let _ctx_span = span!("context_creation");
-                Context::new()
+                MCMCContext::new()
             };
 
             let p = {
@@ -154,7 +154,7 @@ fn profile_mcmc_comparison_tracy() -> Result<(), Box<dyn std::error::Error>> {
         for i in 0..iterations {
             let _iter_span = span!("mcmc_auto_iteration");
 
-            let mut ctx = Context::new();
+            let mut ctx = MCMCContext::new();
 
             // Hierarchical model
             let global_mean = {
@@ -202,7 +202,7 @@ fn profile_mcmc_comparison_tracy() -> Result<(), Box<dyn std::error::Error>> {
         for i in 0..iterations {
             let _iter_span = span!("mcmc_string_iteration");
 
-            let mut ctx = Context::new();
+            let mut ctx = MCMCContext::new();
 
             // Same hierarchical model with strings
             let global_mean = {

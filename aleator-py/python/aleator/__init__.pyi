@@ -1,85 +1,200 @@
-"""Type stubs for Aleator Python bindings - scalar-first probabilistic programming.
+"""Type stubs for aleator Python bindings.
 
-High-performance probabilistic programming focused on scalar operations.
-Optimized for real-time inference and production workloads.
+This module provides high-performance probabilistic programming with
+Sequential Monte Carlo (SMC) and Markov Chain Monte Carlo (MCMC) algorithms.
 """
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Optional, Protocol, overload
+
+import numpy as np
+from numpy.typing import NDArray
+
+# Version information
+__version__: str
+
+# Context types
+
+class Context:
+    """Context for probabilistic programming.
+
+    The Context tracks the execution trace and allows sampling from
+    and observing distributions.
+    """
+
+    def __init__(self, seed: int | None = None) -> None: ...
+    def sample(self, address: str, distribution: Distribution) -> float:
+        """Sample from a distribution.
+
+        Args:
+            address: Variable name/address
+            distribution: Distribution to sample from
+
+        Returns:
+            Sampled value
+
+        """
+
+    def observe(self, address: str, distribution: Distribution, value: float) -> None:
+        """Observe a value from a distribution.
+
+        Args:
+            address: Variable name/address
+            distribution: Distribution to observe from
+            value: Observed value
+
+        """
+
+    def get_trace(self) -> ExecutionTrace:
+        """Get the execution trace."""
+
+    def clear_trace(self) -> None:
+        """Clear the execution trace."""
+
+    def enter_scope(self, name: str) -> None:
+        """Enter a hierarchical scope."""
+
+    def exit_scope(self) -> None:
+        """Exit the current scope."""
+
+class MCMCContext:
+    """MCMC-specific context (used within MCMC sampling)."""
+
+    # This is typically not constructed directly by users
+    def sample(self, address: str, distribution: Distribution) -> float: ...
+    def observe(self, address: str, distribution: Distribution, value: float) -> None: ...
+
+class SMCContext:
+    """SMC-specific context (used within SMC sampling).
+
+    Tracks observation likelihoods separately from prior probabilities
+    for proper weight calculation.
+    """
+
+    # This is typically not constructed directly by users
+    def sample(self, address: str, distribution: Distribution) -> float: ...
+    def observe(self, address: str, distribution: Distribution, value: float) -> None: ...
+    @property
+    def log_prior(self) -> float:
+        """Log prior probability (excluding observations)."""
+
+    @property
+    def log_likelihood(self) -> float:
+        """Log likelihood (observations only)."""
+
+    @property
+    def log_prob(self) -> float:
+        """Total log probability (prior + likelihood)."""
 
 # Distribution types
 
+class Distribution(Protocol):
+    """Base protocol for distributions."""
+
+    def sample(self, seed: int | None = None) -> float: ...
+    def log_prob(self, value: float) -> float: ...
+
 class Normal:
-    """Normal (Gaussian) distribution."""
+    """Normal (Gaussian) distribution.
+
+    Args:
+        mean: Mean of the distribution
+        std: Standard deviation (must be positive)
+
+    """
 
     def __init__(self, mean: float, std: float) -> None: ...
     @property
     def mean(self) -> float: ...
     @property
     def std(self) -> float: ...
-    def sample(self, *, seed: int | None = None) -> float:
-        """Sample a value from the distribution."""
-
-    def log_prob(self, value: float) -> float:
-        """Compute log probability of a value."""
-
-    def __repr__(self) -> str: ...
+    def sample(self, seed: int | None = None) -> float: ...
+    def log_prob(self, value: float) -> float: ...
+    def cdf(self, value: float) -> float: ...
 
 class Beta:
-    """Beta distribution on [0, 1]."""
+    """Beta distribution.
+
+    Args:
+        alpha: First shape parameter (must be positive)
+        beta: Second shape parameter (must be positive)
+
+    """
 
     def __init__(self, alpha: float, beta: float) -> None: ...
     @property
     def alpha(self) -> float: ...
     @property
     def beta(self) -> float: ...
-    def sample(self, *, seed: int | None = None) -> float: ...
+    def sample(self, seed: int | None = None) -> float: ...
     def log_prob(self, value: float) -> float: ...
-    def __repr__(self) -> str: ...
+    def cdf(self, value: float) -> float: ...
 
 class Uniform:
-    """Uniform distribution on [low, high)."""
+    """Uniform distribution.
+
+    Args:
+        low: Lower bound
+        high: Upper bound (must be > low)
+
+    """
 
     def __init__(self, low: float, high: float) -> None: ...
     @property
     def low(self) -> float: ...
     @property
     def high(self) -> float: ...
-    def sample(self, *, seed: int | None = None) -> float: ...
+    def sample(self, seed: int | None = None) -> float: ...
     def log_prob(self, value: float) -> float: ...
-    def __repr__(self) -> str: ...
+    def cdf(self, value: float) -> float: ...
 
 class Gamma:
-    """Gamma distribution for positive values."""
+    """Gamma distribution.
 
-    def __init__(self, shape: float, rate: float) -> None: ...
+    Args:
+        shape: Shape parameter (must be positive)
+        scale: Scale parameter (must be positive)
+
+    """
+
+    def __init__(self, shape: float, scale: float) -> None: ...
     @property
     def shape(self) -> float: ...
     @property
-    def rate(self) -> float: ...
-    def sample(self, *, seed: int | None = None) -> float: ...
+    def scale(self) -> float: ...
+    def sample(self, seed: int | None = None) -> float: ...
     def log_prob(self, value: float) -> float: ...
-    def __repr__(self) -> str: ...
+    def cdf(self, value: float) -> float: ...
 
 class Bernoulli:
-    """Bernoulli distribution for binary outcomes."""
+    """Bernoulli distribution.
+
+    Args:
+        p: Probability of success (must be in [0, 1])
+
+    """
 
     def __init__(self, p: float) -> None: ...
     @property
     def p(self) -> float: ...
-    def sample(self, *, seed: int | None = None) -> float: ...
+    def sample(self, seed: int | None = None) -> float: ...
     def log_prob(self, value: float) -> float: ...
-    def __repr__(self) -> str: ...
 
 class Categorical:
-    """Categorical distribution over K categories."""
+    """Categorical distribution.
 
-    def __init__(self, probs: list[float]) -> None: ...
+    Args:
+        probs: Probabilities for each category (must sum to 1)
+
+    """
+
+    def __init__(self, probs: list[float] | NDArray[np.float64]) -> None: ...
     @property
-    def probs(self) -> list[float]: ...
-    def sample(self, *, seed: int | None = None) -> float: ...
+    def probs(self) -> NDArray[np.float64]: ...
+    @property
+    def num_categories(self) -> int: ...
+    def sample(self, seed: int | None = None) -> float: ...
     def log_prob(self, value: float) -> float: ...
-    def __repr__(self) -> str: ...
 
 # Distribution factory functions
 
@@ -92,58 +207,248 @@ def beta(alpha: float, beta: float) -> Beta:
 def uniform(low: float, high: float) -> Uniform:
     """Create a Uniform distribution."""
 
-def gamma(shape: float, rate: float) -> Gamma:
+def gamma(shape: float, scale: float) -> Gamma:
     """Create a Gamma distribution."""
 
 def bernoulli(p: float) -> Bernoulli:
     """Create a Bernoulli distribution."""
 
-def categorical(probs: list[float]) -> Categorical:
+def categorical(probs: list[float] | NDArray[np.float64]) -> Categorical:
     """Create a Categorical distribution."""
 
-# Context types
+# MCMC types
 
-class Context:
-    """Thread-safe execution context for probabilistic programs.
+class MetropolisHastings:
+    """Metropolis-Hastings MCMC sampler.
 
-    Optimized for concurrent forward sampling and inference workloads.
-    Uses Arc<RwLock<...>> internally for thread safety.
+    Args:
+        step_size: Proposal distribution step size (must be positive)
+
     """
 
+    def __init__(self, step_size: float) -> None: ...
+    @property
+    def step_size(self) -> float: ...
+    @step_size.setter
+    def step_size(self, value: float) -> None: ...
+    def sample(self, program: Callable[[MCMCContext], float], config: MCMCConfig) -> MCMCResult:
+        """Run MCMC sampling.
+
+        Args:
+            program: Model function that takes a context and returns a value
+            config: MCMC configuration
+
+        Returns:
+            MCMC sampling results
+
+        """
+
+class MCMCConfig:
+    """MCMC configuration.
+
+    Args:
+        chains: Number of chains (default: 4)
+        warmup: Number of warmup samples (default: 1000)
+        samples: Number of samples per chain (default: 1000)
+        thin: Thinning interval (default: 1)
+        seed: Random seed (optional)
+        init_method: Initialization method (optional)
+
+    """
+
+    def __init__(
+        self,
+        chains: int | None = None,
+        warmup: int | None = None,
+        samples: int | None = None,
+        thin: int | None = None,
+        seed: int | None = None,
+        init_method: InitMethod | None = None,
+    ) -> None: ...
+    def set_chains(self, chains: int) -> MCMCConfig: ...
+    def set_warmup(self, warmup: int) -> MCMCConfig: ...
+    def set_samples(self, samples: int) -> MCMCConfig: ...
+    def set_thin(self, thin: int) -> MCMCConfig: ...
+    def set_seed(self, seed: int) -> MCMCConfig: ...
+    def init_method(self, method: InitMethod) -> MCMCConfig: ...
+    @staticmethod
+    def create_default() -> MCMCConfig: ...
+    @property
+    def chains(self) -> int: ...
+    @property
+    def warmup(self) -> int: ...
+    @property
+    def samples(self) -> int: ...
+    @property
+    def thin(self) -> int: ...
+    @property
+    def seed(self) -> int | None: ...
+
+class MCMCResult:
+    """Result of MCMC sampling."""
+
+    @property
+    def samples(self) -> NDArray[np.float64]:
+        """Combined samples from all chains."""
+
+    @property
+    def chains(self) -> list[NDArray[np.float64]]:
+        """Samples organized by chain."""
+
+    @property
+    def diagnostics(self) -> ChainDiagnostics:
+        """Chain diagnostics."""
+
+    @property
+    def parameter_samples(self) -> dict[str, NDArray[np.float64]]:
+        """Samples for each parameter."""
+
+class ChainDiagnostics:
+    """MCMC chain diagnostics."""
+
+    @property
+    def r_hat(self) -> float:
+        """Gelman-Rubin R-hat statistic."""
+
+    @property
+    def ess(self) -> float:
+        """Effective sample size."""
+
+    @property
+    def acceptance_rate(self) -> float:
+        """Acceptance rate."""
+
+# SMC types
+
+class SMC:
+    """Sequential Monte Carlo sampler."""
+
     def __init__(self) -> None: ...
-    def sample(self, name: str, distribution: Any) -> float:
-        """Sample from a distribution at the given address."""
+    def run(
+        self, program: Callable[[SMCContext, float, int], float], observations: list[float], config: SMCConfig
+    ) -> SMCResult:
+        """Run SMC inference.
 
-    def observe(self, name: str, distribution: Any, value: float) -> None:
-        """Observe a value from a distribution at the given address."""
+        Args:
+            program: Model function that takes (context, observation, index)
+            observations: List of observations to process
+            config: SMC configuration
 
-    def enter_scope(self, name: str) -> None:
-        """Enter a hierarchical scope for address organization."""
+        Returns:
+            SMC results
 
-    def exit_scope(self) -> None:
-        """Exit the current hierarchical scope."""
+        """
 
-    def get_trace(self) -> ExecutionTrace:
-        """Get the current execution trace."""
+    def run_multiple(
+        self,
+        program: Callable[[SMCContext, float, int], float],
+        observations: list[float],
+        config: SMCConfig,
+        num_runs: int,
+    ) -> list[SMCResult]:
+        """Run SMC multiple times with different seeds."""
 
-    def reset(self) -> None:
-        """Reset the execution trace."""
+class SMCConfig:
+    """SMC configuration.
 
-    def __repr__(self) -> str: ...
+    Args:
+        num_particles: Number of particles (default: 1000)
+        resampling_method: Resampling strategy (default: Systematic)
+        ess_threshold: ESS threshold for resampling (default: 0.5)
+        seed: Random seed (optional)
 
-class ScopeManager:
-    """Context manager for automatic scope management."""
+    """
 
-    def __enter__(self) -> None: ...
-    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> bool: ...
+    def __init__(
+        self,
+        num_particles: int | None = None,
+        resampling_method: ResamplingMethod | None = None,
+        ess_threshold: float | None = None,
+        seed: int | None = None,
+    ) -> None: ...
+    def set_num_particles(self, num_particles: int) -> SMCConfig: ...
+    def set_resampling_method(self, method: ResamplingMethod) -> SMCConfig: ...
+    def set_ess_threshold(self, threshold: float) -> SMCConfig: ...
+    def set_seed(self, seed: int) -> SMCConfig: ...
+    @staticmethod
+    def create_default() -> SMCConfig: ...
+    @property
+    def num_particles(self) -> int: ...
+    @property
+    def ess_threshold(self) -> float: ...
+    @property
+    def seed(self) -> int | None: ...
 
-def scope(ctx: Context, name: str) -> ScopeManager:
-    """Create a scope context manager."""
+class ResamplingMethod:
+    """Resampling method enumeration."""
+
+    Systematic: ResamplingMethod
+    Multinomial: ResamplingMethod
+    Stratified: ResamplingMethod
+    Residual: ResamplingMethod
+
+class SMCResult:
+    """Result of SMC inference."""
+
+    @property
+    def particles(self) -> NDArray[np.float64]:
+        """Particle values."""
+
+    @property
+    def weights(self) -> NDArray[np.float64]:
+        """Normalized particle weights."""
+
+    @property
+    def log_weights(self) -> NDArray[np.float64]:
+        """Log weights before normalization."""
+
+    @property
+    def ess(self) -> float:
+        """Effective sample size."""
+
+    @property
+    def ess_ratio(self) -> float:
+        """ESS as ratio of total particles."""
+
+    @property
+    def resampling_count(self) -> int:
+        """Number of times resampling occurred."""
+
+    @property
+    def log_marginal_likelihood(self) -> float:
+        """Estimated log marginal likelihood."""
+
+    @property
+    def num_particles(self) -> int:
+        """Number of particles."""
+
+    @property
+    def mean(self) -> float:
+        """Weighted mean of particles."""
+
+    @property
+    def variance(self) -> float:
+        """Weighted variance of particles."""
+
+    @property
+    def std(self) -> float:
+        """Weighted standard deviation."""
+
+    def credible_interval(self, confidence: float) -> tuple[float, float]:
+        """Compute credible interval."""
+
+    def weighted_quantile(self, q: float) -> float:
+        """Compute weighted quantile."""
+
+    def top_particles(self, n: int) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """Get top n particles by weight."""
+
+    def __len__(self) -> int: ...
 
 # Trace types
 
 class TraceSite:
-    """A single site in the execution trace."""
+    """Single site in execution trace."""
 
     @property
     def name(self) -> str: ...
@@ -158,220 +463,56 @@ class TraceSite:
     @property
     def log_prob(self) -> float: ...
     @property
-    def dist_type(self) -> str: ...
-    def __repr__(self) -> str: ...
+    def distribution_name(self) -> str: ...
 
 class ExecutionTrace:
-    """Complete execution trace of a probabilistic program."""
+    """Execution trace of a probabilistic program."""
 
     @property
     def total_log_prob(self) -> float: ...
-    def sites(self) -> list[TraceSite]:
-        """Get all sample sites."""
-
-    def sites_dict(self) -> dict[str, TraceSite]:
-        """Get all sample sites as a dictionary."""
-
-    def get_value(self, address: str) -> float | None:
-        """Get value at a specific address."""
-
-    def get_log_prob(self, address: str) -> float | None:
-        """Get log probability at a specific address."""
-
-    def values(self) -> dict[str, float]:
-        """Get all values."""
-
-    def sample_values(self) -> dict[str, float]:
-        """Get values for sample sites only."""
-
-    def observed_values(self) -> dict[str, float]:
-        """Get values for observed sites only."""
-
     @property
-    def num_samples(self) -> int: ...
-    @property
-    def num_observations(self) -> int: ...
-    def __repr__(self) -> str: ...
+    def sites(self) -> list[TraceSite]: ...
+    def get_site(self, address: str) -> TraceSite | None: ...
     def __len__(self) -> int: ...
-
-# MCMC types
-
-class MCMCConfig:
-    """Configuration for MCMC sampling."""
-
-    def __init__(
-        self,
-        *,
-        chains: int | None = None,
-        warmup: int | None = None,
-        samples: int | None = None,
-        thin: int | None = None,
-        seed: int | None = None,
-        init_method: InitMethod | None = None,
-    ) -> None: ...
-    @property
-    def chains(self) -> int: ...
-    @property
-    def warmup(self) -> int: ...
-    @property
-    def samples(self) -> int: ...
-    @property
-    def thin(self) -> int: ...
-    @property
-    def seed(self) -> int | None: ...
-    def __repr__(self) -> str: ...
-
-class MCMCResult:
-    """Results from MCMC sampling."""
-
-    @property
-    def samples(self) -> Any:  # numpy.ndarray
-        """Get all samples as numpy array."""
-
-    @property
-    def diagnostics(self) -> ChainDiagnostics:
-        """Get chain diagnostics."""
-
-    @property
-    def chains(self) -> list[list[float]]:
-        """Get all chains."""
-
-    @property
-    def num_chains(self) -> int: ...
-    def chain_samples(self, chain_id: int) -> Any:  # numpy.ndarray
-        """Get samples for a specific chain."""
-
-    def mean(self) -> float:
-        """Overall mean across all chains."""
-
-    def std(self) -> float:
-        """Overall standard deviation."""
-
-    def r_hat(self) -> float:
-        """R-hat convergence diagnostic."""
-
-    def effective_sample_size(self) -> float:
-        """Effective sample size."""
-
-    def quantiles(self, probs: list[float]) -> list[float]:
-        """Compute quantiles."""
-
-    def hdi(self, prob: float) -> tuple[float, float]:
-        """Compute highest density interval."""
-
-    def __len__(self) -> int: ...
-    def __repr__(self) -> str: ...
-
-class ChainDiagnostics:
-    """Diagnostics for MCMC chains."""
-
-    @property
-    def r_hat(self) -> float:
-        """R-hat convergence diagnostic."""
-
-    @property
-    def ess(self) -> float:
-        """Effective sample size."""
-
-    @property
-    def ess_per_second(self) -> float:
-        """Effective sample size per second."""
-
-    @property
-    def acceptance_rate(self) -> float:
-        """Overall acceptance rate."""
-
-    @property
-    def divergences(self) -> int:
-        """Number of divergences."""
-
-    def is_converged(self) -> bool:
-        """Check if chains have converged."""
-
-    def warnings(self) -> list[str]:
-        """Get diagnostic warnings."""
-
-    def __repr__(self) -> str: ...
-
-class MetropolisHastings:
-    """Metropolis-Hastings MCMC sampler.
-
-    Single-threaded MCMC implementation optimized for high-performance sampling.
-    Uses MCMCContext internally for optimal trace operations.
-    """
-
-    def __init__(self, step_size: float) -> None: ...
-    @property
-    def step_size(self) -> float: ...
-    @step_size.setter
-    def step_size(self, value: float) -> None: ...
-    def sample(self, program: Callable[[Any], float], config: MCMCConfig) -> MCMCResult:
-        """Run MCMC sampling with the given program and configuration."""
-
-    def __repr__(self) -> str: ...
 
 # Initialization methods
 
-class InitMethod:
-    """Base class for initialization methods."""
+class InitMethod(Protocol):
+    """Base protocol for initialization methods."""
 
-class FromPrior(InitMethod):
-    """Initialize from prior distributions."""
+    ...
 
-    def __init__(self) -> None: ...
+class FromPrior:
+    """Initialize from prior distribution."""
 
-class FromValue(InitMethod):
+class FromValue:
     """Initialize from specific values."""
 
-    def __init__(self, values: dict[str, float]) -> None: ...
+    def __init__(self, values: list[float]) -> None: ...
+    @property
+    def values(self) -> list[float]: ...
 
-class Jittered(InitMethod):
+class Jittered:
     """Initialize with jittered values."""
 
-    def __init__(self, base: InitMethod, scale: float = 0.1) -> None: ...
+    def __init__(self, scale: float) -> None: ...
+    @property
+    def scale(self) -> float: ...
 
 def from_prior() -> FromPrior:
-    """Create prior initialization."""
+    """Create from-prior initialization."""
 
 def from_value(values: list[float]) -> FromValue:
-    """Create value initialization."""
+    """Create from-value initialization."""
 
-def jittered(scale: float = 0.1) -> Jittered:
+def jittered(scale: float) -> Jittered:
     """Create jittered initialization."""
 
-# Export list
-__all__ = [
-    # Core context and tracing
-    "Context",
-    "ExecutionTrace",
-    "TraceSite",
-    "scope",
-    "ScopeManager",
-    # Distribution classes
-    "Normal",
-    "Beta",
-    "Uniform",
-    "Gamma",
-    "Bernoulli",
-    "Categorical",
-    # Distribution factory functions
-    "normal",
-    "beta",
-    "uniform",
-    "gamma",
-    "bernoulli",
-    "categorical",
-    # MCMC sampling
-    "MetropolisHastings",
-    "MCMCConfig",
-    "MCMCResult",
-    "ChainDiagnostics",
-    # Initialization methods
-    "InitMethod",
-    "FromPrior",
-    "FromValue",
-    "Jittered",
-    "from_prior",
-    "from_value",
-    "jittered",
-]
+# Context manager
+
+class scope:  # noqa: N801
+    """Context manager for hierarchical scoping."""
+
+    def __init__(self, ctx: Context, name: str) -> None: ...
+    def __enter__(self) -> None: ...
+    def __exit__(self, *args: Any) -> None: ...

@@ -18,27 +18,6 @@ fn main() {
     let beta_sample = beta_dist.sample(&mut rng);
     println!("Beta sample: {beta_sample}");
 
-    // Create a context for probabilistic programming
-    let mut ctx = Context::new();
-
-    // Sample with an address
-    let bias = ctx.sample("bias", &uniform(0.0, 1.0)).expect("Sampling should succeed");
-    println!("Sampled bias: {bias}");
-
-    // Use indexed addresses
-    for i in 0..3 {
-        let w = ctx
-            .sample(("weights", i), &normal(0.0, 1.0))
-            .expect("Sampling should succeed");
-        println!("Weight[{i}]: {w}");
-    }
-
-    // Run simple inference
-    let _ = infer(
-        |ctx: &mut Context| ctx.sample("x", &normal(0.0, 1.0)),
-        InferenceConfig::new(1000),
-    )
-    .expect("Inference should succeed");
-
-    println!("Inference completed successfully");
+    // TODO: Update context and inference examples to use new API
+    println!("Context and inference examples disabled - need to update to new vertical architecture");
 }

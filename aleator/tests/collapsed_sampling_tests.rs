@@ -6,9 +6,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use aleator::context::Context;
-use aleator::inference::MCMCConfig;
-use aleator::inference::mcmc::{MCMCSampler, MetropolisHastings};
+use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use aleator_core::distributions::{bernoulli, beta, categorical, normal};
 use approx::assert_relative_eq;
 
@@ -21,7 +19,7 @@ use approx::assert_relative_eq;
 #[test]
 fn test_bernoulli_exact_sampling() {
     // Beta-Bernoulli model with strong evidence
-    let program = |ctx: &mut Context| -> Result<f64, _> {
+    let program = |ctx: &mut MCMCContext| -> Result<f64, _> {
         // Prior: uniform over [0, 1]
         let p = ctx.sample("p", &beta(1.0, 1.0))?;
 
@@ -64,7 +62,7 @@ fn test_bernoulli_exact_sampling() {
 /// Verifies that categorical distributions with ≤10 categories use exact sampling.
 #[test]
 fn test_categorical_exact_sampling() {
-    let program = |ctx: &mut Context| -> Result<f64, _> {
+    let program = |ctx: &mut MCMCContext| -> Result<f64, _> {
         // Mixture model with 3 components
         let weights = vec![0.2, 0.5, 0.3];
         let z = ctx.sample("z", &categorical(&weights))?;
@@ -77,8 +75,8 @@ fn test_categorical_exact_sampling() {
             _ => {
                 // This should not happen with a 3-component categorical
                 // but we handle it gracefully instead of panicking
-                return Err(aleator::ContextError::Distribution(
-                    "Categorical returned invalid component index",
+                return Err(aleator::ContextError::Custom(
+                    "Categorical returned invalid component index".to_string(),
                 ));
             }
         };
@@ -114,7 +112,7 @@ fn test_categorical_exact_sampling() {
 /// Categorical with >10 categories should use standard MH proposals.
 #[test]
 fn test_categorical_fallback_to_proposals() {
-    let program = |ctx: &mut Context| -> Result<f64, _> {
+    let program = |ctx: &mut MCMCContext| -> Result<f64, _> {
         // Categorical with 20 categories (too many for exact sampling)
         let weights: Vec<f64> = (0..20).map(|i| 1.0 / f64::from(i + 1)).collect();
         let z = ctx.sample("z", &categorical(&weights))?;
@@ -138,7 +136,7 @@ fn test_categorical_fallback_to_proposals() {
 /// parameters use standard proposals.
 #[test]
 fn test_mixed_discrete_continuous() {
-    let program = |ctx: &mut Context| -> Result<f64, _> {
+    let program = |ctx: &mut MCMCContext| -> Result<f64, _> {
         // Continuous parameter
         let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
 
@@ -170,7 +168,7 @@ fn test_mixed_discrete_continuous() {
 #[test]
 fn test_collapsed_sampling_properties() {
     // Model with multiple Bernoulli parameters
-    let program = |ctx: &mut Context| -> Result<f64, _> {
+    let program = |ctx: &mut MCMCContext| -> Result<f64, _> {
         // Single Bernoulli parameter to test
         let x = ctx.sample("x", &bernoulli(0.7))?;
         Ok(x)
@@ -205,7 +203,7 @@ fn test_collapsed_sampling_properties() {
 #[test]
 fn test_exact_sampling_joint_distribution() {
     // Hierarchical model where discrete parameters depend on continuous ones
-    let program = |ctx: &mut Context| -> Result<f64, _> {
+    let program = |ctx: &mut MCMCContext| -> Result<f64, _> {
         // Hyperparameter
         let alpha = ctx.sample("alpha", &beta(2.0, 2.0))?;
 

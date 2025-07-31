@@ -3,11 +3,9 @@
 //! This example shows how to use the `auto()` function to create
 //! compile-time unique addresses without any string allocation or hashing.
 
-use aleator::inference::{
-    MCMCConfig,
-    mcmc::{MCMCSampler, MetropolisHastings},
-};
-use aleator::{Context, IntoAddress, auto};
+use aleator::metropolis_hastings::MCMCContext;
+use aleator::metropolis_hastings::{MCMCConfig, MCMCSampler, MetropolisHastings};
+use aleator::{IntoAddress, auto};
 use aleator_core::distributions::{bernoulli, beta, normal};
 use std::time::Instant;
 
@@ -18,7 +16,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Example 1: Basic usage with auto addresses
     println!("1. Basic Auto-Addressing:");
     {
-        let mut ctx = Context::new();
+        let mut ctx = MCMCContext::new();
 
         // Each auto() call generates a unique address at compile time
         let p = ctx.sample(auto(), &beta(2.0, 2.0))?;
@@ -37,7 +35,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Example 2: Auto addresses in loops
     println!("2. Auto-Addressing in Loops:");
     {
-        let mut ctx = Context::new();
+        let mut ctx = MCMCContext::new();
 
         // This auto() is at one source location, so all iterations share the same address
         let bias = ctx.sample(auto(), &beta(2.0, 2.0))?;
@@ -91,7 +89,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("4. MCMC Inference with Auto-Addressing:");
     {
         // Define a Beta-Bernoulli model using auto addresses
-        let model = |ctx: &mut Context| -> Result<f64, aleator::ContextError> {
+        let model = |ctx: &mut MCMCContext| -> Result<f64, aleator::ContextError> {
             // Prior: Beta(2, 2)
             let p = ctx.sample(auto(), &beta(2.0, 2.0))?;
 

@@ -2,8 +2,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use aleator::address::IntoAddress;
-use aleator::context::Context;
+use aleator::IntoAddress;
+use aleator::metropolis_hastings::MCMCContext;
 use aleator_core::distributions::normal;
 
 /// Test that `observe_many` produces the same results as individual observations.
@@ -13,14 +13,14 @@ fn test_observe_many_correctness() {
     let distribution = normal(3.0, 1.0);
 
     // Individual observations
-    let mut ctx1 = Context::with_seed(42);
+    let mut ctx1 = MCMCContext::with_seed(42);
     for (i, &value) in data.iter().enumerate() {
         ctx1.observe(format!("obs_{i}"), &distribution, value).unwrap();
     }
     let individual_log_prob = ctx1.log_prob();
 
     // Many observations
-    let mut ctx2 = Context::with_seed(42);
+    let mut ctx2 = MCMCContext::with_seed(42);
     ctx2.observe_many("obs", &distribution, &data).unwrap();
     let many_log_prob = ctx2.log_prob();
 
@@ -37,7 +37,7 @@ fn test_observe_many_replay() {
     let data = vec![1.5, 2.5, 3.5, 4.5, 5.5];
 
     // Initial run
-    let mut ctx = Context::with_seed(123);
+    let mut ctx = MCMCContext::with_seed(123);
     let mu = ctx.sample("mu", &normal(0.0, 10.0)).unwrap();
     ctx.observe_many("obs", &normal(mu, 1.0), &data).unwrap();
 
@@ -47,7 +47,7 @@ fn test_observe_many_replay() {
     // Replay with different mu
     trace.update_value(&"mu".into_address(), 3.0, 0.0).unwrap(); // dummy log_prob
 
-    let mut replay_ctx = Context::new();
+    let mut replay_ctx = MCMCContext::new();
     replay_ctx.set_replay_trace_inplace(&mut trace);
 
     // Re-run the model
@@ -76,7 +76,7 @@ fn test_observe_many_performance() {
     let distribution = normal(50.0, 10.0);
 
     // Time individual observations
-    let mut ctx1 = Context::new();
+    let mut ctx1 = MCMCContext::new();
     let start = Instant::now();
     for (i, &value) in data.iter().enumerate() {
         ctx1.observe(format!("obs_{i}"), &distribution, value).unwrap();
@@ -84,7 +84,7 @@ fn test_observe_many_performance() {
     let individual_time = start.elapsed();
 
     // Time many observations
-    let mut ctx2 = Context::new();
+    let mut ctx2 = MCMCContext::new();
     let start = Instant::now();
     ctx2.observe_many("obs", &distribution, &data).unwrap();
     let many_time = start.elapsed();
@@ -104,7 +104,7 @@ fn test_observe_many_performance() {
 /// Test empty `observe_many`.
 #[test]
 fn test_empty_observe_many() {
-    let mut ctx = Context::new();
+    let mut ctx = MCMCContext::new();
     let empty_data: Vec<f64> = vec![];
 
     // Should handle empty data gracefully
@@ -122,7 +122,7 @@ fn test_observe_many_hierarchical() {
     let group2 = vec![4.0, 4.5, 5.0];
     let group3 = vec![7.0, 7.5, 8.0];
 
-    let mut ctx = Context::with_seed(456);
+    let mut ctx = MCMCContext::with_seed(456);
 
     // Hyperprior
     let global_mu = ctx.sample("global_mu", &normal(0.0, 10.0)).unwrap();

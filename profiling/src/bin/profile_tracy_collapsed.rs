@@ -7,12 +7,7 @@
 //! 4. Detailed timing of discrete exact sampling
 
 #[cfg(feature = "tracy")]
-use aleator::context::Context;
-#[cfg(feature = "tracy")]
-use aleator::inference::{
-    MCMCConfig,
-    mcmc::{MCMCSampler, MetropolisHastings},
-};
+use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 #[cfg(feature = "tracy")]
 use aleator_core::distributions::{Distribution, DistributionInfo, bernoulli, beta, categorical, normal};
 #[cfg(feature = "tracy")]
@@ -65,7 +60,7 @@ fn run_test_suite() -> Result<(), Box<dyn std::error::Error>> {
     {
         let _test1 = span!("test1_continuous_baseline");
 
-        let model = |ctx: &mut Context| -> Result<f64, aleator::context::ContextError> {
+        let model = |ctx: &mut MCMCContext| -> Result<f64, aleator::ContextError> {
             let _model = span!("continuous_model");
 
             let mu = {
@@ -109,7 +104,7 @@ fn run_test_suite() -> Result<(), Box<dyn std::error::Error>> {
     {
         let _test2 = span!("test2_discrete_exact");
 
-        let model = |ctx: &mut Context| -> Result<f64, aleator::context::ContextError> {
+        let model = |ctx: &mut MCMCContext| -> Result<f64, aleator::ContextError> {
             let _model = span!("discrete_exact_model");
 
             let p = {
@@ -149,7 +144,7 @@ fn run_test_suite() -> Result<(), Box<dyn std::error::Error>> {
     {
         let _test3 = span!("test3_discrete_proposal");
 
-        let model = |ctx: &mut Context| -> Result<f64, aleator::context::ContextError> {
+        let model = |ctx: &mut MCMCContext| -> Result<f64, aleator::ContextError> {
             let _model = span!("discrete_proposal_model");
 
             let p = {
@@ -191,7 +186,7 @@ fn run_test_suite() -> Result<(), Box<dyn std::error::Error>> {
     {
         let _test4 = span!("test4_mixed_model");
 
-        let model = |ctx: &mut Context| -> Result<f64, aleator::context::ContextError> {
+        let model = |ctx: &mut MCMCContext| -> Result<f64, aleator::ContextError> {
             let _model = span!("mixed_model");
 
             // Continuous parameters
@@ -253,7 +248,7 @@ fn run_test_suite() -> Result<(), Box<dyn std::error::Error>> {
     {
         let _test5 = span!("test5_categorical_small");
 
-        let model = |ctx: &mut Context| -> Result<f64, aleator::context::ContextError> {
+        let model = |ctx: &mut MCMCContext| -> Result<f64, aleator::ContextError> {
             let _model = span!("categorical_model");
 
             let probs = vec![0.2, 0.3, 0.5];

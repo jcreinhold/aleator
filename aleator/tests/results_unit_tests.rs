@@ -6,11 +6,9 @@
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 mod tests {
-    use aleator::address::IntoAddress;
-    use aleator::inference::ChainDiagnostics;
-    use aleator::inference::results::{
-        InferenceDiagnostics, InferenceResult, MCMCResult, ParameterMetadata, ParameterSamples,
-    };
+    use aleator::IntoAddress;
+    use aleator::metropolis_hastings::result::{InferenceDiagnostics, ParameterMetadata, ParameterSamples};
+    use aleator::metropolis_hastings::{ChainDiagnostics, InferenceResult, MCMCResult};
 
     // Test helpers
     fn create_test_parameter_samples() -> ParameterSamples {
@@ -167,7 +165,7 @@ mod tests {
     #[test]
     fn test_parameter_samples_get_dynamic() {
         // Clear intern pool to ensure test isolation
-        aleator::address::clear_intern_pool();
+        aleator::core::address::clear_intern_pool();
 
         let samples = create_test_parameter_samples();
 
@@ -244,7 +242,7 @@ mod tests {
     #[test]
     fn test_parameter_samples_addresses() {
         // Clear intern pool to ensure consistent test behavior
-        aleator::address::clear_intern_pool();
+        aleator::core::address::clear_intern_pool();
 
         let samples = create_test_parameter_samples();
         let addresses = samples.parameter_addresses();

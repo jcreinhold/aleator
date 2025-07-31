@@ -1,7 +1,7 @@
 //! MCMC configuration types for Python bindings
 
 use crate::init_method::{PyFromPrior, PyFromValue, PyJittered};
-use aleator::inference::{InitMethod, MCMCConfig as RustConfig};
+use aleator::metropolis_hastings::{InitMethod, MCMCConfig as RustConfig};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
@@ -40,15 +40,19 @@ impl PyMCMCConfig {
             config = config.seed(Some(seed_val));
         }
         if let Some(method) = init_method {
-            use crate::init_method::{PyFromPrior, PyFromValue, PyJittered};
-            use aleator::inference::InitMethod;
-
             if method.is_instance_of::<PyFromPrior>() {
                 config = config.init_method(InitMethod::FromPrior);
             } else if let Ok(from_value) = method.extract::<PyRef<PyFromValue>>() {
-                config = config.init_method(InitMethod::FromValue(from_value.values.clone()));
+                // Convert FromValue to Fixed (using first value if available)
+                if let Some(&first_val) = from_value.values.first() {
+                    config = config.init_method(InitMethod::Fixed(first_val as i32));
+                }
             } else if let Ok(jittered) = method.extract::<PyRef<PyJittered>>() {
-                config = config.init_method(InitMethod::Jittered(jittered.scale));
+                // Convert Jittered to Dispersed
+                config = config.init_method(InitMethod::Dispersed {
+                    center: 0,
+                    scale: jittered.scale as i32,
+                });
             } else {
                 return Err(PyValueError::new_err("Invalid init method"));
             }
@@ -91,12 +95,16 @@ impl PyMCMCConfig {
         if method.is_instance_of::<PyFromPrior>() {
             slf.inner = slf.inner.clone().init_method(InitMethod::FromPrior);
         } else if let Ok(from_value) = method.extract::<PyRef<PyFromValue>>() {
-            slf.inner = slf
-                .inner
-                .clone()
-                .init_method(InitMethod::FromValue(from_value.values.clone()));
+            // Convert FromValue to Fixed (using first value if available)
+            if let Some(&first_val) = from_value.values.first() {
+                slf.inner = slf.inner.clone().init_method(InitMethod::Fixed(first_val as i32));
+            }
         } else if let Ok(jittered) = method.extract::<PyRef<PyJittered>>() {
-            slf.inner = slf.inner.clone().init_method(InitMethod::Jittered(jittered.scale));
+            // Convert Jittered to Dispersed
+            slf.inner = slf.inner.clone().init_method(InitMethod::Dispersed {
+                center: 0,
+                scale: jittered.scale as i32,
+            });
         } else {
             return Err(PyValueError::new_err("Invalid init method"));
         }

@@ -2,8 +2,8 @@
 
 #![allow(clippy::expect_used)]
 
-use aleator::address::IntoAddress;
-use aleator::context::Context;
+use aleator::IntoAddress;
+use aleator::metropolis_hastings::MCMCContext;
 use aleator_core::distributions::normal;
 use std::time::Instant;
 
@@ -12,7 +12,7 @@ fn main() {
     println!("Testing with 10 parameters and 10,000 observations\n");
 
     // Create context and add parameters
-    let mut ctx = Context::with_seed(42);
+    let mut ctx = MCMCContext::with_seed(42);
 
     println!("Adding 10 parameters...");
     for i in 0..10 {

@@ -7,9 +7,9 @@
 
 #![allow(clippy::indexing_slicing)]
 
-use aleator::address::IntoAddress;
+use aleator::IntoAddress;
+use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use aleator::prelude::*;
-use aleator::{Context, MCMCConfig, MCMCSampler, MetropolisHastings};
 
 /// Linear regression model with many observations.
 fn linear_regression_many() -> Result<(), Box<dyn std::error::Error>> {
@@ -31,7 +31,7 @@ fn linear_regression_many() -> Result<(), Box<dyn std::error::Error>> {
     println!("  Intercept: {true_intercept:.2}\n");
 
     // Define the model using observe_many
-    let model = |ctx: &mut Context| -> Result<f64, ContextError> {
+    let model = |ctx: &mut MCMCContext| -> Result<f64, ContextError> {
         // Priors
         let slope = ctx.sample("slope", &normal(0.0, 10.0))?;
         let intercept = ctx.sample("intercept", &normal(0.0, 10.0))?;
@@ -115,7 +115,7 @@ fn hierarchical_model_many() -> Result<(), Box<dyn std::error::Error>> {
     println!("True global mean: {true_global_mean:.2}, global std: {true_global_std:.2}");
 
     // Define hierarchical model
-    let hierarchical_model = |ctx: &mut Context| -> Result<f64, ContextError> {
+    let hierarchical_model = |ctx: &mut MCMCContext| -> Result<f64, ContextError> {
         // Hyperpriors
         let global_mean = ctx.sample("global_mean", &normal(0.0, 20.0))?;
         let global_std = ctx.sample("global_std", &gamma(2.0, 0.5))?;
@@ -185,7 +185,7 @@ fn performance_comparison() -> Result<(), Box<dyn std::error::Error>> {
 
     // Individual observations
     let start = std::time::Instant::now();
-    let mut ctx1 = Context::new();
+    let mut ctx1 = MCMCContext::new();
     for (i, &value) in data.iter().enumerate() {
         ctx1.observe(format!("obs_{i}"), &distribution, value)?;
     }
@@ -194,7 +194,7 @@ fn performance_comparison() -> Result<(), Box<dyn std::error::Error>> {
 
     // Many observations
     let start = std::time::Instant::now();
-    let mut ctx2 = Context::new();
+    let mut ctx2 = MCMCContext::new();
     ctx2.observe_many("obs", &distribution, &data)?;
     let many_time = start.elapsed();
     let many_log_prob = ctx2.log_prob();

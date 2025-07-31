@@ -5,7 +5,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-use aleator::inference::mcmc::compact_distribution::CompactDistribution;
+use aleator::metropolis_hastings::exact_conditional::CompactDistribution;
 use criterion::{Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 use std::time::Duration;

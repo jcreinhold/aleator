@@ -6,7 +6,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use aleator::context::Context;
+use aleator::metropolis_hastings::MCMCContext;
 use aleator_core::distributions::{bernoulli, beta, categorical, normal};
 use aleator_profiling::common;
 use pprof::protos::Message;
@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 /// Run a specific model configuration for extended profiling
 fn profile_model<F>(name: &str, iterations: u32, model_fn: F) -> Result<Duration, Box<dyn std::error::Error>>
 where
-    F: Fn(&mut Context) -> f64,
+    F: Fn(&mut MCMCContext) -> f64,
 {
     println!("\n--- Profiling {name} ---");
     println!("Running {iterations} iterations...");
@@ -25,7 +25,7 @@ where
     let start = Instant::now();
 
     for i in 0..iterations {
-        let mut ctx = Context::new();
+        let mut ctx = MCMCContext::new();
         let result = model_fn(&mut ctx);
 
         // Prevent optimization
@@ -56,7 +56,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Extended warmup phase...");
     let warmup_iterations = 100_000;
     for _ in 0..warmup_iterations {
-        let mut ctx = Context::new();
+        let mut ctx = MCMCContext::new();
         let bias = ctx.sample("bias", &beta(2.0, 2.0)).unwrap();
         for i in 0..5 {
             ctx.observe(("coin", i), &bernoulli(bias), 1.0).unwrap();

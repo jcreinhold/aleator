@@ -5,7 +5,7 @@
 
 use crate::distributions::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormal, PyUniform};
 use crate::error::context_error_to_pyerr;
-use aleator::context::Context as RustContext;
+use aleator::metropolis_hastings::MCMCContext as RustContext;
 use pyo3::exceptions::{PyRuntimeError, PyTypeError};
 use pyo3::prelude::*;
 

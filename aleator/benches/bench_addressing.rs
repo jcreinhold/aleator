@@ -70,7 +70,7 @@ fn bench_address_comparison(c: &mut Criterion) {
 }
 
 fn bench_mcmc_hot_path(c: &mut Criterion) {
-    use aleator::Context;
+    use aleator::metropolis_hastings::MCMCContext;
     use aleator_core::distributions::{bernoulli, beta};
 
     let mut group = c.benchmark_group("mcmc_hot_path");
@@ -78,7 +78,7 @@ fn bench_mcmc_hot_path(c: &mut Criterion) {
     // Model using auto addresses
     group.bench_function("auto", |b| {
         b.iter(|| {
-            let mut ctx = Context::new();
+            let mut ctx = MCMCContext::new();
             let p = ctx.sample(auto(), &beta(2.0, 2.0)).unwrap();
             for i in 0..10 {
                 let obs = if i < 7 { 1.0 } else { 0.0 };
@@ -91,7 +91,7 @@ fn bench_mcmc_hot_path(c: &mut Criterion) {
     // Model using string addresses
     group.bench_function("string", |b| {
         b.iter(|| {
-            let mut ctx = Context::new();
+            let mut ctx = MCMCContext::new();
             let p = ctx.sample("bias", &beta(2.0, 2.0)).unwrap();
             for i in 0..10 {
                 let obs = if i < 7 { 1.0 } else { 0.0 };
@@ -105,7 +105,7 @@ fn bench_mcmc_hot_path(c: &mut Criterion) {
 }
 
 fn bench_scaling(c: &mut Criterion) {
-    use aleator::Context;
+    use aleator::metropolis_hastings::MCMCContext;
     use aleator_core::distributions::normal;
 
     let mut group = c.benchmark_group("address_scaling");
@@ -113,7 +113,7 @@ fn bench_scaling(c: &mut Criterion) {
     for size in &[10, 100, 1000] {
         group.bench_with_input(BenchmarkId::new("auto", size), size, |b, &size| {
             b.iter(|| {
-                let mut ctx = Context::new();
+                let mut ctx = MCMCContext::new();
                 for _ in 0..size {
                     ctx.sample(auto(), &normal(0.0, 1.0)).unwrap();
                 }
@@ -123,7 +123,7 @@ fn bench_scaling(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new("string", size), size, |b, &size| {
             b.iter(|| {
-                let mut ctx = Context::new();
+                let mut ctx = MCMCContext::new();
                 for i in 0..size {
                     ctx.sample(format!("param_{i}"), &normal(0.0, 1.0)).unwrap();
                 }

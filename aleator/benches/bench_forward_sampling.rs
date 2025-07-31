@@ -10,7 +10,8 @@
 //! 3. **Importance Sampling**: Weighted sampling for posterior approximation
 //! 4. **Throughput Analysis**: High-volume sampling performance
 
-use aleator::context::{Context, ContextError};
+use aleator::core::ContextError;
+use aleator::forward_sampling::MCMCContext;
 use aleator_core::distributions::{Distribution, bernoulli, beta, gamma, normal};
 use aleator_core::sampling::new_rng_seeded;
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
@@ -24,7 +25,7 @@ use std::time::Duration;
 /// Simple prior sampling model - no observations.
 ///
 /// Tests pure forward sampling performance without MCMC overhead.
-fn prior_sampling_model(ctx: &mut Context) -> Result<f64, ContextError> {
+fn prior_sampling_model(ctx: &mut MCMCContext) -> Result<f64, ContextError> {
     let theta = ctx.sample("theta", &beta(2.0, 3.0))?;
     let mu = ctx.sample("mu", &normal(theta, 1.0))?;
     let sigma = ctx.sample("sigma", &gamma(2.0, 1.0))?;
@@ -36,7 +37,7 @@ fn prior_sampling_model(ctx: &mut Context) -> Result<f64, ContextError> {
 /// Multi-parameter prior sampling with dependencies.
 ///
 /// Tests forward sampling with parameter hierarchies.
-fn hierarchical_prior_model(ctx: &mut Context) -> Result<f64, ContextError> {
+fn hierarchical_prior_model(ctx: &mut MCMCContext) -> Result<f64, ContextError> {
     // Global hyperparameters
     let mu_global = ctx.sample("mu_global", &normal(0.0, 5.0))?;
     let tau_global = ctx.sample("tau_global", &gamma(2.0, 1.0))?;
@@ -61,7 +62,7 @@ fn hierarchical_prior_model(ctx: &mut Context) -> Result<f64, ContextError> {
 /// Conditional sampling model - some parameters fixed.
 ///
 /// Tests performance when some parameters are injected rather than sampled.
-fn conditional_sampling_model(ctx: &mut Context) -> Result<f64, ContextError> {
+fn conditional_sampling_model(ctx: &mut MCMCContext) -> Result<f64, ContextError> {
     // These would be set via parameter injection in real usage
     let theta = ctx.sample("theta", &beta(2.0, 2.0))?;
     let sigma = ctx.sample("sigma", &gamma(1.0, 1.0))?;
@@ -95,7 +96,7 @@ fn bench_prior_sampling(c: &mut Criterion) {
             let mut samples = Vec::new();
 
             for _ in 0..black_box(1000) {
-                let mut ctx = Context::with_seed(42);
+                let mut ctx = MCMCContext::with_seed(42);
                 let sample = prior_sampling_model(&mut ctx).unwrap();
                 samples.push(sample);
             }
@@ -110,7 +111,7 @@ fn bench_prior_sampling(c: &mut Criterion) {
             let mut samples = Vec::new();
 
             for _ in 0..black_box(200) {
-                let mut ctx = Context::with_seed(42);
+                let mut ctx = MCMCContext::with_seed(42);
                 let sample = hierarchical_prior_model(&mut ctx).unwrap();
                 samples.push(sample);
             }
@@ -141,11 +142,11 @@ fn bench_conditional_sampling(c: &mut Criterion) {
                     let mut samples = Vec::new();
 
                     for _ in 0..black_box(500) {
-                        let mut ctx = Context::with_seed(42);
+                        let mut ctx = MCMCContext::with_seed(42);
 
                         // Inject fixed parameters
-                        use aleator::address::IntoAddress;
-                        use aleator::context::ParameterStore;
+                        use aleator::IntoAddress;
+                        use aleator::metropolis_hastings::ParameterStore;
                         let mut params = ParameterStore::new();
                         for i in 0..n_fixed {
                             let addr = format!("fixed_{i}").into_address();
@@ -189,7 +190,7 @@ fn bench_sampling_throughput(c: &mut Criterion) {
                     let mut total = 0.0;
 
                     for i in 0..n {
-                        let mut ctx = Context::with_seed(i as u64);
+                        let mut ctx = MCMCContext::with_seed(i as u64);
                         let sample = prior_sampling_model(&mut ctx).unwrap();
                         total += sample;
                     }
@@ -261,7 +262,7 @@ fn bench_forward_sampling_scaling(c: &mut Criterion) {
     for n_params in [5, 10, 25, 50] {
         group.bench_with_input(BenchmarkId::new("param_scaling", n_params), &n_params, |b, &n| {
             b.iter(|| {
-                let mut ctx = Context::with_seed(42);
+                let mut ctx = MCMCContext::with_seed(42);
                 let mut param_sum = 0.0;
 
                 // Sample many independent parameters

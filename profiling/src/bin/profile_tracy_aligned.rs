@@ -6,12 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::unreachable)]
 
 #[cfg(feature = "tracy")]
-use aleator::context::Context;
-#[cfg(feature = "tracy")]
-use aleator::inference::{
-    MCMCConfig,
-    mcmc::{MCMCSampler, MetropolisHastings},
-};
+use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 #[cfg(feature = "tracy")]
 use aleator_core::distributions::{Distribution, DistributionInfo, bernoulli, beta, normal};
 #[cfg(feature = "tracy")]
@@ -89,7 +84,7 @@ fn run_aligned_comparison() -> Result<(), Box<dyn std::error::Error>> {
 
         let _test = span!("exact_sampling_run");
 
-        let model = |ctx: &mut Context| -> Result<f64, aleator::context::ContextError> {
+        let model = |ctx: &mut MCMCContext| -> Result<f64, aleator::ContextError> {
             let _model = span!("model_exact");
 
             let p = ctx.sample("p", &beta(2.0, 2.0))?;
@@ -131,7 +126,7 @@ fn run_aligned_comparison() -> Result<(), Box<dyn std::error::Error>> {
 
         let _test = span!("proposal_sampling_run");
 
-        let model = |ctx: &mut Context| -> Result<f64, aleator::context::ContextError> {
+        let model = |ctx: &mut MCMCContext| -> Result<f64, aleator::ContextError> {
             let _model = span!("model_proposal");
 
             let p = ctx.sample("p", &beta(2.0, 2.0))?;
@@ -235,7 +230,7 @@ fn run_sequential_with_frames() -> Result<(), Box<dyn std::error::Error>> {
 
         match test_name {
             "continuous_only" => {
-                let model = |ctx: &mut Context| -> Result<f64, aleator::context::ContextError> {
+                let model = |ctx: &mut MCMCContext| -> Result<f64, aleator::ContextError> {
                     let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
                     let sigma = ctx.sample("sigma", &normal(1.0, 0.5))?;
 
@@ -258,7 +253,7 @@ fn run_sequential_with_frames() -> Result<(), Box<dyn std::error::Error>> {
             }
 
             "discrete_exact" => {
-                let model = |ctx: &mut Context| -> Result<f64, aleator::context::ContextError> {
+                let model = |ctx: &mut MCMCContext| -> Result<f64, aleator::ContextError> {
                     let p = ctx.sample("p", &beta(2.0, 2.0))?;
 
                     for i in 0..20 {
@@ -281,7 +276,7 @@ fn run_sequential_with_frames() -> Result<(), Box<dyn std::error::Error>> {
             }
 
             "discrete_proposal" => {
-                let model = |ctx: &mut Context| -> Result<f64, aleator::context::ContextError> {
+                let model = |ctx: &mut MCMCContext| -> Result<f64, aleator::ContextError> {
                     let p = ctx.sample("p", &beta(2.0, 2.0))?;
                     let proposal_bernoulli = ProposalOnlyBernoulli::new(p);
 
@@ -305,7 +300,7 @@ fn run_sequential_with_frames() -> Result<(), Box<dyn std::error::Error>> {
             }
 
             "mixed_model" => {
-                let model = |ctx: &mut Context| -> Result<f64, aleator::context::ContextError> {
+                let model = |ctx: &mut MCMCContext| -> Result<f64, aleator::ContextError> {
                     let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
                     let sigma = ctx.sample("sigma", &normal(1.0, 0.5))?;
                     let success_prob = ctx.sample("success_prob", &beta(2.0, 2.0))?;

@@ -5,11 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use aleator::context::Context;
-use aleator::inference::{
-    MCMCConfig,
-    mcmc::{MCMCSampler, MetropolisHastings},
-};
+use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use aleator_core::distributions::{Distribution, DistributionInfo, bernoulli, beta, categorical, normal};
 use aleator_profiling::common;
 use pprof::protos::Message;
@@ -58,8 +54,8 @@ fn run_mcmc_comparison(
     runs: usize,
     warmup: usize,
     samples: usize,
-    model_exact: impl Fn(&mut Context) -> Result<f64, aleator::context::ContextError> + Clone + Send + Sync,
-    model_proposal: impl Fn(&mut Context) -> Result<f64, aleator::context::ContextError> + Clone + Send + Sync,
+    model_exact: impl Fn(&mut MCMCContext) -> Result<f64, aleator::ContextError> + Clone + Send + Sync,
+    model_proposal: impl Fn(&mut MCMCContext) -> Result<f64, aleator::ContextError> + Clone + Send + Sync,
 ) -> Result<(), Box<dyn std::error::Error>> {
     println!("\n=== {name} ===");
     println!("Running {runs} MCMC chains with {warmup} warmup, {samples} samples each");
@@ -146,7 +142,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Extended warmup
     println!("Extended warmup phase...");
     for _ in 0..10_000 {
-        let model = |ctx: &mut Context| -> Result<f64, aleator::context::ContextError> {
+        let model = |ctx: &mut MCMCContext| -> Result<f64, aleator::ContextError> {
             let p = ctx.sample("p", &beta(2.0, 2.0))?;
             for i in 0..10 {
                 ctx.observe(("obs", i), &bernoulli(p), if i < 7 { 1.0 } else { 0.0 })?;
@@ -169,7 +165,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Test 1: Simple Beta-Bernoulli
     {
-        let model_exact = |ctx: &mut Context| -> Result<f64, aleator::context::ContextError> {
+        let model_exact = |ctx: &mut MCMCContext| -> Result<f64, aleator::ContextError> {
             let p = ctx.sample("p", &beta(2.0, 2.0))?;
             for i in 0..20 {
                 let obs = if i < 14 { 1.0 } else { 0.0 };
@@ -178,7 +174,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Ok(p)
         };
 
-        let model_proposal = |ctx: &mut Context| -> Result<f64, aleator::context::ContextError> {
+        let model_proposal = |ctx: &mut MCMCContext| -> Result<f64, aleator::ContextError> {
             let p = ctx.sample("p", &beta(2.0, 2.0))?;
             let dist = ProposalOnlyBernoulli::new(p);
             for i in 0..20 {
@@ -200,7 +196,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Test 2: Hierarchical Beta-Bernoulli
     {
-        let model_exact = |ctx: &mut Context| -> Result<f64, aleator::context::ContextError> {
+        let model_exact = |ctx: &mut MCMCContext| -> Result<f64, aleator::ContextError> {
             let alpha = ctx.sample("alpha", &normal(2.0, 0.5))?.abs().max(0.1);
             let beta_param = ctx.sample("beta", &normal(2.0, 0.5))?.abs().max(0.1);
 
@@ -216,7 +212,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Ok(total_p / 3.0)
         };
 
-        let model_proposal = |ctx: &mut Context| -> Result<f64, aleator::context::ContextError> {
+        let model_proposal = |ctx: &mut MCMCContext| -> Result<f64, aleator::ContextError> {
             let alpha = ctx.sample("alpha", &normal(2.0, 0.5))?.abs().max(0.1);
             let beta_param = ctx.sample("beta", &normal(2.0, 0.5))?.abs().max(0.1);
 
@@ -245,7 +241,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Test 3: Mixed continuous-discrete with many observations
     {
-        let model_exact = |ctx: &mut Context| -> Result<f64, aleator::context::ContextError> {
+        let model_exact = |ctx: &mut MCMCContext| -> Result<f64, aleator::ContextError> {
             // Continuous parameters
             let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
             let sigma = ctx.sample("sigma", &normal(1.0, 0.5))?.abs().max(0.1);
@@ -268,7 +264,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Ok(f64::midpoint(p1, p2))
         };
 
-        let model_proposal = |ctx: &mut Context| -> Result<f64, aleator::context::ContextError> {
+        let model_proposal = |ctx: &mut MCMCContext| -> Result<f64, aleator::ContextError> {
             // Continuous parameters
             let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
             let sigma = ctx.sample("sigma", &normal(1.0, 0.5))?.abs().max(0.1);
@@ -306,7 +302,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Test 4: Categorical vs discrete mixture
     {
-        let model_exact = |ctx: &mut Context| -> Result<f64, aleator::context::ContextError> {
+        let model_exact = |ctx: &mut MCMCContext| -> Result<f64, aleator::ContextError> {
             // This uses categorical which should also benefit from exact sampling
             let probs = vec![0.2, 0.3, 0.5];
 
@@ -323,7 +319,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
 
         // Simulate the same with multiple Bernoullis (less efficient)
-        let model_proposal = |ctx: &mut Context| -> Result<f64, aleator::context::ContextError> {
+        let model_proposal = |ctx: &mut MCMCContext| -> Result<f64, aleator::ContextError> {
             let p1 = 0.2;
             let p2 = 0.3 / (0.3 + 0.5);
 

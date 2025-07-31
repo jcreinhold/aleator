@@ -2,14 +2,13 @@
 
 #![allow(clippy::unwrap_used)]
 
-use aleator::context::Context;
-use aleator::inference::{MCMCConfig, MCMCSampler, MetropolisHastings};
+use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use aleator_core::distributions::{bernoulli, beta};
 use tracing::{debug, info};
 
 /// Simple Beta-Bernoulli model for testing convergence.
-fn beta_bernoulli_model(_theta: f64) -> impl Fn(&mut Context) -> Result<f64, aleator::ContextError> {
-    move |ctx: &mut Context| {
+fn beta_bernoulli_model(_theta: f64) -> impl Fn(&mut MCMCContext) -> Result<f64, aleator::ContextError> {
+    move |ctx: &mut MCMCContext| {
         let sampled_theta = ctx.sample("theta", &beta(2.0, 2.0))?;
 
         // Multiple observations to provide stronger likelihood

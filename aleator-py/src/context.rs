@@ -6,7 +6,8 @@
 use crate::distributions::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormal, PyUniform};
 use crate::error::context_error_to_pyerr;
 use crate::trace::PyExecutionTrace;
-use aleator::context::{Context as RustContext, ExecutionTrace};
+use aleator::metropolis_hastings::MCMCContext as RustContext;
+use aleator::metropolis_hastings::trace::ExecutionTrace;
 use pyo3::exceptions::{PyRuntimeError, PyTypeError};
 use pyo3::prelude::*;
 use std::sync::{Arc, Mutex};
@@ -215,7 +216,7 @@ impl PyContext {
             .context
             .lock()
             .ok()
-            .map_or_else(ExecutionTrace::new, |ctx| ctx.trace().clone());
+            .map_or_else(ExecutionTrace::default, |ctx| ctx.trace().clone());
         format!(
             "Context(samples={}, observations={})",
             trace.sites().iter().filter(|s| !s.is_observed).count(),
