@@ -358,20 +358,107 @@ impl CompactDistribution {
 
     /// Get support for discrete distributions.
     ///
+    /// **Performance**: Uses static arrays to avoid allocation in MCMC hot paths.
+    /// This provides game-dev-level performance with zero allocation during sampling.
+    ///
     /// Returns None for continuous distributions or discrete distributions
     /// with intractable support.
     #[inline]
-    pub fn discrete_support(&self) -> Option<Vec<f64>> {
+    pub fn discrete_support(&self) -> Option<&'static [f64]> {
         match self.tag {
-            DistributionTag::Bernoulli => Some(vec![0.0, 1.0]),
+            DistributionTag::Bernoulli => Some(&[0.0, 1.0]),
             DistributionTag::Categorical if self.param1 <= 10.0 => {
+                // Pre-computed const arrays for categorical distributions (zero allocation)
+                const CATEGORICAL_SUPPORT: [&[f64]; 11] = [
+                    &[],                                                 // 0 categories (unused)
+                    &[0.0],                                              // 1 category
+                    &[0.0, 1.0],                                         // 2 categories
+                    &[0.0, 1.0, 2.0],                                    // 3 categories
+                    &[0.0, 1.0, 2.0, 3.0],                               // 4 categories
+                    &[0.0, 1.0, 2.0, 3.0, 4.0],                          // 5 categories
+                    &[0.0, 1.0, 2.0, 3.0, 4.0, 5.0],                     // 6 categories
+                    &[0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0],                // 7 categories
+                    &[0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0],           // 8 categories
+                    &[0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],      // 9 categories
+                    &[0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0], // 10 categories
+                ];
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                 let k = self.param1 as usize;
-                #[allow(clippy::cast_precision_loss)]
-                Some((0..k).map(|i| i as f64).collect())
+                CATEGORICAL_SUPPORT.get(k).copied()
             }
             _ => None,
         }
+    }
+}
+
+/// Test to verify zero-allocation discrete support optimization.
+///
+/// This test demonstrates that `discrete_support()` no longer allocates memory,
+/// providing game-dev-level performance suitable for real-time applications.
+#[cfg(test)]
+mod zero_allocation_tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+    use crate::inference::mcmc::compact_distribution::DistributionTag;
+
+    #[test]
+    fn test_discrete_support_zero_allocation() {
+        // Test Bernoulli - should return static array
+        let bernoulli = CompactDistribution {
+            tag: DistributionTag::Bernoulli,
+            param1: 0.5,
+            param2: 0.0,
+        };
+
+        let support = bernoulli.discrete_support().unwrap();
+        assert_eq!(support, &[0.0, 1.0]);
+
+        // Verify it's actually a static reference (same memory address across calls)
+        let support2 = bernoulli.discrete_support().unwrap();
+        assert_eq!(support.as_ptr(), support2.as_ptr(), "Should reference same static data");
+    }
+
+    #[test]
+    #[allow(clippy::float_cmp)]
+    fn test_categorical_support_zero_allocation() {
+        // Test categorical with various sizes
+        for k in 1..=10 {
+            let categorical = CompactDistribution {
+                tag: DistributionTag::Categorical,
+                param1: k as f64,
+                param2: 0.0,
+            };
+
+            let support = categorical.discrete_support().unwrap();
+            assert_eq!(support.len(), k);
+
+            // Verify values are correct
+            for (i, &value) in support.iter().enumerate() {
+                assert_eq!(value, i as f64);
+            }
+
+            // Verify it's static data (same address across calls)
+            let support2 = categorical.discrete_support().unwrap();
+            assert_eq!(
+                support.as_ptr(),
+                support2.as_ptr(),
+                "Should reference same static data for {k} categories"
+            );
+        }
+    }
+
+    #[test]
+    fn test_categorical_out_of_bounds() {
+        // Test that out-of-bounds access returns None instead of panicking
+        let categorical = CompactDistribution {
+            tag: DistributionTag::Categorical,
+            param1: 15.0, // Exceeds our static array size of 10
+            param2: 0.0,
+        };
+
+        // Should return None for categories > 10
+        assert!(categorical.discrete_support().is_none());
     }
 }
 

@@ -355,7 +355,7 @@ impl MetropolisHastings {
                     );
 
                     // Sample from exact conditional distribution
-                    match Self::sample_discrete_exact(&program, param, &support, &mut current_trace, &mut rng) {
+                    match Self::sample_discrete_exact(&program, param, support, &mut current_trace, &mut rng) {
                         Ok((new_value, new_log_prob)) => {
                             current_log_prob = new_log_prob;
                             param.accepts += 1; // Exact sampling always "accepts"

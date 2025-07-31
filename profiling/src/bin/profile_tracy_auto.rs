@@ -119,12 +119,12 @@ fn profile_context_operations_tracy() -> Result<(), Box<dyn std::error::Error>> 
 
             let p = {
                 let _sample_span = span!("string_sample");
-                ctx.sample(format!("p_{i}"), &beta(2.0, 2.0))?
+                ctx.sample(("p", i), &beta(2.0, 2.0))?
             };
 
             {
                 let _observe_span = span!("string_observe");
-                ctx.observe(format!("obs_{i}"), &bernoulli(p), 1.0)?;
+                ctx.observe(("obs", i), &bernoulli(p), 1.0)?;
             }
 
             {
@@ -207,12 +207,12 @@ fn profile_mcmc_comparison_tracy() -> Result<(), Box<dyn std::error::Error>> {
             // Same hierarchical model with strings
             let global_mean = {
                 let _span = span!("sample_global_mean");
-                ctx.sample(format!("global_mean_{i}"), &normal(0.0, 1.0))?
+                ctx.sample(("global_mean", i), &normal(0.0, 1.0))?
             };
 
             let global_scale = {
                 let _span = span!("sample_global_scale");
-                ctx.sample(format!("global_scale_{i}"), &normal(1.0, 0.5))?.abs()
+                ctx.sample(("global_scale", i), &normal(1.0, 0.5))?.abs()
             };
 
             {
@@ -220,14 +220,17 @@ fn profile_mcmc_comparison_tracy() -> Result<(), Box<dyn std::error::Error>> {
                 for group in 0..3 {
                     let _group_iter = span!("group_iteration");
 
-                    let group_mean =
-                        ctx.sample(format!("group_mean_{i}_{group}"), &normal(global_mean, global_scale))?;
-                    let group_scale = ctx.sample(format!("group_scale_{i}_{group}"), &normal(0.5, 0.1))?.abs();
+                    let group_mean = ctx.sample(("group_mean", i * 3 + group), &normal(global_mean, global_scale))?;
+                    let group_scale = ctx.sample(("group_scale", i * 3 + group), &normal(0.5, 0.1))?.abs();
 
                     {
                         let _obs_span = span!("observations");
                         for obs in 0..5 {
-                            ctx.observe(format!("obs_{i}_{group}_{obs}"), &normal(group_mean, group_scale), 0.0)?;
+                            ctx.observe(
+                                ("obs", (i * 3 + group) * 5 + obs),
+                                &normal(group_mean, group_scale),
+                                0.0,
+                            )?;
                         }
                     }
                 }
