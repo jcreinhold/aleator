@@ -26,7 +26,7 @@
 //!
 //! This preserves detailed balance and ensures convergence to the correct posterior.
 
-use super::config::MCMCConfig;
+use super::config::{InitMethod, MCMCConfig};
 use super::context::MCMCContext;
 use super::diagnostics::ChainDiagnostics;
 use super::error::{InferenceError, ParameterNotFoundError, ProgramExecutionError};
@@ -48,6 +48,90 @@ use tracing::{debug, info, instrument, trace, warn};
 /// Result type for chain execution
 type ChainResult = (Vec<f64>, FxHashMap<Address, Vec<f64>>, f64);
 
+/// State for dual averaging step size adaptation algorithm.
+///
+/// Based on Hoffman & Gelman (2014) "The No-U-Turn Sampler: Adaptively Setting
+/// Path Lengths in Hamiltonian Monte Carlo", this algorithm maintains a running
+/// average of the log step size to efficiently find optimal values.
+///
+/// The algorithm minimizes h(ε) = δ - E[α(ε)] where:
+/// - δ is the target acceptance rate
+/// - α(ε) is the acceptance probability at step size ε
+/// - E[·] is the expectation over the stationary distribution
+#[derive(Debug, Clone)]
+struct DualAveragingState {
+    /// Target acceptance rate (0.234 for RWM, 0.44 for bounded distributions)
+    target_accept: f64,
+    /// Log of current step size
+    log_step_size: f64,
+    /// Running average of log step size
+    log_step_size_bar: f64,
+    /// Iteration-specific statistic H
+    h_bar: f64,
+    /// Shrinkage parameter (controls adaptation rate)
+    gamma: f64,
+    /// Stability parameter (free parameter, typically 0.05)
+    t0: f64,
+    /// Relaxation parameter (controls final step size)
+    kappa: f64,
+    /// Iteration counter
+    iteration: f64,
+    /// Initial reasonable step size (for reset)
+    mu: f64,
+}
+
+impl DualAveragingState {
+    /// Create new dual averaging state with target acceptance rate.
+    fn new(initial_step_size: f64, target_accept: f64) -> Self {
+        let log_step_size = initial_step_size.ln();
+        Self {
+            target_accept,
+            log_step_size,
+            log_step_size_bar: log_step_size,
+            h_bar: 0.0,
+            gamma: 0.05, // Standard value from Hoffman & Gelman
+            t0: 10.0,    // Stabilizes early iterations
+            kappa: 0.75, // Standard relaxation parameter
+            iteration: 0.0,
+            mu: log_step_size, // Save initial value
+        }
+    }
+
+    /// Update step size based on current acceptance probability.
+    ///
+    /// # Arguments
+    /// - `accept_prob`: The Metropolis-Hastings acceptance probability for current proposal
+    fn update(&mut self, accept_prob: f64) {
+        self.iteration += 1.0;
+        let m = self.iteration;
+
+        // Compute error: how far are we from target acceptance rate?
+        // Negate because we want to increase step size when acceptance is too high
+        let h = self.target_accept - accept_prob;
+
+        // Update running average with decreasing weight
+        let eta = 1.0 / (m + self.t0);
+        self.h_bar = (1.0 - eta).mul_add(self.h_bar, eta * h);
+
+        // Update log step size with decreasing adaptation
+        self.log_step_size = (m.sqrt() / self.gamma).mul_add(-self.h_bar, self.mu);
+
+        // Update running average of log step size with power-law decay
+        let m_eta = m.powf(-self.kappa);
+        self.log_step_size_bar = m_eta.mul_add(self.log_step_size, (1.0 - m_eta) * self.log_step_size_bar);
+    }
+
+    /// Get the current adapted step size.
+    fn step_size(&self) -> f64 {
+        self.log_step_size.exp()
+    }
+
+    /// Get the final step size (uses averaged value for stability).
+    fn final_step_size(&self) -> f64 {
+        self.log_step_size_bar.exp()
+    }
+}
+
 /// Information about a parameter in the model.
 ///
 /// This tracks everything needed to perform parameter-specific proposals
@@ -64,6 +148,8 @@ struct ParameterInfo {
     accepts: usize,
     /// Total number of proposals
     proposals: usize,
+    /// Dual averaging state for step size adaptation
+    dual_avg_state: DualAveragingState,
 }
 
 impl ParameterInfo {
@@ -79,11 +165,21 @@ impl ParameterInfo {
             _ => 0.5,
         };
 
+        // Target acceptance rate depends on distribution type
+        // Based on Roberts & Rosenthal (2001) optimal scaling results
+        let target_accept = match site.distribution.type_name() {
+            // 0.44 is optimal for uniform on bounded interval
+            "Beta" | "Uniform" => 0.44,
+            // 0.234 is optimal for Gaussian targets in high dimensions
+            _ => 0.234,
+        };
+
         debug!(
             address = %site.address,
             distribution = site.distribution.type_name(),
             is_discrete_tractable = site.distribution.is_discrete_tractable(),
             step_size = step_size,
+            target_accept = target_accept,
             "Creating ParameterInfo from site"
         );
 
@@ -93,6 +189,7 @@ impl ParameterInfo {
             step_size,
             accepts: 0,
             proposals: 0,
+            dual_avg_state: DualAveragingState::new(step_size, target_accept),
         }
     }
 
@@ -105,22 +202,22 @@ impl ParameterInfo {
         }
     }
 
-    /// Update step size based on acceptance rate (only during warmup).
-    fn adapt_step_size(&mut self) {
-        if self.proposals < 20 {
-            return; // Need enough samples to estimate
-        }
+    /// Update step size using dual averaging (only during warmup).
+    ///
+    /// This method is called after each proposal to update the step size
+    /// based on the acceptance probability. Unlike the old fixed-multiplier
+    /// approach, dual averaging converges faster to optimal values.
+    fn adapt_step_size(&mut self, accept_prob: f64) {
+        self.dual_avg_state.update(accept_prob);
+        self.step_size = self.dual_avg_state.step_size();
 
-        let rate = self.acceptance_rate();
-        // Target 0.234 for optimal Random Walk Metropolis
-        if rate < 0.234 {
-            self.step_size *= 0.95;
-        } else if rate > 0.234 {
-            self.step_size *= 1.05;
-        }
-
-        // Clamp to reasonable range
+        // Safety clamp to prevent extreme values
         self.step_size = self.step_size.clamp(1e-4, 100.0);
+    }
+
+    /// Get the final adapted step size for use after warmup.
+    fn final_step_size(&self) -> f64 {
+        self.dual_avg_state.final_step_size().clamp(1e-4, 100.0)
     }
 }
 
@@ -214,7 +311,9 @@ impl MetropolisHastings {
     {
         let mut rng = new_rng_seeded(config.seed.unwrap_or(0) + chain_id as u64);
 
-        let mut samples = Vec::with_capacity(config.samples);
+        // Calculate actual number of samples after thinning
+        let thinned_samples = config.samples.div_ceil(config.thin); // Round up
+        let mut samples = Vec::with_capacity(thinned_samples);
         let total_iterations = config.warmup + config.samples;
 
         // Calculate rough capacity estimate for arena-like allocation optimization
@@ -226,7 +325,7 @@ impl MetropolisHastings {
         // Use chain-specific seed for deterministic initialization
         let init_seed = config.seed.unwrap_or(0) + chain_id as u64;
         let (mut parameters, template_trace, output_param_idx) =
-            Self::initialize_all_parameters(&program, init_seed, Some(rough_capacity_hint))?;
+            Self::initialize_all_parameters(&program, init_seed, &config.init_method, Some(rough_capacity_hint))?;
 
         // Calculate refined capacity estimate now that we know parameter count
         // Each iteration does: 1 sample lookup + 1 proposal evaluation (trace clone + modify)
@@ -255,6 +354,10 @@ impl MetropolisHastings {
             chain_id = chain_id,
             parameter_count = parameters.len(),
             total_iterations = total_iterations,
+            warmup = config.warmup,
+            samples = config.samples,
+            thinning = config.thin,
+            samples_to_store = thinned_samples,
             initial_trace_capacity = init_stats.sites_capacity,
             initial_trace_length = init_stats.sites_length,
             expected_peak_usage = estimated_trace_sites,
@@ -271,52 +374,91 @@ impl MetropolisHastings {
 
         // Pre-allocate parameter sample storage with exact capacity to avoid reallocation.
         // This is a critical performance optimization: each parameter will have exactly
-        // config.samples values, so we allocate that capacity upfront. This prevents
+        // thinned_samples values after thinning, so we allocate that capacity upfront. This prevents
         // the underlying Vec from needing to grow (and thus reallocate/copy) during sampling.
         let mut parameter_samples: FxHashMap<Address, Vec<f64>> = FxHashMap::default();
         parameter_samples.reserve(parameters.len()); // Pre-size the HashMap too
 
         for param in &parameters {
-            parameter_samples.insert(param.address, Vec::with_capacity(config.samples));
+            parameter_samples.insert(param.address, Vec::with_capacity(thinned_samples));
         }
 
         // Current state tracks all parameter values in unconstrained space
         let mut current_trace = template_trace;
         let mut current_log_prob = current_trace.total_log_prob();
 
+        // Log initial state for debugging stuck chains
+        info!(
+            chain_id = chain_id,
+            initial_log_prob = current_log_prob,
+            num_parameters = parameters.len(),
+            total_iterations = total_iterations,
+            warmup = config.warmup,
+            "Starting MCMC chain"
+        );
+
+        // Log initial parameter values
+        for param in &parameters {
+            if let Some(site) = current_trace.get(&param.address) {
+                debug!(
+                    chain_id = chain_id,
+                    parameter = %param.address,
+                    initial_value = site.value,
+                    step_size = param.step_size,
+                    "Initial parameter state"
+                );
+            }
+        }
+
         for i in 0..total_iterations {
             crate::profile_zone!("mcmc_iter", {
                 // Store sample after warmup (current state, regardless of whether we update)
+                // Apply thinning: only store every nth sample
                 if i >= config.warmup {
-                    let output_param = parameters
-                        .get(output_param_idx)
-                        .ok_or_else(|| InferenceError::Algorithm("Invalid output parameter index".into()))?;
-                    let output_site = current_trace
-                        .get(&output_param.address)
-                        .ok_or_else(|| InferenceError::Algorithm("Output parameter not found".into()))?;
-                    samples.push(output_site.value);
+                    let post_warmup_iter = i - config.warmup;
+                    if post_warmup_iter % config.thin == 0 {
+                        let output_param = parameters
+                            .get(output_param_idx)
+                            .ok_or_else(|| InferenceError::Algorithm("Invalid output parameter index".into()))?;
+                        let output_site = current_trace
+                            .get(&output_param.address)
+                            .ok_or_else(|| InferenceError::Algorithm("Output parameter not found".into()))?;
+                        samples.push(output_site.value);
 
-                    // Store all parameter values. We iterate through our known parameters
-                    // rather than the trace to maintain consistent ordering and avoid the
-                    // overhead of dynamic address lookups. This is safe because we know
-                    // all parameters exist in the trace (established during initialization).
-                    for param in &parameters {
-                        // Get the parameter value from the trace. This should always succeed
-                        // because we initialized the parameter list from the trace, but we handle
-                        // the error case for robustness.
-                        let site = current_trace.get(&param.address).ok_or_else(|| {
-                            InferenceError::ParameterNotFound(ParameterNotFoundError {
-                                parameter: param.address.to_string(),
-                                context: "in trace during sampling",
-                            })
-                        })?;
-                        let param_samples = parameter_samples.get_mut(&param.address).ok_or_else(|| {
-                            InferenceError::ParameterNotFound(ParameterNotFoundError {
-                                parameter: param.address.to_string(),
-                                context: "in samples map",
-                            })
-                        })?;
-                        param_samples.push(site.value);
+                        // Log stored samples to diagnose stuck chains
+                        if post_warmup_iter < 5 * config.thin {
+                            debug!(
+                                iteration = i,
+                                chain_id = chain_id,
+                                sample_index = post_warmup_iter / config.thin,
+                                stored_value = output_site.value,
+                                parameter = %output_param.address,
+                                "Stored sample after warmup"
+                            );
+                        }
+
+                        // Store all parameter values. We iterate through our known parameters
+                        // rather than the trace to maintain consistent ordering and avoid the
+                        // overhead of dynamic address lookups. This is safe because we know
+                        // all parameters exist in the trace (established during initialization).
+                        for param in &parameters {
+                            // Get the parameter value from the trace. This should always succeed
+                            // because we initialized the parameter list from the trace, but we handle
+                            // the error case for robustness.
+                            let site = current_trace.get(&param.address).ok_or_else(|| {
+                                InferenceError::ParameterNotFound(ParameterNotFoundError {
+                                    parameter: param.address.to_string(),
+                                    context: "in trace during sampling",
+                                })
+                            })?;
+                            let param_samples = parameter_samples.get_mut(&param.address).ok_or_else(|| {
+                                InferenceError::ParameterNotFound(ParameterNotFoundError {
+                                    parameter: param.address.to_string(),
+                                    context: "in samples map",
+                                })
+                            })?;
+                            param_samples.push(site.value);
+                        }
                     }
                 }
 
@@ -388,13 +530,15 @@ impl MetropolisHastings {
 
                     let proposal = compact_dist.propose(current_site.value, param.step_size, &mut rng);
 
-                    // Log first few iterations
-                    if i < 5 {
+                    // Log all proposals during warmup to diagnose stuck chains
+                    if i < 20 || i % 100 == 0 {
                         debug!(
                             iteration = i,
+                            chain_id = chain_id,
                             parameter = %param.address,
                             proposed_value = proposal,
                             current_value = current_site.value,
+                            step_size = param.step_size,
                             "Random scan proposal"
                         );
                     }
@@ -407,24 +551,66 @@ impl MetropolisHastings {
                     match proposed_state_result {
                         Ok((proposed_state, delta)) => {
                             // Compute Metropolis-Hastings acceptance ratio
-                            // log(α) = log(p(θ'|x)) - log(p(θ|x)) for symmetric proposals
-                            let log_ratio = proposed_state.log_prob - current_log_prob;
+                            // For transformed proposals (Beta, Gamma), we need Jacobian adjustment:
+                            // log(α) = log(p(θ'|x)) - log(p(θ|x)) + log(q(θ|θ')) - log(q(θ'|θ))
+                            // The proposal ratio term comes from the Jacobian of the transformation
+                            let log_jacobian = compact_dist.log_jacobian_adjustment(current_site.value, proposal);
+                            let log_ratio = proposed_state.log_prob - current_log_prob + log_jacobian;
                             let accept_prob = log_ratio.min(0.0).exp();
 
+                            // Enhanced logging for stuck chain diagnosis
+                            if i < 20 || i % 100 == 0 || accept_prob < 0.01 {
+                                debug!(
+                                    iteration = i,
+                                    chain_id = chain_id,
+                                    parameter = %param.address,
+                                    current_log_prob = current_log_prob,
+                                    proposed_log_prob = proposed_state.log_prob,
+                                    log_jacobian = log_jacobian,
+                                    log_ratio = log_ratio,
+                                    accept_prob = accept_prob,
+                                    "Metropolis-Hastings ratio calculation"
+                                );
+                            }
+
+                            // Log Jacobian adjustment for debugging (only for transformed proposals)
+                            if log_jacobian != 0.0 && (i < 5 || i % 1000 == 0) {
+                                trace!(
+                                    parameter = %param.address,
+                                    distribution = compact_dist.type_name(),
+                                    log_jacobian = log_jacobian,
+                                    "Applied Jacobian adjustment for transformed proposal"
+                                );
+                            }
+
+                            // Adapt step size during first 50% of warmup using dual averaging
+                            // This happens BEFORE accept/reject to use the computed accept_prob
+                            // Stopping adaptation early allows the sampler to stabilize before
+                            // collecting samples, as recommended in Stan and other MCMC packages
+                            if i < config.warmup / 2 {
+                                param.adapt_step_size(accept_prob);
+                            }
+
                             // Accept or reject based on MH criterion
-                            if uniform(0.0, 1.0).sample(&mut rng) < accept_prob {
+                            let u = uniform(0.0, 1.0).sample(&mut rng);
+                            if u < accept_prob {
                                 // ACCEPT: The trace has already been modified in-place
                                 // No need to update_value - it's already done!
                                 current_log_prob = proposed_state.log_prob;
                                 param.accepts += 1;
 
-                                tracing::trace!(
-                                    parameter = %param.address,
-                                    old_value = delta.old_value,
-                                    new_value = proposal,
-                                    accept_prob = accept_prob,
-                                    "Accepted proposal (trace already updated in-place)"
-                                );
+                                if i < 20 || i % 100 == 0 {
+                                    debug!(
+                                        iteration = i,
+                                        chain_id = chain_id,
+                                        parameter = %param.address,
+                                        old_value = delta.old_value,
+                                        new_value = proposal,
+                                        accept_prob = accept_prob,
+                                        uniform_draw = u,
+                                        "ACCEPTED proposal (trace updated)"
+                                    );
+                                }
                             } else {
                                 // REJECT: Rollback the trace to its original state
                                 current_trace.rollback_proposal(&delta).map_err(|_| {
@@ -433,13 +619,18 @@ impl MetropolisHastings {
                                     )
                                 })?;
 
-                                tracing::trace!(
-                                    parameter = %param.address,
-                                    proposed_value = proposal,
-                                    current_value = delta.old_value,
-                                    accept_prob = accept_prob,
-                                    "Rejected proposal and rolled back trace"
-                                );
+                                if i < 20 || i % 100 == 0 {
+                                    debug!(
+                                        iteration = i,
+                                        chain_id = chain_id,
+                                        parameter = %param.address,
+                                        proposed_value = proposal,
+                                        current_value = delta.old_value,
+                                        accept_prob = accept_prob,
+                                        uniform_draw = u,
+                                        "REJECTED proposal (trace rolled back)"
+                                    );
+                                }
                             }
                         }
                         Err(InferenceError::NumericalInstability(_)) => {
@@ -456,23 +647,36 @@ impl MetropolisHastings {
                     }
                 }
 
-                // Adapt step sizes during warmup
-                if i < config.warmup && i > 0 && i % 50 == 0 {
-                    param.adapt_step_size();
-
-                    if i % 200 == 0 {
-                        debug!(
-                            parameter = %param.address,
-                            acceptance_rate = format!("{:.1}%", param.acceptance_rate() * 100.0),
-                            step_size = param.step_size,
-                            "Warmup adaptation"
-                        );
-                    }
+                // Log adaptation progress periodically during adaptation phase
+                if i < config.warmup / 2 && i > 0 && i % 200 == 0 {
+                    debug!(
+                        parameter = %param.address,
+                        acceptance_rate = format!("{:.1}%", param.acceptance_rate() * 100.0),
+                        step_size = param.step_size,
+                        target_accept = param.dual_avg_state.target_accept,
+                        dual_avg_iter = param.dual_avg_state.iteration,
+                        adaptation_progress = format!("{:.0}%", 100.0 * i as f64 / (config.warmup / 2) as f64),
+                        "Dual averaging adaptation progress (first 50% of warmup)"
+                    );
                 }
 
                 // Update progress
                 if let Some(p) = progress {
                     p.fetch_add(1, Ordering::Relaxed);
+                }
+
+                // Finalize step sizes when adaptation period ends (50% of warmup)
+                if i == config.warmup / 2 - 1 {
+                    // Use the averaged step size from dual averaging for the rest of sampling
+                    param.step_size = param.final_step_size();
+                    debug!(
+                        parameter = %param.address,
+                        adaptation_accepts = param.accepts,
+                        adaptation_proposals = param.proposals,
+                        final_step_size = param.step_size,
+                        adaptation_iterations = config.warmup / 2,
+                        "Finalized step size after adaptation period (50% of warmup)"
+                    );
                 }
 
                 // Mark frame boundary for tracy iteration timing
@@ -492,6 +696,9 @@ impl MetropolisHastings {
         info!(
             chain_id = chain_id,
             acceptance_rate = format!("{:.1}%", 100.0 * acceptance_rate),
+            thinning = config.thin,
+            stored_samples = samples.len(),
+            total_post_warmup_iters = config.samples,
             "Random scan chain completed"
         );
 
@@ -544,9 +751,16 @@ impl MetropolisHastings {
     ///
     /// Takes a seed to ensure deterministic initialization and optional capacity
     /// hint for arena-like trace allocation optimization.
+    ///
+    /// # Initialization Methods
+    ///
+    /// - `FromPrior`: Sample initial values from the prior distributions (default)
+    /// - `Fixed(value)`: Initialize all parameters to a fixed value
+    /// - `Dispersed{center, scale}`: Initialize with random dispersion around center
     fn initialize_all_parameters<F>(
         program: &F,
         seed: u64,
+        init_method: &InitMethod,
         capacity_hint: Option<usize>,
     ) -> Result<(Vec<ParameterInfo>, ExecutionTrace, usize), InferenceError>
     where
@@ -579,7 +793,111 @@ impl MetropolisHastings {
             return Err(InferenceError::Algorithm("No sampled parameters found in trace".into()));
         }
 
-        info!(parameter_count = all_params.len(), "Found parameters in model");
+        info!(
+            parameter_count = all_params.len(),
+            init_method = ?init_method,
+            "Found parameters in model, applying initialization method"
+        );
+
+        // Apply initialization method if not FromPrior
+        let (final_trace, final_output_value) = match init_method {
+            InitMethod::FromPrior => {
+                // Use the values sampled from the prior
+                (trace.clone(), output_value)
+            }
+            InitMethod::Fixed(fixed_value) => {
+                // Initialize all parameters to a fixed value
+                debug!(fixed_value = fixed_value, "Applying Fixed initialization");
+
+                // Clone trace for modification
+                let mut modified_trace = trace.clone();
+
+                // Update all parameter values with the fixed value
+                for param_site in &all_params {
+                    // Clamp value to valid range based on distribution type
+                    let bounded_value = Self::clamp_to_distribution_bounds(
+                        *fixed_value,
+                        param_site.distribution.type_name(),
+                        &param_site.distribution,
+                    );
+
+                    debug!(
+                        address = %param_site.address,
+                        distribution = param_site.distribution.type_name(),
+                        original_value = fixed_value,
+                        bounded_value = bounded_value,
+                        "Setting fixed parameter value"
+                    );
+
+                    modified_trace
+                        .update_value(&param_site.address, bounded_value, 0.0)
+                        .map_err(|e| {
+                            InferenceError::Algorithm(format!("Failed to update parameter value: {e}").into())
+                        })?;
+                }
+
+                // Re-run program to compute correct log probabilities
+                let mut replay_ctx = MCMCContext::with_seed(seed);
+                replay_ctx.set_replay_trace(modified_trace);
+                let new_output = program(&mut replay_ctx).map_err(|e| {
+                    InferenceError::ProgramExecution(ProgramExecutionError {
+                        context: "Failed to re-run program with fixed initialization",
+                        source: Box::new(e),
+                    })
+                })?;
+
+                (replay_ctx.trace().clone(), new_output)
+            }
+            InitMethod::Dispersed { center, scale } => {
+                // Initialize with random dispersion around center
+                debug!(center = center, scale = scale, "Applying Dispersed initialization");
+
+                // Clone trace for modification
+                let mut modified_trace = trace.clone();
+
+                // Create RNG for dispersed initialization
+                let mut rng = new_rng_seeded(seed.wrapping_add(42)); // Different seed for dispersion
+                use aleator_core::distributions::normal;
+
+                // Update all parameter values with dispersed values
+                for param_site in &all_params {
+                    let init_value = normal(*center, *scale).sample(&mut rng);
+
+                    // Clamp value to valid range based on distribution type
+                    let bounded_value = Self::clamp_to_distribution_bounds(
+                        init_value,
+                        param_site.distribution.type_name(),
+                        &param_site.distribution,
+                    );
+
+                    debug!(
+                        address = %param_site.address,
+                        distribution = param_site.distribution.type_name(),
+                        original_value = init_value,
+                        bounded_value = bounded_value,
+                        "Setting dispersed parameter value"
+                    );
+
+                    modified_trace
+                        .update_value(&param_site.address, bounded_value, 0.0)
+                        .map_err(|e| {
+                            InferenceError::Algorithm(format!("Failed to update parameter value: {e}").into())
+                        })?;
+                }
+
+                // Re-run program to compute correct log probabilities
+                let mut replay_ctx = MCMCContext::with_seed(seed);
+                replay_ctx.set_replay_trace(modified_trace);
+                let new_output = program(&mut replay_ctx).map_err(|e| {
+                    InferenceError::ProgramExecution(ProgramExecutionError {
+                        context: "Failed to re-run program with dispersed initialization",
+                        source: Box::new(e),
+                    })
+                })?;
+
+                (replay_ctx.trace().clone(), new_output)
+            }
+        };
 
         // Create ParameterInfo for each parameter
         let mut parameters = Vec::with_capacity(all_params.len());
@@ -597,12 +915,51 @@ impl MetropolisHastings {
             parameters.push(ParameterInfo::from_site(param_site));
 
             // Find which parameter corresponds to the output
-            if (param_site.value - output_value).abs() < 1e-10 {
+            if (param_site.value - final_output_value).abs() < 1e-10 {
                 output_idx = i;
             }
         }
 
-        Ok((parameters, trace.clone(), output_idx))
+        Ok((parameters, final_trace, output_idx))
+    }
+
+    /// Clamp a value to valid bounds for a given distribution type.
+    ///
+    /// This ensures that initial values respect the mathematical constraints
+    /// of each distribution type, preventing invalid states during initialization.
+    fn clamp_to_distribution_bounds(
+        value: f64,
+        distribution_type: &str,
+        distribution: &super::exact_conditional::CompactDistribution,
+    ) -> f64 {
+        match distribution_type {
+            "Beta" | "Uniform" => {
+                // Beta and Uniform need values in [0, 1]
+                value.clamp(1e-8, 1.0 - 1e-8)
+            }
+            "Gamma" | "Exponential" => {
+                // Gamma and Exponential need positive values
+                value.max(1e-8)
+            }
+            "Bernoulli" => {
+                // Bernoulli is binary, so map to 0 or 1
+                if value >= 0.5 { 1.0 } else { 0.0 }
+            }
+            "Categorical" => {
+                // Categorical needs integer values in valid range
+                if let Some(k) = distribution.num_categories() {
+                    // Ensure value is in [0, k-1]
+                    value.abs().rem_euclid(k as f64).floor().min((k - 1) as f64)
+                } else {
+                    // Fallback if not a categorical (shouldn't happen)
+                    value.abs().floor()
+                }
+            }
+            _ => {
+                // Normal and other unbounded distributions
+                value
+            }
+        }
     }
 
     /// Evaluate the program at a specific parameter value using delta-based optimization.
@@ -936,7 +1293,8 @@ impl MCMCSampler for MetropolisHastings {
         if let Some(first_chain_params) = all_param_samples.first() {
             // Use a deterministic seed for metadata extraction
             let metadata_seed = config.seed.unwrap_or(0);
-            let (init_params, init_trace, _) = Self::initialize_all_parameters(&program, metadata_seed, None)?;
+            let (init_params, init_trace, _) =
+                Self::initialize_all_parameters(&program, metadata_seed, &config.init_method, None)?;
 
             // Pre-size our collections for efficiency
             parameter_samples.metadata.reserve(init_params.len());
