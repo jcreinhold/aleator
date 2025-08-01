@@ -415,13 +415,14 @@ impl CompactDistribution {
     pub fn log_jacobian_adjustment(&self, current: f64, proposed: f64) -> f64 {
         match self.tag {
             DistributionTag::Beta => {
-                // Logit transform Jacobian: 1/(x(1-x))
+                // Logit transform Jacobian: |dy/dx| = 1/(x(1-x))
                 // log adjustment = log(|J(current)|) - log(|J(proposed)|)
+                // Since J = 1/(x(1-x)), log(J) = -log(x(1-x))
                 let safe_current = current.clamp(1e-8, 1.0 - 1e-8);
                 let safe_proposed = proposed.clamp(1e-8, 1.0 - 1e-8);
 
-                let log_j_current = (safe_current * (1.0 - safe_current)).ln();
-                let log_j_proposed = (safe_proposed * (1.0 - safe_proposed)).ln();
+                let log_j_current = -(safe_current * (1.0 - safe_current)).ln();
+                let log_j_proposed = -(safe_proposed * (1.0 - safe_proposed)).ln();
 
                 log_j_current - log_j_proposed
             }
