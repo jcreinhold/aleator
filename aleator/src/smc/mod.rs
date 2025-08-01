@@ -6,17 +6,20 @@
 pub mod algorithm;
 pub mod config;
 pub mod context;
+pub mod dynamic_model;
 pub mod error;
 pub mod particle;
 pub mod resampling;
 pub mod result;
 pub mod trace;
+pub mod trace_generator;
 pub mod weights;
 
 // Public API exports
 pub use algorithm::{SMC, StreamingSMC};
 pub use config::{ResamplingMethod, SMCConfig};
 pub use context::SMCContext;
+pub use dynamic_model::DynamicModelAdapter;
 pub use error::SMCError;
 pub use particle::{Particle, ParticleMut, ParticleSet};
 pub use resampling::{
@@ -25,6 +28,7 @@ pub use resampling::{
 };
 pub use result::{SMCResult, SMCStep};
 pub use trace::{SMCTrace, TraceSite};
+pub use trace_generator::{EmptyGenerator, TimeIndexedGenerator, TraceGenerator};
 pub use weights::{effective_sample_size, normalize_log_weights, should_resample};
 
 // Re-export core types for convenience

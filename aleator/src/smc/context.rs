@@ -6,6 +6,7 @@
 //! weight calculations.
 
 use super::trace::SMCTrace;
+use super::trace_generator::TraceGenerator;
 use aleator_core::{Context, ContextError, Distribution, IntoAddress, new_rng_seeded};
 use fastrand::Rng;
 
@@ -148,6 +149,16 @@ impl SMCContext {
         self.obs_log_lik = 0.0;
     }
 
+    /// Set a trace for replay with a custom generator.
+    ///
+    /// The generator will provide values for addresses not present in the original trace.
+    pub fn set_replay_trace_with_generator(&mut self, mut trace: SMCTrace, generator: Box<dyn TraceGenerator>) {
+        trace.set_generator(generator);
+        self.replay_trace = Some(trace);
+        self.trace = SMCTrace::new();
+        self.obs_log_lik = 0.0;
+    }
+
     /// Clear the context for reuse
     ///
     /// Resets the trace and observation likelihood while preserving
@@ -175,8 +186,15 @@ impl Context for SMCContext {
 
         // Check if we're in replay mode
         let value = if let Some(replay_trace) = &self.replay_trace {
-            // Get value from replay trace
-            replay_trace.get(&addr).ok_or(ContextError::AddressMissing(addr))?
+            // Try to get value from replay trace
+            match replay_trace.get(&addr) {
+                Some(v) => v,
+                None => {
+                    // Not in trace - this is a new dynamic address
+                    // Sample fresh value
+                    distribution.sample(&mut self.rng)
+                }
+            }
         } else {
             // Sample from distribution
             distribution.sample(&mut self.rng)

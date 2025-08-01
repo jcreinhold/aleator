@@ -22,15 +22,10 @@
 //! 3. **Clone Optimization**: Designed for efficient cloning as this is the
 //!    primary operation during resampling.
 
+use super::trace_generator::TraceGenerator;
 use aleator_core::{Address, ContextError};
 use fxhash::FxHashMap;
-use smallvec::SmallVec;
-
-/// Number of sites to store inline before heap allocation.
-///
-/// Chosen to balance memory usage vs allocation overhead for typical models.
-/// Most simple models have <16 random variables.
-const INLINE_SITE_CAPACITY: usize = 16;
+use std::cell::RefCell;
 
 /// A recorded sample or observation in the execution trace.
 #[derive(Clone, Debug)]
@@ -45,24 +40,36 @@ pub struct TraceSite {
     pub is_observation: bool,
 }
 
-/// SMC execution trace optimized for particle filtering.
-///
-/// This trace stores the complete execution path of a probabilistic program,
-/// including both sampled parameters and observed data. It's designed for
-/// efficient cloning during resampling operations.
-#[derive(Clone, Debug)]
-pub struct SMCTrace {
-    /// Sites stored inline for small models.
-    ///
-    /// `SmallVec` avoids heap allocation for models with fewer than
-    /// `INLINE_SITE_CAPACITY` random variables.
-    sites: SmallVec<[TraceSite; INLINE_SITE_CAPACITY]>,
+/// Default generator that provides no values.
+#[derive(Debug, Clone)]
+struct NullGenerator;
 
-    /// Index for O(1) site lookup.
-    ///
-    /// Maps addresses to indices in the sites vector for fast access
-    /// during trace replay.
-    site_index: FxHashMap<Address, usize>,
+impl TraceGenerator for NullGenerator {
+    fn generate(&self, _: &Address) -> Option<(f64, f64)> {
+        None
+    }
+
+    fn clone_box(&self) -> Box<dyn TraceGenerator> {
+        Box::new(self.clone())
+    }
+}
+
+/// SMC execution trace optimized for particle filtering with dynamic model support.
+///
+/// This trace uses lazy evaluation to support dynamic models where addresses
+/// appear at different time steps. All traces are lazy by default for simplicity
+/// and performance consistency.
+#[derive(Debug)]
+pub struct SMCTrace {
+    /// Materialized values (explicitly sampled or observed).
+    materialized: FxHashMap<Address, TraceSite>,
+
+    /// Generator for addresses not yet materialized.
+    generator: Box<dyn TraceGenerator>,
+
+    /// Cache for generated values to avoid recomputation.
+    /// Uses interior mutability for lazy evaluation.
+    cache: RefCell<FxHashMap<Address, TraceSite>>,
 
     /// Total log probability of this trace.
     ///
@@ -74,11 +81,7 @@ impl SMCTrace {
     /// Create a new empty trace.
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            sites: SmallVec::new(),
-            site_index: FxHashMap::default(),
-            total_log_prob: 0.0,
-        }
+        Self::with_generator(Box::new(NullGenerator))
     }
 
     /// Create a trace with pre-allocated capacity.
@@ -88,10 +91,32 @@ impl SMCTrace {
     #[allow(clippy::default_trait_access)]
     pub fn with_capacity(capacity: usize) -> Self {
         Self {
-            sites: SmallVec::with_capacity(capacity),
-            site_index: FxHashMap::with_capacity_and_hasher(capacity, Default::default()),
+            materialized: FxHashMap::with_capacity_and_hasher(capacity, Default::default()),
+            generator: Box::new(NullGenerator),
+            cache: RefCell::new(FxHashMap::default()),
             total_log_prob: 0.0,
         }
+    }
+
+    /// Create a new trace with a generator.
+    ///
+    /// The generator will be called to provide values for addresses not
+    /// materialized in the trace.
+    pub fn with_generator(generator: Box<dyn TraceGenerator>) -> Self {
+        Self {
+            materialized: FxHashMap::default(),
+            generator,
+            cache: RefCell::new(FxHashMap::default()),
+            total_log_prob: 0.0,
+        }
+    }
+
+    /// Set a new generator for this trace.
+    ///
+    /// This replaces the existing generator and clears the cache.
+    pub fn set_generator(&mut self, generator: Box<dyn TraceGenerator>) {
+        self.generator = generator;
+        self.cache.borrow_mut().clear();
     }
 
     /// Add a sample site to the trace.
@@ -100,18 +125,19 @@ impl SMCTrace {
     ///
     /// Returns error if the address already exists in the trace.
     pub fn add_sample(&mut self, address: Address, value: f64, log_prob: f64) -> Result<(), ContextError> {
-        if self.site_index.contains_key(&address) {
+        if self.materialized.contains_key(&address) {
             return Err(ContextError::AddressReuse(address));
         }
 
-        let index = self.sites.len();
-        self.sites.push(TraceSite {
+        self.materialized.insert(
             address,
-            value,
-            log_prob,
-            is_observation: false,
-        });
-        self.site_index.insert(address, index);
+            TraceSite {
+                address,
+                value,
+                log_prob,
+                is_observation: false,
+            },
+        );
         self.total_log_prob += log_prob;
 
         Ok(())
@@ -123,18 +149,19 @@ impl SMCTrace {
     ///
     /// Returns error if the address already exists in the trace.
     pub fn add_observation(&mut self, address: Address, value: f64, log_prob: f64) -> Result<(), ContextError> {
-        if self.site_index.contains_key(&address) {
+        if self.materialized.contains_key(&address) {
             return Err(ContextError::AddressReuse(address));
         }
 
-        let index = self.sites.len();
-        self.sites.push(TraceSite {
+        self.materialized.insert(
             address,
-            value,
-            log_prob,
-            is_observation: true,
-        });
-        self.site_index.insert(address, index);
+            TraceSite {
+                address,
+                value,
+                log_prob,
+                is_observation: true,
+            },
+        );
         self.total_log_prob += log_prob;
 
         Ok(())
@@ -143,16 +170,36 @@ impl SMCTrace {
     /// Get the value at an address if it exists.
     #[must_use]
     pub fn get(&self, address: &Address) -> Option<f64> {
-        self.site_index
-            .get(address)
-            .and_then(|&index| self.sites.get(index))
-            .map(|site| site.value)
+        // Check materialized first
+        if let Some(site) = self.materialized.get(address) {
+            return Some(site.value);
+        }
+
+        // Check cache
+        let mut cache_mut = self.cache.borrow_mut();
+        if let Some(site) = cache_mut.get(address) {
+            return Some(site.value);
+        }
+
+        // Try to generate
+        if let Some((value, log_prob)) = self.generator.generate(address) {
+            let site = TraceSite {
+                address: *address,
+                value,
+                log_prob,
+                is_observation: false,
+            };
+            cache_mut.insert(*address, site);
+            Some(value)
+        } else {
+            None
+        }
     }
 
     /// Get a site by address.
     #[must_use]
     pub fn get_site(&self, address: &Address) -> Option<&TraceSite> {
-        self.site_index.get(address).and_then(|&index| self.sites.get(index))
+        self.materialized.get(address)
     }
 
     /// Get the total log probability.
@@ -161,30 +208,41 @@ impl SMCTrace {
         self.total_log_prob
     }
 
-    /// Get the number of sites in the trace.
+    /// Get the number of materialized sites in the trace.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.sites.len()
+        self.materialized.len()
     }
 
-    /// Check if the trace is empty.
+    /// Check if the trace has no materialized sites.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.sites.is_empty()
+        self.materialized.is_empty()
     }
 
-    /// Iterate over all sites in order.
+    /// Iterate over all materialized sites.
     pub fn sites(&self) -> impl Iterator<Item = &TraceSite> {
-        self.sites.iter()
+        self.materialized.values()
     }
 
     /// Clear the trace for reuse.
     ///
     /// Retains allocated capacity to avoid reallocation.
     pub fn clear(&mut self) {
-        self.sites.clear();
-        self.site_index.clear();
+        self.materialized.clear();
+        self.cache.borrow_mut().clear();
         self.total_log_prob = 0.0;
+    }
+}
+
+impl Clone for SMCTrace {
+    fn clone(&self) -> Self {
+        Self {
+            materialized: self.materialized.clone(),
+            generator: self.generator.clone_box(),
+            cache: RefCell::new(self.cache.borrow().clone()),
+            total_log_prob: self.total_log_prob,
+        }
     }
 }
 
@@ -236,7 +294,7 @@ mod tests {
 
     #[test]
     fn test_efficient_cloning() {
-        let mut trace = SMCTrace::with_capacity(10);
+        let mut trace = SMCTrace::new();
 
         // Add multiple sites
         for i in 0..10 {

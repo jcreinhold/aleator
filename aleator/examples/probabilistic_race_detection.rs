@@ -202,12 +202,16 @@ fn race_detection_model(
 
                 if start_prob > 0.3 {
                     // Choose memory address to access
-                    let addr_idx = ctx.sample(
-                        format!("thread_{thread_id}_addr"),
-                        &uniform_categorical(cfg.memory_addresses.len()),
-                    )? as usize;
-
-                    let address = cfg.memory_addresses[addr_idx];
+                    let address = if cfg.memory_addresses.len() == 1 {
+                        // Single address case - no need to sample
+                        cfg.memory_addresses[0]
+                    } else {
+                        let addr_idx = ctx.sample(
+                            format!("thread_{thread_id}_addr"),
+                            &uniform_categorical(cfg.memory_addresses.len()),
+                        )? as usize;
+                        cfg.memory_addresses[addr_idx]
+                    };
 
                     // Determine if read or write
                     let is_write =

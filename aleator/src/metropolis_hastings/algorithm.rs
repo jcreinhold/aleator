@@ -45,6 +45,9 @@ use std::thread;
 use std::time::Instant;
 use tracing::{debug, info, instrument, trace, warn};
 
+/// Result type for chain execution
+type ChainResult = (Vec<f64>, FxHashMap<Address, Vec<f64>>, f64);
+
 /// Information about a parameter in the model.
 ///
 /// This tracks everything needed to perform parameter-specific proposals
@@ -205,7 +208,7 @@ impl MetropolisHastings {
         config: &MCMCConfig,
         chain_id: usize,
         progress: Option<&AtomicUsize>,
-    ) -> Result<(Vec<f64>, FxHashMap<Address, Vec<f64>>, f64), InferenceError>
+    ) -> Result<ChainResult, InferenceError>
     where
         F: Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync,
     {
