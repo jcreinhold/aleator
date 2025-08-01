@@ -352,7 +352,7 @@ impl CompactDistribution {
                 // Uniform selection over all categories
                 // Ensures equal exploration probability
                 let k = self.param1 as usize;
-                (rng.f64() * k as f64).floor().min((k - 1) as f64)
+                (rng.f64() * k as f64).floor().min((k.saturating_sub(1)) as f64)
             }
 
             DistributionTag::Custom => {

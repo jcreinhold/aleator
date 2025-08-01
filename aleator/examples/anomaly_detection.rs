@@ -6,6 +6,7 @@
 //!
 //! Run with: `cargo run --example anomaly_detection`
 
+#![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::indexing_slicing)]
 
 use aleator::prelude::*;

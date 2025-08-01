@@ -142,7 +142,7 @@ impl<T: Clone> ParticleSet<T> {
         self.traces.push(particle.trace);
         self.log_weights.push(particle.log_weight);
         self.values.push(particle.value);
-        self.count += 1;
+        self.count = self.count.saturating_add(1);
 
         trace!("Added particle {}/{}", self.count, self.capacity);
     }
@@ -247,7 +247,7 @@ impl<T: Clone> ParticleSet<T> {
     /// Ensures that the particle set can hold at least `additional` more particles
     /// without reallocation. Useful when particle count needs to grow dynamically.
     pub fn reserve(&mut self, additional: usize) {
-        let new_capacity = self.count + additional;
+        let new_capacity = self.count.saturating_add(additional);
         if new_capacity > self.capacity {
             self.traces.reserve(additional);
             self.log_weights.reserve(additional);
@@ -270,7 +270,7 @@ impl<T: Clone> Iterator for ParticleIter<'_, T> {
 
     fn next(&mut self) -> Option<Self::Item> {
         let particle = self.particle_set.get(self.index)?;
-        self.index += 1;
+        self.index = self.index.saturating_add(1);
         Some(particle)
     }
 

@@ -14,7 +14,7 @@ use super::{
 };
 use aleator_core::ContextError;
 use aleator_core::sampling::new_rng_seeded;
-use rayon::prelude::*;
+use std::thread;
 use std::time::Instant;
 use tracing::{info, trace, warn};
 
@@ -119,19 +119,22 @@ impl SMC {
         });
         let mut rng = new_rng_seeded(seed);
 
-        // Configure parallel execution
-        if let Some(threads) = config.num_threads {
-            rayon::ThreadPoolBuilder::new().num_threads(threads).build_global().ok(); // Ignore error if pool already exists
-        }
+        // Note: Thread count is used when spawning threads, not as a global pool
+        let num_threads = config.num_threads.unwrap_or_else(|| {
+            std::thread::available_parallelism()
+                .map(std::num::NonZero::get)
+                .unwrap_or(4)
+        });
 
         // Process each observation
         for (t, observation) in observations.iter().enumerate() {
-            if config.progress && t % std::cmp::max(1, n_obs / 20) == 0 {
+            let progress_interval = std::cmp::max(1, n_obs.checked_div(20).unwrap_or(1));
+            if config.progress && n_obs > 0 && (t.checked_rem(progress_interval) == Some(0)) {
                 info!(
                     "Processing observation {}/{} ({:.1}%)",
-                    t + 1,
+                    t.saturating_add(1),
                     n_obs,
-                    100.0 * f64::from((t + 1) as u32) / f64::from(n_obs as u32)
+                    100.0 * f64::from(t.saturating_add(1) as u32) / f64::from(n_obs as u32)
                 );
             }
 
@@ -146,10 +149,18 @@ impl SMC {
                     n_particles,
                     &mut rng,
                     config.parallel_execution,
+                    num_threads,
                 )?;
             } else {
                 // Advance existing particles
-                Self::advance_particles(&mut particles, &program, observation, t, config.parallel_execution)?;
+                Self::advance_particles(
+                    &mut particles,
+                    &program,
+                    observation,
+                    t,
+                    config.parallel_execution,
+                    num_threads,
+                )?;
             }
 
             // Normalize weights and update marginal likelihood
@@ -178,7 +189,7 @@ impl SMC {
             effective_sample_sizes.push(ess);
 
             // Check if resampling needed
-            if should_resample(particles.weights(), config.resampling_threshold) {
+            let resampled = if should_resample(particles.weights(), config.resampling_threshold) {
                 trace!("Resampling at step {} (ESS = {:.1})", t, ess);
 
                 // Perform resampling
@@ -198,6 +209,17 @@ impl SMC {
                 // Resample particles
                 Self::resample_particles(&mut particles, &indices);
                 resampling_times.push(t);
+                true
+            } else {
+                false
+            };
+
+            // Invoke progress callback if provided
+            if let Some(ref callback) = config.progress_callback {
+                if !callback(t, n_particles, ess, resampled) {
+                    info!("SMC terminated early by progress callback at step {}", t);
+                    break;
+                }
             }
         }
 
@@ -235,6 +257,7 @@ impl SMC {
         n_particles: usize,
         rng: &mut fastrand::Rng,
         parallel: bool,
+        num_threads: usize,
     ) -> Result<(), SMCError>
     where
         F: Fn(&mut SMCContext, &O, Option<&T>, usize) -> Result<T, ContextError> + Send + Sync,
@@ -244,63 +267,129 @@ impl SMC {
         trace!("Initializing {} particles", n_particles);
 
         if parallel {
-            // Parallel initialization
-            let seeds: Vec<u64> = (0..n_particles).map(|_| rng.u64(..)).collect();
+            // Parallel initialization using std::thread for better control
+            // Divide work evenly among threads
+            let chunk_size = n_particles.div_ceil(num_threads);
 
-            let results: Vec<_> = seeds
-                .par_iter()
-                .map(|&seed| {
-                    let mut ctx = SMCContext::with_seed(seed);
+            // Generate seeds for each thread
+            let thread_seeds: Vec<u64> = (0..num_threads).map(|_| rng.u64(..)).collect();
 
-                    match program(&mut ctx, observation, None, time) {
-                        Ok(value) => {
-                            // SMCContext tracks observation likelihood for us!
-                            let obs_log_lik = ctx.observation_log_likelihood();
+            // Use scoped threads to safely borrow program
+            let results: Vec<Result<Particle<T>, ContextError>> =
+                thread::scope(|s| -> Result<Vec<Result<Particle<T>, ContextError>>, SMCError> {
+                    let handles: Vec<_> = thread_seeds
+                        .into_iter()
+                        .enumerate()
+                        .map(|(thread_id, thread_seed)| {
+                            let program_ref = &program;
+                            let observation_ref = observation;
 
-                            // Particles start with log weight = observation likelihood
-                            // The marginal likelihood calculation handles the 1/N factor
-                            Ok(Particle {
-                                trace: ctx.clone_trace(),
-                                log_weight: obs_log_lik,
-                                value,
+                            s.spawn(move || {
+                                // Calculate particle range for this thread
+                                let start = thread_id.saturating_mul(chunk_size);
+                                let end = start.saturating_add(chunk_size).min(n_particles);
+
+                                // Skip if this thread has no work
+                                if start >= n_particles {
+                                    return Vec::new();
+                                }
+
+                                // Create thread-local RNG
+                                let mut thread_rng = fastrand::Rng::with_seed(thread_seed);
+                                let mut thread_results = Vec::with_capacity(end.saturating_sub(start));
+
+                                // Generate particles for this thread
+                                for _ in start..end {
+                                    let particle_seed = thread_rng.u64(..);
+                                    let mut ctx = SMCContext::with_seed(particle_seed);
+
+                                    match program_ref(&mut ctx, observation_ref, None, time) {
+                                        Ok(value) => {
+                                            // SMCContext tracks observation likelihood for us
+                                            let obs_log_lik = ctx.observation_log_likelihood();
+
+                                            thread_results.push(Ok(Particle {
+                                                trace: ctx.clone_trace(),
+                                                log_weight: obs_log_lik,
+                                                value,
+                                            }));
+                                        }
+                                        Err(e) => {
+                                            thread_results.push(Err(e));
+                                        }
+                                    }
+                                }
+
+                                thread_results
                             })
-                        }
-                        Err(e) => Err(e),
-                    }
-                })
-                .collect();
+                        })
+                        .collect();
 
-            // Add successful particles
+                    // Collect results from all threads
+                    let mut all_results = Vec::with_capacity(n_particles);
+                    for handle in handles {
+                        match handle.join() {
+                            Ok(thread_results) => all_results.extend(thread_results),
+                            Err(_) => return Err(SMCError::Algorithm("Worker thread panicked".into())),
+                        }
+                    }
+                    Ok(all_results)
+                })?;
+
+            // Process results with fail-fast error handling
+            let mut error_count: usize = 0;
+            let mut first_error = None;
+
             for result in results {
                 match result {
                     Ok(particle) => particles.push(particle),
                     Err(e) => {
-                        warn!("Particle initialization failed: {}", e);
-                        // Create a particle with -inf weight
-                        let mut ctx = SMCContext::new();
-                        if let Ok(value) = program(&mut ctx, observation, None, time) {
-                            particles.push(Particle {
-                                trace: ctx.clone_trace(),
-                                log_weight: f64::NEG_INFINITY,
-                                value,
-                            });
-                        } else {
-                            return Err(SMCError::Context(e));
+                        error_count = error_count.saturating_add(1);
+                        if first_error.is_none() {
+                            first_error = Some(e);
                         }
                     }
                 }
             }
+
+            // Fail fast if initialization failure rate is too high
+            if error_count > 0 {
+                let error_rate = error_count as f64 / n_particles as f64;
+                warn!(
+                    "Particle initialization: {} of {} particles failed ({:.1}%)",
+                    error_count,
+                    n_particles,
+                    error_rate * 100.0
+                );
+
+                if error_rate > 0.1 {
+                    // More than 10% failure rate indicates systematic issue
+                    if let Some(e) = first_error {
+                        return Err(SMCError::Context(e));
+                    }
+                    return Err(SMCError::Algorithm("High failure rate with no specific error".into()));
+                }
+            }
+
+            // Ensure we have enough particles to continue
+            if particles.len() < n_particles / 2 {
+                return Err(SMCError::Algorithm(format!(
+                    "Insufficient particles initialized: {} of {} required",
+                    particles.len(),
+                    n_particles
+                )));
+            }
         } else {
-            // Sequential initialization
+            // Sequential initialization with consistent error handling
+            let mut error_count: usize = 0;
+            let mut first_error = None;
+
             for i in 0..n_particles {
                 let mut ctx = SMCContext::with_seed(rng.u64(..));
 
                 match program(&mut ctx, observation, None, time) {
                     Ok(value) => {
-                        // Particles start with log weight = observation likelihood
-                        // The marginal likelihood calculation handles the 1/N factor
                         let obs_log_lik = ctx.observation_log_likelihood();
-
                         particles.push(Particle {
                             trace: ctx.clone_trace(),
                             log_weight: obs_log_lik,
@@ -308,18 +397,20 @@ impl SMC {
                         });
                     }
                     Err(e) => {
-                        warn!("Particle {} initialization failed: {}", i, e);
-                        // Try once more with different seed
-                        let mut ctx = SMCContext::with_seed(rng.u64(..));
-                        match program(&mut ctx, observation, None, time) {
-                            Ok(value) => {
-                                particles.push(Particle {
-                                    trace: ctx.clone_trace(),
-                                    log_weight: f64::NEG_INFINITY,
-                                    value,
-                                });
+                        error_count = error_count.saturating_add(1);
+                        if error_count == 1 {
+                            warn!("Particle {} initialization failed: {}", i, e);
+                            first_error = Some(e);
+                        }
+
+                        // Check if we should fail fast
+                        let error_rate = error_count as f64 / n_particles as f64;
+                        if error_rate > 0.1 {
+                            warn!("High particle initialization failure rate: {:.1}%", error_rate * 100.0);
+                            if let Some(e) = first_error {
+                                return Err(SMCError::Context(e));
                             }
-                            Err(e) => return Err(SMCError::Context(e)),
+                            return Err(SMCError::Algorithm("High failure rate with no specific error".into()));
                         }
                     }
                 }
@@ -339,6 +430,7 @@ impl SMC {
         observation: &O,
         time: usize,
         parallel: bool,
+        num_threads: usize,
     ) -> Result<(), SMCError>
     where
         F: Fn(&mut SMCContext, &O, Option<&T>, usize) -> Result<T, ContextError> + Send + Sync,
@@ -361,34 +453,74 @@ impl SMC {
                 }
             }
 
-            // Process in parallel
-            let results: Vec<_> = traces
-                .into_par_iter()
-                .zip(values.into_par_iter())
-                .zip(log_weights.into_par_iter())
-                .map(|((trace, old_value), old_weight)| {
-                    // Create SMCContext with replay trace
-                    let mut ctx = SMCContext::new();
-                    ctx.set_replay_trace(trace);
+            // Process in parallel using std::thread
+            let n_particles = traces.len();
+            let chunk_size = n_particles.div_ceil(num_threads);
 
-                    // Reset observation likelihood to track only new observation
-                    ctx.reset_observation_likelihood();
+            let results = thread::scope(
+                |s| -> Result<Vec<(super::compact_trace::CompactSMCTrace, f64, T)>, SMCError> {
+                    let handles: Vec<_> = (0..num_threads)
+                        .map(|thread_id| {
+                            let start = thread_id.saturating_mul(chunk_size);
+                            let end = start.saturating_add(chunk_size).min(n_particles);
 
-                    match program(&mut ctx, observation, Some(&old_value), time) {
-                        Ok(new_value) => {
-                            // Get observation likelihood for this step
-                            let obs_log_lik = ctx.observation_log_likelihood();
-                            let new_log_weight = old_weight + obs_log_lik;
+                            // Clone data for this thread
+                            let thread_traces = traces
+                                .get(start..end)
+                                .map(<[super::compact_trace::CompactSMCTrace]>::to_vec)
+                                .unwrap_or_default();
+                            let thread_values = values.get(start..end).map(<[T]>::to_vec).unwrap_or_default();
+                            let thread_log_weights =
+                                log_weights.get(start..end).map(<[f64]>::to_vec).unwrap_or_default();
+                            let program_ref = &program;
+                            let observation_ref = observation;
 
-                            (ctx.clone_trace(), new_log_weight, new_value)
-                        }
-                        Err(e) => {
-                            warn!("Particle failed to advance: {}", e);
-                            (ctx.clone_trace(), f64::NEG_INFINITY, old_value)
+                            s.spawn(move || {
+                                let mut thread_results = Vec::with_capacity(end.saturating_sub(start));
+
+                                for ((trace, old_value), old_weight) in thread_traces
+                                    .into_iter()
+                                    .zip(thread_values.into_iter())
+                                    .zip(thread_log_weights.into_iter())
+                                {
+                                    // Create SMCContext with replay trace
+                                    let mut ctx = SMCContext::new();
+                                    ctx.set_replay_trace(trace);
+
+                                    // Reset observation likelihood to track only new observation
+                                    ctx.reset_observation_likelihood();
+
+                                    match program_ref(&mut ctx, observation_ref, Some(&old_value), time) {
+                                        Ok(new_value) => {
+                                            // Get observation likelihood for this step
+                                            let obs_log_lik = ctx.observation_log_likelihood();
+                                            let new_log_weight = old_weight + obs_log_lik;
+
+                                            thread_results.push((ctx.clone_trace(), new_log_weight, new_value));
+                                        }
+                                        Err(e) => {
+                                            warn!("Particle failed to advance: {}", e);
+                                            thread_results.push((ctx.clone_trace(), f64::NEG_INFINITY, old_value));
+                                        }
+                                    }
+                                }
+
+                                thread_results
+                            })
+                        })
+                        .collect();
+
+                    // Collect results from all threads
+                    let mut all_results = Vec::with_capacity(n_particles);
+                    for handle in handles {
+                        match handle.join() {
+                            Ok(thread_results) => all_results.extend(thread_results),
+                            Err(_) => return Err(SMCError::Algorithm("Worker thread panicked".into())),
                         }
                     }
-                })
-                .collect();
+                    Ok(all_results)
+                },
+            )?;
 
             // Update particles
             particles.clear();
@@ -470,8 +602,8 @@ impl SMC {
         // Count how many times each particle is selected
         let mut multiplicities = vec![0usize; n];
         for &idx in indices {
-            if idx < n {
-                multiplicities[idx] += 1;
+            if let Some(m) = multiplicities.get_mut(idx) {
+                *m = m.saturating_add(1);
             }
         }
 
@@ -500,23 +632,29 @@ impl SMC {
                 continue;
             }
 
-            if multiplicities[idx] == 1 {
-                // This particle is selected exactly once - we can move it
-                if let (Some(trace), Some(value)) = (particles.traces.get(idx), particles.values.get(idx)) {
-                    // We have to clone here because we can't move out of a vec by index
-                    // But this is still more efficient than the previous approach
-                    new_traces.push(trace.clone());
-                    new_values.push(value.clone());
+            match multiplicities.get(idx) {
+                Some(&1) => {
+                    // This particle is selected exactly once - we can move it
+                    if let (Some(trace), Some(value)) = (particles.traces.get(idx), particles.values.get(idx)) {
+                        // We have to clone here because we can't move out of a vec by index
+                        // But this is still more efficient than the previous approach
+                        new_traces.push(trace.clone());
+                        new_values.push(value.clone());
+                    }
+                    // Mark as processed
+                    if let Some(m) = multiplicities.get_mut(idx) {
+                        *m = 0;
+                    }
                 }
-                // Mark as processed
-                multiplicities[idx] = 0;
-            } else if multiplicities[idx] > 1 {
-                // This particle is selected multiple times - clone it
-                if let (Some(trace), Some(value)) = (particles.traces.get(idx), particles.values.get(idx)) {
-                    new_traces.push(trace.clone());
-                    new_values.push(value.clone());
+                Some(&count) if count > 1 => {
+                    // This particle is selected multiple times - clone it
+                    if let (Some(trace), Some(value)) = (particles.traces.get(idx), particles.values.get(idx)) {
+                        new_traces.push(trace.clone());
+                        new_values.push(value.clone());
+                    }
+                    // Don't mark as processed - we need it again
                 }
-                // Don't mark as processed - we need it again
+                _ => {} // Invalid index or count == 0, skip
             }
         }
 
@@ -606,6 +744,13 @@ impl<T: Clone> StreamingSMC<T> {
     {
         trace!("StreamingSMC: Processing observation at time {}", self.time_step);
 
+        // Get number of threads to use
+        let num_threads = self.config.num_threads.unwrap_or_else(|| {
+            std::thread::available_parallelism()
+                .map(std::num::NonZero::get)
+                .unwrap_or(4)
+        });
+
         // First observation - initialize particles
         if self.time_step == 0 {
             SMC::initialize_particles(
@@ -616,6 +761,7 @@ impl<T: Clone> StreamingSMC<T> {
                 self.config.particles,
                 &mut self.rng,
                 self.config.parallel_execution,
+                num_threads,
             )?;
         } else {
             // Advance existing particles
@@ -625,6 +771,7 @@ impl<T: Clone> StreamingSMC<T> {
                 observation,
                 self.time_step,
                 self.config.parallel_execution,
+                num_threads,
             )?;
         }
 
@@ -668,8 +815,19 @@ impl<T: Clone> StreamingSMC<T> {
             false
         };
 
+        // Invoke progress callback if provided
+        if let Some(ref callback) = self.config.progress_callback {
+            if !callback(self.time_step, self.config.particles, ess, resampled) {
+                info!(
+                    "StreamingSMC terminated early by progress callback at step {}",
+                    self.time_step
+                );
+                return Err(SMCError::Algorithm("Terminated by progress callback".to_string()));
+            }
+        }
+
         // Increment time step
-        self.time_step += 1;
+        self.time_step = self.time_step.saturating_add(1);
 
         // Extract current particles for the step result
         let current_particles = (0..self.particles.len())
@@ -681,7 +839,7 @@ impl<T: Clone> StreamingSMC<T> {
             log_likelihood_increment: log_increment,
             ess_before_resampling: ess,
             resampled,
-            time: self.time_step - 1, // Report the step we just processed
+            time: self.time_step.saturating_sub(1), // Report the step we just processed
         })
     }
 

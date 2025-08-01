@@ -6,6 +6,8 @@
 //!
 //! Run with: `cargo run --example retry_strategy`
 
+#![allow(clippy::arithmetic_side_effects)]
+
 use aleator::prelude::*;
 
 /// Represents the outcome of a request attempt

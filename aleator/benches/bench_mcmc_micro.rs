@@ -7,6 +7,7 @@
 //! 3. **Statistical Rigor**: Large sample sizes for reliable measurements
 //! 4. **Regression Testing**: Suitable for performance regression detection
 
+#![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use aleator::metropolis_hastings::MCMCContext;

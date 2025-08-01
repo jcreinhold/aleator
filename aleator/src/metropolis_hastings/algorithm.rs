@@ -323,21 +323,21 @@ impl MetropolisHastings {
     where
         F: Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync,
     {
-        let mut rng = new_rng_seeded(config.seed.unwrap_or(0) + chain_id as u64);
+        let mut rng = new_rng_seeded(config.seed.unwrap_or(0).saturating_add(chain_id as u64));
 
         // Calculate actual number of samples after thinning
         let thinned_samples = config.samples.div_ceil(config.thin); // Round up
         let mut samples = Vec::with_capacity(thinned_samples);
-        let total_iterations = config.warmup + config.samples;
+        let total_iterations = config.warmup.saturating_add(config.samples);
 
         // Calculate rough capacity estimate for arena-like allocation optimization
         // We estimate based on typical model sizes since we don't know parameter count yet
         // This will be refined after parameter discovery
-        let rough_capacity_hint = total_iterations * 10; // Assume ~10 parameters initially
+        let rough_capacity_hint = total_iterations.saturating_mul(10); // Assume ~10 parameters initially
 
         // Initialize chain by extracting ALL parameters
         // Use chain-specific seed for deterministic initialization
-        let init_seed = config.seed.unwrap_or(0) + chain_id as u64;
+        let init_seed = config.seed.unwrap_or(0).saturating_add(chain_id as u64);
         let (mut parameters, template_trace, output_param_idx) = Self::initialize_all_parameters(
             &program,
             init_seed,
@@ -349,7 +349,7 @@ impl MetropolisHastings {
         // Calculate refined capacity estimate now that we know parameter count
         // Each iteration does: 1 sample lookup + 1 proposal evaluation (trace clone + modify)
         // Formula: parameters × iterations × operations_per_iteration
-        let estimated_trace_sites = parameters.len() * total_iterations * 2;
+        let estimated_trace_sites = parameters.len().saturating_mul(total_iterations) << 1;
         let refined_capacity_hint = (estimated_trace_sites as f64 * 1.2) as usize; // 20% buffer
 
         tracing::info!(
@@ -359,7 +359,7 @@ impl MetropolisHastings {
             estimated_sites = estimated_trace_sites,
             initial_capacity_hint = rough_capacity_hint,
             refined_capacity_hint = refined_capacity_hint,
-            memory_estimate_kb = refined_capacity_hint * std::mem::size_of::<ExecutionTrace>() / 1024,
+            memory_estimate_kb = refined_capacity_hint.saturating_mul(std::mem::size_of::<ExecutionTrace>()) / 1024,
             "Refined trace capacity estimate for arena-like allocation optimization"
         );
 
@@ -434,8 +434,8 @@ impl MetropolisHastings {
                 // Store sample after warmup (current state, regardless of whether we update)
                 // Apply thinning: only store every nth sample
                 if i >= config.warmup {
-                    let post_warmup_iter = i - config.warmup;
-                    if post_warmup_iter % config.thin == 0 {
+                    let post_warmup_iter = i.saturating_sub(config.warmup);
+                    if config.thin > 0 && (post_warmup_iter.checked_rem(config.thin) == Some(0)) {
                         let output_param = parameters
                             .get(output_param_idx)
                             .ok_or_else(|| InferenceError::Algorithm("Invalid output parameter index".into()))?;
@@ -445,11 +445,11 @@ impl MetropolisHastings {
                         samples.push(output_site.value);
 
                         // Log stored samples to diagnose stuck chains
-                        if post_warmup_iter < 5 * config.thin {
+                        if post_warmup_iter < config.thin.saturating_mul(5) {
                             debug!(
                                 iteration = i,
                                 chain_id = chain_id,
-                                sample_index = post_warmup_iter / config.thin,
+                                sample_index = post_warmup_iter.checked_div(config.thin).unwrap_or(0),
                                 stored_value = output_site.value,
                                 parameter = %output_param.address,
                                 "Stored sample after warmup"
@@ -525,8 +525,8 @@ impl MetropolisHastings {
                     match Self::sample_discrete_exact(&program, param, support, &mut current_trace, &mut rng) {
                         Ok((new_value, new_log_prob)) => {
                             current_log_prob = new_log_prob;
-                            param.accepts += 1; // Exact sampling always "accepts"
-                            param.proposals += 1;
+                            param.accepts = param.accepts.saturating_add(1); // Exact sampling always "accepts"
+                            param.proposals = param.proposals.saturating_add(1);
 
                             debug!(
                                 parameter = %param.address,
@@ -544,7 +544,7 @@ impl MetropolisHastings {
                     }
                 } else {
                     // Use standard Metropolis-Hastings for continuous parameters
-                    param.proposals += 1;
+                    param.proposals = param.proposals.saturating_add(1);
 
                     let proposal = compact_dist.propose(current_site.value, param.step_size, &mut rng);
 
@@ -618,7 +618,7 @@ impl MetropolisHastings {
                                 // ACCEPT: The trace has already been modified in-place
                                 // No need to update_value - it's already done!
                                 current_log_prob = proposed_state.log_prob;
-                                param.accepts += 1;
+                                param.accepts = param.accepts.saturating_add(1);
 
                                 if i < 20 || i % 100 == 0 {
                                     debug!(
@@ -957,7 +957,11 @@ impl MetropolisHastings {
                 // Categorical needs integer values in valid range
                 if let Some(k) = distribution.num_categories() {
                     // Ensure value is in [0, k-1]
-                    value.abs().rem_euclid(k as f64).floor().min((k - 1) as f64)
+                    value
+                        .abs()
+                        .rem_euclid(k as f64)
+                        .floor()
+                        .min((k.saturating_sub(1)) as f64)
                 } else {
                     // Fallback if not a categorical (shouldn't happen)
                     value.abs().floor()
@@ -1076,7 +1080,7 @@ impl MetropolisHastings {
                 old_total_log_prob = delta.old_total_log_prob,
                 new_total_log_prob = new_total_log_prob,
                 replay_time_us = replay_duration.as_micros(),
-                total_time_us = (delta_duration + apply_duration + replay_duration).as_micros(),
+                total_time_us = delta_duration.saturating_add(apply_duration).saturating_add(replay_duration).as_micros(),
                 "Evaluated proposal using delta approach"
             );
 
@@ -1175,7 +1179,7 @@ impl MetropolisHastings {
                 old_total_log_prob = delta.old_total_log_prob,
                 new_total_log_prob = new_total_log_prob,
                 replay_time_us = replay_duration.as_micros(),
-                total_time_us = (apply_duration + replay_duration).as_micros(),
+                total_time_us = apply_duration.saturating_add(replay_duration).as_micros(),
                 optimization_saved_time_ns = "delta_creation_time_eliminated",
                 "Evaluated proposal using optimized delta approach"
             );
@@ -1325,7 +1329,9 @@ impl MCMCSampler for MetropolisHastings {
         F: Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync,
     {
         let start_time = Instant::now();
-        let total_work = config.chains * (config.warmup + config.samples);
+        let total_work = config
+            .chains
+            .saturating_mul(config.warmup.saturating_add(config.samples));
 
         info!(
             chains = config.chains,
@@ -1474,7 +1480,7 @@ impl MCMCSampler for MetropolisHastings {
 
             debug!(
                 parameter_count = parameter_samples.samples.len(),
-                total_samples = config.chains * config.samples,
+                total_samples = config.chains.saturating_mul(config.samples),
                 "Collected samples for all parameters"
             );
         }

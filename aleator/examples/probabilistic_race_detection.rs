@@ -23,6 +23,7 @@
 //! evolve according to realistic timing distributions, weighted by how well
 //! they match observed system behavior.
 
+#![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::indexing_slicing)]
 
 use aleator::prelude::*;

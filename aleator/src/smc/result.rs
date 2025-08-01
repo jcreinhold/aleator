@@ -188,9 +188,38 @@ impl<T: Clone> SMCResult<T> {
     /// efficiently determine uniqueness without additional constraints on T.
     #[must_use]
     pub const fn unique_particles(&self) -> usize {
-        // TODO: Implement proper uniqueness checking when T: Hash
-        // For now, return total count as upper bound
+        // For types without Hash+Eq, return total count as upper bound
         self.particles.len()
+    }
+
+    /// Get actual number of unique particles for types that support equality comparison
+    ///
+    /// This method requires T to implement Hash and Eq for proper uniqueness checking.
+    /// Use this for accurate diversity metrics when your particle type supports it.
+    ///
+    /// # Example
+    ///
+    /// ```rust,ignore
+    /// let result: SMCResult<Vec<f64>> = smc.run(...)?;
+    /// let unique_count = result.unique_particles_with_hash();
+    /// println!("Particle diversity: {} unique out of {} total",
+    ///          unique_count, result.particles.len());
+    /// ```
+    ///
+    /// Lower values indicate particle degeneracy, which may suggest:
+    /// - Need for more particles
+    /// - Need for MCMC rejuvenation moves
+    /// - Model identifiability issues
+    #[must_use]
+    pub fn unique_particles_with_hash(&self) -> usize
+    where
+        T: std::hash::Hash + Eq,
+    {
+        use std::collections::HashSet;
+
+        let unique_values: HashSet<&T> = self.particles.iter().map(|p| &p.value).collect();
+
+        unique_values.len()
     }
 
     /// Get final effective sample size
@@ -275,6 +304,22 @@ impl<T> SMCStep<T> {
     pub fn values(&self) -> Vec<&T> {
         self.particles.iter().map(|p| &p.value).collect()
     }
+
+    /// Get number of unique particles at this step
+    ///
+    /// Requires T to implement Hash and Eq for proper uniqueness checking.
+    /// Useful for monitoring particle diversity during streaming inference.
+    #[must_use]
+    pub fn unique_particles(&self) -> usize
+    where
+        T: std::hash::Hash + Eq,
+    {
+        use std::collections::HashSet;
+
+        let unique_values: HashSet<&T> = self.particles.iter().map(|p| &p.value).collect();
+
+        unique_values.len()
+    }
 }
 
 impl<T: Clone> SMCStep<T> {
@@ -301,7 +346,7 @@ impl<T: Clone> SMCStep<T> {
 mod tests {
     use super::*;
 
-    fn create_test_particles(values: Vec<f64>, log_weights: Vec<f64>) -> Vec<Particle<f64>> {
+    fn create_test_particles<T: Clone>(values: Vec<T>, log_weights: Vec<f64>) -> Vec<Particle<T>> {
         // Normalize log weights
         let n = log_weights.len() as f64;
         let log_n = n.ln();
@@ -385,5 +430,54 @@ mod tests {
         assert!(summary.contains("Observations: 6"));
         assert!(summary.contains("Log marginal likelihood: -2.5000"));
         assert!(summary.contains("Resampling rate: 33.3%"));
+    }
+
+    #[test]
+    fn test_unique_particles_with_hash() {
+        // Create particles with some duplicates
+        let particles = create_test_particles(
+            vec![1.0, 2.0, 1.0, 3.0, 2.0], // Values with duplicates
+            vec![0.0; 5],                  // Uniform weights
+        );
+
+        let result = SMCResult {
+            particles,
+            log_marginal_likelihood: 0.0,
+            resampling_times: vec![],
+            effective_sample_sizes: vec![5.0],
+            ancestry: None,
+            elapsed_seconds: 1.0,
+            num_observations: 1,
+        };
+
+        // The basic method returns total count
+        assert_eq!(result.unique_particles(), 5);
+
+        // The hash-based method returns actual unique count
+        // Note: f64 doesn't implement Hash, so we need to test with a type that does
+        // For this test we'll use the values converted to strings as a proxy
+        let string_particles = create_test_particles(
+            vec![
+                "a".to_string(),
+                "b".to_string(),
+                "a".to_string(),
+                "c".to_string(),
+                "b".to_string(),
+            ],
+            vec![0.0; 5],
+        );
+
+        let string_result = SMCResult {
+            particles: string_particles,
+            log_marginal_likelihood: 0.0,
+            resampling_times: vec![],
+            effective_sample_sizes: vec![5.0],
+            ancestry: None,
+            elapsed_seconds: 1.0,
+            num_observations: 1,
+        };
+
+        // Should detect only 3 unique values: "a", "b", "c"
+        assert_eq!(string_result.unique_particles_with_hash(), 3);
     }
 }

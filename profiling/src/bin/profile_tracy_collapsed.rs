@@ -289,7 +289,7 @@ fn run_test_suite() -> Result<(), Box<dyn std::error::Error>> {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     eprintln!("ERROR: Tracy feature not enabled!");
     eprintln!("Run with: cargo run --bin profile_tracy_collapsed --features tracy --release");
-    std::process::exit(1);
+    Err("Tracy feature not enabled".into())
 }
 
 #[cfg(feature = "tracy")]

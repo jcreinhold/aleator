@@ -3,6 +3,7 @@
 //! This profiler specifically measures the overhead difference between
 //! `auto()` calls and string interning to quantify the performance gain.
 
+#![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use aleator::metropolis_hastings::MCMCContext;

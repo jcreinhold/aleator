@@ -6,6 +6,26 @@
 use super::resampling::{ResamplingStrategy, SystematicResampling};
 use std::sync::Arc;
 
+/// Progress callback function type for SMC
+///
+/// Called after processing each observation with:
+/// - Current time step (0-indexed)  
+/// - Number of particles
+/// - Effective sample size
+/// - Whether resampling occurred
+///
+/// Returns `true` to continue, `false` to stop early.
+///
+/// # Example
+///
+/// ```rust,ignore
+/// let callback = |t: usize, n_particles: usize, ess: f64, resampled: bool| {
+///     println!("Step {}: ESS = {:.1}/{} (resampled: {})", t, ess, n_particles, resampled);
+///     true // Continue processing
+/// };
+/// ```
+pub type ProgressCallback = Box<dyn Fn(usize, usize, f64, bool) -> bool + Send + Sync>;
+
 /// SMC algorithm configuration
 ///
 /// Controls particle count, resampling behavior, parallelization, and diagnostics.
@@ -21,7 +41,6 @@ use std::sync::Arc;
 ///     .parallel(true)
 ///     .store_genealogy(true);
 /// ```
-#[derive(Debug, Clone)]
 pub struct SMCConfig {
     /// Number of particles
     ///
@@ -69,6 +88,16 @@ pub struct SMCConfig {
     ///
     /// Logs progress at INFO level during SMC execution.
     pub progress: bool,
+
+    /// Optional progress callback for custom reporting
+    ///
+    /// Called after processing each observation. Can be used for:
+    /// - Custom progress reporting
+    /// - Early stopping based on convergence criteria
+    /// - Real-time visualization
+    ///
+    /// If None, no callback is invoked.
+    pub progress_callback: Option<ProgressCallback>,
 }
 
 impl Default for SMCConfig {
@@ -82,6 +111,7 @@ impl Default for SMCConfig {
             store_genealogy: false,
             num_threads: None,
             progress: false,
+            progress_callback: None,
         }
     }
 }
@@ -157,6 +187,23 @@ impl SMCConfig {
     #[must_use]
     pub const fn progress(mut self, progress: bool) -> Self {
         self.progress = progress;
+        self
+    }
+
+    /// Set progress callback (builder pattern)
+    ///
+    /// # Example
+    ///
+    /// ```rust,ignore
+    /// let config = SMCConfig::default()
+    ///     .progress_callback(Box::new(|t, n, ess, resampled| {
+    ///         println!("Step {}: ESS = {:.1}/{}", t, ess, n);
+    ///         true // Continue
+    ///     }));
+    /// ```
+    #[must_use]
+    pub fn progress_callback(mut self, callback: ProgressCallback) -> Self {
+        self.progress_callback = Some(callback);
         self
     }
 
@@ -247,6 +294,38 @@ impl ResamplingStrategy for CustomWrapper {
 
     fn name(&self) -> &'static str {
         self.0.name()
+    }
+}
+
+impl Clone for SMCConfig {
+    fn clone(&self) -> Self {
+        Self {
+            particles: self.particles,
+            resampling_threshold: self.resampling_threshold,
+            resampling_strategy: self.resampling_strategy.clone(),
+            seed: self.seed,
+            parallel_execution: self.parallel_execution,
+            store_genealogy: self.store_genealogy,
+            num_threads: self.num_threads,
+            progress: self.progress,
+            progress_callback: None, // Callbacks cannot be cloned
+        }
+    }
+}
+
+impl std::fmt::Debug for SMCConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SMCConfig")
+            .field("particles", &self.particles)
+            .field("resampling_threshold", &self.resampling_threshold)
+            .field("resampling_strategy", &self.resampling_strategy)
+            .field("seed", &self.seed)
+            .field("parallel_execution", &self.parallel_execution)
+            .field("store_genealogy", &self.store_genealogy)
+            .field("num_threads", &self.num_threads)
+            .field("progress", &self.progress)
+            .field("progress_callback", &self.progress_callback.is_some())
+            .finish()
     }
 }
 

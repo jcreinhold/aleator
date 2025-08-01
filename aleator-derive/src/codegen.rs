@@ -16,7 +16,9 @@ fn parse_distribution(dist_str: &str) -> TokenStream {
         let params = &dist_str[paren_idx..];
 
         // Extract parameters without parentheses
-        let params_without_parens = &params[1..params.len() - 1];
+        // Use saturating_sub to prevent underflow
+        let end_idx = params.len().saturating_sub(1);
+        let params_without_parens = if params.len() > 1 { &params[1..end_idx] } else { "" };
 
         // Split parameters and add f64 suffix to float literals
         let params_with_types = params_without_parens

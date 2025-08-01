@@ -1,5 +1,6 @@
 //! Benchmarks for different addressing modes.
 
+#![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use aleator::{IntoAddress, auto};

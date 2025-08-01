@@ -199,7 +199,7 @@ impl PySMC {
             // Update seed for each run
             let mut run_config = config.inner.clone();
             if let Some(base_seed) = config.inner.seed {
-                run_config = run_config.seed(base_seed + run_idx as u64);
+                run_config = run_config.seed(base_seed.saturating_add(run_idx as u64));
             } else {
                 // Use run index as seed if no base seed provided
                 run_config = run_config.seed(run_idx as u64);

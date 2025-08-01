@@ -552,7 +552,7 @@ impl MCMCContext {
         // Pre-calculate total length to avoid String reallocation during building
         let mut total_len = addr.as_str().len();
         for component in &self.address_stack {
-            total_len += component.as_str().len() + 1; // +1 for '/' separator
+            total_len = total_len.saturating_add(component.as_str().len()).saturating_add(1); // +1 for '/' separator
         }
 
         crate::profile_zone!("addr_build", {

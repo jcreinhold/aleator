@@ -24,6 +24,7 @@
 //! confidence intervals, and unreliable scientific conclusions. These tests ensure
 //! our implementations are not just "close enough" but mathematically correct.
 
+#![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::cast_sign_loss)]
 #![allow(clippy::cast_possible_truncation)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]

@@ -3,6 +3,7 @@
 //! This profiler measures the performance of the new auto-addressing system
 //! compared to traditional string interning approaches.
 
+#![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use aleator::metropolis_hastings::MCMCContext;

@@ -12,6 +12,8 @@
 //!
 //! Then connect the Tracy profiler GUI to capture and analyze the trace.
 
+#![allow(clippy::arithmetic_side_effects)]
+
 #[cfg(feature = "tracy")]
 use aleator::metropolis_hastings::context::MCMCContext;
 #[cfg(feature = "tracy")]

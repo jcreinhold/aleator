@@ -4,6 +4,8 @@
 //! ultra-optimized operations. It runs the same workload with both profilers
 //! to show the dramatic difference in captured information.
 
+#![allow(clippy::arithmetic_side_effects)]
+
 use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use aleator_core::distributions::{bernoulli, beta};
 use std::time::Instant;

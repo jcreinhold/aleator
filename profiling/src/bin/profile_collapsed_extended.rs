@@ -3,6 +3,7 @@
 //! This profiler runs extensive tests comparing exact vs proposal sampling
 //! with sufficient iterations to capture detailed performance characteristics.
 
+#![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};

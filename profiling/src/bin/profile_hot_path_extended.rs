@@ -4,6 +4,7 @@
 //! the sampling profiler captures comprehensive performance data beyond
 //! setup and teardown phases.
 
+#![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use aleator::metropolis_hastings::MCMCContext;

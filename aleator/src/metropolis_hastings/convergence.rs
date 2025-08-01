@@ -116,7 +116,7 @@ fn rank_normalize_chains(chains: &[&[f64]]) -> Vec<Vec<f64>> {
         while j < all_values.len() {
             if let Some(&(val, _, _)) = all_values.get(j) {
                 if (val - value).abs() < f64::EPSILON {
-                    j += 1;
+                    j = j.saturating_add(1);
                 } else {
                     break;
                 }
@@ -126,7 +126,9 @@ fn rank_normalize_chains(chains: &[&[f64]]) -> Vec<Vec<f64>> {
         }
 
         // Average rank for ties
-        let avg_rank = (i + j - 1) as f64 / 2.0 / (n - 1.0);
+        // Calculate average rank safely
+        let sum = i.saturating_add(j).saturating_sub(1) as f64;
+        let avg_rank = sum / 2.0 / (n - 1.0);
 
         // Assign ranks
         for item in all_values.iter().take(j).skip(i) {
@@ -180,14 +182,14 @@ fn compute_rhat_from_ranks(chains: &[Vec<f64>]) -> f64 {
             .iter()
             .map(|&mean| (mean - overall_mean).powi(2))
             .sum::<f64>()
-        / (n_chains - 1) as f64;
+        / (n_chains.saturating_sub(1)) as f64;
 
     // Within-chain variance
     let w = chains
         .iter()
         .zip(&chain_means)
         .map(|(chain, &chain_mean)| {
-            chain.iter().map(|&x| (x - chain_mean).powi(2)).sum::<f64>() / (n_samples - 1) as f64
+            chain.iter().map(|&x| (x - chain_mean).powi(2)).sum::<f64>() / (n_samples.saturating_sub(1)) as f64
         })
         .sum::<f64>()
         / n_chains as f64;
@@ -202,7 +204,7 @@ fn compute_rhat_from_ranks(chains: &[Vec<f64>]) -> f64 {
     }
 
     // Pooled variance estimate
-    let var_plus = ((n_samples - 1) as f64).mul_add(w, b) / n_samples as f64;
+    let var_plus = ((n_samples.saturating_sub(1)) as f64).mul_add(w, b) / n_samples as f64;
 
     // R̂
     (var_plus / w).sqrt().max(1.0)
@@ -295,7 +297,7 @@ fn compute_autocorrelation(values: &[f64], lag: usize) -> f64 {
         return 0.0;
     }
 
-    let n = values.len() - lag;
+    let n = values.len().saturating_sub(lag);
     let mean = values.iter().sum::<f64>() / values.len() as f64;
 
     let mut cov = 0.0;
@@ -305,7 +307,7 @@ fn compute_autocorrelation(values: &[f64], lag: usize) -> f64 {
         let Some(&val1) = values.get(i) else {
             continue;
         };
-        let Some(&val2) = values.get(i + lag) else {
+        let Some(&val2) = values.get(i.saturating_add(lag)) else {
             continue;
         };
         let x1 = val1 - mean;

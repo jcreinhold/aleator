@@ -1,5 +1,6 @@
 //! Benchmarks for lazy trace performance.
 
+#![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used)]
 
 use aleator::prelude::*;

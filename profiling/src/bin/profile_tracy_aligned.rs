@@ -342,7 +342,7 @@ fn run_sequential_with_frames() -> Result<(), Box<dyn std::error::Error>> {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     eprintln!("ERROR: Tracy feature not enabled!");
     eprintln!("Run with: cargo run --bin profile_tracy_aligned --features tracy --release");
-    std::process::exit(1);
+    Err("Tracy feature not enabled".into())
 }
 
 #[cfg(feature = "tracy")]

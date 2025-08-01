@@ -3,6 +3,7 @@
 //! This demonstrates the "composition over complexity" approach - instead of building
 //! early stopping into the MCMC sampler, we compose simple pieces to achieve the same goal.
 
+#![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::default_trait_access, clippy::indexing_slicing)]
 
 use aleator::metropolis_hastings::MCMCContext;

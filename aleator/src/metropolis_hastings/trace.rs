@@ -143,7 +143,9 @@ impl ExecutionTrace {
     pub fn with_capacity(param_count: usize) -> Self {
         let mut trace = Self::new();
         if param_count > INLINE_PARAM_CAPACITY {
-            trace.parameters.reserve(param_count - INLINE_PARAM_CAPACITY);
+            trace
+                .parameters
+                .reserve(param_count.saturating_sub(INLINE_PARAM_CAPACITY));
             trace.parameter_index = Some(FxHashMap::with_capacity_and_hasher(param_count, Default::default()));
         }
         trace
@@ -176,7 +178,7 @@ impl ExecutionTrace {
             // We don't store the observation itself since it never changes during MCMC
             self.observation_log_prob_sum += site.log_prob;
             self.total_log_prob += site.log_prob;
-            self.observed_count += 1;
+            self.observed_count = self.observed_count.saturating_add(1);
 
             trace!(
                 count = self.observed_count,
@@ -187,7 +189,7 @@ impl ExecutionTrace {
             // Parameters: store for MCMC updates
             // The SampleSite already contains the CompactDistribution
             self.add_parameter(site.address, site.value, site.log_prob, site.distribution);
-            self.sampled_count += 1;
+            self.sampled_count = self.sampled_count.saturating_add(1);
 
             trace!(
                 count = self.sampled_count,
@@ -221,7 +223,7 @@ impl ExecutionTrace {
         if idx == INLINE_PARAM_CAPACITY {
             debug!("Building parameter index after exceeding inline capacity");
             #[allow(clippy::default_trait_access)]
-            let mut index = FxHashMap::with_capacity_and_hasher(self.parameters.len() * 2, Default::default());
+            let mut index = FxHashMap::with_capacity_and_hasher(self.parameters.len() << 1, Default::default());
             for (i, (addr, _, _, _)) in self.parameters.iter().enumerate() {
                 index.insert(*addr, i);
             }
@@ -326,7 +328,7 @@ impl ExecutionTrace {
 
     /// Number of sample sites in the trace.
     pub const fn len(&self) -> usize {
-        self.sampled_count + self.observed_count
+        self.sampled_count.saturating_add(self.observed_count)
     }
 
     /// Check if the trace is empty.
@@ -539,12 +541,15 @@ impl ExecutionTrace {
     ///
     /// Returns simplified statistics for the separate worlds implementation.
     pub fn allocation_stats(&self) -> AllocationStats {
-        let param_memory = self.parameters.len()
-            * std::mem::size_of::<(Address, f64, f64, super::exact_conditional::CompactDistribution)>();
-        let index_memory = self
-            .parameter_index
-            .as_ref()
-            .map_or(0, |idx| idx.capacity() * std::mem::size_of::<(Address, usize)>());
+        let param_memory = self.parameters.len().saturating_mul(std::mem::size_of::<(
+            Address,
+            f64,
+            f64,
+            super::exact_conditional::CompactDistribution,
+        )>());
+        let index_memory = self.parameter_index.as_ref().map_or(0, |idx| {
+            idx.capacity().saturating_mul(std::mem::size_of::<(Address, usize)>())
+        });
 
         AllocationStats {
             sites_capacity: self.parameters.capacity(),
@@ -559,7 +564,7 @@ impl ExecutionTrace {
                 0.0
             },
             wasted_sites_capacity: self.parameters.capacity().saturating_sub(self.parameters.len()),
-            estimated_memory_bytes: param_memory + index_memory,
+            estimated_memory_bytes: param_memory.saturating_add(index_memory),
         }
     }
 

@@ -151,8 +151,10 @@ impl InternPool {
     fn estimate_memory(&self) -> usize {
         let string_bytes: usize = self.id_to_string.iter().map(|s| s.len()).sum();
         let static_bytes: usize = self.static_registry.values().map(|s| s.len()).sum();
-        let overhead = (self.string_to_id.len() + self.static_registry.len()) * 32;
-        string_bytes + static_bytes + overhead
+        // Use saturating operations to prevent overflow
+        let map_entries = self.string_to_id.len().saturating_add(self.static_registry.len());
+        let overhead = map_entries.saturating_mul(32);
+        string_bytes.saturating_add(static_bytes).saturating_add(overhead)
     }
 }
 

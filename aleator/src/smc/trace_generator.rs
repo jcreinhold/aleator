@@ -64,9 +64,14 @@ impl TraceGenerator for TimeIndexedGenerator {
             if let Some(bracket_pos) = addr_str.rfind('[') {
                 let prefix_part = &addr_str[..bracket_pos];
                 if prefix_part == self.prefix {
-                    let time_part = &addr_str[bracket_pos + 1..addr_str.len() - 1];
-                    if let Ok(t) = time_part.parse::<usize>() {
-                        return self.values.get(&t).copied();
+                    // Safe arithmetic: ensure we have valid bounds for slicing
+                    let start = bracket_pos.saturating_add(1);
+                    let end = addr_str.len().saturating_sub(1);
+                    if start < end {
+                        let time_part = &addr_str[start..end];
+                        if let Ok(t) = time_part.parse::<usize>() {
+                            return self.values.get(&t).copied();
+                        }
                     }
                 }
             }

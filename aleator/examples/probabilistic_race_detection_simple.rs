@@ -3,6 +3,8 @@
 //! This example demonstrates a simplified approach to race detection that
 //! works correctly with SMC's trace replay mechanism.
 
+#![allow(clippy::arithmetic_side_effects)]
+
 use aleator::prelude::*;
 use aleator::smc::{SMC, SMCConfig, SMCContext};
 use aleator::{Context, ContextError};

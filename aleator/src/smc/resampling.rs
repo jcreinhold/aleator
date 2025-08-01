@@ -60,7 +60,8 @@ pub trait ResamplingStrategy: Send + Sync {
 /// # Properties
 ///
 /// - **Variance**: Minimal among standard algorithms
-/// - **Complexity**: O(N)
+/// - **Time Complexity**: O(N)
+/// - **Space Complexity**: O(N) for output indices, O(1) auxiliary space
 /// - **Determinism**: Given U, selection is deterministic
 /// - **Cache**: Sequential access pattern
 #[derive(Debug, Clone, Copy, Default)]
@@ -93,7 +94,7 @@ impl ResamplingStrategy for SystematicResampling {
             while cumsum < target && i < n {
                 if let Some(&weight) = weights.get(i) {
                     cumsum += weight;
-                    i += 1;
+                    i = i.saturating_add(1);
                 } else {
                     break;
                 }
@@ -127,7 +128,8 @@ impl ResamplingStrategy for SystematicResampling {
 /// # Properties
 ///
 /// - **Variance**: Lower than multinomial, slightly higher than systematic
-/// - **Complexity**: O(N)
+/// - **Time Complexity**: O(N)
+/// - **Space Complexity**: O(N) for output indices, O(N) for cumulative weights
 /// - **Randomness**: More random than systematic
 /// - **Use case**: When systematic's determinism is undesirable
 #[derive(Debug, Clone, Copy, Default)]
@@ -144,12 +146,12 @@ impl ResamplingStrategy for StratifiedResampling {
         trace!("Stratified resampling with {} particles", n);
 
         let mut indices = Vec::with_capacity(n);
-        let mut cumsum = vec![0.0; n + 1];
+        let mut cumsum = vec![0.0; n.saturating_add(1)];
 
         // Precompute cumulative sum for efficiency
         for i in 0..n {
             if let (Some(&prev), Some(&weight)) = (cumsum.get(i), weights.get(i)) {
-                if let Some(next) = cumsum.get_mut(i + 1) {
+                if let Some(next) = cumsum.get_mut(i.saturating_add(1)) {
                     *next = prev + weight;
                 }
             }
@@ -186,7 +188,8 @@ impl ResamplingStrategy for StratifiedResampling {
 /// # Properties
 ///
 /// - **Variance**: Highest among standard algorithms
-/// - **Complexity**: O(N²) naive, O(N log N) with binary search
+/// - **Time Complexity**: O(N²) naive, O(N log N) with binary search
+/// - **Space Complexity**: O(N) for output indices, O(N) for cumulative weights (large N only)
 /// - **Independence**: Samples are independent
 /// - **Use case**: Theoretical analysis, compatibility
 #[derive(Debug, Clone, Copy, Default)]
@@ -220,10 +223,10 @@ impl ResamplingStrategy for MultinomialResampling {
             }
         } else {
             // For large N, use binary search
-            let mut cumsum = vec![0.0; n + 1];
+            let mut cumsum = vec![0.0; n.saturating_add(1)];
             for i in 0..n {
                 if let (Some(&prev), Some(&weight)) = (cumsum.get(i), weights.get(i)) {
-                    if let Some(next) = cumsum.get_mut(i + 1) {
+                    if let Some(next) = cumsum.get_mut(i.saturating_add(1)) {
                         *next = prev + weight;
                     }
                 }
@@ -260,7 +263,8 @@ impl ResamplingStrategy for MultinomialResampling {
 /// # Properties
 ///
 /// - **Variance**: Lower than multinomial, competitive with systematic
-/// - **Complexity**: O(N)
+/// - **Time Complexity**: O(N)
+/// - **Space Complexity**: O(N) for output indices, O(N) for residuals
 /// - **Determinism**: Partially deterministic for high-weight particles
 /// - **Use case**: When high-weight particles should be preserved
 #[derive(Debug, Clone, Copy, Default)]
@@ -299,7 +303,7 @@ impl ResamplingStrategy for ResidualResampling {
         }
 
         // Stage 2: Stochastic allocation of remaining particles
-        let remaining = n - indices.len();
+        let remaining = n.saturating_sub(indices.len());
         trace!(
             "Deterministic stage allocated {}, {} remaining",
             indices.len(),
@@ -324,7 +328,7 @@ impl ResamplingStrategy for ResidualResampling {
                 while cumsum < target && i < n {
                     if let Some(&residual) = residuals.get(i) {
                         cumsum += residual;
-                        i += 1;
+                        i = i.saturating_add(1);
                     } else {
                         break;
                     }
@@ -415,13 +419,13 @@ impl AncestorTracker {
             .collect();
 
         self.generations.push(new_ancestors);
-        self.current_gen += 1;
+        self.current_gen = self.current_gen.saturating_add(1);
         Ok(())
     }
 
     /// Get lineage of a particle back to origin
     pub fn get_lineage(&self, particle_idx: usize) -> Vec<usize> {
-        let mut lineage = Vec::with_capacity(self.current_gen + 1);
+        let mut lineage = Vec::with_capacity(self.current_gen.saturating_add(1));
         let mut current = particle_idx;
 
         for generation in (0..=self.current_gen).rev() {

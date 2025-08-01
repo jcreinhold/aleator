@@ -55,7 +55,8 @@ thread_local! {
 #[inline(always)]
 const fn into_float_with_exponent(bits: u64, exp: i32) -> f64 {
     // Use upper 52 bits for mantissa, set exponent to 1023 + exp
-    let mantissa = (bits >> 12) | ((1023 + exp) as u64) << 52;
+    // Use saturating_add to prevent overflow, though exp should be small in practice
+    let mantissa = (bits >> 12) | ((1023i32.saturating_add(exp)) as u64) << 52;
     f64::from_bits(mantissa)
 }
 
@@ -121,8 +122,10 @@ pub fn ziggurat_normal(rng: &mut fastrand::Rng) -> f64 {
         // Since u is in [-1, 1), test_x = |x| = |u * x[i]|
         let test_x = x.abs();
         // SAFETY: i+1 is at most 256, and ZIG_NORM_X has 257 elements
-        debug_assert!(i + 1 < ZIG_NORM_X.len());
-        if test_x < ZIG_NORM_X[i + 1] {
+        // SAFETY: i is at most 255 from (bits & 0xFF), so i+1 is at most 256
+        let next_i = i.saturating_add(1);
+        debug_assert!(next_i < ZIG_NORM_X.len());
+        if test_x < ZIG_NORM_X[next_i] {
             return x;
         }
 
@@ -134,8 +137,10 @@ pub fn ziggurat_normal(rng: &mut fastrand::Rng) -> f64 {
         // Wedge test: sample uniformly from f[i+1] to f[i] and check against PDF
         // Reference: if f_tab[i+1] + (f_tab[i] - f_tab[i+1]) * rng.random() < pdf(x)
         // SAFETY: i and i+1 are guaranteed to be valid indices
-        debug_assert!(i < ZIG_NORM_F.len() && i + 1 < ZIG_NORM_F.len());
-        let y = (ZIG_NORM_F[i] - ZIG_NORM_F[i + 1]).mul_add(rng.f64(), ZIG_NORM_F[i + 1]);
+        // SAFETY: i is guaranteed to be in valid range from loop invariant
+        let next_i = i.saturating_add(1);
+        debug_assert!(i < ZIG_NORM_F.len() && next_i < ZIG_NORM_F.len());
+        let y = (ZIG_NORM_F[i] - ZIG_NORM_F[next_i]).mul_add(rng.f64(), ZIG_NORM_F[next_i]);
         if y < normal_pdf(x) {
             return x;
         }
@@ -375,14 +380,14 @@ pub fn poisson(lambda: f64) -> u64 {
         let l = (-lambda).exp();
         RNG.with(|cell| {
             let mut rng = cell.borrow_mut();
-            let mut k = 0;
+            let mut k: u64 = 0;
             let mut p = 1.0;
             loop {
                 p *= rng.f64();
                 if p <= l {
                     return k;
                 }
-                k += 1;
+                k = k.saturating_add(1);
             }
         })
     } else {
@@ -451,7 +456,8 @@ pub fn categorical(weights: &[f64]) -> usize {
             }
             for i in 1..weights.len() {
                 if let Some(&w) = weights.get(i) {
-                    let prev = cumsum.get(i - 1).copied().unwrap_or(0.0);
+                    // SAFETY: i starts at 1, so i-1 is always valid
+                    let prev = cumsum.get(i.saturating_sub(1)).copied().unwrap_or(0.0);
                     if let Some(cumsum_slot) = cumsum.get_mut(i) {
                         *cumsum_slot = prev + w;
                     }
@@ -471,7 +477,7 @@ pub fn categorical(weights: &[f64]) -> usize {
                     return i;
                 }
             }
-            weights.len() - 1
+            weights.len().saturating_sub(1)
         }
     })
 }

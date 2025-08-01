@@ -8,6 +8,7 @@
 //!
 //! Run with: `cargo run --example service_reliability`
 
+#![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::cast_possible_wrap)]
 #![allow(clippy::indexing_slicing)]
 

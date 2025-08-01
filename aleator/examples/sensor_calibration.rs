@@ -8,6 +8,7 @@
 //!
 //! Run with: `cargo run --example sensor_calibration`
 
+#![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::indexing_slicing)]
 
 use aleator::prelude::*;

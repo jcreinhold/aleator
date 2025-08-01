@@ -1,98 +1,132 @@
 # Sequential Monte Carlo Implementation TODO
 
+## Completed Tasks (as of 2025-08-01)
+
+The following high-priority tasks have been successfully implemented:
+
+1. **ESS Calculation in Log Space** ✅
+   - Implemented in `weights.rs` using log-sum-exp trick
+   - Eliminates N expensive exp() operations per ESS calculation
+   - Maintains numerical stability
+
+2. **In-Place Resampling** ✅
+   - Implemented in `algorithm.rs::resample_particles()`
+   - Reorders particles in-place with minimal allocations
+   - Only clones multiply-selected particles
+
+3. **Streaming SMC Interface** ✅
+   - Implemented as `StreamingSMC` in `algorithm.rs`
+   - Enables online/incremental inference
+   - Essential for real-time applications
+
 ## Performance Optimizations
 
-### 1. **Parallel Initialization Granularity** (algorithm.rs:248-249) - MEDIUM PRIORITY
+### 1. **Parallel Initialization Thread Pool** (algorithm.rs:272-337) - MEDIUM PRIORITY
 
-Current implementation creates a vector of seeds before parallel processing:
+Current implementation uses std::thread with manual work distribution:
 
 ```rust
-let seeds: Vec<u64> = (0..n_particles).map(|_| rng.u64(..)).collect();
+let chunk_size = n_particles.div_ceil(num_threads);
+let thread_seeds: Vec<u64> = (0..num_threads).map(|_| rng.u64(..)).collect();
 ```
 
-**Problem**: Allocates unnecessary vector and may have poor work distribution for large particle counts.
+**Problem**: Creates threads on demand rather than using a thread pool, and pre-allocates seed vector.
 
-**Fix**: Use `rayon::chunks` or `par_chunks` for better granularity control and reduced memory overhead.
+**Fix**: Consider using a thread pool (e.g., crossbeam or threadpool crate) for better thread reuse.
 
-### 2. **Cursor-Based Linear Search for Resampling** (resampling.rs:88-100) - MEDIUM PRIORITY
+### 2. **Cursor-Based Linear Search for Resampling** (resampling.rs:88-105) - MEDIUM PRIORITY
 
 Systematic and stratified resampling use O(N) sequential search:
 
 ```rust
 while cumsum < target && i < n {
-    cumsum += weights[i];
-    i += 1;
-}
-```
-
-**Problem**: For systematic/stratified, targets are monotonically increasing. Current implementation restarts from beginning.
-
-**Fix**: Maintain cursor position between iterations since targets increase monotonically.
-
-### 3. **Error Handling in Particle Initialization** (algorithm.rs:276-292) - MEDIUM PRIORITY
-
-Failed particles still run the model:
-
-```rust
-Err(e) => {
-    warn!("Particle initialization failed: {}", e);
-    let mut ctx = SMCContext::new();
-    if let Ok(value) = program(&mut ctx, observation, None, time) {
-        particles.push(Particle {
-            trace: ctx.clone_trace(),
-            log_weight: f64::NEG_INFINITY,
-            value,
-        });
+    if let Some(&weight) = weights.get(i) {
+        cumsum += weight;
+        i = i.saturating_add(1);
     }
 }
 ```
 
-**Problem**: Running model after failure is wasteful and may hide errors.
+**Problem**: For systematic/stratified, targets are monotonically increasing but search restarts from 0.
 
-**Fix**: Either fail fast with proper error propagation or implement configurable particle recovery strategy.
+**Fix**: Maintain cursor position between iterations:
 
-### 4. **Trace Pooling for Memory Efficiency** (algorithm.rs) - MEDIUM PRIORITY
+```rust
+let mut cursor = 0;
+for j in 0..n {
+    let target = u + j as f64 / n as f64;
+    while cursor < n && cumsum < target {
+        cumsum += weights[cursor];
+        cursor += 1;
+    }
+    indices.push(cursor.saturating_sub(1));
+}
+```
 
-Each resampling clones traces, creating many duplicates:
+### 3. **Trace Pooling for Memory Efficiency** - MEDIUM PRIORITY
 
-**Problem**: After resampling, many particles share the same ancestor trace but store independent copies.
+After resampling, many particles share identical ancestor traces but store independent copies.
 
-**Fix**: Implement trace pooling or copy-on-write to share common prefixes, reducing memory usage for deep traces.
+**Problem**: Memory usage grows linearly with particle count × trace depth.
+
+**Fix**: Implement trace pooling or copy-on-write:
+
+- Use Arc<TraceSite> for immutable sharing
+- Clone only when modifying a shared trace
+- Consider persistent data structures for structural sharing
+
+### 4. **Progress Callback API** (config.rs:99-100) - MEDIUM PRIORITY
+
+Progress callback type is defined but not fully integrated:
+
+```rust
+pub progress_callback: Option<ProgressCallback>,
+```
+
+**Problem**: Callback is invoked in algorithm but could be more flexible.
+
+**Fix**: Enhance callback with richer information:
+
+```rust
+pub type ProgressCallback = Box<dyn Fn(&SMCProgress) -> ControlFlow<()> + Send + Sync>;
+
+pub struct SMCProgress {
+    pub time: usize,
+    pub particles: &ParticleSet<T>,
+    pub ess: f64,
+    pub resampled: bool,
+    pub log_marginal_likelihood: f64,
+}
+```
 
 ## Feature Additions
 
-### 5. **MCMC Rejuvenation Moves** (algorithm.rs) - LOW PRIORITY
+### 5. **MCMC Rejuvenation Moves** - LOW PRIORITY
 
-Particles are never refreshed after resampling.
+Particles are never refreshed after resampling, leading to sample impoverishment.
 
-**Problem**: Sample impoverishment - all particles may descend from single ancestor after many resampling steps.
+**Problem**: All particles may descend from single ancestor after many resampling steps.
 
-**Fix**: Add optional MCMC moves after resampling to diversify particles while maintaining target distribution.
+**Fix**: Add optional MCMC kernel after resampling:
 
-### 6. **Ancestor Sampling for Smoothing** (algorithm.rs) - LOW PRIORITY
+```rust
+pub trait RejuvenationKernel<T> {
+    fn apply(&self, particle: &mut Particle<T>, rng: &mut Rng) -> Result<(), SMCError>;
+}
+```
+
+### 6. **Ancestor Sampling for Smoothing** - LOW PRIORITY
 
 Standard resampling doesn't condition on future observations.
 
-**Problem**: For smoothing problems, standard resampling can lead to poor particle diversity in historical states.
+**Problem**: Poor particle diversity in historical states for smoothing problems.
 
-**Fix**: Implement conditional SMC with ancestor sampling for improved smoothing performance.
+**Fix**: Implement conditional SMC with ancestor sampling:
 
-### 7. **Progress Callback API** (algorithm.rs:129-136) - LOW PRIORITY
+- Resample ancestor indices based on p(aₜ | xₜ₊₁, yₜ₊₁)
+- Requires backward kernel specification
 
-Progress only logged at fixed intervals:
-
-```rust
-if config.progress && t % std::cmp::max(1, n_obs / 20) == 0
-```
-
-**Problem**: No way for users to implement custom progress reporting or early stopping.
-
-**Fix**: Add optional progress callback in config:
-```rust
-pub type ProgressCallback<T> = Box<dyn Fn(usize, &ParticleSet<T>) -> bool>;
-```
-
-### 8. **Adaptive Resampling Thresholds** (algorithm.rs:181) - LOW PRIORITY
+### 7. **Adaptive Resampling Thresholds** - LOW PRIORITY
 
 Fixed ESS threshold for all time steps:
 
@@ -100,67 +134,92 @@ Fixed ESS threshold for all time steps:
 if should_resample(particles.weights(), config.resampling_threshold)
 ```
 
-**Problem**: Optimal threshold may vary with time or model dynamics.
+**Problem**: Optimal threshold varies with model dynamics and observation informativeness.
 
-**Fix**: Implement adaptive thresholds based on weight variance or ESS history.
+**Fix**: Implement adaptive strategies:
 
-### 9. **Variance Reduction Techniques** - LOW PRIORITY
+- Track ESS volatility over time
+- Adjust threshold based on weight variance
+- Consider observation likelihood spread
 
-Basic SMC without variance reduction:
+### 8. **Variance Reduction Techniques** - LOW PRIORITY
 
-- No control variates
-- No antithetic variables  
-- No quasi-Monte Carlo
+Basic SMC without variance reduction techniques.
 
-**Fix**: Implement optional variance reduction techniques for improved efficiency.
+**Opportunities**:
 
-### 10. **Particle MCMC (PMCMC) Support** - LOW PRIORITY
+- **Rao-Blackwellization**: Marginalize linear-Gaussian substructure
+- **Auxiliary Particle Filter**: Look-ahead for better proposals
+- **Antithetic/QMC**: Quasi-random numbers for particle initialization
+
+### 9. **Particle MCMC (PMCMC) Support** - LOW PRIORITY
 
 Cannot use SMC within MCMC for parameter estimation.
 
-**Problem**: Parameter learning requires SMC likelihood estimates within MCMC.
+**Requirements**:
 
-**Fix**: Add methods to extract likelihood estimates and gradients for PMCMC algorithms.
+- Extract unbiased likelihood estimates
+- Support for ancestor tracing
+- Gradient computation for HMC variants
 
-## Documentation
+**Fix**: Add PMCMC-compatible interface:
 
-### 11. **Complexity Analysis for Resampling** (resampling.rs)
+```rust
+pub struct PMCMCResult {
+    pub log_likelihood: f64,
+    pub gradient: Option<Vec<f64>>,
+    pub particles: Vec<Particle<T>>,
+}
+```
 
-Resampling strategies lack space complexity documentation.
+## Code Quality Improvements
 
-**Problem**: Users can't make informed choices about memory usage.
+### 10. **Generic Particle Uniqueness** (result.rs:189-224)
 
-**Fix**: Document both time and space complexity for each resampling algorithm.
-
-### 12. **Generic Particle Uniqueness** (result.rs:190-194)
+The `unique_particles()` method returns total count without checking uniqueness:
 
 ```rust
 pub const fn unique_particles(&self) -> usize {
-    // TODO: Implement proper uniqueness checking when T: Hash
     self.particles.len()
 }
 ```
 
-**Problem**: Cannot determine actual particle diversity without Hash bound.
+**Fix**: Already implemented as `unique_particles_with_hash()` for T: Hash + Eq. Consider deprecating the generic version or renaming for clarity.
 
-**Fix**: Add specialized method with T: Hash + Eq bound for diversity metrics.
+### 11. **Error Recovery in Parallel Initialization** (algorithm.rs:340-381)
+
+Failed particle initialization continues with NEG_INFINITY weights.
+
+**Problem**: May hide systematic errors, unclear failure modes.
+
+**Fix**: Implement configurable error strategies:
+
+```rust
+pub enum ParticleFailureStrategy {
+    FailFast,           // Stop on first error
+    ContinueWithZeroWeight,  // Current behavior
+    RetryWithNewSeed(usize), // Retry failed particles
+}
+```
 
 ## Priority Summary
 
-**Medium Priority** (Performance & Correctness):
-1. Parallel initialization granularity
+**Medium Priority** (Performance & Memory):
+
+1. Parallel initialization thread pool
 2. Cursor-based resampling search
-3. Error handling improvements
-4. Trace pooling/COW
+3. Trace pooling/copy-on-write
+4. Enhanced progress callback API
 
-**Low Priority** (Features & Enhancements):
-5. MCMC rejuvenation
-6. Ancestor sampling
-7. Progress callbacks
-8. Adaptive resampling
-9. Variance reduction
-10. PMCMC support
-11. Documentation improvements
-12. Particle uniqueness metrics
+**Low Priority** (Advanced Features): 5. MCMC rejuvenation moves 6. Ancestor sampling for smoothing 7. Adaptive resampling thresholds 8. Variance reduction techniques 9. PMCMC support
 
-These improvements focus on real performance gains and missing features while maintaining mathematical correctness of the core SMC algorithm.
+**Code Quality** (Minor Improvements): 10. Particle uniqueness API clarity 11. Error recovery strategies
+
+## Notes
+
+- The core SMC algorithm is mathematically correct and well-optimized
+- Recent improvements (ESS in log space, in-place resampling, streaming) have addressed the highest priority performance issues
+- Remaining tasks focus on advanced features and further optimizations
+- Memory efficiency (trace pooling) is the highest impact remaining optimization
+
+Last updated: 2025-08-01

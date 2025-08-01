@@ -21,6 +21,7 @@ use core::fmt;
 /// with extremely simple implementation suitable for const evaluation.
 /// The 32-bit variant is sufficient for our use case (unique call sites).
 #[allow(clippy::indexing_slicing)] // Safe: bounds checked by while condition, .get() not available in const fn
+#[allow(clippy::arithmetic_side_effects)] // Safe: i is incremented within the loop
 const fn fnv1a_hash_32(bytes: &[u8]) -> u32 {
     let mut hash = 2_166_136_261u32;
     let mut i = 0;
@@ -75,7 +76,7 @@ const fn location_hash(file: &str, line: u32, column: u32) -> u32 {
 ///     // Each call site gets a unique address
 ///     let p1 = ctx.sample(auto(), &beta(2.0, 2.0))?;  // Unique address
 ///     let p2 = ctx.sample(auto(), &beta(3.0, 1.0))?;  // Different address
-///     
+///
 ///     Ok(())
 /// }
 /// ```

@@ -4,6 +4,7 @@
 //! to find the sweet spot that maximizes stack trace diversity while
 //! minimizing profiler overhead.
 
+#![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use aleator::metropolis_hastings::MCMCContext;

@@ -3,6 +3,7 @@
 //! This profiler compares exact sampling vs proposal-based sampling
 //! for discrete parameters to identify bottlenecks.
 
+#![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};

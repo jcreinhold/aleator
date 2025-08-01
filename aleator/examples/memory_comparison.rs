@@ -1,5 +1,6 @@
 //! Compare memory usage before and after optimization
 
+#![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::expect_used)]
 
 use aleator::IntoAddress;

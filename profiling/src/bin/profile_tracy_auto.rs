@@ -3,6 +3,7 @@
 //! This profiler uses Tracy for nanosecond-precision timing of the auto
 //! addressing system, providing detailed insights into performance.
 
+#![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 #[cfg(feature = "tracy")]
