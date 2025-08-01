@@ -37,7 +37,7 @@ const fn fnv1a_hash_32(bytes: &[u8]) -> u32 {
 ///
 /// Combines file path, line, and column into a single 32-bit hash.
 /// This is computed entirely at compile time for zero runtime cost.
-const fn location_hash(file: &str, line: u32, column: u32) -> u32 {
+pub(crate) const fn location_hash(file: &str, line: u32, column: u32) -> u32 {
     let mut hash = fnv1a_hash_32(file.as_bytes());
 
     // Mix in line number
@@ -56,6 +56,32 @@ const fn location_hash(file: &str, line: u32, column: u32) -> u32 {
 /// This function generates a compile-time constant address that is unique
 /// to each call site. The address is computed from the source file, line,
 /// and column, providing zero-cost parameter identification.
+///
+/// # How It Works
+///
+/// The `#[track_caller]` attribute makes `std::panic::Location::caller()` return
+/// the location where `auto()` was called, not where it's defined. This creates
+/// a unique identifier for each call site at compile time:
+///
+/// ```text
+/// let x = ctx.sample(auto(), &dist)?;  // file.rs:10:20 -> hash1
+/// let y = ctx.sample(auto(), &dist)?;  // file.rs:11:20 -> hash2
+/// ```
+///
+/// # Important Note on Wrapper Functions
+///
+/// If you call `auto()` from within another function, the address will be based
+/// on where `auto()` is called inside that function, NOT where the wrapper is called:
+///
+/// ```rust,ignore
+/// fn my_sample(ctx: &mut Context) -> Result<f64, Error> {
+///     ctx.sample(auto(), &normal(0.0, 1.0))  // Always same address!
+/// }
+///
+/// // These calls get the SAME address (from inside my_sample)
+/// let x = my_sample(&mut ctx)?;
+/// let y = my_sample(&mut ctx)?;
+/// ```
 ///
 /// # Performance
 ///
@@ -76,6 +102,13 @@ const fn location_hash(file: &str, line: u32, column: u32) -> u32 {
 ///     // Each call site gets a unique address
 ///     let p1 = ctx.sample(auto(), &beta(2.0, 2.0))?;  // Unique address
 ///     let p2 = ctx.sample(auto(), &beta(3.0, 1.0))?;  // Different address
+///     
+///     // In a loop, same call site = same address for all iterations
+///     for i in 0..10 {
+///         let x = ctx.sample(auto(), &beta(1.0, 1.0))?;  // Same address each time
+///         // For unique addresses per iteration, use explicit indexing:
+///         let y = ctx.sample(("param", i), &beta(1.0, 1.0))?;
+///     }
 ///
 ///     Ok(())
 /// }
@@ -99,6 +132,14 @@ pub const fn auto() -> Address {
 pub struct Address(AddressId);
 
 impl Address {
+    /// Create an Address from an `AddressId`.
+    ///
+    /// This is primarily used for creating auto-indexed addresses in SMC.
+    #[inline]
+    pub const fn from_id(id: AddressId) -> Self {
+        Self(id)
+    }
+
     /// Get the internal ID for `HashMap` operations.
     #[inline]
     pub const fn id(&self) -> AddressId {
@@ -199,6 +240,10 @@ impl IntoAddress for (&str, usize) {
                 tracing::error!("Unexpected Auto variant from intern_string");
                 Address(base_id)
             }
+            AddressId::AutoIndexed(_, _) => {
+                tracing::error!("Unexpected AutoIndexed variant from intern_string");
+                Address(base_id)
+            }
         }
     }
 }
@@ -219,6 +264,10 @@ impl IntoAddress for (String, usize) {
             }
             AddressId::Auto(_) => {
                 tracing::error!("Unexpected Auto variant from intern_string");
+                Address(base_id)
+            }
+            AddressId::AutoIndexed(_, _) => {
+                tracing::error!("Unexpected AutoIndexed variant from intern_string");
                 Address(base_id)
             }
         }
@@ -243,6 +292,10 @@ impl IntoAddress for (&String, usize) {
                 tracing::error!("Unexpected Auto variant from intern_string");
                 Address(base_id)
             }
+            AddressId::AutoIndexed(_, _) => {
+                tracing::error!("Unexpected AutoIndexed variant from intern_string");
+                Address(base_id)
+            }
         }
     }
 }
@@ -264,6 +317,10 @@ impl IntoAddress for (&str, i32) {
             }
             AddressId::Auto(_) => {
                 tracing::error!("Unexpected Auto variant from intern_string");
+                Address(base_id)
+            }
+            AddressId::AutoIndexed(_, _) => {
+                tracing::error!("Unexpected AutoIndexed variant from intern_string");
                 Address(base_id)
             }
         }

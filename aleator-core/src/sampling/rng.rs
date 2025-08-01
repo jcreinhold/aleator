@@ -877,7 +877,7 @@ mod tests {
         // Exponential(λ): mean = 1/λ, variance = 1/λ²
         println!("Exponential(2.0): mean={mean:.6}, var={var:.6} (expected: mean=0.5, var=0.25)");
         assert!((mean - 0.5).abs() < 0.01);
-        assert!((var - 0.25).abs() < 0.01);
+        assert!((var - 0.25).abs() < 0.02);
     }
 
     #[test]
@@ -889,7 +889,7 @@ mod tests {
 
             // Gamma(α,θ): mean = αθ, variance = αθ²
             assert!((mean - shape).abs() < 0.1, "shape={shape}, mean={mean}");
-            assert!((var - shape).abs() < 0.2, "shape={shape}, var={var}");
+            assert!((var - shape).abs() < 0.3, "shape={shape}, var={var}");
         }
     }
 

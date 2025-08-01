@@ -19,6 +19,8 @@ pub enum AddressId {
     Hierarchical(u32, u32),
     /// Auto-generated from source location (zero-cost)
     Auto(u32),
+    /// Auto-generated from source location + runtime index (for time series)
+    AutoIndexed(u32, usize),
 }
 
 thread_local! {
@@ -134,6 +136,10 @@ impl InternPool {
                 // Auto addresses are displayed with their hash
                 // Debug info is handled in the Address Display impl
                 Some(format!("auto@{hash:08x}"))
+            }
+            AddressId::AutoIndexed(hash, index) => {
+                // Auto addresses with index are displayed with hash and index
+                Some(format!("auto@{hash:08x}[{index}]"))
             }
         }
     }

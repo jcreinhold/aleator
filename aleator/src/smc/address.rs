@@ -3,7 +3,7 @@
 //! This module provides specialized addressing functions for Sequential Monte Carlo,
 //! particularly for time-indexed parameters common in state-space models.
 
-use aleator_core::{Address, IntoAddress, auto};
+use aleator_core::{Address, AddressId, IntoAddress, auto};
 
 /// Create a time-indexed auto address for SMC models.
 ///
@@ -14,9 +14,15 @@ use aleator_core::{Address, IntoAddress, auto};
 /// # Performance
 ///
 /// This function has minimal runtime cost:
-/// - Base address computed at compile time
-/// - Single tuple construction for indexing
-/// - No string allocation
+/// - Base address computed at compile time via `#[track_caller]`
+/// - Zero allocations - directly creates `AutoIndexed` variant
+/// - No string conversion needed
+///
+/// # How It Works
+///
+/// Uses `#[track_caller]` to get a unique address for each call site,
+/// then combines it with the runtime time index. Each call site gets
+/// its own unique base address, unlike a wrapper function approach.
 ///
 /// # Example
 ///
@@ -42,12 +48,29 @@ use aleator_core::{Address, IntoAddress, auto};
 #[inline]
 #[track_caller]
 pub fn time_auto(time: usize) -> Address {
-    // Get compile-time unique address
-    let base = auto();
+    // Get the source location where time_auto was called
+    let location = std::panic::Location::caller();
 
-    // Convert to string for indexing
-    // This is a temporary workaround until we can directly create indexed auto addresses
-    (base.as_str(), time).into_address()
+    // Use the FNV-1a hash function to create a unique hash
+    // This matches the implementation in aleator-core/src/address/mod.rs
+    let mut hash = 2_166_136_261u32;
+
+    // Hash the file path
+    for byte in location.file().bytes() {
+        hash ^= u32::from(byte);
+        hash = hash.wrapping_mul(16_777_619);
+    }
+
+    // Mix in line number
+    hash ^= location.line();
+    hash = hash.wrapping_mul(16_777_619);
+
+    // Mix in column for additional uniqueness
+    hash ^= location.column();
+    hash = hash.wrapping_mul(16_777_619);
+
+    // Create an AutoIndexed address directly
+    Address::from_id(AddressId::AutoIndexed(hash, time))
 }
 
 /// Create a hierarchical time-indexed address.
@@ -153,6 +176,7 @@ pub fn time_auto_block<const N: usize>() -> [Address; N] {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::indexing_slicing)]
+    #![allow(clippy::panic)]
 
     use super::*;
 
@@ -180,6 +204,22 @@ mod tests {
                 );
             }
         }
+
+        // Verify the address type is AutoIndexed
+        match addresses[0].id() {
+            AddressId::AutoIndexed(_, time) => {
+                assert_eq!(time, 0, "First address should have time index 0");
+            }
+            _ => panic!("time_auto should create AutoIndexed addresses"),
+        }
+
+        // Test display format
+        let addr_str = a1.as_str();
+        assert!(
+            addr_str.starts_with("auto@"),
+            "Auto addresses should display with auto@ prefix"
+        );
+        assert!(addr_str.contains("[0]"), "Time index should be shown in display");
     }
 
     #[test]
