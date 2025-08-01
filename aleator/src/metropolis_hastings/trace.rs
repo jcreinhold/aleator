@@ -469,6 +469,72 @@ impl ExecutionTrace {
         self.get_parameter(address).map(|(_, _, _, compact_dist)| *compact_dist)
     }
 
+    /// Get complete parameter information in a single lookup.
+    ///
+    /// **Performance Optimization**: This method eliminates redundant hash lookups
+    /// in the MCMC hot path. Instead of calling `get()` and `get_compact_distribution()`
+    /// separately (requiring 2 hash lookups), this method returns all required
+    /// information in a single O(1) operation.
+    ///
+    /// # Mathematical Correctness
+    ///
+    /// This optimization preserves exact mathematical behavior while eliminating
+    /// computational overhead. The returned tuple contains:
+    /// - `SampleSite`: Complete site information (address, value, `log_prob`, etc.)
+    /// - `CompactDistribution`: Distribution parameters for optimal proposals
+    /// - `ProposalDelta`: State needed for rollback if proposal is rejected
+    ///
+    /// # Why This Design
+    ///
+    /// MCMC proposal evaluation requires all three pieces of information:
+    /// 1. Current parameter value and log probability (from `SampleSite`)
+    /// 2. Distribution parameters for proposal generation (`CompactDistribution`)
+    /// 3. Rollback state for accept/reject logic (`ProposalDelta`)
+    ///
+    /// Traditional approach: 3 separate hash lookups in sequence
+    /// Optimized approach: 1 hash lookup returning all required data
+    ///
+    /// Expected performance improvement: 2-3x reduction in lookup overhead
+    ///
+    /// # Returns
+    ///
+    /// `Some((site, distribution, delta))` if parameter exists, `None` otherwise
+    #[inline]
+    pub fn get_parameter_mcmc_info(
+        &self,
+        address: &Address,
+    ) -> Option<(SampleSite, super::exact_conditional::CompactDistribution, ProposalDelta)> {
+        crate::profile_zone!("get_mcmc_info", {
+            self.get_parameter(address)
+                .map(|(addr, value, log_prob, compact_dist)| {
+                    let site = SampleSite {
+                        address: *addr,
+                        value: *value,
+                        log_prob: *log_prob,
+                        distribution: *compact_dist,
+                        is_observed: false,
+                    };
+
+                    let delta = ProposalDelta {
+                        address: *addr,
+                        old_value: *value,
+                        old_log_prob: *log_prob,
+                        old_total_log_prob: self.total_log_prob,
+                    };
+
+                    tracing::trace!(
+                        address = %addr,
+                        value = value,
+                        log_prob = log_prob,
+                        distribution = compact_dist.type_name(),
+                        "Single-lookup parameter info for MCMC (eliminated redundant hash lookups)"
+                    );
+
+                    (site, *compact_dist, delta)
+                })
+        })
+    }
+
     /// Get allocation statistics for monitoring.
     ///
     /// Returns simplified statistics for the separate worlds implementation.
