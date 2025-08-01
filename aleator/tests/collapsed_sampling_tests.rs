@@ -53,8 +53,19 @@ fn test_bernoulli_exact_sampling() {
     assert!(mean_z > 0.85); // Just check it's high
     assert_relative_eq!(mean_z, 11.0 / 12.0, epsilon = 0.1);
 
-    // Check that we have high acceptance rate (should be 100% for exact sampling)
-    assert!(result.diagnostics.acceptance_rate > 0.95);
+    // The overall acceptance rate includes both p (Beta, ~44% optimal) and z (Bernoulli, 100%)
+    // Since we randomly select parameters, the overall rate should be around 72%
+    // We'll check it's reasonably high but not expect >95%
+    assert!(
+        result.diagnostics.acceptance_rate > 0.65,
+        "Acceptance rate {:.2}% is too low",
+        result.diagnostics.acceptance_rate * 100.0
+    );
+    assert!(
+        result.diagnostics.acceptance_rate < 0.85,
+        "Acceptance rate {:.2}% is suspiciously high",
+        result.diagnostics.acceptance_rate * 100.0
+    );
 }
 
 /// Test categorical distribution with small support.

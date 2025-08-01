@@ -123,12 +123,16 @@ impl DualAveragingState {
 
     /// Get the current adapted step size.
     fn step_size(&self) -> f64 {
-        self.log_step_size.exp()
+        // Prevent extreme step sizes that can cause chains to get stuck
+        // Use more reasonable bounds based on typical parameter scales
+        self.log_step_size.exp().clamp(1e-4, 100.0)
     }
 
     /// Get the final step size (uses averaged value for stability).
     fn final_step_size(&self) -> f64 {
-        self.log_step_size_bar.exp()
+        // Prevent extreme step sizes that can cause chains to get stuck
+        // Use more reasonable bounds based on typical parameter scales
+        self.log_step_size_bar.exp().clamp(1e-4, 100.0)
     }
 }
 
@@ -479,11 +483,12 @@ impl MetropolisHastings {
                     .ok_or_else(|| InferenceError::Algorithm("Distribution not found in trace".into()))?;
 
                 // Debug: log distribution info
-                if i < 10 || i % 1000 == 0 {
+                if i < 10 || i % 1000 == 0 || param.address.to_string() == "z" {
                     debug!(
                         parameter = %param.address,
                         distribution = compact_dist.type_name(),
                         is_discrete = compact_dist.is_discrete_tractable(),
+                        current_value = current_site.value,
                         "Checking parameter type"
                     );
                 }
@@ -495,11 +500,12 @@ impl MetropolisHastings {
                         .discrete_support()
                         .ok_or_else(|| InferenceError::Algorithm("Failed to get discrete support".into()))?;
 
-                    // Log when we use exact sampling (using debug for visibility in tests)
-                    debug!(
+                    // Always log when we use exact sampling for debugging
+                    info!(
                         parameter = %param.address,
                         distribution = compact_dist.type_name(),
                         support_size = support.len(),
+                        iteration = i,
                         "Using exact conditional sampling for discrete parameter"
                     );
 
@@ -589,6 +595,17 @@ impl MetropolisHastings {
                             // collecting samples, as recommended in Stan and other MCMC packages
                             if i < config.warmup / 2 {
                                 param.adapt_step_size(accept_prob);
+
+                                // Debug extreme step sizes
+                                if param.step_size < 1e-10 || param.step_size > 1e10 {
+                                    warn!(
+                                        parameter = %param.address,
+                                        step_size = param.step_size,
+                                        accept_prob = accept_prob,
+                                        iteration = i,
+                                        "Extreme step size detected"
+                                    );
+                                }
                             }
 
                             // Accept or reject based on MH criterion
