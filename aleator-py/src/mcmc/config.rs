@@ -45,13 +45,13 @@ impl PyMCMCConfig {
             } else if let Ok(from_value) = method.extract::<PyRef<PyFromValue>>() {
                 // Convert FromValue to Fixed (using first value if available)
                 if let Some(&first_val) = from_value.values.first() {
-                    config = config.init_method(InitMethod::Fixed(first_val as i32));
+                    config = config.init_method(InitMethod::Fixed(first_val));
                 }
             } else if let Ok(jittered) = method.extract::<PyRef<PyJittered>>() {
                 // Convert Jittered to Dispersed
                 config = config.init_method(InitMethod::Dispersed {
-                    center: 0,
-                    scale: jittered.scale as i32,
+                    center: 0.0,
+                    scale: jittered.scale,
                 });
             } else {
                 return Err(PyValueError::new_err("Invalid init method"));
@@ -97,13 +97,13 @@ impl PyMCMCConfig {
         } else if let Ok(from_value) = method.extract::<PyRef<PyFromValue>>() {
             // Convert FromValue to Fixed (using first value if available)
             if let Some(&first_val) = from_value.values.first() {
-                slf.inner = slf.inner.clone().init_method(InitMethod::Fixed(first_val as i32));
+                slf.inner = slf.inner.clone().init_method(InitMethod::Fixed(first_val));
             }
         } else if let Ok(jittered) = method.extract::<PyRef<PyJittered>>() {
             // Convert Jittered to Dispersed
             slf.inner = slf.inner.clone().init_method(InitMethod::Dispersed {
-                center: 0,
-                scale: jittered.scale as i32,
+                center: 0.0,
+                scale: jittered.scale,
             });
         } else {
             return Err(PyValueError::new_err("Invalid init method"));

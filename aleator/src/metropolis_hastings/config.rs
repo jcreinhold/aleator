@@ -113,17 +113,17 @@ impl MCMCConfig {
 }
 
 /// Initialization method for MCMC chains.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum InitMethod {
     /// Sample initial values from the prior.
     FromPrior,
     /// Use a fixed value for all chains.
-    Fixed(i32), // Simplified for now
+    Fixed(f64),
     /// Initialize with values dispersed around a center point.
     Dispersed {
         /// Center value.
-        center: i32,
+        center: f64,
         /// Scale of dispersion.
-        scale: i32,
+        scale: f64,
     },
 }

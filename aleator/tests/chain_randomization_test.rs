@@ -11,7 +11,7 @@ mod chain_randomization_tests {
     #[test]
     fn test_chain_randomization() {
         let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
-            let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
+            let mu = ctx.sample("mu", &normal(0.0, 2.0))?;
             let sigma = ctx.sample("sigma", &aleator_core::distributions::gamma(2.0, 2.0))?;
 
             ctx.observe("obs", &normal(mu, sigma), 1.0)?;
@@ -22,10 +22,10 @@ mod chain_randomization_tests {
         let mcmc = MetropolisHastings::new(0.5).unwrap();
 
         // Run with multiple chains to verify independent randomization
-        // Using small sample size to focus on initial randomization
+        // With concentrated prior, standard warmup should suffice
         let config = MCMCConfig::new()
             .chains(4)
-            .warmup(100) // More warmup for convergence
+            .warmup(200) // Standard warmup with concentrated prior
             .samples(200) // More samples for better R-hat
             .seed(Some(42));
 

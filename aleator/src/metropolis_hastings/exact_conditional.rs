@@ -240,6 +240,16 @@ impl CompactDistribution {
         }
     }
 
+    /// Get the number of categories for a Categorical distribution.
+    /// Returns None for non-categorical distributions.
+    #[inline]
+    pub const fn num_categories(&self) -> Option<usize> {
+        match self.tag {
+            DistributionTag::Categorical => Some(self.param1 as usize),
+            _ => None,
+        }
+    }
+
     /// Propose a new value for MCMC sampling.
     ///
     /// This method implements mathematically optimal proposal strategies for
@@ -302,25 +312,25 @@ impl CompactDistribution {
 
             DistributionTag::Uniform => {
                 // Reflected Gaussian walk with known bounds
-                // The reflection maintains detailed balance (Neal, 2003)
+                // Multiple reflections preserve detailed balance exactly
                 let range = self.param2 - self.param1;
                 let scaled_step = step_size * range;
-                let proposed = normal(current, scaled_step).sample(rng);
+                let mut proposed = normal(current, scaled_step).sample(rng);
 
-                // Efficient reflection using periodic boundary conditions
-                if proposed < self.param1 || proposed > self.param2 {
-                    let shifted = proposed - self.param1;
-                    let period = 2.0 * range;
-                    let wrapped = shifted.rem_euclid(period);
-
-                    if wrapped <= range {
-                        self.param1 + wrapped
+                // Keep reflecting until within bounds
+                // This is equivalent to the proposal being from a truncated normal
+                // which preserves detailed balance because it's symmetric
+                while proposed < self.param1 || proposed > self.param2 {
+                    if proposed < self.param1 {
+                        // Reflect off lower boundary
+                        proposed = 2.0f64.mul_add(self.param1, -proposed);
                     } else {
-                        self.param2 - (wrapped - range)
+                        // Reflect off upper boundary
+                        proposed = 2.0f64.mul_add(self.param2, -proposed);
                     }
-                } else {
-                    proposed
                 }
+
+                proposed
             }
 
             DistributionTag::Bernoulli => {
@@ -387,6 +397,43 @@ impl CompactDistribution {
                 CATEGORICAL_SUPPORT.get(k).copied()
             }
             _ => None,
+        }
+    }
+
+    /// Compute log Jacobian adjustment for transformed proposals.
+    ///
+    /// For proposal q(y'|y) = N(y', y, σ²) in transformed space y = g(x),
+    /// the acceptance ratio needs adjustment by the Jacobian:
+    /// log(q(x|x') / q(x'|x)) = log(|dg/dx|_x / |dg/dx|_{x'})
+    ///
+    /// # Mathematical Details
+    ///
+    /// - Beta: g(x) = logit(x) = log(x/(1-x)), |dg/dx| = 1/(x(1-x))
+    /// - Gamma: g(x) = log(x), |dg/dx| = 1/x
+    /// - Others: No transformation, adjustment = 0
+    #[inline]
+    pub fn log_jacobian_adjustment(&self, current: f64, proposed: f64) -> f64 {
+        match self.tag {
+            DistributionTag::Beta => {
+                // Logit transform Jacobian: 1/(x(1-x))
+                // log adjustment = log(|J(current)|) - log(|J(proposed)|)
+                let safe_current = current.clamp(1e-8, 1.0 - 1e-8);
+                let safe_proposed = proposed.clamp(1e-8, 1.0 - 1e-8);
+
+                let log_j_current = (safe_current * (1.0 - safe_current)).ln();
+                let log_j_proposed = (safe_proposed * (1.0 - safe_proposed)).ln();
+
+                log_j_current - log_j_proposed
+            }
+            DistributionTag::Gamma => {
+                // Log transform Jacobian: 1/x
+                // log adjustment = log(current) - log(proposed)
+                let safe_current = current.max(1e-300);
+                let safe_proposed = proposed.max(1e-300);
+
+                safe_current.ln() - safe_proposed.ln()
+            }
+            _ => 0.0, // No transformation for other distributions
         }
     }
 }
@@ -559,5 +606,53 @@ mod tests {
             assert!((0.0..5.0).contains(&proposal));
             assert!((proposal - proposal.floor()).abs() < f64::EPSILON);
         }
+    }
+
+    #[test]
+    fn test_jacobian_adjustments() {
+        // Test Beta distribution Jacobian
+        let beta_dist = CompactDistribution {
+            tag: DistributionTag::Beta,
+            param1: 2.0,
+            param2: 3.0,
+        };
+
+        // For Beta, Jacobian is 1/(x(1-x))
+        let current = 0.3;
+        let proposed = 0.7;
+        let adjustment = beta_dist.log_jacobian_adjustment(current, proposed);
+
+        // Expected: log(current*(1-current)) - log(proposed*(1-proposed))
+        let expected = (current * (1.0 - current)).ln() - (proposed * (1.0 - proposed)).ln();
+        assert!((adjustment - expected).abs() < 1e-10, "Beta Jacobian incorrect");
+
+        // Test Gamma distribution Jacobian
+        let gamma_dist = CompactDistribution {
+            tag: DistributionTag::Gamma,
+            param1: 2.0,
+            param2: 1.0,
+        };
+
+        // For Gamma, Jacobian is 1/x
+        let current = 2.0;
+        let proposed = 3.0;
+        let adjustment = gamma_dist.log_jacobian_adjustment(current, proposed);
+
+        // Expected: log(current) - log(proposed)
+        let expected = current.ln() - proposed.ln();
+        assert!((adjustment - expected).abs() < 1e-10, "Gamma Jacobian incorrect");
+
+        // Test Normal distribution (no adjustment)
+        let normal_dist = CompactDistribution {
+            tag: DistributionTag::Normal,
+            param1: 0.0,
+            param2: 1.0,
+        };
+
+        let adjustment = normal_dist.log_jacobian_adjustment(0.0, 1.0);
+        assert!(
+            (adjustment - 0.0).abs() < f64::EPSILON,
+            "Normal should have no Jacobian adjustment"
+        );
     }
 }

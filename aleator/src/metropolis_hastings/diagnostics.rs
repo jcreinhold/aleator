@@ -264,12 +264,12 @@ impl ChainDiagnostics {
         Ok(r_hat)
     }
 
-    /// Compute effective sample size (simplified version).
+    /// Compute effective sample size using autocorrelation.
     ///
-    /// **Note**: This implementation uses a simplified calculation that divides
-    /// total samples by R-hat. For more accurate ESS accounting for
-    /// autocorrelation, users should employ external diagnostic tools
-    /// or implement the full autocorrelation-based calculation:
+    /// **Note**: This implementation now uses the proper autocorrelation-based
+    /// method from Vehtari et al. (2021), which accounts for within-chain
+    /// correlations. The algorithm uses rank normalization for robustness
+    /// and computes bulk ESS for the central 90% of the distribution:
     ///
     /// ```text
     /// ESS = N / (1 + 2 * sum(autocorrelations))
@@ -292,17 +292,15 @@ impl ChainDiagnostics {
     /// - Within-chain autocorrelation is low
     /// - Between-chain variance is representative of total variance
     fn compute_ess(chains: &[Vec<f64>]) -> Result<f64, InferenceError> {
-        // Simplified ESS computation - just return total samples divided by R-hat effect
-        #[allow(clippy::arithmetic_side_effects)]
-        let total_samples = chains.len() * chains.first().map_or(0, Vec::len);
-        let r_hat = Self::compute_r_hat(chains)?;
+        use super::convergence::compute_bulk_tail_ess;
 
-        // Simple ESS approximation: ESS ≈ N / R-hat
-        // This overestimates ESS when autocorrelations are high
-        #[allow(clippy::cast_precision_loss)]
-        let ess = total_samples as f64 / r_hat;
+        // Use proper autocorrelation-based ESS computation
+        // This accounts for within-chain correlations, giving more accurate estimates
+        let (bulk_ess, _tail_ess) = compute_bulk_tail_ess(chains, 0);
 
-        Ok(ess.max(1.0)) // Ensure at least 1
+        // Return bulk ESS as the primary metric
+        // Bulk ESS measures efficiency for estimating the mean and other central moments
+        Ok(bulk_ess.max(1.0)) // Ensure at least 1
     }
 }
 
