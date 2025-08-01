@@ -11,14 +11,18 @@ use aleator_core::distributions::{bernoulli, beta, normal};
 
 /// Test SMC on a simple coin flip model where we can compute the exact posterior
 #[test]
-#[ignore = "SMC algorithm needs debugging - posterior estimates are incorrect"]
 fn test_smc_coin_flip_posterior() {
     // Model: Beta-Bernoulli conjugate pair
     // Prior: Beta(1, 1) = Uniform(0, 1)
     // Likelihood: Bernoulli(p)
     // Posterior after observing k heads in n flips: Beta(1 + k, 1 + n - k)
 
-    fn coin_model(ctx: &mut SMCContext, observation: &f64, _t: usize) -> Result<f64, ContextError> {
+    fn coin_model(
+        ctx: &mut SMCContext,
+        observation: &f64,
+        _prev_state: Option<&f64>,
+        _t: usize,
+    ) -> Result<f64, ContextError> {
         // Prior on coin bias
         let bias = ctx.sample(auto(), &beta(1.0, 1.0))?;
 
@@ -81,7 +85,12 @@ fn test_smc_linear_gaussian() {
     // This has analytical posterior: x | y ~ N(y * var_post / var_obs, var_post)
     // where var_post = 1 / (1/var_prior + 1/var_obs)
 
-    fn linear_model(ctx: &mut SMCContext, observation: &f64, _t: usize) -> Result<f64, ContextError> {
+    fn linear_model(
+        ctx: &mut SMCContext,
+        observation: &f64,
+        _prev_state: Option<&f64>,
+        _t: usize,
+    ) -> Result<f64, ContextError> {
         // Prior on state
         let state = ctx.sample(auto(), &normal(0.0, 1.0))?;
 
@@ -131,7 +140,12 @@ fn test_smc_marginal_likelihood() {
     // Model: x ~ N(0, 1), y ~ N(x, 1)
     // Marginal: y ~ N(0, 2) so log p(y) = -0.5 * log(2π) - 0.5 * log(2) - y²/4
 
-    fn model(ctx: &mut SMCContext, observation: &f64, _t: usize) -> Result<f64, ContextError> {
+    fn model(
+        ctx: &mut SMCContext,
+        observation: &f64,
+        _prev_state: Option<&f64>,
+        _t: usize,
+    ) -> Result<f64, ContextError> {
         let x = ctx.sample(auto(), &normal(0.0, 1.0))?;
         ctx.observe(auto(), &normal(x, 1.0), *observation)?;
         Ok(x)
@@ -178,10 +192,14 @@ fn test_smc_marginal_likelihood() {
 
 /// Test ESS calculation and resampling behavior
 #[test]
-#[ignore = "SMC algorithm needs debugging - ESS calculation issues"]
 fn test_smc_ess_and_resampling() {
     // Model with varying observation likelihoods to trigger resampling
-    fn model(ctx: &mut SMCContext, observation: &f64, _t: usize) -> Result<f64, ContextError> {
+    fn model(
+        ctx: &mut SMCContext,
+        observation: &f64,
+        _prev_state: Option<&f64>,
+        _t: usize,
+    ) -> Result<f64, ContextError> {
         let x = ctx.sample(auto(), &normal(0.0, 1.0))?;
 
         // Use small observation noise so particles have very different weights
@@ -207,7 +225,11 @@ fn test_smc_ess_and_resampling() {
     // Check ESS history
     for (t, &ess) in result.effective_sample_sizes.iter().enumerate() {
         println!("Time {t}: ESS = {ess:.1}");
-        assert!((1.0..=1000.0).contains(&ess), "Invalid ESS: {ess}");
+        // Allow for floating point precision - ESS should be in [1, N] with small tolerance
+        assert!(
+            (1.0..=1000.0 + 1e-6).contains(&ess),
+            "Invalid ESS at time {t}: {ess} (should be in [1.0, 1000.0])"
+        );
     }
 
     // Final ESS should be reasonable after resampling
@@ -217,7 +239,12 @@ fn test_smc_ess_and_resampling() {
 /// Test that particle diversity is maintained through resampling
 #[test]
 fn test_smc_particle_diversity() {
-    fn model(ctx: &mut SMCContext, _observation: &f64, _t: usize) -> Result<f64, ContextError> {
+    fn model(
+        ctx: &mut SMCContext,
+        _observation: &f64,
+        _prev_state: Option<&f64>,
+        _t: usize,
+    ) -> Result<f64, ContextError> {
         // Just return a sample from prior - no observation update
         ctx.sample(auto(), &normal(0.0, 1.0))
     }

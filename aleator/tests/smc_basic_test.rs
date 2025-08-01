@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::trivially_copy_pass_by_ref)]
 
 use aleator::smc::{SMC, SMCConfig, SMCContext};
-use aleator::{Context, ContextError};
+use aleator::{Context, ContextError, auto};
 use aleator_core::distributions::{bernoulli, beta, normal};
 
 /// Test SMC on independent observations (no sequential dependency)
@@ -14,12 +14,17 @@ use aleator_core::distributions::{bernoulli, beta, normal};
 fn test_smc_independent_observations() {
     // Model: x ~ N(mu, 1), y ~ N(x, 0.1)
     // This is like estimating a mean from noisy observations
-    fn model(ctx: &mut SMCContext, observation: &f64, _t: usize) -> Result<f64, ContextError> {
-        // Prior on mean
-        let mean = ctx.sample("mu", &normal(0.0, 2.0))?;
+    fn model(
+        ctx: &mut SMCContext,
+        observation: &f64,
+        _prev_state: Option<&f64>,
+        _t: usize,
+    ) -> Result<f64, ContextError> {
+        // Prior on mean (same parameter estimated at each time step)
+        let mean = ctx.sample(auto(), &normal(0.0, 2.0))?;
 
         // Each observation is independent given the mean
-        ctx.observe("y", &normal(mean, 0.5), *observation)?;
+        ctx.observe(auto(), &normal(mean, 0.5), *observation)?;
 
         Ok(mean)
     }
@@ -50,14 +55,18 @@ fn test_smc_independent_observations() {
 
 /// Test SMC on a simple Beta-Bernoulli model
 #[test]
-#[ignore = "SMC algorithm needs debugging - estimates are consistently too low"]
 fn test_smc_beta_bernoulli() {
-    fn model(ctx: &mut SMCContext, observation: &f64, _t: usize) -> Result<f64, ContextError> {
-        // Prior on coin bias
-        let bias = ctx.sample("bias", &beta(2.0, 2.0))?;
+    fn model(
+        ctx: &mut SMCContext,
+        observation: &f64,
+        _prev_state: Option<&f64>,
+        _t: usize,
+    ) -> Result<f64, ContextError> {
+        // Prior on coin bias (same parameter at each time step)
+        let bias = ctx.sample(auto(), &beta(2.0, 2.0))?;
 
         // Observe coin flip
-        ctx.observe("flip", &bernoulli(bias), *observation)?;
+        ctx.observe(auto(), &bernoulli(bias), *observation)?;
 
         Ok(bias)
     }
@@ -90,9 +99,14 @@ fn test_smc_marginal_likelihood_simple() {
     // Model with known marginal likelihood
     // x ~ N(0, 1), y ~ N(x, 1)
     // Marginal: y ~ N(0, sqrt(2))
-    fn model(ctx: &mut SMCContext, observation: &f64, _t: usize) -> Result<f64, ContextError> {
-        let x = ctx.sample("x", &normal(0.0, 1.0))?;
-        ctx.observe("y", &normal(x, 1.0), *observation)?;
+    fn model(
+        ctx: &mut SMCContext,
+        observation: &f64,
+        _prev_state: Option<&f64>,
+        _t: usize,
+    ) -> Result<f64, ContextError> {
+        let x = ctx.sample(auto(), &normal(0.0, 1.0))?;
+        ctx.observe(auto(), &normal(x, 1.0), *observation)?;
         Ok(x)
     }
 
@@ -128,11 +142,16 @@ fn test_smc_marginal_likelihood_simple() {
 /// Test weight normalization and ESS calculation
 #[test]
 fn test_smc_weight_normalization() {
-    fn model(ctx: &mut SMCContext, observation: &f64, _t: usize) -> Result<f64, ContextError> {
-        let x = ctx.sample("x", &normal(0.0, 1.0))?;
+    fn model(
+        ctx: &mut SMCContext,
+        observation: &f64,
+        _prev_state: Option<&f64>,
+        _t: usize,
+    ) -> Result<f64, ContextError> {
+        let x = ctx.sample(auto(), &normal(0.0, 1.0))?;
 
         // Very narrow observation model to create weight imbalance
-        ctx.observe("y", &normal(x, 0.01), *observation)?;
+        ctx.observe(auto(), &normal(x, 0.01), *observation)?;
 
         Ok(x)
     }

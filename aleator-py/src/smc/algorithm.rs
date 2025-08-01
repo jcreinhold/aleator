@@ -119,7 +119,11 @@ impl PySMC {
         // Run SMC using the standard Rust implementation
         let result = py.allow_threads(|| {
             smc_clone.run(
-                |ctx: &mut RustSMCContext, obs: &f64, idx: usize| -> Result<f64, ContextError> {
+                |ctx: &mut RustSMCContext,
+                 obs: &f64,
+                 _prev_state: Option<&f64>,
+                 idx: usize|
+                 -> Result<f64, ContextError> {
                     // Acquire GIL only when calling Python
                     Python::with_gil(|py| {
                         // Create a temporary Python context wrapper

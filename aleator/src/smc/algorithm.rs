@@ -86,7 +86,7 @@ impl SMC {
     /// ```
     pub fn run<F, T, O>(&self, program: F, observations: &[O], config: &SMCConfig) -> Result<SMCResult<T>, SMCError>
     where
-        F: Fn(&mut SMCContext, &O, usize) -> Result<T, ContextError> + Send + Sync,
+        F: Fn(&mut SMCContext, &O, Option<&T>, usize) -> Result<T, ContextError> + Send + Sync,
         T: Clone + Send + Sync,
         O: Sync,
     {
@@ -154,10 +154,22 @@ impl SMC {
 
             // Normalize weights and update marginal likelihood
             let log_increment = normalize_log_weights(particles.weights_mut());
-            // For SMC, marginal likelihood is the average weight, not the sum
-            // So we need to divide by N (subtract log N)
-            let log_n = (n_particles as f64).ln();
-            log_marginal_likelihood += log_increment - log_n;
+
+            trace!(
+                "Step {}: log increment = {:.6}, current ML = {:.6}",
+                t, log_increment, log_marginal_likelihood
+            );
+
+            // Add marginal likelihood increment with 1/N factor for initialization step
+            if t == 0 {
+                // For initialization: log(1/N * Σᵢ p(y₀|x₀ⁱ)) = log(Σᵢ p(y₀|x₀ⁱ)) - log(N)
+                let n_particles_f64 = n_particles as f64;
+                let ml_increment = log_increment - n_particles_f64.ln();
+                log_marginal_likelihood += ml_increment;
+            } else {
+                // For subsequent steps: log(Σᵢ wᵢ) where weights already include previous normalization
+                log_marginal_likelihood += log_increment;
+            }
 
             trace!("Step {}: log likelihood increment = {:.4}", t, log_increment);
 
@@ -225,7 +237,7 @@ impl SMC {
         parallel: bool,
     ) -> Result<(), SMCError>
     where
-        F: Fn(&mut SMCContext, &O, usize) -> Result<T, ContextError> + Send + Sync,
+        F: Fn(&mut SMCContext, &O, Option<&T>, usize) -> Result<T, ContextError> + Send + Sync,
         T: Clone + Send + Sync,
         O: Sync,
     {
@@ -240,11 +252,13 @@ impl SMC {
                 .map(|&seed| {
                     let mut ctx = SMCContext::with_seed(seed);
 
-                    match program(&mut ctx, observation, time) {
+                    match program(&mut ctx, observation, None, time) {
                         Ok(value) => {
                             // SMCContext tracks observation likelihood for us!
                             let obs_log_lik = ctx.observation_log_likelihood();
 
+                            // Particles start with log weight = observation likelihood
+                            // The marginal likelihood calculation handles the 1/N factor
                             Ok(Particle {
                                 trace: ctx.clone_trace(),
                                 log_weight: obs_log_lik,
@@ -264,7 +278,7 @@ impl SMC {
                         warn!("Particle initialization failed: {}", e);
                         // Create a particle with -inf weight
                         let mut ctx = SMCContext::new();
-                        if let Ok(value) = program(&mut ctx, observation, time) {
+                        if let Ok(value) = program(&mut ctx, observation, None, time) {
                             particles.push(Particle {
                                 trace: ctx.clone_trace(),
                                 log_weight: f64::NEG_INFINITY,
@@ -281,11 +295,15 @@ impl SMC {
             for i in 0..n_particles {
                 let mut ctx = SMCContext::with_seed(rng.u64(..));
 
-                match program(&mut ctx, observation, time) {
+                match program(&mut ctx, observation, None, time) {
                     Ok(value) => {
+                        // Particles start with log weight = observation likelihood
+                        // The marginal likelihood calculation handles the 1/N factor
+                        let obs_log_lik = ctx.observation_log_likelihood();
+
                         particles.push(Particle {
                             trace: ctx.clone_trace(),
-                            log_weight: ctx.observation_log_likelihood(),
+                            log_weight: obs_log_lik,
                             value,
                         });
                     }
@@ -293,7 +311,7 @@ impl SMC {
                         warn!("Particle {} initialization failed: {}", i, e);
                         // Try once more with different seed
                         let mut ctx = SMCContext::with_seed(rng.u64(..));
-                        match program(&mut ctx, observation, time) {
+                        match program(&mut ctx, observation, None, time) {
                             Ok(value) => {
                                 particles.push(Particle {
                                     trace: ctx.clone_trace(),
@@ -323,7 +341,7 @@ impl SMC {
         parallel: bool,
     ) -> Result<(), SMCError>
     where
-        F: Fn(&mut SMCContext, &O, usize) -> Result<T, ContextError> + Send + Sync,
+        F: Fn(&mut SMCContext, &O, Option<&T>, usize) -> Result<T, ContextError> + Send + Sync,
         T: Clone + Send + Sync,
         O: Sync,
     {
@@ -356,16 +374,11 @@ impl SMC {
                     // Reset observation likelihood to track only new observation
                     ctx.reset_observation_likelihood();
 
-                    match program(&mut ctx, observation, time) {
+                    match program(&mut ctx, observation, Some(&old_value), time) {
                         Ok(new_value) => {
                             // Get observation likelihood for this step
                             let obs_log_lik = ctx.observation_log_likelihood();
                             let new_log_weight = old_weight + obs_log_lik;
-
-                            trace!(
-                                "Particle weight update: old={:.4}, obs_lik={:.4}, new={:.4}",
-                                old_weight, obs_log_lik, new_log_weight
-                            );
 
                             (ctx.clone_trace(), new_log_weight, new_value)
                         }
@@ -397,7 +410,7 @@ impl SMC {
                     ctx.set_replay_trace(p.trace.clone());
                     ctx.reset_observation_likelihood();
 
-                    match program(&mut ctx, observation, time) {
+                    match program(&mut ctx, observation, Some(&p.value), time) {
                         Ok(new_value) => {
                             // Get observation likelihood for this step
                             let obs_log_lik = ctx.observation_log_likelihood();
@@ -438,11 +451,13 @@ impl SMC {
         // Create new particle set
         let mut new_particles = ParticleSet::with_capacity(particles.capacity());
 
+        // After resampling, all particles have equal weight
+        // In log space, we represent equal weights as 0.0 since we'll normalize anyway
         for &idx in indices {
             if let Some(p) = particles.get(idx) {
                 new_particles.push(Particle {
                     trace: p.trace,
-                    log_weight: 0.0, // Reset weights after resampling
+                    log_weight: 0.0, // Reset to equal (log) weights
                     value: p.value,
                 });
             }
@@ -504,7 +519,7 @@ impl<T: Clone> StreamingSMC<T> {
     /// Returns an error indicating that streaming SMC is not yet implemented
     pub fn step<F, O>(&mut self, _program: F, _observation: &O) -> Result<SMCStep<T>, SMCError>
     where
-        F: Fn(&mut SMCContext, O, usize) -> Result<T, ContextError>,
+        F: Fn(&mut SMCContext, O, Option<&T>, usize) -> Result<T, ContextError>,
         T: Send + Sync,
     {
         // Similar logic to SMC::run but for single step
@@ -535,19 +550,28 @@ mod tests {
     #![allow(clippy::trivially_copy_pass_by_ref)]
     #![allow(clippy::expect_used)]
     use super::*;
-    use aleator_core::{Context, distributions::normal};
+    use aleator_core::{Context, auto, distributions::normal};
 
     #[test]
     fn test_smc_basic() {
         // Simple state-space model
-        fn model(ctx: &mut SMCContext, obs: &f64, t: usize) -> Result<f64, ContextError> {
-            let state = if t == 0 {
-                ctx.sample("x0", &normal(0.0, 1.0))?
-            } else {
-                // For simplicity, just sample new state
-                ctx.sample(("x", t), &normal(0.0, 1.0))?
+        fn model(ctx: &mut SMCContext, obs: &f64, prev_state: Option<&f64>, _t: usize) -> Result<f64, ContextError> {
+            // Proper sequential state-space model using previous particle value
+            let state = match prev_state {
+                None => {
+                    // Initial state at t=0: sample from prior
+                    ctx.sample("state", &normal(0.0, 1.0))?
+                }
+                Some(&prev) => {
+                    // State evolution at t>0: condition on previous state
+                    // This is a simple random walk: x_t = x_{t-1} + noise
+                    // Use the SAME address as initialization for trace replay to work
+                    ctx.sample("state", &normal(prev, 0.1))?
+                }
             };
-            ctx.observe("obs", &normal(state, 0.1), *obs)?;
+
+            // Observe current state with measurement noise (unique per time step)
+            ctx.observe(auto(), &normal(state, 0.1), *obs)?;
             Ok(state)
         }
 
@@ -561,6 +585,11 @@ mod tests {
 
         assert_eq!(result.particles.len(), 100);
         assert_eq!(result.num_observations, 3);
-        assert!(result.log_marginal_likelihood.is_finite());
+
+        assert!(
+            result.log_marginal_likelihood.is_finite(),
+            "Log marginal likelihood is not finite: {}",
+            result.log_marginal_likelihood
+        );
     }
 }

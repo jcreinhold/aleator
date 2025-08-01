@@ -8,11 +8,21 @@ use aleator::smc::{SMC, SMCConfig, SMCContext};
 use aleator::{Context, ContextError, auto};
 use aleator_core::distributions::normal;
 
-/// Simple filtering model where we estimate a constant parameter
-/// from noisy observations
+/// Parameter estimation model where we estimate a constant parameter
+/// from a sequence of noisy observations.
+///
+/// This demonstrates the new SMC API with previous state access.
+/// For parameter estimation, the "state" is the parameter value which
+/// doesn't change over time, so we ignore the previous state.
 #[allow(clippy::trivially_copy_pass_by_ref)]
-fn filtering_model(ctx: &mut SMCContext, observation: &f64, _t: usize) -> Result<f64, ContextError> {
-    // Sample the unknown parameter from prior
+fn filtering_model(
+    ctx: &mut SMCContext,
+    observation: &f64,
+    _prev_state: Option<&f64>,
+    _t: usize,
+) -> Result<f64, ContextError> {
+    // Sample the unknown parameter from prior (same at each time step)
+    // In a true filtering model, we sample the same parameter each time
     let true_value = ctx.sample(auto(), &normal(0.0, 2.0))?;
 
     // Condition on observation with measurement noise

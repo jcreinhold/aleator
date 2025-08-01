@@ -9,8 +9,13 @@ use aleator_core::distributions::{bernoulli, beta};
 
 /// Model for coin flips with unknown bias
 #[allow(clippy::trivially_copy_pass_by_ref)]
-fn coin_flip_model(ctx: &mut SMCContext, observation: &f64, _t: usize) -> Result<f64, ContextError> {
-    // Sample coin bias from prior
+fn coin_flip_model(
+    ctx: &mut SMCContext,
+    observation: &f64,
+    _prev_state: Option<&f64>,
+    _t: usize,
+) -> Result<f64, ContextError> {
+    // Sample coin bias from prior (same parameter at each time step)
     let bias = ctx.sample(auto(), &beta(1.0, 1.0))?;
 
     // Condition on observation (0.0 or 1.0)
