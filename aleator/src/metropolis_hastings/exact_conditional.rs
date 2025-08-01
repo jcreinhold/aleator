@@ -250,6 +250,16 @@ impl CompactDistribution {
         }
     }
 
+    /// Get the standard deviation for a Normal distribution.
+    /// Returns None for non-normal distributions.
+    #[inline]
+    pub const fn normal_std(&self) -> Option<f64> {
+        match self.tag {
+            DistributionTag::Normal => Some(self.param2),
+            _ => None,
+        }
+    }
+
     /// Propose a new value for MCMC sampling.
     ///
     /// This method implements mathematically optimal proposal strategies for

@@ -128,7 +128,28 @@ ESS computation uses autocorrelation up to lag n/4:
 ESS = N / (1 + 2 × Σ ρₖ)
 ```
 
-### 7. Memory Optimization with SmallVec
+### 7. Intelligent Step Size Initialization
+
+The implementation uses intelligent step size initialization that provides most benefits of adaptive methods with zero computational overhead during sampling:
+
+**Distribution-Specific Initialization**:
+
+- **Normal(μ, σ)**: Geometric mean of user step size and σ/4 suggestion
+- **Beta/Uniform**: 80% of user step size (balanced for good mixing)
+- **Gamma/Exponential**: User step size directly
+- **Others**: Fallback to user step size
+
+**Mathematical Foundation**: The user's step size serves as the base preference, while distribution parameters provide intelligent scaling. For Normal distributions, σ/4 gives ~50% acceptance rates (Roberts & Rosenthal, 2001), but we combine this with user preference using geometric mean for balance.
+
+**Simple Multiplicative Adaptation**: During warmup only, step sizes adapt every 50 iterations using simple multiplicative factors (0.95/1.05) based on whether acceptance rate is below/above target:
+
+- **Target Rates**: 0.234 for Normal, 0.44 for Beta/Uniform (optimal scaling theory)
+- **Conservative Bounds**: 1% to 100x initial step size
+- **Performance**: Just multiplication - no expensive exp/sqrt operations
+
+This approach is mathematically appropriate for Random Scan MH where parameters update irregularly (~1/d of iterations), making complex adaptation problematic.
+
+### 8. Memory Optimization with SmallVec
 
 The trace uses `SmallVec` to store the first 32 parameters inline:
 
@@ -236,6 +257,7 @@ let samples = result.get_parameter_samples("theta");
 2. **Thread-Local Storage**: Per-thread parameter pools for parallel chains
 3. **Specialized Distributions**: Fast paths for Normal/Beta/Gamma
 4. **GPU Acceleration**: For models with >1000 parameters
-5. **Adaptive Proposals**: Online learning of optimal step sizes
+5. **Block Updates**: Joint updates for correlated parameters
+6. **Variance-Informed Proposals**: Track parameter covariance during warmup
 
 This implementation represents a careful balance between mathematical correctness, performance optimization, and code maintainability, achieving performance comparable to hand-optimized C++ while maintaining Rust's safety guarantees.
