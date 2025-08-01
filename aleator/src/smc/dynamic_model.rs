@@ -4,8 +4,8 @@
 //! variables changes over time, enabling proper particle filtering for
 //! dynamic probabilistic programs.
 
+use super::SMCTrace;
 use super::context::SMCContext;
-use super::trace::SMCTrace;
 use super::trace_generator::TraceGenerator;
 use aleator_core::ContextError;
 use std::marker::PhantomData;

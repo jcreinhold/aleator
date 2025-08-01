@@ -78,3 +78,7 @@ name = "bench_addressing"
 [[bench]]
 harness = false
 name = "bench_lazy_trace"
+
+[[bench]]
+harness = false
+name = "bench_smc_optimization"

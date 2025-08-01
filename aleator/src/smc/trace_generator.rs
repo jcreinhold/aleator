@@ -58,6 +58,21 @@ impl TraceGenerator for TimeIndexedGenerator {
     fn generate(&self, address: &Address) -> Option<(f64, f64)> {
         // Parse address to extract time index
         let addr_str = address.as_str();
+
+        // Handle indexed format: "prefix[time]"
+        if addr_str.starts_with(&self.prefix) && addr_str.ends_with(']') {
+            if let Some(bracket_pos) = addr_str.rfind('[') {
+                let prefix_part = &addr_str[..bracket_pos];
+                if prefix_part == self.prefix {
+                    let time_part = &addr_str[bracket_pos + 1..addr_str.len() - 1];
+                    if let Ok(t) = time_part.parse::<usize>() {
+                        return self.values.get(&t).copied();
+                    }
+                }
+            }
+        }
+
+        // Handle old format for backward compatibility: "prefix_tN"
         if let Some(suffix) = addr_str.strip_prefix(&self.prefix) {
             if let Some(t_str) = suffix.strip_prefix("_t") {
                 if let Ok(t) = t_str.parse::<usize>() {
@@ -65,6 +80,7 @@ impl TraceGenerator for TimeIndexedGenerator {
                 }
             }
         }
+
         None
     }
 
@@ -100,13 +116,21 @@ mod tests {
         generator.add_time_point(0, 1.5, -0.5);
         generator.add_time_point(1, 2.5, -0.8);
 
-        let addr0 = "x_t0".into_address();
-        let addr1 = "x_t1".into_address();
-        let addr2 = "x_t2".into_address();
+        // Test new indexed format with brackets
+        let addr0 = crate::smc::time_indexed("x", 0);
+        let addr1 = crate::smc::time_indexed("x", 1);
+        let addr2 = crate::smc::time_indexed("x", 2);
 
         assert_eq!(generator.generate(&addr0), Some((1.5, -0.5)));
         assert_eq!(generator.generate(&addr1), Some((2.5, -0.8)));
         assert_eq!(generator.generate(&addr2), None);
+
+        // Test backward compatibility with old format
+        let old_addr0 = "x_t0".into_address();
+        let old_addr1 = "x_t1".into_address();
+
+        assert_eq!(generator.generate(&old_addr0), Some((1.5, -0.5)));
+        assert_eq!(generator.generate(&old_addr1), Some((2.5, -0.8)));
     }
 
     #[test]

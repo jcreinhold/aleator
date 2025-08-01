@@ -5,7 +5,7 @@
 //! from prior probabilities. This separation is essential for correct SMC
 //! weight calculations.
 
-use super::trace::SMCTrace;
+use super::SMCTrace;
 use super::trace_generator::TraceGenerator;
 use aleator_core::{Context, ContextError, Distribution, IntoAddress, new_rng_seeded};
 use fastrand::Rng;
@@ -132,12 +132,7 @@ impl SMCContext {
         self.trace = trace.clone();
         self.replay_trace = Some(trace);
         // Recompute observation likelihood from trace
-        self.obs_log_lik = self
-            .trace
-            .sites()
-            .filter(|site| site.is_observation)
-            .map(|site| site.log_prob)
-            .sum();
+        self.obs_log_lik = self.trace.observation_log_prob();
     }
 
     /// Set trace for replay (samples only, no observations)

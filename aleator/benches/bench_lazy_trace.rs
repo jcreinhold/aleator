@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used)]
 
 use aleator::prelude::*;
-use aleator::smc::{SMCContext, SMCTrace, TraceGenerator};
+use aleator::smc::{SMCContext, SMCTrace, TraceGenerator, time_indexed};
 use aleator::{Context, ContextError, IntoAddress};
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
@@ -12,7 +12,7 @@ use std::hint::black_box;
 fn static_model(ctx: &mut SMCContext, n: usize) -> Result<f64, ContextError> {
     let mut sum = 0.0;
     for i in 0..n {
-        sum += ctx.sample(format!("x_{i}"), &normal(0.0, 1.0))?;
+        sum += ctx.sample(time_indexed("x", i), &normal(0.0, 1.0))?;
     }
     Ok(sum)
 }
@@ -22,10 +22,10 @@ fn dynamic_model(ctx: &mut SMCContext, _n: usize, time: usize) -> Result<f64, Co
     let mut sum = 0.0;
     // Sample from previous time steps (if replaying)
     for t in 0..time {
-        sum += ctx.sample(format!("x_t{t}"), &normal(0.0, 1.0))?;
+        sum += ctx.sample(time_indexed("x_t", t), &normal(0.0, 1.0))?;
     }
     // Sample new value for current time
-    sum += ctx.sample(format!("x_t{time}"), &normal(sum, 0.1))?;
+    sum += ctx.sample(time_indexed("x_t", time), &normal(sum, 0.1))?;
     Ok(sum)
 }
 
@@ -43,11 +43,7 @@ fn bench_trace_operations(c: &mut Criterion) {
             let mut trace = SMCTrace::new();
             for i in 0..100 {
                 trace
-                    .add_sample(
-                        format!("x_{i}").into_address(),
-                        f64::from(i),
-                        -f64::from(i).powi(2) / 2.0,
-                    )
+                    .add_sample(time_indexed("x", i), i as f64, -(i as f64).powi(2) / 2.0)
                     .unwrap();
             }
             black_box(trace)
@@ -107,11 +103,7 @@ fn bench_lazy_generation(c: &mut Criterion) {
     // Add some materialized values
     for i in 0..50 {
         trace
-            .add_sample(
-                format!("static_{i}").into_address(),
-                f64::from(i),
-                -f64::from(i).powi(2) / 2.0,
-            )
+            .add_sample(time_indexed("static", i), i as f64, -(i as f64).powi(2) / 2.0)
             .unwrap();
     }
 
@@ -131,7 +123,7 @@ fn bench_lazy_generation(c: &mut Criterion) {
     group.bench_function("lookup_generated_fresh", |b| {
         let mut i = 0;
         b.iter(|| {
-            let addr = format!("dynamic_{i}").into_address();
+            let addr = time_indexed("dynamic", i);
             i += 1;
             black_box(trace.get(&addr))
         });

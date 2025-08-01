@@ -3,7 +3,7 @@
 #![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
 
 use aleator::prelude::*;
-use aleator::smc::{DynamicModelAdapter, SMC, SMCConfig, SMCContext};
+use aleator::smc::{DynamicModelAdapter, SMC, SMCConfig, SMCContext, thread_time_indexed, time_indexed};
 use aleator::{Context, ContextError};
 
 /// Simplified race detection state
@@ -42,7 +42,7 @@ fn simple_race_model(
     for (thread_id, &is_scheduled) in obs.scheduled.iter().enumerate() {
         if is_scheduled && !state.thread_active[thread_id] {
             // Time-indexed address - this is what caused the original error
-            let activate_prob = ctx.sample(format!("activate_t{time}_thread{thread_id}"), &bernoulli(0.3))?;
+            let activate_prob = ctx.sample(thread_time_indexed("activate_thread", thread_id, time), &bernoulli(0.3))?;
 
             state.thread_active[thread_id] = activate_prob > 0.5;
         }
@@ -57,7 +57,7 @@ fn simple_race_model(
     // Observation model
     let expected_load = active_count as f64 / n_threads as f64;
     ctx.observe(
-        format!("load_t{time}"),
+        time_indexed("load", time),
         &normal(expected_load, 0.1),
         expected_load, // simplified: just observe the expected value
     )?;

@@ -26,7 +26,7 @@
 #![allow(clippy::indexing_slicing)]
 
 use aleator::prelude::*;
-use aleator::smc::{SMC, SMCConfig, SMCContext};
+use aleator::smc::{SMC, SMCConfig, SMCContext, thread_time_indexed, time_indexed};
 use aleator::{Context, ContextError};
 use std::fmt;
 use tracing::{info, trace};
@@ -193,7 +193,7 @@ fn race_detection_model(
 
                 // Probability of starting operation (varies with load and time)
                 let start_prob = ctx.sample(
-                    format!("thread_{thread_id}_start"),
+                    thread_time_indexed("thread_start", thread_id, time),
                     &beta(
                         3.0 + thread_seed,
                         (time as f64).mul_add(0.01, obs.system_load.mul_add(2.0, 1.0)),
@@ -207,20 +207,22 @@ fn race_detection_model(
                         cfg.memory_addresses[0]
                     } else {
                         let addr_idx = ctx.sample(
-                            format!("thread_{thread_id}_addr"),
+                            thread_time_indexed("thread_addr", thread_id, time),
                             &uniform_categorical(cfg.memory_addresses.len()),
                         )? as usize;
                         cfg.memory_addresses[addr_idx]
                     };
 
                     // Determine if read or write
-                    let is_write =
-                        ctx.sample(format!("thread_{thread_id}_write"), &bernoulli(cfg.write_probability))? > 0.5;
+                    let is_write = ctx.sample(
+                        thread_time_indexed("thread_write", thread_id, time),
+                        &bernoulli(cfg.write_probability),
+                    )? > 0.5;
 
                     // Sample operation duration (affected by system load)
                     let load_factor = obs.system_load.mul_add(cfg.load_sensitivity, 1.0);
                     let duration = ctx.sample(
-                        format!("thread_{thread_id}_dur"),
+                        thread_time_indexed("thread_dur", thread_id, time),
                         &gamma(2.0, f64::from(cfg.base_duration) * load_factor / 2.0),
                     )? as u32
                         + 1;
@@ -255,7 +257,7 @@ fn race_detection_model(
         // Weight particles by how well they match observed system state
         // Use time-specific address for observations since they're not replayed
         ctx.observe(
-            format!("load_obs_t{time}"),
+            time_indexed("load_obs", time),
             &normal(expected_load, 0.2),
             obs.system_load,
         )?;

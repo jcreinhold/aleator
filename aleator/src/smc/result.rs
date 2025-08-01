@@ -277,6 +277,26 @@ impl<T> SMCStep<T> {
     }
 }
 
+impl<T: Clone> SMCStep<T> {
+    /// Compute weighted mean of particle values at this step
+    ///
+    /// Only valid for numeric types.
+    #[must_use]
+    pub fn mean_state(&self) -> f64
+    where
+        T: Into<f64> + Copy,
+    {
+        let weights = self.weights();
+        let sum: f64 = weights.iter().sum();
+
+        self.particles
+            .iter()
+            .zip(weights.iter())
+            .map(|(p, &w)| p.value.into() * w / sum)
+            .sum()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
