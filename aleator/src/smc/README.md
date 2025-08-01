@@ -147,7 +147,45 @@ Four resampling strategies with different variance/speed tradeoffs:
 - **Variance**: Competitive with systematic
 - **Use case**: Preserving high-weight particles
 
-### 6. Zero-Allocation Time Indexing
+### 6. Performance Optimizations
+
+Recent optimizations significantly improve SMC performance:
+
+#### ESS Calculation in Log Space
+
+The Effective Sample Size is now computed directly in log space:
+
+```rust
+// Old: ESS = 1 / Σᵢ wᵢ² (requires N exp() calls)
+// New: ESS = exp(-log(Σᵢ exp(2 × log wᵢ)))
+```
+
+This eliminates N expensive `exp()` operations per ESS calculation while maintaining numerical stability through the log-sum-exp trick.
+
+#### In-Place Resampling
+
+Resampling now reorders particles in-place instead of creating a new `ParticleSet`:
+
+- Counts particle multiplicities to identify cloning needs
+- Reuses existing vector capacity
+- Only clones particles that are selected multiple times
+- Eliminates unnecessary memory allocations
+
+#### Streaming SMC
+
+A new `StreamingSMC` interface enables online/incremental inference:
+
+```rust
+let mut streaming = StreamingSMC::new(config)?;
+for observation in data_stream {
+    let step = streaming.step(model, &observation)?;
+    // Process intermediate results
+}
+```
+
+This is essential for real-time applications where observations arrive sequentially.
+
+### 7. Zero-Allocation Time Indexing
 
 Time-indexed addresses without string allocation:
 

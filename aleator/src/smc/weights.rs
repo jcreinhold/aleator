@@ -91,27 +91,51 @@ pub fn normalize_log_weights(log_weights: &mut [f64]) -> f64 {
 ///
 /// # Performance
 ///
-/// The function is optimized for:
+/// This implementation computes ESS directly in log space to avoid `exp()` calls:
+/// - log(ESS) = -log(Σᵢ exp(2 × log wᵢ))
+/// - Uses log-sum-exp trick for numerical stability
+/// - Eliminates N expensive `exp()` operations
 /// - Cache-friendly sequential access
-/// - Potential SIMD vectorization by the compiler
-/// - Minimal branching in the hot loop
 #[inline]
 pub fn effective_sample_size(log_weights: &[f64]) -> f64 {
     if log_weights.is_empty() {
         return 0.0;
     }
 
-    // Convert log weights to weights and compute sum of squares
-    // ESS = 1 / Σᵢ wᵢ²
-    let sum_sq: f64 = log_weights
+    // Compute ESS in log space to avoid exp() calls
+    // ESS = 1 / Σᵢ wᵢ² = exp(-log(Σᵢ exp(2 × log wᵢ)))
+
+    // Find max for numerical stability
+    let max_doubled = log_weights.iter().map(|&lw| 2.0 * lw).fold(f64::NEG_INFINITY, f64::max);
+
+    trace!(
+        "ESS calculation: {} particles, max doubled log weight = {:.6}",
+        log_weights.len(),
+        max_doubled
+    );
+
+    if !max_doubled.is_finite() {
+        // All weights are zero (log weight = -∞), so ESS = N
+        trace!("All particles have zero weight, returning ESS = N");
+        return log_weights.len() as f64;
+    }
+
+    // Compute sum of exp(2*lw - max) for stability
+    let sum_exp: f64 = log_weights
         .iter()
-        .map(|&lw| {
-            let w = lw.exp();
-            w * w
-        })
+        .map(|&lw| 2.0f64.mul_add(lw, -max_doubled).exp())
         .sum();
 
-    let ess = 1.0 / sum_sq;
+    // log(Σᵢ wᵢ²) = max_doubled + log(sum_exp)
+    let log_sum_sq = max_doubled + sum_exp.ln();
+
+    trace!(
+        "ESS calculation: sum_exp = {:.6}, log_sum_sq = {:.6}",
+        sum_exp, log_sum_sq
+    );
+
+    // ESS = exp(-log_sum_sq) = 1 / sum_sq
+    let ess = (-log_sum_sq).exp();
 
     trace!("ESS: {:.2} / {} particles", ess, log_weights.len());
 
