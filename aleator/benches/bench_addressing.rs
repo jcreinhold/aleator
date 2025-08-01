@@ -47,6 +47,21 @@ fn bench_address_creation(c: &mut Criterion) {
         });
     });
 
+    // Benchmark nested addresses (hierarchical models)
+    group.bench_function("nested_hierarchical", |b| {
+        let mut group_idx = 0;
+        let mut item_idx = 0;
+        b.iter(|| {
+            let addr = black_box(format!("group_{group_idx}_item_{item_idx}").into_address());
+            item_idx += 1;
+            if item_idx >= 10 {
+                item_idx = 0;
+                group_idx += 1;
+            }
+            addr
+        });
+    });
+
     group.finish();
 }
 

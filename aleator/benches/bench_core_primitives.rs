@@ -18,58 +18,8 @@ use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 use std::time::Duration;
 
-// ============================================================================
-// Address System Benchmarks
-// ============================================================================
-
-/// Benchmark address creation patterns used throughout MCMC.
-///
-/// Address creation is a hot path since every sample/observe call requires
-/// an address. We optimize for static addresses (compile-time known names)
-/// and indexed addresses (loop parameters).
-fn bench_address_system(c: &mut Criterion) {
-    let mut group = c.benchmark_group("address_system");
-    group.measurement_time(Duration::from_secs(15));
-    group.sample_size(50);
-
-    // Static addresses (most common - parameter names known at compile time)
-    group.bench_function("static_address", |b| {
-        b.iter(|| {
-            let addr = black_box("theta").into_address();
-            black_box(addr)
-        });
-    });
-
-    // Indexed addresses (vectorized parameters - e.g., loop variables)
-    group.bench_function("indexed_address", |b| {
-        b.iter(|| {
-            let i = black_box(5);
-            let addr = ("param", i).into_address();
-            black_box(addr)
-        });
-    });
-
-    // Dynamic addresses (runtime-computed names - less common but important)
-    group.bench_function("dynamic_address", |b| {
-        b.iter(|| {
-            let name = black_box(format!("param_{}", 42));
-            let addr = name.into_address();
-            black_box(addr)
-        });
-    });
-
-    // Nested addresses (hierarchical models)
-    group.bench_function("nested_address", |b| {
-        b.iter(|| {
-            let group = black_box(3);
-            let item = black_box(7);
-            let addr = format!("group_{group}_item_{item}").into_address();
-            black_box(addr)
-        });
-    });
-
-    group.finish();
-}
+// Note: Address system benchmarks have been moved to bench_addressing.rs
+// for better organization and consolidation of address-related performance tests.
 
 // ============================================================================
 // Distribution Sampling Benchmarks
@@ -316,7 +266,6 @@ fn bench_rng_baseline(c: &mut Criterion) {
 
 criterion_group!(
     core_primitive_benches,
-    bench_address_system,
     bench_distribution_sampling,
     bench_trace_operations,
     bench_memory_allocation,

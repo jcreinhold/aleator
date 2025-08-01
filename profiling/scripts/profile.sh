@@ -37,9 +37,11 @@ case "$TARGETS" in
     all)
         run_profile profile_hot_path "MCMC Hot Path (core performance bottleneck)"
         run_profile profile_scaling "Large Model Scaling (100+ parameters)"
-        run_profile profile_distribution_sampling "Beta Distribution (slowest sampler)"
         run_profile profile_metropolis_hastings "Hierarchical Model MCMC"
-        run_profile profile_trace_overhead "Trace Storage Overhead"
+        run_profile profile_smc "Sequential Monte Carlo"
+        run_profile profile_delta_optimization "Delta Trace Optimization"
+        run_profile profile_collapsed_sampling "Collapsed Sampling"
+        run_profile profile_inplace_replay "In-place Replay"
         ;;
     hot-path|hot_path)
         run_profile profile_hot_path "MCMC Hot Path"
@@ -47,20 +49,26 @@ case "$TARGETS" in
     scaling)
         run_profile profile_scaling "Large Model Scaling"
         ;;
-    distribution|dist)
-        run_profile profile_distribution_sampling "Beta Distribution Sampling"
-        ;;
     mh|metropolis)
         run_profile profile_metropolis_hastings "Metropolis-Hastings"
         ;;
-    trace)
-        run_profile profile_trace_overhead "Trace Storage Overhead"
+    smc)
+        run_profile profile_smc "Sequential Monte Carlo"
+        ;;
+    delta)
+        run_profile profile_delta_optimization "Delta Trace Optimization"
+        ;;
+    collapsed)
+        run_profile profile_collapsed_sampling "Collapsed Sampling"
+        ;;
+    replay)
+        run_profile profile_inplace_replay "In-place Replay"
         ;;
     quick|test)
         run_profile profile_quick_test "Quick Test"
         ;;
     *)
-        echo "Usage: $0 [all|hot-path|scaling|distribution|mh|trace|quick]"
+        echo "Usage: $0 [all|hot-path|scaling|mh|smc|delta|collapsed|replay|quick]"
         exit 1
         ;;
 esac

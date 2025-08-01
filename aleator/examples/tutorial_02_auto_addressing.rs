@@ -3,8 +3,7 @@
 //! This example shows how to use the `auto()` function to create
 //! compile-time unique addresses without any string allocation or hashing.
 
-use aleator::metropolis_hastings::MCMCContext;
-use aleator::metropolis_hastings::{MCMCConfig, MCMCSampler, MetropolisHastings};
+use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use aleator::{IntoAddress, auto};
 use aleator_core::distributions::{bernoulli, beta, normal};
 use std::time::Instant;

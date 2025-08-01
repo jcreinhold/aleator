@@ -31,5 +31,4 @@ proptest = { workspace = true }
 default = ["std"]
 std = ["thiserror/std"]
 test-utils = ["std"]
-tokio = ["std"]
 tracy = ["dep:tracy-client"]

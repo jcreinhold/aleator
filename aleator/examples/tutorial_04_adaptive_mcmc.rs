@@ -6,8 +6,7 @@
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::default_trait_access, clippy::indexing_slicing)]
 
-use aleator::metropolis_hastings::MCMCContext;
-use aleator::metropolis_hastings::{MCMCConfig, MCMCResult, MCMCSampler, MetropolisHastings};
+use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCResult, MCMCSampler, MetropolisHastings};
 use aleator::metropolis_hastings::{compute_ess as compute_bulk_tail_ess, compute_rhat as compute_split_rhat};
 use aleator_core::distributions::{bernoulli, beta};
 

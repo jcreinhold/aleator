@@ -40,11 +40,7 @@ proptest = { workspace = true }
 
 [[bench]]
 harness = false
-name = "bench_mcmc_quick"
-
-[[bench]]
-harness = false
-name = "bench_mcmc_micro"
+name = "bench_mcmc_unified"
 
 [[bench]]
 harness = false
@@ -81,3 +77,7 @@ name = "bench_lazy_trace"
 [[bench]]
 harness = false
 name = "bench_smc_optimization"
+
+[[bench]]
+harness = false
+name = "bench_discrete_support_optimization"

@@ -1,4 +1,8 @@
-//! Validates that the bijective encoding optimization fixes the sparsity issue.
+//! Tests memory efficiency of the Context implementation.
+//!
+//! This test validates that the bijective encoding optimization prevents
+//! the sparsity issue where 10,000 indexed observations would previously
+//! allocate capacity for 11 million sites.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
@@ -6,7 +10,7 @@ use aleator::metropolis_hastings::MCMCContext;
 use aleator_core::distributions::{bernoulli, normal};
 
 #[test]
-fn test_10k_observations_no_sparsity() {
+fn test_large_indexed_observations_memory_efficiency() {
     let mut ctx = MCMCContext::new();
 
     // Add 10 parameters (Simple addresses)

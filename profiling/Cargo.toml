@@ -11,26 +11,16 @@ version.workspace = true
 workspace = true
 
 [features]
-tracy = ["aleator-core/tracy", "aleator/tracy", "dep:tracy-client"]
+tracy = ["aleator-core/tracy", "aleator/tracy"]
 
 [dependencies]
 aleator = { path = "../aleator" }
 aleator-core = { path = "../aleator-core" }
-fastrand = { workspace = true }
 pprof = { version = "0.15.0", features = ["criterion", "flamegraph", "prost-codec"] }
-serde_json = "1.0"
-tracy-client = { workspace = true, optional = true }
-
-[dev-dependencies]
-inferno = "0.11"
 
 [[bin]]
 name = "profile_metropolis_hastings"
 path = "src/bin/profile_metropolis_hastings.rs"
-
-[[bin]]
-name = "profile_distribution_sampling"
-path = "src/bin/profile_distribution_sampling.rs"
 
 [[bin]]
 name = "profile_quick_test"
@@ -45,10 +35,6 @@ name = "profile_hot_path"
 path = "src/bin/profile_hot_path.rs"
 
 [[bin]]
-name = "profile_trace_overhead"
-path = "src/bin/profile_trace_overhead.rs"
-
-[[bin]]
 name = "tune_sampling_rate"
 path = "src/bin/tune_sampling_rate.rs"
 
@@ -57,45 +43,13 @@ name = "profile_delta_optimization"
 path = "src/bin/profile_delta_optimization.rs"
 
 [[bin]]
-name = "infer_optimal_sampling_rate"
-path = "src/bin/infer_optimal_sampling_rate.rs"
-
-[[bin]]
-name = "profile_tracy_mcmc"
-path = "src/bin/profile_tracy_mcmc.rs"
-
-[[bin]]
-name = "profile_tracy_comparison"
-path = "src/bin/profile_tracy_comparison.rs"
-
-[[bin]]
 name = "profile_collapsed_sampling"
 path = "src/bin/profile_collapsed_sampling.rs"
 
 [[bin]]
-name = "profile_tracy_collapsed"
-path = "src/bin/profile_tracy_collapsed.rs"
+name = "profile_inplace_replay"
+path = "src/bin/profile_inplace_replay.rs"
 
 [[bin]]
-name = "profile_tracy_aligned"
-path = "src/bin/profile_tracy_aligned.rs"
-
-[[bin]]
-name = "profile_hot_path_extended"
-path = "src/bin/profile_hot_path_extended.rs"
-
-[[bin]]
-name = "profile_collapsed_extended"
-path = "src/bin/profile_collapsed_extended.rs"
-
-[[bin]]
-name = "profile_auto_addressing"
-path = "src/bin/profile_auto_addressing.rs"
-
-[[bin]]
-name = "profile_tracy_auto"
-path = "src/bin/profile_tracy_auto.rs"
-
-[[bin]]
-name = "profile_auto_comparison"
-path = "src/bin/profile_auto_comparison.rs"
+name = "profile_smc"
+path = "src/bin/profile_smc.rs"
