@@ -76,7 +76,7 @@ fn test_mcmc_basic() {
 #[test]
 fn test_mcmc_with_observation() {
     let mcmc = MetropolisHastings::new(0.5).unwrap();
-    let config = MCMCConfig::new().chains(2).warmup(500).samples(1000).seed(Some(12345));
+    let config = MCMCConfig::new().chains(2).warmup(1000).samples(2000).seed(Some(12345));
 
     // Simple Normal-Normal conjugate model
     let result = mcmc
