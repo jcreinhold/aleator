@@ -4,7 +4,7 @@
 
 #[test]
 fn test_cow_trace_basic() {
-    use aleator::smc::cow_trace::{CowTrace, TraceArena};
+    use aleator::smc::trace::{CowTrace, TraceArena};
     use aleator_core::IntoAddress;
     use std::sync::Arc;
 
@@ -37,7 +37,7 @@ fn test_cow_trace_basic() {
 
 #[test]
 fn test_cow_trace_consolidation() {
-    use aleator::smc::cow_trace::{CowTrace, TraceArena};
+    use aleator::smc::trace::{CowTrace, TraceArena};
     use aleator_core::auto_indexed;
     use std::sync::Arc;
 
@@ -61,7 +61,7 @@ fn test_cow_trace_consolidation() {
 
 #[test]
 fn test_arena_memory_management() {
-    use aleator::smc::arena::GenerationalArena;
+    use aleator::smc::trace::GenerationalArena;
 
     let mut arena = GenerationalArena::with_capacity(10);
 
@@ -92,7 +92,7 @@ fn test_arena_memory_management() {
 
 #[test]
 fn test_immutable_trace_auto_indexing() {
-    use aleator::smc::immutable_trace::ImmutableTraceBuilder;
+    use aleator::smc::trace::ImmutableTraceBuilder;
     use aleator_core::auto_indexed;
 
     let mut builder = ImmutableTraceBuilder::with_capacity(10);

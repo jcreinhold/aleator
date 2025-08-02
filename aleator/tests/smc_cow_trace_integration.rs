@@ -2,7 +2,7 @@
 
 #![allow(clippy::expect_used, clippy::unwrap_used)] // Tests are allowed to panic on errors
 
-use aleator::smc::trace_backend::CowTrace;
+use aleator::smc::trace::CowTrace;
 use aleator::smc::{SMC, SMCConfig, SMCContext, SMCResult};
 use aleator_core::{Context, ContextError, auto, auto_indexed, distributions};
 
@@ -52,7 +52,7 @@ fn test_cow_trace_smc_integration() {
 /// Test that demonstrates the memory efficiency of `CoW` traces
 #[test]
 fn test_cow_trace_memory_efficiency() {
-    use aleator::smc::cow_trace::TraceArena;
+    use aleator::smc::trace::TraceArena;
     use std::sync::Arc;
 
     // Create a shared arena

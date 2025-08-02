@@ -6,7 +6,7 @@
 //! weight calculations.
 
 use super::SMCTrace;
-use super::trace_generator::TraceGenerator;
+use super::trace::TraceGenerator;
 use aleator_core::{Context, ContextError, Distribution, IntoAddress, new_rng_seeded};
 use fastrand::Rng;
 

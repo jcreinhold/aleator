@@ -81,3 +81,7 @@ name = "bench_smc_optimization"
 [[bench]]
 harness = false
 name = "bench_discrete_support_optimization"
+
+[[bench]]
+harness = false
+name = "bench_trace_implementations"

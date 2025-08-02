@@ -6,7 +6,7 @@
 
 use super::SMCTrace;
 use super::context::SMCContext;
-use super::trace_generator::TraceGenerator;
+use super::trace::TraceGenerator;
 use aleator_core::ContextError;
 use std::marker::PhantomData;
 

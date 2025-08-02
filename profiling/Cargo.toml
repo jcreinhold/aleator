@@ -53,3 +53,7 @@ path = "src/bin/profile_inplace_replay.rs"
 [[bin]]
 name = "profile_smc"
 path = "src/bin/profile_smc.rs"
+
+[[bin]]
+name = "profile_trace_memory"
+path = "src/bin/profile_trace_memory.rs"

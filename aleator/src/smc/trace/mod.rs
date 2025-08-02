@@ -1,6 +1,25 @@
-//! SMC-specific trace implementation optimized for particle filtering.
+//! SMC trace implementations and utilities.
 //!
-//! # Design Philosophy
+//! This module provides various trace implementations optimized for different use cases
+//! in Sequential Monte Carlo algorithms:
+//!
+//! - `CompactSMCTrace`: Memory-efficient trace with inline storage for small models
+//! - `CowTrace`: Copy-on-Write trace for efficient particle resampling
+//! - `ImmutableTraceData`: Immutable trace storage for sharing between particles
+//! - Trace generators for dynamic model support
+//!
+//! # Architecture
+//!
+//! The trace system is designed with performance as the primary goal:
+//!
+//! 1. **Memory efficiency**: Compact storage with inline capacity avoids allocations
+//! 2. **Resampling optimization**: `CoW` traces enable O(1) cloning during resampling
+//! 3. **Cache locality**: Related data is stored contiguously
+//! 4. **Zero-copy operations**: Arena-based storage allows sharing without copying
+//!
+//! # SMC-Specific Trace Implementation
+//!
+//! ## Design Philosophy
 //!
 //! Unlike MCMC which modifies parameters in-place, SMC maintains populations
 //! of particles that are frequently cloned during resampling. This trace is
@@ -11,7 +30,7 @@
 //! - Memory efficiency for large particle populations
 //! - Fast lookup of parameter values during program execution
 //!
-//! # Key Differences from MCMC `ExecutionTrace`
+//! ## Key Differences from MCMC `ExecutionTrace`
 //!
 //! 1. **Complete State**: Stores both parameters and observations since particles
 //!    represent complete execution paths through the probabilistic program.
@@ -22,7 +41,21 @@
 //! 3. **Clone Optimization**: Designed for efficient cloning as this is the
 //!    primary operation during resampling.
 
-use super::trace_generator::TraceGenerator;
+pub mod arena;
+pub mod compact_trace;
+pub mod cow_trace;
+pub mod immutable_trace;
+pub mod trace_backend;
+pub mod trace_generator;
+
+// Re-export main types
+pub use arena::{ArenaRef, GenerationalArena};
+pub use compact_trace::{CompactSMCTrace, CompactSite};
+pub use cow_trace::{CowTrace, TraceArena};
+pub use immutable_trace::{ImmutableTraceBuilder, ImmutableTraceData};
+pub use trace_backend::TraceBackend;
+pub use trace_generator::{EmptyGenerator, TimeIndexedGenerator, TraceGenerator};
+
 use aleator_core::{Address, ContextError};
 use fxhash::FxHashMap;
 use std::cell::RefCell;
