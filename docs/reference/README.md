@@ -40,6 +40,15 @@ Quick reference for key concepts:
 - Context and trace management
 - Backend abstraction
 
+### [Performance Benchmarks](performance-benchmarks.md)
+
+Concrete performance measurements:
+
+- Comparison with Stan, PyMC, and Pyro
+- Micro-benchmarks for core operations
+- Real-world application benchmarks
+- Scaling characteristics and hardware details
+
 ## Using This Reference
 
 This documentation is intended for:

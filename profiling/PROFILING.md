@@ -5,6 +5,7 @@ This guide explains how to profile Aleator to identify performance bottlenecks u
 ## Philosophy: Profiling vs Benchmarking
 
 This module focuses on **profiling** - answering "WHERE is time spent?" through:
+
 - Flamegraphs showing call stack hierarchies
 - Statistical sampling of CPU usage
 - Identifying unexpected bottlenecks
@@ -69,6 +70,7 @@ inherits = "release"
 #### `profile_hot_path` (RECOMMENDED STARTING POINT)
 
 Profiles the absolute hot path: MCMC proposal evaluation loop.
+
 - Runs 1M iterations of the core evaluation
 - Minimal noise for clean flamegraphs
 - Shows Distribution::sample(), log_prob(), and trace overhead
@@ -77,6 +79,7 @@ Profiles the absolute hot path: MCMC proposal evaluation loop.
 #### `profile_metropolis_hastings`
 
 Profiles the complete MH algorithm with realistic workloads:
+
 - Multiple model complexities to identify scaling issues
 - Shows full algorithm overhead including initialization
 - Good for understanding end-to-end performance
@@ -190,14 +193,14 @@ Based on our analysis, key optimizations include:
 
    ```rust
    #[inline]
-   fn sample<R: Rng>(&self, rng: &mut R) -> B::Tensor
+      fn sample<R: Rng>(&self, rng: &mut R) -> B::Tensor
    ```
 
 2. **Cache distribution objects**:
 
    ```rust
    use once_cell::sync::OnceCell;
-   cached_dist: OnceCell<RandNormal<f64>>
+      cached_dist: OnceCell<RandNormal<f64>>
    ```
 
 3. **Pre-allocate collections**:

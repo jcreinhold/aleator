@@ -6,13 +6,21 @@ Welcome to the Aleator documentation! Aleator is a probabilistic programming lan
 
 Our documentation follows the [Diataxis](https://diataxis.fr/) framework to help you find exactly what you need:
 
-### 🚀 [Getting Started](getting-started/)
+### 🚀 [Tutorials](tutorials/)
 
-**Learning-oriented tutorials** to help you begin using Aleator.
+**Learning-oriented** guides that teach through hands-on examples.
+
+- [Your First Probabilistic Decision](tutorials/01-first-decision.md) - Build a smart retry mechanism
+- [Analyzing A/B Tests](tutorials/02-ab-testing.md) - Make better decisions with Bayesian inference
+- More step-by-step tutorials
+
+### ⚡ [Getting Started](getting-started/)
+
+**Quick start** for those who want to dive right in.
 
 - Installation and setup
-- Your first probabilistic model
-- Step-by-step tutorials
+- Basic examples
+- Example applications
 
 ### 💡 [Concepts](concepts/)
 
@@ -28,7 +36,6 @@ Our documentation follows the [Diataxis](https://diataxis.fr/) framework to help
 **Task-oriented how-to guides** for specific goals.
 
 - [Performance Optimization](guides/performance-optimization.md) - Making your models fast
-- [Parameter Injection](guides/parameter-injection.md) - Foundation for gradient-based inference
 - [Architecture Guide](guides/architecture-guide.md) - Understanding Aleator's design
 
 ### 📚 [Reference](reference/)
@@ -48,23 +55,29 @@ Our documentation follows the [Diataxis](https://diataxis.fr/) framework to help
 
 ## Learning Paths
 
-### "I want to understand the concepts"
+### "I'm new to probabilistic programming"
 
-1. Read [Probabilistic Programming](concepts/probabilistic-programming.md)
-2. Try the examples in [Getting Started](getting-started/)
-3. Explore [Bayesian Inference](concepts/bayesian-inference.md)
+1. Start with [Tutorial 1: Your First Probabilistic Decision](tutorials/01-first-decision.md)
+2. Read [Probabilistic Programming](concepts/probabilistic-programming.md) for background
+3. Continue with more [Tutorials](tutorials/)
 
 ### "I want to use this in production"
 
-1. Start with [Getting Started](getting-started/) for practical examples
-2. Read [Performance Optimization](guides/performance-optimization.md)
-3. Review [Architecture](reference/architecture.md) for technical details
+1. Review [Getting Started](getting-started/) for practical examples
+2. Read [Production Deployment](guides/production-deployment.md)
+3. Study [Performance Optimization](guides/performance-optimization.md)
+
+### "I'm migrating from another PPL"
+
+1. Check [Migrating from Stan](guides/migrating-from-stan.md)
+2. Explore [Architecture](reference/architecture.md) for design differences
+3. Try the [Tutorials](tutorials/) to get hands-on experience
 
 ### "I want to contribute"
 
 1. Read [Architecture](reference/architecture.md) for design principles
 2. Study [Testing Conventions](contributing/testing-conventions.md)
-3. Check [Parameter Injection](guides/parameter-injection.md) for advanced topics
+3. Review [Performance Optimization](guides/performance-optimization.md) for performance patterns
 
 ## External Resources
 

@@ -77,8 +77,8 @@ The `SMCContext` extends the standard `Context` trait with separate tracking of 
 ```rust
 pub struct SMCContext {
     trace: SMCTrace,
-    obs_log_lik: f64,  // Tracked separately for weight calculation
-    replay_trace: Option<SMCTrace>,  // For trace replay during resampling
+    obs_log_lik: f64,               // Tracked separately for weight calculation
+    replay_trace: Option<SMCTrace>, // For trace replay during resampling
 }
 ```
 
@@ -91,9 +91,9 @@ The trace implementation achieves 80%+ memory reduction through dense storage:
 ```rust
 #[repr(C)]
 pub struct CompactSite {
-    value: f64,      // 8 bytes
-    log_prob: f64,   // 8 bytes
-}  // Total: 16 bytes per site (vs ~100 bytes in HashMap)
+    value: f64,    // 8 bytes
+    log_prob: f64, // 8 bytes
+} // Total: 16 bytes per site (vs ~100 bytes in HashMap)
 ```
 
 **Memory Layout**:
@@ -108,9 +108,9 @@ Particles are stored in SoA layout for cache efficiency:
 
 ```rust
 pub struct ParticleSet<T> {
-    traces: Vec<SMCTrace>,      // Accessed during advancement
-    log_weights: Vec<f64>,      // Hot data - accessed every iteration
-    values: Vec<T>,             // User-defined return values
+    traces: Vec<SMCTrace>, // Accessed during advancement
+    log_weights: Vec<f64>, // Hot data - accessed every iteration
+    values: Vec<T>,        // User-defined return values
 }
 ```
 
@@ -178,13 +178,14 @@ All weight calculations remain in log space to prevent underflow:
 
 ```rust
 pub fn normalize_log_weights(log_weights: &mut [f64]) -> f64 {
-    let max_weight = log_weights.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    let sum_exp: f64 = log_weights.iter()
-        .map(|&w| (w - max_weight).exp())
-        .sum();
+    let max_weight = log_weights
+        .iter()
+        .copied()
+        .fold(f64::NEG_INFINITY, f64::max);
+    let sum_exp: f64 = log_weights.iter().map(|&w| (w - max_weight).exp()).sum();
     let log_sum = max_weight + sum_exp.ln();
     log_weights.iter_mut().for_each(|w| *w -= log_sum);
-    log_sum  // Returns log marginal likelihood increment
+    log_sum // Returns log marginal likelihood increment
 }
 ```
 
@@ -195,10 +196,12 @@ ESS computation eliminates expensive exp() calls:
 ```rust
 pub fn effective_sample_size(log_weights: &[f64]) -> f64 {
     // ESS = 1/Σᵢ wᵢ² = exp(-log(Σᵢ exp(2 × log wᵢ)))
-    let max_doubled = log_weights.iter()
+    let max_doubled = log_weights
+        .iter()
         .map(|&lw| 2.0 * lw)
         .fold(f64::NEG_INFINITY, f64::max);
-    let sum_exp: f64 = log_weights.iter()
+    let sum_exp: f64 = log_weights
+        .iter()
         .map(|&lw| (2.0 * lw - max_doubled).exp())
         .sum();
     (-max_doubled - sum_exp.ln()).exp()

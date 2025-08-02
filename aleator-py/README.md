@@ -24,6 +24,7 @@ pip install aleator
 import aleator
 import numpy as np
 
+
 # Simple coin flip inference
 def coin_model(ctx):
     # Prior: uniform belief about coin fairness
@@ -37,6 +38,7 @@ def coin_model(ctx):
         ctx.observe(f"flip_{i}", aleator.bernoulli(p), float(flip))
 
     return p  # Return parameter of interest
+
 
 # Configure MCMC with parallel chains
 config = aleator.MCMCConfig(chains=4, warmup=1000, samples=2000, seed=42)
@@ -96,6 +98,7 @@ def sensor_calibration(ctx):
 
     return true_temp
 
+
 # Hierarchical addressing for complex models
 def hierarchical_model(ctx):
     with aleator.scope(ctx, "group_1"):
@@ -114,11 +117,11 @@ Metropolis-Hastings sampler optimized for single-threaded performance:
 ```python
 # Configure MCMC
 config = aleator.MCMCConfig(
-    chains=4,        # Parallel chains for R-hat diagnostics
-    warmup=1000,     # Burn-in samples
-    samples=5000,    # Samples per chain
-    seed=42,         # Reproducible results
-    thin=1           # No thinning by default
+    chains=4,  # Parallel chains for R-hat diagnostics
+    warmup=1000,  # Burn-in samples
+    samples=5000,  # Samples per chain
+    seed=42,  # Reproducible results
+    thin=1,  # No thinning by default
 )
 
 # Create sampler with step size tuning
@@ -134,10 +137,10 @@ elif result.diagnostics.acceptance_rate > 0.6:
 result = sampler.sample(my_model, config)
 
 # Rich diagnostics
-print(f"R-hat: {result.diagnostics.r_hat:.3f}")       # < 1.01 for convergence
-print(f"ESS: {result.diagnostics.ess:.0f}")           # Effective sample size
+print(f"R-hat: {result.diagnostics.r_hat:.3f}")  # < 1.01 for convergence
+print(f"ESS: {result.diagnostics.ess:.0f}")  # Effective sample size
 print(f"ESS/sec: {result.diagnostics.ess_per_second:.0f}")
-print(f"Divergences: {result.diagnostics.divergences}") # Should be 0
+print(f"Divergences: {result.diagnostics.divergences}")  # Should be 0
 ```
 
 ## Real-World Examples
@@ -246,7 +249,7 @@ init = aleator.jittered(scale=0.1)
 config = aleator.MCMCConfig(
     chains=4,
     samples=5000,
-    init_method=init  # Custom initialization
+    init_method=init,  # Custom initialization
 )
 ```
 
@@ -267,8 +270,9 @@ print(f"Total log probability: {trace.total_log_prob:.3f}")
 
 # Inspect sample sites
 for site in trace.sites():
-    print(f"{site.address}: value={site.value:.3f}, "
-          f"log_prob={site.log_prob:.3f}, observed={site.is_observed}")
+    print(
+        f"{site.address}: value={site.value:.3f}, log_prob={site.log_prob:.3f}, observed={site.is_observed}"
+    )
 ```
 
 ### Result Analysis
@@ -358,7 +362,7 @@ MCMC repeatedly evaluates the same model. Address interning converts string oper
 The execution trace stores only parameters (sampled values), not observations. This design choice provides significant performance benefits:
 
 - **Memory Efficiency**: Avoids storing thousands of observations that never change during MCMC
-- **Cache Locality**: Parameters are stored densely, improving CPU cache performance  
+- **Cache Locality**: Parameters are stored densely, improving CPU cache performance
 - **Zero Allocation**: MCMC iterations require no memory allocation for observations
 
 Observations contribute to the total log probability but don't appear as sites in the trace. This asymmetric design reflects MCMC access patterns where parameters change millions of times but observations are fixed.

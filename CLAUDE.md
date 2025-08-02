@@ -105,9 +105,9 @@ uv run pytest tests/          # Run tests
 
 ### aleator
 
-- **context/**: `Context` and `MCMCContext` for running probabilistic programs
-- **trace/**: Execution traces for inference algorithms
-- **inference/**: Metropolis-Hastings MCMC, forward sampling, HMC (partial)
+- **forward_sampling/**: Prior sampling with dedicated context and configuration
+- **metropolis_hastings/**: Full MCMC implementation with diagnostics and parallel chains
+- **smc/**: Sequential Monte Carlo with particle filtering and resampling
 
 ### aleator-derive
 
@@ -117,10 +117,11 @@ uv run pytest tests/          # Run tests
 ### aleator-py
 
 - **Python bindings** via PyO3 for high-performance probabilistic programming
-- **Distributions**: Normal, Beta, Uniform, Gamma, Bernoulli, Categorical with NumPy integration
+- **Distributions**: Normal, Beta, Uniform, Gamma, Bernoulli, Categorical - all scalar-first design
 - **MCMC**: Full Metropolis-Hastings implementation with parallel chains and R̂ diagnostics
 - **Context API**: PyContext with sample/observe methods for model definition
-- **Type hints**: Full mypy compatibility with zero-copy NumPy operations
+- **SMC**: Sequential Monte Carlo for state-space models and dynamic inference
+- **Type hints**: Full mypy compatibility with .pyi stubs
 - **Python 3.13 Ready**: Supports both regular and free-threaded builds with stable ABI
 
 ## Testing Philosophy
@@ -246,8 +247,10 @@ select = ["B", "C4", "E", "F", "I", "UP", "W"]
 
 ### Production Ready
 
-- **Metropolis-Hastings MCMC**: Parallel chains, R̂ diagnostics
+- **Metropolis-Hastings MCMC**: Parallel chains, R̂ diagnostics, adaptive step size
 - **Forward Sampling**: Prior sampling with ~11.3M samples/sec for simple models
+- **Sequential Monte Carlo (SMC)**: Particle filtering for dynamic models
+- **Python Bindings**: Full MCMC pipeline with diagnostics and parallel chains
 - **Benchmarking Suite**: Comprehensive performance testing with stable measurement protocols
 
 ### Performance Achievements
@@ -268,11 +271,12 @@ select = ["B", "C4", "E", "F", "I", "UP", "W"]
    - Dynamic for runtime (~25ns)
    - Use `auto()` for best performance, avoid `format!(...)` in sample statements
    - Example: `ctx.sample(auto(), &dist)?` creates unique address per call site
-2. **Context Types**: `Context` (thread-safe) vs `MCMCContext` (single-threaded) - choose based on use case
+2. **Context Types**: Thread-safe `Context` from aleator-core used throughout
 3. **Distribution Storage**: Traces store type names and parameters as strings (limitation for serialization)
 4. **Python Bindings**: Full MCMC inference pipeline available, including diagnostics and parallel chains
 5. **PyO3 Signal Handling**: Use `py.check_signals()?` in long-running operations for proper Ctrl-C handling
 6. **PyO3 Extension Module Configuration**: The `extension-module` feature is NOT default to allow `cargo test` to work. See `aleator-py/docs/DEVELOPMENT_GUIDE.md` for the full explanation of this critical configuration choice.
+7. **Scalar-First Design**: All operations use f64 directly - no tensor backends or autodiff support
 
 ## Testing Inference Algorithms
 

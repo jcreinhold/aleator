@@ -1,27 +1,10 @@
 # Design Documents
 
-This directory contains design proposals and architectural decisions for Aleator.
+This directory contains design decisions and validation for Aleator.
 
-## Purpose
+## Active Documents
 
-Design documents capture important technical decisions and proposals before implementation. They serve to:
-
-- Document the rationale behind architectural choices
-- Propose solutions to complex problems
-- Enable discussion and review before coding
-- Preserve historical context for future developers
-
-## Current Architecture
-
-- [`engineering-optimization-plan.md`](./engineering-optimization-plan.md) - Strategic migration to scalar-first design for software engineering use cases
-
-## Historical Documents
-
-The following documents are preserved for historical context but no longer reflect current architecture:
-
-- [`simple-autodiff-proposal.md`](./simple-autodiff-proposal.md) - [SUPERSEDED] Autodiff integration proposal
-- [`thoughts-on-autodiff.md`](./thoughts-on-autodiff.md) - [SUPERSEDED] Analysis of autodiff approaches
-- [`transforms_and_gradients_analysis.md`](./transforms_and_gradients_analysis.md) - [SUPERSEDED] Transform and gradient implementation
+- [`mathematical-validation.md`](./mathematical-validation.md) - Mathematical audit verifying correctness of distributions and MCMC
 
 ## Document Structure
 

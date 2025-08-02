@@ -5,6 +5,7 @@ Aleator is a probabilistic programming library designed for everyday software en
 ## ✨ Why Aleator?
 
 After interviewing 50 software engineers, we found they want to answer questions like:
+
 - "Should I retry this request?"
 - "Is this metric anomalous?"
 - "What's the probability this cache will hit?"
@@ -25,7 +26,6 @@ if retry_probability > 0.3 {
 }
 ```
 
-
 ## 📦 Installation
 
 ```toml
@@ -34,6 +34,7 @@ aleator = "0.1"
 ```
 
 For Python:
+
 ```bash
 pip install aleator
 ```
@@ -82,7 +83,7 @@ fn is_anomalous(value: f64, history: &[f64]) -> bool {
 ### A/B Test Analysis
 
 ```rust
-use aleator::inference::{forward_sampling, InferenceConfig};
+use aleator::forward_sampling::{ForwardSampling, ForwardSamplingConfig};
 use aleator::prelude::*;
 
 fn analyze_ab_test(clicks_a: u32, views_a: u32, clicks_b: u32, views_b: u32) {
@@ -110,7 +111,9 @@ fn analyze_ab_test(clicks_a: u32, views_a: u32, clicks_b: u32, views_b: u32) {
         Ok(if rate_b > rate_a { 1.0 } else { 0.0 })
     };
 
-    let result = forward_sampling(&program, &InferenceConfig::new(10_000)).unwrap();
+    let config = ForwardSamplingConfig::new(10_000);
+    let sampler = ForwardSampling::new(program, config).unwrap();
+    let result = sampler.run().unwrap();
     let prob_b_better = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
 
     println!("Probability B is better: {:.1%}", prob_b_better);
@@ -129,11 +132,13 @@ Aleator is built on three principles:
 
 - **Distributions**: Simple structs with `sample()` and `log_prob()` methods
 - **Context**: Lightweight execution tracking for probabilistic programs
-- **Inference**: Production-ready MCMC with parallel chains and diagnostics
+- **Inference**: Production-ready MCMC with parallel chains and diagnostics, plus SMC for dynamic models
 
 ## 📊 Performance
 
 Aleator is fast because it's simple:
+
+- **<1ns** for auto() addresses (compile-time unique addresses)
 - **~2ns** for distribution creation (CompactDistribution optimization)
 - **~11.3M samples/sec** for simple forward sampling models
 - **Linear O(n) scaling** with parameter count
@@ -142,6 +147,7 @@ Aleator is fast because it's simple:
 Our "separate worlds" design stores only parameters during MCMC (not observations), achieving massive memory savings and cache efficiency for models with many observations.
 
 Run benchmarks on your system:
+
 ```bash
 # Quick validation (5s measurements)
 cargo bench --bench bench_mcmc_quick
@@ -161,11 +167,15 @@ import aleator
 ctx = aleator.Context()
 temperature = ctx.sample("temp", aleator.normal(20.0, 2.0))
 
+
 # MCMC inference
-sampler = aleator.MetropolisHastings(
-    lambda ctx: ctx.sample("x", aleator.normal(0, 1)), samples=10_000
-)
-posterior = sampler.run()
+def my_model(ctx):
+    return ctx.sample("x", aleator.normal(0, 1))
+
+
+config = aleator.MCMCConfig(chains=4, warmup=1000, samples=5000)
+sampler = aleator.MetropolisHastings(step_size=0.1)
+result = sampler.sample(my_model, config)
 ```
 
 ## 🔧 Advanced Usage

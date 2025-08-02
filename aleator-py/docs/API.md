@@ -2,170 +2,188 @@
 
 ## Overview
 
-The Aleator Python bindings expose probabilistic programming functionality with automatic backend selection between CPU (native) and autodiff (burn) backends. The API is designed to be Pythonic while maintaining type safety and performance.
+The Aleator Python bindings provide high-performance probabilistic programming with a scalar-first design. All operations work directly with float values for optimal performance and simplicity.
 
 ## Distribution API
 
-### Constructor Pattern
+### Creating Distributions
 
-Distributions can be created in two ways:
-
-1. **Class Constructor** (backend as keyword-only parameter):
+Distributions are created using simple factory functions:
 
 ```python
-# Default backend (native)
-dist = aleator.Normal(mean=0.0, std=1.0)
+# Continuous distributions
+dist = aleator.normal(mean=0.0, std=1.0)
+dist = aleator.beta(alpha=2.0, beta=5.0)
+dist = aleator.uniform(low=0.0, high=1.0)
+dist = aleator.gamma(shape=2.0, rate=1.0)
 
-# Explicit backend
-dist = aleator.Normal(mean=0.0, std=1.0, backend=aleator.BurnBackend())
+# Discrete distributions
+dist = aleator.bernoulli(p=0.7)
+dist = aleator.categorical(probs=[0.2, 0.5, 0.3])
 ```
 
-2. **Factory Functions** (backend as first positional parameter):
+### Core Operations
+
+All distributions support two fundamental operations:
 
 ```python
-backend = aleator.BurnBackend()
-dist = aleator.normal(backend, mean=0.0, std=1.0)
+# Sampling - returns a float
+sample = dist.sample()
+
+# Log probability - returns a float
+log_p = dist.log_prob(value)
 ```
-
-### Key API Patterns
-
-- **Backend Parameter Position**:
-  - Class constructors: `backend` is keyword-only, optional, defaults to native
-  - Factory functions: `backend` is first positional parameter, required
-
-- **Return Types**:
-  - Native backend: Returns Python `float` values
-  - Burn backend: Returns `AutodiffScalar` objects with `.value()` method
 
 ### Available Distributions
 
-- `Normal(mean, std, *, backend=None)`
-- `Beta(alpha, beta, *, backend=None)`
-- `Uniform(low, high, *, backend=None)`
-- `Gamma(shape, rate, *, backend=None)`
-- `Bernoulli(p, *, backend=None)`
-- `Categorical(probs, *, backend=None)`
+**Continuous:**
+- `normal(mean, std)` - Gaussian distribution
+- `beta(alpha, beta)` - Beta distribution for probabilities
+- `uniform(low, high)` - Uniform distribution
+- `gamma(shape, rate)` - Gamma distribution
 
-Factory functions follow pattern: `normal(backend, mean, std)`
+**Discrete:**
+- `bernoulli(p)` - Binary outcomes
+- `categorical(probs)` - Categorical distribution
 
 ## Context API
 
-### Regular Context
+The Context manages the execution of probabilistic programs:
 
 ```python
-ctx = aleator.Context(backend, seed=None)
-ctx.backend  # Property that returns the backend object
-ctx.sample(name, distribution)
-ctx.observe(name, distribution, value)
+ctx = aleator.Context(seed=None)
+
+# Sample from a distribution
+value = ctx.sample("parameter_name", distribution)
+
+# Condition on observed data
+ctx.observe("observation_name", distribution, observed_value)
+
+# Get the execution trace
+trace = ctx.get_trace()
+log_prob = trace.total_log_prob
 ```
 
-### MCMC Context
+### Hierarchical Addressing
 
 ```python
-# Used within MCMC samplers
-ctx.backend()  # Method that returns the backend object
-ctx.sample(name, distribution)
-ctx.observe(name, distribution, value)
+with aleator.scope(ctx, "group_1"):
+    x1 = ctx.sample("x", aleator.normal(0.0, 1.0))
+
+with aleator.scope(ctx, "group_2"):
+    x2 = ctx.sample("x", aleator.normal(0.0, 1.0))
 ```
 
-**Important**: Note the difference:
+## MCMC API
 
-- `Context.backend` is a property
-- `MCMCContext.backend()` is a method
-
-## HMC API
-
-### Configuration
+### Metropolis-Hastings Sampler
 
 ```python
-config = aleator.HMCConfig(
-    step_size=0.1,
-    num_leapfrog_steps=10,
-    adapt_mass_matrix=True,
-    adapt_step_size=True,
-    target_accept_rate=0.65,
-    max_energy_divergence=1000.0,
+# Define your model
+def my_model(ctx):
+    # Prior
+    mu = ctx.sample("mu", aleator.normal(0.0, 10.0))
+    sigma = ctx.sample("sigma", aleator.gamma(2.0, 2.0))
+
+    # Likelihood
+    for i, obs in enumerate(data):
+        ctx.observe(f"obs_{i}", aleator.normal(mu, sigma), obs)
+
+    return mu  # Return parameters of interest
+
+
+# Configure MCMC
+config = aleator.MCMCConfig(
+    chains=4,  # Parallel chains
+    warmup=1000,  # Burn-in samples
+    samples=5000,  # Samples per chain
+    seed=42,  # For reproducibility
 )
+
+# Run inference
+sampler = aleator.MetropolisHastings(step_size=0.1)
+result = sampler.sample(my_model, config)
+
+# Analyze results
+print(f"Mean: {result.mean('mu'):.3f}")
+print(f"R-hat: {result.rhat('mu'):.3f}")
+print(f"ESS: {result.ess('mu'):.0f}")
 ```
 
-### Sampler
+## Sequential Monte Carlo (SMC)
 
 ```python
-def model(ctx):
-    # ctx is MCMCContext
-    backend = ctx.backend()  # Note: method call
-    x = ctx.sample("x", aleator.normal(backend, 0.0, 1.0))
+# Configure SMC
+config = aleator.SMCConfig(
+    num_particles=1000,
+    resampling_method=aleator.ResamplingMethod.SYSTEMATIC,
+    ess_threshold=0.5,
+)
 
 
-hmc = aleator.HMC(model, config)  # model is required first parameter
-samples = hmc.sample(num_samples=1000, num_warmup=500)
-# Returns: dict[str, list[float]]
+# Define a dynamic model
+def state_space_model(ctx, step):
+    if step == 0:
+        # Initial state
+        x = ctx.sample("x_0", aleator.normal(0.0, 1.0))
+    else:
+        # Transition
+        x_prev = ctx.get_previous("x")
+        x = ctx.sample(f"x_{step}", aleator.normal(x_prev, 0.1))
+
+    # Observation
+    ctx.observe(f"y_{step}", aleator.normal(x, 0.5), observations[step])
+
+    return x
+
+
+# Run SMC
+sampler = aleator.SMC(state_space_model, config)
+result = sampler.run(num_steps=len(observations))
 ```
-
-## Backend Selection
-
-### Priority Order
-
-1. Explicit backend parameter (if provided)
-2. Current backend context (if set)
-3. Default to native backend
-
-### Backend Context Manager
-
-```python
-with aleator.backend_context("burn"):
-    # Distributions created here use burn backend by default
-    dist = aleator.Normal(0.0, 1.0)  # Uses burn backend
-```
-
-## Type Signatures (.pyi)
-
-The type stubs incorrectly show some APIs. The actual implementation differs:
-
-- Factory functions take backend as first positional parameter
-- Class constructors take backend as keyword-only parameter
-- HMC constructor requires model as first parameter
 
 ## Common Patterns
 
-### Working with Burn Backend
+### Initialization Methods
 
 ```python
-backend = aleator.BurnBackend()
+# Start from specific values
+init = aleator.from_value([0.5, 1.0, -0.3])
 
-# Using factory function
-dist = aleator.normal(backend, 0.0, 1.0)
+# Start from prior distributions
+init = aleator.from_prior()
 
-# Using class constructor
-dist = aleator.Normal(0.0, 1.0, backend=backend)
+# Add jitter to initial values
+init = aleator.jittered(scale=0.1)
 
-# Sample returns AutodiffScalar
-sample = dist.sample()
-value = sample.value()  # Extract float value
-
-# Log prob also returns AutodiffScalar
-log_p = dist.log_prob(sample)
+# Use in configuration
+config = aleator.MCMCConfig(chains=4, samples=5000, init_method=init)
 ```
 
-### MCMC Models
+### Result Analysis
 
 ```python
-def my_model(ctx):
-    # Get backend from context
-    backend = ctx.backend()  # Method call for MCMCContext
+# Get samples for a parameter
+mu_samples = result.get_parameter_samples("mu")
 
-    # Sample parameters
-    mu = ctx.sample("mu", aleator.normal(backend, 0.0, 1.0))
-    sigma = ctx.sample("sigma", aleator.gamma(backend, 2.0, 2.0))
+# Compute statistics
+mean = result.mean("mu")
+std = result.std("mu")
+quantiles = result.quantiles("mu", [0.025, 0.5, 0.975])
 
-    # Observe data
-    for i, obs in enumerate(data):
-        ctx.observe(f"obs_{i}", aleator.normal(backend, mu, sigma), obs)
+# Highest density interval
+hdi_low, hdi_high = result.hdi("mu", 0.95)
+
+# Chain diagnostics
+for i in range(result.num_chains):
+    chain_samples = result.chain_samples("mu", i)
+    print(f"Chain {i}: {len(chain_samples)} samples")
 ```
 
-## Key Differences from Rust API
+## Key Features
 
-1. **Backend Selection**: Python uses automatic backend selection with explicit overrides
-2. **Return Types**: Dynamically typed based on backend (float vs AutodiffScalar)
-3. **Context Access**: Different methods for Context vs MCMCContext
-4. **Factory Functions**: Required backend parameter unlike Rust's generic approach
+1. **Scalar-First Design**: All operations use Python floats directly
+2. **High Performance**: Rust backend with minimal Python overhead
+3. **Parallel Chains**: Built-in support for parallel MCMC chains
+4. **Rich Diagnostics**: R̂, ESS, and other convergence metrics
+5. **Type Safety**: Full type hints and mypy support

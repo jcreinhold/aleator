@@ -4,18 +4,39 @@ This section contains task-oriented guides to help you accomplish specific goals
 
 ## Available Guides
 
-### [Performance Optimization](performance-optimization.md)
+### Migration & Adoption
 
-Learn strategies for making your probabilistic models run faster, including:
+#### [Migrating from Stan](migrating-from-stan.md)
+
+Transition your Stan models to Aleator:
+
+- Side-by-side code comparisons
+- Performance trade-offs
+- When to use each tool
+
+#### [Production Deployment](production-deployment.md)
+
+Deploy Aleator in production systems:
+
+- Integration patterns (embedded, sidecar, batch)
+- Performance optimization strategies
+- Monitoring and observability
+- Error handling and resilience
+
+### Performance & Architecture
+
+#### [Performance Optimization](performance-optimization.md)
+
+Make your probabilistic models run faster:
 
 - Efficient sampling techniques
 - Parallel chain execution
 - Memory optimization
 - Profiling and benchmarking
 
-### [Architecture Guide](architecture-guide.md)
+#### [Architecture Guide](architecture-guide.md)
 
-A practical guide to understanding Aleator's architecture:
+Understand Aleator's design:
 
 - Design decisions and their rationale
 - How components interact
