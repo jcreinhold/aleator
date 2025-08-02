@@ -27,10 +27,10 @@
 //! w_t = w_{t-1} × p(y_t | x_t)
 //! ```
 //!
-//! Prior probabilities p(x_t | x_{t-1}) are handled by the proposal distribution and must NOT
+//! Prior probabilities `p(x_t` | x_{t-1}) are handled by the proposal distribution and must NOT
 //! appear in weight updates. This trace design enforces this mathematical requirement by:
 //! 1. Tracking `observation_log_prob` separately from `total_log_prob`
-//! 2. SMCContext uses only `observation_log_prob` for weight calculations
+//! 2. `SMCContext` uses only `observation_log_prob` for weight calculations
 //! 3. Consolidation preserves this separation across particle cloning
 //!
 //! ## Log-Space Arithmetic for Numerical Stability
@@ -58,7 +58,7 @@
 //! - When used: Only during trace consolidation (not in SMC hot paths)
 //! - Performance impact: Negligible (< 0.1% of execution time)
 //!
-//! **CoW delta mutex**: Per-trace, enables excellent parallelism
+//! **`CoW` delta mutex**: Per-trace, enables excellent parallelism
 //! - Why needed: Safe mutation of shared consolidated traces
 //! - Granularity: One mutex per trace (thousands of traces = thousands of mutexes)
 //! - Contention: Extremely low (traces rarely shared across threads)
@@ -72,7 +72,7 @@
 //! - **Generation counters**: Prevent ABA problems in pool access patterns
 //!
 //! ## Panic Safety
-//! - **No unwrap() in hot paths**: All Result types properly handled
+//! - **No `unwrap()` in hot paths**: All Result types properly handled
 //! - **Mutex poisoning handled**: Delta access degrades gracefully on poison
 //! - **Invalid state transitions**: Prevented by enum state machine design
 //! - **Resource exhaustion**: Pool has bounded growth with graceful fallback
@@ -395,8 +395,8 @@ impl SMCTrace {
     ///
     /// # Implementation Details
     /// - **Building state**: Direct append to vectors (amortized O(1))
-    /// - **Consolidated state**: Automatic CoW conversion for safe mutation
-    /// - **CoW state**: Delta accumulation until next consolidation
+    /// - **Consolidated state**: Automatic `CoW` conversion for safe mutation
+    /// - **`CoW` state**: Delta accumulation until next consolidation
     ///
     /// # Errors
     /// Returns `ContextError::AddressReuse` if the address is already used in this trace
@@ -457,8 +457,8 @@ impl SMCTrace {
     /// ```
     ///
     /// This method ensures mathematical correctness by:
-    /// 1. Adding log_prob to `obs_log_prob` (for weight calculation)
-    /// 2. Adding log_prob to `total_log_prob` (for complete likelihood)
+    /// 1. Adding `log_prob` to `obs_log_prob` (for weight calculation)
+    /// 2. Adding `log_prob` to `total_log_prob` (for complete likelihood)
     /// 3. Preserving this separation across all trace operations
     ///
     /// # Performance Implications
@@ -699,8 +699,8 @@ impl SMCTrace {
     ///
     /// **How it works**:
     /// 1. **Building → Consolidated**: Clone data into Arc for shared ownership
-    /// 2. **CoW → Consolidated**: Materialize deltas into a single data structure  
-    /// 3. **Consolidated → Consolidated**: Cheap Arc::clone (just reference counting)
+    /// 2. **`CoW` → Consolidated**: Materialize deltas into a single data structure  
+    /// 3. **Consolidated → Consolidated**: Cheap `Arc::clone` (just reference counting)
     ///
     /// **Performance impact**:
     /// - Unconsolidated: O(n) clone time where n = trace size
@@ -802,7 +802,7 @@ impl SMCTrace {
 
     /// Convert to `CoW` if consolidated
     ///
-    /// # When and Why CoW Conversion Happens
+    /// # When and Why `CoW` Conversion Happens
     /// This is called automatically when attempting to modify a consolidated trace.
     /// It preserves the mathematical correctness by ensuring base + delta = total.
     fn make_cow(&mut self) {

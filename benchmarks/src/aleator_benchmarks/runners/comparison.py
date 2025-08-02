@@ -179,26 +179,22 @@ class BenchmarkComparison:
         self.console.print(f"\n🔬 Benchmarking: {model.name}", style="bold blue")
         self.console.print(f"   {model.description}")
 
-        # Run Aleator with HMC (matching Stan/Pyro)
-        self.console.print("   Running Aleator (HMC)...", end="")
+        # Run Aleator with Metropolis-Hastings
+        self.console.print("   Running Aleator (Metropolis-Hastings)...", end="")
         start_time = time.time()
         try:
-            # Extract HMC-specific parameters with defaults matching Stan/Pyro
-            hmc_params = {
-                "num_samples": mcmc_config.get("samples", 1000),
-                "num_warmup": mcmc_config.get("warmup", 1000),
-                "step_size": mcmc_config.get("step_size", 1.0),  # Match Stan/Pyro default
-                "num_leapfrog_steps": mcmc_config.get("num_leapfrog_steps", 10),
-                "seed": mcmc_config.get("seed"),
+            # Metropolis-Hastings configuration
+            mh_params = {
                 "chains": mcmc_config.get("chains", 4),
-                # Align with Stan/Pyro defaults
-                "target_accept_rate": mcmc_config.get("target_accept_rate", 0.8),  # Match Stan's adapt_delta
-                "adapt_step_size": mcmc_config.get("adapt_step_size", True),
-                "adapt_mass_matrix": mcmc_config.get("adapt_mass_matrix", True),
+                "warmup": mcmc_config.get("warmup", 1000),
+                "samples": mcmc_config.get("samples", 1000),
+                "thin": mcmc_config.get("thin", 1),
+                "seed": mcmc_config.get("seed"),
+                "step_size": mcmc_config.get("step_size", 0.1),  # MH uses smaller step size
             }
 
-            aleator_result = self.aleator_runner.run_hmc(model, **hmc_params)
-            aleator_result["algorithm"] = "HMC"  # Add algorithm indicator
+            aleator_result = self.aleator_runner.run_metropolis_hastings(model, **mh_params)
+            aleator_result["algorithm"] = "Metropolis-Hastings"  # Add algorithm indicator
             aleator_time = time.time() - start_time
             self.console.print(f" ✓ ({aleator_time:.1f}s)", style="green")
         except Exception as e:

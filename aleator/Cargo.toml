@@ -82,3 +82,7 @@ name = "bench_smc_optimization"
 harness = false
 name = "bench_discrete_support_optimization"
 
+[[bench]]
+harness = false
+name = "bench_strategic_showcase"
+
