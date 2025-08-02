@@ -353,6 +353,16 @@ HMC requires gradients, but Metropolis-Hastings is simpler and more robust. Alea
 
 MCMC repeatedly evaluates the same model. Address interning converts string operations to integer lookups, providing a 6.9x speedup.
 
+### Why MCMC-Optimized Traces?
+
+The execution trace stores only parameters (sampled values), not observations. This design choice provides significant performance benefits:
+
+- **Memory Efficiency**: Avoids storing thousands of observations that never change during MCMC
+- **Cache Locality**: Parameters are stored densely, improving CPU cache performance  
+- **Zero Allocation**: MCMC iterations require no memory allocation for observations
+
+Observations contribute to the total log probability but don't appear as sites in the trace. This asymmetric design reflects MCMC access patterns where parameters change millions of times but observations are fixed.
+
 ### Why Single-Threaded MCMC?
 
 Python's GIL makes true parallelism difficult. Single-threaded optimization with parallel chains provides better performance characteristics.

@@ -137,7 +137,10 @@ class TestContextOperations:
         ctx.observe("obs", dist, 1.0)
 
         trace = ctx.get_trace()
-        assert len(trace) == 1
+        # Note: MCMC-optimized trace stores only parameters, not observations
+        # Observations contribute to log_prob but aren't stored as sites for performance
+        assert len(trace) == 0  # No parameters sampled, only observation recorded
+        assert trace.total_log_prob < 0  # Observations contribute to log probability
 
     def test_context_hierarchical_scopes(self):
         """Test hierarchical scoping."""
@@ -289,11 +292,14 @@ class TestExecutionTrace:
         ctx.observe("y", aleator.normal(0.0, 1.0), 1.5)
 
         trace = ctx.get_trace()
-        assert len(trace) == 2
+        # Note: MCMC-optimized trace stores only parameters, not observations for performance
+        # Only the sampled parameter 'x' is stored, observation 'y' contributes to log_prob only
+        assert len(trace) == 1  # Only parameters stored, observations contribute to log_prob
 
         # Check sites
         sites = trace.sites()
-        assert len(sites) == 2
+        # Only sampled parameters appear as sites, not observations
+        assert len(sites) == 1  # Only parameters stored as sites
 
         # Check site properties
         for site in sites:

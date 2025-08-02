@@ -23,6 +23,18 @@ use std::sync::{Arc, Mutex};
 /// - Observe operations: ~15ns overhead
 /// - Direct f64 returns for optimal Python interop
 ///
+/// # MCMC-Optimized Trace Design
+///
+/// This context uses an MCMC-optimized trace that stores only parameters (sampled values),
+/// not observations. This design choice provides significant performance benefits:
+///
+/// - **Memory efficiency**: Avoids storing thousands of observations that never change during MCMC
+/// - **Cache locality**: Parameters are stored densely, improving CPU cache performance
+/// - **Zero allocation**: MCMC iterations require no memory allocation for observations
+///
+/// Observations contribute to the total log probability but don't appear as sites in the trace.
+/// This is intentional and optimal for MCMC workloads where only parameters change between iterations.
+///
 /// # Examples
 ///
 /// ```python

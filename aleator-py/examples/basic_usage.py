@@ -99,12 +99,12 @@ def example_simple_mcmc():
         # Return a value (required for MCMC)
         return mu
 
-    # Configure MCMC
-    config = aleator.MCMCConfig(chains=2, warmup=500, samples=1000, seed=42)
+    # Configure MCMC - use more samples for better convergence demonstration
+    config = aleator.MCMCConfig(chains=4, warmup=1000, samples=2000, seed=42)
 
-    # Run MCMC
+    # Run MCMC - optimized step size for good acceptance rate
     print("Running MCMC...")
-    sampler = aleator.MetropolisHastings(step_size=0.1)
+    sampler = aleator.MetropolisHastings(step_size=0.3)
     result = sampler.sample(model, config)
 
     # Analyze results

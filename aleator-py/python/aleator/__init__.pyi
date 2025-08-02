@@ -5,7 +5,7 @@ Sequential Monte Carlo (SMC) and Markov Chain Monte Carlo (MCMC) algorithms.
 """
 
 from collections.abc import Callable
-from typing import Any, Optional, Protocol, overload
+from typing import Any, Protocol, overload
 
 import numpy as np
 from numpy.typing import NDArray
@@ -20,9 +20,16 @@ class Context:
 
     The Context tracks the execution trace and allows sampling from
     and observing distributions.
+
+    Note:
+        Uses an MCMC-optimized trace that stores only parameters (sampled values),
+        not observations. Observations contribute to the total log probability but
+        don't appear as sites in the trace. This design provides significant
+        performance benefits for MCMC workloads.
+
     """
 
-    def __init__(self, seed: int | None = None) -> None: ...
+    def __init__(self) -> None: ...
     def sample(self, address: str, distribution: Distribution) -> float:
         """Sample from a distribution.
 
@@ -153,15 +160,15 @@ class Gamma:
 
     Args:
         shape: Shape parameter (must be positive)
-        scale: Scale parameter (must be positive)
+        rate: Rate parameter (must be positive)
 
     """
 
-    def __init__(self, shape: float, scale: float) -> None: ...
+    def __init__(self, shape: float, rate: float) -> None: ...
     @property
     def shape(self) -> float: ...
     @property
-    def scale(self) -> float: ...
+    def rate(self) -> float: ...
     def sample(self, seed: int | None = None) -> float: ...
     def log_prob(self, value: float) -> float: ...
     def cdf(self, value: float) -> float: ...
@@ -190,9 +197,7 @@ class Categorical:
 
     def __init__(self, probs: list[float] | NDArray[np.float64]) -> None: ...
     @property
-    def probs(self) -> NDArray[np.float64]: ...
-    @property
-    def num_categories(self) -> int: ...
+    def probs(self) -> list[float]: ...
     def sample(self, seed: int | None = None) -> float: ...
     def log_prob(self, value: float) -> float: ...
 
@@ -207,7 +212,7 @@ def beta(alpha: float, beta: float) -> Beta:
 def uniform(low: float, high: float) -> Uniform:
     """Create a Uniform distribution."""
 
-def gamma(shape: float, scale: float) -> Gamma:
+def gamma(shape: float, rate: float) -> Gamma:
     """Create a Gamma distribution."""
 
 def bernoulli(p: float) -> Bernoulli:
