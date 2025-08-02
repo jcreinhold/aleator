@@ -4,12 +4,12 @@
 [graph]
 all-features = true
 targets = [
-  "aarch64-apple-darwin",
-  "aarch64-unknown-linux-gnu",
-  "x86_64-apple-darwin",
-  "x86_64-pc-windows-msvc",
-  "x86_64-unknown-linux-gnu",
-  "x86_64-unknown-linux-musl",
+    "aarch64-apple-darwin",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+    "x86_64-unknown-linux-musl",
 ]
 
 [advisories]
@@ -23,15 +23,11 @@ unmaintained = "all"
 yanked = "warn"
 # A list of advisory IDs to ignore. Note that ignored advisories will still
 # output a note when they are encountered.
-ignore = [
-  # paste crate is unmaintained but used by transitive dependencies (burn-ndarray, rmp)
-  # We can't fix this until those dependencies update
-  "RUSTSEC-2024-0436",
-]
+ignore = []
 
 [licenses]
 # List of explicitly allowed licenses
-allow = ["Apache-2.0 WITH LLVM-exception", "Apache-2.0", "BSD-2-Clause", "MIT", "MPL-2.0", "Unicode-3.0", "Zlib"]
+allow = ["Apache-2.0 WITH LLVM-exception", "Apache-2.0", "BSD-2-Clause", "MIT", "Unicode-3.0"]
 # The confidence threshold for detecting a license from a license text.
 confidence-threshold = 0.95
 
@@ -54,17 +50,14 @@ allow = []
 
 # List of crates to deny
 deny = [
-  # Each entry can be either a crate name to ban all versions
-  # or a name and version range to ban specific versions
-  # { name = "openssl", version = "*" }, # Prefer rustls
+    # Each entry can be either a crate name to ban all versions
+    # or a name and version range to ban specific versions
+    # { name = "openssl", version = "*" }, # Prefer rustls
 ]
 
 # Certain crates/versions that will be skipped when doing duplicate detection
-skip = [
-  # These duplicates come from transitive dependencies in the burn ecosystem
-  { name = "derive-new", version = "0.6.0" },
-  { name = "spin", version = "0.9.8" },
-]
+#   Some transitive dependencies require specific versions of the regex-* crates
+skip = ["regex-automata", "regex-syntax"]
 
 # Similarly to `skip` allows you to skip certain crates from being checked
 skip-tree = []
