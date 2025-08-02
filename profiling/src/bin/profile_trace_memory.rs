@@ -1,7 +1,7 @@
-//! Profile memory usage of different SMC trace implementations
+//! Profile memory usage of the SMC trace implementation
 //!
 //! This profiler measures memory allocation patterns, heap usage, and
-//! cache efficiency for the various trace implementations.
+//! cache efficiency for the particle filtering trace implementation.
 
 #![allow(
     clippy::unwrap_used,
@@ -12,7 +12,7 @@
 
 use aleator::prelude::*;
 use aleator::smc::SMCContext;
-use aleator::smc::trace::{CompactSMCTrace, CowTrace, ImmutableTraceBuilder, TraceArena};
+use aleator::smc::trace::{SMCTrace, TraceArena, initialize_trace_pool};
 use aleator::{Context, IntoAddress, auto_indexed};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::Arc;
@@ -73,52 +73,53 @@ fn format_bytes(bytes: usize) -> String {
 fn profile_trace_creation() {
     println!("\n=== Trace Creation Memory Usage ===\n");
 
-    // CompactSMCTrace
+    // SMCTrace with default allocation
     reset_stats();
-    let trace = CompactSMCTrace::new();
+    let trace = SMCTrace::new();
     let (allocated, _, allocations) = get_stats();
-    println!("CompactSMCTrace::new()");
+    println!("SMCTrace::new() (default)");
     println!("  Allocated: {}", format_bytes(allocated));
     println!("  Allocations: {allocations}");
     println!("  Size of trace: {} bytes", std::mem::size_of_val(&trace));
     drop(trace);
 
-    // CowTrace
+    // SMCTrace with arena
     reset_stats();
     let arena = Arc::new(TraceArena::new());
     let (arena_allocated, _, _arena_allocations) = get_stats();
-    let trace = CowTrace::new_with_arena(Arc::clone(&arena));
+    let trace = SMCTrace::with_arena(Arc::clone(&arena));
     let (total_allocated, _, total_allocations) = get_stats();
-    println!("\nCowTrace::new()");
+    println!("\nSMCTrace::with_arena()");
     println!("  Arena allocated: {}", format_bytes(arena_allocated));
     println!("  Trace allocated: {}", format_bytes(total_allocated - arena_allocated));
     println!("  Total allocations: {total_allocations}");
     println!("  Size of trace: {} bytes", std::mem::size_of_val(&trace));
     drop(trace);
 
-    // ImmutableTraceBuilder
+    // SMCTrace with pool (if available)
+    initialize_trace_pool(100);
     reset_stats();
-    let builder = ImmutableTraceBuilder::new();
+    let trace = SMCTrace::new();
     let (allocated, _, allocations) = get_stats();
-    println!("\nImmutableTraceBuilder::new()");
+    println!("\nSMCTrace::new() (with pool)");
     println!("  Allocated: {}", format_bytes(allocated));
     println!("  Allocations: {allocations}");
-    println!("  Size of builder: {} bytes", std::mem::size_of_val(&builder));
+    println!("  Size of trace: {} bytes", std::mem::size_of_val(&trace));
 }
 
 fn profile_trace_insertion(n_sites: usize) {
     println!("\n=== Trace Insertion Memory Usage ({n_sites} sites) ===\n");
 
-    // CompactSMCTrace
+    // SMCTrace in building mode
     reset_stats();
-    let mut trace = CompactSMCTrace::new();
+    let mut trace = SMCTrace::new();
     for i in 0..n_sites {
         trace
             .add_sample(auto_indexed(i).into_address(), i as f64, -(i as f64).powi(2) / 2.0)
             .unwrap();
     }
     let (allocated, deallocated, allocations) = get_stats();
-    println!("CompactSMCTrace with {n_sites} sites");
+    println!("SMCTrace (building mode) with {n_sites} sites");
     println!("  Allocated: {}", format_bytes(allocated));
     println!("  Deallocated: {}", format_bytes(deallocated));
     println!("  Net usage: {}", format_bytes(allocated.saturating_sub(deallocated)));
@@ -126,17 +127,17 @@ fn profile_trace_insertion(n_sites: usize) {
     println!("  Size of trace: {} bytes", std::mem::size_of_val(&trace));
     drop(trace);
 
-    // CowTrace
+    // SMCTrace with arena
     reset_stats();
     let arena = Arc::new(TraceArena::new());
-    let mut trace = CowTrace::new_with_arena(Arc::clone(&arena));
+    let mut trace = SMCTrace::with_arena(Arc::clone(&arena));
     for i in 0..n_sites {
         trace
             .add_sample(auto_indexed(i).into_address(), i as f64, -(i as f64).powi(2) / 2.0)
             .unwrap();
     }
     let (allocated, deallocated, allocations) = get_stats();
-    println!("\nCowTrace with {n_sites} sites");
+    println!("\nSMCTrace (with arena) with {n_sites} sites");
     println!("  Allocated: {}", format_bytes(allocated));
     println!("  Deallocated: {}", format_bytes(deallocated));
     println!("  Net usage: {}", format_bytes(allocated.saturating_sub(deallocated)));
@@ -144,15 +145,17 @@ fn profile_trace_insertion(n_sites: usize) {
     println!("  Size of trace: {} bytes", std::mem::size_of_val(&trace));
     drop(trace);
 
-    // ImmutableTraceBuilder
+    // SMCTrace with pool mode
+    initialize_trace_pool(10);
     reset_stats();
-    let mut builder = ImmutableTraceBuilder::with_capacity(n_sites);
+    let mut trace = SMCTrace::new();
     for i in 0..n_sites {
-        builder.add_sample(auto_indexed(i).into_address(), i as f64, -(i as f64).powi(2) / 2.0);
+        trace
+            .add_sample(auto_indexed(i).into_address(), i as f64, -(i as f64).powi(2) / 2.0)
+            .unwrap();
     }
-    let trace = builder.build();
     let (allocated, deallocated, allocations) = get_stats();
-    println!("\nImmutableTraceBuilder with {n_sites} sites");
+    println!("\nSMCTrace (pool mode) with {n_sites} sites");
     println!("  Allocated: {}", format_bytes(allocated));
     println!("  Deallocated: {}", format_bytes(deallocated));
     println!("  Net usage: {}", format_bytes(allocated.saturating_sub(deallocated)));
@@ -163,8 +166,8 @@ fn profile_trace_insertion(n_sites: usize) {
 fn profile_trace_cloning(n_sites: usize) {
     println!("\n=== Trace Cloning Memory Usage ({n_sites} sites) ===\n");
 
-    // CompactSMCTrace
-    let mut trace = CompactSMCTrace::new();
+    // SMCTrace in building state
+    let mut trace = SMCTrace::new();
     for i in 0..n_sites {
         trace
             .add_sample(auto_indexed(i).into_address(), i as f64, -(i as f64).powi(2) / 2.0)
@@ -174,37 +177,39 @@ fn profile_trace_cloning(n_sites: usize) {
     reset_stats();
     let cloned = trace.clone();
     let (allocated, _, allocations) = get_stats();
-    println!("CompactSMCTrace clone");
+    println!("SMCTrace clone (building state)");
     println!("  Additional memory: {}", format_bytes(allocated));
     println!("  Allocations: {allocations}");
     drop(cloned);
 
-    // CowTrace (delta)
-    let arena = Arc::new(TraceArena::new());
-    let mut trace = CowTrace::new_with_arena(Arc::clone(&arena));
-    for i in 0..n_sites {
-        trace
-            .add_sample(auto_indexed(i).into_address(), i as f64, -(i as f64).powi(2) / 2.0)
-            .unwrap();
-    }
-
-    reset_stats();
-    let cloned = trace.clone();
-    let (allocated, _, allocations) = get_stats();
-    println!("\nCowTrace clone (with delta)");
-    println!("  Additional memory: {}", format_bytes(allocated));
-    println!("  Allocations: {allocations}");
-    drop(cloned);
-
-    // CowTrace (consolidated)
+    // SMCTrace (consolidated for O(1) cloning)
     let consolidated = trace.consolidate();
     reset_stats();
-    #[allow(clippy::redundant_clone)]
-    let _cloned = consolidated.clone();
-    let (allocated, _, allocations) = get_stats();
-    println!("\nCowTrace clone (consolidated)");
-    println!("  Additional memory: {}", format_bytes(allocated));
-    println!("  Allocations: {allocations}");
+    let _cloned1 = consolidated.clone();
+    let (allocated1, _, allocations1) = get_stats();
+    println!("\nSMCTrace clone (consolidated - first clone)");
+    println!("  Additional memory: {}", format_bytes(allocated1));
+    println!("  Allocations: {allocations1}");
+
+    // Test multiple clones to show O(1) behavior
+    reset_stats();
+    let _cloned2 = consolidated.clone();
+    let _cloned3 = consolidated.clone();
+    let _cloned4 = consolidated.clone();
+    let (allocated_multi, _, allocations_multi) = get_stats();
+    println!("\nSMCTrace clone (consolidated - 3 additional clones)");
+    println!("  Additional memory: {}", format_bytes(allocated_multi));
+    println!("  Allocations: {allocations_multi}");
+    println!("  Memory per clone: {}", format_bytes(allocated_multi / 3));
+
+    // Test copy-on-write behavior
+    let mut cow_trace = consolidated;
+    reset_stats();
+    cow_trace.add_sample("new_site".into_address(), 42.0, -1.0).unwrap();
+    let (cow_allocated, _, cow_allocations) = get_stats();
+    println!("\nSMCTrace CoW modification");
+    println!("  Additional memory: {}", format_bytes(cow_allocated));
+    println!("  Allocations: {cow_allocations}");
 }
 
 fn profile_smc_resampling_workload() {
@@ -266,8 +271,10 @@ fn main() {
 
     println!("\n=== Summary ===");
     println!("\nKey findings:");
-    println!("- CompactSMCTrace uses inline storage to minimize allocations");
-    println!("- CowTrace has O(1) cloning for consolidated traces");
-    println!("- ImmutableTraceBuilder is most efficient for batch construction");
+    println!("- SMCTrace automatically adapts between pool, building, and consolidated modes");
+    println!("- Pool mode provides minimal allocation overhead for small traces");
+    println!("- Consolidated traces enable O(1) cloning via Arc reference counting");
+    println!("- Copy-on-write allows efficient modification of consolidated traces");
     println!("- Memory usage scales linearly with number of sites");
+    println!("- Arena storage allows efficient management of consolidated traces");
 }

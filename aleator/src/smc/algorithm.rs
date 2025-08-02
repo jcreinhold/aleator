@@ -457,7 +457,7 @@ impl SMC {
             let n_particles = traces.len();
             let chunk_size = n_particles.div_ceil(num_threads);
 
-            let results = thread::scope(|s| -> Result<Vec<(super::trace::CompactSMCTrace, f64, T)>, SMCError> {
+            let results = thread::scope(|s| -> Result<Vec<(super::trace::SMCTrace, f64, T)>, SMCError> {
                 let handles: Vec<_> = (0..num_threads)
                     .map(|thread_id| {
                         let start = thread_id.saturating_mul(chunk_size);
@@ -466,7 +466,7 @@ impl SMC {
                         // Clone data for this thread
                         let thread_traces = traces
                             .get(start..end)
-                            .map(<[super::trace::CompactSMCTrace]>::to_vec)
+                            .map(<[super::trace::SMCTrace]>::to_vec)
                             .unwrap_or_default();
                         let thread_values = values.get(start..end).map(<[T]>::to_vec).unwrap_or_default();
                         let thread_log_weights = log_weights.get(start..end).map(<[f64]>::to_vec).unwrap_or_default();
@@ -595,6 +595,17 @@ impl SMC {
         if n == 0 || indices.len() != n {
             return;
         }
+
+        // CRITICAL OPTIMIZATION: Consolidate all traces for O(1) cloning
+        // This converts traces to their most efficient representation
+        trace!("Consolidating {} traces for O(1) cloning", n);
+        // We need to replace traces with consolidated versions
+        for i in 0..n {
+            if let Some(trace) = particles.traces.get_mut(i) {
+                *trace = trace.consolidate();
+            }
+        }
+        trace!("Consolidation complete - traces ready for efficient cloning");
 
         // Count how many times each particle is selected
         let mut multiplicities = vec![0usize; n];

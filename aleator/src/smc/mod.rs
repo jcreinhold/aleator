@@ -29,15 +29,7 @@ pub use result::{SMCResult, SMCStep};
 pub use weights::{effective_sample_size, normalize_log_weights, should_resample};
 
 // Re-export trace types
-pub use trace::{
-    CompactSMCTrace, CompactSite, CowTrace, EmptyGenerator, TimeIndexedGenerator, TraceGenerator, TraceSite,
-};
-
-/// SMC trace type - uses compact storage for optimal memory efficiency.
-///
-/// This is a type alias to `CompactSMCTrace` which provides 80%+ memory
-/// reduction compared to the original HashMap-based implementation.
-pub type SMCTrace = CompactSMCTrace;
+pub use trace::{SMCTrace, Site, TimeIndexedGenerator, TraceArena, TraceGenerator, initialize_trace_pool};
 
 // Re-export core types for convenience
 pub use aleator_core::{Address, Context, ContextError, IntoAddress, Program, auto};

@@ -5,10 +5,10 @@
 //! from prior probabilities. This separation is essential for correct SMC
 //! weight calculations.
 
-use super::SMCTrace;
-use super::trace::TraceGenerator;
+use super::trace::{SMCTrace, TraceArena, TraceGenerator};
 use aleator_core::{Context, ContextError, Distribution, IntoAddress, new_rng_seeded};
 use fastrand::Rng;
+use std::sync::Arc;
 
 /// Context for Sequential Monte Carlo that tracks observation likelihoods
 ///
@@ -48,8 +48,11 @@ pub struct SMCContext {
     /// Random number generator
     rng: Rng,
 
-    /// Execution trace storing all sites
+    /// Execution trace using unified high-performance implementation
     trace: SMCTrace,
+
+    /// Shared trace arena for efficient memory management
+    arena: Arc<TraceArena>,
 
     /// Accumulated log-likelihood from observations only
     ///
@@ -74,9 +77,11 @@ impl SMCContext {
     /// Create a new SMC context with seeded RNG
     #[must_use]
     pub fn with_seed(seed: u64) -> Self {
+        let arena = Arc::new(TraceArena::new());
         Self {
             rng: new_rng_seeded(seed),
-            trace: SMCTrace::new(),
+            trace: SMCTrace::with_arena(Arc::clone(&arena)),
+            arena,
             obs_log_lik: 0.0,
             replay_trace: None,
         }
@@ -104,7 +109,7 @@ impl SMCContext {
     /// This includes both prior probabilities from sampling and
     /// observation likelihoods.
     #[must_use]
-    pub const fn log_prob(&self) -> f64 {
+    pub fn log_prob(&self) -> f64 {
         self.trace.total_log_prob()
     }
 
@@ -119,9 +124,19 @@ impl SMCContext {
     /// Clone the execution trace
     ///
     /// Used during resampling to create new particles.
+    /// With `SMCTrace`, this is an O(1) operation when consolidated.
     #[must_use]
     pub fn clone_trace(&self) -> SMCTrace {
         self.trace.clone()
+    }
+
+    /// Consolidate the trace for efficient cloning
+    ///
+    /// This prepares the trace for O(1) cloning during resampling.
+    /// Call this before resampling for optimal performance.
+    #[must_use]
+    pub fn consolidate_trace(&self) -> SMCTrace {
+        self.trace.consolidate()
     }
 
     /// Set the execution trace for replay
@@ -140,7 +155,7 @@ impl SMCContext {
     /// Used when replaying only the sampling part of a trace.
     pub fn set_replay_trace(&mut self, trace: SMCTrace) {
         self.replay_trace = Some(trace);
-        self.trace = SMCTrace::new();
+        self.trace = SMCTrace::with_arena(Arc::clone(&self.arena));
         self.obs_log_lik = 0.0;
     }
 
@@ -150,7 +165,7 @@ impl SMCContext {
     pub fn set_replay_trace_with_generator(&mut self, mut trace: SMCTrace, generator: Box<dyn TraceGenerator>) {
         trace.set_generator(generator);
         self.replay_trace = Some(trace);
-        self.trace = SMCTrace::new();
+        self.trace = SMCTrace::with_arena(Arc::clone(&self.arena));
         self.obs_log_lik = 0.0;
     }
 

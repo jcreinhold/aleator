@@ -118,7 +118,8 @@ fn test_custom_generator() {
         log_prob: -3.0,
     };
 
-    let trace = SMCTrace::with_generator(Box::new(generator));
+    let mut trace = SMCTrace::new();
+    trace.set_generator(Box::new(generator));
 
     // Should provide values for const_ addresses
     assert_eq!(trace.get(&"const_foo".into_address()), Some(42.0));
