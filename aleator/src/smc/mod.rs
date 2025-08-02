@@ -4,15 +4,19 @@
 //! filtering as a vertical slice with its own types and algorithms.
 
 pub mod algorithm;
+pub mod arena;
 pub mod compact_trace;
 pub mod config;
 pub mod context;
+pub mod cow_trace;
 pub mod dynamic_model;
 pub mod error;
+pub mod immutable_trace;
 pub mod particle;
 pub mod resampling;
 pub mod result;
 pub mod trace;
+pub mod trace_backend;
 pub mod trace_generator;
 pub mod weights;
 

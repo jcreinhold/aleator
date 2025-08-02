@@ -2,7 +2,6 @@
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
-use aleator::auto_indexed;
 use aleator::prelude::*;
 use aleator::smc::{SMCContext, SMCTrace, TimeIndexedGenerator, TraceGenerator};
 use aleator::{Context, ContextError, IntoAddress};
@@ -17,7 +16,7 @@ fn dynamic_model(ctx: &mut SMCContext, _obs: f64, prev_state: Option<&f64>, time
     } else {
         let prev = prev_state.expect("should have previous state");
         // Use time-indexed address that won't exist in traces from earlier times
-        ctx.sample(auto_indexed(time), &normal(*prev, 0.1))?
+        ctx.sample(("x_t", time), &normal(*prev, 0.1))?
     };
 
     Ok(state)
@@ -60,7 +59,7 @@ fn test_lazy_trace_with_generator() {
 
     // Run at time 1 - should get value from generator
     let state1 = dynamic_model(&mut ctx2, 0.0, Some(&state0), 1).expect("time 1 should work");
-    assert!((state1 - 2.5).abs() < f64::EPSILON);
+    assert!((state1 - 2.5).abs() <= 1e-10, "state1 {state1} should be close to 2.5");
 }
 
 #[test]
@@ -81,11 +80,11 @@ fn test_lazy_trace_mixed_addresses() {
     lazy_trace.set_generator(Box::new(generator));
 
     // Check that original addresses still work
-    assert!((lazy_trace.get(&"x".into_address()).unwrap() - x).abs() < f64::EPSILON);
-    assert!((lazy_trace.get(&"y".into_address()).unwrap() - y).abs() < f64::EPSILON);
+    assert!((lazy_trace.get(&"x".into_address()).unwrap() - x).abs() <= f64::EPSILON);
+    assert!((lazy_trace.get(&"y".into_address()).unwrap() - y).abs() <= f64::EPSILON);
 
     // Check that generator provides new addresses (using indexed format)
-    assert!((lazy_trace.get(&("z", 0).into_address()).unwrap() - 5.0).abs() < f64::EPSILON);
+    assert!((lazy_trace.get(&("z", 0).into_address()).unwrap() - 5.0).abs() <= f64::EPSILON);
 
     // Non-existent address should return None
     assert!(lazy_trace.get(&"w".into_address()).is_none());

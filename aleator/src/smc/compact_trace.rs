@@ -25,9 +25,9 @@ pub struct CompactSite {
 
 /// Metadata stored separately for cold-path operations.
 #[derive(Clone, Debug)]
-struct SiteMetadata {
+pub(crate) struct SiteMetadata {
     /// Whether this is an observation
-    is_observation: bool,
+    pub(crate) is_observation: bool,
 }
 
 /// Default generator that provides no values.
