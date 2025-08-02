@@ -3,7 +3,6 @@
 //! This module provides a complete, self-contained implementation of SMC/particle
 //! filtering as a vertical slice with its own types and algorithms.
 
-pub mod address;
 pub mod algorithm;
 pub mod compact_trace;
 pub mod config;
@@ -42,6 +41,3 @@ pub use weights::{effective_sample_size, normalize_log_weights, should_resample}
 
 // Re-export core types for convenience
 pub use aleator_core::{Address, Context, ContextError, IntoAddress, Program, auto};
-
-// Export SMC-specific addressing utilities
-pub use address::{thread_time_indexed, time_auto, time_auto_block, time_indexed};

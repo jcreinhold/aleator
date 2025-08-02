@@ -122,9 +122,9 @@ mod tests {
         generator.add_time_point(1, 2.5, -0.8);
 
         // Test new indexed format with brackets
-        let addr0 = crate::smc::time_indexed("x", 0);
-        let addr1 = crate::smc::time_indexed("x", 1);
-        let addr2 = crate::smc::time_indexed("x", 2);
+        let addr0 = ("x", 0).into_address();
+        let addr1 = ("x", 1).into_address();
+        let addr2 = ("x", 2).into_address();
 
         assert_eq!(generator.generate(&addr0), Some((1.5, -0.5)));
         assert_eq!(generator.generate(&addr1), Some((2.5, -0.8)));

@@ -139,7 +139,14 @@ impl InternPool {
             }
             AddressId::AutoIndexed(hash, index) => {
                 // Auto addresses with index are displayed with hash and index
-                Some(format!("auto@{hash:08x}[{index}]"))
+                let addr_str = format!("auto@{hash:08x}[{index}]");
+                trace!(
+                    address = %addr_str,
+                    hash = hash,
+                    index = index,
+                    "Retrieved AutoIndexed address string"
+                );
+                Some(addr_str)
             }
         }
     }

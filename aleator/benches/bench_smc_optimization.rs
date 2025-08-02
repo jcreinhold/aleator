@@ -3,8 +3,9 @@
 #![allow(clippy::unwrap_used)]
 
 use aleator::Context;
+use aleator::auto_indexed;
 use aleator::prelude::*;
-use aleator::smc::{SMC, SMCConfig, SMCContext, time_auto, time_indexed};
+use aleator::smc::{SMC, SMCConfig, SMCContext};
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 
@@ -27,22 +28,12 @@ fn bench_addressing(c: &mut Criterion) {
             });
         });
 
-        // time_indexed addressing (optimized)
-        group.bench_with_input(BenchmarkId::new("time_indexed", size), &size, |b, &n| {
+        // auto_indexed addressing (most optimized)
+        group.bench_with_input(BenchmarkId::new("auto_indexed", size), &size, |b, &n| {
             b.iter(|| {
                 let mut ctx = SMCContext::new();
                 for i in 0..n {
-                    ctx.sample(time_indexed("x", i), &normal(0.0, 1.0)).unwrap();
-                }
-            });
-        });
-
-        // time_auto addressing (most optimized)
-        group.bench_with_input(BenchmarkId::new("time_auto", size), &size, |b, &n| {
-            b.iter(|| {
-                let mut ctx = SMCContext::new();
-                for i in 0..n {
-                    ctx.sample(time_auto(i), &normal(0.0, 1.0)).unwrap();
+                    ctx.sample(auto_indexed(i), &normal(0.0, 1.0)).unwrap();
                 }
             });
         });
@@ -63,8 +54,8 @@ fn bench_trace_cloning(c: &mut Criterion) {
 
             // Populate trace
             for i in 0..n {
-                ctx.sample(time_auto(i), &normal(0.0, 1.0)).unwrap();
-                ctx.observe(time_indexed("obs", i), &normal(0.0, 0.5), 0.0).unwrap();
+                ctx.sample(auto_indexed(i), &normal(0.0, 1.0)).unwrap();
+                ctx.observe(auto_indexed(i), &normal(0.0, 0.5), 0.0).unwrap();
             }
 
             let trace = ctx.clone_trace();
@@ -99,14 +90,14 @@ fn bench_smc_algorithm(c: &mut Criterion) {
                         |ctx, _obs, prev_state: Option<&f64>, t| {
                             let state = if let Some(&prev) = prev_state {
                                 // Transition: x_t = 0.9 * x_{t-1} + noise
-                                ctx.sample(time_auto(t), &normal(0.9 * prev, 0.1))?
+                                ctx.sample(auto_indexed(t), &normal(0.9 * prev, 0.1))?
                             } else {
                                 // Initial state
-                                ctx.sample(time_auto(0), &normal(0.0, 1.0))?
+                                ctx.sample(auto_indexed(0), &normal(0.0, 1.0))?
                             };
 
                             // Observation: y_t = x_t + noise
-                            ctx.observe(time_indexed("obs", t), &normal(state, 0.5), 0.0)?;
+                            ctx.observe(auto_indexed(t), &normal(state, 0.5), 0.0)?;
 
                             Ok(state)
                         },
@@ -133,7 +124,7 @@ fn bench_memory_efficiency(c: &mut Criterion) {
 
             // Add 100 sites
             for i in 0..100 {
-                ctx.sample(time_auto(i), &normal(i as f64, 1.0)).unwrap();
+                ctx.sample(auto_indexed(i), &normal(i as f64, 1.0)).unwrap();
             }
 
             let trace = ctx.clone_trace();

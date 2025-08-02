@@ -33,7 +33,9 @@ pub use aleator_core::sampling::{new_rng, new_rng_seeded};
 pub use aleator_derive::Model;
 
 // Core re-exports from aleator-core
-pub use aleator_core::{Address, Context, ContextError, IntoAddress, Program, auto, get_address_string, intern_string};
+pub use aleator_core::{
+    Address, Context, ContextError, IntoAddress, Program, auto, auto_indexed, get_address_string, intern_string,
+};
 
 // Maintain the Distribution alias for backward compatibility
 pub use CoreDistribution as Distribution;

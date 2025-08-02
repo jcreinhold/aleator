@@ -59,8 +59,9 @@
 #![allow(clippy::arithmetic_side_effects)] // Performance-critical paths use unchecked ops
 #![allow(clippy::indexing_slicing)]
 
+use aleator::auto_indexed;
 use aleator::prelude::*;
-use aleator::smc::{SMC, SMCConfig, SMCContext, time_auto, time_indexed};
+use aleator::smc::{SMC, SMCConfig, SMCContext};
 use aleator::{Context, ContextError};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -680,7 +681,7 @@ pub fn create_hardware_aware_model(
         // Sample system load based on actual CPI measurements
         // Higher CPI indicates more contention, which affects thread activity rates
         let load_factor = ctx.sample(
-            time_auto(time),
+            auto_indexed(time),
             &beta(
                 obs.measured_cpi.mul_add(2.0, 1.0), // Higher α with high CPI
                 (3.0 - obs.measured_cpi).max(0.5),  // Lower β with high CPI
@@ -820,11 +821,7 @@ fn observe_hardware_correlations(
     let predicted_contention = state.predict_contention();
     let expected_cpi = predicted_contention.mul_add(0.3, 1.0);
 
-    ctx.observe(
-        time_indexed("hardware_cpi", time),
-        &normal(expected_cpi, 0.2),
-        obs.measured_cpi,
-    )?;
+    ctx.observe(auto_indexed(time), &normal(expected_cpi, 0.2), obs.measured_cpi)?;
 
     // Cache misses correlation with concurrent operations
     let concurrent_ops: u64 = state
@@ -836,7 +833,7 @@ fn observe_hardware_correlations(
     let expected_cache_misses = 500.0 + concurrent_ops as f64;
 
     ctx.observe(
-        time_indexed("cache_misses", time),
+        auto_indexed(time),
         &normal(expected_cache_misses, expected_cache_misses * 0.3),
         obs.cache_misses as f64,
     )?;

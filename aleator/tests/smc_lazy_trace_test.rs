@@ -2,8 +2,9 @@
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
+use aleator::auto_indexed;
 use aleator::prelude::*;
-use aleator::smc::{SMCContext, SMCTrace, TimeIndexedGenerator, TraceGenerator, time_indexed};
+use aleator::smc::{SMCContext, SMCTrace, TimeIndexedGenerator, TraceGenerator};
 use aleator::{Context, ContextError, IntoAddress};
 use std::sync::{Arc, Mutex};
 
@@ -16,7 +17,7 @@ fn dynamic_model(ctx: &mut SMCContext, _obs: f64, prev_state: Option<&f64>, time
     } else {
         let prev = prev_state.expect("should have previous state");
         // Use time-indexed address that won't exist in traces from earlier times
-        ctx.sample(time_indexed("x_t", time), &normal(*prev, 0.1))?
+        ctx.sample(auto_indexed(time), &normal(*prev, 0.1))?
     };
 
     Ok(state)
@@ -84,7 +85,7 @@ fn test_lazy_trace_mixed_addresses() {
     assert!((lazy_trace.get(&"y".into_address()).unwrap() - y).abs() < f64::EPSILON);
 
     // Check that generator provides new addresses (using indexed format)
-    assert!((lazy_trace.get(&time_indexed("z", 0)).unwrap() - 5.0).abs() < f64::EPSILON);
+    assert!((lazy_trace.get(&("z", 0).into_address()).unwrap() - 5.0).abs() < f64::EPSILON);
 
     // Non-existent address should return None
     assert!(lazy_trace.get(&"w".into_address()).is_none());

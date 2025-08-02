@@ -38,7 +38,7 @@ pub use distributions::{bernoulli, beta, categorical, gamma, normal, uniform};
 pub use distributions::{exponential, fair_coin, standard_normal, standard_uniform, uniform_categorical};
 
 // === Address System ===
-pub use address::{Address, AddressId, IntoAddress, auto, get_address_string, intern_string};
+pub use address::{Address, AddressId, IntoAddress, auto, auto_indexed, get_address_string, intern_string};
 
 // === RNG Utilities ===
 pub use sampling::{new_rng, new_rng_seeded};
