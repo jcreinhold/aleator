@@ -3,6 +3,7 @@
 //! This module provides a complete, self-contained implementation of the
 //! Metropolis-Hastings algorithm with all its supporting components.
 
+pub mod adaptive_chain;
 pub mod algorithm;
 pub mod config;
 pub mod context;
@@ -10,10 +11,12 @@ pub mod convergence;
 pub mod diagnostics;
 pub mod error;
 pub mod exact_conditional;
+pub mod multivariate;
 pub mod parameter_store;
 pub mod result;
 pub mod trace;
 pub mod traits;
+pub mod transforms;
 pub mod types;
 
 // Public API exports

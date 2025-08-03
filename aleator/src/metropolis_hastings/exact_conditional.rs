@@ -89,6 +89,20 @@ pub enum DistributionTag {
 }
 
 impl CompactDistribution {
+    /// Get the distribution tag.
+    #[inline]
+    pub const fn tag(&self) -> DistributionTag {
+        self.tag
+    }
+
+    /// Get uniform distribution bounds if this is a uniform distribution.
+    #[inline]
+    pub const fn uniform_bounds(&self) -> Option<(f64, f64)> {
+        match self.tag {
+            DistributionTag::Uniform => Some((self.param1, self.param2)),
+            _ => None,
+        }
+    }
     /// Creates a compact distribution from any Distribution trait object.
     ///
     /// # Performance Optimizations
