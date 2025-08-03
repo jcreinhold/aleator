@@ -107,35 +107,19 @@
 //! - Hoffman, M. D., & Gelman, A. (2014). The No-U-turn sampler: adaptively setting path lengths in Hamiltonian Monte Carlo. *Journal of Machine Learning Research*, 15(1), 1593-1623.
 //! - Stan Development Team (2023). *Stan Modeling Language Users Guide and Reference Manual*.
 
+pub mod dual_averaging;
 pub mod error;
 pub mod hamiltonian;
 pub mod leapfrog;
+pub mod mass_matrix;
+pub mod sampler;
 pub mod tree;
-// TODO: Implement these modules in subsequent steps
-// pub mod adaptation;
-// pub mod diagnostics;
-// pub mod sampler;
 
 // Re-export main API for convenient use
+pub use dual_averaging::DualAveraging;
 pub use error::{NutsError, NutsResult};
 pub use hamiltonian::{AutodiffModelAdapter, HamiltonianState, LogProbabilityModel};
 pub use leapfrog::LeapfrogIntegrator;
+pub use mass_matrix::{AdaptationWindow, MassMatrixAdapter, WindowType, WindowedAdapter};
+pub use sampler::{NutsConfig, NutsDiagnostics, NutsSampleInfo, NutsSampler, NutsSamplingResults, sample_nuts};
 pub use tree::{NutsTreeBuilder, TreeNode, build_nuts_trajectory};
-// TODO: Re-export these when implemented
-// pub use sampler::{NutsSampler, NutsSampleInfo, NutsSamplingResults, NutsConfig, sample_nuts};
-// pub use diagnostics::NutsDiagnostics;
-
-// TODO: Implement NutsConfig and Default when sampler module is ready
-// /// Default NUTS configuration following Stan best practices
-// impl Default for NutsConfig {
-//     fn default() -> Self {
-//         Self {
-//             initial_step_size: 1.0,
-//             max_tree_depth: 10,
-//             target_accept_prob: 0.8,    // Optimal for NUTS according to Hoffman & Gelman
-//             use_dense_mass_matrix: false,
-//             energy_threshold: 1000.0,   // Divergence detection threshold
-//             max_warmup_iterations: 1000,
-//         }
-//     }
-// }

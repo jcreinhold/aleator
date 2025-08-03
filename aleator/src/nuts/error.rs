@@ -5,6 +5,7 @@
 //! providing NUTS-specific error types for detailed diagnostics.
 
 use crate::autodiff::AutodiffError;
+use crate::metropolis_hastings::error::InferenceError;
 use thiserror::Error;
 
 /// Errors specific to NUTS sampling
@@ -13,6 +14,10 @@ pub enum NutsError {
     /// Error from autodiff system during gradient computation
     #[error("Autodiff error: {0}")]
     AutodiffError(#[from] AutodiffError),
+
+    /// Error from inference system during MCMC operations
+    #[error("Inference error: {0}")]
+    InferenceError(String),
 
     /// Divergent transition detected during sampling
     ///
@@ -117,6 +122,12 @@ pub enum NutsError {
 /// Result type for NUTS operations
 pub type NutsResult<T> = Result<T, NutsError>;
 
+impl From<InferenceError> for NutsError {
+    fn from(error: InferenceError) -> Self {
+        Self::InferenceError(error.to_string())
+    }
+}
+
 impl NutsError {
     /// Check if this error indicates a divergent transition
     pub const fn is_divergent(&self) -> bool {
@@ -162,6 +173,7 @@ impl NutsError {
             Self::TreeBuildingError { .. } => "Model may have challenging geometry, try different parameterization",
             Self::ModelEvaluationError { .. } => "Check model implementation for mathematical errors",
             Self::AutodiffError(_) => "Check model implementation for mathematical domain errors",
+            Self::InferenceError(_) => "Check MCMC configuration and model implementation",
         }
     }
 }

@@ -85,3 +85,7 @@ name = "bench_discrete_support_optimization"
 [[bench]]
 harness = false
 name = "bench_mcmc_adaptive"
+
+[[bench]]
+harness = false
+name = "bench_nuts"
