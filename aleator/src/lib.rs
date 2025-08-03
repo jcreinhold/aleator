@@ -14,6 +14,7 @@
 pub mod autodiff;
 pub mod forward_sampling;
 pub mod metropolis_hastings;
+pub mod nuts;
 pub mod smc;
 
 // Legacy profiling module (may need to be refactored)

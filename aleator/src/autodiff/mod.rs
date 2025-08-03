@@ -13,7 +13,7 @@
 //!     let mu = vars[0].clone();
 //!     let sigma = vars[1].clone();
 //!     let x = Variable::constant(1.5); // observed data
-//!     
+//!
 //!     let diff = (x - mu)?;
 //!     let log_prob = Variable::constant(-0.5) *
 //!         ((diff.clone() * diff)? / (sigma.clone() * sigma)?)?;
