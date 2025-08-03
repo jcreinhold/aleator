@@ -8,8 +8,9 @@
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
-use aleator::metropolis_hastings::{
-    AdaptiveMode, MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings, RAMConfig,
+use aleator::{
+    auto, auto_indexed,
+    metropolis_hastings::{AdaptiveMode, MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings, RAMConfig},
 };
 use aleator_core::{
     IntoAddress,
@@ -51,10 +52,10 @@ fn test_adaptive_posterior_mean_convergence() {
                 let theta = ctx.sample("theta", &beta(prior_alpha, prior_beta))?;
                 // Observe binomial data - successes and failures
                 for i in 0..successes as usize {
-                    ctx.observe(format!("success_{i}"), &bernoulli(theta), 1.0)?;
+                    ctx.observe(auto_indexed(i), &bernoulli(theta), 1.0)?;
                 }
                 for i in 0..failures as usize {
-                    ctx.observe(format!("failure_{i}"), &bernoulli(theta), 0.0)?;
+                    ctx.observe(auto_indexed(i), &bernoulli(theta), 0.0)?;
                 }
                 Ok(theta)
             },
@@ -86,32 +87,30 @@ fn test_adaptive_ess_improvement_correlated() {
 
     let model = |ctx: &mut MCMCContext| {
         let mut params = Vec::with_capacity(DIM);
-        
+
         // First parameter
-        let x0 = ctx.sample("x0", &normal(0.0, 1.0))?;
+        let x0 = ctx.sample(auto(), &normal(0.0, 1.0))?;
         params.push(x0);
-        
+
         // Subsequent parameters with strong correlation
         for i in 1..DIM {
             let prev = params[i - 1];
             let std_dev = CORRELATION.mul_add(-CORRELATION, 1.0).sqrt();
-            let xi = ctx.sample(
-                format!("x{i}"),
-                &normal(CORRELATION * prev, std_dev)
-            )?;
+            let xi = ctx.sample(auto_indexed(i), &normal(CORRELATION * prev, std_dev))?;
             params.push(xi);
         }
 
         // Observations that maintain correlation structure
         let sum: f64 = params.iter().sum();
-        ctx.observe("obs_sum", &normal(sum, 0.1), 0.0)?;
-        
+        ctx.observe(auto(), &normal(sum, 0.1), 0.0)?;
+
         // Observe alternating sum to break symmetry
-        let alt_sum: f64 = params.iter()
+        let alt_sum: f64 = params
+            .iter()
             .enumerate()
             .map(|(i, &x)| if i % 2 == 0 { x } else { -x })
             .sum();
-        ctx.observe("obs_alt_sum", &normal(alt_sum, 0.1), 0.0)?;
+        ctx.observe(auto(), &normal(alt_sum, 0.1), 0.0)?;
 
         Ok(params[0])
     };
@@ -125,23 +124,31 @@ fn test_adaptive_ess_improvement_correlated() {
     // Run Adaptive with optimal config for correlated problems
     let ram_config = RAMConfig::builder()
         .target_acceptance(0.44) // Higher for correlated
-        .gamma(0.6)              // More aggressive
+        .gamma(0.6) // More aggressive
         .build()
         .unwrap();
-    
+
     let sampler_adaptive = MetropolisHastings::new(0.1)
         .unwrap()
         .with_adaptive_mode(AdaptiveMode::RAM(Some(ram_config)));
     let result_adaptive = sampler_adaptive.sample(model, config).unwrap();
 
     // Both should converge (allow slightly worse for random scan)
-    assert!(result_rs.diagnostics.r_hat < 1.1, "Random scan R-hat = {}", result_rs.diagnostics.r_hat);
-    assert!(result_adaptive.diagnostics.r_hat < 1.05, "Adaptive R-hat = {}", result_adaptive.diagnostics.r_hat);
+    assert!(
+        result_rs.diagnostics.r_hat < 1.1,
+        "Random scan R-hat = {}",
+        result_rs.diagnostics.r_hat
+    );
+    assert!(
+        result_adaptive.diagnostics.r_hat < 1.05,
+        "Adaptive R-hat = {}",
+        result_adaptive.diagnostics.r_hat
+    );
 
     // Adaptive should have better ESS
     let ess_ratio = result_adaptive.diagnostics.ess / result_rs.diagnostics.ess;
     println!("3D Correlated - ESS Ratio (RAM/RS): {ess_ratio:.1}x");
-    
+
     assert!(
         ess_ratio > 1.5,
         "ESS improvement only {:.1}x (adaptive: {:.1}, random: {:.1}), expected >1.5x for 3D model",
@@ -197,12 +204,12 @@ fn test_adaptive_mixed_distributions() {
 fn test_adaptive_adaptation_quality() {
     // Model with known optimal step size
     let model = |ctx: &mut MCMCContext| {
-        let x = ctx.sample("x", &normal(0.0, 1.0))?;
-        let y = ctx.sample("y", &normal(0.0, 1.0))?;
+        let x = ctx.sample(auto(), &normal(0.0, 1.0))?;
+        let y = ctx.sample(auto(), &normal(0.0, 1.0))?;
 
         // Independent observations
-        ctx.observe("obs_x", &normal(x, 0.5), 1.0)?;
-        ctx.observe("obs_y", &normal(y, 0.5), -1.0)?;
+        ctx.observe(auto(), &normal(x, 0.5), 1.0)?;
+        ctx.observe(auto(), &normal(y, 0.5), -1.0)?;
 
         Ok(x)
     };
@@ -221,9 +228,9 @@ fn test_adaptive_adaptation_quality() {
     // Longer warmup should give better ESS or better acceptance rate
     // Note: ESS requires multiple chains, so we also check acceptance rate
     let ess_improved = result_long.diagnostics.ess > result_short.diagnostics.ess * 1.1;
-    let acceptance_improved = (result_long.diagnostics.acceptance_rate - 0.234).abs() 
+    let acceptance_improved = (result_long.diagnostics.acceptance_rate - 0.234).abs()
         < (result_short.diagnostics.acceptance_rate - 0.234).abs();
-    
+
     assert!(
         ess_improved || acceptance_improved,
         "Adaptation didn't improve: short ESS={:.1}, long ESS={:.1}, short acc={:.3}, long acc={:.3}",
@@ -240,8 +247,8 @@ fn test_adaptive_high_dimensional() {
     // 10-dimensional multivariate normal
     let dim = 10;
 
-    let sampler = MetropolisHastings::new(0.1).unwrap().with_adaptive(true);
-    let config = MCMCConfig::new().chains(2).warmup(4000).samples(1000).seed(Some(999));
+    let sampler = MetropolisHastings::new(0.2).unwrap().with_adaptive(true);
+    let config = MCMCConfig::new().chains(2).warmup(3000).samples(1500).seed(Some(999));
 
     let result = sampler
         .sample(
@@ -251,10 +258,10 @@ fn test_adaptive_high_dimensional() {
                 // Sample parameters with increasing correlation
                 for i in 0..dim {
                     let param = if i == 0 {
-                        ctx.sample(format!("x{i}"), &normal(0.0, 1.0))?
+                        ctx.sample(auto_indexed(i), &normal(0.0, 1.0))?
                     } else {
                         let prev = params[i - 1];
-                        ctx.sample(format!("x{i}"), &normal(0.5 * prev, 0.866))?
+                        ctx.sample(auto_indexed(i), &normal(0.5 * prev, 0.866))?
                     };
                     params.push(param);
                 }
@@ -270,7 +277,11 @@ fn test_adaptive_high_dimensional() {
         .unwrap();
 
     // Should still converge in high dimensions (allow slightly relaxed criteria)
-    assert!(result.diagnostics.r_hat < 1.15, "Failed to converge: R-hat = {}", result.diagnostics.r_hat);
+    assert!(
+        result.diagnostics.r_hat < 1.15,
+        "Failed to converge: R-hat = {}",
+        result.diagnostics.r_hat
+    );
 
     // Should maintain some ESS (lower threshold for high dimensions)
     assert!(
@@ -296,8 +307,8 @@ fn test_adaptive_numerical_stability() {
                 let large = ctx.sample("large", &normal(0.0, 100.0))?;
 
                 // Observations
-                ctx.observe("obs_small", &normal(small, 0.01), 0.001)?;
-                ctx.observe("obs_large", &normal(large, 100.0), 10.0)?;
+                ctx.observe("small", &normal(small, 0.01), 0.001)?;
+                ctx.observe("large", &normal(large, 100.0), 10.0)?;
 
                 Ok(small)
             },
@@ -326,14 +337,14 @@ fn test_adaptive_acceptance_rate() {
     let model = |ctx: &mut MCMCContext| {
         let mut sum = 0.0;
         for i in 0..5 {
-            let x = ctx.sample(format!("x{i}"), &normal(0.0, 1.0))?;
+            let x = ctx.sample(auto_indexed(i), &normal(0.0, 1.0))?;
             sum += x;
         }
-        ctx.observe("sum", &normal(sum, 0.5), 0.0)?;
+        ctx.observe(auto(), &normal(sum, 0.5), 0.0)?;
         Ok(sum)
     };
 
-    let sampler = MetropolisHastings::new(0.1).unwrap().with_adaptive(true);
+    let sampler = MetropolisHastings::new(0.5).unwrap().with_adaptive(true);
     let config = MCMCConfig::new().chains(1).warmup(2000).samples(3000).seed(Some(222));
 
     let result = sampler.sample(model, config).unwrap();
@@ -350,8 +361,8 @@ fn test_adaptive_acceptance_rate() {
 #[test]
 fn test_adaptive_reproducibility() {
     let model = |ctx: &mut MCMCContext| {
-        let x = ctx.sample("x", &normal(0.0, 1.0))?;
-        ctx.observe("obs", &normal(x, 0.5), 1.0)?;
+        let x = ctx.sample(auto(), &normal(0.0, 1.0))?;
+        ctx.observe(auto(), &normal(x, 0.5), 1.0)?;
         Ok(x)
     };
 

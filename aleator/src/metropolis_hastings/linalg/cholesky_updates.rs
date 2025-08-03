@@ -10,7 +10,7 @@
 //!
 //! Uses Givens rotations for numerical stability and exact updates.
 
-use super::matrix::CovarianceMatrix;
+use super::matrix::{CovarianceMatrix, packed_index};
 use crate::metropolis_hastings::error::InferenceError;
 use tracing::{instrument, trace};
 
@@ -26,9 +26,8 @@ pub fn verify_matrix_properties(cholesky_factor: &mut CovarianceMatrix) -> bool 
     match cholesky_factor {
         CovarianceMatrix::Small(c) => {
             // Get the Cholesky factor data
-            let cholesky_data = match c.cholesky_factor() {
-                Ok(data) => data,
-                Err(_) => return false,
+            let Ok(cholesky_data) = c.cholesky_factor() else {
+                return false;
             };
 
             // For packed format, check diagonal elements
@@ -36,7 +35,7 @@ pub fn verify_matrix_properties(cholesky_factor: &mut CovarianceMatrix) -> bool 
             let mut max_diag = 0.0f64;
 
             for i in 0..dim {
-                let idx = (i * (i + 1)) / 2 + i; // packed_index(i, i)
+                let idx = packed_index(i, i);
                 if let Some(&diag_val) = cholesky_data.get(idx) {
                     if diag_val <= tolerance {
                         return false; // Non-positive diagonal
@@ -56,9 +55,8 @@ pub fn verify_matrix_properties(cholesky_factor: &mut CovarianceMatrix) -> bool 
         }
         CovarianceMatrix::Large(c) => {
             // Get the Cholesky factor data
-            let cholesky_data = match c.cholesky_factor() {
-                Ok(data) => data,
-                Err(_) => return false,
+            let Ok(cholesky_data) = c.cholesky_factor() else {
+                return false;
             };
 
             // For full format, check diagonal and structure
@@ -67,7 +65,7 @@ pub fn verify_matrix_properties(cholesky_factor: &mut CovarianceMatrix) -> bool 
 
             for i in 0..dim {
                 // Check diagonal
-                let diag_idx = i * dim + i;
+                let diag_idx = i.saturating_mul(dim).saturating_add(i);
                 if let Some(&diag_val) = cholesky_data.get(diag_idx) {
                     if diag_val <= tolerance {
                         return false; // Non-positive diagonal
@@ -77,8 +75,8 @@ pub fn verify_matrix_properties(cholesky_factor: &mut CovarianceMatrix) -> bool 
                 }
 
                 // Check upper triangle is zero
-                for j in (i + 1)..dim {
-                    let idx = i * dim + j;
+                for j in (i.saturating_add(1))..dim {
+                    let idx = i.saturating_mul(dim).saturating_add(j);
                     if let Some(&val) = cholesky_data.get(idx) {
                         if val.abs() > tolerance {
                             return false; // Not lower triangular
@@ -104,6 +102,8 @@ pub fn verify_matrix_properties(cholesky_factor: &mut CovarianceMatrix) -> bool 
 ///
 /// Returns true if the downdate would preserve positive definiteness.
 #[instrument(level = "trace", skip_all)]
+#[allow(clippy::indexing_slicing)] // Safe: v_work.len() == dim verified at function entry
+#[allow(clippy::needless_range_loop)] // Need index for matrix access, not just iteration
 pub fn can_safely_downdate(cholesky_factor: &mut CovarianceMatrix, v: &[f64], alpha: f64) -> bool {
     let dim = cholesky_factor.dim();
 
@@ -119,13 +119,12 @@ pub fn can_safely_downdate(cholesky_factor: &mut CovarianceMatrix, v: &[f64], al
     match cholesky_factor {
         CovarianceMatrix::Small(c) => {
             // Get Cholesky factor data
-            let cholesky_data = match c.cholesky_factor() {
-                Ok(data) => data,
-                Err(_) => return false,
+            let Ok(cholesky_data) = c.cholesky_factor() else {
+                return false;
             };
 
             for i in 0..dim {
-                let diag_idx = (i * (i + 1)) / 2 + i;
+                let diag_idx = packed_index(i, i);
                 if let Some(&diag_val) = cholesky_data.get(diag_idx) {
                     let diag_squared = diag_val * diag_val;
                     let reduction = current_alpha * v_work[i] * v_work[i];
@@ -139,8 +138,8 @@ pub fn can_safely_downdate(cholesky_factor: &mut CovarianceMatrix, v: &[f64], al
                     let c_coeff = diag_new / diag_val;
                     let s = v_work[i] / diag_val;
 
-                    for j in (i + 1)..dim {
-                        let elem_idx = (j * (j + 1)) / 2 + i;
+                    for j in (i.saturating_add(1))..dim {
+                        let elem_idx = packed_index(j, i);
                         if let Some(&l_ji) = cholesky_data.get(elem_idx) {
                             v_work[j] = c_coeff.mul_add(v_work[j], -(s * l_ji));
                         }
@@ -152,13 +151,12 @@ pub fn can_safely_downdate(cholesky_factor: &mut CovarianceMatrix, v: &[f64], al
         }
         CovarianceMatrix::Large(c) => {
             // Get Cholesky factor data
-            let cholesky_data = match c.cholesky_factor() {
-                Ok(data) => data,
-                Err(_) => return false,
+            let Ok(cholesky_data) = c.cholesky_factor() else {
+                return false;
             };
 
             for i in 0..dim {
-                let diag_idx = i * dim + i;
+                let diag_idx = i.saturating_mul(dim).saturating_add(i);
                 if let Some(&diag_val) = cholesky_data.get(diag_idx) {
                     let diag_squared = diag_val * diag_val;
                     let reduction = current_alpha * v_work[i] * v_work[i];
@@ -172,8 +170,8 @@ pub fn can_safely_downdate(cholesky_factor: &mut CovarianceMatrix, v: &[f64], al
                     let c_coeff = diag_new / diag_val;
                     let s = v_work[i] / diag_val;
 
-                    for j in (i + 1)..dim {
-                        let elem_idx = j * dim + i;
+                    for j in (i.saturating_add(1))..dim {
+                        let elem_idx = j.saturating_mul(dim).saturating_add(i);
                         if let Some(&l_ji) = cholesky_data.get(elem_idx) {
                             v_work[j] = c_coeff.mul_add(v_work[j], -(s * l_ji));
                         }
@@ -192,7 +190,17 @@ pub fn can_safely_downdate(cholesky_factor: &mut CovarianceMatrix, v: &[f64], al
 ///
 /// Implements: L_new such that L_new * L_new^T = L * L^T + alpha * v * v^T
 /// This is the mathematically correct update as required by RAM.
+///
+/// # Errors
+///
+/// Returns `InferenceError::Algorithm` if:
+/// - Vector dimension doesn't match matrix dimension
+/// - Workspace is too small
+/// - Alpha is not positive
+/// - Update would make matrix non-positive definite
 #[instrument(level = "trace", skip_all, fields(dim, alpha))]
+#[allow(clippy::indexing_slicing)] // Safe: v_work.len() == dim verified at function entry
+#[allow(clippy::needless_range_loop)] // Need index for matrix access, not just iteration
 pub fn cholesky_rank1_update(
     cholesky_factor: &mut CovarianceMatrix,
     v: &[f64],
@@ -224,7 +232,7 @@ pub fn cholesky_rank1_update(
     match cholesky_factor {
         CovarianceMatrix::Small(c) => {
             for i in 0..dim {
-                let diag_idx = (i * (i + 1)) / 2 + i;
+                let diag_idx = packed_index(i, i);
                 if let Some(&diag_old) = c.cholesky_l.get(diag_idx) {
                     let diag_new_squared = diag_old.mul_add(diag_old, current_alpha * v_work[i] * v_work[i]);
 
@@ -244,8 +252,8 @@ pub fn cholesky_rank1_update(
                     }
 
                     // Update subdiagonal elements and working vector
-                    for j in (i + 1)..dim {
-                        let elem_idx = (j * (j + 1)) / 2 + i;
+                    for j in (i.saturating_add(1))..dim {
+                        let elem_idx = packed_index(j, i);
                         if let Some(old_element) = c.cholesky_l.get_mut(elem_idx) {
                             let new_element = (current_alpha * s_coeff).mul_add(v_work[j], *old_element) / c_coeff;
                             v_work[j] = c_coeff.mul_add(v_work[j], -(s_coeff * *old_element));
@@ -260,7 +268,7 @@ pub fn cholesky_rank1_update(
         }
         CovarianceMatrix::Large(c) => {
             for i in 0..dim {
-                let diag_idx = i * dim + i;
+                let diag_idx = i.saturating_mul(dim).saturating_add(i);
                 if let Some(&diag_old) = c.cholesky_l.get(diag_idx) {
                     let diag_new_squared = diag_old.mul_add(diag_old, current_alpha * v_work[i] * v_work[i]);
 
@@ -280,8 +288,8 @@ pub fn cholesky_rank1_update(
                     }
 
                     // Update subdiagonal elements and working vector
-                    for j in (i + 1)..dim {
-                        let elem_idx = j * dim + i;
+                    for j in (i.saturating_add(1))..dim {
+                        let elem_idx = j.saturating_mul(dim).saturating_add(i);
                         if let Some(old_element) = c.cholesky_l.get_mut(elem_idx) {
                             let new_element = (current_alpha * s_coeff).mul_add(v_work[j], *old_element) / c_coeff;
                             v_work[j] = c_coeff.mul_add(v_work[j], -(s_coeff * *old_element));
@@ -303,7 +311,17 @@ pub fn cholesky_rank1_update(
 ///
 /// Implements: L_new such that L_new * L_new^T = L * L^T - alpha * v * v^T
 /// Uses direct method for simplicity and stability.
+///
+/// # Errors
+///
+/// Returns `InferenceError::Algorithm` if:
+/// - Vector dimension doesn't match matrix dimension
+/// - Workspace is too small
+/// - Alpha is not positive
+/// - Downdate would make matrix non-positive definite or singular
 #[instrument(level = "trace", skip_all, fields(dim, alpha))]
+#[allow(clippy::indexing_slicing)] // Safe: v_work.len() == dim verified at function entry
+#[allow(clippy::needless_range_loop)] // Need index for matrix access, not just iteration
 pub fn cholesky_rank1_downdate(
     cholesky_factor: &mut CovarianceMatrix,
     v: &[f64],
@@ -342,7 +360,7 @@ pub fn cholesky_rank1_downdate(
     match cholesky_factor {
         CovarianceMatrix::Small(c) => {
             for i in 0..dim {
-                let diag_idx = (i * (i + 1)) / 2 + i;
+                let diag_idx = packed_index(i, i);
                 if let Some(&diag_old) = c.cholesky_l.get(diag_idx) {
                     let reduction = current_alpha * v_work[i] * v_work[i];
                     let diag_new_squared = diag_old.mul_add(diag_old, -reduction);
@@ -361,8 +379,8 @@ pub fn cholesky_rank1_downdate(
                     }
 
                     // Update subdiagonal elements and working vector
-                    for j in (i + 1)..dim {
-                        let elem_idx = (j * (j + 1)) / 2 + i;
+                    for j in (i.saturating_add(1))..dim {
+                        let elem_idx = packed_index(j, i);
                         if let Some(old_element) = c.cholesky_l.get_mut(elem_idx) {
                             let new_element = (current_alpha * s_coeff).mul_add(-v_work[j], *old_element) / c_coeff;
                             v_work[j] = c_coeff.mul_add(v_work[j], -(s_coeff * *old_element));
@@ -377,7 +395,7 @@ pub fn cholesky_rank1_downdate(
         }
         CovarianceMatrix::Large(c) => {
             for i in 0..dim {
-                let diag_idx = i * dim + i;
+                let diag_idx = i.saturating_mul(dim).saturating_add(i);
                 if let Some(&diag_old) = c.cholesky_l.get(diag_idx) {
                     let reduction = current_alpha * v_work[i] * v_work[i];
                     let diag_new_squared = diag_old.mul_add(diag_old, -reduction);
@@ -396,8 +414,8 @@ pub fn cholesky_rank1_downdate(
                     }
 
                     // Update subdiagonal elements and working vector
-                    for j in (i + 1)..dim {
-                        let elem_idx = j * dim + i;
+                    for j in (i.saturating_add(1))..dim {
+                        let elem_idx = j.saturating_mul(dim).saturating_add(i);
                         if let Some(old_element) = c.cholesky_l.get_mut(elem_idx) {
                             let new_element = (current_alpha * s_coeff).mul_add(-v_work[j], *old_element) / c_coeff;
                             v_work[j] = c_coeff.mul_add(v_work[j], -(s_coeff * *old_element));
@@ -419,7 +437,15 @@ pub fn cholesky_rank1_downdate(
 ///
 /// Implements the complete RAM update with all safety checks:
 /// S_n S_n^T = S_{n-1} * (I + η_n(α_n - α*) * U_n U_n^T / ||U_n||^2) * S_{n-1}^T
+///
+/// # Errors
+///
+/// Returns `InferenceError::Algorithm` if:
+/// - Matrix update fails safety verification
+/// - Cholesky update or downdate fails
+/// - Matrix becomes ill-conditioned
 #[instrument(level = "trace", skip_all)]
+#[allow(clippy::indexing_slicing)] // Safe: u_normalized.len() == dim by construction
 pub fn ram_matrix_update(
     cholesky_factor: &mut CovarianceMatrix,
     u_vector: &[f64],
@@ -427,7 +453,7 @@ pub fn ram_matrix_update(
     alpha_star: f64,
     eta_n: f64,
     temp_workspace: &mut [f64],
-    max_adaptation: f64,
+    _max_adaptation: f64,
 ) -> Result<(), InferenceError> {
     let dim = cholesky_factor.dim();
 
@@ -442,10 +468,7 @@ pub fn ram_matrix_update(
 
     let u_norm = u_norm_squared.sqrt();
 
-    // Critical: bound adaptation to prevent instability (from pseudocode)
-    let bounded_adaptation = adaptation_factor.clamp(-max_adaptation, max_adaptation);
-
-    if bounded_adaptation.abs() < 1e-12 {
+    if adaptation_factor.abs() < 1e-12 {
         return Ok(());
     }
 
@@ -460,12 +483,12 @@ pub fn ram_matrix_update(
     apply_cholesky_to_vector(cholesky_factor, &u_normalized, &mut v)?;
 
     // Apply rank-1 update or downdate based on adaptation direction
-    if bounded_adaptation >= 0.0 {
+    if adaptation_factor >= 0.0 {
         // Positive adaptation: rank-1 update
-        cholesky_rank1_update(cholesky_factor, &v, bounded_adaptation, temp_workspace)?;
+        cholesky_rank1_update(cholesky_factor, &v, adaptation_factor, temp_workspace)?;
     } else {
         // Negative adaptation: rank-1 downdate (with enhanced safety)
-        let abs_factor = -bounded_adaptation;
+        let abs_factor = -adaptation_factor;
 
         // Check if matrix is already too small (escape mechanism)
         let current_scale = compute_matrix_scale(cholesky_factor);
@@ -502,7 +525,7 @@ fn compute_matrix_scale(cholesky_factor: &mut CovarianceMatrix) -> f64 {
             // Get Cholesky factor and sum log of diagonal elements
             if let Ok(cholesky_data) = c.cholesky_factor() {
                 for i in 0..dim {
-                    let idx = (i * (i + 1)) / 2 + i; // packed_index(i, i)
+                    let idx = packed_index(i, i);
                     if let Some(&diag_val) = cholesky_data.get(idx) {
                         if diag_val > 0.0 {
                             log_scale_sum += diag_val.ln();
@@ -515,7 +538,7 @@ fn compute_matrix_scale(cholesky_factor: &mut CovarianceMatrix) -> f64 {
             // Get Cholesky factor and sum log of diagonal elements
             if let Ok(cholesky_data) = c.cholesky_factor() {
                 for i in 0..dim {
-                    let idx = i * dim + i;
+                    let idx = i.saturating_mul(dim).saturating_add(i);
                     if let Some(&diag_val) = cholesky_data.get(idx) {
                         if diag_val > 0.0 {
                             log_scale_sum += diag_val.ln();

@@ -22,7 +22,7 @@ use crate::metropolis_hastings::error::InferenceError;
 /// let config = RAMConfig::builder()
 ///     .target_acceptance(0.44)  // Higher for correlated problems
 ///     .gamma(0.6)               // More conservative adaptation
-///     .build()?;
+///     .build();
 /// ```
 #[derive(Debug, Clone)]
 pub struct RAMConfig {
@@ -74,6 +74,14 @@ impl RAMConfig {
     }
 
     /// Validate the configuration parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns `InferenceError::Configuration` if:
+    /// - Target acceptance rate is not in [0, 1]
+    /// - Gamma is not in (0.5, 1]
+    /// - Max adaptation is not in (0, 1]
+    /// - Initial scale factor is not positive
     pub fn validate(&self) -> Result<(), InferenceError> {
         if !(0.0..=1.0).contains(&self.target_acceptance) {
             return Err(InferenceError::Configuration(
@@ -137,6 +145,11 @@ impl RAMConfigBuilder {
     }
 
     /// Build the configuration, validating all parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns `InferenceError::Configuration` if any parameter validation fails.
+    /// See [`RAMConfig::validate`] for specific validation rules.
     pub fn build(self) -> Result<RAMConfig, InferenceError> {
         self.config.validate()?;
         Ok(self.config)
@@ -178,7 +191,7 @@ impl AdaptiveMode {
     pub const fn ram_config(&self) -> Option<&RAMConfig> {
         match self {
             Self::RAM(config) => config.as_ref(),
-            _ => None,
+            Self::None => None,
         }
     }
 }

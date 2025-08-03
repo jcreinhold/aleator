@@ -23,7 +23,7 @@ use tracing::{instrument, trace};
 ///
 /// For element (i,j) with i >= j, computes index i*(i+1)/2 + j safely.
 #[inline]
-fn packed_index(i: usize, j: usize) -> usize {
+pub(crate) fn packed_index(i: usize, j: usize) -> usize {
     debug_assert!(i >= j, "Invalid packed index: i={i}, j={j}");
     // Safe: i*(i+1)/2 + j where i >= j >= 0
     // Using bitshift for division by 2 (more efficient, no panic)

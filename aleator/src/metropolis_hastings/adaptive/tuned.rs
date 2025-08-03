@@ -99,7 +99,7 @@ where
     );
 
     // Step 3: Initialize RAM with smarter defaults
-    let mut ram = RobustAdaptiveMetropolis::new(dim, None)?;
+    let mut ram = RobustAdaptiveMetropolis::new(dim, base_step, None)?;
 
     // Step 4: Dual averaging for step size
     let mut step_adapter = StepSizeAdapter::new(base_step, &tuning_config);

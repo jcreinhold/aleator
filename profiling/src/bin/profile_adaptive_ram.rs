@@ -80,9 +80,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("=========================================");
     println!("Profiling correlated hierarchical model with RAM algorithm...\n");
 
-    // Create adaptive sampler with moderate step size
+    // Create adaptive sampler with step size appropriate for high dimensions
     // RAM will adapt the covariance matrix during warmup
-    let sampler = MetropolisHastings::new(0.05)
+    let sampler = MetropolisHastings::new(0.5) // Larger step size for 18D problem
         .expect("Valid step size")
         .with_adaptive(true);
 
@@ -90,7 +90,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // - Longer warmup for covariance adaptation
     // - Moderate sample count to see adaptation benefits
     let config = MCMCConfig::new()
-        .chains(1) // Single chain for clean profiling
+        .chains(2) // Single chain for clean profiling
         .warmup(2000) // Extended warmup for RAM adaptation
         .samples(8000); // Sufficient samples to see benefits
 

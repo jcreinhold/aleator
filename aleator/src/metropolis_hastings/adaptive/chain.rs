@@ -111,7 +111,7 @@ fn update_all_parameters(
 pub fn run_adaptive_chain<F>(
     program: &F,
     config: &MCMCConfig,
-    _base_step_size: f64,
+    base_step_size: f64,
     chain_id: usize,
     progress: Option<&AtomicUsize>,
     adaptive_mode: &AdaptiveMode,
@@ -159,7 +159,7 @@ where
         AdaptiveMode::RAM(config) => config.as_ref(),
         AdaptiveMode::None => None, // This shouldn't happen, but handle gracefully
     };
-    let mut ram = RobustAdaptiveMetropolis::new(dim, ram_config)?;
+    let mut ram = RobustAdaptiveMetropolis::new(dim, base_step_size, ram_config)?;
 
     // Storage for results
     let mut output_samples = Vec::with_capacity(config.samples);
@@ -205,13 +205,6 @@ where
                 // Metropolis-Hastings acceptance
                 let log_alpha = proposed_log_prob - current_log_prob;
                 let accept = log_alpha >= 0.0 || rng.f64() < log_alpha.exp();
-
-                // Debug: Why are all proposals being rejected?
-                if iteration < 5 || iteration % 100 == 0 {
-                    println!(
-                        "Iter {iteration}: current_lp={current_log_prob:.3}, proposed_lp={proposed_log_prob:.3}, log_alpha={log_alpha:.3}, accept={accept}"
-                    );
-                }
 
                 trace!(
                     iteration,

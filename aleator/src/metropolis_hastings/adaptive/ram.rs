@@ -8,7 +8,7 @@ use crate::metropolis_hastings::error::InferenceError;
 use crate::metropolis_hastings::linalg::{
     cholesky::{apply_lower_triangular, apply_lower_triangular_packed},
     cholesky_updates::ram_matrix_update,
-    matrix::CovarianceMatrix,
+    matrix::{CovarianceMatrix, packed_index},
     ops::axpy,
     vector::{ParameterVector, ParameterVectorView},
 };
@@ -51,13 +51,14 @@ impl RobustAdaptiveMetropolis {
     ///
     /// # Arguments
     /// * `dim` - Dimension of the parameter space
+    /// * `step_size` - Initial proposal scale (overrides config if provided)
     /// * `config` - Optional RAM configuration (uses defaults if None)
     ///
     /// # Errors
     ///
     /// Returns error if dimension is zero or configuration is invalid.
     #[instrument(level = "debug", skip(config))]
-    pub fn new(dim: usize, config: Option<&RAMConfig>) -> Result<Self, InferenceError> {
+    pub fn new(dim: usize, step_size: f64, config: Option<&RAMConfig>) -> Result<Self, InferenceError> {
         if dim == 0 {
             return Err(InferenceError::Configuration("Dimension must be positive".into()));
         }
@@ -66,8 +67,8 @@ impl RobustAdaptiveMetropolis {
         let ram_config = config.cloned().unwrap_or_default();
         ram_config.validate()?;
 
-        // Initialize with configured scaling
-        let scale = ram_config.initial_scale_factor / (dim as f64).sqrt();
+        // Use step_size directly as the initial scale (this makes it consistent with fixed MH)
+        let scale = step_size;
         let mut cholesky_factor = CovarianceMatrix::identity(dim);
 
         // Scale the covariance diagonal to scale² so Cholesky factor has scale on diagonal
@@ -77,6 +78,7 @@ impl RobustAdaptiveMetropolis {
 
         debug!(
             dim,
+            step_size,
             scale,
             target_acceptance = ram_config.target_acceptance,
             gamma = ram_config.gamma,
@@ -193,7 +195,7 @@ impl RobustAdaptiveMetropolis {
                     for i in 0..self.dim {
                         // Sum of squares of row i in Cholesky factor
                         for j in 0..=i {
-                            let idx = (i * (i + 1)) / 2 + j; // packed_index(i, j)
+                            let idx = packed_index(i, j);
                             if let Some(&val) = c.cholesky_l.get(idx) {
                                 trace += val * val;
                             }
@@ -207,7 +209,7 @@ impl RobustAdaptiveMetropolis {
                     for i in 0..self.dim {
                         // Sum of squares of row i in Cholesky factor
                         for j in 0..=i {
-                            let idx = i * self.dim + j;
+                            let idx = i.saturating_mul(self.dim).saturating_add(j);
                             if let Some(&val) = c.cholesky_l.get(idx) {
                                 trace += val * val;
                             }
@@ -222,19 +224,15 @@ impl RobustAdaptiveMetropolis {
             let u_norm_squared: f64 = self.last_u_vector.as_slice().iter().map(|&x| x * x).sum();
             let u_norm = u_norm_squared.sqrt();
 
-            println!(
-                "RAM Iter {}: eta={:.6}, direction={:.3}, accepted={}, cov_trace={:.6}, u_norm={:.3}",
-                self.iteration, eta, direction, accepted, covariance_trace, u_norm
-            );
-
             trace!(
                 iteration = self.iteration,
                 acceptance = alpha_n,
                 eta = eta,
                 direction = direction,
                 u_norm_squared = u_norm_squared,
+                u_norm = u_norm,
                 covariance_trace = covariance_trace,
-                "RAM adaptation step completed"
+                "RAM adaptation diagnostics"
             );
         }
     }
@@ -249,7 +247,9 @@ mod tests {
 
     #[test]
     fn test_ram_creation() {
-        let ram = RobustAdaptiveMetropolis::new(2, None).unwrap();
+        // Use step size that matches the old default behavior for testing
+        let step_size = 2.38 / 2.0_f64.sqrt(); // ~1.68
+        let ram = RobustAdaptiveMetropolis::new(2, step_size, None).unwrap();
         assert_eq!(ram.dim, 2);
         assert_eq!(ram.iteration, 0);
 
@@ -280,7 +280,8 @@ mod tests {
 
     #[test]
     fn test_ram_propose_simple() {
-        let mut ram = RobustAdaptiveMetropolis::new(2, None).unwrap();
+        let step_size = 2.38 / 2.0_f64.sqrt(); // ~1.68
+        let mut ram = RobustAdaptiveMetropolis::new(2, step_size, None).unwrap();
         let current = vec![0.0, 0.0];
         let current_view = ParameterVectorView::new(&current);
         let mut rng = fastrand::Rng::with_seed(42);
@@ -300,7 +301,8 @@ mod tests {
             .build()
             .unwrap();
 
-        let ram = RobustAdaptiveMetropolis::new(3, Some(&config)).unwrap();
+        let step_size = 1.5 / 3.0_f64.sqrt(); // Uses configured initial_scale_factor
+        let ram = RobustAdaptiveMetropolis::new(3, step_size, Some(&config)).unwrap();
         assert_eq!(ram.dim, 3);
         assert_relative_eq!(ram.target_acceptance, 0.44);
         assert_relative_eq!(ram.gamma, 0.6);
