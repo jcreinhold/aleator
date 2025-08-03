@@ -14,6 +14,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use aleator::metropolis_hastings::MCMCContext;
+use aleator::{auto, auto_indexed};
 use aleator_core::distributions::{bernoulli, beta};
 use aleator_profiling::common;
 use pprof::protos::Message;
@@ -32,9 +33,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Warming up...");
     for _ in 0..10_000 {
         let mut ctx = MCMCContext::new();
-        let bias = ctx.sample("bias", &bias_dist).unwrap();
+        let bias = ctx.sample(auto(), &bias_dist).unwrap();
         for i in 0usize..5 {
-            ctx.observe(("coin", i), &bernoulli(bias), 1.0f64).unwrap();
+            ctx.observe(auto_indexed(i), &bernoulli(bias), 1.0f64).unwrap();
         }
         let _ = ctx.log_prob();
     }
@@ -52,11 +53,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut ctx = MCMCContext::new();
 
         // Sample from prior
-        let bias = ctx.sample("bias", &bias_dist).unwrap();
+        let bias = ctx.sample(auto(), &bias_dist).unwrap();
 
         // Evaluate likelihood
         for i in 0usize..5 {
-            ctx.observe(("coin", i), &bernoulli(bias), 1.0f64).unwrap();
+            ctx.observe(auto_indexed(i), &bernoulli(bias), 1.0f64).unwrap();
         }
 
         // Compute joint log probability

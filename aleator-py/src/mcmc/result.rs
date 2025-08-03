@@ -74,10 +74,31 @@ impl PyMCMCResult {
         }
     }
 
+    /// Get acceptance rate (if available)
+    #[getter]
+    fn acceptance_rate(&self) -> Option<f64> {
+        // The acceptance rate is stored in diagnostics
+        Some(self.inner.diagnostics.acceptance_rate)
+    }
+
     /// Get all chains
     #[getter]
     fn chains(&self) -> Vec<Vec<f64>> {
         self.inner.chains.clone()
+    }
+
+    /// Get parameter samples as dictionary
+    #[getter]
+    fn parameter_samples(&self) -> PyResult<PyObject> {
+        Python::with_gil(|py| {
+            let dict = pyo3::types::PyDict::new(py);
+            // Access the samples field which is a FxHashMap
+            for (addr, samples) in &self.inner.parameter_samples.samples {
+                let py_samples = samples.clone().into_pyarray(py);
+                dict.set_item(addr.to_string(), py_samples)?;
+            }
+            Ok(dict.into())
+        })
     }
 
     /// Overall mean across all chains

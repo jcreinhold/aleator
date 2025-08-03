@@ -27,6 +27,7 @@ from rich.table import Table
 # Add src to path for imports
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
+from aleator_benchmarks.models.challenging import HighDimensionalGaussianModel
 from aleator_benchmarks.models.conjugate import (
     BetaBernoulliModel,
     GammaExponentialModel,
@@ -69,7 +70,7 @@ def calculate_competitive_advantage(aleator_metric: float, competitor_metric: fl
 
 
 @app.command()
-def analyze(
+def analyze(  # noqa: PLR0913, PLR0915
     output_dir: str = typer.Option("results/competitive_analysis", help="Output directory"),
     chains: int = typer.Option(4, help="Number of MCMC chains for convergence validation"),
     warmup: int = typer.Option(1000, help="Warmup iterations"),
@@ -237,7 +238,7 @@ def analyze(
         "detailed_results": [r.to_dict() for r in results],
     }
 
-    with open(output_path / "competitive_analysis.json", "w") as f:
+    with (output_path / "competitive_analysis.json").open("w") as f:
         json.dump(summary_data, f, indent=2, default=str)
 
     # Key takeaways for decision makers
@@ -282,8 +283,6 @@ def stress_test(
             break
 
         # Create high-dimensional Gaussian model
-        from aleator_benchmarks.models.challenging import HighDimensionalGaussianModel
-
         model = HighDimensionalGaussianModel(dimensions=d)
 
         # Run quick benchmark

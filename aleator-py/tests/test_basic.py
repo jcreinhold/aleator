@@ -157,9 +157,9 @@ def test_smc_basic():
     """Test basic SMC functionality."""
 
     # Model that processes observations sequentially
-    def model(ctx, obs, idx):
-        # Prior on first step or use previous theta (handled by SMC)
-        theta = ctx.sample("theta", aleator.beta(1.0, 1.0))
+    def model(ctx, obs, prev_state, idx):
+        # Prior on first step or use previous theta
+        theta = ctx.sample("theta", aleator.beta(1.0, 1.0)) if prev_state is None else prev_state
 
         # Observe current data point
         ctx.observe(f"obs_{idx}", aleator.bernoulli(theta), obs)

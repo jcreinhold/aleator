@@ -7,7 +7,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
-use aleator_core::distributions::{bernoulli, beta, normal};
+use aleator::{auto, auto_indexed};
+use aleator_core::distributions::{bernoulli, beta, gamma, normal};
 use aleator_profiling::common;
 use pprof::protos::Message;
 use std::fs::File;
@@ -22,10 +23,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Warming up...");
     for _ in 0..1000 {
         let model = |ctx: &mut MCMCContext| -> Result<f64, aleator::ContextError> {
-            let p = ctx.sample("p", &beta(2.0, 2.0))?;
+            let p = ctx.sample(auto(), &beta(2.0, 2.0))?;
             for i in 0..10 {
                 let obs_value = if i < 7 { 1.0 } else { 0.0 };
-                ctx.observe(("obs", i), &bernoulli(p), obs_value)?;
+                ctx.observe(auto_indexed(i), &bernoulli(p), obs_value)?;
             }
             Ok(p)
         };
@@ -45,20 +46,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for iter in 0..50 {
         let model = |ctx: &mut MCMCContext| -> Result<f64, aleator::ContextError> {
             // Continuous parameters
-            let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
-            let sigma = ctx.sample("sigma", &normal(1.0, 0.5))?;
+            let mu = ctx.sample(auto(), &normal(0.0, 1.0))?;
+            let sigma = ctx.sample(auto(), &gamma(1.0, 1.0))?;
 
             // Discrete parameter that should use exact sampling
-            let success_prob = ctx.sample("success_prob", &beta(2.0, 2.0))?;
+            let success_prob = ctx.sample(auto(), &beta(2.0, 2.0))?;
 
             // Mixed observations
             for i in 0..20 {
                 // Continuous observations
-                ctx.observe(("obs_cont", i), &normal(mu, sigma.abs()), 0.0)?;
+                ctx.observe(auto_indexed(i), &normal(mu, sigma), 0.0)?;
 
                 // Discrete observations (should trigger exact sampling)
                 let obs_value = if i < 14 { 1.0 } else { 0.0 };
-                ctx.observe(("obs_disc", i), &bernoulli(success_prob), obs_value)?;
+                ctx.observe(auto_indexed(i), &bernoulli(success_prob), obs_value)?;
             }
 
             Ok(success_prob)

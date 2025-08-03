@@ -22,7 +22,7 @@ fn main() {
         Ok(x)
     };
 
-    let config = MCMCConfig::new().chains(4).warmup(1000).samples(2000).seed(Some(42));
+    let config = MCMCConfig::new().chains(4).warmup(5000).samples(10000).seed(Some(42));
 
     // Run Random Scan
     println!("Running Random Scan Metropolis-Hastings...");

@@ -15,6 +15,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
+use aleator::{auto, auto_indexed};
 use aleator_core::distributions::{gamma, normal};
 use pprof::protos::Message;
 use std::fs::File;
@@ -49,17 +50,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .sample(
             |ctx: &mut MCMCContext| {
                 // Hyperpriors
-                let global_mean = ctx.sample("global_mean", &normal(0.0f64, 5.0f64))?;
-                let global_std = ctx.sample("global_std", &gamma(2.0f64, 2.0f64))?;
+                let global_mean = ctx.sample(auto(), &normal(0.0f64, 5.0f64))?;
+                let global_std = ctx.sample(auto(), &gamma(2.0f64, 2.0f64))?;
 
                 // Group-level parameters
                 for group in 0usize..50 {
-                    let group_mean = ctx.sample(("group_mean", group), &normal(global_mean, global_std))?;
+                    let group_mean = ctx.sample(auto_indexed(group), &normal(global_mean, global_std))?;
 
                     // Observations per group
                     for obs_idx in 0usize..100 {
                         let value = 0.1f64.mul_add(obs_idx as f64, group_mean);
-                        ctx.observe(("obs", group * 100 + obs_idx), &normal(group_mean, 1.0f64), value)?;
+                        ctx.observe(auto_indexed(group * 100 + obs_idx), &normal(group_mean, 1.0f64), value)?;
                     }
                 }
 

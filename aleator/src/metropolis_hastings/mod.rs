@@ -4,7 +4,9 @@
 //! Metropolis-Hastings algorithm with all its supporting components.
 
 pub mod adaptive_chain;
+pub mod adaptive_tuned;
 pub mod algorithm;
+pub mod auto_tuning;
 pub mod config;
 pub mod context;
 pub mod convergence;

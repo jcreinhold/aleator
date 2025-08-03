@@ -224,40 +224,121 @@ def categorical(probs: list[float] | NDArray[np.float64]) -> Categorical:
 # MCMC types
 
 class MetropolisHastings:
-    """Metropolis-Hastings MCMC sampler.
+    """Metropolis-Hastings sampler with optional adaptive multivariate proposals.
+
+    The sampler can operate in three modes:
+
+    1. **Standard MH** (default): Component-wise random walk
+       ```python
+       sampler = MetropolisHastings(step_size=0.1)
+       ```
+
+    2. **Adaptive MH**: Multivariate proposals with covariance learning
+       ```python
+       sampler = MetropolisHastings(step_size=0.1, adaptive=True)
+       ```
+
+    3. **Auto-tuned**: Fully automatic with pilot runs and adaptation
+       ```python
+       sampler = MetropolisHastings.adaptive()
+       ```
+
+    Performance characteristics:
+    - Standard: Fastest per-iteration, poor for correlations
+    - Adaptive: 40-100% overhead, excellent for correlations
+    - Auto-tuned: 120-350% overhead, no manual tuning needed
 
     Args:
-        step_size: Proposal distribution step size (must be positive)
+        step_size: Proposal standard deviation (must be positive)
+        adaptive: Enable Robust Adaptive Metropolis (RAM) algorithm
 
     """
 
-    def __init__(self, step_size: float) -> None: ...
+    def __init__(self, step_size: float, *, adaptive: bool = False) -> None:
+        """Create a new sampler.
+
+        Args:
+            step_size: Proposal distribution standard deviation
+            adaptive: Enable adaptive multivariate proposals
+
+        Raises:
+            ValueError: If step_size is not positive and finite
+
+        """
+
+    @classmethod
+    def adaptive(cls) -> MetropolisHastings:
+        """Create an adaptive sampler with automatic tuning.
+
+        This constructor provides full automation:
+        1. Runs pilot chains to find optimal step size
+        2. Enables multivariate proposals (RAM algorithm)
+        3. Adapts step size during warmup
+        4. Extends warmup if adaptation unstable
+
+        Use this when:
+        - Model complexity is unknown
+        - Manual tuning is impractical
+        - Development/exploration phase
+
+        Returns:
+            Fully configured adaptive sampler
+
+        """
+
     @property
-    def step_size(self) -> float: ...
-    @step_size.setter
-    def step_size(self, value: float) -> None: ...
+    def step_size(self) -> float:
+        """Get the step size.
+
+        Returns:
+            Step size, or 0.0 for auto-tuned samplers
+
+        """
+
+    @property
+    def is_adaptive(self) -> bool:
+        """Whether adaptive mode is enabled."""
+
     def sample(self, program: Callable[[MCMCContext], float], config: MCMCConfig) -> MCMCResult:
         """Run MCMC sampling.
 
+        The sampler will:
+        1. Initialize chains according to config.init_method
+        2. Run warmup iterations (with adaptation if enabled)
+        3. Sample from the posterior
+        4. Compute diagnostics (R-hat, ESS)
+
         Args:
-            program: Model function that takes a context and returns a value
-            config: MCMC configuration
+            program: Model function taking context, returning observed value
+            config: Sampling configuration
 
         Returns:
-            MCMC sampling results
+            MCMC results with samples and diagnostics
+
+        Raises:
+            InferenceError: If sampling fails
 
         """
 
 class MCMCConfig:
-    """MCMC configuration.
+    """Configuration for MCMC sampling.
+
+    Uses builder pattern for fluent configuration:
+    ```python
+    config = (MCMCConfig()
+        .set_chains(4)
+        .set_warmup(1000)
+        .set_samples(2000)
+        .set_seed(42))
+    ```
 
     Args:
-        chains: Number of chains (default: 4)
-        warmup: Number of warmup samples (default: 1000)
-        samples: Number of samples per chain (default: 1000)
+        chains: Number of parallel chains (default: 4)
+        warmup: Warmup iterations per chain (default: 1000)
+        samples: Sampling iterations per chain (default: 1000)
         thin: Thinning interval (default: 1)
-        seed: Random seed (optional)
-        init_method: Initialization method (optional)
+        seed: Random seed for reproducibility
+        init_method: How to initialize parameters
 
     """
 
@@ -290,38 +371,99 @@ class MCMCConfig:
     def seed(self) -> int | None: ...
 
 class MCMCResult:
-    """Result of MCMC sampling."""
+    """Results from MCMC sampling.
+
+    Contains samples, diagnostics, and parameter-specific results.
+    All samples are post-warmup and thinned according to config.
+    """
 
     @property
     def samples(self) -> NDArray[np.float64]:
-        """Combined samples from all chains."""
+        """Combined samples from all chains (flattened)."""
 
     @property
-    def chains(self) -> list[NDArray[np.float64]]:
+    def chains(self) -> list[list[float]]:
         """Samples organized by chain."""
 
     @property
     def diagnostics(self) -> ChainDiagnostics:
-        """Chain diagnostics."""
+        """Convergence and efficiency diagnostics."""
 
     @property
     def parameter_samples(self) -> dict[str, NDArray[np.float64]]:
-        """Samples for each parameter."""
+        """Samples for each parameter by name."""
 
-class ChainDiagnostics:
-    """MCMC chain diagnostics."""
+    @property
+    def acceptance_rate(self) -> float | None:
+        """Overall acceptance rate (if available)."""
+
+    def chain_samples(self, chain_id: int) -> NDArray[np.float64]:
+        """Get samples for a specific chain."""
+
+    def mean(self) -> float:
+        """Overall posterior mean."""
+
+    def std(self) -> float:
+        """Overall posterior standard deviation."""
+
+    def quantiles(self, probs: list[float]) -> list[float]:
+        """Compute posterior quantiles."""
+
+    def hdi(self, prob: float) -> tuple[float, float]:
+        """Compute highest density interval."""
 
     @property
     def r_hat(self) -> float:
-        """Gelman-Rubin R-hat statistic."""
+        """Potential scale reduction factor."""
 
     @property
-    def ess(self) -> float:
+    def effective_sample_size(self) -> float:
         """Effective sample size."""
 
     @property
+    def num_chains(self) -> int:
+        """Number of chains."""
+
+    def __len__(self) -> int:
+        """Total number of samples across all chains."""
+
+class ChainDiagnostics:
+    """MCMC convergence diagnostics.
+
+    Implements standard diagnostics from Vehtari et al. (2021).
+    """
+
+    @property
+    def r_hat(self) -> float:
+        """Potential scale reduction factor.
+
+        Values > 1.01 indicate convergence issues.
+        """
+
+    @property
+    def ess(self) -> float:
+        """Effective sample size.
+
+        Estimates number of independent samples.
+        """
+
+    @property
+    def ess_per_second(self) -> float:
+        """ESS per second of sampling."""
+
+    @property
     def acceptance_rate(self) -> float:
-        """Acceptance rate."""
+        """Average acceptance rate across chains."""
+
+    @property
+    def divergences(self) -> int:
+        """Number of divergent transitions."""
+
+    def is_converged(self) -> bool:
+        """Check if chains have converged."""
+
+    def warnings(self) -> list[str]:
+        """Get diagnostic warnings."""
 
 # SMC types
 
@@ -330,12 +472,16 @@ class SMC:
 
     def __init__(self) -> None: ...
     def run(
-        self, program: Callable[[SMCContext, float, int], float], observations: list[float], config: SMCConfig
+        self,
+        program: Callable[[SMCContext, float, float | None, int], float],
+        observations: list[float],
+        config: SMCConfig,
     ) -> SMCResult:
         """Run SMC inference.
 
         Args:
-            program: Model function that takes (context, observation, index)
+            program: Model function that takes (context, observation, prev_state, index)
+                     prev_state is None for the first observation
             observations: List of observations to process
             config: SMC configuration
 
@@ -346,7 +492,7 @@ class SMC:
 
     def run_multiple(
         self,
-        program: Callable[[SMCContext, float, int], float],
+        program: Callable[[SMCContext, float, float | None, int], float],
         observations: list[float],
         config: SMCConfig,
         num_runs: int,

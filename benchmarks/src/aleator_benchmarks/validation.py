@@ -48,12 +48,18 @@ class ValidationResult:
 
 def kolmogorov_smirnov_test(samples1: np.ndarray, samples2: np.ndarray) -> tuple[float, float]:
     """Perform two-sample Kolmogorov-Smirnov test."""
+    # Guard against empty samples
+    if len(samples1) == 0 or len(samples2) == 0:
+        return 1.0, 0.0  # Maximum disagreement, minimum p-value
     statistic, p_value = stats.ks_2samp(samples1, samples2)
     return statistic, p_value
 
 
 def wasserstein_distance(samples1: np.ndarray, samples2: np.ndarray) -> float:
     """Compute Wasserstein (Earth Mover's) distance between two samples."""
+    # Guard against empty samples
+    if len(samples1) == 0 or len(samples2) == 0:
+        return np.inf  # Return infinity for empty distributions
     return stats.wasserstein_distance(samples1, samples2)
 
 
@@ -63,6 +69,10 @@ def coverage_probability(
     confidence_level: float = 0.95,
 ) -> float:
     """Compute coverage probability of credible intervals."""
+    # Guard against empty samples
+    if len(samples) == 0:
+        return 0.0  # No coverage if no samples
+
     alpha = 1 - confidence_level
     lower_percentile = (alpha / 2) * 100
     upper_percentile = (1 - alpha / 2) * 100
@@ -75,6 +85,10 @@ def coverage_probability(
 
 def effective_sample_size(samples: np.ndarray) -> float:
     """Compute effective sample size using autocorrelation."""
+    # Guard against empty samples
+    if len(samples) == 0:
+        return 0.0
+
     # Simple ESS approximation - in practice would use more sophisticated methods
     n = len(samples)
 
@@ -155,9 +169,11 @@ def validate_posterior_equivalence(
     wasserstein_dist = wasserstein_distance(aleator_samples, reference_samples)
 
     # Mean absolute error
-    aleator_mean = np.mean(aleator_samples)
-    reference_mean = np.mean(reference_samples)
-    mean_error = abs(aleator_mean - reference_mean)
+    aleator_mean = np.mean(aleator_samples) if len(aleator_samples) > 0 else np.nan
+    reference_mean = np.mean(reference_samples) if len(reference_samples) > 0 else np.nan
+    mean_error = (
+        abs(aleator_mean - reference_mean) if not (np.isnan(aleator_mean) or np.isnan(reference_mean)) else np.inf
+    )
 
     # Coverage probability (if true value is known)
     if true_value is not None:

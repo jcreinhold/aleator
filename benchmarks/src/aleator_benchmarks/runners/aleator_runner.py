@@ -122,7 +122,7 @@ class AleatorRunner:
             ess_per_second=diagnostics["ess"] / timing_stats["elapsed_seconds"],
             iterations_to_converge=warmup,  # Conservative estimate
             r_hat_final=diagnostics["r_hat"],
-            acceptance_rate=diagnostics.get("acceptance_rate"),
+            acceptance_rate=result.acceptance_rate if hasattr(result, "acceptance_rate") else None,
             num_divergences=diagnostics.get("divergences", 0),
         )
 
@@ -148,6 +148,12 @@ class AleatorRunner:
             Dictionary mapping parameter names to sample arrays
 
         """
+        # Check if we have the parameter_samples attribute (new API)
+        if hasattr(mcmc_result, "parameter_samples") and mcmc_result.parameter_samples:
+            # Use the parameter_samples directly - this is the correct way
+            return dict(mcmc_result.parameter_samples)
+
+        # Fallback to old behavior for compatibility
         if not hasattr(mcmc_result, "samples") or not isinstance(mcmc_result.samples, np.ndarray):
             # Fallback for invalid results
             expected_params = model.expected_parameters()
@@ -166,15 +172,8 @@ class AleatorRunner:
             return {param_name: mcmc_result.samples}
 
         else:
-            # Multi-parameter case
-            # With our new Random Scan Metropolis-Hastings implementation,
-            # we only return samples for the primary parameter (what the model returns)
-            # This is a limitation but allows us to benchmark multi-parameter models
+            # Multi-parameter case - use first parameter
             param_name = expected_params[0]
-            print(
-                f"Note: Multi-parameter model {model.name} - "
-                f"Aleator returns samples for primary parameter: {param_name}"
-            )
             return {param_name: mcmc_result.samples}
 
     def _reshape_chains(

@@ -236,12 +236,20 @@ class TestMCMCOperations:
 
     def test_metropolis_hastings_creation(self):
         """Test MetropolisHastings sampler creation."""
+        # Standard sampler
         sampler = aleator.MetropolisHastings(step_size=0.1)
         assert sampler.step_size == 0.1
+        assert not sampler.is_adaptive
 
-        # Test step_size property setter
-        sampler.step_size = 0.2
-        assert sampler.step_size == 0.2
+        # Adaptive sampler
+        adaptive_sampler = aleator.MetropolisHastings(step_size=0.1, adaptive=True)
+        assert adaptive_sampler.step_size == 0.1
+        assert adaptive_sampler.is_adaptive
+
+        # Auto-tuned sampler
+        auto_sampler = aleator.MetropolisHastings.adaptive()
+        assert auto_sampler.step_size == 0.0  # Sentinel for auto-tuned
+        assert auto_sampler.is_adaptive
 
     def test_simple_mcmc_sampling(self):
         """Test basic MCMC sampling."""
@@ -345,12 +353,14 @@ class TestPythonSpecificBehavior:
         assert dist.mean == 3.0
         assert dist.std == 2.0
 
-        # MCMC properties
+        # MCMC properties (immutable by design)
         sampler = aleator.MetropolisHastings(step_size=0.1)
         assert sampler.step_size == 0.1
+        assert not sampler.is_adaptive
 
-        sampler.step_size = 0.2
-        assert sampler.step_size == 0.2
+        # Test that properties are read-only (frozen class)
+        with pytest.raises(AttributeError, match="attribute 'step_size' of .* objects is not writable"):
+            sampler.step_size = 0.2
 
     def test_module_attributes(self):
         """Test module-level attributes."""

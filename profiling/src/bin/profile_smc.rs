@@ -13,8 +13,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use aleator::Context;
 use aleator::smc::{SMC, SMCConfig, SMCContext};
+use aleator::{Context, auto, auto_indexed};
 use aleator_core::distributions::normal;
 use aleator_profiling::common;
 use pprof::protos::Message;
@@ -37,15 +37,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         |ctx: &mut SMCContext, obs: &f64, prev_state: Option<&f64>, t: usize| -> Result<f64, aleator::ContextError> {
             let state = if t == 0 {
                 // Initial state
-                ctx.sample("x0", &normal(0.0, 1.0))?
+                ctx.sample(auto(), &normal(0.0, 1.0))?
             } else {
                 // Transition: x_t = 0.9 * x_{t-1} + noise
                 let prev = prev_state.unwrap();
-                ctx.sample(("x", t), &normal(0.9 * prev, 0.1))?
+                ctx.sample(auto_indexed(t), &normal(0.9 * prev, 0.1))?
             };
 
             // Observation: y_t = x_t + observation_noise
-            ctx.observe(("y", t), &normal(state, 0.2), *obs)?;
+            ctx.observe(auto_indexed(t), &normal(state, 0.2), *obs)?;
 
             Ok(state)
         };

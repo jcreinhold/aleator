@@ -6,6 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
+use aleator::{auto, auto_indexed};
 use aleator_core::distributions::{bernoulli, beta};
 use pprof::protos::Message;
 use std::fs::File;
@@ -30,11 +31,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let result = sampler
         .sample(
             |ctx: &mut MCMCContext| {
-                let bias = ctx.sample("bias", &beta(1.0f64, 1.0f64))?;
+                let bias = ctx.sample(auto(), &beta(1.0f64, 1.0f64))?;
 
                 for i in 0usize..5 {
                     let observation = 1.0f64;
-                    ctx.observe(("flip", i), &bernoulli(bias), observation)?;
+                    ctx.observe(auto_indexed(i), &bernoulli(bias), observation)?;
                 }
 
                 Ok(bias)

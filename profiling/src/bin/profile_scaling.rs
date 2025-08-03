@@ -14,6 +14,7 @@
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use aleator::auto_indexed;
 use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use aleator_core::distributions::{bernoulli, beta};
 use aleator_profiling::common;
@@ -57,12 +58,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                 // Many parameters to stress trace storage
                 for p in 0..n_params as usize {
-                    let param = ctx.sample(("param", p), &beta(1.0f64, 1.0f64))?;
+                    let param = ctx.sample(auto_indexed(p), &beta(1.0f64, 1.0f64))?;
                     sum += param;
 
                     // Many observations to stress HashMap
                     for o in 0..obs_per_param as usize {
-                        ctx.observe(("obs", p * (obs_per_param as usize) + o), &bernoulli(param), 1.0f64)?;
+                        ctx.observe(
+                            auto_indexed(p * (obs_per_param as usize) + o),
+                            &bernoulli(param),
+                            1.0f64,
+                        )?;
                     }
                 }
 

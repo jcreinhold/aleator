@@ -9,6 +9,19 @@ Comprehensive benchmarking framework for evaluating Aleator's MCMC implementatio
 3. **Numerical Stability Assessment** - Test robustness under challenging conditions
 4. **Competitive Positioning** - Demonstrate Aleator's strengths and identify improvement areas
 
+### Aleator's Strategic Advantages
+
+Aleator is optimized for **low-dimensional, low-latency probabilistic inference**:
+
+- **🚀 Minimal Overhead**: No JIT compilation, immediate sampling (~600ns context creation)
+- **💾 Memory Efficient**: Scalar-first design, no tensor allocations
+- **⚡ High Throughput**: 2M+ samples/second for simple models
+- **🎯 Predictable Performance**: No warmup artifacts or compilation delays
+- **🔧 Embedded Ready**: Small binary size, minimal dependencies
+
+**Best For**: Online inference, embedded systems, high-frequency A/B testing, real-time decision making
+**Consider Alternatives For**: High-dimensional spaces (>50D), complex hierarchical models, research prototyping
+
 ## 🏗️ Architecture
 
 ```
@@ -16,7 +29,9 @@ benchmarks/
 ├── src/aleator_benchmarks/
 │   ├── models/                 # Benchmark model implementations
 │   │   ├── conjugate.py       # Models with analytical solutions
-│   │   └── standard.py        # Industry-standard benchmarks
+│   │   ├── standard.py        # Industry-standard benchmarks
+│   │   ├── challenging.py     # Stress-test models
+│   │   └── smc_models.py      # Sequential Monte Carlo models
 │   ├── runners/               # Implementation-specific execution
 │   │   ├── aleator_runner.py  # Aleator via Python bindings
 │   │   ├── stan_runner.py     # Stan via CmdStanPy
@@ -24,7 +39,15 @@ benchmarks/
 │   ├── validation.py          # Statistical validation framework
 │   └── performance.py         # Performance profiling utilities
 ├── scripts/
-│   └── run_benchmarks.py      # CLI for executing benchmarks
+│   ├── run_benchmarks.py                 # Main CLI for executing benchmarks
+│   ├── run_microbenchmarks.py            # Performance-critical path benchmarks
+│   ├── run_smc_benchmarks.py             # Sequential Monte Carlo benchmarks
+│   ├── run_cross_platform_benchmarks.py  # Multi-trial systematic execution
+│   ├── run_competitive_analysis.py       # Strategic performance analysis
+│   ├── cross_platform_analysis.py        # Statistical analysis engine
+│   ├── statistical_analysis.py           # Frequentist analysis tools
+│   ├── generate_comparison_report.py     # Markdown report generation
+│   └── organize_benchmarks.py            # Results organization utility
 └── data/                      # Standard datasets
 ```
 
@@ -85,6 +108,18 @@ Run full benchmark suite:
 uv run python scripts/run_benchmarks.py full-suite
 ```
 
+Run performance microbenchmarks:
+
+```bash
+uv run python scripts/run_microbenchmarks.py
+```
+
+Run SMC benchmarks:
+
+```bash
+uv run python scripts/run_smc_benchmarks.py benchmark-smc
+```
+
 ## 📊 Benchmark Models
 
 ### Conjugate Models (Exact Validation)
@@ -112,6 +147,25 @@ uv run python scripts/run_benchmarks.py full-suite
 | **Banana Distribution** | Rosenbrock banana-shaped posterior | Curved, narrow valley            |
 | **High-Dim Gaussian**   | Correlated Gaussian (50-200D)      | Dimensionality, correlation      |
 | **Horseshoe Prior**     | Sparse regression with heavy tails | Multiple scales, sparsity        |
+
+### Performance Microbenchmarks
+
+| Operation              | Typical Latency | Description                      |
+| ---------------------- | --------------- | -------------------------------- |
+| **Context Creation**   | ~600ns          | Overhead per MCMC context        |
+| **Distribution Init**  | ~50ns           | Creating distribution objects    |
+| **Sample Operation**   | ~500ns          | Single sample from distribution  |
+| **Address Interning**  | ~1ns            | Static address optimization      |
+
+### Sequential Monte Carlo (SMC) Models
+
+| Model                    | Description                      | Use Case                          |
+| ------------------------ | -------------------------------- | --------------------------------- |
+| **Linear Gaussian SSM**  | State-space with Kalman solution | Baseline SMC performance          |
+| **Nonlinear SSM**        | Nonlinear dynamics and obs       | Particle degeneracy handling      |
+| **Stochastic Volatility**| Financial time series            | Online inference for finance      |
+
+**Note**: Python API limitations prevent full state-space model implementation for SMC.
 
 ## 🔬 Validation Framework
 
@@ -142,6 +196,62 @@ uv run python scripts/run_benchmarks.py full-suite
 - 🎯 ESS/sec: Within 20% of Stan performance
 - 🎯 Memory: No more than 20% additional usage
 - 🎯 Convergence: R̂ < 1.01 within 110% of Stan iterations
+
+## 📜 Script Guide
+
+### Core Benchmarking Scripts
+
+- **`run_benchmarks.py`**: Main CLI with subcommands for different benchmark suites
+  ```bash
+  uv run python scripts/run_benchmarks.py conjugate    # Exact validation models
+  uv run python scripts/run_benchmarks.py standard     # Cross-platform models
+  uv run python scripts/run_benchmarks.py challenging  # Stress-test models
+  uv run python scripts/run_benchmarks.py full-suite   # Complete benchmark suite
+  ```
+
+- **`run_cross_platform_benchmarks.py`**: Execute benchmarks with multiple trials for statistical reliability
+  ```bash
+  uv run python scripts/run_cross_platform_benchmarks.py --config standard --trials 5
+  ```
+
+- **`run_competitive_analysis.py`**: Strategic analysis for technical decision makers
+  ```bash
+  uv run python scripts/run_competitive_analysis.py analyze
+  uv run python scripts/run_competitive_analysis.py stress-test
+  ```
+
+### Analysis and Reporting Scripts
+
+- **`cross_platform_analysis.py`**: Statistical analysis of benchmark results
+  ```bash
+  uv run python scripts/cross_platform_analysis.py --results-dir results/cross_platform
+  ```
+
+- **`statistical_analysis.py`**: Rigorous frequentist analysis with hypothesis testing
+  ```bash
+  uv run python scripts/statistical_analysis.py
+  ```
+
+- **`generate_comparison_report.py`**: Generate comprehensive markdown reports
+  ```bash
+  uv run python scripts/generate_comparison_report.py --results-dir results/cross_platform
+  ```
+
+- **`organize_benchmarks.py`**: Organize and archive benchmark results
+  ```bash
+  uv run python scripts/organize_benchmarks.py --source-dir results/
+  ```
+
+- **`run_microbenchmarks.py`**: Profile performance-critical operations
+  ```bash
+  uv run python scripts/run_microbenchmarks.py --operations 100000
+  ```
+
+- **`run_smc_benchmarks.py`**: Benchmark Sequential Monte Carlo algorithms
+  ```bash
+  uv run python scripts/run_smc_benchmarks.py benchmark-smc --num-particles-list "100,500,1000"
+  uv run python scripts/run_smc_benchmarks.py quick-test  # Quick validation
+  ```
 
 ## 📈 Usage Examples
 
@@ -219,6 +329,7 @@ results/
 
 ### Example Output
 
+**MCMC Benchmark:**
 ```
 🔬 Benchmarking: beta_bernoulli
    Beta(2, 2) prior with 10 coin flips
@@ -236,6 +347,28 @@ results/
 
    Aleator vs Stan: ✓ (KS p-value: 0.847)
    Aleator vs Analytical: ✓ PASS (MAE: 0.0003)
+```
+
+**Microbenchmark Results:**
+```
+⚡ MICROBENCHMARK RESULTS
+
+Context Creation:
+  Mean: 623.4ns ± 12.3ns
+  Samples/sec: 1,604,103
+
+Distribution Creation:
+  Normal: 51.2ns
+  Beta: 48.7ns
+  Uniform: 45.3ns
+
+Sampling Performance:
+  Single sample: 476.8ns
+  Throughput: 2,097,315 samples/sec
+
+Address Interning:
+  Static: 0.9ns (6.9x speedup)
+  Dynamic: 24.6ns
 ```
 
 ## 🐛 Troubleshooting

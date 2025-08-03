@@ -2,6 +2,7 @@
 
 import json
 import time
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -394,7 +395,7 @@ class BenchmarkComparison:
 
     def run_benchmark_suite(
         self,
-        models: list[BenchmarkModel],
+        models: Sequence[BenchmarkModel],
         mcmc_config: dict[str, Any] | None = None,
     ) -> list[ComparisonResult]:
         """Run benchmarks for multiple models.

@@ -54,6 +54,7 @@ fn _aleator(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<mcmc::PyMCMCConfig>()?;
     m.add_class::<mcmc::PyMCMCResult>()?;
     m.add_class::<mcmc::PyChainDiagnostics>()?;
+    m.add_class::<mcmc::context::PyMCMCContext>()?;
 
     // SMC types
     m.add_class::<smc::PySMC>()?;

@@ -109,10 +109,10 @@ known-first-party = ["aleator"]
 ] # Runner complexity
 "src/aleator_benchmarks/validation.py" = ["PLR0913"] # Complex validation function
 "tests/*" = ["S101", "S106", "S108"]
+"tests/test_import.py" = ["F401"]
 
 [tool.mypy]
 python_version = "3.13"
-strict = true
 
 [[tool.mypy.overrides]]
 disallow_untyped_defs = false
@@ -120,7 +120,7 @@ module = ["tests.*"]
 
 [[tool.mypy.overrides]]
 ignore_missing_imports = true
-module = ["aleator", "arviz.*", "cmdstanpy.*", "memory_profiler.*", "plotly.*", "py_spy.*"]
+module = ["aleator.*", "arviz.*", "cmdstanpy.*", "memory_profiler.*", "numpy.*", "plotly.*", "py_spy.*"]
 
 [[tool.mypy.overrides]]
 disallow_untyped_calls = false

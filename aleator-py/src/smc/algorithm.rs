@@ -35,20 +35,23 @@ use std::sync::{Arc, Mutex};
 /// # Create SMC sampler
 /// smc = aleator.SMC()
 ///
-/// # Define a model
-/// def model(ctx):
-///     # Prior
-///     theta = ctx.sample("theta", aleator.beta(2, 2))
+/// # Define a state-space model
+/// def model(ctx, obs, prev_state, idx):
+///     # Initial state or transition
+///     if prev_state is None:
+///         state = ctx.sample("state", aleator.normal(0, 1))
+///     else:
+///         state = ctx.sample("state", aleator.normal(prev_state, 0.1))
 ///
-///     # Likelihood
-///     for i in range(10):
-///         ctx.observe(f"obs_{i}", aleator.bernoulli(theta), data[i])
+///     # Observation model
+///     ctx.observe(f"obs_{idx}", aleator.normal(state, 0.1), obs)
 ///
-///     return theta
+///     return state
 ///
 /// # Run inference
+/// observations = [0.5, 0.8, 1.0, 1.2]
 /// config = aleator.SMCConfig(num_particles=1000)
-/// result = smc.run(model, config)
+/// result = smc.run(model, observations, config)
 ///
 /// print(f"Posterior mean: {result.mean}")
 /// print(f"ESS: {result.ess}")
@@ -78,7 +81,8 @@ impl PySMC {
     /// the posterior distribution.
     ///
     /// Args:
-    ///     program: Model function that takes (context, observation, index) and returns a value
+    ///     program: Model function that takes (context, observation, prev_state, index) and returns a value
+    ///              prev_state is None for the first observation, otherwise the previous particle value
     ///     observations: List of observations to process sequentially
     ///     config: SMC configuration with number of particles, resampling options, etc.
     ///
@@ -121,7 +125,7 @@ impl PySMC {
             smc_clone.run(
                 |ctx: &mut RustSMCContext,
                  obs: &f64,
-                 _prev_state: Option<&f64>,
+                 prev_state: Option<&f64>,
                  idx: usize|
                  -> Result<f64, ContextError> {
                     // Acquire GIL only when calling Python
@@ -132,8 +136,15 @@ impl PySMC {
                         // Create Python object
                         let py_ctx_ref = Py::new(py, py_ctx)?;
 
-                        // Call the Python program function with context, observation, and index
-                        let result = program_wrapper.call1(py, (py_ctx_ref.clone_ref(py), *obs, idx))?;
+                        // Call the Python program function with context, observation, previous state, and index
+                        let prev_state_py: PyObject = match prev_state {
+                            Some(state) => match (*state).into_pyobject(py) {
+                                Ok(py_obj) => py_obj.into(),
+                                Err(_) => py.None(),
+                            },
+                            None => py.None(),
+                        };
+                        let result = program_wrapper.call1(py, (py_ctx_ref.clone_ref(py), *obs, prev_state_py, idx))?;
                         let value: f64 = result.extract(py)?;
 
                         // Invalidate the context to prevent use after this scope
@@ -167,7 +178,7 @@ impl PySMC {
     /// convergence and obtain more robust estimates.
     ///
     /// Args:
-    ///     program: Model function that takes (context, observation, index)
+    ///     program: Model function that takes (context, observation, prev_state, index)
     ///     observations: List of observations to process
     ///     config: SMC configuration
     ///     num_runs: Number of independent SMC runs

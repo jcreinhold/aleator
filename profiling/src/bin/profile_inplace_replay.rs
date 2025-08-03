@@ -3,22 +3,25 @@
 //! This program profiles the performance improvements from eliminating
 //! trace cloning during MCMC proposal evaluation.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::arithmetic_side_effects)]
 
-use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
+use aleator::{
+    auto, auto_indexed,
+    metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings},
+};
 use aleator_core::distributions::{bernoulli, beta, normal};
 use std::time::Instant;
 
 /// Simple model for profiling
 fn simple_model(ctx: &mut MCMCContext) -> Result<f64, aleator::ContextError> {
-    let theta = ctx.sample("theta", &beta(2.0, 3.0))?;
-    let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
-    let sigma = ctx.sample("sigma", &aleator_core::distributions::gamma(2.0, 2.0))?;
+    let theta = ctx.sample(auto(), &beta(2.0, 3.0))?;
+    let mu = ctx.sample(auto(), &normal(0.0, 1.0))?;
+    let sigma = ctx.sample(auto(), &aleator_core::distributions::gamma(2.0, 2.0))?;
 
     // Observations
-    ctx.observe("obs1", &bernoulli(theta), 1.0)?;
-    ctx.observe("obs2", &normal(mu, sigma), 0.5)?;
-    ctx.observe("obs3", &normal(mu, sigma), -0.2)?;
+    ctx.observe(auto(), &bernoulli(theta), 1.0)?;
+    ctx.observe(auto(), &normal(mu, sigma), 0.5)?;
+    ctx.observe(auto(), &normal(mu, sigma), -0.2)?;
 
     Ok(theta)
 }
@@ -29,14 +32,14 @@ fn large_model(ctx: &mut MCMCContext) -> Result<f64, aleator::ContextError> {
 
     // Many parameters to make trace operations more expensive
     for i in 0..50 {
-        let theta = ctx.sample(format!("theta_{i}"), &beta(2.0, 3.0))?;
-        let mu = ctx.sample(format!("mu_{i}"), &normal(0.0, 1.0))?;
+        let theta = ctx.sample(auto_indexed(i), &beta(2.0, 3.0))?;
+        let mu = ctx.sample(auto_indexed(i), &normal(0.0, 1.0))?;
         sum += theta + mu;
 
         // Multiple observations per parameter
         for j in 0..5 {
-            ctx.observe(format!("obs_{i}_{j}"), &bernoulli(theta), 1.0)?;
-            ctx.observe(format!("norm_{i}_{j}"), &normal(mu, 1.0), 0.0)?;
+            ctx.observe(auto_indexed(i * 5 + j), &bernoulli(theta), 1.0)?;
+            ctx.observe(auto_indexed(i * 5 + j), &normal(mu, 1.0), 0.0)?;
         }
     }
 

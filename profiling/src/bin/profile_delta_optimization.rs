@@ -11,6 +11,7 @@
 //! - Absence of clone operations
 
 use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
+use aleator::{auto, auto_indexed};
 use aleator_core::distributions::{bernoulli, beta};
 use aleator_profiling::common;
 use pprof::protos::Message;
@@ -41,9 +42,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let warmup_start = Instant::now();
     let _warmup_result = sampler.sample(
         |ctx: &mut MCMCContext| {
-            let theta = ctx.sample("theta", &beta(2.0, 2.0))?;
+            let theta = ctx.sample(auto(), &beta(2.0, 2.0))?;
             for i in 0..10 {
-                ctx.observe(("x", i), &bernoulli(theta), 1.0)?;
+                ctx.observe(auto_indexed(i), &bernoulli(theta), 1.0)?;
             }
             Ok(theta)
         },
@@ -60,11 +61,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let profile_start = Instant::now();
     let result = sampler.sample(
         |ctx: &mut MCMCContext| {
-            let theta = ctx.sample("theta", &beta(2.0, 2.0))?;
+            let theta = ctx.sample(auto(), &beta(2.0, 2.0))?;
 
             // Use 10 observations to create a moderate-sized trace
             for i in 0..10 {
-                ctx.observe(("x", i), &bernoulli(theta), 1.0)?;
+                ctx.observe(auto_indexed(i), &bernoulli(theta), 1.0)?;
             }
 
             Ok(theta)

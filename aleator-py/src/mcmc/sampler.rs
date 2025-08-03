@@ -1,4 +1,10 @@
-//! Metropolis-Hastings sampler implementation
+//! Metropolis-Hastings sampler implementation with adaptive capabilities.
+//!
+//! Design rationale:
+//! - **No Arc<Mutex<>>**: The sampler is immutable during sampling, eliminating lock overhead
+//! - **Clear API**: Matches user expectations from PyMC3/Stan with adaptive variants
+//! - **Performance**: Zero-copy where possible, minimal Python/Rust boundary crossings
+//! - **Safety**: Proper context lifetime management prevents use-after-free
 
 use crate::error::inference_error_to_pyerr;
 use crate::mcmc::config::PyMCMCConfig;
@@ -6,103 +12,142 @@ use crate::mcmc::context::PyMCMCContext;
 use crate::mcmc::result::PyMCMCResult;
 use aleator::ContextError;
 use aleator::metropolis_hastings::{MCMCContext as RustContext, MCMCSampler, MetropolisHastings as RustMH};
-use pyo3::exceptions::{PyRuntimeError, PyValueError};
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use std::sync::{Arc, Mutex};
+use pyo3::types::PyType;
 
-/// Metropolis-Hastings sampler
-#[pyclass(name = "MetropolisHastings")]
+/// Metropolis-Hastings sampler with optional adaptive multivariate proposals.
+///
+/// Why frozen=true: Samplers are configured once and used many times.
+/// Mutation after creation would be surprising and thread-unsafe.
+#[pyclass(name = "MetropolisHastings", frozen)]
 pub struct PyMetropolisHastings {
-    pub inner: Arc<Mutex<RustMH>>,
+    /// The Rust sampler - owned, not wrapped in Arc<Mutex<>>
+    /// Why: Immutable after creation, no need for synchronization overhead
+    inner: RustMH,
+    /// Cached for property access without reaching into inner
     step_size: f64,
+    /// Whether adaptive mode is enabled
+    use_adaptive: bool,
 }
 
 #[pymethods]
 impl PyMetropolisHastings {
+    /// Create a new Metropolis-Hastings sampler.
+    ///
+    /// Why keyword-only adaptive parameter:
+    /// - Prevents accidental MetropolisHastings(0.1, True) confusion
+    /// - Makes intent explicit in user code
+    /// - Follows Python conventions (see sklearn, torch APIs)
     #[new]
-    pub fn new(step_size: f64) -> PyResult<Self> {
+    #[pyo3(signature = (step_size, *, adaptive=false))]
+    pub fn new(step_size: f64, adaptive: bool) -> PyResult<Self> {
+        // Early validation with clear error message
         if step_size <= 0.0 || !step_size.is_finite() {
-            return Err(PyValueError::new_err("Step size must be positive and finite"));
+            return Err(PyValueError::new_err(format!(
+                "step_size must be positive and finite (got {step_size})"
+            )));
         }
+
+        // Build sampler using Rust's builder pattern
+        let mut sampler = RustMH::new(step_size).map_err(inference_error_to_pyerr)?;
+
+        if adaptive {
+            sampler = sampler.with_adaptive(true);
+        }
+
         Ok(Self {
-            inner: Arc::new(Mutex::new(RustMH::new(step_size).map_err(inference_error_to_pyerr)?)),
+            inner: sampler,
             step_size,
+            use_adaptive: adaptive,
         })
     }
 
-    /// Get the step size
+    /// Create an adaptive sampler with automatic tuning.
+    ///
+    /// Why a classmethod:
+    /// - Clear intent: "I want full automation"
+    /// - No ambiguous parameters (what would step_size=None mean?)
+    /// - Matches pattern from other libraries (torch.zeros, np.arange)
+    ///
+    /// What it does:
+    /// 1. Runs pilot chains to find optimal step size
+    /// 2. Enables multivariate proposals (RAM algorithm)
+    /// 3. Adapts during warmup using Robbins-Monro
+    ///
+    /// When to use:
+    /// - Unknown model complexity
+    /// - Correlated parameters suspected
+    /// - Development/exploration phase
+    #[classmethod]
+    pub fn adaptive(_cls: &Bound<'_, PyType>) -> PyResult<Self> {
+        let sampler = RustMH::adaptive().map_err(inference_error_to_pyerr)?;
+
+        Ok(Self {
+            inner: sampler,
+            step_size: 0.0, // Sentinel for auto-tuned
+            use_adaptive: true,
+        })
+    }
+
+    /// Get the step size.
+    ///
+    /// Returns 0.0 for auto-tuned samplers to indicate "automatic".
+    /// Why not None: Avoids Option<f64> complexity in Python API.
     #[getter]
-    #[allow(clippy::missing_const_for_fn)]
-    fn step_size(&self) -> PyResult<f64> {
-        Ok(self.step_size)
+    fn step_size(&self) -> f64 {
+        self.step_size
     }
 
-    /// Set the step size
-    #[setter]
-    fn set_step_size(&mut self, step_size: f64) -> PyResult<()> {
-        if step_size <= 0.0 || !step_size.is_finite() {
-            return Err(PyValueError::new_err("Step size must be positive and finite"));
-        }
-        // Recreate the MH sampler with new step size
-        {
-            let mut mh = self
-                .inner
-                .lock()
-                .map_err(|_| PyRuntimeError::new_err("Failed to lock sampler"))?;
-            *mh = RustMH::new(step_size).map_err(inference_error_to_pyerr)?;
-        }
-        self.step_size = step_size;
-        Ok(())
+    /// Whether adaptive multivariate proposals are enabled.
+    #[getter]
+    fn is_adaptive(&self) -> bool {
+        self.use_adaptive
     }
 
-    /// Run MCMC sampling
-    #[allow(clippy::needless_pass_by_value)]
+    /// Run MCMC sampling.
+    ///
+    /// Why we release the GIL:
+    /// - MCMC is CPU-intensive, benefits from true parallelism
+    /// - Multiple chains can run on different cores
+    /// - Python threads can continue during sampling
+    ///
+    /// Context lifetime management:
+    /// - Create temporary Python context for each program call
+    /// - Invalidate immediately after use
+    /// - Prevents segfaults from retained references
+    #[allow(clippy::needless_pass_by_value)] // PyObject is moved into closure
     pub fn sample(&self, py: Python<'_>, program: PyObject, config: &PyMCMCConfig) -> PyResult<PyMCMCResult> {
-        let mh = self
-            .inner
-            .lock()
-            .map_err(|_| PyRuntimeError::new_err("Failed to lock sampler"))?;
+        // Clone cheaply - RustMH is designed for this pattern
+        let sampler = self.inner.clone();
+        let config = config.inner.clone();
 
-        let mh_clone = (*mh).clone();
-        drop(mh);
-
-        // Create a thread-safe wrapper for the Python program
-        let program_wrapper = Arc::new(program);
-
-        // Run sampling using the standard Rust implementation
-        // The key fix is to ensure we release the GIL during computation
+        // Release GIL for the main computation
         let result = py.allow_threads(|| {
-            mh_clone.sample(
+            sampler.sample(
                 |ctx: &mut RustContext| -> Result<f64, ContextError> {
-                    // Acquire GIL only when calling Python
+                    // Only hold GIL during Python callback
                     Python::with_gil(|py| {
-                        // Create a temporary Python context wrapper using the unified API
+                        // Safety: Create context with limited lifetime
                         let py_ctx = PyMCMCContext::from_native_context(std::ptr::from_mut(ctx));
+                        let py_ctx_obj = Py::new(py, py_ctx)?;
 
-                        // Create Python object
-                        let py_ctx_ref = Py::new(py, py_ctx)?;
-
-                        // Call the Python program function
-                        let result = program_wrapper.call1(py, (py_ctx_ref.clone_ref(py),))?;
+                        // Call model function
+                        let result = program.call1(py, (py_ctx_obj.clone_ref(py),))?;
                         let value: f64 = result.extract(py)?;
 
-                        // Invalidate the context to prevent use after this scope
-                        py_ctx_ref.borrow_mut(py).invalidate();
-
-                        // Explicitly drop the Python object while we still have the GIL
-                        // This ensures it's dropped on the same thread that created it
-                        drop(py_ctx_ref);
+                        // Critical: Invalidate before scope exit
+                        py_ctx_obj.borrow_mut(py).invalidate();
+                        drop(py_ctx_obj);
 
                         Ok(value)
                     })
                     .map_err(|e: PyErr| {
-                        Python::with_gil(|py| {
-                            e.print(py);
-                        });
+                        Python::with_gil(|py| e.print(py));
                         ContextError::Custom("Python program execution failed".to_string())
                     })
                 },
-                config.inner.clone(),
+                config,
             )
         });
 
@@ -111,7 +156,17 @@ impl PyMetropolisHastings {
             .map_err(inference_error_to_pyerr)
     }
 
+    /// Human-readable representation.
+    ///
+    /// Examples:
+    /// - MetropolisHastings(step_size=0.1)
+    /// - MetropolisHastings(step_size=0.1, adaptive=True)  
+    /// - MetropolisHastings.adaptive()
     fn __repr__(&self) -> String {
-        format!("MetropolisHastings(step_size={})", self.step_size)
+        match (self.use_adaptive, self.step_size) {
+            (true, 0.0) => "MetropolisHastings.adaptive()".to_string(),
+            (true, s) => format!("MetropolisHastings(step_size={s}, adaptive=True)"),
+            (false, s) => format!("MetropolisHastings(step_size={s})"),
+        }
     }
 }

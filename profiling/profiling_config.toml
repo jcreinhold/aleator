@@ -4,8 +4,8 @@
 # Date: auto-generated
 
 # Optimal sampling frequency (Hz)
-sampling_frequency = 100
+sampling_frequency = 47
 
 # Tuning results:
-# Baseline runtime: 0.015s
+# Baseline runtime: 0.020s
 # Test iterations: 10000

@@ -66,7 +66,7 @@ def extract_key_metrics(result_file: Path) -> dict[str, Any]:
     - Convergence rate (reliability)
     """
     try:
-        with open(result_file) as f:
+        with Path(result_file).open() as f:
             data = json.load(f)
 
         # Extract based on result structure
@@ -98,7 +98,7 @@ def extract_key_metrics(result_file: Path) -> dict[str, Any]:
 
 
 @app.command()
-def consolidate(
+def consolidate(  # noqa: PLR0912, PLR0915
     results_dir: str = typer.Option("results", help="Results directory to organize"),
     archive: bool = typer.Option(True, help="Archive development artifacts"),
     generate_dashboard: bool = typer.Option(True, help="Generate performance dashboard"),
@@ -147,7 +147,7 @@ def consolidate(
         "cross_platform": "Cross-platform comparisons",
     }
 
-    organized_results = {}
+    organized_results: dict[str, dict[str, Any]] = {}
 
     for category, description in categories.items():
         category_path = results_path / category
@@ -170,7 +170,9 @@ def consolidate(
                 model_name = result_file.stem.replace("_results", "")
                 metrics = extract_key_metrics(result_file)
                 if metrics:
-                    organized_results[category]["models"].append(
+                    models_list = organized_results[category]["models"]
+                    assert isinstance(models_list, list)
+                    models_list.append(
                         {
                             "name": model_name,
                             "metrics": metrics,
@@ -187,60 +189,62 @@ def consolidate(
         dashboard_path.mkdir(exist_ok=True)
 
         # Create summary DataFrame for analysis
-        all_metrics = []
-
-        for category, data in organized_results.items():
-            for model in data["models"]:
-                all_metrics.append(
-                    {
-                        "category": category,
-                        "model": model["name"],
-                        "ess_per_second": model["metrics"].get("ess_per_second", 0),
-                        "memory_mb": model["metrics"].get("peak_memory_mb", 0),
-                        "r_hat": model["metrics"].get("r_hat", 1.0),
-                    }
-                )
+        all_metrics = [
+            {
+                "category": category,
+                "model": model["name"],
+                "ess_per_second": model["metrics"].get("ess_per_second", 0),
+                "memory_mb": model["metrics"].get("peak_memory_mb", 0),
+                "r_hat": model["metrics"].get("r_hat", 1.0),
+            }
+            for category, data in organized_results.items()
+            for model in data.get("models", [])
+            if isinstance(model, dict)
+        ]
 
         if all_metrics:
-            df = pd.DataFrame(all_metrics)
+            metrics_df = pd.DataFrame(all_metrics)
 
             # Generate executive summary
             summary = {
                 "generated_at": datetime.now().isoformat(),
-                "total_models_benchmarked": len(df),
-                "categories_covered": list(df["category"].unique()),
+                "total_models_benchmarked": len(metrics_df),
+                "categories_covered": list(metrics_df["category"].unique()),
                 "performance_summary": {
-                    "avg_ess_per_second": float(df["ess_per_second"].mean()),
-                    "max_ess_per_second": float(df["ess_per_second"].max()),
-                    "avg_memory_mb": float(df["memory_mb"].mean()),
-                    "max_memory_mb": float(df["memory_mb"].max()),
-                    "convergence_rate": float((df["r_hat"] < 1.01).mean()),
+                    "avg_ess_per_second": float(metrics_df["ess_per_second"].mean()),
+                    "max_ess_per_second": float(metrics_df["ess_per_second"].max()),
+                    "avg_memory_mb": float(metrics_df["memory_mb"].mean()),
+                    "max_memory_mb": float(metrics_df["memory_mb"].max()),
+                    "convergence_rate": float((metrics_df["r_hat"] < 1.01).mean()),
                 },
-                "top_performers": df.nlargest(5, "ess_per_second")[["model", "ess_per_second", "category"]].to_dict(
+                "top_performers": metrics_df.nlargest(5, "ess_per_second")[
+                    ["model", "ess_per_second", "category"]
+                ].to_dict("records"),
+                "memory_efficient": metrics_df.nsmallest(5, "memory_mb")[["model", "memory_mb", "category"]].to_dict(
                     "records"
                 ),
-                "memory_efficient": df.nsmallest(5, "memory_mb")[["model", "memory_mb", "category"]].to_dict("records"),
             }
 
             # Save dashboard data
-            with open(dashboard_path / "executive_summary.json", "w") as f:
+            with (dashboard_path / "executive_summary.json").open("w") as f:
                 json.dump(summary, f, indent=2)
 
             # Save detailed metrics
-            df.to_csv(dashboard_path / "detailed_metrics.csv", index=False)
+            metrics_df.to_csv(dashboard_path / "detailed_metrics.csv", index=False)
 
             console.print(f"[green]✓ Dashboard generated at: {dashboard_path}[/green]")
 
             # Display key metrics
             console.print("\n🎯 KEY PERFORMANCE INDICATORS")
-            console.print(f"  Average ESS/second: {summary['performance_summary']['avg_ess_per_second']:,.0f}")
-            console.print(f"  Maximum ESS/second: {summary['performance_summary']['max_ess_per_second']:,.0f}")
-            console.print(f"  Average memory usage: {summary['performance_summary']['avg_memory_mb']:.1f} MB")
-            console.print(f"  Convergence success rate: {summary['performance_summary']['convergence_rate']:.0%}")
+            perf_summary = summary.get("performance_summary", {})
+            console.print(f"  Average ESS/second: {perf_summary.get('avg_ess_per_second', 0):,.0f}")
+            console.print(f"  Maximum ESS/second: {perf_summary.get('max_ess_per_second', 0):,.0f}")
+            console.print(f"  Average memory usage: {perf_summary.get('avg_memory_mb', 0):.1f} MB")
+            console.print(f"  Convergence success rate: {perf_summary.get('convergence_rate', 0):.0%}")
 
     # Step 4: Create organized summary
     summary_path = results_path / "BENCHMARK_ORGANIZATION.md"
-    with open(summary_path, "w") as f:
+    with summary_path.open("w") as f:
         f.write("# Benchmark Organization Summary\n\n")
         f.write(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n\n")
 
@@ -262,11 +266,12 @@ def consolidate(
         f.write("- **Production Benchmarks**: `standard/benchmark_summary.json`\n\n")
 
         f.write("## Key Findings\n\n")
-        if all_metrics:
+        if all_metrics and "summary" in locals():
+            perf = summary.get("performance_summary", {})
             f.write(f"- Benchmarked {len(all_metrics)} model configurations\n")
-            f.write(f"- Average performance: {summary['performance_summary']['avg_ess_per_second']:,.0f} ESS/second\n")
-            f.write(f"- Memory efficiency: {summary['performance_summary']['avg_memory_mb']:.1f} MB average\n")
-            f.write(f"- Reliability: {summary['performance_summary']['convergence_rate']:.0%} convergence rate\n")
+            f.write(f"- Average performance: {perf.get('avg_ess_per_second', 0):,.0f} ESS/second\n")
+            f.write(f"- Memory efficiency: {perf.get('avg_memory_mb', 0):.1f} MB average\n")
+            f.write(f"- Reliability: {perf.get('convergence_rate', 0):.0%} convergence rate\n")
 
     console.print(f"\n[green]✓ Organization complete. Summary at: {summary_path}[/green]")
 
@@ -290,28 +295,28 @@ def clean(
     if dry_run:
         console.print("[yellow]DRY RUN - No files will be deleted[/yellow]\n")
 
-    items_to_clean = []
+    items_to_clean: list[tuple[str, Path]] = []
 
     # Find empty directories
-    for item in results_path.rglob("*"):
-        if item.is_dir() and not any(item.iterdir()):
-            items_to_clean.append(("Empty directory", item))
+    items_to_clean.extend(
+        ("Empty directory", item) for item in results_path.rglob("*") if item.is_dir() and not any(item.iterdir())
+    )
 
     # Find corrupted JSON files
     for json_file in results_path.rglob("*.json"):
         try:
-            with open(json_file) as f:
+            with json_file.open() as f:
                 json.load(f)
-        except:
+        except Exception:
             items_to_clean.append(("Corrupted JSON", json_file))
 
     # Find old archives (>30 days)
     archive_path = results_path / "archive"
     if archive_path.exists():
         cutoff_date = datetime.now().timestamp() - (30 * 24 * 60 * 60)  # 30 days
-        for archive in archive_path.iterdir():
-            if archive.stat().st_mtime < cutoff_date:
-                items_to_clean.append(("Old archive", archive))
+        items_to_clean.extend(
+            ("Old archive", archive) for archive in archive_path.iterdir() if archive.stat().st_mtime < cutoff_date
+        )
 
     # Display and optionally clean
     if items_to_clean:

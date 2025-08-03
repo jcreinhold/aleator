@@ -8,6 +8,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use aleator::metropolis_hastings::MCMCContext;
+use aleator::{auto, auto_indexed};
 use aleator_core::distributions::{bernoulli, beta};
 use pprof::ProfilerGuardBuilder;
 use std::collections::HashSet;
@@ -21,10 +22,10 @@ fn run_workload(iterations: u32) {
 
     // Use a simple MCMC model that runs fast but exercises the key paths
     let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
-        let bias = ctx.sample("bias", &beta(2.0f64, 2.0f64))?;
+        let bias = ctx.sample(auto(), &beta(2.0f64, 2.0f64))?;
 
         for i in 0usize..10 {
-            ctx.observe(("coin", i), &bernoulli(bias), 1.0f64)?;
+            ctx.observe(auto_indexed(i), &bernoulli(bias), 1.0f64)?;
         }
 
         Ok(bias)
@@ -95,8 +96,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let test_iterations = 10_000u32;
 
-    // Test frequencies from 10 Hz to 5000 Hz
-    let frequencies = vec![10, 25, 50, 99, 100, 250, 500, 999, 1000, 2000, 5000];
+    // Test frequencies from ~50 Hz to ~1000 Hz (with primes to avoid overlapping periodicity in sampling)
+    let frequencies = vec![47, 101, 151, 199, 251, 307, 353, 401, 503, 601, 701, 809, 907, 997];
 
     println!("Measuring baseline performance...");
     let baseline = measure_baseline(test_iterations);
