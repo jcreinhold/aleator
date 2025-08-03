@@ -170,6 +170,68 @@ Pattern: `<engineering_use_case>.rs`
 - Follow Rust API guidelines
 - Keep abstractions simple (one role, one concept)
 
+## Automatic Differentiation Integration Guidelines
+
+### Architecture for Custom Reverse-Mode Autodiff
+
+Based on comprehensive codebase analysis, the optimal integration approach for NUTS-ready autodiff:
+
+#### Placement: `aleator/src/autodiff/`
+
+- **Rationale**: Main algorithm crate, alongside existing `metropolis_hastings/` and `smc/` modules
+- **Architecture**: Self-contained module following "Simple Made Easy" principles
+- **Zero Impact**: No changes to existing MCMC/SMC implementations
+
+#### Integration Points Identified
+
+1. **Model Execution Interface**
+   - Current: `Program<Context>` trait with `sample()` and `observe()` methods
+   - Addition: Extend context to support gradient computation alongside log probability
+   - Compatibility: Existing models continue to work unchanged
+
+2. **Mathematical Infrastructure**
+   - **Existing**: Custom `linalg` module with vector/matrix operations in `aleator/src/metropolis_hastings/linalg/`
+   - **Existing**: Jacobian adjustment infrastructure for transformations
+   - **Addition**: Autodiff module can leverage existing pure function design in `ops.rs`
+
+3. **Performance Requirements**
+   - **Target**: Match existing 11.3M samples/sec for forward sampling
+   - **Memory**: Leverage existing memory optimization patterns (arena allocation, 32-parameter inline capacity)
+   - **Integration**: Use existing benchmarking infrastructure for validation
+
+#### Discovered: HMC Foundation Already Exists
+
+- **Git History**: Partial HMC implementation was developed but blocked by lack of autodiff backend
+- **Documentation**: References to NUTS implementation waiting for autodiff
+- **Opportunity**: This autodiff implementation directly unblocks existing HMC work
+
+#### Code Quality Standards for Autodiff Module
+
+1. **Error Handling**: Use `thiserror` following existing `InferenceError` patterns
+2. **Testing**: Unit tests (`#[cfg(test)]`), integration tests (`tests/`), benchmarks (`benches/`)
+3. **Performance**: Criterion benchmarks, profiling integration, memory pool optimization
+4. **Documentation**: Google-style docstrings, comprehensive API docs, examples
+5. **Safety**: Follow existing clippy configuration, use saturating arithmetic, proper bounds checking
+
+#### Dependencies and Compatibility
+
+- **Current Deps**: `thiserror`, `tracing`, `fastrand`, `fxhash` - no conflicts with autodiff needs
+- **Scalar-First**: Perfect match - autodiff can work directly with f64 operations
+- **No External Math Libraries**: Clean slate for custom implementation
+
+#### Integration Strategy
+
+1. **Phase 1**: Implement core autodiff module with comprehensive testing
+2. **Phase 2**: Extend MCMC context to support gradient computation
+3. **Phase 3**: Implement NUTS sampler using autodiff + existing HMC foundation
+4. **Phase 4**: Python bindings integration following existing `aleator-py` patterns
+
+#### Performance Targets Based on Existing Patterns
+
+- **Gradient Computation**: Target <100ns per operation (based on existing distribution sampling benchmarks)
+- **Memory Usage**: Follow existing 32-parameter inline optimization patterns
+- **Zero Allocation**: Leverage existing memory pool patterns for repeated evaluations
+
 ## Important Conventions
 
 ### Rust Best Practices

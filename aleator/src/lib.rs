@@ -11,6 +11,7 @@
 // Algorithm implementations use vertical architecture - each is self-contained
 
 // Algorithm implementations (vertical architecture)
+pub mod autodiff;
 pub mod forward_sampling;
 pub mod metropolis_hastings;
 pub mod smc;
@@ -100,6 +101,10 @@ pub enum Error {
     /// Error in SMC operations.
     #[error("SMC error: {0}")]
     SMC(#[from] smc::SMCError),
+
+    /// Error in autodiff operations.
+    #[error("Autodiff error: {0}")]
+    Autodiff(#[from] autodiff::AutodiffError),
 
     /// Error in distribution operations.
     #[error("Distribution error: {0}")]
