@@ -43,14 +43,54 @@ echo "✓ Call tree: $OUTPUT_DIR/${BASE}_tree.txt"
 echo ""
 echo "Performance Analysis Summary:"
 echo "============================"
-echo "Hot path (aleator functions and their critical dependencies):"
-echo "All aleator functions:"
+echo ""
+
+# Detect profile type from filename for targeted analysis
+if [[ "$BASE" == *"adaptive"* ]]; then
+    echo "🔧 ADAPTIVE MH ANALYSIS:"
+    echo "Linear algebra (nalgebra) overhead:"
+    go tool pprof -text -flat -nodecount=5 -focus="nalgebra" "$PROFILE" | tail -n +3
+    echo ""
+    echo "Covariance adaptation costs:"
+    go tool pprof -text -flat -nodecount=5 -focus="adapt|covar" "$PROFILE" | tail -n +3
+    echo ""
+elif [[ "$BASE" == *"auto"* ]]; then
+    echo "🤖 AUTO-TUNED MH ANALYSIS:"
+    echo "Auto-tuning overhead:"
+    go tool pprof -text -flat -nodecount=5 -focus="tune|pilot|adapt" "$PROFILE" | tail -n +3
+    echo ""
+    echo "Dual averaging costs:"
+    go tool pprof -text -flat -nodecount=5 -focus="dual|average" "$PROFILE" | tail -n +3
+    echo ""
+elif [[ "$BASE" == *"comparative"* ]]; then
+    echo "📊 COMPARATIVE ANALYSIS:"
+    echo "Combined profile of all MH variants - see comparative_analysis.txt for detailed comparison"
+    echo ""
+elif [[ "$BASE" == *"standard"* ]] || [[ "$BASE" == *"metropolis"* ]]; then
+    echo "📏 STANDARD MH ANALYSIS:"
+    echo "Core MCMC loop efficiency:"
+    go tool pprof -text -flat -nodecount=5 -focus="sample_chain|metropolis" "$PROFILE" | tail -n +3
+    echo ""
+fi
+
+echo "🎯 ALL PROFILES - Core aleator functions:"
 go tool pprof -text -flat -nodecount=10 -focus="aleator::" "$PROFILE" | tail -n +3
 
 echo ""
-echo "Hash computation bottlenecks:"
-go tool pprof -text -flat -nodecount=5 -focus="hash" "$PROFILE" | tail -n +3
+echo "🏃 Address system performance:"
+go tool pprof -text -flat -nodecount=5 -focus="auto|address" "$PROFILE" | tail -n +3
+
+echo ""
+echo "🧮 Distribution operations:"
+go tool pprof -text -flat -nodecount=5 -focus="normal|gamma|beta|log_prob" "$PROFILE" | tail -n +3
+
+echo ""
+echo "🗂️ Memory allocation patterns:"
+go tool pprof -text -flat -nodecount=5 -focus="alloc|vec|hash" "$PROFILE" | tail -n +3
 
 echo ""
 echo "For interactive analysis:"
 echo "  go tool pprof -http=:8080 $PROFILE"
+echo ""
+echo "For specific function analysis:"
+echo "  go tool pprof -http=:8080 -focus='function_name' $PROFILE"

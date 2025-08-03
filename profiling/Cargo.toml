@@ -57,3 +57,23 @@ path = "src/bin/profile_smc.rs"
 [[bin]]
 name = "profile_trace_memory"
 path = "src/bin/profile_trace_memory.rs"
+
+[[bin]]
+name = "profile_adaptive_ram"
+path = "src/bin/profile_adaptive_ram.rs"
+
+[[bin]]
+name = "profile_auto_tuned"
+path = "src/bin/profile_auto_tuned.rs"
+
+[[bin]]
+name = "profile_comparative"
+path = "src/bin/profile_comparative.rs"
+
+[[bin]]
+name = "profile_memory_allocation"
+path = "src/bin/profile_memory_allocation.rs"
+
+[[bin]]
+name = "profile_statistical_significance"
+path = "src/bin/profile_statistical_significance.rs"

@@ -117,10 +117,15 @@ proptest = "1.7"
 tracy = "0.11"
 tracy-client = { version = "0.17" }
 
-# Profiling profile - release optimizations with debug info
+# Profiling profile - maximum performance with debug symbols for analysis
 [profile.profiling]
-debug = true
-inherits = "release"
+codegen-units = 1       # Single codegen unit for maximum optimization
+debug = true            # Keep debug symbols for profiling analysis
+inherits = "release"    # Use release optimizations as base
+lto = "thin"            # Link-time optimization (thin for faster builds)
+opt-level = 3           # Maximum optimization level
+overflow-checks = false # Disable overflow checks for maximum performance
+panic = "abort"         # Abort on panic for slightly better performance
 
 # Benchmark profile - maximum optimization for stable performance measurements
 [profile.bench]

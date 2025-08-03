@@ -1,0 +1,49 @@
+# Aleator Performance Engineering Build Configuration
+# This file provides global compiler optimizations for maximum performance
+
+[build]
+# Use faster linker on supported platforms for quicker development cycles
+rustflags = [
+  # CPU-specific optimizations - uses native CPU features
+  "-C",
+  "target-cpu=native",
+
+  # Performance optimizations
+  "-C",
+  "prefer-dynamic=no", # Static linking for better optimization
+]
+
+# Platform-specific linker optimizations
+[target.x86_64-apple-darwin]
+rustflags = [
+  "-C",
+  "-C",
+  "link-arg=-fuse-ld=ld64", # Use native macOS linker
+  "target-cpu=native",
+]
+
+[target.x86_64-unknown-linux-gnu]
+rustflags = [
+  "-C",
+  "-C",
+  "link-arg=-fuse-ld=lld", # Use LLVM's fast linker if available
+  "target-cpu=native",
+]
+
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-cpu=native"]
+
+# Environment-specific configuration for profiling builds
+[env]
+# Ensure optimal performance for profiling
+CARGO_PROFILE_PROFILING_CODEGEN_UNITS = "1"
+CARGO_PROFILE_PROFILING_LTO = "thin"
+
+# Development convenience
+[alias]
+# Quick profiling build
+prof = "build --profile profiling"
+# Profile with specific binary
+prof-bin = "build --profile profiling --bin"
+# Run profiling with native optimizations  
+prof-run = "run --profile profiling --bin"
