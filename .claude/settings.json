@@ -84,7 +84,9 @@
       "Bash(service:*)",
       "Bash(cargo install:*)",
       "Bash(npm install:*)",
-      "Bash(pip install:*)"
+      "Bash(pip install:*)",
+      "Bash(git checkout:*)",
+      "Bash(git reset:*)"
     ]
   }
 }

@@ -26,8 +26,7 @@
 //!
 //! This preserves detailed balance and ensures convergence to the correct posterior.
 
-use super::adaptive_chain::run_adaptive_chain;
-use super::auto_tuning::{AutoTuningConfig, find_optimal_step_size};
+use super::adaptive::{AdaptiveMode, run_adaptive_chain};
 use super::config::{InitMethod, MCMCConfig};
 use super::context::MCMCContext;
 use super::diagnostics::ChainDiagnostics;
@@ -292,8 +291,8 @@ impl ParameterInfo {
 pub struct MetropolisHastings {
     #[allow(dead_code)]
     pub(super) step_size: f64,
-    /// Whether to use adaptive multivariate proposals
-    pub(super) use_adaptive: bool,
+    /// Adaptive mode configuration
+    pub(super) adaptive_mode: AdaptiveMode,
 }
 
 impl MetropolisHastings {
@@ -314,7 +313,7 @@ impl MetropolisHastings {
         }
         Ok(Self {
             step_size,
-            use_adaptive: false, // Default to classic Random Scan for compatibility
+            adaptive_mode: AdaptiveMode::None, // Default to classic Random Scan for compatibility
         })
     }
 
@@ -342,7 +341,7 @@ impl MetropolisHastings {
     pub const fn adaptive() -> Result<Self, InferenceError> {
         Ok(Self {
             step_size: 0.0, // 0.0 triggers auto-tuning
-            use_adaptive: true,
+            adaptive_mode: AdaptiveMode::RAM(None),
         })
     }
 
@@ -371,7 +370,37 @@ impl MetropolisHastings {
     /// ```
     #[must_use]
     pub const fn with_adaptive(mut self, adaptive: bool) -> Self {
-        self.use_adaptive = adaptive;
+        self.adaptive_mode = if adaptive {
+            AdaptiveMode::RAM(None) // Use default RAM configuration
+        } else {
+            AdaptiveMode::None
+        };
+        self
+    }
+
+    /// Configure the sampler with a specific adaptive mode.
+    ///
+    /// This method provides full control over the adaptive algorithm and its parameters.
+    ///
+    /// # Example
+    ///
+    /// ```rust
+    /// # use aleator::metropolis_hastings::{MetropolisHastings, AdaptiveMode, RAMConfig};
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// // Use custom RAM configuration for highly correlated problems
+    /// let config = RAMConfig::builder()
+    ///     .target_acceptance(0.44)
+    ///     .gamma(0.6)
+    ///     .build()?;
+    ///     
+    /// let sampler = MetropolisHastings::new(0.1)?
+    ///     .with_adaptive_mode(AdaptiveMode::RAM(Some(config)));
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[must_use]
+    pub const fn with_adaptive_mode(mut self, mode: AdaptiveMode) -> Self {
+        self.adaptive_mode = mode;
         self
     }
 
@@ -1406,21 +1435,24 @@ impl MCMCSampler for MetropolisHastings {
             chains = config.chains,
             warmup = config.warmup,
             samples = config.samples,
-            adaptive = self.use_adaptive,
+            adaptive = self.adaptive_mode.is_adaptive(),
             "Starting {} MCMC sampling",
-            if self.use_adaptive { "Adaptive" } else { "Random Scan" }
+            if self.adaptive_mode.is_adaptive() {
+                "Adaptive"
+            } else {
+                "Random Scan"
+            }
         );
 
         // Choose between adaptive and random scan
-        let chain_data = if self.use_adaptive {
+        let chain_data = if self.adaptive_mode.is_adaptive() {
             // Use adaptive multivariate proposals with auto-tuning
 
             // Find optimal step size if using adaptive mode
             let optimal_step_size = if self.step_size <= 0.0 {
-                // Auto-tune step size
-                info!("Auto-tuning step size for adaptive MCMC");
-                let tuning_config = AutoTuningConfig::default();
-                find_optimal_step_size(&program, &config, &tuning_config)?
+                // Auto-tuning temporarily disabled - use default step size
+                info!("Using default step size for adaptive MCMC (auto-tuning temporarily disabled)");
+                0.1 // Default step size
             } else {
                 // Use provided step size
                 self.step_size
@@ -1429,7 +1461,14 @@ impl MCMCSampler for MetropolisHastings {
             info!("Using step size: {:.6} for adaptive MCMC", optimal_step_size);
 
             if config.chains == 1 {
-                vec![run_adaptive_chain(&program, &config, optimal_step_size, 0, None)?]
+                vec![run_adaptive_chain(
+                    &program,
+                    &config,
+                    optimal_step_size,
+                    0,
+                    None,
+                    &self.adaptive_mode,
+                )?]
             } else {
                 // Run adaptive chains in parallel
                 let progress = Arc::new(AtomicUsize::new(0));
@@ -1443,6 +1482,7 @@ impl MCMCSampler for MetropolisHastings {
                         let progress_clone = Arc::clone(&progress);
                         let program_ref = &program;
 
+                        let adaptive_mode = self.adaptive_mode.clone();
                         let handle = s.spawn(move || {
                             run_adaptive_chain(
                                 program_ref,
@@ -1450,6 +1490,7 @@ impl MCMCSampler for MetropolisHastings {
                                 base_step_size,
                                 chain_id,
                                 Some(&progress_clone),
+                                &adaptive_mode,
                             )
                         });
                         handles.push(handle);

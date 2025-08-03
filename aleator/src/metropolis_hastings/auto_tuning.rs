@@ -3,7 +3,7 @@
 //! This module provides automatic step size finding, dual averaging adaptation,
 //! and smart initialization to maximize MCMC efficiency without manual tuning.
 
-use super::adaptive_chain::run_adaptive_chain;
+use super::adaptive::{AdaptiveMode, run_adaptive_chain};
 use super::config::MCMCConfig;
 use super::context::MCMCContext;
 use super::error::InferenceError;
@@ -98,7 +98,15 @@ where
         trace!("Trying step size: {:.6}", step_size);
 
         // Run pilot chain
-        let result = run_adaptive_chain(program, &pilot_config, step_size, 0, None::<&AtomicUsize>);
+        let adaptive_mode = AdaptiveMode::RAM(None); // Use default RAM for auto-tuning
+        let result = run_adaptive_chain(
+            program,
+            &pilot_config,
+            step_size,
+            0,
+            None::<&AtomicUsize>,
+            &adaptive_mode,
+        );
 
         match result {
             Ok((_, _, acceptance_rate)) => {
@@ -153,7 +161,8 @@ where
     for _ in 0..5 {
         let mid = f64::midpoint(low, high);
 
-        let result = run_adaptive_chain(program, pilot_config, mid, 0, None::<&AtomicUsize>);
+        let adaptive_mode = AdaptiveMode::RAM(None); // Use default RAM for auto-tuning
+        let result = run_adaptive_chain(program, pilot_config, mid, 0, None::<&AtomicUsize>, &adaptive_mode);
 
         if let Ok((_, _, acceptance_rate)) = result {
             if (acceptance_rate - tuning_config.target_acceptance).abs() < ACCEPTANCE_TOLERANCE {
@@ -272,12 +281,14 @@ where
     // Run very short chain to estimate scales
     let init_config = MCMCConfig::new().chains(1).warmup(0).samples(50).seed(config.seed);
 
+    let adaptive_mode = AdaptiveMode::RAM(None); // Use default RAM for auto-tuning
     let (_samples, param_samples, _) = run_adaptive_chain(
         program,
         &init_config,
         0.1, // Initial guess
         0,
         None::<&AtomicUsize>,
+        &adaptive_mode,
     )?;
 
     // Estimate scales from samples

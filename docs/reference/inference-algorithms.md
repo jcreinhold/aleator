@@ -12,7 +12,7 @@ Random-walk Metropolis-Hastings with adaptive step size and parallel chains.
 
 **Key Features**:
 
-- Parallel chain execution with Rayon
+- Parallel chain execution
 - Adaptive step size tuning
 - R̂ and ESS diagnostics
 - Trace replay for deterministic testing
@@ -90,7 +90,7 @@ let result = infer(model, config)?;
 **Key Features**:
 
 - **Cached Template Trace**: Reduces program executions from 2 to 1 per iteration
-- **Parallel Chains**: Linear scaling with Rayon parallelization
+- **Parallel Chains**: Linear scaling with parallelization
 - **Convergence Diagnostics**: R̂, ESS, acceptance rate
 - **Initialization Options**: From prior, from value, or jittered
 

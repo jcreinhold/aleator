@@ -9,7 +9,7 @@ use std::sync::Arc;
 /// Progress callback function type for SMC
 ///
 /// Called after processing each observation with:
-/// - Current time step (0-indexed)  
+/// - Current time step (0-indexed)
 /// - Number of particles
 /// - Effective sample size
 /// - Whether resampling occurred
@@ -68,7 +68,7 @@ pub struct SMCConfig {
 
     /// Enable parallel particle execution
     ///
-    /// Uses Rayon for parallel execution of particle updates.
+    /// Use parallel execution of particle updates.
     /// Disable for models with shared state or debugging.
     pub parallel_execution: bool,
 
@@ -80,7 +80,7 @@ pub struct SMCConfig {
 
     /// Number of threads for parallel execution
     ///
-    /// If None, uses Rayon's default (typically number of CPU cores).
+    /// If None, uses number of CPU cores.
     /// Only used when `parallel_execution` is true.
     pub num_threads: Option<usize>,
 

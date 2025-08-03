@@ -413,6 +413,7 @@ impl MCMCContext {
             "Setting replay trace"
         );
         self.replay_trace = Some(trace);
+        self.replay_mode = ReplayMode::Clone;
     }
 
     /// Set a replay trace reference for deterministic execution without cloning.

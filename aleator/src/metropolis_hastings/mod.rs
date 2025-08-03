@@ -3,8 +3,7 @@
 //! This module provides a complete, self-contained implementation of the
 //! Metropolis-Hastings algorithm with all its supporting components.
 
-pub mod adaptive_chain;
-pub mod adaptive_tuned;
+pub mod adaptive;
 pub mod algorithm;
 pub mod auto_tuning;
 pub mod config;
@@ -13,6 +12,7 @@ pub mod convergence;
 pub mod diagnostics;
 pub mod error;
 pub mod exact_conditional;
+pub mod linalg;
 pub mod multivariate;
 pub mod parameter_store;
 pub mod result;
@@ -22,6 +22,7 @@ pub mod transforms;
 pub mod types;
 
 // Public API exports
+pub use adaptive::{AdaptiveMode, RAMConfig};
 pub use algorithm::MetropolisHastings;
 pub use config::{InitMethod, MCMCConfig};
 pub use context::MCMCContext;

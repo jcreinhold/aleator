@@ -177,6 +177,5 @@ Core dependencies:
 
 - `aleator-core` - Distribution implementations
 - `fastrand` - Fast, simple RNG
-- `rayon` - Parallel chain execution
 
 The crate is designed to compile quickly and have minimal dependencies.

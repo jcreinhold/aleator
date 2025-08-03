@@ -48,8 +48,8 @@ pub mod inference {
     // Re-export algorithm implementations
     pub use crate::forward_sampling::{ForwardSampling, ForwardSamplingConfig, ForwardSamplingContext};
     pub use crate::metropolis_hastings::{
-        ChainDiagnostics, InferenceError, InferenceResult, InitMethod, MCMCConfig, MCMCContext, MCMCResult,
-        MCMCSampler, MetropolisHastings, RHat, compute_ess, compute_rhat,
+        AdaptiveMode, ChainDiagnostics, InferenceError, InferenceResult, InitMethod, MCMCConfig, MCMCContext,
+        MCMCResult, MCMCSampler, MetropolisHastings, RAMConfig, RHat, compute_ess, compute_rhat,
     };
     pub use crate::smc::{ResamplingMethod, SMC, SMCConfig, SMCContext, SMCResult};
 

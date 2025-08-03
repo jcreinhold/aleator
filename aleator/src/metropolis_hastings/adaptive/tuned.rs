@@ -3,19 +3,21 @@
 //! This module provides an enhanced version of adaptive MCMC that automatically
 //! tunes all parameters for optimal performance without user intervention.
 
-use super::auto_tuning::{AutoTuningConfig, StepSizeAdapter, find_optimal_step_size};
-use super::config::MCMCConfig;
-use super::context::MCMCContext;
-use super::error::{InferenceError, ProgramExecutionError};
-use super::multivariate::RobustAdaptiveMetropolis;
-use super::trace::ExecutionTrace;
-use super::transforms::{transform_from_unconstrained, transform_to_unconstrained};
+use super::ram::RobustAdaptiveMetropolis;
+use crate::metropolis_hastings::auto_tuning::{AutoTuningConfig, StepSizeAdapter, find_optimal_step_size};
+use crate::metropolis_hastings::config::MCMCConfig;
+use crate::metropolis_hastings::context::MCMCContext;
+use crate::metropolis_hastings::error::{InferenceError, ProgramExecutionError};
+use crate::metropolis_hastings::linalg::{
+    ops::{axpy, scale},
+    vector::{ParameterVector, ParameterVectorView},
+};
+use crate::metropolis_hastings::trace::ExecutionTrace;
+use crate::metropolis_hastings::transforms::{transform_from_unconstrained, transform_to_unconstrained};
 use aleator_core::distributions::{Distribution, uniform};
 use aleator_core::sampling::new_rng_seeded;
 use aleator_core::{Address, ContextError};
 use fxhash::FxHashMap;
-use nalgebra::DVector;
-use std::ops::{AddAssign, MulAssign, SubAssign};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tracing::{debug, info, warn};
 
@@ -27,6 +29,14 @@ use tracing::{debug, info, warn};
 /// - Extended warmup if needed
 /// - Better initial covariance estimates
 ///
+/// # Errors
+///
+/// Returns `InferenceError` if:
+/// - The initial program execution fails
+/// - No parameters are found in the model
+/// - Step size optimization fails
+/// - RAM initialization fails
+/// - Parameter extraction or updates fail
 /// # Errors
 ///
 /// Returns `InferenceError` if:
@@ -89,7 +99,7 @@ where
     );
 
     // Step 3: Initialize RAM with smarter defaults
-    let mut ram = RobustAdaptiveMetropolis::new(dim)?;
+    let mut ram = RobustAdaptiveMetropolis::new(dim, None)?;
 
     // Step 4: Dual averaging for step size
     let mut step_adapter = StepSizeAdapter::new(base_step, &tuning_config);
@@ -120,7 +130,7 @@ where
     let mut acceptance_history = Vec::with_capacity(100);
 
     // Main loop with potential warmup extension
-    let mut i = 0;
+    let mut i: usize = 0;
     loop {
         // Check if we should extend warmup
         if i == actual_warmup && !warmup_extended && i > 0 {
@@ -150,7 +160,7 @@ where
         }
 
         // Extract current values
-        let (current_values, distributions) = extract_parameters(&current_trace, &parameter_addresses)?;
+        let (mut current_values, distributions) = extract_parameters(&current_trace, &parameter_addresses)?;
 
         // Get current step size from dual averaging
         let current_step_size = if i < actual_warmup {
@@ -161,13 +171,12 @@ where
 
         // Scale RAM proposal by current step size
         let scale_factor = current_step_size / base_step;
-        let mut proposed_values = ram.propose(&current_values, &mut rng)?;
-        proposed_values.mul_assign(scale_factor);
-        proposed_values.add_assign(&current_values);
-        // Subtract scaled current values
-        #[allow(clippy::arithmetic_side_effects)] // Safe: DVector multiplication
-        let scaled_current = &current_values * scale_factor;
-        proposed_values.sub_assign(&scaled_current); // Correct scaling
+        let current_view = ParameterVectorView::new(&current_values);
+        let mut proposed_values = ram.propose(&current_view, &mut rng)?;
+
+        // Apply scaling: proposed = scale_factor * proposed + current
+        scale(scale_factor, &mut proposed_values);
+        axpy(1.0, &current_values, 1.0, &mut proposed_values);
 
         // Update trace
         let mut proposed_trace = current_trace.clone();
@@ -209,11 +218,14 @@ where
         if accepted {
             current_trace = eval_ctx.clone_trace();
             current_log_prob = proposed_log_prob;
+            current_values.clone_from_slice(&proposed_values);
             accepts = accepts.saturating_add(1);
         }
 
         // Adapt RAM
-        ram.adapt(&current_values, &proposed_values, accepted);
+        let current_view_adapt = ParameterVectorView::new(&current_values);
+        let proposed_view_adapt = ParameterVectorView::new(&proposed_values);
+        ram.adapt(&current_view_adapt, &proposed_view_adapt, accepted);
 
         // Store samples after warmup
         let post_warmup = i.saturating_sub(actual_warmup);
@@ -277,9 +289,16 @@ where
 fn extract_parameters(
     trace: &ExecutionTrace,
     addresses: &[Address],
-) -> Result<(DVector<f64>, Vec<super::exact_conditional::CompactDistribution>), InferenceError> {
-    let mut values = DVector::zeros(addresses.len());
-    let mut distributions = Vec::with_capacity(addresses.len());
+) -> Result<
+    (
+        ParameterVector,
+        Vec<crate::metropolis_hastings::exact_conditional::CompactDistribution>,
+    ),
+    InferenceError,
+> {
+    let n = addresses.len();
+    let mut values = ParameterVector::zeros(n);
+    let mut distributions = Vec::with_capacity(n);
 
     for (i, addr) in addresses.iter().enumerate() {
         let site = trace
@@ -287,11 +306,8 @@ fn extract_parameters(
             .ok_or_else(|| InferenceError::Algorithm("Parameter not found in trace".into()))?;
 
         distributions.push(site.distribution);
-        debug_assert!(i < values.len(), "Index out of bounds");
-        // Safe because we created values with addresses.len() size
-        #[allow(clippy::indexing_slicing)]
-        {
-            values[i] = transform_to_unconstrained(site.value, &site.distribution);
+        if let Some(elem) = values.get_mut(i) {
+            *elem = transform_to_unconstrained(site.value, &site.distribution);
         }
     }
     Ok((values, distributions))
@@ -300,8 +316,8 @@ fn extract_parameters(
 fn update_all_parameters(
     trace: &mut ExecutionTrace,
     addresses: &[Address],
-    values: &DVector<f64>,
-    distributions: &[super::exact_conditional::CompactDistribution],
+    values: &[f64],
+    distributions: &[crate::metropolis_hastings::exact_conditional::CompactDistribution],
 ) -> Result<(), InferenceError> {
     for (i, addr) in addresses.iter().enumerate() {
         let dist = distributions
