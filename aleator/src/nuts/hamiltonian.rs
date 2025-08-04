@@ -24,9 +24,10 @@
 //! - **Error Handling**: Unified error types with existing sampling algorithms
 
 use crate::autodiff::{AutodiffResult, OptimizedGradientFunction};
-use crate::metropolis_hastings::linalg::{CovarianceMatrix, ParameterVector, ops::dot};
+use crate::metropolis_hastings::linalg::{CovarianceMatrix, ParameterVector};
 use crate::nuts::error::{NutsError, NutsResult};
 use fastrand::Rng;
+use tracing::trace;
 
 /// Hamiltonian state for NUTS sampling.
 ///
@@ -57,7 +58,7 @@ impl HamiltonianState {
     ///
     /// * `position` - Parameter values θ
     /// * `model` - Log-probability model for gradient computation
-    /// * `mass_matrix_inv` - Inverse mass matrix M^(-1) for kinetic energy
+    /// * `mass_matrix` - Mass matrix M for kinetic energy
     /// * `rng` - Random number generator for momentum sampling
     ///
     /// # Returns
@@ -70,20 +71,36 @@ impl HamiltonianState {
     pub fn new(
         position: ParameterVector,
         model: &dyn LogProbabilityModel,
-        mass_matrix_inv: &CovarianceMatrix,
+        mass_matrix: &CovarianceMatrix,
         rng: &mut Rng,
     ) -> NutsResult<Self> {
+        tracing::debug!("HamiltonianState::new at position: {:?}", position.as_slice());
+        
         // Compute log-probability and gradient at position
         let (log_prob, gradient_vec) = model.log_prob_and_gradient(&position)?;
         let gradient = ParameterVector::from_slice(&gradient_vec);
+        
+        tracing::debug!(
+            "Initial model evaluation: log_prob = {}, gradient = {:?}",
+            log_prob,
+            gradient_vec
+        );
 
         // Sample momentum from N(0, M) where M is the mass matrix
-        let momentum = sample_momentum(mass_matrix_inv, rng)?;
+        let momentum = sample_momentum(mass_matrix, rng)?;
+        trace!("Sampled momentum: {:?}", momentum.as_slice());
 
         // Compute Hamiltonian energy: H = U + K = -log π(θ) + (1/2) p^T M^(-1) p
         let potential_energy = -log_prob;
-        let kinetic_energy = compute_kinetic_energy(&momentum, mass_matrix_inv)?;
+        let kinetic_energy = compute_kinetic_energy(&momentum, mass_matrix)?;
         let energy = potential_energy + kinetic_energy;
+        
+        trace!(
+            "Energy computation: potential = {}, kinetic = {}, total = {}",
+            potential_energy,
+            kinetic_energy,
+            energy
+        );
 
         Ok(Self {
             position,
@@ -105,7 +122,7 @@ impl HamiltonianState {
     /// * `position` - Parameter values θ
     /// * `momentum` - Momentum values p
     /// * `model` - Log-probability model for gradient computation
-    /// * `mass_matrix_inv` - Inverse mass matrix for kinetic energy
+    /// * `mass_matrix` - Mass matrix for kinetic energy
     ///
     /// # Returns
     ///
@@ -118,7 +135,7 @@ impl HamiltonianState {
         position: ParameterVector,
         momentum: ParameterVector,
         model: &dyn LogProbabilityModel,
-        mass_matrix_inv: &CovarianceMatrix,
+        mass_matrix: &CovarianceMatrix,
     ) -> NutsResult<Self> {
         // Validate dimensions match
         if position.dim() != momentum.dim() {
@@ -134,7 +151,7 @@ impl HamiltonianState {
 
         // Compute energies
         let potential_energy = -log_prob;
-        let kinetic_energy = compute_kinetic_energy(&momentum, mass_matrix_inv)?;
+        let kinetic_energy = compute_kinetic_energy(&momentum, mass_matrix)?;
         let energy = potential_energy + kinetic_energy;
 
         Ok(Self {
@@ -160,7 +177,8 @@ impl HamiltonianState {
     ///
     /// `true` if the trajectory should be considered divergent
     pub fn is_divergent(&self, initial_energy: f64, threshold: f64) -> bool {
-        let energy_error = (self.energy - initial_energy).abs();
+        // Only check for energy increases - decreases are fine
+        let energy_error = self.energy - initial_energy;
         energy_error > threshold
     }
 
@@ -312,47 +330,48 @@ where
 
 /// Sample momentum from the kinetic energy distribution N(0, M).
 ///
-/// For now, we'll use a simplified approach with identity mass matrix
-/// (i.e., sample from standard normal). This will be enhanced when we
-/// implement full mass matrix adaptation.
+/// Uses Cholesky decomposition of the mass matrix M to generate samples
+/// from the multivariate normal distribution p ~ N(0, M).
 ///
 /// # Arguments
 ///
-/// * `mass_matrix_inv` - Inverse mass matrix M^(-1) (currently unused - identity assumed)
+/// * `mass_matrix` - Mass matrix M 
 /// * `rng` - Random number generator
 ///
 /// # Returns
 ///
-/// Sampled momentum vector p ~ N(0, I)
+/// Sampled momentum vector p ~ N(0, M)
 ///
 /// # Errors
 ///
-/// Returns error if sampling fails
-fn sample_momentum(mass_matrix_inv: &CovarianceMatrix, rng: &mut Rng) -> NutsResult<ParameterVector> {
-    let dim = mass_matrix_inv.dim();
+/// Returns error if sampling fails or Cholesky decomposition fails
+fn sample_momentum(mass_matrix: &CovarianceMatrix, rng: &mut Rng) -> NutsResult<ParameterVector> {
+    let dim = mass_matrix.dim();
 
-    // Sample from standard normal N(0, I)
-    // TODO: Implement full mass matrix transformation when adaptation is added
-    let mut momentum = ParameterVector::zeros(dim);
+    // Sample standard normal values
+    let mut z = vec![0.0; dim];
     for i in 0..dim {
-        let normal_sample = sample_standard_normal(rng);
-        if let Some(elem) = momentum.as_mut_slice().get_mut(i) {
-            *elem = normal_sample;
-        }
+        z[i] = sample_standard_normal(rng);
     }
+    
+    // To sample p ~ N(0, M), we use p = L * z where L is Cholesky of M
+    // and z ~ N(0, I)
+    let mut mass_matrix_clone = mass_matrix.clone();
+    let p = mass_matrix_clone.sample_multivariate_normal(&z)?;
+    let momentum = ParameterVector::from_slice(&p);
 
     Ok(momentum)
 }
 
 /// Compute kinetic energy K(p) = (1/2) p^T M^(-1) p.
 ///
-/// For now, we assume identity mass matrix, so K(p) = (1/2) ||p||^2.
-/// This will be enhanced when we implement full mass matrix adaptation.
+/// Uses the mass matrix M to compute the kinetic energy without explicitly
+/// computing M^(-1), using Cholesky-based solve operations instead.
 ///
 /// # Arguments
 ///
 /// * `momentum` - Momentum vector p
-/// * `mass_matrix_inv` - Inverse mass matrix M^(-1) (currently unused - identity assumed)
+/// * `mass_matrix` - Mass matrix M
 ///
 /// # Returns
 ///
@@ -361,10 +380,11 @@ fn sample_momentum(mass_matrix_inv: &CovarianceMatrix, rng: &mut Rng) -> NutsRes
 /// # Errors
 ///
 /// Returns error if computation fails
-fn compute_kinetic_energy(momentum: &ParameterVector, _mass_matrix_inv: &CovarianceMatrix) -> NutsResult<f64> {
-    // For identity mass matrix: K(p) = (1/2) * p^T * p = (1/2) * ||p||^2
-    // TODO: Implement full mass matrix multiplication when adaptation is added
-    let kinetic_energy = 0.5 * dot(momentum.as_slice(), momentum.as_slice());
+fn compute_kinetic_energy(momentum: &ParameterVector, mass_matrix: &CovarianceMatrix) -> NutsResult<f64> {
+    // Compute K(p) = (1/2) * p^T * M^(-1) * p
+    // Clone mass matrix to allow mutation for computation
+    let mut mass_matrix_clone = mass_matrix.clone();
+    let kinetic_energy = 0.5 * mass_matrix_clone.quadratic_form_inv(momentum.as_slice())?;
 
     Ok(kinetic_energy)
 }
@@ -411,10 +431,10 @@ mod tests {
         let adapter = AutodiffModelAdapter::new(quadratic_model, 1);
 
         let position = ParameterVector::from_slice(&[2.0]);
-        let mass_matrix_inv = CovarianceMatrix::identity(1);
+        let mass_matrix = CovarianceMatrix::identity(1);
         let mut rng = fastrand::Rng::new();
 
-        let state = HamiltonianState::new(position, &adapter, &mass_matrix_inv, &mut rng);
+        let state = HamiltonianState::new(position, &adapter, &mass_matrix, &mut rng);
         assert!(state.is_ok());
 
         let state = state.unwrap();
@@ -507,5 +527,37 @@ mod tests {
             (variance - 1.0).abs() < 0.2,
             "Variance should be close to 1, got {variance}"
         );
+    }
+
+    #[test]
+    fn test_momentum_sampling_with_mass_matrix() {
+        let mut rng = fastrand::Rng::new();
+        let mass_matrix = CovarianceMatrix::identity(2);
+
+        // Test multiple samples to check statistical properties
+        let mut samples = Vec::new();
+        for _ in 0..100 {
+            let momentum = sample_momentum(&mass_matrix, &mut rng).unwrap();
+            samples.push(momentum.as_slice().to_vec());
+        }
+
+        // For identity mass matrix, should have unit variance
+        let mean_0: f64 = samples.iter().map(|s| s[0]).sum::<f64>() / samples.len() as f64;
+        let mean_1: f64 = samples.iter().map(|s| s[1]).sum::<f64>() / samples.len() as f64;
+
+        // Means should be close to zero (within reasonable bounds for 100 samples)
+        assert!(mean_0.abs() < 0.3, "Mean[0] should be close to 0, got {mean_0}");
+        assert!(mean_1.abs() < 0.3, "Mean[1] should be close to 0, got {mean_1}");
+    }
+
+    #[test]
+    fn test_kinetic_energy_computation() {
+        let mass_matrix = CovarianceMatrix::identity(2);
+        let momentum = ParameterVector::from_slice(&[1.0, 2.0]);
+
+        let kinetic_energy = compute_kinetic_energy(&momentum, &mass_matrix).unwrap();
+
+        // For identity matrix: K = 0.5 * (1^2 + 2^2) = 0.5 * 5 = 2.5
+        assert_relative_eq!(kinetic_energy, 2.5, epsilon = 1e-10);
     }
 }

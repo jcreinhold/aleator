@@ -381,6 +381,369 @@ impl CovarianceMatrix {
         }
     }
 
+    /// Check if matrix is diagonal (off-diagonal elements are zero within tolerance).
+    pub fn is_diagonal(&self) -> bool {
+        const TOLERANCE: f64 = 1e-10;
+        match self {
+            Self::Small(c) => {
+                // Check off-diagonal elements in packed format
+                for i in 1..c.dim {
+                    for j in 0..i {
+                        let idx = packed_index(i, j);
+                        if let Some(&elem) = c.data.get(idx) {
+                            if elem.abs() > TOLERANCE {
+                                return false;
+                            }
+                        }
+                    }
+                }
+                true
+            }
+            Self::Large(c) => {
+                // Check off-diagonal elements
+                for i in 1..c.dim {
+                    for j in 0..i {
+                        let idx = i * c.dim + j;
+                        if let Some(&elem) = c.data.get(idx) {
+                            if elem.abs() > TOLERANCE {
+                                return false;
+                            }
+                        }
+                    }
+                }
+                true
+            }
+        }
+    }
+
+    /// Get diagonal elements of the matrix.
+    pub fn diagonal(&self) -> Vec<f64> {
+        match self {
+            Self::Small(c) => {
+                let mut diag = vec![0.0; c.dim];
+                for i in 0..c.dim {
+                    let idx = packed_index(i, i);
+                    if let Some(&elem) = c.data.get(idx) {
+                        diag[i] = elem;
+                    }
+                }
+                diag
+            }
+            Self::Large(c) => {
+                let mut diag = vec![0.0; c.dim];
+                for i in 0..c.dim {
+                    let idx = i * c.dim + i;
+                    if let Some(&elem) = c.data.get(idx) {
+                        diag[i] = elem;
+                    }
+                }
+                diag
+            }
+        }
+    }
+
+    /// Compute matrix-vector product: M * v
+    pub fn multiply_vector(&self, v: &[f64]) -> Vec<f64> {
+        let dim = self.dim();
+        debug_assert_eq!(v.len(), dim, "Vector dimension mismatch");
+
+        let mut result = vec![0.0; dim];
+
+        match self {
+            Self::Small(c) => {
+                // Use packed lower triangular format
+                for i in 0..dim {
+                    for j in 0..=i {
+                        let idx = packed_index(i, j);
+                        if let (Some(&m_ij), Some(&v_j)) = (c.data.get(idx), v.get(j)) {
+                            result[i] += m_ij * v_j;
+                            if i != j {
+                                // Symmetric: M[j,i] = M[i,j]
+                                result[j] += m_ij * v.get(i).copied().unwrap_or(0.0);
+                            }
+                        }
+                    }
+                }
+            }
+            Self::Large(c) => {
+                // Full matrix format
+                for i in 0..dim {
+                    for j in 0..dim {
+                        let idx = i * dim + j;
+                        if let (Some(&m_ij), Some(&v_j)) = (c.data.get(idx), v.get(j)) {
+                            result[i] += m_ij * v_j;
+                        }
+                    }
+                }
+            }
+        }
+
+        result
+    }
+
+    /// Compute inverse matrix-vector product: M^(-1) * v
+    /// This solves the system M * x = v for x.
+    ///
+    /// # Errors
+    /// Returns error if the matrix is singular or Cholesky decomposition fails.
+    pub fn solve(&mut self, v: &[f64]) -> Result<Vec<f64>, InferenceError> {
+        let dim = self.dim();
+        debug_assert_eq!(v.len(), dim, "Vector dimension mismatch");
+
+        // Use Cholesky decomposition to solve: L * L^T * x = v
+        // First solve L * y = v for y (forward substitution)
+        // Then solve L^T * x = y for x (backward substitution)
+
+        match self {
+            Self::Small(c) => {
+                let chol = c.cholesky_factor()?;
+                let mut y = vec![0.0; dim];
+                let mut x = vec![0.0; dim];
+
+                // Forward substitution: L * y = v
+                for i in 0..dim {
+                    let mut sum = v.get(i).copied().unwrap_or(0.0);
+                    for j in 0..i {
+                        let idx = packed_index(i, j);
+                        if let Some(&l_ij) = chol.get(idx) {
+                            sum -= l_ij * y.get(j).copied().unwrap_or(0.0);
+                        }
+                    }
+                    let idx_ii = packed_index(i, i);
+                    if let Some(&l_ii) = chol.get(idx_ii) {
+                        if l_ii.abs() < f64::EPSILON {
+                            return Err(InferenceError::Algorithm("Singular matrix in Cholesky solve".into()));
+                        }
+                        y[i] = sum / l_ii;
+                    }
+                }
+
+                // Backward substitution: L^T * x = y
+                for i in (0..dim).rev() {
+                    let mut sum = y.get(i).copied().unwrap_or(0.0);
+                    for j in (i + 1)..dim {
+                        let idx = packed_index(j, i); // L^T[i,j] = L[j,i]
+                        if let Some(&l_ji) = chol.get(idx) {
+                            sum -= l_ji * x.get(j).copied().unwrap_or(0.0);
+                        }
+                    }
+                    let idx_ii = packed_index(i, i);
+                    if let Some(&l_ii) = chol.get(idx_ii) {
+                        x[i] = sum / l_ii;
+                    }
+                }
+
+                Ok(x)
+            }
+            Self::Large(c) => {
+                let chol = c.cholesky_factor()?;
+                let mut y = vec![0.0; dim];
+                let mut x = vec![0.0; dim];
+
+                // Forward substitution: L * y = v
+                for i in 0..dim {
+                    let mut sum = v.get(i).copied().unwrap_or(0.0);
+                    for j in 0..i {
+                        let idx = i * dim + j;
+                        if let Some(&l_ij) = chol.get(idx) {
+                            sum -= l_ij * y.get(j).copied().unwrap_or(0.0);
+                        }
+                    }
+                    let idx_ii = i * dim + i;
+                    if let Some(&l_ii) = chol.get(idx_ii) {
+                        if l_ii.abs() < f64::EPSILON {
+                            return Err(InferenceError::Algorithm("Singular matrix in Cholesky solve".into()));
+                        }
+                        y[i] = sum / l_ii;
+                    }
+                }
+
+                // Backward substitution: L^T * x = y
+                for i in (0..dim).rev() {
+                    let mut sum = y.get(i).copied().unwrap_or(0.0);
+                    for j in (i + 1)..dim {
+                        let idx = j * dim + i; // L^T[i,j] = L[j,i]
+                        if let Some(&l_ji) = chol.get(idx) {
+                            sum -= l_ji * x.get(j).copied().unwrap_or(0.0);
+                        }
+                    }
+                    let idx_ii = i * dim + i;
+                    if let Some(&l_ii) = chol.get(idx_ii) {
+                        x[i] = sum / l_ii;
+                    }
+                }
+
+                Ok(x)
+            }
+        }
+    }
+
+    /// Compute quadratic form: v^T * M^(-1) * v
+    /// This is used for computing kinetic energy in HMC/NUTS.
+    ///
+    /// # Errors
+    /// Returns error if the matrix is singular or Cholesky decomposition fails.
+    pub fn quadratic_form_inv(&mut self, v: &[f64]) -> Result<f64, InferenceError> {
+        // Compute M^(-1) * v
+        let inv_v = self.solve(v)?;
+
+        // Compute v^T * (M^(-1) * v)
+        let mut result = 0.0;
+        for i in 0..v.len() {
+            result += v.get(i).copied().unwrap_or(0.0) * inv_v.get(i).copied().unwrap_or(0.0);
+        }
+
+        Ok(result)
+    }
+
+    /// Sample from multivariate normal with mean zero and covariance M.
+    /// Returns a sample p ~ N(0, M).
+    ///
+    /// # Arguments
+    /// * `z` - Standard normal samples (one per dimension)
+    ///
+    /// # Returns
+    /// Sample from N(0, M)
+    ///
+    /// # Errors
+    /// Returns error if Cholesky decomposition fails.
+    pub fn sample_multivariate_normal(&mut self, z: &[f64]) -> Result<Vec<f64>, InferenceError> {
+        let dim = self.dim();
+        debug_assert_eq!(z.len(), dim, "Sample dimension mismatch");
+
+        // To sample from N(0, M), we use p = L * z where L is Cholesky factor of M
+        // and z ~ N(0, I)
+        match self {
+            Self::Small(c) => {
+                let chol = c.cholesky_factor()?;
+                let mut result = vec![0.0; dim];
+
+                // Compute L * z
+                for i in 0..dim {
+                    for j in 0..=i {
+                        let idx = packed_index(i, j);
+                        if let (Some(&l_ij), Some(&z_j)) = (chol.get(idx), z.get(j)) {
+                            result[i] += l_ij * z_j;
+                        }
+                    }
+                }
+
+                Ok(result)
+            }
+            Self::Large(c) => {
+                let chol = c.cholesky_factor()?;
+                let mut result = vec![0.0; dim];
+
+                // Compute L * z
+                for i in 0..dim {
+                    for j in 0..=i {
+                        let idx = i * dim + j;
+                        if let (Some(&l_ij), Some(&z_j)) = (chol.get(idx), z.get(j)) {
+                            result[i] += l_ij * z_j;
+                        }
+                    }
+                }
+
+                Ok(result)
+            }
+        }
+    }
+
+    /// Compute the inverse of this matrix.
+    ///
+    /// This uses the Cholesky decomposition: if M = L * L^T, then
+    /// M^(-1) = (L^T)^(-1) * L^(-1).
+    ///
+    /// # Errors
+    /// Returns error if the matrix is singular or Cholesky decomposition fails.
+    pub fn inverse(&mut self) -> Result<Self, InferenceError> {
+        let dim = self.dim();
+
+        // Get Cholesky factor
+        let _chol = self.cholesky_factor()?;
+
+        match self {
+            Self::Small(c) => {
+                let mut inv_data = [0.0; 528]; // Same size as SmallCovariance data array
+
+                // Compute inverse by solving L * L^T * M^(-1) = I
+                // This is equivalent to computing (L^T)^(-1) * L^(-1)
+                for i in 0..dim {
+                    // Solve L * L^T * col_i = e_i for each standard basis vector e_i
+                    let mut e_i = vec![0.0; dim];
+                    e_i[i] = 1.0;
+
+                    // Clone matrix data to avoid borrowing issues
+                    let mut temp_matrix = Self::Small(SmallCovariance {
+                        data: c.data,
+                        cholesky_l: c.cholesky_l,
+                        cholesky_valid: c.cholesky_valid,
+                        epsilon: c.epsilon,
+                        dim: c.dim,
+                    });
+                    let col_i = temp_matrix.solve(&e_i)?;
+
+                    // Store result in inverse matrix (lower triangle only)
+                    for j in 0..=i {
+                        let idx = packed_index(i, j);
+                        if let Some(elem) = inv_data.get_mut(idx) {
+                            *elem = col_i[j];
+                        }
+                    }
+                }
+
+                // Create new SmallCovariance with inverse data
+                let result = Self::Small(SmallCovariance {
+                    data: inv_data,
+                    cholesky_l: [0.0; 528],
+                    cholesky_valid: false,
+                    epsilon: c.epsilon,
+                    dim: c.dim,
+                });
+
+                Ok(result)
+            }
+            Self::Large(c) => {
+                let mut inv_data = vec![0.0; dim * dim];
+
+                // Compute inverse column by column
+                for i in 0..dim {
+                    let mut e_i = vec![0.0; dim];
+                    e_i[i] = 1.0;
+
+                    // Clone matrix data to avoid borrowing issues
+                    let mut temp_matrix = Self::Large(LargeCovariance {
+                        data: c.data.clone(),
+                        cholesky_l: c.cholesky_l.clone(),
+                        cholesky_valid: c.cholesky_valid,
+                        epsilon: c.epsilon,
+                        dim: c.dim,
+                    });
+                    let col_i = temp_matrix.solve(&e_i)?;
+
+                    // Store result in inverse matrix (full matrix)
+                    for j in 0..dim {
+                        let idx = j * dim + i;
+                        if let Some(elem) = inv_data.get_mut(idx) {
+                            *elem = col_i[j];
+                        }
+                    }
+                }
+
+                // Create new LargeCovariance with inverse data
+                let result = Self::Large(LargeCovariance {
+                    data: inv_data.into_boxed_slice(),
+                    cholesky_l: vec![0.0; dim * dim].into_boxed_slice(),
+                    cholesky_valid: false,
+                    epsilon: c.epsilon,
+                    dim: c.dim,
+                });
+
+                Ok(result)
+            }
+        }
+    }
+
     /// Get Cholesky factor, computing if needed.
     ///
     /// Why not return `CovarianceMatrixView`? Lifetime complexity, not worth it.

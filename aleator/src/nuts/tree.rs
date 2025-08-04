@@ -37,6 +37,21 @@ use crate::nuts::{
 use fastrand::Rng;
 use tracing::{debug, instrument, trace};
 
+/// Compute log(exp(a) + exp(b)) in a numerically stable way.
+///
+/// This is essential for combining weights in log space without overflow/underflow.
+fn log_sum_exp(a: f64, b: f64) -> f64 {
+    if a == f64::NEG_INFINITY {
+        b
+    } else if b == f64::NEG_INFINITY {
+        a
+    } else {
+        let max = a.max(b);
+        let sum = (a - max).exp() + (b - max).exp();
+        max + sum.ln()
+    }
+}
+
 /// Node in the NUTS binary tree representing a trajectory segment.
 ///
 /// Each node represents a contiguous trajectory segment with known
@@ -51,12 +66,16 @@ pub struct TreeNode {
     pub num_states: usize,
     /// Sum of acceptance probabilities for this segment
     pub sum_accept_prob: f64,
+    /// Log sum of weights for multinomial sampling (log of sum(exp(-energy)))
+    pub log_sum_weight: f64,
     /// Representative state for potential sampling (with accept probability)
     pub sample_state: HamiltonianState,
     /// Acceptance probability for the sample state
     pub sample_accept_prob: f64,
     /// Whether this segment contains any divergent trajectories
     pub has_divergence: bool,
+    /// Maximum depth reached in tree construction
+    pub tree_depth: usize,
 }
 
 impl TreeNode {
@@ -68,7 +87,7 @@ impl TreeNode {
     /// # Arguments
     ///
     /// * `state` - The Hamiltonian state for this leaf node
-    /// * `accept_prob` - Acceptance probability for this state
+    /// * `accept_prob` - Acceptance probability for this state (0 if slice criterion not satisfied)
     /// * `initial_energy` - Energy at trajectory start for divergence detection
     /// * `energy_threshold` - Threshold for divergence detection
     ///
@@ -78,14 +97,35 @@ impl TreeNode {
     pub fn single_state(state: HamiltonianState, accept_prob: f64, initial_energy: f64, energy_threshold: f64) -> Self {
         let has_divergence = state.is_divergent(initial_energy, energy_threshold);
 
-        Self {
-            left_state: state.clone(),
-            right_state: state.clone(),
-            num_states: usize::from(!has_divergence),
-            sum_accept_prob: if has_divergence { 0.0 } else { accept_prob },
-            sample_state: state,
-            sample_accept_prob: accept_prob,
-            has_divergence,
+        // For multinomial sampling, weight = exp(initial_energy - current_energy)
+        // In log space: log_weight = initial_energy - current_energy
+        let log_weight = initial_energy - state.energy;
+
+        if has_divergence {
+            // Divergent states get zero weight
+            Self {
+                left_state: state.clone(),
+                right_state: state.clone(),
+                num_states: 0,
+                sum_accept_prob: 0.0,
+                log_sum_weight: f64::NEG_INFINITY, // log(0) = -inf
+                sample_state: state,
+                sample_accept_prob: 0.0,
+                has_divergence,
+                tree_depth: 0,
+            }
+        } else {
+            Self {
+                left_state: state.clone(),
+                right_state: state.clone(),
+                num_states: 1,
+                sum_accept_prob: accept_prob,
+                log_sum_weight: log_weight,
+                sample_state: state,
+                sample_accept_prob: accept_prob,
+                has_divergence: false,
+                tree_depth: 0,
+            }
         }
     }
 
@@ -117,18 +157,22 @@ impl TreeNode {
         let sum_accept_prob = left.sum_accept_prob + right.sum_accept_prob;
         let has_divergence = left.has_divergence || right.has_divergence;
 
-        // Multinomial sampling: choose sample state proportional to acceptance probability
-        let (sample_state, sample_accept_prob) = if sum_accept_prob <= 0.0 {
+        // Compute log-sum-exp of weights for numerical stability
+        let log_sum_weight = log_sum_exp(left.log_sum_weight, right.log_sum_weight);
+
+        // Multinomial sampling: choose sample state proportional to weight
+        let (sample_state, sample_accept_prob) = if log_sum_weight == f64::NEG_INFINITY {
             // No valid states to sample from, use left by default
             (left.sample_state, left.sample_accept_prob)
         } else {
-            // Probability of choosing left segment
-            let left_prob = left.sum_accept_prob / sum_accept_prob;
+            // Probability of choosing right segment using log-space arithmetic
+            // P(right) = exp(log_weight_right - log_sum_weight)
+            let right_prob = (right.log_sum_weight - log_sum_weight).exp();
 
-            if rng.f64() < left_prob {
-                (left.sample_state, left.sample_accept_prob)
-            } else {
+            if rng.f64() < right_prob {
                 (right.sample_state, right.sample_accept_prob)
+            } else {
+                (left.sample_state, left.sample_accept_prob)
             }
         };
 
@@ -137,9 +181,11 @@ impl TreeNode {
             right_state,
             num_states,
             sum_accept_prob,
+            log_sum_weight,
             sample_state,
             sample_accept_prob,
             has_divergence,
+            tree_depth: left.tree_depth.max(right.tree_depth), // Track maximum depth
         })
     }
 
@@ -183,7 +229,16 @@ impl TreeNode {
         }
 
         // U-turn criterion: either dot product is negative
-        Ok(pos_diff_dot_left_mom < 0.0 || pos_diff_dot_right_mom < 0.0)
+        let has_u_turn = pos_diff_dot_left_mom < 0.0 || pos_diff_dot_right_mom < 0.0;
+        
+        trace!(
+            "U-turn check: left_dot={:.6}, right_dot={:.6}, has_u_turn={}",
+            pos_diff_dot_left_mom,
+            pos_diff_dot_right_mom,
+            has_u_turn
+        );
+        
+        Ok(has_u_turn)
     }
 
     /// Check if this node is viable for continued tree building.
@@ -198,12 +253,31 @@ impl TreeNode {
     ///
     /// Returns error if U-turn check fails
     pub fn is_viable(&self) -> NutsResult<bool> {
-        if self.num_states == 0 || self.has_divergence {
+        if self.num_states == 0 {
+            trace!("Node not viable: no valid states");
+            return Ok(false);
+        }
+
+        // Check for severe divergence - if all states have very low weight
+        // This indicates numerical instability
+        if self.has_divergence && self.sum_accept_prob < 1e-10 {
+            trace!("Node not viable: divergence with very low acceptance probability");
             return Ok(false);
         }
 
         // Check for U-turn
-        Ok(!self.has_u_turn()?)
+        let has_u_turn = self.has_u_turn()?;
+        let viable = !has_u_turn;
+        
+        trace!(
+            "Node viability: num_states={}, sum_accept_prob={:.6}, has_u_turn={}, viable={}",
+            self.num_states,
+            self.sum_accept_prob,
+            has_u_turn,
+            viable
+        );
+        
+        Ok(viable)
     }
 
     /// Get the effective sample size of this trajectory segment.
@@ -344,11 +418,21 @@ impl NutsTreeBuilder {
                 integrator.integrate_backward(state, 1, model)?
             };
 
-            // Compute acceptance probability using energy difference
-            let energy_diff = next_state.energy - state.energy;
-            let accept_prob = (1.0_f64).min((-energy_diff).exp());
+            // Compute acceptance probability relative to initial energy (like Stan)
+            let energy_diff_from_initial = next_state.energy - self.initial_energy;
+            let accept_prob = if energy_diff_from_initial < 0.0 {
+                1.0  // Energy decreased from initial
+            } else {
+                (-energy_diff_from_initial).exp()  // Standard Metropolis probability
+            };
 
-            trace!(energy_diff, accept_prob, "Created leaf node with single leapfrog step");
+            trace!(
+                energy_diff_from_initial,
+                accept_prob,
+                new_energy = next_state.energy,
+                log_weight = self.initial_energy - next_state.energy,
+                "Created leaf node with single leapfrog step"
+            );
 
             return Ok(TreeNode::single_state(
                 next_state,
@@ -362,17 +446,15 @@ impl NutsTreeBuilder {
         let left_subtree =
             self.build_tree_recursive(state, direction, depth.saturating_sub(1), integrator, model, rng)?;
 
-        // Check if left subtree is viable before continuing
-        if !left_subtree.is_viable()? {
-            trace!("Left subtree not viable, terminating");
-            return Ok(left_subtree);
-        }
+        // Always try to build right subtree, even if left isn't viable
+        // This allows for more exploration
 
         // Choose the appropriate state for right subtree building
+        // Always use the boundary state that connects the subtrees
         let right_start_state = if direction > 0 {
-            &left_subtree.right_state
+            &left_subtree.right_state  // Forward: start from rightmost of left
         } else {
-            &left_subtree.left_state
+            &left_subtree.left_state   // Backward: start from leftmost of left
         };
 
         let right_subtree = self.build_tree_recursive(
@@ -454,7 +536,7 @@ pub fn build_nuts_trajectory(
         let direction = if rng.bool() { 1 } else { -1 };
 
         // Build tree in chosen direction
-        let new_subtree = if direction > 0 {
+        let mut new_subtree = if direction > 0 {
             builder.build_tree_recursive(
                 &current_tree.right_state,
                 direction,
@@ -474,6 +556,9 @@ pub fn build_nuts_trajectory(
             )?
         };
 
+        // Update subtree depth to current depth
+        new_subtree.tree_depth = depth;
+
         // Check if new subtree is viable
         if !new_subtree.is_viable()? {
             debug!("New subtree not viable, stopping at depth {}", depth);
@@ -486,6 +571,9 @@ pub fn build_nuts_trajectory(
         } else {
             TreeNode::combine(new_subtree, current_tree, rng)?
         };
+
+        // Update combined tree depth
+        current_tree.tree_depth = depth;
 
         // Check combined tree for U-turn
         if !current_tree.is_viable()? {
@@ -641,9 +729,11 @@ mod tests {
             right_state: right_state.clone(),
             num_states: 2,
             sum_accept_prob: 1.0,
+            log_sum_weight: 0.0, // Placeholder for test
             sample_state: right_state,
             sample_accept_prob: 0.5,
             has_divergence: false,
+            tree_depth: 1, // Test depth
         };
 
         // Should detect U-turn: (2-0) * (-0.5) = -1 < 0
@@ -681,9 +771,11 @@ mod tests {
             right_state: right_state.clone(),
             num_states: 2,
             sum_accept_prob: 1.0,
+            log_sum_weight: 0.0, // Placeholder for test
             sample_state: right_state,
             sample_accept_prob: 0.5,
             has_divergence: false,
+            tree_depth: 1, // Test depth
         };
 
         // Should NOT detect U-turn: (2-0) * 0.8 = 1.6 > 0
@@ -701,8 +793,8 @@ mod tests {
         let momentum = ParameterVector::from_slice(&[0.0]);
         let initial_state = HamiltonianState::with_momentum(position, momentum, &adapter, &mass_matrix_inv).unwrap();
 
-        let builder = NutsTreeBuilder::new(3, 1000.0, initial_state.energy);
         let mut rng = fastrand::Rng::new();
+        let builder = NutsTreeBuilder::new(3, 1000.0, initial_state.energy);
 
         // Test building tree in forward direction
         let tree = builder.build_tree(&initial_state, 1, &integrator, &adapter, &mut rng);

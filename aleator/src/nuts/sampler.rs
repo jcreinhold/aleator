@@ -148,16 +148,15 @@ impl NutsSampler {
     ) -> NutsResult<(HamiltonianState, NutsSampleInfo)> {
         self.sample_count = self.sample_count.saturating_add(1);
 
-        // Sample momentum and compute slice threshold
+        // Sample momentum for new trajectory
         let initial_state = HamiltonianState::new(
             current_state.position.clone(),
             model,
-            self.integrator.mass_matrix_inv(),
+            self.integrator.mass_matrix(),
             &mut self.rng,
         )?;
-        let _slice_threshold = initial_state.energy + self.rng.f64().ln();
 
-        // Build NUTS trajectory using the existing tree building function
+        // Build NUTS trajectory using multinomial sampling
         let tree = build_nuts_trajectory(
             &initial_state,
             &self.integrator,
@@ -171,14 +170,30 @@ impl NutsSampler {
         let final_state = self.sample_from_tree(&tree, &initial_state)?;
 
         // Compute acceptance probability for adaptation
-        let accept_prob = Self::compute_acceptance_probability(&tree);
+        // If no states were accepted, use a small value to encourage smaller step sizes
+        let accept_prob = if tree.num_states == 0 {
+            // Use the average acceptance probability from attempted states
+            // even if they were rejected by slice sampling
+            if tree.tree_depth > 0 {
+                0.1 // Small value to shrink step size
+            } else {
+                0.0 // No trajectory was built at all
+            }
+        } else {
+            Self::compute_acceptance_probability(&tree)
+        };
+        
+        tracing::trace!(
+            "Tree stats: depth={}, num_states={}, sum_accept_prob={:.3}, computed_accept_prob={:.3}",
+            tree.tree_depth, tree.num_states, tree.sum_accept_prob, accept_prob
+        );
 
         // Detect divergences
         let divergent = Self::detect_divergence(&tree);
 
         // Create sample information
         let mut sample_info = NutsSampleInfo {
-            tree_depth: 0, // Will be computed from trajectory length,
+            tree_depth: tree.tree_depth, // Actual tree depth from trajectory building
             accept_stat: accept_prob,
             step_size: self.integrator.step_size(),
             energy: final_state.energy,
@@ -226,8 +241,8 @@ impl NutsSampler {
         let mut sample_info = Vec::with_capacity(total_iterations);
 
         // Initialize first state
-        let mass_matrix_inv = self.integrator.mass_matrix_inv();
-        let mut current_state = HamiltonianState::new(initial_position, model, mass_matrix_inv, &mut self.rng)?;
+        let mass_matrix = self.integrator.mass_matrix();
+        let mut current_state = HamiltonianState::new(initial_position, model, mass_matrix, &mut self.rng)?;
 
         // Sampling loop
         for iteration in 0..total_iterations {
@@ -256,7 +271,7 @@ impl NutsSampler {
             samples,
             sample_info,
             final_step_size: self.integrator.step_size(),
-            final_mass_matrix: self.integrator.mass_matrix_inv().clone(),
+            final_mass_matrix: self.integrator.mass_matrix().clone(),
             diagnostics,
             warmup_sample_info,
         })
@@ -264,27 +279,32 @@ impl NutsSampler {
 
     /// Sample final state from the built tree using multinomial sampling.
     fn sample_from_tree(&mut self, tree: &TreeNode, fallback: &HamiltonianState) -> NutsResult<HamiltonianState> {
-        // Simple uniform sampling from valid states in the tree
-        // In a full implementation, this would use proper multinomial sampling
-        // weighted by the number of states in each subtree
+        // Use the proper multinomial sample state from tree construction
+        // The tree.sample_state was selected using weighted sampling in TreeNode::combine()
         if tree.num_states > 0 {
-            if self.rng.bool() {
-                Ok(tree.left_state.clone())
-            } else {
-                Ok(tree.right_state.clone())
-            }
+            Ok(tree.sample_state.clone())
         } else {
+            // No valid states in tree, use fallback
             Ok(fallback.clone())
         }
     }
 
     /// Compute acceptance probability from tree statistics.
-    const fn compute_acceptance_probability(tree: &TreeNode) -> f64 {
+    fn compute_acceptance_probability(tree: &TreeNode) -> f64 {
         if tree.num_states == 0 {
             return 0.0;
         }
-        // Use the acceptance probability from the sampled state
-        tree.sample_accept_prob
+        
+        // If we only have the initial state (tree_depth = 0), 
+        // it means we couldn't build any trajectory
+        if tree.tree_depth == 0 && tree.num_states == 1 {
+            // Return a low acceptance probability to encourage smaller step sizes
+            return 0.1;
+        }
+        
+        // For NUTS, the acceptance statistic should be the average acceptance
+        // probability across all states in the trajectory
+        tree.sum_accept_prob / tree.num_states as f64
     }
 
     /// Detect if any trajectory was divergent.
@@ -303,24 +323,26 @@ impl NutsSampler {
         let adapt_step_size = self.windowed_adapter.current_window().adapt_step_size;
         let adapt_mass_matrix = self.windowed_adapter.current_window().adapt_mass_matrix;
 
+        // Always update iteration count first
+        self.windowed_adapter.update_iteration();
+        let should_advance = self.windowed_adapter.should_advance_window();
+
         // Step size adaptation
         if adapt_step_size {
             let (current_step_size, avg_step_size) = self.dual_averaging.update(accept_prob);
+            // Don't cap step size - let dual averaging find the optimal value
             let _ = self.integrator.set_step_size(current_step_size);
             sample_info.step_size = current_step_size;
+            
+            tracing::debug!(
+                "Step size adaptation: accept_prob={:.3}, current_step={:.6}, avg_step={:.6}",
+                accept_prob, current_step_size, avg_step_size
+            );
 
-            // Check if window will advance after updating iteration
-            self.windowed_adapter.update_iteration();
-            if self.windowed_adapter.should_advance_window() {
+            // Reset step size adaptation at end of window
+            if should_advance {
                 let _ = self.integrator.set_step_size(avg_step_size);
                 self.dual_averaging.reset(avg_step_size)?;
-                self.windowed_adapter.advance_window();
-            }
-        } else {
-            // Still need to update iteration even if not adapting step size
-            self.windowed_adapter.update_iteration();
-            if self.windowed_adapter.should_advance_window() {
-                self.windowed_adapter.advance_window();
             }
         }
 
@@ -329,12 +351,16 @@ impl NutsSampler {
             self.mass_adapter.add_sample(&sample.position)?;
 
             // Update mass matrix at end of window
-            if self.windowed_adapter.should_advance_window() {
-                let new_mass_matrix_inv = self.mass_adapter.get_mass_matrix_inv()?;
-                self.integrator.set_mass_matrix_inv(new_mass_matrix_inv);
+            if should_advance {
+                let new_mass_matrix = self.mass_adapter.get_mass_matrix()?;
+                self.integrator.set_mass_matrix(new_mass_matrix);
                 self.mass_adapter.reset();
-                self.windowed_adapter.advance_window();
             }
+        }
+
+        // Advance window only once after all adaptations are complete
+        if should_advance {
+            self.windowed_adapter.advance_window();
         }
 
         Ok(())
@@ -441,13 +467,34 @@ impl NutsDiagnostics {
 
         let mean_energy = sample_info.iter().map(|info| info.energy).sum::<f64>() / n_samples;
 
-        // Simplified E-BFMI calculation
+        // E-BFMI calculation based on energy transitions
+        // E-BFMI = Var(E_{t+1} - E_t) / Var(E)
         let energy_variance = sample_info
             .iter()
             .map(|info| (info.energy - mean_energy).powi(2))
             .sum::<f64>()
             / n_samples;
-        let e_bfmi = energy_variance / (energy_variance + 1.0);
+            
+        let energy_transition_variance = if sample_info.len() > 1 {
+            let energy_diffs: Vec<f64> = sample_info
+                .windows(2)
+                .map(|w| w[1].energy - w[0].energy)
+                .collect();
+            let mean_diff = energy_diffs.iter().sum::<f64>() / energy_diffs.len() as f64;
+            energy_diffs
+                .iter()
+                .map(|diff| (diff - mean_diff).powi(2))
+                .sum::<f64>()
+                / energy_diffs.len() as f64
+        } else {
+            0.0
+        };
+        
+        let e_bfmi = if energy_variance > 0.0 {
+            energy_transition_variance / energy_variance
+        } else {
+            0.0
+        };
 
         Self {
             mean_accept_stat,

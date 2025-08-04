@@ -38,9 +38,11 @@ fn eight_schools_model(vars: &[Variable]) -> AutodiffResult<Variable> {
 
     // Prior on τ: HalfCauchy(0, 5)
     // Using log(τ) parameterization, so we need the Jacobian
-    let tau_prior = ((Variable::constant(-1.0)
-        * (Variable::constant(1.0) + (tau.clone() / Variable::constant(5.0))?.square()?)?.ln()?)?
-        + log_tau)?; // Jacobian adjustment
+    // Add numerical stability to prevent issues with very large/small tau
+    let tau_scaled = (tau.clone() / Variable::constant(5.0))?;
+    let tau_scaled_sq = tau_scaled.square()?;
+    let one_plus_tau_sq = (Variable::constant(1.0) + tau_scaled_sq)?;
+    let tau_prior = ((Variable::constant(-1.0) * one_plus_tau_sq.ln()?)? + log_tau)?; // Jacobian adjustment
 
     // Priors on standardized effects: ηⱼ ~ N(0, 1)
     let mut eta_priors = Variable::constant(0.0);
@@ -58,10 +60,15 @@ fn eight_schools_model(vars: &[Variable]) -> AutodiffResult<Variable> {
         let sigma_j = Variable::constant(sigma_obs[j]);
 
         let residual = (y_j - theta_j)?;
-        let log_prob_j = (Variable::constant(-0.5)
-            * (((residual.square()? / sigma_j.clone().square()?)?
-                + Variable::constant(2.0 * std::f64::consts::PI).ln()?)?
-                + (Variable::constant(2.0) * sigma_j.ln()?)?)?)?;
+
+        // Compute log probability with numerical stability
+        // log p(y|θ,σ) = -0.5 * [log(2πσ²) + (y-θ)²/σ²]
+        let sigma_j_sq = sigma_j.clone().square()?;
+        let two_pi = Variable::constant(2.0 * std::f64::consts::PI);
+        let normalizer = (two_pi * sigma_j_sq.clone())?.ln()?;
+        let standardized_resid_sq = (residual.square()? / sigma_j_sq)?;
+
+        let log_prob_j = (Variable::constant(-0.5) * (normalizer + standardized_resid_sq)?)?;
 
         likelihood = (likelihood + log_prob_j)?;
     }
@@ -92,6 +99,11 @@ fn transform_to_centered(samples: &[ParameterVector]) -> Vec<Vec<f64>> {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Initialize tracing for debugging
+    tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+        .init();
+
     println!("=== NUTS Example: Eight Schools Hierarchical Model ===\n");
 
     println!("This classic example from Rubin (1981) demonstrates:");

@@ -127,31 +127,47 @@ impl MassMatrixAdapter {
     /// is typically set to the inverse of the posterior covariance.
     ///
     /// # Returns
-    /// Inverse mass matrix, regularized for numerical stability.
+    /// Get the mass matrix (regularized covariance) for HMC/NUTS.
     ///
-    /// # Errors
-    /// Currently does not return errors, but uses Result for future extensibility.
-    pub fn get_mass_matrix_inv(&self) -> NutsResult<CovarianceMatrix> {
+    /// The mass matrix M is the covariance of the parameters. This matrix is used for:
+    /// - Momentum sampling: p ~ N(0, M)
+    /// - Kinetic energy: K(p) = 0.5 * p^T * M^(-1) * p  
+    /// - Position updates: θ = θ + ε * M^(-1) * p
+    ///
+    /// The `CovarianceMatrix` type internally maintains the Cholesky decomposition
+    /// for efficient operations.
+    ///
+    /// # Returns
+    /// Regularized covariance matrix to use as mass matrix.
+    pub fn get_mass_matrix(&self) -> NutsResult<CovarianceMatrix> {
         if self.num_samples < 2 {
             // Not enough samples - return identity
             return Ok(CovarianceMatrix::identity(self.dimension));
         }
 
-        let mut covariance = self.sample_covariance.clone();
-
         if self.use_dense_matrix {
             // Use full covariance matrix with regularization
-            covariance.add_regularization(self.regularization);
+            let mut mass_matrix = self.sample_covariance.clone();
+            mass_matrix.add_regularization(self.regularization);
+            Ok(mass_matrix)
         } else {
-            // For diagonal matrix, we need to zero out off-diagonal elements
-            // This is approximated by heavily regularizing the matrix
-            covariance.add_regularization(self.regularization * 100.0);
+            // Extract diagonal elements and create diagonal mass matrix
+            let diagonal = self.sample_covariance.diagonal();
+            
+            // Create identity matrix and scale by diagonal elements
+            let mut diagonal_matrix = CovarianceMatrix::identity(self.dimension);
+            
+            // Scale each dimension by its variance (diagonal element)
+            for i in 0..self.dimension {
+                let scale = diagonal[i].max(self.regularization); // Ensure positive
+                // For identity matrix, diagonal scaling is equivalent to outer product update
+                let mut basis = vec![0.0; self.dimension];
+                basis[i] = 1.0;
+                diagonal_matrix.update(&basis, scale - 1.0); // -1 because identity already has 1 on diagonal
+            }
+            
+            Ok(diagonal_matrix)
         }
-
-        // Try to invert the covariance matrix
-        // Note: We would need to implement try_inverse for CovarianceMatrix
-        // For now, return the regularized covariance as a placeholder
-        Ok(covariance)
     }
 
     /// Reset adapter for new adaptation window.
@@ -404,7 +420,7 @@ mod tests {
         assert_eq!(adapter.effective_samples(), 1);
 
         // Should return identity with single sample
-        let _mass_inv = adapter.get_mass_matrix_inv().unwrap();
+        let _mass_inv = adapter.get_mass_matrix().unwrap();
         // Note: We can't easily test the matrix values without implementing matrix access methods
         // This is a placeholder test to verify the method doesn't panic
     }
@@ -433,7 +449,7 @@ mod tests {
         assert_relative_eq!(*mean.get(1).unwrap(), 0.5, epsilon = 1e-10);
 
         // Mass matrix inverse should be computable
-        let _mass_inv = adapter.get_mass_matrix_inv().unwrap();
+        let _mass_inv = adapter.get_mass_matrix().unwrap();
         // Note: We can't easily test the matrix values without implementing matrix access methods
     }
 

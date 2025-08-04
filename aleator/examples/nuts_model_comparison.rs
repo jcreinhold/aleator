@@ -40,7 +40,7 @@ fn linear_model(x_data: Vec<f64>, y_data: Vec<f64>) -> impl Fn(&[Variable]) -> A
         // Priors
         let alpha_prior = (Variable::constant(-0.5) * (alpha.clone().square()? / Variable::constant(100.0))?)?;
         let beta_prior = (Variable::constant(-0.5) * (beta.clone().square()? / Variable::constant(100.0))?)?;
-        let log_sigma_prior = (Variable::constant(-0.5) * log_sigma.clone().square()?)?;
+        let log_sigma_prior = (Variable::constant(-0.5) * log_sigma.square()?)?;
 
         // Likelihood
         let mut likelihood = Variable::constant(0.0);
@@ -50,9 +50,14 @@ fn linear_model(x_data: Vec<f64>, y_data: Vec<f64>) -> impl Fn(&[Variable]) -> A
 
             let mu = (alpha.clone() + (beta.clone() * x.clone())?)?;
             let residual = (y - mu)?;
-            let log_prob_i = (Variable::constant(-0.5)
-                * (((residual.square()? / sigma.clone().square()?)? + Variable::constant(2.0 * PI).ln()?)?
-                    + (Variable::constant(2.0) * log_sigma.clone())?)?)?;
+
+            // Stable computation of normal log-likelihood
+            let sigma_sq = (sigma.clone().square()? + Variable::constant(1e-6))?;
+            let two_pi = Variable::constant(2.0 * PI);
+            let normalizer = (two_pi * sigma_sq.clone())?.ln()?;
+            let standardized_resid_sq = (residual.square()? / sigma_sq)?;
+
+            let log_prob_i = (Variable::constant(-0.5) * (normalizer + standardized_resid_sq)?)?;
 
             likelihood = (likelihood + log_prob_i)?;
         }
@@ -74,7 +79,7 @@ fn quadratic_model(x_data: Vec<f64>, y_data: Vec<f64>) -> impl Fn(&[Variable]) -
         let alpha_prior = (Variable::constant(-0.5) * (alpha.clone().square()? / Variable::constant(100.0))?)?;
         let beta_prior = (Variable::constant(-0.5) * (beta.clone().square()? / Variable::constant(100.0))?)?;
         let gamma_prior = (Variable::constant(-0.5) * (gamma.clone().square()? / Variable::constant(100.0))?)?;
-        let log_sigma_prior = (Variable::constant(-0.5) * log_sigma.clone().square()?)?;
+        let log_sigma_prior = (Variable::constant(-0.5) * log_sigma.square()?)?;
 
         // Likelihood
         let mut likelihood = Variable::constant(0.0);
@@ -85,9 +90,14 @@ fn quadratic_model(x_data: Vec<f64>, y_data: Vec<f64>) -> impl Fn(&[Variable]) -
             let x_squared = x.clone().square()?;
             let mu = ((alpha.clone() + (beta.clone() * x.clone())?)? + (gamma.clone() * x_squared)?)?;
             let residual = (y - mu)?;
-            let log_prob_i = (Variable::constant(-0.5)
-                * (((residual.square()? / sigma.clone().square()?)? + Variable::constant(2.0 * PI).ln()?)?
-                    + (Variable::constant(2.0) * log_sigma.clone())?)?)?;
+
+            // Stable computation of normal log-likelihood
+            let sigma_sq = (sigma.clone().square()? + Variable::constant(1e-6))?;
+            let two_pi = Variable::constant(2.0 * PI);
+            let normalizer = (two_pi * sigma_sq.clone())?.ln()?;
+            let standardized_resid_sq = (residual.square()? / sigma_sq)?;
+
+            let log_prob_i = (Variable::constant(-0.5) * (normalizer + standardized_resid_sq)?)?;
 
             likelihood = (likelihood + log_prob_i)?;
         }
@@ -162,6 +172,11 @@ fn compute_p_waic(samples: &[ParameterVector], x_data: &[f64], y_data: &[f64], i
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Initialize tracing for debugging
+    tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+        .init();
+
     println!("=== NUTS Example: Bayesian Model Comparison ===\n");
 
     println!("Comparing linear vs quadratic models on synthetic data");

@@ -379,15 +379,16 @@ impl SamplingMonitor {
         let mut warnings = Vec::new();
 
         // E-BFMI check
-        if energy.e_bfmi < 0.2 {
+        if energy.e_bfmi < 0.3 {
             warnings.push(QualityWarning::LowEBFMI {
                 value: energy.e_bfmi,
-                threshold: 0.2,
+                threshold: 0.3,
             });
         }
 
         // Divergence check
-        let divergence_rate = basic.n_divergent as f64 / basic.mean_tree_depth.max(1.0);
+        let n_samples = step_sizes.len().max(1);
+        let divergence_rate = basic.n_divergent as f64 / n_samples as f64;
         if divergence_rate > 0.01 {
             warnings.push(QualityWarning::HighDivergenceRate {
                 rate: divergence_rate,

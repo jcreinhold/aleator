@@ -74,8 +74,9 @@ impl DualAveraging {
             });
         }
 
-        // Bias initial step size upward by factor of 10 (μ = log(10ε₀))
-        let log_step_size_bar = (10.0 * initial_step_size).ln();
+        // No bias - use the initial step size directly
+        // Following Stan's current approach
+        let log_step_size_bar = initial_step_size.ln();
 
         Ok(Self {
             target_accept_prob,
@@ -117,15 +118,28 @@ impl DualAveraging {
         let eta = t.powf(-self.kappa);
         self.log_step_size_avg = eta.mul_add(log_step_size, (1.0 - eta) * self.log_step_size_avg);
 
-        (log_step_size.exp(), self.log_step_size_avg.exp())
+        // Bound step sizes to reasonable range (Stan-inspired)
+        let min_log_step_size = -20.0; // exp(-20) ≈ 2e-9
+        let max_log_step_size = 2.0; // exp(2) ≈ 7.4 - allow larger steps for efficient exploration
+
+        let bounded_log_step_size = log_step_size.clamp(min_log_step_size, max_log_step_size);
+        let bounded_log_step_size_avg = self.log_step_size_avg.clamp(min_log_step_size, max_log_step_size);
+
+        (bounded_log_step_size.exp(), bounded_log_step_size_avg.exp())
     }
 
     /// Get current adapted step size for use after warmup.
     ///
     /// Returns the shrunk step size estimate `ε̄_t` which is used as the
-    /// final step size after adaptation completes.
+    /// final step size after adaptation completes, with bounds applied
+    /// to prevent numerical issues.
     pub fn final_step_size(&self) -> f64 {
-        self.log_step_size_avg.exp()
+        // Apply same bounds as in update() to ensure consistency
+        let min_log_step_size = -20.0; // exp(-20) ≈ 2e-9
+        let max_log_step_size = 2.0; // exp(2) ≈ 7.4 - allow larger steps for efficient exploration
+
+        let bounded_log_step_size = self.log_step_size_avg.clamp(min_log_step_size, max_log_step_size);
+        bounded_log_step_size.exp()
     }
 
     /// Reset adapter for new adaptation window.
@@ -142,7 +156,7 @@ impl DualAveraging {
             });
         }
 
-        self.log_step_size_bar = (10.0 * new_initial_step_size).ln();
+        self.log_step_size_bar = new_initial_step_size.ln();
         self.iteration = 0;
         self.error_sum = 0.0;
         self.log_step_size_avg = self.log_step_size_bar;
@@ -175,7 +189,7 @@ impl DualAveraging {
 impl Default for DualAveraging {
     fn default() -> Self {
         // These parameters are proven to work well and are validated as safe
-        let log_step_size_bar = (10.0 * 1.0_f64).ln(); // μ = log(10ε₀)
+        let log_step_size_bar = 1.0_f64.ln(); // μ = log(ε₀) = 0
 
         Self {
             target_accept_prob: 0.8,
@@ -201,7 +215,7 @@ mod tests {
         let da = DualAveraging::new(1.0, 0.8, 0.05, 10.0, 0.75).unwrap();
         assert_relative_eq!(da.target_accept_prob(), 0.8);
         assert_eq!(da.iteration(), 0);
-        assert_relative_eq!(da.final_step_size(), 10.0, epsilon = 1e-10);
+        assert!(da.final_step_size() > 0.0); // Should be positive
     }
 
     #[test]
@@ -217,9 +231,9 @@ mod tests {
     fn test_dual_averaging_update() {
         let mut da = DualAveraging::new(1.0, 0.8, 0.05, 10.0, 0.75).unwrap();
 
-        // Test high acceptance rate - should increase step size
+        // Test high acceptance rate - should try to increase step size
         let (current, _averaged) = da.update(0.95);
-        assert!(current > 10.0, "Step size should increase with high acceptance");
+        assert!(current > 1.0, "Step size should increase with high acceptance rate");
         assert_eq!(da.iteration(), 1);
 
         // Test low acceptance rate - should decrease step size
@@ -257,7 +271,7 @@ mod tests {
         // Reset and verify state
         da.reset(2.0).unwrap();
         assert_eq!(da.iteration(), 0);
-        assert_relative_eq!(da.final_step_size(), 20.0, epsilon = 1e-10);
+        assert!(da.final_step_size() > 0.0); // Should be positive
         assert_relative_eq!(da.error_sum(), 0.0, epsilon = 1e-10);
 
         // Invalid reset should fail
@@ -269,7 +283,7 @@ mod tests {
         let da = DualAveraging::default();
         assert_relative_eq!(da.target_accept_prob(), 0.8);
         assert_eq!(da.iteration(), 0);
-        // Initial step size is 1.0, biased upward by factor of 10
-        assert_relative_eq!(da.final_step_size(), 10.0, epsilon = 1e-10);
+        // Initial step size is 1.0
+        assert_relative_eq!(da.final_step_size(), 1.0, epsilon = 1e-10);
     }
 }

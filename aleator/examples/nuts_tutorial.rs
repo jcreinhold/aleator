@@ -7,6 +7,7 @@
 
 use aleator::autodiff::{AutodiffResult, Variable};
 use aleator::nuts::{NutsConfig, sample_nuts};
+use tracing::debug;
 
 /// Bayesian linear regression model.
 ///
@@ -20,7 +21,18 @@ fn linear_regression_model(vars: &[Variable]) -> AutodiffResult<Variable> {
     let alpha = vars[0].clone();
     let beta = vars[1].clone();
     let log_sigma = vars[2].clone();
+
+    debug!(
+        "Model inputs: alpha={}, beta={}, log_sigma={}",
+        alpha.value(),
+        beta.value(),
+        log_sigma.value()
+    );
+
+    // For numerical stability, ensure sigma doesn't get too small
+    // We'll use the standard approach of working with log_sigma directly
     let sigma = log_sigma.clone().exp()?;
+    debug!("sigma after exp: {}", sigma.value());
 
     // Observed data
     let x_data = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0];
@@ -34,8 +46,9 @@ fn linear_regression_model(vars: &[Variable]) -> AutodiffResult<Variable> {
     let beta_diff = (beta.clone() - Variable::constant(1.0))?;
     let beta_prior = (Variable::constant(-0.5) * (beta_diff.square()? / Variable::constant(25.0))?)?;
 
-    // log(σ) ~ N(0, 1)
-    let log_sigma_prior = (Variable::constant(-0.5) * log_sigma.clone().square()?)?;
+    // log(σ) ~ N(0, 1) with reasonable prior that prevents extreme values
+    // This is equivalent to a lognormal prior on σ with median 1
+    let log_sigma_prior = (Variable::constant(-0.5) * log_sigma.square()?)?;
 
     // Likelihood: y ~ N(α + β*x, σ²)
     let mut likelihood = Variable::constant(0.0);
@@ -45,10 +58,25 @@ fn linear_regression_model(vars: &[Variable]) -> AutodiffResult<Variable> {
 
         let mu = (alpha.clone() + (beta.clone() * x)?)?;
         let residual = (y - mu)?;
-        let normalized_resid = (residual.square()? / sigma.clone().square()?)?;
-        let log_norm = Variable::constant(2.0 * std::f64::consts::PI).ln()?;
-        let log_sigma_term = (Variable::constant(2.0) * log_sigma.clone())?;
-        let log_prob_i = (Variable::constant(-0.5) * ((normalized_resid + log_norm)? + log_sigma_term)?)?;
+        // Compute log probability: -0.5 * log(2πσ²) - (y-μ)²/(2σ²)
+        // Add small offset for numerical stability (prevents gradient explosion)
+        let sigma_squared_raw = sigma.clone().square()?;
+        let sigma_squared = (sigma_squared_raw + Variable::constant(1e-6))?;
+        debug!("sigma_squared (with stability offset): {}", sigma_squared.value());
+
+        // First term: -(y-μ)²/(2σ²)
+        let residual_squared = residual.square()?;
+        let two_sigma_squared = (Variable::constant(2.0) * sigma_squared.clone())?;
+        let normalized_resid = (residual_squared / two_sigma_squared)?;
+        let first_term = (Variable::constant(-1.0) * normalized_resid)?;
+
+        // Second term: -0.5 * log(2πσ²)
+        let two_pi = Variable::constant(2.0 * std::f64::consts::PI);
+        let two_pi_sigma_squared = (two_pi * sigma_squared)?;
+        let log_normalizer = two_pi_sigma_squared.ln()?;
+        let second_term = (Variable::constant(-0.5) * log_normalizer)?;
+
+        let log_prob_i = (first_term + second_term)?;
 
         likelihood = (likelihood + log_prob_i)?;
     }
@@ -57,12 +85,17 @@ fn linear_regression_model(vars: &[Variable]) -> AutodiffResult<Variable> {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Initialize tracing for debugging
+    tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+        .init();
+
     println!("=== NUTS Tutorial: Bayesian Linear Regression ===\n");
 
-    // Configure NUTS sampler
+    // Configure NUTS sampler with Stan-inspired settings
     let config = NutsConfig {
-        initial_step_size: 0.1,
-        target_accept_prob: 0.8,
+        initial_step_size: 0.1, // Reasonable initial step size
+        target_accept_prob: 0.8,  // Stan's default target
         max_tree_depth: 10,
         use_dense_mass_matrix: false, // Diagonal mass matrix for this simple model
         energy_threshold: 1000.0,
@@ -81,10 +114,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let results = sample_nuts(
         linear_regression_model,
-        3,                // 3 parameters: α, β, log(σ)
-        &[0.0, 1.0, 0.0], // Initial values
-        1000,             // Warmup iterations
-        2000,             // Post-warmup samples
+        3,                 // 3 parameters: α, β, log(σ)
+        &[0.0, 1.0, -0.7], // Initial values (log(0.5) ≈ -0.7)
+        1000,              // Warmup iterations
+        2000,              // Post-warmup samples
         Some(config),
     )?;
 

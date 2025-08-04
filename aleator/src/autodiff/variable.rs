@@ -8,6 +8,7 @@ use crate::autodiff::error::{AutodiffError, AutodiffResult};
 use crate::autodiff::tape::{BinaryOpType, ComputationTape, UnaryOpType};
 use std::cell::RefCell;
 use std::rc::Rc;
+use tracing::{trace, warn};
 
 /// A tracked variable that records operations on a computation tape
 ///
@@ -112,7 +113,9 @@ impl Variable {
                 BinaryOpType::Multiply => self.value * other.value,
                 BinaryOpType::Subtract => self.value - other.value,
                 BinaryOpType::Divide => {
+                    trace!("Division operation: {} / {}", self.value, other.value);
                     if other.value.abs() < f64::EPSILON {
+                        warn!("Division by zero detected: divisor = {}", other.value);
                         return Err(AutodiffError::DivisionByZero);
                     }
                     self.value / other.value
@@ -123,7 +126,12 @@ impl Variable {
 
         // At least one is tracked - use the shared tape or create variables as needed
         let (result_tape, left_idx, right_idx) = if self.is_tracked && other.is_tracked {
-            // Both tracked - should use same tape
+            // Both tracked - verify they use the same tape
+            if !Rc::ptr_eq(&self.tape, &other.tape) {
+                return Err(AutodiffError::InvalidInput {
+                    message: "Cannot perform operations on variables from different tapes".to_string(),
+                });
+            }
             (Rc::clone(&self.tape), self.tape_index, other.tape_index)
         } else if self.is_tracked {
             // Self is tracked, other is constant - add constant to tape
@@ -144,7 +152,9 @@ impl Variable {
             BinaryOpType::Multiply => self.value * other.value,
             BinaryOpType::Subtract => self.value - other.value,
             BinaryOpType::Divide => {
+                trace!("Division operation (tracked): {} / {}", self.value, other.value);
                 if other.value.abs() < f64::EPSILON {
+                    warn!("Division by zero detected (tracked): divisor = {}", other.value);
                     return Err(AutodiffError::DivisionByZero);
                 }
                 self.value / other.value
@@ -193,16 +203,13 @@ impl Variable {
             UnaryOpType::Pow(exponent) => self.value.powf(exponent),
         };
 
-        // If this is a constant, create a new tape
-        let (use_tape, input_idx) = if self.is_tracked {
-            (Rc::clone(&self.tape), self.tape_index)
-        } else {
-            let new_tape = Rc::new(RefCell::new(ComputationTape::new()));
-            let mut tape_mut = new_tape.borrow_mut();
-            let idx = tape_mut.create_constant_variable(self.value)?;
-            drop(tape_mut);
-            (new_tape, idx)
-        };
+        // If this is a constant, just return a constant result
+        if !self.is_tracked {
+            return Ok(Self::constant(result_value));
+        }
+
+        // Otherwise, record the operation on the existing tape
+        let (use_tape, input_idx) = (Rc::clone(&self.tape), self.tape_index);
 
         let mut tape_mut = use_tape.borrow_mut();
         let result_index = tape_mut.record_unary_op(op_type, input_idx, result_value)?;
@@ -352,8 +359,24 @@ impl std::ops::Add<f64> for Variable {
     type Output = AutodiffResult<Self>;
 
     fn add(self, scalar: f64) -> Self::Output {
-        #[allow(clippy::arithmetic_side_effects)] // Intentional mathematical operation
-        (self + Self::constant(scalar))
+        if !self.is_tracked {
+            // Constant + constant = constant
+            return Ok(Self::constant(self.value + scalar));
+        }
+
+        // Tracked variable + constant: record operation on same tape
+        let mut tape_mut = self.tape.borrow_mut();
+        let scalar_idx = tape_mut.create_constant_variable(scalar)?;
+        let result_idx =
+            tape_mut.record_binary_op(BinaryOpType::Add, self.tape_index, scalar_idx, self.value + scalar)?;
+        drop(tape_mut);
+
+        Ok(Self {
+            value: self.value + scalar,
+            tape_index: result_idx,
+            tape: self.tape,
+            is_tracked: true,
+        })
     }
 }
 
@@ -361,8 +384,24 @@ impl std::ops::Mul<f64> for Variable {
     type Output = AutodiffResult<Self>;
 
     fn mul(self, scalar: f64) -> Self::Output {
-        #[allow(clippy::arithmetic_side_effects)] // Intentional mathematical operation
-        (self * Self::constant(scalar))
+        if !self.is_tracked {
+            // Constant * constant = constant
+            return Ok(Self::constant(self.value * scalar));
+        }
+
+        // Tracked variable * constant: record operation on same tape
+        let mut tape_mut = self.tape.borrow_mut();
+        let scalar_idx = tape_mut.create_constant_variable(scalar)?;
+        let result_idx =
+            tape_mut.record_binary_op(BinaryOpType::Multiply, self.tape_index, scalar_idx, self.value * scalar)?;
+        drop(tape_mut);
+
+        Ok(Self {
+            value: self.value * scalar,
+            tape_index: result_idx,
+            tape: self.tape,
+            is_tracked: true,
+        })
     }
 }
 
@@ -370,8 +409,24 @@ impl std::ops::Sub<f64> for Variable {
     type Output = AutodiffResult<Self>;
 
     fn sub(self, scalar: f64) -> Self::Output {
-        #[allow(clippy::arithmetic_side_effects)] // Intentional mathematical operation
-        (self - Self::constant(scalar))
+        if !self.is_tracked {
+            // Constant - constant = constant
+            return Ok(Self::constant(self.value - scalar));
+        }
+
+        // Tracked variable - constant: record operation on same tape
+        let mut tape_mut = self.tape.borrow_mut();
+        let scalar_idx = tape_mut.create_constant_variable(scalar)?;
+        let result_idx =
+            tape_mut.record_binary_op(BinaryOpType::Subtract, self.tape_index, scalar_idx, self.value - scalar)?;
+        drop(tape_mut);
+
+        Ok(Self {
+            value: self.value - scalar,
+            tape_index: result_idx,
+            tape: self.tape,
+            is_tracked: true,
+        })
     }
 }
 
@@ -379,8 +434,28 @@ impl std::ops::Div<f64> for Variable {
     type Output = AutodiffResult<Self>;
 
     fn div(self, scalar: f64) -> Self::Output {
-        #[allow(clippy::arithmetic_side_effects)] // Intentional mathematical operation
-        (self / Self::constant(scalar))
+        if scalar.abs() < f64::EPSILON {
+            return Err(AutodiffError::DivisionByZero);
+        }
+
+        if !self.is_tracked {
+            // Constant / constant = constant
+            return Ok(Self::constant(self.value / scalar));
+        }
+
+        // Tracked variable / constant: record operation on same tape
+        let mut tape_mut = self.tape.borrow_mut();
+        let scalar_idx = tape_mut.create_constant_variable(scalar)?;
+        let result_idx =
+            tape_mut.record_binary_op(BinaryOpType::Divide, self.tape_index, scalar_idx, self.value / scalar)?;
+        drop(tape_mut);
+
+        Ok(Self {
+            value: self.value / scalar,
+            tape_index: result_idx,
+            tape: self.tape,
+            is_tracked: true,
+        })
     }
 }
 
@@ -389,8 +464,7 @@ impl std::ops::Add<Variable> for f64 {
     type Output = AutodiffResult<Variable>;
 
     fn add(self, var: Variable) -> Self::Output {
-        #[allow(clippy::arithmetic_side_effects)] // Intentional mathematical operation
-        (Variable::constant(self) + var)
+        var.add(self) // Addition is commutative
     }
 }
 
@@ -398,8 +472,7 @@ impl std::ops::Mul<Variable> for f64 {
     type Output = AutodiffResult<Variable>;
 
     fn mul(self, var: Variable) -> Self::Output {
-        #[allow(clippy::arithmetic_side_effects)] // Intentional mathematical operation
-        (Variable::constant(self) * var)
+        var.mul(self) // Multiplication is commutative
     }
 }
 
@@ -407,8 +480,25 @@ impl std::ops::Sub<Variable> for f64 {
     type Output = AutodiffResult<Variable>;
 
     fn sub(self, var: Variable) -> Self::Output {
-        #[allow(clippy::arithmetic_side_effects)] // Intentional mathematical operation
-        (Variable::constant(self) - var)
+        if !var.is_tracked {
+            // Constant - constant = constant
+            return Ok(Variable::constant(self - var.value));
+        }
+
+        // Constant - tracked variable: record operation on same tape
+        let tape = var.tape;
+        let mut tape_mut = tape.borrow_mut();
+        let scalar_idx = tape_mut.create_constant_variable(self)?;
+        let result_idx =
+            tape_mut.record_binary_op(BinaryOpType::Subtract, scalar_idx, var.tape_index, self - var.value)?;
+        drop(tape_mut);
+
+        Ok(Variable {
+            value: self - var.value,
+            tape_index: result_idx,
+            tape,
+            is_tracked: true,
+        })
     }
 }
 
@@ -416,8 +506,29 @@ impl std::ops::Div<Variable> for f64 {
     type Output = AutodiffResult<Variable>;
 
     fn div(self, var: Variable) -> Self::Output {
-        #[allow(clippy::arithmetic_side_effects)] // Intentional mathematical operation
-        (Variable::constant(self) / var)
+        if var.value.abs() < Self::EPSILON {
+            return Err(AutodiffError::DivisionByZero);
+        }
+
+        if !var.is_tracked {
+            // Constant / constant = constant
+            return Ok(Variable::constant(self / var.value));
+        }
+
+        // Constant / tracked variable: record operation on same tape
+        let tape = var.tape;
+        let mut tape_mut = tape.borrow_mut();
+        let scalar_idx = tape_mut.create_constant_variable(self)?;
+        let result_idx =
+            tape_mut.record_binary_op(BinaryOpType::Divide, scalar_idx, var.tape_index, self / var.value)?;
+        drop(tape_mut);
+
+        Ok(Variable {
+            value: self / var.value,
+            tape_index: result_idx,
+            tape,
+            is_tracked: true,
+        })
     }
 }
 

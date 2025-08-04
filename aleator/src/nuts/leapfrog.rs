@@ -9,14 +9,14 @@
 //! The leapfrog algorithm integrates Hamilton's equations:
 //! ```text
 //! dθ/dt = ∂H/∂p = M^(-1) p
-//! dp/dt = -∂H/∂θ = ∇log π(θ)
+//! dp/dt = -∂H/∂θ = -∂U/∂θ = ∇log π(θ)
 //! ```
 //!
 //! The leapfrog steps are:
 //! ```text
-//! p(t + ε/2) = p(t) + (ε/2) ∇log π(θ(t))
+//! p(t + ε/2) = p(t) - (ε/2) ∇log π(θ(t))
 //! θ(t + ε) = θ(t) + ε M^(-1) p(t + ε/2)
-//! p(t + ε) = p(t + ε/2) + (ε/2) ∇log π(θ(t + ε))
+//! p(t + ε) = p(t + ε/2) - (ε/2) ∇log π(θ(t + ε))
 //! ```
 //!
 //! ## Key Properties
@@ -26,7 +26,7 @@
 //! - **Energy-conserving**: In exact arithmetic, conserves Hamiltonian energy
 //! - **Efficient**: O(1) memory usage, suitable for high-dimensional problems
 
-use crate::metropolis_hastings::linalg::{CovarianceMatrix, ParameterVector, ops::dot};
+use crate::metropolis_hastings::linalg::{CovarianceMatrix, ParameterVector};
 use crate::nuts::{
     error::{NutsError, NutsResult},
     hamiltonian::{HamiltonianState, LogProbabilityModel},
@@ -49,8 +49,8 @@ use tracing::{instrument, trace};
 pub struct LeapfrogIntegrator {
     /// Integration step size ε
     step_size: f64,
-    /// Inverse mass matrix M^(-1) for position updates
-    mass_matrix_inv: CovarianceMatrix,
+    /// Mass matrix M (not its inverse) for numerical stability
+    mass_matrix: CovarianceMatrix,
 }
 
 impl LeapfrogIntegrator {
@@ -59,7 +59,7 @@ impl LeapfrogIntegrator {
     /// # Arguments
     ///
     /// * `step_size` - Integration step size ε (must be positive)
-    /// * `mass_matrix_inv` - Inverse mass matrix M^(-1)
+    /// * `mass_matrix` - Mass matrix M
     ///
     /// # Returns
     ///
@@ -68,15 +68,12 @@ impl LeapfrogIntegrator {
     /// # Errors
     ///
     /// Returns error if step size is invalid
-    pub fn new(step_size: f64, mass_matrix_inv: CovarianceMatrix) -> NutsResult<Self> {
+    pub fn new(step_size: f64, mass_matrix: CovarianceMatrix) -> NutsResult<Self> {
         if !step_size.is_finite() || step_size <= 0.0 {
             return Err(NutsError::InvalidStepSize { step_size });
         }
 
-        Ok(Self {
-            step_size,
-            mass_matrix_inv,
-        })
+        Ok(Self { step_size, mass_matrix })
     }
 
     /// Perform one leapfrog step: (θ, p) → (θ', p').
@@ -86,9 +83,9 @@ impl LeapfrogIntegrator {
     ///
     /// ## Algorithm Steps
     ///
-    /// 1. **Half momentum step**: p₁/₂ = p₀ + (ε/2) ∇log π(θ₀)
+    /// 1. **Half momentum step**: p₁/₂ = p₀ - (ε/2) ∇log π(θ₀)
     /// 2. **Full position step**: θ₁ = θ₀ + ε M^(-1) p₁/₂
-    /// 3. **Half momentum step**: p₁ = p₁/₂ + (ε/2) ∇log π(θ₁)
+    /// 3. **Half momentum step**: p₁ = p₁/₂ - (ε/2) ∇log π(θ₁)
     ///
     /// # Arguments
     ///
@@ -104,14 +101,20 @@ impl LeapfrogIntegrator {
     /// Returns error if model evaluation fails or numerical instability occurs
     #[instrument(level = "trace", skip(self, state, model), fields(step_size = %self.step_size))]
     pub fn step(&self, state: &HamiltonianState, model: &dyn LogProbabilityModel) -> NutsResult<HamiltonianState> {
-        trace!("Starting leapfrog step");
+        trace!(
+            "Starting leapfrog step with state: position = {:?}, momentum = {:?}, energy = {}",
+            state.position.as_slice(),
+            state.momentum.as_slice(),
+            state.energy
+        );
 
         // Step 1: Half step for momentum using current gradient
         // p₁/₂ = p₀ + (ε/2) ∇log π(θ₀)
+        // Note: dp/dt = -∂H/∂θ = -∂U/∂θ = ∇log π(θ) since U = -log π
         let mut momentum_half = state.momentum.clone();
         let half_step = self.step_size * 0.5;
 
-        // Add (ε/2) * gradient to momentum
+        // Add (ε/2) * gradient to momentum (correct Hamiltonian dynamics)
         for i in 0..momentum_half.dim() {
             if let (Some(momentum_elem), Some(gradient_val)) = (
                 momentum_half.as_mut_slice().get_mut(i),
@@ -125,18 +128,25 @@ impl LeapfrogIntegrator {
         // θ₁ = θ₀ + ε M^(-1) p₁/₂
         let mut position_new = state.position.clone();
 
-        // For now, assume identity mass matrix: θ₁ = θ₀ + ε p₁/₂
-        // TODO: Implement full mass matrix multiplication when adaptation is added
+        // Solve M * v = p₁/₂ for v (which equals M^(-1) * p₁/₂)
+        // Clone mass_matrix to avoid borrowing issues
+        let mut mass_matrix = self.mass_matrix.clone();
+        let m_inv_p = mass_matrix.solve(momentum_half.as_slice())?;
+
+        // Update position: θ₁ = θ₀ + ε * v
         for i in 0..position_new.dim() {
-            if let (Some(pos_elem), Some(momentum_val)) =
-                (position_new.as_mut_slice().get_mut(i), momentum_half.as_slice().get(i))
-            {
-                *pos_elem += self.step_size * momentum_val;
+            if let (Some(pos_elem), Some(&v_i)) = (position_new.as_mut_slice().get_mut(i), m_inv_p.get(i)) {
+                *pos_elem += self.step_size * v_i;
             }
         }
 
         // Step 3: Compute gradient at new position
+        trace!("Computing gradient at new position: {:?}", position_new.as_slice());
         let (log_prob_new, gradient_new_vec) = model.log_prob_and_gradient(&position_new)?;
+        trace!(
+            "Gradient computation result: log_prob = {}, gradient = {:?}",
+            log_prob_new, gradient_new_vec
+        );
         let gradient_new = ParameterVector::from_slice(&gradient_new_vec);
 
         // Step 4: Half step for momentum using new gradient
@@ -152,8 +162,20 @@ impl LeapfrogIntegrator {
 
         // Step 5: Compute new energy
         let potential_energy = -log_prob_new;
-        let kinetic_energy = 0.5 * dot(momentum_new.as_slice(), momentum_new.as_slice());
+        // Properly compute kinetic energy using mass matrix
+        let kinetic_energy = self.compute_kinetic_energy(&momentum_new)?;
         let energy_new = potential_energy + kinetic_energy;
+
+        tracing::debug!(
+            log_prob_new = %log_prob_new,
+            potential_energy = %potential_energy,
+            kinetic_energy = %kinetic_energy,
+            energy_new = %energy_new,
+            position_new = ?position_new.as_slice(),
+            momentum_new = ?momentum_new.as_slice(),
+            gradient_new = ?gradient_new.as_slice(),
+            "Energy computation after leapfrog step"
+        );
 
         // Step 6: Check for numerical stability
         if !energy_new.is_finite() {
@@ -306,9 +328,9 @@ impl LeapfrogIntegrator {
     ///
     /// # Arguments
     ///
-    /// * `new_mass_matrix_inv` - New inverse mass matrix
-    pub fn set_mass_matrix_inv(&mut self, new_mass_matrix_inv: CovarianceMatrix) {
-        self.mass_matrix_inv = new_mass_matrix_inv;
+    /// * `new_mass_matrix` - New mass matrix
+    pub fn set_mass_matrix(&mut self, new_mass_matrix: CovarianceMatrix) {
+        self.mass_matrix = new_mass_matrix;
     }
 
     /// Get current step size.
@@ -316,9 +338,36 @@ impl LeapfrogIntegrator {
         self.step_size
     }
 
-    /// Get reference to mass matrix inverse.
-    pub const fn mass_matrix_inv(&self) -> &CovarianceMatrix {
-        &self.mass_matrix_inv
+    /// Get reference to mass matrix.
+    pub const fn mass_matrix(&self) -> &CovarianceMatrix {
+        &self.mass_matrix
+    }
+
+    /// Compute kinetic energy using the mass matrix.
+    ///
+    /// # Arguments
+    ///
+    /// * `momentum` - Momentum vector
+    ///
+    /// # Returns
+    ///
+    /// Kinetic energy K(p) = (1/2) * p^T * M^(-1) * p
+    fn compute_kinetic_energy(&self, momentum: &ParameterVector) -> NutsResult<f64> {
+        // Clone mass matrix to avoid borrowing issues
+        let mut mass_matrix = self.mass_matrix.clone();
+
+        // To compute K = 0.5 * p^T * M^(-1) * p, we solve M * v = p for v
+        // Then K = 0.5 * p^T * v
+        let v = mass_matrix.solve(momentum.as_slice())?;
+
+        let mut kinetic_energy = 0.0;
+        for i in 0..momentum.dim() {
+            if let (Some(&p_i), Some(&v_i)) = (momentum.as_slice().get(i), v.get(i)) {
+                kinetic_energy += p_i * v_i;
+            }
+        }
+
+        Ok(0.5 * kinetic_energy)
     }
 
     /// Check energy conservation for diagnostics.
@@ -371,35 +420,35 @@ mod tests {
 
     #[test]
     fn test_leapfrog_integrator_creation() {
-        let mass_matrix_inv = CovarianceMatrix::identity(1);
+        let mass_matrix = CovarianceMatrix::identity(1);
 
         // Valid step size should succeed
-        let integrator = LeapfrogIntegrator::new(0.1, mass_matrix_inv.clone());
+        let integrator = LeapfrogIntegrator::new(0.1, mass_matrix.clone());
         assert!(integrator.is_ok());
         assert_relative_eq!(integrator.unwrap().step_size(), 0.1);
 
         // Invalid step sizes should fail
-        let negative = LeapfrogIntegrator::new(-0.1, mass_matrix_inv.clone());
+        let negative = LeapfrogIntegrator::new(-0.1, mass_matrix.clone());
         assert!(negative.is_err());
 
-        let zero = LeapfrogIntegrator::new(0.0, mass_matrix_inv.clone());
+        let zero = LeapfrogIntegrator::new(0.0, mass_matrix.clone());
         assert!(zero.is_err());
 
-        let infinite = LeapfrogIntegrator::new(f64::INFINITY, mass_matrix_inv);
+        let infinite = LeapfrogIntegrator::new(f64::INFINITY, mass_matrix);
         assert!(infinite.is_err());
     }
 
     #[test]
     fn test_single_leapfrog_step() {
         let adapter = AutodiffModelAdapter::new(quadratic_model, 1);
-        let mass_matrix_inv = CovarianceMatrix::identity(1);
-        let integrator = LeapfrogIntegrator::new(0.1, mass_matrix_inv.clone()).unwrap();
+        let mass_matrix = CovarianceMatrix::identity(1);
+        let integrator = LeapfrogIntegrator::new(0.1, mass_matrix.clone()).unwrap();
 
         // Create initial state at position x = 1, momentum p = 0
         let position = ParameterVector::from_slice(&[1.0]);
         let momentum = ParameterVector::from_slice(&[0.0]);
         let initial_state =
-            crate::nuts::hamiltonian::HamiltonianState::with_momentum(position, momentum, &adapter, &mass_matrix_inv)
+            crate::nuts::hamiltonian::HamiltonianState::with_momentum(position, momentum, &adapter, &mass_matrix)
                 .unwrap();
 
         // Perform one leapfrog step
@@ -407,6 +456,13 @@ mod tests {
 
         // Check that state is valid and finite
         assert!(final_state.is_finite());
+
+        // Debug output
+        eprintln!("Initial position: {:?}", initial_state.position.as_slice());
+        eprintln!("Initial momentum: {:?}", initial_state.momentum.as_slice());
+        eprintln!("Initial gradient: {:?}", initial_state.gradient.as_slice());
+        eprintln!("Final position: {:?}", final_state.position.as_slice());
+        eprintln!("Final momentum: {:?}", final_state.momentum.as_slice());
 
         // For quadratic potential U(x) = 0.5*x^2, gradient is x
         // After one step with small step size, position should decrease slightly
@@ -416,15 +472,15 @@ mod tests {
     #[test]
     fn test_harmonic_oscillator_energy_conservation() {
         let adapter = AutodiffModelAdapter::new(harmonic_oscillator, 1);
-        let mass_matrix_inv = CovarianceMatrix::identity(1);
-        let integrator = LeapfrogIntegrator::new(0.01, mass_matrix_inv.clone()).unwrap();
+        let mass_matrix = CovarianceMatrix::identity(1);
+        let integrator = LeapfrogIntegrator::new(0.01, mass_matrix.clone()).unwrap();
 
         // Start at position q = 1, momentum p = 0
         // Total energy should be H = 0.5 * (0^2 + 1^2) = 0.5
         let position = ParameterVector::from_slice(&[1.0]);
         let momentum = ParameterVector::from_slice(&[0.0]);
         let initial_state =
-            crate::nuts::hamiltonian::HamiltonianState::with_momentum(position, momentum, &adapter, &mass_matrix_inv)
+            crate::nuts::hamiltonian::HamiltonianState::with_momentum(position, momentum, &adapter, &mass_matrix)
                 .unwrap();
 
         // Integrate for many steps
@@ -432,6 +488,9 @@ mod tests {
 
         // Check energy conservation (should be very good for small step size)
         let energy_error = LeapfrogIntegrator::energy_error(&initial_state, &final_state);
+        eprintln!("Initial energy: {}", initial_state.energy);
+        eprintln!("Final energy: {}", final_state.energy);
+        eprintln!("Energy error: {}", energy_error);
         assert!(energy_error < 0.01, "Energy error too large: {energy_error}");
 
         // Check that system is still finite and stable
@@ -469,8 +528,8 @@ mod tests {
 
     #[test]
     fn test_step_size_adaptation() {
-        let mass_matrix_inv = CovarianceMatrix::identity(1);
-        let mut integrator = LeapfrogIntegrator::new(0.1, mass_matrix_inv).unwrap();
+        let mass_matrix = CovarianceMatrix::identity(1);
+        let mut integrator = LeapfrogIntegrator::new(0.1, mass_matrix).unwrap();
 
         // Test valid step size update
         assert!(integrator.set_step_size(0.05).is_ok());
@@ -514,13 +573,13 @@ mod tests {
     #[test]
     fn test_multistep_vs_single_steps() {
         let adapter = AutodiffModelAdapter::new(quadratic_model, 1);
-        let mass_matrix_inv = CovarianceMatrix::identity(1);
-        let integrator = LeapfrogIntegrator::new(0.1, mass_matrix_inv.clone()).unwrap();
+        let mass_matrix = CovarianceMatrix::identity(1);
+        let integrator = LeapfrogIntegrator::new(0.1, mass_matrix.clone()).unwrap();
 
         let position = ParameterVector::from_slice(&[1.0]);
         let momentum = ParameterVector::from_slice(&[0.5]);
         let initial_state =
-            crate::nuts::hamiltonian::HamiltonianState::with_momentum(position, momentum, &adapter, &mass_matrix_inv)
+            crate::nuts::hamiltonian::HamiltonianState::with_momentum(position, momentum, &adapter, &mass_matrix)
                 .unwrap();
 
         // Multi-step integration
