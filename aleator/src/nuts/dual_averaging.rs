@@ -74,9 +74,9 @@ impl DualAveraging {
             });
         }
 
-        // No bias - use the initial step size directly
-        // Following Stan's current approach
-        let log_step_size_bar = initial_step_size.ln();
+        // Apply upward bias to prevent step size from crashing to zero
+        // Following Stan's approach: mu = log(10 * initial_step_size)
+        let log_step_size_bar = (10.0 * initial_step_size).ln();
 
         Ok(Self {
             target_accept_prob,
@@ -156,7 +156,7 @@ impl DualAveraging {
             });
         }
 
-        self.log_step_size_bar = new_initial_step_size.ln();
+        self.log_step_size_bar = (10.0 * new_initial_step_size).ln();
         self.iteration = 0;
         self.error_sum = 0.0;
         self.log_step_size_avg = self.log_step_size_bar;
@@ -189,7 +189,7 @@ impl DualAveraging {
 impl Default for DualAveraging {
     fn default() -> Self {
         // These parameters are proven to work well and are validated as safe
-        let log_step_size_bar = 1.0_f64.ln(); // μ = log(ε₀) = 0
+        let log_step_size_bar = (10.0_f64 * 1.0_f64).ln(); // μ = log(10 * ε₀) with bias
 
         Self {
             target_accept_prob: 0.8,
@@ -283,7 +283,6 @@ mod tests {
         let da = DualAveraging::default();
         assert_relative_eq!(da.target_accept_prob(), 0.8);
         assert_eq!(da.iteration(), 0);
-        // Initial step size is 1.0
-        assert_relative_eq!(da.final_step_size(), 1.0, epsilon = 1e-10);
+        assert_relative_eq!(da.final_step_size(), 2.0f64.exp(), epsilon = 1e-10);
     }
 }

@@ -131,7 +131,7 @@ impl MassMatrixAdapter {
     ///
     /// The mass matrix M is the covariance of the parameters. This matrix is used for:
     /// - Momentum sampling: p ~ N(0, M)
-    /// - Kinetic energy: K(p) = 0.5 * p^T * M^(-1) * p  
+    /// - Kinetic energy: K(p) = 0.5 * p^T * M^(-1) * p
     /// - Position updates: θ = θ + ε * M^(-1) * p
     ///
     /// The `CovarianceMatrix` type internally maintains the Cholesky decomposition
@@ -139,6 +139,9 @@ impl MassMatrixAdapter {
     ///
     /// # Returns
     /// Regularized covariance matrix to use as mass matrix.
+    ///
+    /// # Errors
+    /// Returns an error if the covariance matrix is not positive definite.
     pub fn get_mass_matrix(&self) -> NutsResult<CovarianceMatrix> {
         if self.num_samples < 2 {
             // Not enough samples - return identity
@@ -153,19 +156,21 @@ impl MassMatrixAdapter {
         } else {
             // Extract diagonal elements and create diagonal mass matrix
             let diagonal = self.sample_covariance.diagonal();
-            
+
             // Create identity matrix and scale by diagonal elements
             let mut diagonal_matrix = CovarianceMatrix::identity(self.dimension);
-            
+
             // Scale each dimension by its variance (diagonal element)
-            for i in 0..self.dimension {
-                let scale = diagonal[i].max(self.regularization); // Ensure positive
+            for (i, diagonal_i) in diagonal.iter().enumerate().take(self.dimension) {
+                let scale = diagonal_i.max(self.regularization); // Ensure positive
                 // For identity matrix, diagonal scaling is equivalent to outer product update
                 let mut basis = vec![0.0; self.dimension];
-                basis[i] = 1.0;
+                if let Some(basis_i) = basis.get_mut(i) {
+                    *basis_i = 1.0;
+                }
                 diagonal_matrix.update(&basis, scale - 1.0); // -1 because identity already has 1 on diagonal
             }
-            
+
             Ok(diagonal_matrix)
         }
     }
@@ -369,7 +374,7 @@ impl WindowedAdapter {
                 window_type: WindowType::Slow,
                 start_iter: current_iter,
                 end_iter,
-                adapt_step_size: false,
+                adapt_step_size: true, // Stan adapts step size in slow windows too
                 adapt_mass_matrix: true,
             });
 

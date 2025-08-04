@@ -230,14 +230,12 @@ impl TreeNode {
 
         // U-turn criterion: either dot product is negative
         let has_u_turn = pos_diff_dot_left_mom < 0.0 || pos_diff_dot_right_mom < 0.0;
-        
+
         trace!(
             "U-turn check: left_dot={:.6}, right_dot={:.6}, has_u_turn={}",
-            pos_diff_dot_left_mom,
-            pos_diff_dot_right_mom,
-            has_u_turn
+            pos_diff_dot_left_mom, pos_diff_dot_right_mom, has_u_turn
         );
-        
+
         Ok(has_u_turn)
     }
 
@@ -268,15 +266,12 @@ impl TreeNode {
         // Check for U-turn
         let has_u_turn = self.has_u_turn()?;
         let viable = !has_u_turn;
-        
+
         trace!(
             "Node viability: num_states={}, sum_accept_prob={:.6}, has_u_turn={}, viable={}",
-            self.num_states,
-            self.sum_accept_prob,
-            has_u_turn,
-            viable
+            self.num_states, self.sum_accept_prob, has_u_turn, viable
         );
-        
+
         Ok(viable)
     }
 
@@ -421,9 +416,9 @@ impl NutsTreeBuilder {
             // Compute acceptance probability relative to initial energy (like Stan)
             let energy_diff_from_initial = next_state.energy - self.initial_energy;
             let accept_prob = if energy_diff_from_initial < 0.0 {
-                1.0  // Energy decreased from initial
+                1.0 // Energy decreased from initial
             } else {
-                (-energy_diff_from_initial).exp()  // Standard Metropolis probability
+                (-energy_diff_from_initial).exp() // Standard Metropolis probability
             };
 
             trace!(
@@ -452,9 +447,9 @@ impl NutsTreeBuilder {
         // Choose the appropriate state for right subtree building
         // Always use the boundary state that connects the subtrees
         let right_start_state = if direction > 0 {
-            &left_subtree.right_state  // Forward: start from rightmost of left
+            &left_subtree.right_state // Forward: start from rightmost of left
         } else {
-            &left_subtree.left_state   // Backward: start from leftmost of left
+            &left_subtree.left_state // Backward: start from leftmost of left
         };
 
         let right_subtree = self.build_tree_recursive(

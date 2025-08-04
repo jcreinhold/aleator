@@ -296,6 +296,10 @@ pub enum CovarianceMatrix {
     Large(LargeCovariance),
 }
 
+// Ignore clippy warnings for arithmetic on indices which can't go out of bounds by design
+#[allow(clippy::arithmetic_side_effects)]
+#[allow(clippy::indexing_slicing)]
+#[allow(clippy::needless_range_loop)]
 impl CovarianceMatrix {
     /// Create identity covariance matrix.
     ///
@@ -421,20 +425,20 @@ impl CovarianceMatrix {
         match self {
             Self::Small(c) => {
                 let mut diag = vec![0.0; c.dim];
-                for i in 0..c.dim {
+                for (i, diag_i) in diag.iter_mut().enumerate().take(c.dim) {
                     let idx = packed_index(i, i);
                     if let Some(&elem) = c.data.get(idx) {
-                        diag[i] = elem;
+                        *diag_i = elem;
                     }
                 }
                 diag
             }
             Self::Large(c) => {
                 let mut diag = vec![0.0; c.dim];
-                for i in 0..c.dim {
+                for (i, diag_i) in diag.iter_mut().enumerate().take(c.dim) {
                     let idx = i * c.dim + i;
                     if let Some(&elem) = c.data.get(idx) {
-                        diag[i] = elem;
+                        *diag_i = elem;
                     }
                 }
                 diag
@@ -449,6 +453,7 @@ impl CovarianceMatrix {
 
         let mut result = vec![0.0; dim];
 
+        #[allow(clippy::indexing_slicing)] // Indexing is safe b/c iterating over the dimensions of the matrix
         match self {
             Self::Small(c) => {
                 // Use packed lower triangular format

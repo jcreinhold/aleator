@@ -490,7 +490,7 @@ mod tests {
         let energy_error = LeapfrogIntegrator::energy_error(&initial_state, &final_state);
         eprintln!("Initial energy: {}", initial_state.energy);
         eprintln!("Final energy: {}", final_state.energy);
-        eprintln!("Energy error: {}", energy_error);
+        eprintln!("Energy error: {energy_error}");
         assert!(energy_error < 0.01, "Energy error too large: {energy_error}");
 
         // Check that system is still finite and stable

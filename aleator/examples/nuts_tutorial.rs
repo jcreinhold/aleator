@@ -94,8 +94,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Configure NUTS sampler with Stan-inspired settings
     let config = NutsConfig {
-        initial_step_size: 0.1, // Reasonable initial step size
-        target_accept_prob: 0.8,  // Stan's default target
+        initial_step_size: 0.05, // Test with our stabilization fixes
+        target_accept_prob: 0.8, // Stan's default target
         max_tree_depth: 10,
         use_dense_mass_matrix: false, // Diagonal mass matrix for this simple model
         energy_threshold: 1000.0,

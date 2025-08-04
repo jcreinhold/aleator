@@ -75,11 +75,11 @@ impl HamiltonianState {
         rng: &mut Rng,
     ) -> NutsResult<Self> {
         tracing::debug!("HamiltonianState::new at position: {:?}", position.as_slice());
-        
+
         // Compute log-probability and gradient at position
         let (log_prob, gradient_vec) = model.log_prob_and_gradient(&position)?;
         let gradient = ParameterVector::from_slice(&gradient_vec);
-        
+
         tracing::debug!(
             "Initial model evaluation: log_prob = {}, gradient = {:?}",
             log_prob,
@@ -94,12 +94,10 @@ impl HamiltonianState {
         let potential_energy = -log_prob;
         let kinetic_energy = compute_kinetic_energy(&momentum, mass_matrix)?;
         let energy = potential_energy + kinetic_energy;
-        
+
         trace!(
             "Energy computation: potential = {}, kinetic = {}, total = {}",
-            potential_energy,
-            kinetic_energy,
-            energy
+            potential_energy, kinetic_energy, energy
         );
 
         Ok(Self {
@@ -335,7 +333,7 @@ where
 ///
 /// # Arguments
 ///
-/// * `mass_matrix` - Mass matrix M 
+/// * `mass_matrix` - Mass matrix M
 /// * `rng` - Random number generator
 ///
 /// # Returns
@@ -350,10 +348,10 @@ fn sample_momentum(mass_matrix: &CovarianceMatrix, rng: &mut Rng) -> NutsResult<
 
     // Sample standard normal values
     let mut z = vec![0.0; dim];
-    for i in 0..dim {
-        z[i] = sample_standard_normal(rng);
+    for z_i in z.iter_mut().take(dim) {
+        *z_i = sample_standard_normal(rng);
     }
-    
+
     // To sample p ~ N(0, M), we use p = L * z where L is Cholesky of M
     // and z ~ N(0, I)
     let mut mass_matrix_clone = mass_matrix.clone();

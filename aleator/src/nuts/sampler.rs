@@ -167,7 +167,7 @@ impl NutsSampler {
         )?;
 
         // Sample final state from tree (multinomial sampling)
-        let final_state = self.sample_from_tree(&tree, &initial_state)?;
+        let final_state = Self::sample_from_tree(&tree, &initial_state)?;
 
         // Compute acceptance probability for adaptation
         // If no states were accepted, use a small value to encourage smaller step sizes
@@ -182,10 +182,13 @@ impl NutsSampler {
         } else {
             Self::compute_acceptance_probability(&tree)
         };
-        
+
         tracing::trace!(
             "Tree stats: depth={}, num_states={}, sum_accept_prob={:.3}, computed_accept_prob={:.3}",
-            tree.tree_depth, tree.num_states, tree.sum_accept_prob, accept_prob
+            tree.tree_depth,
+            tree.num_states,
+            tree.sum_accept_prob,
+            accept_prob
         );
 
         // Detect divergences
@@ -278,7 +281,7 @@ impl NutsSampler {
     }
 
     /// Sample final state from the built tree using multinomial sampling.
-    fn sample_from_tree(&mut self, tree: &TreeNode, fallback: &HamiltonianState) -> NutsResult<HamiltonianState> {
+    fn sample_from_tree(tree: &TreeNode, fallback: &HamiltonianState) -> NutsResult<HamiltonianState> {
         // Use the proper multinomial sample state from tree construction
         // The tree.sample_state was selected using weighted sampling in TreeNode::combine()
         if tree.num_states > 0 {
@@ -294,14 +297,14 @@ impl NutsSampler {
         if tree.num_states == 0 {
             return 0.0;
         }
-        
-        // If we only have the initial state (tree_depth = 0), 
+
+        // If we only have the initial state (tree_depth = 0),
         // it means we couldn't build any trajectory
         if tree.tree_depth == 0 && tree.num_states == 1 {
             // Return a low acceptance probability to encourage smaller step sizes
             return 0.1;
         }
-        
+
         // For NUTS, the acceptance statistic should be the average acceptance
         // probability across all states in the trajectory
         tree.sum_accept_prob / tree.num_states as f64
@@ -333,16 +336,20 @@ impl NutsSampler {
             // Don't cap step size - let dual averaging find the optimal value
             let _ = self.integrator.set_step_size(current_step_size);
             sample_info.step_size = current_step_size;
-            
+
             tracing::debug!(
                 "Step size adaptation: accept_prob={:.3}, current_step={:.6}, avg_step={:.6}",
-                accept_prob, current_step_size, avg_step_size
+                accept_prob,
+                current_step_size,
+                avg_step_size
             );
 
             // Reset step size adaptation at end of window
+            // Stan uses 10x the average step size for next window initialization
             if should_advance {
-                let _ = self.integrator.set_step_size(avg_step_size);
-                self.dual_averaging.reset(avg_step_size)?;
+                let new_initial_step_size = 10.0 * avg_step_size;
+                let _ = self.integrator.set_step_size(new_initial_step_size);
+                self.dual_averaging.reset(new_initial_step_size)?;
             }
         }
 
@@ -474,22 +481,24 @@ impl NutsDiagnostics {
             .map(|info| (info.energy - mean_energy).powi(2))
             .sum::<f64>()
             / n_samples;
-            
+
         let energy_transition_variance = if sample_info.len() > 1 {
             let energy_diffs: Vec<f64> = sample_info
                 .windows(2)
-                .map(|w| w[1].energy - w[0].energy)
+                .filter_map(|w| {
+                    if let [prev, curr] = w {
+                        Some(curr.energy - prev.energy)
+                    } else {
+                        None
+                    }
+                })
                 .collect();
             let mean_diff = energy_diffs.iter().sum::<f64>() / energy_diffs.len() as f64;
-            energy_diffs
-                .iter()
-                .map(|diff| (diff - mean_diff).powi(2))
-                .sum::<f64>()
-                / energy_diffs.len() as f64
+            energy_diffs.iter().map(|diff| (diff - mean_diff).powi(2)).sum::<f64>() / energy_diffs.len() as f64
         } else {
             0.0
         };
-        
+
         let e_bfmi = if energy_variance > 0.0 {
             energy_transition_variance / energy_variance
         } else {
