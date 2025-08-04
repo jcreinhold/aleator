@@ -107,19 +107,23 @@
 //! - Hoffman, M. D., & Gelman, A. (2014). The No-U-turn sampler: adaptively setting path lengths in Hamiltonian Monte Carlo. *Journal of Machine Learning Research*, 15(1), 1593-1623.
 //! - Stan Development Team (2023). *Stan Modeling Language Users Guide and Reference Manual*.
 
+pub mod diagnostics;
 pub mod dual_averaging;
 pub mod error;
 pub mod hamiltonian;
 pub mod leapfrog;
 pub mod mass_matrix;
+pub mod monitor;
 pub mod sampler;
 pub mod tree;
 
 // Re-export main API for convenient use
+pub use diagnostics::{MultiChainDiagnostics, QualityWarning, SamplingMonitor};
 pub use dual_averaging::DualAveraging;
 pub use error::{NutsError, NutsResult};
 pub use hamiltonian::{AutodiffModelAdapter, HamiltonianState, LogProbabilityModel};
 pub use leapfrog::LeapfrogIntegrator;
 pub use mass_matrix::{AdaptationWindow, MassMatrixAdapter, WindowType, WindowedAdapter};
+pub use monitor::{AdaptiveTerminationCallback, PrintProgressCallback, ProgressMonitor, SamplingCallback};
 pub use sampler::{NutsConfig, NutsDiagnostics, NutsSampleInfo, NutsSampler, NutsSamplingResults, sample_nuts};
 pub use tree::{NutsTreeBuilder, TreeNode, build_nuts_trajectory};

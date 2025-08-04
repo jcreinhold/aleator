@@ -6,6 +6,7 @@
 
 use crate::metropolis_hastings::linalg::{CovarianceMatrix, ParameterVector};
 use crate::nuts::{
+    diagnostics::SamplingMonitor,
     dual_averaging::DualAveraging,
     error::{NutsError, NutsResult},
     hamiltonian::{AutodiffModelAdapter, HamiltonianState, LogProbabilityModel},
@@ -241,6 +242,13 @@ impl NutsSampler {
             current_state = new_state;
         }
 
+        // Extract warmup info if available (before moving sample_info)
+        let warmup_sample_info = if num_warmup > 0 && sample_info.len() >= num_warmup {
+            sample_info.get(..num_warmup).map(<[NutsSampleInfo]>::to_vec)
+        } else {
+            None
+        };
+
         // Compute final diagnostics
         let diagnostics = NutsDiagnostics::from_sample_info(&sample_info);
 
@@ -250,6 +258,7 @@ impl NutsSampler {
             final_step_size: self.integrator.step_size(),
             final_mass_matrix: self.integrator.mass_matrix_inv().clone(),
             diagnostics,
+            warmup_sample_info,
         })
     }
 
@@ -362,6 +371,25 @@ pub struct NutsSamplingResults {
     pub final_mass_matrix: CovarianceMatrix,
     /// Sampling diagnostics and quality metrics
     pub diagnostics: NutsDiagnostics,
+    /// Warmup sample information for adaptation monitoring
+    pub warmup_sample_info: Option<Vec<NutsSampleInfo>>,
+}
+
+impl NutsSamplingResults {
+    /// Create advanced diagnostics with comprehensive monitoring.
+    ///
+    /// # Returns
+    /// Advanced sampling monitor with quality warnings and detailed statistics.
+    pub fn advanced_diagnostics(&self) -> SamplingMonitor {
+        // Split sample info for post-warmup samples
+        let post_warmup_info = if let Some(ref warmup) = self.warmup_sample_info {
+            self.sample_info.get(warmup.len()..).unwrap_or(&self.sample_info)
+        } else {
+            &self.sample_info
+        };
+
+        SamplingMonitor::from_sampling_results(post_warmup_info, &self.samples, self.warmup_sample_info.as_deref())
+    }
 }
 
 /// NUTS-specific diagnostics for monitoring sampling quality.
@@ -556,6 +584,8 @@ mod tests {
         let results = result.unwrap();
         assert_eq!(results.samples.len(), 5);
         assert_eq!(results.sample_info.len(), 15); // warmup + samples
+        assert!(results.warmup_sample_info.is_some());
+        assert_eq!(results.warmup_sample_info.as_ref().unwrap().len(), 10);
     }
 
     #[test]
