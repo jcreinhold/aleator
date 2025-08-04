@@ -16,10 +16,10 @@ use crate::nuts::error::{NutsError, NutsResult};
 /// and supports both full and diagonal mass matrices.
 #[derive(Clone, Debug)]
 pub struct MassMatrixAdapter {
-    /// Current estimate of parameter covariance matrix
-    sample_covariance: CovarianceMatrix,
     /// Running mean of parameters (`μ_n`)
     running_mean: ParameterVector,
+    /// M2 matrix for Welford's algorithm (sum of squared deviations)
+    m2_matrix: Vec<Vec<f64>>,
     /// Number of samples used for estimation
     num_samples: usize,
     /// Regularization parameter for numerical stability
@@ -30,6 +30,9 @@ pub struct MassMatrixAdapter {
     dimension: usize,
 }
 
+#[allow(clippy::arithmetic_side_effects)]
+#[allow(clippy::indexing_slicing)]
+#[allow(clippy::needless_range_loop)]
 impl MassMatrixAdapter {
     /// Create new mass matrix adapter.
     ///
@@ -56,8 +59,8 @@ impl MassMatrixAdapter {
         }
 
         Ok(Self {
-            sample_covariance: CovarianceMatrix::identity(dimension),
             running_mean: ParameterVector::zeros(dimension),
+            m2_matrix: vec![vec![0.0; dimension]; dimension],
             num_samples: 0,
             regularization,
             use_dense_matrix,
@@ -69,7 +72,8 @@ impl MassMatrixAdapter {
     ///
     /// Uses Welford's online algorithm for numerical stability:
     /// - `μ_n` = μ_{n-1} + (`x_n` - μ_{n-1})/n
-    /// - `Σ_n` = Σ_{n-1} + (`x_n` - μ_{n-1})(x_n - `μ_n)^T` / n
+    /// - `M2_n` = M2_{n-1} + (`x_n` - μ_{n-1})(x_n - `μ_n)^T`
+    /// - `Σ_n` = M2_n/(n-1)
     ///
     /// # Arguments
     /// * `sample` - Parameter vector sample to incorporate
@@ -87,46 +91,40 @@ impl MassMatrixAdapter {
         self.num_samples = self.num_samples.saturating_add(1);
         let n = self.num_samples as f64;
 
-        // Update running mean: μ_n = μ_{n-1} + (x_n - μ_{n-1})/n
-        let mut delta = ParameterVector::zeros(self.dimension);
+        // Welford's algorithm for numerically stable variance computation
+        // Step 1: Compute delta_old = x - mean_old
+        let mut delta_old = vec![0.0; self.dimension];
         for i in 0..self.dimension {
             if let (Some(&sample_val), Some(&mean_val)) = (sample.get(i), self.running_mean.get(i)) {
-                if let Some(delta_elem) = delta.as_mut_slice().get_mut(i) {
-                    *delta_elem = sample_val - mean_val;
-                }
+                delta_old[i] = sample_val - mean_val;
             }
         }
 
+        // Step 2: Update mean: mean_new = mean_old + delta_old / n
         for i in 0..self.dimension {
-            if let (Some(mean_elem), Some(&delta_val)) = (self.running_mean.get_mut(i), delta.get(i)) {
-                *mean_elem += delta_val / n;
+            if let Some(mean_elem) = self.running_mean.get_mut(i) {
+                *mean_elem += delta_old[i] / n;
             }
         }
 
-        // Update covariance using Welford's algorithm
-        if self.num_samples > 1 {
-            let mut delta2 = ParameterVector::zeros(self.dimension);
-            for i in 0..self.dimension {
-                if let (Some(&sample_val), Some(&mean_val)) = (sample.get(i), self.running_mean.get(i)) {
-                    if let Some(delta2_elem) = delta2.as_mut_slice().get_mut(i) {
-                        *delta2_elem = sample_val - mean_val;
-                    }
-                }
+        // Step 3: Compute delta_new = x - mean_new
+        let mut delta_new = vec![0.0; self.dimension];
+        for i in 0..self.dimension {
+            if let (Some(&sample_val), Some(&mean_val)) = (sample.get(i), self.running_mean.get(i)) {
+                delta_new[i] = sample_val - mean_val;
             }
+        }
 
-            // Update covariance matrix with outer product
-            self.sample_covariance.outer_product_update(&delta, 1.0 / n)?;
+        // Step 4: Update M2 matrix: M2[i,j] += delta_old[i] * delta_new[j]
+        for i in 0..self.dimension {
+            for j in 0..self.dimension {
+                self.m2_matrix[i][j] += delta_old[i] * delta_new[j];
+            }
         }
 
         Ok(())
     }
 
-    /// Get current mass matrix inverse for use in leapfrog integration.
-    ///
-    /// Returns M^(-1) where M is the mass matrix. For HMC, the mass matrix
-    /// is typically set to the inverse of the posterior covariance.
-    ///
-    /// # Returns
     /// Get the mass matrix (regularized covariance) for HMC/NUTS.
     ///
     /// The mass matrix M is the covariance of the parameters. This matrix is used for:
@@ -134,8 +132,8 @@ impl MassMatrixAdapter {
     /// - Kinetic energy: K(p) = 0.5 * p^T * M^(-1) * p
     /// - Position updates: θ = θ + ε * M^(-1) * p
     ///
-    /// The `CovarianceMatrix` type internally maintains the Cholesky decomposition
-    /// for efficient operations.
+    /// The covariance is computed from the M2 matrix using:
+    /// Σ[i,j] = M2[i,j] / (n-1)
     ///
     /// # Returns
     /// Regularized covariance matrix to use as mass matrix.
@@ -148,37 +146,80 @@ impl MassMatrixAdapter {
             return Ok(CovarianceMatrix::identity(self.dimension));
         }
 
-        if self.use_dense_matrix {
-            // Use full covariance matrix with regularization
-            let mut mass_matrix = self.sample_covariance.clone();
-            mass_matrix.add_regularization(self.regularization);
-            Ok(mass_matrix)
-        } else {
-            // Extract diagonal elements and create diagonal mass matrix
-            let diagonal = self.sample_covariance.diagonal();
+        // Compute covariance from M2 matrix: Σ[i,j] = M2[i,j] / (n-1)
+        let divisor = (self.num_samples - 1) as f64;
+        let mut covariance_data = vec![0.0; self.dimension * self.dimension];
 
-            // Create identity matrix and scale by diagonal elements
+        for i in 0..self.dimension {
+            for j in 0..self.dimension {
+                let idx = i * self.dimension + j;
+                covariance_data[idx] = self.m2_matrix[i][j] / divisor;
+            }
+        }
+
+        // Create covariance matrix from computed values
+        let mut mass_matrix = if self.use_dense_matrix {
+            // Use full covariance matrix
+            let mut matrix = CovarianceMatrix::identity(self.dimension);
+
+            // Update matrix with computed covariance
+            // We need to decompose the covariance into a sum of outer products
+            // For now, directly update the matrix elements
+            for i in 0..self.dimension {
+                for j in 0..=i {
+                    let value = self.m2_matrix[i][j] / divisor;
+                    // To set element (i,j), we can use a rank-1 update
+                    // This is not the most efficient but works with the existing API
+                    if i == j {
+                        // Diagonal element: add (value - 1) since identity has 1
+                        let mut basis = vec![0.0; self.dimension];
+                        basis[i] = 1.0;
+                        matrix.update(&basis, value - 1.0);
+                    } else if value.abs() > 1e-10 {
+                        // Off-diagonal element: use two rank-1 updates
+                        // value = 0.5 * (e_i * e_j^T + e_j * e_i^T)
+                        let mut e_i = vec![0.0; self.dimension];
+                        let mut e_j = vec![0.0; self.dimension];
+                        e_i[i] = 1.0;
+                        e_j[j] = 1.0;
+
+                        // Add e_i * e_j^T contribution
+                        let mut basis = vec![0.0; self.dimension];
+                        basis[i] = e_j[j];
+                        basis[j] = e_i[i];
+                        matrix.update(&basis, value * 0.5);
+                    }
+                }
+            }
+
+            matrix
+        } else {
+            // Create diagonal mass matrix
             let mut diagonal_matrix = CovarianceMatrix::identity(self.dimension);
 
-            // Scale each dimension by its variance (diagonal element)
-            for (i, diagonal_i) in diagonal.iter().enumerate().take(self.dimension) {
-                let scale = diagonal_i.max(self.regularization); // Ensure positive
-                // For identity matrix, diagonal scaling is equivalent to outer product update
+            // Extract and use only diagonal elements
+            for i in 0..self.dimension {
+                let variance = self.m2_matrix[i][i] / divisor;
+                let scale = variance.max(self.regularization); // Ensure positive
+
+                // Update diagonal element
                 let mut basis = vec![0.0; self.dimension];
-                if let Some(basis_i) = basis.get_mut(i) {
-                    *basis_i = 1.0;
-                }
+                basis[i] = 1.0;
                 diagonal_matrix.update(&basis, scale - 1.0); // -1 because identity already has 1 on diagonal
             }
 
-            Ok(diagonal_matrix)
-        }
+            diagonal_matrix
+        };
+
+        // Add regularization for numerical stability
+        mass_matrix.add_regularization(self.regularization);
+        Ok(mass_matrix)
     }
 
     /// Reset adapter for new adaptation window.
     pub fn reset(&mut self) {
-        self.sample_covariance = CovarianceMatrix::identity(self.dimension);
         self.running_mean = ParameterVector::zeros(self.dimension);
+        self.m2_matrix = vec![vec![0.0; self.dimension]; self.dimension];
         self.num_samples = 0;
     }
 
@@ -192,9 +233,39 @@ impl MassMatrixAdapter {
         &self.running_mean
     }
 
-    /// Get current covariance estimate.
-    pub const fn sample_covariance(&self) -> &CovarianceMatrix {
-        &self.sample_covariance
+    /// Get current covariance estimate as a matrix.
+    /// Note: This computes the covariance from the M2 matrix.
+    pub fn sample_covariance(&self) -> Vec<Vec<f64>> {
+        if self.num_samples < 2 {
+            // Return identity matrix
+            let mut identity = vec![vec![0.0; self.dimension]; self.dimension];
+            for i in 0..self.dimension {
+                identity[i][i] = 1.0;
+            }
+            return identity;
+        }
+
+        let divisor = (self.num_samples - 1) as f64;
+        let mut covariance = vec![vec![0.0; self.dimension]; self.dimension];
+
+        for i in 0..self.dimension {
+            for j in 0..self.dimension {
+                covariance[i][j] = self.m2_matrix[i][j] / divisor;
+            }
+        }
+
+        covariance
+    }
+
+    /// Get diagonal of covariance estimate.
+    #[allow(clippy::arithmetic_side_effects)]
+    pub fn diagonal(&self) -> Vec<f64> {
+        if self.num_samples < 2 {
+            vec![1.0; self.dimension]
+        } else {
+            let divisor = (self.num_samples - 1) as f64;
+            (0..self.dimension).map(|i| self.m2_matrix[i][i] / divisor).collect()
+        }
     }
 
     /// Whether adapter uses dense or diagonal mass matrices.
@@ -334,41 +405,61 @@ impl WindowedAdapter {
         self.total_iterations
     }
 
+    /// Get the window schedule (for testing/debugging).
+    pub fn get_windows(&self) -> &[AdaptationWindow] {
+        &self.window_schedule
+    }
+
     /// Create window schedule following Stan's approach.
     ///
-    /// Schedule:
-    /// 1. Initial fast: iterations 0-74 (75 iters)
-    /// 2. Slow windows: 75-424, 425-774 (350, 350 iters)
-    /// 3. Final fast: 775-999 (225 iters)
+    /// Schedule for 1000 iterations:
+    /// 1. Initial fast: iterations 0-149 (15%)
+    /// 2. Slow windows: 150-899 (75%) with doubling intervals
+    /// 3. Final fast: 900-999 (10%)
     fn create_window_schedule(max_iters: usize) -> Vec<AdaptationWindow> {
-        let mut schedule = Vec::new();
+        // Pre-allocate with reasonable capacity to avoid repeated allocations
+        let mut schedule = Vec::with_capacity(15); // Typically need ~10-15 windows
 
-        // Initial fast adaptation (first 75 iterations)
+        // Stan uses 15% initial fast, 75% slow, 10% final fast
+        let initial_fast_iters = (max_iters as f64 * 0.15).round() as usize;
+        let final_fast_iters = (max_iters as f64 * 0.10).round() as usize;
+        let slow_iters = max_iters
+            .saturating_sub(initial_fast_iters)
+            .saturating_sub(final_fast_iters);
+
+        // Initial fast adaptation (15% of iterations)
         schedule.push(AdaptationWindow {
             window_type: WindowType::Fast,
             start_iter: 0,
-            end_iter: 75.min(max_iters),
+            end_iter: initial_fast_iters.min(max_iters),
             adapt_step_size: true,
             adapt_mass_matrix: false,
         });
 
-        if max_iters <= 75 {
+        if max_iters <= initial_fast_iters {
             return schedule;
         }
 
-        // Calculate remaining iterations for slow adaptation
-        let remaining = max_iters.saturating_sub(75);
-        let final_fast_iters = (remaining / 4).max(50); // At least 50, up to 1/4 remaining
-        let slow_iters = remaining.saturating_sub(final_fast_iters);
+        // Slow adaptation windows with doubling intervals
+        // Stan uses: base window 25, then 50, 100, 200, 400, etc.
+        let mut current_iter = initial_fast_iters;
+        let slow_end = initial_fast_iters.saturating_add(slow_iters);
 
-        // Slow adaptation windows (expanding intervals)
-        let mut current_iter = 75;
-        let mut window_size = slow_iters / 2; // Start with half of slow period
+        // Use doubling window sizes: 25, 50, 100, 200, 400, ...
+        for power in 0..10 {
+            // 10 iterations is more than enough (25 * 2^9 = 12,800)
+            if current_iter >= slow_end {
+                break;
+            }
 
-        while current_iter < slow_iters.saturating_add(75) {
-            let end_iter = current_iter
-                .saturating_add(window_size)
-                .min(slow_iters.saturating_add(75));
+            let base_size = 25;
+            let window_size = (base_size << power).min(slow_end.saturating_sub(current_iter));
+
+            if window_size == 0 {
+                break;
+            }
+
+            let end_iter = current_iter.saturating_add(window_size).min(slow_end);
 
             schedule.push(AdaptationWindow {
                 window_type: WindowType::Slow,
@@ -379,11 +470,9 @@ impl WindowedAdapter {
             });
 
             current_iter = end_iter;
-            let remaining_in_slow = slow_iters.saturating_sub(current_iter.saturating_sub(75));
-            window_size = window_size.saturating_mul(2).min(remaining_in_slow);
         }
 
-        // Final fast adaptation
+        // Final fast adaptation (10% of iterations)
         if current_iter < max_iters {
             schedule.push(AdaptationWindow {
                 window_type: WindowType::Fast,
@@ -501,16 +590,16 @@ mod tests {
         assert_eq!(adapter.current_window().window_type, WindowType::Fast);
         assert_eq!(adapter.current_window().start_iter, 0);
 
-        // Progress through initial fast window (iterations 0-74)
-        for i in 0..75 {
+        // Progress through initial fast window (iterations 0-149)
+        for i in 0..150 {
             adapter.update_iteration();
-            if i < 74 {
-                // iterations 0-73 should not advance
+            if i < 149 {
+                // iterations 0-148 should not advance
                 assert!(!adapter.should_advance_window());
             }
         }
 
-        // At iteration 75, should be ready to advance to slow window
+        // After 150 iterations, should be ready to advance to slow window
         assert!(adapter.should_advance_window());
         assert!(adapter.advance_window());
         assert_eq!(adapter.current_window().window_type, WindowType::Slow);

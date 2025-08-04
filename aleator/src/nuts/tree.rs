@@ -35,7 +35,7 @@ use crate::nuts::{
     leapfrog::LeapfrogIntegrator,
 };
 use fastrand::Rng;
-use tracing::{debug, instrument, trace};
+use tracing::{debug, instrument, trace, warn};
 
 /// Compute log(exp(a) + exp(b)) in a numerically stable way.
 ///
@@ -64,18 +64,24 @@ pub struct TreeNode {
     pub right_state: HamiltonianState,
     /// Number of valid states in this segment for multinomial sampling
     pub num_states: usize,
-    /// Sum of acceptance probabilities for this segment
-    pub sum_accept_prob: f64,
+    /// Sum of slice sampling weights for this segment
+    pub sum_slice_weight: f64,
     /// Log sum of weights for multinomial sampling (log of sum(exp(-energy)))
     pub log_sum_weight: f64,
-    /// Representative state for potential sampling (with accept probability)
+    /// Representative state for potential sampling (with slice weight)
     pub sample_state: HamiltonianState,
-    /// Acceptance probability for the sample state
-    pub sample_accept_prob: f64,
+    /// Slice sampling weight for the sample state
+    pub sample_slice_weight: f64,
     /// Whether this segment contains any divergent trajectories
     pub has_divergence: bool,
     /// Maximum depth reached in tree construction
     pub tree_depth: usize,
+    /// Total number of leapfrog steps taken
+    pub n_leapfrog: usize,
+    /// Sum of Metropolis acceptance probabilities for step size adaptation
+    pub sum_metropolis_prob: f64,
+    /// Sum of absolute energy errors for diagnostics
+    pub sum_energy_error: f64,
 }
 
 impl TreeNode {
@@ -87,44 +93,78 @@ impl TreeNode {
     /// # Arguments
     ///
     /// * `state` - The Hamiltonian state for this leaf node
-    /// * `accept_prob` - Acceptance probability for this state (0 if slice criterion not satisfied)
+    /// * `slice_weight` - Slice sampling weight for this state (0 if slice criterion not satisfied)
     /// * `initial_energy` - Energy at trajectory start for divergence detection
     /// * `energy_threshold` - Threshold for divergence detection
     ///
     /// # Returns
     ///
     /// New tree node representing a single state
-    pub fn single_state(state: HamiltonianState, accept_prob: f64, initial_energy: f64, energy_threshold: f64) -> Self {
+    pub fn single_state(
+        state: HamiltonianState,
+        slice_weight: f64,
+        initial_energy: f64,
+        energy_threshold: f64,
+    ) -> Self {
         let has_divergence = state.is_divergent(initial_energy, energy_threshold);
 
         // For multinomial sampling, weight = exp(initial_energy - current_energy)
         // In log space: log_weight = initial_energy - current_energy
         let log_weight = initial_energy - state.energy;
 
+        // Calculate Metropolis acceptance probability for step size adaptation
+        let energy_diff = state.energy - initial_energy;
+        let metropolis_prob = if energy_diff.is_finite() {
+            // Standard Metropolis acceptance: min(1, exp(-ΔE))
+            // Clamp energy difference to prevent numerical overflow in exp()
+            let clamped_diff = energy_diff.clamp(-100.0, 100.0);
+            (-clamped_diff).exp().min(1.0)
+        } else {
+            // Non-finite energy difference means numerical issues
+            0.0
+        };
+
+        let energy_error = energy_diff.abs();
+
+        trace!(
+            energy = %state.energy,
+            initial_energy = %initial_energy,
+            energy_diff = %energy_diff,
+            metropolis_prob = %metropolis_prob,
+            has_divergence = %has_divergence,
+            "Calculated Metropolis acceptance for single state"
+        );
+
         if has_divergence {
-            // Divergent states get zero weight
+            // Divergent states get zero weight but still count for adaptation
             Self {
                 left_state: state.clone(),
                 right_state: state.clone(),
                 num_states: 0,
-                sum_accept_prob: 0.0,
+                sum_slice_weight: 0.0,
                 log_sum_weight: f64::NEG_INFINITY, // log(0) = -inf
                 sample_state: state,
-                sample_accept_prob: 0.0,
+                sample_slice_weight: 0.0,
                 has_divergence,
                 tree_depth: 0,
+                n_leapfrog: 1,
+                sum_metropolis_prob: metropolis_prob,
+                sum_energy_error: energy_error,
             }
         } else {
             Self {
                 left_state: state.clone(),
                 right_state: state.clone(),
                 num_states: 1,
-                sum_accept_prob: accept_prob,
+                sum_slice_weight: slice_weight,
                 log_sum_weight: log_weight,
                 sample_state: state,
-                sample_accept_prob: accept_prob,
+                sample_slice_weight: slice_weight,
                 has_divergence: false,
                 tree_depth: 0,
+                n_leapfrog: 1,
+                sum_metropolis_prob: metropolis_prob,
+                sum_energy_error: energy_error,
             }
         }
     }
@@ -154,25 +194,28 @@ impl TreeNode {
 
         // Aggregate statistics
         let num_states = left.num_states.saturating_add(right.num_states);
-        let sum_accept_prob = left.sum_accept_prob + right.sum_accept_prob;
+        let sum_slice_weight = left.sum_slice_weight + right.sum_slice_weight;
         let has_divergence = left.has_divergence || right.has_divergence;
+        let n_leapfrog = left.n_leapfrog.saturating_add(right.n_leapfrog);
+        let sum_metropolis_prob = left.sum_metropolis_prob + right.sum_metropolis_prob;
+        let sum_energy_error = left.sum_energy_error + right.sum_energy_error;
 
         // Compute log-sum-exp of weights for numerical stability
         let log_sum_weight = log_sum_exp(left.log_sum_weight, right.log_sum_weight);
 
         // Multinomial sampling: choose sample state proportional to weight
-        let (sample_state, sample_accept_prob) = if log_sum_weight == f64::NEG_INFINITY {
+        let (sample_state, sample_slice_weight) = if log_sum_weight == f64::NEG_INFINITY {
             // No valid states to sample from, use left by default
-            (left.sample_state, left.sample_accept_prob)
+            (left.sample_state, left.sample_slice_weight)
         } else {
             // Probability of choosing right segment using log-space arithmetic
             // P(right) = exp(log_weight_right - log_sum_weight)
             let right_prob = (right.log_sum_weight - log_sum_weight).exp();
 
             if rng.f64() < right_prob {
-                (right.sample_state, right.sample_accept_prob)
+                (right.sample_state, right.sample_slice_weight)
             } else {
-                (left.sample_state, left.sample_accept_prob)
+                (left.sample_state, left.sample_slice_weight)
             }
         };
 
@@ -180,12 +223,15 @@ impl TreeNode {
             left_state,
             right_state,
             num_states,
-            sum_accept_prob,
+            sum_slice_weight,
             log_sum_weight,
             sample_state,
-            sample_accept_prob,
+            sample_slice_weight,
             has_divergence,
             tree_depth: left.tree_depth.max(right.tree_depth), // Track maximum depth
+            n_leapfrog,
+            sum_metropolis_prob,
+            sum_energy_error,
         })
     }
 
@@ -232,8 +278,10 @@ impl TreeNode {
         let has_u_turn = pos_diff_dot_left_mom < 0.0 || pos_diff_dot_right_mom < 0.0;
 
         trace!(
-            "U-turn check: left_dot={:.6}, right_dot={:.6}, has_u_turn={}",
-            pos_diff_dot_left_mom, pos_diff_dot_right_mom, has_u_turn
+            pos_diff_dot_left_mom = %pos_diff_dot_left_mom,
+            pos_diff_dot_right_mom = %pos_diff_dot_right_mom,
+            has_u_turn = %has_u_turn,
+            "U-turn check completed"
         );
 
         Ok(has_u_turn)
@@ -258,7 +306,7 @@ impl TreeNode {
 
         // Check for severe divergence - if all states have very low weight
         // This indicates numerical instability
-        if self.has_divergence && self.sum_accept_prob < 1e-10 {
+        if self.has_divergence && self.sum_slice_weight < 1e-10 {
             trace!("Node not viable: divergence with very low acceptance probability");
             return Ok(false);
         }
@@ -268,8 +316,11 @@ impl TreeNode {
         let viable = !has_u_turn;
 
         trace!(
-            "Node viability: num_states={}, sum_accept_prob={:.6}, has_u_turn={}, viable={}",
-            self.num_states, self.sum_accept_prob, has_u_turn, viable
+            num_states = %self.num_states,
+            sum_slice_weight = %self.sum_slice_weight,
+            has_u_turn = %has_u_turn,
+            viable = %viable,
+            "Node viability check"
         );
 
         Ok(viable)
@@ -284,12 +335,12 @@ impl TreeNode {
     ///
     /// Effective sample size approximation
     pub fn effective_sample_size(&self) -> f64 {
-        if self.sum_accept_prob <= 0.0 {
+        if self.sum_slice_weight <= 0.0 {
             0.0
         } else {
             // Rough approximation: ESS ≈ (sum α)² / sum(α²)
             // For now, use simplified version
-            self.sum_accept_prob.min(self.num_states as f64)
+            self.sum_slice_weight.min(self.num_states as f64)
         }
     }
 }
@@ -413,25 +464,26 @@ impl NutsTreeBuilder {
                 integrator.integrate_backward(state, 1, model)?
             };
 
-            // Compute acceptance probability relative to initial energy (like Stan)
+            // Compute slice sampling weight relative to initial energy
             let energy_diff_from_initial = next_state.energy - self.initial_energy;
-            let accept_prob = if energy_diff_from_initial < 0.0 {
+            let slice_weight = if energy_diff_from_initial < 0.0 {
                 1.0 // Energy decreased from initial
             } else {
                 (-energy_diff_from_initial).exp() // Standard Metropolis probability
             };
 
             trace!(
-                energy_diff_from_initial,
-                accept_prob,
-                new_energy = next_state.energy,
-                log_weight = self.initial_energy - next_state.energy,
+                energy_diff_from_initial = %energy_diff_from_initial,
+                slice_weight = %slice_weight,
+                new_energy = %next_state.energy,
+                initial_energy = %self.initial_energy,
+                log_weight = %(self.initial_energy - next_state.energy),
                 "Created leaf node with single leapfrog step"
             );
 
             return Ok(TreeNode::single_state(
                 next_state,
-                accept_prob,
+                slice_weight,
                 self.initial_energy,
                 self.energy_threshold,
             ));
@@ -469,11 +521,12 @@ impl NutsTreeBuilder {
         };
 
         trace!(
-            num_states = combined.num_states,
-            sum_accept_prob = combined.sum_accept_prob,
-            has_divergence = combined.has_divergence,
-            "Combined subtrees at depth {}",
-            depth
+            depth = %depth,
+            num_states = %combined.num_states,
+            sum_slice_weight = %combined.sum_slice_weight,
+            has_divergence = %combined.has_divergence,
+            n_leapfrog = %combined.n_leapfrog,
+            "Combined subtrees"
         );
 
         Ok(combined)
@@ -515,13 +568,22 @@ pub fn build_nuts_trajectory(
     let builder = NutsTreeBuilder::new(max_depth, energy_threshold, initial_state.energy);
 
     // Start with single state
-    let accept_prob = 1.0; // Initial state has acceptance probability 1
-    let mut current_tree = TreeNode::single_state(
-        initial_state.clone(),
-        accept_prob,
-        initial_state.energy,
-        energy_threshold,
-    );
+    // The initial state represents our starting position, not a leapfrog step
+    let slice_weight = 1.0; // Initial state has slice weight 1
+    let mut current_tree = TreeNode {
+        left_state: initial_state.clone(),
+        right_state: initial_state.clone(),
+        num_states: 1,
+        sum_slice_weight: slice_weight,
+        log_sum_weight: 0.0, // log(1) = 0
+        sample_state: initial_state.clone(),
+        sample_slice_weight: slice_weight,
+        has_divergence: false,
+        tree_depth: 0,
+        n_leapfrog: 0,            // Initial state is NOT a leapfrog step
+        sum_metropolis_prob: 0.0, // No Metropolis acceptance yet
+        sum_energy_error: 0.0,
+    };
 
     // Build trees in both directions using doubling
     for depth in 1..=max_depth {
@@ -556,7 +618,12 @@ pub fn build_nuts_trajectory(
 
         // Check if new subtree is viable
         if !new_subtree.is_viable()? {
-            debug!("New subtree not viable, stopping at depth {}", depth);
+            debug!(
+                depth = %depth,
+                subtree_num_states = %new_subtree.num_states,
+                subtree_has_divergence = %new_subtree.has_divergence,
+                "New subtree not viable, stopping"
+            );
             break;
         }
 
@@ -572,7 +639,12 @@ pub fn build_nuts_trajectory(
 
         // Check combined tree for U-turn
         if !current_tree.is_viable()? {
-            debug!("Combined tree not viable, stopping at depth {}", depth);
+            debug!(
+                depth = %depth,
+                tree_num_states = %current_tree.num_states,
+                tree_has_divergence = %current_tree.has_divergence,
+                "Combined tree not viable, stopping"
+            );
             break;
         }
 
@@ -585,8 +657,10 @@ pub fn build_nuts_trajectory(
     }
 
     debug!(
-        final_states = current_tree.num_states,
-        final_ess = current_tree.effective_sample_size(),
+        final_states = %current_tree.num_states,
+        final_ess = %current_tree.effective_sample_size(),
+        final_tree_depth = %current_tree.tree_depth,
+        final_n_leapfrog = %current_tree.n_leapfrog,
         "Completed NUTS trajectory building"
     );
 
@@ -625,8 +699,8 @@ mod tests {
         let node = TreeNode::single_state(state.clone(), 0.8, 0.5, 1000.0);
 
         assert_eq!(node.num_states, 1);
-        assert_relative_eq!(node.sum_accept_prob, 0.8);
-        assert_relative_eq!(node.sample_accept_prob, 0.8);
+        assert_relative_eq!(node.sum_slice_weight, 0.8);
+        assert_relative_eq!(node.sample_slice_weight, 0.8);
         assert!(!node.has_divergence);
         assert_relative_eq!(node.left_state.energy, state.energy);
         assert_relative_eq!(node.right_state.energy, state.energy);
@@ -649,7 +723,7 @@ mod tests {
         let node = TreeNode::single_state(state, 0.8, 0.5, 1000.0);
 
         assert_eq!(node.num_states, 0); // Divergent states don't count
-        assert_relative_eq!(node.sum_accept_prob, 0.0);
+        assert_relative_eq!(node.sum_slice_weight, 0.0);
         assert!(node.has_divergence);
     }
 
@@ -686,7 +760,7 @@ mod tests {
         let combined = TreeNode::combine(node1, node2, &mut rng).unwrap();
 
         assert_eq!(combined.num_states, 2);
-        assert_relative_eq!(combined.sum_accept_prob, 1.0);
+        assert_relative_eq!(combined.sum_slice_weight, 1.0);
         assert!(!combined.has_divergence);
 
         // Left state should be from node1, right from node2
@@ -723,12 +797,15 @@ mod tests {
             left_state,
             right_state: right_state.clone(),
             num_states: 2,
-            sum_accept_prob: 1.0,
+            sum_slice_weight: 1.0,
             log_sum_weight: 0.0, // Placeholder for test
             sample_state: right_state,
-            sample_accept_prob: 0.5,
+            sample_slice_weight: 0.5,
             has_divergence: false,
             tree_depth: 1, // Test depth
+            n_leapfrog: 2,
+            sum_metropolis_prob: 1.0,
+            sum_energy_error: 0.0,
         };
 
         // Should detect U-turn: (2-0) * (-0.5) = -1 < 0
@@ -765,12 +842,15 @@ mod tests {
             left_state,
             right_state: right_state.clone(),
             num_states: 2,
-            sum_accept_prob: 1.0,
+            sum_slice_weight: 1.0,
             log_sum_weight: 0.0, // Placeholder for test
             sample_state: right_state,
-            sample_accept_prob: 0.5,
+            sample_slice_weight: 0.5,
             has_divergence: false,
             tree_depth: 1, // Test depth
+            n_leapfrog: 2,
+            sum_metropolis_prob: 1.0,
+            sum_energy_error: 0.0,
         };
 
         // Should NOT detect U-turn: (2-0) * 0.8 = 1.6 > 0
@@ -797,7 +877,7 @@ mod tests {
 
         let tree = tree.unwrap();
         assert!(tree.num_states > 0);
-        assert!(tree.sum_accept_prob >= 0.0);
+        assert!(tree.sum_slice_weight >= 0.0);
     }
 
     #[test]
@@ -825,7 +905,7 @@ mod tests {
         let trajectory = trajectory.unwrap();
 
         assert!(trajectory.num_states > 0);
-        assert!(trajectory.sum_accept_prob >= 0.0);
+        assert!(trajectory.sum_slice_weight >= 0.0);
         assert!(trajectory.sample_state.is_finite());
 
         // Check that we built a reasonable trajectory

@@ -15,6 +15,7 @@ use crate::nuts::{
     tree::{TreeNode, build_nuts_trajectory},
 };
 use fastrand::Rng;
+use tracing::{debug, trace, warn};
 
 /// Configuration for NUTS sampling.
 ///
@@ -39,7 +40,7 @@ pub struct NutsConfig {
 impl Default for NutsConfig {
     fn default() -> Self {
         Self {
-            initial_step_size: 1.0,
+            initial_step_size: 0.1, // Stan's default
             max_tree_depth: 10,
             target_accept_prob: 0.8, // Optimal for NUTS according to Hoffman & Gelman
             use_dense_mass_matrix: false,
@@ -148,6 +149,12 @@ impl NutsSampler {
     ) -> NutsResult<(HamiltonianState, NutsSampleInfo)> {
         self.sample_count = self.sample_count.saturating_add(1);
 
+        trace!(
+            sample_count = %self.sample_count,
+            current_position = ?current_state.position.as_slice(),
+            "Starting NUTS sample"
+        );
+
         // Sample momentum for new trajectory
         let initial_state = HamiltonianState::new(
             current_state.position.clone(),
@@ -169,26 +176,25 @@ impl NutsSampler {
         // Sample final state from tree (multinomial sampling)
         let final_state = Self::sample_from_tree(&tree, &initial_state)?;
 
-        // Compute acceptance probability for adaptation
-        // If no states were accepted, use a small value to encourage smaller step sizes
-        let accept_prob = if tree.num_states == 0 {
-            // Use the average acceptance probability from attempted states
-            // even if they were rejected by slice sampling
-            if tree.tree_depth > 0 {
-                0.1 // Small value to shrink step size
-            } else {
-                0.0 // No trajectory was built at all
-            }
-        } else {
-            Self::compute_acceptance_probability(&tree)
-        };
+        // Compute acceptance probability for adaptation using improved statistic
+        let accept_prob = Self::compute_acceptance_probability(&tree);
 
-        tracing::trace!(
-            "Tree stats: depth={}, num_states={}, sum_accept_prob={:.3}, computed_accept_prob={:.3}",
-            tree.tree_depth,
-            tree.num_states,
-            tree.sum_accept_prob,
-            accept_prob
+        if accept_prob > 0.99 {
+            trace!(
+                step_size = %self.integrator.step_size(),
+                tree_depth = %tree.tree_depth,
+                "High acceptance probability detected"
+            );
+        }
+
+        trace!(
+            tree_depth = %tree.tree_depth,
+            num_states = %tree.num_states,
+            n_leapfrog = %tree.n_leapfrog,
+            sum_slice_weight = %tree.sum_slice_weight,
+            sum_metropolis_prob = %tree.sum_metropolis_prob,
+            computed_accept_prob = %accept_prob,
+            "Tree statistics after building"
         );
 
         // Detect divergences
@@ -201,13 +207,20 @@ impl NutsSampler {
             step_size: self.integrator.step_size(),
             energy: final_state.energy,
             divergent,
-            n_leapfrog: tree.num_states.saturating_mul(2), // Approximate leapfrog steps
+            n_leapfrog: tree.n_leapfrog,
         };
 
         // Perform adaptation during warmup
         if !self.windowed_adapter.is_complete() {
             self.adapt_parameters(&final_state, accept_prob, &mut sample_info)?;
         }
+
+        trace!(
+            final_position = ?final_state.position.as_slice(),
+            tree_depth_used = %sample_info.tree_depth,
+            accept_stat = %sample_info.accept_stat,
+            "Completed NUTS sample"
+        );
 
         Ok((final_state, sample_info))
     }
@@ -285,29 +298,56 @@ impl NutsSampler {
         // Use the proper multinomial sample state from tree construction
         // The tree.sample_state was selected using weighted sampling in TreeNode::combine()
         if tree.num_states > 0 {
+            trace!(
+                num_states = %tree.num_states,
+                sample_position = ?tree.sample_state.position.as_slice(),
+                "Sampling from tree with valid states"
+            );
             Ok(tree.sample_state.clone())
         } else {
-            // No valid states in tree, use fallback
+            warn!(
+                tree_depth = %tree.tree_depth,
+                n_leapfrog = %tree.n_leapfrog,
+                "No valid states in tree, using fallback"
+            );
             Ok(fallback.clone())
         }
     }
 
     /// Compute acceptance probability from tree statistics.
     fn compute_acceptance_probability(tree: &TreeNode) -> f64 {
-        if tree.num_states == 0 {
-            return 0.0;
+        // Use the improved acceptance statistic that includes all proposals
+        if tree.n_leapfrog == 0 {
+            // No leapfrog steps taken (only initial state)
+            // This happens when we immediately diverge
+            warn!("No leapfrog steps taken - immediate divergence");
+            return 0.001; // Strong signal to shrink step size
         }
 
-        // If we only have the initial state (tree_depth = 0),
-        // it means we couldn't build any trajectory
-        if tree.tree_depth == 0 && tree.num_states == 1 {
-            // Return a low acceptance probability to encourage smaller step sizes
-            return 0.1;
+        // Average Metropolis acceptance probability across ALL leapfrog steps
+        // This includes rejected states and provides better gradient information
+        // for step size adaptation (following Stan's approach)
+        let avg_accept = tree.sum_metropolis_prob / tree.n_leapfrog as f64;
+
+        trace!(
+            sum_metropolis_prob = %tree.sum_metropolis_prob,
+            n_leapfrog = %tree.n_leapfrog,
+            avg_accept = %avg_accept,
+            has_divergence = %tree.has_divergence,
+            "Computed acceptance probability"
+        );
+
+        // Diagnostic check for bugs
+        if tree.has_divergence && avg_accept > 0.1 {
+            warn!(
+                avg_accept = %avg_accept,
+                sum_metropolis_prob = %tree.sum_metropolis_prob,
+                n_leapfrog = %tree.n_leapfrog,
+                "Divergent transition but high acceptance probability - this indicates a bug"
+            );
         }
 
-        // For NUTS, the acceptance statistic should be the average acceptance
-        // probability across all states in the trajectory
-        tree.sum_accept_prob / tree.num_states as f64
+        avg_accept
     }
 
     /// Detect if any trajectory was divergent.
@@ -337,11 +377,12 @@ impl NutsSampler {
             let _ = self.integrator.set_step_size(current_step_size);
             sample_info.step_size = current_step_size;
 
-            tracing::debug!(
-                "Step size adaptation: accept_prob={:.3}, current_step={:.6}, avg_step={:.6}",
-                accept_prob,
-                current_step_size,
-                avg_step_size
+            debug!(
+                accept_prob = %accept_prob,
+                current_step_size = %current_step_size,
+                avg_step_size = %avg_step_size,
+                iteration = %self.windowed_adapter.total_iterations(),
+                "Step size adaptation"
             );
 
             // Reset step size adaptation at end of window
@@ -603,7 +644,7 @@ mod tests {
     #[test]
     fn test_nuts_config_default() {
         let config = NutsConfig::default();
-        assert_relative_eq!(config.initial_step_size, 1.0);
+        assert_relative_eq!(config.initial_step_size, 0.1);
         assert_eq!(config.max_tree_depth, 10);
         assert_relative_eq!(config.target_accept_prob, 0.8);
         assert!(!config.use_dense_mass_matrix);

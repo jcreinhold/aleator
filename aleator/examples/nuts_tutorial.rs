@@ -29,10 +29,9 @@ fn linear_regression_model(vars: &[Variable]) -> AutodiffResult<Variable> {
         log_sigma.value()
     );
 
-    // For numerical stability, ensure sigma doesn't get too small
-    // We'll use the standard approach of working with log_sigma directly
+    // Work with log(σ) for numerical stability
     let sigma = log_sigma.clone().exp()?;
-    debug!("sigma after exp: {}", sigma.value());
+    debug!("sigma: {}", sigma.value());
 
     // Observed data
     let x_data = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0];
@@ -46,9 +45,13 @@ fn linear_regression_model(vars: &[Variable]) -> AutodiffResult<Variable> {
     let beta_diff = (beta.clone() - Variable::constant(1.0))?;
     let beta_prior = (Variable::constant(-0.5) * (beta_diff.square()? / Variable::constant(25.0))?)?;
 
-    // log(σ) ~ N(0, 1) with reasonable prior that prevents extreme values
-    // This is equivalent to a lognormal prior on σ with median 1
-    let log_sigma_prior = (Variable::constant(-0.5) * log_sigma.square()?)?;
+    // σ ~ HalfNormal(0, 1)
+    // This is a weakly informative prior that regularizes without creating difficult geometry
+    // For σ > 0: log p(σ) = -0.5 * σ² - 0.5 * log(2π)
+    let sigma_scale = 1.0;
+    let sigma_prior = ((Variable::constant(-0.5)
+        * (sigma.clone().square()? / Variable::constant(sigma_scale * sigma_scale))?)?
+        - Variable::constant(0.5 * (2.0 * std::f64::consts::PI).ln()))?;
 
     // Likelihood: y ~ N(α + β*x, σ²)
     let mut likelihood = Variable::constant(0.0);
@@ -58,30 +61,28 @@ fn linear_regression_model(vars: &[Variable]) -> AutodiffResult<Variable> {
 
         let mu = (alpha.clone() + (beta.clone() * x)?)?;
         let residual = (y - mu)?;
+
         // Compute log probability: -0.5 * log(2πσ²) - (y-μ)²/(2σ²)
-        // Add small offset for numerical stability (prevents gradient explosion)
-        let sigma_squared_raw = sigma.clone().square()?;
-        let sigma_squared = (sigma_squared_raw + Variable::constant(1e-6))?;
-        debug!("sigma_squared (with stability offset): {}", sigma_squared.value());
+        // No need for stability offset since we're working with log(σ²) directly
 
         // First term: -(y-μ)²/(2σ²)
         let residual_squared = residual.square()?;
-        let two_sigma_squared = (Variable::constant(2.0) * sigma_squared.clone())?;
+        let sigma_squared = sigma.clone().square()?;
+        let two_sigma_squared = (Variable::constant(2.0) * sigma_squared)?;
         let normalized_resid = (residual_squared / two_sigma_squared)?;
         let first_term = (Variable::constant(-1.0) * normalized_resid)?;
 
         // Second term: -0.5 * log(2πσ²)
-        let two_pi = Variable::constant(2.0 * std::f64::consts::PI);
-        let two_pi_sigma_squared = (two_pi * sigma_squared)?;
-        let log_normalizer = two_pi_sigma_squared.ln()?;
-        let second_term = (Variable::constant(-0.5) * log_normalizer)?;
+        // = -0.5 * log(2π) - log(σ)
+        let log_two_pi = Variable::constant((2.0 * std::f64::consts::PI).ln());
+        let second_term = ((Variable::constant(-0.5) * log_two_pi)? - log_sigma.clone())?;
 
         let log_prob_i = (first_term + second_term)?;
 
         likelihood = (likelihood + log_prob_i)?;
     }
 
-    ((alpha_prior + beta_prior)? + log_sigma_prior)? + likelihood
+    ((alpha_prior + beta_prior)? + sigma_prior)? + likelihood
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -94,10 +95,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Configure NUTS sampler with Stan-inspired settings
     let config = NutsConfig {
-        initial_step_size: 0.05, // Test with our stabilization fixes
+        initial_step_size: 0.1,  // Test with our stabilization fixes
         target_accept_prob: 0.8, // Stan's default target
         max_tree_depth: 10,
-        use_dense_mass_matrix: false, // Diagonal mass matrix for this simple model
+        use_dense_mass_matrix: false, // Diagonal mass matrix
         energy_threshold: 1000.0,
         max_warmup_iterations: 1000,
     };
@@ -123,6 +124,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let elapsed = start.elapsed();
     println!("Sampling completed in {elapsed:.2?}\n");
+
+    // Print final adaptation parameters
+    println!("Final step size: {:.6}", results.final_step_size);
 
     // Basic diagnostics
     println!("{}\n", results.diagnostics.report());

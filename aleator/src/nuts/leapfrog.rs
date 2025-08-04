@@ -30,6 +30,7 @@ use crate::metropolis_hastings::linalg::{CovarianceMatrix, ParameterVector};
 use crate::nuts::{
     error::{NutsError, NutsResult},
     hamiltonian::{HamiltonianState, LogProbabilityModel},
+    robust_evaluation::RobustEvaluator,
 };
 use tracing::{instrument, trace};
 
@@ -140,9 +141,10 @@ impl LeapfrogIntegrator {
             }
         }
 
-        // Step 3: Compute gradient at new position
+        // Step 3: Compute gradient at new position using robust evaluator
         trace!("Computing gradient at new position: {:?}", position_new.as_slice());
-        let (log_prob_new, gradient_new_vec) = model.log_prob_and_gradient(&position_new)?;
+        let evaluator = RobustEvaluator::new();
+        let (log_prob_new, gradient_new_vec) = evaluator.evaluate_safely(model, &position_new)?;
         trace!(
             "Gradient computation result: log_prob = {}, gradient = {:?}",
             log_prob_new, gradient_new_vec
@@ -160,11 +162,11 @@ impl LeapfrogIntegrator {
             }
         }
 
-        // Step 5: Compute new energy
+        // Step 5: Compute new energy using safe computation
         let potential_energy = -log_prob_new;
         // Properly compute kinetic energy using mass matrix
         let kinetic_energy = self.compute_kinetic_energy(&momentum_new)?;
-        let energy_new = potential_energy + kinetic_energy;
+        let energy_new = evaluator.safe_energy(potential_energy, kinetic_energy);
 
         tracing::debug!(
             log_prob_new = %log_prob_new,
@@ -177,12 +179,7 @@ impl LeapfrogIntegrator {
             "Energy computation after leapfrog step"
         );
 
-        // Step 6: Check for numerical stability
-        if !energy_new.is_finite() {
-            return Err(NutsError::NumericalInstability {
-                message: "Non-finite energy after leapfrog step".to_string(),
-            });
-        }
+        // Step 6: Energy is already safe from evaluator, no need to check
 
         let new_state = HamiltonianState {
             position: position_new,

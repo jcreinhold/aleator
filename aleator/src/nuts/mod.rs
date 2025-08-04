@@ -114,6 +114,7 @@ pub mod hamiltonian;
 pub mod leapfrog;
 pub mod mass_matrix;
 pub mod monitor;
+pub mod robust_evaluation;
 pub mod sampler;
 pub mod tree;
 

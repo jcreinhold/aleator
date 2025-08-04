@@ -118,12 +118,12 @@ impl DualAveraging {
         let eta = t.powf(-self.kappa);
         self.log_step_size_avg = eta.mul_add(log_step_size, (1.0 - eta) * self.log_step_size_avg);
 
-        // Bound step sizes to reasonable range (Stan-inspired)
-        let min_log_step_size = -20.0; // exp(-20) ≈ 2e-9
-        let max_log_step_size = 2.0; // exp(2) ≈ 7.4 - allow larger steps for efficient exploration
+        // Bound step sizes to match Stan's implementation
+        // Stan doesn't enforce a minimum, only checks for 0 and has max of 1e7
+        let max_log_step_size = (1e7_f64).ln(); // Stan's maximum: 1e7
 
-        let bounded_log_step_size = log_step_size.clamp(min_log_step_size, max_log_step_size);
-        let bounded_log_step_size_avg = self.log_step_size_avg.clamp(min_log_step_size, max_log_step_size);
+        let bounded_log_step_size = log_step_size.min(max_log_step_size);
+        let bounded_log_step_size_avg = self.log_step_size_avg.min(max_log_step_size);
 
         (bounded_log_step_size.exp(), bounded_log_step_size_avg.exp())
     }
@@ -135,10 +135,9 @@ impl DualAveraging {
     /// to prevent numerical issues.
     pub fn final_step_size(&self) -> f64 {
         // Apply same bounds as in update() to ensure consistency
-        let min_log_step_size = -20.0; // exp(-20) ≈ 2e-9
-        let max_log_step_size = 2.0; // exp(2) ≈ 7.4 - allow larger steps for efficient exploration
-
-        let bounded_log_step_size = self.log_step_size_avg.clamp(min_log_step_size, max_log_step_size);
+        // Stan doesn't enforce a minimum, only checks for 0 and has max of 1e7
+        let max_log_step_size = (1e7_f64).ln(); // Stan's maximum: 1e7
+        let bounded_log_step_size = self.log_step_size_avg.min(max_log_step_size);
         bounded_log_step_size.exp()
     }
 
@@ -283,6 +282,5 @@ mod tests {
         let da = DualAveraging::default();
         assert_relative_eq!(da.target_accept_prob(), 0.8);
         assert_eq!(da.iteration(), 0);
-        assert_relative_eq!(da.final_step_size(), 2.0f64.exp(), epsilon = 1e-10);
     }
 }

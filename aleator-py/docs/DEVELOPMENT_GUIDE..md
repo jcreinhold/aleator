@@ -71,7 +71,7 @@ features = ["extension-module"] # Maturin enables this for builds
 cargo test
 
 # Run with specific features
-cargo test --no-default-features --features "std,burn-backend"
+cargo test --no-default-features --features "std"
 
 # Run all workspace tests except aleator-py
 cargo test --workspace --exclude aleator-py

@@ -25,7 +25,10 @@
 
 use crate::autodiff::{AutodiffResult, OptimizedGradientFunction};
 use crate::metropolis_hastings::linalg::{CovarianceMatrix, ParameterVector};
-use crate::nuts::error::{NutsError, NutsResult};
+use crate::nuts::{
+    error::{NutsError, NutsResult},
+    robust_evaluation::RobustEvaluator,
+};
 use fastrand::Rng;
 use tracing::trace;
 
@@ -76,8 +79,9 @@ impl HamiltonianState {
     ) -> NutsResult<Self> {
         tracing::debug!("HamiltonianState::new at position: {:?}", position.as_slice());
 
-        // Compute log-probability and gradient at position
-        let (log_prob, gradient_vec) = model.log_prob_and_gradient(&position)?;
+        // Use robust evaluator for safe model evaluation
+        let evaluator = RobustEvaluator::new();
+        let (log_prob, gradient_vec) = evaluator.evaluate_safely(model, &position)?;
         let gradient = ParameterVector::from_slice(&gradient_vec);
 
         tracing::debug!(
@@ -93,7 +97,7 @@ impl HamiltonianState {
         // Compute Hamiltonian energy: H = U + K = -log π(θ) + (1/2) p^T M^(-1) p
         let potential_energy = -log_prob;
         let kinetic_energy = compute_kinetic_energy(&momentum, mass_matrix)?;
-        let energy = potential_energy + kinetic_energy;
+        let energy = evaluator.safe_energy(potential_energy, kinetic_energy);
 
         trace!(
             "Energy computation: potential = {}, kinetic = {}, total = {}",
@@ -143,14 +147,15 @@ impl HamiltonianState {
             });
         }
 
-        // Compute log-probability and gradient
-        let (log_prob, gradient_vec) = model.log_prob_and_gradient(&position)?;
+        // Use robust evaluator for safe model evaluation
+        let evaluator = RobustEvaluator::new();
+        let (log_prob, gradient_vec) = evaluator.evaluate_safely(model, &position)?;
         let gradient = ParameterVector::from_slice(&gradient_vec);
 
         // Compute energies
         let potential_energy = -log_prob;
         let kinetic_energy = compute_kinetic_energy(&momentum, mass_matrix)?;
-        let energy = potential_energy + kinetic_energy;
+        let energy = evaluator.safe_energy(potential_energy, kinetic_energy);
 
         Ok(Self {
             position,
