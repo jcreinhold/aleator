@@ -63,9 +63,32 @@ where
         // Convert to slice for the adapter
         let params = position.as_slice();
 
-        // Call the invisible autodiff adapter
+        // Call the invisible autodiff adapter with safe math
         match self.adapter.evaluate(params) {
             Ok((potential_energy, negative_gradient)) => {
+                // Check for non-finite values before returning
+                if !potential_energy.is_finite() {
+                    return Err(NutsError::ModelEvaluationError {
+                        message: format!(
+                            "Non-finite potential energy: {} - model likely has numerical issues",
+                            if potential_energy.is_nan() { "NaN" } else { "Infinity" }
+                        ),
+                    });
+                }
+
+                // Check gradients for non-finite values
+                for (i, &grad) in negative_gradient.iter().enumerate() {
+                    if !grad.is_finite() {
+                        return Err(NutsError::ModelEvaluationError {
+                            message: format!(
+                                "Non-finite gradient at parameter {}: {} - check model conditioning",
+                                i,
+                                if grad.is_nan() { "NaN" } else { "Infinity" }
+                            ),
+                        });
+                    }
+                }
+
                 // NUTS expects log probability and its gradient
                 // The adapter returns negative log prob (potential energy) and negative gradient
                 // So we need to negate both to get what NUTS expects
@@ -73,10 +96,20 @@ where
                 let gradient: Vec<f64> = negative_gradient.iter().map(|&g| -g).collect();
                 Ok((log_prob, gradient))
             }
-            Err(AutodiffError::InvalidInput { message }) => Err(NutsError::ModelEvaluationError { message }),
-            Err(e) => Err(NutsError::ModelEvaluationError {
-                message: format!("Autodiff error: {e:?}"),
-            }),
+            Err(AutodiffError::NumericalInstability { message }) => {
+                // Enhanced error from safe math operations
+                tracing::warn!("Numerical instability: {}", message);
+                Err(NutsError::ModelEvaluationError {
+                    message: format!("Model evaluation failed: {message}"),
+                })
+            }
+            Err(e) => {
+                // Log other errors for debugging
+                tracing::debug!("Autodiff error during NUTS evaluation: {:?}", e);
+                Err(NutsError::ModelEvaluationError {
+                    message: format!("Autodiff error: {e}"),
+                })
+            }
         }
     }
 

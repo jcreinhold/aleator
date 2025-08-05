@@ -77,3 +77,23 @@ path = "src/bin/profile_memory_allocation.rs"
 [[bin]]
 name = "profile_statistical_significance"
 path = "src/bin/profile_statistical_significance.rs"
+
+[[bin]]
+name = "profile_nuts_tape_simple"
+path = "src/bin/profile_nuts_tape_simple.rs"
+
+[[bin]]
+name = "profile_nuts_invisible_simple"
+path = "src/bin/profile_nuts_invisible_simple.rs"
+
+[[bin]]
+name = "profile_tape_autodiff_simple"
+path = "src/bin/profile_tape_autodiff_simple.rs"
+
+[[bin]]
+name = "profile_invisible_autodiff_simple"
+path = "src/bin/profile_invisible_autodiff_simple.rs"
+
+[[bin]]
+name = "profile_autodiff_comparison_simple"
+path = "src/bin/profile_autodiff_comparison_simple.rs"

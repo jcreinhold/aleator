@@ -279,13 +279,56 @@ impl Compiler {
                 Instruction::Div { dest, lhs, rhs } => {
                     let lhs_val = reg_values[lhs];
                     let rhs_val = reg_values[rhs];
-                    let result = builder.ins().fdiv(lhs_val, rhs_val);
+
+                    // Use safe division to prevent crashes
+                    let zero = builder.ins().f64const(0.0);
+                    let is_zero = builder
+                        .ins()
+                        .fcmp(cranelift_codegen::ir::condcodes::FloatCC::Equal, rhs_val, zero);
+
+                    // Check numerator sign for infinity selection
+                    let is_lhs_positive =
+                        builder
+                            .ins()
+                            .fcmp(cranelift_codegen::ir::condcodes::FloatCC::GreaterThan, lhs_val, zero);
+                    let is_lhs_negative =
+                        builder
+                            .ins()
+                            .fcmp(cranelift_codegen::ir::condcodes::FloatCC::LessThan, lhs_val, zero);
+
+                    // Normal division
+                    let div_result = builder.ins().fdiv(lhs_val, rhs_val);
+
+                    // Select appropriate infinity or NaN for division by zero
+                    let pos_inf = builder.ins().f64const(f64::INFINITY);
+                    let neg_inf = builder.ins().f64const(f64::NEG_INFINITY);
+                    let nan = builder.ins().f64const(f64::NAN);
+
+                    let inf_result = builder.ins().select(is_lhs_positive, pos_inf, neg_inf);
+                    let zero_div_result = builder.ins().select(is_lhs_negative, inf_result, nan);
+
+                    // Final selection: use normal division if denominator is non-zero
+                    let result = builder.ins().select(is_zero, zero_div_result, div_result);
                     reg_values.insert(dest, result);
                 }
 
                 Instruction::Sqrt { dest, operand } => {
                     let operand_val = reg_values[operand];
-                    let result = builder.ins().sqrt(operand_val);
+
+                    // Use safe sqrt to prevent crashes on negative values
+                    let zero = builder.ins().f64const(0.0);
+                    let is_negative =
+                        builder
+                            .ins()
+                            .fcmp(cranelift_codegen::ir::condcodes::FloatCC::LessThan, operand_val, zero);
+
+                    // Normal sqrt
+                    let sqrt_result = builder.ins().sqrt(operand_val);
+
+                    // Return NaN for negative inputs
+                    let nan = builder.ins().f64const(f64::NAN);
+                    let result = builder.ins().select(is_negative, nan, sqrt_result);
+
                     reg_values.insert(dest, result);
                 }
 
@@ -297,36 +340,77 @@ impl Compiler {
 
                 Instruction::Log { dest, operand } => {
                     let operand_val = reg_values[operand];
+
+                    // Use safe log to prevent crashes
+                    let zero = builder.ins().f64const(0.0);
+                    let is_positive = builder.ins().fcmp(
+                        cranelift_codegen::ir::condcodes::FloatCC::GreaterThan,
+                        operand_val,
+                        zero,
+                    );
+                    let is_zero =
+                        builder
+                            .ins()
+                            .fcmp(cranelift_codegen::ir::condcodes::FloatCC::Equal, operand_val, zero);
+
                     // Call log function if available
-                    let result_val = if let Some(log_func_id) = self.log_func {
+                    let log_result = if let Some(log_func_id) = self.log_func {
                         let log_ref = self.module.declare_func_in_func(log_func_id, builder.func);
                         let call_inst = builder.ins().call(log_ref, &[operand_val]);
                         builder.inst_results(call_inst)[0]
                     } else {
-                        // Fallback: approximation for log when log_func not available
-                        tracing::error!(
-                            "Log function not available for Log instruction - returning operand value as fallback"
-                        );
-                        operand_val
+                        tracing::error!("Log function not available - using NaN");
+                        builder.ins().f64const(f64::NAN)
                     };
-                    reg_values.insert(dest, result_val);
+
+                    // Return -inf for log(0), NaN for log(negative)
+                    let neg_inf = builder.ins().f64const(f64::NEG_INFINITY);
+                    let nan = builder.ins().f64const(f64::NAN);
+
+                    let result_if_not_positive = builder.ins().select(is_zero, neg_inf, nan);
+                    let result = builder.ins().select(is_positive, log_result, result_if_not_positive);
+
+                    reg_values.insert(dest, result);
                 }
 
                 Instruction::Exp { dest, operand } => {
                     let operand_val = reg_values[operand];
+
+                    // Use safe exp to prevent overflow
+                    const MAX_EXP_ARG: f64 = 709.0;
+                    const MIN_EXP_ARG: f64 = -745.0;
+
+                    let max_arg = builder.ins().f64const(MAX_EXP_ARG);
+                    let min_arg = builder.ins().f64const(MIN_EXP_ARG);
+                    let is_too_large = builder.ins().fcmp(
+                        cranelift_codegen::ir::condcodes::FloatCC::GreaterThan,
+                        operand_val,
+                        max_arg,
+                    );
+                    let is_too_small = builder.ins().fcmp(
+                        cranelift_codegen::ir::condcodes::FloatCC::LessThan,
+                        operand_val,
+                        min_arg,
+                    );
+
                     // Call exp function if available
-                    let result_val = if let Some(exp_func_id) = self.exp_func {
+                    let exp_result = if let Some(exp_func_id) = self.exp_func {
                         let exp_ref = self.module.declare_func_in_func(exp_func_id, builder.func);
                         let call_inst = builder.ins().call(exp_ref, &[operand_val]);
                         builder.inst_results(call_inst)[0]
                     } else {
-                        // Fallback: approximation for exp when exp_func not available
-                        tracing::error!(
-                            "Exp function not available for Exp instruction - returning operand value as fallback"
-                        );
-                        operand_val
+                        tracing::error!("Exp function not available - using 1.0");
+                        builder.ins().f64const(1.0)
                     };
-                    reg_values.insert(dest, result_val);
+
+                    // Return infinity for overflow, zero for underflow
+                    let inf = builder.ins().f64const(f64::INFINITY);
+                    let zero = builder.ins().f64const(0.0);
+
+                    let result_if_large = builder.ins().select(is_too_large, inf, exp_result);
+                    let result = builder.ins().select(is_too_small, zero, result_if_large);
+
+                    reg_values.insert(dest, result);
                 }
 
                 Instruction::NormalLogPdf { dest, x, mu, sigma } => {
@@ -1574,11 +1658,16 @@ impl Compiler {
 
                     // Accumulate gradient if x is a parameter
                     if let Some(&Reg(param_idx)) = ir.gradient_regs.iter().find(|&&r| r == *x) {
-                        let offset = (param_idx as usize * 8) as i32;
-                        let addr = builder.ins().iadd_imm(grad_ptr, i64::from(offset));
-                        let current = builder.ins().load(float_type, MemFlags::new(), addr, 0);
-                        let updated = builder.ins().fadd(current, dx_scaled);
-                        builder.ins().store(MemFlags::new(), updated, addr, 0);
+                        // CRITICAL: Add bounds check to prevent heap corruption
+                        if param_idx as usize >= ir.num_params {
+                            tracing::error!("Gradient index {} out of bounds (max {})", param_idx, ir.num_params);
+                        } else {
+                            let offset = (param_idx as usize * 8) as i32;
+                            let addr = builder.ins().iadd_imm(grad_ptr, i64::from(offset));
+                            let current = builder.ins().load(float_type, MemFlags::new(), addr, 0);
+                            let updated = builder.ins().fadd(current, dx_scaled);
+                            builder.ins().store(MemFlags::new(), updated, addr, 0);
+                        }
                     }
 
                     // Gradient w.r.t mu
@@ -1586,11 +1675,16 @@ impl Compiler {
                     let dmu_scaled = builder.ins().fmul(dmu, adjoint);
 
                     if let Some(&Reg(param_idx)) = ir.gradient_regs.iter().find(|&&r| r == *mu) {
-                        let offset = (param_idx as usize * 8) as i32;
-                        let addr = builder.ins().iadd_imm(grad_ptr, i64::from(offset));
-                        let current = builder.ins().load(float_type, MemFlags::new(), addr, 0);
-                        let updated = builder.ins().fadd(current, dmu_scaled);
-                        builder.ins().store(MemFlags::new(), updated, addr, 0);
+                        // CRITICAL: Add bounds check to prevent heap corruption
+                        if param_idx as usize >= ir.num_params {
+                            tracing::error!("Gradient index {} out of bounds (max {})", param_idx, ir.num_params);
+                        } else {
+                            let offset = (param_idx as usize * 8) as i32;
+                            let addr = builder.ins().iadd_imm(grad_ptr, i64::from(offset));
+                            let current = builder.ins().load(float_type, MemFlags::new(), addr, 0);
+                            let updated = builder.ins().fadd(current, dmu_scaled);
+                            builder.ins().store(MemFlags::new(), updated, addr, 0);
+                        }
                     }
                 }
 

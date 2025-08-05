@@ -27,7 +27,13 @@ echo "Building profiling binaries with performance optimizations..."
 cd "$PROJECT_ROOT"
 
 # Set environment variables for maximum performance
-export RUSTFLAGS="-C target-cpu=native -C link-arg=-fuse-ld=lld"
+# Note: lld not available on macOS, use default linker
+if [[ "$OSTYPE" == "darwin"* ]]; then
+    echo ""
+    #export RUSTFLAGS="-C target-cpu=native"
+else
+    export RUSTFLAGS="-C target-cpu=native -C link-arg=-fuse-ld=lld"
+fi
 
 # Build with performance optimizations
 echo "Compiling with native CPU optimizations and LTO..."
@@ -97,6 +103,19 @@ case "$TARGETS" in
         echo "=== ALTERNATIVE INFERENCE METHODS ==="
         run_profile profile_smc "Sequential Monte Carlo" "SMC"
 
+        # Autodiff Systems
+        echo ""
+        echo "=== AUTODIFF SYSTEMS ==="
+        run_profile profile_tape_autodiff_simple "Tape-based Autodiff" "AUTODIFF"
+        run_profile profile_invisible_autodiff_simple "Invisible JIT Autodiff" "AUTODIFF"
+        run_profile profile_autodiff_comparison_simple "Autodiff Comparison" "AUTODIFF"
+
+        # NUTS with Autodiff Integration
+        echo ""
+        echo "=== NUTS WITH AUTODIFF ==="
+        run_profile profile_nuts_tape_simple "NUTS with Tape-based Autodiff" "NUTS"
+        run_profile profile_nuts_invisible_simple "NUTS with Invisible Autodiff" "NUTS"
+
         # Implementation Optimizations
         echo ""
         echo "=== IMPLEMENTATION OPTIMIZATIONS ==="
@@ -149,6 +168,37 @@ case "$TARGETS" in
     smc)
         run_profile profile_smc "Sequential Monte Carlo" "SMC"
         ;;
+
+    # Autodiff profiling targets
+    autodiff|autodiff-all)
+        echo "Running all autodiff profiling targets..."
+        run_profile profile_tape_autodiff_simple "Tape-based Autodiff (Simple)" "AUTODIFF"
+        run_profile profile_invisible_autodiff_simple "Invisible Autodiff (Simple)" "AUTODIFF"
+        run_profile profile_autodiff_comparison_simple "Autodiff Comparison (Simplified)" "AUTODIFF"
+        ;;
+    autodiff-tape|tape)
+        run_profile profile_tape_autodiff_simple "Tape-based Autodiff" "AUTODIFF"
+        ;;
+    autodiff-invisible|invisible)
+        run_profile profile_invisible_autodiff_simple "Invisible JIT Autodiff" "AUTODIFF"
+        ;;
+    autodiff-comparison|autodiff-compare)
+        run_profile profile_autodiff_comparison_simple "Autodiff Comparison" "AUTODIFF"
+        ;;
+
+    # NUTS profiling targets
+    nuts|nuts-all)
+        echo "Running all NUTS profiling targets..."
+        run_profile profile_nuts_tape_simple "NUTS with Tape-based Autodiff" "NUTS"
+        run_profile profile_nuts_invisible_simple "NUTS with Invisible Autodiff" "NUTS"
+        ;;
+    nuts-tape)
+        run_profile profile_nuts_tape_simple "NUTS with Tape-based Autodiff" "NUTS"
+        ;;
+    nuts-invisible)
+        run_profile profile_nuts_invisible_simple "NUTS with Invisible Autodiff" "NUTS"
+        ;;
+
     delta)
         run_profile profile_delta_optimization "Delta Trace Optimization" "OPTIMIZATION"
         ;;
@@ -188,6 +238,12 @@ case "$TARGETS" in
         echo ""
         echo "  Alternative Methods:"
         echo "    smc                    - Sequential Monte Carlo"
+        echo ""
+        echo "  Autodiff Systems:"
+        echo "    autodiff               - All autodiff profiling targets"
+        echo "    autodiff-tape          - Tape-based autodiff only"
+        echo "    autodiff-invisible     - Invisible JIT autodiff only"
+        echo "    autodiff-comparison    - Direct comparison of both systems"
         echo ""
         echo "  Implementation:"
         echo "    delta                  - Delta trace optimization"

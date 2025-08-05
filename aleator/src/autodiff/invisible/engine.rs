@@ -23,6 +23,7 @@ use super::compiler::Compiler;
 use super::error::AutodiffError;
 use super::ir::IR;
 use super::memory::MemoryPool;
+use super::safe_math::{clear_debug_context, get_debug_context, setup_debug_context};
 
 /// Configuration for the gradient engine.
 #[derive(Clone, Debug)]
@@ -132,6 +133,63 @@ impl CompiledGradient {
         Ok(log_prob)
     }
 
+    /// Execute forward function with debugging support.
+    ///
+    /// ## Design Choice
+    ///
+    /// We provide a separate debug method rather than always checking for errors
+    /// to maintain zero overhead in production. Debug mode captures detailed error
+    /// context that helps diagnose mathematical issues in probabilistic models.
+    ///
+    /// # Errors
+    ///
+    /// Returns error if parameters are invalid, execution fails, or mathematical
+    /// errors occur (NaN, infinity, domain violations).
+    pub fn forward_with_debug(&self, params: &[f64]) -> Result<f64, AutodiffError> {
+        if params.len() != self.num_params {
+            return Err(AutodiffError::ParameterCount {
+                expected: self.num_params,
+                actual: params.len(),
+            });
+        }
+
+        // Set up debug context
+        setup_debug_context();
+
+        // Store parameters for error reporting
+        if let Some(mut ctx) = get_debug_context() {
+            ctx.parameters = params.to_vec();
+        }
+
+        // Reset memory pool
+        self.memory_pool.reset();
+
+        // Execute compiled function
+        let log_prob = unsafe { (self.forward_fn)(params.as_ptr(), std::ptr::null_mut(), self.memory_pool.as_ptr()) };
+
+        // Check for errors
+        if let Some(ctx) = get_debug_context() {
+            if ctx.has_errors() {
+                clear_debug_context();
+                return Err(AutodiffError::Trace(ctx.format_errors()));
+            }
+        }
+
+        // Check for non-finite result
+        if !log_prob.is_finite() {
+            let error_msg = if log_prob.is_nan() {
+                "NaN produced in log probability computation - check for invalid operations"
+            } else {
+                "Infinite log probability - check for numerical overflow or underflow"
+            };
+            clear_debug_context();
+            return Err(AutodiffError::Trace(error_msg.to_string()));
+        }
+
+        clear_debug_context();
+        Ok(log_prob)
+    }
+
     /// Compute gradient.
     ///
     /// # Errors
@@ -159,6 +217,78 @@ impl CompiledGradient {
         // Execute compiled gradient function
         let log_prob = unsafe { (self.gradient_fn)(params.as_ptr(), grad_out.as_mut_ptr(), self.memory_pool.as_ptr()) };
 
+        Ok(log_prob)
+    }
+
+    /// Compute gradient with debugging support.
+    ///
+    /// # Errors
+    ///
+    /// Returns error if parameters are invalid, execution fails, or mathematical
+    /// errors occur. Provides detailed error context for debugging.
+    pub fn gradient_with_debug(&self, params: &[f64], grad_out: &mut [f64]) -> Result<f64, AutodiffError> {
+        if params.len() != self.num_params {
+            return Err(AutodiffError::ParameterCount {
+                expected: self.num_params,
+                actual: params.len(),
+            });
+        }
+
+        if grad_out.len() != self.num_params {
+            return Err(AutodiffError::ParameterCount {
+                expected: self.num_params,
+                actual: grad_out.len(),
+            });
+        }
+
+        // Set up debug context
+        setup_debug_context();
+
+        // Store parameters for error reporting
+        if let Some(mut ctx) = get_debug_context() {
+            ctx.parameters = params.to_vec();
+        }
+
+        // Reset memory pool and gradient
+        self.memory_pool.reset();
+        grad_out.fill(0.0);
+
+        // Execute compiled gradient function
+        let log_prob = unsafe { (self.gradient_fn)(params.as_ptr(), grad_out.as_mut_ptr(), self.memory_pool.as_ptr()) };
+
+        // Check for errors
+        if let Some(ctx) = get_debug_context() {
+            if ctx.has_errors() {
+                clear_debug_context();
+                return Err(AutodiffError::Trace(ctx.format_errors()));
+            }
+        }
+
+        // Check for non-finite results
+        if !log_prob.is_finite() {
+            let error_msg = if log_prob.is_nan() {
+                "NaN in log probability - check model for invalid operations"
+            } else {
+                "Infinite log probability - check for overflow/underflow"
+            };
+            clear_debug_context();
+            return Err(AutodiffError::Trace(error_msg.to_string()));
+        }
+
+        // Check gradient for non-finite values
+        for (i, &grad) in grad_out.iter().enumerate() {
+            if !grad.is_finite() {
+                let error_msg = format!(
+                    "Non-finite gradient at parameter {}: {} - model may be poorly conditioned",
+                    i,
+                    if grad.is_nan() { "NaN" } else { "Infinity" }
+                );
+                clear_debug_context();
+                return Err(AutodiffError::Trace(error_msg));
+            }
+        }
+
+        clear_debug_context();
         Ok(log_prob)
     }
 }

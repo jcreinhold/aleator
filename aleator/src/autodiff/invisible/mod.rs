@@ -24,6 +24,8 @@ pub mod engine;
 pub mod error;
 pub mod ir;
 pub mod memory;
+pub mod safe_math;
+pub mod safe_memory;
 pub mod structural_signature;
 pub mod trace;
 pub mod transform_context;

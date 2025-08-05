@@ -30,9 +30,10 @@ impl MemoryRequirements {
 impl Default for MemoryRequirements {
     fn default() -> Self {
         Self {
-            max_values: 1024,
-            max_adjoints: 1024,
-            max_scratch: 1024,
+            // Increased defaults to handle larger models
+            max_values: 4096,
+            max_adjoints: 4096,
+            max_scratch: 4096,
         }
     }
 }
@@ -105,9 +106,15 @@ impl MemoryPool {
     /// Reset all allocation pointers without deallocating memory.
     #[inline(always)]
     pub fn reset(&self) {
-        self.value_offset.store(0, Ordering::Relaxed);
-        self.adjoint_offset.store(self.values_end, Ordering::Relaxed);
-        self.scratch_offset.store(self.adjoints_end, Ordering::Relaxed);
+        // Use SeqCst ordering to ensure all previous writes are visible
+        self.value_offset.store(0, Ordering::SeqCst);
+        self.adjoint_offset.store(self.values_end, Ordering::SeqCst);
+        self.scratch_offset.store(self.adjoints_end, Ordering::SeqCst);
+
+        // Clear memory to prevent stale data issues
+        unsafe {
+            std::ptr::write_bytes(self.memory.as_ptr(), 0, self.size);
+        }
     }
 
     /// Get a pointer to the raw memory (for passing to compiled functions).

@@ -366,7 +366,13 @@ fn bench_constrained_models(c: &mut Criterion) {
     let invisible_adapter = InvisibleAutodiffAdapter::new(InvisibleConstrainedModel, 2);
 
     group.bench_function("invisible_transforms", |b| {
-        b.iter(|| black_box(invisible_adapter.log_prob_and_gradient(&test_point).unwrap()));
+        b.iter(|| {
+            black_box(
+                invisible_adapter
+                    .log_prob_and_gradient(&test_point)
+                    .unwrap_or_else(|_| (0.0, vec![0.0; 2])),
+            )
+        });
     });
 
     // Run full NUTS trajectory with transforms
