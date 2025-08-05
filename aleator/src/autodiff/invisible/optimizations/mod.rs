@@ -15,6 +15,10 @@ pub use vectorize::Vectorizer;
 /// An optimization pass that transforms IR.
 pub trait OptimizationPass {
     /// Apply the optimization to the IR.
+    ///
+    /// # Errors
+    ///
+    /// Returns error if optimization fails.
     fn optimize(&mut self, ir: &mut IR) -> Result<(), AutodiffError>;
 
     /// Get the name of this optimization pass.
@@ -62,6 +66,10 @@ impl OptimizationPipeline {
     }
 
     /// Apply all optimization passes to the IR.
+    ///
+    /// # Errors
+    ///
+    /// Returns error if any optimization pass fails.
     pub fn optimize(&mut self, ir: &mut IR) -> Result<(), AutodiffError> {
         for pass in &mut self.passes {
             tracing::debug!("Applying optimization pass: {}", pass.name());

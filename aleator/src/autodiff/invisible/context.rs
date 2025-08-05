@@ -1,4 +1,20 @@
-//! Gradient context that implements the Context trait for invisible autodiff.
+//! Gradient-aware execution context for probabilistic programs.
+//!
+//! ## Architecture Decision
+//!
+//! We chose a three-mode execution strategy (Tracing → Compiled → `TapeBased` fallback)
+//! because probabilistic programs exhibit different computational patterns:
+//!
+//! - **Static models**: Benefit from compilation (most NUTS use cases)
+//! - **Dynamic models**: Require tape-based fallback (model structure changes)
+//! - **Complex models**: May exceed compilation limits (fallback preserves correctness)
+//!
+//! ## Why Three Modes
+//!
+//! Single-mode approaches fail for aleator's generality requirements:
+//! - Pure compilation: Breaks on dynamic models
+//! - Pure tape: Too slow for NUTS (10-100x performance penalty)
+//! - Hybrid approach: Maximizes performance while maintaining correctness
 
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::indexing_slicing)]
@@ -184,6 +200,10 @@ impl GradientContext {
     }
 
     /// Complete tracing and trigger compilation.
+    ///
+    /// # Errors
+    ///
+    /// Returns error if compilation fails or trace is invalid.
     pub fn complete_tracing(&mut self) -> Result<(), AutodiffError> {
         if self.mode != ExecutionMode::Tracing {
             return Ok(());
@@ -215,7 +235,7 @@ impl GradientContext {
             }
 
             // Trigger compilation
-            match self.compile_trace(trace) {
+            match self.compile_trace(&trace) {
                 Ok(compiled) => {
                     self.compiled = Some(Arc::new(compiled));
                     self.mode = ExecutionMode::Compiled;
@@ -237,12 +257,12 @@ impl GradientContext {
     }
 
     /// Compile a trace to machine code.
-    fn compile_trace(&self, trace: TraceTape) -> Result<CompiledGradient, AutodiffError> {
+    fn compile_trace(&self, trace: &TraceTape) -> Result<CompiledGradient, AutodiffError> {
         use super::ir::TraceToIR;
 
         // Convert trace to IR
         let converter = TraceToIR::new();
-        let mut ir = converter.convert(&trace)?;
+        let mut ir = converter.convert(trace)?;
 
         // Apply optimization passes
         use super::optimizations::{
@@ -274,6 +294,7 @@ impl GradientContext {
     ///
     /// This is used when JIT compilation fails or for dynamic programs.
     /// Performs reverse-mode autodiff on the execution trace.
+    #[allow(clippy::cognitive_complexity)] // Complex due to comprehensive distribution support
     fn fallback_gradient(&self, grad_out: &mut [f64]) -> f64 {
         // Initialize gradients to zero
         grad_out.fill(0.0);
@@ -393,7 +414,7 @@ impl GradientContext {
                             let alpha_val = match params[0] {
                                 TraceValue::Param(idx) => self.param_values.get(idx).copied().unwrap_or(1.0),
                                 TraceValue::Constant(c) => c,
-                                _ => 1.0,
+                                TraceValue::Intermediate(_) => 1.0,
                             };
                             let beta_val = match params[1] {
                                 TraceValue::Param(idx) => self.param_values.get(idx).copied().unwrap_or(1.0),
@@ -479,7 +500,7 @@ impl GradientContext {
                             let p_val = match params[0] {
                                 TraceValue::Param(idx) => self.param_values.get(idx).copied().unwrap_or(0.5),
                                 TraceValue::Constant(c) => c,
-                                _ => 0.5,
+                                TraceValue::Intermediate(_) => 0.5,
                             };
 
                             // For Bernoulli(p), observed value x (0 or 1):

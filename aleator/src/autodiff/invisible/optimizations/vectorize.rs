@@ -103,7 +103,8 @@ impl OptimizationPass for Vectorizer {
 
 impl Vectorizer {
     /// Vectorize loops that operate on arrays.
-    fn vectorize_loops(&self, ir: &mut IR) -> Result<(), AutodiffError> {
+    #[allow(clippy::unused_self)] // Pattern matching future extension point
+    fn vectorize_loops(&self, ir: &IR) -> Result<(), AutodiffError> {
         // Loop vectorization for autodiff is complex because:
         // 1. We need to identify loop patterns in the IR
         // 2. Ensure dependencies allow vectorization
@@ -183,7 +184,8 @@ impl Vectorizer {
     }
 
     /// Vectorize reduction operations.
-    fn vectorize_reductions(&self, ir: &mut IR) -> Result<(), AutodiffError> {
+    #[allow(clippy::unused_self)] // Pattern matching future extension point
+    fn vectorize_reductions(&self, ir: &IR) -> Result<(), AutodiffError> {
         // Reduction vectorization identifies patterns where multiple values
         // are accumulated into a single result
 

@@ -1,4 +1,17 @@
-//! The gradient engine that manages compilation and caching.
+//! Gradient engine: caching and compilation management.
+//!
+//! ## Design Rationale
+//!
+//! We cache compiled gradients by program `TypeId` because NUTS repeatedly evaluates
+//! the same model structure. This amortizes JIT compilation cost across thousands
+//! of gradient evaluations, achieving the performance benefits that justify the
+//! complexity of a compilation-based approach.
+//!
+//! ## Thread Safety Design
+//!
+//! `DashMap` provides lock-free concurrent caching while `Mutex` serializes access
+//! to the non-thread-safe Cranelift `JITModule`. This design prioritizes cache
+//! read performance (the common case) while ensuring safe compilation.
 
 #![allow(clippy::indexing_slicing)]
 
@@ -92,6 +105,10 @@ pub struct GradientMetadata {
 
 impl CompiledGradient {
     /// Execute the forward function.
+    ///
+    /// # Errors
+    ///
+    /// Returns error if parameter count mismatches or execution fails.
     pub fn forward(&self, params: &[f64]) -> Result<f64, AutodiffError> {
         if params.len() != self.num_params {
             return Err(AutodiffError::ParameterCount {
@@ -116,6 +133,10 @@ impl CompiledGradient {
     }
 
     /// Compute gradient.
+    ///
+    /// # Errors
+    ///
+    /// Returns error if parameter count mismatches or execution fails.
     pub fn gradient(&self, params: &[f64], grad_out: &mut [f64]) -> Result<f64, AutodiffError> {
         if params.len() != self.num_params {
             return Err(AutodiffError::ParameterCount {
@@ -153,6 +174,15 @@ pub struct GradientEngine {
     /// Engine configuration.
     config: EngineConfig,
 }
+
+// SAFETY: GradientEngine is thread-safe:
+// - DashMap is concurrent and thread-safe
+// - Mutex<Compiler> provides exclusive access to non-Send Compiler
+// - The Mutex ensures only one thread can access the JITModule at a time
+// - All shared state is properly synchronized
+#[allow(clippy::non_send_fields_in_send_ty)] // Mutex provides synchronization
+unsafe impl Send for GradientEngine {}
+unsafe impl Sync for GradientEngine {}
 
 impl GradientEngine {
     /// Create a new gradient engine with default configuration.
@@ -207,8 +237,10 @@ impl GradientEngine {
     }
 
     /// Compile an IR to machine code.
+    #[allow(clippy::unwrap_in_result)] // Mutex poisoning is unrecoverable
     pub(crate) fn compile_ir(&self, ir: IR) -> Result<CompiledGradient, AutodiffError> {
         // Lock the compiler for compilation
+        #[allow(clippy::unwrap_used)] // Mutex poisoning is unrecoverable
         let mut compiler = self.compiler.lock().unwrap();
         compiler.compile(ir)
     }

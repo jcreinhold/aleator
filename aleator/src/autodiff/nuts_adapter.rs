@@ -182,6 +182,7 @@ where
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::indexing_slicing)] // Safe in tests with known array sizes
     #![allow(clippy::unwrap_used)]
 
     use super::*;

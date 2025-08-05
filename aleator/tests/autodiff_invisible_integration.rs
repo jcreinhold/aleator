@@ -3,7 +3,12 @@
 //! These tests verify that our trace-compile-execute autodiff produces
 //! correct gradients by comparing against finite differences.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::float_cmp
+)]
 
 use aleator::autodiff::invisible::GradientContext;
 use aleator_core::ContextError;

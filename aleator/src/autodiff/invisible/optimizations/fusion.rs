@@ -53,6 +53,7 @@ impl OptimizationPass for OperationFusion {
 
 impl OperationFusion {
     /// Fuse multiply-add sequences into FMA instructions.
+    #[allow(clippy::unused_self)] // Future extension point for stateful fusion
     fn fuse_multiply_add(&self, ir: &mut IR) -> Result<(), AutodiffError> {
         let mut new_instructions = Vec::new();
         let mut i = 0;
@@ -136,6 +137,7 @@ impl OperationFusion {
     }
 
     /// Fuse log-sum-exp patterns for numerical stability.
+    #[allow(clippy::unused_self)] // Future extension point for stateful fusion
     fn fuse_log_sum_exp(&self, ir: &mut IR) -> Result<(), AutodiffError> {
         // Look for patterns like:
         // exp(a), exp(b), ..., add all, log(sum)
@@ -171,7 +173,7 @@ impl OperationFusion {
                         rhs: add_rhs,
                     },
                     Instruction::Log {
-                        dest: _log_dest,
+                        dest: log_dest,
                         operand: log_op,
                     },
                 ) = (
@@ -193,7 +195,7 @@ impl OperationFusion {
                         );
 
                         new_instructions.push(Instruction::LogSumExp {
-                            dest: *_log_dest,
+                            dest: *log_dest,
                             operands: vec![*exp1_op, *exp2_op],
                         });
                         i += 4; // Skip all 4 instructions (exp, exp, add, log)

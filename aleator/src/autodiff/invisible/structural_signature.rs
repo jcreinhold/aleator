@@ -256,6 +256,7 @@ mod tests {
 
         match sig1.detect_dynamic_behavior(&sig2) {
             Some(DynamicBehavior::VaryingOperationCount { first: 2, second: 3 }) => {}
+            #[allow(clippy::panic)] // Acceptable in test code for assertion
             other => panic!("Expected VaryingOperationCount, got {other:?}"),
         }
     }

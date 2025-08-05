@@ -8,7 +8,7 @@ use std::ptr::NonNull;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Memory requirements for a compiled gradient function.
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 pub struct MemoryRequirements {
     /// Maximum number of f64 values needed.
     pub max_values: usize,
@@ -60,6 +60,11 @@ pub struct MemoryPool {
 
 impl MemoryPool {
     /// Create a new memory pool with the given requirements.
+    ///
+    /// # Panics
+    ///
+    /// Panics if memory layout is invalid or allocation fails.
+    /// These are unrecoverable system-level failures.
     pub fn new(requirements: MemoryRequirements) -> Self {
         // Calculate section sizes with alignment
         const CACHE_LINE: usize = 64;
@@ -72,6 +77,7 @@ impl MemoryPool {
         let total_size = values_size + adjoints_size + scratch_size;
 
         // Allocate aligned memory
+        #[allow(clippy::expect_used)] // System-level failure, panic is appropriate
         let layout = Layout::from_size_align(total_size, CACHE_LINE).expect("Invalid memory layout");
 
         let memory = unsafe {
@@ -152,12 +158,20 @@ impl MemoryPool {
     }
 
     /// Get values section as a slice (for debugging).
+    ///
+    /// # Safety
+    ///
+    /// Caller must ensure `len` does not exceed allocated values capacity.
     #[cfg(test)]
     pub const unsafe fn values_slice(&self, len: usize) -> &[f64] {
         unsafe { std::slice::from_raw_parts(self.memory.as_ptr().cast(), len) }
     }
 
     /// Get adjoints section as a slice (for debugging).
+    ///
+    /// # Safety
+    ///
+    /// Caller must ensure `len` does not exceed allocated adjoints capacity.
     #[cfg(test)]
     pub const unsafe fn adjoints_slice(&self, len: usize) -> &[f64] {
         unsafe { std::slice::from_raw_parts(self.memory.as_ptr().add(self.values_end).cast(), len) }

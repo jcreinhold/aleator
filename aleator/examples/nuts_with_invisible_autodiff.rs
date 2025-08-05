@@ -42,11 +42,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("🌰 NUTS with Invisible Autodiff Example");
 
     // Generate some synthetic data: y = 2x + noise
-    let true_beta = 2.0;
+    let true_beta: f64 = 2.0;
     let x_data = vec![1.0, 2.0, 3.0, 4.0, 5.0];
     let y_data: Vec<f64> = x_data
         .iter()
-        .map(|&x| true_beta * x + fastrand::f64() * 0.1 - 0.05) // Small noise
+        .map(|&x| true_beta.mul_add(x, fastrand::f64().mul_add(0.1, -0.05))) // Small noise
         .collect();
 
     println!("Generated data:");
@@ -75,7 +75,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Ok((potential_energy, gradient)) => {
                 println!(
                     "β = {:.1}: U = {:.6}, ∇U = [{:.6}]",
-                    beta, potential_energy, gradient[0]
+                    beta,
+                    potential_energy,
+                    gradient.first().copied().unwrap_or(f64::NAN)
                 );
             }
             Err(e) => {

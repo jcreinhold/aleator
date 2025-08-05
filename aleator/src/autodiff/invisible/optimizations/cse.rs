@@ -141,7 +141,7 @@ impl OptimizationPass for CommonSubexpressionElimination {
 
         tracing::debug!(
             "CSE: Eliminated {} instructions",
-            ir.instructions.len() - new_instructions.len()
+            ir.instructions.len().saturating_sub(new_instructions.len())
         );
 
         ir.instructions = new_instructions;
