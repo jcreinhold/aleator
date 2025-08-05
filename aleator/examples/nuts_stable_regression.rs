@@ -93,6 +93,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         use_dense_mass_matrix: false,
         energy_threshold: 1000.0,
         max_warmup_iterations: 1000,
+        ..Default::default() // Use defaults for Priority 2 features
     };
 
     println!("Configuration:");

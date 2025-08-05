@@ -6,7 +6,7 @@
 #![allow(clippy::arithmetic_side_effects, clippy::indexing_slicing, clippy::unwrap_used)]
 
 use aleator::autodiff::{AutodiffResult, Variable};
-use aleator::nuts::{NutsConfig, sample_nuts};
+use aleator::nuts::{InitializationStrategy, NutsConfig, sample_nuts};
 use tracing::debug;
 
 /// Bayesian linear regression model.
@@ -101,6 +101,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         use_dense_mass_matrix: false, // Diagonal mass matrix
         energy_threshold: 1000.0,
         max_warmup_iterations: 1000,
+        // Priority 2 features
+        diagonal_preconditioning_iters: 200, // Use diagonal for first 200 iterations
+        enable_divergence_recovery: true,    // Enable divergence recovery
+        initialization_strategy: InitializationStrategy::Simple, // Keep simple for tutorial
     };
 
     println!("Configuration:");

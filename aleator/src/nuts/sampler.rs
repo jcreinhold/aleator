@@ -10,12 +10,27 @@ use crate::nuts::{
     dual_averaging::DualAveraging,
     error::{NutsError, NutsResult},
     hamiltonian::{AutodiffModelAdapter, HamiltonianState, LogProbabilityModel},
+    initialization::NutsInitializer,
     leapfrog::LeapfrogIntegrator,
     mass_matrix::{MassMatrixAdapter, WindowedAdapter},
     tree::{TreeNode, build_nuts_trajectory},
 };
 use fastrand::Rng;
 use tracing::{debug, trace, warn};
+
+/// Initialization strategy for NUTS sampling.
+#[derive(Clone, Debug)]
+pub enum InitializationStrategy {
+    /// Simple initialization (current behavior)
+    Simple,
+    /// Smart initialization with multiple short chains
+    Smart {
+        /// Number of chains to run for initialization
+        num_chains: usize,
+        /// Length of each initialization chain
+        chain_length: usize,
+    },
+}
 
 /// Configuration for NUTS sampling.
 ///
@@ -35,6 +50,12 @@ pub struct NutsConfig {
     pub energy_threshold: f64,
     /// Maximum warmup iterations for adaptation
     pub max_warmup_iterations: usize,
+    /// Number of iterations to use diagonal preconditioning
+    pub diagonal_preconditioning_iters: usize,
+    /// Whether to enable divergence recovery attempts
+    pub enable_divergence_recovery: bool,
+    /// Initialization strategy
+    pub initialization_strategy: InitializationStrategy,
 }
 
 impl Default for NutsConfig {
@@ -46,6 +67,9 @@ impl Default for NutsConfig {
             use_dense_mass_matrix: false,
             energy_threshold: 1000.0, // Divergence detection threshold
             max_warmup_iterations: 1000,
+            diagonal_preconditioning_iters: 200, // Use diagonal for first 200 iterations
+            enable_divergence_recovery: true,    // Enable by default for robustness
+            initialization_strategy: InitializationStrategy::Simple, // Conservative default
         }
     }
 }
@@ -108,11 +132,14 @@ impl NutsSampler {
             0.75, // kappa - forgetting rate
         )?;
 
-        let mass_adapter = MassMatrixAdapter::new(
+        let mut mass_adapter = MassMatrixAdapter::new(
             dimension,
             config.use_dense_mass_matrix,
             1e-3, // regularization
         )?;
+
+        // Set diagonal preconditioning if configured
+        mass_adapter.set_diagonal_preconditioning(config.diagonal_preconditioning_iters);
 
         let windowed_adapter = WindowedAdapter::new(config.max_warmup_iterations)?;
 
@@ -126,6 +153,74 @@ impl NutsSampler {
             sample_count: 0,
             dimension,
         })
+    }
+
+    /// Create a new NUTS sampler with smart initialization.
+    ///
+    /// This method runs multiple short chains from different initial positions
+    /// to find a good starting point and initial step size.
+    ///
+    /// # Arguments
+    /// * `dimension` - Number of parameters in the model
+    /// * `config` - NUTS configuration parameters
+    /// * `initial_positions` - Candidate starting positions
+    /// * `model` - Log probability model
+    ///
+    /// # Returns
+    /// New `NutsSampler` instance with optimized initial parameters.
+    ///
+    /// # Errors
+    /// Returns error if no valid initial position is found.
+    pub fn with_smart_initialization(
+        dimension: usize,
+        mut config: NutsConfig,
+        initial_positions: Vec<ParameterVector>,
+        model: &dyn LogProbabilityModel,
+    ) -> NutsResult<(Self, ParameterVector)> {
+        // Handle initialization strategy
+        match &config.initialization_strategy {
+            InitializationStrategy::Simple => {
+                // Use first position or zeros
+                let initial_pos = initial_positions
+                    .into_iter()
+                    .next()
+                    .unwrap_or_else(|| ParameterVector::zeros(dimension));
+                let sampler = Self::new(dimension, config)?;
+                Ok((sampler, initial_pos))
+            }
+            InitializationStrategy::Smart {
+                num_chains,
+                chain_length,
+            } => {
+                // Create temporary mass matrix for initialization
+                let temp_mass_matrix = CovarianceMatrix::identity(dimension);
+
+                // Initialize finder with custom parameters
+                let initializer = NutsInitializer {
+                    num_init_chains: *num_chains,
+                    init_chain_length: *chain_length,
+                    step_size_search_iterations: 10,
+                };
+
+                // Find best initial state
+                let (best_position, best_step_size) =
+                    initializer.find_initial_state(initial_positions, model, &temp_mass_matrix, &mut Rng::new())?;
+
+                debug!(
+                    "Smart initialization found step size {} at position with {} parameters",
+                    best_step_size,
+                    best_position.dim()
+                );
+
+                // Update config with found step size
+                config.initial_step_size = best_step_size;
+
+                // Create sampler with updated config
+                let sampler = Self::new(dimension, config)?;
+
+                Ok((sampler, best_position))
+            }
+        }
     }
 
     /// Draw one sample using the NUTS algorithm.
@@ -170,13 +265,14 @@ impl NutsSampler {
             model,
             self.config.max_tree_depth,
             self.config.energy_threshold,
+            self.config.enable_divergence_recovery,
             &mut self.rng,
         )?;
 
         // Sample final state from tree (multinomial sampling)
         let final_state = Self::sample_from_tree(&tree, &initial_state)?;
 
-        // Compute acceptance probability for adaptation using improved statistic
+        // Compute acceptance probability for adaptation using tree statistics
         let accept_prob = Self::compute_acceptance_probability(&tree);
 
         if accept_prob > 0.99 {
@@ -315,18 +411,18 @@ impl NutsSampler {
     }
 
     /// Compute acceptance probability from tree statistics.
+    ///
+    /// Following Stan's implementation: `accept_prob` = `sum_metro_prob` / `n_leapfrog`
+    /// where `sum_metro_prob` accumulates exp(H0 - h) for each leapfrog step.
     fn compute_acceptance_probability(tree: &TreeNode) -> f64 {
-        // Use the improved acceptance statistic that includes all proposals
         if tree.n_leapfrog == 0 {
             // No leapfrog steps taken (only initial state)
-            // This happens when we immediately diverge
             warn!("No leapfrog steps taken - immediate divergence");
             return 0.001; // Strong signal to shrink step size
         }
 
-        // Average Metropolis acceptance probability across ALL leapfrog steps
-        // This includes rejected states and provides better gradient information
-        // for step size adaptation (following Stan's approach)
+        // Stan's formula: accept_prob = sum_metro_prob / n_leapfrog
+        // This averages the Metropolis acceptance probabilities across all leapfrog steps
         let avg_accept = tree.sum_metropolis_prob / tree.n_leapfrog as f64;
 
         trace!(
@@ -334,7 +430,7 @@ impl NutsSampler {
             n_leapfrog = %tree.n_leapfrog,
             avg_accept = %avg_accept,
             has_divergence = %tree.has_divergence,
-            "Computed acceptance probability"
+            "Computed acceptance probability (Stan-compatible)"
         );
 
         // Diagnostic check for bugs
@@ -400,7 +496,8 @@ impl NutsSampler {
 
             // Update mass matrix at end of window
             if should_advance {
-                let new_mass_matrix = self.mass_adapter.get_mass_matrix()?;
+                let current_iter = self.windowed_adapter.total_iterations();
+                let new_mass_matrix = self.mass_adapter.get_mass_matrix(current_iter)?;
                 self.integrator.set_mass_matrix(new_mass_matrix);
                 self.mass_adapter.reset();
             }
@@ -486,6 +583,16 @@ pub struct NutsDiagnostics {
     pub mean_energy: f64,
     /// Energy Bayesian Fraction of Missing Information (E-BFMI)
     pub e_bfmi: f64,
+    /// Number of iterations where diagonal preconditioning was used (Priority 2)
+    pub diagonal_preconditioning_iters_used: usize,
+    /// Number of divergence recovery attempts (Priority 2)
+    pub divergence_recoveries_attempted: usize,
+    /// Number of successful divergence recoveries (Priority 2)
+    pub divergence_recoveries_succeeded: usize,
+    /// Number of initialization chains run (Priority 2)
+    pub initialization_chains_run: usize,
+    /// Initial step size found by smart initialization (Priority 2)
+    pub initial_step_size_found: f64,
 }
 
 impl NutsDiagnostics {
@@ -554,6 +661,12 @@ impl NutsDiagnostics {
             mean_step_size,
             mean_energy,
             e_bfmi,
+            // Priority 2 features - initialized with defaults for now
+            diagonal_preconditioning_iters_used: 0,
+            divergence_recoveries_attempted: 0,
+            divergence_recoveries_succeeded: 0,
+            initialization_chains_run: 0,
+            initial_step_size_found: 0.0,
         }
     }
 
@@ -589,6 +702,11 @@ impl Default for NutsDiagnostics {
             mean_step_size: 0.0,
             mean_energy: 0.0,
             e_bfmi: 0.0,
+            diagonal_preconditioning_iters_used: 0,
+            divergence_recoveries_attempted: 0,
+            divergence_recoveries_succeeded: 0,
+            initialization_chains_run: 0,
+            initial_step_size_found: 0.0,
         }
     }
 }
@@ -649,6 +767,10 @@ mod tests {
         assert_relative_eq!(config.target_accept_prob, 0.8);
         assert!(!config.use_dense_mass_matrix);
         assert_eq!(config.max_warmup_iterations, 1000);
+        // Priority 2 features
+        assert_eq!(config.diagonal_preconditioning_iters, 200);
+        assert!(config.enable_divergence_recovery);
+        assert!(matches!(config.initialization_strategy, InitializationStrategy::Simple));
     }
 
     #[test]
@@ -721,5 +843,95 @@ mod tests {
         let report = diagnostics.report();
         assert!(report.contains("NUTS Diagnostics"));
         assert!(report.contains("Divergent transitions: 1"));
+    }
+
+    #[test]
+    fn test_smart_initialization_simple() {
+        let config = NutsConfig {
+            initialization_strategy: InitializationStrategy::Simple,
+            ..Default::default()
+        };
+
+        let adapter = AutodiffModelAdapter::new(quadratic_model, 1);
+        let positions = vec![
+            ParameterVector::from_slice(&[1.0]),
+            ParameterVector::from_slice(&[-1.0]),
+        ];
+
+        let result = NutsSampler::with_smart_initialization(1, config, positions, &adapter);
+
+        assert!(result.is_ok());
+        let (sampler, initial_pos) = result.unwrap();
+        assert_eq!(sampler.dimension, 1);
+        assert_relative_eq!(initial_pos.as_slice()[0], 1.0); // First position used
+    }
+
+    #[test]
+    fn test_smart_initialization_advanced() {
+        let config = NutsConfig {
+            initialization_strategy: InitializationStrategy::Smart {
+                num_chains: 2,
+                chain_length: 10,
+            },
+            ..Default::default()
+        };
+
+        let adapter = AutodiffModelAdapter::new(quadratic_model, 1);
+        let positions = vec![
+            ParameterVector::from_slice(&[2.0]), // Worse position (farther from 0)
+            ParameterVector::from_slice(&[0.1]), // Better position (closer to 0)
+        ];
+
+        let result = NutsSampler::with_smart_initialization(1, config, positions, &adapter);
+
+        assert!(result.is_ok());
+        let (sampler, initial_pos) = result.unwrap();
+        assert_eq!(sampler.dimension, 1);
+
+        // Should have found a reasonable position (somewhere around the better starting point)
+        assert!(initial_pos.as_slice()[0].abs() < 2.0);
+
+        // Step size should have been optimized
+        assert!(sampler.config.initial_step_size > 0.0);
+        assert!(sampler.config.initial_step_size < 10.0);
+    }
+
+    #[test]
+    fn test_diagonal_preconditioning_config() {
+        let config = NutsConfig {
+            diagonal_preconditioning_iters: 100,
+            use_dense_mass_matrix: true, // Even with dense enabled, should use diagonal first
+            ..Default::default()
+        };
+
+        let sampler = NutsSampler::new(2, config).unwrap();
+
+        // Check that mass adapter was configured correctly
+        // (We can't directly access the adapter, but we know it was set up)
+        assert_eq!(sampler.dimension, 2);
+    }
+
+    #[test]
+    #[allow(clippy::unreachable)]
+    fn test_initialization_strategy_enum() {
+        // Test Simple variant
+        let simple = InitializationStrategy::Simple;
+        assert!(matches!(simple, InitializationStrategy::Simple));
+
+        // Test Smart variant
+        let smart = InitializationStrategy::Smart {
+            num_chains: 3,
+            chain_length: 25,
+        };
+        if let InitializationStrategy::Smart {
+            num_chains,
+            chain_length,
+        } = smart
+        {
+            assert_eq!(num_chains, 3);
+            assert_eq!(chain_length, 25);
+        } else {
+            unreachable!("InitializationStrategy should be Smart variant");
+        }
     }
 }

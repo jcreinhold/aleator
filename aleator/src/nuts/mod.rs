@@ -111,6 +111,7 @@ pub mod diagnostics;
 pub mod dual_averaging;
 pub mod error;
 pub mod hamiltonian;
+pub mod initialization;
 pub mod leapfrog;
 pub mod mass_matrix;
 pub mod monitor;
@@ -123,8 +124,11 @@ pub use diagnostics::{MultiChainDiagnostics, QualityWarning, SamplingMonitor};
 pub use dual_averaging::DualAveraging;
 pub use error::{NutsError, NutsResult};
 pub use hamiltonian::{AutodiffModelAdapter, HamiltonianState, LogProbabilityModel};
+pub use initialization::NutsInitializer;
 pub use leapfrog::LeapfrogIntegrator;
 pub use mass_matrix::{AdaptationWindow, MassMatrixAdapter, WindowType, WindowedAdapter};
 pub use monitor::{AdaptiveTerminationCallback, PrintProgressCallback, ProgressMonitor, SamplingCallback};
-pub use sampler::{NutsConfig, NutsDiagnostics, NutsSampleInfo, NutsSampler, NutsSamplingResults, sample_nuts};
+pub use sampler::{
+    InitializationStrategy, NutsConfig, NutsDiagnostics, NutsSampleInfo, NutsSampler, NutsSamplingResults, sample_nuts,
+};
 pub use tree::{NutsTreeBuilder, TreeNode, build_nuts_trajectory};

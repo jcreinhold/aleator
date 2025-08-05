@@ -116,9 +116,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         initial_step_size: 0.1,
         target_accept_prob: 0.8,
         max_tree_depth: 10,
-        use_dense_mass_matrix: true, // Dense mass matrix can help with correlations
+        use_dense_mass_matrix: true, // Test dense mass matrix to debug failure
         energy_threshold: 1000.0,
         max_warmup_iterations: 1500, // More warmup for complex model
+        ..Default::default()         // Use defaults for Priority 2 features
     };
 
     println!("Running NUTS with progress monitoring...\n");

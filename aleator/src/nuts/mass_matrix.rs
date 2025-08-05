@@ -28,6 +28,8 @@ pub struct MassMatrixAdapter {
     use_dense_matrix: bool,
     /// Parameter dimension
     dimension: usize,
+    /// Force diagonal matrix until this iteration (for diagonal preconditioning)
+    force_diagonal_until_iter: usize,
 }
 
 #[allow(clippy::arithmetic_side_effects)]
@@ -65,6 +67,7 @@ impl MassMatrixAdapter {
             regularization,
             use_dense_matrix,
             dimension,
+            force_diagonal_until_iter: 0, // By default, no forcing
         })
     }
 
@@ -125,6 +128,14 @@ impl MassMatrixAdapter {
         Ok(())
     }
 
+    /// Set the number of iterations to force diagonal preconditioning.
+    ///
+    /// This helps stabilize early adaptation by using only diagonal matrices
+    /// until correlation estimates are reliable.
+    pub const fn set_diagonal_preconditioning(&mut self, iterations: usize) {
+        self.force_diagonal_until_iter = iterations;
+    }
+
     /// Get the mass matrix (regularized covariance) for HMC/NUTS.
     ///
     /// The mass matrix M is the covariance of the parameters. This matrix is used for:
@@ -135,12 +146,15 @@ impl MassMatrixAdapter {
     /// The covariance is computed from the M2 matrix using:
     /// Σ[i,j] = M2[i,j] / (n-1)
     ///
+    /// # Arguments
+    /// * `current_iter` - Current iteration number for diagonal preconditioning
+    ///
     /// # Returns
     /// Regularized covariance matrix to use as mass matrix.
     ///
     /// # Errors
     /// Returns an error if the covariance matrix is not positive definite.
-    pub fn get_mass_matrix(&self) -> NutsResult<CovarianceMatrix> {
+    pub fn get_mass_matrix(&self, current_iter: usize) -> NutsResult<CovarianceMatrix> {
         if self.num_samples < 2 {
             // Not enough samples - return identity
             return Ok(CovarianceMatrix::identity(self.dimension));
@@ -157,43 +171,11 @@ impl MassMatrixAdapter {
             }
         }
 
+        // Check if we should force diagonal preconditioning
+        let use_diagonal = !self.use_dense_matrix || current_iter < self.force_diagonal_until_iter;
+
         // Create covariance matrix from computed values
-        let mut mass_matrix = if self.use_dense_matrix {
-            // Use full covariance matrix
-            let mut matrix = CovarianceMatrix::identity(self.dimension);
-
-            // Update matrix with computed covariance
-            // We need to decompose the covariance into a sum of outer products
-            // For now, directly update the matrix elements
-            for i in 0..self.dimension {
-                for j in 0..=i {
-                    let value = self.m2_matrix[i][j] / divisor;
-                    // To set element (i,j), we can use a rank-1 update
-                    // This is not the most efficient but works with the existing API
-                    if i == j {
-                        // Diagonal element: add (value - 1) since identity has 1
-                        let mut basis = vec![0.0; self.dimension];
-                        basis[i] = 1.0;
-                        matrix.update(&basis, value - 1.0);
-                    } else if value.abs() > 1e-10 {
-                        // Off-diagonal element: use two rank-1 updates
-                        // value = 0.5 * (e_i * e_j^T + e_j * e_i^T)
-                        let mut e_i = vec![0.0; self.dimension];
-                        let mut e_j = vec![0.0; self.dimension];
-                        e_i[i] = 1.0;
-                        e_j[j] = 1.0;
-
-                        // Add e_i * e_j^T contribution
-                        let mut basis = vec![0.0; self.dimension];
-                        basis[i] = e_j[j];
-                        basis[j] = e_i[i];
-                        matrix.update(&basis, value * 0.5);
-                    }
-                }
-            }
-
-            matrix
-        } else {
+        let mut mass_matrix = if use_diagonal {
             // Create diagonal mass matrix
             let mut diagonal_matrix = CovarianceMatrix::identity(self.dimension);
 
@@ -209,6 +191,21 @@ impl MassMatrixAdapter {
             }
 
             diagonal_matrix
+        } else {
+            // Use full covariance matrix - construct it directly from M2 matrix
+            let mut covariance_matrix_data = vec![0.0; self.dimension * self.dimension];
+
+            // Fill in the covariance matrix with computed values
+            for i in 0..self.dimension {
+                for j in 0..self.dimension {
+                    let idx = i * self.dimension + j;
+                    let covariance_value = self.m2_matrix[i][j] / divisor;
+                    covariance_matrix_data[idx] = covariance_value;
+                }
+            }
+
+            // Create covariance matrix from the computed data
+            CovarianceMatrix::from_full_matrix(covariance_matrix_data, self.dimension, self.regularization)
         };
 
         // Add regularization for numerical stability
@@ -514,7 +511,7 @@ mod tests {
         assert_eq!(adapter.effective_samples(), 1);
 
         // Should return identity with single sample
-        let _mass_inv = adapter.get_mass_matrix().unwrap();
+        let _mass_inv = adapter.get_mass_matrix(0).unwrap();
         // Note: We can't easily test the matrix values without implementing matrix access methods
         // This is a placeholder test to verify the method doesn't panic
     }
@@ -543,7 +540,7 @@ mod tests {
         assert_relative_eq!(*mean.get(1).unwrap(), 0.5, epsilon = 1e-10);
 
         // Mass matrix inverse should be computable
-        let _mass_inv = adapter.get_mass_matrix().unwrap();
+        let _mass_inv = adapter.get_mass_matrix(100).unwrap();
         // Note: We can't easily test the matrix values without implementing matrix access methods
     }
 

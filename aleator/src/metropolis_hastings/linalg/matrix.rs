@@ -318,6 +318,58 @@ impl CovarianceMatrix {
         }
     }
 
+    /// Create covariance matrix from full matrix data.
+    ///
+    /// # Arguments
+    /// * `data` - Full matrix data in row-major order
+    /// * `n` - Matrix dimension
+    /// * `epsilon` - Regularization parameter
+    ///
+    /// # Returns
+    /// New covariance matrix initialized with the provided data.
+    ///
+    /// # Panics
+    /// Panics if data length doesn't match n*n.
+    #[instrument(level = "debug", fields(dim = n))]
+    pub fn from_full_matrix(data: Vec<f64>, n: usize, epsilon: f64) -> Self {
+        debug_assert_eq!(data.len(), n * n, "Data length must match n*n");
+
+        if n <= 32 {
+            trace!("Creating small covariance matrix from data");
+
+            // Convert full matrix to packed format for SmallCovariance
+            let mut packed_data = [0.0; 528];
+            for i in 0..n {
+                for j in 0..=i {
+                    let full_idx = i * n + j;
+                    let packed_idx = packed_index(i, j);
+                    if let Some(&val) = data.get(full_idx) {
+                        if let Some(elem) = packed_data.get_mut(packed_idx) {
+                            *elem = val;
+                        }
+                    }
+                }
+            }
+
+            Self::Small(SmallCovariance {
+                data: packed_data,
+                cholesky_l: [0.0; 528],
+                cholesky_valid: false,
+                epsilon,
+                dim: n,
+            })
+        } else {
+            trace!("Creating large covariance matrix from data");
+            Self::Large(LargeCovariance {
+                data: data.into_boxed_slice(),
+                cholesky_l: vec![0.0; n * n].into_boxed_slice(),
+                cholesky_valid: false,
+                epsilon,
+                dim: n,
+            })
+        }
+    }
+
     /// Get regularization epsilon
     pub const fn epsilon(&self) -> f64 {
         match self {

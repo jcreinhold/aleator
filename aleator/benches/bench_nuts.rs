@@ -146,7 +146,8 @@ fn bench_nuts_tree_building(c: &mut Criterion) {
                 b.iter(|| {
                     let mut rng = fastrand::Rng::new();
                     black_box(
-                        build_nuts_trajectory(&initial_state, &integrator, &adapter, depth, 1000.0, &mut rng).unwrap(),
+                        build_nuts_trajectory(&initial_state, &integrator, &adapter, depth, 1000.0, false, &mut rng)
+                            .unwrap(),
                     )
                 });
             },
@@ -213,6 +214,7 @@ fn bench_nuts_scaling(c: &mut Criterion) {
                         &adapter,
                         5, // Fixed moderate depth
                         1000.0,
+                        false, // Disable divergence recovery for benchmarks
                         &mut rng,
                     )
                     .unwrap(),
@@ -243,7 +245,9 @@ fn bench_nuts_challenging_models(c: &mut Criterion) {
         group.bench_function("rosenbrock", |b| {
             b.iter(|| {
                 let mut rng = fastrand::Rng::new();
-                black_box(build_nuts_trajectory(&initial_state, &integrator, &adapter, 6, 1000.0, &mut rng).unwrap())
+                black_box(
+                    build_nuts_trajectory(&initial_state, &integrator, &adapter, 6, 1000.0, false, &mut rng).unwrap(),
+                )
             });
         });
     }
@@ -261,7 +265,9 @@ fn bench_nuts_challenging_models(c: &mut Criterion) {
         group.bench_function("funnel_10d", |b| {
             b.iter(|| {
                 let mut rng = fastrand::Rng::new();
-                black_box(build_nuts_trajectory(&initial_state, &integrator, &adapter, 5, 1000.0, &mut rng).unwrap())
+                black_box(
+                    build_nuts_trajectory(&initial_state, &integrator, &adapter, 5, 1000.0, false, &mut rng).unwrap(),
+                )
             });
         });
     }

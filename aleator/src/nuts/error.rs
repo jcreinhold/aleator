@@ -117,6 +117,14 @@ pub enum NutsError {
         /// Description of the model evaluation failure
         message: String,
     },
+
+    /// Divergence recovery failed after multiple attempts
+    #[error("Divergence recovery failed after attempting smaller step sizes")]
+    DivergenceRecoveryFailed,
+
+    /// No valid initial position found during smart initialization
+    #[error("No valid initial position found during initialization")]
+    NoValidInitialPosition,
 }
 
 /// Result type for NUTS operations
@@ -174,6 +182,12 @@ impl NutsError {
             Self::ModelEvaluationError { .. } => "Check model implementation for mathematical errors",
             Self::AutodiffError(_) => "Check model implementation for mathematical domain errors",
             Self::InferenceError(_) => "Check MCMC configuration and model implementation",
+            Self::DivergenceRecoveryFailed => {
+                "Model has severe numerical issues; try reparameterization or different priors"
+            }
+            Self::NoValidInitialPosition => {
+                "All initial positions failed evaluation; check model implementation and initial values"
+            }
         }
     }
 }

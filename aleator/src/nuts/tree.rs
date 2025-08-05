@@ -85,6 +85,27 @@ pub struct TreeNode {
 }
 
 impl TreeNode {
+    /// Create a divergent single-state tree node.
+    ///
+    /// This is used when divergence recovery fails to signal that
+    /// this trajectory segment should not be used for sampling.
+    pub fn divergent_state(state: HamiltonianState) -> Self {
+        Self {
+            left_state: state.clone(),
+            right_state: state.clone(),
+            num_states: 0, // No valid states
+            sum_slice_weight: 0.0,
+            log_sum_weight: f64::NEG_INFINITY,
+            sample_state: state,
+            sample_slice_weight: 0.0,
+            has_divergence: true,
+            tree_depth: 0,
+            n_leapfrog: 1,
+            sum_metropolis_prob: 0.0,
+            sum_energy_error: 0.0,
+        }
+    }
+
     /// Create a single-state tree node.
     ///
     /// This is the base case for tree recursion, representing a single
@@ -357,6 +378,8 @@ pub struct NutsTreeBuilder {
     energy_threshold: f64,
     /// Initial energy for divergence comparisons
     initial_energy: f64,
+    /// Whether to enable divergence recovery attempts
+    enable_divergence_recovery: bool,
 }
 
 impl NutsTreeBuilder {
@@ -376,6 +399,17 @@ impl NutsTreeBuilder {
             max_depth,
             energy_threshold,
             initial_energy,
+            enable_divergence_recovery: false, // Default off for backward compatibility
+        }
+    }
+
+    /// Create new tree builder with divergence recovery enabled.
+    pub const fn with_divergence_recovery(max_depth: usize, energy_threshold: f64, initial_energy: f64) -> Self {
+        Self {
+            max_depth,
+            energy_threshold,
+            initial_energy,
+            enable_divergence_recovery: true,
         }
     }
 
@@ -457,11 +491,23 @@ impl NutsTreeBuilder {
 
         // Base case: single leapfrog step (depth 0)
         if depth == 0 {
-            let next_state = if direction > 0 {
-                integrator.step(state, model)?
+            // Try integration with recovery on divergence if enabled
+            let next_state = if self.enable_divergence_recovery {
+                match self.try_leapfrog_with_recovery(state, direction, integrator, model) {
+                    Ok(state) => state,
+                    Err(e) => {
+                        debug!("Divergence recovery failed: {}", e);
+                        // Return a divergent single-state node
+                        return Ok(TreeNode::divergent_state(state.clone()));
+                    }
+                }
             } else {
-                // For backward direction, we integrate backward 1 step
-                integrator.integrate_backward(state, 1, model)?
+                // Original behavior - no recovery
+                if direction > 0 {
+                    integrator.step(state, model)?
+                } else {
+                    integrator.integrate_backward(state, 1, model)?
+                }
             };
 
             // Compute slice sampling weight relative to initial energy
@@ -531,6 +577,75 @@ impl NutsTreeBuilder {
 
         Ok(combined)
     }
+
+    /// Try leapfrog integration with recovery on divergence.
+    fn try_leapfrog_with_recovery(
+        &self,
+        state: &HamiltonianState,
+        direction: i32,
+        integrator: &LeapfrogIntegrator,
+        model: &dyn LogProbabilityModel,
+    ) -> NutsResult<HamiltonianState> {
+        // First attempt with normal step size
+        let result = if direction > 0 {
+            integrator.step(state, model)
+        } else {
+            integrator.integrate_backward(state, 1, model)
+        };
+
+        match result {
+            Ok(next_state) => {
+                // Check for divergence
+                if next_state.is_divergent(self.initial_energy, self.energy_threshold) {
+                    debug!(
+                        "Divergence detected: energy {} -> {}, attempting recovery",
+                        self.initial_energy, next_state.energy
+                    );
+                    // Try recovery with smaller step size
+                    self.attempt_divergence_recovery(state, direction, integrator, model)
+                } else {
+                    Ok(next_state)
+                }
+            }
+            Err(_) => {
+                debug!("Model evaluation failed, attempting recovery");
+                // Model evaluation failed, try recovery
+                self.attempt_divergence_recovery(state, direction, integrator, model)
+            }
+        }
+    }
+
+    /// Attempt divergence recovery by trying smaller step sizes.
+    fn attempt_divergence_recovery(
+        &self,
+        state: &HamiltonianState,
+        direction: i32,
+        integrator: &LeapfrogIntegrator,
+        model: &dyn LogProbabilityModel,
+    ) -> NutsResult<HamiltonianState> {
+        let recovery_factors = [0.5, 0.25, 0.1]; // Try progressively smaller steps
+
+        for factor in &recovery_factors {
+            // Create temporary integrator with smaller step size
+            let temp_step_size = integrator.step_size() * factor;
+            let temp_integrator = LeapfrogIntegrator::new(temp_step_size, integrator.mass_matrix().clone())?;
+
+            let result = if direction > 0 {
+                temp_integrator.step(state, model)
+            } else {
+                temp_integrator.integrate_backward(state, 1, model)
+            };
+
+            if let Ok(next_state) = result {
+                if !next_state.is_divergent(self.initial_energy, self.energy_threshold) {
+                    debug!("Divergence recovery succeeded with step size factor {}", factor);
+                    return Ok(next_state);
+                }
+            }
+        }
+
+        Err(NutsError::DivergenceRecoveryFailed)
+    }
 }
 
 /// Build a complete NUTS trajectory using doubling procedure.
@@ -545,6 +660,7 @@ impl NutsTreeBuilder {
 /// * `model` - Probability model for gradients
 /// * `max_depth` - Maximum tree depth
 /// * `energy_threshold` - Divergence detection threshold
+/// * `enable_divergence_recovery` - Whether to attempt recovery on divergences
 /// * `rng` - Random number generator
 ///
 /// # Returns
@@ -561,11 +677,16 @@ pub fn build_nuts_trajectory(
     model: &dyn LogProbabilityModel,
     max_depth: usize,
     energy_threshold: f64,
+    enable_divergence_recovery: bool,
     rng: &mut Rng,
 ) -> NutsResult<TreeNode> {
     debug!("Building complete NUTS trajectory");
 
-    let builder = NutsTreeBuilder::new(max_depth, energy_threshold, initial_state.energy);
+    let builder = if enable_divergence_recovery {
+        NutsTreeBuilder::with_divergence_recovery(max_depth, energy_threshold, initial_state.energy)
+    } else {
+        NutsTreeBuilder::new(max_depth, energy_threshold, initial_state.energy)
+    };
 
     // Start with single state
     // The initial state represents our starting position, not a leapfrog step
@@ -898,6 +1019,7 @@ mod tests {
             &adapter,
             5,      // max_depth
             1000.0, // energy_threshold
+            false,  // enable_divergence_recovery
             &mut rng,
         );
 
