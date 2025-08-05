@@ -9,6 +9,7 @@ pub mod engine;
 pub mod error;
 pub mod ir;
 pub mod memory;
+pub mod structural_signature;
 pub mod trace;
 
 pub mod compiler;

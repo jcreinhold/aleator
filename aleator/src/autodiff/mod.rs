@@ -43,8 +43,12 @@ pub mod variable;
 // New invisible autodiff implementation (in development)
 pub mod invisible;
 
+// NUTS adapter for invisible autodiff
+pub mod nuts_adapter;
+
 // Re-export main API
 pub use error::{AutodiffError, AutodiffResult};
 pub use function_transform::{DifferentiableModel, compute_value_and_gradient, grad, scalar_gradient};
+pub use nuts_adapter::{InvisibleNutsAdapter, create_nuts_adapter};
 pub use nuts_optimization::{OptimizedGradientFunction, create_nuts_gradient};
 pub use variable::Variable;

@@ -185,22 +185,19 @@ impl OperationFusion {
                         || *add_lhs == *exp2_dest && *add_rhs == *exp1_dest)
                         && *log_op == *add_dest
                     {
-                        // Found log(exp(a) + exp(b)) pattern
-                        // In a real implementation, we'd create a LogSumExp instruction
-                        // For now, we keep the original instructions but log the detection
+                        // Found log(exp(a) + exp(b)) pattern - replace with LogSumExp
                         tracing::debug!(
-                            "Detected log-sum-exp pattern with operands {:?} and {:?}",
+                            "Fusing log-sum-exp pattern with operands {:?} and {:?}",
                             exp1_op,
                             exp2_op
                         );
 
-                        // In production, we would replace with:
-                        // new_instructions.push(Instruction::LogSumExp {
-                        //     dest: *log_dest,
-                        //     operands: vec![*exp1_op, *exp2_op]
-                        // });
-                        // i += 4;
-                        // continue;
+                        new_instructions.push(Instruction::LogSumExp {
+                            dest: *_log_dest,
+                            operands: vec![*exp1_op, *exp2_op],
+                        });
+                        i += 4; // Skip all 4 instructions (exp, exp, add, log)
+                        continue;
                     }
                 }
             }
@@ -315,5 +312,59 @@ mod tests {
 
         // Should fuse the multiply-add into FMA
         assert_eq!(ir.instructions.len(), 4); // 3 loads + 1 FMA
+    }
+
+    #[test]
+    fn test_log_sum_exp_fusion() {
+        let mut ir = IR {
+            instructions: vec![
+                Instruction::LoadConst {
+                    dest: Reg(0),
+                    value: 1.0,
+                },
+                Instruction::LoadConst {
+                    dest: Reg(1),
+                    value: 2.0,
+                },
+                Instruction::Exp {
+                    dest: Reg(2),
+                    operand: Reg(0),
+                }, // exp(1.0)
+                Instruction::Exp {
+                    dest: Reg(3),
+                    operand: Reg(1),
+                }, // exp(2.0)
+                Instruction::Add {
+                    dest: Reg(4),
+                    lhs: Reg(2),
+                    rhs: Reg(3),
+                }, // exp(1.0) + exp(2.0)
+                Instruction::Log {
+                    dest: Reg(5),
+                    operand: Reg(4),
+                }, // log(exp(1.0) + exp(2.0))
+            ],
+            num_params: 0,
+            num_registers: 6,
+            gradient_regs: vec![],
+            memory_requirements: MemoryRequirements::default(),
+        };
+
+        let mut fusion = OperationFusion::new();
+        fusion.optimize(&mut ir).unwrap();
+
+        // Should fuse exp-exp-add-log into LogSumExp
+        assert_eq!(ir.instructions.len(), 3); // 2 loads + 1 LogSumExp
+
+        // Check that the last instruction is LogSumExp
+        match &ir.instructions[2] {
+            Instruction::LogSumExp { dest, operands } => {
+                assert_eq!(*dest, Reg(5));
+                assert_eq!(operands.len(), 2);
+                assert!(operands.contains(&Reg(0)));
+                assert!(operands.contains(&Reg(1)));
+            }
+            _ => panic!("Expected LogSumExp instruction"),
+        }
     }
 }

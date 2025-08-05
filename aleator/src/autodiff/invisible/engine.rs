@@ -63,7 +63,12 @@ pub struct CompiledGradient {
     pub(crate) num_params: usize,
 
     /// Metadata for debugging.
+    #[allow(dead_code)]
     pub(crate) metadata: GradientMetadata,
+
+    /// Expected number of operations for dynamic detection.
+    #[allow(dead_code)]
+    pub(crate) expected_operation_count: usize,
 }
 
 /// Metadata about a compiled gradient function.

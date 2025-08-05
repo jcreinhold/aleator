@@ -90,6 +90,12 @@ pub enum Instruction {
         add_val: Reg,
     },
 
+    /// Numerically stable log-sum-exp: log(exp(a) + exp(b) + ...)
+    LogSumExp {
+        dest: Reg,
+        operands: Vec<Reg>,
+    },
+
     /// Distribution log PDF operations.
     NormalLogPdf {
         dest: Reg,

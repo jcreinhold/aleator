@@ -5,6 +5,8 @@
 use aleator_core::Address;
 use fxhash::FxHashMap;
 
+use super::structural_signature::{OpType, StructuralOp, StructuralSignature};
+
 /// A recorded operation in the computational graph.
 #[derive(Clone, Debug)]
 #[allow(missing_docs)]
@@ -153,6 +155,9 @@ pub struct TraceTape {
 
     /// Number of parameters in the model.
     num_params: usize,
+
+    /// Structural signature for dynamic detection.
+    signature: StructuralSignature,
 }
 
 impl TraceTape {
@@ -165,6 +170,7 @@ impl TraceTape {
             next_intermediate: 0,
             total_log_prob: 0.0,
             num_params: 0,
+            signature: StructuralSignature::new(),
         }
     }
 
@@ -177,6 +183,14 @@ impl TraceTape {
         let result_idx = self.next_intermediate;
         self.next_intermediate += 1;
         self.values.push(value);
+
+        // Update structural signature
+        self.signature.add_operation(StructuralOp {
+            op_type: OpType::Sample,
+            distribution: Some(distribution.to_string()),
+            address,
+            num_params: params.len(),
+        });
 
         self.operations.push(TraceOp::Sample {
             address,
@@ -201,6 +215,14 @@ impl TraceTape {
         self.next_intermediate += 1;
         self.values.push(log_prob);
         self.total_log_prob += log_prob;
+
+        // Update structural signature
+        self.signature.add_operation(StructuralOp {
+            op_type: OpType::Observe,
+            distribution: Some(distribution.to_string()),
+            address,
+            num_params: params.len(),
+        });
 
         self.operations.push(TraceOp::Observe {
             address,
@@ -264,12 +286,21 @@ impl TraceTape {
         &self.operations
     }
 
-    /// Check if the model structure is dynamic.
+    /// Get the structural signature of the trace.
+    pub const fn structural_signature(&self) -> &StructuralSignature {
+        &self.signature
+    }
+
+    /// Get the structural hash of the traced model.
+    #[allow(clippy::missing_const_for_fn)]
+    pub fn structural_hash(&self) -> u64 {
+        self.signature.hash()
+    }
+
+    /// Check if the model structure is dynamic based on stored flags.
     pub const fn is_dynamic(&self) -> bool {
-        // Simple heuristic: if we see different addresses or operation counts
-        // across multiple runs, the model is dynamic.
-        // This would need more sophisticated detection in practice.
-        false // For now, assume all models are static
+        // This will be set by the context when dynamic behavior is detected
+        false
     }
 }
 

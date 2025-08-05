@@ -270,6 +270,14 @@ fn substitute_registers(inst: &Instruction, reg_map: &FxHashMap<Reg, Reg>) -> In
             mul_rhs: reg_map.get(mul_rhs).copied().unwrap_or(*mul_rhs),
             add_val: reg_map.get(add_val).copied().unwrap_or(*add_val),
         },
+
+        Instruction::LogSumExp { dest, operands } => Instruction::LogSumExp {
+            dest: *dest,
+            operands: operands
+                .iter()
+                .map(|reg| reg_map.get(reg).copied().unwrap_or(*reg))
+                .collect(),
+        },
     }
 }
 

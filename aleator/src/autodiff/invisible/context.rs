@@ -13,6 +13,7 @@ use aleator_core::{Context, ContextError, Distribution, IntoAddress};
 
 use super::engine::{CompiledGradient, GradientEngine};
 use super::error::AutodiffError;
+use super::structural_signature::StructuralSignature;
 use super::trace::{TraceOp, TraceTape, TraceValue};
 
 /// Execution mode for the gradient context.
@@ -69,6 +70,13 @@ pub struct GradientContext {
 
     /// Tracks which parameter index corresponds to which value
     param_idx_to_value: RefCell<FxHashMap<usize, f64>>,
+
+    /// Previous structural signature for dynamic detection.
+    /// None on first run, Some(signature) on subsequent runs.
+    previous_signature: Option<StructuralSignature>,
+
+    /// Track operations in compiled mode to detect structure changes.
+    compiled_operation_count: usize,
 }
 
 impl GradientContext {
@@ -87,6 +95,8 @@ impl GradientContext {
             current_param_idx: 0,
             value_to_param_idx: RefCell::new(FxHashMap::default()),
             param_idx_to_value: RefCell::new(FxHashMap::default()),
+            previous_signature: None,
+            compiled_operation_count: 0,
         }
     }
 
@@ -98,8 +108,23 @@ impl GradientContext {
     }
 
     /// Get the current log probability.
-    pub const fn get_log_prob(&self) -> f64 {
-        self.log_prob
+    pub fn get_log_prob(&mut self) -> f64 {
+        if self.mode == ExecutionMode::Compiled {
+            if let Some(compiled) = &self.compiled {
+                // Run the compiled forward function to get the actual log probability
+                match compiled.forward(&self.param_values) {
+                    Ok(log_prob) => {
+                        self.log_prob = log_prob;
+                        log_prob
+                    }
+                    Err(_) => self.log_prob,
+                }
+            } else {
+                self.log_prob
+            }
+        } else {
+            self.log_prob
+        }
     }
 
     /// Get the log probability and gradient.
@@ -124,10 +149,16 @@ impl GradientContext {
         self.fallback_gradient(grad_out)
     }
 
+    /// Check if the context is using tape-based execution.
+    pub const fn is_tape_based(&self) -> bool {
+        matches!(self.mode, ExecutionMode::TapeBased)
+    }
+
     /// Reset the context for a new execution.
     pub fn reset(&mut self) {
         self.log_prob = 0.0;
         self.current_param_idx = 0;
+        self.compiled_operation_count = 0;
         self.value_to_param_idx.borrow_mut().clear();
         self.param_idx_to_value.borrow_mut().clear();
         match self.mode {
@@ -137,6 +168,7 @@ impl GradientContext {
             ExecutionMode::Compiled => {
                 // Reset parameter index for compiled mode
                 self.current_param_idx = 0;
+                self.compiled_operation_count = 0;
             }
             ExecutionMode::Initial => {
                 // Check if we have a compiled version
@@ -158,9 +190,27 @@ impl GradientContext {
         }
 
         if let Some(trace) = self.trace.take() {
-            // Check if trace is too dynamic
-            if trace.is_dynamic() {
+            // Get current structural signature
+            let current_signature = trace.structural_signature().clone();
+
+            // Check for dynamic behavior by comparing with previous runs
+            let mut is_dynamic = false;
+
+            if let Some(prev_sig) = &self.previous_signature {
+                if let Some(dynamic_behavior) = current_signature.detect_dynamic_behavior(prev_sig) {
+                    tracing::info!("Dynamic model detected: {:?}", dynamic_behavior);
+                    is_dynamic = true;
+                }
+            }
+
+            // Store current signature for next run
+            self.previous_signature = Some(current_signature);
+
+            // If dynamic, fall back to tape-based execution
+            if is_dynamic {
+                tracing::info!("Falling back to tape-based execution due to dynamic model structure");
                 self.mode = ExecutionMode::TapeBased;
+                self.trace = Some(trace); // Keep trace for tape-based execution
                 return Ok(());
             }
 
@@ -250,74 +300,294 @@ impl GradientContext {
         for (i, op) in trace.operations().iter().rev().enumerate() {
             tracing::debug!("Operation {}: {:?}", i, op);
             match op {
-                TraceOp::Observe { params, observed, .. } => {
+                TraceOp::Observe {
+                    distribution,
+                    params,
+                    observed,
+                    ..
+                } => {
                     // For observe operations, we need to compute gradients of log_prob
                     // w.r.t. the distribution parameters
 
                     // The gradient flows from log_prob back to parameters
-                    // Handle Normal distribution - params should be [mu, sigma] as TraceValues
-                    if params.len() >= 2 {
-                        // Extract mu and sigma from the traced parameters
-                        let mu_val = match params[0] {
-                            TraceValue::Param(idx) => self.param_values.get(idx).copied().unwrap_or(0.0),
-                            TraceValue::Constant(c) => c,
-                            _ => 0.0,
-                        };
-                        let sigma_val = match params[1] {
-                            TraceValue::Param(idx) => self.param_values.get(idx).copied().unwrap_or(1.0),
-                            TraceValue::Constant(c) => c,
-                            _ => 1.0,
-                        };
+                    match distribution.as_str() {
+                        "Normal" if params.len() >= 2 => {
+                            // Extract mu and sigma from the traced parameters
+                            let mu_val = match params[0] {
+                                TraceValue::Param(idx) => self.param_values.get(idx).copied().unwrap_or(0.0),
+                                TraceValue::Constant(c) => c,
+                                TraceValue::Intermediate(_) => 0.0,
+                            };
+                            let sigma_val = match params[1] {
+                                TraceValue::Param(idx) => self.param_values.get(idx).copied().unwrap_or(1.0),
+                                TraceValue::Constant(c) => c,
+                                TraceValue::Intermediate(_) => 1.0,
+                            };
 
-                        // For Normal(mu, sigma), observed value x:
-                        // d/dmu log_prob = (x - mu) / sigma^2
-                        // d/dsigma log_prob = -1/sigma + (x - mu)^2 / sigma^3
+                            // For Normal(mu, sigma), observed value x:
+                            // d/dmu log_prob = (x - mu) / sigma^2
+                            // d/dsigma log_prob = -1/sigma + (x - mu)^2 / sigma^3
 
-                        let x = observed;
-                        let diff = x - mu_val;
-                        let sigma_sq = sigma_val * sigma_val;
+                            let x = observed;
+                            let diff = x - mu_val;
+                            let sigma_sq = sigma_val * sigma_val;
 
-                        // Accumulate gradients for parameters only
-                        if let TraceValue::Param(mu_idx) = params[0] {
-                            if let Some(g) = grad_out.get_mut(mu_idx) {
-                                tracing::debug!("Adding gradient for mu[{}]: {}", mu_idx, diff / sigma_sq);
-                                *g += log_prob_grad * diff / sigma_sq;
+                            // Accumulate gradients for parameters only
+                            if let TraceValue::Param(mu_idx) = params[0] {
+                                if let Some(g) = grad_out.get_mut(mu_idx) {
+                                    tracing::debug!("Adding gradient for mu[{}]: {}", mu_idx, diff / sigma_sq);
+                                    *g += log_prob_grad * diff / sigma_sq;
+                                }
+                            }
+
+                            if let TraceValue::Param(sigma_idx) = params[1] {
+                                if let Some(g) = grad_out.get_mut(sigma_idx) {
+                                    let dsigma = -1.0 / sigma_val + diff.powi(2) / (sigma_val * sigma_sq);
+                                    tracing::debug!("Adding gradient for sigma[{}]: {}", sigma_idx, dsigma);
+                                    *g += log_prob_grad * dsigma;
+                                }
                             }
                         }
 
-                        if let TraceValue::Param(sigma_idx) = params[1] {
-                            if let Some(g) = grad_out.get_mut(sigma_idx) {
-                                let dsigma = -1.0 / sigma_val + diff.powi(2) / (sigma_val * sigma_sq);
-                                tracing::debug!("Adding gradient for sigma[{}]: {}", sigma_idx, dsigma);
-                                *g += log_prob_grad * dsigma;
+                        "Gamma" if params.len() >= 2 => {
+                            // Extract alpha (shape) and beta (rate) from the traced parameters
+                            let alpha_val = match params[0] {
+                                TraceValue::Param(idx) => self.param_values.get(idx).copied().unwrap_or(1.0),
+                                TraceValue::Constant(c) => c,
+                                TraceValue::Intermediate(_) => 1.0,
+                            };
+                            let beta_val = match params[1] {
+                                TraceValue::Param(idx) => self.param_values.get(idx).copied().unwrap_or(1.0),
+                                TraceValue::Constant(c) => c,
+                                TraceValue::Intermediate(_) => 1.0,
+                            };
+
+                            // For Gamma(alpha, beta), observed value x:
+                            // d/dalpha log_prob = log(x) + log(beta) - digamma(alpha)
+                            // d/dbeta log_prob = alpha / beta - x
+
+                            let x = observed;
+
+                            // Accumulate gradients for parameters only
+                            if let TraceValue::Param(alpha_idx) = params[0] {
+                                if let Some(g) = grad_out.get_mut(alpha_idx) {
+                                    // Using approximation: digamma(alpha) ≈ log(alpha) - 1/(2*alpha)
+                                    let digamma_approx = alpha_val.ln() - 0.5 / alpha_val;
+                                    let dalpha = x.ln() + beta_val.ln() - digamma_approx;
+                                    tracing::debug!("Adding gradient for alpha[{}]: {}", alpha_idx, dalpha);
+                                    *g += log_prob_grad * dalpha;
+                                }
                             }
+
+                            if let TraceValue::Param(beta_idx) = params[1] {
+                                if let Some(g) = grad_out.get_mut(beta_idx) {
+                                    let dbeta = alpha_val / beta_val - x;
+                                    tracing::debug!("Adding gradient for beta[{}]: {}", beta_idx, dbeta);
+                                    *g += log_prob_grad * dbeta;
+                                }
+                            }
+                        }
+
+                        "Beta" if params.len() >= 2 => {
+                            // Extract alpha and beta from the traced parameters
+                            let alpha_val = match params[0] {
+                                TraceValue::Param(idx) => self.param_values.get(idx).copied().unwrap_or(1.0),
+                                TraceValue::Constant(c) => c,
+                                _ => 1.0,
+                            };
+                            let beta_val = match params[1] {
+                                TraceValue::Param(idx) => self.param_values.get(idx).copied().unwrap_or(1.0),
+                                TraceValue::Constant(c) => c,
+                                TraceValue::Intermediate(_) => 1.0,
+                            };
+
+                            // For Beta(alpha, beta), observed value x:
+                            // d/dalpha log_prob = log(x) - digamma(alpha) + digamma(alpha + beta)
+                            // d/dbeta log_prob = log(1-x) - digamma(beta) + digamma(alpha + beta)
+
+                            let x = observed;
+
+                            // Using approximation: digamma(z) ≈ log(z) - 1/(2*z)
+                            let digamma_alpha = alpha_val.ln() - 0.5 / alpha_val;
+                            let digamma_beta = beta_val.ln() - 0.5 / beta_val;
+                            let digamma_alpha_beta = (alpha_val + beta_val).ln() - 0.5 / (alpha_val + beta_val);
+
+                            // Accumulate gradients for parameters only
+                            if let TraceValue::Param(alpha_idx) = params[0] {
+                                if let Some(g) = grad_out.get_mut(alpha_idx) {
+                                    let dalpha = x.ln() - digamma_alpha + digamma_alpha_beta;
+                                    tracing::debug!("Adding gradient for alpha[{}]: {}", alpha_idx, dalpha);
+                                    *g += log_prob_grad * dalpha;
+                                }
+                            }
+
+                            if let TraceValue::Param(beta_idx) = params[1] {
+                                if let Some(g) = grad_out.get_mut(beta_idx) {
+                                    let dbeta = (1.0 - x).ln() - digamma_beta + digamma_alpha_beta;
+                                    tracing::debug!("Adding gradient for beta[{}]: {}", beta_idx, dbeta);
+                                    *g += log_prob_grad * dbeta;
+                                }
+                            }
+                        }
+
+                        "Uniform" if params.len() >= 2 => {
+                            // For Uniform(min, max), the log PDF is constant within bounds
+                            // so gradients w.r.t. min and max are 0 within the support
+                            // (and undefined at the boundaries)
+
+                            // Extract min and max from the traced parameters
+                            let min_val = match params[0] {
+                                TraceValue::Param(idx) => self.param_values.get(idx).copied().unwrap_or(0.0),
+                                TraceValue::Constant(c) => c,
+                                TraceValue::Intermediate(_) => 0.0,
+                            };
+                            let max_val = match params[1] {
+                                TraceValue::Param(idx) => self.param_values.get(idx).copied().unwrap_or(1.0),
+                                TraceValue::Constant(c) => c,
+                                TraceValue::Intermediate(_) => 1.0,
+                            };
+
+                            let x = *observed;
+
+                            // Check if x is within bounds
+                            if x >= min_val && x < max_val {
+                                // d/dmin log_prob = 1/(max - min)
+                                // d/dmax log_prob = -1/(max - min)
+                                let width = max_val - min_val;
+
+                                if let TraceValue::Param(min_idx) = params[0] {
+                                    if let Some(g) = grad_out.get_mut(min_idx) {
+                                        let dmin = 1.0 / width;
+                                        tracing::debug!("Adding gradient for min[{}]: {}", min_idx, dmin);
+                                        *g += log_prob_grad * dmin;
+                                    }
+                                }
+
+                                if let TraceValue::Param(max_idx) = params[1] {
+                                    if let Some(g) = grad_out.get_mut(max_idx) {
+                                        let dmax = -1.0 / width;
+                                        tracing::debug!("Adding gradient for max[{}]: {}", max_idx, dmax);
+                                        *g += log_prob_grad * dmax;
+                                    }
+                                }
+                            }
+                            // If out of bounds, gradients are 0 (log_prob is -inf)
+                        }
+
+                        "Bernoulli" if !params.is_empty() => {
+                            // Extract p from the traced parameters
+                            let p_val = match params[0] {
+                                TraceValue::Param(idx) => self.param_values.get(idx).copied().unwrap_or(0.5),
+                                TraceValue::Constant(c) => c,
+                                _ => 0.5,
+                            };
+
+                            // For Bernoulli(p), observed value x (0 or 1):
+                            // d/dp log_prob = x/p - (1-x)/(1-p)
+
+                            let x = *observed;
+
+                            if let TraceValue::Param(p_idx) = params[0] {
+                                if let Some(g) = grad_out.get_mut(p_idx) {
+                                    let dp = x / p_val - (1.0 - x) / (1.0 - p_val);
+                                    tracing::debug!("Adding gradient for p[{}]: {}", p_idx, dp);
+                                    *g += log_prob_grad * dp;
+                                }
+                            }
+                        }
+
+                        _ => {
+                            tracing::warn!("Tape-based gradient not implemented for distribution: {}", distribution);
                         }
                     }
                 }
 
                 TraceOp::Sample {
-                    distribution, params, ..
+                    distribution,
+                    params,
+                    result_idx,
+                    ..
                 } => {
                     // For sample operations (priors), we need to compute gradients
-                    // Sample creates a parameter, which is the first N parameters in order
+                    // w.r.t. the sampled parameters
 
-                    // In our simple case, we assume that samples correspond to
-                    // parameter indices in order (param 0, param 1, etc.)
-                    // This is a simplified implementation for the Normal case
+                    // Find which parameter index this sample corresponds to
+                    // Sample operations create parameters in order
+                    let param_idx = *result_idx;
 
-                    if distribution == "Normal" && params.len() >= 2 {
-                        let prior_mu = params[0];
-                        let prior_sigma = params[1];
+                    if let Some(&sampled_value) = self.param_values.get(param_idx) {
+                        match distribution.as_str() {
+                            "Normal" if params.len() >= 2 => {
+                                let prior_mu = params[0];
+                                let prior_sigma = params[1];
 
-                        // For the first (and only) parameter in our test case
-                        if let Some(sampled_value) = self.param_values.first() {
-                            // Prior gradient: d/dx [-0.5 * (x - mu)^2 / sigma^2]
-                            //                = -(x - mu) / sigma^2
-                            let prior_grad = -(sampled_value - prior_mu) / (prior_sigma.powi(2));
+                                // Prior gradient: d/dx [-0.5 * (x - mu)^2 / sigma^2]
+                                //                = -(x - mu) / sigma^2
+                                let prior_grad = -(sampled_value - prior_mu) / (prior_sigma.powi(2));
 
-                            if let Some(g) = grad_out.get_mut(0) {
-                                tracing::debug!("Adding prior gradient for param[0]: {}", prior_grad);
-                                *g += log_prob_grad * prior_grad;
+                                if let Some(g) = grad_out.get_mut(param_idx) {
+                                    tracing::debug!(
+                                        "Adding Normal prior gradient for param[{}]: {}",
+                                        param_idx,
+                                        prior_grad
+                                    );
+                                    *g += log_prob_grad * prior_grad;
+                                }
+                            }
+
+                            "Gamma" if params.len() >= 2 => {
+                                let alpha = params[0]; // shape
+                                let beta = params[1]; // rate
+
+                                // Prior gradient for Gamma(alpha, beta):
+                                // d/dx log_prob = (alpha - 1) / x - beta
+                                let prior_grad = (alpha - 1.0) / sampled_value - beta;
+
+                                if let Some(g) = grad_out.get_mut(param_idx) {
+                                    tracing::debug!(
+                                        "Adding Gamma prior gradient for param[{}]: {}",
+                                        param_idx,
+                                        prior_grad
+                                    );
+                                    *g += log_prob_grad * prior_grad;
+                                }
+                            }
+
+                            "Beta" if params.len() >= 2 => {
+                                let alpha = params[0];
+                                let beta = params[1];
+
+                                // Prior gradient for Beta(alpha, beta):
+                                // d/dx log_prob = (alpha - 1) / x - (beta - 1) / (1 - x)
+                                let prior_grad = (alpha - 1.0) / sampled_value - (beta - 1.0) / (1.0 - sampled_value);
+
+                                if let Some(g) = grad_out.get_mut(param_idx) {
+                                    tracing::debug!(
+                                        "Adding Beta prior gradient for param[{}]: {}",
+                                        param_idx,
+                                        prior_grad
+                                    );
+                                    *g += log_prob_grad * prior_grad;
+                                }
+                            }
+
+                            "Uniform" if params.len() >= 2 => {
+                                // Uniform prior has zero gradient w.r.t. sampled value
+                                // within the support (constant density)
+                                tracing::debug!("Uniform prior has zero gradient for param[{}]", param_idx);
+                            }
+
+                            "Bernoulli" if !params.is_empty() => {
+                                // Bernoulli is discrete, gradient w.r.t. sampled value is undefined
+                                // In practice, we might use a continuous relaxation
+                                tracing::debug!("Bernoulli prior gradient undefined for discrete param[{}]", param_idx);
+                            }
+
+                            _ => {
+                                tracing::warn!(
+                                    "Tape-based prior gradient not implemented for distribution: {}",
+                                    distribution
+                                );
                             }
                         }
                     }
@@ -425,12 +695,21 @@ impl Context for GradientContext {
                 if param_idx < self.param_values.len() {
                     let value = self.param_values[param_idx];
 
+                    // Track addresses to detect structural changes
+                    if !self.value_to_param_idx.borrow().contains_key(&value.to_bits()) {
+                        // New parameter not seen in compiled version - might be dynamic
+                        self.value_to_param_idx.borrow_mut().insert(value.to_bits(), param_idx);
+                    }
+
                     // Don't add prior log probability here - the compiled code handles it
                     Ok(value)
                 } else {
-                    Err(ContextError::InvalidAddress(format!(
-                        "Parameter index {param_idx} out of bounds"
-                    )))
+                    // More parameters than expected - dynamic model detected
+                    tracing::info!("Dynamic model detected: more parameters than compiled version expects");
+                    self.mode = ExecutionMode::TapeBased;
+                    self.trace = Some(TraceTape::new());
+                    // Retry in tape-based mode
+                    self.sample(addr, distribution)
                 }
             }
 
@@ -514,6 +793,30 @@ impl Context for GradientContext {
             }
 
             ExecutionMode::Compiled => {
+                // Track operations to detect structural changes
+                self.compiled_operation_count += 1;
+
+                // Check if we're seeing more operations than expected
+                if let Some(prev_sig) = &self.previous_signature {
+                    let expected_ops = prev_sig.stats().num_observes;
+                    if self.compiled_operation_count > expected_ops {
+                        tracing::info!(
+                            "Dynamic model detected in compiled mode: operation count {} exceeds expected {}",
+                            self.compiled_operation_count,
+                            expected_ops
+                        );
+                        // Fall back to tape-based mode
+                        self.mode = ExecutionMode::TapeBased;
+                        self.trace = Some(TraceTape::new());
+
+                        // Need to replay all operations in tape mode
+                        // For now, return error to signal dynamic detection
+                        return Err(ContextError::InvalidAddress(
+                            "Dynamic model structure detected - please restart execution".to_string(),
+                        ));
+                    }
+                }
+
                 // Log probability is computed by compiled code - don't add it here
                 Ok(())
             }
