@@ -278,6 +278,32 @@ fn substitute_registers(inst: &Instruction, reg_map: &FxHashMap<Reg, Reg>) -> In
                 .map(|reg| reg_map.get(reg).copied().unwrap_or(*reg))
                 .collect(),
         },
+
+        // Transform instructions
+        Instruction::Logit { dest, operand } => Instruction::Logit {
+            dest: *dest,
+            operand: reg_map.get(operand).copied().unwrap_or(*operand),
+        },
+
+        Instruction::Sigmoid { dest, operand } => Instruction::Sigmoid {
+            dest: *dest,
+            operand: reg_map.get(operand).copied().unwrap_or(*operand),
+        },
+
+        Instruction::Softplus { dest, operand } => Instruction::Softplus {
+            dest: *dest,
+            operand: reg_map.get(operand).copied().unwrap_or(*operand),
+        },
+
+        Instruction::LogJacobianAdjustment {
+            dest,
+            value,
+            transform_type,
+        } => Instruction::LogJacobianAdjustment {
+            dest: *dest,
+            value: reg_map.get(value).copied().unwrap_or(*value),
+            transform_type: *transform_type,
+        },
     }
 }
 

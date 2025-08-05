@@ -96,6 +96,33 @@ pub enum Instruction {
         operands: Vec<Reg>,
     },
 
+    /// Transform operations for constrained parameters
+
+    /// Logit transform: log(x/(1-x))
+    Logit {
+        dest: Reg,
+        operand: Reg,
+    },
+
+    /// Sigmoid transform: 1/(1 + exp(-x))
+    Sigmoid {
+        dest: Reg,
+        operand: Reg,
+    },
+
+    /// Softplus transform: log(1 + exp(x))
+    Softplus {
+        dest: Reg,
+        operand: Reg,
+    },
+
+    /// Log Jacobian adjustment for transforms
+    LogJacobianAdjustment {
+        dest: Reg,
+        value: Reg,
+        transform_type: u8, // Encoded transform type
+    },
+
     /// Distribution log PDF operations.
     NormalLogPdf {
         dest: Reg,
@@ -260,6 +287,34 @@ impl TraceToIR {
                     // Generate instruction to load the parameter
                     self.instructions.push(Instruction::LoadParam { dest: reg, param_idx });
 
+                    // Check if this distribution needs a transform
+                    let (value_reg, needs_jacobian) = match distribution.as_str() {
+                        "Gamma" => {
+                            // Gamma needs exp transform: unconstrained -> exp -> positive
+                            let transformed_reg = self.allocate_reg();
+                            self.instructions.push(Instruction::Exp {
+                                dest: transformed_reg,
+                                operand: reg,
+                            });
+                            (transformed_reg, true)
+                        }
+                        "Beta" => {
+                            // Beta needs sigmoid transform: unconstrained -> sigmoid -> (0,1)
+                            let transformed_reg = self.allocate_reg();
+                            self.instructions.push(Instruction::Sigmoid {
+                                dest: transformed_reg,
+                                operand: reg,
+                            });
+                            (transformed_reg, true)
+                        }
+                        _ => {
+                            // No transform needed
+                            (reg, false)
+                        }
+                    };
+
+                    // If we applied a transform, we'll add the log Jacobian adjustment after the log PDF
+
                     // Generate log PDF calculation for the prior
                     // This computes the prior log probability
                     let log_prob_reg = self.allocate_reg();
@@ -281,7 +336,7 @@ impl TraceToIR {
 
                                 self.instructions.push(Instruction::NormalLogPdf {
                                     dest: log_prob_reg,
-                                    x: reg, // The sampled value
+                                    x: value_reg, // The (possibly transformed) sampled value
                                     mu: mu_reg,
                                     sigma: sigma_reg,
                                 });
@@ -303,7 +358,7 @@ impl TraceToIR {
 
                                 self.instructions.push(Instruction::GammaLogPdf {
                                     dest: log_prob_reg,
-                                    x: reg, // The sampled value
+                                    x: value_reg, // The (possibly transformed) sampled value
                                     alpha: shape_reg,
                                     beta: rate_reg,
                                 });
@@ -325,7 +380,7 @@ impl TraceToIR {
 
                                 self.instructions.push(Instruction::BetaLogPdf {
                                     dest: log_prob_reg,
-                                    x: reg, // The sampled value
+                                    x: value_reg, // The (possibly transformed) sampled value
                                     alpha: alpha_reg,
                                     beta: beta_reg,
                                 });
@@ -347,7 +402,7 @@ impl TraceToIR {
 
                                 self.instructions.push(Instruction::UniformLogPdf {
                                     dest: log_prob_reg,
-                                    x: reg, // The sampled value
+                                    x: value_reg, // The (possibly transformed) sampled value
                                     min: min_reg,
                                     max: max_reg,
                                 });
@@ -364,7 +419,7 @@ impl TraceToIR {
 
                                 self.instructions.push(Instruction::BernoulliLogProb {
                                     dest: log_prob_reg,
-                                    x: reg, // The sampled value
+                                    x: value_reg, // The (possibly transformed) sampled value
                                     p: p_reg,
                                 });
                             }
@@ -378,8 +433,88 @@ impl TraceToIR {
                         }
                     }
 
+                    // Add log Jacobian adjustment if we applied a transform
+                    if needs_jacobian {
+                        let jacobian_reg = self.allocate_reg();
+
+                        match distribution.as_str() {
+                            "Gamma" => {
+                                // For exp transform: log|J| = x (the unconstrained value)
+                                // This is just the original parameter value
+                                self.instructions.push(Instruction::LoadParam {
+                                    dest: jacobian_reg,
+                                    param_idx,
+                                });
+                            }
+                            "Beta" => {
+                                // For sigmoid transform: log|J| = log(sigmoid(x) * (1 - sigmoid(x)))
+                                // = log(sigmoid(x)) + log(1 - sigmoid(x))
+                                // = -log(1 + exp(-x)) - log(1 + exp(x))
+                                // = -log(1 + exp(-x)) - log(1 + exp(x))
+                                // = -softplus(-x) - softplus(x)
+
+                                // First compute softplus(x)
+                                let softplus_x = self.allocate_reg();
+                                self.instructions.push(Instruction::Softplus {
+                                    dest: softplus_x,
+                                    operand: reg, // unconstrained value
+                                });
+
+                                // Compute -x
+                                let neg_x = self.allocate_reg();
+                                self.instructions.push(Instruction::Neg {
+                                    dest: neg_x,
+                                    operand: reg,
+                                });
+
+                                // Compute softplus(-x)
+                                let softplus_neg_x = self.allocate_reg();
+                                self.instructions.push(Instruction::Softplus {
+                                    dest: softplus_neg_x,
+                                    operand: neg_x,
+                                });
+
+                                // Add them together (both with negative sign)
+                                let sum = self.allocate_reg();
+                                self.instructions.push(Instruction::Add {
+                                    dest: sum,
+                                    lhs: softplus_x,
+                                    rhs: softplus_neg_x,
+                                });
+
+                                // Negate the sum
+                                self.instructions.push(Instruction::Neg {
+                                    dest: jacobian_reg,
+                                    operand: sum,
+                                });
+                            }
+                            _ => {
+                                // Should not reach here
+                                self.instructions.push(Instruction::LoadConst {
+                                    dest: jacobian_reg,
+                                    value: 0.0,
+                                });
+                            }
+                        }
+
+                        // Add the log Jacobian to the log probability
+                        let adjusted_log_prob = self.allocate_reg();
+                        self.instructions.push(Instruction::Add {
+                            dest: adjusted_log_prob,
+                            lhs: log_prob_reg,
+                            rhs: jacobian_reg,
+                        });
+
+                        // Update the result to use the adjusted log probability
+                        self.value_to_reg
+                            .insert(TraceValue::Intermediate(*result_idx), adjusted_log_prob);
+                    } else {
+                        // No transform, just use the log probability as-is
+                        self.value_to_reg
+                            .insert(TraceValue::Intermediate(*result_idx), log_prob_reg);
+                    }
+
                     self.value_to_reg.insert(TraceValue::Param(param_idx), reg);
-                    self.value_to_reg.insert(TraceValue::Intermediate(*result_idx), reg);
                 }
 
                 TraceOp::Observe {
@@ -487,6 +622,77 @@ impl TraceToIR {
                         operand: operand_reg,
                     });
                     self.value_to_reg.insert(TraceValue::Intermediate(*result_idx), dest);
+                }
+
+                TraceOp::Log { operand, result_idx } => {
+                    let operand_reg = self.get_or_create_reg(*operand);
+                    let dest = self.allocate_reg();
+
+                    self.instructions.push(Instruction::Log {
+                        dest,
+                        operand: operand_reg,
+                    });
+                    self.value_to_reg.insert(TraceValue::Intermediate(*result_idx), dest);
+                }
+
+                TraceOp::Exp { operand, result_idx } => {
+                    let operand_reg = self.get_or_create_reg(*operand);
+                    let dest = self.allocate_reg();
+
+                    self.instructions.push(Instruction::Exp {
+                        dest,
+                        operand: operand_reg,
+                    });
+                    self.value_to_reg.insert(TraceValue::Intermediate(*result_idx), dest);
+                }
+
+                TraceOp::Sigmoid { input, output } => {
+                    let operand_reg = self.get_or_create_reg(*input);
+                    let dest = self.allocate_reg();
+
+                    self.instructions.push(Instruction::Sigmoid {
+                        dest,
+                        operand: operand_reg,
+                    });
+                    self.value_to_reg.insert(*output, dest);
+                }
+
+                TraceOp::Logit { input, output } => {
+                    let operand_reg = self.get_or_create_reg(*input);
+                    let dest = self.allocate_reg();
+
+                    self.instructions.push(Instruction::Logit {
+                        dest,
+                        operand: operand_reg,
+                    });
+                    self.value_to_reg.insert(*output, dest);
+                }
+
+                TraceOp::Softplus { input, output } => {
+                    let operand_reg = self.get_or_create_reg(*input);
+                    let dest = self.allocate_reg();
+
+                    self.instructions.push(Instruction::Softplus {
+                        dest,
+                        operand: operand_reg,
+                    });
+                    self.value_to_reg.insert(*output, dest);
+                }
+
+                TraceOp::LogJacobianAdjustment {
+                    value,
+                    transform_type,
+                    output,
+                } => {
+                    let value_reg = self.get_or_create_reg(*value);
+                    let dest = self.allocate_reg();
+
+                    self.instructions.push(Instruction::LogJacobianAdjustment {
+                        dest,
+                        value: value_reg,
+                        transform_type: *transform_type,
+                    });
+                    self.value_to_reg.insert(*output, dest);
                 }
 
                 // Add other operations...

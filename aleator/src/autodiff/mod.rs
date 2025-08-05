@@ -46,6 +46,9 @@ pub mod invisible;
 // NUTS adapter for invisible autodiff
 pub mod nuts_adapter;
 
+// NUTS integration adapter for invisible autodiff
+pub mod invisible_nuts_adapter;
+
 // Re-export main API
 pub use error::{AutodiffError, AutodiffResult};
 pub use function_transform::{DifferentiableModel, compute_value_and_gradient, grad, scalar_gradient};

@@ -81,6 +81,28 @@ pub enum TraceOp {
         operand: TraceValue,
         result_idx: usize,
     },
+
+    /// Transform operations
+    Sigmoid {
+        input: TraceValue,
+        output: TraceValue,
+    },
+
+    Logit {
+        input: TraceValue,
+        output: TraceValue,
+    },
+
+    Softplus {
+        input: TraceValue,
+        output: TraceValue,
+    },
+
+    LogJacobianAdjustment {
+        value: TraceValue,
+        transform_type: u8,
+        output: TraceValue,
+    },
 }
 
 /// A value in the trace - either a parameter, constant, or intermediate result.
@@ -264,6 +286,54 @@ impl TraceTape {
 
         self.operations.push(op(operand, result_idx));
         result_idx
+    }
+
+    /// Record a parameter transform for gradient computation.
+    ///
+    /// This records transform operations applied to NUTS parameters
+    /// to enable proper gradient computation through the transform.
+    pub fn record_transform(
+        &mut self,
+        param_idx: usize,
+        unconstrained: f64,
+        constrained: f64,
+        transform: super::transforms::TransformType,
+    ) {
+        use super::transforms::TransformType;
+
+        let input = TraceValue::Param(param_idx);
+        let output_idx = self.next_intermediate;
+        self.next_intermediate += 1;
+        self.values.push(constrained);
+        let output = TraceValue::Intermediate(output_idx);
+
+        let op = match transform {
+            TransformType::Exp => TraceOp::Exp {
+                operand: input,
+                result_idx: output_idx,
+            },
+            TransformType::Sigmoid => TraceOp::Sigmoid { input, output },
+            TransformType::Log => TraceOp::Log {
+                operand: input,
+                result_idx: output_idx,
+            },
+            TransformType::Logit => TraceOp::Logit { input, output },
+            TransformType::Softplus => TraceOp::Softplus { input, output },
+            _ => {
+                // For identity or unsupported transforms, don't record
+                return;
+            }
+        };
+
+        self.operations.push(op);
+
+        tracing::trace!(
+            "Recorded transform: param[{}] = {} -> {} via {:?}",
+            param_idx,
+            unconstrained,
+            constrained,
+            transform
+        );
     }
 
     /// Get the total log probability.

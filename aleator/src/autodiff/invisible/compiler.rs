@@ -7,7 +7,7 @@
 //! speedup over tape-based autodiff through:
 //!
 //! - Constant folding of distribution parameters
-//! - Dead code elimination of unused branches  
+//! - Dead code elimination of unused branches
 //! - SIMD vectorization of parallel operations
 //! - Native code elimination of interpreter overhead
 //!
@@ -729,6 +729,137 @@ impl Compiler {
                     }
                 }
 
+                Instruction::Logit { dest, operand } => {
+                    // Logit transform: log(x/(1-x))
+                    let x = reg_values[operand];
+                    // Clamp to avoid numerical issues
+                    let eps = builder.ins().f64const(1e-8);
+                    let one = builder.ins().f64const(1.0);
+                    let one_minus_eps = builder.ins().fsub(one, eps);
+
+                    // x_safe = max(eps, min(x, 1 - eps))
+                    let x_low = builder.ins().fmax(x, eps);
+                    let x_safe = builder.ins().fmin(x_low, one_minus_eps);
+
+                    // log(x_safe / (1 - x_safe))
+                    let one_minus_x = builder.ins().fsub(one, x_safe);
+                    let ratio = builder.ins().fdiv(x_safe, one_minus_x);
+
+                    let result = if let Some(log_func_id) = self.log_func {
+                        let log_ref = self.module.declare_func_in_func(log_func_id, builder.func);
+                        let call_inst = builder.ins().call(log_ref, &[ratio]);
+                        builder.inst_results(call_inst)[0]
+                    } else {
+                        tracing::error!("Log function not available for Logit - using fallback");
+                        builder.ins().f64const(0.0)
+                    };
+                    reg_values.insert(dest, result);
+                }
+
+                Instruction::Sigmoid { dest, operand } => {
+                    // Sigmoid: 1/(1 + exp(-x))
+                    let x = reg_values[operand];
+                    let neg_x = builder.ins().fneg(x);
+
+                    let exp_neg_x = if let Some(exp_func_id) = self.exp_func {
+                        let exp_ref = self.module.declare_func_in_func(exp_func_id, builder.func);
+                        let call_inst = builder.ins().call(exp_ref, &[neg_x]);
+                        builder.inst_results(call_inst)[0]
+                    } else {
+                        tracing::error!("Exp function not available for Sigmoid - using fallback");
+                        builder.ins().f64const(1.0)
+                    };
+
+                    let one = builder.ins().f64const(1.0);
+                    let one_plus_exp = builder.ins().fadd(one, exp_neg_x);
+                    let result = builder.ins().fdiv(one, one_plus_exp);
+                    reg_values.insert(dest, result);
+                }
+
+                Instruction::Softplus { dest, operand } => {
+                    // Softplus: log(1 + exp(x))
+                    let x = reg_values[operand];
+
+                    let exp_x = if let Some(exp_func_id) = self.exp_func {
+                        let exp_ref = self.module.declare_func_in_func(exp_func_id, builder.func);
+                        let call_inst = builder.ins().call(exp_ref, &[x]);
+                        builder.inst_results(call_inst)[0]
+                    } else {
+                        tracing::error!("Exp function not available for Softplus - using fallback");
+                        builder.ins().f64const(1.0)
+                    };
+
+                    let one = builder.ins().f64const(1.0);
+                    let one_plus_exp = builder.ins().fadd(one, exp_x);
+
+                    let result = if let Some(log_func_id) = self.log_func {
+                        let log_ref = self.module.declare_func_in_func(log_func_id, builder.func);
+                        let call_inst = builder.ins().call(log_ref, &[one_plus_exp]);
+                        builder.inst_results(call_inst)[0]
+                    } else {
+                        tracing::error!("Log function not available for Softplus - using fallback");
+                        builder.ins().f64const(0.0)
+                    };
+                    reg_values.insert(dest, result);
+                }
+
+                Instruction::LogJacobianAdjustment {
+                    dest,
+                    value,
+                    transform_type,
+                } => {
+                    // Compute log|Jacobian| for various transforms
+                    let x = reg_values[value];
+
+                    let result = match transform_type {
+                        0 => builder.ins().f64const(0.0), // Identity
+                        1 => {
+                            // Log transform
+                            // log|J| = -log(x)
+                            if let Some(log_func_id) = self.log_func {
+                                let log_ref = self.module.declare_func_in_func(log_func_id, builder.func);
+                                let call_inst = builder.ins().call(log_ref, &[x]);
+                                let log_x = builder.inst_results(call_inst)[0];
+                                builder.ins().fneg(log_x)
+                            } else {
+                                builder.ins().f64const(0.0)
+                            }
+                        }
+                        2 => {
+                            // Exp transform
+                            // log|J| = x
+                            x
+                        }
+                        3 => {
+                            // Logit transform
+                            // log|J| = -log(x) - log(1-x)
+                            let one = builder.ins().f64const(1.0);
+                            let one_minus_x = builder.ins().fsub(one, x);
+
+                            if let Some(log_func_id) = self.log_func {
+                                let log_ref = self.module.declare_func_in_func(log_func_id, builder.func);
+
+                                let call1 = builder.ins().call(log_ref, &[x]);
+                                let log_x = builder.inst_results(call1)[0];
+                                let neg_log_x = builder.ins().fneg(log_x);
+
+                                let call2 = builder.ins().call(log_ref, &[one_minus_x]);
+                                let log_one_minus_x = builder.inst_results(call2)[0];
+                                let neg_log_one_minus_x = builder.ins().fneg(log_one_minus_x);
+
+                                builder.ins().fadd(neg_log_x, neg_log_one_minus_x)
+                            } else {
+                                builder.ins().f64const(0.0)
+                            }
+                        }
+                        _ => {
+                            tracing::warn!("Unknown transform type {}", transform_type);
+                            builder.ins().f64const(0.0)
+                        }
+                    };
+                    reg_values.insert(dest, result);
+                }
+
                 // Store intermediate values to memory for reverse pass
                 Instruction::Store { dest_ptr: _, value: _ } => {
                     // We'll store values during execution for gradient computation
@@ -787,7 +918,7 @@ impl Compiler {
     }
 
     /// Compile the gradient computation function with reverse-mode autodiff.
-    #[allow(clippy::cognitive_complexity)] // Complex due to comprehensive backward pass coverage  
+    #[allow(clippy::cognitive_complexity)] // Complex due to comprehensive backward pass coverage
     fn compile_gradient(
         &mut self,
         ir: &IR,
@@ -1269,6 +1400,134 @@ impl Compiler {
                             stored_values.insert(operand, val);
                         }
                     }
+                }
+
+                Instruction::Logit { dest, operand } => {
+                    // Forward pass same as before
+                    let x = reg_values[operand];
+                    let eps = builder.ins().f64const(1e-8);
+                    let one = builder.ins().f64const(1.0);
+                    let one_minus_eps = builder.ins().fsub(one, eps);
+
+                    let x_low = builder.ins().fmax(x, eps);
+                    let x_safe = builder.ins().fmin(x_low, one_minus_eps);
+
+                    let one_minus_x = builder.ins().fsub(one, x_safe);
+                    let ratio = builder.ins().fdiv(x_safe, one_minus_x);
+
+                    let result = if let Some(log_func_id) = self.log_func {
+                        let log_ref = self.module.declare_func_in_func(log_func_id, builder.func);
+                        let call_inst = builder.ins().call(log_ref, &[ratio]);
+                        builder.inst_results(call_inst)[0]
+                    } else {
+                        builder.ins().f64const(0.0)
+                    };
+
+                    reg_values.insert(dest, result);
+                    stored_values.insert(dest, result);
+                    stored_values.insert(operand, x);
+                }
+
+                Instruction::Sigmoid { dest, operand } => {
+                    // Forward pass
+                    let x = reg_values[operand];
+                    let neg_x = builder.ins().fneg(x);
+
+                    let exp_neg_x = if let Some(exp_func_id) = self.exp_func {
+                        let exp_ref = self.module.declare_func_in_func(exp_func_id, builder.func);
+                        let call_inst = builder.ins().call(exp_ref, &[neg_x]);
+                        builder.inst_results(call_inst)[0]
+                    } else {
+                        builder.ins().f64const(1.0)
+                    };
+
+                    let one = builder.ins().f64const(1.0);
+                    let one_plus_exp = builder.ins().fadd(one, exp_neg_x);
+                    let result = builder.ins().fdiv(one, one_plus_exp);
+
+                    reg_values.insert(dest, result);
+                    stored_values.insert(dest, result);
+                    stored_values.insert(operand, x);
+                }
+
+                Instruction::Softplus { dest, operand } => {
+                    // Forward pass
+                    let x = reg_values[operand];
+
+                    let exp_x = if let Some(exp_func_id) = self.exp_func {
+                        let exp_ref = self.module.declare_func_in_func(exp_func_id, builder.func);
+                        let call_inst = builder.ins().call(exp_ref, &[x]);
+                        builder.inst_results(call_inst)[0]
+                    } else {
+                        builder.ins().f64const(1.0)
+                    };
+
+                    let one = builder.ins().f64const(1.0);
+                    let one_plus_exp = builder.ins().fadd(one, exp_x);
+
+                    let result = if let Some(log_func_id) = self.log_func {
+                        let log_ref = self.module.declare_func_in_func(log_func_id, builder.func);
+                        let call_inst = builder.ins().call(log_ref, &[one_plus_exp]);
+                        builder.inst_results(call_inst)[0]
+                    } else {
+                        builder.ins().f64const(0.0)
+                    };
+
+                    reg_values.insert(dest, result);
+                    stored_values.insert(dest, result);
+                    stored_values.insert(operand, x);
+                }
+
+                Instruction::LogJacobianAdjustment {
+                    dest,
+                    value,
+                    transform_type,
+                } => {
+                    // Forward pass - compute log|Jacobian|
+                    let x = reg_values[value];
+
+                    #[allow(clippy::match_same_arms)]
+                    let result = match transform_type {
+                        0 => builder.ins().f64const(0.0),
+                        1 => {
+                            if let Some(log_func_id) = self.log_func {
+                                let log_ref = self.module.declare_func_in_func(log_func_id, builder.func);
+                                let call_inst = builder.ins().call(log_ref, &[x]);
+                                let log_x = builder.inst_results(call_inst)[0];
+                                builder.ins().fneg(log_x)
+                            } else {
+                                builder.ins().f64const(0.0)
+                            }
+                        }
+                        2 => x,
+                        3 => {
+                            let one = builder.ins().f64const(1.0);
+                            let one_minus_x = builder.ins().fsub(one, x);
+
+                            if let Some(log_func_id) = self.log_func {
+                                let log_ref = self.module.declare_func_in_func(log_func_id, builder.func);
+
+                                let call1 = builder.ins().call(log_ref, &[x]);
+                                let log_x = builder.inst_results(call1)[0];
+                                let neg_log_x = builder.ins().fneg(log_x);
+
+                                let call2 = builder.ins().call(log_ref, &[one_minus_x]);
+                                let log_one_minus_x = builder.inst_results(call2)[0];
+                                let neg_log_one_minus_x = builder.ins().fneg(log_one_minus_x);
+
+                                builder.ins().fadd(neg_log_x, neg_log_one_minus_x)
+                            } else {
+                                builder.ins().f64const(0.0)
+                            }
+                        }
+                        _ => builder.ins().f64const(0.0),
+                    };
+
+                    reg_values.insert(dest, result);
+                    stored_values.insert(dest, result);
+                    stored_values.insert(value, x);
+                    // Also add to log prob accumulator
+                    log_prob_accum = builder.ins().fadd(log_prob_accum, result);
                 }
 
                 _ => {}
@@ -1834,6 +2093,123 @@ impl Compiler {
                                     builder.ins().store(MemFlags::new(), updated, addr, 0);
                                 }
                             }
+                        }
+                    }
+                }
+
+                Instruction::Logit { dest, operand } => {
+                    // Gradient of logit: d/dx = 1/(x(1-x))
+                    if let Some(&adjoint) = adjoints.get(dest) {
+                        if let Some(&Reg(param_idx)) = ir.gradient_regs.iter().find(|&&r| r == *operand) {
+                            let x_val = stored_values[operand];
+
+                            // Compute 1/(x(1-x))
+                            let one = builder.ins().f64const(1.0);
+                            let one_minus_x = builder.ins().fsub(one, x_val);
+                            let x_times_one_minus_x = builder.ins().fmul(x_val, one_minus_x);
+                            let grad = builder.ins().fdiv(one, x_times_one_minus_x);
+                            let grad_scaled = builder.ins().fmul(grad, adjoint);
+
+                            // Accumulate gradient
+                            let offset = (param_idx as usize * 8) as i32;
+                            let addr = builder.ins().iadd_imm(grad_ptr, i64::from(offset));
+                            let current = builder.ins().load(float_type, MemFlags::new(), addr, 0);
+                            let updated = builder.ins().fadd(current, grad_scaled);
+                            builder.ins().store(MemFlags::new(), updated, addr, 0);
+                        }
+
+                        // Pass gradient to operand
+                        adjoints
+                            .entry(operand)
+                            .and_modify(|e| *e = builder.ins().fadd(*e, adjoint))
+                            .or_insert(adjoint);
+                    }
+                }
+
+                Instruction::Sigmoid { dest, operand } => {
+                    // Gradient of sigmoid: sigmoid(x) * (1 - sigmoid(x))
+                    if let Some(&adjoint) = adjoints.get(dest) {
+                        let sigmoid_val = stored_values[dest]; // The result of sigmoid
+
+                        // sigmoid(x) * (1 - sigmoid(x))
+                        let one = builder.ins().f64const(1.0);
+                        let one_minus_sigmoid = builder.ins().fsub(one, sigmoid_val);
+                        let grad = builder.ins().fmul(sigmoid_val, one_minus_sigmoid);
+                        let grad_scaled = builder.ins().fmul(grad, adjoint);
+
+                        // Pass gradient to operand
+                        adjoints
+                            .entry(operand)
+                            .and_modify(|e| *e = builder.ins().fadd(*e, grad_scaled))
+                            .or_insert(grad_scaled);
+                    }
+                }
+
+                Instruction::Softplus { dest, operand } => {
+                    // Gradient of softplus: sigmoid(x) = exp(x)/(1 + exp(x))
+                    if let Some(&adjoint) = adjoints.get(dest) {
+                        let x_val = stored_values[operand];
+
+                        // exp(x)/(1 + exp(x))
+                        let exp_x = if let Some(exp_func_id) = self.exp_func {
+                            let exp_ref = self.module.declare_func_in_func(exp_func_id, builder.func);
+                            let call_inst = builder.ins().call(exp_ref, &[x_val]);
+                            builder.inst_results(call_inst)[0]
+                        } else {
+                            builder.ins().f64const(1.0)
+                        };
+
+                        let one = builder.ins().f64const(1.0);
+                        let one_plus_exp = builder.ins().fadd(one, exp_x);
+                        let grad = builder.ins().fdiv(exp_x, one_plus_exp);
+                        let grad_scaled = builder.ins().fmul(grad, adjoint);
+
+                        // Pass gradient to operand
+                        adjoints
+                            .entry(operand)
+                            .and_modify(|e| *e = builder.ins().fadd(*e, grad_scaled))
+                            .or_insert(grad_scaled);
+                    }
+                }
+
+                Instruction::LogJacobianAdjustment {
+                    dest,
+                    value,
+                    transform_type,
+                } => {
+                    // Gradient of log Jacobian adjustments
+                    if let Some(&adjoint) = adjoints.get(dest) {
+                        if let Some(&Reg(param_idx)) = ir.gradient_regs.iter().find(|&&r| r == *value) {
+                            let x_val = stored_values[value];
+
+                            #[allow(clippy::match_same_arms)]
+                            let grad = match transform_type {
+                                0 => builder.ins().f64const(0.0), // Identity
+                                1 => {
+                                    // Log transform: d/dx[-log(x)] = -1/x
+                                    let neg_one = builder.ins().f64const(-1.0);
+                                    builder.ins().fdiv(neg_one, x_val)
+                                }
+                                2 => builder.ins().f64const(1.0), // Exp transform: d/dx[x] = 1
+                                3 => {
+                                    // Logit transform: d/dx[-log(x) - log(1-x)] = 1/(1-x) - 1/x
+                                    let one = builder.ins().f64const(1.0);
+                                    let one_minus_x = builder.ins().fsub(one, x_val);
+                                    let term1 = builder.ins().fdiv(one, one_minus_x);
+                                    let term2 = builder.ins().fdiv(one, x_val);
+                                    builder.ins().fsub(term1, term2)
+                                }
+                                _ => builder.ins().f64const(0.0),
+                            };
+
+                            let grad_scaled = builder.ins().fmul(grad, adjoint);
+
+                            // Accumulate gradient
+                            let offset = (param_idx as usize * 8) as i32;
+                            let addr = builder.ins().iadd_imm(grad_ptr, i64::from(offset));
+                            let current = builder.ins().load(float_type, MemFlags::new(), addr, 0);
+                            let updated = builder.ins().fadd(current, grad_scaled);
+                            builder.ins().store(MemFlags::new(), updated, addr, 0);
                         }
                     }
                 }

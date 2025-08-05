@@ -26,6 +26,8 @@ pub mod ir;
 pub mod memory;
 pub mod structural_signature;
 pub mod trace;
+pub mod transform_context;
+pub mod transforms;
 
 pub mod compiler;
 

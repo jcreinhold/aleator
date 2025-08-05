@@ -60,7 +60,7 @@ pub struct GradientContext {
     pub mode: ExecutionMode,
 
     /// Trace tape for recording operations.
-    trace: Option<TraceTape>,
+    pub trace: Option<TraceTape>,
 
     /// Compiled gradient function.
     compiled: Option<Arc<CompiledGradient>>,
@@ -72,7 +72,7 @@ pub struct GradientContext {
     param_gradients: Vec<f64>,
 
     /// Current log probability.
-    log_prob: f64,
+    pub log_prob: f64,
 
     /// Thread-local RNG for sampling.
     rng: RefCell<fastrand::Rng>,
@@ -113,6 +113,19 @@ impl GradientContext {
             param_idx_to_value: RefCell::new(FxHashMap::default()),
             previous_signature: None,
             compiled_operation_count: 0,
+        }
+    }
+
+    /// Get the transform type needed for a distribution.
+    ///
+    /// This determines which transform to apply when NUTS provides
+    /// unconstrained parameters but the distribution needs constrained values.
+    fn get_transform_for_distribution(dist_type: &str) -> super::transforms::TransformType {
+        use super::transforms::TransformType;
+        match dist_type {
+            "Gamma" => TransformType::Exp,    // exp: R → R+ (positive support)
+            "Beta" => TransformType::Sigmoid, // sigmoid: R → (0,1) support
+            _ => TransformType::Identity,     // No transform needed
         }
     }
 
@@ -667,8 +680,42 @@ impl Context for GradientContext {
                 self.current_param_idx += 1;
 
                 let value = if param_idx < self.param_values.len() {
-                    // Use pre-set parameter value
-                    self.param_values[param_idx]
+                    // Get unconstrained value from NUTS
+                    let unconstrained = self.param_values[param_idx];
+
+                    // Check if distribution needs transform
+                    let dist_type = distribution.type_name();
+                    let transform = Self::get_transform_for_distribution(dist_type);
+
+                    #[allow(clippy::if_not_else)]
+                    if !matches!(transform, super::transforms::TransformType::Identity) {
+                        // Transform to constrained space
+                        // IMPORTANT: This transforms the value so that the model sees constrained values
+                        // while NUTS works in unconstrained space for better geometry
+                        let constrained = transform.forward(unconstrained);
+
+                        // Add log Jacobian adjustment for change of variables
+                        let log_jacobian = transform.log_abs_jacobian(constrained);
+                        self.log_prob += log_jacobian;
+
+                        tracing::trace!(
+                            "Applied transform for {}: unconstrained={}, constrained={}, log_jacobian={}",
+                            dist_type,
+                            unconstrained,
+                            constrained,
+                            log_jacobian
+                        );
+
+                        // Record transform in trace if needed
+                        if let Some(trace) = &mut self.trace {
+                            trace.record_transform(param_idx, unconstrained, constrained, transform);
+                        }
+
+                        // Return the constrained value to the model
+                        constrained
+                    } else {
+                        unconstrained
+                    }
                 } else {
                     // Sample from distribution
                     let sampled = distribution.sample(&mut self.rng.borrow_mut());
@@ -714,7 +761,30 @@ impl Context for GradientContext {
                 self.current_param_idx += 1;
 
                 if param_idx < self.param_values.len() {
-                    let value = self.param_values[param_idx];
+                    // Get unconstrained value from NUTS
+                    let unconstrained = self.param_values[param_idx];
+
+                    // Check if distribution needs transform
+                    let dist_type = distribution.type_name();
+                    let transform = Self::get_transform_for_distribution(dist_type);
+
+                    #[allow(clippy::if_not_else)]
+                    let value = if !matches!(transform, super::transforms::TransformType::Identity) {
+                        // Transform to constrained space
+                        let constrained = transform.forward(unconstrained);
+
+                        // Log Jacobian is handled by compiled code
+                        tracing::trace!(
+                            "Applied transform for {} in compiled mode: unconstrained={}, constrained={}",
+                            dist_type,
+                            unconstrained,
+                            constrained
+                        );
+
+                        constrained
+                    } else {
+                        unconstrained
+                    };
 
                     // Track addresses to detect structural changes
                     if !self.value_to_param_idx.borrow().contains_key(&value.to_bits()) {
@@ -741,8 +811,39 @@ impl Context for GradientContext {
                 self.current_param_idx += 1;
 
                 let value = if param_idx < self.param_values.len() {
-                    // Use pre-set parameter value
-                    self.param_values[param_idx]
+                    // Get unconstrained value from NUTS
+                    let unconstrained = self.param_values[param_idx];
+
+                    // Check if distribution needs transform
+                    let dist_type = distribution.type_name();
+                    let transform = Self::get_transform_for_distribution(dist_type);
+
+                    #[allow(clippy::if_not_else)]
+                    if !matches!(transform, super::transforms::TransformType::Identity) {
+                        // Transform to constrained space
+                        let constrained = transform.forward(unconstrained);
+
+                        // Add log Jacobian adjustment
+                        let log_jacobian = transform.log_abs_jacobian(constrained);
+                        self.log_prob += log_jacobian;
+
+                        tracing::trace!(
+                            "Applied transform for {} in tape mode: unconstrained={}, constrained={}, log_jacobian={}",
+                            dist_type,
+                            unconstrained,
+                            constrained,
+                            log_jacobian
+                        );
+
+                        // Record transform in trace if needed
+                        if let Some(trace) = &mut self.trace {
+                            trace.record_transform(param_idx, unconstrained, constrained, transform);
+                        }
+
+                        constrained
+                    } else {
+                        unconstrained
+                    }
                 } else {
                     // Sample from distribution
                     let sampled = distribution.sample(&mut self.rng.borrow_mut());
