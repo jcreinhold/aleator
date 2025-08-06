@@ -201,7 +201,8 @@ fn bench_compilation_overhead(c: &mut Criterion) {
     group.bench_function("mixture", |b| {
         b.iter(|| {
             let adapter = InvisibleAutodiffAdapter::new(MixtureModelProgram, 4);
-            let params = ParameterVector::from_slice(&[0.5; 4]);
+            // Use safer parameters: w1=0.0 (->0.5), mu1=0.0, mu2=0.0, log(sigma)=0.5 (->1.65)
+            let params = ParameterVector::from_slice(&[0.0, 0.0, 0.0, 0.5]);
             black_box(adapter.log_prob_and_gradient(&params).unwrap())
         });
     });
@@ -271,16 +272,12 @@ fn bench_transform_overhead(c: &mut Criterion) {
 
     // With transforms
     let transform_model = InvisibleAutodiffAdapter::new(TransformHeavyProgram, 3);
-    let _ = transform_model.log_prob_and_gradient(&ParameterVector::from_slice(&[0.0, 0.0, 0.0])); // Warm up
+    // Use safer parameter values to avoid numerical issues
+    let safe_params = ParameterVector::from_slice(&[0.0, 0.5, 0.0]); // log(scale) = 0.5 gives scale ≈ 1.65
+    let _ = transform_model.log_prob_and_gradient(&safe_params); // Warm up
 
     group.bench_function("with_transforms", |b| {
-        b.iter(|| {
-            black_box(
-                transform_model
-                    .log_prob_and_gradient(&ParameterVector::from_slice(&[0.0, 0.0, 0.0]))
-                    .unwrap(),
-            )
-        });
+        b.iter(|| black_box(transform_model.log_prob_and_gradient(&safe_params).unwrap()));
     });
 
     // Measure transform gradient computation

@@ -395,7 +395,7 @@ fn aggregate_diagnostics(diagnostics: &[NutsDiagnostics]) -> NutsDiagnostics {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aleator_core::{ContextError, distributions::normal};
+    use aleator_core::{Context, ContextError, distributions::normal};
 
     #[derive(Clone)]
     struct SimpleModel;
@@ -412,7 +412,7 @@ mod tests {
 
     #[test]
     fn test_unified_interface() {
-        let nuts = Nuts::new(0.1).unwrap();
+        let _nuts = Nuts::new(0.1).unwrap();
 
         let config = NutsConfig::new().chains(1).warmup(10).samples(10).seed(Some(42));
 
