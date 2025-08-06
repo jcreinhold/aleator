@@ -141,6 +141,7 @@ pub mod monitor;
 pub mod robust_evaluation;
 pub mod sampler;
 pub mod tree;
+pub mod unified_interface;
 
 // Re-export main API for convenient use
 pub use diagnostics::{MultiChainDiagnostics, QualityWarning, SamplingMonitor};
@@ -155,3 +156,4 @@ pub use sampler::{
     InitializationStrategy, NutsConfig, NutsDiagnostics, NutsSampleInfo, NutsSampler, NutsSamplingResults,
 };
 pub use tree::{NutsTreeBuilder, TreeNode, build_nuts_trajectory};
+pub use unified_interface::{Nuts, NutsConfig as UnifiedNutsConfig, NutsResult as UnifiedNutsResult, NutsUnifiedError};
