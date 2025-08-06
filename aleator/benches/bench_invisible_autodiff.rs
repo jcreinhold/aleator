@@ -13,8 +13,9 @@
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use aleator::autodiff::invisible::GradientContext;
-use aleator::autodiff::nuts_adapter::InvisibleNutsAdapter;
+use aleator::autodiff::{GradientContext, InvisibleAutodiffAdapter};
+use aleator::metropolis_hastings::linalg::ParameterVector;
+use aleator::nuts::LogProbabilityModel;
 use aleator_core::{
     Context, ContextError, Program,
     distributions::{beta, gamma, normal, uniform},
@@ -164,53 +165,53 @@ fn bench_compilation_overhead(c: &mut Criterion) {
     // Benchmark minimal model
     group.bench_function("minimal", |b| {
         b.iter(|| {
-            let adapter = InvisibleNutsAdapter::new(MinimalProgram, 1);
-            let params = vec![0.5; 1];
-            black_box(adapter.evaluate(&params).unwrap())
+            let adapter = InvisibleAutodiffAdapter::new(MinimalProgram, 1);
+            let params = ParameterVector::from_slice(&[0.5]);
+            black_box(adapter.log_prob_and_gradient(&params).unwrap())
         });
     });
 
     // Benchmark linear regression models
     group.bench_function("linear_5", |b| {
         b.iter(|| {
-            let adapter = InvisibleNutsAdapter::new(LinearRegressionProgram { num_features: 5 }, 5);
-            let params = vec![0.5; 5];
-            black_box(adapter.evaluate(&params).unwrap())
+            let adapter = InvisibleAutodiffAdapter::new(LinearRegressionProgram { num_features: 5 }, 5);
+            let params = ParameterVector::from_slice(&[0.5; 5]);
+            black_box(adapter.log_prob_and_gradient(&params).unwrap())
         });
     });
 
     group.bench_function("linear_20", |b| {
         b.iter(|| {
-            let adapter = InvisibleNutsAdapter::new(LinearRegressionProgram { num_features: 20 }, 20);
-            let params = vec![0.5; 20];
-            black_box(adapter.evaluate(&params).unwrap())
+            let adapter = InvisibleAutodiffAdapter::new(LinearRegressionProgram { num_features: 20 }, 20);
+            let params = ParameterVector::from_slice(&[0.5; 20]);
+            black_box(adapter.log_prob_and_gradient(&params).unwrap())
         });
     });
 
     // Benchmark transform-heavy model
     group.bench_function("transform_heavy", |b| {
         b.iter(|| {
-            let adapter = InvisibleNutsAdapter::new(TransformHeavyProgram, 3);
-            let params = vec![0.5; 3];
-            black_box(adapter.evaluate(&params).unwrap())
+            let adapter = InvisibleAutodiffAdapter::new(TransformHeavyProgram, 3);
+            let params = ParameterVector::from_slice(&[0.5; 3]);
+            black_box(adapter.log_prob_and_gradient(&params).unwrap())
         });
     });
 
     // Benchmark mixture model
     group.bench_function("mixture", |b| {
         b.iter(|| {
-            let adapter = InvisibleNutsAdapter::new(MixtureModelProgram, 4);
-            let params = vec![0.5; 4];
-            black_box(adapter.evaluate(&params).unwrap())
+            let adapter = InvisibleAutodiffAdapter::new(MixtureModelProgram, 4);
+            let params = ParameterVector::from_slice(&[0.5; 4]);
+            black_box(adapter.log_prob_and_gradient(&params).unwrap())
         });
     });
 
     // Benchmark hierarchical model
     group.bench_function("hierarchical_3x3", |b| {
         b.iter(|| {
-            let adapter = InvisibleNutsAdapter::new(DeepHierarchicalProgram { depth: 3, width: 3 }, 15);
-            let params = vec![0.5; 15];
-            black_box(adapter.evaluate(&params).unwrap())
+            let adapter = InvisibleAutodiffAdapter::new(DeepHierarchicalProgram { depth: 3, width: 3 }, 15);
+            let params = ParameterVector::from_slice(&[0.5; 15]);
+            black_box(adapter.log_prob_and_gradient(&params).unwrap())
         });
     });
 
@@ -223,28 +224,23 @@ fn bench_execution_modes(c: &mut Criterion) {
     group.measurement_time(Duration::from_secs(15));
 
     let model = LinearRegressionProgram { num_features: 10 };
-    let params = vec![0.5; 10];
+    let params = ParameterVector::from_slice(&[0.5; 10]);
 
     // Fresh adapter (will trace on first run)
-    let tracing_adapter = InvisibleNutsAdapter::new(model.clone(), 10);
+    let tracing_adapter = InvisibleAutodiffAdapter::new(model.clone(), 10);
 
     group.bench_function("first_run_tracing", |b| {
         b.iter(|| {
-            let fresh = InvisibleNutsAdapter::new(model.clone(), 10);
-            black_box(fresh.evaluate(&params).unwrap())
+            let fresh = InvisibleAutodiffAdapter::new(model.clone(), 10);
+            black_box(fresh.log_prob_and_gradient(&params).unwrap())
         });
     });
 
     // Warm up adapter to trigger compilation
-    let _ = tracing_adapter.evaluate(&params);
+    let _ = tracing_adapter.log_prob_and_gradient(&params);
 
     group.bench_function("compiled_execution", |b| {
-        b.iter(|| black_box(tracing_adapter.evaluate(&params).unwrap()));
-    });
-
-    // Measure metadata check overhead
-    group.bench_function("metadata_access", |b| {
-        b.iter(|| black_box(tracing_adapter.metadata()));
+        b.iter(|| black_box(tracing_adapter.log_prob_and_gradient(&params).unwrap()));
     });
 
     group.finish();
@@ -260,25 +256,37 @@ fn bench_transform_overhead(c: &mut Criterion) {
     group.measurement_time(Duration::from_secs(10));
 
     // No transforms (baseline)
-    let normal_only = InvisibleNutsAdapter::new(MinimalProgram, 1);
-    let _ = normal_only.evaluate(&[0.0]); // Warm up
+    let normal_only = InvisibleAutodiffAdapter::new(MinimalProgram, 1);
+    let _ = normal_only.log_prob_and_gradient(&ParameterVector::from_slice(&[0.0])); // Warm up
 
     group.bench_function("no_transforms", |b| {
-        b.iter(|| black_box(normal_only.evaluate(&[0.0]).unwrap()));
+        b.iter(|| {
+            black_box(
+                normal_only
+                    .log_prob_and_gradient(&ParameterVector::from_slice(&[0.0]))
+                    .unwrap(),
+            )
+        });
     });
 
     // With transforms
-    let transform_model = InvisibleNutsAdapter::new(TransformHeavyProgram, 3);
-    let _ = transform_model.evaluate(&[0.0, 0.0, 0.0]); // Warm up
+    let transform_model = InvisibleAutodiffAdapter::new(TransformHeavyProgram, 3);
+    let _ = transform_model.log_prob_and_gradient(&ParameterVector::from_slice(&[0.0, 0.0, 0.0])); // Warm up
 
     group.bench_function("with_transforms", |b| {
-        b.iter(|| black_box(transform_model.evaluate(&[0.0, 0.0, 0.0]).unwrap()));
+        b.iter(|| {
+            black_box(
+                transform_model
+                    .log_prob_and_gradient(&ParameterVector::from_slice(&[0.0, 0.0, 0.0]))
+                    .unwrap(),
+            )
+        });
     });
 
     // Measure transform gradient computation
     group.bench_function("transform_gradients", |b| {
-        let params = [0.5, -0.5, 0.0]; // Different values to test gradient
-        b.iter(|| black_box(transform_model.evaluate(&params).unwrap()));
+        let params = ParameterVector::from_slice(&[0.5, -0.5, 0.0]); // Different values to test gradient
+        b.iter(|| black_box(transform_model.log_prob_and_gradient(&params).unwrap()));
     });
 
     group.finish();
@@ -319,26 +327,26 @@ fn bench_optimization_impact(c: &mut Criterion) {
         }
     }
 
-    let optimizable = InvisibleNutsAdapter::new(OptimizableProgram, 2);
-    let params = [0.5, 0.0]; // Second param is unused
+    let optimizable = InvisibleAutodiffAdapter::new(OptimizableProgram, 2);
+    let params = ParameterVector::from_slice(&[0.5, 0.0]); // Second param is unused
 
     // Warm up to compile
-    let _ = optimizable.evaluate(&params);
+    let _ = optimizable.log_prob_and_gradient(&params);
 
     group.bench_function("with_optimizations", |b| {
-        b.iter(|| black_box(optimizable.evaluate(&params).unwrap()));
+        b.iter(|| black_box(optimizable.log_prob_and_gradient(&params).unwrap()));
     });
 
     // Complex model to test vectorization
     let vector_model = LinearRegressionProgram { num_features: 100 };
-    let vector_adapter = InvisibleNutsAdapter::new(vector_model, 100);
-    let vector_params = vec![0.1; 100];
+    let vector_adapter = InvisibleAutodiffAdapter::new(vector_model, 100);
+    let vector_params = ParameterVector::from_slice(&vec![0.1; 100]);
 
     // Warm up
-    let _ = vector_adapter.evaluate(&vector_params);
+    let _ = vector_adapter.log_prob_and_gradient(&vector_params);
 
     group.bench_function("vectorizable_operations", |b| {
-        b.iter(|| black_box(vector_adapter.evaluate(&vector_params).unwrap()));
+        b.iter(|| black_box(vector_adapter.log_prob_and_gradient(&vector_params).unwrap()));
     });
 
     group.finish();
@@ -354,33 +362,37 @@ fn bench_memory_behavior(c: &mut Criterion) {
     group.measurement_time(Duration::from_secs(10));
 
     // Small model that fits in cache
-    let small_model = InvisibleNutsAdapter::new(MinimalProgram, 1);
-    let _ = small_model.evaluate(&[0.0]); // Compile
+    let small_model = InvisibleAutodiffAdapter::new(MinimalProgram, 1);
+    let _ = small_model.log_prob_and_gradient(&ParameterVector::from_slice(&[0.0])); // Compile
 
     group.bench_function("cache_friendly", |b| {
         b.iter(|| {
             for _ in 0..1000 {
-                black_box(small_model.evaluate(&[0.0]).unwrap());
+                black_box(
+                    small_model
+                        .log_prob_and_gradient(&ParameterVector::from_slice(&[0.0]))
+                        .unwrap(),
+                );
             }
         });
     });
 
     // Large model that may spill cache
-    let large_model = InvisibleNutsAdapter::new(
+    let large_model = InvisibleAutodiffAdapter::new(
         DeepHierarchicalProgram { depth: 10, width: 10 },
         110, // 10 levels * (1 mean + 1 scale + 10 width)
     );
-    let large_params = vec![0.1; 110];
-    let _ = large_model.evaluate(&large_params); // Compile
+    let large_params = ParameterVector::from_slice(&vec![0.1; 110]);
+    let _ = large_model.log_prob_and_gradient(&large_params); // Compile
 
     group.bench_function("cache_pressure", |b| {
-        b.iter(|| black_box(large_model.evaluate(&large_params).unwrap()));
+        b.iter(|| black_box(large_model.log_prob_and_gradient(&large_params).unwrap()));
     });
 
     // Rapid context switching to test memory pool
-    let pool_model = InvisibleNutsAdapter::new(LinearRegressionProgram { num_features: 5 }, 5);
-    let pool_params = vec![0.5; 5];
-    let _ = pool_model.evaluate(&pool_params); // Compile
+    let pool_model = InvisibleAutodiffAdapter::new(LinearRegressionProgram { num_features: 5 }, 5);
+    let pool_params = ParameterVector::from_slice(&[0.5; 5]);
+    let _ = pool_model.log_prob_and_gradient(&pool_params); // Compile
 
     group.bench_function("memory_pool_reuse", |b| {
         b.iter(|| {
@@ -388,7 +400,7 @@ fn bench_memory_behavior(c: &mut Criterion) {
             for i in 0..100 {
                 let mut params = pool_params.clone();
                 params[0] = f64::from(i) * 0.01;
-                black_box(pool_model.evaluate(&params).unwrap());
+                black_box(pool_model.log_prob_and_gradient(&params).unwrap());
             }
         });
     });
@@ -410,17 +422,18 @@ fn bench_edge_cases(c: &mut Criterion) {
     struct EmptyProgram;
 
     impl Program<GradientContext> for EmptyProgram {
-        type Output = ();
+        type Output = f64;
 
         fn run(&self, _ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
-            Ok(())
+            // Return a constant to satisfy the type requirement
+            Ok(0.0)
         }
     }
 
-    let empty = InvisibleNutsAdapter::new(EmptyProgram, 0);
+    let empty = InvisibleAutodiffAdapter::new(EmptyProgram, 0);
 
     group.bench_function("empty_program", |b| {
-        b.iter(|| black_box(empty.evaluate(&[]).unwrap()));
+        b.iter(|| black_box(empty.log_prob_and_gradient(&ParameterVector::from_slice(&[])).unwrap()));
     });
 
     // Maximum parameters (stress test)
@@ -428,14 +441,14 @@ fn bench_edge_cases(c: &mut Criterion) {
     let huge_model = LinearRegressionProgram {
         num_features: max_params,
     };
-    let huge_adapter = InvisibleNutsAdapter::new(huge_model, max_params);
-    let huge_params = vec![0.01; max_params];
+    let huge_adapter = InvisibleAutodiffAdapter::new(huge_model, max_params);
+    let huge_params = ParameterVector::from_slice(&vec![0.01; max_params]);
 
     // This may take a while to compile
-    let _ = huge_adapter.evaluate(&huge_params);
+    let _ = huge_adapter.log_prob_and_gradient(&huge_params);
 
     group.bench_function("thousand_parameters", |b| {
-        b.iter(|| black_box(huge_adapter.evaluate(&huge_params).unwrap()));
+        b.iter(|| black_box(huge_adapter.log_prob_and_gradient(&huge_params).unwrap()));
     });
 
     group.finish();

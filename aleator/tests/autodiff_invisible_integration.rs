@@ -10,7 +10,7 @@
     clippy::float_cmp
 )]
 
-use aleator::autodiff::invisible::GradientContext;
+use aleator::autodiff::GradientContext;
 use aleator_core::ContextError;
 
 /// Compute analytical log probability and gradient for the simple normal model
@@ -50,7 +50,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aleator::autodiff::invisible::GradientEngine;
+    use aleator::autodiff::GradientEngine;
     use aleator_core::distributions::uniform;
     use aleator_core::{Context, distributions::normal};
     use std::sync::Arc;
@@ -468,7 +468,7 @@ mod tests {
 
     #[test]
     fn test_tape_based_gradient_fallback() {
-        use aleator::autodiff::invisible::{ExecutionMode, GradientEngine};
+        use aleator::autodiff::{ExecutionMode, GradientEngine};
         use std::sync::Arc;
         // Simple model: sample mu ~ Normal(0.5, 1), observe x ~ Normal(mu, 1)
         fn simple_model<C: Context>(ctx: &mut C) -> Result<f64, ContextError> {

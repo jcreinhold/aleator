@@ -119,12 +119,18 @@ impl SafeMemoryPool {
     }
 }
 
+/// Function type for forward evaluation.
+type ForwardFn = Arc<dyn Fn(&[f64]) -> Result<f64, String> + Send + Sync>;
+
+/// Function type for gradient computation.
+type GradientFn = Arc<dyn Fn(&[f64], &mut [f64]) -> Result<f64, String> + Send + Sync>;
+
 /// Thread-safe wrapper for compiled gradient functions.
 pub struct SafeCompiledGradient {
     /// Forward function wrapped in safe closure.
-    forward_fn: Arc<dyn Fn(&[f64]) -> Result<f64, String> + Send + Sync>,
+    forward_fn: ForwardFn,
     /// Gradient function wrapped in safe closure.
-    gradient_fn: Arc<dyn Fn(&[f64], &mut [f64]) -> Result<f64, String> + Send + Sync>,
+    gradient_fn: GradientFn,
     /// Number of parameters.
     num_params: usize,
 }

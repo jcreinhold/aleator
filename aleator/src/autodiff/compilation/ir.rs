@@ -5,9 +5,9 @@
 
 use fxhash::FxHashMap;
 
-use super::error::AutodiffError;
-use super::memory::MemoryRequirements;
 use super::trace::{TraceOp, TraceTape, TraceValue};
+use crate::autodiff::error::AutodiffError;
+use crate::autodiff::memory::pool::MemoryRequirements;
 
 /// A register in the IR.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

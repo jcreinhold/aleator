@@ -2,8 +2,8 @@
 
 use fxhash::FxHashMap;
 
-use crate::autodiff::invisible::error::AutodiffError;
-use crate::autodiff::invisible::ir::{IR, Instruction, Reg};
+use crate::autodiff::compilation::ir::{IR, Instruction, Reg};
+use crate::autodiff::error::AutodiffError;
 
 use super::OptimizationPass;
 
@@ -310,7 +310,7 @@ fn substitute_registers(inst: &Instruction, reg_map: &FxHashMap<Reg, Reg>) -> In
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
-    use crate::autodiff::invisible::memory::MemoryRequirements;
+    use crate::autodiff::memory::pool::MemoryRequirements;
 
     use super::*;
 

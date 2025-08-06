@@ -3,8 +3,8 @@
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::indexing_slicing)]
 
-use crate::autodiff::invisible::error::AutodiffError;
-use crate::autodiff::invisible::ir::{IR, Instruction};
+use crate::autodiff::compilation::ir::{IR, Instruction};
+use crate::autodiff::error::AutodiffError;
 
 use super::OptimizationPass;
 
@@ -218,7 +218,8 @@ impl OperationFusion {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
     use super::*;
-    use crate::autodiff::invisible::{ir::Reg, memory::MemoryRequirements};
+    use crate::autodiff::compilation::ir::Reg;
+    use crate::autodiff::memory::pool::MemoryRequirements;
 
     #[test]
     fn test_fma_fusion() {

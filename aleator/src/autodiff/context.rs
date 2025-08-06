@@ -27,10 +27,10 @@ use fxhash::FxHashMap;
 
 use aleator_core::{Context, ContextError, Distribution, IntoAddress};
 
+use super::compilation::trace::{TraceOp, TraceTape, TraceValue};
 use super::engine::{CompiledGradient, GradientEngine};
 use super::error::AutodiffError;
-use super::structural_signature::StructuralSignature;
-use super::trace::{TraceOp, TraceTape, TraceValue};
+use super::signature::StructuralSignature;
 
 /// Execution mode for the gradient context.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -271,7 +271,7 @@ impl GradientContext {
 
     /// Compile a trace to machine code.
     fn compile_trace(&self, trace: &TraceTape) -> Result<CompiledGradient, AutodiffError> {
-        use super::ir::TraceToIR;
+        use super::compilation::ir::TraceToIR;
 
         // Convert trace to IR
         let converter = TraceToIR::new();

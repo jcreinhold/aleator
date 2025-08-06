@@ -37,60 +37,83 @@
 //!
 //! ## Quick Start
 //!
-//! ```rust
-//! use aleator::nuts::{sample_nuts, NutsConfig};
-//! use aleator::autodiff::Variable;
+//! ```rust,no_run
+//! use aleator::nuts::{NutsSampler, NutsConfig};
+//! use aleator::autodiff::{InvisibleAutodiffAdapter, GradientContext};
+//! use aleator::metropolis_hastings::linalg::ParameterVector;
+//! use aleator_core::{Context, ContextError, Program, distributions::normal};
 //!
-//! // Define probability model using autodiff
-//! let normal_model = |vars: &[Variable]| -> aleator::autodiff::AutodiffResult<Variable> {
-//!     let mu = vars[0].clone();
-//!     let sigma = vars[1].clone();
-//!     let x = Variable::constant(1.5); // observed data
+//! // Define probability model as a Program
+//! #[derive(Clone)]
+//! struct NormalModel;
 //!
-//!     let diff = (x - mu)?;
-//!     let sigma_sq = (sigma.clone() * sigma)?;
-//!     let log_prob = Variable::constant(-0.5) * ((diff.clone() * diff)? / sigma_sq)?;
+//! impl Program<GradientContext> for NormalModel {
+//!     type Output = f64;
 //!     
-//!     Ok(log_prob?)
-//! };
+//!     fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
+//!         let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
+//!         let sigma = ctx.sample("sigma", &normal(1.0, 0.5))?;
+//!         ctx.observe("x", &normal(mu, sigma), 1.5)?; // observed data
+//!         Ok(mu)
+//!     }
+//! }
+//!
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! // Create adapter and sampler
+//! let adapter = InvisibleAutodiffAdapter::new(NormalModel, 2);
+//! let mut sampler = NutsSampler::new(2, NutsConfig::default())?;
 //!
 //! // Run NUTS sampling
-//! let results = sample_nuts(
-//!     normal_model,
-//!     2,                    // dimension [mu, sigma]
-//!     vec![0.0, 1.0],      // initial position
+//! let initial_position = ParameterVector::from_slice(&[0.0, 1.0]);
+//! let results = sampler.run(
+//!     initial_position,
 //!     1000,                // warmup iterations
 //!     2000,                // sampling iterations
-//!     None,                // use default config
+//!     &adapter,
 //! )?;
 //!
-//! // Analyze results
-//! println!("{}", results.diagnostics.report());
+//! // Analyze results (use debug format for diagnostics)
+//! println!("{:?}", results.diagnostics);
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! ## Advanced Usage
 //!
 //! For more control over the sampling process:
 //!
-//! ```rust
-//! use aleator::nuts::{NutsSampler, NutsConfig, AutodiffModelAdapter};
-//! use aleator::autodiff::DifferentiableModel;
+//! ```rust,no_run
+//! use aleator::nuts::{NutsSampler, NutsConfig};
+//! use aleator::autodiff::{InvisibleAutodiffAdapter, GradientContext};
+//! use aleator::metropolis_hastings::linalg::ParameterVector;
+//! use aleator_core::{Context, ContextError, Program, distributions::normal};
 //!
-//! // Create differentiable model
-//! let model = DifferentiableModel::new(your_model_function);
-//! let adapter = AutodiffModelAdapter::new(model, dimension);
+//! # #[derive(Clone)]
+//! # struct MyProgram;
+//! # impl Program<GradientContext> for MyProgram {
+//! #     type Output = f64;
+//! #     fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
+//! #         let x = ctx.sample("x", &normal(0.0, 1.0))?;
+//! #         Ok(x)
+//! #     }
+//! # }
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! // Create autodiff adapter
+//! let adapter = InvisibleAutodiffAdapter::new(MyProgram, 1);
 //!
 //! // Configure sampler
 //! let config = NutsConfig {
 //!     target_accept_prob: 0.8,
 //!     max_tree_depth: 10,
-//!     use_dense_mass_matrix: true,
 //!     ..Default::default()
 //! };
 //!
 //! // Create and run sampler
-//! let mut nuts = NutsSampler::new(config);
+//! let mut nuts = NutsSampler::new(1, config)?;
+//! let initial_position = ParameterVector::from_slice(&[0.0]);
 //! let results = nuts.run(initial_position, 1000, 2000, &adapter)?;
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! ## Integration with Existing Algorithms
@@ -123,12 +146,12 @@ pub mod tree;
 pub use diagnostics::{MultiChainDiagnostics, QualityWarning, SamplingMonitor};
 pub use dual_averaging::DualAveraging;
 pub use error::{NutsError, NutsResult};
-pub use hamiltonian::{AutodiffModelAdapter, HamiltonianState, LogProbabilityModel};
+pub use hamiltonian::{HamiltonianState, LogProbabilityModel};
 pub use initialization::NutsInitializer;
 pub use leapfrog::LeapfrogIntegrator;
 pub use mass_matrix::{AdaptationWindow, MassMatrixAdapter, WindowType, WindowedAdapter};
 pub use monitor::{AdaptiveTerminationCallback, PrintProgressCallback, ProgressMonitor, SamplingCallback};
 pub use sampler::{
-    InitializationStrategy, NutsConfig, NutsDiagnostics, NutsSampleInfo, NutsSampler, NutsSamplingResults, sample_nuts,
+    InitializationStrategy, NutsConfig, NutsDiagnostics, NutsSampleInfo, NutsSampler, NutsSamplingResults,
 };
 pub use tree::{NutsTreeBuilder, TreeNode, build_nuts_trajectory};

@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use aleator::autodiff::invisible::{EngineConfig, GradientEngine};
+use aleator::autodiff::{EngineConfig, GradientEngine};
 use aleator_core::{Context, ContextError, distributions::normal};
 use std::sync::Arc;
 
@@ -23,7 +23,7 @@ fn test_simd_enabled_compilation() {
     let engine = Arc::new(GradientEngine::with_config(config));
 
     // Create a model that could benefit from SIMD (multiple operations)
-    type VectorModel = fn(&mut aleator::autodiff::invisible::GradientContext) -> Result<f64, ContextError>;
+    type VectorModel = fn(&mut aleator::autodiff::GradientContext) -> Result<f64, ContextError>;
 
     let model: VectorModel = |ctx| -> Result<f64, ContextError> {
         // Multiple parameters that could be vectorized
@@ -71,7 +71,7 @@ fn test_simd_disabled_compilation() {
     let engine = Arc::new(GradientEngine::with_config(config));
 
     // Same model as above
-    type VectorModel = fn(&mut aleator::autodiff::invisible::GradientContext) -> Result<f64, ContextError>;
+    type VectorModel = fn(&mut aleator::autodiff::GradientContext) -> Result<f64, ContextError>;
 
     let model: VectorModel = |ctx| -> Result<f64, ContextError> {
         let mut sum = 0.0;

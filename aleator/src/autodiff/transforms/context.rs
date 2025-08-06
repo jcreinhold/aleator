@@ -4,11 +4,11 @@
 //! parameters in a way that's transparent to the user while maintaining
 //! proper gradient computation.
 
-use crate::autodiff::invisible::{
+use crate::autodiff::{
+    compilation::ir::Instruction,
+    compilation::trace::{TraceOp, TraceValue},
     context::GradientContext,
-    ir::Instruction,
-    trace::{TraceOp, TraceValue},
-    transforms::{ConstrainedParameter, TransformType},
+    transforms::implementations::{ConstrainedParameter, TransformType},
 };
 use aleator_core::{Context, ContextError, Distribution, IntoAddress};
 use fxhash::FxHashMap;
@@ -190,9 +190,9 @@ impl TransformContextExt for GradientContext {
 #[allow(clippy::implicit_hasher)] // FxHashMap is used consistently for performance
 pub fn convert_transform_op(
     op: &TraceOp,
-    reg_map: &mut FxHashMap<usize, crate::autodiff::invisible::ir::Reg>,
+    reg_map: &mut FxHashMap<usize, crate::autodiff::compilation::ir::Reg>,
 ) -> Option<Instruction> {
-    use crate::autodiff::invisible::ir::Reg;
+    use crate::autodiff::compilation::ir::Reg;
 
     match op {
         TraceOp::Sigmoid { input, output } => {

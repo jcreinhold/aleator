@@ -13,7 +13,7 @@ use thiserror::Error;
 pub enum NutsError {
     /// Error from autodiff system during gradient computation
     #[error("Autodiff error: {0}")]
-    AutodiffError(#[from] AutodiffError),
+    AutodiffError(String),
 
     /// Error from inference system during MCMC operations
     #[error("Inference error: {0}")]
@@ -189,6 +189,12 @@ impl NutsError {
                 "All initial positions failed evaluation; check model implementation and initial values"
             }
         }
+    }
+}
+
+impl From<AutodiffError> for NutsError {
+    fn from(err: AutodiffError) -> Self {
+        Self::AutodiffError(err.to_string())
     }
 }
 

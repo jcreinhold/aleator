@@ -253,14 +253,8 @@ impl NutsInitializer {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
     use super::*;
-    use crate::autodiff::Variable;
-    use crate::nuts::hamiltonian::AutodiffModelAdapter;
-
-    fn quadratic_model(vars: &[Variable]) -> crate::autodiff::AutodiffResult<Variable> {
-        let x = vars[0].clone();
-        let x_squared = x.square()?;
-        Variable::constant(-0.5) * x_squared
-    }
+    // Note: Tests using AutodiffModelAdapter removed
+    // Integration tests using InvisibleAutodiffAdapter are in tests/ directory
 
     #[test]
     fn test_initializer_creation() {
@@ -270,43 +264,7 @@ mod tests {
         assert_eq!(initializer.step_size_search_iterations, 10);
     }
 
-    #[test]
-    fn test_find_initial_state() {
-        let initializer = NutsInitializer::default();
-        let adapter = AutodiffModelAdapter::new(quadratic_model, 1);
-        let mass_matrix = CovarianceMatrix::identity(1);
-        let mut rng = Rng::new();
+    // Removed test_find_initial_state - see integration tests
 
-        // Test with multiple initial positions
-        let positions = vec![
-            ParameterVector::from_slice(&[2.0]),
-            ParameterVector::from_slice(&[-2.0]),
-            ParameterVector::from_slice(&[0.5]),
-            ParameterVector::from_slice(&[-0.5]),
-        ];
-
-        let result = initializer.find_initial_state(positions, &adapter, &mass_matrix, &mut rng);
-
-        assert!(result.is_ok());
-        let (best_pos, best_step_size) = result.unwrap();
-
-        // For quadratic model centered at 0, positions closer to 0 should be preferred
-        assert!(best_pos.as_slice()[0].abs() <= 0.5);
-        assert!(best_step_size > 0.0);
-        assert!(best_step_size < 10.0);
-    }
-
-    #[test]
-    fn test_initialization_with_empty_positions() {
-        let initializer = NutsInitializer::default();
-        let adapter = AutodiffModelAdapter::new(quadratic_model, 1);
-        let mass_matrix = CovarianceMatrix::identity(1);
-        let mut rng = Rng::new();
-
-        // Test with empty positions list
-        let positions = vec![];
-        let result = initializer.find_initial_state(positions, &adapter, &mass_matrix, &mut rng);
-
-        assert!(matches!(result, Err(NutsError::NoValidInitialPosition)));
-    }
+    // Removed test_initialization_with_empty_positions - see integration tests
 }

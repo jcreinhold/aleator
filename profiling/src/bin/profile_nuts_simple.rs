@@ -8,8 +8,7 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::unwrap_used)]
 
-use aleator::autodiff::invisible::GradientContext;
-use aleator::autodiff::invisible_nuts_adapter::InvisibleAutodiffAdapter;
+use aleator::autodiff::{GradientContext, InvisibleAutodiffAdapter};
 use aleator::metropolis_hastings::linalg::ParameterVector;
 use aleator::nuts::LogProbabilityModel;
 use aleator::{auto, auto_indexed};

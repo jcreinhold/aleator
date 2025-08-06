@@ -1,139 +1,45 @@
-//! Safe mathematical operations for JIT-compiled code.
+//! Debug utilities for automatic differentiation.
 //!
-//! ## Design Rationale
-//!
-//! We chose safe math operations over raw arithmetic to prevent SIGABRT crashes
-//! that provide no debugging information. This module returns sentinel values
-//! (NaN, ±∞) that propagate through calculations, allowing graceful error handling
-//! instead of abrupt termination. The 2-5% performance overhead is negligible
-//! compared to the debugging time saved when models fail.
+//! This module provides debug-only utilities for tracking errors and
+//! debugging issues in compiled gradient functions. These are only
+//! active in debug builds to maintain zero overhead in release mode.
 
-#![allow(clippy::inline_always)]
+use std::fmt;
 
-#[cfg(debug_assertions)]
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-/// Global error counter for lightweight debugging without allocation
-#[cfg(debug_assertions)]
-static ERROR_COUNT: AtomicUsize = AtomicUsize::new(0);
-
-/// Mathematical error types that can occur during autodiff computation
-#[derive(Debug, Clone, Copy)]
+/// Mathematical error types that can occur during gradient computation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MathErrorKind {
-    /// Attempted log of non-positive value
+    /// Attempted to compute log of non-positive value.
     LogOfNonPositive,
-    /// Division by zero
+    /// Division by zero.
     DivisionByZero,
-    /// Square root of negative value
+    /// Square root of negative value.
     SqrtOfNegative,
-    /// Beta distribution parameters out of bounds
+    /// Invalid Beta distribution parameters.
     InvalidBetaParams,
-    /// Gamma distribution parameters out of bounds
+    /// Invalid Gamma distribution parameters.
     InvalidGammaParams,
 }
 
-/// Safe logarithm that returns -∞ for zero, NaN for negative
+/// Context for tracking errors during gradient computation.
 ///
-/// ## Design Choice
-///
-/// We return -∞ for log(0) as it's mathematically correct and propagates
-/// properly through log-probability calculations. For negative inputs, we
-/// return NaN to signal an error that requires investigation.
-#[inline(always)]
-pub extern "C" fn safe_log(x: f64) -> f64 {
-    if x > 0.0 {
-        x.ln()
-    } else if x == 0.0 {
-        f64::NEG_INFINITY
-    } else {
-        #[cfg(debug_assertions)]
-        {
-            ERROR_COUNT.fetch_add(1, Ordering::Relaxed);
-            eprintln!("[aleator] safe_log({x}): negative input");
-        }
-        f64::NAN
-    }
-}
-
-/// Safe exponential with overflow protection
-///
-/// ## Design Choice
-///
-/// We clamp the input to prevent overflow/underflow rather than returning
-/// infinity immediately. This preserves numerical stability in gradient
-/// calculations where exp is often paired with log operations.
-#[inline(always)]
-pub extern "C" fn safe_exp(x: f64) -> f64 {
-    const MAX_EXP_ARG: f64 = 709.0; // exp(709.78) ≈ f64::MAX
-    const MIN_EXP_ARG: f64 = -745.0; // exp(-745) ≈ 0
-
-    if x > MAX_EXP_ARG {
-        f64::INFINITY
-    } else if x < MIN_EXP_ARG {
-        0.0
-    } else {
-        x.exp()
-    }
-}
-
-/// Safe division that returns appropriate infinity on division by zero
-///
-/// ## Design Choice
-///
-/// We return signed infinity based on the numerator's sign, which correctly
-/// propagates through subsequent calculations. The 0/0 case returns NaN as
-/// it's mathematically undefined.
-#[inline(always)]
-pub extern "C" fn safe_div(numerator: f64, denominator: f64) -> f64 {
-    if denominator != 0.0 {
-        numerator / denominator
-    } else if numerator > 0.0 {
-        f64::INFINITY
-    } else if numerator < 0.0 {
-        f64::NEG_INFINITY
-    } else {
-        f64::NAN
-    }
-}
-
-/// Safe square root that returns NaN for negative values
-#[inline(always)]
-pub extern "C" fn safe_sqrt(x: f64) -> f64 {
-    if x >= 0.0 {
-        x.sqrt()
-    } else {
-        #[cfg(debug_assertions)]
-        {
-            ERROR_COUNT.fetch_add(1, Ordering::Relaxed);
-            eprintln!("[aleator] safe_sqrt({x}): negative input");
-        }
-        f64::NAN
-    }
-}
-
-/// Debug context for tracking errors through computation
-///
-/// ## Design Choice
-///
-/// We use a thread-local approach to avoid passing context pointers through
-/// JIT-compiled code, which would complicate the compiler significantly.
 /// This is only active in debug builds to maintain zero overhead in release.
 #[derive(Debug, Clone)]
 pub struct ErrorContext {
     /// Errors encountered during execution
     pub errors: Vec<ErrorRecord>,
-    /// Current operation for error attribution
+    /// Current operation being executed
     pub current_operation: Option<String>,
-    /// Parameter snapshot at error time
+    /// Current parameters
     pub parameters: Vec<f64>,
 }
 
-/// Record of a single mathematical error
+/// Record of a mathematical error with context.
 #[derive(Debug, Clone)]
 pub struct ErrorRecord {
     /// Type of error
     pub kind: MathErrorKind,
-    /// Operation where error occurred
+    /// Operation that failed
     pub operation: String,
     /// Input values that caused the error
     pub input_values: Vec<f64>,
@@ -239,28 +145,9 @@ impl ErrorContext {
             );
             let _ = writeln!(
                 msg,
-                "│                                                                              │"
+                "│  Instruction: #{}                                                           │",
+                error.instruction_index
             );
-        }
-
-        if !self.parameters.is_empty() {
-            let _ = writeln!(
-                msg,
-                "│  Parameter values:                                                          │"
-            );
-            for (i, param) in self.parameters.iter().take(5).enumerate() {
-                let _ = writeln!(
-                    msg,
-                    "│    param[{i}] = {param:.6}                                                    │"
-                );
-            }
-            if self.parameters.len() > 5 {
-                let _ = writeln!(
-                    msg,
-                    "│    ... and {} more                                                         │",
-                    self.parameters.len().saturating_sub(5)
-                );
-            }
             let _ = writeln!(
                 msg,
                 "│                                                                              │"
@@ -269,11 +156,8 @@ impl ErrorContext {
 
         let _ = writeln!(
             msg,
-            "│  Suggestion: Fall back to tape-based autodiff or check model constraints   │"
-        );
-        let _ = writeln!(
-            msg,
-            "│                                                                              │"
+            "│  Parameters: {:?}                                                          │",
+            &self.parameters
         );
         let _ = writeln!(
             msg,
@@ -287,6 +171,12 @@ impl ErrorContext {
 impl Default for ErrorContext {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+impl fmt::Display for ErrorContext {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.format_errors())
     }
 }
 
@@ -331,41 +221,4 @@ pub fn clear_debug_context() {}
 #[allow(missing_docs)]
 pub fn get_debug_context() -> Option<ErrorContext> {
     None
-}
-
-#[cfg(test)]
-mod tests {
-    use approx::assert_relative_eq;
-
-    use super::*;
-
-    #[test]
-    fn test_safe_log() {
-        assert!((safe_log(2.0) - std::f64::consts::LN_2).abs() < 1e-5);
-        assert_relative_eq!(safe_log(0.0), f64::NEG_INFINITY);
-        assert!(safe_log(-1.0).is_nan());
-        assert_relative_eq!(safe_log(f64::INFINITY), f64::INFINITY);
-    }
-
-    #[test]
-    fn test_safe_exp() {
-        assert!((safe_exp(1.0) - std::f64::consts::E).abs() < 1e-10);
-        assert_relative_eq!(safe_exp(800.0), f64::INFINITY);
-        assert_relative_eq!(safe_exp(-800.0), 0.0);
-    }
-
-    #[test]
-    fn test_safe_div() {
-        assert_relative_eq!(safe_div(6.0, 2.0), 3.0);
-        assert_relative_eq!(safe_div(1.0, 0.0), f64::INFINITY);
-        assert_relative_eq!(safe_div(-1.0, 0.0), f64::NEG_INFINITY);
-        assert!(safe_div(0.0, 0.0).is_nan());
-    }
-
-    #[test]
-    fn test_safe_sqrt() {
-        assert_relative_eq!(safe_sqrt(4.0), 2.0);
-        assert_relative_eq!(safe_sqrt(0.0), 0.0);
-        assert!(safe_sqrt(-1.0).is_nan());
-    }
 }

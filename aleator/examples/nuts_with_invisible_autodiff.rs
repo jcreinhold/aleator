@@ -1,12 +1,16 @@
 //! Example demonstrating NUTS sampling with invisible autodiff.
 //!
-//! This example shows how to use the new invisible autodiff system
+//! This example shows how to use the invisible autodiff system
 //! with NUTS for efficient gradient-based sampling.
 
 #![allow(clippy::doc_markdown)]
+#![allow(clippy::indexing_slicing)]
+#![allow(clippy::uninlined_format_args)]
+#![allow(clippy::redundant_clone)]
 
-use aleator::autodiff::invisible::GradientContext;
-use aleator::autodiff::nuts_adapter::create_nuts_adapter;
+use aleator::autodiff::{GradientContext, InvisibleAutodiffAdapter};
+use aleator::metropolis_hastings::linalg::ParameterVector;
+use aleator::nuts::{NutsConfig, NutsSampler};
 use aleator_core::{Context, ContextError, Program, distributions::normal};
 
 /// A simple Bayesian linear regression model.
@@ -49,69 +53,70 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(|&x| true_beta.mul_add(x, fastrand::f64().mul_add(0.1, -0.05))) // Small noise
         .collect();
 
-    println!("Generated data:");
-    for (x, y) in x_data.iter().zip(y_data.iter()) {
-        println!("  x = {x:.1}, y = {y:.3}");
+    println!("\n📊 Synthetic Data:");
+    println!("  True β = {true_beta}");
+    for (x, y) in x_data.iter().zip(&y_data) {
+        println!("  x = {x:.1}, y = {y:.2}");
     }
-    println!("True beta = {true_beta:.1}");
 
-    // Create model
+    // Create the model
     let model = BayesianLinearRegression {
         x_data,
         y_data,
         sigma: 0.1,
     };
 
-    // Create NUTS adapter with invisible autodiff
-    let adapter = create_nuts_adapter(model, 1); // 1 parameter (beta)
+    // Create NUTS adapter
+    let adapter = InvisibleAutodiffAdapter::new(model, 1);
 
-    println!("\n🎯 Testing gradient computation...");
+    // Configure NUTS
+    let config = NutsConfig {
+        target_accept_prob: 0.8,
+        initial_step_size: 0.1,
+        max_tree_depth: 10,
+        ..Default::default()
+    };
 
-    // Test gradient computation at a few points
-    let test_points = vec![0.0, 1.0, 2.0, 3.0];
+    // Create sampler
+    let mut sampler = NutsSampler::new(1, config)?;
 
-    for &beta in &test_points {
-        match adapter.evaluate(&[beta]) {
-            Ok((potential_energy, gradient)) => {
-                println!(
-                    "β = {:.1}: U = {:.6}, ∇U = [{:.6}]",
-                    beta,
-                    potential_energy,
-                    gradient.first().copied().unwrap_or(f64::NAN)
-                );
-            }
-            Err(e) => {
-                eprintln!("Error at β = {beta:.1}: {e:?}");
-            }
-        }
+    // Initial parameter value
+    let initial_position = ParameterVector::from_slice(&[0.0]);
+
+    // Run NUTS sampling
+    println!("\n🔄 Running NUTS sampler...");
+    let results = sampler.run(
+        initial_position,
+        500,  // warmup
+        1000, // samples
+        &adapter,
+    )?;
+
+    // Analyze results
+    println!("\n📈 Results:");
+    println!("{}", results.diagnostics.report());
+
+    // Compute posterior mean
+    let samples = &results.samples;
+    let posterior_mean: f64 = samples.iter().map(|s| s.as_slice()[0]).sum::<f64>() / samples.len() as f64;
+
+    let posterior_std = (samples
+        .iter()
+        .map(|s| (s.as_slice()[0] - posterior_mean).powi(2))
+        .sum::<f64>()
+        / samples.len() as f64)
+        .sqrt();
+
+    println!("\n🎯 Parameter Estimates:");
+    println!("  True β:      {:.3}", true_beta);
+    println!("  Posterior β: {:.3} ± {:.3}", posterior_mean, posterior_std);
+
+    // Check convergence
+    if (posterior_mean - true_beta).abs() < 0.1 {
+        println!("\n✅ Successfully recovered true parameter!");
+    } else {
+        println!("\n⚠️  Estimate differs from true value - may need more samples");
     }
-
-    // Show adapter metadata
-    let metadata = adapter.metadata();
-    println!("\n📊 Adapter Metadata:");
-    println!("  Parameters: {}", metadata.num_params);
-    println!("  Compiled: {}", metadata.is_compiled);
-    println!("  Optimization level: {}", metadata.engine_config.optimization_level);
-    println!("  SIMD enabled: {}", metadata.engine_config.enable_simd);
-
-    // Demonstrate performance by running many evaluations
-    println!("\n⚡ Performance test (1000 evaluations)...");
-    let start = std::time::Instant::now();
-
-    for i in 0..1000 {
-        let beta = f64::from(i) * 0.01; // Values from 0 to 10
-        let _result = adapter.evaluate(&[beta])?;
-    }
-
-    let elapsed = start.elapsed();
-    println!(
-        "  Time: {:.2?} ({:.1} μs/eval)",
-        elapsed,
-        elapsed.as_micros() as f64 / 1000.0
-    );
-
-    println!("\n✅ Example completed successfully!");
-    println!("The NUTS adapter is ready for use with actual NUTS sampling.");
 
     Ok(())
 }

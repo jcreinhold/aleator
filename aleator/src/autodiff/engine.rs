@@ -19,11 +19,11 @@ use dashmap::DashMap;
 use std::any::TypeId;
 use std::sync::{Arc, Mutex};
 
-use super::compiler::Compiler;
+use super::compilation::compiler::Compiler;
+use super::compilation::ir::IR;
+use super::debug::{clear_debug_context, get_debug_context, setup_debug_context};
 use super::error::AutodiffError;
-use super::ir::IR;
-use super::memory::MemoryPool;
-use super::safe_math::{clear_debug_context, get_debug_context, setup_debug_context};
+use super::memory::pool::MemoryPool;
 
 /// Configuration for the gradient engine.
 #[derive(Clone, Debug)]

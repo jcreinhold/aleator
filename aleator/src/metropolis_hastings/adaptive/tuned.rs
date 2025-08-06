@@ -21,6 +21,9 @@ use fxhash::FxHashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tracing::{debug, info, warn};
 
+/// Result type for tuned adaptive chain execution.
+type TunedChainResult = Result<(Vec<f64>, FxHashMap<Address, Vec<f64>>, f64), InferenceError>;
+
 /// Run a fully tuned adaptive chain with automatic optimization.
 ///
 /// This enhanced version includes:
@@ -50,7 +53,7 @@ pub fn run_tuned_adaptive_chain<F>(
     config: &MCMCConfig,
     chain_id: usize,
     progress: Option<&AtomicUsize>,
-) -> Result<(Vec<f64>, FxHashMap<Address, Vec<f64>>, f64), InferenceError>
+) -> TunedChainResult
 where
     F: Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync,
 {

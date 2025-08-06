@@ -23,7 +23,7 @@
 //! - **Linear Algebra**: Leverages existing MCMC-optimized operations
 //! - **Error Handling**: Unified error types with existing sampling algorithms
 
-use crate::autodiff::{AutodiffResult, OptimizedGradientFunction};
+// Autodiff integration moved to crate::autodiff::nuts_adapter
 use crate::metropolis_hastings::linalg::{CovarianceMatrix, ParameterVector};
 use crate::nuts::{
     error::{NutsError, NutsResult},
@@ -266,70 +266,13 @@ pub trait LogProbabilityModel: Send {
     fn dimension(&self) -> usize;
 }
 
-/// Adapter to integrate autodiff models with NUTS.
-///
-/// This adapter bridges aleator's autodiff system with the NUTS `LogProbabilityModel`
-/// trait, providing efficient gradient computation with memory pooling.
-pub struct AutodiffModelAdapter<F> {
-    /// Optimized gradient function for repeated evaluations
-    grad_fn: OptimizedGradientFunction<F>,
-    /// Parameter space dimension
-    dimension: usize,
-}
-
-impl<F> AutodiffModelAdapter<F>
-where
-    F: Fn(&[crate::autodiff::Variable]) -> AutodiffResult<crate::autodiff::Variable> + Send + Sync,
-{
-    /// Create new autodiff model adapter.
-    ///
-    /// # Arguments
-    ///
-    /// * `model` - Differentiable function using autodiff Variable types
-    /// * `dimension` - Expected parameter space dimension
-    ///
-    /// # Returns
-    ///
-    /// New adapter instance with optimized gradient computation
-    pub fn new(model: F, dimension: usize) -> Self {
-        let grad_fn = crate::autodiff::create_nuts_gradient(model, dimension);
-
-        Self { grad_fn, dimension }
-    }
-
-    /// Pre-warm the gradient function for optimal performance.
-    ///
-    /// This method runs the function once to populate memory pools
-    /// and ensure optimal performance for subsequent calls.
-    ///
-    /// # Arguments
-    ///
-    /// * `test_params` - Test parameter values for warm-up
-    ///
-    /// # Errors
-    ///
-    /// Returns error if warm-up evaluation fails
-    pub fn warm_up(&self, test_params: &[f64]) -> NutsResult<()> {
-        self.grad_fn.warm_up(test_params).map_err(NutsError::AutodiffError)
-    }
-}
-
-impl<F> LogProbabilityModel for AutodiffModelAdapter<F>
-where
-    F: Fn(&[crate::autodiff::Variable]) -> AutodiffResult<crate::autodiff::Variable> + Send + Sync,
-{
-    fn log_prob_and_gradient(&self, position: &ParameterVector) -> NutsResult<(f64, Vec<f64>)> {
-        // Convert ParameterVector to Vec<f64> for autodiff interface
-        let params: Vec<f64> = position.as_slice().to_vec();
-
-        // Evaluate using optimized gradient function
-        self.grad_fn.evaluate(&params).map_err(NutsError::AutodiffError)
-    }
-
-    fn dimension(&self) -> usize {
-        self.dimension
-    }
-}
+// Note: AutodiffModelAdapter has been removed.
+// Use crate::autodiff::InvisibleAutodiffAdapter instead.
+// Example:
+// ```rust
+// use aleator::autodiff::{InvisibleAutodiffAdapter, GradientContext};
+// let adapter = InvisibleAutodiffAdapter::new(your_program, num_params);
+// ```
 
 /// Sample momentum from the kinetic energy distribution N(0, M).
 ///
@@ -419,32 +362,10 @@ fn sample_standard_normal(rng: &mut Rng) -> f64 {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
     use super::*;
-    use crate::autodiff::Variable;
     use approx::assert_relative_eq;
 
-    /// Simple quadratic model for testing: f(x) = -0.5 * x^2
-    #[allow(clippy::arithmetic_side_effects)]
-    fn quadratic_model(vars: &[Variable]) -> AutodiffResult<Variable> {
-        let x = vars[0].clone();
-        Variable::constant(-0.5) * x.square()?
-    }
-
-    #[test]
-    fn test_hamiltonian_state_creation() {
-        let adapter = AutodiffModelAdapter::new(quadratic_model, 1);
-
-        let position = ParameterVector::from_slice(&[2.0]);
-        let mass_matrix = CovarianceMatrix::identity(1);
-        let mut rng = fastrand::Rng::new();
-
-        let state = HamiltonianState::new(position, &adapter, &mass_matrix, &mut rng);
-        assert!(state.is_ok());
-
-        let state = state.unwrap();
-        assert_relative_eq!(state.log_prob, -2.0, epsilon = 1e-10); // -0.5 * 4 = -2
-        assert_relative_eq!(state.gradient.as_slice()[0], -2.0, epsilon = 1e-10); // -x = -2
-        assert!(state.is_finite());
-    }
+    // Note: Test for HamiltonianState creation with autodiff moved to integration tests
+    // that use the InvisibleAutodiffAdapter from crate::autodiff::nuts_adapter
 
     #[test]
     fn test_divergence_detection() {
@@ -499,20 +420,7 @@ mod tests {
         assert!(!no_u_turn); // Should not detect U-turn
     }
 
-    #[test]
-    fn test_autodiff_adapter() {
-        let adapter = AutodiffModelAdapter::new(quadratic_model, 1);
-
-        let position = ParameterVector::from_slice(&[3.0]);
-        let result = adapter.log_prob_and_gradient(&position);
-
-        assert!(result.is_ok());
-        let (log_prob, gradient) = result.unwrap();
-
-        assert_relative_eq!(log_prob, -4.5, epsilon = 1e-10); // -0.5 * 9 = -4.5
-        assert_eq!(gradient.len(), 1);
-        assert_relative_eq!(gradient[0], -3.0, epsilon = 1e-10); // -x = -3
-    }
+    // Removed test_autodiff_adapter - see integration tests
 
     #[test]
     fn test_standard_normal_sampling() {

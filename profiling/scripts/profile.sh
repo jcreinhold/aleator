@@ -106,15 +106,12 @@ case "$TARGETS" in
         # Autodiff Systems
         echo ""
         echo "=== AUTODIFF SYSTEMS ==="
-        run_profile profile_tape_autodiff_simple "Tape-based Autodiff" "AUTODIFF"
-        run_profile profile_invisible_autodiff_simple "Invisible JIT Autodiff" "AUTODIFF"
-        run_profile profile_autodiff_comparison_simple "Autodiff Comparison" "AUTODIFF"
+        run_profile profile_autodiff_simple "JIT Autodiff" "AUTODIFF"
 
         # NUTS with Autodiff Integration
         echo ""
         echo "=== NUTS WITH AUTODIFF ==="
-        run_profile profile_nuts_tape_simple "NUTS with Tape-based Autodiff" "NUTS"
-        run_profile profile_nuts_invisible_simple "NUTS with Invisible Autodiff" "NUTS"
+        run_profile profile_nuts_simple "NUTS with Autodiff" "NUTS"
 
         # Implementation Optimizations
         echo ""
@@ -170,33 +167,13 @@ case "$TARGETS" in
         ;;
 
     # Autodiff profiling targets
-    autodiff|autodiff-all)
-        echo "Running all autodiff profiling targets..."
-        run_profile profile_tape_autodiff_simple "Tape-based Autodiff (Simple)" "AUTODIFF"
-        run_profile profile_invisible_autodiff_simple "Invisible Autodiff (Simple)" "AUTODIFF"
-        run_profile profile_autodiff_comparison_simple "Autodiff Comparison (Simplified)" "AUTODIFF"
-        ;;
-    autodiff-tape|tape)
-        run_profile profile_tape_autodiff_simple "Tape-based Autodiff" "AUTODIFF"
-        ;;
-    autodiff-invisible|invisible)
-        run_profile profile_invisible_autodiff_simple "Invisible JIT Autodiff" "AUTODIFF"
-        ;;
-    autodiff-comparison|autodiff-compare)
-        run_profile profile_autodiff_comparison_simple "Autodiff Comparison" "AUTODIFF"
+    autodiff)
+        run_profile profile_autodiff_simple "JIT Autodiff" "AUTODIFF"
         ;;
 
     # NUTS profiling targets
-    nuts|nuts-all)
-        echo "Running all NUTS profiling targets..."
-        run_profile profile_nuts_tape_simple "NUTS with Tape-based Autodiff" "NUTS"
-        run_profile profile_nuts_invisible_simple "NUTS with Invisible Autodiff" "NUTS"
-        ;;
-    nuts-tape)
-        run_profile profile_nuts_tape_simple "NUTS with Tape-based Autodiff" "NUTS"
-        ;;
-    nuts-invisible)
-        run_profile profile_nuts_invisible_simple "NUTS with Invisible Autodiff" "NUTS"
+    nuts)
+        run_profile profile_nuts_simple "NUTS with Autodiff" "NUTS"
         ;;
 
     delta)
@@ -240,10 +217,7 @@ case "$TARGETS" in
         echo "    smc                    - Sequential Monte Carlo"
         echo ""
         echo "  Autodiff Systems:"
-        echo "    autodiff               - All autodiff profiling targets"
-        echo "    autodiff-tape          - Tape-based autodiff only"
-        echo "    autodiff-invisible     - Invisible JIT autodiff only"
-        echo "    autodiff-comparison    - Direct comparison of both systems"
+        echo "    autodiff               - Autodiff profiling targets"
         echo ""
         echo "  Implementation:"
         echo "    delta                  - Delta trace optimization"

@@ -3,8 +3,8 @@
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::indexing_slicing)]
 
-use crate::autodiff::invisible::error::AutodiffError;
-use crate::autodiff::invisible::ir::IR;
+use crate::autodiff::compilation::ir::IR;
+use crate::autodiff::error::AutodiffError;
 
 use super::OptimizationPass;
 
@@ -169,10 +169,10 @@ impl Vectorizer {
 
     /// Check if two instructions can be vectorized together.
     const fn are_vectorizable(
-        inst1: &crate::autodiff::invisible::ir::Instruction,
-        inst2: &crate::autodiff::invisible::ir::Instruction,
+        inst1: &crate::autodiff::compilation::ir::Instruction,
+        inst2: &crate::autodiff::compilation::ir::Instruction,
     ) -> bool {
-        use crate::autodiff::invisible::ir::Instruction;
+        use crate::autodiff::compilation::ir::Instruction;
 
         matches!(
             (inst1, inst2),
@@ -196,7 +196,7 @@ impl Vectorizer {
 
         // Look for accumulation patterns
         for i in 0..ir.instructions.len().saturating_sub(1) {
-            if let crate::autodiff::invisible::ir::Instruction::Add { dest, lhs, rhs } = &ir.instructions[i] {
+            if let crate::autodiff::compilation::ir::Instruction::Add { dest, lhs, rhs } = &ir.instructions[i] {
                 // Check if this is an accumulation (dest == lhs or dest == rhs)
                 if dest == lhs || dest == rhs {
                     // Found potential reduction
@@ -208,7 +208,7 @@ impl Vectorizer {
                     let mut j = i + 1;
 
                     while j < ir.instructions.len() {
-                        if let crate::autodiff::invisible::ir::Instruction::Add {
+                        if let crate::autodiff::compilation::ir::Instruction::Add {
                             dest: next_dest,
                             lhs: next_lhs,
                             rhs: next_rhs,

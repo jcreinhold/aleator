@@ -5,7 +5,7 @@
 use aleator_core::Address;
 use fxhash::FxHashMap;
 
-use super::structural_signature::{OpType, StructuralOp, StructuralSignature};
+use crate::autodiff::signature::{OpType, StructuralOp, StructuralSignature};
 
 /// A recorded operation in the computational graph.
 #[derive(Clone, Debug)]
@@ -297,9 +297,9 @@ impl TraceTape {
         param_idx: usize,
         unconstrained: f64,
         constrained: f64,
-        transform: super::transforms::TransformType,
+        transform: crate::autodiff::transforms::TransformType,
     ) {
-        use super::transforms::TransformType;
+        use crate::autodiff::transforms::TransformType;
 
         let input = TraceValue::Param(param_idx);
         let output_idx = self.next_intermediate;

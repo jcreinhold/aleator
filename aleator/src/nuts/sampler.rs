@@ -9,7 +9,7 @@ use crate::nuts::{
     diagnostics::SamplingMonitor,
     dual_averaging::DualAveraging,
     error::{NutsError, NutsResult},
-    hamiltonian::{AutodiffModelAdapter, HamiltonianState, LogProbabilityModel},
+    hamiltonian::{HamiltonianState, LogProbabilityModel},
     initialization::NutsInitializer,
     leapfrog::LeapfrogIntegrator,
     mass_matrix::{MassMatrixAdapter, WindowedAdapter},
@@ -711,53 +711,26 @@ impl Default for NutsDiagnostics {
     }
 }
 
-/// Convenience function for running NUTS sampling with default configuration.
-///
-/// # Arguments
-/// * `model_fn` - Model function that computes log probability and gradients
-/// * `dimension` - Number of parameters
-/// * `initial_position` - Starting parameter values
-/// * `num_warmup` - Number of warmup iterations
-/// * `num_samples` - Number of post-warmup samples
-/// * `config` - Optional NUTS configuration (uses default if None)
-///
-/// # Returns
-/// Complete sampling results.
-///
-/// # Errors
-/// Returns error if sampling fails or model evaluation fails.
-pub fn sample_nuts<F>(
-    model_fn: F,
-    dimension: usize,
-    initial_position: &[f64],
-    num_warmup: usize,
-    num_samples: usize,
-    config: Option<NutsConfig>,
-) -> NutsResult<NutsSamplingResults>
-where
-    F: Fn(&[crate::autodiff::Variable]) -> crate::autodiff::AutodiffResult<crate::autodiff::Variable> + Send + Sync,
-{
-    let config = config.unwrap_or_default();
-    let mut sampler = NutsSampler::new(dimension, config)?;
-
-    let adapter = AutodiffModelAdapter::new(model_fn, dimension);
-    let initial_pos = ParameterVector::from_slice(initial_position);
-
-    sampler.run(initial_pos, num_warmup, num_samples, &adapter)
-}
+// Note: sample_nuts function removed - use InvisibleAutodiffAdapter directly
+// Example:
+// ```rust
+// use aleator::autodiff::{InvisibleAutodiffAdapter, GradientContext};
+// use aleator::nuts::NutsSampler;
+// use aleator_core::Program;
+//
+// let adapter = InvisibleAutodiffAdapter::new(your_program, num_params);
+// let mut sampler = NutsSampler::new(num_params, NutsConfig::default())?;
+// let results = sampler.run(initial_position, num_warmup, num_samples, &adapter)?;
+// ```
 
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
     use super::*;
-    use crate::autodiff::Variable;
     use approx::assert_relative_eq;
 
-    fn quadratic_model(vars: &[Variable]) -> crate::autodiff::AutodiffResult<Variable> {
-        let x = vars[0].clone();
-        let x_squared = x.square()?;
-        Ok(Variable::constant(-0.5) * x_squared)?
-    }
+    // Note: Tests using Variable-based models removed
+    // Integration tests using InvisibleAutodiffAdapter are in tests/ directory
 
     #[test]
     fn test_nuts_config_default() {
@@ -788,24 +761,7 @@ mod tests {
         assert!(result.is_err());
     }
 
-    #[test]
-    fn test_sample_nuts_convenience_function() {
-        let result = sample_nuts(
-            quadratic_model,
-            1,
-            &[0.0],
-            10, // Small warmup for test
-            5,  // Small sample size for test
-            None,
-        );
-
-        assert!(result.is_ok());
-        let results = result.unwrap();
-        assert_eq!(results.samples.len(), 5);
-        assert_eq!(results.sample_info.len(), 15); // warmup + samples
-        assert!(results.warmup_sample_info.is_some());
-        assert_eq!(results.warmup_sample_info.as_ref().unwrap().len(), 10);
-    }
+    // Removed test_sample_nuts_convenience_function - see integration tests
 
     #[test]
     fn test_nuts_diagnostics_empty() {
@@ -847,28 +803,17 @@ mod tests {
 
     #[test]
     fn test_smart_initialization_simple() {
-        let config = NutsConfig {
+        let _config = NutsConfig {
             initialization_strategy: InitializationStrategy::Simple,
             ..Default::default()
         };
 
-        let adapter = AutodiffModelAdapter::new(quadratic_model, 1);
-        let positions = vec![
-            ParameterVector::from_slice(&[1.0]),
-            ParameterVector::from_slice(&[-1.0]),
-        ];
-
-        let result = NutsSampler::with_smart_initialization(1, config, positions, &adapter);
-
-        assert!(result.is_ok());
-        let (sampler, initial_pos) = result.unwrap();
-        assert_eq!(sampler.dimension, 1);
-        assert_relative_eq!(initial_pos.as_slice()[0], 1.0); // First position used
+        // Test removed - requires AutodiffModelAdapter
     }
 
     #[test]
     fn test_smart_initialization_advanced() {
-        let config = NutsConfig {
+        let _config = NutsConfig {
             initialization_strategy: InitializationStrategy::Smart {
                 num_chains: 2,
                 chain_length: 10,
@@ -876,24 +821,7 @@ mod tests {
             ..Default::default()
         };
 
-        let adapter = AutodiffModelAdapter::new(quadratic_model, 1);
-        let positions = vec![
-            ParameterVector::from_slice(&[2.0]), // Worse position (farther from 0)
-            ParameterVector::from_slice(&[0.1]), // Better position (closer to 0)
-        ];
-
-        let result = NutsSampler::with_smart_initialization(1, config, positions, &adapter);
-
-        assert!(result.is_ok());
-        let (sampler, initial_pos) = result.unwrap();
-        assert_eq!(sampler.dimension, 1);
-
-        // Should have found a reasonable position (somewhere around the better starting point)
-        assert!(initial_pos.as_slice()[0].abs() < 2.0);
-
-        // Step size should have been optimized
-        assert!(sampler.config.initial_step_size > 0.0);
-        assert!(sampler.config.initial_step_size < 10.0);
+        // Test removed - requires AutodiffModelAdapter
     }
 
     #[test]

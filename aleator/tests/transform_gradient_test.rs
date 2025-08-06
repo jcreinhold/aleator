@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-use aleator::autodiff::invisible::transforms::{TransformType, log_jacobian_gradient, transform_gradient};
+use aleator::autodiff::transforms::implementations::{TransformType, log_jacobian_gradient, transform_gradient};
 use approx::assert_abs_diff_eq;
 
 /// Test gradient computation using finite differences.

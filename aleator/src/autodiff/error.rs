@@ -2,52 +2,46 @@
 
 use thiserror::Error;
 
-/// Errors that can occur during automatic differentiation
-#[derive(Error, Debug, Clone, PartialEq)]
+/// Errors that can occur during automatic differentiation.
+#[derive(Debug, Error)]
+#[allow(missing_docs)]
 pub enum AutodiffError {
-    /// Division by zero encountered during computation
-    #[error("Division by zero encountered during computation")]
-    DivisionByZero,
+    /// Error during trace recording.
+    #[error("Trace error: {0}")]
+    Trace(String),
 
-    /// Invalid logarithm input (must be positive)
-    #[error("Invalid logarithm input: {0} (must be positive)")]
-    InvalidLogarithm(f64),
+    /// Error during compilation.
+    #[error("Compilation error: {0}")]
+    Compilation(String),
 
-    /// Invalid square root input (must be non-negative)
-    #[error("Invalid square root input: {0} (must be non-negative)")]
-    InvalidSquareRoot(f64),
+    /// Error during IR optimization.
+    #[error("Optimization error: {0}")]
+    Optimization(String),
 
-    /// Invalid square root derivative (division by zero)
-    #[error("Invalid square root derivative (division by zero)")]
-    InvalidSquareRootDerivative,
+    /// Memory allocation error.
+    #[error("Memory error: {0}")]
+    Memory(String),
 
-    /// Invalid tape index
-    #[error("Invalid tape index: {index} (max valid: {max_valid})")]
-    InvalidIndex {
-        /// The invalid index that was provided
-        index: usize,
-        /// The maximum valid index
-        max_valid: usize,
-    },
+    /// Context error from core.
+    #[error(transparent)]
+    Context(#[from] aleator_core::ContextError),
 
-    /// Computation tape overflow (too many operations)
-    #[error("Computation tape overflow (too many operations)")]
-    TapeOverflow,
+    /// Model structure is too dynamic for compilation.
+    #[error("Model structure is too dynamic for compilation, falling back to tape-based")]
+    DynamicModel,
 
-    /// Numerical instability detected
-    #[error("Numerical instability detected: {message}")]
-    NumericalInstability {
-        /// Description of the numerical issue
-        message: String,
-    },
+    /// Type mismatch in compiled code.
+    #[error("Type mismatch: expected {expected}, got {actual}")]
+    TypeMismatch { expected: String, actual: String },
 
-    /// Invalid function input
-    #[error("Invalid function input: {message}")]
-    InvalidInput {
-        /// Description of the input issue
-        message: String,
-    },
+    /// Invalid parameter count.
+    #[error("Invalid parameter count: expected {expected}, got {actual}")]
+    ParameterCount { expected: usize, actual: usize },
+
+    /// Compilation not supported on this platform.
+    #[error("JIT compilation not available (cranelift feature not enabled)")]
+    CompilationNotAvailable,
 }
 
-/// Result type for autodiff operations
+/// Specialized result type for autodiff operations.
 pub type AutodiffResult<T> = Result<T, AutodiffError>;

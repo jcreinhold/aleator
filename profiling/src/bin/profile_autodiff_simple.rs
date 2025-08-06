@@ -6,8 +6,9 @@
 #![allow(clippy::unwrap_used)]
 #![allow(clippy::indexing_slicing)]
 
-use aleator::autodiff::invisible::GradientContext;
-use aleator::autodiff::nuts_adapter::InvisibleNutsAdapter;
+use aleator::autodiff::{GradientContext, InvisibleAutodiffAdapter};
+use aleator::metropolis_hastings::linalg::ParameterVector;
+use aleator::nuts::LogProbabilityModel;
 use aleator_core::distributions::normal;
 use aleator_core::{Context, ContextError, Program};
 use aleator_profiling::common;
@@ -38,19 +39,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("=========================================");
 
     // Create adapter
-    let adapter = InvisibleNutsAdapter::new(SimpleQuadraticProgram, 2);
-    let test_params = vec![1.0, 1.0];
+    let adapter = InvisibleAutodiffAdapter::new(SimpleQuadraticProgram, 2);
+    let test_params = ParameterVector::from_slice(&[1.0, 1.0]);
 
     // Warmup and compilation
     println!("Warming up and compiling...");
     let compile_start = Instant::now();
-    let _ = adapter.evaluate(&test_params)?;
+    let _ = adapter.log_prob_and_gradient(&test_params)?;
     let compile_time = compile_start.elapsed();
     println!("Compilation took: {:.1}µs", compile_time.as_micros());
 
     // Additional warmup
     for _ in 0..1000 {
-        let _ = adapter.evaluate(&test_params);
+        let _ = adapter.log_prob_and_gradient(&test_params);
     }
 
     // Create results directory
@@ -67,8 +68,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for i in 0..100_000 {
         let x = 0.01f64.mul_add((f64::from(i) / 1000.0).sin(), 1.0);
         let y = 0.01f64.mul_add((f64::from(i) / 1000.0).cos(), 1.0);
-        let params = vec![x, y];
-        let result = adapter.evaluate(&params)?;
+        let params = ParameterVector::from_slice(&[x, y]);
+        let result = adapter.log_prob_and_gradient(&params)?;
         std::hint::black_box(result);
     }
 

@@ -32,7 +32,7 @@
 
 #![allow(clippy::doc_markdown)]
 
-use crate::autodiff::invisible::trace::TraceValue;
+use crate::autodiff::compilation::trace::TraceValue;
 
 /// Transform types supported by the autodiff system.
 #[derive(Debug, Clone, Copy, PartialEq)]

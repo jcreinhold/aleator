@@ -35,10 +35,10 @@ use std::sync::Arc;
 #[cfg(target_arch = "aarch64")]
 use std::arch::is_aarch64_feature_detected;
 
-use super::engine::{CompiledGradient, EngineConfig, GradientMetadata};
-use super::error::AutodiffError;
 use super::ir::{IR, Instruction, Reg};
-use super::memory::MemoryPool;
+use crate::autodiff::engine::{CompiledGradient, EngineConfig, GradientMetadata};
+use crate::autodiff::error::AutodiffError;
+use crate::autodiff::memory::pool::MemoryPool;
 
 /// JIT compiler for gradient functions.
 pub struct Compiler {

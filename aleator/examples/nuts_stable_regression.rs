@@ -1,176 +1,160 @@
-//! NUTS Tutorial: Numerically Stable Bayesian Linear Regression
+//! NUTS Example: Stable Robust Regression
 //!
-//! This example demonstrates NUTS on a linear regression model with
-//! improved numerical stability.
+//! Demonstrates using Student-t likelihood for robust regression that is
+//! less sensitive to outliers than standard Gaussian regression.
 
-#![allow(clippy::arithmetic_side_effects, clippy::indexing_slicing, clippy::unwrap_used)]
+#![allow(clippy::arithmetic_side_effects)] // Mathematical operations are bounded
+#![allow(clippy::indexing_slicing)] // Array indices are compile-time constants
 
-use aleator::autodiff::{AutodiffResult, Variable};
-use aleator::nuts::{NutsConfig, sample_nuts};
+use aleator::autodiff::{GradientContext, InvisibleAutodiffAdapter};
+use aleator::metropolis_hastings::linalg::ParameterVector;
+use aleator::nuts::{NutsConfig, NutsSampler};
+use aleator_core::{
+    Context, ContextError, Program,
+    distributions::{gamma, normal},
+};
+use tracing::info;
 
-/// Numerically stable linear regression model.
+/// Robust regression model using Student-t likelihood.
 ///
-/// Model: y = α + β*x + ε, where ε ~ N(0, σ²)
-///
-/// Parameters:
-/// - vars[0]: α (intercept)
-/// - vars[1]: β (slope)
-/// - vars[2]: σ (standard deviation, constrained to be positive)
-fn stable_linear_regression(vars: &[Variable]) -> AutodiffResult<Variable> {
-    let alpha = vars[0].clone();
-    let beta = vars[1].clone();
-    let sigma_raw = vars[2].clone();
+/// The Student-t distribution has heavier tails than the normal distribution,
+/// making it more robust to outliers. We implement it using a scale-mixture
+/// representation where each observation has its own variance scale.
+#[derive(Clone)]
+struct RobustRegressionModel {
+    x_data: Vec<f64>,
+    y_data: Vec<f64>,
+    /// Degrees of freedom for Student-t (lower = heavier tails)
+    nu: f64,
+}
 
-    // Transform sigma to ensure it stays positive: sigma = exp(sigma_raw)
-    // But constrain sigma_raw to reasonable bounds to avoid numerical issues
-    let sigma = sigma_raw.clone().exp()?;
+impl RobustRegressionModel {
+    fn new() -> Self {
+        // Data with outliers
+        let x_data = vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0];
+        let y_data = vec![
+            2.5, 4.8, 7.1, 9.2, 11.5, // Normal observations
+            25.0, // Outlier!
+            15.8, 17.9, 20.1, 22.3, // Normal observations
+        ];
 
-    // Observed data (simple linear relationship with noise)
-    let x_data = [0.0, 1.0, 2.0, 3.0, 4.0];
-    let y_data = [0.5, 2.1, 3.9, 6.0, 8.1];
-
-    // Priors (weakly informative to help with numerical stability)
-    // α ~ N(0, 5)
-    let alpha_prior = (Variable::constant(-0.5) * (alpha.clone().square()? / Variable::constant(25.0))?)?;
-
-    // β ~ N(1, 2)
-    let beta_diff = (beta.clone() - Variable::constant(1.0))?;
-    let beta_prior = (Variable::constant(-0.5) * (beta_diff.square()? / Variable::constant(4.0))?)?;
-
-    // sigma_raw ~ N(-1, 1) which gives sigma ~ LogNormal(-1, 1) with median ≈ 0.37
-    let sigma_raw_shifted = (sigma_raw.clone() + Variable::constant(1.0))?;
-    let sigma_prior = (Variable::constant(-0.5) * sigma_raw_shifted.square()?)?;
-
-    // Likelihood computation with numerical stability
-    let mut log_likelihood = Variable::constant(0.0);
-
-    for (x_val, y_val) in x_data.iter().zip(&y_data) {
-        let x = Variable::constant(*x_val);
-        let y = Variable::constant(*y_val);
-
-        // Predicted mean
-        let mu = (alpha.clone() + (beta.clone() * x)?)?;
-        let residual = (y - mu)?;
-
-        // Log-likelihood term: -0.5 * log(2π) - log(σ) - (y-μ)²/(2σ²)
-        // We'll compute this in a numerically stable way
-
-        // First part: -log(σ) - 0.5 * log(2π)
-        let log_sigma = sigma_raw.clone(); // Since sigma = exp(sigma_raw), log(sigma) = sigma_raw
-        let log_two_pi = Variable::constant((2.0 * std::f64::consts::PI).ln());
-        let neg_log_sigma = (Variable::constant(-1.0) * log_sigma)?;
-        let neg_half_log_two_pi = (Variable::constant(-0.5) * log_two_pi)?;
-        let normalizing_term = (neg_log_sigma + neg_half_log_two_pi)?;
-
-        // Second part: -(y-μ)²/(2σ²)
-        let residual_sq = residual.square()?;
-        let sigma_sq = sigma.clone().square()?;
-        let two_sigma_sq = (Variable::constant(2.0) * sigma_sq)?;
-        let normalized_residual = (residual_sq / two_sigma_sq)?;
-        let quadratic_term = (Variable::constant(-1.0) * normalized_residual)?;
-
-        let log_prob_i = (normalizing_term + quadratic_term)?;
-        log_likelihood = (log_likelihood + log_prob_i)?;
+        Self {
+            x_data,
+            y_data,
+            nu: 3.0, // Heavy tails for robustness
+        }
     }
+}
 
-    // Return total log posterior
-    ((alpha_prior + beta_prior)? + sigma_prior)? + log_likelihood
+impl Program<GradientContext> for RobustRegressionModel {
+    type Output = f64;
+
+    fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
+        // Regression coefficients
+        let alpha = ctx.sample("alpha", &normal(0.0, 10.0))?;
+        let beta = ctx.sample("beta", &normal(0.0, 5.0))?;
+
+        // Global scale parameter (log-transformed for stability)
+        let log_sigma = ctx.sample("log_sigma", &normal(0.0, 1.0))?;
+        let sigma = log_sigma.exp();
+
+        // Student-t likelihood via scale-mixture representation
+        // Each observation gets a variance scaling factor
+        for (i, (&x, &y)) in self.x_data.iter().zip(&self.y_data).enumerate() {
+            // Auxiliary variable for Student-t
+            // lambda_i ~ Gamma(nu/2, nu/2)
+            let lambda = ctx.sample(("lambda", i), &gamma(self.nu / 2.0, self.nu / 2.0))?;
+
+            // Observation with scaled variance
+            // y_i ~ N(alpha + beta*x, sigma/sqrt(lambda_i))
+            let mean = beta.mul_add(x, alpha);
+            let scaled_sigma = sigma / lambda.sqrt();
+            ctx.observe(("y", i), &normal(mean, scaled_sigma), y)?;
+        }
+
+        Ok(alpha)
+    }
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Initialize tracing for debugging
+    // Initialize logging
     tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::from_default_env()
+                .add_directive("aleator=info".parse()?)
+                .add_directive("nuts_stable_regression=info".parse()?),
+        )
         .init();
 
-    println!("=== NUTS Tutorial: Stable Bayesian Linear Regression ===\n");
+    info!("Starting NUTS Robust Regression Example");
 
-    // Configure NUTS sampler with conservative settings for numerical stability
+    // Create model
+    let model = RobustRegressionModel::new();
+    let n_data = model.x_data.len();
+
+    // Parameters: alpha, beta, log_sigma, and lambda[i] for each observation
+    let n_params = 3 + n_data;
+    let adapter = InvisibleAutodiffAdapter::new(model.clone(), n_params);
+
+    // Configure NUTS
     let config = NutsConfig {
-        initial_step_size: 0.05, // Slightly larger step size with new bias
-        target_accept_prob: 0.8,
-        max_tree_depth: 8, // Slightly smaller tree depth
-        use_dense_mass_matrix: false,
-        energy_threshold: 1000.0,
-        max_warmup_iterations: 1000,
-        ..Default::default() // Use defaults for Priority 2 features
+        target_accept_prob: 0.85,
+        initial_step_size: 0.05,
+        max_tree_depth: 10,
+        use_dense_mass_matrix: false, // Too many parameters for dense
+        ..Default::default()
     };
 
-    println!("Configuration:");
-    println!("  Initial step size: {}", config.initial_step_size);
-    println!("  Target acceptance: {}", config.target_accept_prob);
-    println!("  Max tree depth: {}", config.max_tree_depth);
-    println!("  Warmup iterations: {}\n", config.max_warmup_iterations);
+    // Create sampler
+    let mut sampler = NutsSampler::new(n_params, config)?;
 
-    // Run NUTS sampling
-    println!("Running NUTS sampler...");
-    let start = std::time::Instant::now();
+    // Initial values
+    let mut initial_values = vec![0.0; n_params];
+    // Set lambda values to 1.0 initially (no scaling)
+    for val in initial_values.iter_mut().skip(3) {
+        *val = 1.0;
+    }
+    let initial_position = ParameterVector::from_slice(&initial_values);
 
-    let results = sample_nuts(
-        stable_linear_regression,
-        3,                 // 3 parameters: α, β, σ_raw
-        &[0.0, 1.0, -1.0], // Initial values: reasonable starting point
-        1000,              // Warmup iterations
-        2000,              // Post-warmup samples
-        Some(config),
-    )?;
+    // Run sampling
+    info!("Running NUTS sampler...");
+    let results = sampler.run(initial_position, 1000, 2000, &adapter)?;
 
-    let elapsed = start.elapsed();
-    println!("Sampling completed in {elapsed:.2?}\n");
+    info!("\n{}", results.diagnostics.report());
 
-    // Basic diagnostics
-    println!("{}\n", results.diagnostics.report());
-
-    // Advanced diagnostics
-    let monitor = results.advanced_diagnostics();
-    println!("{}\n", monitor.report());
-
-    // Compute posterior statistics
+    // Extract results
     let samples = &results.samples;
-    let n_samples = samples.len() as f64;
+    let n_samples = samples.len();
 
-    // Extract parameter samples
-    let alpha_samples: Vec<f64> = samples.iter().map(|s| s.as_slice()[0]).collect();
-    let beta_samples: Vec<f64> = samples.iter().map(|s| s.as_slice()[1]).collect();
-    let sigma_raw_samples: Vec<f64> = samples.iter().map(|s| s.as_slice()[2]).collect();
+    // Compute posterior means
+    let alpha_mean: f64 = samples.iter().map(|s| s.as_slice()[0]).sum::<f64>() / n_samples as f64;
+    let beta_mean: f64 = samples.iter().map(|s| s.as_slice()[1]).sum::<f64>() / n_samples as f64;
+    let sigma_mean: f64 = samples.iter().map(|s| s.as_slice()[2].exp()).sum::<f64>() / n_samples as f64;
 
-    // Transform sigma_raw back to sigma
-    let sigma_samples: Vec<f64> = sigma_raw_samples.iter().map(|sr| sr.exp()).collect();
+    info!("\nRobust Regression Results:");
+    info!("  α (intercept): {:.3}", alpha_mean);
+    info!("  β (slope):     {:.3}", beta_mean);
+    info!("  σ (scale):     {:.3}", sigma_mean);
 
-    // Compute means and standard deviations
-    let alpha_mean = alpha_samples.iter().sum::<f64>() / n_samples;
-    let beta_mean = beta_samples.iter().sum::<f64>() / n_samples;
-    let sigma_mean = sigma_samples.iter().sum::<f64>() / n_samples;
+    // Identify outliers by examining lambda values
+    info!("\nOutlier Detection (lambda < 0.5 suggests outlier):");
+    for i in 0..n_data {
+        let lambda_samples: Vec<f64> = samples.iter().map(|s| s.as_slice()[3 + i]).collect();
+        let lambda_mean = lambda_samples.iter().sum::<f64>() / n_samples as f64;
 
-    let alpha_std = (alpha_samples.iter().map(|&a| (a - alpha_mean).powi(2)).sum::<f64>() / n_samples).sqrt();
-    let beta_std = (beta_samples.iter().map(|&b| (b - beta_mean).powi(2)).sum::<f64>() / n_samples).sqrt();
-    let sigma_std = (sigma_samples.iter().map(|&s| (s - sigma_mean).powi(2)).sum::<f64>() / n_samples).sqrt();
+        if lambda_mean < 0.5 {
+            info!(
+                "  Data point {}: x={:.1}, y={:.1}, λ={:.3} [OUTLIER]",
+                i + 1,
+                model.x_data[i],
+                model.y_data[i],
+                lambda_mean
+            );
+        }
+    }
 
-    println!("Posterior Statistics:");
-    println!("  α (intercept): {alpha_mean:.3} ± {alpha_std:.3}");
-    println!("  β (slope): {beta_mean:.3} ± {beta_std:.3}");
-    println!("  σ (noise): {sigma_mean:.3} ± {sigma_std:.3}");
-
-    // Compute credible intervals (2.5% and 97.5% quantiles)
-    let mut alpha_sorted = alpha_samples;
-    let mut beta_sorted = beta_samples;
-    let mut sigma_sorted = sigma_samples;
-
-    alpha_sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    beta_sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    sigma_sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
-
-    let q025_idx = (0.025 * n_samples) as usize;
-    let q975_idx = (0.975 * n_samples) as usize;
-
-    println!("\n95% Credible Intervals:");
-    println!("  α: [{:.3}, {:.3}]", alpha_sorted[q025_idx], alpha_sorted[q975_idx]);
-    println!("  β: [{:.3}, {:.3}]", beta_sorted[q025_idx], beta_sorted[q975_idx]);
-    println!("  σ: [{:.3}, {:.3}]", sigma_sorted[q025_idx], sigma_sorted[q975_idx]);
-
-    // Expected values (data has approximate linear relationship y ≈ 0.5 + 1.9*x + noise)
-    println!("\nExpected values (approximately):");
-    println!("  α ≈ 0.5, β ≈ 1.9, σ ≈ 0.2-0.5");
+    info!("\nNote: The robust model should identify y=25.0 at x=6.0 as an outlier");
+    info!("and estimate slope ≈ 2.2 despite the outlier's presence.");
 
     Ok(())
 }

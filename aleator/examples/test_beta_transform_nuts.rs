@@ -2,10 +2,10 @@
 
 #![allow(clippy::indexing_slicing, clippy::unwrap_used)]
 
-use aleator::autodiff::invisible_nuts_adapter::InvisibleAutodiffAdapter;
+use aleator::autodiff::InvisibleAutodiffAdapter;
 use aleator::{
     Context, auto,
-    autodiff::invisible::context::GradientContext,
+    autodiff::context::GradientContext,
     metropolis_hastings::linalg::ParameterVector,
     nuts::{NutsConfig, NutsSampler},
 };
@@ -22,7 +22,7 @@ fn main() {
         let normal_dist = Normal::new(p, 0.05);
         ctx.observe(auto(), &normal_dist, 0.3)?;
 
-        Ok(())
+        Ok(p) // Return the parameter value
     };
 
     // Create NUTS sampler

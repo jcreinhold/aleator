@@ -1,7 +1,7 @@
 //! Optimization passes for the IR.
 
-use super::error::AutodiffError;
-use super::ir::IR;
+use crate::autodiff::compilation::ir::IR;
+use crate::autodiff::error::AutodiffError;
 
 pub mod cse;
 pub mod fusion;
