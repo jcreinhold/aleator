@@ -27,6 +27,7 @@ use std::sync::Arc;
 /// - The adapter automatically applies the appropriate transform
 /// - The model receives constrained values
 /// - Samples returned to the user are in the constrained space
+#[derive(Clone)]
 pub struct InvisibleAutodiffAdapter<P> {
     /// The probabilistic program
     program: P,

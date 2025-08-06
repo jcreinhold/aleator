@@ -7,7 +7,7 @@
 
 use aleator::autodiff::GradientContext;
 use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
-use aleator::nuts::{Nuts, UnifiedNutsConfig};
+use aleator::nuts::{Nuts, NutsAlgorithmConfig};
 use aleator::prelude::*;
 use aleator::smc::{SMC, SMCConfig, SMCContext};
 use aleator_core::{Context, ContextError, Program};
@@ -48,7 +48,7 @@ impl Program<GradientContext> for NormalModel {
 
         // Likelihood for observations
         for (i, &obs) in self.observations.iter().enumerate() {
-            ctx.observe(format!("obs_{}", i), &normal(mu, sigma), obs)?;
+            ctx.observe(format!("obs_{i}"), &normal(mu, sigma), obs)?;
         }
 
         Ok(mu)
@@ -56,6 +56,7 @@ impl Program<GradientContext> for NormalModel {
 }
 
 /// State-space model for SMC
+#[allow(clippy::trivially_copy_pass_by_ref)] // Required for SMC.run
 fn state_space_model(
     ctx: &mut SMCContext,
     observation: &f64,
@@ -65,14 +66,14 @@ fn state_space_model(
     // State transition
     let state = if let Some(&prev) = prev_state {
         // Evolution: x_t ~ Normal(x_{t-1}, 0.1)
-        ctx.sample(format!("state_{}", time), &normal(prev, 0.1))?
+        ctx.sample(format!("state_{time}"), &normal(prev, 0.1))?
     } else {
         // Initial state: x_0 ~ Normal(0, 1)
         ctx.sample("state_0", &normal(0.0, 1.0))?
     };
 
     // Observation model: y_t ~ Normal(x_t, 0.5)
-    ctx.observe(format!("obs_{}", time), &normal(state, 0.5), *observation)?;
+    ctx.observe(format!("obs_{time}"), &normal(state, 0.5), *observation)?;
 
     Ok(state)
 }
@@ -112,7 +113,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     let posterior_mean = mh_result.samples.iter().sum::<f64>() / mh_result.samples.len() as f64;
-    println!("  Posterior mean: {:.3}", posterior_mean);
+    println!("  Posterior mean: {posterior_mean:.3}");
     println!("  True posterior (Beta(4,2)): {:.3}", 4.0 / 6.0);
     println!();
 
@@ -128,7 +129,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let nuts = Nuts::new(0.1)?;
 
     // Configure (matching MH pattern)
-    let nuts_config = UnifiedNutsConfig::new()
+    let nuts_config = NutsAlgorithmConfig::new()
         .chains(2)
         .warmup(500)
         .samples(1000)
@@ -141,7 +142,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Sample
     println!("Running NUTS inference...");
-    let nuts_result = nuts.sample(nuts_model, nuts_config)?;
+    let nuts_result = nuts.sample(&nuts_model, &nuts_config)?;
 
     println!("  Chains: {}", nuts_result.chains.len());
     println!("  Total samples: {}", nuts_result.samples.len());
@@ -149,7 +150,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("  Divergences: {}", nuts_result.diagnostics.n_divergent);
 
     let nuts_mean = nuts_result.samples.iter().sum::<f64>() / nuts_result.samples.len() as f64;
-    println!("  Posterior mean (mu): {:.3}", nuts_mean);
+    println!("  Posterior mean (mu): {nuts_mean:.3}");
     println!("  Data mean: {:.3}", 1.5875); // Mean of observations
     println!();
 
@@ -183,7 +184,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Get final state estimates
     let final_states: Vec<f64> = smc_result.particles.iter().map(|p| p.value).collect();
     let state_mean = final_states.iter().sum::<f64>() / final_states.len() as f64;
-    println!("  Final state estimate: {:.3}", state_mean);
+    println!("  Final state estimate: {state_mean:.3}");
     println!();
 
     // -------------------------------------------------------------------------
@@ -248,7 +249,7 @@ mod tests {
 
         let _mh_config = MCMCConfig::new().chains(4).warmup(1000).samples(2000);
 
-        let _nuts_config = UnifiedNutsConfig::new().chains(4).warmup(1000).samples(2000);
+        let _nuts_config = NutsAlgorithmConfig::new().chains(4).warmup(1000).samples(2000);
 
         let _smc_config = SMCConfig::new(1000).seed(42);
     }

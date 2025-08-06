@@ -49,7 +49,7 @@
 //!
 //! impl Program<GradientContext> for NormalModel {
 //!     type Output = f64;
-//!     
+//!
 //!     fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
 //!         let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
 //!         let sigma = ctx.sample("sigma", &normal(1.0, 0.5))?;
@@ -130,6 +130,7 @@
 //! - Hoffman, M. D., & Gelman, A. (2014). The No-U-turn sampler: adaptively setting path lengths in Hamiltonian Monte Carlo. *Journal of Machine Learning Research*, 15(1), 1593-1623.
 //! - Stan Development Team (2023). *Stan Modeling Language Users Guide and Reference Manual*.
 
+pub mod algorithm;
 pub mod diagnostics;
 pub mod dual_averaging;
 pub mod error;
@@ -141,7 +142,6 @@ pub mod monitor;
 pub mod robust_evaluation;
 pub mod sampler;
 pub mod tree;
-pub mod unified_interface;
 
 // Re-export main API for convenient use
 pub use diagnostics::{MultiChainDiagnostics, QualityWarning, SamplingMonitor};
@@ -156,4 +156,8 @@ pub use sampler::{
     InitializationStrategy, NutsConfig, NutsDiagnostics, NutsSampleInfo, NutsSampler, NutsSamplingResults,
 };
 pub use tree::{NutsTreeBuilder, TreeNode, build_nuts_trajectory};
-pub use unified_interface::{Nuts, NutsConfig as UnifiedNutsConfig, NutsResult as UnifiedNutsResult, NutsUnifiedError};
+
+// Re-export from algorithm module for consistent API
+pub use algorithm::{
+    Nuts, NutsConfig as NutsAlgorithmConfig, NutsError as NutsAlgorithmError, NutsResult as NutsAlgorithmResult,
+};

@@ -1,7 +1,7 @@
-//! Unified interface for NUTS that matches the pattern of MH and SMC.
+//! NUTS algorithm implementation with consistent API.
 //!
-//! This module provides a consistent API for NUTS that follows the same
-//! design patterns as MetropolisHastings and SMC, without cross-dependencies.
+//! This module provides the main NUTS sampler interface that follows
+//! the same design patterns as `MetropolisHastings` and `SMC`.
 
 use crate::autodiff::{GradientContext, InvisibleAutodiffAdapter};
 use crate::metropolis_hastings::linalg::ParameterVector;
@@ -10,12 +10,11 @@ use crate::nuts::{
     NutsSamplingResults,
 };
 use aleator_core::Program;
-use std::sync::Arc;
 use std::thread;
 use std::time::Instant;
 use tracing::{debug, info};
 
-/// Configuration for NUTS sampling that matches the pattern of MCMCConfig and SMCConfig.
+/// Configuration for NUTS sampling.
 #[derive(Clone, Debug)]
 pub struct NutsConfig {
     /// Number of chains to run
@@ -61,48 +60,58 @@ impl NutsConfig {
     }
 
     /// Set the number of chains.
-    pub fn chains(mut self, n: usize) -> Self {
+    #[must_use]
+    pub const fn chains(mut self, n: usize) -> Self {
         self.chains = n;
         self
     }
 
     /// Set the number of warmup iterations.
-    pub fn warmup(mut self, n: usize) -> Self {
+    #[must_use]
+    pub const fn warmup(mut self, n: usize) -> Self {
         self.warmup = n;
         self
     }
 
     /// Set the number of samples to collect.
-    pub fn samples(mut self, n: usize) -> Self {
+    #[must_use]
+    pub const fn samples(mut self, n: usize) -> Self {
         self.samples = n;
         self
     }
 
     /// Set the random seed.
-    pub fn seed(mut self, seed: Option<u64>) -> Self {
+    #[must_use]
+    pub const fn seed(mut self, seed: Option<u64>) -> Self {
         self.seed = seed;
         self
     }
 
     /// Set whether to run chains sequentially.
-    pub fn sequential(mut self, seq: bool) -> Self {
+    #[must_use]
+    pub const fn sequential(mut self, seq: bool) -> Self {
         self.sequential = seq;
         self
     }
 
     /// Set the initial step size.
-    pub fn step_size(mut self, size: f64) -> Self {
+    #[must_use]
+    pub const fn step_size(mut self, size: f64) -> Self {
         self.step_size = size;
         self
     }
 
     /// Set the maximum tree depth.
-    pub fn max_tree_depth(mut self, depth: usize) -> Self {
+    #[must_use]
+    pub const fn max_tree_depth(mut self, depth: usize) -> Self {
         self.max_tree_depth = depth;
         self
     }
 
     /// Validate the configuration.
+    ///
+    /// # Errors
+    /// Returns error if any configuration parameter is invalid.
     pub fn validate(&self) -> Result<(), String> {
         if self.chains == 0 {
             return Err("chains must be > 0".to_string());
@@ -120,7 +129,7 @@ impl NutsConfig {
     }
 }
 
-/// Result from NUTS sampling that follows the same pattern as MCMCResult and SMCResult.
+/// Result from NUTS sampling.
 #[derive(Debug, Clone)]
 pub struct NutsResult<T> {
     /// Combined samples from all chains
@@ -135,7 +144,7 @@ pub struct NutsResult<T> {
 
 /// Error type for NUTS sampling.
 #[derive(Debug, thiserror::Error)]
-pub enum NutsUnifiedError {
+pub enum NutsError {
     /// Invalid configuration
     #[error("Invalid configuration: {0}")]
     Configuration(String),
@@ -158,10 +167,10 @@ pub enum NutsUnifiedError {
     ChainPanicked(usize),
 }
 
-/// NUTS sampler with unified interface.
+/// NUTS sampler implementation.
 ///
-/// This provides a consistent API that matches the pattern used by
-/// MetropolisHastings and SMC, making it easy to switch between algorithms.
+/// Provides a consistent API similar to `MetropolisHastings` and `SMC`,
+/// making it easy to switch between inference algorithms.
 pub struct Nuts {
     /// Default step size
     #[allow(dead_code)]
@@ -170,7 +179,9 @@ pub struct Nuts {
 
 impl Default for Nuts {
     fn default() -> Self {
-        Self::new(0.1).expect("Default step size should be valid")
+        // Safe: 0.1 is always a valid positive step size
+        #[allow(clippy::expect_used)]
+        Self::new(0.1).expect("default step size 0.1 is always valid")
     }
 }
 
@@ -181,12 +192,10 @@ impl Nuts {
     /// * `step_size` - Initial step size for leapfrog integration
     ///
     /// # Errors
-    /// Returns error if step_size is not positive.
-    pub fn new(step_size: f64) -> Result<Self, NutsUnifiedError> {
+    /// Returns error if `step_size` is not positive.
+    pub fn new(step_size: f64) -> Result<Self, NutsError> {
         if step_size <= 0.0 {
-            return Err(NutsUnifiedError::Configuration(
-                "step_size must be positive".to_string(),
-            ));
+            return Err(NutsError::Configuration("step_size must be positive".to_string()));
         }
 
         Ok(Self {
@@ -196,7 +205,7 @@ impl Nuts {
 
     /// Sample from a probabilistic program using NUTS.
     ///
-    /// This follows the same pattern as MetropolisHastings::sample and provides
+    /// This follows the same pattern as `MetropolisHastings::sample` and provides
     /// a consistent interface for users familiar with other algorithms.
     ///
     /// # Arguments
@@ -209,6 +218,12 @@ impl Nuts {
     /// # Returns
     /// `NutsResult` containing samples and diagnostics
     ///
+    /// # Errors
+    /// Returns error if:
+    /// - Configuration is invalid
+    /// - Program execution fails during dimension determination
+    /// - Chain execution fails
+    ///
     /// # Example
     /// ```ignore
     /// let nuts = Nuts::new(0.1)?;
@@ -220,17 +235,17 @@ impl Nuts {
     /// let result = nuts.sample(my_program, config)?;
     /// println!("Collected {} samples", result.samples.len());
     /// ```
-    pub fn sample<P>(&self, program: P, config: NutsConfig) -> Result<NutsResult<f64>, NutsUnifiedError>
+    pub fn sample<P>(&self, program: &P, config: &NutsConfig) -> Result<NutsResult<f64>, NutsError>
     where
         P: Program<GradientContext, Output = f64> + Clone + Send + Sync + 'static,
     {
         let start = Instant::now();
 
         // Validate configuration
-        config.validate().map_err(NutsUnifiedError::Configuration)?;
+        config.validate().map_err(NutsError::Configuration)?;
 
         // Determine dimension by running program once
-        let dimension = determine_dimension(&program)?;
+        let dimension = determine_dimension(program)?;
 
         info!(
             "Starting NUTS with {} chains, {} warmup, {} samples, dimension {}",
@@ -238,13 +253,13 @@ impl Nuts {
         );
 
         // Create autodiff adapter
-        let adapter = Arc::new(InvisibleAutodiffAdapter::new(program, dimension));
+        let adapter = InvisibleAutodiffAdapter::new(program.clone(), dimension);
 
         // Run chains
         let chain_results = if config.chains > 1 && !config.sequential {
-            run_parallel_chains(adapter, &config, dimension)?
+            run_parallel_chains(&adapter, config, dimension)?
         } else {
-            run_sequential_chains(adapter, &config, dimension)?
+            run_sequential_chains(&adapter, config, dimension)?
         };
 
         // Combine results
@@ -252,6 +267,7 @@ impl Nuts {
         let mut chains = Vec::new();
         let mut all_diagnostics = Vec::new();
 
+        #[allow(clippy::indexing_slicing)]
         for result in chain_results {
             all_samples.extend(result.samples.iter().map(|v| v[0])); // Primary parameter
             chains.push(result.samples.iter().map(|v| v[0]).collect());
@@ -272,7 +288,7 @@ impl Nuts {
 }
 
 /// Determine the dimension of the parameter space.
-fn determine_dimension<P>(_program: &P) -> Result<usize, NutsUnifiedError>
+const fn determine_dimension<P>(_program: &P) -> Result<usize, NutsError>
 where
     P: Program<GradientContext, Output = f64>,
 {
@@ -284,40 +300,37 @@ where
 
 /// Run chains in parallel.
 fn run_parallel_chains<M>(
-    adapter: Arc<M>,
+    adapter: &M,
     config: &NutsConfig,
     dimension: usize,
-) -> Result<Vec<NutsSamplingResults>, NutsUnifiedError>
+) -> Result<Vec<NutsSamplingResults>, NutsError>
 where
-    M: LogProbabilityModel + Send + Sync + 'static,
+    M: LogProbabilityModel + Clone + Send + 'static,
 {
-    let handles: Vec<_> = (0..config.chains)
-        .map(|chain_id| {
-            let adapter = Arc::clone(&adapter);
-            let config = config.clone();
+    let handles = (0..config.chains).map(|chain_id| {
+        let adapter = adapter.clone();
+        let config = config.clone();
 
-            thread::spawn(move || run_single_chain(&*adapter, &config, dimension, chain_id))
-        })
-        .collect();
+        thread::spawn(move || run_single_chain(&adapter, &config, dimension, chain_id))
+    });
 
     handles
-        .into_iter()
         .enumerate()
-        .map(|(i, h)| h.join().map_err(|_| NutsUnifiedError::ChainPanicked(i))?)
+        .map(|(i, h)| h.join().map_err(|_| NutsError::ChainPanicked(i))?)
         .collect()
 }
 
 /// Run chains sequentially.
 fn run_sequential_chains<M>(
-    adapter: Arc<M>,
+    adapter: &M,
     config: &NutsConfig,
     dimension: usize,
-) -> Result<Vec<NutsSamplingResults>, NutsUnifiedError>
+) -> Result<Vec<NutsSamplingResults>, NutsError>
 where
     M: LogProbabilityModel,
 {
     (0..config.chains)
-        .map(|chain_id| run_single_chain(&*adapter, config, dimension, chain_id))
+        .map(|chain_id| run_single_chain(adapter, config, dimension, chain_id))
         .collect()
 }
 
@@ -327,7 +340,7 @@ fn run_single_chain<M>(
     config: &NutsConfig,
     dimension: usize,
     chain_id: usize,
-) -> Result<NutsSamplingResults, NutsUnifiedError>
+) -> Result<NutsSamplingResults, NutsError>
 where
     M: LogProbabilityModel,
 {
@@ -346,7 +359,7 @@ where
 
     // Create sampler
     let mut sampler = NutsSampler::new(dimension, internal_config)
-        .map_err(|e| NutsUnifiedError::Configuration(format!("Failed to create sampler: {}", e)))?;
+        .map_err(|e| NutsError::Configuration(format!("Failed to create sampler: {e}")))?;
 
     // Initial position
     let initial_position = ParameterVector::zeros(dimension);
@@ -354,7 +367,7 @@ where
     // Run sampling
     sampler
         .run(initial_position, config.warmup, config.samples, model)
-        .map_err(|e| NutsUnifiedError::SamplingFailed {
+        .map_err(|e| NutsError::SamplingFailed {
             chain: chain_id,
             message: e.to_string(),
         })
@@ -394,10 +407,12 @@ fn aggregate_diagnostics(diagnostics: &[NutsDiagnostics]) -> NutsDiagnostics {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
     use super::*;
     use aleator_core::{Context, ContextError, distributions::normal};
 
     #[derive(Clone)]
+    #[allow(dead_code)]
     struct SimpleModel;
 
     impl Program<GradientContext> for SimpleModel {
@@ -418,7 +433,7 @@ mod tests {
 
         // This test demonstrates the unified interface pattern
         // In practice, the dimension determination would be more sophisticated
-        let _config_validated = config.validate();
-        assert!(_config_validated.is_ok());
+        let config_validated = config.validate();
+        assert!(config_validated.is_ok());
     }
 }
