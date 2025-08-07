@@ -139,9 +139,9 @@ impl FastTreeBuilder {
     }
 
     /// Build a NUTS trajectory using fast stack-based algorithm.
-    /// 
+    ///
     /// # Errors
-    /// 
+    ///
     /// Returns `NutsError` if:
     /// - Leapfrog integration fails (numerical instability)
     /// - Model evaluation fails (gradient computation error)
@@ -252,9 +252,9 @@ impl FastTreeBuilder {
     }
 
     /// Extend trajectory in given direction.
-    /// 
+    ///
     /// # Errors
-    /// 
+    ///
     /// Returns `NutsError` if:
     /// - Leapfrog integration fails
     /// - Model gradient computation fails

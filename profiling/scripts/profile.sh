@@ -107,11 +107,13 @@ case "$TARGETS" in
         echo ""
         echo "=== AUTODIFF SYSTEMS ==="
         run_profile profile_autodiff_simple "JIT Autodiff" "AUTODIFF"
+        run_profile profile_autodiff_optimized "Optimized 2-Mode Autodiff" "AUTODIFF"
 
         # NUTS with Autodiff Integration
         echo ""
         echo "=== NUTS WITH AUTODIFF ==="
         run_profile profile_nuts_simple "NUTS with Autodiff" "NUTS"
+        run_profile profile_nuts_fast_tree "NUTS with FastTreeBuilder" "NUTS"
 
         # Implementation Optimizations
         echo ""
@@ -169,11 +171,19 @@ case "$TARGETS" in
     # Autodiff profiling targets
     autodiff)
         run_profile profile_autodiff_simple "JIT Autodiff" "AUTODIFF"
+        run_profile profile_autodiff_optimized "Optimized 2-Mode Autodiff" "AUTODIFF"
+        ;;
+    autodiff-optimized)
+        run_profile profile_autodiff_optimized "Optimized 2-Mode Autodiff" "AUTODIFF"
         ;;
 
     # NUTS profiling targets
     nuts)
         run_profile profile_nuts_simple "NUTS with Autodiff" "NUTS"
+        run_profile profile_nuts_fast_tree "NUTS with FastTreeBuilder" "NUTS"
+        ;;
+    nuts-fast)
+        run_profile profile_nuts_fast_tree "NUTS with FastTreeBuilder" "NUTS"
         ;;
 
     delta)

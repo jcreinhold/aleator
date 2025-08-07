@@ -16,6 +16,7 @@ tracy = ["aleator-core/tracy", "aleator/tracy"]
 [dependencies]
 aleator = { path = "../aleator" }
 aleator-core = { path = "../aleator-core" }
+fastrand = { workspace = true }
 pprof = { version = "0.15.0", features = ["criterion", "flamegraph", "prost-codec"] }
 
 [[bin]]
@@ -85,3 +86,11 @@ path = "src/bin/profile_nuts_simple.rs"
 [[bin]]
 name = "profile_autodiff_simple"
 path = "src/bin/profile_autodiff_simple.rs"
+
+[[bin]]
+name = "profile_autodiff_optimized"
+path = "src/bin/profile_autodiff_optimized.rs"
+
+[[bin]]
+name = "profile_nuts_fast_tree"
+path = "src/bin/profile_nuts_fast_tree.rs"
