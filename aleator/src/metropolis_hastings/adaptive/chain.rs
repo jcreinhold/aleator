@@ -13,7 +13,7 @@
 
 use super::config::AdaptiveMode;
 use super::ram::RobustAdaptiveMetropolis;
-use crate::linalg::vector::{ParameterVectorView, ParameterVector};
+use crate::linalg::vector::{ParameterVector, ParameterVectorView};
 use crate::metropolis_hastings::config::MCMCConfig;
 use crate::metropolis_hastings::context::MCMCContext;
 use crate::metropolis_hastings::error::{InferenceError, ProgramExecutionError};

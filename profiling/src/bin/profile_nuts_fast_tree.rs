@@ -38,7 +38,8 @@ impl LogProbabilityModel for QuadraticModel {
         // Simple quadratic: -0.5 * sum(x^2)
         let log_prob: f64 = position.as_slice().iter().map(|&x| -0.5 * x * x).sum();
         // Gradient: -x for each dimension
-        let grad = ParameterVector::from_slice(position.as_slice().iter().map(|&x| -x).collect());
+        let grad_vec: Vec<f64> = position.as_slice().iter().map(|&x| -x).collect();
+        let grad = ParameterVector::from_slice(&grad_vec);
         Ok((log_prob, grad))
     }
 }

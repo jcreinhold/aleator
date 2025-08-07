@@ -9,7 +9,7 @@ use crate::linalg::{
     cholesky_updates::ram_matrix_update,
     matrix::{CovarianceMatrix, packed_index},
     ops::axpy,
-    vector::{ParameterVectorView, ParameterVector},
+    vector::{ParameterVector, ParameterVectorView},
 };
 use crate::metropolis_hastings::error::InferenceError;
 use aleator_core::{Distribution, distributions::normal};
@@ -104,7 +104,11 @@ impl RobustAdaptiveMetropolis {
     ///
     /// Returns error if dimension mismatch.
     #[instrument(level = "trace", skip_all)]
-    pub fn propose(&mut self, current: &ParameterVectorView, rng: &mut fastrand::Rng) -> Result<ParameterVector, InferenceError> {
+    pub fn propose(
+        &mut self,
+        current: &ParameterVectorView,
+        rng: &mut fastrand::Rng,
+    ) -> Result<ParameterVector, InferenceError> {
         if current.dim() != self.dim {
             return Err(InferenceError::Configuration(
                 format!("Dimension mismatch: expected {}, got {}", self.dim, current.dim()).into(),

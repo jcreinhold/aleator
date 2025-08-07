@@ -6,7 +6,7 @@
 use super::ram::RobustAdaptiveMetropolis;
 use crate::linalg::{
     ops::{axpy, scale},
-    vector::{ParameterVectorView, ParameterVector},
+    vector::{ParameterVector, ParameterVectorView},
 };
 use crate::metropolis_hastings::auto_tuning::{AutoTuningConfig, StepSizeAdapter, find_optimal_step_size};
 use crate::metropolis_hastings::config::MCMCConfig;
