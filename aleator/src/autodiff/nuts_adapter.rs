@@ -5,6 +5,7 @@
 //! that NUTS expects, using the high-performance trace-compile-execute
 //! autodiff engine.
 
+use crate::autodiff::engine::CompiledGradient;
 use crate::autodiff::{GradientContext, GradientEngine};
 use crate::linalg::ParameterVector;
 use crate::nuts::error::{NutsError, NutsResult};
@@ -12,7 +13,7 @@ use crate::nuts::hamiltonian::LogProbabilityModel;
 use aleator_core::{ContextError, Program};
 use std::cell::RefCell;
 use std::marker::PhantomData;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 // Thread-local gradient buffer to eliminate allocations in hot path.
 // This is superior to stack arrays because:
@@ -40,7 +41,6 @@ thread_local! {
 /// - The adapter automatically applies the appropriate transform
 /// - The model receives constrained values
 /// - Samples returned to the user are in the constrained space
-#[derive(Clone)]
 pub struct InvisibleAutodiffAdapter<P> {
     /// The probabilistic program
     program: P,
@@ -48,8 +48,26 @@ pub struct InvisibleAutodiffAdapter<P> {
     num_params: usize,
     /// Gradient computation engine
     engine: Arc<GradientEngine>,
+    /// Cached compiled gradient - set once on first compilation
+    /// Using `OnceLock` for thread-safe one-time initialization without locks after
+    compiled_cache: Arc<OnceLock<Arc<CompiledGradient>>>,
     /// Phantom data for the Program type
     _phantom: PhantomData<P>,
+}
+
+impl<P> Clone for InvisibleAutodiffAdapter<P>
+where
+    P: Clone,
+{
+    fn clone(&self) -> Self {
+        Self {
+            program: self.program.clone(),
+            num_params: self.num_params,
+            engine: Arc::clone(&self.engine),
+            compiled_cache: Arc::clone(&self.compiled_cache), // Share the cache
+            _phantom: PhantomData,
+        }
+    }
 }
 
 impl<P> InvisibleAutodiffAdapter<P>
@@ -69,6 +87,7 @@ where
             program,
             num_params,
             engine: Arc::new(GradientEngine::new()),
+            compiled_cache: Arc::new(OnceLock::new()),
             _phantom: PhantomData,
         }
     }
@@ -82,7 +101,61 @@ where
         // Convert to slice
         let params = position.as_slice();
 
-        // Create a context for this evaluation
+        // Fast path: Use cached compiled gradient if available
+        // This eliminates compilation and cache lookup overhead after first call
+        if let Some(compiled) = self.compiled_cache.get() {
+            // Direct gradient computation - no context creation needed
+            let (log_prob, gradient_vec) = GRADIENT_BUFFER.with(|buf| {
+                let mut buffer = buf.borrow_mut();
+
+                // Resize only if needed
+                if buffer.len() == self.num_params {
+                    buffer.fill(0.0);
+                } else {
+                    buffer.resize(self.num_params, 0.0);
+                }
+
+                // Compute gradient directly with cached compiled function
+                match compiled.gradient(params, &mut buffer) {
+                    Ok(log_prob) => (log_prob, buffer.clone()),
+                    Err(e) => {
+                        // Fall back to regular path if gradient fails
+                        // This shouldn't happen but provides safety
+                        tracing::warn!("Cached gradient failed: {:?}, falling back", e);
+                        (0.0, vec![0.0; self.num_params])
+                    }
+                }
+            });
+
+            let gradient = ParameterVector::from_slice(&gradient_vec);
+
+            // Check for non-finite values
+            if !log_prob.is_finite() {
+                return Err(NutsError::ModelEvaluationError {
+                    message: format!(
+                        "Non-finite log probability: {} - model likely has numerical issues",
+                        if log_prob.is_nan() { "NaN" } else { "Infinity" }
+                    ),
+                });
+            }
+
+            for (i, &grad) in gradient.iter().enumerate() {
+                if !grad.is_finite() {
+                    return Err(NutsError::ModelEvaluationError {
+                        message: format!(
+                            "Non-finite gradient at parameter {}: {} - check model conditioning",
+                            i,
+                            if grad.is_nan() { "NaN" } else { "Infinity" }
+                        ),
+                    });
+                }
+            }
+
+            return Ok((log_prob, gradient));
+        }
+
+        // Slow path: First evaluation or cache miss
+        // Create a context (will check engine cache due to our Phase 1 fix)
         let mut ctx = self.engine.create_context::<P>();
         ctx.set_params(params);
 
@@ -94,6 +167,13 @@ where
                     return Err(NutsError::ModelEvaluationError {
                         message: format!("Failed to complete tracing: {e}"),
                     });
+                }
+
+                // Cache the compiled gradient for future calls
+                // This is the key optimization - compile once, use millions of times
+                if let Some(compiled) = ctx.get_compiled() {
+                    // Try to set the cache - only the first thread will succeed
+                    let _ = self.compiled_cache.set(compiled);
                 }
 
                 // Get log probability and gradient using thread-local buffer

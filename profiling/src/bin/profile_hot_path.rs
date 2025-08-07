@@ -41,7 +41,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     println!("Starting profiling...");
-    let iterations: u32 = 1_000_000;
+    let iterations: u32 = 50_000_000; // Increased to capture more samples
 
     // Start profiling with optimal settings
     let guard = common::create_profiler()?;

@@ -398,7 +398,7 @@ pub fn beta(alpha: f64, beta_param: f64) -> f64 {
 /// Reference: Cheng, R.C.H. (1978). "Generating Beta Variates with
 /// Nonintegral Shape Parameters". Communications of the ACM, 21(4).
 ///
-/// Based on rand_distr implementation (Apache License 2.0)
+/// Based on `rand_distr` implementation (Apache License 2.0)
 #[inline]
 fn beta_cheng_bb(alpha: f64, beta_param: f64) -> f64 {
     RNG.with(|cell| {
@@ -413,7 +413,7 @@ fn beta_cheng_bb(alpha: f64, beta_param: f64) -> f64 {
         // Compute algorithm constants from Cheng's paper.
         // These define the shape of the log-logistic envelope function.
         let alpha = a + b; // Sum of parameters
-        let beta = ((alpha - 2.0) / (2.0 * a * b - alpha)).sqrt(); // Envelope scale
+        let beta = ((alpha - 2.0) / (2.0 * a).mul_add(b, -alpha)).sqrt(); // Envelope scale
         let gamma = a + 1.0 / beta; // Envelope shape
 
         // Acceptance-rejection loop
@@ -429,7 +429,7 @@ fn beta_cheng_bb(alpha: f64, beta_param: f64) -> f64 {
 
             // Compute test statistics for acceptance tests
             let z = u1 * u1 * u2; // Used in all acceptance tests
-            let r = gamma * v - 4.0_f64.ln(); // Precomputed for efficiency
+            let r = gamma.mul_add(v, -4.0_f64.ln()); // Precomputed for efficiency
             let s = a + r - w; // Simplified acceptance statistic
 
             // Step 2: Quick acceptance test (accepts ~80% of samples)
@@ -447,7 +447,7 @@ fn beta_cheng_bb(alpha: f64, beta_param: f64) -> f64 {
 
             // Step 4: Final acceptance test (most expensive but rarely reached)
             // Uses the full log-likelihood ratio
-            if !(r + alpha * (alpha / (b + w)).ln() < t) {
+            if !(alpha.mul_add((alpha / (b + w)).ln(), r) < t) {
                 break w;
             }
         };
@@ -456,17 +456,17 @@ fn beta_cheng_bb(alpha: f64, beta_param: f64) -> f64 {
         // The algorithm generates samples from Beta(a, b) where a ≤ b.
         // If we didn't switch parameters, we have the correct distribution.
         // If we switched them, we need to transform the result.
-        if !switched_params {
+        if switched_params {
+            // We swapped parameters, so transform: Beta(b,a) → Beta(a,b)
+            // This uses the fact that if X ~ Beta(a,b), then 1-X ~ Beta(b,a)
+            b / (b + w)
+        } else {
             // Handle the edge case where w is infinite
             if w == f64::INFINITY {
                 // For very large w, w/(b+w) approaches 1
                 return 1.0;
             }
             w / (b + w)
-        } else {
-            // We swapped parameters, so transform: Beta(b,a) → Beta(a,b)
-            // This uses the fact that if X ~ Beta(a,b), then 1-X ~ Beta(b,a)
-            b / (b + w)
         }
     })
 }
@@ -1061,8 +1061,8 @@ mod tests {
         let (mean, var) = stats(&samples);
         let expected_mean = 2.0 / 7.0;
         let expected_var = (2.0 * 5.0) / ((7.0 * 7.0) * 8.0);
-        eprintln!("Beta(2,5) mean: {} (expected {})", mean, expected_mean);
-        eprintln!("Beta(2,5) var: {} (expected {})", var, expected_var);
+        eprintln!("Beta(2,5) mean: {mean} (expected {expected_mean})");
+        eprintln!("Beta(2,5) var: {var} (expected {expected_var})");
         assert!(
             (mean - expected_mean).abs() < 0.02,
             "Beta(2,5) mean should be close to 2/7"

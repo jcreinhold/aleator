@@ -91,17 +91,29 @@ pub struct GradientContext {
 
 impl GradientContext {
     /// Create a new gradient context for a specific program type.
+    ///
+    /// Checks the engine's compilation cache first to avoid recompilation.
+    /// This optimization is critical for NUTS performance where gradient
+    /// computation happens millions of times.
     pub fn new<P: 'static>(engine: Arc<GradientEngine>) -> Self {
-        // Start in tracing mode - we'll check cache during execution
         let program_type = TypeId::of::<P>();
-        let mode = ExecutionMode::Tracing;
+
+        // Check compilation cache first to avoid recompilation
+        // This is the critical optimization - reuse compiled code when available
+        let (mode, trace, compiled) = if let Some(compiled_gradient) = engine.get_compiled::<P>() {
+            // Found compiled version - start in compiled mode
+            (ExecutionMode::Compiled, None, Some(compiled_gradient))
+        } else {
+            // No compiled version - start in tracing mode
+            (ExecutionMode::Tracing, Some(TraceTape::new()), None)
+        };
 
         Self {
             engine,
             program_type,
             mode,
-            trace: Some(TraceTape::new()), // Initialize trace for tracing mode
-            compiled: None,
+            trace,
+            compiled,
             param_values: Vec::with_capacity(32), // Pre-allocate for common case
             param_gradients: Vec::with_capacity(32),
             log_prob: 0.0,
@@ -132,6 +144,14 @@ impl GradientContext {
         self.param_values.clear();
         self.param_values.extend_from_slice(params);
         self.param_gradients.resize(params.len(), 0.0);
+    }
+
+    /// Get the compiled gradient if available.
+    ///
+    /// This is used by the NUTS adapter to cache the compiled function
+    /// and avoid repeated compilation overhead.
+    pub fn get_compiled(&self) -> Option<Arc<CompiledGradient>> {
+        self.compiled.clone()
     }
 
     /// Get the current log probability.
