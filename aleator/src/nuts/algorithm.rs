@@ -4,7 +4,7 @@
 //! the same design patterns as `MetropolisHastings` and `SMC`.
 
 use crate::autodiff::{GradientContext, InvisibleAutodiffAdapter};
-use crate::metropolis_hastings::linalg::ParameterVector;
+use crate::linalg::ParameterVector;
 use crate::nuts::{
     InitializationStrategy, LogProbabilityModel, NutsConfig as InternalNutsConfig, NutsDiagnostics, NutsSampler,
     NutsSamplingResults,

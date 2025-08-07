@@ -1,7 +1,7 @@
 //! Benchmark to test performance improvements.
 
 use aleator::autodiff::{GradientContext, GradientEngine};
-use aleator::metropolis_hastings::linalg::ParameterVector;
+use aleator::linalg::ParameterVector;
 use aleator::nuts::TreeBuilder;
 use aleator::{auto, auto_indexed};
 use aleator_core::{Context, ContextError, Program, distributions::normal};

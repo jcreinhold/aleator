@@ -5,7 +5,7 @@
 //! during sampling. It includes gradient clipping and graceful handling
 //! of numerical edge cases.
 
-use crate::metropolis_hastings::linalg::ParameterVector;
+use crate::linalg::ParameterVector;
 use crate::nuts::{
     error::{NutsError, NutsResult},
     hamiltonian::LogProbabilityModel,
@@ -93,11 +93,11 @@ impl RobustEvaluator {
         &self,
         model: &dyn LogProbabilityModel,
         position: &ParameterVector,
-    ) -> NutsResult<(f64, Vec<f64>)> {
+    ) -> NutsResult<(f64, ParameterVector)> {
         // Check position components for non-finite values
         if !Self::is_position_finite(position) {
             warn!("Non-finite position values detected, returning extremely low log probability");
-            return Ok((self.non_finite_log_prob, vec![0.0; position.dim()]));
+            return Ok((self.non_finite_log_prob, ParameterVector::zeros(position.dim())));
         }
 
         // Evaluate model
@@ -105,7 +105,7 @@ impl RobustEvaluator {
             Ok(result) => result,
             Err(e) => {
                 warn!("Model evaluation failed: {}, returning safe values", e);
-                return Ok((self.non_finite_log_prob, vec![0.0; position.dim()]));
+                return Ok((self.non_finite_log_prob, ParameterVector::zeros(position.dim())));
             }
         };
 
@@ -129,18 +129,18 @@ impl RobustEvaluator {
     }
 
     /// Process gradient vector: handle non-finite values and clip norm.
-    fn process_gradient(&self, gradient: &[f64]) -> NutsResult<Vec<f64>> {
+    fn process_gradient(&self, gradient: &ParameterVector) -> NutsResult<ParameterVector> {
         // First pass: check for non-finite values
-        let has_non_finite = gradient.iter().any(|&g| !g.is_finite());
+        let has_non_finite = gradient.as_slice().iter().any(|&g| !g.is_finite());
 
         if has_non_finite {
             warn!("Non-finite gradient components detected, zeroing gradient");
             // Zero out entire gradient if any component is non-finite
-            return Ok(vec![0.0; gradient.len()]);
+            return Ok(ParameterVector::zeros(gradient.dim()));
         }
 
         // Compute gradient norm
-        let grad_norm_sq: f64 = gradient.iter().map(|&g| g * g).sum();
+        let grad_norm_sq: f64 = gradient.as_slice().iter().map(|&g| g * g).sum();
         let grad_norm = grad_norm_sq.sqrt();
 
         // Clip gradient if norm exceeds threshold
@@ -151,11 +151,11 @@ impl RobustEvaluator {
             );
 
             let scale = self.max_gradient_norm / grad_norm;
-            let clipped_gradient: Vec<f64> = gradient.iter().map(|&g| g * scale).collect();
+            let clipped_vec: Vec<f64> = gradient.as_slice().iter().map(|&g| g * scale).collect();
 
-            Ok(clipped_gradient)
+            Ok(ParameterVector::from_slice(&clipped_vec))
         } else {
-            Ok(gradient.to_vec())
+            Ok(gradient.clone())
         }
     }
 
@@ -204,8 +204,8 @@ mod tests {
     }
 
     impl LogProbabilityModel for MockModel {
-        fn log_prob_and_gradient(&self, _position: &ParameterVector) -> NutsResult<(f64, Vec<f64>)> {
-            Ok((self.log_prob, self.gradient.clone()))
+        fn log_prob_and_gradient(&self, _position: &ParameterVector) -> NutsResult<(f64, ParameterVector)> {
+            Ok((self.log_prob, ParameterVector::from_slice(&self.gradient)))
         }
 
         fn dimension(&self) -> usize {
@@ -240,7 +240,7 @@ mod tests {
 
         let (log_prob, gradient) = evaluator.evaluate_safely(&model, &position).unwrap();
         assert_relative_eq!(log_prob, -5.0);
-        assert_eq!(gradient, vec![1.0, -2.0, 3.0]);
+        assert_eq!(gradient.as_slice(), &[1.0, -2.0, 3.0]);
     }
 
     #[test]
@@ -254,7 +254,7 @@ mod tests {
 
         let (log_prob, gradient) = evaluator.evaluate_safely(&model, &position).unwrap();
         assert_relative_eq!(log_prob, -1e100);
-        assert_eq!(gradient, vec![1.0, 2.0]);
+        assert_eq!(gradient.as_slice(), &[1.0, 2.0]);
     }
 
     #[test]
@@ -268,7 +268,7 @@ mod tests {
 
         let (log_prob, gradient) = evaluator.evaluate_safely(&model, &position).unwrap();
         assert_relative_eq!(log_prob, -5.0);
-        assert_eq!(gradient, vec![0.0, 0.0, 0.0]); // Zeroed due to non-finite
+        assert_eq!(gradient.as_slice(), &[0.0, 0.0, 0.0]); // Zeroed due to non-finite
     }
 
     #[test]
@@ -281,7 +281,7 @@ mod tests {
         let position = ParameterVector::from_slice(&[1.0, 2.0]);
 
         let (_, gradient) = evaluator.evaluate_safely(&model, &position).unwrap();
-        assert_eq!(gradient, vec![6.0, 8.0]); // Not clipped, exactly at threshold
+        assert_eq!(gradient.as_slice(), &[6.0, 8.0]); // Not clipped, exactly at threshold
 
         // Test clipping
         let model2 = MockModel {
@@ -305,7 +305,7 @@ mod tests {
 
         let (log_prob, gradient) = evaluator.evaluate_safely(&model, &position).unwrap();
         assert_relative_eq!(log_prob, -1e100);
-        assert_eq!(gradient, vec![0.0, 0.0]);
+        assert_eq!(gradient.as_slice(), &[0.0, 0.0]);
     }
 
     #[test]

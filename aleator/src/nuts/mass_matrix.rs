@@ -3,7 +3,7 @@
 //! Estimates linear correlations in the posterior to improve HMC performance
 //! by compensating for global correlations between parameters.
 
-use crate::metropolis_hastings::linalg::{CovarianceMatrix, ParameterVector};
+use crate::linalg::{CovarianceMatrix, ParameterVector};
 use crate::nuts::error::{NutsError, NutsResult};
 
 /// Mass matrix adaptation for NUTS.

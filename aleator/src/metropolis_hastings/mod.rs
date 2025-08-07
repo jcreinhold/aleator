@@ -12,7 +12,6 @@ pub mod convergence;
 pub mod diagnostics;
 pub mod error;
 pub mod exact_conditional;
-pub mod linalg;
 pub mod multivariate;
 pub mod parameter_store;
 pub mod result;

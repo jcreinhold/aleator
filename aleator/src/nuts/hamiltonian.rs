@@ -24,7 +24,7 @@
 //! - **Error Handling**: Unified error types with existing sampling algorithms
 
 // Autodiff integration moved to crate::autodiff::nuts_adapter
-use crate::metropolis_hastings::linalg::{CovarianceMatrix, ParameterVector};
+use crate::linalg::{CovarianceMatrix, ParameterVector};
 use crate::nuts::{
     error::{NutsError, NutsResult},
     robust_evaluation::RobustEvaluator,
@@ -81,13 +81,12 @@ impl HamiltonianState {
 
         // Use robust evaluator for safe model evaluation
         let evaluator = RobustEvaluator::new();
-        let (log_prob, gradient_vec) = evaluator.evaluate_safely(model, &position)?;
-        let gradient = ParameterVector::from_slice(&gradient_vec);
+        let (log_prob, gradient) = evaluator.evaluate_safely(model, &position)?;
 
         tracing::debug!(
             "Initial model evaluation: log_prob = {}, gradient = {:?}",
             log_prob,
-            gradient_vec
+            gradient.as_slice()
         );
 
         // Sample momentum from N(0, M) where M is the mass matrix
@@ -149,8 +148,7 @@ impl HamiltonianState {
 
         // Use robust evaluator for safe model evaluation
         let evaluator = RobustEvaluator::new();
-        let (log_prob, gradient_vec) = evaluator.evaluate_safely(model, &position)?;
-        let gradient = ParameterVector::from_slice(&gradient_vec);
+        let (log_prob, gradient) = evaluator.evaluate_safely(model, &position)?;
 
         // Compute energies
         let potential_energy = -log_prob;
@@ -260,7 +258,11 @@ pub trait LogProbabilityModel: Send {
     /// # Errors
     ///
     /// Returns error if model evaluation fails
-    fn log_prob_and_gradient(&self, position: &ParameterVector) -> NutsResult<(f64, Vec<f64>)>;
+    ///
+    /// # Performance Note
+    /// Returns `ParameterVector` instead of `Vec<f64>` to enable zero-allocation
+    /// gradients for dimensions ≤ 32 through small-vector optimization.
+    fn log_prob_and_gradient(&self, position: &ParameterVector) -> NutsResult<(f64, ParameterVector)>;
 
     /// Get dimension of parameter space.
     fn dimension(&self) -> usize;

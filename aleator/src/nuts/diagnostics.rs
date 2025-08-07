@@ -3,7 +3,7 @@
 //! This module provides comprehensive diagnostics for assessing NUTS sampling quality,
 //! including automatic warning detection and detailed performance metrics.
 
-use crate::metropolis_hastings::linalg::ParameterVector;
+use crate::linalg::ParameterVector;
 use crate::nuts::error::NutsResult;
 use crate::nuts::sampler::NutsSampleInfo;
 

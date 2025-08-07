@@ -14,7 +14,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
-use aleator::metropolis_hastings::linalg::{CovarianceMatrix, ParameterVector};
+use aleator::linalg::{CovarianceMatrix, ParameterVector};
 use aleator::nuts::{HamiltonianState, LeapfrogIntegrator, LogProbabilityModel, TreeBuilder};
 use aleator_profiling::common;
 use pprof::protos::Message;
@@ -34,11 +34,11 @@ impl LogProbabilityModel for QuadraticModel {
         self.dimension
     }
 
-    fn log_prob_and_gradient(&self, position: &ParameterVector) -> NutsResult<(f64, Vec<f64>)> {
+    fn log_prob_and_gradient(&self, position: &ParameterVector) -> NutsResult<(f64, ParameterVector)> {
         // Simple quadratic: -0.5 * sum(x^2)
         let log_prob: f64 = position.as_slice().iter().map(|&x| -0.5 * x * x).sum();
         // Gradient: -x for each dimension
-        let grad: Vec<f64> = position.as_slice().iter().map(|&x| -x).collect();
+        let grad = ParameterVector::from_slice(position.as_slice().iter().map(|&x| -x).collect());
         Ok((log_prob, grad))
     }
 }

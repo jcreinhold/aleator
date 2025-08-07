@@ -1,7 +1,7 @@
 //! Cholesky decomposition for positive definite matrices.
 //!
-//! Provides in-place Cholesky decomposition optimized for covariance matrices
-//! in MCMC. The algorithm computes L such that A = L * L' where L is lower triangular.
+//! Provides in-place Cholesky decomposition optimized for covariance matrices.
+//! The algorithm computes L such that A = L * L' where L is lower triangular.
 //!
 //! ## Why Cholesky?
 //!
@@ -13,7 +13,7 @@
 //!
 //! ## Why In-Place?
 //!
-//! Covariance matrices are updated frequently during adaptation. In-place
+//! Covariance matrices are updated frequently in statistical algorithms. In-place
 //! decomposition reuses memory, avoiding allocation in the hot path.
 
 use tracing::{instrument, trace, warn};
@@ -133,7 +133,7 @@ pub fn cholesky_decompose_inplace(matrix: &mut [f64], n: usize) -> bool {
 /// Cholesky decomposition with regularization.
 ///
 /// If the initial decomposition fails, adds small values to the diagonal
-/// and retries. This handles near-singular matrices common during MCMC warmup.
+/// and retries. This handles near-singular matrices which are common in numerical computations.
 ///
 /// # Arguments
 ///
@@ -224,7 +224,7 @@ pub fn apply_lower_triangular(
 
 /// Solve lower triangular system: L * x = b for x.
 ///
-/// Uses forward substitution. Used in some advanced MCMC algorithms.
+/// Uses forward substitution. Used in some advanced statistical algorithms.
 ///
 /// Why include? Might be needed for more sophisticated proposals.
 #[inline]

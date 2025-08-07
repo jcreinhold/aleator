@@ -1,20 +1,20 @@
-//! Native linear algebra operations for MCMC.
+//! High-performance linear algebra operations for probabilistic programming.
 //!
-//! This module provides efficient linear algebra operations specifically optimized
-//! for MCMC algorithms, replacing the generic nalgebra library with purpose-built
-//! implementations.
+//! This module provides efficient linear algebra operations optimized for
+//! statistical computing and inference algorithms (MCMC, NUTS, SMC, etc.),
+//! with purpose-built implementations that avoid unnecessary overhead.
 //!
 //! ## Why Native Implementation?
 //!
 //! Analysis showed nalgebra introduced significant overhead:
 //! - 50% of runtime in generic matrix multiplication setup
 //! - Unnecessary heap allocations for small, fixed-size problems
-//! - No specialization for our specific MCMC patterns
+//! - No specialization for our specific statistical computing patterns
 //!
-//! ## Design Philosophy (Simple Made Easy)
+//! ## Design Philosophy
 //!
 //! Each component has ONE clear responsibility:
-//! - `vector`: Holds parameter values, nothing else
+//! - `vector`: Holds state values (parameters, gradients, momentum)
 //! - `matrix`: Holds covariance data and its decomposition
 //! - `ops`: Pure functions for linear algebra operations
 //! - `cholesky`: Decomposition algorithm, isolated from matrix type
@@ -25,7 +25,7 @@
 //! - **Small (≤ 32 parameters)**: Stack-allocated, zero heap usage
 //! - **Large (> 32 parameters)**: Heap-allocated with pre-allocation
 //!
-//! Why 32? Fits in 4 cache lines, covers 99% of MCMC problems.
+//! Why 32? Fits in 4 cache lines, covers 99% of statistical models.
 //!
 //! ## Safety and Performance Trade-offs
 //!

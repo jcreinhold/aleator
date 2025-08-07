@@ -4,7 +4,7 @@
 //! points and initial step sizes by running multiple short chains and
 //! evaluating different initial positions.
 
-use crate::metropolis_hastings::linalg::{CovarianceMatrix, ParameterVector};
+use crate::linalg::{CovarianceMatrix, ParameterVector};
 use crate::nuts::{
     error::{NutsError, NutsResult},
     hamiltonian::{HamiltonianState, LogProbabilityModel},

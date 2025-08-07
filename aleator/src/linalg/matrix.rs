@@ -1,4 +1,4 @@
-//! Covariance matrix types for MCMC.
+//! Covariance matrix types.
 //!
 //! Provides efficient storage for symmetric positive definite matrices with
 //! integrated Cholesky decomposition support.
@@ -282,11 +282,13 @@ impl LargeCovariance {
 ///
 /// ## Large Enum Variant
 ///
-/// The Small variant (~2KB) is much larger than Large (56 bytes).
-/// This is by design: most MCMC uses < 16x16 covariance matrices.
+/// The Small variant (~2KB) is much larger than Large (56 bytes)
+/// because the latter is just a pointer.
+///
+/// This is by design: most statistical methods use < 32x32 covariance matrices.
 /// Stack allocation avoids heap overhead and improves cache locality.
 /// Performance testing shows 3-10x improvement for matrix operations
-/// in typical MCMC workloads. Boxing would negate these benefits.
+/// in typical statistical workloads. Boxing would negate these benefits.
 #[derive(Clone)]
 #[allow(clippy::large_enum_variant)]
 pub enum CovarianceMatrix {

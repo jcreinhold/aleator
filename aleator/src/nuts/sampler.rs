@@ -4,7 +4,7 @@
 //! integrating all the components (leapfrog integration, tree building,
 //! dual averaging, mass matrix adaptation) into a unified sampling algorithm.
 
-use crate::metropolis_hastings::linalg::{CovarianceMatrix, ParameterVector};
+use crate::linalg::{CovarianceMatrix, ParameterVector};
 use crate::nuts::{
     diagnostics::SamplingMonitor,
     dual_averaging::DualAveraging,

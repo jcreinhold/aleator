@@ -276,7 +276,7 @@ pub fn build_nuts_trajectory(
 mod tests {
     #![allow(clippy::unwrap_used, clippy::indexing_slicing)] // Test code - unwrap is safe with test data
     use super::*;
-    use crate::metropolis_hastings::linalg::{CovarianceMatrix, ParameterVector};
+    use crate::linalg::{CovarianceMatrix, ParameterVector};
 
     /// Simple quadratic model for testing.
     struct QuadraticModel {
@@ -288,10 +288,11 @@ mod tests {
             self.dimension
         }
 
-        fn log_prob_and_gradient(&self, position: &ParameterVector) -> NutsResult<(f64, Vec<f64>)> {
+        fn log_prob_and_gradient(&self, position: &ParameterVector) -> NutsResult<(f64, ParameterVector)> {
             // Simple quadratic: -0.5 * sum(x^2)
             let log_prob: f64 = position.as_slice().iter().map(|&x| -0.5 * x * x).sum();
-            let gradient: Vec<f64> = position.as_slice().iter().map(|&x| -x).collect();
+            let gradient_vec: Vec<f64> = position.as_slice().iter().map(|&x| -x).collect();
+            let gradient = ParameterVector::from_slice(&gradient_vec);
             Ok((log_prob, gradient))
         }
     }

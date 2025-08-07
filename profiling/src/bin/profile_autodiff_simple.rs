@@ -7,7 +7,7 @@
 #![allow(clippy::indexing_slicing)]
 
 use aleator::autodiff::{GradientContext, InvisibleAutodiffAdapter};
-use aleator::metropolis_hastings::linalg::ParameterVector;
+use aleator::linalg::ParameterVector;
 use aleator::nuts::LogProbabilityModel;
 use aleator_core::distributions::normal;
 use aleator_core::{Context, ContextError, Program};

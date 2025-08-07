@@ -9,7 +9,7 @@
 #![allow(clippy::redundant_clone)]
 
 use aleator::autodiff::{GradientContext, InvisibleAutodiffAdapter};
-use aleator::metropolis_hastings::linalg::ParameterVector;
+use aleator::linalg::ParameterVector;
 use aleator::nuts::{NutsConfig, NutsSampler};
 use aleator_core::{Context, ContextError, Program, distributions::normal};
 

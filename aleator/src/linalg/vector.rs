@@ -1,4 +1,4 @@
-//! Parameter vector types for MCMC.
+//! Parameter vector types.
 //!
 //! Provides efficient storage for parameter values with two implementations:
 //! - Stack-allocated for small dimensions (≤ 32)
@@ -6,7 +6,7 @@
 //!
 //! ## Why This Design?
 //!
-//! MCMC typically works with < 32 parameters. Stack allocation for these cases:
+//! Statistical methods often work with < 32 parameters. Stack allocation for these cases:
 //! - Eliminates heap allocation overhead (malloc/free)
 //! - Improves cache locality (data stays in L1/L2)
 //! - Enables compiler optimizations (loop unrolling, vectorization)
@@ -20,7 +20,7 @@ use tracing::{instrument, trace};
 /// Why 32? Aligns with `INLINE_PARAM_CAPACITY` in trace.rs and provides
 /// consistent stack allocation across the codebase. 32-element vectors
 /// use 264 bytes, keeping stack usage reasonable while covering the
-/// vast majority of MCMC problems.
+/// majority of statistical problems.
 ///
 /// Cache analysis: 32 parameters × 8 bytes = 256 bytes fits in 4 cache lines
 /// and aligns with the trace system's 32-parameter inline optimization.
@@ -117,7 +117,7 @@ impl LargeVector {
 /// ## Large Enum Variant
 ///
 /// The Small variant (264 bytes) is larger than Large (16 bytes).
-/// This is intentional: most MCMC problems use < 32 parameters, and
+/// This is intentional: most statistical problems use < 32 parameters, and
 /// stack allocation eliminates heap overhead in the hot path. Boxing
 /// would defeat the optimization. Measured performance shows 2-5x
 /// improvement for typical use cases.
@@ -137,7 +137,7 @@ impl ParameterVector {
     /// Create a zero-initialized vector.
     ///
     /// Why branch at 32? Aligns with trace.rs INLINE_PARAM_CAPACITY and covers
-    /// vast majority of MCMC problems efficiently with consistent design.
+    /// majority of statistical problems efficiently with consistent design.
     #[instrument(level = "trace", skip_all)]
     pub fn zeros(n: usize) -> Self {
         trace!(dim = n, "Creating parameter vector");
@@ -185,7 +185,7 @@ impl ParameterVector {
 
     /// Get as mutable slice.
     ///
-    /// Why mutable slice? In-place updates for MCMC.
+    /// Why mutable slice? In-place updates for statistical operations.
     #[inline]
     pub fn as_mut_slice(&mut self) -> &mut [f64] {
         match self {

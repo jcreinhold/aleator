@@ -4,14 +4,14 @@
 //! tunes all parameters for optimal performance without user intervention.
 
 use super::ram::RobustAdaptiveMetropolis;
+use crate::linalg::{
+    ops::{axpy, scale},
+    vector::{ParameterVectorView, ParameterVector},
+};
 use crate::metropolis_hastings::auto_tuning::{AutoTuningConfig, StepSizeAdapter, find_optimal_step_size};
 use crate::metropolis_hastings::config::MCMCConfig;
 use crate::metropolis_hastings::context::MCMCContext;
 use crate::metropolis_hastings::error::{InferenceError, ProgramExecutionError};
-use crate::metropolis_hastings::linalg::{
-    ops::{axpy, scale},
-    vector::{ParameterVector, ParameterVectorView},
-};
 use crate::metropolis_hastings::trace::ExecutionTrace;
 use crate::metropolis_hastings::transforms::{transform_from_unconstrained, transform_to_unconstrained};
 use aleator_core::distributions::{Distribution, uniform};

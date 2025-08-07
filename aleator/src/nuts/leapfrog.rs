@@ -26,7 +26,7 @@
 //! - **Energy-conserving**: In exact arithmetic, conserves Hamiltonian energy
 //! - **Efficient**: O(1) memory usage, suitable for high-dimensional problems
 
-use crate::metropolis_hastings::linalg::{CovarianceMatrix, ParameterVector};
+use crate::linalg::{CovarianceMatrix, ParameterVector};
 use crate::nuts::{
     error::{NutsError, NutsResult},
     hamiltonian::{HamiltonianState, LogProbabilityModel},

@@ -13,11 +13,11 @@
 
 use super::config::AdaptiveMode;
 use super::ram::RobustAdaptiveMetropolis;
+use crate::linalg::vector::{ParameterVectorView, ParameterVector};
 use crate::metropolis_hastings::config::MCMCConfig;
 use crate::metropolis_hastings::context::MCMCContext;
 use crate::metropolis_hastings::error::{InferenceError, ProgramExecutionError};
 use crate::metropolis_hastings::exact_conditional::CompactDistribution;
-use crate::metropolis_hastings::linalg::vector::{ParameterVector, ParameterVectorView};
 use crate::metropolis_hastings::trace::ExecutionTrace;
 use crate::metropolis_hastings::transforms::{transform_from_unconstrained, transform_to_unconstrained};
 use crate::metropolis_hastings::types::ProposalDelta;

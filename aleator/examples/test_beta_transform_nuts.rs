@@ -6,7 +6,7 @@ use aleator::autodiff::InvisibleAutodiffAdapter;
 use aleator::{
     Context, auto,
     autodiff::context::GradientContext,
-    metropolis_hastings::linalg::ParameterVector,
+    linalg::ParameterVector,
     nuts::{NutsConfig, NutsSampler},
 };
 use aleator_core::distributions::{Beta, Normal};

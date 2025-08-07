@@ -8,7 +8,7 @@
 #![allow(clippy::indexing_slicing)] // Array indices are compile-time constants
 
 use aleator::autodiff::{GradientContext, InvisibleAutodiffAdapter};
-use aleator::metropolis_hastings::linalg::ParameterVector;
+use aleator::linalg::ParameterVector;
 use aleator::nuts::{InitializationStrategy, NutsConfig, NutsSampler};
 use aleator_core::{Context, ContextError, Program, distributions::normal};
 use tracing::info;

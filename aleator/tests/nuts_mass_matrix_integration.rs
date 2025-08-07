@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 
 use aleator::autodiff::{GradientContext, InvisibleAutodiffAdapter};
-use aleator::metropolis_hastings::linalg::{CovarianceMatrix, ParameterVector};
+use aleator::linalg::{CovarianceMatrix, ParameterVector};
 use aleator::nuts::{HamiltonianState, LeapfrogIntegrator, NutsConfig, NutsSampler};
 use aleator_core::{Context, ContextError, Program, distributions::normal};
 use approx::assert_relative_eq;

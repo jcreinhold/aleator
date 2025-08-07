@@ -13,6 +13,7 @@
 // Algorithm implementations (vertical architecture)
 pub mod autodiff;
 pub mod forward_sampling;
+pub mod linalg;
 pub mod metropolis_hastings;
 pub mod nuts;
 pub mod smc;

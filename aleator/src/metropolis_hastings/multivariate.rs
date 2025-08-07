@@ -16,11 +16,11 @@
 //! Multivariate proposals update all parameters jointly, achieving O(1/d) scaling.
 
 use super::error::InferenceError;
-use super::linalg::{
+use crate::linalg::{
     cholesky::{apply_lower_triangular, apply_lower_triangular_packed},
     matrix::CovarianceMatrix,
     ops::{axpy, copy, scale},
-    vector::{ParameterVector, ParameterVectorView},
+    vector::{ParameterVectorView, ParameterVector},
 };
 use aleator_core::{Distribution, distributions::normal};
 use tracing::{debug, instrument, trace};
@@ -90,11 +90,7 @@ impl MultivariateProposal {
     ///
     /// Returns error if dimension mismatch or Cholesky decomposition fails.
     #[instrument(level = "trace", skip_all, fields(dim = self.dim))]
-    pub fn sample(
-        &mut self,
-        current: &ParameterVectorView,
-        rng: &mut fastrand::Rng,
-    ) -> Result<ParameterVector, InferenceError> {
+    pub fn sample(&mut self, current: &ParameterVectorView, rng: &mut fastrand::Rng) -> Result<ParameterVector, InferenceError> {
         if current.dim() != self.dim {
             return Err(InferenceError::Configuration(
                 format!("Dimension mismatch: expected {}, got {}", self.dim, current.dim()).into(),

@@ -4,14 +4,14 @@
 //! both the scale and shape of the proposal distribution during sampling.
 
 use super::config::RAMConfig;
-use crate::metropolis_hastings::error::InferenceError;
-use crate::metropolis_hastings::linalg::{
+use crate::linalg::{
     cholesky::{apply_lower_triangular, apply_lower_triangular_packed},
     cholesky_updates::ram_matrix_update,
     matrix::{CovarianceMatrix, packed_index},
     ops::axpy,
-    vector::{ParameterVector, ParameterVectorView},
+    vector::{ParameterVectorView, ParameterVector},
 };
+use crate::metropolis_hastings::error::InferenceError;
 use aleator_core::{Distribution, distributions::normal};
 use tracing::{debug, instrument, trace};
 
@@ -104,11 +104,7 @@ impl RobustAdaptiveMetropolis {
     ///
     /// Returns error if dimension mismatch.
     #[instrument(level = "trace", skip_all)]
-    pub fn propose(
-        &mut self,
-        current: &ParameterVectorView,
-        rng: &mut fastrand::Rng,
-    ) -> Result<ParameterVector, InferenceError> {
+    pub fn propose(&mut self, current: &ParameterVectorView, rng: &mut fastrand::Rng) -> Result<ParameterVector, InferenceError> {
         if current.dim() != self.dim {
             return Err(InferenceError::Configuration(
                 format!("Dimension mismatch: expected {}, got {}", self.dim, current.dim()).into(),
