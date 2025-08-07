@@ -2,7 +2,7 @@
 
 use aleator::autodiff::{GradientContext, GradientEngine};
 use aleator::metropolis_hastings::linalg::ParameterVector;
-use aleator::nuts::FastTreeBuilder;
+use aleator::nuts::TreeBuilder;
 use aleator::{auto, auto_indexed};
 use aleator_core::{Context, ContextError, Program, distributions::normal};
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
@@ -84,18 +84,15 @@ fn bench_gradient_computation(c: &mut Criterion) {
 }
 
 fn bench_fast_tree_builder(c: &mut Criterion) {
-    let mut group = c.benchmark_group("fast_tree_builder");
+    let mut group = c.benchmark_group("tree_builder");
 
-    for dim in [2, 8, 32] {
-        group.bench_with_input(BenchmarkId::new("build_tree", dim), &dim, |b, &dim| {
-            let mut builder = FastTreeBuilder::new(dim);
-
-            b.iter(|| {
-                builder.reset();
-                black_box(&builder);
-            });
+    // TreeBuilder creation doesn't depend on dimensions, just energy threshold
+    group.bench_with_input(BenchmarkId::new("create", 1000), &1000.0, |b, &energy_threshold| {
+        b.iter(|| {
+            let builder = TreeBuilder::new(energy_threshold);
+            black_box(builder);
         });
-    }
+    });
 
     group.finish();
 }

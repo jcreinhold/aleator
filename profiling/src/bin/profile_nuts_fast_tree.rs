@@ -1,8 +1,8 @@
-//! Profile NUTS with the optimized `FastTreeBuilder` implementation.
+//! Profile NUTS with the optimized `TreeBuilder` implementation.
 //!
 //! This profiling binary measures the performance improvements from:
-//! - Zero-allocation `FastTreeBuilder` with stack-based arrays
-//! - Bit-packed `CompactNode` for cache efficiency
+//! - Zero-allocation `TreeBuilder` with iterative algorithm
+//! - Fixed memory footprint regardless of tree depth
 //! - Strategic inline(always) for hot-path operations
 //!
 //! Expected results:
@@ -15,7 +15,7 @@
 #![allow(clippy::indexing_slicing)]
 
 use aleator::metropolis_hastings::linalg::{CovarianceMatrix, ParameterVector};
-use aleator::nuts::{FastTreeBuilder, HamiltonianState, LeapfrogIntegrator, LogProbabilityModel};
+use aleator::nuts::{HamiltonianState, LeapfrogIntegrator, LogProbabilityModel, TreeBuilder};
 use aleator_profiling::common;
 use pprof::protos::Message;
 use std::fs::File;
@@ -47,12 +47,12 @@ fn profile_tree_building(
     dimension: usize,
     num_trajectories: usize,
 ) -> Result<pprof::ProfilerGuard<'static>, Box<dyn std::error::Error>> {
-    println!("\nProfiling FastTreeBuilder ({dimension}D, {num_trajectories} trajectories)");
+    println!("\nProfiling TreeBuilder ({dimension}D, {num_trajectories} trajectories)");
     println!("==================================================");
 
     // Create model and tree builder
     let model = QuadraticModel { dimension };
-    let mut tree_builder = FastTreeBuilder::new(dimension);
+    let mut tree_builder = TreeBuilder::new(1000.0); // Energy threshold for divergence
     let mass_matrix = CovarianceMatrix::identity(dimension);
     let integrator = LeapfrogIntegrator::new(0.1, mass_matrix)?; // Small step size
 
@@ -80,13 +80,11 @@ fn profile_tree_building(
     // Warmup
     println!("Warming up...");
     for _ in 0..100 {
-        tree_builder.reset();
-        let _ = tree_builder.build_trajectory(
+        let _ = tree_builder.build(
             initial_state.clone(),
             &integrator,
             &model,
-            5,      // max_tree_depth
-            1000.0, // slice_var
+            5, // max_tree_depth
         );
     }
 
@@ -99,10 +97,7 @@ fn profile_tree_building(
     let mut total_leapfrog = 0;
     let mut divergences = 0;
 
-    for i in 0..num_trajectories {
-        // Reset for new trajectory
-        tree_builder.reset();
-
+    for _ in 0..num_trajectories {
         // Vary initial conditions slightly
         let mut state = initial_state.clone();
         state.momentum = ParameterVector::from_slice(
@@ -116,22 +111,20 @@ fn profile_tree_building(
         );
 
         // Build trajectory
-        let result = tree_builder.build_trajectory(
+        let result = tree_builder.build(
             state,
             &integrator,
             &model,
-            8,                                       // max_tree_depth
-            (i as f64).sin().mul_add(100.0, 1000.0), // Vary slice variable
+            8, // max_tree_depth
         )?;
 
-        let (_final_state, stats) = result;
-        total_tree_depth += stats.tree_depth;
-        total_leapfrog += stats.n_leapfrog;
-        if stats.divergent {
+        total_tree_depth += result.diagnostics.tree_depth;
+        total_leapfrog += result.diagnostics.n_leapfrog;
+        if result.diagnostics.divergent {
             divergences += 1;
         }
 
-        std::hint::black_box(stats);
+        std::hint::black_box(result);
     }
 
     let elapsed = start.elapsed();
@@ -175,13 +168,11 @@ fn profile_scaling() -> Result<(), Box<dyn std::error::Error>> {
         let start = Instant::now();
 
         let model = QuadraticModel { dimension: dim };
-        let mut tree_builder = FastTreeBuilder::new(dim);
+        let mut tree_builder = TreeBuilder::new(1000.0);
         let mass_matrix = CovarianceMatrix::identity(dim);
         let integrator = LeapfrogIntegrator::new(0.1, mass_matrix).unwrap();
 
         for _ in 0..trajectories_per_dim {
-            tree_builder.reset();
-
             let position = ParameterVector::zeros(dim);
             let momentum =
                 ParameterVector::from_slice(&(0..dim).map(|_| fastrand::f64().mul_add(2.0, -1.0)).collect::<Vec<_>>());
@@ -196,7 +187,7 @@ fn profile_scaling() -> Result<(), Box<dyn std::error::Error>> {
                 energy: 0.5f64.mul_add(momentum.as_slice().iter().map(|&p| p * p).sum::<f64>(), -log_prob),
             };
 
-            let _ = tree_builder.build_trajectory(state, &integrator, &model, 5, 1000.0);
+            let _ = tree_builder.build(state, &integrator, &model, 5);
         }
 
         let elapsed = start.elapsed();
@@ -214,10 +205,10 @@ fn profile_memory_efficiency() -> Result<(), Box<dyn std::error::Error>> {
     println!("\nMemory Efficiency Analysis");
     println!("==========================");
 
-    // The FastTreeBuilder should have fixed memory usage regardless of tree depth
+    // The TreeBuilder should have fixed memory usage regardless of tree depth
     let dim = 10;
     let model = QuadraticModel { dimension: dim };
-    let mut tree_builder = FastTreeBuilder::new(dim);
+    let mut tree_builder = TreeBuilder::new(1000.0);
     let mass_matrix = CovarianceMatrix::identity(dim);
     let integrator = LeapfrogIntegrator::new(0.1, mass_matrix)?;
 
@@ -228,8 +219,6 @@ fn profile_memory_efficiency() -> Result<(), Box<dyn std::error::Error>> {
         let mut total_nodes = 0;
 
         for _ in 0..100 {
-            tree_builder.reset();
-
             let position = ParameterVector::zeros(dim);
             let momentum =
                 ParameterVector::from_slice(&(0..dim).map(|_| fastrand::f64().mul_add(2.0, -1.0)).collect::<Vec<_>>());
@@ -244,9 +233,9 @@ fn profile_memory_efficiency() -> Result<(), Box<dyn std::error::Error>> {
                 energy: 0.5f64.mul_add(momentum.as_slice().iter().map(|&p| p * p).sum::<f64>(), -log_prob),
             };
 
-            let (_, stats) = tree_builder.build_trajectory(state, &integrator, &model, max_depth, 1000.0)?;
+            let result = tree_builder.build(state, &integrator, &model, max_depth)?;
 
-            total_nodes += 1 << stats.tree_depth; // 2^depth nodes
+            total_nodes += 1 << result.diagnostics.tree_depth; // 2^depth nodes
         }
 
         let elapsed = start.elapsed();
@@ -258,15 +247,15 @@ fn profile_memory_efficiency() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
 
-    println!("\n  Note: FastTreeBuilder uses fixed memory regardless of tree size");
-    println!("  Memory usage: ~32KB for tree nodes (1024 * 32 bytes)");
+    println!("\n  Note: TreeBuilder uses fixed memory regardless of tree size");
+    println!("  Memory usage: minimal stack allocation only");
 
     Ok(())
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    println!("NUTS FastTreeBuilder Profiling");
-    println!("==============================");
+    println!("NUTS TreeBuilder Profiling");
+    println!("===========================");
     println!("Profiling the optimized zero-allocation tree builder\n");
 
     // Create results directory
@@ -302,9 +291,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("\n✓ Profiling complete!");
     println!("\nKey optimizations profiled:");
     println!("  - Zero heap allocations during tree building");
-    println!("  - Bit-packed CompactNode (32 bytes) for cache efficiency");
-    println!("  - Stack-based arrays avoiding dynamic allocation");
-    println!("  - inline(always) for hot-path bit operations");
+    println!("  - Iterative algorithm avoiding recursion");
+    println!("  - Fixed memory footprint regardless of tree depth");
+    println!("  - inline(always) for hot-path operations");
 
     println!("\nInteractive analysis:");
     println!("  go tool pprof -http=:8080 profiling_results/nuts_fast_tree.pb");

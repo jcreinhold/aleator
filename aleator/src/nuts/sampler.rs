@@ -13,10 +13,10 @@ use crate::nuts::{
     initialization::NutsInitializer,
     leapfrog::LeapfrogIntegrator,
     mass_matrix::{MassMatrixAdapter, WindowedAdapter},
-    tree::{TreeNode, build_nuts_trajectory},
+    tree::TreeBuilder,
 };
 use fastrand::Rng;
-use tracing::{debug, trace, warn};
+use tracing::{debug, trace};
 
 /// Initialization strategy for NUTS sampling.
 #[derive(Clone, Debug)]
@@ -258,52 +258,38 @@ impl NutsSampler {
             &mut self.rng,
         )?;
 
-        // Build NUTS trajectory using multinomial sampling
-        let tree = build_nuts_trajectory(
-            &initial_state,
-            &self.integrator,
-            model,
-            self.config.max_tree_depth,
-            self.config.energy_threshold,
-            self.config.enable_divergence_recovery,
-            &mut self.rng,
-        )?;
+        // Build NUTS trajectory using the high-performance tree builder
+        let mut tree_builder = TreeBuilder::new(self.config.energy_threshold);
+        let tree_result = tree_builder.build(initial_state, &self.integrator, model, self.config.max_tree_depth)?;
 
-        // Sample final state from tree (multinomial sampling)
-        let final_state = Self::sample_from_tree(&tree, &initial_state)?;
-
-        // Compute acceptance probability for adaptation using tree statistics
-        let accept_prob = Self::compute_acceptance_probability(&tree);
+        // Extract final state and statistics
+        let final_state = tree_result.state;
+        let accept_prob = tree_result.diagnostics.mean_accept_prob;
 
         if accept_prob > 0.99 {
             trace!(
                 step_size = %self.integrator.step_size(),
-                tree_depth = %tree.tree_depth,
+                tree_depth = %tree_result.diagnostics.tree_depth,
                 "High acceptance probability detected"
             );
         }
 
         trace!(
-            tree_depth = %tree.tree_depth,
-            num_states = %tree.num_states,
-            n_leapfrog = %tree.n_leapfrog,
-            sum_slice_weight = %tree.sum_slice_weight,
-            sum_metropolis_prob = %tree.sum_metropolis_prob,
+            tree_depth = %tree_result.diagnostics.tree_depth,
+            num_states = %tree_result.diagnostics.n_states,
+            n_leapfrog = %tree_result.diagnostics.n_leapfrog,
             computed_accept_prob = %accept_prob,
             "Tree statistics after building"
         );
 
-        // Detect divergences
-        let divergent = Self::detect_divergence(&tree);
-
         // Create sample information
         let mut sample_info = NutsSampleInfo {
-            tree_depth: tree.tree_depth, // Actual tree depth from trajectory building
+            tree_depth: tree_result.diagnostics.tree_depth,
             accept_stat: accept_prob,
             step_size: self.integrator.step_size(),
             energy: final_state.energy,
-            divergent,
-            n_leapfrog: tree.n_leapfrog,
+            divergent: tree_result.diagnostics.divergent,
+            n_leapfrog: tree_result.diagnostics.n_leapfrog,
         };
 
         // Perform adaptation during warmup
@@ -387,68 +373,6 @@ impl NutsSampler {
             diagnostics,
             warmup_sample_info,
         })
-    }
-
-    /// Sample final state from the built tree using multinomial sampling.
-    fn sample_from_tree(tree: &TreeNode, fallback: &HamiltonianState) -> NutsResult<HamiltonianState> {
-        // Use the proper multinomial sample state from tree construction
-        // The tree.sample_state was selected using weighted sampling in TreeNode::combine()
-        if tree.num_states > 0 {
-            trace!(
-                num_states = %tree.num_states,
-                sample_position = ?tree.sample_state.position.as_slice(),
-                "Sampling from tree with valid states"
-            );
-            Ok(tree.sample_state.clone())
-        } else {
-            warn!(
-                tree_depth = %tree.tree_depth,
-                n_leapfrog = %tree.n_leapfrog,
-                "No valid states in tree, using fallback"
-            );
-            Ok(fallback.clone())
-        }
-    }
-
-    /// Compute acceptance probability from tree statistics.
-    ///
-    /// Following Stan's implementation: `accept_prob` = `sum_metro_prob` / `n_leapfrog`
-    /// where `sum_metro_prob` accumulates exp(H0 - h) for each leapfrog step.
-    fn compute_acceptance_probability(tree: &TreeNode) -> f64 {
-        if tree.n_leapfrog == 0 {
-            // No leapfrog steps taken (only initial state)
-            warn!("No leapfrog steps taken - immediate divergence");
-            return 0.001; // Strong signal to shrink step size
-        }
-
-        // Stan's formula: accept_prob = sum_metro_prob / n_leapfrog
-        // This averages the Metropolis acceptance probabilities across all leapfrog steps
-        let avg_accept = tree.sum_metropolis_prob / tree.n_leapfrog as f64;
-
-        trace!(
-            sum_metropolis_prob = %tree.sum_metropolis_prob,
-            n_leapfrog = %tree.n_leapfrog,
-            avg_accept = %avg_accept,
-            has_divergence = %tree.has_divergence,
-            "Computed acceptance probability (Stan-compatible)"
-        );
-
-        // Diagnostic check for bugs
-        if tree.has_divergence && avg_accept > 0.1 {
-            warn!(
-                avg_accept = %avg_accept,
-                sum_metropolis_prob = %tree.sum_metropolis_prob,
-                n_leapfrog = %tree.n_leapfrog,
-                "Divergent transition but high acceptance probability - this indicates a bug"
-            );
-        }
-
-        avg_accept
-    }
-
-    /// Detect if any trajectory was divergent.
-    const fn detect_divergence(tree: &TreeNode) -> bool {
-        tree.has_divergence
     }
 
     /// Adapt step size and mass matrix during warmup.

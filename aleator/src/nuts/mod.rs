@@ -134,7 +134,6 @@ pub mod algorithm;
 pub mod diagnostics;
 pub mod dual_averaging;
 pub mod error;
-pub mod fast_tree;
 pub mod hamiltonian;
 pub mod initialization;
 pub mod leapfrog;
@@ -148,7 +147,6 @@ pub mod tree;
 pub use diagnostics::{MultiChainDiagnostics, QualityWarning, SamplingMonitor};
 pub use dual_averaging::DualAveraging;
 pub use error::{NutsError, NutsResult};
-pub use fast_tree::{FastTreeBuilder, FastTreeStats};
 pub use hamiltonian::{HamiltonianState, LogProbabilityModel};
 pub use initialization::NutsInitializer;
 pub use leapfrog::LeapfrogIntegrator;
@@ -157,7 +155,7 @@ pub use monitor::{AdaptiveTerminationCallback, PrintProgressCallback, ProgressMo
 pub use sampler::{
     InitializationStrategy, NutsConfig, NutsDiagnostics, NutsSampleInfo, NutsSampler, NutsSamplingResults,
 };
-pub use tree::{NutsTreeBuilder, TreeNode, build_nuts_trajectory};
+pub use tree::{TreeBuilder, TreeDiagnostics, TreeResult};
 
 // Re-export from algorithm module for consistent API
 pub use algorithm::{
