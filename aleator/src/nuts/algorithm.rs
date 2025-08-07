@@ -3,7 +3,7 @@
 //! This module provides the main NUTS sampler interface that follows
 //! the same design patterns as `MetropolisHastings` and `SMC`.
 
-use crate::autodiff::{GradientContext, InvisibleAutodiffAdapter};
+use crate::autodiff::{GradientContext, NUTSAutodiffAdapter};
 use crate::linalg::ParameterVector;
 use crate::nuts::{
     InitializationStrategy, LogProbabilityModel, NutsConfig as InternalNutsConfig, NutsDiagnostics, NutsSampler,
@@ -253,7 +253,7 @@ impl Nuts {
         );
 
         // Create autodiff adapter
-        let adapter = InvisibleAutodiffAdapter::new(program.clone(), dimension);
+        let adapter = NUTSAutodiffAdapter::new(program.clone(), dimension);
 
         // Run chains
         let chain_results = if config.chains > 1 && !config.sequential {

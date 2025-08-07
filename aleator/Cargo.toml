@@ -32,7 +32,7 @@ tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 tracy-client = { workspace = true, optional = true, features = ["enable"] }
 
-# Invisible autodiff dependencies
+# Autodiff dependencies
 cranelift = { version = "0.122" }
 cranelift-codegen = { version = "0.122" }
 cranelift-frontend = { version = "0.122" }
@@ -97,8 +97,16 @@ name = "bench_mcmc_adaptive"
 
 [[bench]]
 harness = false
-name = "bench_invisible_autodiff"
+name = "bench_nuts_autodiff"
 
 [[bench]]
 harness = false
 name = "bench_performance_improvements"
+
+[[bench]]
+harness = false
+name = "bench_matrix_solve"
+
+[[bench]]
+harness = false
+name = "bench_simd"

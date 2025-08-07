@@ -15,6 +15,7 @@
 use super::cholesky::{cholesky_decompose_packed, cholesky_decompose_regularized};
 use super::ops::add_diagonal;
 use super::vector::ParameterVector;
+use super::workspace::Workspace;
 use crate::metropolis_hastings::error::InferenceError;
 use std::fmt;
 use tracing::{instrument, trace};
@@ -549,6 +550,24 @@ impl CovarianceMatrix {
         let dim = self.dim();
         debug_assert_eq!(v.len(), dim, "Vector dimension mismatch");
 
+        // Use thread-local workspace to avoid allocations
+        let mut workspace = Workspace::acquire(dim);
+        self.solve_with_workspace(v, &mut workspace)
+    }
+
+    /// Solve linear system M * x = v for x using provided workspace.
+    ///
+    /// This version avoids allocations by using pre-allocated workspace.
+    /// Used internally by NUTS for high-frequency operations.
+    ///
+    /// # Errors
+    /// Returns error if the matrix is singular or Cholesky decomposition fails.
+    pub fn solve_with_workspace(&mut self, v: &[f64], workspace: &mut Workspace) -> Result<Vec<f64>, InferenceError> {
+        let dim = self.dim();
+        debug_assert_eq!(v.len(), dim, "Vector dimension mismatch");
+        debug_assert!(workspace.vec1.len() >= dim, "Workspace too small");
+        debug_assert!(workspace.vec2.len() >= dim, "Workspace too small");
+
         // Use Cholesky decomposition to solve: L * L^T * x = v
         // First solve L * y = v for y (forward substitution)
         // Then solve L^T * x = y for x (backward substitution)
@@ -556,8 +575,8 @@ impl CovarianceMatrix {
         match self {
             Self::Small(c) => {
                 let chol = c.cholesky_factor()?;
-                let mut y = vec![0.0; dim];
-                let mut x = vec![0.0; dim];
+                let y = &mut workspace.vec1[..dim];
+                let x = &mut workspace.vec2[..dim];
 
                 // Forward substitution: L * y = v
                 for i in 0..dim {
@@ -592,12 +611,12 @@ impl CovarianceMatrix {
                     }
                 }
 
-                Ok(x)
+                Ok(x.to_vec())
             }
             Self::Large(c) => {
                 let chol = c.cholesky_factor()?;
-                let mut y = vec![0.0; dim];
-                let mut x = vec![0.0; dim];
+                let y = &mut workspace.vec1[..dim];
+                let x = &mut workspace.vec2[..dim];
 
                 // Forward substitution: L * y = v
                 for i in 0..dim {
@@ -632,7 +651,7 @@ impl CovarianceMatrix {
                     }
                 }
 
-                Ok(x)
+                Ok(x.to_vec())
             }
         }
     }

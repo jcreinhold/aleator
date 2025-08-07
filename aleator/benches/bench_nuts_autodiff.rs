@@ -1,6 +1,6 @@
-//! Invisible autodiff system performance benchmarks.
+//! Autodiff system performance benchmarks.
 //!
-//! This benchmark suite focuses on the invisible autodiff implementation,
+//! This benchmark suite focuses on the autodiff implementation,
 //! measuring compilation overhead, execution modes, and optimization effectiveness.
 //!
 //! Key metrics:
@@ -13,9 +13,10 @@
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use aleator::autodiff::{GradientContext, InvisibleAutodiffAdapter};
+use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::LogProbabilityModel;
+use aleator::{auto, auto_indexed};
 use aleator_core::{
     Context, ContextError, Program,
     distributions::{beta, gamma, normal, uniform},
@@ -36,7 +37,7 @@ impl Program<GradientContext> for MinimalProgram {
     type Output = f64;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
-        ctx.sample("x", &normal(0.0, 1.0))
+        ctx.sample(auto(), &normal(0.0, 1.0))
     }
 }
 
@@ -53,12 +54,12 @@ impl Program<GradientContext> for LinearRegressionProgram {
         // Sample coefficients
         let mut prediction = 0.0;
         for i in 0..self.num_features {
-            let coef = ctx.sample(format!("beta_{i}"), &normal(0.0, 1.0))?;
+            let coef = ctx.sample(auto_indexed(i), &normal(0.0, 1.0))?;
             prediction += coef * (i as f64 + 1.0); // Mock feature values
         }
 
         // Observe outcome
-        ctx.observe("y", &normal(prediction, 1.0), 5.0)?;
+        ctx.observe(auto(), &normal(prediction, 1.0), 5.0)?;
 
         Ok(prediction)
     }
@@ -95,12 +96,12 @@ impl Program<GradientContext> for MixtureModelProgram {
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
         // Mixture weights
-        let w1 = ctx.sample("w1", &beta(1.0, 1.0))?;
+        let w1 = ctx.sample(auto(), &beta(1.0, 1.0))?;
 
         // Component parameters
-        let mu1 = ctx.sample("mu1", &normal(-2.0, 1.0))?;
-        let mu2 = ctx.sample("mu2", &normal(2.0, 1.0))?;
-        let sigma = ctx.sample("sigma", &gamma(2.0, 2.0))?;
+        let mu1 = ctx.sample(auto(), &normal(-2.0, 1.0))?;
+        let mu2 = ctx.sample(auto(), &normal(2.0, 1.0))?;
+        let sigma = ctx.sample(auto(), &gamma(2.0, 2.0))?;
 
         // Mixture likelihood (approximation for benchmarking)
         let log_p1 = (-0.5f64).mul_add(((3.0 - mu1) / sigma).powi(2), -sigma.ln());
@@ -115,7 +116,7 @@ impl Program<GradientContext> for MixtureModelProgram {
                 .ln();
 
         // Pseudo-observe to register likelihood
-        ctx.observe("data", &normal(0.0, 1.0), 0.0)?;
+        ctx.observe(auto(), &normal(0.0, 1.0), 0.0)?;
 
         Ok(log_mixture)
     }
@@ -137,12 +138,12 @@ impl Program<GradientContext> for DeepHierarchicalProgram {
 
         // Build hierarchy
         for level in 0..self.depth {
-            let level_mean = ctx.sample(format!("mean_level_{level}"), &normal(current_mean, current_scale))?;
-            let level_scale = ctx.sample(format!("scale_level_{level}"), &gamma(2.0, 1.0 / current_scale))?;
+            let level_mean = ctx.sample(auto_indexed(level), &normal(current_mean, current_scale))?;
+            let level_scale = ctx.sample(auto_indexed(level), &gamma(2.0, 1.0 / current_scale))?;
 
             // Sample width parameters at this level
             for i in 0..self.width {
-                ctx.sample(format!("param_{level}_{i}"), &normal(level_mean, level_scale))?;
+                ctx.sample(auto_indexed(level * self.width + i), &normal(level_mean, level_scale))?;
             }
 
             current_mean = level_mean;
@@ -159,13 +160,13 @@ impl Program<GradientContext> for DeepHierarchicalProgram {
 
 /// Measure compilation overhead for different model complexities.
 fn bench_compilation_overhead(c: &mut Criterion) {
-    let mut group = c.benchmark_group("invisible_compilation");
+    let mut group = c.benchmark_group("autodiff_compilation");
     group.measurement_time(Duration::from_secs(10));
 
     // Benchmark minimal model
     group.bench_function("minimal", |b| {
         b.iter(|| {
-            let adapter = InvisibleAutodiffAdapter::new(MinimalProgram, 1);
+            let adapter = NUTSAutodiffAdapter::new(MinimalProgram, 1);
             let params = ParameterVector::from_slice(&[0.5]);
             black_box(adapter.log_prob_and_gradient(&params).unwrap())
         });
@@ -174,7 +175,7 @@ fn bench_compilation_overhead(c: &mut Criterion) {
     // Benchmark linear regression models
     group.bench_function("linear_5", |b| {
         b.iter(|| {
-            let adapter = InvisibleAutodiffAdapter::new(LinearRegressionProgram { num_features: 5 }, 5);
+            let adapter = NUTSAutodiffAdapter::new(LinearRegressionProgram { num_features: 5 }, 5);
             let params = ParameterVector::from_slice(&[0.5; 5]);
             black_box(adapter.log_prob_and_gradient(&params).unwrap())
         });
@@ -182,7 +183,7 @@ fn bench_compilation_overhead(c: &mut Criterion) {
 
     group.bench_function("linear_20", |b| {
         b.iter(|| {
-            let adapter = InvisibleAutodiffAdapter::new(LinearRegressionProgram { num_features: 20 }, 20);
+            let adapter = NUTSAutodiffAdapter::new(LinearRegressionProgram { num_features: 20 }, 20);
             let params = ParameterVector::from_slice(&[0.5; 20]);
             black_box(adapter.log_prob_and_gradient(&params).unwrap())
         });
@@ -191,7 +192,7 @@ fn bench_compilation_overhead(c: &mut Criterion) {
     // Benchmark transform-heavy model
     group.bench_function("transform_heavy", |b| {
         b.iter(|| {
-            let adapter = InvisibleAutodiffAdapter::new(TransformHeavyProgram, 3);
+            let adapter = NUTSAutodiffAdapter::new(TransformHeavyProgram, 3);
             let params = ParameterVector::from_slice(&[0.5; 3]);
             black_box(adapter.log_prob_and_gradient(&params).unwrap())
         });
@@ -200,7 +201,7 @@ fn bench_compilation_overhead(c: &mut Criterion) {
     // Benchmark mixture model
     group.bench_function("mixture", |b| {
         b.iter(|| {
-            let adapter = InvisibleAutodiffAdapter::new(MixtureModelProgram, 4);
+            let adapter = NUTSAutodiffAdapter::new(MixtureModelProgram, 4);
             // Use safer parameters: w1=0.0 (->0.5), mu1=0.0, mu2=0.0, log(sigma)=0.5 (->1.65)
             let params = ParameterVector::from_slice(&[0.0, 0.0, 0.0, 0.5]);
             black_box(adapter.log_prob_and_gradient(&params).unwrap())
@@ -210,7 +211,7 @@ fn bench_compilation_overhead(c: &mut Criterion) {
     // Benchmark hierarchical model
     group.bench_function("hierarchical_3x3", |b| {
         b.iter(|| {
-            let adapter = InvisibleAutodiffAdapter::new(DeepHierarchicalProgram { depth: 3, width: 3 }, 15);
+            let adapter = NUTSAutodiffAdapter::new(DeepHierarchicalProgram { depth: 3, width: 3 }, 15);
             let params = ParameterVector::from_slice(&[0.5; 15]);
             black_box(adapter.log_prob_and_gradient(&params).unwrap())
         });
@@ -221,18 +222,18 @@ fn bench_compilation_overhead(c: &mut Criterion) {
 
 /// Compare tracing vs compiled execution performance.
 fn bench_execution_modes(c: &mut Criterion) {
-    let mut group = c.benchmark_group("invisible_modes");
+    let mut group = c.benchmark_group("autodiff_modes");
     group.measurement_time(Duration::from_secs(15));
 
     let model = LinearRegressionProgram { num_features: 10 };
     let params = ParameterVector::from_slice(&[0.5; 10]);
 
     // Fresh adapter (will trace on first run)
-    let tracing_adapter = InvisibleAutodiffAdapter::new(model.clone(), 10);
+    let tracing_adapter = NUTSAutodiffAdapter::new(model.clone(), 10);
 
     group.bench_function("first_run_tracing", |b| {
         b.iter(|| {
-            let fresh = InvisibleAutodiffAdapter::new(model.clone(), 10);
+            let fresh = NUTSAutodiffAdapter::new(model.clone(), 10);
             black_box(fresh.log_prob_and_gradient(&params).unwrap())
         });
     });
@@ -253,11 +254,11 @@ fn bench_execution_modes(c: &mut Criterion) {
 
 /// Measure overhead of parameter transforms.
 fn bench_transform_overhead(c: &mut Criterion) {
-    let mut group = c.benchmark_group("invisible_transforms");
+    let mut group = c.benchmark_group("autodiff_transforms");
     group.measurement_time(Duration::from_secs(10));
 
     // No transforms (baseline)
-    let normal_only = InvisibleAutodiffAdapter::new(MinimalProgram, 1);
+    let normal_only = NUTSAutodiffAdapter::new(MinimalProgram, 1);
     let _ = normal_only.log_prob_and_gradient(&ParameterVector::from_slice(&[0.0])); // Warm up
 
     group.bench_function("no_transforms", |b| {
@@ -271,7 +272,7 @@ fn bench_transform_overhead(c: &mut Criterion) {
     });
 
     // With transforms
-    let transform_model = InvisibleAutodiffAdapter::new(TransformHeavyProgram, 3);
+    let transform_model = NUTSAutodiffAdapter::new(TransformHeavyProgram, 3);
     // Use safer parameter values to avoid numerical issues
     let safe_params = ParameterVector::from_slice(&[0.0, 0.5, 0.0]); // log(scale) = 0.5 gives scale ≈ 1.65
     let _ = transform_model.log_prob_and_gradient(&safe_params); // Warm up
@@ -295,7 +296,7 @@ fn bench_transform_overhead(c: &mut Criterion) {
 
 /// Measure effectiveness of IR optimizations.
 fn bench_optimization_impact(c: &mut Criterion) {
-    let mut group = c.benchmark_group("invisible_optimizations");
+    let mut group = c.benchmark_group("autodiff_optimizations");
     group.measurement_time(Duration::from_secs(15));
 
     // Model with optimization opportunities
@@ -310,21 +311,21 @@ fn bench_optimization_impact(c: &mut Criterion) {
             let const_factor = 2.0 * std::f64::consts::PI / 2.0;
 
             // Common subexpressions
-            let x = ctx.sample("x", &normal(0.0, 1.0))?;
+            let x = ctx.sample(auto(), &normal(0.0, 1.0))?;
             let x_sq = x * x;
             let term1 = x_sq * const_factor;
             let term2 = x_sq * const_factor; // Duplicate computation
 
             // Dead code (result unused)
-            let _unused = ctx.sample("unused", &normal(0.0, 1.0))?;
+            let _unused = ctx.sample(auto(), &normal(0.0, 1.0))?;
 
-            ctx.observe("y", &normal(term1 + term2, 1.0), 5.0)?;
+            ctx.observe(auto(), &normal(term1 + term2, 1.0), 5.0)?;
 
             Ok(x)
         }
     }
 
-    let optimizable = InvisibleAutodiffAdapter::new(OptimizableProgram, 2);
+    let optimizable = NUTSAutodiffAdapter::new(OptimizableProgram, 2);
     let params = ParameterVector::from_slice(&[0.5, 0.0]); // Second param is unused
 
     // Warm up to compile
@@ -336,7 +337,7 @@ fn bench_optimization_impact(c: &mut Criterion) {
 
     // Complex model to test vectorization
     let vector_model = LinearRegressionProgram { num_features: 100 };
-    let vector_adapter = InvisibleAutodiffAdapter::new(vector_model, 100);
+    let vector_adapter = NUTSAutodiffAdapter::new(vector_model, 100);
     let vector_params = ParameterVector::from_slice(&vec![0.1; 100]);
 
     // Warm up
@@ -355,11 +356,11 @@ fn bench_optimization_impact(c: &mut Criterion) {
 
 /// Measure memory allocation patterns and cache behavior.
 fn bench_memory_behavior(c: &mut Criterion) {
-    let mut group = c.benchmark_group("invisible_memory");
+    let mut group = c.benchmark_group("autodiff_memory");
     group.measurement_time(Duration::from_secs(10));
 
     // Small model that fits in cache
-    let small_model = InvisibleAutodiffAdapter::new(MinimalProgram, 1);
+    let small_model = NUTSAutodiffAdapter::new(MinimalProgram, 1);
     let _ = small_model.log_prob_and_gradient(&ParameterVector::from_slice(&[0.0])); // Compile
 
     group.bench_function("cache_friendly", |b| {
@@ -375,7 +376,7 @@ fn bench_memory_behavior(c: &mut Criterion) {
     });
 
     // Large model that may spill cache
-    let large_model = InvisibleAutodiffAdapter::new(
+    let large_model = NUTSAutodiffAdapter::new(
         DeepHierarchicalProgram { depth: 10, width: 10 },
         110, // 10 levels * (1 mean + 1 scale + 10 width)
     );
@@ -387,7 +388,7 @@ fn bench_memory_behavior(c: &mut Criterion) {
     });
 
     // Rapid context switching to test memory pool
-    let pool_model = InvisibleAutodiffAdapter::new(LinearRegressionProgram { num_features: 5 }, 5);
+    let pool_model = NUTSAutodiffAdapter::new(LinearRegressionProgram { num_features: 5 }, 5);
     let pool_params = ParameterVector::from_slice(&[0.5; 5]);
     let _ = pool_model.log_prob_and_gradient(&pool_params); // Compile
 
@@ -411,7 +412,7 @@ fn bench_memory_behavior(c: &mut Criterion) {
 
 /// Test performance on edge cases and stress scenarios.
 fn bench_edge_cases(c: &mut Criterion) {
-    let mut group = c.benchmark_group("invisible_edge_cases");
+    let mut group = c.benchmark_group("autodiff_edge_cases");
     group.measurement_time(Duration::from_secs(10));
 
     // Empty program (minimum overhead)
@@ -427,7 +428,7 @@ fn bench_edge_cases(c: &mut Criterion) {
         }
     }
 
-    let empty = InvisibleAutodiffAdapter::new(EmptyProgram, 0);
+    let empty = NUTSAutodiffAdapter::new(EmptyProgram, 0);
 
     group.bench_function("empty_program", |b| {
         b.iter(|| black_box(empty.log_prob_and_gradient(&ParameterVector::from_slice(&[])).unwrap()));
@@ -438,7 +439,7 @@ fn bench_edge_cases(c: &mut Criterion) {
     let huge_model = LinearRegressionProgram {
         num_features: max_params,
     };
-    let huge_adapter = InvisibleAutodiffAdapter::new(huge_model, max_params);
+    let huge_adapter = NUTSAutodiffAdapter::new(huge_model, max_params);
     let huge_params = ParameterVector::from_slice(&vec![0.01; max_params]);
 
     // This may take a while to compile
@@ -456,7 +457,7 @@ fn bench_edge_cases(c: &mut Criterion) {
 // ============================================================================
 
 criterion_group!(
-    invisible_autodiff,
+    nuts_autodiff,
     bench_compilation_overhead,
     bench_execution_modes,
     bench_transform_overhead,
@@ -465,4 +466,4 @@ criterion_group!(
     bench_edge_cases
 );
 
-criterion_main!(invisible_autodiff);
+criterion_main!(nuts_autodiff);

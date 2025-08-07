@@ -6,7 +6,7 @@
 #![allow(clippy::arithmetic_side_effects)] // Mathematical operations are bounded
 #![allow(clippy::indexing_slicing)] // Array indices are compile-time constants
 
-use aleator::autodiff::{GradientContext, InvisibleAutodiffAdapter};
+use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::{InitializationStrategy, NutsConfig, NutsSampler};
 use aleator_core::{Context, ContextError, Program, distributions::normal};
@@ -81,7 +81,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Create autodiff adapter for NUTS
     // 3 parameters: [alpha, beta, log_sigma]
-    let adapter = InvisibleAutodiffAdapter::new(model, 3);
+    let adapter = NUTSAutodiffAdapter::new(model, 3);
 
     // Configure NUTS sampler
     let config = NutsConfig {

@@ -8,7 +8,7 @@
 #![allow(clippy::uninlined_format_args)]
 #![allow(clippy::redundant_clone)]
 
-use aleator::autodiff::{GradientContext, InvisibleAutodiffAdapter};
+use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::{NutsConfig, NutsSampler};
 use aleator_core::{Context, ContextError, Program, distributions::normal};
@@ -67,7 +67,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     // Create NUTS adapter
-    let adapter = InvisibleAutodiffAdapter::new(model, 1);
+    let adapter = NUTSAutodiffAdapter::new(model, 1);
 
     // Configure NUTS
     let config = NutsConfig {

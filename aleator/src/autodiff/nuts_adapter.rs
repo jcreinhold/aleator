@@ -41,7 +41,7 @@ thread_local! {
 /// - The adapter automatically applies the appropriate transform
 /// - The model receives constrained values
 /// - Samples returned to the user are in the constrained space
-pub struct InvisibleAutodiffAdapter<P> {
+pub struct NUTSAutodiffAdapter<P> {
     /// The probabilistic program
     program: P,
     /// Number of parameters
@@ -55,7 +55,7 @@ pub struct InvisibleAutodiffAdapter<P> {
     _phantom: PhantomData<P>,
 }
 
-impl<P> Clone for InvisibleAutodiffAdapter<P>
+impl<P> Clone for NUTSAutodiffAdapter<P>
 where
     P: Clone,
 {
@@ -70,7 +70,7 @@ where
     }
 }
 
-impl<P> InvisibleAutodiffAdapter<P>
+impl<P> NUTSAutodiffAdapter<P>
 where
     P: Program<GradientContext, Output = f64> + Clone + Send + Sync + 'static,
 {
@@ -93,7 +93,7 @@ where
     }
 }
 
-impl<P> LogProbabilityModel for InvisibleAutodiffAdapter<P>
+impl<P> LogProbabilityModel for NUTSAutodiffAdapter<P>
 where
     P: Program<GradientContext, Output = f64> + Clone + Send + Sync + 'static,
 {
@@ -252,9 +252,9 @@ where
 ///
 /// # Returns
 /// New adapter ready for use with NUTS
-pub fn create_autodiff_adapter<P>(program: P, num_params: usize) -> InvisibleAutodiffAdapter<P>
+pub fn create_autodiff_adapter<P>(program: P, num_params: usize) -> NUTSAutodiffAdapter<P>
 where
     P: Program<GradientContext, Output = f64> + Clone + Send + Sync + 'static,
 {
-    InvisibleAutodiffAdapter::new(program, num_params)
+    NUTSAutodiffAdapter::new(program, num_params)
 }

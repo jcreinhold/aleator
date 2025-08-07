@@ -8,7 +8,7 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::unwrap_used)]
 
-use aleator::autodiff::{GradientContext, InvisibleAutodiffAdapter};
+use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::LogProbabilityModel;
 use aleator::{auto, auto_indexed};
@@ -141,11 +141,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Create adapters
     println!("Creating adapters (compilation happens on first use)...");
-    let adapter_1d = InvisibleAutodiffAdapter::new(SingleGaussian, 1);
-    let adapter_2d = InvisibleAutodiffAdapter::new(TwoGaussian, 2);
-    let adapter_3d = InvisibleAutodiffAdapter::new(CorrelatedGaussian, 3);
-    let adapter_5d = InvisibleAutodiffAdapter::new(FiveGaussian, 5);
-    let adapter_10d = InvisibleAutodiffAdapter::new(TenGaussian, 10);
+    let adapter_1d = NUTSAutodiffAdapter::new(SingleGaussian, 1);
+    let adapter_2d = NUTSAutodiffAdapter::new(TwoGaussian, 2);
+    let adapter_3d = NUTSAutodiffAdapter::new(CorrelatedGaussian, 3);
+    let adapter_5d = NUTSAutodiffAdapter::new(FiveGaussian, 5);
+    let adapter_10d = NUTSAutodiffAdapter::new(TenGaussian, 10);
 
     // Warmup phase (triggers JIT compilation)
     println!("Warming up (JIT compilation happens here)...");

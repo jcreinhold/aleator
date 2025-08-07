@@ -253,9 +253,6 @@ impl NutsInitializer {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
     use super::*;
-    // Note: Tests using AutodiffModelAdapter removed
-    // Integration tests using InvisibleAutodiffAdapter are in tests/ directory
-
     #[test]
     fn test_initializer_creation() {
         let initializer = NutsInitializer::default();
@@ -263,8 +260,4 @@ mod tests {
         assert_eq!(initializer.init_chain_length, 50);
         assert_eq!(initializer.step_size_search_iterations, 10);
     }
-
-    // Removed test_find_initial_state - see integration tests
-
-    // Removed test_initialization_with_empty_positions - see integration tests
 }

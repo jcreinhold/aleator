@@ -2,7 +2,7 @@
 
 #![allow(clippy::indexing_slicing, clippy::unwrap_used)]
 
-use aleator::autodiff::InvisibleAutodiffAdapter;
+use aleator::autodiff::NUTSAutodiffAdapter;
 use aleator::{
     Context, auto,
     autodiff::context::GradientContext,
@@ -35,8 +35,8 @@ fn main() {
 
     println!("Testing Beta distribution with NUTS...");
 
-    // Run NUTS with the invisible autodiff adapter
-    let adapter = InvisibleAutodiffAdapter::new(model, 1); // 1 parameter for Beta
+    // Run NUTS with the autodiff adapter
+    let adapter = NUTSAutodiffAdapter::new(model, 1); // 1 parameter for Beta
     let mut sampler = NutsSampler::new(1, config).unwrap();
 
     // Start from unconstrained space (0.0 maps to sigmoid(0) = 0.5 in constrained space)

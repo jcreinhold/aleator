@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 
-use aleator::autodiff::{GradientContext, InvisibleAutodiffAdapter};
+use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
 use aleator::linalg::{CovarianceMatrix, ParameterVector};
 use aleator::nuts::{HamiltonianState, LeapfrogIntegrator, NutsConfig, NutsSampler};
 use aleator_core::{Context, ContextError, Program, distributions::normal};
@@ -33,7 +33,7 @@ fn test_mass_matrix_integration_hamiltonian_to_leapfrog() {
     // work correctly together with mass matrix
 
     let model = QuadraticModel { dimension: 1 };
-    let adapter = InvisibleAutodiffAdapter::new(model, 1);
+    let adapter = NUTSAutodiffAdapter::new(model, 1);
     let mass_matrix = CovarianceMatrix::identity(1);
     let mut rng = fastrand::Rng::new();
 
@@ -74,7 +74,7 @@ fn test_mass_matrix_integration_hamiltonian_to_leapfrog() {
 fn test_mass_matrix_integration_diagonal_matrix() {
     // Test with a mass matrix that has been updated (no longer identity)
     let model = QuadraticModel { dimension: 2 };
-    let adapter = InvisibleAutodiffAdapter::new(model, 2);
+    let adapter = NUTSAutodiffAdapter::new(model, 2);
 
     // Create mass matrix and update it to have non-identity structure
     let mut mass_matrix = CovarianceMatrix::identity(2);
@@ -111,7 +111,7 @@ fn test_mass_matrix_integration_diagonal_matrix() {
 fn test_end_to_end_nuts_sampling() {
     // Test the complete NUTS sampling pipeline
     let model = QuadraticModel { dimension: 1 };
-    let adapter = InvisibleAutodiffAdapter::new(model, 1);
+    let adapter = NUTSAutodiffAdapter::new(model, 1);
 
     // Create NUTS sampler with default config
     let config = NutsConfig {
@@ -159,7 +159,7 @@ fn test_kinetic_energy_consistency() {
     // Test that kinetic energy calculations are consistent
     // Using HamiltonianState::with_momentum to verify energy calculation
     let model = QuadraticModel { dimension: 1 };
-    let adapter = InvisibleAutodiffAdapter::new(model, 1);
+    let adapter = NUTSAutodiffAdapter::new(model, 1);
     let mass_matrix = CovarianceMatrix::identity(1);
 
     let position = ParameterVector::from_slice(&[0.0]);
@@ -183,7 +183,7 @@ fn test_kinetic_energy_consistency() {
 fn test_momentum_sampling() {
     // Test that momentum sampling via HamiltonianState::new works correctly
     let model = QuadraticModel { dimension: 2 };
-    let adapter = InvisibleAutodiffAdapter::new(model, 2);
+    let adapter = NUTSAutodiffAdapter::new(model, 2);
     let mass_matrix = CovarianceMatrix::identity(2);
     let mut rng = fastrand::Rng::with_seed(42);
 
@@ -228,7 +228,7 @@ fn test_momentum_sampling() {
 fn test_leapfrog_reversibility() {
     // Test that leapfrog integration is approximately reversible
     let model = QuadraticModel { dimension: 2 };
-    let adapter = InvisibleAutodiffAdapter::new(model, 2);
+    let adapter = NUTSAutodiffAdapter::new(model, 2);
     let mass_matrix = CovarianceMatrix::identity(2);
 
     // Create initial state with specific momentum

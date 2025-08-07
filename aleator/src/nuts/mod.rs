@@ -39,7 +39,7 @@
 //!
 //! ```rust,no_run
 //! use aleator::nuts::{NutsSampler, NutsConfig};
-//! use aleator::autodiff::{InvisibleAutodiffAdapter, GradientContext};
+//! use aleator::autodiff::{NUTSAutodiffAdapter, GradientContext};
 //! use aleator::metropolis_hastings::linalg::ParameterVector;
 //! use aleator_core::{Context, ContextError, Program, distributions::normal};
 //!
@@ -60,7 +60,7 @@
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! // Create adapter and sampler
-//! let adapter = InvisibleAutodiffAdapter::new(NormalModel, 2);
+//! let adapter = NUTSAutodiffAdapter::new(NormalModel, 2);
 //! let mut sampler = NutsSampler::new(2, NutsConfig::default())?;
 //!
 //! // Run NUTS sampling
@@ -84,7 +84,7 @@
 //!
 //! ```rust,no_run
 //! use aleator::nuts::{NutsSampler, NutsConfig};
-//! use aleator::autodiff::{InvisibleAutodiffAdapter, GradientContext};
+//! use aleator::autodiff::{NUTSAutodiffAdapter, GradientContext};
 //! use aleator::metropolis_hastings::linalg::ParameterVector;
 //! use aleator_core::{Context, ContextError, Program, distributions::normal};
 //!
@@ -99,7 +99,7 @@
 //! # }
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! // Create autodiff adapter
-//! let adapter = InvisibleAutodiffAdapter::new(MyProgram, 1);
+//! let adapter = NUTSAutodiffAdapter::new(MyProgram, 1);
 //!
 //! // Configure sampler
 //! let config = NutsConfig {

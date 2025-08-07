@@ -268,14 +268,6 @@ pub trait LogProbabilityModel: Send {
     fn dimension(&self) -> usize;
 }
 
-// Note: AutodiffModelAdapter has been removed.
-// Use crate::autodiff::InvisibleAutodiffAdapter instead.
-// Example:
-// ```rust
-// use aleator::autodiff::{InvisibleAutodiffAdapter, GradientContext};
-// let adapter = InvisibleAutodiffAdapter::new(your_program, num_params);
-// ```
-
 /// Sample momentum from the kinetic energy distribution N(0, M).
 ///
 /// Uses Cholesky decomposition of the mass matrix M to generate samples

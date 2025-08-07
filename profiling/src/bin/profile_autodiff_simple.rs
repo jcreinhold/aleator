@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used)]
 #![allow(clippy::indexing_slicing)]
 
-use aleator::autodiff::{GradientContext, InvisibleAutodiffAdapter};
+use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::LogProbabilityModel;
 use aleator_core::distributions::normal;
@@ -39,7 +39,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("=========================================");
 
     // Create adapter
-    let adapter = InvisibleAutodiffAdapter::new(SimpleQuadraticProgram, 2);
+    let adapter = NUTSAutodiffAdapter::new(SimpleQuadraticProgram, 2);
     let test_params = ParameterVector::from_slice(&[1.0, 1.0]);
 
     // Warmup and compilation

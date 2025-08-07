@@ -131,9 +131,10 @@ impl LeapfrogIntegrator {
         let mut position_new = state.position.clone();
 
         // Solve M * v = p₁/₂ for v (which equals M^(-1) * p₁/₂)
-        // Clone mass_matrix to avoid borrowing issues
+        // Use workspace to avoid allocations in hot path
         let mut mass_matrix = self.mass_matrix.clone();
-        let m_inv_p = mass_matrix.solve(momentum_half.as_slice())?;
+        let mut workspace = crate::linalg::workspace::Workspace::acquire(momentum_half.dim());
+        let m_inv_p = mass_matrix.solve_with_workspace(momentum_half.as_slice(), &mut workspace)?;
 
         // Update position: θ₁ = θ₀ + ε * v
         for i in 0..position_new.dim() {
@@ -356,7 +357,9 @@ impl LeapfrogIntegrator {
 
         // To compute K = 0.5 * p^T * M^(-1) * p, we solve M * v = p for v
         // Then K = 0.5 * p^T * v
-        let v = mass_matrix.solve(momentum.as_slice())?;
+        // Use workspace to avoid allocations in hot path
+        let mut workspace = crate::linalg::workspace::Workspace::acquire(momentum.dim());
+        let v = mass_matrix.solve_with_workspace(momentum.as_slice(), &mut workspace)?;
 
         let mut kinetic_energy = 0.0;
         for i in 0..momentum.dim() {
@@ -400,9 +403,6 @@ mod tests {
     use super::*;
     use approx::assert_relative_eq;
 
-    // Note: Tests using Variable-based models removed
-    // Integration tests using InvisibleAutodiffAdapter are in tests/ directory
-
     #[test]
     fn test_leapfrog_integrator_creation() {
         let mass_matrix = CovarianceMatrix::identity(1);
@@ -436,22 +436,6 @@ mod tests {
         // let initial_state = ...
         // let final_state = integrator.step(&initial_state, &adapter).unwrap();
         // assert!(final_state.is_finite());
-    }
-
-    // Removed test_harmonic_oscillator_energy_conservation - see integration tests
-
-    // Removed test_backward_integration_reversibility - requires AutodiffModelAdapter
-    #[test]
-    #[ignore = "requires AutodiffModelAdapter which was removed"]
-    fn test_backward_integration_reversibility() {
-        // This test requires AutodiffModelAdapter which was removed
-        // All code commented out to avoid compilation errors
-
-        // let mass_matrix_inv = CovarianceMatrix::identity(1);
-        // let integrator = LeapfrogIntegrator::new(0.1, mass_matrix_inv.clone()).unwrap();
-        // let position = ParameterVector::from_slice(&[0.5]);
-        // let momentum = ParameterVector::from_slice(&[0.3]);
-        // ...
     }
 
     #[test]

@@ -7,7 +7,7 @@
 #![allow(clippy::arithmetic_side_effects)] // Mathematical operations are bounded
 #![allow(clippy::indexing_slicing)] // Array indices are compile-time constants
 
-use aleator::autodiff::{GradientContext, InvisibleAutodiffAdapter};
+use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::{InitializationStrategy, NutsConfig, NutsSampler};
 use aleator_core::{Context, ContextError, Program, distributions::normal};
@@ -87,7 +87,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Create autodiff adapter
     // Parameters: mu, log_tau, and 8 school-specific theta values
     let n_params = 2 + n_schools; // mu, log_tau, theta[0..7]
-    let adapter = InvisibleAutodiffAdapter::new(model.clone(), n_params);
+    let adapter = NUTSAutodiffAdapter::new(model.clone(), n_params);
 
     // Configure NUTS sampler for hierarchical model
     let config = NutsConfig {

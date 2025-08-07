@@ -16,6 +16,7 @@ pub mod forward_sampling;
 pub mod linalg;
 pub mod metropolis_hastings;
 pub mod nuts;
+pub mod simd;
 pub mod smc;
 
 // Legacy profiling module (may need to be refactored)

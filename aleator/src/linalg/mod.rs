@@ -41,6 +41,7 @@ pub mod cholesky_updates;
 pub mod matrix;
 pub mod ops;
 pub mod vector;
+pub mod workspace;
 
 // Re-export main types for clean API
 pub use matrix::{CovarianceMatrix, CovarianceMatrixView};

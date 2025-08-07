@@ -32,7 +32,7 @@
 //!
 //! impl Program<GradientContext> for MyModel {
 //!     type Output = f64;
-//!     
+//!
 //!     fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
 //!         let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
 //!         ctx.observe("x", &normal(mu, 1.0), 2.0)?;
@@ -70,7 +70,7 @@ pub mod nuts_adapter;
 pub use context::{ExecutionMode, GradientContext};
 pub use engine::{EngineConfig, GradientEngine};
 pub use error::{AutodiffError, AutodiffResult};
-pub use nuts_adapter::InvisibleAutodiffAdapter;
+pub use nuts_adapter::NUTSAutodiffAdapter;
 
 // Re-export commonly used items from submodules
 pub use transforms::{ConstrainedParameter, TransformType};
