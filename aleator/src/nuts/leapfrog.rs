@@ -100,6 +100,7 @@ impl LeapfrogIntegrator {
     /// # Errors
     ///
     /// Returns error if model evaluation fails or numerical instability occurs
+    #[inline(always)]
     #[instrument(level = "trace", skip(self, state, model), fields(step_size = %self.step_size))]
     pub fn step(&self, state: &HamiltonianState, model: &dyn LogProbabilityModel) -> NutsResult<HamiltonianState> {
         trace!(

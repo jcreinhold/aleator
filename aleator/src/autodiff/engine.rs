@@ -337,6 +337,7 @@ impl GradientEngine {
     }
 
     /// Get a compiled gradient by type ID (for internal use).
+    #[allow(dead_code)]
     pub(crate) fn get_compiled_by_type_id(&self, type_id: TypeId) -> Option<Arc<CompiledGradient>> {
         self.compiled_gradients.get(&type_id).map(|entry| Arc::clone(&entry))
     }

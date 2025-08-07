@@ -30,6 +30,7 @@ use cranelift_jit::{JITBuilder, JITModule};
 use cranelift_module::{Linkage, Module};
 use fxhash::FxHashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 // Import feature detection macros
 #[cfg(target_arch = "aarch64")]
@@ -39,6 +40,9 @@ use super::ir::{IR, Instruction, Reg};
 use crate::autodiff::engine::{CompiledGradient, EngineConfig, GradientMetadata};
 use crate::autodiff::error::AutodiffError;
 use crate::autodiff::memory::pool::MemoryPool;
+
+/// Global compilation counter for unique function names
+static COMPILATION_COUNTER: AtomicUsize = AtomicUsize::new(0);
 
 /// JIT compiler for gradient functions.
 pub struct Compiler {
@@ -213,10 +217,12 @@ impl Compiler {
         sig.params.push(AbiParam::new(pointer_type)); // memory
         sig.returns.push(AbiParam::new(float_type)); // log_prob
 
-        // Create the function
+        // Create the function with unique name
+        let comp_id = COMPILATION_COUNTER.fetch_add(1, Ordering::SeqCst);
+        let func_name = format!("forward_{comp_id}");
         let func_id = self
             .module
-            .declare_function("forward", Linkage::Local, &sig)
+            .declare_function(&func_name, Linkage::Local, &sig)
             .map_err(|e| AutodiffError::Compilation(e.to_string()))?;
 
         let mut ctx = Context::new();
@@ -1018,9 +1024,12 @@ impl Compiler {
         sig.returns.push(AbiParam::new(float_type)); // log_prob
 
         // Create the function
+        // Use the same compilation ID for gradient function
+        let comp_id = COMPILATION_COUNTER.load(Ordering::SeqCst).saturating_sub(1);
+        let func_name = format!("gradient_{comp_id}");
         let func_id = self
             .module
-            .declare_function("gradient", Linkage::Local, &sig)
+            .declare_function(&func_name, Linkage::Local, &sig)
             .map_err(|e| AutodiffError::Compilation(e.to_string()))?;
 
         let mut ctx = Context::new();

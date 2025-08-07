@@ -6,6 +6,7 @@
 
 #![allow(clippy::missing_safety_doc)]
 
+#[cfg(debug_assertions)]
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Global counter for mathematical errors in debug mode.

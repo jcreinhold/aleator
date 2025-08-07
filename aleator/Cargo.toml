@@ -95,7 +95,10 @@ name = "bench_discrete_support_optimization"
 harness = false
 name = "bench_mcmc_adaptive"
 
-
 [[bench]]
 harness = false
 name = "bench_invisible_autodiff"
+
+[[bench]]
+harness = false
+name = "bench_performance_improvements"

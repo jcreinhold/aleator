@@ -35,17 +35,11 @@ use super::signature::StructuralSignature;
 /// Execution mode for the gradient context.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ExecutionMode {
-    /// First execution - check cache or start tracing.
-    Initial,
-
     /// Tracing operations for compilation.
     Tracing,
 
     /// Executing compiled gradient code.
     Compiled,
-
-    /// Fallback for complex/dynamic programs.
-    TapeBased,
 }
 
 /// A context that can compute gradients through invisible autodiff.
@@ -98,14 +92,18 @@ pub struct GradientContext {
 impl GradientContext {
     /// Create a new gradient context for a specific program type.
     pub fn new<P: 'static>(engine: Arc<GradientEngine>) -> Self {
+        // Start in tracing mode - we'll check cache during execution
+        let program_type = TypeId::of::<P>();
+        let mode = ExecutionMode::Tracing;
+
         Self {
             engine,
-            program_type: TypeId::of::<P>(),
-            mode: ExecutionMode::Initial,
-            trace: None,
+            program_type,
+            mode,
+            trace: Some(TraceTape::new()), // Initialize trace for tracing mode
             compiled: None,
-            param_values: Vec::new(),
-            param_gradients: Vec::new(),
+            param_values: Vec::with_capacity(32), // Pre-allocate for common case
+            param_gradients: Vec::with_capacity(32),
             log_prob: 0.0,
             rng: RefCell::new(fastrand::Rng::new()),
             current_param_idx: 0,
@@ -157,6 +155,8 @@ impl GradientContext {
     }
 
     /// Get the log probability and gradient.
+    #[allow(clippy::inline_always)] // Hot path: called every NUTS iteration
+    #[inline(always)]
     pub fn get_log_prob_and_gradient(&mut self, grad_out: &mut [f64]) -> f64 {
         {
             if let Some(compiled) = &self.compiled {
@@ -180,7 +180,7 @@ impl GradientContext {
 
     /// Check if the context is using tape-based execution.
     pub const fn is_tape_based(&self) -> bool {
-        matches!(self.mode, ExecutionMode::TapeBased)
+        false // No longer have tape-based mode
     }
 
     /// Reset the context for a new execution.
@@ -191,23 +191,13 @@ impl GradientContext {
         self.value_to_param_idx.borrow_mut().clear();
         self.param_idx_to_value.borrow_mut().clear();
         match self.mode {
-            ExecutionMode::Tracing | ExecutionMode::TapeBased => {
+            ExecutionMode::Tracing => {
                 self.trace = Some(TraceTape::new());
             }
             ExecutionMode::Compiled => {
                 // Reset parameter index for compiled mode
                 self.current_param_idx = 0;
                 self.compiled_operation_count = 0;
-            }
-            ExecutionMode::Initial => {
-                // Check if we have a compiled version
-                if let Some(compiled) = self.engine.get_compiled_by_type_id(self.program_type) {
-                    self.mode = ExecutionMode::Compiled;
-                    self.compiled = Some(compiled);
-                } else {
-                    self.mode = ExecutionMode::Tracing;
-                    self.trace = Some(TraceTape::new());
-                }
             }
         }
     }
@@ -242,9 +232,8 @@ impl GradientContext {
             // If dynamic, fall back to tape-based execution
             if is_dynamic {
                 tracing::info!("Falling back to tape-based execution due to dynamic model structure");
-                self.mode = ExecutionMode::TapeBased;
-                self.trace = Some(trace); // Keep trace for tape-based execution
-                return Ok(());
+                // For dynamic models, recompile each time
+                // TODO: Could cache multiple versions based on signature
             }
 
             // Trigger compilation
@@ -260,8 +249,8 @@ impl GradientContext {
                     }
                 }
                 Err(e) => {
-                    tracing::warn!("Compilation failed: {:?}", e);
-                    self.mode = ExecutionMode::TapeBased;
+                    tracing::error!("Compilation failed: {:?}", e);
+                    return Err(e);
                 }
             }
         }
@@ -669,11 +658,6 @@ impl Context for GradientContext {
         let addr = address.into_address();
 
         match self.mode {
-            ExecutionMode::Initial => {
-                self.reset();
-                self.sample(addr, distribution)
-            }
-
             ExecutionMode::Tracing => {
                 // Use pre-set parameter if available, otherwise sample
                 let param_idx = self.current_param_idx;
@@ -797,83 +781,11 @@ impl Context for GradientContext {
                 } else {
                     // More parameters than expected - dynamic model detected
                     tracing::info!("Dynamic model detected: more parameters than compiled version expects");
-                    self.mode = ExecutionMode::TapeBased;
+                    self.mode = ExecutionMode::Tracing;
                     self.trace = Some(TraceTape::new());
                     // Retry in tape-based mode
                     self.sample(addr, distribution)
                 }
-            }
-
-            ExecutionMode::TapeBased => {
-                // Similar to tracing but without compilation intent
-                // Use pre-set parameter if available, otherwise sample
-                let param_idx = self.current_param_idx;
-                self.current_param_idx += 1;
-
-                let value = if param_idx < self.param_values.len() {
-                    // Get unconstrained value from NUTS
-                    let unconstrained = self.param_values[param_idx];
-
-                    // Check if distribution needs transform
-                    let dist_type = distribution.type_name();
-                    let transform = Self::get_transform_for_distribution(dist_type);
-
-                    #[allow(clippy::if_not_else)]
-                    if !matches!(transform, super::transforms::TransformType::Identity) {
-                        // Transform to constrained space
-                        let constrained = transform.forward(unconstrained);
-
-                        // Add log Jacobian adjustment
-                        let log_jacobian = transform.log_abs_jacobian(constrained);
-                        self.log_prob += log_jacobian;
-
-                        tracing::trace!(
-                            "Applied transform for {} in tape mode: unconstrained={}, constrained={}, log_jacobian={}",
-                            dist_type,
-                            unconstrained,
-                            constrained,
-                            log_jacobian
-                        );
-
-                        // Record transform in trace if needed
-                        if let Some(trace) = &mut self.trace {
-                            trace.record_transform(param_idx, unconstrained, constrained, transform);
-                        }
-
-                        constrained
-                    } else {
-                        unconstrained
-                    }
-                } else {
-                    // Sample from distribution
-                    let sampled = distribution.sample(&mut self.rng.borrow_mut());
-
-                    // Store as parameter value
-                    if param_idx >= self.param_values.len() {
-                        self.param_values.resize(param_idx + 1, 0.0);
-                    }
-                    self.param_values[param_idx] = sampled;
-                    sampled
-                };
-
-                // Track this value as a parameter
-                self.value_to_param_idx.borrow_mut().insert(value.to_bits(), param_idx);
-                self.param_idx_to_value.borrow_mut().insert(param_idx, value);
-
-                // Add prior log probability
-                let prior_log_prob = distribution.log_prob(value);
-                self.log_prob += prior_log_prob;
-
-                // Record in trace
-                if let Some(trace) = &mut self.trace {
-                    // Extract distribution parameters for the trace
-                    let info = distribution.dist_info();
-                    let params: Vec<f64> = info.parameters[..info.param_count as usize].to_vec();
-
-                    let _ = trace.record_sample(addr, distribution.type_name(), params, value);
-                }
-
-                Ok(value)
             }
         }
     }
@@ -886,11 +798,6 @@ impl Context for GradientContext {
         let addr = address.into_address();
 
         match self.mode {
-            ExecutionMode::Initial => {
-                self.reset();
-                self.observe(addr, distribution, value)
-            }
-
             ExecutionMode::Tracing => {
                 let log_prob = distribution.log_prob(value);
                 self.log_prob += log_prob;
@@ -927,8 +834,8 @@ impl Context for GradientContext {
                             self.compiled_operation_count,
                             expected_ops
                         );
-                        // Fall back to tape-based mode
-                        self.mode = ExecutionMode::TapeBased;
+                        // Fall back to tracing mode
+                        self.mode = ExecutionMode::Tracing;
                         self.trace = Some(TraceTape::new());
 
                         // Need to replay all operations in tape mode
@@ -940,21 +847,6 @@ impl Context for GradientContext {
                 }
 
                 // Log probability is computed by compiled code - don't add it here
-                Ok(())
-            }
-
-            ExecutionMode::TapeBased => {
-                let log_prob = distribution.log_prob(value);
-                self.log_prob += log_prob;
-
-                // Extract distribution parameters before accessing trace
-                let params = self.extract_distribution_params(distribution);
-
-                // Record in trace for tape-based gradient
-                if let Some(trace) = &mut self.trace {
-                    trace.record_observe(addr, distribution.type_name(), params, value, log_prob);
-                }
-
                 Ok(())
             }
         }
@@ -974,8 +866,8 @@ mod tests {
         let ctx: GradientContext =
             GradientContext::new::<fn(&mut GradientContext) -> std::result::Result<f64, ContextError>>(engine);
 
-        assert_eq!(ctx.mode, ExecutionMode::Initial);
-        assert!(ctx.trace.is_none());
+        assert_eq!(ctx.mode, ExecutionMode::Tracing);
+        assert!(ctx.trace.is_some()); // Trace is now initialized immediately
         assert!(ctx.compiled.is_none());
     }
 

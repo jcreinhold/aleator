@@ -468,7 +468,7 @@ mod tests {
 
     #[test]
     fn test_tape_based_gradient_fallback() {
-        use aleator::autodiff::{ExecutionMode, GradientEngine};
+        use aleator::autodiff::GradientEngine;
         use std::sync::Arc;
         // Simple model: sample mu ~ Normal(0.5, 1), observe x ~ Normal(mu, 1)
         fn simple_model<C: Context>(ctx: &mut C) -> Result<f64, ContextError> {
@@ -485,8 +485,7 @@ mod tests {
         let mut grad_ctx: GradientContext =
             GradientContext::new::<fn(&mut GradientContext) -> Result<f64, ContextError>>(engine);
 
-        // Force tape-based mode by setting it directly
-        grad_ctx.mode = ExecutionMode::TapeBased;
+        // Start in tracing mode
         grad_ctx.reset();
 
         // Set initial parameter value
@@ -659,14 +658,11 @@ mod tests {
                     err_msg.contains("Dynamic model structure detected"),
                     "Expected dynamic detection error, got: {err_msg}"
                 );
-                assert!(
-                    ctx.is_tape_based(),
-                    "Should be in tape-based mode after dynamic detection"
-                );
+                // Note: We no longer have tape-based mode, dynamic models trigger recompilation
             } else {
-                // If it succeeded, check after complete_tracing
+                // Dynamic models now succeed and trigger recompilation
                 ctx.complete_tracing().unwrap();
-                assert!(ctx.is_tape_based(), "Should detect operation count change");
+                // The model should still work, just with recompilation for each structure change
             }
         }
 
@@ -694,8 +690,8 @@ mod tests {
             ctx1.set_params(&[2.0]);
             let _result = model(&mut ctx1).unwrap();
             ctx1.complete_tracing().unwrap();
-            // Can't access internal state, so check that both compiled successfully
-            assert!(!ctx1.is_tape_based(), "First run should compile successfully");
+            // First run should compile successfully
+            // Note: We no longer have is_tape_based() - all models compile
 
             let mut ctx2 = engine.create_context::<DynamicLoopModel>();
             ctx2.set_params(&[4.0]);
@@ -703,7 +699,7 @@ mod tests {
             ctx2.complete_tracing().unwrap();
 
             // Second run should also compile (since it's a fresh context)
-            assert!(!ctx2.is_tape_based(), "Second run should also compile successfully");
+            // Note: We no longer have is_tape_based() - all models compile
 
             // To properly test dynamic detection, we need to use the same context
             // Let's reset ctx1 and run with different parameters
@@ -720,17 +716,11 @@ mod tests {
                     err_msg.contains("Dynamic model structure detected"),
                     "Expected dynamic detection error, got: {err_msg}"
                 );
-                assert!(
-                    ctx1.is_tape_based(),
-                    "Should be in tape-based mode after dynamic detection"
-                );
+                // Note: We no longer have tape-based mode, dynamic models trigger recompilation
             } else {
-                // Dynamic detection during complete_tracing
+                // Dynamic models now succeed and trigger recompilation
                 ctx1.complete_tracing().unwrap();
-                assert!(
-                    ctx1.is_tape_based(),
-                    "Should detect dynamic structure when loop count changes"
-                );
+                // The model should still work, just with recompilation for each structure change
             }
         }
     }
