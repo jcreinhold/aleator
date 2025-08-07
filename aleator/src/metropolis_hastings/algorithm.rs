@@ -29,12 +29,12 @@
 use super::adaptive::{AdaptiveMode, run_adaptive_chain};
 use super::config::{InitMethod, MCMCConfig};
 use super::context::MCMCContext;
-use super::diagnostics::ChainDiagnostics;
 use super::error::{InferenceError, ParameterNotFoundError, ProgramExecutionError};
 use super::result::{MCMCResult, ParameterMetadata, ParameterSamples};
 use super::trace::ExecutionTrace;
 use super::traits::{MCMCSampler, ScalarState};
 use super::types::ProposalDelta;
+use crate::diagnostics::ChainDiagnostics;
 use aleator_core::Address;
 use aleator_core::ContextError;
 use aleator_core::distributions::{Distribution, uniform};
@@ -1569,7 +1569,7 @@ impl MCMCSampler for MetropolisHastings {
 
         // Compute diagnostics
         let mut diagnostics = if config.compute_diagnostics && chains.len() > 1 {
-            ChainDiagnostics::compute(&chains)?
+            ChainDiagnostics::compute(&chains)
         } else {
             ChainDiagnostics::default()
         };

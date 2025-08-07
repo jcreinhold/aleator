@@ -8,8 +8,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use aleator::IntoAddress;
+use aleator::diagnostics::ChainDiagnostics;
+use aleator::metropolis_hastings::MCMCResult;
 use aleator::metropolis_hastings::result::{InferenceDiagnostics, ParameterMetadata, ParameterSamples};
-use aleator::metropolis_hastings::{ChainDiagnostics, MCMCResult};
 use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use aleator_core::distributions::{bernoulli, beta, gamma, normal};
 

@@ -139,6 +139,7 @@ pub mod initialization;
 pub mod leapfrog;
 pub mod mass_matrix;
 pub mod monitor;
+pub mod parallel;
 pub mod robust_evaluation;
 pub mod sampler;
 pub mod tree;
@@ -152,6 +153,7 @@ pub use initialization::NutsInitializer;
 pub use leapfrog::LeapfrogIntegrator;
 pub use mass_matrix::{AdaptationWindow, MassMatrixAdapter, WindowType, WindowedAdapter};
 pub use monitor::{AdaptiveTerminationCallback, PrintProgressCallback, ProgressMonitor, SamplingCallback};
+pub use parallel::{ParallelNutsConfig, ParallelNutsResults, run_parallel_nuts};
 pub use sampler::{
     InitializationStrategy, NutsConfig, NutsDiagnostics, NutsSampleInfo, NutsSampler, NutsSamplingResults,
 };

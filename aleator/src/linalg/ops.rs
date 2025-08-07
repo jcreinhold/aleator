@@ -5,9 +5,8 @@
 //!
 //! ## Why Pure Functions?
 //!
-//! Following "Simple Made Easy": each function does ONE thing, has no state,
-//! and can be tested/optimized independently. The compiler can inline aggressively
-//! and apply SIMD optimizations.
+//! Each function does ONE thing, has no state, and can be tested/optimized independently.
+//! The compiler can inline aggressively and apply SIMD optimizations.
 //!
 //! ## Why These Specific Operations?
 //!

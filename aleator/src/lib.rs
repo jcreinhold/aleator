@@ -12,6 +12,7 @@
 
 // Algorithm implementations (vertical architecture)
 pub mod autodiff;
+pub mod diagnostics;
 pub mod forward_sampling;
 pub mod linalg;
 pub mod metropolis_hastings;
@@ -50,10 +51,13 @@ pub mod inference {
     //! High-level inference API for backward compatibility and convenience.
 
     // Re-export algorithm implementations
+    pub use crate::diagnostics::{
+        ChainDiagnostics, compute_bulk_tail_ess as compute_ess, compute_split_rhat as compute_rhat,
+    };
     pub use crate::forward_sampling::{ForwardSampling, ForwardSamplingConfig, ForwardSamplingContext};
     pub use crate::metropolis_hastings::{
-        AdaptiveMode, ChainDiagnostics, InferenceError, InferenceResult, InitMethod, MCMCConfig, MCMCContext,
-        MCMCResult, MCMCSampler, MetropolisHastings, RAMConfig, RHat, compute_ess, compute_rhat,
+        AdaptiveMode, InferenceError, InferenceResult, InitMethod, MCMCConfig, MCMCContext, MCMCResult, MCMCSampler,
+        MetropolisHastings, RAMConfig,
     };
     pub use crate::smc::{ResamplingMethod, SMC, SMCConfig, SMCContext, SMCResult};
 

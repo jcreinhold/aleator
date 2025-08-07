@@ -110,3 +110,7 @@ name = "bench_matrix_solve"
 [[bench]]
 harness = false
 name = "bench_simd"
+
+[[bench]]
+harness = false
+name = "bench_nuts_parallel"

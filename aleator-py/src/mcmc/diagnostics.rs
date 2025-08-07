@@ -38,12 +38,35 @@ impl PyChainDiagnostics {
 
     /// Check if chains have converged
     pub fn is_converged(&self) -> bool {
-        self.inner.is_converged()
+        self.inner.has_converged()
     }
 
     /// Get diagnostic warnings
     pub fn warnings(&self) -> Vec<&'static str> {
-        self.inner.warnings()
+        // Generate warnings based on thresholds
+        let mut warnings = Vec::new();
+
+        if self.inner.r_hat > 1.1 {
+            warnings.push("R-hat > 1.1 suggests poor convergence");
+        }
+        if self.inner.r_hat > 1.01 && self.inner.r_hat <= 1.1 {
+            warnings.push("R-hat > 1.01 suggests marginal convergence");
+        }
+        if self.inner.ess < 100.0 {
+            warnings.push("Low ESS suggests high autocorrelation");
+        }
+        if self.inner.acceptance_rate < 0.1 {
+            warnings.push("Very low acceptance rate");
+        } else if self.inner.acceptance_rate < 0.2 {
+            warnings.push("Low acceptance rate may indicate poor mixing");
+        } else if self.inner.acceptance_rate > 0.9 {
+            warnings.push("Very high acceptance rate may indicate small step size");
+        }
+        if self.inner.divergences > 0 {
+            warnings.push("Divergent transitions detected");
+        }
+
+        warnings
     }
 
     fn __repr__(&self) -> String {
