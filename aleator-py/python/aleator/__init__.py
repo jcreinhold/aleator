@@ -66,6 +66,11 @@ __all__ = [
     "MCMCConfig",
     "MCMCResult",
     "ChainDiagnostics",
+    # NUTS
+    "NUTS",
+    "NUTSResults",
+    "RecordingContext",
+    "TrackedValue",
     # SMC
     "SMC",
     "SMCConfig",

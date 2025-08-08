@@ -43,8 +43,8 @@ fn validate_numeric(value: f64, name: &str) -> PyResult<()> {
 #[derive(Clone)]
 pub struct PyNormal {
     dist: aleator_core::distributions::Normal,
-    mean: f64,
-    std: f64,
+    pub mean: f64,
+    pub std: f64,
 }
 
 #[pymethods]
@@ -119,8 +119,8 @@ impl PyNormal {
 #[derive(Clone)]
 pub struct PyBeta {
     dist: aleator_core::distributions::Beta,
-    alpha: f64,
-    beta: f64,
+    pub alpha: f64,
+    pub beta: f64,
 }
 
 #[pymethods]
@@ -184,8 +184,8 @@ impl PyBeta {
 #[derive(Clone)]
 pub struct PyUniform {
     dist: aleator_core::distributions::Uniform,
-    low: f64,
-    high: f64,
+    pub low: f64,
+    pub high: f64,
 }
 
 #[pymethods]
@@ -246,8 +246,8 @@ impl PyUniform {
 #[derive(Clone)]
 pub struct PyGamma {
     dist: aleator_core::distributions::Gamma,
-    shape: f64,
-    rate: f64,
+    pub shape: f64,
+    pub rate: f64,
 }
 
 #[pymethods]
@@ -310,7 +310,7 @@ impl PyGamma {
 #[derive(Clone)]
 pub struct PyBernoulli {
     dist: aleator_core::distributions::Bernoulli,
-    p: f64,
+    pub p: f64,
 }
 
 #[pymethods]
