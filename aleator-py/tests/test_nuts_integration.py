@@ -1,0 +1,333 @@
+"""Integration tests for NUTS with lazy distributions."""
+
+import numpy as np
+import pytest
+
+import aleator as al
+from aleator.lazy_distributions import Bernoulli, Beta, Gamma, Normal
+from aleator.recording_context import RecordingContext
+
+
+class TestNUTSIntegration:
+    """Test NUTS sampler with lazy distribution system."""
+
+    def test_simple_normal_model(self):
+        """Test NUTS with a simple normal model."""
+
+        # Define model
+        def model(ctx):
+            mu = ctx.sample("mu", Normal(0, 10))
+            sigma = ctx.sample("sigma", Gamma(2, 2))
+
+            # Observe some data
+            data = [1.2, 1.8, 2.1, 1.5, 2.3]
+            ctx.observe("y", Normal(mu, sigma), data)
+
+        # Record model structure
+        recording_ctx = RecordingContext()
+        model(recording_ctx)
+
+        # Create lazy program
+        json_spec = recording_ctx.to_json()
+        lazy_program = al.LazyProgram.from_json(json_spec)
+
+        # Create NUTS sampler
+        nuts = al.NUTS.from_lazy_program(lazy_program)
+
+        assert nuts.num_params == 2
+
+        # Run sampling (small test run)
+        results = nuts.sample(warmup=100, samples=100)
+
+        assert len(results.samples) == 100
+        assert len(results.samples[0]) == 2  # mu and sigma
+
+        # Check diagnostics
+        assert results.num_divergent >= 0
+        assert 0 <= results.mean_accept_prob <= 1
+        assert results.mean_tree_depth >= 1
+
+    def test_hierarchical_model(self):
+        """Test NUTS with a hierarchical model."""
+
+        def model(ctx):
+            # Hyperpriors
+            mu_global = ctx.sample("mu_global", Normal(0, 10))
+            sigma_global = ctx.sample("sigma_global", Gamma(2, 2))
+
+            # Group-level parameters
+            group_means = []
+            for i in range(3):
+                mu_i = ctx.sample(f"mu_{i}", Normal(mu_global, sigma_global))
+                group_means.append(mu_i)
+
+            # Observations for each group
+            data_groups = [[1.2, 1.3, 1.1], [2.1, 2.3, 2.0], [0.9, 1.0, 0.8]]
+
+            for i, (mu_i, data) in enumerate(zip(group_means, data_groups, strict=False)):
+                ctx.observe(f"y_{i}", Normal(mu_i, 1), data)
+
+        # Record and create program
+        recording_ctx = RecordingContext()
+        model(recording_ctx)
+
+        json_spec = recording_ctx.to_json()
+        lazy_program = al.LazyProgram.from_json(json_spec)
+
+        # Create NUTS sampler
+        nuts = al.NUTS.from_lazy_program(lazy_program)
+
+        assert nuts.num_params == 5  # mu_global, sigma_global, and 3 group means
+
+        # Run sampling
+        results = nuts.sample(warmup=50, samples=50)
+
+        assert len(results.samples) == 50
+        assert len(results.samples[0]) == 5
+
+    def test_beta_bernoulli_model(self):
+        """Test NUTS with Beta-Bernoulli conjugate model."""
+
+        def model(ctx):
+            # Beta prior
+            theta = ctx.sample("theta", Beta(2, 2))
+
+            # Bernoulli observations
+            data = [1, 1, 0, 1, 0, 1, 1, 0, 1, 1]
+            ctx.observe("y", Bernoulli(theta), data)
+
+        # Record and create program
+        recording_ctx = RecordingContext()
+        model(recording_ctx)
+
+        json_spec = recording_ctx.to_json()
+        lazy_program = al.LazyProgram.from_json(json_spec)
+
+        # Create NUTS sampler
+        nuts = al.NUTS.from_lazy_program(lazy_program)
+
+        assert nuts.num_params == 1
+
+        # Run sampling
+        results = nuts.sample(warmup=100, samples=200)
+
+        # Extract theta samples
+        theta_samples = [s[0] for s in results.samples]
+
+        # Check samples are in valid range
+        assert all(0 <= t <= 1 for t in theta_samples)
+
+        # Check posterior mean is reasonable (should be around 0.7 for this data)
+        posterior_mean = np.mean(theta_samples)
+        assert 0.5 < posterior_mean < 0.9
+
+    def test_custom_initial_values(self):
+        """Test NUTS with custom initial parameter values."""
+
+        def model(ctx):
+            mu = ctx.sample("mu", Normal(0, 1))
+            ctx.observe("y", Normal(mu, 1), [1.0, 1.5, 0.8])
+
+        recording_ctx = RecordingContext()
+        model(recording_ctx)
+
+        json_spec = recording_ctx.to_json()
+        lazy_program = al.LazyProgram.from_json(json_spec)
+
+        nuts = al.NUTS.from_lazy_program(lazy_program)
+
+        # Run with custom initial value
+        initial = [5.0]  # Start far from likely values
+        results = nuts.sample(warmup=100, samples=100, initial=initial)
+
+        # Should still converge to reasonable values
+        mu_samples = [s[0] for s in results.samples]
+        posterior_mean = np.mean(mu_samples)
+        assert 0.5 < posterior_mean < 1.5  # Should be near observed data mean
+
+    def test_dependent_parameters(self):
+        """Test model with complex parameter dependencies."""
+
+        def model(ctx):
+            # Chain of dependent parameters
+            a = ctx.sample("a", Normal(0, 1))
+            b = ctx.sample("b", Normal(a, 1))
+            c = ctx.sample("c", Normal(b * 2, 1))
+
+            # Observe final value
+            ctx.observe("y", Normal(c + a, 1), 2.0)
+
+        recording_ctx = RecordingContext()
+        model(recording_ctx)
+
+        json_spec = recording_ctx.to_json()
+        lazy_program = al.LazyProgram.from_json(json_spec)
+
+        nuts = al.NUTS.from_lazy_program(lazy_program)
+        assert nuts.num_params == 3
+
+        # Should be able to sample
+        results = nuts.sample(warmup=50, samples=50)
+        assert len(results.samples) == 50
+
+
+class TestNUTSConfiguration:
+    """Test NUTS configuration options."""
+
+    def test_custom_config(self):
+        """Test NUTS with custom configuration."""
+
+        def model(ctx):
+            mu = ctx.sample("mu", Normal(0, 1))
+            ctx.observe("y", Normal(mu, 1), 1.0)
+
+        recording_ctx = RecordingContext()
+        model(recording_ctx)
+
+        json_spec = recording_ctx.to_json()
+        lazy_program = al.LazyProgram.from_json(json_spec)
+
+        # Create custom config
+        config = al.NUTSConfig(target_accept_prob=0.9, max_tree_depth=5, diagonal_mass=True)
+
+        nuts = al.NUTS.from_lazy_program(lazy_program, config=config)
+
+        # Run sampling
+        results = nuts.sample(warmup=50, samples=50)
+
+        # Target acceptance should influence actual acceptance
+        assert results.mean_accept_prob > 0.7  # Should be high with target=0.9
+
+    def test_invalid_initial_values(self):
+        """Test handling of invalid initial values."""
+
+        def model(ctx):
+            mu = ctx.sample("mu", Normal(0, 1))
+            sigma = ctx.sample("sigma", Gamma(2, 2))
+            ctx.observe("y", Normal(mu, sigma), 1.0)
+
+        recording_ctx = RecordingContext()
+        model(recording_ctx)
+
+        json_spec = recording_ctx.to_json()
+        lazy_program = al.LazyProgram.from_json(json_spec)
+
+        nuts = al.NUTS.from_lazy_program(lazy_program)
+
+        # Wrong number of initial values
+        with pytest.raises(ValueError) as exc:
+            nuts.sample(warmup=10, samples=10, initial=[1.0])  # Need 2 values
+        assert "doesn't match num_params" in str(exc.value)
+
+
+class TestErrorHandling:
+    """Test error handling in NUTS integration."""
+
+    def test_empty_model(self):
+        """Test handling of empty models."""
+        recording_ctx = RecordingContext()
+        # Don't add any operations
+
+        json_spec = recording_ctx.to_json()
+        lazy_program = al.LazyProgram.from_json(json_spec)
+
+        # Should fail to create NUTS sampler
+        with pytest.raises(ValueError) as exc:
+            al.NUTS.from_lazy_program(lazy_program)
+        assert "no parameters" in str(exc.value).lower()
+
+    def test_invalid_distribution_params(self):
+        """Test handling of invalid distribution parameters during sampling."""
+
+        def model(ctx):
+            # This will create a sigma that could go negative
+            sigma = ctx.sample("sigma", Normal(0.1, 10))  # Can be negative!
+            mu = ctx.sample("mu", Normal(0, 1))
+
+            # This should fail if sigma goes negative
+            ctx.observe("y", Normal(mu, sigma), 1.0)
+
+        recording_ctx = RecordingContext()
+        model(recording_ctx)
+
+        json_spec = recording_ctx.to_json()
+        lazy_program = al.LazyProgram.from_json(json_spec)
+
+        nuts = al.NUTS.from_lazy_program(lazy_program)
+
+        # Sampling might encounter invalid sigma values
+        # The sampler should handle this gracefully
+        try:
+            results = nuts.sample(warmup=10, samples=10)
+            # If it succeeds, check for divergences
+            assert results.num_divergent >= 0
+        except Exception as e:
+            # Should give informative error about sigma
+            assert "sigma" in str(e).lower() or "positive" in str(e).lower()
+
+
+class TestPerformance:
+    """Test performance characteristics."""
+
+    def test_large_data(self):
+        """Test NUTS with large datasets."""
+
+        def model(ctx):
+            mu = ctx.sample("mu", Normal(0, 10))
+            sigma = ctx.sample("sigma", Gamma(2, 2))
+
+            # Large dataset
+            np.random.seed(42)
+            data = list(np.random.normal(1.5, 0.5, 1000))
+            ctx.observe("y", Normal(mu, sigma), data)
+
+        recording_ctx = RecordingContext()
+        model(recording_ctx)
+
+        json_spec = recording_ctx.to_json()
+        lazy_program = al.LazyProgram.from_json(json_spec)
+
+        nuts = al.NUTS.from_lazy_program(lazy_program)
+
+        # Should handle large data efficiently
+        results = nuts.sample(warmup=50, samples=50)
+
+        # Check convergence with large data
+        mu_samples = [s[0] for s in results.samples]
+        posterior_mean = np.mean(mu_samples)
+        assert 1.3 < posterior_mean < 1.7  # Should be near true mean
+
+    def test_many_parameters(self):
+        """Test NUTS with many parameters."""
+
+        def model(ctx):
+            # Create 20 parameters
+            params = []
+            for i in range(20):
+                p = ctx.sample(f"param_{i}", Normal(0, 1))
+                params.append(p)
+
+            # Simple observation using sum of parameters
+            total = params[0]
+            for p in params[1:]:
+                total = total + p
+
+            ctx.observe("y", Normal(total, 1), 0.0)
+
+        recording_ctx = RecordingContext()
+        model(recording_ctx)
+
+        json_spec = recording_ctx.to_json()
+        lazy_program = al.LazyProgram.from_json(json_spec)
+
+        nuts = al.NUTS.from_lazy_program(lazy_program)
+        assert nuts.num_params == 20
+
+        # Should be able to sample even with many parameters
+        results = nuts.sample(warmup=20, samples=20)
+        assert len(results.samples) == 20
+        assert len(results.samples[0]) == 20
+
+
+if __name__ == "__main__":
+    pytest.main([__file__, "-v"])

@@ -15,10 +15,9 @@ mod context;
 mod distributions;
 mod error;
 mod init_method;
+mod lazy_program;
 mod mcmc;
 mod nuts;
-mod recorded_program;
-mod recording;
 mod smc;
 mod trace;
 
@@ -74,13 +73,13 @@ fn _aleator(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(init_method::from_value, m)?)?;
     m.add_function(wrap_pyfunction!(init_method::jittered, m)?)?;
 
-    // NUTS types
+    // NUTS module
     m.add_class::<nuts::PyNUTS>()?;
+    m.add_class::<nuts::PyNUTSConfig>()?;
     m.add_class::<nuts::PyNUTSResults>()?;
 
-    // Recording types for NUTS JIT compilation
-    m.add_class::<recording::PyRecordingContext>()?;
-    m.add_class::<recording::TrackedValue>()?;
+    // Lazy program support
+    m.add_class::<lazy_program::PyLazyProgram>()?;
 
     Ok(())
 }

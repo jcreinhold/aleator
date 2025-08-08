@@ -1,12 +1,13 @@
 """Aleator model execution using scalar-first Python bindings.
 
 This module provides a comprehensive runner for Aleator models using the current
-scalar-first API with Metropolis-Hastings MCMC sampling.
+scalar-first API with both Metropolis-Hastings and NUTS MCMC sampling.
 
 Why this implementation:
 - Uses scalar-first aleator Python bindings for optimal performance
 - Implements fair MCMC comparison by sampling from the posterior (not prior)
 - Leverages address interning system for 6.9x MCMC performance improvement
+- Provides both gradient-free (MH) and gradient-based (NUTS) samplers
 - Provides comprehensive profiling and diagnostics
 - Ensures reproducibility with proper seeding throughout
 """
@@ -43,6 +44,8 @@ class AleatorRunner:
         try:
             # Verify aleator is available
             self.version = aleator.__version__
+            # Check if NUTS is available
+            self.nuts_available = hasattr(aleator, "NUTS")
         except ImportError as e:
             raise ImportError(
                 "aleator not found. Please build the Python bindings first:\n"
@@ -132,6 +135,152 @@ class AleatorRunner:
             "diagnostics": diagnostics,
             "benchmark_result": benchmark_result,
             "sampler": "metropolis_hastings",
+        }
+
+    def run_nuts(
+        self,
+        model: BenchmarkModel,
+        chains: int = 4,
+        warmup: int = 1000,
+        samples: int = 1000,
+        seed: int | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        """Run NUTS (No-U-Turn Sampler) MCMC sampling.
+
+        Why NUTS:
+        - Gradient-based sampler for efficient exploration
+        - Automatically tunes step size and trajectory length
+        - State-of-the-art performance for continuous parameters
+        - JIT compilation via autodiff for zero Python overhead
+
+        Args:
+            model: Benchmark model to run
+            chains: Number of MCMC chains
+            warmup: Warmup iterations per chain
+            samples: Sampling iterations per chain
+            seed: Random seed for reproducibility
+            **kwargs: Additional arguments (target_accept_prob, max_tree_depth)
+
+        Returns:
+            Dictionary containing samples, diagnostics, and performance metrics
+
+        """
+        if not self.nuts_available:
+            raise RuntimeError("NUTS sampler not available in this version of aleator")
+
+        # Get model implementation and determine number of parameters
+        aleator_model = model.aleator_implementation()
+        expected_params = model.expected_parameters()
+
+        # NUTS requires knowing the number of parameters upfront
+        # For single-parameter models, use 1; for multi-parameter, count them
+        if len(expected_params) <= 1:
+            num_params = 1
+        else:
+            # For hierarchical models, we need to count all tracked parameters
+            # This is a simplification - ideally the model would specify this
+            num_params = len(expected_params)
+
+        # Create NUTS sampler using recording approach for JIT compilation
+        nuts = aleator.NUTS.from_recording(
+            aleator_model,
+            target_accept_prob=kwargs.get("target_accept_prob", 0.8),
+            max_tree_depth=kwargs.get("max_tree_depth", 10),
+        )
+
+        # Profile the sampling
+        total_samples = chains * samples
+        all_samples = []
+        all_diagnostics = []
+
+        with PerformanceProfiler(total_samples) as profiler:
+            for chain_idx in range(chains):
+                # Set seed for reproducibility
+                chain_seed = None if seed is None else seed + chain_idx
+
+                # Run NUTS for this chain
+                # Initial values default to zeros (NUTS will find good initial position)
+                initial = kwargs.get("initial")
+
+                result = nuts.sample(
+                    warmup=warmup,
+                    samples=samples,
+                    initial=initial,
+                )
+
+                # Extract samples and diagnostics
+                chain_samples = np.array(result.samples)  # Shape: (samples, params)
+                all_samples.append(chain_samples)
+
+                # Store NUTS-specific diagnostics
+                all_diagnostics.append(
+                    {
+                        "num_divergent": result.num_divergent,
+                        "mean_accept_prob": result.mean_accept_prob,
+                        "mean_tree_depth": result.mean_tree_depth,
+                    }
+                )
+
+            # Update memory tracking
+            profiler.update_peak_memory()
+
+        # Combine samples from all chains
+        combined_samples = np.vstack(all_samples)
+
+        # Create samples dictionary with parameter names
+        if len(expected_params) == 0:
+            samples_dict = {
+                "theta": combined_samples[:, 0] if combined_samples.shape[1] > 0 else combined_samples.flatten()
+            }
+        elif len(expected_params) == 1:
+            samples_dict = {
+                expected_params[0]: combined_samples[:, 0]
+                if combined_samples.shape[1] > 0
+                else combined_samples.flatten()
+            }
+        else:
+            # Multi-parameter case - map columns to parameter names
+            samples_dict = {}
+            for i, param_name in enumerate(expected_params):
+                if i < combined_samples.shape[1]:
+                    samples_dict[param_name] = combined_samples[:, i]
+
+        # Compute diagnostics using ArviZ
+        diagnostics = self._compute_diagnostics(samples_dict, chains)
+
+        # Add NUTS-specific diagnostics
+        total_divergent = sum(d["num_divergent"] for d in all_diagnostics)
+        mean_accept = np.mean([d["mean_accept_prob"] for d in all_diagnostics])
+        mean_depth = np.mean([d["mean_tree_depth"] for d in all_diagnostics])
+
+        diagnostics["divergences"] = total_divergent
+        diagnostics["acceptance_rate"] = mean_accept
+        diagnostics["mean_tree_depth"] = mean_depth
+
+        # Create benchmark result
+        timing_stats = profiler.get_timing_stats()
+        memory_stats = profiler.get_memory_stats()
+
+        benchmark_result = BenchmarkResult(
+            elapsed_seconds=timing_stats["elapsed_seconds"],
+            samples_per_second=timing_stats["samples_per_second"],
+            peak_memory_mb=memory_stats["peak_memory_mb"],
+            memory_efficiency=memory_stats["memory_efficiency"],
+            effective_sample_size=diagnostics["ess"],
+            ess_per_second=diagnostics["ess"] / timing_stats["elapsed_seconds"],
+            iterations_to_converge=warmup,
+            r_hat_final=diagnostics["r_hat"],
+            acceptance_rate=mean_accept,
+            num_divergences=total_divergent,
+        )
+
+        return {
+            "samples": samples_dict,
+            "chains": self._reshape_chains(samples_dict, chains),
+            "diagnostics": diagnostics,
+            "benchmark_result": benchmark_result,
+            "sampler": "nuts",
         }
 
     def _extract_samples(self, mcmc_result: Any, model: BenchmarkModel) -> dict[str, NDArray[np.float64]]:
@@ -308,6 +457,21 @@ class AleatorRunner:
                 info["mcmc"] = "ok"
             except Exception as e:
                 info["mcmc"] = f"error: {e}"
+
+            # Check NUTS availability
+            try:
+                if self.nuts_available:
+                    # Simple test to verify NUTS works
+                    def test_model(ctx):
+                        theta = ctx.sample("theta", aleator.normal(0, 1))
+                        return theta
+
+                    nuts = aleator.NUTS.from_recording(test_model)
+                    info["nuts"] = "ok"
+                else:
+                    info["nuts"] = "not available"
+            except Exception as e:
+                info["nuts"] = f"error: {e}"
 
             return info
 

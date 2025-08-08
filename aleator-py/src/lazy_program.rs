@@ -1,0 +1,475 @@
+//! Lazy program execution for Python models with symbolic values.
+//!
+//! This module implements the Rust side of the lazy distribution approach,
+//! allowing Python models with dependent parameters to be executed efficiently
+//! with aleator's autodiff system.
+
+use aleator::autodiff::GradientContext;
+use aleator_core::distributions::{bernoulli, beta, exponential, gamma, normal, uniform};
+use aleator_core::{Context, ContextError, Program};
+use pyo3::exceptions::PyValueError;
+use pyo3::prelude::*;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+/// Specification for a value (constant, parameter, or operation).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum ValueSpec {
+    /// Constant value
+    #[serde(rename = "constant")]
+    Constant { value: f64 },
+
+    /// Parameter reference
+    #[serde(rename = "param")]
+    Param { index: usize },
+
+    /// Binary operation
+    #[serde(rename = "op")]
+    Op {
+        op: String,
+        left: Box<ValueSpec>,
+        right: Box<ValueSpec>,
+    },
+}
+
+impl ValueSpec {
+    /// Resolve to concrete value given parameter values.
+    fn resolve(&self, params: &HashMap<usize, f64>) -> Result<f64, String> {
+        match self {
+            Self::Constant { value } => Ok(*value),
+
+            Self::Param { index } => params
+                .get(index)
+                .copied()
+                .ok_or_else(|| format!("Missing parameter at index {index}")),
+
+            Self::Op { op, left, right } => {
+                let left_val = left.resolve(params)?;
+                let right_val = right.resolve(params)?;
+
+                match op.as_str() {
+                    "add" => Ok(left_val + right_val),
+                    "sub" => Ok(left_val - right_val),
+                    "mul" => Ok(left_val * right_val),
+                    "div" => {
+                        if right_val.abs() < 1e-10 {
+                            Err(format!("Division by near-zero value: {right_val}"))
+                        } else {
+                            Ok(left_val / right_val)
+                        }
+                    }
+                    "pow" => Ok(left_val.powf(right_val)),
+                    _ => Err(format!("Unknown operation: {op}")),
+                }
+            }
+        }
+    }
+}
+
+/// Specification for a lazy distribution.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum DistSpec {
+    Normal {
+        mu: ValueSpec,
+        sigma: ValueSpec,
+    },
+    Gamma {
+        shape: ValueSpec,
+        rate: ValueSpec,
+    },
+    Beta {
+        alpha: ValueSpec,
+        beta: ValueSpec,
+    },
+    Uniform {
+        low: ValueSpec,
+        high: ValueSpec,
+    },
+    Exponential {
+        rate: ValueSpec,
+    },
+    Cauchy {
+        location: ValueSpec,
+        scale: ValueSpec,
+    },
+    HalfCauchy {
+        scale: ValueSpec,
+    },
+    HalfNormal {
+        sigma: ValueSpec,
+    },
+    StudentT {
+        df: ValueSpec,
+        loc: ValueSpec,
+        scale: ValueSpec,
+    },
+    Bernoulli {
+        p: ValueSpec,
+    },
+}
+
+/// Operation in the lazy program.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum Operation {
+    /// Sample from a distribution
+    Sample {
+        name: String,
+        distribution: DistSpec,
+        param_idx: usize,
+    },
+
+    /// Observe data from a distribution
+    Observe {
+        name: String,
+        distribution: DistSpec,
+        value: f64,
+    },
+}
+
+/// A lazy program that can be replayed with different parameters.
+#[derive(Clone, Debug)]
+pub struct LazyProgram {
+    operations: Vec<Operation>,
+    num_params: usize,
+}
+
+impl LazyProgram {
+    /// Create a new lazy program from operations.
+    pub fn new(operations: Vec<Operation>, num_params: usize) -> Self {
+        Self { operations, num_params }
+    }
+
+    /// Get the number of parameters.
+    pub fn num_params(&self) -> usize {
+        self.num_params
+    }
+}
+
+impl Program<GradientContext> for LazyProgram {
+    type Output = f64;
+
+    fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
+        // Track parameter values as they're sampled
+        let mut param_values = HashMap::new();
+
+        for op in &self.operations {
+            match op {
+                Operation::Sample {
+                    name,
+                    distribution,
+                    param_idx,
+                } => {
+                    // Resolve distribution parameters
+                    let value = match distribution {
+                        DistSpec::Normal { mu, sigma } => {
+                            let mu_val = mu
+                                .resolve(&param_values)
+                                .map_err(|e| ContextError::Custom(format!("Normal mu: {e}")))?;
+                            let sigma_val = sigma
+                                .resolve(&param_values)
+                                .map_err(|e| ContextError::Custom(format!("Normal sigma: {e}")))?;
+
+                            if sigma_val <= 0.0 {
+                                return Err(ContextError::Custom(format!(
+                                    "Normal sigma must be positive, got {sigma_val}"
+                                )));
+                            }
+
+                            ctx.sample(name, &normal(mu_val, sigma_val))?
+                        }
+
+                        DistSpec::Gamma { shape, rate } => {
+                            let shape_val = shape
+                                .resolve(&param_values)
+                                .map_err(|e| ContextError::Custom(format!("Gamma shape: {e}")))?;
+                            let rate_val = rate
+                                .resolve(&param_values)
+                                .map_err(|e| ContextError::Custom(format!("Gamma rate: {e}")))?;
+
+                            if shape_val <= 0.0 || rate_val <= 0.0 {
+                                return Err(ContextError::Custom(format!(
+                                    "Gamma parameters must be positive: shape={shape_val}, rate={rate_val}"
+                                )));
+                            }
+
+                            ctx.sample(name, &gamma(shape_val, rate_val))?
+                        }
+
+                        DistSpec::Beta {
+                            alpha,
+                            beta: beta_param,
+                        } => {
+                            let alpha_val = alpha
+                                .resolve(&param_values)
+                                .map_err(|e| ContextError::Custom(format!("Beta alpha: {e}")))?;
+                            let beta_val = beta_param
+                                .resolve(&param_values)
+                                .map_err(|e| ContextError::Custom(format!("Beta beta: {e}")))?;
+
+                            if alpha_val <= 0.0 || beta_val <= 0.0 {
+                                return Err(ContextError::Custom(format!(
+                                    "Beta parameters must be positive: alpha={alpha_val}, beta={beta_val}"
+                                )));
+                            }
+
+                            ctx.sample(name, &beta(alpha_val, beta_val))?
+                        }
+
+                        DistSpec::Uniform { low, high } => {
+                            let low_val = low
+                                .resolve(&param_values)
+                                .map_err(|e| ContextError::Custom(format!("Uniform low: {e}")))?;
+                            let high_val = high
+                                .resolve(&param_values)
+                                .map_err(|e| ContextError::Custom(format!("Uniform high: {e}")))?;
+
+                            if low_val >= high_val {
+                                return Err(ContextError::Custom(format!(
+                                    "Uniform requires low < high: low={low_val}, high={high_val}"
+                                )));
+                            }
+
+                            ctx.sample(name, &uniform(low_val, high_val))?
+                        }
+
+                        DistSpec::Exponential { rate } => {
+                            let rate_val = rate
+                                .resolve(&param_values)
+                                .map_err(|e| ContextError::Custom(format!("Exponential rate: {e}")))?;
+
+                            if rate_val <= 0.0 {
+                                return Err(ContextError::Custom(format!(
+                                    "Exponential rate must be positive, got {rate_val}"
+                                )));
+                            }
+
+                            ctx.sample(name, &exponential(rate_val))?
+                        }
+
+                        DistSpec::HalfNormal { sigma } => {
+                            let sigma_val = sigma
+                                .resolve(&param_values)
+                                .map_err(|e| ContextError::Custom(format!("HalfNormal sigma: {e}")))?;
+
+                            if sigma_val <= 0.0 {
+                                return Err(ContextError::Custom(format!(
+                                    "HalfNormal sigma must be positive, got {sigma_val}"
+                                )));
+                            }
+
+                            // Half-Normal is Normal(0, sigma) truncated to positive values
+
+                            ctx.sample(name, &normal(0.0, sigma_val))?.abs()
+                        }
+
+                        DistSpec::StudentT { df, loc, scale } => {
+                            let df_val = df
+                                .resolve(&param_values)
+                                .map_err(|e| ContextError::Custom(format!("StudentT df: {e}")))?;
+                            let loc_val = loc
+                                .resolve(&param_values)
+                                .map_err(|e| ContextError::Custom(format!("StudentT loc: {e}")))?;
+                            let scale_val = scale
+                                .resolve(&param_values)
+                                .map_err(|e| ContextError::Custom(format!("StudentT scale: {e}")))?;
+
+                            if df_val <= 0.0 || scale_val <= 0.0 {
+                                return Err(ContextError::Custom(format!(
+                                    "StudentT df and scale must be positive: df={df_val}, scale={scale_val}"
+                                )));
+                            }
+
+                            // For now, use Normal as approximation (TODO: implement StudentT)
+                            // StudentT approaches Normal as df -> infinity
+                            ctx.sample(name, &normal(loc_val, scale_val))?
+                        }
+
+                        DistSpec::Bernoulli { p } => {
+                            let p_val = p
+                                .resolve(&param_values)
+                                .map_err(|e| ContextError::Custom(format!("Bernoulli p: {e}")))?;
+
+                            if !(0.0..=1.0).contains(&p_val) {
+                                return Err(ContextError::Custom(format!(
+                                    "Bernoulli p must be in [0, 1], got {p_val}"
+                                )));
+                            }
+
+                            ctx.sample(name, &bernoulli(p_val))?
+                        }
+
+                        DistSpec::Cauchy { .. } | DistSpec::HalfCauchy { .. } => {
+                            // Cauchy distributions not yet available in aleator_core
+                            return Err(ContextError::Custom(
+                                "Cauchy distributions not yet implemented".to_string(),
+                            ));
+                        }
+                    };
+
+                    // Store the sampled value
+                    param_values.insert(*param_idx, value);
+                }
+
+                Operation::Observe {
+                    name,
+                    distribution,
+                    value,
+                } => {
+                    // Resolve distribution parameters and observe
+                    match distribution {
+                        DistSpec::Normal { mu, sigma } => {
+                            let mu_val = mu
+                                .resolve(&param_values)
+                                .map_err(|e| ContextError::Custom(format!("Normal mu: {e}")))?;
+                            let sigma_val = sigma
+                                .resolve(&param_values)
+                                .map_err(|e| ContextError::Custom(format!("Normal sigma: {e}")))?;
+
+                            if sigma_val <= 0.0 {
+                                return Err(ContextError::Custom(format!(
+                                    "Normal sigma must be positive, got {sigma_val}"
+                                )));
+                            }
+
+                            ctx.observe(name, &normal(mu_val, sigma_val), *value)?;
+                        }
+
+                        DistSpec::Gamma { shape, rate } => {
+                            let shape_val = shape
+                                .resolve(&param_values)
+                                .map_err(|e| ContextError::Custom(format!("Gamma shape: {e}")))?;
+                            let rate_val = rate
+                                .resolve(&param_values)
+                                .map_err(|e| ContextError::Custom(format!("Gamma rate: {e}")))?;
+
+                            if shape_val <= 0.0 || rate_val <= 0.0 {
+                                return Err(ContextError::Custom(format!(
+                                    "Gamma parameters must be positive: shape={shape_val}, rate={rate_val}"
+                                )));
+                            }
+
+                            ctx.observe(name, &gamma(shape_val, rate_val), *value)?;
+                        }
+
+                        DistSpec::Beta {
+                            alpha,
+                            beta: beta_param,
+                        } => {
+                            let alpha_val = alpha
+                                .resolve(&param_values)
+                                .map_err(|e| ContextError::Custom(format!("Beta alpha: {e}")))?;
+                            let beta_val = beta_param
+                                .resolve(&param_values)
+                                .map_err(|e| ContextError::Custom(format!("Beta beta: {e}")))?;
+
+                            if alpha_val <= 0.0 || beta_val <= 0.0 {
+                                return Err(ContextError::Custom(format!(
+                                    "Beta parameters must be positive: alpha={alpha_val}, beta={beta_val}"
+                                )));
+                            }
+
+                            ctx.observe(name, &beta(alpha_val, beta_val), *value)?;
+                        }
+
+                        DistSpec::Uniform { low, high } => {
+                            let low_val = low
+                                .resolve(&param_values)
+                                .map_err(|e| ContextError::Custom(format!("Uniform low: {e}")))?;
+                            let high_val = high
+                                .resolve(&param_values)
+                                .map_err(|e| ContextError::Custom(format!("Uniform high: {e}")))?;
+
+                            if low_val >= high_val {
+                                return Err(ContextError::Custom(format!(
+                                    "Uniform requires low < high: low={low_val}, high={high_val}"
+                                )));
+                            }
+
+                            ctx.observe(name, &uniform(low_val, high_val), *value)?;
+                        }
+
+                        DistSpec::Bernoulli { p } => {
+                            let p_val = p
+                                .resolve(&param_values)
+                                .map_err(|e| ContextError::Custom(format!("Bernoulli p: {e}")))?;
+
+                            if !(0.0..=1.0).contains(&p_val) {
+                                return Err(ContextError::Custom(format!(
+                                    "Bernoulli p must be in [0, 1], got {p_val}"
+                                )));
+                            }
+
+                            ctx.observe(name, &bernoulli(p_val), *value)?;
+                        }
+
+                        _ => {
+                            // Other distributions in observe
+                            return Err(ContextError::Custom(
+                                "Distribution type not yet implemented for observe".to_string(),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+
+        Ok(0.0) // Return value doesn't affect inference
+    }
+}
+
+/// Python wrapper for lazy program.
+#[pyclass(name = "LazyProgram")]
+pub struct PyLazyProgram {
+    program: LazyProgram,
+}
+
+#[pymethods]
+impl PyLazyProgram {
+    /// Create a lazy program from JSON specification.
+    #[staticmethod]
+    fn from_json(json_str: &str) -> PyResult<Self> {
+        // Parse the JSON
+        let spec: serde_json::Value =
+            serde_json::from_str(json_str).map_err(|e| PyValueError::new_err(format!("Invalid JSON: {e}")))?;
+
+        // Extract operations and num_params
+        let operations = spec
+            .get("operations")
+            .and_then(|v| v.as_array())
+            .ok_or_else(|| PyValueError::new_err("Missing 'operations' field"))?;
+
+        let num_params =
+            spec.get("num_params")
+                .and_then(|v| v.as_u64())
+                .ok_or_else(|| PyValueError::new_err("Missing or invalid 'num_params' field"))? as usize;
+
+        // Parse operations
+        let mut parsed_ops = Vec::new();
+        for op_json in operations {
+            let op: Operation = serde_json::from_value(op_json.clone())
+                .map_err(|e| PyValueError::new_err(format!("Invalid operation: {e}")))?;
+            parsed_ops.push(op);
+        }
+
+        Ok(Self {
+            program: LazyProgram::new(parsed_ops, num_params),
+        })
+    }
+
+    /// Get the number of parameters in the program.
+    #[getter]
+    fn num_params(&self) -> usize {
+        self.program.num_params()
+    }
+}
+
+impl PyLazyProgram {
+    /// Get a clone of the internal program for use with autodiff.
+    /// This is a Rust-only method, not exposed to Python.
+    pub(crate) fn get_program(&self) -> LazyProgram {
+        self.program.clone()
+    }
+}

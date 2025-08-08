@@ -90,20 +90,26 @@ class ComparisonResult:
 
     model_name: str
     aleator_result: dict[str, Any] | None
+    aleator_nuts_result: dict[str, Any] | None  # Add NUTS result
     stan_result: dict[str, Any] | None
     pyro_result: dict[str, Any] | None
 
     # Cross-validation results
     aleator_vs_stan: ValidationResult | None = None
     aleator_vs_pyro: ValidationResult | None = None
+    aleator_nuts_vs_stan: ValidationResult | None = None  # NUTS comparison
+    aleator_nuts_vs_pyro: ValidationResult | None = None  # NUTS comparison
     stan_vs_pyro: ValidationResult | None = None
 
     # Performance comparisons
     aleator_vs_stan_perf: dict[str, float] | None = None
     aleator_vs_pyro_perf: dict[str, float] | None = None
+    aleator_nuts_vs_stan_perf: dict[str, float] | None = None  # NUTS performance
+    aleator_nuts_vs_pyro_perf: dict[str, float] | None = None  # NUTS performance
 
     # Analytical validation (if available)
     aleator_vs_analytical: ValidationResult | None = None
+    aleator_nuts_vs_analytical: ValidationResult | None = None  # NUTS validation
     stan_vs_analytical: ValidationResult | None = None
     pyro_vs_analytical: ValidationResult | None = None
 
@@ -202,6 +208,29 @@ class BenchmarkComparison:
             aleator_result = None
             self.console.print(f" ✗ Error: {e}", style="red")
 
+        # Run Aleator with NUTS (if available)
+        aleator_nuts_result = None
+        if self.aleator_runner.nuts_available:
+            self.console.print("   Running Aleator (NUTS)...", end="")
+            start_time = time.time()
+            try:
+                # NUTS configuration
+                nuts_params = {
+                    "chains": mcmc_config.get("chains", 4),
+                    "warmup": mcmc_config.get("warmup", 1000),
+                    "samples": mcmc_config.get("samples", 1000),
+                    "seed": mcmc_config.get("seed"),
+                    "target_accept_prob": mcmc_config.get("target_accept_prob", 0.8),
+                    "max_tree_depth": mcmc_config.get("max_tree_depth", 10),
+                }
+
+                aleator_nuts_result = self.aleator_runner.run_nuts(model, **nuts_params)
+                aleator_nuts_result["algorithm"] = "NUTS"  # Add algorithm indicator
+                nuts_time = time.time() - start_time
+                self.console.print(f" ✓ ({nuts_time:.1f}s)", style="green")
+            except Exception as e:
+                self.console.print(f" ✗ Error: {e}", style="red")
+
         # Run Stan with NUTS
         stan_result = None
         if self.stan_runner:
@@ -253,6 +282,7 @@ class BenchmarkComparison:
         comparison_result = ComparisonResult(
             model_name=model.name,
             aleator_result=aleator_result,
+            aleator_nuts_result=aleator_nuts_result,
             stan_result=stan_result,
             pyro_result=pyro_result,
         )
@@ -308,6 +338,57 @@ class BenchmarkComparison:
                     pyro_result["benchmark_result"],
                 )
 
+        # Add NUTS comparisons
+        if aleator_nuts_result and stan_result:
+            # Safely extract samples from both implementations
+            nuts_samples = _safe_extract_samples(aleator_nuts_result, model)
+            stan_samples = _safe_extract_samples(stan_result, model)
+
+            # Find common parameters (use first common parameter)
+            common_params = set(nuts_samples.keys()) & set(stan_samples.keys())
+            if common_params:
+                param_name = next(iter(common_params))
+
+                # Extract chain data if available
+                nuts_chain_data = _safe_extract_chains(aleator_nuts_result, param_name)
+                stan_chain_data = _safe_extract_chains(stan_result, param_name)
+
+                comparison_result.aleator_nuts_vs_stan = validate_posterior_equivalence(
+                    nuts_samples[param_name],
+                    stan_samples[param_name],
+                    nuts_chain_data,
+                    stan_chain_data,
+                )
+                comparison_result.aleator_nuts_vs_stan_perf = compare_performance(
+                    aleator_nuts_result["benchmark_result"],
+                    stan_result["benchmark_result"],
+                )
+
+        if aleator_nuts_result and pyro_result:
+            # Safely extract samples from both implementations
+            nuts_samples = _safe_extract_samples(aleator_nuts_result, model)
+            pyro_samples = _safe_extract_samples(pyro_result, model)
+
+            # Find common parameters (use first common parameter)
+            common_params = set(nuts_samples.keys()) & set(pyro_samples.keys())
+            if common_params:
+                param_name = next(iter(common_params))
+
+                # Extract chain data if available
+                nuts_chain_data = _safe_extract_chains(aleator_nuts_result, param_name)
+                pyro_chain_data = _safe_extract_chains(pyro_result, param_name)
+
+                comparison_result.aleator_nuts_vs_pyro = validate_posterior_equivalence(
+                    nuts_samples[param_name],
+                    pyro_samples[param_name],
+                    nuts_chain_data,
+                    pyro_chain_data,
+                )
+                comparison_result.aleator_nuts_vs_pyro_perf = compare_performance(
+                    aleator_nuts_result["benchmark_result"],
+                    pyro_result["benchmark_result"],
+                )
+
         if stan_result and pyro_result:
             # Safely extract samples from both implementations
             stan_samples = _safe_extract_samples(stan_result, model)
@@ -346,6 +427,25 @@ class BenchmarkComparison:
                         analytical_samples = rng.normal(analytical.mean, analytical.std, len(aleator_param_samples))
                         comparison_result.aleator_vs_analytical = validate_posterior_equivalence(
                             aleator_param_samples,
+                            analytical_samples,
+                            true_value=analytical.mean if isinstance(analytical.mean, float) else None,
+                        )
+
+            # Add NUTS analytical validation
+            if aleator_nuts_result:
+                # Safely extract samples
+                nuts_samples = _safe_extract_samples(aleator_nuts_result, model)
+                if nuts_samples:
+                    # Get the first parameter's samples
+                    param_name = next(iter(nuts_samples.keys()))
+                    nuts_param_samples = nuts_samples[param_name]
+
+                    if len(nuts_param_samples) > 0:
+                        # Use modern RNG for reproducible analytical samples
+                        rng = np.random.default_rng(42)
+                        analytical_samples = rng.normal(analytical.mean, analytical.std, len(nuts_param_samples))
+                        comparison_result.aleator_nuts_vs_analytical = validate_posterior_equivalence(
+                            nuts_param_samples,
                             analytical_samples,
                             true_value=analytical.mean if isinstance(analytical.mean, float) else None,
                         )
@@ -471,11 +571,23 @@ class BenchmarkComparison:
         table.add_column("Time (s)", justify="right")
         table.add_column("Memory (MB)", justify="right")
 
-        # Add Aleator row
+        # Add Aleator MH row
         if result.aleator_result:
             bench = result.aleator_result["benchmark_result"]
             table.add_row(
-                "Aleator",
+                "Aleator (MH)",
+                f"{bench.effective_sample_size:.0f}",
+                f"{bench.ess_per_second:.1f}",
+                f"{bench.r_hat_final:.3f}",
+                f"{bench.elapsed_seconds:.1f}",
+                f"{bench.peak_memory_mb:.1f}",
+            )
+
+        # Add Aleator NUTS row
+        if result.aleator_nuts_result:
+            bench = result.aleator_nuts_result["benchmark_result"]
+            table.add_row(
+                "Aleator (NUTS)",
                 f"{bench.effective_sample_size:.0f}",
                 f"{bench.ess_per_second:.1f}",
                 f"{bench.r_hat_final:.3f}",
@@ -513,12 +625,22 @@ class BenchmarkComparison:
         if result.aleator_vs_stan:
             validation = result.aleator_vs_stan
             status = "✓" if validation.is_mathematically_equivalent() else "✗"
-            self.console.print(f"   Aleator vs Stan: {status} (KS p-value: {validation.ks_test_p_value:.3f})")
+            self.console.print(f"   Aleator (MH) vs Stan: {status} (KS p-value: {validation.ks_test_p_value:.3f})")
+
+        if result.aleator_nuts_vs_stan:
+            validation = result.aleator_nuts_vs_stan
+            status = "✓" if validation.is_mathematically_equivalent() else "✗"
+            self.console.print(f"   Aleator (NUTS) vs Stan: {status} (KS p-value: {validation.ks_test_p_value:.3f})")
 
         if result.aleator_vs_pyro:
             validation = result.aleator_vs_pyro
             status = "✓" if validation.is_mathematically_equivalent() else "✗"
-            self.console.print(f"   Aleator vs Pyro: {status} (KS p-value: {validation.ks_test_p_value:.3f})")
+            self.console.print(f"   Aleator (MH) vs Pyro: {status} (KS p-value: {validation.ks_test_p_value:.3f})")
+
+        if result.aleator_nuts_vs_pyro:
+            validation = result.aleator_nuts_vs_pyro
+            status = "✓" if validation.is_mathematically_equivalent() else "✗"
+            self.console.print(f"   Aleator (NUTS) vs Pyro: {status} (KS p-value: {validation.ks_test_p_value:.3f})")
 
     def generate_summary_report(self, results: list[ComparisonResult]) -> None:
         """Generate comprehensive summary report."""
