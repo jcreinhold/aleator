@@ -25,6 +25,7 @@ struct PyNUTSModel {
     /// Python callable representing the model
     model_fn: Arc<PyObject>,
     /// Number of parameters (must be specified upfront for NUTS)
+    #[allow(dead_code)] // Used implicitly in Program trait implementation for dimensionality
     num_params: usize,
 }
 
@@ -77,7 +78,7 @@ struct PyGradientContext {
 impl PyGradientContext {
     fn new(ctx: &mut GradientContext) -> Self {
         Self {
-            ctx: ctx as *mut GradientContext,
+            ctx: std::ptr::from_mut(ctx),
         }
     }
 }
@@ -221,6 +222,7 @@ impl PyNUTS {
     ///     >>> results = nuts.sample(1000, 2000)
     #[classmethod]
     #[pyo3(signature = (model, *, target_accept_prob=0.8, max_tree_depth=10))]
+    #[allow(clippy::needless_pass_by_value)] // PyObject needs ownership for PyO3 API
     fn from_recording(
         _cls: &Bound<'_, PyType>,
         py: Python<'_>,
@@ -315,7 +317,7 @@ impl PyNUTS {
             return Err(PyValueError::new_err("No model specified"));
         };
 
-        Ok(PyNUTSResults::from_rust(results))
+        Ok(PyNUTSResults::from_rust(&results))
     }
 }
 
@@ -337,7 +339,7 @@ pub struct PyNUTSResults {
 }
 
 impl PyNUTSResults {
-    fn from_rust(results: NutsSamplingResults) -> Self {
+    fn from_rust(results: &NutsSamplingResults) -> Self {
         // Convert samples to Python-friendly format
         let samples: Vec<Vec<f64>> = results
             .samples
@@ -357,6 +359,7 @@ impl PyNUTSResults {
 #[pymethods]
 impl PyNUTSResults {
     /// Get parameter means.
+    #[allow(clippy::indexing_slicing)] // Bounds checked by is_empty() and index range
     fn means(&self) -> Vec<f64> {
         if self.samples.is_empty() {
             return vec![];
@@ -371,6 +374,7 @@ impl PyNUTSResults {
     }
 
     /// Get parameter standard deviations.
+    #[allow(clippy::indexing_slicing)] // Bounds checked by is_empty() and means() construction
     fn stds(&self) -> Vec<f64> {
         if self.samples.is_empty() {
             return vec![];

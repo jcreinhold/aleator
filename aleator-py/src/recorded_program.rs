@@ -11,6 +11,7 @@ use aleator_core::{Context, ContextError, Program};
 impl Program<GradientContext> for RecordedProgram {
     type Output = f64;
 
+    #[allow(clippy::indexing_slicing)] // All indices are bounds-checked by match guards
     fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
         // Track sampled values for use in observe operations
         let mut param_values = vec![0.0; self.num_params];
@@ -32,8 +33,7 @@ impl Program<GradientContext> for RecordedProgram {
                         "Bernoulli" if !params.is_empty() => ctx.sample(name.as_str(), &bernoulli(params[0]))?,
                         _ => {
                             return Err(ContextError::Custom(format!(
-                                "Unsupported distribution type: {}",
-                                dist_type
+                                "Unsupported distribution type: {dist_type}"
                             )));
                         }
                     };
@@ -84,8 +84,7 @@ impl Program<GradientContext> for RecordedProgram {
                         }
                         _ => {
                             return Err(ContextError::Custom(format!(
-                                "Unsupported distribution type for observe: {}",
-                                dist_type
+                                "Unsupported distribution type for observe: {dist_type}"
                             )));
                         }
                     }

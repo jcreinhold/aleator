@@ -31,7 +31,7 @@ impl TrackedValue {
     /// String representation
     fn __repr__(&self) -> String {
         match self.param_idx {
-            Some(idx) => format!("TrackedValue(value={}, param_idx={})", self.value, idx),
+            Some(idx) => format!("TrackedValue(value={}, param_idx={idx})", self.value),
             None => format!("TrackedValue(value={}, constant)", self.value),
         }
     }
@@ -40,7 +40,7 @@ impl TrackedValue {
     fn __add__(&self, other: &Bound<'_, PyAny>) -> PyResult<f64> {
         if let Ok(val) = other.extract::<f64>() {
             Ok(self.value + val)
-        } else if let Ok(tracked) = other.extract::<PyRef<TrackedValue>>() {
+        } else if let Ok(tracked) = other.extract::<PyRef<Self>>() {
             Ok(self.value + tracked.value)
         } else {
             Err(PyTypeError::new_err("Cannot add to TrackedValue"))
@@ -51,7 +51,7 @@ impl TrackedValue {
     fn __mul__(&self, other: &Bound<'_, PyAny>) -> PyResult<f64> {
         if let Ok(val) = other.extract::<f64>() {
             Ok(self.value * val)
-        } else if let Ok(tracked) = other.extract::<PyRef<TrackedValue>>() {
+        } else if let Ok(tracked) = other.extract::<PyRef<Self>>() {
             Ok(self.value * tracked.value)
         } else {
             Err(PyTypeError::new_err("Cannot multiply TrackedValue"))
@@ -96,6 +96,12 @@ pub struct PyRecordingContext {
     current_param_idx: usize,
 }
 
+impl Default for PyRecordingContext {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[pymethods]
 impl PyRecordingContext {
     /// Create a new recording context.
@@ -111,6 +117,7 @@ impl PyRecordingContext {
     ///
     /// Returns a TrackedValue that knows its parameter index.
     #[pyo3(signature = (name, distribution))]
+    #[allow(clippy::arithmetic_side_effects)] // Simple counter increment cannot overflow in practice
     fn sample(&mut self, name: &str, distribution: &Bound<'_, PyAny>) -> PyResult<TrackedValue> {
         // Extract distribution type and parameters
         let (dist_type, params) = if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
