@@ -19,6 +19,7 @@ pub mod metropolis_hastings;
 pub mod nuts;
 pub mod simd;
 pub mod smc;
+pub mod transforms;
 
 // Legacy profiling module (may need to be refactored)
 pub mod profiling;

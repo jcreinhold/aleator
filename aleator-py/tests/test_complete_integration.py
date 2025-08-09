@@ -2,6 +2,8 @@
 
 import json
 
+import numpy as np
+
 import aleator as al
 from aleator.lazy_distributions import Bernoulli, Beta, Gamma, Normal
 from aleator.recording_context import RecordingContext
@@ -107,8 +109,6 @@ def test_complete_workflow():
     print(f"  - Mean tree depth: {results.mean_tree_depth:.2f}")
 
     # Step 7: Analyze posterior
-    import numpy as np
-
     samples_array = np.array(results.samples)
     mu_samples = samples_array[:, 0]
     tau_samples = samples_array[:, 1]
@@ -208,8 +208,6 @@ def test_hierarchical_model():
     print(f"  - Mean acceptance: {results.mean_accept_prob:.3f}")
 
     # Analyze group means
-    import numpy as np
-
     samples_array = np.array(results.samples)
 
     mu_global_samples = samples_array[:, 0]
@@ -265,8 +263,6 @@ def test_beta_bernoulli_model():
     results = nuts.sample(warmup=500, samples=1000)
 
     # Analyze
-    import numpy as np
-
     theta_samples = np.array([s[0] for s in results.samples])
 
     print("\nPosterior for theta:")

@@ -277,8 +277,8 @@ class TestPerformance:
             sigma = ctx.sample("sigma", Gamma(2, 2))
 
             # Large dataset
-            np.random.seed(42)
-            data = list(np.random.normal(1.5, 0.5, 1000))
+            rng = np.random.Generator(np.random.PCG64(42))
+            data = list(rng.normal(1.5, 0.5, 1000))
             ctx.observe("y", Normal(mu, sigma), data)
 
         recording_ctx = RecordingContext()

@@ -40,7 +40,7 @@ def benchmark_nuts_compilation():
     # Second run - uses compiled code
     print("\nSecond run (uses compiled code):")
     start = time.time()
-    results2 = nuts.sample(warmup=100, samples=200)
+    nuts.sample(warmup=100, samples=200)
     second_time = time.time() - start
     print(f"  Time: {second_time:.3f}s")
     print(f"  Speedup: {first_time / second_time:.1f}x")
@@ -48,7 +48,7 @@ def benchmark_nuts_compilation():
     # Third run - still fast
     print("\nThird run (still uses compiled code):")
     start = time.time()
-    results3 = nuts.sample(warmup=100, samples=200)
+    nuts.sample(warmup=100, samples=200)
     third_time = time.time() - start
     print(f"  Time: {third_time:.3f}s")
     print(f"  Speedup vs first: {first_time / third_time:.1f}x")
@@ -81,7 +81,7 @@ def benchmark_vs_callback():
 
     print("\nNUTS with JIT compilation:")
     start = time.time()
-    nuts_results = nuts.sample(warmup=100, samples=500)
+    nuts.sample(warmup=100, samples=500)
     nuts_time = time.time() - start
     print(f"  Total time: {nuts_time:.3f}s")
     print(f"  Samples/second: {500 / nuts_time:.0f}")
@@ -92,7 +92,7 @@ def benchmark_vs_callback():
     config = aleator.MCMCConfig(chains=1, warmup=100, samples=500, initial_method=aleator.from_prior())
 
     start = time.time()
-    mh_results = mh.sample(model, config)
+    mh.sample(model, config)
     mh_time = time.time() - start
     print(f"  Total time: {mh_time:.3f}s")
     print(f"  Samples/second: {500 / mh_time:.0f}")

@@ -12,8 +12,8 @@ from aleator.lazy_distributions import (
     Normal,
     Uniform,
 )
-from aleator.recording_context import RecordingContext, ValidationError
-from aleator.symbolic import Symbolic, SymbolicOp
+from aleator.recording_context import RecordingContext, ValidationError, validate_model
+from aleator.symbolic import Symbolic, SymbolicOp, to_rust_value_spec
 
 
 class TestSymbolicValues:
@@ -67,8 +67,6 @@ class TestSymbolicValues:
 
     def test_rust_value_spec_generation(self):
         """Test generation of Rust value specifications."""
-        from aleator.symbolic import to_rust_value_spec
-
         # Constant
         spec = to_rust_value_spec(5.0)
         assert spec == {"type": "constant", "value": 5.0}
@@ -262,8 +260,6 @@ class TestModelValidation:
 
     def test_empty_model_validation(self):
         """Test validation of empty models."""
-        from aleator.recording_context import validate_model
-
         ctx = RecordingContext()
 
         with pytest.raises(ValidationError) as exc:
@@ -272,8 +268,6 @@ class TestModelValidation:
 
     def test_no_observations_validation(self):
         """Test validation of models without observations."""
-        from aleator.recording_context import validate_model
-
         ctx = RecordingContext()
         ctx.sample("mu", Normal(0, 1))
 
@@ -283,8 +277,6 @@ class TestModelValidation:
 
     def test_duplicate_names_validation(self):
         """Test validation of duplicate parameter names."""
-        from aleator.recording_context import validate_model
-
         ctx = RecordingContext()
         ctx.param_names = ["mu", "sigma", "mu"]  # Duplicate
         ctx.param_count = 3
@@ -296,8 +288,6 @@ class TestModelValidation:
 
     def test_valid_model(self):
         """Test validation of a valid model."""
-        from aleator.recording_context import validate_model
-
         ctx = RecordingContext()
         mu = ctx.sample("mu", Normal(0, 1))
         ctx.observe("y", Normal(mu, 1), 2.5)
@@ -372,8 +362,6 @@ class TestEdgeCases:
 
     def test_complex_arithmetic_chains(self):
         """Test complex chains of arithmetic operations."""
-        from aleator.symbolic import to_rust_value_spec
-        
         a = Symbolic("a", 0)
         b = Symbolic("b", 1)
         c = Symbolic("c", 2)

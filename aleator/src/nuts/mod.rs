@@ -142,6 +142,7 @@ pub mod monitor;
 pub mod parallel;
 pub mod robust_evaluation;
 pub mod sampler;
+pub mod trajectory;
 pub mod tree;
 
 // Re-export main API for convenient use

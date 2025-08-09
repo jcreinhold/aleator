@@ -42,7 +42,7 @@ fn main() {
     // Start from unconstrained space (0.0 maps to exp(0) = 1.0 in constrained space)
     let initial_position = ParameterVector::from_slice(&[0.0]);
 
-    let results = sampler.run(initial_position, 1000, 1000, &adapter).unwrap();
+    let results = sampler.run(initial_position, 2000, 2000, &adapter).unwrap();
 
     println!("Sampling completed!");
     println!("Number of samples: {}", results.samples.len());

@@ -134,17 +134,54 @@ pub enum Operation {
 pub struct LazyProgram {
     operations: Vec<Operation>,
     num_params: usize,
+    /// Track which parameters need transforms (distribution type for each param)
+    param_transforms: Vec<Option<String>>,
 }
 
 impl LazyProgram {
     /// Create a new lazy program from operations.
     pub fn new(operations: Vec<Operation>, num_params: usize) -> Self {
-        Self { operations, num_params }
+        // Determine transforms for each parameter
+        let mut param_transforms = vec![None; num_params];
+
+        for op in &operations {
+            if let Operation::Sample {
+                distribution,
+                param_idx,
+                ..
+            } = op
+            {
+                if *param_idx < num_params {
+                    // Record the distribution type for this parameter
+                    if let Some(transform) = param_transforms.get_mut(*param_idx) {
+                        *transform = Some(match distribution {
+                            DistSpec::Beta { .. } => "Beta".to_string(),
+                            DistSpec::Gamma { .. } => "Gamma".to_string(),
+                            DistSpec::Exponential { .. } => "Exponential".to_string(),
+                            DistSpec::HalfNormal { .. } => "HalfNormal".to_string(),
+                            DistSpec::HalfCauchy { .. } => "HalfCauchy".to_string(),
+                            _ => "Identity".to_string(),
+                        });
+                    }
+                }
+            }
+        }
+
+        Self {
+            operations,
+            num_params,
+            param_transforms,
+        }
     }
 
     /// Get the number of parameters.
     pub fn num_params(&self) -> usize {
         self.num_params
+    }
+
+    /// Get transform types for parameters.
+    pub fn param_transforms(&self) -> &[Option<String>] {
+        &self.param_transforms
     }
 }
 
@@ -443,7 +480,7 @@ impl PyLazyProgram {
 
         let num_params =
             spec.get("num_params")
-                .and_then(|v| v.as_u64())
+                .and_then(serde_json::Value::as_u64)
                 .ok_or_else(|| PyValueError::new_err("Missing or invalid 'num_params' field"))? as usize;
 
         // Parse operations
@@ -463,6 +500,12 @@ impl PyLazyProgram {
     #[getter]
     fn num_params(&self) -> usize {
         self.program.num_params()
+    }
+
+    /// Get the parameter transforms for debugging.
+    #[getter]
+    fn param_transforms(&self) -> Vec<Option<String>> {
+        self.program.param_transforms().to_vec()
     }
 }
 

@@ -4,13 +4,17 @@ These distributions don't validate parameters during construction, allowing
 them to work with symbolic values during model recording.
 """
 
+from __future__ import annotations
+
+from typing import Any
+
 from .symbolic import SymbolicValue, ensure_symbolic, to_rust_value_spec
 
 
 class LazyDistribution:
     """Base class for lazy distributions."""
 
-    def to_rust_spec(self) -> dict:
+    def to_rust_spec(self) -> dict[str, Any]:
         """Convert to specification for Rust deserialization.
 
         Returns:
@@ -40,7 +44,8 @@ class Normal(LazyDistribution):
         self.mu = ensure_symbolic(mu)
         self.sigma = ensure_symbolic(sigma)
 
-    def to_rust_spec(self) -> dict:
+    def to_rust_spec(self) -> dict[str, Any]:
+        """Convert to Rust specification format."""
         return {"type": "Normal", "mu": to_rust_value_spec(self.mu), "sigma": to_rust_value_spec(self.sigma)}
 
     def __repr__(self) -> str:
@@ -64,7 +69,8 @@ class Gamma(LazyDistribution):
         self.shape = ensure_symbolic(shape)
         self.rate = ensure_symbolic(rate)
 
-    def to_rust_spec(self) -> dict:
+    def to_rust_spec(self) -> dict[str, Any]:
+        """Convert to Rust specification format."""
         return {"type": "Gamma", "shape": to_rust_value_spec(self.shape), "rate": to_rust_value_spec(self.rate)}
 
     def __repr__(self) -> str:
@@ -88,7 +94,8 @@ class Beta(LazyDistribution):
         self.alpha = ensure_symbolic(alpha)
         self.beta = ensure_symbolic(beta)
 
-    def to_rust_spec(self) -> dict:
+    def to_rust_spec(self) -> dict[str, Any]:
+        """Convert to Rust specification format."""
         return {"type": "Beta", "alpha": to_rust_value_spec(self.alpha), "beta": to_rust_value_spec(self.beta)}
 
     def __repr__(self) -> str:
@@ -112,7 +119,8 @@ class Uniform(LazyDistribution):
         self.low = ensure_symbolic(low)
         self.high = ensure_symbolic(high)
 
-    def to_rust_spec(self) -> dict:
+    def to_rust_spec(self) -> dict[str, Any]:
+        """Convert to Rust specification format."""
         return {"type": "Uniform", "low": to_rust_value_spec(self.low), "high": to_rust_value_spec(self.high)}
 
     def __repr__(self) -> str:
@@ -134,7 +142,8 @@ class Exponential(LazyDistribution):
         """
         self.rate = ensure_symbolic(rate)
 
-    def to_rust_spec(self) -> dict:
+    def to_rust_spec(self) -> dict[str, Any]:
+        """Convert to Rust specification format."""
         return {"type": "Exponential", "rate": to_rust_value_spec(self.rate)}
 
     def __repr__(self) -> str:
@@ -158,7 +167,8 @@ class Cauchy(LazyDistribution):
         self.location = ensure_symbolic(location)
         self.scale = ensure_symbolic(scale)
 
-    def to_rust_spec(self) -> dict:
+    def to_rust_spec(self) -> dict[str, Any]:
+        """Convert to Rust specification format."""
         return {
             "type": "Cauchy",
             "location": to_rust_value_spec(self.location),
@@ -185,7 +195,8 @@ class HalfCauchy(LazyDistribution):
         """
         self.scale = ensure_symbolic(scale)
 
-    def to_rust_spec(self) -> dict:
+    def to_rust_spec(self) -> dict[str, Any]:
+        """Convert to Rust specification format."""
         return {"type": "HalfCauchy", "scale": to_rust_value_spec(self.scale)}
 
     def __repr__(self) -> str:
@@ -207,7 +218,8 @@ class HalfNormal(LazyDistribution):
         """
         self.sigma = ensure_symbolic(sigma)
 
-    def to_rust_spec(self) -> dict:
+    def to_rust_spec(self) -> dict[str, Any]:
+        """Convert to Rust specification format."""
         return {"type": "HalfNormal", "sigma": to_rust_value_spec(self.sigma)}
 
     def __repr__(self) -> str:
@@ -238,7 +250,8 @@ class StudentT(LazyDistribution):
         self.loc = ensure_symbolic(loc)
         self.scale = ensure_symbolic(scale)
 
-    def to_rust_spec(self) -> dict:
+    def to_rust_spec(self) -> dict[str, Any]:
+        """Convert to Rust specification format."""
         return {
             "type": "StudentT",
             "df": to_rust_value_spec(self.df),
@@ -265,7 +278,8 @@ class Bernoulli(LazyDistribution):
         """
         self.p = ensure_symbolic(p)
 
-    def to_rust_spec(self) -> dict:
+    def to_rust_spec(self) -> dict[str, Any]:
+        """Convert to Rust specification format."""
         return {"type": "Bernoulli", "p": to_rust_value_spec(self.p)}
 
     def __repr__(self) -> str:
@@ -278,7 +292,7 @@ class Categorical(LazyDistribution):
     Discrete distribution over K categories.
     """
 
-    def __init__(self, probs: list | SymbolicValue):
+    def __init__(self, probs: list[SymbolicValue | float] | SymbolicValue):
         """Initialize Categorical distribution.
 
         Args:
@@ -287,12 +301,13 @@ class Categorical(LazyDistribution):
         """
         # Handle list of probabilities
         if isinstance(probs, list):
-            self.probs = [ensure_symbolic(p) for p in probs]
+            self.probs: list[SymbolicValue] | SymbolicValue = [ensure_symbolic(p) for p in probs]
         else:
             # Single symbolic value representing all probabilities
             self.probs = ensure_symbolic(probs)
 
-    def to_rust_spec(self) -> dict:
+    def to_rust_spec(self) -> dict[str, Any]:
+        """Convert to Rust specification format."""
         if isinstance(self.probs, list):
             return {"type": "Categorical", "probs": [to_rust_value_spec(p) for p in self.probs]}
         else:
@@ -317,7 +332,8 @@ class Poisson(LazyDistribution):
         """
         self.rate = ensure_symbolic(rate)
 
-    def to_rust_spec(self) -> dict:
+    def to_rust_spec(self) -> dict[str, Any]:
+        """Convert to Rust specification format."""
         return {"type": "Poisson", "rate": to_rust_value_spec(self.rate)}
 
     def __repr__(self) -> str:
@@ -341,7 +357,8 @@ class Binomial(LazyDistribution):
         self.n = ensure_symbolic(n)
         self.p = ensure_symbolic(p)
 
-    def to_rust_spec(self) -> dict:
+    def to_rust_spec(self) -> dict[str, Any]:
+        """Convert to Rust specification format."""
         return {"type": "Binomial", "n": to_rust_value_spec(self.n), "p": to_rust_value_spec(self.p)}
 
     def __repr__(self) -> str:
@@ -401,7 +418,7 @@ def bernoulli(p: float | SymbolicValue) -> Bernoulli:
     return Bernoulli(p)
 
 
-def categorical(probs: list | SymbolicValue) -> Categorical:
+def categorical(probs: list[SymbolicValue | float] | SymbolicValue) -> Categorical:
     """Create a Categorical distribution."""
     return Categorical(probs)
 

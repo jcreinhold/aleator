@@ -1,5 +1,7 @@
 """Simple demonstration of NUTS with JIT compilation."""
 
+import time
+
 import numpy as np
 
 import aleator
@@ -67,10 +69,8 @@ def main():
     print("Demonstrating compilation caching:")
     print("\nRunning again with same model (uses cached compilation)...")
 
-    import time
-
     start = time.time()
-    results2 = nuts.sample(warmup=100, samples=200)
+    nuts.sample(warmup=100, samples=200)
     elapsed = time.time() - start
 
     print(f"  - Time for 300 iterations: {elapsed:.3f}s")

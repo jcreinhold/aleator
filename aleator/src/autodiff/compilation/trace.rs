@@ -5,6 +5,7 @@
 use aleator_core::Address;
 use fxhash::FxHashMap;
 
+use crate::autodiff::parameter_space::{ConstrainedParam, UnconstrainedParam};
 use crate::autodiff::signature::{OpType, StructuralOp, StructuralSignature};
 
 /// A recorded operation in the computational graph.
@@ -21,6 +22,12 @@ pub enum TraceOp {
         params: Vec<f64>,
         /// Index where the sampled value is stored.
         result_idx: usize,
+        /// The unconstrained parameter for NUTS/HMC storage.
+        unconstrained_param: UnconstrainedParam,
+        /// The constrained parameter for distribution computation (if transformed).
+        constrained_param: Option<ConstrainedParam>,
+        /// Transform type applied (if any): "exp", "sigmoid", "identity", etc.
+        transform_type: Option<String>,
     },
 
     /// Observe a value from a distribution.
@@ -197,7 +204,16 @@ impl TraceTape {
     }
 
     /// Record a sample operation.
-    pub fn record_sample(&mut self, address: Address, distribution: &str, params: Vec<f64>, value: f64) -> usize {
+    pub fn record_sample(
+        &mut self,
+        address: Address,
+        distribution: &str,
+        params: Vec<f64>,
+        value: f64,
+        unconstrained_param: UnconstrainedParam,
+        constrained_param: Option<ConstrainedParam>,
+        transform_type: Option<String>,
+    ) -> usize {
         let param_idx = self.num_params;
         self.num_params += 1;
         self.address_map.insert(address, param_idx);
@@ -219,6 +235,9 @@ impl TraceTape {
             distribution: distribution.to_string(),
             params,
             result_idx,
+            unconstrained_param,
+            constrained_param,
+            transform_type,
         });
 
         param_idx
@@ -288,53 +307,9 @@ impl TraceTape {
         result_idx
     }
 
-    /// Record a parameter transform for gradient computation.
-    ///
-    /// This records transform operations applied to NUTS parameters
-    /// to enable proper gradient computation through the transform.
-    pub fn record_transform(
-        &mut self,
-        param_idx: usize,
-        unconstrained: f64,
-        constrained: f64,
-        transform: crate::autodiff::transforms::TransformType,
-    ) {
-        use crate::autodiff::transforms::TransformType;
-
-        let input = TraceValue::Param(param_idx);
-        let output_idx = self.next_intermediate;
-        self.next_intermediate += 1;
-        self.values.push(constrained);
-        let output = TraceValue::Intermediate(output_idx);
-
-        let op = match transform {
-            TransformType::Exp => TraceOp::Exp {
-                operand: input,
-                result_idx: output_idx,
-            },
-            TransformType::Sigmoid => TraceOp::Sigmoid { input, output },
-            TransformType::Log => TraceOp::Log {
-                operand: input,
-                result_idx: output_idx,
-            },
-            TransformType::Logit => TraceOp::Logit { input, output },
-            TransformType::Softplus => TraceOp::Softplus { input, output },
-            _ => {
-                // For identity or unsupported transforms, don't record
-                return;
-            }
-        };
-
-        self.operations.push(op);
-
-        tracing::trace!(
-            "Recorded transform: param[{}] = {} -> {} via {:?}",
-            param_idx,
-            unconstrained,
-            constrained,
-            transform
-        );
-    }
+    // Transform recording removed - now handled by unified transform system
+    // The unified transform system in crate::transforms handles all
+    // parameter transformations consistently
 
     /// Get the total log probability.
     pub const fn total_log_prob(&self) -> f64 {

@@ -121,7 +121,7 @@ The tree building process is the heart of NUTS:
 
 ```rust
 pub struct TreeBuilder {
-    energy_threshold: f64,  // For divergence detection
+    energy_threshold: f64, // For divergence detection
 }
 
 impl TreeBuilder {
@@ -226,11 +226,11 @@ Core state representation combining position and momentum:
 
 ```rust
 pub struct HamiltonianState {
-    pub position: ParameterVector,  // θ
-    pub momentum: ParameterVector,  // p
-    pub log_prob: f64,              // log π(θ)
-    pub gradient: ParameterVector,  // ∇log π(θ)
-    pub energy: f64,                // H(θ, p)
+    pub position: ParameterVector, // θ
+    pub momentum: ParameterVector, // p
+    pub log_prob: f64,             // log π(θ)
+    pub gradient: ParameterVector, // ∇log π(θ)
+    pub energy: f64,               // H(θ, p)
 }
 ```
 
@@ -245,9 +245,11 @@ pub struct LeapfrogIntegrator {
 }
 
 impl LeapfrogIntegrator {
-    pub fn step(&self, state: &HamiltonianState, model: &dyn LogProbabilityModel)
-        -> NutsResult<HamiltonianState>
-    {
+    pub fn step(
+        &self,
+        state: &HamiltonianState,
+        model: &dyn LogProbabilityModel,
+    ) -> NutsResult<HamiltonianState> {
         // 1. Half momentum step
         // 2. Full position step
         // 3. Half momentum step
@@ -323,9 +325,9 @@ pub struct AdaptationWindow {
 }
 
 pub enum WindowType {
-    FastAdaptation,    // Adapt step size only
-    SlowAdaptation,    // Adapt step size and mass matrix
-    Sampling,          // No adaptation
+    FastAdaptation, // Adapt step size only
+    SlowAdaptation, // Adapt step size and mass matrix
+    Sampling,       // No adaptation
 }
 ```
 
@@ -337,8 +339,10 @@ NUTS seamlessly integrates with aleator's autodiff system through the `LogProbab
 
 ```rust
 pub trait LogProbabilityModel: Send + Sync {
-    fn log_prob_and_gradient(&self, position: &ParameterVector)
-        -> NutsResult<(f64, ParameterVector)>;
+    fn log_prob_and_gradient(
+        &self,
+        position: &ParameterVector,
+    ) -> NutsResult<(f64, ParameterVector)>;
 
     fn dimension(&self) -> usize;
 }
@@ -351,11 +355,12 @@ The adapter bridges autodiff with NUTS:
 ```rust
 impl<P> LogProbabilityModel for NUTSAutodiffAdapter<P>
 where
-    P: Program<GradientContext>
+    P: Program<GradientContext>,
 {
-    fn log_prob_and_gradient(&self, position: &ParameterVector)
-        -> NutsResult<(f64, ParameterVector)>
-    {
+    fn log_prob_and_gradient(
+        &self,
+        position: &ParameterVector,
+    ) -> NutsResult<(f64, ParameterVector)> {
         // Fast path: Use cached compiled gradient
         if let Some(compiled) = self.compiled_cache.get() {
             return compiled.gradient(position.as_slice());
@@ -514,10 +519,10 @@ Divergences indicate numerical issues or pathological geometry:
 
 ```rust
 pub struct TreeDiagnostics {
-    pub divergent: bool,        // Energy exceeds threshold
-    pub tree_depth: usize,      // Depth reached before termination
-    pub n_leapfrog: usize,      // Total integration steps
-    pub mean_accept_prob: f64,  // Average Metropolis probability
+    pub divergent: bool,       // Energy exceeds threshold
+    pub tree_depth: usize,     // Depth reached before termination
+    pub n_leapfrog: usize,     // Total integration steps
+    pub mean_accept_prob: f64, // Average Metropolis probability
 }
 ```
 
@@ -560,7 +565,7 @@ Target: R̂ < 1.01 for all parameters
 pub struct EnergyDiagnostics {
     pub energy_mean: f64,
     pub energy_std: f64,
-    pub ebfmi: f64,  // Energy Bayesian Fraction of Missing Information
+    pub ebfmi: f64, // Energy Bayesian Fraction of Missing Information
 }
 ```
 

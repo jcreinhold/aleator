@@ -54,6 +54,7 @@ pub mod context;
 pub mod debug;
 pub mod engine;
 pub mod error;
+pub mod parameter_space;
 pub mod signature;
 
 // Infrastructure modules
@@ -61,19 +62,26 @@ pub mod compilation;
 pub mod memory;
 pub mod optimizations;
 pub mod safe_math;
-pub mod transforms;
+// Transform system moved to crate root for unified approach
+// pub mod transforms;
 
 // NUTS integration
 pub mod nuts_adapter;
+
+// Performance optimizations
+pub mod stable_accumulation;
+pub mod sufficient_stats;
 
 // Public API exports
 pub use context::{ExecutionMode, GradientContext};
 pub use engine::{EngineConfig, GradientEngine};
 pub use error::{AutodiffError, AutodiffResult};
 pub use nuts_adapter::NUTSAutodiffAdapter;
+pub use stable_accumulation::{StableLogProbAccumulator, log_add_exp, log_sub_exp, log_sum_exp};
+pub use sufficient_stats::{SufficientStats, SufficientStatsCache};
 
 // Re-export commonly used items from submodules
-pub use transforms::{ConstrainedParameter, TransformType};
+// Transform exports moved to crate::transforms for unified system
 
 // Test utilities
 #[cfg(test)]

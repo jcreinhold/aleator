@@ -193,8 +193,8 @@ We detect when model structure changes between executions using **structural sig
 
 ```rust
 pub struct StructuralSignature {
-    operations: Vec<StructuralOp>,  // Sequence of operation types
-    stats: SignatureStats,           // Counts of each operation type
+    operations: Vec<StructuralOp>, // Sequence of operation types
+    stats: SignatureStats,         // Counts of each operation type
 }
 ```
 
@@ -263,13 +263,13 @@ The core user interface for gradient computation:
 
 ```rust
 pub struct GradientContext {
-    engine: Arc<GradientEngine>,       // Shared compilation engine
-    mode: ExecutionMode,                // Current execution mode
-    trace: Option<TraceTape>,           // Recording tape (tracing mode)
+    engine: Arc<GradientEngine>,             // Shared compilation engine
+    mode: ExecutionMode,                     // Current execution mode
+    trace: Option<TraceTape>,                // Recording tape (tracing mode)
     compiled: Option<Arc<CompiledGradient>>, // Compiled function
-    param_values: Vec<f64>,             // Current parameters
-    param_gradients: Vec<f64>,          // Computed gradients
-    log_prob: f64,                      // Accumulated log probability
+    param_values: Vec<f64>,                  // Current parameters
+    param_gradients: Vec<f64>,               // Computed gradients
+    log_prob: f64,                           // Accumulated log probability
 }
 ```
 
@@ -295,7 +295,7 @@ pub enum TraceOp {
     Observe {
         address: Address,
         distribution: String,
-        params: Vec<TraceValue>,  // Can reference previous values
+        params: Vec<TraceValue>, // Can reference previous values
         observed: f64,
         log_prob_idx: usize,
     },
@@ -355,9 +355,10 @@ Bridges autodiff with NUTS sampler by implementing `LogProbabilityModel`:
 
 ```rust
 impl<P> LogProbabilityModel for NUTSAutodiffAdapter<P> {
-    fn log_prob_and_gradient(&self, position: &ParameterVector)
-        -> NutsResult<(f64, ParameterVector)>
-    {
+    fn log_prob_and_gradient(
+        &self,
+        position: &ParameterVector,
+    ) -> NutsResult<(f64, ParameterVector)> {
         // Fast path: Use cached compiled gradient
         if let Some(compiled) = self.compiled_cache.get() {
             // Direct computation - no context creation
@@ -399,15 +400,18 @@ The fundamental performance advantage comes from eliminating indirection:
 ```rust
 // Pseudo-code for tape-based gradient
 fn compute_gradient(tape: &Tape, params: &[f64], grad: &mut [f64]) {
-    for op in tape.ops.iter().rev() {  // <-- Loop overhead
-        match op {                      // <-- Dynamic dispatch
-            Op::Normal { mu_idx, sigma_idx, .. } => {
-                let mu = params[mu_idx];    // <-- Bounds check
+    for op in tape.ops.iter().rev() {
+        // <-- Loop overhead
+        match op {
+            // <-- Dynamic dispatch
+            Op::Normal {
+                mu_idx, sigma_idx, ..
+            } => {
+                let mu = params[mu_idx]; // <-- Bounds check
                 let sigma = params[sigma_idx]; // <-- Bounds check
-                // Compute gradients...
+                                               // Compute gradients...
             }
-            Op::Gamma { .. } => { /* different code */ }
-            // ... many more variants
+            Op::Gamma { .. } => { /* different code */ } // ... many more variants
         }
     }
 }
@@ -422,11 +426,11 @@ fn model_specific_gradient(params: *const f64, grad: *mut f64) {
     // No dispatch - direct operations
     // No bounds checks - offsets hardcoded
 
-    let mu = unsafe { *params.add(0) };      // Direct memory access
-    let sigma = unsafe { *params.add(1) };   // Known offsets
+    let mu = unsafe { *params.add(0) }; // Direct memory access
+    let sigma = unsafe { *params.add(1) }; // Known offsets
 
     // Gradients computed with constants baked in
-    let grad_mu = 2.5 * sigma;  // 2.5 was observed value - now a constant!
+    let grad_mu = 2.5 * sigma; // 2.5 was observed value - now a constant!
     unsafe { *grad.add(0) = grad_mu };
 }
 ```

@@ -4,8 +4,13 @@ This module provides symbolic values that can be used during model recording
 to capture parameter dependencies without needing concrete values.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from typing import Any, Union
+
+# Forward declaration for type hints
+SymbolicValue = Union["Symbolic", "SymbolicOp", float]
 
 
 @dataclass
@@ -21,7 +26,7 @@ class Symbolic:
     name: str
     param_idx: int
 
-    def __float__(self):
+    def __float__(self) -> float:
         """Prevent conversion to float during recording."""
         raise ValueError(
             f"Cannot convert symbolic value '{self.name}' to float during recording. "
@@ -32,37 +37,37 @@ class Symbolic:
         return f"Symbolic({self.name}, idx={self.param_idx})"
 
     # Arithmetic operations return symbolic operations
-    def __add__(self, other):
+    def __add__(self, other: SymbolicValue) -> SymbolicOp:
         return SymbolicOp("add", self, ensure_symbolic(other))
 
-    def __radd__(self, other):
+    def __radd__(self, other: SymbolicValue) -> SymbolicOp:
         return SymbolicOp("add", ensure_symbolic(other), self)
 
-    def __sub__(self, other):
+    def __sub__(self, other: SymbolicValue) -> SymbolicOp:
         return SymbolicOp("sub", self, ensure_symbolic(other))
 
-    def __rsub__(self, other):
+    def __rsub__(self, other: SymbolicValue) -> SymbolicOp:
         return SymbolicOp("sub", ensure_symbolic(other), self)
 
-    def __mul__(self, other):
+    def __mul__(self, other: SymbolicValue) -> SymbolicOp:
         return SymbolicOp("mul", self, ensure_symbolic(other))
 
-    def __rmul__(self, other):
+    def __rmul__(self, other: SymbolicValue) -> SymbolicOp:
         return SymbolicOp("mul", ensure_symbolic(other), self)
 
-    def __truediv__(self, other):
+    def __truediv__(self, other: SymbolicValue) -> SymbolicOp:
         return SymbolicOp("div", self, ensure_symbolic(other))
 
-    def __rtruediv__(self, other):
+    def __rtruediv__(self, other: SymbolicValue) -> SymbolicOp:
         return SymbolicOp("div", ensure_symbolic(other), self)
 
-    def __neg__(self):
+    def __neg__(self) -> SymbolicOp:
         return SymbolicOp("neg", self, None)
 
-    def __pow__(self, other):
+    def __pow__(self, other: SymbolicValue) -> SymbolicOp:
         return SymbolicOp("pow", self, ensure_symbolic(other))
 
-    def __rpow__(self, other):
+    def __rpow__(self, other: SymbolicValue) -> SymbolicOp:
         return SymbolicOp("pow", ensure_symbolic(other), self)
 
 
@@ -71,17 +76,17 @@ class SymbolicOp:
     """Represents an operation on symbolic values.
 
     Attributes:
-        op: Operation name ('add', 'mul', 'sub', 'div', 'neg', 'pow')
+        op: Operation name ('add', 'sub', 'mul', 'div', 'pow', 'neg')
         left: Left operand
-        right: Right operand (None for unary operations)
+        right: Right operand (None for unary operations like 'neg')
 
     """
 
     op: str
-    left: Union[Symbolic, "SymbolicOp", float]
-    right: Union[Symbolic, "SymbolicOp", float, None]
+    left: SymbolicValue
+    right: SymbolicValue | None
 
-    def __float__(self):
+    def __float__(self) -> float:
         """Prevent conversion to float during recording."""
         raise ValueError(
             f"Cannot convert symbolic operation '{self.op}' to float during recording. "
@@ -94,41 +99,41 @@ class SymbolicOp:
         return f"SymbolicOp({self.op}, {self.left}, {self.right})"
 
     # Chain operations
-    def __add__(self, other):
+    def __add__(self, other: SymbolicValue) -> SymbolicOp:
         return SymbolicOp("add", self, ensure_symbolic(other))
 
-    def __radd__(self, other):
+    def __radd__(self, other: SymbolicValue) -> SymbolicOp:
         return SymbolicOp("add", ensure_symbolic(other), self)
 
-    def __sub__(self, other):
+    def __sub__(self, other: SymbolicValue) -> SymbolicOp:
         return SymbolicOp("sub", self, ensure_symbolic(other))
 
-    def __rsub__(self, other):
+    def __rsub__(self, other: SymbolicValue) -> SymbolicOp:
         return SymbolicOp("sub", ensure_symbolic(other), self)
 
-    def __mul__(self, other):
+    def __mul__(self, other: SymbolicValue) -> SymbolicOp:
         return SymbolicOp("mul", self, ensure_symbolic(other))
 
-    def __rmul__(self, other):
+    def __rmul__(self, other: SymbolicValue) -> SymbolicOp:
         return SymbolicOp("mul", ensure_symbolic(other), self)
 
-    def __truediv__(self, other):
+    def __truediv__(self, other: SymbolicValue) -> SymbolicOp:
         return SymbolicOp("div", self, ensure_symbolic(other))
 
-    def __rtruediv__(self, other):
+    def __rtruediv__(self, other: SymbolicValue) -> SymbolicOp:
         return SymbolicOp("div", ensure_symbolic(other), self)
 
-    def __neg__(self):
+    def __neg__(self) -> SymbolicOp:
         return SymbolicOp("neg", self, None)
 
-    def __pow__(self, other):
+    def __pow__(self, other: SymbolicValue) -> SymbolicOp:
         return SymbolicOp("pow", self, ensure_symbolic(other))
 
-    def __rpow__(self, other):
+    def __rpow__(self, other: SymbolicValue) -> SymbolicOp:
         return SymbolicOp("pow", ensure_symbolic(other), self)
 
 
-SymbolicValue = Union[Symbolic, SymbolicOp, float]
+# SymbolicValue type is already defined at the top of the file
 
 
 def ensure_symbolic(value: Any) -> SymbolicValue:
@@ -138,15 +143,15 @@ def ensure_symbolic(value: Any) -> SymbolicValue:
         value: Value to convert
 
     Returns:
-        Symbolic, SymbolicOp, or float
+        Symbolic, SymbolicOp, or float value
 
     Raises:
-        TypeError: If value cannot be converted
+        TypeError: If value cannot be converted to symbolic
 
     """
-    if isinstance(value, (Symbolic, SymbolicOp)):
+    if isinstance(value, Symbolic | SymbolicOp):
         return value
-    elif isinstance(value, (float, int)):
+    elif isinstance(value, int | float):
         return float(value)
     else:
         raise TypeError(
@@ -154,7 +159,7 @@ def ensure_symbolic(value: Any) -> SymbolicValue:
         )
 
 
-def resolve_value(value: SymbolicValue, params: dict[int, float]) -> float:
+def resolve_value(value: SymbolicValue, params: dict[int, float]) -> float:  # noqa: PLR0911, PLR0912
     """Resolve a symbolic value given concrete parameter values.
 
     Args:
@@ -169,7 +174,7 @@ def resolve_value(value: SymbolicValue, params: dict[int, float]) -> float:
         ValueError: If an unknown operation is encountered
 
     """
-    if isinstance(value, (float, int)):
+    if isinstance(value, float | int):
         return float(value)
 
     elif isinstance(value, Symbolic):
@@ -203,7 +208,7 @@ def resolve_value(value: SymbolicValue, params: dict[int, float]) -> float:
                 raise ValueError(f"Division by near-zero value: {right}")
             return left / right
         elif value.op == "pow":
-            return left**right
+            return float(left**right)
         else:
             raise ValueError(f"Unknown operation: {value.op}")
 
@@ -211,7 +216,7 @@ def resolve_value(value: SymbolicValue, params: dict[int, float]) -> float:
         raise TypeError(f"Cannot resolve value of type {type(value).__name__}")
 
 
-def to_rust_value_spec(value: SymbolicValue) -> dict:
+def to_rust_value_spec(value: SymbolicValue) -> dict[str, Any]:
     """Convert symbolic value to Rust ValueSpec representation.
 
     Args:
@@ -221,7 +226,7 @@ def to_rust_value_spec(value: SymbolicValue) -> dict:
         Dictionary representation for Rust deserialization
 
     """
-    if isinstance(value, (float, int)):
+    if isinstance(value, float | int):
         return {"type": "constant", "value": float(value)}
 
     elif isinstance(value, Symbolic):
@@ -237,6 +242,8 @@ def to_rust_value_spec(value: SymbolicValue) -> dict:
                 "right": to_rust_value_spec(value.left),
             }
         else:
+            if value.right is None:
+                raise ValueError(f"Binary operation '{value.op}' missing right operand")
             return {
                 "type": "op",
                 "op": value.op,

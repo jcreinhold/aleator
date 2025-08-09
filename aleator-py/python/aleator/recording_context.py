@@ -20,7 +20,7 @@ class RecordingContext:
     for samples, allowing dependent distributions to be defined naturally.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize an empty recording context."""
         self.operations: list[dict[str, Any]] = []
         self.param_count: int = 0

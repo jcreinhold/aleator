@@ -51,6 +51,9 @@ pub struct NUTSAutodiffAdapter<P> {
     /// Cached compiled gradient - set once on first compilation
     /// Using `OnceLock` for thread-safe one-time initialization without locks after
     compiled_cache: Arc<OnceLock<Arc<CompiledGradient>>>,
+    /// Parameter transforms for constrained distributions
+    /// Maps parameter index to transform type (e.g., "Exp" for Gamma)
+    param_transforms: Vec<Option<String>>,
     /// Phantom data for the Program type
     _phantom: PhantomData<P>,
 }
@@ -65,6 +68,7 @@ where
             num_params: self.num_params,
             engine: Arc::clone(&self.engine),
             compiled_cache: Arc::clone(&self.compiled_cache), // Share the cache
+            param_transforms: self.param_transforms.clone(),
             _phantom: PhantomData,
         }
     }
@@ -88,8 +92,32 @@ where
             num_params,
             engine: Arc::new(GradientEngine::new()),
             compiled_cache: Arc::new(OnceLock::new()),
+            param_transforms: vec![None; num_params],
             _phantom: PhantomData,
         }
+    }
+
+    /// Configure parameter transforms for constrained distributions.
+    ///
+    /// # Arguments
+    /// * `transforms` - Vector mapping parameter indices to transform types
+    ///
+    /// Transform types:
+    /// - "Beta" -> Sigmoid transform for [0, 1]
+    /// - "Gamma", "Exponential" -> Exp transform for (0, ∞)
+    /// - None or "Identity" -> No transform
+    #[must_use]
+    pub fn with_transforms(mut self, transforms: Vec<Option<String>>) -> Self {
+        if transforms.len() == self.num_params {
+            self.param_transforms = transforms;
+        } else {
+            tracing::warn!(
+                "Transform vector length {} doesn't match num_params {}",
+                transforms.len(),
+                self.num_params
+            );
+        }
+        self
     }
 }
 
@@ -158,6 +186,7 @@ where
         // Create a context (will check engine cache due to our Phase 1 fix)
         let mut ctx = self.engine.create_context::<P>();
         ctx.set_params(params);
+        ctx.set_param_transforms(self.param_transforms.clone());
 
         // Run the program
         match self.program.run(&mut ctx) {

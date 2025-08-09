@@ -30,7 +30,10 @@ use aleator_core::{Context, ContextError, Distribution, IntoAddress};
 use super::compilation::trace::{TraceOp, TraceTape, TraceValue};
 use super::engine::{CompiledGradient, GradientEngine};
 use super::error::AutodiffError;
+use super::parameter_space::ParameterSpaceRegistry;
 use super::signature::StructuralSignature;
+use super::stable_accumulation::StableLogProbAccumulator;
+use crate::transforms::{Transform, TransformRegistry};
 
 /// Execution mode for the gradient context.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -87,9 +90,27 @@ pub struct GradientContext {
 
     /// Track operations in compiled mode to detect structure changes.
     compiled_operation_count: usize,
+
+    /// Parameter transforms for handling constrained distributions.
+    /// Maps parameter index to distribution type (e.g., "Beta", "Gamma").
+    param_transforms: Vec<Option<String>>,
+
+    /// Numerically stable log probability accumulator.
+    log_prob_accumulator: StableLogProbAccumulator,
+
+    /// Parameter space registry for type-safe transforms.
+    param_registry: ParameterSpaceRegistry,
 }
 
 impl GradientContext {
+    /// Get the appropriate transform for a distribution type.
+    ///
+    /// Uses the unified transform registry for consistent behavior.
+    fn get_transform_for_distribution(dist_type: &str) -> Box<dyn Transform> {
+        let constraint = TransformRegistry::constraint_for_distribution(dist_type);
+        TransformRegistry::biject_to(constraint)
+    }
+
     /// Create a new gradient context for a specific program type.
     ///
     /// Checks the engine's compilation cache first to avoid recompilation.
@@ -123,19 +144,9 @@ impl GradientContext {
             param_idx_to_value: RefCell::new(FxHashMap::default()),
             previous_signature: None,
             compiled_operation_count: 0,
-        }
-    }
-
-    /// Get the transform type needed for a distribution.
-    ///
-    /// This determines which transform to apply when NUTS provides
-    /// unconstrained parameters but the distribution needs constrained values.
-    fn get_transform_for_distribution(dist_type: &str) -> super::transforms::TransformType {
-        use super::transforms::TransformType;
-        match dist_type {
-            "Gamma" => TransformType::Exp,    // exp: R → R+ (positive support)
-            "Beta" => TransformType::Sigmoid, // sigmoid: R → (0,1) support
-            _ => TransformType::Identity,     // No transform needed
+            param_transforms: Vec::with_capacity(32),
+            log_prob_accumulator: StableLogProbAccumulator::new(),
+            param_registry: ParameterSpaceRegistry::new(),
         }
     }
 
@@ -144,6 +155,11 @@ impl GradientContext {
         self.param_values.clear();
         self.param_values.extend_from_slice(params);
         self.param_gradients.resize(params.len(), 0.0);
+    }
+
+    /// Set the parameter transforms for handling constrained distributions.
+    pub fn set_param_transforms(&mut self, transforms: Vec<Option<String>>) {
+        self.param_transforms = transforms;
     }
 
     /// Get the compiled gradient if available.
@@ -206,10 +222,13 @@ impl GradientContext {
     /// Reset the context for a new execution.
     pub fn reset(&mut self) {
         self.log_prob = 0.0;
+        self.log_prob_accumulator.reset();
+        // Note: We don't clear sufficient_stats_cache here as it can be reused across iterations
         self.current_param_idx = 0;
         self.compiled_operation_count = 0;
         self.value_to_param_idx.borrow_mut().clear();
         self.param_idx_to_value.borrow_mut().clear();
+        self.param_transforms.clear();
         match self.mode {
             ExecutionMode::Tracing => {
                 self.trace = Some(TraceTape::new());
@@ -519,21 +538,64 @@ impl GradientContext {
 
                         "Bernoulli" if !params.is_empty() => {
                             // Extract p from the traced parameters
-                            let p_val = match params[0] {
-                                TraceValue::Param(idx) => self.param_values.get(idx).copied().unwrap_or(0.5),
-                                TraceValue::Constant(c) => c,
-                                TraceValue::Intermediate(_) => 0.5,
+                            // IMPORTANT: For transformed parameters, we need the constrained value
+                            let (p_val, p_idx_opt) = match params[0] {
+                                TraceValue::Param(idx) => {
+                                    let unconstrained = self.param_values.get(idx).copied().unwrap_or(0.0);
+                                    // Check if this parameter has a transform (e.g., from Beta distribution)
+                                    let constrained = if let Some(transform_type) =
+                                        self.param_transforms.get(idx).and_then(|t| t.as_ref())
+                                    {
+                                        // Apply forward transform to get constrained value
+                                        use crate::transforms::{TransformRegistry, Unconstrained};
+                                        let constraint = TransformRegistry::constraint_for_distribution(transform_type);
+                                        let transform = TransformRegistry::biject_to(constraint);
+                                        transform.forward(Unconstrained(unconstrained)).value()
+                                    } else {
+                                        unconstrained
+                                    };
+                                    (constrained, Some(idx))
+                                }
+                                TraceValue::Constant(c) => (c, None),
+                                TraceValue::Intermediate(_) => (0.5, None),
                             };
+
+                            // Ensure p is in valid range
+                            let p_val = p_val.clamp(1e-7, 1.0 - 1e-7);
 
                             // For Bernoulli(p), observed value x (0 or 1):
                             // d/dp log_prob = x/p - (1-x)/(1-p)
 
                             let x = *observed;
 
-                            if let TraceValue::Param(p_idx) = params[0] {
+                            if let Some(p_idx) = p_idx_opt {
                                 if let Some(g) = grad_out.get_mut(p_idx) {
-                                    let dp = x / p_val - (1.0 - x) / (1.0 - p_val);
-                                    tracing::debug!("Adding gradient for p[{}]: {}", p_idx, dp);
+                                    let dp_constrained = x / p_val - (1.0 - x) / (1.0 - p_val);
+
+                                    // If parameter was transformed, we need to account for the Jacobian
+                                    let dp = if let Some(transform_type) = self
+                                        .param_transforms
+                                        .get(p_idx)
+                                        .and_then(|t: &Option<String>| t.as_ref())
+                                    {
+                                        use crate::transforms::TransformRegistry;
+                                        let constraint = TransformRegistry::constraint_for_distribution(transform_type);
+                                        let _transform = TransformRegistry::biject_to(constraint);
+                                        let _unconstrained = self.param_values.get(p_idx).copied().unwrap_or(0.0);
+                                        // Chain rule: gradient w.r.t. unconstrained = gradient w.r.t. constrained * d(constrained)/d(unconstrained)
+                                        // The derivative of sigmoid is sigmoid(x) * (1 - sigmoid(x))
+                                        let sigmoid_deriv = p_val * (1.0 - p_val);
+                                        dp_constrained * sigmoid_deriv
+                                    } else {
+                                        dp_constrained
+                                    };
+
+                                    tracing::debug!(
+                                        "Adding Bernoulli gradient for p[{}]: {} (constrained p={})",
+                                        p_idx,
+                                        dp,
+                                        p_val
+                                    );
                                     *g += log_prob_grad * dp;
                                 }
                             }
@@ -582,15 +644,39 @@ impl GradientContext {
                                 let alpha = params[0]; // shape
                                 let beta = params[1]; // rate
 
-                                // Prior gradient for Gamma(alpha, beta):
+                                // For Gamma distribution, sampled_value might be in unconstrained space
+                                // We need the constrained value for the prior gradient
+                                let constrained_value = if let Some(transform_type) =
+                                    self.param_transforms.get(param_idx).and_then(|t| t.as_ref())
+                                {
+                                    use crate::transforms::{TransformRegistry, Unconstrained};
+                                    let constraint = TransformRegistry::constraint_for_distribution(transform_type);
+                                    let transform = TransformRegistry::biject_to(constraint);
+                                    transform.forward(Unconstrained(sampled_value)).value()
+                                } else {
+                                    sampled_value
+                                };
+
+                                // Prior gradient for Gamma(alpha, beta) in constrained space:
                                 // d/dx log_prob = (alpha - 1) / x - beta
-                                let prior_grad = (alpha - 1.0) / sampled_value - beta;
+                                let prior_grad_constrained = (alpha - 1.0) / constrained_value - beta;
+
+                                // Apply chain rule for transformed parameter
+                                let prior_grad =
+                                    if self.param_transforms.get(param_idx).and_then(|t| t.as_ref()).is_some() {
+                                        // For exp transform, derivative is exp(y) where y is unconstrained
+                                        // and x = exp(y) is constrained, so dx/dy = x
+                                        prior_grad_constrained * constrained_value
+                                    } else {
+                                        prior_grad_constrained
+                                    };
 
                                 if let Some(g) = grad_out.get_mut(param_idx) {
                                     tracing::debug!(
-                                        "Adding Gamma prior gradient for param[{}]: {}",
+                                        "Adding Gamma prior gradient for param[{}]: {} (constrained value={})",
                                         param_idx,
-                                        prior_grad
+                                        prior_grad,
+                                        constrained_value
                                     );
                                     *g += log_prob_grad * prior_grad;
                                 }
@@ -600,15 +686,42 @@ impl GradientContext {
                                 let alpha = params[0];
                                 let beta = params[1];
 
-                                // Prior gradient for Beta(alpha, beta):
+                                // For Beta distribution, sampled_value is in unconstrained space
+                                // We need the constrained value for the prior gradient
+                                let constrained_value = if let Some(transform_type) =
+                                    self.param_transforms.get(param_idx).and_then(|t| t.as_ref())
+                                {
+                                    use crate::transforms::{TransformRegistry, Unconstrained};
+                                    let constraint = TransformRegistry::constraint_for_distribution(transform_type);
+                                    let transform = TransformRegistry::biject_to(constraint);
+                                    transform.forward(Unconstrained(sampled_value)).value()
+                                } else {
+                                    sampled_value
+                                };
+
+                                // Prior gradient for Beta(alpha, beta) in constrained space:
                                 // d/dx log_prob = (alpha - 1) / x - (beta - 1) / (1 - x)
-                                let prior_grad = (alpha - 1.0) / sampled_value - (beta - 1.0) / (1.0 - sampled_value);
+                                let prior_grad_constrained =
+                                    (alpha - 1.0) / constrained_value - (beta - 1.0) / (1.0 - constrained_value);
+
+                                // Apply chain rule for transformed parameter
+                                let prior_grad =
+                                    if self.param_transforms.get(param_idx).and_then(|t| t.as_ref()).is_some() {
+                                        // For logit transform, derivative is 1 / (x * (1 - x))
+                                        // But we want the derivative of sigmoid, which is sigmoid(y) * (1 - sigmoid(y))
+                                        // where y is unconstrained and x = sigmoid(y) is constrained
+                                        let sigmoid_deriv = constrained_value * (1.0 - constrained_value);
+                                        prior_grad_constrained * sigmoid_deriv
+                                    } else {
+                                        prior_grad_constrained
+                                    };
 
                                 if let Some(g) = grad_out.get_mut(param_idx) {
                                     tracing::debug!(
-                                        "Adding Beta prior gradient for param[{}]: {}",
+                                        "Adding Beta prior gradient for param[{}]: {} (constrained value={})",
                                         param_idx,
-                                        prior_grad
+                                        prior_grad,
+                                        constrained_value
                                     );
                                     *g += log_prob_grad * prior_grad;
                                 }
@@ -689,18 +802,27 @@ impl Context for GradientContext {
 
                     // Check if distribution needs transform
                     let dist_type = distribution.type_name();
+
+                    // Store the distribution type for this parameter
+                    if param_idx >= self.param_transforms.len() {
+                        self.param_transforms.resize(param_idx + 1, None);
+                    }
+                    // Only store transform for distributions that need it
+                    if matches!(dist_type, "Beta" | "Gamma" | "Uniform") {
+                        self.param_transforms[param_idx] = Some(dist_type.to_string());
+                    }
+
+                    use crate::transforms::Unconstrained;
                     let transform = Self::get_transform_for_distribution(dist_type);
 
-                    #[allow(clippy::if_not_else)]
-                    if !matches!(transform, super::transforms::TransformType::Identity) {
-                        // Transform to constrained space
-                        // IMPORTANT: This transforms the value so that the model sees constrained values
-                        // while NUTS works in unconstrained space for better geometry
-                        let constrained = transform.forward(unconstrained);
+                    // Transform to constrained space
+                    let constrained = transform.forward(Unconstrained(unconstrained)).value();
 
-                        // Add log Jacobian adjustment for change of variables
-                        let log_jacobian = transform.log_abs_jacobian(constrained);
+                    // Add log Jacobian adjustment if not identity
+                    let log_jacobian = transform.log_abs_det_jacobian(Unconstrained(unconstrained));
+                    if log_jacobian != 0.0 {
                         self.log_prob += log_jacobian;
+                        self.log_prob_accumulator.add(log_jacobian);
 
                         tracing::trace!(
                             "Applied transform for {}: unconstrained={}, constrained={}, log_jacobian={}",
@@ -709,17 +831,10 @@ impl Context for GradientContext {
                             constrained,
                             log_jacobian
                         );
-
-                        // Record transform in trace if needed
-                        if let Some(trace) = &mut self.trace {
-                            trace.record_transform(param_idx, unconstrained, constrained, transform);
-                        }
-
-                        // Return the constrained value to the model
-                        constrained
-                    } else {
-                        unconstrained
                     }
+
+                    // Return the constrained value to the model
+                    constrained
                 } else {
                     // Sample from distribution
                     let sampled = distribution.sample(&mut self.rng.borrow_mut());
@@ -729,6 +844,17 @@ impl Context for GradientContext {
                         self.param_values.resize(param_idx + 1, 0.0);
                     }
                     self.param_values[param_idx] = sampled;
+
+                    // Store the distribution type for this parameter
+                    if param_idx >= self.param_transforms.len() {
+                        self.param_transforms.resize(param_idx + 1, None);
+                    }
+                    // Only store transform for distributions that need it
+                    let dist_type = distribution.type_name();
+                    if matches!(dist_type, "Beta" | "Gamma" | "Uniform") {
+                        self.param_transforms[param_idx] = Some(dist_type.to_string());
+                    }
+
                     sampled
                 };
 
@@ -739,6 +865,7 @@ impl Context for GradientContext {
                 // Add prior log probability
                 let prior_log_prob = distribution.log_prob(value);
                 self.log_prob += prior_log_prob;
+                self.log_prob_accumulator.add(prior_log_prob);
 
                 tracing::debug!(
                     "Tracing mode sample: value={}, prior_log_prob={}, total_log_prob={}",
@@ -753,7 +880,34 @@ impl Context for GradientContext {
                     let info = distribution.dist_info();
                     let params: Vec<f64> = info.parameters[..info.param_count as usize].to_vec();
 
-                    let _ = trace.record_sample(addr, distribution.type_name(), params, value);
+                    // Create parameter space entries for this sample
+                    // Note: param_idx tracked but not used in this code path
+                    let _ = self.current_param_idx;
+                    let unconstrained_param = self.param_registry.allocate_unconstrained();
+
+                    // Determine if we need a transform based on distribution type
+                    let dist_type = distribution.type_name();
+                    let (constrained_param, transform_type) = match dist_type {
+                        "Gamma" => {
+                            let constrained = self.param_registry.allocate_constrained();
+                            (Some(constrained), Some("exp".to_string()))
+                        }
+                        "Beta" => {
+                            let constrained = self.param_registry.allocate_constrained();
+                            (Some(constrained), Some("sigmoid".to_string()))
+                        }
+                        _ => (None, None),
+                    };
+
+                    let _ = trace.record_sample(
+                        addr,
+                        distribution.type_name(),
+                        params,
+                        value,
+                        unconstrained_param,
+                        constrained_param,
+                        transform_type,
+                    );
                 }
 
                 Ok(value)
@@ -772,23 +926,19 @@ impl Context for GradientContext {
                     let dist_type = distribution.type_name();
                     let transform = Self::get_transform_for_distribution(dist_type);
 
-                    #[allow(clippy::if_not_else)]
-                    let value = if !matches!(transform, super::transforms::TransformType::Identity) {
-                        // Transform to constrained space
-                        let constrained = transform.forward(unconstrained);
+                    // Transform to constrained space
+                    use crate::transforms::Unconstrained;
+                    let value = transform.forward(Unconstrained(unconstrained)).value();
 
-                        // Log Jacobian is handled by compiled code
+                    // Log Jacobian is handled by compiled code
+                    if transform.log_abs_det_jacobian(Unconstrained(unconstrained)) != 0.0 {
                         tracing::trace!(
                             "Applied transform for {} in compiled mode: unconstrained={}, constrained={}",
                             dist_type,
                             unconstrained,
-                            constrained
+                            value
                         );
-
-                        constrained
-                    } else {
-                        unconstrained
-                    };
+                    }
 
                     // Track addresses to detect structural changes
                     if !self.value_to_param_idx.borrow().contains_key(&value.to_bits()) {
@@ -821,6 +971,7 @@ impl Context for GradientContext {
             ExecutionMode::Tracing => {
                 let log_prob = distribution.log_prob(value);
                 self.log_prob += log_prob;
+                self.log_prob_accumulator.add(log_prob);
 
                 tracing::debug!(
                     "Observe: value={}, log_prob={}, total_log_prob={}, mode={:?}",
