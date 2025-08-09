@@ -6,4 +6,6 @@
 
 pub mod compiler;
 pub mod ir;
+pub mod operations;
+pub mod platform;
 pub mod trace;
