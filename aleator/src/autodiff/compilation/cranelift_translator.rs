@@ -33,7 +33,8 @@ use fxhash::FxHashMap;
 use std::mem;
 
 use super::compiled_gradient::{CompiledGradient, CompiledGradientBuilder};
-use super::graph::{BinaryOp, ComputationGraph, GraphNode, NodeId, TernaryOp, UnaryOp};
+use super::external_functions;
+use super::graph::{BinaryOp, ComputationGraph, DistributionType, GraphNode, NodeId, TernaryOp, UnaryOp};
 use crate::autodiff::error::AutodiffError;
 
 /// Function signature for compiled gradient functions.
@@ -64,6 +65,8 @@ impl FunctionBodyBuilder {
         params_ptr: Value,
         gradients_ptr: Value,
         num_params: usize,
+        module: &mut JITModule,
+        external_funcs: &ExternalFunctions,
     ) -> Result<Value, AutodiffError> {
         // Initialize gradient accumulators to zero
         let zero = builder.ins().f64const(0.0);
@@ -93,7 +96,7 @@ impl FunctionBodyBuilder {
         }
 
         // Backward pass: compute gradients using reverse-mode AD
-        self.build_backward_pass(builder, graph, gradients_ptr)?;
+        self.build_backward_pass(builder, graph, gradients_ptr, module, external_funcs)?;
 
         Ok(log_prob_sum)
     }
@@ -104,6 +107,8 @@ impl FunctionBodyBuilder {
         builder: &mut FunctionBuilder,
         graph: &ComputationGraph,
         gradients_ptr: Value,
+        module: &mut JITModule,
+        external_funcs: &ExternalFunctions,
     ) -> Result<(), AutodiffError> {
         // Initialize adjoints (gradient accumulator for each node)
         let mut adjoints: FxHashMap<NodeId, Value> = FxHashMap::default();
@@ -148,7 +153,19 @@ impl FunctionBodyBuilder {
                     GraphNode::Ternary { op, a, b, c } => {
                         self.backward_ternary_op(builder, &mut adjoints, *op, *a, *b, *c, adjoint)?;
                     }
-                    _ => {} // Constants and distributions don't propagate gradients further
+                    GraphNode::Distribution { dist_type, x, params } => {
+                        self.backward_distribution(
+                            builder,
+                            &mut adjoints,
+                            *dist_type,
+                            *x,
+                            params,
+                            adjoint,
+                            module,
+                            external_funcs,
+                        )?;
+                    }
+                    _ => {} // Constants don't propagate gradients further
                 }
             }
         }
@@ -289,6 +306,47 @@ impl FunctionBodyBuilder {
 
         Ok(())
     }
+
+    /// Backward pass for distribution nodes.
+    fn backward_distribution(
+        &self,
+        builder: &mut FunctionBuilder,
+        adjoints: &mut FxHashMap<NodeId, Value>,
+        dist_type: DistributionType,
+        x: NodeId,
+        params: &[NodeId],
+        adjoint: Value,
+        module: &mut JITModule,
+        external_funcs: &ExternalFunctions,
+    ) -> Result<(), AutodiffError> {
+        let x_val = self.get_node_value(x)?;
+        let param_vals: Vec<Value> = params
+            .iter()
+            .map(|&p| self.get_node_value(p))
+            .collect::<Result<Vec<_>, _>>()?;
+
+        // Compute distribution gradients using external function calls
+        let gradients = CraneliftTranslator::compute_distribution_gradients(
+            builder,
+            module,
+            external_funcs,
+            dist_type,
+            x_val,
+            &param_vals,
+        )?;
+
+        // Propagate gradients to parameter nodes
+        for (i, &param_id) in params.iter().enumerate() {
+            if i < gradients.len() {
+                let weighted_grad = builder.ins().fmul(adjoint, gradients[i]);
+                Self::accumulate_adjoint(builder, adjoints, param_id, weighted_grad);
+            }
+        }
+
+        Ok(())
+    }
+
+    // Moved to CraneliftTranslator impl block
 
     /// Helper to accumulate gradients.
     fn accumulate_adjoint(
@@ -438,12 +496,23 @@ impl FunctionBodyBuilder {
     }
 }
 
+/// External function references for distribution gradient computations.
+struct ExternalFunctions {
+    normal_gradients: cranelift_module::FuncId,
+    gamma_gradients: cranelift_module::FuncId,
+    beta_gradients: cranelift_module::FuncId,
+    uniform_gradients: cranelift_module::FuncId,
+    bernoulli_gradient: cranelift_module::FuncId,
+}
+
 /// Cranelift IR translator for computation graphs.
 pub struct CraneliftTranslator {
     /// The JIT module for code generation.
     module: JITModule,
     /// Function builder context.
     ctx: codegen::Context,
+    /// External function references for gradient computations.
+    external_funcs: ExternalFunctions,
 }
 
 impl CraneliftTranslator {
@@ -467,12 +536,103 @@ impl CraneliftTranslator {
             .finish(settings::Flags::new(flag_builder))
             .map_err(|e| AutodiffError::Compilation(format!("Failed to create ISA: {e}")))?;
 
-        let builder = JITBuilder::with_isa(isa, cranelift_module::default_libcall_names());
-        let module = JITModule::new(builder);
+        // Register external gradient functions with JIT
+        let mut jit_builder = JITBuilder::with_isa(isa, cranelift_module::default_libcall_names());
 
+        // Register external function symbols
+        jit_builder.symbol(
+            "normal_gradients_extern",
+            external_functions::normal_gradients_extern as *const u8,
+        );
+        jit_builder.symbol(
+            "gamma_gradients_extern",
+            external_functions::gamma_gradients_extern as *const u8,
+        );
+        jit_builder.symbol(
+            "beta_gradients_extern",
+            external_functions::beta_gradients_extern as *const u8,
+        );
+        jit_builder.symbol(
+            "uniform_gradients_extern",
+            external_functions::uniform_gradients_extern as *const u8,
+        );
+        jit_builder.symbol(
+            "bernoulli_gradient_extern",
+            external_functions::bernoulli_gradient_extern as *const u8,
+        );
+
+        let mut module = JITModule::new(jit_builder);
         let ctx = module.make_context();
 
-        Ok(Self { module, ctx })
+        // Declare external functions in the module
+        let external_funcs = Self::declare_external_functions(&mut module)
+            .map_err(|e| AutodiffError::Compilation(format!("Failed to declare external functions: {e}")))?;
+
+        Ok(Self {
+            module,
+            ctx,
+            external_funcs,
+        })
+    }
+
+    /// Declare external functions in the module with their signatures.
+    ///
+    /// # Errors
+    /// Returns error if function declaration fails.
+    fn declare_external_functions(module: &mut JITModule) -> Result<ExternalFunctions, cranelift_module::ModuleError> {
+        let pointer_type = module.target_config().pointer_type();
+
+        // Normal gradients: (f64, f64, f64, *mut f64) -> void
+        let mut normal_sig = module.make_signature();
+        normal_sig.params.push(AbiParam::new(types::F64)); // x
+        normal_sig.params.push(AbiParam::new(types::F64)); // mu
+        normal_sig.params.push(AbiParam::new(types::F64)); // sigma
+        normal_sig.params.push(AbiParam::new(pointer_type)); // results
+        let normal_gradients = module.declare_function("normal_gradients_extern", Linkage::Import, &normal_sig)?;
+
+        // Gamma gradients: (f64, f64, f64, f64, *mut f64) -> void
+        let mut gamma_sig = module.make_signature();
+        gamma_sig.params.push(AbiParam::new(types::F64)); // x
+        gamma_sig.params.push(AbiParam::new(types::F64)); // alpha
+        gamma_sig.params.push(AbiParam::new(types::F64)); // beta
+        gamma_sig.params.push(AbiParam::new(types::F64)); // digamma_alpha
+        gamma_sig.params.push(AbiParam::new(pointer_type)); // results
+        let gamma_gradients = module.declare_function("gamma_gradients_extern", Linkage::Import, &gamma_sig)?;
+
+        // Beta gradients: (f64, f64, f64, f64, f64, f64, *mut f64) -> void
+        let mut beta_sig = module.make_signature();
+        beta_sig.params.push(AbiParam::new(types::F64)); // x
+        beta_sig.params.push(AbiParam::new(types::F64)); // alpha
+        beta_sig.params.push(AbiParam::new(types::F64)); // beta
+        beta_sig.params.push(AbiParam::new(types::F64)); // digamma_alpha
+        beta_sig.params.push(AbiParam::new(types::F64)); // digamma_beta
+        beta_sig.params.push(AbiParam::new(types::F64)); // digamma_sum
+        beta_sig.params.push(AbiParam::new(pointer_type)); // results
+        let beta_gradients = module.declare_function("beta_gradients_extern", Linkage::Import, &beta_sig)?;
+
+        // Uniform gradients: (f64, f64, f64, *mut f64) -> void
+        let mut uniform_sig = module.make_signature();
+        uniform_sig.params.push(AbiParam::new(types::F64)); // x
+        uniform_sig.params.push(AbiParam::new(types::F64)); // min
+        uniform_sig.params.push(AbiParam::new(types::F64)); // max
+        uniform_sig.params.push(AbiParam::new(pointer_type)); // results
+        let uniform_gradients = module.declare_function("uniform_gradients_extern", Linkage::Import, &uniform_sig)?;
+
+        // Bernoulli gradient: (f64, f64) -> f64
+        let mut bernoulli_sig = module.make_signature();
+        bernoulli_sig.params.push(AbiParam::new(types::F64)); // x
+        bernoulli_sig.params.push(AbiParam::new(types::F64)); // p
+        bernoulli_sig.returns.push(AbiParam::new(types::F64)); // gradient
+        let bernoulli_gradient =
+            module.declare_function("bernoulli_gradient_extern", Linkage::Import, &bernoulli_sig)?;
+
+        Ok(ExternalFunctions {
+            normal_gradients,
+            gamma_gradients,
+            beta_gradients,
+            uniform_gradients,
+            bernoulli_gradient,
+        })
     }
 
     /// Translate a computation graph to Cranelift IR and compile it.
@@ -516,8 +676,15 @@ impl CraneliftTranslator {
 
             // Build the function body using the helper
             let body_builder = FunctionBodyBuilder::new();
-            let log_prob =
-                body_builder.build_function_body(&mut builder, graph, params_ptr, gradients_ptr, num_params)?;
+            let log_prob = body_builder.build_function_body(
+                &mut builder,
+                graph,
+                params_ptr,
+                gradients_ptr,
+                num_params,
+                &mut self.module,
+                &self.external_funcs,
+            )?;
 
             // Return the log probability
             builder.ins().return_(&[log_prob]);
@@ -563,6 +730,110 @@ impl CraneliftTranslator {
         self.ctx.func.signature.returns.push(AbiParam::new(types::F64)); // log_prob
 
         Ok(())
+    }
+
+    /// Compute distribution gradients by calling external gradient_math functions.
+    ///
+    /// This implements the True Hybrid approach: JIT compilation for arithmetic operations
+    /// with external function calls to existing pure Rust gradient functions in gradient_math.rs.
+    pub fn compute_distribution_gradients(
+        builder: &mut FunctionBuilder,
+        module: &mut JITModule,
+        external_funcs: &ExternalFunctions,
+        dist_type: DistributionType,
+        x: Value,
+        params: &[Value],
+    ) -> Result<Vec<Value>, AutodiffError> {
+        let pointer_type = module.target_config().pointer_type();
+
+        match dist_type {
+            DistributionType::Normal => {
+                if params.len() != 2 {
+                    return Err(AutodiffError::Compilation(format!(
+                        "Normal distribution requires 2 parameters, got {}",
+                        params.len()
+                    )));
+                }
+
+                // Allocate stack space for 3 gradient results (x_grad, mu_grad, sigma_grad)
+                let results_slot =
+                    builder.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, 24, 3)); // 3 * 8 bytes, 8-byte aligned
+                let results_ptr = builder.ins().stack_addr(pointer_type, results_slot, 0);
+
+                // Get function reference
+                let func_ref = module.declare_func_in_func(external_funcs.normal_gradients, builder.func);
+
+                // Call external function: normal_gradients_extern(x, mu, sigma, results_ptr)
+                #[allow(clippy::indexing_slicing)] // Length checked above
+                builder.ins().call(func_ref, &[x, params[0], params[1], results_ptr]);
+
+                // Load gradients from results array (skip x_grad at offset 0, load mu_grad, sigma_grad)
+                let mu_grad = builder.ins().load(types::F64, MemFlags::new(), results_ptr, 8);
+                let sigma_grad = builder.ins().load(types::F64, MemFlags::new(), results_ptr, 16);
+
+                Ok(vec![mu_grad, sigma_grad])
+            }
+
+            DistributionType::Uniform => {
+                if params.len() != 2 {
+                    return Err(AutodiffError::Compilation(format!(
+                        "Uniform distribution requires 2 parameters, got {}",
+                        params.len()
+                    )));
+                }
+
+                // Allocate stack space for 2 gradient results (min_grad, max_grad)
+                let results_slot =
+                    builder.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, 16, 3)); // 2 * 8 bytes, 8-byte aligned
+                let results_ptr = builder.ins().stack_addr(pointer_type, results_slot, 0);
+
+                // Get function reference
+                let func_ref = module.declare_func_in_func(external_funcs.uniform_gradients, builder.func);
+
+                // Call external function: uniform_gradients_extern(x, min, max, results_ptr)
+                #[allow(clippy::indexing_slicing)] // Length checked above
+                builder.ins().call(func_ref, &[x, params[0], params[1], results_ptr]);
+
+                // Load gradients from results array
+                let min_grad = builder.ins().load(types::F64, MemFlags::new(), results_ptr, 0);
+                let max_grad = builder.ins().load(types::F64, MemFlags::new(), results_ptr, 8);
+
+                Ok(vec![min_grad, max_grad])
+            }
+
+            DistributionType::Bernoulli => {
+                if params.len() != 1 {
+                    return Err(AutodiffError::Compilation(format!(
+                        "Bernoulli distribution requires 1 parameter, got {}",
+                        params.len()
+                    )));
+                }
+
+                // Get function reference
+                let func_ref = module.declare_func_in_func(external_funcs.bernoulli_gradient, builder.func);
+
+                // Call external function: bernoulli_gradient_extern(x, p) -> f64
+                #[allow(clippy::indexing_slicing)] // Length checked above
+                let call_inst = builder.ins().call(func_ref, &[x, params[0]]);
+                let gradient = builder.inst_results(call_inst)[0];
+
+                Ok(vec![gradient])
+            }
+
+            DistributionType::Gamma | DistributionType::Beta => {
+                // TODO: Implement gamma and beta distributions with digamma function computation
+                // These require digamma(alpha), digamma(beta), digamma(alpha+beta) values
+                // which need to be computed or approximated within Cranelift IR.
+                // For now, return zero gradients as placeholder.
+                tracing::warn!(
+                    "Gamma and Beta distribution gradients not yet implemented with external calls, using zero gradients"
+                );
+
+                let zero = builder.ins().f64const(0.0);
+                let gradient_count = if dist_type == DistributionType::Gamma { 2 } else { 2 };
+                Ok(vec![zero; gradient_count])
+            }
+        }
     }
 }
 

@@ -12,6 +12,6 @@
 
 mod adjoint_storage;
 mod core;
-mod gradient_math;
+pub mod gradient_math;
 
 pub use self::core::AutoDiffEngine;
