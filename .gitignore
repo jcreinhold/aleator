@@ -84,3 +84,6 @@ profiling_results/
 # Claude Code
 .claude/settings.local.json
 prompts/
+
+# Temporary files
+tmp/
