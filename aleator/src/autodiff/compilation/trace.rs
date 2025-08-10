@@ -336,6 +336,11 @@ impl TraceTape {
         &self.signature
     }
 
+    /// Get the structural signature (non-const alias for compatibility).
+    pub fn signature(&self) -> &StructuralSignature {
+        &self.signature
+    }
+
     /// Get the structural hash of the traced model.
     #[allow(clippy::missing_const_for_fn)]
     pub fn structural_hash(&self) -> u64 {

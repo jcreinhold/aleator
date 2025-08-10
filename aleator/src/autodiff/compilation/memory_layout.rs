@@ -1,13 +1,24 @@
 //! Memory layout optimization for automatic differentiation.
 //!
-//! This module implements efficient memory management strategies for storing
-//! and accessing node values and adjoints during forward and backward passes.
+//! ## Design Philosophy
 //!
-//! Key optimizations:
-//! - Arena allocation to minimize heap allocations
-//! - Memory reuse between forward and backward passes
-//! - Cache-friendly access patterns for improved performance
-//! - Inline storage for small graphs (<32 parameters)
+//! This module implements efficient memory management for gradient computation.
+//! We chose arena allocation over individual allocations because:
+//! - **Cache locality**: Adjoints stored contiguously for better CPU cache utilization
+//! - **Allocation speed**: Single allocation instead of many small ones
+//! - **Memory reuse**: Reset and reuse the same memory across iterations
+//!
+//! ## Architecture Decisions
+//!
+//! 1. **`AdjointMemoryPool`**: Pre-allocated arena for gradient storage
+//! 2. **`InlineAdjointStorage`**: Stack-allocated storage for small models (<32 params)
+//! 3. **`MemoryLayoutOptimizer`**: Analyzes graph structure for optimal layout
+//!
+//! ## Trade-offs
+//!
+//! - **Fixed capacity**: Must estimate size upfront (we add 10% buffer)
+//! - **No shrinking**: Memory not released until pool is dropped
+//! - **Inline threshold**: 32 parameters chosen based on L1 cache line considerations
 
 use super::graph::{ComputationGraph, GraphNode, NodeId};
 use crate::autodiff::error::AutodiffError;
