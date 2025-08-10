@@ -5,7 +5,8 @@
 //! and dependency tracking.
 
 use super::graph::{
-    BinaryOp, ComputationGraph, DistributionType, GraphNode, NodeId, SufficientStatsValues, Transform, UnaryOp,
+    BinaryOp, ComputationGraph, DistributionType, GraphNode, NodeId, SufficientStatsValues, TernaryOp, Transform,
+    UnaryOp,
 };
 use crate::autodiff::error::AutodiffError;
 use fxhash::FxHashMap;
@@ -119,6 +120,46 @@ impl GraphBuilder {
         self.add_binary(BinaryOp::Div, lhs, rhs)
     }
 
+    /// Convenience method for min operation.
+    pub fn min(&mut self, lhs: NodeId, rhs: NodeId) -> NodeId {
+        self.add_binary(BinaryOp::Min, lhs, rhs)
+    }
+
+    /// Convenience method for max operation.
+    pub fn max(&mut self, lhs: NodeId, rhs: NodeId) -> NodeId {
+        self.add_binary(BinaryOp::Max, lhs, rhs)
+    }
+
+    /// Add a fused multiply-add operation: a * b + c.
+    pub fn mul_add(&mut self, a: NodeId, b: NodeId, c: NodeId) -> NodeId {
+        self.graph.add_node(GraphNode::Ternary {
+            op: TernaryOp::MulAdd,
+            a,
+            b,
+            c,
+        })
+    }
+
+    /// Add a fused multiply-subtract operation: a * b - c.
+    pub fn mul_sub(&mut self, a: NodeId, b: NodeId, c: NodeId) -> NodeId {
+        self.graph.add_node(GraphNode::Ternary {
+            op: TernaryOp::MulSub,
+            a,
+            b,
+            c,
+        })
+    }
+
+    /// Add a clamp operation: clamp(x, min, max).
+    pub fn clamp(&mut self, x: NodeId, min: NodeId, max: NodeId) -> NodeId {
+        self.graph.add_node(GraphNode::Ternary {
+            op: TernaryOp::Clamp,
+            a: x,
+            b: min,
+            c: max,
+        })
+    }
+
     /// Convenience method for negation.
     pub fn neg(&mut self, operand: NodeId) -> NodeId {
         self.add_unary(UnaryOp::Neg, operand)
@@ -187,6 +228,9 @@ impl GraphBuilder {
     /// Finalize the graph and return it.
     ///
     /// This computes the topological ordering and performs final validation.
+    ///
+    /// # Errors
+    /// Returns error if the graph contains cycles or other structural issues.
     pub fn build(mut self) -> Result<ComputationGraph, AutodiffError> {
         // Compute topological order for efficient evaluation
         self.graph
@@ -210,6 +254,7 @@ impl Default for GraphBuilder {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
     use super::*;
     use crate::autodiff::compilation::graph::{GraphNode, Transform};
 
@@ -241,8 +286,8 @@ mod tests {
     fn test_constant_deduplication() {
         let mut builder = GraphBuilder::new();
 
-        let const1 = builder.add_constant(3.14);
-        let const2 = builder.add_constant(3.14);
+        let const1 = builder.add_constant(3.0);
+        let const2 = builder.add_constant(3.0);
         let const3 = builder.add_constant(2.71);
 
         // Same value should return same node ID

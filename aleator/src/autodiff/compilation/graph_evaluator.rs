@@ -4,7 +4,8 @@
 //! computing node values in topological order with optimized memory usage.
 
 use super::graph::{
-    BinaryOp, ComputationGraph, DistributionType, GraphNode, NodeId, SufficientStatsValues, Transform, UnaryOp,
+    BinaryOp, ComputationGraph, DistributionType, GraphNode, NodeId, SufficientStatsValues, TernaryOp, Transform,
+    UnaryOp,
 };
 use crate::autodiff::error::AutodiffError;
 use fxhash::FxHashMap;
@@ -54,6 +55,9 @@ impl GraphEvaluator {
     /// Perform forward pass evaluation of the graph.
     ///
     /// Returns the final computed value (typically log probability).
+    ///
+    /// # Errors
+    /// Returns error if node evaluation fails or if the graph structure is invalid.
     pub fn forward(&mut self) -> Result<f64, AutodiffError> {
         // Clear previous values
         self.node_values.clear();
@@ -97,6 +101,7 @@ impl GraphEvaluator {
         // Estimate storage needs
         let num_values = num_nodes; // One value per node
         let num_intermediates = num_nodes / 2; // Rough estimate for backward pass
+        #[allow(clippy::arithmetic_side_effects)] // Simple multiplication, no overflow risk
         let estimated_bytes = num_values * 8 + num_intermediates * 8; // f64 = 8 bytes
 
         GraphMemoryRequirements {
@@ -107,7 +112,7 @@ impl GraphEvaluator {
     }
 
     /// Evaluate a single node.
-    fn evaluate_node(&self, node_id: NodeId, node: &GraphNode) -> Result<f64, AutodiffError> {
+    fn evaluate_node(&self, _node_id: NodeId, node: &GraphNode) -> Result<f64, AutodiffError> {
         match node {
             GraphNode::Parameter {
                 param_idx,
@@ -117,6 +122,7 @@ impl GraphEvaluator {
             GraphNode::Constant { value } => Ok(*value),
             GraphNode::Binary { op, lhs, rhs } => self.evaluate_binary_op(*op, *lhs, *rhs),
             GraphNode::Unary { op, operand } => self.evaluate_unary_op(*op, *operand),
+            GraphNode::Ternary { op, a, b, c } => self.evaluate_ternary_op(*op, *a, *b, *c),
             GraphNode::Distribution { dist_type, x, params } => self.evaluate_distribution(dist_type, *x, params),
             GraphNode::SufficientStats {
                 dist_type,
@@ -134,12 +140,14 @@ impl GraphEvaluator {
         is_constrained: bool,
     ) -> Result<f64, AutodiffError> {
         if param_idx >= self.param_values.len() {
+            #[allow(clippy::arithmetic_side_effects)]
             return Err(AutodiffError::ParameterCount {
                 expected: param_idx + 1,
                 actual: self.param_values.len(),
             });
         }
 
+        #[allow(clippy::indexing_slicing)] // Bounds checked above
         let unconstrained_value = self.param_values[param_idx];
 
         if is_constrained {
@@ -181,6 +189,23 @@ impl GraphEvaluator {
                     lhs_val / rhs_val
                 }
             }
+            BinaryOp::Min => lhs_val.min(rhs_val),
+            BinaryOp::Max => lhs_val.max(rhs_val),
+        };
+
+        Ok(result)
+    }
+
+    /// Evaluate a ternary operation.
+    fn evaluate_ternary_op(&self, op: TernaryOp, a: NodeId, b: NodeId, c: NodeId) -> Result<f64, AutodiffError> {
+        let a_val = self.get_node_value_or_error(a)?;
+        let b_val = self.get_node_value_or_error(b)?;
+        let c_val = self.get_node_value_or_error(c)?;
+
+        let result = match op {
+            TernaryOp::MulAdd => a_val.mul_add(b_val, c_val),  // a * b + c
+            TernaryOp::MulSub => a_val.mul_add(b_val, -c_val), // a * b - c
+            TernaryOp::Clamp => a_val.clamp(b_val, c_val),     // clamp(x, min, max)
         };
 
         Ok(result)
@@ -231,6 +256,7 @@ impl GraphEvaluator {
     }
 
     /// Evaluate a distribution log-pdf.
+    #[allow(clippy::indexing_slicing)]
     fn evaluate_distribution(
         &self,
         dist_type: &DistributionType,
@@ -338,6 +364,7 @@ impl GraphEvaluator {
     }
 
     /// Evaluate sufficient statistics for batch observations.
+    #[allow(clippy::indexing_slicing)]
     fn evaluate_sufficient_stats(
         &self,
         dist_type: &DistributionType,
@@ -446,8 +473,10 @@ impl GraphEvaluator {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
     use super::*;
     use crate::autodiff::compilation::graph_builder::GraphBuilder;
+    use approx::assert_relative_eq;
 
     #[test]
     fn test_simple_arithmetic_evaluation() {
@@ -466,11 +495,11 @@ mod tests {
 
         // Evaluate should return log probability (0.0 since no distributions)
         let log_prob = evaluator.forward().unwrap();
-        assert_eq!(log_prob, 0.0);
+        assert_relative_eq!(log_prob, 0.0);
 
         // Check that result node has value 5.0
         let result_value = evaluator.get_node_value(result).unwrap();
-        assert_eq!(result_value, 5.0);
+        assert_relative_eq!(result_value, 5.0);
     }
 
     #[test]
@@ -506,7 +535,7 @@ mod tests {
         let mu = builder.add_constant(0.0);
         let sigma = builder.add_constant(1.0);
 
-        let normal_log_pdf = builder.normal_log_pdf(x, mu, sigma);
+        let _normal_log_pdf = builder.normal_log_pdf(x, mu, sigma);
 
         let graph = builder.build().unwrap();
         let mut evaluator = GraphEvaluator::new(graph);
@@ -526,7 +555,7 @@ mod tests {
         let const1 = builder.add_constant(2.0);
         let const2 = builder.add_constant(3.0);
         let add = builder.add(param, const1);
-        let mul = builder.mul(add, const2);
+        let _mul = builder.mul(add, const2);
 
         let graph = builder.build().unwrap();
         let evaluator = GraphEvaluator::new(graph);

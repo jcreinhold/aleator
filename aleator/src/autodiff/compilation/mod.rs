@@ -10,7 +10,10 @@ pub mod trace;
 
 // New graph-based compilation infrastructure
 pub mod autodiff_engine;
+pub mod cranelift_translator;
 pub mod graph;
 pub mod graph_builder;
 pub mod graph_evaluator;
+pub mod graph_optimizer;
+pub mod memory_layout;
 pub mod trace_to_graph;

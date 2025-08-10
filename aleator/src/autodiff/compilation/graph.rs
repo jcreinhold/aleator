@@ -50,6 +50,8 @@ pub enum Transform {
 
 impl Transform {
     /// Convert from string representation.
+    #[must_use]
+    #[allow(clippy::should_implement_trait)] // Not implementing FromStr trait intentionally
     pub fn from_str(s: &str) -> Self {
         match s {
             "exp" => Self::Exp,
@@ -71,31 +73,62 @@ impl Transform {
 /// Binary operation types.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BinaryOp {
+    /// Addition: a + b
     Add,
+    /// Subtraction: a - b
     Sub,
+    /// Multiplication: a * b
     Mul,
+    /// Division: a / b
     Div,
+    /// Minimum: min(a, b)
+    Min,
+    /// Maximum: max(a, b)
+    Max,
 }
 
 /// Unary operation types.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UnaryOp {
+    /// Negation: -x
     Neg,
+    /// Natural logarithm: ln(x)
     Log,
+    /// Exponential: e^x
     Exp,
+    /// Square root: √x
     Sqrt,
+    /// Sigmoid: 1/(1 + e^(-x))
     Sigmoid,
+    /// Logit: ln(x/(1-x))
     Logit,
+    /// Softplus: ln(1 + e^x)
     Softplus,
+}
+
+/// Ternary operation types (three inputs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TernaryOp {
+    /// Fused multiply-add: a * b + c
+    MulAdd,
+    /// Fused multiply-subtract: a * b - c
+    MulSub,
+    /// Clamp: clamp(x, min, max) = max(min, min(x, max))
+    Clamp,
 }
 
 /// Distribution types for log-pdf computation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DistributionType {
+    /// Normal distribution (μ, σ)
     Normal,
+    /// Gamma distribution (α, β)
     Gamma,
+    /// Beta distribution (α, β)
     Beta,
+    /// Uniform distribution (min, max)
     Uniform,
+    /// Bernoulli distribution (p)
     Bernoulli,
 }
 
@@ -113,16 +146,44 @@ pub enum GraphNode {
     },
 
     /// Constant value.
-    Constant { value: f64 },
+    Constant {
+        /// The constant value.
+        value: f64,
+    },
 
     /// Binary arithmetic operation.
-    Binary { op: BinaryOp, lhs: NodeId, rhs: NodeId },
+    Binary {
+        /// The operation type.
+        op: BinaryOp,
+        /// Left operand node.
+        lhs: NodeId,
+        /// Right operand node.
+        rhs: NodeId,
+    },
 
     /// Unary mathematical function.
-    Unary { op: UnaryOp, operand: NodeId },
+    Unary {
+        /// The operation type.
+        op: UnaryOp,
+        /// The operand node.
+        operand: NodeId,
+    },
+
+    /// Ternary operation (three inputs).
+    Ternary {
+        /// The operation type.
+        op: TernaryOp,
+        /// First operand.
+        a: NodeId,
+        /// Second operand.
+        b: NodeId,
+        /// Third operand.
+        c: NodeId,
+    },
 
     /// Distribution log-pdf computation.
     Distribution {
+        /// Distribution type.
         dist_type: DistributionType,
         /// Value at which to compute log-pdf.
         x: NodeId,
@@ -132,6 +193,7 @@ pub enum GraphNode {
 
     /// Sufficient statistics computation for batch observations.
     SufficientStats {
+        /// Distribution type.
         dist_type: DistributionType,
         /// Sufficient statistics values.
         stats: SufficientStatsValues,
@@ -143,9 +205,31 @@ pub enum GraphNode {
 /// Sufficient statistics for different distributions.
 #[derive(Clone, Debug)]
 pub enum SufficientStatsValues {
-    Normal { sum: f64, sum_sq: f64, count: usize },
-    Bernoulli { successes: usize, count: usize },
-    Gamma { sum: f64, sum_log: f64, count: usize },
+    /// Normal distribution statistics.
+    Normal {
+        /// Sum of observations.
+        sum: f64,
+        /// Sum of squared observations.
+        sum_sq: f64,
+        /// Number of observations.
+        count: usize,
+    },
+    /// Bernoulli distribution statistics.
+    Bernoulli {
+        /// Number of successes.
+        successes: usize,
+        /// Total number of trials.
+        count: usize,
+    },
+    /// Gamma distribution statistics.
+    Gamma {
+        /// Sum of observations.
+        sum: f64,
+        /// Sum of log observations.
+        sum_log: f64,
+        /// Number of observations.
+        count: usize,
+    },
 }
 
 /// The computation graph structure.
@@ -178,7 +262,7 @@ impl ComputationGraph {
     /// Add a node to the graph and return its ID.
     pub fn add_node(&mut self, node: GraphNode) -> NodeId {
         let node_id = NodeId::new(self.next_id);
-        self.next_id += 1;
+        self.next_id = self.next_id.saturating_add(1);
 
         // Track parameter nodes for gradient computation.
         if matches!(node, GraphNode::Parameter { .. }) {
@@ -216,6 +300,9 @@ impl ComputationGraph {
     }
 
     /// Compute topological ordering for forward evaluation.
+    ///
+    /// # Errors
+    /// Returns `GraphError::CyclicGraph` if the graph contains cycles.
     pub fn compute_topological_order(&mut self) -> Result<(), GraphError> {
         let mut visited = FxHashMap::default();
         let mut temp_mark = FxHashMap::default();
@@ -234,11 +321,13 @@ impl ComputationGraph {
     }
 
     /// Extract dependencies from a node.
+    #[allow(clippy::unused_self)] // Self used for method grouping
     fn extract_dependencies(&self, node: &GraphNode) -> Vec<NodeId> {
         match node {
             GraphNode::Parameter { .. } | GraphNode::Constant { .. } => Vec::new(),
             GraphNode::Binary { lhs, rhs, .. } => vec![*lhs, *rhs],
             GraphNode::Unary { operand, .. } => vec![*operand],
+            GraphNode::Ternary { a, b, c, .. } => vec![*a, *b, *c],
             GraphNode::Distribution { x, params, .. } => {
                 let mut deps = vec![*x];
                 deps.extend(params.iter().copied());
@@ -300,17 +389,22 @@ impl Default for ComputationGraph {
 /// Errors that can occur during graph operations.
 #[derive(Clone, Debug, thiserror::Error)]
 pub enum GraphError {
+    /// Graph contains a cycle which would prevent topological ordering.
     #[error("Graph contains cycles")]
     CyclicGraph,
+    /// Referenced node does not exist in the graph.
     #[error("Node not found: {0}")]
     NodeNotFound(NodeId),
+    /// Node has invalid dependencies.
     #[error("Invalid node dependencies")]
     InvalidDependencies,
 }
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
     use super::*;
+    use approx::assert_relative_eq;
 
     #[test]
     fn test_empty_graph() {
@@ -322,13 +416,13 @@ mod tests {
     #[test]
     fn test_add_constant_node() {
         let mut graph = ComputationGraph::new();
-        let node_id = graph.add_node(GraphNode::Constant { value: 3.14 });
+        let node_id = graph.add_node(GraphNode::Constant { value: 3.0 });
 
         assert_eq!(node_id, NodeId::new(0));
         assert_eq!(graph.len(), 1);
 
         if let Some(GraphNode::Constant { value }) = graph.get_node(node_id) {
-            assert_eq!(*value, 3.14);
+            assert_relative_eq!(*value, 3.0);
         } else {
             panic!("Expected constant node");
         }

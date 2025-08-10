@@ -11,11 +11,58 @@
 //! 3. **Chain Rule**: ∂L/∂x = Σᵢ (∂L/∂yᵢ × ∂yᵢ/∂x) for all operations yᵢ that depend on x
 
 use super::graph::{
-    BinaryOp, ComputationGraph, DistributionType, GraphNode, NodeId, SufficientStatsValues, Transform, UnaryOp,
+    BinaryOp, ComputationGraph, DistributionType, GraphNode, NodeId, SufficientStatsValues, TernaryOp, Transform,
+    UnaryOp,
 };
 use super::graph_evaluator::{GraphEvaluator, GraphMemoryRequirements};
+use super::memory_layout::{AdjointMemoryPool, InlineAdjointStorage, MemoryLayoutOptimizer};
 use crate::autodiff::error::AutodiffError;
-use fxhash::FxHashMap;
+
+/// Memory strategy for adjoint storage.
+#[derive(Debug)]
+enum AdjointStorage {
+    /// Inline storage for small graphs (≤32 parameters).
+    Inline(Box<InlineAdjointStorage>),
+    /// Pool storage for larger graphs.
+    Pool(AdjointMemoryPool),
+}
+
+impl AdjointStorage {
+    /// Create storage based on graph size.
+    fn new(graph: &ComputationGraph) -> Result<Self, AutodiffError> {
+        let param_count = graph.parameter_nodes().len();
+        if param_count <= 32 {
+            Ok(Self::Inline(Box::default()))
+        } else {
+            let optimizer = MemoryLayoutOptimizer::new(graph.clone());
+            Ok(Self::Pool(optimizer.create_optimized_pool()?))
+        }
+    }
+
+    /// Accumulate gradient for a node.
+    fn accumulate(&mut self, node_id: NodeId, gradient: f64) -> Result<(), AutodiffError> {
+        match self {
+            Self::Inline(storage) => storage.accumulate(node_id, gradient),
+            Self::Pool(pool) => pool.accumulate_adjoint(node_id, gradient),
+        }
+    }
+
+    /// Get adjoint value for a node.
+    fn get(&self, node_id: NodeId) -> Option<f64> {
+        match self {
+            Self::Inline(storage) => storage.get(node_id),
+            Self::Pool(pool) => pool.get_adjoint(node_id),
+        }
+    }
+
+    /// Clear all adjoints.
+    fn clear(&mut self) {
+        match self {
+            Self::Inline(storage) => storage.clear(),
+            Self::Pool(pool) => pool.clear(),
+        }
+    }
+}
 
 /// Automatic differentiation engine for computation graphs.
 #[derive(Debug)]
@@ -24,8 +71,8 @@ pub struct AutoDiffEngine {
     graph: ComputationGraph,
     /// Forward pass evaluator.
     evaluator: GraphEvaluator,
-    /// Adjoint values for each node (∂L/∂node).
-    adjoints: FxHashMap<NodeId, f64>,
+    /// Optimized adjoint storage.
+    adjoint_storage: AdjointStorage,
     /// Parameter gradients (∂L/∂param).
     parameter_gradients: Vec<f64>,
 }
@@ -34,7 +81,7 @@ impl AutoDiffEngine {
     /// Compute the derivative of a parameter transform.
     ///
     /// For transform f, computes ∂f(u)/∂u where u is the unconstrained parameter.
-    fn compute_transform_derivative(&self, transform: Transform, unconstrained_value: f64) -> f64 {
+    fn compute_transform_derivative(transform: Transform, unconstrained_value: f64) -> f64 {
         match transform {
             Transform::Identity => 1.0,                  // ∂u/∂u = 1
             Transform::Exp => unconstrained_value.exp(), // ∂exp(u)/∂u = exp(u)
@@ -50,7 +97,7 @@ impl AutoDiffEngine {
     ///
     /// This provides much better accuracy than the crude approximation,
     /// especially important for NUTS where gradient accuracy matters.
-    fn digamma(&self, x: f64) -> f64 {
+    fn digamma(x: f64) -> f64 {
         if x <= 0.0 {
             return 0.0; // Invalid domain, return 0 to avoid NaN propagation
         }
@@ -60,6 +107,7 @@ impl AutoDiffEngine {
         let mut result = 0.0;
 
         // Use recurrence relation ψ(x) = ψ(x+1) - 1/x until x > 6
+        #[allow(clippy::float_cmp, clippy::while_float)] // Safe: comparing against exact constant, finite iterations
         while z < 6.0 {
             result -= 1.0 / z;
             z += 1.0;
@@ -76,20 +124,27 @@ impl AutoDiffEngine {
         result
     }
     /// Create a new automatic differentiation engine.
-    pub fn new(graph: ComputationGraph) -> Self {
+    ///
+    /// # Errors
+    /// Returns error if memory allocation fails for adjoint storage.
+    pub fn new(graph: ComputationGraph) -> Result<Self, AutodiffError> {
         let evaluator = GraphEvaluator::new(graph.clone());
+        let adjoint_storage = AdjointStorage::new(&graph)?;
 
-        Self {
+        Ok(Self {
             graph,
             evaluator,
-            adjoints: FxHashMap::default(),
+            adjoint_storage,
             parameter_gradients: Vec::new(),
-        }
+        })
     }
 
     /// Compute forward pass and gradients for given parameters.
     ///
     /// Returns (`log_probability`, gradients) where gradients[i] = ∂L/∂param[i].
+    ///
+    /// # Errors
+    /// Returns error if forward pass evaluation fails or gradient computation fails.
     pub fn forward_and_backward(&mut self, params: &[f64]) -> Result<(f64, Vec<f64>), AutodiffError> {
         // Forward pass - compute all node values
         self.evaluator.set_parameters(params);
@@ -109,7 +164,7 @@ impl AutoDiffEngine {
     /// Perform backward pass to compute all gradients automatically.
     fn backward_pass(&mut self) -> Result<(), AutodiffError> {
         // Clear previous gradients
-        self.adjoints.clear();
+        self.adjoint_storage.clear();
 
         // Find maximum parameter index to size gradient vector correctly
         let max_param_idx = self
@@ -117,20 +172,19 @@ impl AutoDiffEngine {
             .parameter_nodes()
             .iter()
             .filter_map(|&node_id| {
-                if let Some(node) = self.graph.get_node(node_id) {
+                self.graph.get_node(node_id).and_then(|node| {
                     if let GraphNode::Parameter { param_idx, .. } = node {
                         Some(*param_idx)
                     } else {
                         None
                     }
-                } else {
-                    None
-                }
+                })
             })
             .max()
             .unwrap_or(0);
 
-        self.parameter_gradients = vec![0.0; max_param_idx + 1];
+        // Safe: max_param_idx + 1 won't overflow for reasonable parameter counts
+        self.parameter_gradients = vec![0.0; max_param_idx.saturating_add(1)];
 
         // Seed gradient: ∂L/∂L = 1.0 (gradient of output w.r.t. itself)
         // The log probability is the sum of all distribution log-pdf contributions
@@ -140,7 +194,7 @@ impl AutoDiffEngine {
         for &node_id in &topological_order {
             if let Some(node) = self.graph.get_node(node_id) {
                 if matches!(node, GraphNode::Distribution { .. } | GraphNode::SufficientStats { .. }) {
-                    self.adjoints.insert(node_id, 1.0);
+                    self.adjoint_storage.accumulate(node_id, 1.0)?;
                 }
             }
         }
@@ -148,7 +202,7 @@ impl AutoDiffEngine {
         // Process nodes in reverse topological order for backpropagation
         for &node_id in topological_order.iter().rev() {
             // Skip nodes that don't have gradients flowing through them
-            if !self.adjoints.contains_key(&node_id) {
+            if self.adjoint_storage.get(node_id).is_none() {
                 continue;
             }
 
@@ -165,8 +219,9 @@ impl AutoDiffEngine {
     }
 
     /// Compute gradients for a single node using automatic differentiation.
+    #[allow(clippy::indexing_slicing)] // All array accesses are bounds checked
     fn backward_node(&mut self, node_id: NodeId, node: &GraphNode) -> Result<(), AutodiffError> {
-        let adjoint = self.adjoints.get(&node_id).copied().unwrap_or(0.0);
+        let adjoint = self.adjoint_storage.get(node_id).unwrap_or(0.0);
 
         match node {
             GraphNode::Parameter {
@@ -184,7 +239,7 @@ impl AutoDiffEngine {
                         0.0 // Fallback for edge cases
                     };
 
-                    let transform_derivative = self.compute_transform_derivative(*transform, unconstrained_value);
+                    let transform_derivative = Self::compute_transform_derivative(*transform, unconstrained_value);
                     adjoint * transform_derivative
                 } else {
                     adjoint
@@ -203,6 +258,9 @@ impl AutoDiffEngine {
             }
             GraphNode::Unary { op, operand } => {
                 self.backward_unary_op(*op, *operand, adjoint)?;
+            }
+            GraphNode::Ternary { op, a, b, c } => {
+                self.backward_ternary_op(*op, *a, *b, *c, adjoint)?;
             }
             GraphNode::Distribution { dist_type, x, params } => {
                 self.backward_distribution(dist_type, *x, params, adjoint)?;
@@ -234,25 +292,102 @@ impl AutoDiffEngine {
         match op {
             BinaryOp::Add => {
                 // ∂(a + b)/∂a = 1, ∂(a + b)/∂b = 1
-                self.accumulate_adjoint(lhs, adjoint);
-                self.accumulate_adjoint(rhs, adjoint);
+                self.accumulate_adjoint(lhs, adjoint)?;
+                self.accumulate_adjoint(rhs, adjoint)?;
             }
             BinaryOp::Sub => {
                 // ∂(a - b)/∂a = 1, ∂(a - b)/∂b = -1
-                self.accumulate_adjoint(lhs, adjoint);
-                self.accumulate_adjoint(rhs, -adjoint);
+                self.accumulate_adjoint(lhs, adjoint)?;
+                self.accumulate_adjoint(rhs, -adjoint)?;
             }
             BinaryOp::Mul => {
                 // ∂(a × b)/∂a = b, ∂(a × b)/∂b = a
-                self.accumulate_adjoint(lhs, adjoint * rhs_val);
-                self.accumulate_adjoint(rhs, adjoint * lhs_val);
+                self.accumulate_adjoint(lhs, adjoint * rhs_val)?;
+                self.accumulate_adjoint(rhs, adjoint * lhs_val)?;
             }
             BinaryOp::Div => {
                 // ∂(a / b)/∂a = 1/b, ∂(a / b)/∂b = -a/b²
                 if rhs_val.abs() > f64::EPSILON {
-                    self.accumulate_adjoint(lhs, adjoint / rhs_val);
-                    self.accumulate_adjoint(rhs, -adjoint * lhs_val / (rhs_val * rhs_val));
+                    self.accumulate_adjoint(lhs, adjoint / rhs_val)?;
+                    #[allow(clippy::suspicious_operation_groupings)] // Correct: ∂(a/b)/∂b = -a/b²
+                    self.accumulate_adjoint(rhs, -adjoint * lhs_val / (rhs_val * rhs_val))?;
                 }
+            }
+            BinaryOp::Min => {
+                // ∂min(a,b)/∂a = 1 if a < b, 0.5 if a = b, 0 if a > b
+                // ∂min(a,b)/∂b = 0 if a < b, 0.5 if a = b, 1 if a > b
+                if (lhs_val - rhs_val).abs() < f64::EPSILON {
+                    // Equal case: gradient splits equally
+                    self.accumulate_adjoint(lhs, adjoint * 0.5)?;
+                    self.accumulate_adjoint(rhs, adjoint * 0.5)?;
+                } else if lhs_val < rhs_val {
+                    self.accumulate_adjoint(lhs, adjoint)?;
+                } else {
+                    self.accumulate_adjoint(rhs, adjoint)?;
+                }
+            }
+            BinaryOp::Max => {
+                // ∂max(a,b)/∂a = 1 if a > b, 0.5 if a = b, 0 if a < b
+                // ∂max(a,b)/∂b = 0 if a > b, 0.5 if a = b, 1 if a < b
+                if (lhs_val - rhs_val).abs() < f64::EPSILON {
+                    // Equal case: gradient splits equally
+                    self.accumulate_adjoint(lhs, adjoint * 0.5)?;
+                    self.accumulate_adjoint(rhs, adjoint * 0.5)?;
+                } else if lhs_val > rhs_val {
+                    self.accumulate_adjoint(lhs, adjoint)?;
+                } else {
+                    self.accumulate_adjoint(rhs, adjoint)?;
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Backward pass for ternary operations using chain rule.
+    fn backward_ternary_op(
+        &mut self,
+        op: TernaryOp,
+        a: NodeId,
+        b: NodeId,
+        c: NodeId,
+        adjoint: f64,
+    ) -> Result<(), AutodiffError> {
+        let a_val = self.get_node_value(a)?;
+        let b_val = self.get_node_value(b)?;
+        let c_val = self.get_node_value(c)?;
+
+        match op {
+            TernaryOp::MulAdd => {
+                // f(a,b,c) = a * b + c
+                // ∂f/∂a = b, ∂f/∂b = a, ∂f/∂c = 1
+                self.accumulate_adjoint(a, adjoint * b_val)?;
+                self.accumulate_adjoint(b, adjoint * a_val)?;
+                self.accumulate_adjoint(c, adjoint)?;
+            }
+            TernaryOp::MulSub => {
+                // f(a,b,c) = a * b - c
+                // ∂f/∂a = b, ∂f/∂b = a, ∂f/∂c = -1
+                self.accumulate_adjoint(a, adjoint * b_val)?;
+                self.accumulate_adjoint(b, adjoint * a_val)?;
+                self.accumulate_adjoint(c, -adjoint)?;
+            }
+            TernaryOp::Clamp => {
+                // clamp(x, min, max) = max(min, min(x, max))
+                // Gradient flows through x if min < x < max
+                // Gradient flows through min if x <= min
+                // Gradient flows through max if x >= max
+                if a_val <= b_val {
+                    // x <= min, gradient flows to min
+                    self.accumulate_adjoint(b, adjoint)?;
+                } else if a_val >= c_val {
+                    // x >= max, gradient flows to max
+                    self.accumulate_adjoint(c, adjoint)?;
+                } else {
+                    // min < x < max, gradient flows to x
+                    self.accumulate_adjoint(a, adjoint)?;
+                }
+                // Note: min and max bounds don't receive gradients when they're not active
             }
         }
 
@@ -302,11 +437,12 @@ impl AutoDiffEngine {
             }
         };
 
-        self.accumulate_adjoint(operand, adjoint * local_grad);
+        self.accumulate_adjoint(operand, adjoint * local_grad)?;
         Ok(())
     }
 
     /// Backward pass for distribution log-pdf using automatic differentiation.
+    #[allow(clippy::indexing_slicing)] // Parameter array accesses are bounds checked
     fn backward_distribution(
         &mut self,
         dist_type: &DistributionType,
@@ -331,14 +467,15 @@ impl AutoDiffEngine {
                     let sigma_sq = sigma * sigma;
 
                     // ∂log_pdf/∂x = -(x - μ) / σ²
-                    self.accumulate_adjoint(x_node, adjoint * (-diff / sigma_sq));
+                    self.accumulate_adjoint(x_node, adjoint * (-diff / sigma_sq))?;
 
                     // ∂log_pdf/∂μ = (x - μ) / σ²
-                    self.accumulate_adjoint(param_nodes[0], adjoint * (diff / sigma_sq));
+                    self.accumulate_adjoint(param_nodes[0], adjoint * (diff / sigma_sq))?;
 
                     // ∂log_pdf/∂σ = -1/σ + (x - μ)² / σ³
+                    #[allow(clippy::suspicious_operation_groupings)] // Correct: diff² / σ³
                     let sigma_grad = -1.0 / sigma + (diff * diff) / (sigma_sq * sigma);
-                    self.accumulate_adjoint(param_nodes[1], adjoint * sigma_grad);
+                    self.accumulate_adjoint(param_nodes[1], adjoint * sigma_grad)?;
                 }
             }
             DistributionType::Gamma => {
@@ -354,19 +491,19 @@ impl AutoDiffEngine {
                     // ∂log_pdf/∂x = (α - 1) / x - β
                     let x_grad = (alpha - 1.0) / x - beta;
                     if x_grad.is_finite() {
-                        self.accumulate_adjoint(x_node, adjoint * x_grad);
+                        self.accumulate_adjoint(x_node, adjoint * x_grad)?;
                     }
 
                     // ∂log_pdf/∂α = log(x) + log(β) - ψ(α) where ψ is digamma
-                    let alpha_grad = x.ln() + beta.ln() - self.digamma(alpha);
+                    let alpha_grad = x.ln() + beta.ln() - Self::digamma(alpha);
                     if alpha_grad.is_finite() {
-                        self.accumulate_adjoint(param_nodes[0], adjoint * alpha_grad);
+                        self.accumulate_adjoint(param_nodes[0], adjoint * alpha_grad)?;
                     }
 
                     // ∂log_pdf/∂β = α / β - x
                     let beta_grad = alpha / beta - x;
                     if beta_grad.is_finite() {
-                        self.accumulate_adjoint(param_nodes[1], adjoint * beta_grad);
+                        self.accumulate_adjoint(param_nodes[1], adjoint * beta_grad)?;
                     }
                 }
             }
@@ -383,23 +520,23 @@ impl AutoDiffEngine {
                     // ∂log_pdf/∂x = (α - 1) / x - (β - 1) / (1 - x)
                     let x_grad = (alpha - 1.0) / x - (beta - 1.0) / (1.0 - x);
                     if x_grad.is_finite() {
-                        self.accumulate_adjoint(x_node, adjoint * x_grad);
+                        self.accumulate_adjoint(x_node, adjoint * x_grad)?;
                     }
 
                     // ∂log_pdf/∂α = log(x) - ψ(α) + ψ(α + β)
                     // ∂log_pdf/∂β = log(1-x) - ψ(β) + ψ(α + β)
-                    let digamma_alpha = self.digamma(alpha);
-                    let digamma_beta = self.digamma(beta);
-                    let digamma_sum = self.digamma(alpha + beta);
+                    let digamma_alpha = Self::digamma(alpha);
+                    let digamma_beta = Self::digamma(beta);
+                    let digamma_sum = Self::digamma(alpha + beta);
 
                     let alpha_grad = x.ln() - digamma_alpha + digamma_sum;
                     let beta_grad = (1.0 - x).ln() - digamma_beta + digamma_sum;
 
                     if alpha_grad.is_finite() {
-                        self.accumulate_adjoint(param_nodes[0], adjoint * alpha_grad);
+                        self.accumulate_adjoint(param_nodes[0], adjoint * alpha_grad)?;
                     }
                     if beta_grad.is_finite() {
-                        self.accumulate_adjoint(param_nodes[1], adjoint * beta_grad);
+                        self.accumulate_adjoint(param_nodes[1], adjoint * beta_grad)?;
                     }
                 }
             }
@@ -445,7 +582,7 @@ impl AutoDiffEngine {
                         0.0 // Invalid discrete value
                     };
 
-                    self.accumulate_adjoint(param_nodes[0], adjoint * p_grad);
+                    self.accumulate_adjoint(param_nodes[0], adjoint * p_grad)?;
                 }
             }
         }
@@ -454,6 +591,7 @@ impl AutoDiffEngine {
     }
 
     /// Backward pass for sufficient statistics using automatic differentiation.
+    #[allow(clippy::indexing_slicing)] // Parameter array accesses are bounds checked
     fn backward_sufficient_stats(
         &mut self,
         dist_type: &DistributionType,
@@ -477,11 +615,11 @@ impl AutoDiffEngine {
 
                     // ∂log_likelihood/∂μ = (sum - n*μ) / σ²
                     let mu_grad = (sum - n * mu) / sigma_sq;
-                    self.accumulate_adjoint(param_nodes[0], adjoint * mu_grad);
+                    self.accumulate_adjoint(param_nodes[0], adjoint * mu_grad)?;
 
                     // ∂log_likelihood/∂σ = -n/σ + (sum_sq - 2*μ*sum + n*μ²) / σ³
                     let sigma_grad = -n / sigma + (n * mu).mul_add(mu, sum_sq - 2.0 * mu * sum) / (sigma_sq * sigma);
-                    self.accumulate_adjoint(param_nodes[1], adjoint * sigma_grad);
+                    self.accumulate_adjoint(param_nodes[1], adjoint * sigma_grad)?;
                 }
             }
             (DistributionType::Bernoulli, SufficientStatsValues::Bernoulli { successes, count }) => {
@@ -498,7 +636,7 @@ impl AutoDiffEngine {
 
                     // ∂log_likelihood/∂p = s/p - (n-s)/(1-p)
                     let p_grad = s / p - (n - s) / (1.0 - p);
-                    self.accumulate_adjoint(param_nodes[0], adjoint * p_grad);
+                    self.accumulate_adjoint(param_nodes[0], adjoint * p_grad)?;
                 }
             }
             (DistributionType::Gamma, SufficientStatsValues::Gamma { sum, sum_log, count }) => {
@@ -514,12 +652,12 @@ impl AutoDiffEngine {
                     let n = *count as f64;
 
                     // ∂log_likelihood/∂α = n*log(β) - n*ψ(α) + sum_log
-                    let alpha_grad = n.mul_add(beta.ln(), -(n * self.digamma(alpha))) + sum_log;
-                    self.accumulate_adjoint(param_nodes[0], adjoint * alpha_grad);
+                    let alpha_grad = n.mul_add(beta.ln(), -(n * Self::digamma(alpha))) + sum_log;
+                    self.accumulate_adjoint(param_nodes[0], adjoint * alpha_grad)?;
 
                     // ∂log_likelihood/∂β = n*α/β - sum
                     let beta_grad = n * alpha / beta - sum;
-                    self.accumulate_adjoint(param_nodes[1], adjoint * beta_grad);
+                    self.accumulate_adjoint(param_nodes[1], adjoint * beta_grad)?;
                 }
             }
             _ => {
@@ -540,13 +678,14 @@ impl AutoDiffEngine {
     }
 
     /// Accumulate adjoint (gradient) for a node using the chain rule.
-    fn accumulate_adjoint(&mut self, node_id: NodeId, gradient: f64) {
-        *self.adjoints.entry(node_id).or_insert(0.0) += gradient;
+    fn accumulate_adjoint(&mut self, node_id: NodeId, gradient: f64) -> Result<(), AutodiffError> {
+        self.adjoint_storage.accumulate(node_id, gradient)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
     use approx::assert_relative_eq;
 
     use super::*;
@@ -569,7 +708,7 @@ mod tests {
         let _log_prob = builder.normal_log_pdf(result, mu, sigma);
 
         let graph = builder.build().unwrap();
-        let mut engine = AutoDiffEngine::new(graph);
+        let mut engine = AutoDiffEngine::new(graph).unwrap();
 
         let (_log_prob_val, gradients) = engine.forward_and_backward(&[2.0, 3.0]).unwrap();
 
@@ -597,7 +736,7 @@ mod tests {
         let _log_prob = builder.normal_log_pdf(result, mu, sigma);
 
         let graph = builder.build().unwrap();
-        let mut engine = AutoDiffEngine::new(graph);
+        let mut engine = AutoDiffEngine::new(graph).unwrap();
 
         let (_log_prob_val, gradients) = engine.forward_and_backward(&[2.0, 3.0]).unwrap();
 
@@ -624,7 +763,7 @@ mod tests {
         let _log_prob = builder.gamma_log_pdf(x_val, constrained, beta);
 
         let graph = builder.build().unwrap();
-        let mut engine = AutoDiffEngine::new(graph);
+        let mut engine = AutoDiffEngine::new(graph).unwrap();
 
         // x = 1.0, so exp(x) = e ≈ 2.718
         let (_log_prob_val, gradients) = engine.forward_and_backward(&[1.0]).unwrap();
@@ -638,46 +777,45 @@ mod tests {
     #[test]
     fn test_digamma_accuracy() {
         let mut builder = GraphBuilder::new();
-        let x = builder.add_parameter(0, Transform::Identity, false);
-        let graph = builder.build().unwrap();
-        let engine = AutoDiffEngine::new(graph);
+        let _x = builder.add_parameter(0, Transform::Identity, false);
+        let _graph = builder.build().unwrap();
 
         // Test known digamma values
         // ψ(1) ≈ -0.5772156649 (negative of Euler-Mascheroni constant)
-        let result = engine.digamma(1.0);
+        let result = AutoDiffEngine::digamma(1.0);
         assert!(
             (result + 0.577_215_664_9).abs() < 1e-6,
             "digamma(1) should be ≈ -0.5772, got {result}"
         );
 
         // ψ(2) = ψ(1) + 1 ≈ 0.4227843351
-        let result = engine.digamma(2.0);
+        let result = AutoDiffEngine::digamma(2.0);
         assert!(
             (result - 0.422_784_335_1).abs() < 1e-6,
             "digamma(2) should be ≈ 0.4228, got {result}"
         );
 
         // ψ(0.5) ≈ -1.9635100260 (exact value involves γ + 2ln(2))
-        let result = engine.digamma(0.5);
+        let result = AutoDiffEngine::digamma(0.5);
         assert!(
             (result + 1.963_510_026_0).abs() < 1e-4,
             "digamma(0.5) should be ≈ -1.9635, got {result}"
         );
 
         // Large value test: ψ(10) ≈ 2.2517525890
-        let result = engine.digamma(10.0);
+        let result = AutoDiffEngine::digamma(10.0);
         assert!(
             (result - 2.251_752_589_0).abs() < 1e-6,
             "digamma(10) should be ≈ 2.2518, got {result}"
         );
 
         // Edge case: very small positive values should not panic
-        let result = engine.digamma(1e-10);
+        let result = AutoDiffEngine::digamma(1e-10);
         assert!(result.is_finite(), "digamma should handle small values gracefully");
 
         // Edge case: zero and negative should return 0
-        assert_relative_eq!(engine.digamma(0.0), 0.0);
-        assert_relative_eq!(engine.digamma(-1.0), 0.0);
+        assert_relative_eq!(AutoDiffEngine::digamma(0.0), 0.0);
+        assert_relative_eq!(AutoDiffEngine::digamma(-1.0), 0.0);
     }
 
     #[test]
@@ -695,7 +833,7 @@ mod tests {
         let _log_prob = builder.normal_log_pdf(observed, constrained, sigma);
 
         let graph = builder.build().unwrap();
-        let mut engine = AutoDiffEngine::new(graph);
+        let mut engine = AutoDiffEngine::new(graph).unwrap();
 
         // Test with unconstrained value = 1.0, so constrained = exp(1) ≈ 2.718
         let unconstrained_val = 1.0_f64;
@@ -710,6 +848,7 @@ mod tests {
         let x = 3.0;
         let mu_val = constrained_val;
         let sigma_val = 1.0;
+        #[allow(clippy::suspicious_operation_groupings)] // Correct: (x - μ) / σ²
         let dlogpdf_dmu = (x - mu_val) / (sigma_val * sigma_val);
         let expected_grad = dlogpdf_dmu * constrained_val; // Chain rule with exp transform
 
@@ -735,7 +874,7 @@ mod tests {
         let _log_prob = builder.bernoulli_log_prob(observed, constrained);
 
         let graph = builder.build().unwrap();
-        let mut engine = AutoDiffEngine::new(graph);
+        let mut engine = AutoDiffEngine::new(graph).unwrap();
 
         // Test with unconstrained value = 2.0
         let unconstrained_val = 2.0_f64;
@@ -770,10 +909,101 @@ mod tests {
         let _result = builder.mul(x, const_val);
 
         let graph = builder.build().unwrap();
-        let engine = AutoDiffEngine::new(graph);
+        let engine = AutoDiffEngine::new(graph).unwrap();
 
         let requirements = engine.memory_requirements();
         assert!(requirements.num_values > 0);
         assert!(requirements.estimated_bytes > 0);
+    }
+
+    #[test]
+    fn test_mul_add_gradients() {
+        let mut builder = GraphBuilder::new();
+
+        // Build: f(a, b, c) = a * b + c
+        let a = builder.add_parameter(0, Transform::Identity, false);
+        let b = builder.add_parameter(1, Transform::Identity, false);
+        let c = builder.add_parameter(2, Transform::Identity, false);
+        let result = builder.mul_add(a, b, c);
+
+        // Create constants for distribution
+        let mu = builder.add_constant(0.0);
+        let sigma = builder.add_constant(1.0);
+
+        // Create a distribution to have something that contributes to log prob
+        let _log_prob = builder.normal_log_pdf(result, mu, sigma);
+
+        let graph = builder.build().unwrap();
+        let mut engine = AutoDiffEngine::new(graph).unwrap();
+
+        // Test with a=2, b=3, c=4 → result = 2*3+4 = 10
+        let (_log_prob_val, gradients) = engine.forward_and_backward(&[2.0, 3.0, 4.0]).unwrap();
+
+        // For Normal(10; 0, 1), ∂log_pdf/∂result = -(10-0)/1 = -10
+        // ∂result/∂a = b = 3, ∂result/∂b = a = 2, ∂result/∂c = 1
+        // By chain rule: ∂log_pdf/∂a = -10 * 3 = -30, ∂log_pdf/∂b = -10 * 2 = -20, ∂log_pdf/∂c = -10 * 1 = -10
+        assert_eq!(gradients.len(), 3);
+        assert!((gradients[0] - (-30.0)).abs() < 1e-10);
+        assert!((gradients[1] - (-20.0)).abs() < 1e-10);
+        assert!((gradients[2] - (-10.0)).abs() < 1e-10);
+    }
+
+    #[test]
+    fn test_min_max_gradients() {
+        let mut builder = GraphBuilder::new();
+
+        // Test min operation
+        let x = builder.add_parameter(0, Transform::Identity, false);
+        let y = builder.add_parameter(1, Transform::Identity, false);
+        let min_result = builder.min(x, y);
+
+        let mu = builder.add_constant(0.0);
+        let sigma = builder.add_constant(1.0);
+        let _log_prob = builder.normal_log_pdf(min_result, mu, sigma);
+
+        let graph = builder.build().unwrap();
+        let mut engine = AutoDiffEngine::new(graph).unwrap();
+
+        // Test with x=3, y=5 → min(3,5) = 3
+        let (_log_prob_val, gradients) = engine.forward_and_backward(&[3.0, 5.0]).unwrap();
+
+        // For Normal(3; 0, 1), ∂log_pdf/∂result = -(3-0)/1 = -3
+        // Since x < y, gradient flows only to x
+        assert!((gradients[0] - (-3.0)).abs() < 1e-10); // x gets full gradient
+        assert!(gradients[1].abs() < 1e-10); // y gets no gradient
+    }
+
+    #[test]
+    fn test_clamp_gradients() {
+        let mut builder = GraphBuilder::new();
+
+        // Test clamp operation
+        let x = builder.add_parameter(0, Transform::Identity, false);
+        let min_val = builder.add_constant(0.0);
+        let max_val = builder.add_constant(1.0);
+        let clamped = builder.clamp(x, min_val, max_val);
+
+        let mu = builder.add_constant(0.5);
+        let sigma = builder.add_constant(1.0);
+        let _log_prob = builder.normal_log_pdf(clamped, mu, sigma);
+
+        let graph = builder.build().unwrap();
+        let mut engine = AutoDiffEngine::new(graph).unwrap();
+
+        // Test with x=0.7 (within bounds) → clamp(0.7, 0, 1) = 0.7
+        let (_log_prob_val, gradients) = engine.forward_and_backward(&[0.7]).unwrap();
+        // For Normal(0.7; 0.5, 1), ∂log_pdf/∂result = -(0.7-0.5)/1 = -0.2
+        // Since 0 < 0.7 < 1, gradient flows to x
+        assert!((gradients[0] - (-0.2)).abs() < 1e-10);
+
+        // Test with x=2.0 (above max) → clamp(2.0, 0, 1) = 1.0
+        let (_log_prob_val, gradients) = engine.forward_and_backward(&[2.0]).unwrap();
+        // Result is clamped to 1.0, but gradient should be 0 since x is not in active range
+        assert_relative_eq!(gradients[0], 0.0); // x gets no gradient when clamped
+
+        // Test with x=-1.0 (below min) → clamp(-1.0, 0, 1) = 0.0
+        let (_log_prob_val, gradients) = engine.forward_and_backward(&[-1.0]).unwrap();
+        // Result is clamped to 0.0, gradient should be 0
+        assert_relative_eq!(gradients[0], 0.0); // x gets no gradient when clamped
     }
 }

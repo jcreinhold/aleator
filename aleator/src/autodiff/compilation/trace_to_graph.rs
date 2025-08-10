@@ -40,6 +40,9 @@ impl TraceToGraph {
     }
 
     /// Convert a `TraceTape` to a computation graph.
+    ///
+    /// # Errors
+    /// Returns error if the tape is empty or contains unsupported operations.
     pub fn convert(mut self, tape: &TraceTape) -> Result<ComputationGraph, AutodiffError> {
         tracing::debug!(
             "Converting TraceTape with {} operations to graph",
@@ -104,7 +107,7 @@ impl TraceToGraph {
                     params,
                     *result_idx,
                     unconstrained_param,
-                    constrained_param,
+                    constrained_param.as_ref(),
                     transform_type.as_deref(),
                 )?;
             }
@@ -192,21 +195,23 @@ impl TraceToGraph {
                 let result = self.builder.softplus(input_node);
                 self.value_to_node.insert(*output, result);
             }
-            _ => {
-                tracing::warn!("Unhandled trace operation: {:?}", op);
+            TraceOp::LogJacobianAdjustment { .. } => {
+                // Log Jacobian adjustments are handled elsewhere
+                tracing::debug!("Skipping log Jacobian adjustment in graph construction");
             }
         }
         Ok(())
     }
 
     /// Process a sample operation, creating parameter nodes with transforms.
+    #[allow(clippy::trivially_copy_pass_by_ref)] // Consistent API design
     fn process_sample_operation(
         &mut self,
         distribution: &str,
         params: &[f64],
         result_idx: usize,
         unconstrained_param: &crate::autodiff::parameter_space::UnconstrainedParam,
-        constrained_param: &Option<crate::autodiff::parameter_space::ConstrainedParam>,
+        constrained_param: Option<&crate::autodiff::parameter_space::ConstrainedParam>,
         transform_type: Option<&str>,
     ) -> Result<(), AutodiffError> {
         let param_idx = unconstrained_param.index();
@@ -414,6 +419,7 @@ struct ObservationPattern {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
     use super::*;
 
     #[test]
@@ -454,7 +460,7 @@ mod tests {
         let mut converter = TraceToGraph::new();
 
         // Test constant handling
-        let const_val = TraceValue::Constant(3.14);
+        let const_val = TraceValue::Constant(3.0);
         let node_id = converter.get_or_create_node(const_val).unwrap();
 
         // Should have created one constant node
