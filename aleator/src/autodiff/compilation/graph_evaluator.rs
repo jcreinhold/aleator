@@ -8,6 +8,7 @@ use super::graph::{
     UnaryOp,
 };
 use crate::autodiff::error::AutodiffError;
+use crate::autodiff::safe_math::{safe_div, safe_exp, safe_log, safe_sqrt};
 use fxhash::FxHashMap;
 
 /// Memory requirements for graph evaluation.
@@ -54,7 +55,7 @@ impl GraphEvaluator {
 
     /// Perform forward pass evaluation of the graph.
     ///
-    /// Returns the final computed value (typically log probability).
+    /// Returns the final computed value (output node value or log probability sum).
     ///
     /// # Errors
     /// Returns error if node evaluation fails or if the graph structure is invalid.
@@ -64,7 +65,7 @@ impl GraphEvaluator {
 
         // Evaluate nodes in topological order
         let order = self.graph.topological_order();
-        let mut final_value = 0.0;
+        let mut log_prob_sum = 0.0;
 
         for &node_id in order {
             let node = self
@@ -77,11 +78,21 @@ impl GraphEvaluator {
 
             // Accumulate log probability contributions from distributions
             if let GraphNode::Distribution { .. } | GraphNode::SufficientStats { .. } = node {
-                final_value += value;
+                log_prob_sum += value;
             }
         }
 
-        Ok(final_value)
+        // Check if we have an explicit output node (non-probabilistic mode)
+        if let Some(output_node) = self.graph.output_node() {
+            // Return the value of the output node
+            self.node_values
+                .get(&output_node)
+                .copied()
+                .ok_or_else(|| AutodiffError::Graph(format!("Output node {output_node} not evaluated")))
+        } else {
+            // Return the sum of log probabilities (probabilistic mode)
+            Ok(log_prob_sum)
+        }
     }
 
     /// Get the computed value for a specific node.
@@ -175,20 +186,7 @@ impl GraphEvaluator {
             BinaryOp::Add => lhs_val + rhs_val,
             BinaryOp::Sub => lhs_val - rhs_val,
             BinaryOp::Mul => lhs_val * rhs_val,
-            BinaryOp::Div => {
-                if rhs_val.abs() < f64::EPSILON {
-                    // Handle division by zero
-                    if lhs_val > 0.0 {
-                        f64::INFINITY
-                    } else if lhs_val < 0.0 {
-                        f64::NEG_INFINITY
-                    } else {
-                        f64::NAN
-                    }
-                } else {
-                    lhs_val / rhs_val
-                }
-            }
+            BinaryOp::Div => safe_div(lhs_val, rhs_val),
             BinaryOp::Min => lhs_val.min(rhs_val),
             BinaryOp::Max => lhs_val.max(rhs_val),
         };
@@ -217,28 +215,16 @@ impl GraphEvaluator {
 
         let result = match op {
             UnaryOp::Neg => -operand_val,
-            UnaryOp::Log => {
-                if operand_val <= 0.0 {
-                    f64::NEG_INFINITY
-                } else {
-                    operand_val.ln()
-                }
-            }
-            UnaryOp::Exp => operand_val.exp(),
-            UnaryOp::Sqrt => {
-                if operand_val < 0.0 {
-                    f64::NAN
-                } else {
-                    operand_val.sqrt()
-                }
-            }
-            UnaryOp::Sigmoid => 1.0 / (1.0 + (-operand_val).exp()),
+            UnaryOp::Log => safe_log(operand_val),
+            UnaryOp::Exp => safe_exp(operand_val),
+            UnaryOp::Sqrt => safe_sqrt(operand_val),
+            UnaryOp::Sigmoid => 1.0 / (1.0 + safe_exp(-operand_val)),
             UnaryOp::Logit => {
                 // logit(x) = log(x / (1 - x))
                 if operand_val <= 0.0 || operand_val >= 1.0 {
                     f64::NAN
                 } else {
-                    (operand_val / (1.0 - operand_val)).ln()
+                    safe_log(safe_div(operand_val, 1.0 - operand_val))
                 }
             }
             UnaryOp::Softplus => {
@@ -247,7 +233,7 @@ impl GraphEvaluator {
                 if operand_val > 30.0 {
                     operand_val
                 } else {
-                    operand_val.exp().ln_1p()
+                    safe_log(1.0 + safe_exp(operand_val))
                 }
             }
         };

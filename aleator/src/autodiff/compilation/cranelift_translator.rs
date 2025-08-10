@@ -459,7 +459,7 @@ impl CraneliftTranslator {
             graph_nodes = graph.len(),
             "Starting Cranelift compilation"
         );
-        
+
         // Define the function signature
         self.define_function_signature(num_params)?;
 
@@ -516,11 +516,8 @@ impl CraneliftTranslator {
         // SAFETY: We know the function signature matches GradientFunction
         let function = unsafe { mem::transmute::<*const u8, GradientFunction>(code_ptr) };
 
-        tracing::info!(
-            num_params = num_params,
-            "Successfully compiled gradient function"
-        );
-        
+        tracing::info!(num_params = num_params, "Successfully compiled gradient function");
+
         // Create the compiled gradient
         Ok(CompiledGradientBuilder::new(num_params).build(function))
     }

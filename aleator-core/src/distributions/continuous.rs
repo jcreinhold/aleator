@@ -5,6 +5,7 @@
 //! autodiff, use the tensor-based distributions in `aleator-tensor` crate.
 
 use super::{Distribution, DistributionError, DistributionInfo, type_ids};
+use crate::math::log_gamma;
 use core::f64::consts::PI;
 
 /// Normal (Gaussian) distribution.
@@ -330,8 +331,7 @@ impl Distribution for Beta {
             }
 
             // Use lgamma for numerical stability
-            let log_beta = crate::sampling::lgamma(self.alpha) + crate::sampling::lgamma(self.beta)
-                - crate::sampling::lgamma(self.alpha + self.beta);
+            let log_beta = log_gamma(self.alpha) + log_gamma(self.beta) - log_gamma(self.alpha + self.beta);
 
             (self.alpha - 1.0).mul_add(value.ln(), (self.beta - 1.0) * (1.0 - value).ln()) - log_beta
         })
@@ -453,7 +453,7 @@ impl Distribution for Gamma {
         self.rate.mul_add(
             -value,
             self.shape.mul_add(self.rate.ln(), (self.shape - 1.0) * value.ln()),
-        ) - crate::sampling::lgamma(self.shape)
+        ) - log_gamma(self.shape)
     }
 
     #[inline]

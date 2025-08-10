@@ -22,7 +22,7 @@
 
 #![allow(clippy::indexing_slicing)]
 
-use aleator_core::sampling::lgamma;
+use aleator_core::math::log_gamma;
 use fxhash::FxHashMap;
 
 /// Sufficient statistics for a collection of observations.
@@ -226,7 +226,7 @@ impl SufficientStats {
                 // log p(x|α,β) = n*α*log(β) - n*log(Γ(α)) + (α-1)*Σlog(x) - β*Σx
                 let n = *count as f64;
 
-                Some((n * shape).mul_add(rate.ln(), -(n * lgamma(shape))) + (shape - 1.0) * sum_log - rate * sum)
+                Some((n * shape).mul_add(rate.ln(), -(n * log_gamma(shape))) + (shape - 1.0) * sum_log - rate * sum)
             }
 
             Self::NotSupported => None,

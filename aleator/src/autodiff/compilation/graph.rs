@@ -245,6 +245,10 @@ pub struct ComputationGraph {
     topological_order: Vec<NodeId>,
     /// Next available node ID.
     next_id: u32,
+    /// Optional output node for non-probabilistic computations.
+    /// If set, this node will be seeded with gradient 1.0 for backpropagation.
+    /// If None, distribution nodes will be seeded (probabilistic mode).
+    output_node: Option<NodeId>,
 }
 
 impl ComputationGraph {
@@ -256,6 +260,7 @@ impl ComputationGraph {
             parameter_nodes: Vec::new(),
             topological_order: Vec::new(),
             next_id: 0,
+            output_node: None,
         }
     }
 
@@ -287,6 +292,16 @@ impl ComputationGraph {
     /// Get all parameter nodes.
     pub fn parameter_nodes(&self) -> &[NodeId] {
         &self.parameter_nodes
+    }
+
+    /// Set the output node for non-probabilistic computation.
+    pub fn set_output(&mut self, node_id: NodeId) {
+        self.output_node = Some(node_id);
+    }
+
+    /// Get the output node if set.
+    pub fn output_node(&self) -> Option<NodeId> {
+        self.output_node
     }
 
     /// Get the topological order for evaluation.

@@ -79,11 +79,7 @@ impl GradientCache {
                 }
             }
             cache.insert(trace_hash, gradient);
-            tracing::trace!(
-                trace_hash,
-                cache_size = cache.len(),
-                "Inserted gradient into cache"
-            );
+            tracing::trace!(trace_hash, cache_size = cache.len(), "Inserted gradient into cache");
         } else {
             tracing::warn!("Failed to acquire write lock on gradient cache");
         }
@@ -185,7 +181,7 @@ impl JitIntegrationBridge {
                 threshold = self.compilation_threshold,
                 "Trace reached compilation threshold, attempting JIT compilation"
             );
-            
+
             // Try to compile
             match self.compile_trace(trace) {
                 Ok(compiled) => {
@@ -213,14 +209,14 @@ impl JitIntegrationBridge {
         if let Ok(mut usage) = self.trace_usage.write() {
             let count = usage.entry(trace_hash).or_insert(0);
             *count = count.saturating_add(1);
-            
+
             tracing::trace!(
                 trace_hash,
                 usage_count = *count,
                 threshold = self.compilation_threshold,
                 "Updated trace usage count"
             );
-            
+
             *count >= self.compilation_threshold
         } else {
             tracing::warn!("Failed to acquire write lock on trace usage map");
@@ -252,7 +248,7 @@ impl JitIntegrationBridge {
         let graph = converter.convert(trace)?;
 
         // Use the autodiff engine for interpreted execution
-        let mut engine = super::autodiff_engine::AutoDiffEngine::new(graph)?;
+        let mut engine = super::engine::AutoDiffEngine::new(graph)?;
         let (log_prob, grads) = engine.forward_and_backward(params)?;
 
         // Copy gradients

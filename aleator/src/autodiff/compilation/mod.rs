@@ -9,9 +9,9 @@ pub mod ir;
 pub mod trace;
 
 // New graph-based compilation infrastructure
-pub mod autodiff_engine;
 pub mod compiled_gradient;
 pub mod cranelift_translator;
+pub mod engine; // Refactored autodiff_engine as directory module
 pub mod graph;
 pub mod graph_builder;
 pub mod graph_evaluator;

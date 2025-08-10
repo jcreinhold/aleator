@@ -7,4 +7,4 @@
 pub mod rng;
 
 // Re-export commonly used functions
-pub use rng::{beta_with_rng, gamma_with_rng, lgamma, new_rng, new_rng_seeded, ziggurat_normal};
+pub use rng::{beta_with_rng, gamma_with_rng, new_rng, new_rng_seeded, ziggurat_normal};

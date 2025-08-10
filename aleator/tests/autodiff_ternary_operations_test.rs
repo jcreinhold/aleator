@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use aleator::autodiff::compilation::{
-    autodiff_engine::AutoDiffEngine, graph_builder::GraphBuilder, graph_evaluator::GraphEvaluator,
+    engine::AutoDiffEngine, graph_builder::GraphBuilder, graph_evaluator::GraphEvaluator,
 };
 use approx::assert_relative_eq;
 

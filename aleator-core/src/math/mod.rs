@@ -4,7 +4,11 @@
 //! and sampling algorithms. It's a self-contained capability with no
 //! dependencies on other aleator-core modules.
 
+pub mod special_functions;
 pub mod ziggurat;
+
+// Re-export lgamma function for convenience
+pub use special_functions::{digamma, log_beta, log_gamma};
 
 // Re-export ziggurat tables for distribution implementations
 pub use ziggurat::{ZIG_EXP_F, ZIG_EXP_R, ZIG_EXP_X, ZIG_NORM_F, ZIG_NORM_R, ZIG_NORM_X};

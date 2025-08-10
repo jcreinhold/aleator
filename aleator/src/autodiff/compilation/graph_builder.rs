@@ -225,6 +225,11 @@ impl GraphBuilder {
         self.param_to_node.get(&param_idx).copied()
     }
 
+    /// Set the output node for non-probabilistic computation.
+    pub fn set_output(&mut self, node_id: NodeId) {
+        self.graph.set_output(node_id);
+    }
+
     /// Finalize the graph and return it.
     ///
     /// This computes the topological ordering and performs final validation.

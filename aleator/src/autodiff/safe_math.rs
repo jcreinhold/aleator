@@ -49,9 +49,9 @@ pub extern "C" fn safe_exp(x: f64) -> f64 {
         #[cfg(debug_assertions)]
         {
             ERROR_COUNT.fetch_add(1, Ordering::Relaxed);
-            eprintln!("[aleator] safe_exp({x}): would overflow");
+            eprintln!("[aleator] safe_exp({x}): would overflow, clamping to exp(700)");
         }
-        f64::INFINITY
+        MAX_EXP.exp() // Return exp(700) instead of infinity
     } else if x < MIN_EXP {
         0.0
     } else {
@@ -120,7 +120,9 @@ mod tests {
     fn test_safe_exp() {
         assert_relative_eq!(safe_exp(0.0), 1.0);
         assert_relative_eq!(safe_exp(1.0), std::f64::consts::E);
-        assert_eq!(safe_exp(800.0), f64::INFINITY);
+        // safe_exp now clamps to exp(700) instead of returning infinity
+        assert!(safe_exp(800.0).is_finite());
+        assert!(safe_exp(800.0) > 1e300); // Very large but finite
         assert_eq!(safe_exp(-800.0), 0.0);
     }
 
