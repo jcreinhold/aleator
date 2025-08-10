@@ -18,6 +18,10 @@ pub enum AutodiffError {
     #[error("Optimization error: {0}")]
     Optimization(String),
 
+    /// Error during graph operations.
+    #[error("Graph error: {0}")]
+    Graph(String),
+
     /// Memory allocation error.
     #[error("Memory error: {0}")]
     Memory(String),

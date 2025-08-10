@@ -7,3 +7,10 @@
 pub mod compiler;
 pub mod ir;
 pub mod trace;
+
+// New graph-based compilation infrastructure
+pub mod autodiff_engine;
+pub mod graph;
+pub mod graph_builder;
+pub mod graph_evaluator;
+pub mod trace_to_graph;
