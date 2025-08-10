@@ -177,14 +177,14 @@ impl AutoDiffEngine {
                 self.backward_ternary_op(*op, *a, *b, *c, adjoint)?;
             }
             GraphNode::Distribution { dist_type, x, params } => {
-                self.backward_distribution(dist_type, *x, params, adjoint)?;
+                self.backward_distribution(*dist_type, *x, params, adjoint)?;
             }
             GraphNode::SufficientStats {
                 dist_type,
                 stats,
                 params,
             } => {
-                self.backward_sufficient_stats(dist_type, stats, params, adjoint)?;
+                self.backward_sufficient_stats(*dist_type, stats, params, adjoint)?;
             }
         }
 
@@ -353,7 +353,7 @@ impl AutoDiffEngine {
     #[allow(clippy::indexing_slicing)] // Parameter indices are bounds-checked via len() checks
     fn backward_distribution(
         &mut self,
-        dist_type: &DistributionType,
+        dist_type: DistributionType,
         x_node: NodeId,
         param_nodes: &[NodeId],
         adjoint: f64,
@@ -458,7 +458,7 @@ impl AutoDiffEngine {
     #[allow(clippy::indexing_slicing)] // Parameter indices are bounds-checked via len() checks
     fn backward_sufficient_stats(
         &mut self,
-        dist_type: &DistributionType,
+        dist_type: DistributionType,
         stats: &SufficientStatsValues,
         param_nodes: &[NodeId],
         adjoint: f64,

@@ -27,8 +27,9 @@ use fxhash::FxHashMap;
 
 use aleator_core::{Context, ContextError, Distribution, IntoAddress};
 
+use super::compilation::compiled_gradient::{CompiledGradient, SharedCompiledGradient};
 use super::compilation::trace::{TraceOp, TraceTape, TraceValue};
-use super::engine::{CompiledGradient, GradientEngine};
+use super::engine::GradientEngine;
 use super::error::AutodiffError;
 use super::parameter_space::ParameterSpaceRegistry;
 use super::signature::StructuralSignature;
@@ -60,7 +61,7 @@ pub struct GradientContext {
     pub trace: Option<TraceTape>,
 
     /// Compiled gradient function.
-    compiled: Option<Arc<CompiledGradient>>,
+    compiled: Option<SharedCompiledGradient>,
 
     /// Current parameter values.
     param_values: Vec<f64>,
@@ -166,7 +167,7 @@ impl GradientContext {
     ///
     /// This is used by the NUTS adapter to cache the compiled function
     /// and avoid repeated compilation overhead.
-    pub fn get_compiled(&self) -> Option<Arc<CompiledGradient>> {
+    pub fn get_compiled(&self) -> Option<SharedCompiledGradient> {
         self.compiled.clone()
     }
 
@@ -175,7 +176,9 @@ impl GradientContext {
         if self.mode == ExecutionMode::Compiled {
             if let Some(compiled) = &self.compiled {
                 // Run the compiled forward function to get the actual log probability
-                match compiled.forward(&self.param_values) {
+                // Create a temporary gradient buffer (will be unused for forward-only execution)
+                let mut temp_gradients = vec![0.0; self.param_values.len()];
+                match compiled.execute(&self.param_values, &mut temp_gradients) {
                     Ok(log_prob) => {
                         self.log_prob = log_prob;
                         log_prob
@@ -197,7 +200,7 @@ impl GradientContext {
         {
             if let Some(compiled) = &self.compiled {
                 // Use compiled gradient
-                match compiled.gradient(&self.param_values, grad_out) {
+                match compiled.execute(&self.param_values, grad_out) {
                     Ok(log_prob) => {
                         self.log_prob = log_prob;
                         return log_prob;
@@ -278,13 +281,13 @@ impl GradientContext {
             // Trigger compilation
             match self.compile_trace(&trace) {
                 Ok(compiled) => {
-                    self.compiled = Some(Arc::new(compiled));
+                    self.compiled = Some(SharedCompiledGradient::new(compiled));
                     self.mode = ExecutionMode::Compiled;
 
                     // Store in engine cache
                     if let Some(compiled) = &self.compiled {
                         self.engine
-                            .store_compiled_by_type_id(self.program_type, Arc::clone(compiled));
+                            .store_compiled_by_type_id(self.program_type, compiled.clone());
                     }
                 }
                 Err(e) => {
@@ -297,38 +300,26 @@ impl GradientContext {
         Ok(())
     }
 
-    /// Compile a trace to machine code.
+    /// Compile a trace to machine code using graph-based compilation.
     fn compile_trace(&self, trace: &TraceTape) -> Result<CompiledGradient, AutodiffError> {
-        use super::compilation::ir::TraceToIR;
+        use super::compilation::cranelift_translator::CraneliftTranslator;
+        use super::compilation::graph_optimizer::GraphOptimizer;
+        use super::compilation::trace_to_graph::TraceToGraph;
 
-        // Convert trace to IR
-        let converter = TraceToIR::new();
-        let mut ir = converter.convert(trace)?;
+        // Convert trace to computation graph
+        let converter = TraceToGraph::new();
+        let mut graph = converter.convert(trace)?;
 
-        // Apply optimization passes
-        use super::optimizations::{
-            OptimizationPass, cse::CommonSubexpressionElimination, fusion::OperationFusion, vectorize::Vectorizer,
-        };
-
+        // Apply graph optimizations if enabled
         let config = self.engine.config();
         if config.optimization_level > 0 {
-            // Apply CSE
-            let mut cse = CommonSubexpressionElimination::new();
-            cse.optimize(&mut ir)?;
-
-            // Apply operation fusion
-            let mut fusion = OperationFusion::new();
-            fusion.optimize(&mut ir)?;
-
-            // Apply vectorization if enabled
-            if config.enable_simd {
-                let mut vec = Vectorizer::new();
-                vec.optimize(&mut ir)?;
-            }
+            let optimizer = GraphOptimizer::new(graph);
+            graph = optimizer.optimize();
         }
 
-        // Compile to machine code using thread-local compiler
-        self.engine.compile_ir(ir)
+        // Compile graph to machine code using Cranelift
+        let translator = CraneliftTranslator::new()?;
+        translator.translate_and_compile(&graph, trace.num_params())
     }
 
     /// Fallback gradient computation using tape-based reverse mode.

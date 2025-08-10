@@ -336,9 +336,17 @@ impl FunctionBodyBuilder {
                 let c_val = self.get_node_value(*c)?;
                 Self::translate_ternary_op(builder, *op, a_val, b_val, c_val)
             }
-            GraphNode::Distribution { .. } | GraphNode::SufficientStats { .. } => {
-                // Distribution nodes contribute to log probability
-                // For now, return a placeholder - full implementation would compute log PDF
+            GraphNode::Distribution { dist_type, x, params } => {
+                // Compute log probability for the distribution
+                let x_val = self.get_node_value(*x)?;
+                let param_vals: Result<Vec<Value>, AutodiffError> =
+                    params.iter().map(|&p| self.get_node_value(p)).collect();
+                let param_vals = param_vals?;
+
+                Self::compute_distribution_log_prob(builder, *dist_type, x_val, &param_vals)
+            }
+            GraphNode::SufficientStats { .. } => {
+                // Sufficient statistics nodes - placeholder for now
                 Ok(builder.ins().f64const(0.0))
             }
         }
@@ -405,6 +413,28 @@ impl FunctionBodyBuilder {
             }
         };
         Ok(result)
+    }
+
+    /// Compute log probability for a distribution.
+    ///
+    /// This delegates to distribution-specific implementations in the `distributions` module.
+    /// Following "Simple Made Easy" principles, each distribution is a separate, composable unit.
+    fn compute_distribution_log_prob(
+        builder: &mut FunctionBuilder,
+        dist_type: super::graph::DistributionType,
+        x: Value,
+        params: &[Value],
+    ) -> Result<Value, AutodiffError> {
+        use super::distributions;
+
+        // Delegate to distribution-specific modules
+        match dist_type {
+            super::graph::DistributionType::Normal => distributions::normal::compile_log_prob(builder, x, params),
+            super::graph::DistributionType::Gamma => distributions::gamma::compile_log_prob(builder, x, params),
+            super::graph::DistributionType::Beta => distributions::beta::compile_log_prob(builder, x, params),
+            super::graph::DistributionType::Uniform => distributions::uniform::compile_log_prob(builder, x, params),
+            super::graph::DistributionType::Bernoulli => distributions::bernoulli::compile_log_prob(builder, x, params),
+        }
     }
 }
 

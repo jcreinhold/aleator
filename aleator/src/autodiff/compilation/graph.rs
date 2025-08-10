@@ -118,7 +118,7 @@ pub enum TernaryOp {
 }
 
 /// Distribution types for log-pdf computation.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DistributionType {
     /// Normal distribution (μ, σ)
     Normal,

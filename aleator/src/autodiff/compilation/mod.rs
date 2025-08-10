@@ -4,13 +4,12 @@
 //! probabilistic programs into optimized machine code for efficient
 //! gradient computation.
 
-pub mod compiler;
-pub mod ir;
 pub mod trace;
 
-// New graph-based compilation infrastructure
+// Graph-based compilation infrastructure
 pub mod compiled_gradient;
 pub mod cranelift_translator;
+pub mod distributions;
 pub mod engine; // Refactored autodiff_engine as directory module
 pub mod graph;
 pub mod graph_builder;

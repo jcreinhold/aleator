@@ -5,7 +5,7 @@
 //! that NUTS expects, using the high-performance trace-compile-execute
 //! autodiff engine.
 
-use crate::autodiff::engine::CompiledGradient;
+use crate::autodiff::compilation::compiled_gradient::SharedCompiledGradient;
 use crate::autodiff::{GradientContext, GradientEngine};
 use crate::linalg::ParameterVector;
 use crate::nuts::error::{NutsError, NutsResult};
@@ -50,7 +50,7 @@ pub struct NUTSAutodiffAdapter<P> {
     engine: Arc<GradientEngine>,
     /// Cached compiled gradient - set once on first compilation
     /// Using `OnceLock` for thread-safe one-time initialization without locks after
-    compiled_cache: Arc<OnceLock<Arc<CompiledGradient>>>,
+    compiled_cache: Arc<OnceLock<SharedCompiledGradient>>,
     /// Parameter transforms for constrained distributions
     /// Maps parameter index to transform type (e.g., "Exp" for Gamma)
     param_transforms: Vec<Option<String>>,
@@ -144,7 +144,7 @@ where
                 }
 
                 // Compute gradient directly with cached compiled function
-                match compiled.gradient(params, &mut buffer) {
+                match compiled.execute(params, &mut buffer) {
                     Ok(log_prob) => (log_prob, buffer.clone()),
                     Err(e) => {
                         // Fall back to regular path if gradient fails

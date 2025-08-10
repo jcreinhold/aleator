@@ -60,7 +60,6 @@ pub mod signature;
 // Infrastructure modules
 pub mod compilation;
 pub mod memory;
-pub mod optimizations;
 pub mod safe_math;
 // Transform system moved to crate root for unified approach
 // pub mod transforms;

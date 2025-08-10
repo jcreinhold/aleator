@@ -134,12 +134,12 @@ impl GraphEvaluator {
             GraphNode::Binary { op, lhs, rhs } => self.evaluate_binary_op(*op, *lhs, *rhs),
             GraphNode::Unary { op, operand } => self.evaluate_unary_op(*op, *operand),
             GraphNode::Ternary { op, a, b, c } => self.evaluate_ternary_op(*op, *a, *b, *c),
-            GraphNode::Distribution { dist_type, x, params } => self.evaluate_distribution(dist_type, *x, params),
+            GraphNode::Distribution { dist_type, x, params } => self.evaluate_distribution(*dist_type, *x, params),
             GraphNode::SufficientStats {
                 dist_type,
                 stats,
                 params,
-            } => self.evaluate_sufficient_stats(dist_type, stats, params),
+            } => self.evaluate_sufficient_stats(*dist_type, stats, params),
         }
     }
 
@@ -245,7 +245,7 @@ impl GraphEvaluator {
     #[allow(clippy::indexing_slicing)]
     fn evaluate_distribution(
         &self,
-        dist_type: &DistributionType,
+        dist_type: DistributionType,
         x_node: NodeId,
         param_nodes: &[NodeId],
     ) -> Result<f64, AutodiffError> {
@@ -353,7 +353,7 @@ impl GraphEvaluator {
     #[allow(clippy::indexing_slicing)]
     fn evaluate_sufficient_stats(
         &self,
-        dist_type: &DistributionType,
+        dist_type: DistributionType,
         stats: &SufficientStatsValues,
         param_nodes: &[NodeId],
     ) -> Result<f64, AutodiffError> {
