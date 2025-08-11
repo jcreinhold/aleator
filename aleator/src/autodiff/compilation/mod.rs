@@ -5,7 +5,5 @@
 //! gradient computation.
 
 pub mod compiler;
-pub mod external_functions;
 pub mod ir;
-pub mod memory_layout;
 pub mod trace;
