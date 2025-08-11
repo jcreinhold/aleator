@@ -7,3 +7,6 @@
 pub mod compiler;
 pub mod ir;
 pub mod trace;
+
+// Re-export the main Compiler type for convenience
+pub use compiler::Compiler;

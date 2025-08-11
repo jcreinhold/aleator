@@ -369,7 +369,7 @@ impl GradientEngine {
 
     /// Compile an IR to machine code.
     #[allow(clippy::unwrap_in_result)] // Mutex poisoning is unrecoverable
-    pub(crate) fn compile_ir(&self, ir: IR) -> Result<CompiledGradient, AutodiffError> {
+    pub(crate) fn compile_ir(&self, ir: &IR) -> Result<CompiledGradient, AutodiffError> {
         // Lock the compiler for compilation
         #[allow(clippy::unwrap_used)] // Mutex poisoning is unrecoverable
         let mut compiler = self.compiler.lock().unwrap();

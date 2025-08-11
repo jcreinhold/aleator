@@ -328,7 +328,7 @@ impl GradientContext {
         }
 
         // Compile to machine code using thread-local compiler
-        self.engine.compile_ir(ir)
+        self.engine.compile_ir(&ir)
     }
 
     /// Fallback gradient computation using tape-based reverse mode.

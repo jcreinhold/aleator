@@ -424,21 +424,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires AutodiffModelAdapter which was removed"]
-    fn test_single_leapfrog_step() {
-        // This test requires AutodiffModelAdapter which was removed
-        // All code commented out to avoid compilation errors
-
-        // let mass_matrix = CovarianceMatrix::identity(1);
-        // let integrator = LeapfrogIntegrator::new(0.1, mass_matrix.clone()).unwrap();
-        // let position = ParameterVector::from_slice(&[1.0]);
-        // let momentum = ParameterVector::from_slice(&[0.0]);
-        // let initial_state = ...
-        // let final_state = integrator.step(&initial_state, &adapter).unwrap();
-        // assert!(final_state.is_finite());
-    }
-
-    #[test]
     fn test_step_size_adaptation() {
         let mass_matrix = CovarianceMatrix::identity(1);
         let mut integrator = LeapfrogIntegrator::new(0.1, mass_matrix).unwrap();
@@ -482,17 +467,4 @@ mod tests {
         assert_relative_eq!(error, 0.1, epsilon = 1e-10);
     }
 
-    // Removed test_multistep_vs_single_steps - requires AutodiffModelAdapter
-    #[test]
-    #[ignore = "requires AutodiffModelAdapter which was removed"]
-    fn test_multistep_vs_single_steps() {
-        // This test requires AutodiffModelAdapter which was removed
-        // All code commented out to avoid compilation errors
-
-        // let mass_matrix = CovarianceMatrix::identity(1);
-        // let integrator = LeapfrogIntegrator::new(0.1, mass_matrix.clone()).unwrap();
-        // let position = ParameterVector::from_slice(&[1.0]);
-        // let momentum = ParameterVector::from_slice(&[0.5]);
-        // ...
-    }
 }
