@@ -2,6 +2,19 @@
 //!
 //! This module handles reverse-mode automatic differentiation for
 //! special mathematical operations like `LogSumExp` and Jacobian adjustments.
+//!
+//! # Design Rationale
+//!
+//! Special operations are separated because:
+//! - `LogSumExp` requires numerically stable computation (max-shifting)
+//! - Jacobian adjustments depend on transform types and need case-by-case handling
+//! - FMA operations can be optimized at the hardware level on supporting CPUs
+//!
+//! These operations appear frequently in probabilistic models (`LogSumExp` for
+//! mixture models, Jacobian adjustments for constrained parameters).
+
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::indexing_slicing)]
 
 use cranelift_codegen::ir::{InstBuilder, MemFlags, Value};
 use cranelift_frontend::FunctionBuilder;
@@ -111,7 +124,7 @@ fn compile_log_jacobian_adjustment_gradient(
     value: &TypedReg,
     transform_type: u8,
     builder: &mut FunctionBuilder,
-    adjoints: &mut FxHashMap<u32, Value>,
+    adjoints: &FxHashMap<u32, Value>,
     stored_values: &FxHashMap<u32, Value>,
     grad_ptr: Value,
     gradient_regs: &[TypedReg],
@@ -188,7 +201,7 @@ fn compile_log_jacobian_adjustment_gradient(
 /// fma(a, b, c) = a * b + c
 /// Gradients:
 /// - d/da = b * adjoint
-/// - d/db = a * adjoint  
+/// - d/db = a * adjoint
 /// - d/dc = adjoint
 fn compile_fma_gradient(
     dest: &TypedReg,

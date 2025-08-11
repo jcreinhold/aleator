@@ -6,6 +6,7 @@
 
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::indexing_slicing)]
+#![allow(clippy::unreachable)] // Valid: caller ensures only sufficient stats instructions are passed
 
 use cranelift_codegen::ir::{InstBuilder, Value};
 use cranelift_frontend::FunctionBuilder;
@@ -33,8 +34,9 @@ pub fn compile_sufficient_stats_instruction(
             mu,
             sigma,
         } => {
-            let result =
-                compile_normal_sufficient_stats(builder, reg_values, module, log_func, sum, sum_sq, count, mu, sigma);
+            let result = compile_normal_sufficient_stats(
+                builder, reg_values, module, log_func, *sum, *sum_sq, *count, mu, sigma,
+            );
             reg_values.insert(dest.reg(), result);
             builder.ins().fadd(log_prob_accum, result)
         }
@@ -45,7 +47,8 @@ pub fn compile_sufficient_stats_instruction(
             count,
             p,
         } => {
-            let result = compile_bernoulli_sufficient_stats(builder, reg_values, module, log_func, successes, count, p);
+            let result =
+                compile_bernoulli_sufficient_stats(builder, reg_values, module, log_func, *successes, *count, p);
             reg_values.insert(dest.reg(), result);
             builder.ins().fadd(log_prob_accum, result)
         }
@@ -58,8 +61,9 @@ pub fn compile_sufficient_stats_instruction(
             alpha,
             beta,
         } => {
-            let result =
-                compile_gamma_sufficient_stats(builder, reg_values, module, log_func, sum, sum_log, count, alpha, beta);
+            let result = compile_gamma_sufficient_stats(
+                builder, reg_values, module, log_func, *sum, *sum_log, *count, alpha, beta,
+            );
             reg_values.insert(dest.reg(), result);
             builder.ins().fadd(log_prob_accum, result)
         }
@@ -77,9 +81,9 @@ fn compile_normal_sufficient_stats(
     reg_values: &FxHashMap<u32, Value>,
     module: &mut JITModule,
     log_func: Option<cranelift_module::FuncId>,
-    sum: &f64,
-    sum_sq: &f64,
-    count: &usize,
+    sum: f64,
+    sum_sq: f64,
+    count: usize,
     mu: &TypedReg,
     sigma: &TypedReg,
 ) -> Value {
@@ -91,9 +95,9 @@ fn compile_normal_sufficient_stats(
     let sigma_val = reg_values[&sigma.reg()];
 
     // Constants
-    let n = builder.ins().f64const(*count as f64);
-    let sum_const = builder.ins().f64const(*sum);
-    let sum_sq_const = builder.ins().f64const(*sum_sq);
+    let n = builder.ins().f64const(count as f64);
+    let sum_const = builder.ins().f64const(sum);
+    let sum_sq_const = builder.ins().f64const(sum_sq);
     let neg_half = builder.ins().f64const(-0.5);
     let two = builder.ins().f64const(2.0);
     let log_2pi = builder.ins().f64const(1.837_877_066_409_345_3);
@@ -137,15 +141,15 @@ fn compile_bernoulli_sufficient_stats(
     reg_values: &FxHashMap<u32, Value>,
     module: &mut JITModule,
     log_func: Option<cranelift_module::FuncId>,
-    successes: &usize,
-    count: &usize,
+    successes: usize,
+    count: usize,
     p: &TypedReg,
 ) -> Value {
     // log p(x|p) = k * log(p) + (n-k) * log(1-p)
     let p_val = reg_values[&p.reg()];
 
-    let k = builder.ins().f64const(*successes as f64);
-    let n = builder.ins().f64const(*count as f64);
+    let k = builder.ins().f64const(successes as f64);
+    let n = builder.ins().f64const(count as f64);
     let one = builder.ins().f64const(1.0);
 
     // log(p) and log(1-p)
@@ -183,9 +187,9 @@ fn compile_gamma_sufficient_stats(
     reg_values: &FxHashMap<u32, Value>,
     module: &mut JITModule,
     log_func: Option<cranelift_module::FuncId>,
-    sum: &f64,
-    sum_log: &f64,
-    count: &usize,
+    sum: f64,
+    sum_log: f64,
+    count: usize,
     alpha: &TypedReg,
     beta: &TypedReg,
 ) -> Value {
@@ -193,9 +197,9 @@ fn compile_gamma_sufficient_stats(
     let alpha_val = reg_values[&alpha.reg()];
     let beta_val = reg_values[&beta.reg()];
 
-    let n = builder.ins().f64const(*count as f64);
-    let sum_const = builder.ins().f64const(*sum);
-    let sum_log_const = builder.ins().f64const(*sum_log);
+    let n = builder.ins().f64const(count as f64);
+    let sum_const = builder.ins().f64const(sum);
+    let sum_log_const = builder.ins().f64const(sum_log);
     let one = builder.ins().f64const(1.0);
 
     // n*α*log(β)

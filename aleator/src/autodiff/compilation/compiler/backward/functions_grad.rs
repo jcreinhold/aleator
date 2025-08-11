@@ -2,6 +2,19 @@
 //!
 //! This module handles reverse-mode automatic differentiation for
 //! mathematical functions like log, exp, sigmoid, etc.
+//!
+//! # Design Rationale
+//!
+//! Mathematical functions are separated from arithmetic operations because:
+//! - They often require special handling for numerical stability (e.g., log near 0)
+//! - Some functions (exp, sigmoid) can reuse their forward-pass results for gradients
+//! - They may need external libcalls that require module-level management
+//!
+//! We store forward values to avoid recomputation during backward pass,
+//! trading memory for computation time - critical for expensive functions like `exp()`.
+
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::indexing_slicing)]
 
 use cranelift_codegen::ir::{InstBuilder, Value};
 use cranelift_frontend::FunctionBuilder;
@@ -156,6 +169,9 @@ fn compile_logit_gradient(
 }
 
 /// Checks if an instruction is a function operation that needs gradient computation.
+///
+/// We handle these separately from arithmetic ops because they often need
+/// special numerical stability handling and may call external math libraries.
 pub fn is_function_gradient_instruction(inst: &Instruction) -> bool {
     matches!(
         inst,

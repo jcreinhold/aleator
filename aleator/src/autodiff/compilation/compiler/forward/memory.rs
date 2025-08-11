@@ -8,6 +8,7 @@
 
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::indexing_slicing)]
+#![allow(clippy::unreachable)] // Valid: caller ensures only memory instructions are passed
 
 use cranelift_codegen::ir::{InstBuilder, MemFlags, Value, types as ir_types};
 use cranelift_frontend::FunctionBuilder;

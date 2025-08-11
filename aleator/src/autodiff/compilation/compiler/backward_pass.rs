@@ -37,6 +37,14 @@ use crate::autodiff::error::AutodiffError;
 /// 3. Performs backward pass using chain rule
 /// 4. Accumulates gradients for each parameter
 ///
+/// # Errors
+///
+/// Returns `AutodiffError::Compilation` if:
+/// - Function declaration fails (name conflict or invalid signature)
+/// - Cranelift verification fails (malformed IR)
+/// - Code generation fails (unsupported instructions)
+/// - Module finalization fails (linking errors)
+///
 /// The backward pass handles gradient computation for:
 /// - Arithmetic operations (using chain rule)
 /// - Unary functions (using derivative rules)
@@ -115,7 +123,7 @@ pub fn compile_backward_pass(
     }
 
     // Initialize gradient accumulator with output gradient = 1.0
-    let one = builder.ins().f64const(1.0);
+    let _one = builder.ins().f64const(1.0);
     let mut adjoints: FxHashMap<u32, Value> = FxHashMap::default();
 
     // Backward pass - compute gradients in reverse order
@@ -137,7 +145,7 @@ pub fn compile_backward_pass(
             compile_distribution_gradient(
                 inst,
                 &mut builder,
-                &mut adjoints,
+                &adjoints,
                 &stored_values,
                 grad_ptr,
                 &ir.gradient_regs,
@@ -152,7 +160,7 @@ pub fn compile_backward_pass(
             compile_sufficient_stats_gradient(
                 inst,
                 &mut builder,
-                &mut adjoints,
+                &adjoints,
                 &stored_values,
                 grad_ptr,
                 &ir.gradient_regs,
@@ -172,7 +180,6 @@ pub fn compile_backward_pass(
                 grad_ptr,
                 &ir.gradient_regs,
             );
-            continue;
         }
 
         // Handle remaining instructions inline (memory operations, etc.)

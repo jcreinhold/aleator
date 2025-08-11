@@ -2,6 +2,20 @@
 //!
 //! This module handles computing and storing intermediate values during
 //! the forward pass that are needed for gradient computation.
+//!
+//! # Design Rationale
+//!
+//! We compute and store forward values before the backward pass because:
+//! - Many gradient computations need intermediate values (e.g., Mul needs both operands)
+//! - Recomputing during backward pass would double the computational cost
+//! - Memory overhead is acceptable for the models we target (typically <1000 parameters)
+//!
+//! This is a classic time-memory tradeoff in automatic differentiation.
+//! We chose memory efficiency over recomputation because modern systems have
+//! ample RAM but CPU cycles are precious in MCMC sampling.
+
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::indexing_slicing)]
 
 use cranelift_codegen::ir::Value;
 use cranelift_frontend::FunctionBuilder;

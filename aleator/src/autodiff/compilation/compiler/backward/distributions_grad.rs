@@ -2,6 +2,20 @@
 //!
 //! This module handles reverse-mode automatic differentiation for
 //! distribution log PDFs using analytical gradient formulas.
+//!
+//! # Design Rationale
+//!
+//! We compute distribution gradients analytically rather than using finite differences
+//! because:
+//! - Analytical gradients are exact and numerically stable
+//! - They're faster than repeated forward evaluations
+//! - We can leverage mathematical properties of distributions
+//!
+//! The gradients are computed using chain rule in reverse mode, accumulating
+//! gradients from the output back through each parameter.
+
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::indexing_slicing)]
 
 use cranelift_codegen::ir::{InstBuilder, MemFlags, Value};
 use cranelift_frontend::FunctionBuilder;
@@ -15,7 +29,7 @@ use crate::autodiff::compilation::ir::{Instruction, TypedReg};
 pub fn compile_distribution_gradient(
     inst: &Instruction,
     builder: &mut FunctionBuilder,
-    adjoints: &mut FxHashMap<u32, Value>,
+    adjoints: &FxHashMap<u32, Value>,
     stored_values: &FxHashMap<u32, Value>,
     grad_ptr: Value,
     gradient_regs: &[TypedReg],
@@ -94,7 +108,7 @@ fn compile_normal_gradient(
     mu: &TypedReg,
     sigma: &TypedReg,
     builder: &mut FunctionBuilder,
-    adjoints: &mut FxHashMap<u32, Value>,
+    adjoints: &FxHashMap<u32, Value>,
     stored_values: &FxHashMap<u32, Value>,
     grad_ptr: Value,
     gradient_regs: &[TypedReg],
@@ -183,7 +197,7 @@ fn compile_gamma_gradient(
     alpha: &TypedReg,
     beta: &TypedReg,
     builder: &mut FunctionBuilder,
-    adjoints: &mut FxHashMap<u32, Value>,
+    adjoints: &FxHashMap<u32, Value>,
     stored_values: &FxHashMap<u32, Value>,
     grad_ptr: Value,
     gradient_regs: &[TypedReg],
@@ -306,7 +320,7 @@ fn compile_beta_gradient(
     alpha: &TypedReg,
     beta: &TypedReg,
     builder: &mut FunctionBuilder,
-    adjoints: &mut FxHashMap<u32, Value>,
+    adjoints: &FxHashMap<u32, Value>,
     stored_values: &FxHashMap<u32, Value>,
     grad_ptr: Value,
     gradient_regs: &[TypedReg],
@@ -492,7 +506,7 @@ fn compile_bernoulli_gradient(
     x: &TypedReg,
     p: &TypedReg,
     builder: &mut FunctionBuilder,
-    adjoints: &mut FxHashMap<u32, Value>,
+    adjoints: &FxHashMap<u32, Value>,
     stored_values: &FxHashMap<u32, Value>,
     grad_ptr: Value,
     gradient_regs: &[TypedReg],

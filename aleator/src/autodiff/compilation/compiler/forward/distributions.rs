@@ -10,6 +10,7 @@
 
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::indexing_slicing)]
+#![allow(clippy::unreachable)] // Valid: caller ensures only distribution instructions are passed
 
 use cranelift_codegen::ir::{InstBuilder, Value};
 use cranelift_frontend::FunctionBuilder;

@@ -2,6 +2,19 @@
 //!
 //! This module handles reverse-mode automatic differentiation for
 //! sufficient statistics used in batch gradient computation.
+//!
+//! # Design Rationale
+//!
+//! Sufficient statistics optimization is crucial for performance because:
+//! - It replaces O(n) distribution evaluations with O(1) sufficient stat computation
+//! - Common in hierarchical models where the same distribution appears many times
+//! - Allows vectorization opportunities that individual calls cannot exploit
+//!
+//! We compute gradients w.r.t. the distribution parameters, not the data,
+//! since the data is typically observed (fixed) in inference problems.
+
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::indexing_slicing)]
 
 use cranelift_codegen::ir::{InstBuilder, MemFlags, Value};
 use cranelift_frontend::FunctionBuilder;
@@ -15,7 +28,7 @@ use crate::autodiff::compilation::ir::{Instruction, TypedReg};
 pub fn compile_sufficient_stats_gradient(
     inst: &Instruction,
     builder: &mut FunctionBuilder,
-    adjoints: &mut FxHashMap<u32, Value>,
+    adjoints: &FxHashMap<u32, Value>,
     stored_values: &FxHashMap<u32, Value>,
     grad_ptr: Value,
     gradient_regs: &[TypedReg],
@@ -109,7 +122,7 @@ fn compile_normal_sufficient_stats_gradient(
     mu: &TypedReg,
     sigma: &TypedReg,
     builder: &mut FunctionBuilder,
-    adjoints: &mut FxHashMap<u32, Value>,
+    adjoints: &FxHashMap<u32, Value>,
     stored_values: &FxHashMap<u32, Value>,
     grad_ptr: Value,
     gradient_regs: &[TypedReg],
@@ -190,7 +203,7 @@ fn compile_bernoulli_sufficient_stats_gradient(
     count: usize,
     p: &TypedReg,
     builder: &mut FunctionBuilder,
-    adjoints: &mut FxHashMap<u32, Value>,
+    adjoints: &FxHashMap<u32, Value>,
     stored_values: &FxHashMap<u32, Value>,
     grad_ptr: Value,
     gradient_regs: &[TypedReg],
@@ -241,7 +254,7 @@ fn compile_gamma_sufficient_stats_gradient(
     alpha: &TypedReg,
     beta: &TypedReg,
     builder: &mut FunctionBuilder,
-    adjoints: &mut FxHashMap<u32, Value>,
+    adjoints: &FxHashMap<u32, Value>,
     stored_values: &FxHashMap<u32, Value>,
     grad_ptr: Value,
     gradient_regs: &[TypedReg],

@@ -12,27 +12,40 @@ use cranelift_jit::JITModule;
 use cranelift_module::Module;
 
 /// Mathematical constants used in code generation.
+///
+/// These constants are preserved for future optimizations where we may need
+/// precise mathematical values for numerical stability (e.g., log(2π) in normal PDF).
+#[allow(dead_code)]
 pub struct MathConstants;
 
 impl MathConstants {
     /// Natural logarithm of 2π: ln(2π) ≈ 1.8378770664093453
+    #[allow(dead_code)]
     pub const LOG_2PI: f64 = 1.837_877_066_409_345_3;
 
     /// Maximum safe argument for `exp()` to prevent overflow
+    #[allow(dead_code)]
     pub const MAX_EXP_ARG: f64 = 709.0;
 
     /// Minimum safe argument for `exp()` to prevent underflow
+    #[allow(dead_code)]
     pub const MIN_EXP_ARG: f64 = -745.0;
 
     /// Small epsilon for numerical stability
+    #[allow(dead_code)]
     pub const EPSILON: f64 = 1e-8;
 }
 
 /// Code generation helper functions.
+///
+/// These helpers are preserved for future JIT optimizations where we may need
+/// safe function calls, constant creation, and special function approximations.
+#[allow(dead_code)]
 pub struct CodegenHelpers;
 
 impl CodegenHelpers {
     /// Creates common mathematical constants as Cranelift values.
+    #[allow(dead_code)]
     pub fn create_common_constants(builder: &mut FunctionBuilder) -> CommonConstants {
         CommonConstants {
             zero: builder.ins().f64const(0.0),
@@ -51,6 +64,7 @@ impl CodegenHelpers {
     }
 
     /// Safely calls the log function if available, returns fallback value otherwise.
+    #[allow(dead_code)]
     pub fn safe_log_call(
         builder: &mut FunctionBuilder,
         module: &mut JITModule,
@@ -70,6 +84,7 @@ impl CodegenHelpers {
     }
 
     /// Safely calls the exp function if available, returns fallback value otherwise.
+    #[allow(dead_code)]
     pub fn safe_exp_call(
         builder: &mut FunctionBuilder,
         module: &mut JITModule,
@@ -90,6 +105,7 @@ impl CodegenHelpers {
 
     /// Computes Stirling's approximation for log(Gamma(alpha)) with correction term.
     /// log(Gamma(alpha)) ≈ (alpha - 0.5) * log(alpha) - alpha + 0.5 * log(2π) + 1/(12*alpha)
+    #[allow(dead_code)]
     pub fn stirling_log_gamma_approximation(
         builder: &mut FunctionBuilder,
         module: &mut JITModule,
@@ -127,6 +143,10 @@ impl CodegenHelpers {
 }
 
 /// Pre-computed common constants for efficient access.
+///
+/// Storing pre-computed Cranelift values avoids redundant constant creation
+/// in hot paths. Preserved for future optimization passes.
+#[allow(dead_code)]
 pub struct CommonConstants {
     pub zero: Value,
     pub one: Value,
@@ -143,10 +163,15 @@ pub struct CommonConstants {
 }
 
 /// Safe bounds checking utilities.
+///
+/// These utilities provide numerical stability checks for mathematical operations.
+/// Preserved for future use when we need defensive programming against edge cases.
+#[allow(dead_code)]
 pub struct BoundsChecking;
 
 impl BoundsChecking {
     /// Checks if a value is within safe bounds for exponential function.
+    #[allow(dead_code)]
     pub fn check_exp_bounds(builder: &mut FunctionBuilder, value: Value) -> (Value, Value) {
         let max_arg = builder.ins().f64const(MathConstants::MAX_EXP_ARG);
         let min_arg = builder.ins().f64const(MathConstants::MIN_EXP_ARG);
@@ -162,6 +187,7 @@ impl BoundsChecking {
     }
 
     /// Checks if a value is positive (for logarithm safety).
+    #[allow(dead_code)]
     pub fn check_log_bounds(
         builder: &mut FunctionBuilder,
         value: Value,
@@ -180,6 +206,7 @@ impl BoundsChecking {
     }
 
     /// Clamps a value to avoid numerical issues in [epsilon, 1-epsilon].
+    #[allow(dead_code)]
     pub fn clamp_to_unit_interval(builder: &mut FunctionBuilder, value: Value, constants: &CommonConstants) -> Value {
         let one_minus_eps = builder.ins().fsub(constants.one, constants.epsilon);
         let x_low = builder.ins().fmax(value, constants.epsilon);

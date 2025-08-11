@@ -2,6 +2,19 @@
 //!
 //! This module handles reverse-mode automatic differentiation for
 //! basic arithmetic operations using the chain rule.
+//!
+//! # Design Rationale
+//!
+//! We separate arithmetic gradients from other operations because:
+//! - Arithmetic gradients have simple, well-defined derivatives
+//! - They're the most common operations requiring fast gradient computation
+//! - Separating them allows targeted optimization (e.g., fusing multiply-adds)
+//!
+//! Each operation applies the chain rule: ∂L/∂x = ∂L/∂y * ∂y/∂x
+//! where L is the loss, y is the output, and x is an input.
+
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::indexing_slicing)]
 
 use cranelift_codegen::ir::{InstBuilder, Value};
 use cranelift_frontend::FunctionBuilder;
