@@ -12,6 +12,9 @@ pub mod types;
 // Forward pass compilation modules
 mod forward;
 
+// Backward pass compilation modules
+mod backward;
+
 use cranelift_codegen::ir::{AbiParam, Signature, types as ir_types};
 use cranelift_codegen::isa::{CallConv, TargetIsa};
 use cranelift_codegen::settings::{self, Configurable};
