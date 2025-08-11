@@ -65,7 +65,6 @@ impl OperationFusion {
         while i < ir.instructions.len() {
             match &ir.instructions[i] {
                 Instruction::Mul { dest, lhs, rhs } => {
-
                     // Look ahead for an add that uses this multiply
                     let mut fused = false;
                     if i + 1 < ir.instructions.len() {

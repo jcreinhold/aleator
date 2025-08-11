@@ -466,5 +466,4 @@ mod tests {
         let error = LeapfrogIntegrator::energy_error(&state1, &state2);
         assert_relative_eq!(error, 0.1, epsilon = 1e-10);
     }
-
 }
