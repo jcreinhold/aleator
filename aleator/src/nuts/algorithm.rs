@@ -3,13 +3,15 @@
 //! This module provides the main NUTS sampler interface that follows
 //! the same design patterns as `MetropolisHastings` and `SMC`.
 
-use crate::autodiff::{GradientContext, NUTSAutodiffAdapter};
+use crate::autodiff::GradientContext;
+use crate::autodiff::direct::{CompiledGradient, DirectCompiler, record_program_with_dimension};
 use crate::linalg::ParameterVector;
 use crate::nuts::{
     InitializationStrategy, LogProbabilityModel, NutsConfig as InternalNutsConfig, NutsDiagnostics, NutsSampler,
     NutsSamplingResults,
 };
 use aleator_core::Program;
+use std::sync::Arc;
 use std::thread;
 use std::time::Instant;
 use tracing::{debug, info};
@@ -244,22 +246,25 @@ impl Nuts {
         // Validate configuration
         config.validate().map_err(NutsError::Configuration)?;
 
-        // Determine dimension by running program once
-        let dimension = determine_dimension(program)?;
+        // Record program to trace and determine dimension
+        let (trace, dimension) = record_program_with_dimension(program)
+            .map_err(|e| NutsError::Configuration(format!("Failed to record program: {e}")))?;
 
         info!(
             "Starting NUTS with {} chains, {} warmup, {} samples, dimension {}",
             config.chains, config.warmup, config.samples, dimension
         );
 
-        // Create autodiff adapter
-        let adapter = NUTSAutodiffAdapter::new(program.clone(), dimension);
+        // Compile trace to machine code (one-time cost)
+        let mut compiler = DirectCompiler::new();
+        let compiled = compiler.compile(&trace);
+        let compiled_arc = Arc::new(compiled);
 
         // Run chains
         let chain_results = if config.chains > 1 && !config.sequential {
-            run_parallel_chains(&adapter, config, dimension)?
+            run_parallel_chains_direct(&compiled_arc, config, dimension)?
         } else {
-            run_sequential_chains(&adapter, config, dimension)?
+            run_sequential_chains_direct(&compiled_arc, config, dimension)?
         };
 
         // Combine results
@@ -287,31 +292,17 @@ impl Nuts {
     }
 }
 
-/// Determine the dimension of the parameter space.
-const fn determine_dimension<P>(_program: &P) -> Result<usize, NutsError>
-where
-    P: Program<GradientContext, Output = f64>,
-{
-    // For now, we'll use a fixed dimension or require it to be specified
-    // In a real implementation, we'd need to trace the program to determine this
-    // This is a simplified version for the unified interface demonstration
-    Ok(2) // Default to 2 dimensions for demonstration
-}
-
-/// Run chains in parallel.
-fn run_parallel_chains<M>(
-    adapter: &M,
+/// Run chains in parallel using direct compilation.
+fn run_parallel_chains_direct(
+    compiled: &Arc<CompiledGradient>,
     config: &NutsConfig,
     dimension: usize,
-) -> Result<Vec<NutsSamplingResults>, NutsError>
-where
-    M: LogProbabilityModel + Clone + Send + 'static,
-{
+) -> Result<Vec<NutsSamplingResults>, NutsError> {
     let handles = (0..config.chains).map(|chain_id| {
-        let adapter = adapter.clone();
+        let compiled = Arc::clone(compiled);
         let config = config.clone();
 
-        thread::spawn(move || run_single_chain(&adapter, &config, dimension, chain_id))
+        thread::spawn(move || run_single_chain_direct(&compiled, &config, dimension, chain_id))
     });
 
     handles
@@ -320,30 +311,24 @@ where
         .collect()
 }
 
-/// Run chains sequentially.
-fn run_sequential_chains<M>(
-    adapter: &M,
+/// Run chains sequentially using direct compilation.
+fn run_sequential_chains_direct(
+    compiled: &Arc<CompiledGradient>,
     config: &NutsConfig,
     dimension: usize,
-) -> Result<Vec<NutsSamplingResults>, NutsError>
-where
-    M: LogProbabilityModel,
-{
+) -> Result<Vec<NutsSamplingResults>, NutsError> {
     (0..config.chains)
-        .map(|chain_id| run_single_chain(adapter, config, dimension, chain_id))
+        .map(|chain_id| run_single_chain_direct(compiled, config, dimension, chain_id))
         .collect()
 }
 
-/// Run a single NUTS chain.
-fn run_single_chain<M>(
-    model: &M,
+/// Run a single NUTS chain using direct compilation.
+fn run_single_chain_direct(
+    compiled: &CompiledGradient,
     config: &NutsConfig,
     dimension: usize,
     chain_id: usize,
-) -> Result<NutsSamplingResults, NutsError>
-where
-    M: LogProbabilityModel,
-{
+) -> Result<NutsSamplingResults, NutsError> {
     debug!("Starting NUTS chain {}", chain_id);
 
     // Convert to internal NUTS configuration
@@ -357,6 +342,12 @@ where
         ..Default::default()
     };
 
+    // Create a simple model adapter that uses the compiled gradient
+    let model = DirectCompiledModel {
+        compiled: compiled.clone(),
+        dimension,
+    };
+
     // Create sampler
     let mut sampler = NutsSampler::new(dimension, internal_config)
         .map_err(|e| NutsError::Configuration(format!("Failed to create sampler: {e}")))?;
@@ -366,11 +357,32 @@ where
 
     // Run sampling
     sampler
-        .run(initial_position, config.warmup, config.samples, model)
+        .run(initial_position, config.warmup, config.samples, &model)
         .map_err(|e| NutsError::SamplingFailed {
             chain: chain_id,
             message: e.to_string(),
         })
+}
+
+/// Simple wrapper that implements `LogProbabilityModel` using `CompiledGradient`.
+///
+/// This is a temporary bridge until we can remove `LogProbabilityModel` entirely.
+struct DirectCompiledModel {
+    compiled: CompiledGradient,
+    dimension: usize,
+}
+
+impl LogProbabilityModel for DirectCompiledModel {
+    fn log_prob_and_gradient(&self, position: &ParameterVector) -> crate::nuts::NutsResult<(f64, ParameterVector)> {
+        let params = position.as_slice();
+        let (log_prob, grad_vec) = self.compiled.compute(params);
+        let gradient = ParameterVector::from_slice(&grad_vec);
+        Ok((log_prob, gradient))
+    }
+
+    fn dimension(&self) -> usize {
+        self.dimension
+    }
 }
 
 /// Aggregate diagnostics from multiple chains.
