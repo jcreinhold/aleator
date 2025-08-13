@@ -78,9 +78,24 @@ fn compile_normal_log_pdf(
     sigma: &TypedReg,
 ) -> Value {
     // log_pdf = -0.5 * log(2π) - log(sigma) - 0.5 * ((x - mu) / sigma)^2
-    let x_val = reg_values[&x.reg()];
-    let mu_val = reg_values[&mu.reg()];
-    let sigma_val = reg_values[&sigma.reg()];
+    let x_val = reg_values.get(&x.reg()).copied().unwrap_or_else(|| {
+        tracing::error!("Missing x register {} in reg_values", x.reg());
+        panic!("Missing x register {} in reg_values", x.reg());
+    });
+    let mu_val = reg_values.get(&mu.reg()).copied().unwrap_or_else(|| {
+        tracing::error!("Missing mu register {} in reg_values", mu.reg());
+        panic!("Missing mu register {} in reg_values", mu.reg());
+    });
+    let sigma_val = reg_values.get(&sigma.reg()).copied().unwrap_or_else(|| {
+        tracing::error!(
+            "Missing sigma register {} in reg_values. Available registers: {:?}",
+            sigma.reg(),
+            reg_values.keys().copied().collect::<Vec<_>>()
+        );
+        tracing::error!("Sigma TypedReg: {:?}", sigma);
+        tracing::error!("All typed regs - x: {:?}, mu: {:?}, sigma: {:?}", x, mu, sigma);
+        panic!("Missing sigma register {} in reg_values", sigma.reg());
+    });
 
     // Constants
     let neg_half = builder.ins().f64const(-0.5);

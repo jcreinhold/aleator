@@ -115,8 +115,11 @@ pub enum TraceOp {
 /// A value in the trace - either a parameter, constant, or intermediate result.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TraceValue {
-    /// Reference to a parameter by index.
-    Param(usize),
+    /// Reference to an unconstrained parameter by index (for HMC/NUTS).
+    UnconstrainedParam(usize),
+
+    /// Reference to a constrained parameter by index (for distributions).
+    ConstrainedParam(usize),
 
     /// Constant value.
     Constant(f64),
@@ -131,17 +134,21 @@ impl Eq for TraceValue {}
 impl std::hash::Hash for TraceValue {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         match self {
-            Self::Param(idx) => {
+            Self::UnconstrainedParam(idx) => {
                 0u8.hash(state);
                 idx.hash(state);
             }
-            Self::Constant(val) => {
+            Self::ConstrainedParam(idx) => {
                 1u8.hash(state);
+                idx.hash(state);
+            }
+            Self::Constant(val) => {
+                2u8.hash(state);
                 // Use bit representation for consistent hashing
                 val.to_bits().hash(state);
             }
             Self::Intermediate(idx) => {
-                2u8.hash(state);
+                3u8.hash(state);
                 idx.hash(state);
             }
         }
@@ -154,9 +161,14 @@ impl TraceValue {
         Self::Constant(value)
     }
 
-    /// Create a parameter reference.
-    pub const fn param(idx: usize) -> Self {
-        Self::Param(idx)
+    /// Create an unconstrained parameter reference.
+    pub const fn unconstrained_param(idx: usize) -> Self {
+        Self::UnconstrainedParam(idx)
+    }
+
+    /// Create a constrained parameter reference.
+    pub const fn constrained_param(idx: usize) -> Self {
+        Self::ConstrainedParam(idx)
     }
 
     /// Create an intermediate reference.

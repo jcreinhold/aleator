@@ -82,24 +82,29 @@ fn reference_ess_stan(chains: &[Vec<f64>]) -> f64 {
     let n = chains[0].len();
     let total_samples = (m * n) as f64;
 
-    // Pool all chains together
-    let pooled: Vec<f64> = chains.iter().flat_map(|chain| chain.iter().copied()).collect();
-
-    // Compute autocorrelations using Geyer's initial positive sequence
+    // Compute autocorrelations for each chain separately, then average
     let mut tau = 1.0; // τ = 1 + 2Σρ_k
 
     // Maximum lag is n/2 (following Stan)
-    let max_lag = pooled.len() / 2;
+    let max_lag = n / 2;
 
     for lag in (1..max_lag).step_by(2) {
-        let rho_even = reference_autocorrelation_stan(&pooled, lag);
-        let rho_odd = if lag + 1 < pooled.len() {
-            reference_autocorrelation_stan(&pooled, lag + 1)
-        } else {
-            0.0
-        };
+        // Compute autocorrelation at lag and lag+1 for each chain
+        let mut sum_rho_even = 0.0;
+        let mut sum_rho_odd = 0.0;
 
-        let paired_sum = rho_even + rho_odd;
+        for chain in chains {
+            sum_rho_even += reference_autocorrelation_stan(chain, lag);
+            if lag + 1 < n {
+                sum_rho_odd += reference_autocorrelation_stan(chain, lag + 1);
+            }
+        }
+
+        // Average across chains
+        let avg_rho_even = sum_rho_even / m as f64;
+        let avg_rho_odd = sum_rho_odd / m as f64;
+
+        let paired_sum = avg_rho_even + avg_rho_odd;
 
         // Geyer's initial positive sequence: stop when paired sum is negative
         if paired_sum < 0.0 {

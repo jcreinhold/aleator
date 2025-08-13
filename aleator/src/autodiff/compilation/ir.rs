@@ -381,6 +381,9 @@ pub struct TraceToIR {
     /// Next available register ID.
     next_reg: u32,
 
+    /// Track actual parameter index for samples (not `unconstrained_param.index()`).
+    sample_param_counter: usize,
+
     /// Instructions being built.
     instructions: Vec<Instruction>,
 }
@@ -406,6 +409,7 @@ impl TraceToIR {
             param_typed_regs: Vec::new(),
             param_registry: ParameterSpaceRegistry::new(),
             next_reg: 0,
+            sample_param_counter: 0,
             instructions: Vec::new(),
         }
     }
@@ -474,7 +478,7 @@ impl TraceToIR {
     /// Get typed register for a `TraceValue` parameter (used in sufficient stats).
     fn get_typed_reg_for_param(&self, trace_value: TraceValue) -> TypedReg {
         match trace_value {
-            TraceValue::Param(idx) => {
+            TraceValue::UnconstrainedParam(idx) | TraceValue::ConstrainedParam(idx) => {
                 if let Some(typed_reg) = self.get_typed_param_reg(idx) {
                     *typed_reg
                 } else {
@@ -515,6 +519,43 @@ impl TraceToIR {
         }
     }
 
+    /// Get register for a parameter used in observe operations.
+    /// `ConstrainedParam` uses the constrained register, `UnconstrainedParam` uses unconstrained.
+    fn get_reg_for_observe(&mut self, value: TraceValue) -> TypedReg {
+        match value {
+            TraceValue::ConstrainedParam(idx) => {
+                // For constrained parameters, use the constrained register
+                tracing::info!("get_reg_for_observe: ConstrainedParam({})", idx);
+                if let Some(typed_reg) = self.get_typed_param_reg(idx) {
+                    tracing::info!("Found typed_reg for param {}: {:?}", idx, typed_reg);
+                    // Return the constrained register if it exists
+                    if matches!(typed_reg, TypedReg::Constrained { .. }) {
+                        tracing::info!("Using constrained register for param {}: {:?}", idx, typed_reg);
+                        return *typed_reg;
+                    }
+                }
+                // If no constrained register exists, this is an error but fall back
+                tracing::error!("ConstrainedParam {} has no constrained register", idx);
+                self.get_or_create_reg(value)
+            }
+            TraceValue::UnconstrainedParam(idx) => {
+                // For unconstrained parameters, use the unconstrained register
+                tracing::debug!("Looking for unconstrained param {} in value_to_reg", idx);
+                if let Some(&reg) = self.value_to_reg.get(&value) {
+                    tracing::debug!("Found existing register for unconstrained param {}: {:?}", idx, reg);
+                    return reg;
+                }
+                // Fall back to creating it
+                tracing::debug!("Creating new register for unconstrained param {}", idx);
+                self.get_or_create_reg(value)
+            }
+            _ => {
+                // For constants and intermediates, use normal lookup
+                self.get_or_create_reg(value)
+            }
+        }
+    }
+
     /// Get or create a register for a trace value.
     fn get_or_create_reg(&mut self, value: TraceValue) -> TypedReg {
         if let Some(&reg) = self.value_to_reg.get(&value) {
@@ -531,24 +572,54 @@ impl TraceToIR {
                 });
                 typed_reg
             }
-            TraceValue::Param(idx) => {
-                // For parameters, we need to use the typed register system
-                // This should only be called for parameters that have been processed via Sample ops
+            TraceValue::UnconstrainedParam(idx) => {
+                // For unconstrained parameters, use the unconstrained register
                 if let Some(typed_reg) = self.get_typed_param_reg(idx) {
-                    *typed_reg
+                    // Return the unconstrained register
+                    match typed_reg {
+                        TypedReg::Unconstrained { .. } => *typed_reg,
+                        TypedReg::Constrained { source, .. } => {
+                            // Return the source (unconstrained) register
+                            TypedReg::new_unconstrained_param(*source, idx)
+                        }
+                        _ => *typed_reg,
+                    }
                 } else {
-                    tracing::error!(
-                        "Parameter {} not found in typed register map - check trace processing order",
+                    tracing::warn!(
+                        "UnconstrainedParam {} not found in typed register map - creating LoadParam instruction",
                         idx
                     );
-                    // Create a dummy unconstrained register as fallback
-                    let dummy_reg = self.allocate_reg();
-                    let typed_reg = TypedReg::new_unconstrained_param(dummy_reg, idx);
+                    // Create a register and LoadParam instruction for this parameter
+                    let reg = self.allocate_reg();
+                    let typed_reg = TypedReg::new_unconstrained_param(reg, idx);
                     self.instructions.push(Instruction::LoadParam {
                         dest: typed_reg,
                         param_idx: idx,
                     });
+                    // Store it for future use
+                    self.create_typed_reg_for_param(idx, typed_reg);
                     typed_reg
+                }
+            }
+            TraceValue::ConstrainedParam(idx) => {
+                // For constrained parameters, use the constrained register
+                if let Some(typed_reg) = self.get_typed_param_reg(idx) {
+                    // Return the constrained register if it exists
+                    match typed_reg {
+                        TypedReg::Constrained { .. } => *typed_reg,
+                        _ => {
+                            tracing::warn!("ConstrainedParam {} exists but is not constrained", idx);
+                            *typed_reg
+                        }
+                    }
+                } else {
+                    tracing::error!(
+                        "ConstrainedParam {} not found in typed register map - this shouldn't happen",
+                        idx
+                    );
+                    // Fallback: create an intermediate register
+                    let reg = self.allocate_reg();
+                    TypedReg::new_intermediate(reg)
                 }
             }
             TraceValue::Intermediate(_) => {
@@ -608,7 +679,15 @@ impl TraceToIR {
                 } => {
                     // Create unconstrained register for NUTS/HMC parameter storage
                     let unconstrained_reg = self.allocate_reg();
-                    let param_idx = unconstrained_param.index();
+                    // Use the actual sequential parameter index, not unconstrained_param.index()
+                    let param_idx = self.sample_param_counter;
+                    self.sample_param_counter += 1;
+
+                    tracing::info!(
+                        "Sample operation: using param_idx={} (not unconstrained_param.index()={})",
+                        param_idx,
+                        unconstrained_param.index()
+                    );
 
                     // Create typed register for unconstrained parameter
                     let unconstrained_typed = TypedReg::new_unconstrained_param(unconstrained_reg, param_idx);
@@ -636,6 +715,11 @@ impl TraceToIR {
                             // Generate transform instruction
                             match transform {
                                 "exp" => {
+                                    tracing::info!(
+                                        "Generating Exp instruction: dest={:?}, operand={:?}",
+                                        constrained_typed,
+                                        unconstrained_typed
+                                    );
                                     self.instructions.push(Instruction::Exp {
                                         dest: constrained_typed,
                                         operand: unconstrained_typed,
@@ -666,6 +750,7 @@ impl TraceToIR {
                     };
 
                     // Store the typed register for this parameter
+                    tracing::info!("Storing typed_reg for param {}: {:?}", param_idx, typed_reg);
                     self.create_typed_reg_for_param(param_idx, typed_reg);
 
                     // Generate log PDF calculation for the prior
@@ -887,8 +972,9 @@ impl TraceToIR {
                             .insert(TraceValue::Intermediate(*result_idx), log_prob_reg);
                     }
 
+                    // Store the unconstrained register for HMC/NUTS access
                     self.value_to_reg
-                        .insert(TraceValue::Param(param_idx), unconstrained_typed);
+                        .insert(TraceValue::UnconstrainedParam(param_idx), unconstrained_typed);
                 }
 
                 TraceOp::Observe {
@@ -915,36 +1001,44 @@ impl TraceToIR {
                     match distribution.as_str() {
                         "Normal" => {
                             let x = self.get_or_create_reg(TraceValue::Constant(*observed));
-                            let mu = self.get_or_create_reg(params[0]);
-                            let sigma = self.get_or_create_reg(params[1]);
+                            // For distribution parameters, use constrained registers if available
+                            tracing::info!("Normal distribution params: {:?}", params);
+                            let mu = self.get_reg_for_observe(params[0]);
+                            let sigma = self.get_reg_for_observe(params[1]);
 
+                            tracing::info!(
+                                "Generating NormalLogPdf instruction: x={:?}, mu={:?}, sigma={:?}",
+                                x,
+                                mu,
+                                sigma
+                            );
                             self.instructions.push(Instruction::NormalLogPdf { dest, x, mu, sigma });
                         }
                         "Gamma" => {
                             let x = self.get_or_create_reg(TraceValue::Constant(*observed));
-                            let alpha = self.get_or_create_reg(params[0]);
-                            let beta = self.get_or_create_reg(params[1]);
+                            let alpha = self.get_reg_for_observe(params[0]);
+                            let beta = self.get_reg_for_observe(params[1]);
 
                             self.instructions
                                 .push(Instruction::GammaLogPdf { dest, x, alpha, beta });
                         }
                         "Beta" => {
                             let x = self.get_or_create_reg(TraceValue::Constant(*observed));
-                            let alpha = self.get_or_create_reg(params[0]);
-                            let beta = self.get_or_create_reg(params[1]);
+                            let alpha = self.get_reg_for_observe(params[0]);
+                            let beta = self.get_reg_for_observe(params[1]);
 
                             self.instructions.push(Instruction::BetaLogPdf { dest, x, alpha, beta });
                         }
                         "Uniform" => {
                             let x = self.get_or_create_reg(TraceValue::Constant(*observed));
-                            let min = self.get_or_create_reg(params[0]);
-                            let max = self.get_or_create_reg(params[1]);
+                            let min = self.get_reg_for_observe(params[0]);
+                            let max = self.get_reg_for_observe(params[1]);
 
                             self.instructions.push(Instruction::UniformLogPdf { dest, x, min, max });
                         }
                         "Bernoulli" => {
                             let x = self.get_or_create_reg(TraceValue::Constant(*observed));
-                            let p = self.get_or_create_reg(params[0]);
+                            let p = self.get_reg_for_observe(params[0]);
 
                             self.instructions.push(Instruction::BernoulliLogProb { dest, x, p });
                         }
@@ -1208,6 +1302,12 @@ impl TraceToIR {
                 _ => None, // Skip intermediate computations
             })
             .collect();
+
+        // Log the instruction order for debugging
+        tracing::info!("Generated {} instructions:", self.instructions.len());
+        for (idx, inst) in self.instructions.iter().enumerate() {
+            tracing::info!("  [{}] {:?}", idx, inst);
+        }
 
         Ok(IR {
             instructions: self.instructions,

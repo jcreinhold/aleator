@@ -376,12 +376,16 @@ impl GradientContext {
                         "Normal" if params.len() >= 2 => {
                             // Extract mu and sigma from the traced parameters
                             let mu_val = match params[0] {
-                                TraceValue::Param(idx) => self.param_values.get(idx).copied().unwrap_or(0.0),
+                                TraceValue::UnconstrainedParam(idx) | TraceValue::ConstrainedParam(idx) => {
+                                    self.param_values.get(idx).copied().unwrap_or(0.0)
+                                }
                                 TraceValue::Constant(c) => c,
                                 TraceValue::Intermediate(_) => 0.0,
                             };
                             let sigma_val = match params[1] {
-                                TraceValue::Param(idx) => self.param_values.get(idx).copied().unwrap_or(1.0),
+                                TraceValue::UnconstrainedParam(idx) | TraceValue::ConstrainedParam(idx) => {
+                                    self.param_values.get(idx).copied().unwrap_or(1.0)
+                                }
                                 TraceValue::Constant(c) => c,
                                 TraceValue::Intermediate(_) => 1.0,
                             };
@@ -395,14 +399,18 @@ impl GradientContext {
                             let sigma_sq = sigma_val * sigma_val;
 
                             // Accumulate gradients for parameters only
-                            if let TraceValue::Param(mu_idx) = params[0] {
+                            if let TraceValue::UnconstrainedParam(mu_idx) | TraceValue::ConstrainedParam(mu_idx) =
+                                params[0]
+                            {
                                 if let Some(g) = grad_out.get_mut(mu_idx) {
                                     tracing::debug!("Adding gradient for mu[{}]: {}", mu_idx, diff / sigma_sq);
                                     *g += log_prob_grad * diff / sigma_sq;
                                 }
                             }
 
-                            if let TraceValue::Param(sigma_idx) = params[1] {
+                            if let TraceValue::UnconstrainedParam(sigma_idx) | TraceValue::ConstrainedParam(sigma_idx) =
+                                params[1]
+                            {
                                 if let Some(g) = grad_out.get_mut(sigma_idx) {
                                     let dsigma = -1.0 / sigma_val + diff.powi(2) / (sigma_val * sigma_sq);
                                     tracing::debug!("Adding gradient for sigma[{}]: {}", sigma_idx, dsigma);
@@ -414,12 +422,16 @@ impl GradientContext {
                         "Gamma" if params.len() >= 2 => {
                             // Extract alpha (shape) and beta (rate) from the traced parameters
                             let alpha_val = match params[0] {
-                                TraceValue::Param(idx) => self.param_values.get(idx).copied().unwrap_or(1.0),
+                                TraceValue::UnconstrainedParam(idx) | TraceValue::ConstrainedParam(idx) => {
+                                    self.param_values.get(idx).copied().unwrap_or(1.0)
+                                }
                                 TraceValue::Constant(c) => c,
                                 TraceValue::Intermediate(_) => 1.0,
                             };
                             let beta_val = match params[1] {
-                                TraceValue::Param(idx) => self.param_values.get(idx).copied().unwrap_or(1.0),
+                                TraceValue::UnconstrainedParam(idx) | TraceValue::ConstrainedParam(idx) => {
+                                    self.param_values.get(idx).copied().unwrap_or(1.0)
+                                }
                                 TraceValue::Constant(c) => c,
                                 TraceValue::Intermediate(_) => 1.0,
                             };
@@ -431,7 +443,9 @@ impl GradientContext {
                             let x = observed;
 
                             // Accumulate gradients for parameters only
-                            if let TraceValue::Param(alpha_idx) = params[0] {
+                            if let TraceValue::UnconstrainedParam(alpha_idx) | TraceValue::ConstrainedParam(alpha_idx) =
+                                params[0]
+                            {
                                 if let Some(g) = grad_out.get_mut(alpha_idx) {
                                     // Using approximation: digamma(alpha) ≈ log(alpha) - 1/(2*alpha)
                                     let digamma_approx = alpha_val.ln() - 0.5 / alpha_val;
@@ -441,7 +455,9 @@ impl GradientContext {
                                 }
                             }
 
-                            if let TraceValue::Param(beta_idx) = params[1] {
+                            if let TraceValue::UnconstrainedParam(beta_idx) | TraceValue::ConstrainedParam(beta_idx) =
+                                params[1]
+                            {
                                 if let Some(g) = grad_out.get_mut(beta_idx) {
                                     let dbeta = alpha_val / beta_val - x;
                                     tracing::debug!("Adding gradient for beta[{}]: {}", beta_idx, dbeta);
@@ -453,12 +469,16 @@ impl GradientContext {
                         "Beta" if params.len() >= 2 => {
                             // Extract alpha and beta from the traced parameters
                             let alpha_val = match params[0] {
-                                TraceValue::Param(idx) => self.param_values.get(idx).copied().unwrap_or(1.0),
+                                TraceValue::UnconstrainedParam(idx) | TraceValue::ConstrainedParam(idx) => {
+                                    self.param_values.get(idx).copied().unwrap_or(1.0)
+                                }
                                 TraceValue::Constant(c) => c,
                                 TraceValue::Intermediate(_) => 1.0,
                             };
                             let beta_val = match params[1] {
-                                TraceValue::Param(idx) => self.param_values.get(idx).copied().unwrap_or(1.0),
+                                TraceValue::UnconstrainedParam(idx) | TraceValue::ConstrainedParam(idx) => {
+                                    self.param_values.get(idx).copied().unwrap_or(1.0)
+                                }
                                 TraceValue::Constant(c) => c,
                                 TraceValue::Intermediate(_) => 1.0,
                             };
@@ -475,7 +495,9 @@ impl GradientContext {
                             let digamma_alpha_beta = (alpha_val + beta_val).ln() - 0.5 / (alpha_val + beta_val);
 
                             // Accumulate gradients for parameters only
-                            if let TraceValue::Param(alpha_idx) = params[0] {
+                            if let TraceValue::UnconstrainedParam(alpha_idx) | TraceValue::ConstrainedParam(alpha_idx) =
+                                params[0]
+                            {
                                 if let Some(g) = grad_out.get_mut(alpha_idx) {
                                     let dalpha = x.ln() - digamma_alpha + digamma_alpha_beta;
                                     tracing::debug!("Adding gradient for alpha[{}]: {}", alpha_idx, dalpha);
@@ -483,7 +505,9 @@ impl GradientContext {
                                 }
                             }
 
-                            if let TraceValue::Param(beta_idx) = params[1] {
+                            if let TraceValue::UnconstrainedParam(beta_idx) | TraceValue::ConstrainedParam(beta_idx) =
+                                params[1]
+                            {
                                 if let Some(g) = grad_out.get_mut(beta_idx) {
                                     let dbeta = (1.0 - x).ln() - digamma_beta + digamma_alpha_beta;
                                     tracing::debug!("Adding gradient for beta[{}]: {}", beta_idx, dbeta);
@@ -499,12 +523,16 @@ impl GradientContext {
 
                             // Extract min and max from the traced parameters
                             let min_val = match params[0] {
-                                TraceValue::Param(idx) => self.param_values.get(idx).copied().unwrap_or(0.0),
+                                TraceValue::UnconstrainedParam(idx) | TraceValue::ConstrainedParam(idx) => {
+                                    self.param_values.get(idx).copied().unwrap_or(0.0)
+                                }
                                 TraceValue::Constant(c) => c,
                                 TraceValue::Intermediate(_) => 0.0,
                             };
                             let max_val = match params[1] {
-                                TraceValue::Param(idx) => self.param_values.get(idx).copied().unwrap_or(1.0),
+                                TraceValue::UnconstrainedParam(idx) | TraceValue::ConstrainedParam(idx) => {
+                                    self.param_values.get(idx).copied().unwrap_or(1.0)
+                                }
                                 TraceValue::Constant(c) => c,
                                 TraceValue::Intermediate(_) => 1.0,
                             };
@@ -517,7 +545,9 @@ impl GradientContext {
                                 // d/dmax log_prob = -1/(max - min)
                                 let width = max_val - min_val;
 
-                                if let TraceValue::Param(min_idx) = params[0] {
+                                if let TraceValue::UnconstrainedParam(min_idx) | TraceValue::ConstrainedParam(min_idx) =
+                                    params[0]
+                                {
                                     if let Some(g) = grad_out.get_mut(min_idx) {
                                         let dmin = 1.0 / width;
                                         tracing::debug!("Adding gradient for min[{}]: {}", min_idx, dmin);
@@ -525,7 +555,9 @@ impl GradientContext {
                                     }
                                 }
 
-                                if let TraceValue::Param(max_idx) = params[1] {
+                                if let TraceValue::UnconstrainedParam(max_idx) | TraceValue::ConstrainedParam(max_idx) =
+                                    params[1]
+                                {
                                     if let Some(g) = grad_out.get_mut(max_idx) {
                                         let dmax = -1.0 / width;
                                         tracing::debug!("Adding gradient for max[{}]: {}", max_idx, dmax);
@@ -540,7 +572,7 @@ impl GradientContext {
                             // Extract p from the traced parameters
                             // IMPORTANT: For transformed parameters, we need the constrained value
                             let (p_val, p_idx_opt) = match params[0] {
-                                TraceValue::Param(idx) => {
+                                TraceValue::UnconstrainedParam(idx) | TraceValue::ConstrainedParam(idx) => {
                                     let unconstrained = self.param_values.get(idx).copied().unwrap_or(0.0);
                                     // Check if this parameter has a transform (e.g., from Beta distribution)
                                     let constrained = if let Some(transform_type) =
@@ -772,8 +804,41 @@ impl GradientContext {
 
             // Check if this value corresponds to a parameter
             if let Some(&param_idx) = value_to_param.get(&param_value.to_bits()) {
-                params.push(TraceValue::Param(param_idx));
+                tracing::info!(
+                    "Found param {} for value {} (bits: {})",
+                    param_idx,
+                    param_value,
+                    param_value.to_bits()
+                );
+                tracing::info!(
+                    "param_transforms.len()={}, param_idx={}",
+                    self.param_transforms.len(),
+                    param_idx
+                );
+                if param_idx < self.param_transforms.len() {
+                    tracing::info!("param_transforms[{}]={:?}", param_idx, self.param_transforms[param_idx]);
+                }
+
+                // Check if this parameter has a transform (meaning the value is constrained)
+                if param_idx < self.param_transforms.len() && self.param_transforms[param_idx].is_some() {
+                    // This is a transformed parameter, so the value we have is constrained
+                    tracing::info!(
+                        "Parameter {} has transform {:?}, using ConstrainedParam",
+                        param_idx,
+                        self.param_transforms[param_idx]
+                    );
+                    params.push(TraceValue::ConstrainedParam(param_idx));
+                } else {
+                    // This is an untransformed parameter
+                    tracing::info!("Parameter {} has no transform, using UnconstrainedParam", param_idx);
+                    params.push(TraceValue::UnconstrainedParam(param_idx));
+                }
             } else {
+                tracing::debug!(
+                    "No param found for value {} (bits: {}), treating as constant",
+                    param_value,
+                    param_value.to_bits()
+                );
                 params.push(TraceValue::Constant(param_value));
             }
         }
@@ -882,8 +947,13 @@ impl Context for GradientContext {
 
                     // Create parameter space entries for this sample
                     // Note: param_idx tracked but not used in this code path
-                    let _ = self.current_param_idx;
+                    let actual_param_idx = self.current_param_idx;
                     let unconstrained_param = self.param_registry.allocate_unconstrained();
+                    tracing::info!(
+                        "Sample: actual_param_idx={}, unconstrained_param.index()={}",
+                        actual_param_idx,
+                        unconstrained_param.index()
+                    );
 
                     // Determine if we need a transform based on distribution type
                     let dist_type = distribution.type_name();
