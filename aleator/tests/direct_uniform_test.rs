@@ -1,6 +1,6 @@
 //! Test for Uniform distribution support in the direct compiler.
 
-use aleator::autodiff::direct::{DirectCompiler, DirectTrace};
+use aleator::autodiff::graph::{DirectCompiler, DirectTrace};
 use aleator_core::auto;
 
 #[test]
@@ -28,15 +28,11 @@ fn test_uniform_distribution() {
     for (params, description) in test_cases {
         let (log_prob, gradients) = compiled.compute(&params);
 
-        println!("{}: log_prob={}, grad={:?}", description, log_prob, gradients);
+        println!("{description}: log_prob={log_prob}, grad={gradients:?}");
 
         // Verify results are finite
-        assert!(log_prob.is_finite(), "log_prob should be finite for {}", description);
-        assert!(
-            gradients[0].is_finite(),
-            "gradient should be finite for {}",
-            description
-        );
+        assert!(log_prob.is_finite(), "log_prob should be finite for {description}");
+        assert!(gradients[0].is_finite(), "gradient should be finite for {description}");
 
         // For Uniform(x, 1), width = 1 - x
         // log_prob = -log(1 - x)
@@ -47,9 +43,7 @@ fn test_uniform_distribution() {
         // Check that values are approximately correct
         assert!(
             (log_prob - expected_log_prob).abs() < 0.1,
-            "log_prob mismatch: got {}, expected {}",
-            log_prob,
-            expected_log_prob
+            "log_prob mismatch: got {log_prob}, expected {expected_log_prob}"
         );
 
         // Gradient should be positive (narrowing the interval increases density)
@@ -79,9 +73,9 @@ fn test_uniform_with_both_bounds() {
     let (log_prob, gradients) = compiled.compute(&params);
 
     println!("Uniform with both bounds:");
-    println!("  params: {:?}", params);
-    println!("  log_prob: {}", log_prob);
-    println!("  gradients: {:?}", gradients);
+    println!("  params: {params:?}");
+    println!("  log_prob: {log_prob}");
+    println!("  gradients: {gradients:?}");
 
     assert!(log_prob.is_finite());
     assert!(gradients.iter().all(|g| g.is_finite()));

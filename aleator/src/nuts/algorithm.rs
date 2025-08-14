@@ -4,7 +4,7 @@
 //! the same design patterns as `MetropolisHastings` and `SMC`.
 
 use crate::autodiff::GradientContext;
-use crate::autodiff::direct::{CompiledGradient, DirectCompiler, record_program_with_dimension};
+use crate::autodiff::graph::{CompiledGradient, DirectCompiler, record_program_with_dimension};
 use crate::linalg::ParameterVector;
 use crate::nuts::{
     InitializationStrategy, LogProbabilityModel, NutsConfig as InternalNutsConfig, NutsDiagnostics, NutsSampler,

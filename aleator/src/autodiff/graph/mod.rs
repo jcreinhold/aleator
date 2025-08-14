@@ -1,7 +1,7 @@
-//! Direct trace-to-Cranelift compilation for automatic differentiation.
+//! Computation graph-based automatic differentiation with native code compilation.
 //!
-//! This module implements a high-performance autodiff system that compiles
-//! probabilistic program traces directly to optimized machine code using Cranelift.
+//! This module implements a high-performance autodiff system that builds computation
+//! graphs from probabilistic programs and compiles them to optimized machine code using Cranelift.
 //!
 //! ## Key Features
 //!
@@ -14,16 +14,16 @@
 //!
 //! ## Architecture
 //!
-//! The direct compiler follows a simple pipeline:
-//! 1. **Trace Construction**: Programs are recorded into a `DirectTrace`
-//! 2. **IR Generation**: The trace is compiled to Cranelift IR with gradient computations
+//! The graph compiler follows a clean pipeline:
+//! 1. **Graph Construction**: Programs are recorded into a computation graph
+//! 2. **Compilation**: The graph is compiled to Cranelift IR with gradient computations
 //! 3. **Machine Code**: Cranelift optimizes and generates native machine code
 //! 4. **Execution**: Fast gradient and log-probability evaluation
 //!
 //! ## Example Usage
 //!
 //! ```rust
-//! use aleator::autodiff::direct::{DirectCompiler, DirectTrace, SafetyConfig};
+//! use aleator::autodiff::graph::{DirectCompiler, DirectTrace, SafetyConfig};
 //! use aleator_core::auto;
 //!
 //! // Create a trace for a simple Bayesian model
@@ -50,6 +50,12 @@
 //!
 //! Safety checks include domain validation, overflow detection, and NaN propagation handling.
 
+// Core graph infrastructure
+pub mod graph;
+pub mod node;
+pub mod python_bridge;
+pub mod recording;
+
 // Core compilation infrastructure
 pub mod compiler;
 pub mod config;
@@ -73,6 +79,12 @@ pub mod program_recorder;
 // High-level API exports
 pub use compiler::{CompiledGradient, DirectCompiler};
 pub use trace::DirectTrace;
+
+// Graph infrastructure exports
+pub use graph::{ComputationGraph, GraphBuilder, GraphError};
+pub use node::{Constraint, Distribution, Node, NodeId, OpType};
+pub use python_bridge::{LazyProgramToGraph, PythonOperation};
+pub use recording::{RecordingContext, Value};
 
 // Configuration and safety
 pub use config::ErrorHandling as ConfigErrorHandling;

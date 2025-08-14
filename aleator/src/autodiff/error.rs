@@ -45,6 +45,14 @@ pub enum AutodiffError {
     /// Compilation not supported on this platform.
     #[error("JIT compilation not available (cranelift feature not enabled)")]
     CompilationNotAvailable,
+
+    /// Unsupported distribution type.
+    #[error("Unsupported distribution: {0}")]
+    UnsupportedDistribution(String),
+
+    /// Graph construction error.
+    #[error("Graph construction error: {0}")]
+    GraphConstruction(String),
 }
 
 /// Specialized result type for autodiff operations.

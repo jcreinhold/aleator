@@ -51,10 +51,12 @@ fn main() {
             {
                 let n = count as f64;
                 let mean = sum / n;
-                let variance = sum_of_squares / n - mean * mean;
+                let variance = mean.mul_add(-mean, sum_of_squares / n);
                 // This is a simplified computation for demo purposes
-                stats_total += -0.5 * n * (2.0 * std::f64::consts::PI * sigma * sigma).ln()
-                    - (sum_of_squares - 2.0 * mu * sum + n * mu * mu) / (2.0 * sigma * sigma);
+                stats_total += (-0.5 * n).mul_add(
+                    (2.0 * std::f64::consts::PI * sigma * sigma).ln(),
+                    -((n * mu).mul_add(mu, (2.0 * mu).mul_add(-sum, sum_of_squares)) / (2.0 * sigma * sigma)),
+                );
             }
         }
         let stats_time = start.elapsed();

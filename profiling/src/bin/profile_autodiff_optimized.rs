@@ -16,7 +16,7 @@
 #![allow(clippy::indexing_slicing)]
 
 use aleator::auto_indexed;
-use aleator::autodiff::direct::{DirectCompiler, DirectTrace, TracingContext, record_program_to_trace};
+use aleator::autodiff::graph::{DirectCompiler, DirectTrace, TracingContext, record_program_to_trace};
 use aleator::autodiff::{GradientContext, GradientEngine, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::LogProbabilityModel;
@@ -36,10 +36,10 @@ mod models {
     /// Minimal model for baseline measurements
     #[derive(Clone)]
     pub struct MinimalModel;
-    
+
     impl Program<GradientContext> for MinimalModel {
         type Output = f64;
-        
+
         fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
             let x = ctx.sample("x", &normal(0.0, 1.0))?;
             ctx.observe("obs", &normal(x, 1.0), 2.0)?;
@@ -50,10 +50,10 @@ mod models {
     /// Medium complexity with multiple parameters
     #[derive(Clone)]
     pub struct MediumModel;
-    
+
     impl Program<GradientContext> for MediumModel {
         type Output = f64;
-        
+
         fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
             let mut sum = 0.0;
             for i in 0..10 {
@@ -68,10 +68,10 @@ mod models {
     /// Complex model with transforms (Beta, Gamma distributions)
     #[derive(Clone)]
     pub struct TransformHeavyModel;
-    
+
     impl Program<GradientContext> for TransformHeavyModel {
         type Output = f64;
-        
+
         fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
             // Parameters requiring transforms
             let alpha = ctx.sample("alpha", &beta(2.0, 5.0))?;
@@ -93,7 +93,7 @@ mod models {
         ctx.observe("obs", &normal(x, 1.0), 2.0)?;
         Ok(x)
     }
-    
+
     pub fn medium_model_direct(ctx: &mut TracingContext) -> Result<f64, ContextError> {
         let mut sum = 0.0;
         for i in 0..10 {
@@ -111,14 +111,14 @@ fn profile_compilation_overhead() -> Result<(), Box<dyn std::error::Error>> {
 
     // Test compilation time for different model complexities
     println!("Testing direct trace compilation...");
-    
+
     // Minimal model
     {
         let model = models::MinimalModel;
         let start = Instant::now();
         let adapter = NUTSAutodiffAdapter::new(model, 1);
         let compile_time = start.elapsed();
-        
+
         // Measure execution time
         let params = ParameterVector::from_slice(&[0.5]);
         let start = Instant::now();
@@ -127,7 +127,7 @@ fn profile_compilation_overhead() -> Result<(), Box<dyn std::error::Error>> {
             std::hint::black_box((log_prob, grad));
         }
         let exec_time = start.elapsed() / 1000;
-        
+
         println!(
             "  Minimal         - Compile: {:.1}µs, Execute: {:.1}ns, Speedup: {:.1}x",
             compile_time.as_micros(),
@@ -135,14 +135,14 @@ fn profile_compilation_overhead() -> Result<(), Box<dyn std::error::Error>> {
             compile_time.as_nanos() as f64 / exec_time.as_nanos() as f64
         );
     }
-    
+
     // Medium model
     {
         let model = models::MediumModel;
         let start = Instant::now();
         let adapter = NUTSAutodiffAdapter::new(model, 10);
         let compile_time = start.elapsed();
-        
+
         // Measure execution time
         let params = ParameterVector::from_slice(&vec![0.5; 10]);
         let start = Instant::now();
@@ -151,7 +151,7 @@ fn profile_compilation_overhead() -> Result<(), Box<dyn std::error::Error>> {
             std::hint::black_box((log_prob, grad));
         }
         let exec_time = start.elapsed() / 1000;
-        
+
         println!(
             "  Medium          - Compile: {:.1}µs, Execute: {:.1}ns, Speedup: {:.1}x",
             compile_time.as_micros(),
@@ -159,14 +159,14 @@ fn profile_compilation_overhead() -> Result<(), Box<dyn std::error::Error>> {
             compile_time.as_nanos() as f64 / exec_time.as_nanos() as f64
         );
     }
-    
-    // Transform-heavy model  
+
+    // Transform-heavy model
     {
         let model = models::TransformHeavyModel;
         let start = Instant::now();
         let adapter = NUTSAutodiffAdapter::new(model, 3);
         let compile_time = start.elapsed();
-        
+
         // Measure execution time
         let params = ParameterVector::from_slice(&[0.5, 0.5, 0.5]);
         let start = Instant::now();
@@ -175,7 +175,7 @@ fn profile_compilation_overhead() -> Result<(), Box<dyn std::error::Error>> {
             std::hint::black_box((log_prob, grad));
         }
         let exec_time = start.elapsed() / 1000;
-        
+
         println!(
             "  Transform-heavy - Compile: {:.1}µs, Execute: {:.1}ns, Speedup: {:.1}x",
             compile_time.as_micros(),
@@ -193,16 +193,16 @@ fn profile_gradient_computation() -> Result<(), Box<dyn std::error::Error>> {
 
     // Use the direct compiler for maximum performance
     let mut trace = DirectTrace::new();
-    
+
     // Build a medium complexity trace
     let mut ctx = TracingContext::new();
     let _ = models::medium_model_direct(&mut ctx)?;
     trace = ctx.into_trace();
-    
+
     // Compile the trace
     let mut compiler = DirectCompiler::new();
     let compiled = compiler.compile(&trace);
-    
+
     println!("Profiling gradient computation (100k iterations)...");
 
     // Start profiling
@@ -257,19 +257,19 @@ fn profile_direct_compilation() -> Result<(), Box<dyn std::error::Error>> {
 
     for (name, size) in trace_sizes {
         let mut trace = DirectTrace::new();
-        
+
         // Build trace with specified number of parameters
         for i in 0..size {
             let idx = trace.sample(auto(), "Normal", vec![0.0, 1.0], None);
             trace.observe(auto(), "Normal", vec![idx], 1.0);
         }
-        
+
         // Measure compilation time
         let start = Instant::now();
         let mut compiler = DirectCompiler::new();
         let compiled = compiler.compile(&trace);
         let compile_time = start.elapsed();
-        
+
         // Measure execution time
         let params = vec![0.5; size];
         let start = Instant::now();
@@ -278,7 +278,7 @@ fn profile_direct_compilation() -> Result<(), Box<dyn std::error::Error>> {
             std::hint::black_box((log_prob, grads));
         }
         let exec_time = start.elapsed() / 10000;
-        
+
         println!(
             "  {:20} - Compile: {:.1}µs, Execute: {:.1}ns/iter",
             name,

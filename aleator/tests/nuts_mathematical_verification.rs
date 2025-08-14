@@ -45,7 +45,7 @@ impl Program<GradientContext> for HierarchicalModel {
 
         // Likelihood for observations
         for (i, &obs) in self.observations.iter().enumerate() {
-            ctx.observe(format!("obs_{}", i), &normal(global_mu, sigma), obs)?;
+            ctx.observe(format!("obs_{i}"), &normal(global_mu, sigma), obs)?;
         }
 
         Ok(global_mu)
@@ -73,23 +73,20 @@ fn test_simple_normal_mathematical_correctness() {
     let expected_mean = 1.0;
     let expected_std = (0.5_f64).sqrt(); // sqrt(1/(1+1))
 
-    println!("Posterior mean: {:.4} (expected: {:.4})", posterior_mean, expected_mean);
-    println!("Expected std: {:.4}", expected_std);
+    println!("Posterior mean: {posterior_mean:.4} (expected: {expected_mean:.4})");
+    println!("Expected std: {expected_std:.4}");
 
     // Check that posterior mean is within 3 standard errors of expected
     let standard_error = expected_std / (result.samples.len() as f64).sqrt();
     let error = (posterior_mean - expected_mean).abs();
     let z_score = error / standard_error;
 
-    println!("Standard error: {:.4}, Z-score: {:.2}", standard_error, z_score);
+    println!("Standard error: {standard_error:.4}, Z-score: {z_score:.2}");
 
     // Should be very unlikely to exceed 3 standard errors (p < 0.003)
     assert!(
         z_score < 3.0,
-        "Posterior mean {} too far from expected {} (Z-score: {:.2})",
-        posterior_mean,
-        expected_mean,
-        z_score
+        "Posterior mean {posterior_mean} too far from expected {expected_mean} (Z-score: {z_score:.2})"
     );
 
     // Check that we have reasonable acceptance/convergence
@@ -123,17 +120,14 @@ fn test_hierarchical_model_convergence() {
 
     let posterior_mean = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
 
-    println!("Data mean: {:.4}", data_mean);
-    println!("Posterior mean: {:.4}", posterior_mean);
+    println!("Data mean: {data_mean:.4}");
+    println!("Posterior mean: {posterior_mean:.4}");
 
     // With strong likelihood and weak prior, posterior should be close to data mean
     let error = (posterior_mean - data_mean).abs();
     assert!(
         error < 0.5,
-        "Posterior mean {} too far from data mean {} (error: {:.3})",
-        posterior_mean,
-        data_mean,
-        error
+        "Posterior mean {posterior_mean} too far from data mean {data_mean} (error: {error:.3})"
     );
 
     // Check NUTS diagnostics
@@ -159,7 +153,7 @@ fn test_hierarchical_model_convergence() {
 fn test_gradient_computation_consistency() {
     println!("Testing gradient computation consistency...");
 
-    use aleator::autodiff::direct::{DirectCompiler, record_program_with_dimension};
+    use aleator::autodiff::graph::{DirectCompiler, record_program_with_dimension};
 
     let model = SimpleNormalModel { observed_value: 1.5 };
 
@@ -191,13 +185,10 @@ fn test_gradient_computation_consistency() {
         // For Normal(0,1) prior and Normal(μ,1) likelihood with observed 1.5:
         // log p(μ) = -0.5*μ² + log p(1.5|μ) = -0.5*μ² - 0.5*(1.5-μ)²
         // d/dμ log p(μ) = -μ + (1.5-μ) = 1.5 - 2μ
-        let expected_gradient = 1.5 - 2.0 * param_val;
+        let expected_gradient = 2.0f64.mul_add(-param_val, 1.5);
         let gradient_error = (gradients[0] - expected_gradient).abs();
 
-        println!(
-            "  Expected gradient: {:.4}, Error: {:.6}",
-            expected_gradient, gradient_error
-        );
+        println!("  Expected gradient: {expected_gradient:.4}, Error: {gradient_error:.6}");
 
         // Allow small numerical errors
         assert!(
@@ -246,8 +237,7 @@ fn test_performance_characteristics() {
     // Should achieve reasonable performance (>100 samples/sec for simple model)
     assert!(
         samples_per_sec > 100.0,
-        "Performance too slow: {:.1} samples/sec",
-        samples_per_sec
+        "Performance too slow: {samples_per_sec:.1} samples/sec"
     );
 
     // Check memory stability - run multiple times to check for leaks

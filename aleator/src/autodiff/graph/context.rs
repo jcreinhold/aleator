@@ -1,6 +1,6 @@
-//! Context integration for the direct compiler.
+//! Context integration for the graph-based compiler.
 //!
-//! This module provides a seamless interface between the `DirectCompiler`
+//! This module provides a seamless interface between the graph compiler
 //! and the existing `GradientContext` system.
 
 use super::{CompiledGradient, DirectCompiler, DirectTrace};
@@ -20,7 +20,7 @@ impl Default for DirectCompilerEngine {
 }
 
 impl DirectCompilerEngine {
-    /// Create a new direct compiler engine.
+    /// Create a new graph compiler engine.
     pub fn new() -> Self {
         Self {
             compiler: DirectCompiler::new(),
@@ -85,7 +85,7 @@ impl DirectTrace {
     }
 }
 
-/// Adapter to make `DirectCompiler` compatible with existing Context system.
+/// Adapter to make the graph compiler compatible with existing Context system.
 pub struct DirectContextAdapter {
     #[allow(dead_code)] // Used for engine compatibility, may be needed later
     engine: Arc<DirectCompilerEngine>,

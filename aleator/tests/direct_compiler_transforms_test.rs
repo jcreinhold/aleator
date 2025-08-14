@@ -1,6 +1,6 @@
 //! Test for the direct compiler with transform support.
 
-use aleator::autodiff::direct::{DirectCompiler, DirectTrace};
+use aleator::autodiff::graph::{DirectCompiler, DirectTrace};
 use aleator_core::auto;
 
 #[test]
@@ -25,7 +25,7 @@ fn test_direct_compiler_gamma_distribution() {
     println!("Gamma test:");
     println!("  Unconstrained param: 0.5");
     println!("  Constrained param (exp(0.5)): {}", 0.5_f64.exp());
-    println!("  Log prob: {}", log_prob);
+    println!("  Log prob: {log_prob}");
     println!("  Gradient: {}", gradients[0]);
 
     // Basic sanity check - log prob should be finite
@@ -56,7 +56,7 @@ fn test_direct_compiler_beta_distribution() {
     println!("\nBeta test:");
     println!("  Unconstrained param: 0.0");
     println!("  Constrained param (sigmoid(0.0)): {}", 1.0 / (1.0 + 1.0));
-    println!("  Log prob: {}", log_prob);
+    println!("  Log prob: {log_prob}");
     println!("  Gradient: {}", gradients[0]);
 
     // Basic sanity check
@@ -92,8 +92,8 @@ fn test_direct_compiler_mixed_transforms() {
         "  Beta unconstrained: -0.5, constrained: {}",
         1.0 / (1.0 + (-(-0.5_f64)).exp())
     );
-    println!("  Log prob: {}", log_prob);
-    println!("  Gradients: {:?}", gradients);
+    println!("  Log prob: {log_prob}");
+    println!("  Gradients: {gradients:?}");
 
     assert!(log_prob.is_finite());
     assert!(gradients.iter().all(|g| g.is_finite()));

@@ -60,14 +60,14 @@ fn test_nuts_with_direct_compiler() {
             }
         }
         Err(e) => {
-            panic!("NUTS sampling failed: {}", e);
+            panic!("NUTS sampling failed: {e}");
         }
     }
 }
 
 #[test]
 fn test_program_recording_integration() {
-    use aleator::autodiff::direct::{DirectCompiler, record_program_with_dimension};
+    use aleator::autodiff::graph::{DirectCompiler, record_program_with_dimension};
 
     let model = SimpleNormalModel;
 
@@ -92,7 +92,7 @@ fn test_program_recording_integration() {
     let params = vec![0.5];
     let (log_prob, gradients) = compiled.compute(&params);
 
-    println!("Log prob: {}, Gradient: {:?}", log_prob, gradients);
+    println!("Log prob: {log_prob}, Gradient: {gradients:?}");
 
     // Verify results are finite
     assert!(log_prob.is_finite());

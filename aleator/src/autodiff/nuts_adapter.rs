@@ -7,7 +7,7 @@ use std::sync::Arc;
 use aleator_core::Program;
 
 use crate::autodiff::GradientContext;
-use crate::autodiff::direct::{CompiledGradient, DirectCompiler};
+use crate::autodiff::graph::{CompiledGradient, DirectCompiler};
 use crate::linalg::ParameterVector;
 use crate::nuts::{LogProbabilityModel, NutsError, NutsResult};
 
@@ -16,7 +16,7 @@ use crate::nuts::{LogProbabilityModel, NutsError, NutsResult};
 /// This adapter handles:
 /// - Tracing the program once to capture its structure
 /// - Compiling to optimized machine code for fast gradient computation
-/// - Providing the LogProbabilityModel interface required by NUTS
+/// - Providing the `LogProbabilityModel` interface required by NUTS
 pub struct NUTSAutodiffAdapter<P: Program<GradientContext> + Clone + Send + Sync + 'static> {
     /// The probabilistic program to be sampled
     #[allow(dead_code)] // May be used in future for re-tracing
@@ -41,7 +41,7 @@ impl<P: Program<GradientContext> + Clone + Send + Sync + 'static> NUTSAutodiffAd
     pub fn new(program: P, dimension: usize) -> Self {
         // Record the program to a trace
         #[allow(clippy::expect_used)] // Program compilation failure is unrecoverable
-        let trace = crate::autodiff::direct::record_program_to_trace(&program)
+        let trace = crate::autodiff::graph::record_program_to_trace(&program)
             .expect("Failed to trace program - check that all distributions are supported");
 
         // Verify dimension matches
@@ -80,7 +80,7 @@ where
         // Check for numerical issues
         if !log_prob.is_finite() {
             return Err(NutsError::NumericalInstability {
-                message: format!("Non-finite log probability: {}", log_prob),
+                message: format!("Non-finite log probability: {log_prob}"),
             });
         }
 

@@ -1,6 +1,6 @@
 //! Test for Bernoulli distribution support in the direct compiler.
 
-use aleator::autodiff::direct::{DirectCompiler, DirectTrace};
+use aleator::autodiff::graph::{DirectCompiler, DirectTrace};
 use aleator_core::auto;
 
 #[test]
@@ -28,15 +28,11 @@ fn test_bernoulli_distribution() {
     for (params, description) in test_cases {
         let (log_prob, gradients) = compiled.compute(&params);
 
-        println!("{}: log_prob={}, grad={:?}", description, log_prob, gradients);
+        println!("{description}: log_prob={log_prob}, grad={gradients:?}");
 
         // Verify results are finite
-        assert!(log_prob.is_finite(), "log_prob should be finite for {}", description);
-        assert!(
-            gradients[0].is_finite(),
-            "gradient should be finite for {}",
-            description
-        );
+        assert!(log_prob.is_finite(), "log_prob should be finite for {description}");
+        assert!(gradients[0].is_finite(), "gradient should be finite for {description}");
 
         // For Bernoulli(p) with observation x=1, log_prob = log(p)
         // Transform: p = sigmoid(raw), so we need sigmoid(raw)
@@ -46,7 +42,7 @@ fn test_bernoulli_distribution() {
         // Plus Beta(2,5) prior: log p(raw) = prior on sigmoid(raw)
         // This is complex to compute exactly, so just check reasonableness
 
-        println!("  Expected Bernoulli log prob ≈ {}", expected_log_prob_bernoulli);
+        println!("  Expected Bernoulli log prob ≈ {expected_log_prob_bernoulli}");
 
         // Gradient should have reasonable magnitude
         assert!(gradients[0].abs() < 10.0, "gradient magnitude should be reasonable");
@@ -73,9 +69,9 @@ fn test_bernoulli_zero_observation() {
     let (log_prob, gradients) = compiled.compute(&params);
 
     println!("Bernoulli with x=0:");
-    println!("  params: {:?}", params);
-    println!("  log_prob: {}", log_prob);
-    println!("  gradients: {:?}", gradients);
+    println!("  params: {params:?}");
+    println!("  log_prob: {log_prob}");
+    println!("  gradients: {gradients:?}");
 
     assert!(log_prob.is_finite());
     assert!(gradients[0].is_finite());
@@ -84,7 +80,7 @@ fn test_bernoulli_zero_observation() {
     let sigmoid_p = 1.0 / (1.0 + (-params[0]).exp());
     let expected_bernoulli_part = (1.0 - sigmoid_p).ln();
 
-    println!("  Expected Bernoulli part ≈ {}", expected_bernoulli_part);
+    println!("  Expected Bernoulli part ≈ {expected_bernoulli_part}");
 
     // Gradient should be negative (increasing p decreases prob of x=0)
     assert!(gradients[0] < 0.0, "gradient should be negative for x=0");
@@ -111,9 +107,9 @@ fn test_bernoulli_multiple_observations() {
     let (log_prob, gradients) = compiled.compute(&params);
 
     println!("Multiple Bernoulli observations:");
-    println!("  params: {:?}", params);
-    println!("  log_prob: {}", log_prob);
-    println!("  gradients: {:?}", gradients);
+    println!("  params: {params:?}");
+    println!("  log_prob: {log_prob}");
+    println!("  gradients: {gradients:?}");
 
     assert!(log_prob.is_finite());
     assert!(gradients[0].is_finite());

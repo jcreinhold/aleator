@@ -1,0 +1,339 @@
+//! Node types for the computation graph.
+//!
+//! This module defines the fundamental building blocks of our computation graph:
+//! parameters, constants, and operations. Each node represents either a value
+//! or a computation in the probabilistic model.
+
+#![allow(missing_docs)]
+
+use std::fmt;
+
+/// Unique identifier for nodes in the computation graph.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct NodeId(pub usize);
+
+impl fmt::Display for NodeId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Node({})", self.0)
+    }
+}
+
+/// A node in the computation graph.
+#[derive(Debug, Clone)]
+pub enum Node {
+    /// Parameters from NUTS (in unconstrained space).
+    Parameter {
+        /// Position in the parameter array
+        idx: usize,
+        /// Transform to apply to get to constrained space
+        constraint: Constraint,
+        /// Prior distribution on this parameter
+        prior: Distribution,
+    },
+
+    /// Constant values.
+    Constant(f64),
+
+    /// Operations (computation nodes).
+    Operation {
+        /// The operation to perform
+        op: OpType,
+        /// Input nodes to this operation
+        inputs: Vec<NodeId>,
+    },
+}
+
+/// Constraint types for parameters.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Constraint {
+    /// No constraint - parameter lives in ℝ
+    Unconstrained,
+    /// Positive constraint - parameter lives in (0, ∞)
+    /// Applied via exp transform: τ = exp(u)
+    Positive,
+    /// Unit interval constraint - parameter lives in (0, 1)
+    /// Applied via sigmoid transform: p = 1/(1 + exp(-u))
+    UnitInterval,
+}
+
+/// Prior distributions for parameters.
+#[derive(Debug, Clone)]
+pub enum Distribution {
+    /// Normal distribution with mean and standard deviation
+    Normal { mean: f64, std: f64 },
+    /// Gamma distribution with shape and rate parameters
+    Gamma { shape: f64, rate: f64 },
+    /// Beta distribution with alpha and beta parameters
+    Beta { alpha: f64, beta: f64 },
+    /// Uniform distribution with lower and upper bounds
+    Uniform { low: f64, high: f64 },
+}
+
+/// Operation types in the computation graph.
+#[derive(Debug, Clone)]
+pub enum OpType {
+    // Unary operations
+    /// Negation: -x
+    Neg,
+    /// Exponential: exp(x)
+    Exp,
+    /// Natural logarithm: log(x)
+    Log,
+    /// Square root: sqrt(x)
+    Sqrt,
+    /// Reciprocal: 1/x
+    Inv,
+    /// Sine: sin(x)
+    Sin,
+    /// Cosine: cos(x)
+    Cos,
+
+    // Binary operations
+    /// Addition: x + y
+    Add,
+    /// Subtraction: x - y
+    Sub,
+    /// Multiplication: x * y
+    Mul,
+    /// Division: x / y
+    Div,
+    /// Power: x^y
+    Pow,
+
+    // Distribution log-pdfs for observations
+    /// Normal distribution log-pdf with observed value
+    NormalLogPdf { observed: f64 },
+    /// Gamma distribution log-pdf with observed value
+    GammaLogPdf { observed: f64 },
+    /// Beta distribution log-pdf with observed value
+    BetaLogPdf { observed: f64 },
+    /// Bernoulli distribution log-pmf with observed value
+    BernoulliLogPmf { observed: bool },
+    /// Uniform distribution log-pdf with observed value
+    UniformLogPdf { observed: f64 },
+}
+
+impl OpType {
+    /// Get the number of inputs this operation expects.
+    pub fn num_inputs(&self) -> usize {
+        match self {
+            // Unary operations
+            Self::Neg | Self::Exp | Self::Log | Self::Sqrt | Self::Inv | Self::Sin | Self::Cos => 1,
+
+            // Binary operations
+            Self::Add | Self::Sub | Self::Mul | Self::Div | Self::Pow => 2,
+
+            // Distribution log-pdfs
+            Self::NormalLogPdf { .. } => 2,    // mean, std
+            Self::GammaLogPdf { .. } => 2,     // shape, rate
+            Self::BetaLogPdf { .. } => 2,      // alpha, beta
+            Self::BernoulliLogPmf { .. } => 1, // probability
+            Self::UniformLogPdf { .. } => 2,   // low, high
+        }
+    }
+
+    /// Compute the gradient of this operation.
+    ///
+    /// Returns gradients with respect to each input.
+    /// `output_grad` is the gradient of the loss with respect to this node's output.
+    /// `inputs` are the values of the input nodes.
+    pub fn gradient(&self, output_grad: f64, inputs: &[f64]) -> Vec<f64> {
+        match self {
+            // Unary operations
+            Self::Neg => vec![-output_grad],
+            Self::Exp => vec![output_grad * inputs[0].exp()],
+            Self::Log => vec![output_grad / inputs[0]],
+            Self::Sqrt => vec![output_grad * 0.5 / inputs[0].sqrt()],
+            Self::Inv => vec![-output_grad / (inputs[0] * inputs[0])],
+            Self::Sin => vec![output_grad * inputs[0].cos()],
+            Self::Cos => vec![-output_grad * inputs[0].sin()],
+
+            // Binary operations
+            Self::Add => vec![output_grad, output_grad],
+            Self::Sub => vec![output_grad, -output_grad],
+            Self::Mul => vec![output_grad * inputs[1], output_grad * inputs[0]],
+            Self::Div => vec![
+                output_grad / inputs[1],
+                -output_grad * inputs[0] / (inputs[1] * inputs[1]),
+            ],
+            Self::Pow => {
+                let base = inputs[0];
+                let exp = inputs[1];
+                let result = base.powf(exp);
+                vec![
+                    output_grad * exp * base.powf(exp - 1.0),
+                    output_grad * result * base.ln(),
+                ]
+            }
+
+            // Distribution log-pdfs (gradients w.r.t. parameters, not observed)
+            Self::NormalLogPdf { observed } => {
+                let mean = inputs[0];
+                let std = inputs[1];
+                let z = (observed - mean) / std;
+                vec![
+                    output_grad * z / std,                  // ∂/∂μ
+                    output_grad * z.mul_add(z, -1.0) / std, // ∂/∂σ
+                ]
+            }
+            Self::GammaLogPdf { observed } => {
+                let shape = inputs[0];
+                let rate = inputs[1];
+                // Simplified gradient - actual implementation would use digamma
+                vec![
+                    output_grad * (observed.ln() - rate.ln()), // ∂/∂shape (approx)
+                    output_grad * (shape / rate - observed),   // ∂/∂rate
+                ]
+            }
+            Self::BetaLogPdf { observed } => {
+                let _alpha = inputs[0];
+                let _beta = inputs[1];
+                // Simplified gradient - actual implementation would use digamma
+                vec![
+                    output_grad * observed.ln(),         // ∂/∂alpha (approx)
+                    output_grad * (1.0 - observed).ln(), // ∂/∂beta (approx)
+                ]
+            }
+            Self::BernoulliLogPmf { observed } => {
+                let p = inputs[0];
+                let obs = if *observed { 1.0 } else { 0.0 };
+                vec![output_grad * (obs / p - (1.0 - obs) / (1.0 - p))]
+            }
+            Self::UniformLogPdf { .. } => {
+                // Uniform has zero gradient w.r.t. parameters
+                vec![0.0, 0.0]
+            }
+        }
+    }
+}
+
+impl Constraint {
+    /// Apply the constraint transform to an unconstrained value.
+    pub fn transform(&self, unconstrained: f64) -> f64 {
+        match self {
+            Self::Unconstrained => unconstrained,
+            Self::Positive => unconstrained.exp(),
+            Self::UnitInterval => 1.0 / (1.0 + (-unconstrained).exp()),
+        }
+    }
+
+    /// Compute the Jacobian adjustment for the transform.
+    ///
+    /// For MCMC, we need to adjust the log probability by the log absolute
+    /// determinant of the Jacobian of the transform.
+    pub fn log_jacobian(&self, unconstrained: f64) -> f64 {
+        match self {
+            Self::Unconstrained => 0.0,
+            Self::Positive => unconstrained, // log|d(exp(u))/du| = log(exp(u)) = u
+            Self::UnitInterval => {
+                // log|d(sigmoid(u))/du| = log(sigmoid(u) * (1 - sigmoid(u)))
+                let s = self.transform(unconstrained);
+                s.ln() + (1.0 - s).ln()
+            }
+        }
+    }
+
+    /// Compute the gradient of the transform.
+    ///
+    /// This is ∂(constrained)/∂(unconstrained).
+    pub fn transform_gradient(&self, unconstrained: f64) -> f64 {
+        match self {
+            Self::Unconstrained => 1.0,
+            Self::Positive => unconstrained.exp(),
+            Self::UnitInterval => {
+                let s = self.transform(unconstrained);
+                s * (1.0 - s)
+            }
+        }
+    }
+}
+
+impl Distribution {
+    /// Compute the log probability density/mass at a given value.
+    pub fn log_prob(&self, value: f64) -> f64 {
+        match self {
+            Self::Normal { mean, std } => {
+                let z = (value - mean) / std;
+                0.5f64.mul_add(-(2.0 * std::f64::consts::PI).ln(), (-0.5 * z).mul_add(z, -std.ln()))
+            }
+            Self::Gamma { shape, rate } => {
+                // Simplified - actual implementation would use lgamma
+                (shape - 1.0).mul_add(value.ln(), -(rate * value)) + shape * rate.ln()
+            }
+            Self::Beta { alpha, beta } => {
+                // Simplified - actual implementation would use lbeta
+                (alpha - 1.0).mul_add(value.ln(), (beta - 1.0) * (1.0 - value).ln())
+            }
+            Self::Uniform { low, high } => {
+                if value >= *low && value <= *high {
+                    -(high - low).ln()
+                } else {
+                    f64::NEG_INFINITY
+                }
+            }
+        }
+    }
+
+    /// Compute the gradient of the log probability with respect to the value.
+    pub fn log_prob_gradient(&self, value: f64) -> f64 {
+        match self {
+            Self::Normal { mean, std } => -(value - mean) / (std * std),
+            Self::Gamma { shape, rate } => (shape - 1.0) / value - rate,
+            Self::Beta { alpha, beta } => (alpha - 1.0) / value - (beta - 1.0) / (1.0 - value),
+            Self::Uniform { low, high } => {
+                if value >= *low && value <= *high {
+                    0.0
+                } else {
+                    0.0 // Undefined at boundaries
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_constraint_transforms() {
+        // Test unconstrained
+        assert_eq!(Constraint::Unconstrained.transform(1.5), 1.5);
+
+        // Test positive (exp transform)
+        assert!((Constraint::Positive.transform(0.0) - 1.0).abs() < 1e-10);
+        assert!((Constraint::Positive.transform(1.0) - 2.718281828).abs() < 1e-6);
+
+        // Test unit interval (sigmoid transform)
+        assert!((Constraint::UnitInterval.transform(0.0) - 0.5).abs() < 1e-10);
+        assert!(Constraint::UnitInterval.transform(10.0) > 0.999);
+        assert!(Constraint::UnitInterval.transform(-10.0) < 0.001);
+    }
+
+    #[test]
+    fn test_operation_gradients() {
+        // Test addition gradient
+        let grads = OpType::Add.gradient(1.0, &[2.0, 3.0]);
+        assert_eq!(grads, vec![1.0, 1.0]);
+
+        // Test multiplication gradient
+        let grads = OpType::Mul.gradient(1.0, &[2.0, 3.0]);
+        assert_eq!(grads, vec![3.0, 2.0]);
+
+        // Test division gradient
+        let grads = OpType::Div.gradient(1.0, &[6.0, 2.0]);
+        assert_eq!(grads, vec![0.5, -1.5]);
+    }
+
+    #[test]
+    fn test_normal_log_pdf_gradient() {
+        let op = OpType::NormalLogPdf { observed: 2.0 };
+        let grads = op.gradient(1.0, &[1.0, 1.0]); // mean=1, std=1
+
+        // ∂/∂μ = (x - μ) / σ² = (2 - 1) / 1 = 1
+        assert!((grads[0] - 1.0).abs() < 1e-10);
+
+        // ∂/∂σ = ((x - μ)² / σ³) - (1 / σ) = (1 / 1) - 1 = 0
+        assert!(grads[1].abs() < 1e-10);
+    }
+}

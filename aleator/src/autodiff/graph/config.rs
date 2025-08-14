@@ -1,4 +1,4 @@
-//! Configuration system for the direct autodiff compiler.
+//! Configuration system for the graph-based autodiff compiler.
 //!
 //! This module provides a unified configuration interface that combines
 //! optimization settings, safety checks, and mathematical operation preferences.
@@ -6,7 +6,7 @@
 use super::optimizations::OptimizationConfig;
 use super::safe_math::SafetyConfig;
 
-/// Comprehensive configuration for the direct autodiff compiler.
+/// Comprehensive configuration for the graph-based autodiff compiler.
 ///
 /// This configuration combines all aspects of compilation behavior including
 /// optimization levels, safety checks, and mathematical precision preferences.
@@ -14,7 +14,7 @@ use super::safe_math::SafetyConfig;
 /// # Examples
 ///
 /// ```rust
-/// use aleator::autodiff::direct::{CompilerConfig, OptimizationConfig, SafetyConfig};
+/// use aleator::autodiff::graph::{CompilerConfig, OptimizationConfig, SafetyConfig};
 ///
 /// // Development configuration with full safety checks
 /// let dev_config = CompilerConfig::development();

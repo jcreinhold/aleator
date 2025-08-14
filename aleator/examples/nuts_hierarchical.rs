@@ -103,7 +103,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Run NUTS sampling
     info!("Running NUTS sampler (this may take a minute)...");
-    let initial_position = ParameterVector::from_slice(&vec![0.0; 10]);
+    let initial_position = ParameterVector::from_slice(&[0.0; 10]);
     let results = sampler.run(
         initial_position,
         2000, // warmup iterations

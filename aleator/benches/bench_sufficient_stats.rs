@@ -47,8 +47,10 @@ fn bench_normal_log_prob(c: &mut Criterion) {
                 } = s
                 {
                     let n = *count as f64;
-                    let log_prob = -0.5 * n * (2.0 * std::f64::consts::PI * sigma * sigma).ln()
-                        - (sum_of_squares - 2.0 * mu * sum + n * mu * mu) / (2.0 * sigma * sigma);
+                    let log_prob = (-0.5 * n).mul_add(
+                        (2.0 * std::f64::consts::PI * sigma * sigma).ln(),
+                        -((n * mu).mul_add(mu, sum_of_squares - 2.0 * mu * sum) / (2.0 * sigma * sigma)),
+                    );
                     black_box(log_prob)
                 } else {
                     black_box(0.0)
@@ -91,7 +93,7 @@ fn bench_bernoulli_log_prob(c: &mut Criterion) {
                 // Manually compute log-prob using sufficient stats
                 if let SufficientStats::Bernoulli { count, successes } = s {
                     let failures = count - successes;
-                    let log_prob = (*successes as f64) * p.ln() + (failures as f64) * (1.0 - p).ln();
+                    let log_prob = (*successes as f64).mul_add(p.ln(), (failures as f64) * (1.0 - p).ln());
                     black_box(log_prob)
                 } else {
                     black_box(0.0)
@@ -125,13 +127,15 @@ fn bench_exponential_family_comparison(c: &mut Criterion) {
                 let n = *count as f64;
                 let mu = 5.0;
                 let sigma = 2.0;
-                let log_prob = -0.5 * n * (2.0 * std::f64::consts::PI * sigma * sigma).ln()
-                    - (sum_of_squares - 2.0 * mu * sum + n * mu * mu) / (2.0 * sigma * sigma);
+                let log_prob = (-0.5 * n).mul_add(
+                    (2.0 * std::f64::consts::PI * sigma * sigma).ln(),
+                    -((n * mu).mul_add(mu, sum_of_squares - 2.0 * mu * sum) / (2.0 * sigma * sigma)),
+                );
                 black_box(log_prob)
             } else {
                 black_box(0.0)
             }
-        })
+        });
     });
 
     // Exponential distribution (use Gamma with shape=1)
@@ -153,12 +157,12 @@ fn bench_exponential_family_comparison(c: &mut Criterion) {
                 let alpha = 2.0;
                 let beta = 2.0_f64;
                 // This is a simplified formula - actual would use lgamma
-                let log_prob = n * (alpha * beta.ln()) + (alpha - 1.0) * sum_of_logs - beta * sum;
+                let log_prob = n.mul_add(alpha * beta.ln(), (alpha - 1.0) * sum_of_logs) - beta * sum;
                 black_box(log_prob)
             } else {
                 black_box(0.0)
             }
-        })
+        });
     });
 
     // Poisson distribution not supported in new API
@@ -202,8 +206,10 @@ fn bench_speedup_ratio(c: &mut Criterion) {
                 let n = *count as f64;
                 let mu = 5.0;
                 let sigma = 2.0;
-                let log_prob = -0.5 * n * (2.0 * std::f64::consts::PI * sigma * sigma).ln()
-                    - (sum_of_squares - 2.0 * mu * sum + n * mu * mu) / (2.0 * sigma * sigma);
+                let log_prob = (-0.5 * n).mul_add(
+                    (2.0 * std::f64::consts::PI * sigma * sigma).ln(),
+                    -((n * mu).mul_add(mu, sum_of_squares - 2.0 * mu * sum) / (2.0 * sigma * sigma)),
+                );
                 black_box(log_prob);
             }
         }

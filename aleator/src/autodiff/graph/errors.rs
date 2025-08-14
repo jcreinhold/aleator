@@ -1,4 +1,4 @@
-//! Error handling for the direct autodiff compiler.
+//! Error handling for the graph-based autodiff compiler.
 //!
 //! This module provides comprehensive error types and handling utilities
 //! for compilation, mathematical operations, and runtime errors.
@@ -7,7 +7,7 @@
 
 use std::fmt;
 
-/// Comprehensive error type for the direct autodiff system.
+/// Comprehensive error type for the graph-based autodiff system.
 #[derive(Debug, Clone)]
 pub enum DirectAutodiffError {
     /// Compilation errors during Cranelift IR generation
@@ -289,7 +289,7 @@ impl From<RuntimeError> for DirectAutodiffError {
     }
 }
 
-/// Result type for direct autodiff operations.
+/// Result type for graph-based autodiff operations.
 pub type DirectResult<T> = Result<T, DirectAutodiffError>;
 
 /// Utility functions for error handling.

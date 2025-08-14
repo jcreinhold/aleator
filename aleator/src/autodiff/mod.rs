@@ -52,8 +52,8 @@
 // Core modules
 pub mod context;
 pub mod debug;
-pub mod direct; // Direct compiler system
 pub mod error;
+pub mod graph; // Computation graph compiler system
 pub mod nuts_adapter;
 
 // Public API exports
@@ -63,7 +63,7 @@ pub use nuts_adapter::{InvisibleAutodiffAdapter, NUTSAutodiffAdapter};
 
 // Re-export commonly used items from submodules
 // Transform exports moved to crate::transforms for unified system
-pub use direct::SufficientStats;
+pub use graph::SufficientStats;
 
 // Test utilities
 #[cfg(test)]

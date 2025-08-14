@@ -61,7 +61,7 @@ fn test_nuts_basic_functionality() {
 fn test_direct_compiler_gradients() {
     println!("Testing direct compiler gradient computation...");
 
-    use aleator::autodiff::direct::{DirectCompiler, record_program_with_dimension};
+    use aleator::autodiff::graph::{DirectCompiler, record_program_with_dimension};
 
     let model = ConfidenceModel;
 
@@ -142,13 +142,12 @@ fn test_performance_threshold() {
         result.samples.len(),
         elapsed.as_secs_f64()
     );
-    println!("  Performance: {:.1} samples/sec", samples_per_sec);
+    println!("  Performance: {samples_per_sec:.1} samples/sec");
 
     // Should achieve reasonable performance
     assert!(
         samples_per_sec > 1000.0,
-        "Performance too slow: {:.1} samples/sec",
-        samples_per_sec
+        "Performance too slow: {samples_per_sec:.1} samples/sec"
     );
 
     println!("✓ Performance threshold tests passed");
@@ -171,7 +170,7 @@ fn test_memory_stability() {
     for i in 0..5 {
         let _result = nuts
             .sample(&model, &config)
-            .expect(&format!("Memory stability test failed on iteration {}", i + 1));
+            .unwrap_or_else(|_| panic!("Memory stability test failed on iteration {}", i + 1));
         println!("  Iteration {}: OK", i + 1);
     }
 

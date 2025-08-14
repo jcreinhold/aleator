@@ -1,6 +1,6 @@
 //! Test for the direct trace-to-Cranelift compiler.
 
-use aleator::autodiff::direct::{DirectCompiler, DirectTrace};
+use aleator::autodiff::graph::{DirectCompiler, DirectTrace};
 use aleator_core::auto;
 use approx::assert_relative_eq;
 
@@ -31,9 +31,9 @@ fn test_direct_compiler_minimal_model() {
         let (log_prob, gradients) = compiled.compute(&params);
 
         println!("Test at mu={}", params[0]);
-        println!("  Log prob: {}", log_prob);
+        println!("  Log prob: {log_prob}");
         println!("  Gradient: {}", gradients[0]);
-        println!("  Expected: {}", expected_grad);
+        println!("  Expected: {expected_grad}");
 
         // Check gradient matches expected
         assert_relative_eq!(gradients[0], expected_grad, epsilon = 1e-6, max_relative = 1e-6);
@@ -71,13 +71,9 @@ fn test_direct_compiler_performance() {
     let elapsed = start.elapsed();
     let ns_per_eval = elapsed.as_nanos() / iterations;
 
-    println!("Performance: {}ns per gradient evaluation", ns_per_eval);
+    println!("Performance: {ns_per_eval}ns per gradient evaluation");
     println!("Target: <50ns");
 
     // We should achieve <50ns for this simple model
-    assert!(
-        ns_per_eval < 100,
-        "Performance target not met: {}ns > 100ns",
-        ns_per_eval
-    );
+    assert!(ns_per_eval < 100, "Performance target not met: {ns_per_eval}ns > 100ns");
 }
