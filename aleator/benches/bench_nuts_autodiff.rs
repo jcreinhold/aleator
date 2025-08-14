@@ -13,14 +13,13 @@
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
+use aleator::autodiff::distributions::{beta, gamma, normal, uniform};
+use aleator::autodiff::value::Value;
 use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::LogProbabilityModel;
 use aleator::{auto, auto_indexed};
-use aleator_core::{
-    Context, ContextError, Program,
-    distributions::{beta, gamma, normal, uniform},
-};
+use aleator_core::{ContextError, Program};
 use criterion::{Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 use std::time::Duration;
@@ -34,7 +33,7 @@ use std::time::Duration;
 struct MinimalProgram;
 
 impl Program<GradientContext> for MinimalProgram {
-    type Output = f64;
+    type Output = Value;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
         ctx.sample(auto(), &normal(0.0, 1.0))
@@ -48,18 +47,18 @@ struct LinearRegressionProgram {
 }
 
 impl Program<GradientContext> for LinearRegressionProgram {
-    type Output = f64;
+    type Output = Value;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
         // Sample coefficients
-        let mut prediction = 0.0;
+        let mut prediction = Value::from(0.0);
         for i in 0..self.num_features {
             let coef = ctx.sample(auto_indexed(i), &normal(0.0, 1.0))?;
-            prediction += coef * (i as f64 + 1.0); // Mock feature values
+            prediction = prediction + coef.clone() * Value::from(i as f64 + 1.0); // Mock feature values
         }
 
         // Observe outcome
-        ctx.observe(auto(), &normal(prediction, 1.0), 5.0)?;
+        ctx.observe(auto(), &normal(prediction.clone(), 1.0), 5.0)?;
 
         Ok(prediction)
     }
@@ -70,7 +69,7 @@ impl Program<GradientContext> for LinearRegressionProgram {
 struct TransformHeavyProgram;
 
 impl Program<GradientContext> for TransformHeavyProgram {
-    type Output = f64;
+    type Output = Value;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
         // Multiple constrained parameters
@@ -79,9 +78,13 @@ impl Program<GradientContext> for TransformHeavyProgram {
         let threshold = ctx.sample("threshold", &uniform(0.0, 1.0))?;
 
         // Complex likelihood
-        let mean = alpha.mul_add(scale, threshold);
-        ctx.observe("obs1", &normal(mean, scale), 2.5)?;
-        ctx.observe("obs2", &gamma(mean + 1.0, 1.0 / scale), 3.0)?;
+        let mean = alpha * scale.clone() + threshold;
+        ctx.observe("obs1", &normal(mean.clone(), scale.clone()), 2.5)?;
+        ctx.observe(
+            "obs2",
+            &gamma(mean.clone() + Value::from(1.0), Value::from(1.0) / scale),
+            3.0,
+        )?;
 
         Ok(mean)
     }
@@ -92,7 +95,7 @@ impl Program<GradientContext> for TransformHeavyProgram {
 struct MixtureModelProgram;
 
 impl Program<GradientContext> for MixtureModelProgram {
-    type Output = f64;
+    type Output = Value;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
         // Mixture weights
@@ -104,16 +107,17 @@ impl Program<GradientContext> for MixtureModelProgram {
         let sigma = ctx.sample(auto(), &gamma(2.0, 2.0))?;
 
         // Mixture likelihood (approximation for benchmarking)
-        let log_p1 = (-0.5f64).mul_add(((3.0 - mu1) / sigma).powi(2), -sigma.ln());
-        let log_p2 = (-0.5f64).mul_add(((3.0 - mu2) / sigma).powi(2), -sigma.ln());
+        let diff1 = (Value::from(3.0) - mu1) / sigma.clone();
+        let diff2 = (Value::from(3.0) - mu2) / sigma.clone();
+        let log_p1 = Value::from(-0.5) * diff1.powf(Value::from(2.0), None) - sigma.clone().ln(None);
+        let log_p2 = Value::from(-0.5) * diff2.powf(Value::from(2.0), None) - sigma.ln(None);
 
         // Log-sum-exp for mixture
-        let max_log = log_p1.max(log_p2);
-        let log_mixture = max_log
-            + (log_p1 - max_log)
-                .exp()
-                .mul_add(w1, (log_p2 - max_log).exp() * (1.0 - w1))
-                .ln();
+        let max_log = log_p1.clone().max(log_p2.clone(), None);
+        let exp1 = (log_p1 - max_log.clone()).exp(None);
+        let exp2 = (log_p2 - max_log.clone()).exp(None);
+        let mixture_prob = exp1 * w1.clone() + exp2 * (Value::from(1.0) - w1);
+        let log_mixture = max_log + mixture_prob.ln(None);
 
         // Pseudo-observe to register likelihood
         ctx.observe(auto(), &normal(0.0, 1.0), 0.0)?;
@@ -130,20 +134,29 @@ struct DeepHierarchicalProgram {
 }
 
 impl Program<GradientContext> for DeepHierarchicalProgram {
-    type Output = f64;
+    type Output = Value;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
-        let mut current_mean = 0.0;
-        let mut current_scale = 1.0;
+        let mut current_mean = Value::from(0.0);
+        let mut current_scale = Value::from(1.0);
 
         // Build hierarchy
         for level in 0..self.depth {
-            let level_mean = ctx.sample(auto_indexed(level), &normal(current_mean, current_scale))?;
-            let level_scale = ctx.sample(auto_indexed(level), &gamma(2.0, 1.0 / current_scale))?;
+            let level_mean = ctx.sample(
+                auto_indexed(level),
+                &normal(current_mean.clone(), current_scale.clone()),
+            )?;
+            let level_scale = ctx.sample(
+                auto_indexed(level),
+                &gamma(2.0, Value::from(1.0) / current_scale.clone()),
+            )?;
 
             // Sample width parameters at this level
             for i in 0..self.width {
-                ctx.sample(auto_indexed(level * self.width + i), &normal(level_mean, level_scale))?;
+                ctx.sample(
+                    auto_indexed(level * self.width + i),
+                    &normal(level_mean.clone(), level_scale.clone()),
+                )?;
             }
 
             current_mean = level_mean;
@@ -304,16 +317,16 @@ fn bench_optimization_impact(c: &mut Criterion) {
     struct OptimizableProgram;
 
     impl Program<GradientContext> for OptimizableProgram {
-        type Output = f64;
+        type Output = Value;
 
         fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
             // Constants that should be folded
-            let const_factor = 2.0 * std::f64::consts::PI / 2.0;
+            let const_factor = Value::from(2.0 * std::f64::consts::PI / 2.0);
 
             // Common subexpressions
             let x = ctx.sample(auto(), &normal(0.0, 1.0))?;
-            let x_sq = x * x;
-            let term1 = x_sq * const_factor;
+            let x_sq = x.clone() * x.clone();
+            let term1 = x_sq.clone() * const_factor.clone();
             let term2 = x_sq * const_factor; // Duplicate computation
 
             // Dead code (result unused)
@@ -378,9 +391,9 @@ fn bench_memory_behavior(c: &mut Criterion) {
     // Large model that may spill cache
     let large_model = NUTSAutodiffAdapter::new(
         DeepHierarchicalProgram { depth: 10, width: 10 },
-        110, // 10 levels * (1 mean + 1 scale + 10 width)
+        120, // 10 levels * (1 mean + 1 scale + 10 width) = 10 * 12 = 120
     );
-    let large_params = ParameterVector::from_slice(&vec![0.1; 110]);
+    let large_params = ParameterVector::from_slice(&vec![0.1; 120]);
     let _ = large_model.log_prob_and_gradient(&large_params); // Compile
 
     group.bench_function("cache_pressure", |b| {
@@ -420,11 +433,11 @@ fn bench_edge_cases(c: &mut Criterion) {
     struct EmptyProgram;
 
     impl Program<GradientContext> for EmptyProgram {
-        type Output = f64;
+        type Output = Value;
 
         fn run(&self, _ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
             // Return a constant to satisfy the type requirement
-            Ok(0.0)
+            Ok(Value::from(0.0))
         }
     }
 

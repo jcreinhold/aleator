@@ -8,12 +8,13 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::unwrap_used)]
 
+use aleator::autodiff::distributions::normal;
+use aleator::autodiff::value::Value;
 use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::LogProbabilityModel;
 use aleator::{auto, auto_indexed};
-use aleator_core::distributions::normal;
-use aleator_core::{Context, ContextError, Program};
+use aleator_core::{ContextError, Program};
 use aleator_profiling::common;
 use pprof::protos::Message;
 use std::fs::File;
@@ -34,7 +35,7 @@ impl Program<GradientContext> for SingleGaussian {
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
         // Sample from standard normal
         let x = ctx.sample(auto(), &normal(0.0, 1.0))?;
-        Ok(x)
+        Ok(x.as_f64())
     }
 }
 
@@ -49,7 +50,7 @@ impl Program<GradientContext> for TwoGaussian {
         // Sample two independent normals
         let x = ctx.sample(auto(), &normal(0.0, 1.0))?;
         let y = ctx.sample(auto(), &normal(0.0, 1.0))?;
-        Ok(x + y)
+        Ok((x + y).as_f64())
     }
 }
 
@@ -63,9 +64,9 @@ impl Program<GradientContext> for CorrelatedGaussian {
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
         // Sample three parameters with some correlation structure
         let x = ctx.sample(auto(), &normal(0.0, 1.0))?;
-        let y = ctx.sample(auto(), &normal(x * 0.2, 1.0))?; // Correlated with x
+        let y = ctx.sample(auto(), &normal(x.clone() * Value::immediate(0.2), 1.0))?; // Correlated with x
         let z = ctx.sample(auto(), &normal(0.0, 1.0))?;
-        Ok(x + y + z)
+        Ok((x + y + z).as_f64())
     }
 }
 
@@ -77,13 +78,13 @@ impl Program<GradientContext> for FiveGaussian {
     type Output = f64;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
-        let mut sum = 0.0;
+        let mut sum = Value::immediate(0.0);
         // Sample five independent Gaussians
         for i in 0..5 {
             let x = ctx.sample(auto_indexed(i), &normal(0.0, 1.0))?;
-            sum += x;
+            sum = sum + x;
         }
-        Ok(sum)
+        Ok(sum.as_f64())
     }
 }
 
@@ -98,18 +99,18 @@ impl Program<GradientContext> for TenGaussian {
         let mut params = Vec::with_capacity(10);
         // Sample first parameter
         let x0 = ctx.sample(auto(), &normal(0.0, 1.0))?;
-        params.push(x0);
 
         // Sample second parameter with correlation to first
-        let x1 = ctx.sample(auto(), &normal(x0 * 0.1, 1.0))?;
+        let x1 = ctx.sample(auto(), &normal(x0.clone() * Value::immediate(0.1), 1.0))?;
+        params.push(x0);
         params.push(x1);
 
         // Sample third parameter
         let x2 = ctx.sample(auto(), &normal(0.0, 1.0))?;
-        params.push(x2);
 
         // Sample fourth parameter with correlation to third
-        let x3 = ctx.sample(auto(), &normal(x2 * 0.1, 1.0))?;
+        let x3 = ctx.sample(auto(), &normal(x2.clone() * Value::immediate(0.1), 1.0))?;
+        params.push(x2);
         params.push(x3);
 
         // Sample remaining parameters independently
@@ -118,7 +119,10 @@ impl Program<GradientContext> for TenGaussian {
             params.push(x);
         }
 
-        Ok(params.iter().sum())
+        Ok(params
+            .iter()
+            .fold(Value::immediate(0.0), |acc, x| acc + x.clone())
+            .as_f64())
     }
 }
 

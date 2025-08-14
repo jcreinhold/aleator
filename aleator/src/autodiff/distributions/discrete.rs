@@ -6,7 +6,7 @@ use fastrand::Rng;
 
 /// Bernoulli distribution with Value parameter.
 ///
-/// This mirrors aleator_core::distributions::Bernoulli but works with Value types.
+/// This mirrors `aleator_core::distributions::Bernoulli` but works with Value types.
 #[derive(Clone, Debug)]
 pub struct Bernoulli {
     /// Probability of success (0 ≤ p ≤ 1)
@@ -42,7 +42,23 @@ impl ValueDistribution for Bernoulli {
 
             Value::immediate(log_prob)
         } else {
-            todo!("Graph-based log_prob computation")
+            // Graph-based log_prob computation for autodiff
+            // For Bernoulli, observed value should be immediate (0 or 1), but p can be a graph node
+            // This branch should rarely be hit in practice, but we handle it for completeness
+
+            // Since we can't know the exact value at compile time, we need to implement
+            // the general case: log_prob = x * log(p) + (1-x) * log(1-p)
+            // where x is the observed value (0 or 1)
+
+            let log_p = self.p.clone().ln(None);
+            let one_minus_p = Value::immediate(1.0) - self.p.clone();
+            let log_one_minus_p = one_minus_p.ln(None);
+
+            // log_prob = value * log(p) + (1 - value) * log(1 - p)
+            let first_term = value.clone() * log_p;
+            let second_term = (Value::immediate(1.0) - value) * log_one_minus_p;
+
+            first_term + second_term
         }
     }
 
@@ -58,7 +74,7 @@ pub fn bernoulli(p: impl Into<Value>) -> Bernoulli {
 
 /// Categorical distribution with Value probabilities.
 ///
-/// This mirrors aleator_core::distributions::Categorical but works with Value types.
+/// This mirrors `aleator_core::distributions::Categorical` but works with Value types.
 #[derive(Clone, Debug)]
 pub struct Categorical {
     /// Probabilities for each category
@@ -74,7 +90,7 @@ impl Categorical {
     ///
     /// The probabilities will be normalized to sum to 1.
     pub fn new(probs: Vec<impl Into<Value>>) -> Self {
-        let value_probs: Vec<Value> = probs.into_iter().map(|p| p.into()).collect();
+        let value_probs: Vec<Value> = probs.into_iter().map(std::convert::Into::into).collect();
 
         // Compute cumulative probabilities for sampling
         // This requires concrete f64 values
@@ -120,19 +136,44 @@ impl ValueDistribution for Categorical {
     }
 
     fn log_prob(&self, value: Value) -> Value {
-        if value.is_immediate() {
-            let idx = value.as_f64() as usize;
+        // The observed value must be an immediate value (the category index)
+        // even when probabilities are graph nodes
+        if !value.is_immediate() {
+            // Categorical observations must be immediate values
+            return Value::immediate(f64::NEG_INFINITY);
+        }
 
-            if idx < self.probs.len() {
-                let prob = self.probs[idx].as_f64();
-                // Normalize by sum
-                let sum: f64 = self.probs.iter().map(|p| p.as_f64()).sum();
-                Value::immediate((prob / sum).ln())
-            } else {
-                Value::immediate(f64::NEG_INFINITY)
-            }
+        let idx = value.as_f64() as usize;
+
+        if idx >= self.probs.len() {
+            return Value::immediate(f64::NEG_INFINITY);
+        }
+
+        // Check if all probabilities are immediate values
+        let all_immediate = self.probs.iter().all(super::super::value::Value::is_immediate);
+
+        if all_immediate {
+            // Fast path: all probabilities are immediate values
+            let prob = self.probs[idx].as_f64();
+            // Normalize by sum
+            let sum: f64 = self.probs.iter().map(super::super::value::Value::as_f64).sum();
+            Value::immediate((prob / sum).ln())
         } else {
-            todo!("Graph-based log_prob computation")
+            // Graph-based computation: at least one probability is a graph node
+            // Get the probability value at the observed index
+            let prob = self.probs[idx].clone();
+
+            // Compute normalization constant (sum of all probabilities)
+            let sum = self
+                .probs
+                .iter()
+                .cloned()
+                .reduce(|a, b| a + b)
+                .unwrap_or_else(|| Value::immediate(0.0));
+
+            // Return log(prob / sum) = log(prob) - log(sum)
+            let normalized_prob = prob / sum;
+            normalized_prob.ln(None)
         }
     }
 
@@ -242,7 +283,7 @@ mod tests {
         let log_prob_expected = (0.25_f64).ln();
 
         for i in 0..4 {
-            let log_prob = dist.log_prob(Value::immediate(i as f64));
+            let log_prob = dist.log_prob(Value::immediate(f64::from(i)));
             assert!((log_prob.as_f64() - log_prob_expected).abs() < 1e-10);
         }
 

@@ -6,10 +6,11 @@
 #![allow(clippy::arithmetic_side_effects)] // Mathematical operations are bounded
 #![allow(clippy::indexing_slicing)] // Array indices are compile-time constants
 
+use aleator::autodiff::distributions::normal;
 use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::{InitializationStrategy, NutsConfig, NutsSampler};
-use aleator_core::{Context, ContextError, Program, distributions::normal};
+use aleator_core::{ContextError, Program};
 use tracing::{debug, info};
 
 /// Bayesian linear regression model using invisible autodiff.
@@ -47,20 +48,20 @@ impl Program<GradientContext> for LinearRegressionModel {
 
         // Prior: log(σ) ~ N(0, 1) - this ensures σ > 0
         let log_sigma = ctx.sample("log_sigma", &normal(0.0, 1.0))?;
-        let sigma = log_sigma.exp();
+        let sigma = log_sigma.exp(None);
 
-        debug!(
-            "Model parameters: alpha={:.3}, beta={:.3}, sigma={:.3}",
-            alpha, beta, sigma
-        );
+        // Note: Cannot debug print Value types directly in recording mode
+        debug!("Model parameters sampled successfully");
 
         // Likelihood: observe data points
         for (i, (&x, &y)) in self.x_data.iter().zip(&self.y_data).enumerate() {
-            let y_pred = beta.mul_add(x, alpha);
-            ctx.observe(("y", i), &normal(y_pred, sigma), y)?;
+            #[allow(clippy::redundant_clone)] // Value types require clone for reuse
+            let y_pred = beta.clone() * x.into() + alpha.clone();
+            #[allow(clippy::redundant_clone)] // Value types require clone for reuse
+            ctx.observe(("y", i), &normal(y_pred, sigma.clone()), y)?;
         }
 
-        Ok(alpha) // Return value doesn't affect inference
+        Ok(alpha.into_immediate()) // Return value doesn't affect inference
     }
 }
 

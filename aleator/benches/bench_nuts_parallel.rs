@@ -137,7 +137,7 @@ fn bench_parallel_scaling_by_dimension(c: &mut Criterion) {
     group.sample_size(10); // Reduce sample size for longer benchmarks
 
     const NUM_CHAINS: usize = 4;
-    const WARMUP: usize = 100;
+    const WARMUP: usize = 150;
     const SAMPLES: usize = 200;
 
     for dimension in [5, 10, 20, 50] {

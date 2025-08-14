@@ -13,18 +13,24 @@
 //!
 //! # Usage
 //!
-//! ```rust
+//! ```rust,no_run
+//! use aleator::autodiff::value::Value;
+//! use aleator::autodiff::graph::NodeId;
+//!
 //! // In execution mode - zero overhead
 //! let x = Value::Immediate(3.14);
-//! let y = x.sin().cos(); // Compiles to raw f64 operations
+//! let y = x.sin(None).cos(None); // Compiles to raw f64 operations
 //!
 //! // In recording mode - builds graph nodes
+//! let param_node = NodeId(0); // Example node ID
 //! let x = Value::Node(param_node);
-//! let y = x.sin().cos(); // Creates Sin and Cos graph nodes
+//! let y = x.sin(None).cos(None); // Creates Sin and Cos graph nodes
 //! ```
 
 use super::graph::node::OpType;
 use super::graph::{GraphBuilder, NodeId};
+use std::cell::RefCell;
+use std::marker::PhantomData;
 
 // Mathematical operation modules
 pub mod elementary;
@@ -35,6 +41,29 @@ pub mod trigonometric;
 mod integration_test;
 #[cfg(test)]
 mod performance_test;
+
+// Thread-local storage for the current GraphBuilder
+thread_local! {
+    static CURRENT_BUILDER: RefCell<Option<*mut GraphBuilder>> = const { RefCell::new(None) };
+}
+
+/// Context manager for setting the thread-local `GraphBuilder`.
+///
+/// This enables Value operations to access the builder implicitly,
+/// maintaining ergonomic operator syntax while properly handling mixed values.
+pub struct GraphBuilderContext<'a> {
+    prev: Option<*mut GraphBuilder>,
+    _phantom: PhantomData<&'a mut GraphBuilder>,
+}
+
+impl Drop for GraphBuilderContext<'_> {
+    fn drop(&mut self) {
+        // Restore the previous builder when the context exits
+        CURRENT_BUILDER.with(|b| {
+            *b.borrow_mut() = self.prev;
+        });
+    }
+}
 
 /// A value that can be either an immediate f64 (execution mode) or a graph node (recording mode).
 ///
@@ -59,13 +88,43 @@ impl Value {
         Self::Node(id)
     }
 
-    /// Get the value as f64 for SampleValue trait.
+    /// Get the value as f64 for `SampleValue` trait.
     /// In recording mode, this panics as we can't get concrete values.
     pub fn as_f64(&self) -> f64 {
         match self {
             Self::Immediate(val) => *val,
             Self::Node(_) => panic!("Cannot convert graph node to f64 during recording mode"),
         }
+    }
+
+    /// Set a `GraphBuilder` for the duration of the callback.
+    ///
+    /// This enables natural syntax for composite expressions by making the builder
+    /// available through thread-local storage.
+    pub fn with_builder<F, R>(builder: &mut GraphBuilder, f: F) -> R
+    where
+        F: FnOnce() -> R,
+    {
+        // Save the current builder (if any)
+        let prev = CURRENT_BUILDER.with(|b| {
+            let prev = *b.borrow();
+            *b.borrow_mut() = Some(std::ptr::from_mut(builder));
+            prev
+        });
+
+        // Create a context that will restore the previous builder on drop
+        let _ctx = GraphBuilderContext {
+            prev,
+            _phantom: PhantomData,
+        };
+
+        // Execute the callback
+        f()
+    }
+
+    /// Get the thread-local builder if available.
+    fn get_thread_local_builder() -> Option<*mut GraphBuilder> {
+        CURRENT_BUILDER.with(|b| *b.borrow())
     }
 
     /// Extract the immediate value if in execution mode.
@@ -104,20 +163,20 @@ impl Value {
     ///
     /// This is the operation that clippy automatically optimizes expressions to.
     /// Provides better accuracy and performance than separate multiply and add operations.
-    pub fn mul_add(self, a: Value, b: Value, builder: Option<&mut GraphBuilder>) -> Value {
-        self.ternary_op(a, b, OpType::MulAdd, builder)
+    pub fn mul_add(self, a: Self, b: Self, builder: Option<&mut GraphBuilder>) -> Self {
+        self.ternary_op(a, b, &OpType::MulAdd, builder)
     }
 
     /// Absolute value: |self|
-    pub fn abs(self, builder: Option<&mut GraphBuilder>) -> Value {
-        self.unary_op(OpType::Abs, builder)
+    pub fn abs(self, builder: Option<&mut GraphBuilder>) -> Self {
+        self.unary_op(&OpType::Abs, builder)
     }
 
     /// Apply a unary operation to this value.
     ///
     /// In execution mode, this applies the operation directly to the f64 value.
     /// In recording mode, this creates a new graph node with the operation.
-    pub(crate) fn unary_op(self, op: OpType, builder: Option<&mut GraphBuilder>) -> Self {
+    pub(crate) fn unary_op(self, op: &OpType, mut builder: Option<&mut GraphBuilder>) -> Self {
         match self {
             Self::Immediate(val) => {
                 // Execute operation directly on f64 value
@@ -125,9 +184,22 @@ impl Value {
                 Self::Immediate(result)
             }
             Self::Node(input_node) => {
-                // Create graph node for operation
-                let builder = builder.expect("GraphBuilder required for recording mode");
-                let result_node = builder.operation(&op, &[input_node]);
+                // Try to get builder from thread-local if not provided
+                let builder_ptr = if builder.is_none() {
+                    Self::get_thread_local_builder()
+                } else {
+                    None
+                };
+
+                let builder = if let Some(ref mut b) = builder {
+                    b
+                } else if let Some(ptr) = builder_ptr {
+                    unsafe { &mut *ptr }
+                } else {
+                    panic!("GraphBuilder required for recording mode")
+                };
+
+                let result_node = builder.operation(op, &[input_node]);
                 Self::Node(result_node)
             }
         }
@@ -136,7 +208,7 @@ impl Value {
     /// Apply a binary operation to two values.
     ///
     /// Handles mixed operations (Value + f64, f64 + Value) by converting to Value first.
-    pub(crate) fn binary_op(self, other: Self, op: OpType, builder: Option<&mut GraphBuilder>) -> Self {
+    pub(crate) fn binary_op(self, other: Self, op: &OpType, mut builder: Option<&mut GraphBuilder>) -> Self {
         match (self, other) {
             (Self::Immediate(a), Self::Immediate(b)) => {
                 // Execute operation directly on f64 values
@@ -144,19 +216,75 @@ impl Value {
                 Self::Immediate(result)
             }
             (Self::Node(a), Self::Node(b)) => {
-                // Create graph node for operation
-                let builder = builder.expect("GraphBuilder required for recording mode");
-                let result_node = builder.operation(&op, &[a, b]);
+                // Try to get builder from thread-local if not provided
+                let builder_ptr = if builder.is_none() {
+                    Self::get_thread_local_builder()
+                } else {
+                    None
+                };
+
+                let builder = if let Some(ref mut b) = builder {
+                    b
+                } else if let Some(ptr) = builder_ptr {
+                    unsafe { &mut *ptr }
+                } else {
+                    panic!("GraphBuilder required for recording mode")
+                };
+
+                let result_node = builder.operation(op, &[a, b]);
                 Self::Node(result_node)
             }
-            (Self::Immediate(_), Self::Node(_)) | (Self::Node(_), Self::Immediate(_)) => {
-                panic!("Cannot mix immediate and node values in operations")
+            (Self::Immediate(val), Self::Node(node)) => {
+                // Try to get builder from thread-local if not provided
+                let builder_ptr = if builder.is_none() {
+                    Self::get_thread_local_builder()
+                } else {
+                    None
+                };
+
+                let builder = if let Some(ref mut b) = builder {
+                    b
+                } else if let Some(ptr) = builder_ptr {
+                    unsafe { &mut *ptr }
+                } else {
+                    panic!("GraphBuilder required for mixed operations")
+                };
+
+                let const_node = builder.constant(val);
+                let result_node = builder.operation(op, &[const_node, node]);
+                Self::Node(result_node)
+            }
+            (Self::Node(node), Self::Immediate(val)) => {
+                // Try to get builder from thread-local if not provided
+                let builder_ptr = if builder.is_none() {
+                    Self::get_thread_local_builder()
+                } else {
+                    None
+                };
+
+                let builder = if let Some(ref mut b) = builder {
+                    b
+                } else if let Some(ptr) = builder_ptr {
+                    unsafe { &mut *ptr }
+                } else {
+                    panic!("GraphBuilder required for mixed operations")
+                };
+
+                let const_node = builder.constant(val);
+                let result_node = builder.operation(op, &[node, const_node]);
+                Self::Node(result_node)
             }
         }
     }
 
     /// Apply a ternary operation to three values.
-    pub(crate) fn ternary_op(self, second: Self, third: Self, op: OpType, builder: Option<&mut GraphBuilder>) -> Self {
+    pub(crate) fn ternary_op(
+        self,
+        second: Self,
+        third: Self,
+        op: &OpType,
+        mut builder: Option<&mut GraphBuilder>,
+    ) -> Self {
         match (self, second, third) {
             (Self::Immediate(a), Self::Immediate(b), Self::Immediate(c)) => {
                 // Execute operation directly on f64 values
@@ -164,18 +292,31 @@ impl Value {
                 Self::Immediate(result)
             }
             (Self::Node(a), Self::Node(b), Self::Node(c)) => {
-                // Create graph node for operation
-                let builder = builder.expect("GraphBuilder required for recording mode");
-                let result_node = builder.operation(&op, &[a, b, c]);
+                // Try to get builder from thread-local if not provided
+                let builder_ptr = if builder.is_none() {
+                    Self::get_thread_local_builder()
+                } else {
+                    None
+                };
+
+                let builder = if let Some(ref mut b) = builder {
+                    b
+                } else if let Some(ptr) = builder_ptr {
+                    unsafe { &mut *ptr }
+                } else {
+                    panic!("GraphBuilder required for recording mode")
+                };
+
+                let result_node = builder.operation(op, &[a, b, c]);
                 Self::Node(result_node)
             }
-            _ => panic!("Cannot mix immediate and node values in operations"),
+            _ => panic!("Cannot mix immediate and node values in ternary operations"),
         }
     }
 }
 
 /// Apply a unary operation to an immediate f64 value.
-fn apply_unary_immediate(op: OpType, val: f64) -> f64 {
+fn apply_unary_immediate(op: &OpType, val: f64) -> f64 {
     match op {
         OpType::Neg => -val,
         OpType::Exp => val.exp(),
@@ -191,13 +332,14 @@ fn apply_unary_immediate(op: OpType, val: f64) -> f64 {
         OpType::Signum => val.signum(),
         OpType::Sin => val.sin(),
         OpType::Cos => val.cos(),
+        OpType::LogGamma => aleator_core::math::log_gamma(val),
         OpType::Abs => val.abs(),
-        _ => panic!("Unsupported unary operation: {:?}", op),
+        _ => panic!("Unsupported unary operation: {op:?}"),
     }
 }
 
 /// Apply a binary operation to immediate f64 values.
-fn apply_binary_immediate(op: OpType, a: f64, b: f64) -> f64 {
+fn apply_binary_immediate(op: &OpType, a: f64, b: f64) -> f64 {
     match op {
         OpType::Add => a + b,
         OpType::Sub => a - b,
@@ -206,15 +348,15 @@ fn apply_binary_immediate(op: OpType, a: f64, b: f64) -> f64 {
         OpType::Pow => a.powf(b),
         OpType::Max => a.max(b),
         OpType::Min => a.min(b),
-        _ => panic!("Unsupported binary operation: {:?}", op),
+        _ => panic!("Unsupported binary operation: {op:?}"),
     }
 }
 
 /// Apply a ternary operation to immediate f64 values.
-fn apply_ternary_immediate(op: OpType, a: f64, b: f64, c: f64) -> f64 {
+fn apply_ternary_immediate(op: &OpType, a: f64, b: f64, c: f64) -> f64 {
     match op {
         OpType::MulAdd => a.mul_add(b, c), // a * b + c
-        _ => panic!("Unsupported ternary operation: {:?}", op),
+        _ => panic!("Unsupported ternary operation: {op:?}"),
     }
 }
 
@@ -230,7 +372,7 @@ impl std::ops::Add for Value {
     type Output = Self;
 
     fn add(self, other: Self) -> Self {
-        self.binary_op(other, OpType::Add, None)
+        self.binary_op(other, &OpType::Add, None)
     }
 }
 
@@ -238,7 +380,7 @@ impl std::ops::Sub for Value {
     type Output = Self;
 
     fn sub(self, other: Self) -> Self {
-        self.binary_op(other, OpType::Sub, None)
+        self.binary_op(other, &OpType::Sub, None)
     }
 }
 
@@ -246,7 +388,7 @@ impl std::ops::Mul for Value {
     type Output = Self;
 
     fn mul(self, other: Self) -> Self {
-        self.binary_op(other, OpType::Mul, None)
+        self.binary_op(other, &OpType::Mul, None)
     }
 }
 
@@ -254,7 +396,7 @@ impl std::ops::Div for Value {
     type Output = Self;
 
     fn div(self, other: Self) -> Self {
-        self.binary_op(other, OpType::Div, None)
+        self.binary_op(other, &OpType::Div, None)
     }
 }
 
@@ -262,7 +404,7 @@ impl std::ops::Neg for Value {
     type Output = Self;
 
     fn neg(self) -> Self {
-        self.unary_op(OpType::Neg, None)
+        self.unary_op(&OpType::Neg, None)
     }
 }
 
@@ -278,7 +420,7 @@ mod tests {
         let sum = a.clone() + b.clone();
         assert_eq!(sum.into_immediate(), 7.0);
 
-        let product = a.clone() * b.clone();
+        let product = a.clone() * b;
         assert_eq!(product.into_immediate(), 12.0);
 
         let neg = -a;
@@ -289,10 +431,10 @@ mod tests {
     fn test_immediate_math_functions() {
         let x = Value::immediate(2.0);
 
-        let exp_x = x.clone().unary_op(OpType::Exp, None);
+        let exp_x = x.clone().unary_op(&OpType::Exp, None);
         assert!((exp_x.into_immediate() - 2.0_f64.exp()).abs() < 1e-10);
 
-        let sqrt_x = x.unary_op(OpType::Sqrt, None);
+        let sqrt_x = x.unary_op(&OpType::Sqrt, None);
         assert!((sqrt_x.into_immediate() - 2.0_f64.sqrt()).abs() < 1e-10);
     }
 

@@ -1,10 +1,15 @@
 //! Benchmark to test performance improvements.
 
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
+
+use aleator::autodiff::distributions::normal;
+use aleator::autodiff::value::Value;
 use aleator::autodiff::{GradientContext, GradientEngine, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::{LogProbabilityModel, TreeBuilder};
 use aleator::{auto, auto_indexed};
-use aleator_core::{Context, ContextError, Program, distributions::normal};
+use aleator_core::{ContextError, Program};
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 use std::sync::Arc;
@@ -16,19 +21,23 @@ struct SimpleNormalModel {
 }
 
 impl Program<GradientContext> for SimpleNormalModel {
-    type Output = f64;
+    type Output = Value;
 
-    fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
-        let mut sum = 0.0;
+    fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
+        let mut sum = Value::from(0.0);
 
         // Sample parameters
         for i in 0..self.dimension {
             let x = ctx.sample(auto_indexed(i), &normal(0.0, 1.0))?;
-            sum += x;
+            sum = sum + x;
         }
 
         // Simple likelihood
-        ctx.observe(auto(), &normal(sum / self.dimension as f64, 0.1), 0.5)?;
+        ctx.observe(
+            auto(),
+            &normal(sum.clone() / Value::from(self.dimension as f64), 0.1),
+            0.5,
+        )?;
 
         Ok(sum)
     }
@@ -43,7 +52,8 @@ fn bench_autodiff_context_creation(c: &mut Criterion) {
         group.bench_with_input(BenchmarkId::new("create_context", dim), &dim, |b, &_dim| {
             b.iter(|| {
                 // Context creation is now simpler
-                let ctx = GradientContext::new::<SimpleNormalModel>(engine.clone());
+                let ctx =
+                    GradientContext::new::<SimpleNormalModel>(Arc::<aleator::autodiff::GradientEngine>::clone(&engine));
                 black_box(ctx);
             });
         });

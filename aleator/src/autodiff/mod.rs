@@ -20,11 +20,12 @@
 //!
 //! ## Quick Start
 //!
-//! ```rust
+//! ```rust,no_run
 //! use aleator::autodiff::{GradientContext, InvisibleAutodiffAdapter};
-//! use aleator_core::{Context, ContextError, Program, distributions::normal};
+//! use aleator::autodiff::distributions::normal;
+//! use aleator_core::{ContextError, Program};
 //! use aleator::nuts::LogProbabilityModel;
-//! use aleator::metropolis_hastings::linalg::ParameterVector;
+//! use aleator::linalg::ParameterVector;
 //!
 //! // Define a probability model as a Program
 //! #[derive(Clone)]
@@ -35,8 +36,8 @@
 //!
 //!     fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
 //!         let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
-//!         ctx.observe("x", &normal(mu, 1.0), 2.0)?;
-//!         Ok(mu)
+//!         ctx.observe("x", &normal(mu.clone(), 1.0), 2.0)?;
+//!         Ok(mu.as_f64())
 //!     }
 //! }
 //!

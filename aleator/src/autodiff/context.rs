@@ -70,7 +70,7 @@ pub struct GradientContext {
     /// Graph builder (only used in recording mode).
     graph_builder: Option<GraphBuilder>,
 
-    /// Map from parameter index to NodeId (only used in recording mode).
+    /// Map from parameter index to `NodeId` (only used in recording mode).
     param_nodes: HashMap<usize, NodeId>,
 }
 
@@ -122,6 +122,16 @@ impl GradientContext {
         // Nothing to do - the actual tracing is handled by the graph builder
         Ok(())
     }
+
+    /// Check if context is in recording mode.
+    pub fn is_recording(&self) -> bool {
+        matches!(self.mode, ExecutionMode::Recording)
+    }
+
+    /// Get a mutable reference to the graph builder (if in recording mode).
+    pub fn graph_builder_mut(&mut self) -> Option<&mut GraphBuilder> {
+        self.graph_builder.as_mut()
+    }
 }
 
 // GradientContext has its own sample/observe methods that work with Value types
@@ -129,7 +139,7 @@ impl GradientContext {
 impl GradientContext {
     /// Sample a value from a distribution, returning a Value for autodiff.
     ///
-    /// This mirrors the Context::sample interface but works with Value types
+    /// This mirrors the `Context::sample` interface but works with Value types
     /// for automatic differentiation support.
     pub fn sample<A, D>(&mut self, address: A, distribution: &D) -> Result<Value, ContextError>
     where
@@ -165,8 +175,7 @@ impl GradientContext {
                     // Determine constraint based on distribution type
                     let constraint = match dist_type {
                         "Gamma" | "Exponential" | "HalfNormal" => Constraint::Positive,
-                        "Beta" => Constraint::UnitInterval,
-                        "Bernoulli" => Constraint::UnitInterval,
+                        "Beta" | "Bernoulli" => Constraint::UnitInterval,
                         "Uniform" if params.len() >= 2 => {
                             // Check if it's unit interval
                             if params[0].is_immediate() && params[1].is_immediate() {
@@ -216,7 +225,7 @@ impl GradientContext {
                             let prior_logpdf = OpType::UniformPriorLogPdf;
                             builder.operation(&prior_logpdf, &[param_node_id, param_nodes[0], param_nodes[1]]);
                         }
-                        "Bernoulli" if param_nodes.len() >= 1 => {
+                        "Bernoulli" if !param_nodes.is_empty() => {
                             // For Bernoulli, we need a prior on the probability parameter
                             // Use a uniform prior on [0, 1]
                             let zero_node = builder.constant(0.0);
@@ -233,7 +242,6 @@ impl GradientContext {
                         }
                     }
 
-                    let _idx = self.param_counter;
                     self.param_counter += 1;
 
                     // Return the Value wrapping the node
@@ -249,7 +257,7 @@ impl GradientContext {
 
     /// Observe a value from a distribution (condition on data).
     ///
-    /// This mirrors the Context::observe interface but works with our Value-based
+    /// This mirrors the `Context::observe` interface but works with our Value-based
     /// distribution system for automatic differentiation.
     pub fn observe<A, D>(&mut self, address: A, distribution: &D, value: f64) -> Result<(), ContextError>
     where
@@ -287,12 +295,11 @@ impl GradientContext {
                         "Normal" if inputs.len() >= 2 => OpType::NormalLogPdf { observed: value },
                         "Gamma" if inputs.len() >= 2 => OpType::GammaLogPdf { observed: value },
                         "Beta" if inputs.len() >= 2 => OpType::BetaLogPdf { observed: value },
-                        "Bernoulli" if inputs.len() >= 1 => OpType::BernoulliLogPmf { observed: value != 0.0 },
+                        "Bernoulli" if !inputs.is_empty() => OpType::BernoulliLogPmf { observed: value != 0.0 },
                         "Uniform" if inputs.len() >= 2 => OpType::UniformLogPdf { observed: value },
                         _ => {
                             return Err(ContextError::Custom(format!(
-                                "Unsupported distribution type: {}",
-                                dist_type
+                                "Unsupported distribution type: {dist_type}"
                             )));
                         }
                     };

@@ -86,7 +86,17 @@ class TestNUTSIntegration:
         assert len(results.samples[0]) == 5
 
     def test_beta_bernoulli_model(self):
-        """Test NUTS with Beta-Bernoulli conjugate model."""
+        """
+        Test NUTS with Beta-Bernoulli conjugate model.
+        
+        Mathematical derivation:
+        Prior: θ ~ Beta(2, 2)
+        Data: [1, 1, 0, 1, 0, 1, 1, 0, 1, 1] - 7 successes, 3 failures
+        Posterior: θ|y ~ Beta(2+7, 2+3) = Beta(9, 5)
+        
+        Analytical posterior mean: 9/(9+5) = 9/14 ≈ 0.643
+        Analytical posterior std: sqrt(9*5/((9+5)^2*(9+5+1))) ≈ 0.124
+        """
 
         def model(ctx):
             # Beta prior
@@ -108,21 +118,54 @@ class TestNUTSIntegration:
 
         assert nuts.num_params == 1
 
-        # Run sampling
-        results = nuts.sample(warmup=100, samples=200)
+        # Run sampling with more samples for better convergence
+        results = nuts.sample(warmup=500, samples=1000)
 
         # Extract theta samples
-        theta_samples = [s[0] for s in results.samples]
+        theta_samples = np.array([s[0] for s in results.samples])
 
         # Check samples are in valid range
-        assert all(0 <= t <= 1 for t in theta_samples)
+        assert all(0 <= t <= 1 for t in theta_samples), "Beta samples outside [0,1]"
 
-        # Check posterior mean is reasonable (should be around 0.7 for this data)
+        # Analytical posterior: Beta(9, 5)
+        analytical_mean = 9.0 / 14.0  # ≈ 0.643
+        analytical_std = np.sqrt(9 * 5 / (14**2 * 15))  # ≈ 0.124
+        
         posterior_mean = np.mean(theta_samples)
-        assert 0.5 < posterior_mean < 0.9
+        posterior_std = np.std(theta_samples, ddof=1)
+        
+        # Monte Carlo standard error
+        mc_se = posterior_std / np.sqrt(len(theta_samples))
+        
+        # Use 3-sigma bounds for 99.7% confidence
+        # Allow for MCMC variance: use 4 standard errors
+        tolerance = 4 * mc_se
+        
+        print(f"\nBeta-Bernoulli test:")
+        print(f"  Analytical mean: {analytical_mean:.4f}")
+        print(f"  Empirical mean: {posterior_mean:.4f}")
+        print(f"  Monte Carlo SE: {mc_se:.4f}")
+        print(f"  Tolerance: {tolerance:.4f}")
+        
+        # More lenient bounds accounting for MCMC variance
+        # If still failing, there may be a transform issue
+        assert abs(posterior_mean - analytical_mean) < max(0.1, tolerance), (
+            f"Posterior mean {posterior_mean:.4f} too far from analytical {analytical_mean:.4f}"
+        )
 
     def test_custom_initial_values(self):
-        """Test NUTS with custom initial parameter values."""
+        """
+        Test NUTS with custom initial parameter values.
+        
+        Mathematical derivation (known variance):
+        Prior: μ ~ N(0, 1)
+        Data: [1.0, 1.5, 0.8] with mean = 1.1
+        Likelihood variance: σ² = 1
+        
+        Posterior precision: 1/τ² = 1/1 + 3/1 = 4
+        Posterior mean: μₙ = (0*1 + 1.1*3)/4 = 0.825
+        Posterior std: τ = 0.5
+        """
 
         def model(ctx):
             mu = ctx.sample("mu", Normal(0, 1))
@@ -138,12 +181,23 @@ class TestNUTSIntegration:
 
         # Run with custom initial value
         initial = [5.0]  # Start far from likely values
-        results = nuts.sample(warmup=100, samples=100, initial=initial)
+        results = nuts.sample(warmup=200, samples=500, initial=initial)
 
         # Should still converge to reasonable values
-        mu_samples = [s[0] for s in results.samples]
+        mu_samples = np.array([s[0] for s in results.samples])
         posterior_mean = np.mean(mu_samples)
-        assert 0.5 < posterior_mean < 1.5  # Should be near observed data mean
+        
+        # Analytical posterior: N(0.825, 0.5²)
+        analytical_mean = 0.825
+        analytical_std = 0.5
+        mc_se = np.std(mu_samples, ddof=1) / np.sqrt(len(mu_samples))
+        
+        # Use 3-sigma tolerance
+        tolerance = 3 * mc_se
+        
+        assert abs(posterior_mean - analytical_mean) < max(0.15, tolerance), (
+            f"Mean {posterior_mean:.4f} too far from analytical {analytical_mean:.4f}"
+        )
 
     def test_dependent_parameters(self):
         """Test model with complex parameter dependencies."""
@@ -270,7 +324,15 @@ class TestPerformance:
     """Test performance characteristics."""
 
     def test_large_data(self):
-        """Test NUTS with large datasets."""
+        """
+        Test NUTS with large datasets.
+        
+        With n=1000 observations from N(1.5, 0.5²), the posterior for μ
+        will be highly concentrated around the sample mean.
+        
+        Approximate posterior (flat prior, large n):
+        μ|y ~ N(ȳ, σ²/n) ≈ N(1.5, 0.5²/1000) = N(1.5, 0.0158²)
+        """
 
         def model(ctx):
             mu = ctx.sample("mu", Normal(0, 10))
@@ -290,12 +352,27 @@ class TestPerformance:
         nuts = al.NUTS.from_lazy_program(lazy_program)
 
         # Should handle large data efficiently
-        results = nuts.sample(warmup=50, samples=50)
+        results = nuts.sample(warmup=100, samples=200)
 
         # Check convergence with large data
-        mu_samples = [s[0] for s in results.samples]
+        mu_samples = np.array([s[0] for s in results.samples])
+        sigma_samples = np.array([s[1] for s in results.samples])
+        
         posterior_mean = np.mean(mu_samples)
-        assert 1.3 < posterior_mean < 1.7  # Should be near true mean
+        posterior_sigma = np.mean(sigma_samples)
+        
+        # With large n, posterior should be very concentrated
+        # Mean should be within 3 standard errors of 1.5
+        se_mean = np.std(mu_samples, ddof=1) / np.sqrt(len(mu_samples))
+        
+        assert abs(posterior_mean - 1.5) < max(0.05, 3 * se_mean), (
+            f"Mean {posterior_mean:.4f} too far from true mean 1.5"
+        )
+        
+        # Sigma should be close to 0.5
+        assert 0.4 < posterior_sigma < 0.6, (
+            f"Sigma {posterior_sigma:.4f} too far from true value 0.5"
+        )
 
     def test_many_parameters(self):
         """Test NUTS with many parameters."""

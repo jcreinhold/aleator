@@ -5,12 +5,12 @@
 
 #![allow(clippy::unwrap_used)]
 #![allow(clippy::indexing_slicing)]
+#![allow(clippy::arithmetic_side_effects)]
 
-use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
+use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter, distributions::normal};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::LogProbabilityModel;
-use aleator_core::distributions::normal;
-use aleator_core::{Context, ContextError, Program};
+use aleator_core::{ContextError, Program};
 use aleator_profiling::common;
 use pprof::protos::Message;
 use std::fs::File;
@@ -29,8 +29,8 @@ impl Program<GradientContext> for SimpleQuadraticProgram {
         let x = ctx.sample("x", &normal(0.0, 1.0))?;
         let y = ctx.sample("y", &normal(0.0, 1.0))?;
 
-        // Return sum for tracking
-        Ok(x + y)
+        // Return sum for tracking (convert to f64 for output)
+        Ok((x + y).as_f64())
     }
 }
 

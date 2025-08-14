@@ -13,12 +13,15 @@ use std::collections::HashMap;
 use super::super::compiler_config::CompilerConfig;
 use super::super::graph::ComputationGraph;
 use super::super::node::{Constraint, Node, NodeId, OpType};
-use super::math::{emit_exp_approx, emit_log_approx, emit_sigmoid_approx};
+use super::math::{
+    emit_cos_approx, emit_digamma_approx, emit_exp_approx, emit_log_approx, emit_log_gamma_approx, emit_sigmoid_approx,
+    emit_sin_approx,
+};
 
 /// Compiled gradient function from a computation graph.
 #[derive(Clone)]
 pub struct GraphCompiledGradient {
-    /// Function pointer: (params_ptr, grad_ptr) -> log_prob
+    /// Function pointer: (`params_ptr`, `grad_ptr`) -> `log_prob`
     gradient_fn: unsafe extern "C" fn(*const f64, *mut f64) -> f64,
     num_params: usize,
 }
@@ -45,13 +48,13 @@ pub struct CraneliftGraphCompiler {
 
 impl Default for CraneliftGraphCompiler {
     fn default() -> Self {
-        Self::new(CompilerConfig::default())
+        Self::new(&CompilerConfig::default())
     }
 }
 
 impl CraneliftGraphCompiler {
     /// Create a new graph compiler with the specified configuration.
-    pub fn new(config: CompilerConfig) -> Self {
+    pub fn new(config: &CompilerConfig) -> Self {
         let mut flag_builder = settings::builder();
         config.apply_to_flags(&mut flag_builder);
 
@@ -139,7 +142,7 @@ impl CraneliftGraphCompiler {
                 }
 
                 Node::Operation { op, inputs } => {
-                    let value = self.emit_operation(&mut builder, op, inputs, &node_values, &mut log_prob);
+                    let value = Self::emit_operation(graph, &mut builder, op, inputs, &node_values, &mut log_prob);
                     if !matches!(
                         op,
                         OpType::NormalLogPdf { .. }
@@ -156,7 +159,7 @@ impl CraneliftGraphCompiler {
         }
 
         // REVERSE PASS: Compute gradients via backpropagation
-        self.emit_backward_pass(&mut builder, graph, &order, &node_values, &param_transforms, grads_ptr);
+        Self::emit_backward_pass(&mut builder, graph, &order, &node_values, &param_transforms, grads_ptr);
 
         // Return log probability
         builder.ins().return_(&[log_prob]);
@@ -186,7 +189,7 @@ impl CraneliftGraphCompiler {
 
     /// Emit IR for an operation node.
     fn emit_operation(
-        &self,
+        _graph: &ComputationGraph,
         builder: &mut FunctionBuilder,
         op: &OpType,
         inputs: &[NodeId],
@@ -209,14 +212,9 @@ impl CraneliftGraphCompiler {
                 let one = builder.ins().f64const(1.0);
                 builder.ins().fdiv(one, input_vals[0])
             }
-            OpType::Sin => {
-                // For now, use a placeholder - should call libm or use approximation
-                input_vals[0] // Placeholder
-            }
-            OpType::Cos => {
-                // For now, use a placeholder - should call libm or use approximation
-                input_vals[0] // Placeholder
-            }
+            OpType::Sin => emit_sin_approx(builder, input_vals[0]),
+            OpType::Cos => emit_cos_approx(builder, input_vals[0]),
+            OpType::LogGamma => emit_log_gamma_approx(builder, input_vals[0]),
             OpType::Abs => {
                 // Absolute value: max(x, -x)
                 let neg_x = builder.ins().fneg(input_vals[0]);
@@ -326,25 +324,91 @@ impl CraneliftGraphCompiler {
             }
 
             OpType::GammaLogPdf { observed } => {
-                // Simplified Gamma log PDF - should be expanded
-                let _observed_val = builder.ins().f64const(*observed);
-                let _shape = input_vals[0];
-                let _rate = input_vals[1];
+                // Gamma log PDF: log p(x | shape, rate) =
+                // shape * log(rate) + (shape - 1) * log(x) - rate * x - log Γ(shape)
+                let observed_val = builder.ins().f64const(*observed);
+                let shape = input_vals[0];
+                let rate = input_vals[1];
 
-                // Placeholder implementation
-                let obs_log_prob = builder.ins().f64const(0.0);
+                // Check if observed > 0 (Gamma only defined for positive values)
+                let zero = builder.ins().f64const(0.0);
+                let is_positive = builder.ins().fcmp(FloatCC::GreaterThan, observed_val, zero);
+
+                // Compute log PDF for positive observed values
+                let log_observed = emit_log_approx(builder, observed_val);
+                let log_rate = emit_log_approx(builder, rate);
+                let log_gamma_shape = emit_log_gamma_approx(builder, shape);
+
+                // shape * log(rate)
+                let term1 = builder.ins().fmul(shape, log_rate);
+
+                // (shape - 1) * log(x)
+                let one = builder.ins().f64const(1.0);
+                let shape_minus_one = builder.ins().fsub(shape, one);
+                let term2 = builder.ins().fmul(shape_minus_one, log_observed);
+
+                // -rate * x
+                let neg_rate = builder.ins().fneg(rate);
+                let term3 = builder.ins().fmul(neg_rate, observed_val);
+
+                // Combine terms
+                let sum1 = builder.ins().fadd(term1, term2);
+                let sum2 = builder.ins().fadd(sum1, term3);
+                let log_pdf_positive = builder.ins().fsub(sum2, log_gamma_shape);
+
+                // Return -infinity for non-positive observed values
+                let neg_inf = builder.ins().f64const(f64::NEG_INFINITY);
+                let obs_log_prob = builder.ins().select(is_positive, log_pdf_positive, neg_inf);
+
                 *log_prob = builder.ins().fadd(*log_prob, obs_log_prob);
                 obs_log_prob
             }
 
             OpType::BetaLogPdf { observed } => {
-                // Simplified Beta log PDF - should be expanded
-                let _observed_val = builder.ins().f64const(*observed);
-                let _alpha = input_vals[0];
-                let _beta = input_vals[1];
+                // Beta log PDF: log p(x | α, β) =
+                // (α - 1) * log(x) + (β - 1) * log(1 - x) - log B(α, β)
+                // where log B(α, β) = log Γ(α) + log Γ(β) - log Γ(α + β)
+                let observed_val = builder.ins().f64const(*observed);
+                let alpha = input_vals[0];
+                let beta = input_vals[1];
 
-                // Placeholder implementation
-                let obs_log_prob = builder.ins().f64const(0.0);
+                // Check if observed is in (0, 1)
+                let zero = builder.ins().f64const(0.0);
+                let one = builder.ins().f64const(1.0);
+                let is_positive = builder.ins().fcmp(FloatCC::GreaterThan, observed_val, zero);
+                let is_less_than_one = builder.ins().fcmp(FloatCC::LessThan, observed_val, one);
+
+                // Compute log PDF for valid observed values
+                let log_observed = emit_log_approx(builder, observed_val);
+                let one_minus_observed = builder.ins().fsub(one, observed_val);
+                let log_one_minus_observed = emit_log_approx(builder, one_minus_observed);
+
+                // (α - 1) * log(x)
+                let alpha_minus_one = builder.ins().fsub(alpha, one);
+                let term1 = builder.ins().fmul(alpha_minus_one, log_observed);
+
+                // (β - 1) * log(1 - x)
+                let beta_minus_one = builder.ins().fsub(beta, one);
+                let term2 = builder.ins().fmul(beta_minus_one, log_one_minus_observed);
+
+                // log B(α, β) = log Γ(α) + log Γ(β) - log Γ(α + β)
+                let log_gamma_alpha = emit_log_gamma_approx(builder, alpha);
+                let log_gamma_beta = emit_log_gamma_approx(builder, beta);
+                let alpha_plus_beta = builder.ins().fadd(alpha, beta);
+                let log_gamma_alpha_plus_beta = emit_log_gamma_approx(builder, alpha_plus_beta);
+
+                let log_beta_fn = builder.ins().fadd(log_gamma_alpha, log_gamma_beta);
+                let log_beta_fn = builder.ins().fsub(log_beta_fn, log_gamma_alpha_plus_beta);
+
+                // Combine terms
+                let sum = builder.ins().fadd(term1, term2);
+                let log_pdf_valid = builder.ins().fsub(sum, log_beta_fn);
+
+                // Return -infinity for observed values outside (0, 1)
+                let neg_inf = builder.ins().f64const(f64::NEG_INFINITY);
+                let is_valid = builder.ins().band(is_positive, is_less_than_one);
+                let obs_log_prob = builder.ins().select(is_valid, log_pdf_valid, neg_inf);
+
                 *log_prob = builder.ins().fadd(*log_prob, obs_log_prob);
                 obs_log_prob
             }
@@ -487,7 +551,6 @@ impl CraneliftGraphCompiler {
 
     /// Emit the backward pass for gradient computation.
     fn emit_backward_pass(
-        &self,
         builder: &mut FunctionBuilder,
         graph: &ComputationGraph,
         order: &[NodeId],
@@ -548,12 +611,13 @@ impl CraneliftGraphCompiler {
                     };
 
                     // Compute gradients with respect to inputs
+                    let zero_val = builder.ins().f64const(0.0);
                     let input_vals: Vec<Value> = inputs
                         .iter()
-                        .map(|&id| *node_values.get(&id).unwrap_or(&builder.ins().f64const(0.0)))
+                        .map(|&id| *node_values.get(&id).unwrap_or(&zero_val))
                         .collect();
 
-                    let input_grads = self.compute_operation_gradients(builder, op, &input_vals, node_grad);
+                    let input_grads = Self::compute_operation_gradients(builder, op, &input_vals, node_grad);
 
                     // Accumulate gradients to input nodes
                     for (i, &input_id) in inputs.iter().enumerate() {
@@ -577,7 +641,6 @@ impl CraneliftGraphCompiler {
 
     /// Compute gradients for an operation with respect to its inputs.
     fn compute_operation_gradients(
-        &self,
         builder: &mut FunctionBuilder,
         op: &OpType,
         input_vals: &[Value],
@@ -607,9 +670,21 @@ impl CraneliftGraphCompiler {
                 let grad = builder.ins().fdiv(neg_one, x_sq);
                 vec![builder.ins().fmul(output_grad, grad)]
             }
-            OpType::Sin | OpType::Cos => {
-                // Placeholder - should implement proper trig derivatives
-                vec![output_grad]
+            OpType::Sin => {
+                // d/dx[sin(x)] = cos(x)
+                let cos_x = emit_cos_approx(builder, input_vals[0]);
+                vec![builder.ins().fmul(output_grad, cos_x)]
+            }
+            OpType::Cos => {
+                // d/dx[cos(x)] = -sin(x)
+                let sin_x = emit_sin_approx(builder, input_vals[0]);
+                let neg_sin_x = builder.ins().fneg(sin_x);
+                vec![builder.ins().fmul(output_grad, neg_sin_x)]
+            }
+            OpType::LogGamma => {
+                // d/dx[ln(Γ(x))] = ψ(x) (digamma function)
+                let digamma_x = emit_digamma_approx(builder, input_vals[0]);
+                vec![builder.ins().fmul(output_grad, digamma_x)]
             }
 
             // Binary operations

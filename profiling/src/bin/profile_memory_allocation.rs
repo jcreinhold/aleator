@@ -183,15 +183,48 @@ fn get_memory_usage() -> usize {
     // In production, you'd use platform-specific APIs or memory profiling tools
     #[cfg(target_os = "macos")]
     {
-        // On macOS, use rough estimation based on process info
-        // In real scenarios, use mach_task_basic_info or similar
-        std::process::id() as usize * 1024 // Placeholder
+        // On macOS, use ps command to get RSS (Resident Set Size)
+        use std::process::Command;
+
+        let pid = std::process::id();
+        let output = Command::new("ps")
+            .args(["-o", "rss=", "-p", &pid.to_string()])
+            .output()
+            .ok();
+
+        if let Some(output) = output {
+            if let Ok(text) = String::from_utf8(output.stdout) {
+                if let Ok(kb) = text.trim().parse::<usize>() {
+                    return kb * 1024; // Convert KB to bytes
+                }
+            }
+        }
+
+        // Fallback estimation
+        std::process::id() as usize * 1024
     }
 
     #[cfg(target_os = "linux")]
     {
-        // On Linux, could read /proc/self/status for VmPeak
-        // For now, use placeholder
+        // On Linux, read /proc/self/status for VmRSS (Resident Set Size)
+        use std::fs;
+
+        if let Ok(status) = fs::read_to_string("/proc/self/status") {
+            // Look for VmRSS line (current resident set size)
+            for line in status.lines() {
+                if line.starts_with("VmRSS:") {
+                    // Format: "VmRSS:    12345 kB"
+                    let parts: Vec<&str> = line.split_whitespace().collect();
+                    if parts.len() >= 2 {
+                        if let Ok(kb) = parts[1].parse::<usize>() {
+                            return kb * 1024; // Convert KB to bytes
+                        }
+                    }
+                }
+            }
+        }
+
+        // Fallback estimation
         std::process::id() as usize * 1024
     }
 

@@ -134,9 +134,8 @@ impl PyNUTS {
             ParameterVector::from_slice(&init_vals)
         };
 
-        // Create adapter with transforms
-        let adapter =
-            NUTSAutodiffAdapter::new(self.program.clone(), self.num_params).with_transforms(param_transforms.to_vec());
+        // Create adapter (transforms are handled internally)
+        let adapter = NUTSAutodiffAdapter::new(self.program.clone(), self.num_params);
 
         // Run sampling (release GIL for performance)
         let results = py

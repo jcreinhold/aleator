@@ -3,13 +3,13 @@
 #![allow(clippy::indexing_slicing, clippy::unwrap_used)]
 
 use aleator::autodiff::NUTSAutodiffAdapter;
+use aleator::autodiff::distributions::{Gamma, Normal};
 use aleator::{
-    Context, auto,
+    auto,
     autodiff::context::GradientContext,
     linalg::ParameterVector,
     nuts::{NutsConfig, NutsSampler},
 };
-use aleator_core::distributions::{Gamma, Normal};
 
 fn main() {
     // Define a simple model with Gamma distribution
@@ -19,10 +19,10 @@ fn main() {
         let x = ctx.sample(auto(), &gamma_dist)?;
 
         // Observe some data (e.g., 2.5) from Normal(x, 0.1)
-        let normal_dist = Normal::new(x, 0.1);
+        let normal_dist = Normal::new(x.clone(), 0.1);
         ctx.observe(auto(), &normal_dist, 2.5)?;
 
-        Ok(x) // Return the parameter value
+        Ok(x.into_immediate()) // Return the parameter value
     };
 
     // Create NUTS sampler

@@ -17,9 +17,9 @@ impl Value {
     /// ∂/∂x[max(x, y)] = 1 if x > y, 0 if x < y, undefined at x = y
     ///
     /// # Note
-    /// This requires adding Max to OpType or implementing via conditional logic.
-    pub fn max(self, other: Value, builder: Option<&mut GraphBuilder>) -> Value {
-        self.binary_op(other, OpType::Max, builder)
+    /// This requires adding Max to `OpType` or implementing via conditional logic.
+    pub fn max(self, other: Self, builder: Option<&mut GraphBuilder>) -> Self {
+        self.binary_op(other, &OpType::Max, builder)
     }
 
     /// Minimum of two values: min(self, other)
@@ -27,8 +27,8 @@ impl Value {
     /// # Gradient
     /// Uses subgradient: gradient flows to the smaller input.
     /// ∂/∂x[min(x, y)] = 1 if x < y, 0 if x > y, undefined at x = y
-    pub fn min(self, other: Value, builder: Option<&mut GraphBuilder>) -> Value {
-        self.binary_op(other, OpType::Min, builder)
+    pub fn min(self, other: Self, builder: Option<&mut GraphBuilder>) -> Self {
+        self.binary_op(other, &OpType::Min, builder)
     }
 
     /// Clamp value to range: clamp(self, min, max)
@@ -37,7 +37,7 @@ impl Value {
     ///
     /// # Gradient
     /// ∂/∂x[clamp(x, a, b)] = 1 if a < x < b, 0 otherwise
-    pub fn clamp(self, min: Value, max: Value, mut builder: Option<&mut GraphBuilder>) -> Value {
+    pub fn clamp(self, min: Self, max: Self, mut builder: Option<&mut GraphBuilder>) -> Self {
         // Implement as max(min, min(max, self))
         match builder {
             Some(ref mut b) => {
@@ -55,22 +55,22 @@ impl Value {
 // Context-aware selection methods
 impl Value {
     /// Maximum with automatic builder access.
-    pub fn max_ctx(self, other: Value, ctx: &mut GradientContext) -> Result<Value, aleator_core::ContextError> {
+    pub fn max_ctx(self, other: Self, ctx: &mut GradientContext) -> Result<Self, aleator_core::ContextError> {
         ctx.apply_value_operation(|builder| self.max(other, builder))
     }
 
     /// Minimum with automatic builder access.
-    pub fn min_ctx(self, other: Value, ctx: &mut GradientContext) -> Result<Value, aleator_core::ContextError> {
+    pub fn min_ctx(self, other: Self, ctx: &mut GradientContext) -> Result<Self, aleator_core::ContextError> {
         ctx.apply_value_operation(|builder| self.min(other, builder))
     }
 
     /// Clamp with automatic builder access.
     pub fn clamp_ctx(
         self,
-        min: Value,
-        max: Value,
+        min: Self,
+        max: Self,
         ctx: &mut GradientContext,
-    ) -> Result<Value, aleator_core::ContextError> {
+    ) -> Result<Self, aleator_core::ContextError> {
         ctx.apply_value_operation(|builder| self.clamp(min, max, builder))
     }
 }

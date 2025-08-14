@@ -42,16 +42,14 @@ mod tests {
         // Verify results match
         assert!(
             (sum_f64 - sum_value).abs() < 1e-6,
-            "Mathematical results should match: f64={}, Value={}",
-            sum_f64,
-            sum_value
+            "Mathematical results should match: f64={sum_f64}, Value={sum_value}"
         );
 
         // Check overhead is reasonable (note: enum matching adds some overhead)
         let overhead_ratio = value_duration.as_nanos() as f64 / f64_duration.as_nanos() as f64;
         println!("Execution mode overhead: {:.2}%", (overhead_ratio - 1.0) * 100.0);
-        println!("  f64 time: {:?}", f64_duration);
-        println!("  Value time: {:?}", value_duration);
+        println!("  f64 time: {f64_duration:?}");
+        println!("  Value time: {value_duration:?}");
 
         // Accept up to 2x overhead since we have enum matching
         // In real use cases with the JIT compiler, this overhead disappears
@@ -90,15 +88,12 @@ mod tests {
             let duration = start.elapsed();
 
             let ns_per_op = duration.as_nanos() / ITERATIONS as u128;
-            println!("{} operation: {}ns per operation", name, ns_per_op);
+            println!("{name} operation: {ns_per_op}ns per operation");
 
             // In execution mode, should be very fast (under 10ns typically)
             assert!(
                 ns_per_op < TARGET_NS,
-                "{} operation took {}ns, target is <{}ns",
-                name,
-                ns_per_op,
-                TARGET_NS
+                "{name} operation took {ns_per_op}ns, target is <{TARGET_NS}ns"
             );
         }
     }
@@ -116,15 +111,14 @@ mod tests {
             let sin_x = x.clone().sin(None);
             let cos_x = x.clone().cos(None);
             let sum = sin_x + cos_x;
-            let squared = sum.clone() * sum;
+            let _squared = sum.clone() * sum;
             let neg_half_x = x * Value::immediate(-0.5);
-            let exp_term = neg_half_x.exp(None);
-            let _result = squared * exp_term;
+            let _exp_term = neg_half_x.exp(None);
         }
         let duration = start.elapsed();
 
         let ns_per_expr = duration.as_nanos() / ITERATIONS as u128;
-        println!("Complex expression: {}ns per evaluation", ns_per_expr);
+        println!("Complex expression: {ns_per_expr}ns per evaluation");
 
         // Complex expressions should still be reasonably fast
         assert!(
@@ -155,14 +149,11 @@ mod tests {
             let duration = start.elapsed();
 
             let ns_per_op = duration.as_nanos() / ITERATIONS as u128;
-            println!("{} operation: {}ns per operation", name, ns_per_op);
+            println!("{name} operation: {ns_per_op}ns per operation");
 
             assert!(
                 ns_per_op < TARGET_NS,
-                "{} operation took {}ns, target is <{}ns",
-                name,
-                ns_per_op,
-                TARGET_NS
+                "{name} operation took {ns_per_op}ns, target is <{TARGET_NS}ns"
             );
         }
     }
@@ -186,10 +177,7 @@ mod tests {
                 let val = result.into_immediate();
                 assert!(
                     (val - expected).abs() < 0.001,
-                    "exp({}) = {} (expected {})",
-                    input,
-                    val,
-                    expected
+                    "exp({input}) = {val} (expected {expected})"
                 );
             }
         }
@@ -204,15 +192,13 @@ mod tests {
         let f64_size = size_of::<f64>();
         let value_size = size_of::<Value>();
 
-        println!("Size of f64: {} bytes", f64_size);
-        println!("Size of Value: {} bytes", value_size);
+        println!("Size of f64: {f64_size} bytes");
+        println!("Size of Value: {value_size} bytes");
 
         // Value should be at most 2x the size of f64 (enum discriminant + payload)
         assert!(
             value_size <= f64_size * 3,
-            "Value ({} bytes) should not be more than 3x f64 ({} bytes)",
-            value_size,
-            f64_size
+            "Value ({value_size} bytes) should not be more than 3x f64 ({f64_size} bytes)"
         );
     }
 }

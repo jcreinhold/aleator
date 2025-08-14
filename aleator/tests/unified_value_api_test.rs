@@ -1,43 +1,37 @@
-//! Test the unified Value API with generic Context trait
+//! Test the Value API with `GradientContext`
+//!
+//! Since `GradientContext` is decoupled from the Context trait,
+//! we test it separately with its own Value-based distributions.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
+
+use aleator::autodiff::distributions::normal;
+use aleator::autodiff::value::Value;
 use aleator::autodiff::{GradientContext, GradientEngine};
-use aleator::forward_sampling::ForwardSamplingContext;
-use aleator_core::{Context, ContextError, Program, auto, distributions::normal};
+use aleator_core::{ContextError, Program};
+use approx::assert_relative_eq;
 use std::sync::Arc;
 
-/// A simple model that works with any Context
+/// A model that works with `GradientContext`
+#[derive(Clone)]
 struct SimpleModel;
 
-impl<C: Context> Program<C> for SimpleModel {
-    type Output = C::SampleValue;
+impl Program<GradientContext> for SimpleModel {
+    type Output = Value;
 
-    fn run(&self, ctx: &mut C) -> Result<Self::Output, ContextError> {
-        // Sample returns the Context's SampleValue type
-        let mu = ctx.sample(auto(), &normal(0.0, 1.0))?;
+    fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
+        // Sample returns Value type for gradient contexts
+        let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
 
-        // For non-gradient contexts, this is f64
-        // For gradient contexts, this is Value
+        // Observe some data
+        ctx.observe("x", &normal(mu.clone(), 1.0), 2.0)?;
+
         Ok(mu)
     }
 }
 
 #[test]
-fn test_forward_context_returns_f64() {
-    let mut ctx = ForwardSamplingContext::new();
-    let model = SimpleModel;
-
-    // Run the model
-    let result = model.run(&mut ctx).unwrap();
-
-    // For forward sampling, result is f64
-    let _value: f64 = result; // Type annotation to verify it's f64
-
-    // Check that we got a reasonable value
-    assert!(result.is_finite());
-}
-
-#[test]
-fn test_gradient_context_returns_value() {
+fn test_gradient_context_execution_mode() {
     let engine = Arc::new(GradientEngine::new());
     let mut ctx = GradientContext::new::<SimpleModel>(engine);
     let model = SimpleModel;
@@ -45,69 +39,50 @@ fn test_gradient_context_returns_value() {
     // Run the model in execution mode
     let result = model.run(&mut ctx).unwrap();
 
-    // For gradient context, result is Value
-    // We can extract the f64 if needed
+    // In execution mode, we can extract the f64 value
     let value = result.as_f64();
     assert!(value.is_finite());
+
+    // Check that log probability was accumulated
+    assert!(ctx.log_prob.is_finite());
 }
 
 #[test]
 fn test_gradient_context_recording_mode() {
+    // Create a context in recording mode
     let mut ctx = GradientContext::new_recording();
     let model = SimpleModel;
 
     // Run the model in recording mode
     let result = model.run(&mut ctx).unwrap();
 
-    // In recording mode, we get a Value that represents a graph node
-    assert!(result.is_node());
-}
-
-/// Model that uses Value operations (only works with GradientContext)
-struct ValueOperationsModel;
-
-impl Program<GradientContext> for ValueOperationsModel {
-    type Output = aleator::autodiff::value::Value;
-
-    fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
-        // Sample returns Value
-        let log_sigma = ctx.sample(auto(), &normal(0.0, 1.0))?;
-
-        // In execution mode, operations work directly
-        // In recording mode, we'd need the graph builder
-        // For now, just return log_sigma
-        Ok(log_sigma)
-    }
-}
-
-#[test]
-fn test_value_operations_in_gradient_context() {
-    let engine = Arc::new(GradientEngine::new());
-    let mut ctx = GradientContext::new::<ValueOperationsModel>(engine);
-    let model = ValueOperationsModel;
-
-    // Run the model
-    let result = model.run(&mut ctx).unwrap();
-
-    // In execution mode, we get a Value
-    let value = result.as_f64();
-    assert!(value.is_finite());
-}
-
-#[test]
-fn test_value_operations_recording_mode() {
-    let mut ctx = GradientContext::new_recording();
-    let model = ValueOperationsModel;
-
-    // Run the model in recording mode
-    let result = model.run(&mut ctx).unwrap();
-
-    // Result should be a graph node
+    // In recording mode, result is a Node
     assert!(result.is_node());
 
-    // We should be able to build the graph
+    // Complete tracing
+    ctx.complete_tracing().unwrap();
+
+    // Build the graph
     let graph = ctx.into_graph().unwrap();
 
-    // The graph should have nodes (at least the parameter)
-    assert!(graph.num_nodes() >= 1);
+    // Check that the graph was built
+    assert!(graph.num_parameters() > 0);
+}
+
+#[test]
+fn test_value_operations() {
+    // Test Value operations in execution mode
+    let a = Value::immediate(3.0);
+    let b = Value::immediate(4.0);
+
+    // Test arithmetic
+    let sum = a.clone() + b.clone();
+    assert_relative_eq!(sum.as_f64(), 7.0);
+
+    let product = a.clone() * b;
+    assert_relative_eq!(product.as_f64(), 12.0);
+
+    // Test mathematical functions
+    let exp_a = a.exp(None);
+    assert!((exp_a.as_f64() - 3.0_f64.exp()).abs() < 1e-10);
 }

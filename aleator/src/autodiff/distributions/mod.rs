@@ -3,7 +3,7 @@
 //! This module provides a parallel ecosystem of distributions that mirror
 //! those in aleator-core but work with Value types for automatic differentiation.
 //! Users can write the same code they would for other inference methods, just
-//! importing from this module instead of aleator_core::distributions.
+//! importing from this module instead of `aleator_core::distributions`.
 //!
 //! # Design Philosophy
 //!
@@ -26,7 +26,7 @@ pub use discrete::{bernoulli, categorical};
 
 /// Trait for distributions that work with Value types.
 ///
-/// This trait mirrors aleator_core::Distribution but operates on Value types
+/// This trait mirrors `aleator_core::Distribution` but operates on Value types
 /// for automatic differentiation support.
 pub trait ValueDistribution: Send + Sync {
     /// Sample a value from this distribution.

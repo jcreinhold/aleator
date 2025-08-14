@@ -99,6 +99,8 @@ pub enum OpType {
     Sin,
     /// Cosine: cos(x)
     Cos,
+    /// Log gamma function: ln(Γ(x))
+    LogGamma,
 
     // Binary operations
     /// Addition: x + y
@@ -137,13 +139,13 @@ pub enum OpType {
     UniformLogPdf { observed: f64 },
 
     // Distribution log-pdfs for priors
-    /// Normal prior distribution log-pdf: inputs = [param_value, mean, std]
+    /// Normal prior distribution log-pdf: inputs = [`param_value`, mean, std]
     NormalPriorLogPdf,
-    /// Gamma prior distribution log-pdf: inputs = [param_value, shape, rate]
+    /// Gamma prior distribution log-pdf: inputs = [`param_value`, shape, rate]
     GammaPriorLogPdf,
-    /// Beta prior distribution log-pdf: inputs = [param_value, alpha, beta]
+    /// Beta prior distribution log-pdf: inputs = [`param_value`, alpha, beta]
     BetaPriorLogPdf,
-    /// Uniform prior distribution log-pdf: inputs = [param_value, low, high]
+    /// Uniform prior distribution log-pdf: inputs = [`param_value`, low, high]
     UniformPriorLogPdf,
 }
 
@@ -166,6 +168,7 @@ impl OpType {
             | Self::Signum
             | Self::Sin
             | Self::Cos
+            | Self::LogGamma
             | Self::Abs
             | Self::BernoulliLogPmf { .. } => 1,
 
@@ -201,15 +204,15 @@ impl OpType {
         match self {
             // Unary operations
             Self::Neg => vec![-output_grad],
-            Self::Exp => vec![output_grad * inputs[0].exp()],
+            Self::Exp | Self::ExpM1 => vec![output_grad * inputs[0].exp()], // d/dx[exp(x)] = exp(x), d/dx[exp(x)-1] = exp(x)
             Self::Log => vec![output_grad / inputs[0]],
             Self::Sqrt => vec![output_grad * 0.5 / inputs[0].sqrt()],
             Self::Inv => vec![-output_grad / (inputs[0] * inputs[0])],
             Self::Sin => vec![output_grad * inputs[0].cos()],
             Self::Cos => vec![-output_grad * inputs[0].sin()],
+            Self::LogGamma => vec![output_grad * aleator_core::math::digamma(inputs[0])], // d/dx[ln(Γ(x))] = ψ(x)
             Self::Abs => vec![if inputs[0] >= 0.0 { output_grad } else { -output_grad }],
             Self::Exp2 => vec![output_grad * inputs[0].exp2() * 2.0_f64.ln()], // d/dx[2^x] = 2^x * ln(2)
-            Self::ExpM1 => vec![output_grad * inputs[0].exp()],                // d/dx[exp(x)-1] = exp(x)
             Self::Log2 => vec![output_grad / (inputs[0] * 2.0_f64.ln())],      // d/dx[log₂(x)] = 1/(x*ln(2))
             Self::Log10 => vec![output_grad / (inputs[0] * 10.0_f64.ln())],    // d/dx[log₁₀(x)] = 1/(x*ln(10))
             Self::Ln1p => vec![output_grad / (1.0 + inputs[0])],               // d/dx[ln(1+x)] = 1/(1+x)
@@ -317,7 +320,7 @@ impl OpType {
                 let shape = inputs[1];
                 let rate = inputs[2];
                 vec![
-                    output_grad * (shape - 1.0) / param_value - output_grad * rate, // ∂/∂param_value = (α-1)/x - β
+                    output_grad.mul_add(-rate, output_grad * (shape - 1.0) / param_value), // ∂/∂param_value = (α-1)/x - β
                     output_grad * (rate.ln() + param_value.ln()), // ∂/∂shape = log(β) + log(x) - ψ(α) (simplified)
                     output_grad * (shape / rate - param_value),   // ∂/∂rate = α/β - x
                 ]

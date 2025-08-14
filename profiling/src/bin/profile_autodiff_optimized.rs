@@ -1,10 +1,10 @@
 //! Profile the optimized autodiff implementation with direct compilation.
 //!
 //! This profiling binary focuses on measuring the performance of the
-//! direct trace-to-Cranelift compilation system:
-//! - Direct compilation from trace to machine code
+//! JIT-compiled autodiff system:
 //! - Fast gradient computation with compiled functions
-//! - Memory-efficient trace representation
+//! - Memory-efficient operation
+//! - Multiple model complexities
 //!
 //! Expected results:
 //! - Fast compilation via Cranelift JIT
@@ -16,12 +16,12 @@
 #![allow(clippy::indexing_slicing)]
 
 use aleator::auto_indexed;
-use aleator::autodiff::graph::{DirectCompiler, DirectTrace, TracingContext};
+use aleator::autodiff::distributions::{beta, gamma, normal, uniform};
+use aleator::autodiff::value::Value;
 use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::LogProbabilityModel;
-use aleator_core::distributions::{beta, gamma, normal, uniform};
-use aleator_core::{Context, ContextError, Program, auto};
+use aleator_core::{ContextError, Program};
 use aleator_profiling::common;
 use pprof::protos::Message;
 use std::fs::File;
@@ -30,9 +30,7 @@ use std::time::Instant;
 
 /// Test different model complexities to profile various aspects
 mod models {
-    use super::{
-        Context, ContextError, GradientContext, Program, TracingContext, auto_indexed, beta, gamma, normal, uniform,
-    };
+    use super::{ContextError, GradientContext, Program, Value, auto_indexed, beta, gamma, normal, uniform};
 
     /// Minimal model for baseline measurements
     #[derive(Clone)]
@@ -43,8 +41,8 @@ mod models {
 
         fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
             let x = ctx.sample("x", &normal(0.0, 1.0))?;
-            ctx.observe("obs", &normal(x, 1.0), 2.0)?;
-            Ok(x)
+            ctx.observe("obs", &normal(x.clone(), 1.0), 2.0)?;
+            Ok(x.as_f64())
         }
     }
 
@@ -56,13 +54,13 @@ mod models {
         type Output = f64;
 
         fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
-            let mut sum = 0.0;
+            let mut sum = Value::immediate(0.0);
             for i in 0..10 {
                 let x = ctx.sample(auto_indexed(i), &normal(0.0, 1.0))?;
-                sum += x;
+                sum = sum + x.clone();
                 ctx.observe(("obs", i), &normal(x, 0.5), 1.5)?;
             }
-            Ok(sum)
+            Ok(sum.as_f64())
         }
     }
 
@@ -80,38 +78,21 @@ mod models {
             let threshold = ctx.sample("threshold", &uniform(0.0, 1.0))?;
 
             // Complex likelihood
-            let mean = alpha.mul_add(scale, threshold);
-            ctx.observe("obs1", &normal(mean, scale), 2.5)?;
-            ctx.observe("obs2", &gamma(mean + 1.0, 1.0 / scale), 3.0)?;
+            let mean = alpha * scale.clone() + threshold;
+            ctx.observe("obs1", &normal(mean.clone(), scale.clone()), 2.5)?;
+            let mean_plus_one = mean.clone() + Value::immediate(1.0);
+            let inv_scale = Value::immediate(1.0) / scale;
+            ctx.observe("obs2", &gamma(mean_plus_one, inv_scale), 3.0)?;
 
-            Ok(mean)
+            Ok(mean.as_f64())
         }
-    }
-
-    /// Model that can be traced to `DirectTrace` directly
-    pub fn minimal_model_direct(ctx: &mut TracingContext) -> Result<f64, ContextError> {
-        let x = ctx.sample("x", &normal(0.0, 1.0))?;
-        ctx.observe("obs", &normal(x, 1.0), 2.0)?;
-        Ok(x)
-    }
-
-    pub fn medium_model_direct(ctx: &mut TracingContext) -> Result<f64, ContextError> {
-        let mut sum = 0.0;
-        for i in 0..10 {
-            let x = ctx.sample(auto_indexed(i), &normal(0.0, 1.0))?;
-            sum += x;
-            ctx.observe(("obs", i), &normal(x, 0.5), 1.5)?;
-        }
-        Ok(sum)
     }
 }
 
 fn profile_compilation_overhead() -> Result<(), Box<dyn std::error::Error>> {
     println!("\n1. Compilation Overhead Analysis");
     println!("================================");
-
-    // Test compilation time for different model complexities
-    println!("Testing direct trace compilation...");
+    println!("Measuring JIT compilation time vs execution time...\n");
 
     // Minimal model
     {
@@ -192,17 +173,9 @@ fn profile_gradient_computation() -> Result<(), Box<dyn std::error::Error>> {
     println!("\n2. Gradient Computation Performance");
     println!("===================================");
 
-    // Use the direct compiler for maximum performance
-    let mut trace = DirectTrace::new();
-
-    // Build a medium complexity trace
-    let mut ctx = TracingContext::new();
-    let _ = models::medium_model_direct(&mut ctx)?;
-    trace = ctx.into_trace();
-
-    // Compile the trace
-    let mut compiler = DirectCompiler::new();
-    let compiled = compiler.compile(&trace);
+    // Use the medium model for profiling
+    let model = models::MediumModel;
+    let adapter = NUTSAutodiffAdapter::new(model, 10);
 
     println!("Profiling gradient computation (100k iterations)...");
 
@@ -210,102 +183,107 @@ fn profile_gradient_computation() -> Result<(), Box<dyn std::error::Error>> {
     let guard = common::create_profiler()?;
 
     let start = Instant::now();
-    let params = vec![0.5; 10];
 
     for i in 0..100_000 {
         // Vary parameters slightly
-        let mut varied_params = params.clone();
+        let mut varied_params = vec![0.5; 10];
         varied_params[0] = 0.1f64.mul_add((f64::from(i) / 10000.0).sin(), 0.5);
+        let params = ParameterVector::from_slice(&varied_params);
 
-        let (log_prob, grads) = compiled.compute(&varied_params);
+        let (log_prob, grads) = adapter.log_prob_and_gradient(&params)?;
         std::hint::black_box((log_prob, grads));
     }
 
     let elapsed = start.elapsed();
-    println!("  Total time: {:.2}s", elapsed.as_secs_f64());
-    println!("  Per gradient: {:.1}ns", elapsed.as_nanos() as f64 / 100_000.0);
-    println!("  Throughput: {:.1}M gradients/sec", 100.0 / elapsed.as_secs_f64());
+    let per_gradient = elapsed.as_nanos() as f64 / 100_000.0;
 
-    // Save profiling results
+    println!("  Total time: {:.2}s", elapsed.as_secs_f64());
+    println!("  Per gradient: {per_gradient:.1}ns");
+    println!("  Throughput: {:.1}M gradients/sec", 1_000.0 / per_gradient);
+
+    // Save profiling data
     let report = guard.report().build()?;
 
+    // Flamegraph
     let mut file = File::create("profiling_results/autodiff_optimized_flamegraph.svg")?;
     report.flamegraph(&mut file)?;
 
+    // Protobuf
     let profile = report.pprof()?;
     let mut pb_file = File::create("profiling_results/autodiff_optimized.pb")?;
     let mut content = Vec::new();
     profile.encode(&mut content)?;
     pb_file.write_all(&content)?;
 
-    common::generate_text_reports(&report, "autodiff_optimized")?;
-
     Ok(())
 }
 
-fn profile_direct_compilation() -> Result<(), Box<dyn std::error::Error>> {
-    println!("\n3. Direct Compilation Performance");
-    println!("=================================");
+fn profile_transform_overhead() -> Result<(), Box<dyn std::error::Error>> {
+    println!("\n3. Transform Overhead Analysis");
+    println!("==============================");
 
-    println!("Testing direct trace-to-machine-code compilation...");
+    // Compare models with and without transforms
+    let minimal = models::MinimalModel;
+    let transform_heavy = models::TransformHeavyModel;
 
-    // Build traces of varying complexity
-    let trace_sizes = vec![
-        ("Small (1 param)", 1),
-        ("Medium (10 params)", 10),
-        ("Large (100 params)", 100),
-    ];
+    let minimal_adapter = NUTSAutodiffAdapter::new(minimal, 1);
+    let transform_adapter = NUTSAutodiffAdapter::new(transform_heavy, 3);
 
-    for (name, size) in trace_sizes {
-        let mut trace = DirectTrace::new();
-
-        // Build trace with specified number of parameters
-        for i in 0..size {
-            let idx = trace.sample(auto(), "Normal", vec![0.0, 1.0], None);
-            trace.observe(auto(), "Normal", vec![idx], 1.0);
-        }
-
-        // Measure compilation time
-        let start = Instant::now();
-        let mut compiler = DirectCompiler::new();
-        let compiled = compiler.compile(&trace);
-        let compile_time = start.elapsed();
-
-        // Measure execution time
-        let params = vec![0.5; size];
-        let start = Instant::now();
-        for _ in 0..10000 {
-            let (log_prob, grads) = compiled.compute(&params);
-            std::hint::black_box((log_prob, grads));
-        }
-        let exec_time = start.elapsed() / 10000;
-
-        println!(
-            "  {:20} - Compile: {:.1}µs, Execute: {:.1}ns/iter",
-            name,
-            compile_time.as_micros(),
-            exec_time.as_nanos(),
-        );
+    // Measure minimal model
+    let params_minimal = ParameterVector::from_slice(&[0.5]);
+    let start = Instant::now();
+    for _ in 0..10_000 {
+        let (log_prob, grad) = minimal_adapter.log_prob_and_gradient(&params_minimal)?;
+        std::hint::black_box((log_prob, grad));
     }
+    let minimal_time = start.elapsed() / 10_000;
+
+    // Measure transform-heavy model
+    let params_transform = ParameterVector::from_slice(&[0.5, 0.5, 0.5]);
+    let start = Instant::now();
+    for _ in 0..10_000 {
+        let (log_prob, grad) = transform_adapter.log_prob_and_gradient(&params_transform)?;
+        std::hint::black_box((log_prob, grad));
+    }
+    let transform_time = start.elapsed() / 10_000;
+
+    println!("  Minimal (no transforms):     {:.1}ns", minimal_time.as_nanos());
+    println!("  Transform-heavy (3 params):  {:.1}ns", transform_time.as_nanos());
+    println!(
+        "  Transform overhead:          {:.1}ns",
+        (transform_time - minimal_time).as_nanos()
+    );
+    println!(
+        "  Overhead ratio:              {:.1}x",
+        transform_time.as_nanos() as f64 / minimal_time.as_nanos() as f64
+    );
 
     Ok(())
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    println!("===========================================");
-    println!("Profiling Optimized Autodiff Implementation");
-    println!("===========================================");
+    println!("Optimized Autodiff Profiling");
+    println!("============================");
+    println!("Profiling JIT-compiled gradient computation\n");
 
-    // Ensure output directory exists
+    // Create results directory
     std::fs::create_dir_all("profiling_results")?;
 
-    // Profile different aspects
+    // Run profiling tasks
     profile_compilation_overhead()?;
     profile_gradient_computation()?;
-    profile_direct_compilation()?;
+    profile_transform_overhead()?;
 
-    println!("\n✓ Profiling complete!");
-    println!("  Results saved to profiling_results/");
+    println!("\n4. Summary");
+    println!("==========");
+    println!("✓ JIT compilation overhead measured");
+    println!("✓ Gradient computation performance profiled");
+    println!("✓ Transform overhead analyzed");
+    println!("\nResults saved to profiling_results/");
+    println!("\nTo analyze flamegraph:");
+    println!("  open profiling_results/autodiff_optimized_flamegraph.svg");
+    println!("\nTo analyze with pprof:");
+    println!("  go tool pprof -http=:8080 profiling_results/autodiff_optimized.pb");
 
     Ok(())
 }

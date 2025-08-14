@@ -6,13 +6,11 @@
 #![allow(clippy::arithmetic_side_effects)] // Mathematical operations are bounded
 #![allow(clippy::indexing_slicing)] // Array indices are compile-time constants
 
+use aleator::autodiff::distributions::{gamma, normal};
 use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::{NutsConfig, NutsSampler};
-use aleator_core::{
-    Context, ContextError, Program,
-    distributions::{gamma, normal},
-};
+use aleator_core::{ContextError, Program};
 use tracing::info;
 
 /// Robust regression model using Student-t likelihood.
@@ -56,7 +54,7 @@ impl Program<GradientContext> for RobustRegressionModel {
 
         // Global scale parameter (log-transformed for stability)
         let log_sigma = ctx.sample("log_sigma", &normal(0.0, 1.0))?;
-        let sigma = log_sigma.exp();
+        let sigma = log_sigma.exp(None);
 
         // Student-t likelihood via scale-mixture representation
         // Each observation gets a variance scaling factor
@@ -67,12 +65,14 @@ impl Program<GradientContext> for RobustRegressionModel {
 
             // Observation with scaled variance
             // y_i ~ N(alpha + beta*x, sigma/sqrt(lambda_i))
-            let mean = beta.mul_add(x, alpha);
-            let scaled_sigma = sigma / lambda.sqrt();
+            #[allow(clippy::redundant_clone)] // Value types require clone for reuse
+            let mean = beta.clone() * x.into() + alpha.clone();
+            #[allow(clippy::redundant_clone)] // Value types require clone for reuse
+            let scaled_sigma = sigma.clone() / lambda.sqrt(None);
             ctx.observe(("y", i), &normal(mean, scaled_sigma), y)?;
         }
 
-        Ok(alpha)
+        Ok(alpha.into_immediate())
     }
 }
 

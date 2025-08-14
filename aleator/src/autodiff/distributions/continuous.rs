@@ -7,7 +7,8 @@ use std::f64::consts::PI;
 
 /// Normal (Gaussian) distribution with Value parameters.
 ///
-/// This mirrors aleator_core::distributions::Normal but works with Value types.
+/// This mirrors `aleator_core::distributions::Normal` but works with Value types.
+/// Uses the same high-performance algorithms including ziggurat sampling.
 #[derive(Clone, Debug)]
 pub struct Normal {
     /// Mean of the distribution
@@ -33,12 +34,10 @@ impl ValueDistribution for Normal {
         let mean = self.mean.as_f64();
         let std = self.std.as_f64();
 
-        // Box-Muller transform
-        let u1 = rng.f64();
-        let u2 = rng.f64();
-        let z = (-2.0 * u1.ln()).sqrt() * (2.0 * PI * u2).cos();
-
-        Value::immediate(mean + std * z)
+        // Use the same high-performance ziggurat algorithm as aleator-core
+        // This is 3-4x faster than Box-Muller
+        let z = aleator_core::sampling::rng::ziggurat_normal(rng);
+        Value::immediate(z.mul_add(std, mean))
     }
 
     fn log_prob(&self, value: Value) -> Value {
@@ -53,13 +52,24 @@ impl ValueDistribution for Normal {
             let std = self.std.as_f64();
 
             let z = (x - mean) / std;
-            let log_prob = -0.5 * z * z - std.ln() - 0.5 * (2.0 * PI).ln();
+            let log_prob = 0.5f64.mul_add(-(2.0 * PI).ln(), (-0.5 * z).mul_add(z, -std.ln()));
 
             Value::immediate(log_prob)
         } else {
-            // In recording mode, we'd build graph operations
-            // For now, placeholder
-            todo!("Graph-based log_prob computation")
+            // Graph-based log_prob computation for autodiff
+            // log p(x | μ, σ) = -0.5 * log(2π) - log(σ) - 0.5 * ((x - μ) / σ)²
+
+            use std::f64::consts::PI;
+
+            let diff = value - self.mean.clone();
+            let z = diff / self.std.clone();
+            let z_squared = z.clone() * z;
+
+            let log_2pi = Value::immediate((2.0 * PI).ln());
+            let log_std = self.std.clone().ln(None);
+            let half_z_squared = Value::immediate(0.5) * z_squared;
+
+            Value::immediate(-0.5) * log_2pi - log_std - half_z_squared
         }
     }
 
@@ -70,7 +80,7 @@ impl ValueDistribution for Normal {
 
 /// Factory function for creating a normal distribution.
 ///
-/// This mirrors aleator_core::distributions::normal but accepts Value types.
+/// This mirrors `aleator_core::distributions::normal` but accepts Value types.
 pub fn normal(mean: impl Into<Value>, std: impl Into<Value>) -> Normal {
     Normal::new(mean, std)
 }
@@ -99,34 +109,11 @@ impl ValueDistribution for Gamma {
         // Extract f64 values for sampling
         let shape = self.shape.as_f64();
         let rate = self.rate.as_f64();
+        let scale = 1.0 / rate; // aleator-core uses scale parameterization
 
-        // Marsaglia and Tsang's method for shape >= 1
-        if shape >= 1.0 {
-            let d = shape - 1.0 / 3.0;
-            let c = 1.0 / (9.0 * d).sqrt();
-
-            loop {
-                let z = loop {
-                    let v = 1.0 + c * rng.f64() * 2.0 - 1.0;
-                    if v > 0.0 {
-                        break v.powi(3);
-                    }
-                };
-
-                let u = rng.f64();
-                if u < 1.0 - 0.0331 * z.powi(2) {
-                    return Value::immediate(d * z / rate);
-                }
-
-                if u.ln() < 0.5 * z + d * (1.0 - z + z.ln()) {
-                    return Value::immediate(d * z / rate);
-                }
-            }
-        } else {
-            // For shape < 1, use Ahrens-Dieter acceptance-rejection
-            let sample = Self::new(shape + 1.0, rate).sample(rng);
-            Value::immediate(sample.as_f64() * rng.f64().powf(1.0 / shape))
-        }
+        // Use the same high-performance algorithm as aleator-core
+        let sample = aleator_core::sampling::rng::gamma_with_rng(shape, scale, rng);
+        Value::immediate(sample)
     }
 
     fn log_prob(&self, value: Value) -> Value {
@@ -139,11 +126,26 @@ impl ValueDistribution for Gamma {
                 return Value::immediate(f64::NEG_INFINITY);
             }
 
-            let log_prob = shape * rate.ln() + (shape - 1.0) * x.ln() - rate * x - aleator_core::math::log_gamma(shape);
+            let log_prob = rate.mul_add(-x, shape.mul_add(rate.ln(), (shape - 1.0) * x.ln()))
+                - aleator_core::math::log_gamma(shape);
 
             Value::immediate(log_prob)
         } else {
-            todo!("Graph-based log_prob computation")
+            // Graph-based log_prob computation for autodiff
+            // log p(x | shape, rate) = shape * log(rate) + (shape - 1) * log(x) - rate * x - log Γ(shape)
+
+            let log_x = value.clone().ln(None);
+            let log_rate = self.rate.clone().ln(None);
+            let shape_minus_one = self.shape.clone() - Value::immediate(1.0);
+
+            let first_term = self.shape.clone() * log_rate;
+            let second_term = shape_minus_one * log_x;
+            let third_term = self.rate.clone() * value;
+
+            // For log_gamma, we can now compute it exactly for both immediate and graph nodes
+            let log_gamma_val = self.shape.clone().log_gamma(None);
+
+            first_term + second_term - third_term - log_gamma_val
         }
     }
 
@@ -181,11 +183,10 @@ impl ValueDistribution for Beta {
         let alpha = self.alpha.as_f64();
         let beta_param = self.beta.as_f64();
 
-        // Sample from two gamma distributions
-        let x = Gamma::new(alpha, 1.0).sample(rng).as_f64();
-        let y = Gamma::new(beta_param, 1.0).sample(rng).as_f64();
-
-        Value::immediate(x / (x + y))
+        // Use the same high-performance algorithm as aleator-core
+        // This includes optimizations for special cases and Cheng's BB algorithm
+        let sample = aleator_core::sampling::rng::beta_with_rng(alpha, beta_param, rng);
+        Value::immediate(sample)
     }
 
     fn log_prob(&self, value: Value) -> Value {
@@ -200,11 +201,36 @@ impl ValueDistribution for Beta {
 
             use aleator_core::math::log_beta;
             let log_beta_val = log_beta(alpha, beta_param);
-            let log_prob = (alpha - 1.0) * x.ln() + (beta_param - 1.0) * (1.0 - x).ln() - log_beta_val;
+            let log_prob = (alpha - 1.0).mul_add(x.ln(), (beta_param - 1.0) * (1.0 - x).ln()) - log_beta_val;
 
             Value::immediate(log_prob)
         } else {
-            todo!("Graph-based log_prob computation")
+            // Graph-based log_prob computation for autodiff
+            // log p(x | α, β) = (α - 1) * log(x) + (β - 1) * log(1 - x) - log B(α, β)
+
+            // For graph nodes, we can't check bounds at compile time,
+            // so we trust that transforms keep values in valid range
+
+            let log_x = value.clone().ln(None);
+            let one_minus_x = Value::immediate(1.0) - value;
+            let log_one_minus_x = one_minus_x.ln(None);
+
+            let alpha_minus_one = self.alpha.clone() - Value::immediate(1.0);
+            let beta_minus_one = self.beta.clone() - Value::immediate(1.0);
+
+            let first_term = alpha_minus_one * log_x;
+            let second_term = beta_minus_one * log_one_minus_x;
+
+            // For log_beta function, use the identity:
+            // log B(α, β) = log Γ(α) + log Γ(β) - log Γ(α + β)
+            // Now we can compute this exactly for both immediate and graph nodes
+            let log_gamma_alpha = self.alpha.clone().log_gamma(None);
+            let log_gamma_beta = self.beta.clone().log_gamma(None);
+            let alpha_plus_beta = self.alpha.clone() + self.beta.clone();
+            let log_gamma_alpha_plus_beta = alpha_plus_beta.log_gamma(None);
+            let log_beta_val = log_gamma_alpha + log_gamma_beta - log_gamma_alpha_plus_beta;
+
+            first_term + second_term - log_beta_val
         }
     }
 
@@ -242,7 +268,7 @@ impl ValueDistribution for Uniform {
         let min = self.min.as_f64();
         let max = self.max.as_f64();
 
-        Value::immediate(min + (max - min) * rng.f64())
+        Value::immediate((max - min).mul_add(rng.f64(), min))
     }
 
     fn log_prob(&self, value: Value) -> Value {
@@ -257,7 +283,14 @@ impl ValueDistribution for Uniform {
                 Value::immediate(f64::NEG_INFINITY)
             }
         } else {
-            todo!("Graph-based log_prob computation")
+            // Graph-based log_prob computation for autodiff
+            // log p(x | min, max) = -log(max - min) if min ≤ x < max, else -∞
+
+            // For graph mode, we can't check bounds at compile time, so we assume
+            // the transform keeps values in valid range and compute -log(max - min)
+            let range = self.max.clone() - self.min.clone();
+            let log_range = range.ln(None);
+            -log_range
         }
     }
 
@@ -328,7 +361,7 @@ mod tests {
         let mut rng = Rng::new();
         for _ in 0..10 {
             let sample = dist.sample(&mut rng).as_f64();
-            assert!(sample >= 0.0 && sample <= 1.0);
+            assert!((0.0..=1.0).contains(&sample));
         }
     }
 
@@ -349,7 +382,7 @@ mod tests {
         let mut rng = Rng::new();
         for _ in 0..10 {
             let sample = dist.sample(&mut rng).as_f64();
-            assert!(sample >= 0.0 && sample < 10.0);
+            assert!((0.0..10.0).contains(&sample));
         }
     }
 }

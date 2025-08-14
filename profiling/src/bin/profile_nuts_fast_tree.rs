@@ -64,8 +64,7 @@ fn profile_tree_building(
             .map(|_| fastrand::f64().mul_add(2.0, -1.0))
             .collect::<Vec<_>>(),
     );
-    let (initial_log_prob, initial_gradient_vec) = model.log_prob_and_gradient(&initial_position)?;
-    let initial_gradient = ParameterVector::from_slice(&initial_gradient_vec);
+    let (initial_log_prob, initial_gradient) = model.log_prob_and_gradient(&initial_position)?;
 
     let initial_state = HamiltonianState {
         position: initial_position,
@@ -177,8 +176,7 @@ fn profile_scaling() -> Result<(), Box<dyn std::error::Error>> {
             let position = ParameterVector::zeros(dim);
             let momentum =
                 ParameterVector::from_slice(&(0..dim).map(|_| fastrand::f64().mul_add(2.0, -1.0)).collect::<Vec<_>>());
-            let (log_prob, gradient_vec) = model.log_prob_and_gradient(&position).unwrap();
-            let gradient = ParameterVector::from_slice(&gradient_vec);
+            let (log_prob, gradient) = model.log_prob_and_gradient(&position).unwrap();
 
             let state = HamiltonianState {
                 position,

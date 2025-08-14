@@ -40,8 +40,9 @@
 //! ```rust,no_run
 //! use aleator::nuts::{NutsSampler, NutsConfig};
 //! use aleator::autodiff::{NUTSAutodiffAdapter, GradientContext};
-//! use aleator::metropolis_hastings::linalg::ParameterVector;
-//! use aleator_core::{Context, ContextError, Program, distributions::normal};
+//! use aleator::linalg::ParameterVector;
+//! use aleator::autodiff::distributions::normal;
+//! use aleator_core::{ContextError, Program};
 //!
 //! // Define probability model as a Program
 //! #[derive(Clone)]
@@ -53,8 +54,8 @@
 //!     fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
 //!         let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
 //!         let sigma = ctx.sample("sigma", &normal(1.0, 0.5))?;
-//!         ctx.observe("x", &normal(mu, sigma), 1.5)?; // observed data
-//!         Ok(mu)
+//!         ctx.observe("x", &normal(mu.clone(), sigma.clone()), 1.5)?; // observed data
+//!         Ok(mu.as_f64())
 //!     }
 //! }
 //!
@@ -85,8 +86,9 @@
 //! ```rust,no_run
 //! use aleator::nuts::{NutsSampler, NutsConfig};
 //! use aleator::autodiff::{NUTSAutodiffAdapter, GradientContext};
-//! use aleator::metropolis_hastings::linalg::ParameterVector;
-//! use aleator_core::{Context, ContextError, Program, distributions::normal};
+//! use aleator::linalg::ParameterVector;
+//! use aleator::autodiff::distributions::normal;
+//! use aleator_core::{ContextError, Program};
 //!
 //! # #[derive(Clone)]
 //! # struct MyProgram;
@@ -94,7 +96,7 @@
 //! #     type Output = f64;
 //! #     fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
 //! #         let x = ctx.sample("x", &normal(0.0, 1.0))?;
-//! #         Ok(x)
+//! #         Ok(x.as_f64())
 //! #     }
 //! # }
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {

@@ -133,27 +133,15 @@ impl LazyProgramConverter {
             });
         }
 
-        // Add constants for fixed observation parameters
-        let mut next_const_idx = 1000;
+        // Process observations
         for (name, dist_type, param_indices, observed) in observations {
-            // Add any constants needed
+            // Resolve parameter indices
+            // Indices >= 1000 represent constants that need to be extracted from the model
             let mut resolved_indices = Vec::new();
             for idx in param_indices {
-                if idx >= 1000 {
-                    // This is a placeholder for a constant
-                    // We'll need more context to resolve the actual value
-                    resolved_indices.push(next_const_idx);
-                    python_ops.push(PythonOperation::Constant {
-                        value: 1.0, // Default value - should be provided
-                        output_index: next_const_idx,
-                    });
-                    #[allow(clippy::arithmetic_side_effects)] // Bounded by model complexity
-                    {
-                        next_const_idx += 1;
-                    }
-                } else {
-                    resolved_indices.push(idx);
-                }
+                // Pass through indices as-is
+                // Indices >= 1000 represent constants that the graph builder will handle
+                resolved_indices.push(idx);
             }
 
             python_ops.push(PythonOperation::Observe {

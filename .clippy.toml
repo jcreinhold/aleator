@@ -1,0 +1,16 @@
+# Clippy configuration for Aleator
+
+# Don't warn about common mathematical function names
+disallowed-names = []
+
+# Allow larger functions in tests
+too-many-lines-threshold = 150
+
+# Allow more arguments for mathematical functions 
+too-many-arguments-threshold = 8
+
+# Allow larger types for complex mathematical structures
+type-complexity-threshold = 500
+
+# Cognitive complexity is fine for mathematical algorithms
+cognitive-complexity-threshold = 50

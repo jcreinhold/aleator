@@ -14,16 +14,16 @@ impl Value {
     ///
     /// # Gradient
     /// ∂/∂x[sin(x)] = cos(x)
-    pub fn sin(self, builder: Option<&mut GraphBuilder>) -> Value {
-        self.unary_op(OpType::Sin, builder)
+    pub fn sin(self, builder: Option<&mut GraphBuilder>) -> Self {
+        self.unary_op(&OpType::Sin, builder)
     }
 
     /// Cosine function: cos(x)
     ///
     /// # Gradient
     /// ∂/∂x[cos(x)] = -sin(x)
-    pub fn cos(self, builder: Option<&mut GraphBuilder>) -> Value {
-        self.unary_op(OpType::Cos, builder)
+    pub fn cos(self, builder: Option<&mut GraphBuilder>) -> Self {
+        self.unary_op(&OpType::Cos, builder)
     }
 
     /// Tangent function: tan(x)
@@ -34,19 +34,19 @@ impl Value {
     /// ∂/∂x[tan(x)] = sec²(x) = 1 / cos²(x)
     ///
     /// # Note
-    /// This would require adding a Tan OpType or computing via division.
-    pub fn tan(self, mut builder: Option<&mut GraphBuilder>) -> Value {
+    /// This would require adding a Tan `OpType` or computing via division.
+    pub fn tan(self, mut builder: Option<&mut GraphBuilder>) -> Self {
         // For now, compute as sin(x) / cos(x)
         match builder {
             Some(ref mut b) => {
                 let sin_val = self.clone().sin(Some(b));
                 let cos_val = self.cos(Some(b));
-                sin_val.binary_op(cos_val, OpType::Div, Some(b))
+                sin_val.binary_op(cos_val, &OpType::Div, Some(b))
             }
             None => {
                 let sin_val = self.clone().sin(None);
                 let cos_val = self.cos(None);
-                sin_val.binary_op(cos_val, OpType::Div, None)
+                sin_val.binary_op(cos_val, &OpType::Div, None)
             }
         }
     }
@@ -55,17 +55,17 @@ impl Value {
 // Context-aware trigonometric methods
 impl Value {
     /// Sine with automatic builder access.
-    pub fn sin_ctx(self, ctx: &mut GradientContext) -> Result<Value, aleator_core::ContextError> {
+    pub fn sin_ctx(self, ctx: &mut GradientContext) -> Result<Self, aleator_core::ContextError> {
         ctx.apply_value_operation(|builder| self.sin(builder))
     }
 
     /// Cosine with automatic builder access.
-    pub fn cos_ctx(self, ctx: &mut GradientContext) -> Result<Value, aleator_core::ContextError> {
+    pub fn cos_ctx(self, ctx: &mut GradientContext) -> Result<Self, aleator_core::ContextError> {
         ctx.apply_value_operation(|builder| self.cos(builder))
     }
 
     /// Tangent with automatic builder access.
-    pub fn tan_ctx(self, ctx: &mut GradientContext) -> Result<Value, aleator_core::ContextError> {
+    pub fn tan_ctx(self, ctx: &mut GradientContext) -> Result<Self, aleator_core::ContextError> {
         ctx.apply_value_operation(|builder| self.tan(builder))
     }
 }

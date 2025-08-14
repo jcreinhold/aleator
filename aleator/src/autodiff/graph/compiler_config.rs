@@ -26,15 +26,15 @@ pub struct CompilerConfig {
 /// JIT compilation optimization level.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OptLevel {
-    /// No optimization (opt_level=0).
+    /// No optimization (`opt_level=0`).
     /// Fast compilation but slower runtime. Good for debugging.
     Debug,
 
-    /// Balanced optimization (opt_level=1).
+    /// Balanced optimization (`opt_level=1`).
     /// Good compile time vs runtime trade-off.
     Balanced,
 
-    /// Maximum optimization (opt_level=2).
+    /// Maximum optimization (`opt_level=2`).
     /// Slowest compilation but fastest runtime. Use for production.
     Maximum,
 }
@@ -134,11 +134,11 @@ impl CompilerConfig {
 }
 
 // Type aliases for backward compatibility
-/// Alias for backward compatibility - use CompilerConfig directly.
+/// Alias for backward compatibility - use `CompilerConfig` directly.
 pub type OptimizationConfig = CompilerConfig;
-/// Alias for backward compatibility - use CompilerConfig directly.
+/// Alias for backward compatibility - use `CompilerConfig` directly.
 pub type SafetyConfig = CompilerConfig;
-/// Alias for backward compatibility - use CompilerConfig directly.
+/// Alias for backward compatibility - use `CompilerConfig` directly.
 pub type ConfigBuilder = CompilerConfig;
 
 // Deprecated types kept to prevent compilation errors

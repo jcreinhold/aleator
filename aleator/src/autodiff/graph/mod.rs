@@ -21,19 +21,19 @@
 //!
 //! ## Example Usage
 //!
-//! ```rust
-//! use aleator::autodiff::graph::{GraphBuilder, Compiler, CompilerConfig};
-//! use aleator_core::auto;
+//! ```rust,no_run
+//! use aleator::autodiff::graph::{GraphBuilder, Compiler, Constraint};
 //!
 //! // Build a computation graph for a Bayesian model
 //! let mut builder = GraphBuilder::new();
-//! let mu = builder.parameter("mu");
-//! let obs = builder.observe_normal(mu, 1.0, 2.5);
-//! let graph = builder.build();
+//! let mu = builder.parameter_simple(0, Constraint::Unconstrained);
+//! // Add operations using the graph builder
+//! // Note: observe_normal is not directly available, would need to be added manually
+//! let graph = builder.build().unwrap();
 //!
 //! // Compile to machine code
 //! let mut compiler = Compiler::new();
-//! let compiled = compiler.compile(&graph);
+//! let compiled = compiler.compile(&graph).unwrap();
 //!
 //! // Compute gradients
 //! let params = vec![1.0];

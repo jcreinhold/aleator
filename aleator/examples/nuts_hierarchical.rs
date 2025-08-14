@@ -7,10 +7,11 @@
 #![allow(clippy::arithmetic_side_effects)] // Mathematical operations are bounded
 #![allow(clippy::indexing_slicing)] // Array indices are compile-time constants
 
+use aleator::autodiff::distributions::normal;
 use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::{NutsConfig, NutsSampler};
-use aleator_core::{Context, ContextError, Program, distributions::normal};
+use aleator_core::{ContextError, Program};
 use tracing::info;
 
 /// Eight Schools hierarchical model.
@@ -53,18 +54,19 @@ impl Program<GradientContext> for EightSchoolsModel {
         // log(tau): log of between-school standard deviation
         // We use log-transform to ensure tau > 0
         let log_tau = ctx.sample("log_tau", &normal(0.0, 2.0))?;
-        let tau = log_tau.exp();
+        let tau = log_tau.exp(None);
 
         // School-specific effects
         // theta[j] ~ N(mu, tau) for each school j
         for j in 0..n_schools {
-            let theta_j = ctx.sample(("theta", j), &normal(mu, tau))?;
+            #[allow(clippy::redundant_clone)] // Value types require clone for reuse
+            let theta_j = ctx.sample(("theta", j), &normal(mu.clone(), tau.clone()))?;
 
             // Likelihood: observed effect ~ N(theta[j], sigma[j])
             ctx.observe(("y", j), &normal(theta_j, self.sigma_obs[j]), self.y_obs[j])?;
         }
 
-        Ok(mu) // Return value doesn't affect inference
+        Ok(mu.into_immediate()) // Return value doesn't affect inference
     }
 }
 
@@ -82,7 +84,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Create the model
     let model = EightSchoolsModel::new();
-    let n_schools = 8;
 
     // Create autodiff adapter for NUTS
     // 10 parameters: mu, log_tau, and 8 school-specific theta values

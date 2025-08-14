@@ -3,15 +3,17 @@
 //! This example shows how to use the invisible autodiff system
 //! with NUTS for efficient gradient-based sampling.
 
+#![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::doc_markdown)]
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::uninlined_format_args)]
 #![allow(clippy::redundant_clone)]
 
+use aleator::autodiff::distributions::normal;
 use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::{NutsConfig, NutsSampler};
-use aleator_core::{Context, ContextError, Program, distributions::normal};
+use aleator_core::{ContextError, Program};
 
 /// A simple Bayesian linear regression model.
 ///
@@ -34,11 +36,11 @@ impl Program<GradientContext> for BayesianLinearRegression {
 
         // Likelihood for each data point
         for (i, (&x, &y)) in self.x_data.iter().zip(self.y_data.iter()).enumerate() {
-            let mean = beta * x;
+            let mean = beta.clone() * x.into();
             ctx.observe(("y", i), &normal(mean, self.sigma), y)?;
         }
 
-        Ok(beta)
+        Ok(beta.into_immediate())
     }
 }
 

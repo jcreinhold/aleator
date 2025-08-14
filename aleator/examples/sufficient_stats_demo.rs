@@ -51,7 +51,7 @@ fn main() {
             {
                 let n = count as f64;
                 let mean = sum / n;
-                let variance = mean.mul_add(-mean, sum_of_squares / n);
+                let _variance = mean.mul_add(-mean, sum_of_squares / n);
                 // This is a simplified computation for demo purposes
                 stats_total += (-0.5 * n).mul_add(
                     (2.0 * std::f64::consts::PI * sigma * sigma).ln(),

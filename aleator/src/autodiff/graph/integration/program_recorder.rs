@@ -1,7 +1,7 @@
-//! Program recording utilities using the unified GradientContext.
+//! Program recording utilities using the unified `GradientContext`.
 //!
 //! This module provides functions to record programs into computation graphs
-//! using the GradientContext in recording mode.
+//! using the `GradientContext` in recording mode.
 
 use super::super::graph::ComputationGraph;
 use crate::autodiff::GradientContext;
@@ -16,9 +16,30 @@ where
     P: Program<GradientContext>,
 {
     let mut ctx = GradientContext::new_recording();
-    program
-        .run(&mut ctx)
-        .map_err(|e| crate::autodiff::error::AutodiffError::Context(e))?;
+
+    // The fundamental issue: We need to provide &mut GraphBuilder to Value::with_builder
+    // while also passing &mut ctx to program.run(). Since GraphBuilder lives inside ctx,
+    // this creates a borrow conflict that Rust cannot resolve.
+    //
+    // We use unsafe to work around this limitation. This is sound because:
+    // 1. We own ctx for the entire duration
+    // 2. The GraphBuilder pointer remains valid throughout program.run()
+    // 3. No other code can access the GraphBuilder during this time
+    // 4. We immediately restore normal ownership after the callback
+
+    let builder_ptr = ctx.graph_builder_mut().ok_or_else(|| {
+        crate::autodiff::error::AutodiffError::Compilation(
+            "Graph builder not initialized in recording mode".to_string(),
+        )
+    })? as *mut _;
+
+    let result = unsafe {
+        // SAFETY: builder_ptr points to ctx.graph_builder which remains valid
+        // for the entire duration of program.run() since we own ctx
+        crate::autodiff::value::Value::with_builder(&mut *builder_ptr, || program.run(&mut ctx))
+    };
+
+    result.map_err(crate::autodiff::error::AutodiffError::Context)?;
     ctx.into_graph()
 }
 

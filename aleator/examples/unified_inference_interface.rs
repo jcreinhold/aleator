@@ -40,18 +40,23 @@ impl Program<GradientContext> for NormalModel {
 
     fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
         // Prior on mean
-        let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
+        let mu = ctx.sample("mu", &aleator::autodiff::distributions::normal(0.0, 10.0))?;
 
         // Prior on standard deviation (log-normal for positivity)
-        let log_sigma = ctx.sample("log_sigma", &normal(0.0, 1.0))?;
-        let sigma = log_sigma.exp();
+        let log_sigma = ctx.sample("log_sigma", &aleator::autodiff::distributions::normal(0.0, 1.0))?;
+        let sigma = log_sigma.exp(None);
 
         // Likelihood for observations
         for (i, &obs) in self.observations.iter().enumerate() {
-            ctx.observe(format!("obs_{i}"), &normal(mu, sigma), obs)?;
+            #[allow(clippy::redundant_clone)] // Value types require clone for reuse
+            ctx.observe(
+                format!("obs_{i}"),
+                &aleator::autodiff::distributions::normal(mu.clone(), sigma.clone()),
+                obs,
+            )?;
         }
 
-        Ok(mu)
+        Ok(mu.into_immediate())
     }
 }
 
