@@ -52,6 +52,7 @@
 
 // Core graph infrastructure
 pub mod graph;
+pub mod graph_compiler;
 pub mod node;
 pub mod python_bridge;
 pub mod recording;
@@ -82,6 +83,7 @@ pub use trace::DirectTrace;
 
 // Graph infrastructure exports
 pub use graph::{ComputationGraph, GraphBuilder, GraphError};
+pub use graph_compiler::{GraphCompiledGradient, GraphCompiler};
 pub use node::{Constraint, Distribution, Node, NodeId, OpType};
 pub use python_bridge::{LazyProgramToGraph, PythonOperation};
 pub use recording::{RecordingContext, Value};
