@@ -16,8 +16,8 @@
 #![allow(clippy::indexing_slicing)]
 
 use aleator::auto_indexed;
-use aleator::autodiff::graph::{DirectCompiler, DirectTrace, TracingContext, record_program_to_trace};
-use aleator::autodiff::{GradientContext, GradientEngine, NUTSAutodiffAdapter};
+use aleator::autodiff::graph::{DirectCompiler, DirectTrace, TracingContext};
+use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::LogProbabilityModel;
 use aleator_core::distributions::{beta, gamma, normal, uniform};
@@ -26,12 +26,13 @@ use aleator_profiling::common;
 use pprof::protos::Message;
 use std::fs::File;
 use std::io::Write;
-use std::sync::Arc;
 use std::time::Instant;
 
 /// Test different model complexities to profile various aspects
 mod models {
-    use super::*;
+    use super::{
+        Context, ContextError, GradientContext, Program, TracingContext, auto_indexed, beta, gamma, normal, uniform,
+    };
 
     /// Minimal model for baseline measurements
     #[derive(Clone)]
@@ -87,7 +88,7 @@ mod models {
         }
     }
 
-    /// Model that can be traced to DirectTrace directly
+    /// Model that can be traced to `DirectTrace` directly
     pub fn minimal_model_direct(ctx: &mut TracingContext) -> Result<f64, ContextError> {
         let x = ctx.sample("x", &normal(0.0, 1.0))?;
         ctx.observe("obs", &normal(x, 1.0), 2.0)?;
@@ -144,7 +145,7 @@ fn profile_compilation_overhead() -> Result<(), Box<dyn std::error::Error>> {
         let compile_time = start.elapsed();
 
         // Measure execution time
-        let params = ParameterVector::from_slice(&vec![0.5; 10]);
+        let params = ParameterVector::from_slice(&[0.5; 10]);
         let start = Instant::now();
         for _ in 0..1000 {
             let (log_prob, grad) = adapter.log_prob_and_gradient(&params)?;

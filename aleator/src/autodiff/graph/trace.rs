@@ -95,6 +95,13 @@ pub enum TraceOp {
         /// Index where result is stored
         result_idx: usize,
     },
+    /// Load a constant value
+    Constant {
+        /// The constant value
+        value: f64,
+        /// Index in trace where result is stored
+        result_idx: usize,
+    },
 }
 
 /// Direct trace - just a sequence of operations.
@@ -175,6 +182,14 @@ impl DirectTrace {
             param_indices,
             observed_category,
         });
+    }
+
+    /// Add a constant value to the trace.
+    pub fn add_constant(&mut self, value: f64) -> usize {
+        // Use a simple incrementing index strategy
+        let result_idx = self.operations.len() + self.num_params;
+        self.operations.push(TraceOp::Constant { value, result_idx });
+        result_idx
     }
 
     /// Get the operations.

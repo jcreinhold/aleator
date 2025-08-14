@@ -55,18 +55,15 @@ fn test_simple_normal_gradient() {
     );
 
     // Compare gradients
-    println!("Analytical gradient: {:?}", grads);
-    println!("Finite difference:   {:?}", fd_grads);
+    println!("Analytical gradient: {grads:?}");
+    println!("Finite difference:   {fd_grads:?}");
 
     // Check they're close (relative tolerance)
     for (analytical, finite_diff) in grads.iter().zip(fd_grads.iter()) {
         let rel_error = (analytical - finite_diff).abs() / finite_diff.abs().max(1e-10);
         assert!(
             rel_error < 0.01,
-            "Gradient mismatch: analytical={}, finite_diff={}, rel_error={}",
-            analytical,
-            finite_diff,
-            rel_error
+            "Gradient mismatch: analytical={analytical}, finite_diff={finite_diff}, rel_error={rel_error}"
         );
     }
 
@@ -108,8 +105,8 @@ fn test_gamma_with_transform_gradient() {
     );
 
     println!("Gamma with transform:");
-    println!("  Analytical gradient: {:?}", grads);
-    println!("  Finite difference:   {:?}", fd_grads);
+    println!("  Analytical gradient: {grads:?}");
+    println!("  Finite difference:   {fd_grads:?}");
 
     // NOTE: The simplified graph compiler doesn't fully handle Gamma distributions yet
     // This is a known limitation that would be addressed in a full implementation
@@ -120,7 +117,7 @@ fn test_gamma_with_transform_gradient() {
 
         // Log the difference for debugging
         let rel_error = (analytical - finite_diff).abs() / finite_diff.abs().max(1e-10);
-        println!("  Relative error: {} (known limitation)", rel_error);
+        println!("  Relative error: {rel_error} (known limitation)");
     }
 
     println!("✓ Gamma model with exp transform compiles (gradient accuracy limited)");
@@ -157,8 +154,8 @@ fn test_dependent_model_gradients() {
     let (log_prob, grads) = compiled.compute(&params);
 
     println!("Dependent model:");
-    println!("  Log prob: {}", log_prob);
-    println!("  Gradients: {:?}", grads);
+    println!("  Log prob: {log_prob}");
+    println!("  Gradients: {grads:?}");
 
     // Check gradients are finite and reasonable
     assert!(log_prob.is_finite(), "Log prob should be finite");
@@ -176,17 +173,14 @@ fn test_dependent_model_gradients() {
         epsilon,
     );
 
-    println!("  Finite difference: {:?}", fd_grads);
+    println!("  Finite difference: {fd_grads:?}");
 
     // More lenient check for complex model
     for (analytical, finite_diff) in grads.iter().zip(fd_grads.iter()) {
         let rel_error = (analytical - finite_diff).abs() / finite_diff.abs().max(1e-10);
         assert!(
             rel_error < 0.1, // 10% tolerance for complex model
-            "Gradient mismatch: analytical={}, finite_diff={}, rel_error={}",
-            analytical,
-            finite_diff,
-            rel_error
+            "Gradient mismatch: analytical={analytical}, finite_diff={finite_diff}, rel_error={rel_error}"
         );
     }
 
@@ -217,8 +211,8 @@ fn test_beta_unit_interval_gradient() {
     let (log_prob, grads) = compiled.compute(&params);
 
     println!("Beta with sigmoid transform:");
-    println!("  Log prob: {}", log_prob);
-    println!("  Gradient: {:?}", grads);
+    println!("  Log prob: {log_prob}");
+    println!("  Gradient: {grads:?}");
 
     assert!(log_prob.is_finite());
     assert!(grads[0].is_finite());

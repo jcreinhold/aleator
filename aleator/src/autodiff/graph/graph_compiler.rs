@@ -53,7 +53,7 @@ impl GraphCompiledGradient {
 ///
 /// This compiler bridges our computation graph representation with the existing
 /// Cranelift-based compiler. We traverse the graph in topological order, convert
-/// nodes to trace operations, and then use the existing DirectCompiler.
+/// nodes to trace operations, and then use the existing `DirectCompiler`.
 pub struct GraphCompiler {
     /// The underlying direct compiler
     direct_compiler: super::DirectCompiler,
@@ -81,7 +81,7 @@ impl GraphCompiler {
     /// 1. Forward pass: Evaluate the graph to compute log probability
     /// 2. Backward pass: Compute gradients using reverse-mode autodiff
     ///
-    /// The key insight is that we can reuse the existing DirectCompiler
+    /// The key insight is that we can reuse the existing `DirectCompiler`
     /// by converting our graph operations to trace operations.
     pub fn compile(&mut self, graph: &ComputationGraph) -> Result<GraphCompiledGradient, AutodiffError> {
         // Validate the graph first
@@ -106,12 +106,12 @@ impl GraphCompiler {
         })
     }
 
-    /// Convert a computation graph to a DirectTrace.
+    /// Convert a computation graph to a `DirectTrace`.
     ///
     /// # Design Rationale
     ///
     /// Rather than reimplementing the entire compilation pipeline, we convert
-    /// our graph representation to the existing DirectTrace format. This allows
+    /// our graph representation to the existing `DirectTrace` format. This allows
     /// us to reuse all the optimization and code generation logic.
     fn graph_to_trace(&self, graph: &ComputationGraph, order: &[NodeId]) -> Result<super::DirectTrace, AutodiffError> {
         let mut trace = super::DirectTrace::new();
@@ -122,7 +122,7 @@ impl GraphCompiler {
         for &node_id in order {
             let node = graph
                 .get_node(node_id)
-                .ok_or_else(|| AutodiffError::GraphConstruction(format!("Missing node {:?}", node_id)))?;
+                .ok_or_else(|| AutodiffError::GraphConstruction(format!("Missing node {node_id:?}")))?;
 
             match node {
                 Node::Parameter {
@@ -150,11 +150,9 @@ impl GraphCompiler {
                     param_count += 1;
                 }
 
-                Node::Constant(_value) => {
-                    // Constants don't need trace operations
-                    // We'll handle them inline when used
-                    // For now, just track a placeholder index
-                    let trace_idx = usize::MAX - node_id.0; // Use a unique placeholder
+                Node::Constant(value) => {
+                    // Add the constant to the trace and get its index
+                    let trace_idx = trace.add_constant(*value);
                     node_to_trace_idx.insert(node_id, trace_idx);
                 }
 
@@ -248,22 +246,14 @@ impl GraphCompiler {
         &self,
         inputs: &[NodeId],
         node_map: &FxHashMap<NodeId, usize>,
-        graph: &ComputationGraph,
+        _graph: &ComputationGraph,
     ) -> Result<Vec<usize>, AutodiffError> {
         inputs
             .iter()
             .map(|&node_id| {
-                // Check if it's a constant
-                if let Some(node) = graph.get_node(node_id) {
-                    if let Node::Constant(_) = node {
-                        // Constants are handled specially
-                        // For now, return a placeholder
-                        return Ok(0);
-                    }
-                }
-
+                // All nodes (including constants) should now have trace indices
                 node_map.get(&node_id).copied().ok_or_else(|| {
-                    AutodiffError::GraphConstruction(format!("Missing trace index for node {:?}", node_id))
+                    AutodiffError::GraphConstruction(format!("Missing trace index for node {node_id:?}"))
                 })
             })
             .collect()

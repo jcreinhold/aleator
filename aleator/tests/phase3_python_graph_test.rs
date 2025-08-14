@@ -4,7 +4,6 @@
 //! into computation graphs that correctly represent the model structure.
 
 use aleator::autodiff::graph::python_bridge::{LazyProgramToGraph, PythonOperation};
-use aleator::autodiff::graph::{Constraint, Distribution, GraphBuilder, OpType};
 
 #[test]
 fn test_simple_python_model_to_graph() {
@@ -226,7 +225,7 @@ fn test_hierarchical_python_model() {
     for i in 0..3 {
         // effect_i ~ Normal(0, 1)
         operations.push(PythonOperation::Sample {
-            name: format!("effect_{}", i),
+            name: format!("effect_{i}"),
             dist_type: "Normal".to_string(),
             params: vec![0.0, 1.0],
             transform: None,
@@ -258,7 +257,7 @@ fn test_hierarchical_python_model() {
 
         // Observe y_i ~ Normal(final, 1)
         operations.push(PythonOperation::Observe {
-            name: format!("y_{}", i),
+            name: format!("y_{i}"),
             dist_type: "Normal".to_string(),
             param_indices: vec![final_idx, 400 + i],
             observed: 1.5 + i as f64,

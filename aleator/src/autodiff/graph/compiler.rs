@@ -314,6 +314,25 @@ impl DirectCompiler {
                     log_prob = builder.ins().fadd(log_prob, log_prob_val);
                 }
 
+                TraceOp::Constant { value, result_idx } => {
+                    // Load constant value
+                    let val = builder.ins().f64const(*value);
+
+                    // Ensure trace_values is large enough
+                    while trace_values.len() <= *result_idx {
+                        trace_values.push(builder.ins().f64const(0.0));
+                    }
+                    #[allow(clippy::indexing_slicing)] // Index guaranteed valid by resize loop above
+                    {
+                        trace_values[*result_idx] = val;
+                    }
+
+                    // Constants don't need transforms
+                    while trace_transforms.len() <= *result_idx {
+                        trace_transforms.push(None);
+                    }
+                }
+
                 _ => {} // Math operations for future
             }
         }

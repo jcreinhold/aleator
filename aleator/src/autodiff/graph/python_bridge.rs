@@ -1,18 +1,18 @@
-//! Bridge between Python LazyProgram and graph-based autodiff.
+//! Bridge between Python `LazyProgram` and graph-based autodiff.
 //!
 //! This module provides the interface for converting Python probabilistic
-//! models (represented as LazyProgram) into computation graphs for gradient
+//! models (represented as `LazyProgram`) into computation graphs for gradient
 //! computation. Following "Simple Made Easy" principles, we keep this conversion
 //! layer thin and focused solely on translation between representations.
 
 use super::graph::ComputationGraph;
-use super::{Distribution, GraphBuilder, NodeId, OpType, RecordingContext};
+use super::{Distribution, GraphBuilder, NodeId, OpType};
 use crate::autodiff::error::AutodiffError;
 use std::collections::HashMap;
 
-/// Represents a symbolic value from the Python LazyProgram.
+/// Represents a symbolic value from the Python `LazyProgram`.
 ///
-/// LazyProgram uses these to track dependencies between operations.
+/// `LazyProgram` uses these to track dependencies between operations.
 #[derive(Debug, Clone)]
 pub enum SymbolicValue {
     /// A constant value
@@ -28,19 +28,25 @@ pub enum SymbolicValue {
     },
 }
 
-/// Converts a LazyProgram specification into a computation graph.
+/// Converts a `LazyProgram` specification into a computation graph.
 ///
 /// This struct handles the translation from Python's symbolic representation
-/// to our graph-based autodiff system. The key insight is that LazyProgram
+/// to our graph-based autodiff system. The key insight is that `LazyProgram`
 /// already tracks dependencies - we just need to translate them into our
 /// graph node format.
 pub struct LazyProgramToGraph {
     /// The graph builder
     builder: GraphBuilder,
-    /// Mapping from LazyProgram value indices to graph NodeIds
+    /// Mapping from `LazyProgram` value indices to graph `NodeIds`
     value_map: HashMap<usize, NodeId>,
     /// Number of parameters in the model
     num_params: usize,
+}
+
+impl Default for LazyProgramToGraph {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl LazyProgramToGraph {
@@ -72,7 +78,7 @@ impl LazyProgramToGraph {
         let constraint = match (dist_type, transform) {
             (_, Some("exp")) => super::Constraint::Positive,
             (_, Some("sigmoid")) => super::Constraint::UnitInterval,
-            ("Gamma", _) | ("Exponential", _) | ("HalfNormal", _) => super::Constraint::Positive,
+            ("Gamma" | "Exponential" | "HalfNormal", _) => super::Constraint::Positive,
             ("Beta", _) => super::Constraint::UnitInterval,
             _ => super::Constraint::Unconstrained,
         };
@@ -81,29 +87,28 @@ impl LazyProgramToGraph {
         let prior = match dist_type {
             "Normal" => {
                 // For dependent normals, we'll handle them differently
-                if param_indices.iter().any(|p| p.is_some()) {
+                if param_indices.iter().any(std::option::Option::is_some) {
                     // This is a dependent distribution, not a prior
                     // We'll handle this in add_observe instead
                     return Err(AutodiffError::UnsupportedDistribution(format!(
-                        "Dependent {} distribution in sample",
-                        dist_type
+                        "Dependent {dist_type} distribution in sample"
                     )));
                 }
                 Distribution::Normal {
-                    mean: params.get(0).copied().unwrap_or(0.0),
+                    mean: params.first().copied().unwrap_or(0.0),
                     std: params.get(1).copied().unwrap_or(1.0),
                 }
             }
             "Gamma" => Distribution::Gamma {
-                shape: params.get(0).copied().unwrap_or(1.0),
+                shape: params.first().copied().unwrap_or(1.0),
                 rate: params.get(1).copied().unwrap_or(1.0),
             },
             "Beta" => Distribution::Beta {
-                alpha: params.get(0).copied().unwrap_or(1.0),
+                alpha: params.first().copied().unwrap_or(1.0),
                 beta: params.get(1).copied().unwrap_or(1.0),
             },
             "Uniform" => Distribution::Uniform {
-                low: params.get(0).copied().unwrap_or(0.0),
+                low: params.first().copied().unwrap_or(0.0),
                 high: params.get(1).copied().unwrap_or(1.0),
             },
             _ => {
@@ -153,7 +158,7 @@ impl LazyProgramToGraph {
     ///
     /// These operations represent dependent relationships between parameters,
     /// like `sigma = 1/sqrt(tau)`. We translate symbolic operations into
-    /// our OpType enum variants.
+    /// our `OpType` enum variants.
     pub fn add_operation(&mut self, op_name: &str, inputs: Vec<NodeId>) -> Result<NodeId, AutodiffError> {
         let op = match op_name {
             "add" => OpType::Add,
@@ -170,8 +175,7 @@ impl LazyProgramToGraph {
             "cos" => OpType::Cos,
             _ => {
                 return Err(AutodiffError::UnsupportedDistribution(format!(
-                    "Unknown operation: {}",
-                    op_name
+                    "Unknown operation: {op_name}"
                 )));
             }
         };
@@ -204,8 +208,8 @@ impl LazyProgramToGraph {
     ///
     /// # Design Rationale
     ///
-    /// LazyProgram uses indices to refer to intermediate values. We need
-    /// to map these to our NodeId system, creating nodes on-demand if needed.
+    /// `LazyProgram` uses indices to refer to intermediate values. We need
+    /// to map these to our `NodeId` system, creating nodes on-demand if needed.
     pub fn get_or_create_node(&mut self, value_idx: usize, value: &SymbolicValue) -> Result<NodeId, AutodiffError> {
         // Check if we already have this value
         if let Some(&node_id) = self.value_map.get(&value_idx) {
@@ -231,7 +235,7 @@ impl LazyProgramToGraph {
                     .iter()
                     .map(|&idx| {
                         self.value_map.get(&idx).copied().ok_or_else(|| {
-                            AutodiffError::GraphConstruction(format!("Missing input node for index {}", idx))
+                            AutodiffError::GraphConstruction(format!("Missing input node for index {idx}"))
                         })
                     })
                     .collect();
@@ -251,7 +255,7 @@ impl LazyProgramToGraph {
 /// # Design Rationale
 ///
 /// Rather than parsing JSON, we define a simple enum that Python can
-/// construct directly. This avoids the serde_json dependency and keeps
+/// construct directly. This avoids the `serde_json` dependency and keeps
 /// the interface clean.
 #[derive(Debug, Clone)]
 pub enum PythonOperation {
@@ -287,7 +291,7 @@ impl LazyProgramToGraph {
     /// This is the main entry point for Python models. We process
     /// operations in order, building up the graph incrementally.
     pub fn from_python_operations(operations: Vec<PythonOperation>) -> Result<ComputationGraph, AutodiffError> {
-        let mut converter = LazyProgramToGraph::new();
+        let mut converter = Self::new();
         let mut index_to_node: HashMap<usize, NodeId> = HashMap::new();
 
         for op in operations {
@@ -316,7 +320,7 @@ impl LazyProgramToGraph {
                         .iter()
                         .map(|&idx| {
                             index_to_node.get(&idx).copied().ok_or_else(|| {
-                                AutodiffError::GraphConstruction(format!("Missing input node for index {}", idx))
+                                AutodiffError::GraphConstruction(format!("Missing input node for index {idx}"))
                             })
                         })
                         .collect();
@@ -335,7 +339,7 @@ impl LazyProgramToGraph {
                         .iter()
                         .map(|&idx| {
                             index_to_node.get(&idx).copied().ok_or_else(|| {
-                                AutodiffError::GraphConstruction(format!("Missing parameter node for index {}", idx))
+                                AutodiffError::GraphConstruction(format!("Missing parameter node for index {idx}"))
                             })
                         })
                         .collect();

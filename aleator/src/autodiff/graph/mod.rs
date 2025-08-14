@@ -53,7 +53,9 @@
 // Core graph infrastructure
 pub mod graph;
 pub mod graph_compiler;
+pub mod lazy_program_converter;
 pub mod node;
+pub mod nuts_graph_adapter;
 pub mod python_bridge;
 pub mod recording;
 
@@ -84,7 +86,9 @@ pub use trace::DirectTrace;
 // Graph infrastructure exports
 pub use graph::{ComputationGraph, GraphBuilder, GraphError};
 pub use graph_compiler::{GraphCompiledGradient, GraphCompiler};
+pub use lazy_program_converter::LazyProgramConverter;
 pub use node::{Constraint, Distribution, Node, NodeId, OpType};
+pub use nuts_graph_adapter::{GraphNUTSAdapter, create_nuts_adapter_from_lazy_program};
 pub use python_bridge::{LazyProgramToGraph, PythonOperation};
 pub use recording::{RecordingContext, Value};
 

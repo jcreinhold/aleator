@@ -33,8 +33,8 @@ fn main() {
         let (log_prob, grads) = compiled.compute(&params);
 
         println!("  ✓ Compiled successfully!");
-        println!("    - Log probability: {}", log_prob);
-        println!("    - Gradient: {:?}", grads);
+        println!("    - Log probability: {log_prob}");
+        println!("    - Gradient: {grads:?}");
 
         // The gradient includes both the observation and the prior
         // For observation: ∂/∂μ Normal(y|μ,σ) = (y-μ)/σ² = (2.5-1)/1 = 1.5
@@ -71,8 +71,8 @@ fn main() {
         let (log_prob, grads) = compiled.compute(&params);
 
         println!("  ✓ Compiled with transforms!");
-        println!("    - Log probability: {}", log_prob);
-        println!("    - Gradient (unconstrained space): {:?}", grads);
+        println!("    - Log probability: {log_prob}");
+        println!("    - Gradient (unconstrained space): {grads:?}");
         println!("    - Transform: sigmoid (maps ℝ → (0,1))");
 
         assert!(log_prob.is_finite(), "Log prob should be finite");
@@ -106,8 +106,8 @@ fn main() {
 
         println!("  ✓ Multiple parameters compiled!");
         println!("    - Parameters: {} (mu, sigma_unconstrained)", params.len());
-        println!("    - Log probability: {}", log_prob);
-        println!("    - Gradients: {:?}", grads);
+        println!("    - Log probability: {log_prob}");
+        println!("    - Gradients: {grads:?}");
 
         assert_eq!(grads.len(), 2, "Should have 2 gradients");
         assert!(grads[0].is_finite(), "mu gradient should be finite");
@@ -125,8 +125,8 @@ fn main() {
 
         // Build a larger model with multiple parameters
         for i in 0..10 {
-            let mean = i as f64;
-            let std = 1.0 + i as f64 * 0.1;
+            let mean = f64::from(i);
+            let std = f64::from(i).mul_add(0.1, 1.0);
             let _param = builder.parameter(Constraint::Unconstrained, Distribution::Normal { mean, std });
         }
 
@@ -140,7 +140,7 @@ fn main() {
 
         println!("  ✓ Large model compiled!");
         println!("    - Parameters: {}", compiled.num_parameters());
-        println!("    - Compilation time: {:?}", compile_time);
+        println!("    - Compilation time: {compile_time:?}");
 
         // Test evaluation performance
         let params = vec![0.0; 10];
@@ -148,8 +148,8 @@ fn main() {
         let (log_prob, grads) = compiled.compute(&params);
         let eval_time = start.elapsed();
 
-        println!("    - Evaluation time: {:?}", eval_time);
-        println!("    - Log probability: {}", log_prob);
+        println!("    - Evaluation time: {eval_time:?}");
+        println!("    - Log probability: {log_prob}");
 
         assert_eq!(grads.len(), 10, "Should have 10 gradients");
     }
