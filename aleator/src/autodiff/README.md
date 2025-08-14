@@ -1,4 +1,59 @@
-# Automatic Differentiation Module for Aleator
+# Automatic Differentiation System
+
+High-performance reverse-mode automatic differentiation for NUTS sampling.
+
+## Current State (IMPORTANT - READ FIRST)
+
+The autodiff system is undergoing simplification to support dependent probabilistic models. There are currently TWO compilation paths that need to be unified:
+
+### 1. Graph-Based Path (NEW - for dependent models)
+```
+Python Model → PythonOperation → ComputationGraph → Compiler → Native Code
+```
+Located in `graph/` subdirectory. Can handle models like:
+```python
+tau = sample("tau", gamma(2, 2))
+sigma = 1 / sqrt(tau)  # Dependency!
+observe("y", normal(mu, sigma), data)
+```
+
+### 2. Direct Path (LEGACY - for simple models only)
+```
+Program → GradientContext → LinearizedOps → CraneliftCompiler → Native Code
+```
+Uses `context.rs` and `nuts_adapter.rs`. Cannot handle dependencies between parameters.
+
+## The Problem
+
+The graph `Compiler` currently converts graphs to `LinearizedOps` (in `graph_to_trace()`), which loses dependency information. This is why dependent model tests fail with `-inf` log probability.
+
+## Directory Structure
+
+- `graph/` - Graph-based autodiff system (NEEDS FIXING)
+  - `backend/` - Cranelift code generation (WORKS)
+  - `config/` - Configuration (OVERCOMPLICATED - needs simplification)
+  - `integration/` - Bridges to Python and NUTS (PARTIALLY WORKING)
+  - Core files:
+    - `node.rs` - Node types (CORRECT)
+    - `graph.rs` - Graph structure (CORRECT)
+    - `builder.rs` - RecordingContext (CORRECT)
+    - `compiler.rs` - Graph compiler (BROKEN - converts to LinearizedOps)
+    - `linearized_ops.rs` - Linear operations (WRONG ABSTRACTION for graphs)
+- `context.rs` - GradientContext for legacy path
+- `nuts_adapter.rs` - NUTS integration for legacy path
+- `error.rs` - Error types
+- `debug.rs` - Debugging utilities
+
+## Planned Fix
+
+1. Make `Compiler` traverse `ComputationGraph` directly and emit Cranelift IR without LinearizedOps
+2. Merge all config modules into single struct
+3. Remove duplicate adapters
+4. Update Python bindings to use graph path exclusively
+
+---
+
+# Original Documentation (for context on design goals)
 
 ## Table of Contents
 

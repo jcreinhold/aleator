@@ -27,8 +27,6 @@ pub enum Node {
         idx: usize,
         /// Transform to apply to get to constrained space
         constraint: Constraint,
-        /// Prior distribution on this parameter
-        prior: Distribution,
     },
 
     /// Constant values.
@@ -111,24 +109,45 @@ pub enum OpType {
     BernoulliLogPmf { observed: bool },
     /// Uniform distribution log-pdf with observed value
     UniformLogPdf { observed: f64 },
+
+    // Distribution log-pdfs for priors
+    /// Normal prior distribution log-pdf: inputs = [param_value, mean, std]
+    NormalPriorLogPdf,
+    /// Gamma prior distribution log-pdf: inputs = [param_value, shape, rate]
+    GammaPriorLogPdf,
+    /// Beta prior distribution log-pdf: inputs = [param_value, alpha, beta]
+    BetaPriorLogPdf,
+    /// Uniform prior distribution log-pdf: inputs = [param_value, low, high]
+    UniformPriorLogPdf,
 }
 
 impl OpType {
     /// Get the number of inputs this operation expects.
     pub fn num_inputs(&self) -> usize {
         match self {
-            // Unary operations
-            Self::Neg | Self::Exp | Self::Log | Self::Sqrt | Self::Inv | Self::Sin | Self::Cos => 1,
+            // Unary operations (1 input)
+            Self::Neg
+            | Self::Exp
+            | Self::Log
+            | Self::Sqrt
+            | Self::Inv
+            | Self::Sin
+            | Self::Cos
+            | Self::BernoulliLogPmf { .. } => 1,
 
-            // Binary operations
-            Self::Add | Self::Sub | Self::Mul | Self::Div | Self::Pow => 2,
+            // Binary operations (2 inputs)
+            Self::Add
+            | Self::Sub
+            | Self::Mul
+            | Self::Div
+            | Self::Pow
+            | Self::NormalLogPdf { .. }
+            | Self::GammaLogPdf { .. }
+            | Self::BetaLogPdf { .. }
+            | Self::UniformLogPdf { .. } => 2,
 
-            // Distribution log-pdfs
-            Self::NormalLogPdf { .. } => 2,    // mean, std
-            Self::GammaLogPdf { .. } => 2,     // shape, rate
-            Self::BetaLogPdf { .. } => 2,      // alpha, beta
-            Self::BernoulliLogPmf { .. } => 1, // probability
-            Self::UniformLogPdf { .. } => 2,   // low, high
+            // Ternary operations (3 inputs) - all prior operations
+            Self::NormalPriorLogPdf | Self::GammaPriorLogPdf | Self::BetaPriorLogPdf | Self::UniformPriorLogPdf => 3,
         }
     }
 
@@ -137,6 +156,7 @@ impl OpType {
     /// Returns gradients with respect to each input.
     /// `output_grad` is the gradient of the loss with respect to this node's output.
     /// `inputs` are the values of the input nodes.
+    #[allow(clippy::indexing_slicing)] // Input count validated by expected_inputs()
     pub fn gradient(&self, output_grad: f64, inputs: &[f64]) -> Vec<f64> {
         match self {
             // Unary operations
@@ -186,8 +206,9 @@ impl OpType {
                 ]
             }
             Self::BetaLogPdf { observed } => {
-                let _alpha = inputs[0];
-                let _beta = inputs[1];
+                // Alpha and beta parameters (unused in simplified gradient)
+                // let _alpha = inputs[0];
+                // let _beta = inputs[1];
                 // Simplified gradient - actual implementation would use digamma
                 vec![
                     output_grad * observed.ln(),         // ∂/∂alpha (approx)
@@ -202,6 +223,43 @@ impl OpType {
             Self::UniformLogPdf { .. } => {
                 // Uniform has zero gradient w.r.t. parameters
                 vec![0.0, 0.0]
+            }
+
+            // Distribution log-pdfs for priors (gradients w.r.t. parameter value and hyperparameters)
+            Self::NormalPriorLogPdf => {
+                let param_value = inputs[0];
+                let mean = inputs[1];
+                let std = inputs[2];
+                let z = (param_value - mean) / std;
+                vec![
+                    output_grad * (-z / std),               // ∂/∂param_value = -(x-μ)/σ²
+                    output_grad * (z / std),                // ∂/∂mean = (x-μ)/σ²
+                    output_grad * z.mul_add(z, -1.0) / std, // ∂/∂std = -1/σ + (x-μ)²/σ³
+                ]
+            }
+            Self::GammaPriorLogPdf => {
+                let param_value = inputs[0];
+                let shape = inputs[1];
+                let rate = inputs[2];
+                vec![
+                    output_grad * (shape - 1.0) / param_value - output_grad * rate, // ∂/∂param_value = (α-1)/x - β
+                    output_grad * (rate.ln() + param_value.ln()), // ∂/∂shape = log(β) + log(x) - ψ(α) (simplified)
+                    output_grad * (shape / rate - param_value),   // ∂/∂rate = α/β - x
+                ]
+            }
+            Self::BetaPriorLogPdf => {
+                let param_value = inputs[0];
+                let alpha = inputs[1];
+                let beta = inputs[2];
+                vec![
+                    output_grad * ((alpha - 1.0) / param_value - (beta - 1.0) / (1.0 - param_value)), // ∂/∂param_value
+                    output_grad * param_value.ln(),         // ∂/∂alpha (simplified)
+                    output_grad * (1.0 - param_value).ln(), // ∂/∂beta (simplified)
+                ]
+            }
+            Self::UniformPriorLogPdf => {
+                // Uniform prior has zero gradient w.r.t. all parameters (when inside bounds)
+                vec![0.0, 0.0, 0.0]
             }
         }
     }
@@ -277,15 +335,13 @@ impl Distribution {
     /// Compute the gradient of the log probability with respect to the value.
     pub fn log_prob_gradient(&self, value: f64) -> f64 {
         match self {
+            #[allow(clippy::suspicious_operation_groupings)] // std * std computes variance σ²
             Self::Normal { mean, std } => -(value - mean) / (std * std),
             Self::Gamma { shape, rate } => (shape - 1.0) / value - rate,
             Self::Beta { alpha, beta } => (alpha - 1.0) / value - (beta - 1.0) / (1.0 - value),
-            Self::Uniform { low, high } => {
-                if value >= *low && value <= *high {
-                    0.0
-                } else {
-                    0.0 // Undefined at boundaries
-                }
+            Self::Uniform { low: _, high: _ } => {
+                // Uniform distribution has zero score everywhere (including boundaries)
+                0.0
             }
         }
     }
@@ -302,7 +358,7 @@ mod tests {
 
         // Test positive (exp transform)
         assert!((Constraint::Positive.transform(0.0) - 1.0).abs() < 1e-10);
-        assert!((Constraint::Positive.transform(1.0) - 2.718281828).abs() < 1e-6);
+        assert!((Constraint::Positive.transform(1.0) - 2.718_281_828).abs() < 1e-6);
 
         // Test unit interval (sigmoid transform)
         assert!((Constraint::UnitInterval.transform(0.0) - 0.5).abs() < 1e-10);

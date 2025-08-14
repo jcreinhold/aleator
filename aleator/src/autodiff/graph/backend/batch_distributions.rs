@@ -11,8 +11,8 @@
 use cranelift::prelude::*;
 use cranelift_frontend::FunctionBuilder;
 
+use super::super::sufficient_stats::SufficientStats;
 use super::math::emit_log_approx;
-use super::sufficient_stats::SufficientStats;
 
 /// Emit Normal distribution batch log PDF and gradient computation using sufficient statistics.
 ///

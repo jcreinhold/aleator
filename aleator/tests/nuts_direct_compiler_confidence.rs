@@ -61,22 +61,18 @@ fn test_nuts_basic_functionality() {
 fn test_direct_compiler_gradients() {
     println!("Testing direct compiler gradient computation...");
 
-    use aleator::autodiff::graph::{DirectCompiler, record_program_with_dimension};
+    use aleator::autodiff::graph::{Compiler, record_program_with_dimension};
 
     let model = ConfidenceModel;
 
     // Record program to trace
-    let (trace, dimension) = record_program_with_dimension(&model).expect("Failed to record program");
+    let (graph, dimension) = record_program_with_dimension(&model, 0).expect("Failed to record program");
 
-    println!(
-        "  Trace: {} operations, {} parameters",
-        trace.operations().len(),
-        dimension
-    );
+    println!("  Graph: {} nodes, {} parameters", graph.num_nodes(), dimension);
 
-    // Compile the trace
-    let mut compiler = DirectCompiler::new();
-    let compiled = compiler.compile(&trace);
+    // Compile the graph
+    let mut compiler = Compiler::new();
+    let compiled = compiler.compile(&graph).expect("Failed to compile graph");
 
     // Test gradient at multiple points
     let test_points = vec![0.0, 1.0, 2.0];

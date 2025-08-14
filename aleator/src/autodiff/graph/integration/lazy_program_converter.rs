@@ -3,7 +3,9 @@
 //! This module bridges the Python bindings' `LazyProgram` representation with
 //! our graph-based autodiff system.
 
-use super::PythonOperation;
+#![allow(missing_docs)]
+
+use super::python_bridge::PythonOperation;
 use crate::autodiff::error::AutodiffError;
 
 /// Simplified representation of `LazyProgram` operations.
@@ -43,9 +45,14 @@ impl LazyProgramConverter {
     ///
     /// This function takes simplified `LazyOperations` and converts them to
     /// the format expected by the graph-based autodiff system.
+    ///
+    /// # Errors
+    /// Returns error if conversion fails or operations are invalid.
     pub fn convert_operations(lazy_ops: Vec<LazyOperation>) -> Result<Vec<PythonOperation>, AutodiffError> {
         let mut python_ops = Vec::new();
-        let _next_constant_index = 1000; // Start with high index for constants
+        // Start with high index for constants (currently unused but may be needed for future indexing)
+        #[allow(clippy::no_effect_underscore_binding)]
+        let _next_constant_index = 1000;
 
         for op in lazy_ops {
             match op {
@@ -80,13 +87,8 @@ impl LazyProgramConverter {
                     let mut resolved_indices = Vec::new();
 
                     for &idx in &param_indices {
-                        if idx < 1000 {
-                            // Regular parameter index
-                            resolved_indices.push(idx);
-                        } else {
-                            // This might be a constant - for now just pass through
-                            resolved_indices.push(idx);
-                        }
+                        // Both regular parameters (<1000) and constants (>=1000) are passed through
+                        resolved_indices.push(idx);
                     }
 
                     python_ops.push(PythonOperation::Observe {
@@ -106,6 +108,9 @@ impl LazyProgramConverter {
     ///
     /// This is a simpler conversion that can be used when we have
     /// direct trace information rather than `LazyProgram` operations.
+    ///
+    /// # Errors
+    /// Returns error if the trace format is invalid or contains unsupported operations.
     pub fn from_trace_format(
         samples: Vec<(String, String, Vec<f64>)>, // (name, dist_type, params)
         observations: Vec<(String, String, Vec<usize>, f64)>, // (name, dist_type, param_indices, observed)
@@ -142,7 +147,10 @@ impl LazyProgramConverter {
                         value: 1.0, // Default value - should be provided
                         output_index: next_const_idx,
                     });
-                    next_const_idx += 1;
+                    #[allow(clippy::arithmetic_side_effects)] // Bounded by model complexity
+                    {
+                        next_const_idx += 1;
+                    }
                 } else {
                     resolved_indices.push(idx);
                 }

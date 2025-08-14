@@ -5,8 +5,10 @@
 //! computation. Following "Simple Made Easy" principles, we keep this conversion
 //! layer thin and focused solely on translation between representations.
 
-use super::graph::ComputationGraph;
-use super::{Distribution, GraphBuilder, NodeId, OpType};
+#![allow(missing_docs)]
+
+use super::super::graph::{ComputationGraph, GraphBuilder};
+use super::super::{Constraint, Distribution, NodeId, OpType};
 use crate::autodiff::error::AutodiffError;
 use std::collections::HashMap;
 
@@ -66,21 +68,22 @@ impl LazyProgramToGraph {
     /// We handle both prior sampling (creates parameters) and dependent
     /// distributions (where parameters depend on other values). The key
     /// is determining the correct constraint and prior distribution.
+    ///
+    /// # Errors
+    /// Returns error if the distribution type is unsupported or parameters are invalid.
     pub fn add_sample(
         &mut self,
         _name: &str,
         dist_type: &str,
-        params: Vec<f64>,
-        param_indices: Vec<Option<usize>>,
+        params: &[f64],
+        param_indices: &[Option<usize>],
         transform: Option<&str>,
     ) -> Result<NodeId, AutodiffError> {
         // Determine constraint from distribution type or explicit transform
         let constraint = match (dist_type, transform) {
-            (_, Some("exp")) => super::Constraint::Positive,
-            (_, Some("sigmoid")) => super::Constraint::UnitInterval,
-            ("Gamma" | "Exponential" | "HalfNormal", _) => super::Constraint::Positive,
-            ("Beta", _) => super::Constraint::UnitInterval,
-            _ => super::Constraint::Unconstrained,
+            (_, Some("exp")) | ("Gamma" | "Exponential" | "HalfNormal", _) => Constraint::Positive,
+            (_, Some("sigmoid")) | ("Beta", _) => Constraint::UnitInterval,
+            _ => Constraint::Unconstrained,
         };
 
         // Create prior distribution
@@ -116,12 +119,48 @@ impl LazyProgramToGraph {
             }
         };
 
-        // Add parameter node
-        let node_id = self.builder.parameter(constraint, prior);
-        self.value_map.insert(self.num_params, node_id);
-        self.num_params += 1;
+        // Add parameter node using new approach - explicit priors
+        let param_node_id = self.builder.parameter_simple(self.num_params, constraint);
 
-        Ok(node_id)
+        // Create explicit prior operation
+        match prior {
+            Distribution::Normal { mean, std } => {
+                let mean_node = self.builder.constant(mean);
+                let std_node = self.builder.constant(std);
+                let _prior_op = self
+                    .builder
+                    .operation(&OpType::NormalPriorLogPdf, &[param_node_id, mean_node, std_node]);
+            }
+            Distribution::Gamma { shape, rate } => {
+                let shape_node = self.builder.constant(shape);
+                let rate_node = self.builder.constant(rate);
+                let _prior_op = self
+                    .builder
+                    .operation(&OpType::GammaPriorLogPdf, &[param_node_id, shape_node, rate_node]);
+            }
+            Distribution::Beta { alpha, beta } => {
+                let alpha_node = self.builder.constant(alpha);
+                let beta_node = self.builder.constant(beta);
+                let _prior_op = self
+                    .builder
+                    .operation(&OpType::BetaPriorLogPdf, &[param_node_id, alpha_node, beta_node]);
+            }
+            Distribution::Uniform { low, high } => {
+                let low_node = self.builder.constant(low);
+                let high_node = self.builder.constant(high);
+                let _prior_op = self
+                    .builder
+                    .operation(&OpType::UniformPriorLogPdf, &[param_node_id, low_node, high_node]);
+            }
+        }
+
+        self.value_map.insert(self.num_params, param_node_id);
+        #[allow(clippy::arithmetic_side_effects)] // Parameter count bounded by model complexity
+        {
+            self.num_params += 1;
+        }
+
+        Ok(param_node_id)
     }
 
     /// Convert an observe operation into graph nodes.
@@ -131,11 +170,14 @@ impl LazyProgramToGraph {
     /// Observations create log-pdf nodes that contribute to the total
     /// log probability. Parameters can be either direct node references
     /// or dependent computations from other nodes.
+    ///
+    /// # Errors
+    /// Returns error if the distribution type is unsupported or parameters are invalid.
     pub fn add_observe(
         &mut self,
         _name: &str,
         dist_type: &str,
-        param_nodes: Vec<NodeId>,
+        param_nodes: &[NodeId],
         observed: f64,
     ) -> Result<NodeId, AutodiffError> {
         let op = match dist_type {
@@ -149,7 +191,7 @@ impl LazyProgramToGraph {
             _ => return Err(AutodiffError::UnsupportedDistribution(dist_type.to_string())),
         };
 
-        Ok(self.builder.operation(op, param_nodes))
+        Ok(self.builder.operation(&op, param_nodes))
     }
 
     /// Add a computational operation.
@@ -159,7 +201,10 @@ impl LazyProgramToGraph {
     /// These operations represent dependent relationships between parameters,
     /// like `sigma = 1/sqrt(tau)`. We translate symbolic operations into
     /// our `OpType` enum variants.
-    pub fn add_operation(&mut self, op_name: &str, inputs: Vec<NodeId>) -> Result<NodeId, AutodiffError> {
+    ///
+    /// # Errors
+    /// Returns error if the operation is unsupported or input nodes are invalid.
+    pub fn add_operation(&mut self, op_name: &str, inputs: &[NodeId]) -> Result<NodeId, AutodiffError> {
         let op = match op_name {
             "add" => OpType::Add,
             "subtract" | "sub" => OpType::Sub,
@@ -189,7 +234,7 @@ impl LazyProgramToGraph {
             });
         }
 
-        Ok(self.builder.operation(op, inputs))
+        Ok(self.builder.operation(&op, inputs))
     }
 
     /// Add a constant value.
@@ -198,6 +243,9 @@ impl LazyProgramToGraph {
     }
 
     /// Build the final computation graph.
+    ///
+    /// # Errors
+    /// Returns error if the graph construction fails or contains invalid references.
     pub fn build(self) -> Result<ComputationGraph, AutodiffError> {
         self.builder
             .build()
@@ -210,6 +258,9 @@ impl LazyProgramToGraph {
     ///
     /// `LazyProgram` uses indices to refer to intermediate values. We need
     /// to map these to our `NodeId` system, creating nodes on-demand if needed.
+    ///
+    /// # Errors
+    /// Returns error if the value cannot be converted to a node.
     pub fn get_or_create_node(&mut self, value_idx: usize, value: &SymbolicValue) -> Result<NodeId, AutodiffError> {
         // Check if we already have this value
         if let Some(&node_id) = self.value_map.get(&value_idx) {
@@ -225,7 +276,7 @@ impl LazyProgramToGraph {
                     .get(param_idx)
                     .copied()
                     .ok_or_else(|| AutodiffError::ParameterCount {
-                        expected: *param_idx + 1,
+                        expected: param_idx.saturating_add(1),
                         actual: self.num_params,
                     })?
             }
@@ -240,7 +291,7 @@ impl LazyProgramToGraph {
                     })
                     .collect();
 
-                self.add_operation(op, input_nodes?)?
+                self.add_operation(op, &input_nodes?)?
             }
         };
 
@@ -290,6 +341,9 @@ impl LazyProgramToGraph {
     ///
     /// This is the main entry point for Python models. We process
     /// operations in order, building up the graph incrementally.
+    ///
+    /// # Errors
+    /// Returns error if any operation is invalid or the graph cannot be built.
     pub fn from_python_operations(operations: Vec<PythonOperation>) -> Result<ComputationGraph, AutodiffError> {
         let mut converter = Self::new();
         let mut index_to_node: HashMap<usize, NodeId> = HashMap::new();
@@ -302,8 +356,8 @@ impl LazyProgramToGraph {
                     params,
                     transform,
                 } => {
-                    let node_id = converter.add_sample(&name, &dist_type, params, vec![], transform.as_deref())?;
-                    index_to_node.insert(converter.num_params - 1, node_id);
+                    let node_id = converter.add_sample(&name, &dist_type, &params, &[], transform.as_deref())?;
+                    index_to_node.insert(converter.num_params.saturating_sub(1), node_id);
                 }
 
                 PythonOperation::Constant { value, output_index } => {
@@ -325,7 +379,7 @@ impl LazyProgramToGraph {
                         })
                         .collect();
 
-                    let node_id = converter.add_operation(&op_name, input_nodes?)?;
+                    let node_id = converter.add_operation(&op_name, &input_nodes?)?;
                     index_to_node.insert(output_index, node_id);
                 }
 
@@ -344,7 +398,7 @@ impl LazyProgramToGraph {
                         })
                         .collect();
 
-                    converter.add_observe(&name, &dist_type, param_nodes?, observed)?;
+                    converter.add_observe(&name, &dist_type, &param_nodes?, observed)?;
                 }
             }
         }
@@ -363,7 +417,7 @@ mod tests {
 
         // Add a parameter: mu ~ Normal(0, 10)
         let mu = converter
-            .add_sample("mu", "Normal", vec![0.0, 10.0], vec![], None)
+            .add_sample("mu", "Normal", &[0.0, 10.0], &[], None)
             .expect("Should add sample");
 
         // Add constant for sigma
@@ -371,7 +425,7 @@ mod tests {
 
         // Add observation: y ~ Normal(mu, sigma) with y = 2.5
         converter
-            .add_observe("y", "Normal", vec![mu, sigma], 2.5)
+            .add_observe("y", "Normal", &[mu, sigma], 2.5)
             .expect("Should add observe");
 
         let graph = converter.build().expect("Should build graph");
@@ -384,24 +438,24 @@ mod tests {
 
         // tau ~ Gamma(2, 2)
         let tau = converter
-            .add_sample("tau", "Gamma", vec![2.0, 2.0], vec![], None)
+            .add_sample("tau", "Gamma", &[2.0, 2.0], &[], None)
             .expect("Should add tau");
 
         // sigma = 1 / sqrt(tau)
-        let tau_sqrt = converter.add_operation("sqrt", vec![tau]).expect("Should add sqrt");
+        let tau_sqrt = converter.add_operation("sqrt", &[tau]).expect("Should add sqrt");
         let one = converter.add_constant(1.0);
         let sigma = converter
-            .add_operation("div", vec![one, tau_sqrt])
+            .add_operation("div", &[one, tau_sqrt])
             .expect("Should add division");
 
         // mu ~ Normal(0, 10)
         let mu = converter
-            .add_sample("mu", "Normal", vec![0.0, 10.0], vec![], None)
+            .add_sample("mu", "Normal", &[0.0, 10.0], &[], None)
             .expect("Should add mu");
 
         // y ~ Normal(mu, sigma)
         converter
-            .add_observe("y", "Normal", vec![mu, sigma], 1.75)
+            .add_observe("y", "Normal", &[mu, sigma], 1.75)
             .expect("Should add observe");
 
         let graph = converter.build().expect("Should build graph");

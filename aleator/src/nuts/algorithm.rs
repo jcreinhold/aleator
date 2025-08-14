@@ -4,7 +4,7 @@
 //! the same design patterns as `MetropolisHastings` and `SMC`.
 
 use crate::autodiff::GradientContext;
-use crate::autodiff::graph::{CompiledGradient, DirectCompiler, record_program_with_dimension};
+use crate::autodiff::graph::{CompiledGradient, Compiler, record_program_with_dimension};
 use crate::linalg::ParameterVector;
 use crate::nuts::{
     InitializationStrategy, LogProbabilityModel, NutsConfig as InternalNutsConfig, NutsDiagnostics, NutsSampler,
@@ -246,8 +246,8 @@ impl Nuts {
         // Validate configuration
         config.validate().map_err(NutsError::Configuration)?;
 
-        // Record program to trace and determine dimension
-        let (trace, dimension) = record_program_with_dimension(program)
+        // Record program to graph and determine dimension
+        let (graph, dimension) = record_program_with_dimension(program, 0)
             .map_err(|e| NutsError::Configuration(format!("Failed to record program: {e}")))?;
 
         info!(
@@ -255,9 +255,11 @@ impl Nuts {
             config.chains, config.warmup, config.samples, dimension
         );
 
-        // Compile trace to machine code (one-time cost)
-        let mut compiler = DirectCompiler::new();
-        let compiled = compiler.compile(&trace);
+        // Compile graph to machine code (one-time cost)
+        let mut compiler = Compiler::default();
+        let compiled = compiler
+            .compile(&graph)
+            .map_err(|e| NutsError::Configuration(format!("Failed to compile graph: {e}")))?;
         let compiled_arc = Arc::new(compiled);
 
         // Run chains
@@ -364,7 +366,7 @@ fn run_single_chain_direct(
         })
 }
 
-/// Simple wrapper that implements `LogProbabilityModel` using `CompiledGradient`.
+/// Simple wrapper that implements `LogProbabilityModel` using `CraneliftCompiledGradient`.
 ///
 /// This is a temporary bridge until we can remove `LogProbabilityModel` entirely.
 struct DirectCompiledModel {

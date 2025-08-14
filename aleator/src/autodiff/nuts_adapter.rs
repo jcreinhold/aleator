@@ -7,7 +7,7 @@ use std::sync::Arc;
 use aleator_core::Program;
 
 use crate::autodiff::GradientContext;
-use crate::autodiff::graph::{CompiledGradient, DirectCompiler};
+use crate::autodiff::graph::{CompiledGradient, Compiler};
 use crate::linalg::ParameterVector;
 use crate::nuts::{LogProbabilityModel, NutsError, NutsResult};
 
@@ -39,13 +39,13 @@ impl<P: Program<GradientContext> + Clone + Send + Sync + 'static> NUTSAutodiffAd
     ///
     /// Panics if the program cannot be compiled (e.g., unsupported distributions)
     pub fn new(program: P, dimension: usize) -> Self {
-        // Record the program to a trace
+        // Record the program to a graph
         #[allow(clippy::expect_used)] // Program compilation failure is unrecoverable
         let trace = crate::autodiff::graph::record_program_to_trace(&program)
             .expect("Failed to trace program - check that all distributions are supported");
 
         // Verify dimension matches
-        let actual_dimension = trace.num_params();
+        let actual_dimension = trace.num_parameters();
         if actual_dimension != dimension {
             tracing::warn!(
                 "Dimension mismatch: expected {}, got {} from trace",
@@ -54,9 +54,10 @@ impl<P: Program<GradientContext> + Clone + Send + Sync + 'static> NUTSAutodiffAd
             );
         }
 
-        // Compile the trace to machine code
-        let mut compiler = DirectCompiler::new();
-        let compiled = Arc::new(compiler.compile(&trace));
+        // Compile the graph to machine code
+        let mut compiler = Compiler::default();
+        let compiled = compiler.compile(&trace).expect("Failed to compile graph");
+        let compiled = Arc::new(compiled);
 
         Self {
             program,
@@ -127,7 +128,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore] // Ignoring since the implementation is incomplete
+    #[ignore = "Implementation is incomplete"]
     fn test_nuts_adapter_creation() {
         let model = SimpleModel;
         let adapter = NUTSAutodiffAdapter::new(model, 1);

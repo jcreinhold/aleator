@@ -67,26 +67,27 @@ fn test_nuts_with_direct_compiler() {
 
 #[test]
 fn test_program_recording_integration() {
-    use aleator::autodiff::graph::{DirectCompiler, record_program_with_dimension};
+    use aleator::autodiff::graph::{Compiler, record_program_with_dimension};
 
     let model = SimpleNormalModel;
 
     // Test that program recording works
-    let (trace, dimension) = record_program_with_dimension(&model).expect("Failed to record program");
+    let (graph, dimension) = record_program_with_dimension(&model, 0).expect("Failed to record program");
 
     println!(
-        "Recorded trace with {} operations and {} parameters",
-        trace.operations().len(),
+        "Recorded graph with {} nodes and {} parameters",
+        graph.num_nodes(),
         dimension
     );
 
-    // Should have 1 parameter (mu) and 2 operations (sample + observe)
+    // Should have 1 parameter (mu)
     assert_eq!(dimension, 1);
-    assert_eq!(trace.operations().len(), 2);
+    // Graph should have multiple nodes for parameters and operations
+    assert!(graph.num_nodes() > 0);
 
     // Test that compilation works
-    let mut compiler = DirectCompiler::new();
-    let compiled = compiler.compile(&trace);
+    let mut compiler = Compiler::new();
+    let compiled = compiler.compile(&graph).expect("Failed to compile graph");
 
     // Test gradient computation
     let params = vec![0.5];

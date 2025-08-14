@@ -1,0 +1,150 @@
+//! Simplified configuration for high-performance autodiff compilation.
+//!
+//! This module provides performance-critical configuration options that
+//! significantly impact the speed and accuracy of gradient computations.
+
+use cranelift::prelude::Configurable;
+
+/// Performance-critical configuration for the autodiff compiler.
+///
+/// These settings can significantly impact compilation and runtime performance.
+#[derive(Debug, Clone)]
+pub struct CompilerConfig {
+    /// Cranelift JIT optimization level.
+    /// Higher levels produce faster code but take longer to compile.
+    pub opt_level: OptLevel,
+
+    /// Enable safety checks for domain errors (NaN, infinity, etc).
+    /// Costs ~10-20% performance but helps catch numerical issues.
+    pub check_domains: bool,
+
+    /// Enable common subexpression elimination.
+    /// Removes duplicate computations in the generated code.
+    pub enable_cse: bool,
+}
+
+/// JIT compilation optimization level.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OptLevel {
+    /// No optimization (opt_level=0).
+    /// Fast compilation but slower runtime. Good for debugging.
+    Debug,
+
+    /// Balanced optimization (opt_level=1).
+    /// Good compile time vs runtime trade-off.
+    Balanced,
+
+    /// Maximum optimization (opt_level=2).
+    /// Slowest compilation but fastest runtime. Use for production.
+    Maximum,
+}
+
+impl Default for CompilerConfig {
+    fn default() -> Self {
+        Self::fast()
+    }
+}
+
+impl CompilerConfig {
+    /// Create a fast configuration optimized for maximum performance.
+    ///
+    /// This is the best choice for:
+    /// - Production NUTS sampling
+    /// - Large-scale models
+    /// - Performance-critical applications
+    ///
+    /// Uses polynomial approximations with 10-12 decimal places accuracy.
+    pub fn fast() -> Self {
+        Self {
+            opt_level: OptLevel::Maximum,
+            check_domains: false, // No safety checks for maximum speed
+            enable_cse: true,
+        }
+    }
+
+    /// Create a safe configuration with validation and checks.
+    ///
+    /// This is the best choice for:
+    /// - Development and debugging
+    /// - Tracking down numerical issues
+    /// - Validating model correctness
+    ///
+    /// Includes safety checks at ~10-20% performance cost.
+    pub fn safe() -> Self {
+        Self {
+            opt_level: OptLevel::Maximum,
+            check_domains: true, // Include safety checks
+            enable_cse: true,
+        }
+    }
+
+    /// Create a debug configuration with safety checks and minimal optimization.
+    ///
+    /// This is the best choice for:
+    /// - Development and debugging
+    /// - Understanding generated code
+    /// - Tracking down compilation issues
+    pub fn debug() -> Self {
+        Self {
+            opt_level: OptLevel::Debug,
+            check_domains: true, // Full safety checks
+            enable_cse: false,   // Disable for clearer debugging
+        }
+    }
+
+    /// Create a balanced configuration with good speed and safety.
+    pub fn balanced() -> Self {
+        Self {
+            opt_level: OptLevel::Balanced,
+            check_domains: true, // Keep safety checks
+            enable_cse: true,
+        }
+    }
+
+    /// Convert to Cranelift optimization level.
+    pub fn cranelift_opt_level(&self) -> &str {
+        match self.opt_level {
+            OptLevel::Debug => "none",
+            OptLevel::Balanced => "speed",
+            OptLevel::Maximum => "speed_and_size",
+        }
+    }
+
+    /// Apply configuration to Cranelift flags.
+    ///
+    /// # Panics
+    /// Panics if flag setting fails (indicates invalid configuration)
+    pub fn apply_to_flags(&self, flag_builder: &mut cranelift::prelude::settings::Builder) {
+        // Basic optimizations that are always safe
+        #[allow(clippy::unwrap_used)] // Flag setting failure indicates invalid config
+        flag_builder.set("use_colocated_libcalls", "false").unwrap();
+        #[allow(clippy::unwrap_used)] // Flag setting failure indicates invalid config
+        flag_builder.set("is_pic", "false").unwrap();
+
+        // Set optimization level
+        #[allow(clippy::unwrap_used)] // Flag setting failure indicates invalid config
+        flag_builder.set("opt_level", self.cranelift_opt_level()).unwrap();
+
+        // Enable verifier in debug mode
+        if self.opt_level == OptLevel::Debug {
+            #[allow(clippy::unwrap_used)] // Flag setting failure indicates invalid config
+            flag_builder.enable("enable_verifier").unwrap();
+        }
+    }
+}
+
+// Type aliases for backward compatibility
+/// Alias for backward compatibility - use CompilerConfig directly.
+pub type OptimizationConfig = CompilerConfig;
+/// Alias for backward compatibility - use CompilerConfig directly.
+pub type SafetyConfig = CompilerConfig;
+/// Alias for backward compatibility - use CompilerConfig directly.
+pub type ConfigBuilder = CompilerConfig;
+
+// Deprecated types kept to prevent compilation errors
+/// Deprecated - no longer used.
+pub type MathematicalPrecision = ();
+/// Deprecated - no longer used.
+pub type MemoryStrategy = ();
+/// Deprecated - no longer used.
+pub type ErrorHandling = bool;

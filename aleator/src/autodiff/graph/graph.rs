@@ -3,7 +3,7 @@
 //! This module provides the core graph data structure that represents
 //! probabilistic programs as directed acyclic graphs (DAGs) of computations.
 
-use super::node::{Constraint, Distribution, Node, NodeId, OpType};
+use super::node::{Constraint, Node, NodeId, OpType};
 use std::collections::{HashMap, HashSet, VecDeque};
 
 /// A computation graph representing a probabilistic program.
@@ -33,17 +33,16 @@ impl ComputationGraph {
         }
     }
 
-    /// Add a parameter node to the graph.
-    pub fn add_parameter(&mut self, constraint: Constraint, prior: Distribution) -> NodeId {
-        let idx = self.num_parameters;
-        self.num_parameters += 1;
+    /// Add a parameter node to the graph (new approach - priors as explicit operations).
+    pub fn add_parameter_simple(&mut self, idx: usize, constraint: Constraint) -> NodeId {
+        // Update parameter count to track the maximum index
+        if idx >= self.num_parameters {
+            self.num_parameters = idx + 1;
+        }
 
-        let node = Node::Parameter { idx, constraint, prior };
+        let node = Node::Parameter { idx, constraint };
         let node_id = NodeId(self.nodes.len());
         self.nodes.push(node);
-
-        // Parameters contribute to log probability through their priors
-        self.output_nodes.push(node_id);
 
         node_id
     }
@@ -57,7 +56,10 @@ impl ComputationGraph {
     }
 
     /// Add an operation node to the graph.
-    pub fn add_operation(&mut self, op: OpType, inputs: Vec<NodeId>) -> NodeId {
+    ///
+    /// # Panics
+    /// Panics if the number of inputs doesn't match the operation's expected inputs.
+    pub fn add_operation(&mut self, op: &OpType, inputs: &[NodeId]) -> NodeId {
         // Validate input count
         let expected = op.num_inputs();
         assert_eq!(
@@ -71,18 +73,18 @@ impl ComputationGraph {
 
         let node = Node::Operation {
             op: op.clone(),
-            inputs: inputs.clone(),
+            inputs: inputs.to_owned(),
         };
         let node_id = NodeId(self.nodes.len());
         self.nodes.push(node);
 
         // Update dependency graph
-        self.dependencies.insert(node_id, inputs.clone());
-        for &input in &inputs {
+        self.dependencies.insert(node_id, inputs.to_vec());
+        for &input in inputs {
             self.dependents.entry(input).or_default().push(node_id);
         }
 
-        // If this is an observation (log-pdf node), it contributes to output
+        // If this is an observation or prior (log-pdf node), it contributes to output
         if matches!(
             op,
             OpType::NormalLogPdf { .. }
@@ -90,6 +92,10 @@ impl ComputationGraph {
                 | OpType::BetaLogPdf { .. }
                 | OpType::BernoulliLogPmf { .. }
                 | OpType::UniformLogPdf { .. }
+                | OpType::NormalPriorLogPdf
+                | OpType::GammaPriorLogPdf
+                | OpType::BetaPriorLogPdf
+                | OpType::UniformPriorLogPdf
         ) {
             self.output_nodes.push(node_id);
         }
@@ -102,9 +108,22 @@ impl ComputationGraph {
         self.num_parameters
     }
 
+    /// Get the total number of nodes in the graph.
+    pub fn num_nodes(&self) -> usize {
+        self.nodes.len()
+    }
+
     /// Get all nodes in topological order.
     ///
     /// Returns nodes such that dependencies come before dependents.
+    ///
+    /// # Errors
+    /// Returns error if the graph contains cycles.
+    ///
+    /// # Panics
+    /// Panics if the dependency graph has been corrupted (should never happen in normal use).
+    #[allow(clippy::unwrap_in_result)] // expect() used for true invariant violation
+    #[allow(clippy::expect_used)] // expect() documents invariant that should never fail
     pub fn topological_order(&self) -> Result<Vec<NodeId>, GraphError> {
         let mut in_degree: HashMap<NodeId, usize> = HashMap::new();
         let mut queue = VecDeque::new();
@@ -127,8 +146,13 @@ impl ComputationGraph {
 
             if let Some(deps) = self.dependents.get(&node_id) {
                 for &dep in deps {
-                    let degree = in_degree.get_mut(&dep).unwrap();
-                    *degree -= 1;
+                    let degree = in_degree
+                        .get_mut(&dep)
+                        .expect("Dependency graph corrupted: missing in-degree");
+                    #[allow(clippy::arithmetic_side_effects)] // Degree bounded by node count
+                    {
+                        *degree -= 1;
+                    }
                     if *degree == 0 {
                         queue.push_back(dep);
                     }
@@ -155,6 +179,9 @@ impl ComputationGraph {
     }
 
     /// Validate the graph structure.
+    ///
+    /// # Errors
+    /// Returns error if the graph contains cycles or other structural issues.
     pub fn validate(&self) -> Result<(), GraphError> {
         // Check for cycles
         self.topological_order()?;
@@ -219,7 +246,12 @@ pub enum GraphError {
 
     /// Invalid node reference
     #[error("Invalid node reference from {from} to {to}")]
-    InvalidNodeReference { from: NodeId, to: NodeId },
+    InvalidNodeReference {
+        /// The node attempting to reference
+        from: NodeId,
+        /// The node being referenced (invalid)
+        to: NodeId,
+    },
 }
 
 /// Builder for constructing computation graphs.
@@ -239,9 +271,9 @@ impl GraphBuilder {
         }
     }
 
-    /// Add a parameter with the given constraint and prior.
-    pub fn parameter(&mut self, constraint: Constraint, prior: Distribution) -> NodeId {
-        self.graph.add_parameter(constraint, prior)
+    /// Add a parameter with the given index and constraint (new approach).
+    pub fn parameter_simple(&mut self, idx: usize, constraint: Constraint) -> NodeId {
+        self.graph.add_parameter_simple(idx, constraint)
     }
 
     /// Add a constant, using cache for common values.
@@ -259,11 +291,14 @@ impl GraphBuilder {
     }
 
     /// Add an operation node.
-    pub fn operation(&mut self, op: OpType, inputs: Vec<NodeId>) -> NodeId {
+    pub fn operation(&mut self, op: &OpType, inputs: &[NodeId]) -> NodeId {
         self.graph.add_operation(op, inputs)
     }
 
     /// Build the final graph.
+    ///
+    /// # Errors
+    /// Returns error if the graph is invalid (cycles, missing nodes, etc.).
     pub fn build(self) -> Result<ComputationGraph, GraphError> {
         self.graph.validate()?;
         Ok(self.graph)
@@ -284,37 +319,46 @@ mod tests {
     fn test_simple_graph() {
         let mut builder = GraphBuilder::new();
 
-        // mu ~ Normal(0, 10)
-        let mu = builder.parameter(Constraint::Unconstrained, Distribution::Normal { mean: 0.0, std: 10.0 });
+        // mu ~ Normal(0, 10) - explicit approach
+        let mu = builder.parameter_simple(0, Constraint::Unconstrained);
+        let mean = builder.constant(0.0);
+        let std = builder.constant(10.0);
+        let _prior = builder.operation(&OpType::NormalPriorLogPdf, &[mu, mean, std]);
 
         // sigma = 1.0
         let sigma = builder.constant(1.0);
 
         // observe y ~ Normal(mu, sigma) with y = 2.5
-        let _obs = builder.operation(OpType::NormalLogPdf { observed: 2.5 }, vec![mu, sigma]);
+        let _obs = builder.operation(&OpType::NormalLogPdf { observed: 2.5 }, &[mu, sigma]);
 
         let graph = builder.build().unwrap();
         assert_eq!(graph.num_parameters(), 1);
-        assert_eq!(graph.output_nodes().len(), 2); // Prior + observation
+        assert_eq!(graph.output_nodes().len(), 2); // Prior + observation (both explicit operations)
     }
 
     #[test]
     fn test_dependent_graph() {
         let mut builder = GraphBuilder::new();
 
-        // mu ~ Normal(0, 10)
-        let mu = builder.parameter(Constraint::Unconstrained, Distribution::Normal { mean: 0.0, std: 10.0 });
+        // mu ~ Normal(0, 10) - explicit approach
+        let mu = builder.parameter_simple(0, Constraint::Unconstrained);
+        let mu_mean = builder.constant(0.0);
+        let mu_std = builder.constant(10.0);
+        let _mu_prior = builder.operation(&OpType::NormalPriorLogPdf, &[mu, mu_mean, mu_std]);
 
-        // tau ~ Gamma(2, 2)
-        let tau = builder.parameter(Constraint::Positive, Distribution::Gamma { shape: 2.0, rate: 2.0 });
+        // tau ~ Gamma(2, 2) - explicit approach
+        let tau = builder.parameter_simple(1, Constraint::Positive);
+        let tau_shape = builder.constant(2.0);
+        let tau_rate = builder.constant(2.0);
+        let _tau_prior = builder.operation(&OpType::GammaPriorLogPdf, &[tau, tau_shape, tau_rate]);
 
         // sigma = 1 / sqrt(tau)
-        let tau_sqrt = builder.operation(OpType::Sqrt, vec![tau]);
+        let tau_sqrt = builder.operation(&OpType::Sqrt, &[tau]);
         let one = builder.constant(1.0);
-        let sigma = builder.operation(OpType::Div, vec![one, tau_sqrt]);
+        let sigma = builder.operation(&OpType::Div, &[one, tau_sqrt]);
 
         // observe y ~ Normal(mu, sigma) with y = 1.75
-        let _obs = builder.operation(OpType::NormalLogPdf { observed: 1.75 }, vec![mu, sigma]);
+        let _obs = builder.operation(&OpType::NormalLogPdf { observed: 1.75 }, &[mu, sigma]);
 
         let graph = builder.build().unwrap();
         assert_eq!(graph.num_parameters(), 2);
@@ -336,18 +380,21 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Create a graph with some unused nodes
-        let mu = builder.parameter(Constraint::Unconstrained, Distribution::Normal { mean: 0.0, std: 1.0 });
+        let mu = builder.parameter_simple(0, Constraint::Unconstrained);
+        let mu_mean = builder.constant(0.0);
+        let mu_std = builder.constant(1.0);
+        let _mu_prior = builder.operation(&OpType::NormalPriorLogPdf, &[mu, mu_mean, mu_std]);
 
         let _unused = builder.constant(42.0); // This won't be required
 
         let sigma = builder.constant(1.0);
-        let _obs = builder.operation(OpType::NormalLogPdf { observed: 2.0 }, vec![mu, sigma]);
+        let _obs = builder.operation(&OpType::NormalLogPdf { observed: 2.0 }, &[mu, sigma]);
 
         let graph = builder.build().unwrap();
         let required = graph.required_nodes();
 
-        // Only mu, sigma, and observation should be required
-        assert_eq!(required.len(), 4); // mu (param + prior) + sigma + obs
+        // mu, prior hyperparameters, sigma, prior operation, and observation should be required
+        assert_eq!(required.len(), 6); // mu + mu_mean + mu_std + _mu_prior + sigma + _obs
         assert!(required.contains(&mu));
         assert!(required.contains(&sigma));
     }

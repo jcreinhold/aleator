@@ -153,22 +153,33 @@ fn test_hierarchical_model_convergence() {
 fn test_gradient_computation_consistency() {
     println!("Testing gradient computation consistency...");
 
-    use aleator::autodiff::graph::{DirectCompiler, record_program_with_dimension};
+    use aleator::autodiff::graph::{Compiler, record_program_with_dimension};
 
     let model = SimpleNormalModel { observed_value: 1.5 };
 
     // Record program to trace
-    let (trace, dimension) = record_program_with_dimension(&model).expect("Failed to record program");
+    let (graph, dimension) = record_program_with_dimension(&model, 0).expect("Failed to record program");
 
-    println!(
-        "Trace has {} operations and {} parameters",
-        trace.operations().len(),
-        dimension
-    );
+    println!("Graph has {} nodes and {} parameters", graph.num_nodes(), dimension);
 
-    // Compile the trace
-    let mut compiler = DirectCompiler::new();
-    let compiled = compiler.compile(&trace);
+    println!("Output nodes: {:?}", graph.output_nodes());
+
+    // Print all nodes for debugging
+    for i in 0..graph.num_nodes() {
+        use aleator::autodiff::graph::node::NodeId;
+        let node_id = NodeId(i);
+        if let Some(node) = graph.get_node(node_id) {
+            println!("Node {}: {:?}", i, node);
+        }
+    }
+
+    // Check topological order
+    let order = graph.topological_order().expect("Failed to get topological order");
+    println!("Topological order: {:?}", order);
+
+    // Compile the graph
+    let mut compiler = Compiler::new();
+    let compiled = compiler.compile(&graph).expect("Failed to compile graph");
 
     // Test gradient consistency at multiple points
     let test_points = vec![0.0, 0.5, 1.0, 1.5, -0.5, -1.0];
@@ -189,6 +200,13 @@ fn test_gradient_computation_consistency() {
         let gradient_error = (gradients[0] - expected_gradient).abs();
 
         println!("  Expected gradient: {expected_gradient:.4}, Error: {gradient_error:.6}");
+
+        // Debug: Break down the expected gradient components
+        let prior_grad_expected = -param_val; // ∂/∂μ(-0.5μ²) = -μ  
+        let likelihood_grad_expected = 1.5 - param_val; // ∂/∂μ(-(1.5-μ)²/2) = (1.5-μ)
+        println!(
+            "  Expected prior gradient: {prior_grad_expected:.4}, likelihood gradient: {likelihood_grad_expected:.4}"
+        );
 
         // Allow small numerical errors
         assert!(

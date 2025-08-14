@@ -8,7 +8,8 @@ use crate::linalg::ParameterVector;
 use crate::nuts::{LogProbabilityModel, NutsError, NutsResult};
 use std::sync::Arc;
 
-use super::{GraphCompiledGradient, GraphCompiler, LazyProgramToGraph, PythonOperation};
+use super::super::{CompiledGradient, Compiler};
+use super::python_bridge::{LazyProgramToGraph, PythonOperation};
 
 /// NUTS adapter for graph-based models from Python.
 ///
@@ -17,22 +18,25 @@ use super::{GraphCompiledGradient, GraphCompiler, LazyProgramToGraph, PythonOper
 /// This adapter bridges Python probabilistic models with NUTS sampling.
 /// We compile the model once to machine code and then reuse that compiled
 /// function for all gradient evaluations during sampling.
-pub struct GraphNUTSAdapter {
+pub struct NUTSAdapter {
     /// The compiled gradient function
-    compiled: Arc<GraphCompiledGradient>,
+    compiled: Arc<CompiledGradient>,
     /// Number of parameters
     dimension: usize,
     /// Parameter transforms (for converting between constrained/unconstrained)
     transforms: Vec<Option<String>>,
 }
 
-impl GraphNUTSAdapter {
+impl NUTSAdapter {
     /// Create a new adapter from Python operations.
     ///
     /// # Design Rationale
     ///
     /// We compile the model graph once during initialization, then reuse
     /// the compiled function for efficient gradient computation during sampling.
+    ///
+    /// # Errors
+    /// Returns error if the operations cannot be compiled or the graph is invalid.
     pub fn from_python_operations(operations: Vec<PythonOperation>) -> Result<Self, AutodiffError> {
         // Extract transform information from sample operations
         let mut transforms = Vec::new();
@@ -47,7 +51,7 @@ impl GraphNUTSAdapter {
         let dimension = graph.num_parameters();
 
         // Compile to machine code
-        let mut compiler = GraphCompiler::new();
+        let mut compiler = Compiler::new();
         let compiled = compiler.compile(&graph)?;
 
         Ok(Self {
@@ -66,7 +70,7 @@ impl GraphNUTSAdapter {
     }
 }
 
-impl LogProbabilityModel for GraphNUTSAdapter {
+impl LogProbabilityModel for NUTSAdapter {
     fn log_prob_and_gradient(&self, position: &ParameterVector) -> NutsResult<(f64, ParameterVector)> {
         // Convert ParameterVector to slice
         let params = position.as_slice();
@@ -101,10 +105,11 @@ impl LogProbabilityModel for GraphNUTSAdapter {
 /// Create a NUTS adapter from a `LazyProgram` specification.
 ///
 /// This is the main entry point for Python integration.
-pub fn create_nuts_adapter_from_lazy_program(
-    operations: Vec<PythonOperation>,
-) -> Result<GraphNUTSAdapter, AutodiffError> {
-    GraphNUTSAdapter::from_python_operations(operations)
+///
+/// # Errors
+/// Returns error if the operations cannot be compiled or the graph is invalid.
+pub fn create_nuts_adapter_from_lazy_program(operations: Vec<PythonOperation>) -> Result<NUTSAdapter, AutodiffError> {
+    NUTSAdapter::from_python_operations(operations)
 }
 
 #[cfg(test)]
@@ -134,7 +139,7 @@ mod tests {
             },
         ];
 
-        let adapter = GraphNUTSAdapter::from_python_operations(operations).expect("Should create adapter");
+        let adapter = NUTSAdapter::from_python_operations(operations).expect("Should create adapter");
 
         assert_eq!(adapter.dimension(), 1);
 
@@ -166,7 +171,7 @@ mod tests {
             },
         ];
 
-        let adapter = GraphNUTSAdapter::from_python_operations(operations).expect("Should create adapter");
+        let adapter = NUTSAdapter::from_python_operations(operations).expect("Should create adapter");
 
         assert_eq!(adapter.dimension(), 2);
         assert_eq!(adapter.transforms().len(), 2);
@@ -194,7 +199,7 @@ mod tests {
             transform: None,
         }];
 
-        let adapter = GraphNUTSAdapter::from_python_operations(operations).expect("Should create adapter");
+        let adapter = NUTSAdapter::from_python_operations(operations).expect("Should create adapter");
 
         // Test at a point far from the mean (should still be stable)
         let position = ParameterVector::from_slice(&[1000.0]);

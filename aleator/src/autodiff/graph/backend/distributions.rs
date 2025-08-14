@@ -38,7 +38,7 @@ pub fn emit_normal_log_pdf_and_gradient(
     let neg_half = builder.ins().f64const(-0.5);
     let neg_half_log_2pi = builder.ins().fmul(neg_half, log_2pi);
 
-    // log(sigma) using our approximation
+    // log(sigma) using high-accuracy approximation
     let log_sigma = emit_log_approx(builder, sigma);
     let neg_log_sigma = builder.ins().fneg(log_sigma);
 
