@@ -112,17 +112,20 @@ pub type InvisibleAutodiffAdapter<P> = NUTSAutodiffAdapter<P>;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aleator_core::{Context, ContextError, distributions::normal};
+    use crate::autodiff::distributions::normal;
+    use crate::autodiff::value::Value;
+    use aleator_core::ContextError;
 
     #[derive(Clone)]
     struct SimpleModel;
 
     impl Program<GradientContext> for SimpleModel {
-        type Output = f64;
+        type Output = Value;
 
-        fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
+        fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
             let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
-            ctx.observe("x", &normal(mu, 1.0), 2.0)?;
+            // Now we can use mu directly as a Value (clone to avoid move)
+            ctx.observe("x", &normal(mu.clone(), 1.0), 2.0)?;
             Ok(mu)
         }
     }

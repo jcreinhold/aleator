@@ -9,11 +9,13 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use aleator_core::{Context, ContextError, Distribution, IntoAddress};
+use aleator_core::{ContextError, IntoAddress};
 
+use super::distributions::ValueDistribution;
 use super::error::AutodiffError;
 use super::graph::node::{Constraint, NodeId, OpType};
 use super::graph::{ComputationGraph, GraphBuilder};
+use super::value::Value;
 
 /// Execution mode for the gradient context.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -122,11 +124,17 @@ impl GradientContext {
     }
 }
 
-impl Context for GradientContext {
-    fn sample<A, D>(&mut self, address: A, distribution: &D) -> Result<f64, ContextError>
+// GradientContext has its own sample/observe methods that work with Value types
+// It does NOT implement aleator_core::Context to maintain complete decoupling
+impl GradientContext {
+    /// Sample a value from a distribution, returning a Value for autodiff.
+    ///
+    /// This mirrors the Context::sample interface but works with Value types
+    /// for automatic differentiation support.
+    pub fn sample<A, D>(&mut self, address: A, distribution: &D) -> Result<Value, ContextError>
     where
         A: IntoAddress,
-        D: Distribution,
+        D: ValueDistribution,
     {
         let _addr = address.into_address();
 
@@ -136,8 +144,8 @@ impl Context for GradientContext {
                 let value = distribution.sample(&mut self.rng.borrow_mut());
 
                 // Add prior log probability
-                let prior_log_prob = distribution.log_prob(value);
-                self.log_prob += prior_log_prob;
+                let prior_log_prob = distribution.log_prob(value.clone());
+                self.log_prob += prior_log_prob.as_f64();
 
                 #[allow(clippy::arithmetic_side_effects)] // param_counter is bounded by model size
                 {
@@ -152,16 +160,26 @@ impl Context for GradientContext {
                     // Get distribution type and parameters
                     let info = distribution.dist_info();
                     let dist_type = info.type_name;
-                    let params = &info.parameters[..info.param_count as usize];
+                    let params = &info.params;
 
                     // Determine constraint based on distribution type
                     let constraint = match dist_type {
                         "Gamma" | "Exponential" | "HalfNormal" => Constraint::Positive,
-                        "Beta" | "Bernoulli" if params.len() >= 2 && params[0] == 0.0 && params[1] == 1.0 => {
-                            Constraint::UnitInterval
-                        }
-                        "Uniform" if params.len() >= 2 && params[0] == 0.0 && params[1] == 1.0 => {
-                            Constraint::UnitInterval
+                        "Beta" => Constraint::UnitInterval,
+                        "Bernoulli" => Constraint::UnitInterval,
+                        "Uniform" if params.len() >= 2 => {
+                            // Check if it's unit interval
+                            if params[0].is_immediate() && params[1].is_immediate() {
+                                let min = params[0].as_f64();
+                                let max = params[1].as_f64();
+                                if min == 0.0 && max == 1.0 {
+                                    Constraint::UnitInterval
+                                } else {
+                                    Constraint::Unconstrained
+                                }
+                            } else {
+                                Constraint::Unconstrained
+                            }
                         }
                         _ => Constraint::Unconstrained,
                     };
@@ -172,30 +190,39 @@ impl Context for GradientContext {
 
                     // Create explicit prior operation nodes
                     // These nodes compute the log probability of the parameter value under its prior
+                    // Convert Value parameters to nodes or constants
+                    let param_nodes: Vec<NodeId> = params
+                        .iter()
+                        .map(|p| match p {
+                            Value::Immediate(val) => builder.constant(*val),
+                            Value::Node(id) => *id,
+                        })
+                        .collect();
+
                     match dist_type {
-                        "Normal" if params.len() >= 2 => {
-                            let mean_node = builder.constant(params[0]);
-                            let std_node = builder.constant(params[1]);
+                        "Normal" if param_nodes.len() >= 2 => {
                             let prior_logpdf = OpType::NormalPriorLogPdf;
-                            builder.operation(&prior_logpdf, &[param_node_id, mean_node, std_node]);
+                            builder.operation(&prior_logpdf, &[param_node_id, param_nodes[0], param_nodes[1]]);
                         }
-                        "Gamma" if params.len() >= 2 => {
-                            let shape_node = builder.constant(params[0]);
-                            let rate_node = builder.constant(params[1]);
+                        "Gamma" if param_nodes.len() >= 2 => {
                             let prior_logpdf = OpType::GammaPriorLogPdf;
-                            builder.operation(&prior_logpdf, &[param_node_id, shape_node, rate_node]);
+                            builder.operation(&prior_logpdf, &[param_node_id, param_nodes[0], param_nodes[1]]);
                         }
-                        "Beta" if params.len() >= 2 => {
-                            let alpha_node = builder.constant(params[0]);
-                            let beta_node = builder.constant(params[1]);
+                        "Beta" if param_nodes.len() >= 2 => {
                             let prior_logpdf = OpType::BetaPriorLogPdf;
-                            builder.operation(&prior_logpdf, &[param_node_id, alpha_node, beta_node]);
+                            builder.operation(&prior_logpdf, &[param_node_id, param_nodes[0], param_nodes[1]]);
                         }
-                        "Uniform" if params.len() >= 2 => {
-                            let low_node = builder.constant(params[0]);
-                            let high_node = builder.constant(params[1]);
+                        "Uniform" if param_nodes.len() >= 2 => {
                             let prior_logpdf = OpType::UniformPriorLogPdf;
-                            builder.operation(&prior_logpdf, &[param_node_id, low_node, high_node]);
+                            builder.operation(&prior_logpdf, &[param_node_id, param_nodes[0], param_nodes[1]]);
+                        }
+                        "Bernoulli" if param_nodes.len() >= 1 => {
+                            // For Bernoulli, we need a prior on the probability parameter
+                            // Use a uniform prior on [0, 1]
+                            let zero_node = builder.constant(0.0);
+                            let one_node = builder.constant(1.0);
+                            let prior_logpdf = OpType::UniformPriorLogPdf;
+                            builder.operation(&prior_logpdf, &[param_node_id, zero_node, one_node]);
                         }
                         _ => {
                             // Default: Standard normal prior
@@ -206,13 +233,11 @@ impl Context for GradientContext {
                         }
                     }
 
-                    let idx = self.param_counter;
+                    let _idx = self.param_counter;
                     self.param_counter += 1;
 
-                    // Return a special marker value that encodes the parameter index
-                    // We use negative values to distinguish from regular values
-                    // -1.0 = param 0, -2.0 = param 1, etc.
-                    Ok(-(idx as f64 + 1.0))
+                    // Return the Value wrapping the node
+                    Ok(Value::node(param_node_id))
                 } else {
                     Err(ContextError::InvalidState(
                         "Graph builder not initialized in recording mode".to_string(),
@@ -222,18 +247,22 @@ impl Context for GradientContext {
         }
     }
 
-    fn observe<A, D>(&mut self, address: A, distribution: &D, value: f64) -> Result<(), ContextError>
+    /// Observe a value from a distribution (condition on data).
+    ///
+    /// This mirrors the Context::observe interface but works with our Value-based
+    /// distribution system for automatic differentiation.
+    pub fn observe<A, D>(&mut self, address: A, distribution: &D, value: f64) -> Result<(), ContextError>
     where
         A: IntoAddress,
-        D: Distribution,
+        D: ValueDistribution,
     {
         let _addr = address.into_address();
 
         match self.mode {
             ExecutionMode::Execution => {
                 // Normal execution: compute log probability
-                let log_prob = distribution.log_prob(value);
-                self.log_prob += log_prob;
+                let log_prob = distribution.log_prob(Value::immediate(value));
+                self.log_prob += log_prob.as_f64();
                 Ok(())
             }
             ExecutionMode::Recording => {
@@ -242,26 +271,14 @@ impl Context for GradientContext {
                     // Get distribution type and parameters
                     let info = distribution.dist_info();
                     let dist_type = info.type_name;
-                    let params = &info.parameters[..info.param_count as usize];
+                    let params = &info.params;
 
-                    // Determine which parameters are node references vs constants
+                    // Convert Value parameters to nodes or constants
                     let inputs: Vec<NodeId> = params
                         .iter()
-                        .map(|&param| {
-                            // Check if this is a parameter marker (negative value)
-                            if param < 0.0 {
-                                // Extract parameter index from marker
-                                let param_idx = (-param - 1.0) as usize;
-                                if let Some(&node_id) = self.param_nodes.get(&param_idx) {
-                                    node_id
-                                } else {
-                                    // Shouldn't happen, but handle gracefully
-                                    builder.constant(param)
-                                }
-                            } else {
-                                // Regular constant value
-                                builder.constant(param)
-                            }
+                        .map(|param| match param {
+                            Value::Immediate(val) => builder.constant(*val),
+                            Value::Node(id) => *id,
                         })
                         .collect();
 
@@ -285,6 +302,28 @@ impl Context for GradientContext {
                 } else {
                     Err(ContextError::InvalidState(
                         "Graph builder not initialized in recording mode".to_string(),
+                    ))
+                }
+            }
+        }
+    }
+
+    /// Apply a Value operation with automatic builder access.
+    ///
+    /// This is an internal helper method that provides builder access for Value operations.
+    /// It encapsulates the pattern of checking execution mode and providing builder access.
+    pub(crate) fn apply_value_operation<F>(&mut self, f: F) -> Result<Value, ContextError>
+    where
+        F: FnOnce(Option<&mut GraphBuilder>) -> Value,
+    {
+        match self.mode {
+            ExecutionMode::Execution => Ok(f(None)),
+            ExecutionMode::Recording => {
+                if let Some(ref mut builder) = self.graph_builder {
+                    Ok(f(Some(builder)))
+                } else {
+                    Err(ContextError::InvalidState(
+                        "Graph builder not available in recording mode".to_string(),
                     ))
                 }
             }

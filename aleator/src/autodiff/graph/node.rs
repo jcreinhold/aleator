@@ -81,6 +81,20 @@ pub enum OpType {
     Sqrt,
     /// Reciprocal: 1/x
     Inv,
+    /// Base-2 exponential: 2^x
+    Exp2,
+    /// Exponential minus 1: exp(x) - 1 (numerically stable for small x)
+    ExpM1,
+    /// Base-2 logarithm: log₂(x)
+    Log2,
+    /// Base-10 logarithm: log₁₀(x)
+    Log10,
+    /// Natural logarithm of 1 plus x: ln(1 + x) (numerically stable for small x)
+    Ln1p,
+    /// Cube root: ∛x
+    Cbrt,
+    /// Sign function: signum(x) = -1, 0, or 1
+    Signum,
     /// Sine: sin(x)
     Sin,
     /// Cosine: cos(x)
@@ -97,6 +111,18 @@ pub enum OpType {
     Div,
     /// Power: x^y
     Pow,
+    /// Maximum: max(x, y)
+    Max,
+    /// Minimum: min(x, y)
+    Min,
+
+    // Ternary operations
+    /// Fused multiply-add: x * y + z
+    MulAdd,
+
+    // Additional operations (to be organized by module)
+    /// Absolute value: |x|
+    Abs,
 
     // Distribution log-pdfs for observations
     /// Normal distribution log-pdf with observed value
@@ -128,11 +154,19 @@ impl OpType {
             // Unary operations (1 input)
             Self::Neg
             | Self::Exp
+            | Self::Exp2
+            | Self::ExpM1
             | Self::Log
+            | Self::Log2
+            | Self::Log10
+            | Self::Ln1p
             | Self::Sqrt
+            | Self::Cbrt
             | Self::Inv
+            | Self::Signum
             | Self::Sin
             | Self::Cos
+            | Self::Abs
             | Self::BernoulliLogPmf { .. } => 1,
 
             // Binary operations (2 inputs)
@@ -141,13 +175,19 @@ impl OpType {
             | Self::Mul
             | Self::Div
             | Self::Pow
+            | Self::Max
+            | Self::Min
             | Self::NormalLogPdf { .. }
             | Self::GammaLogPdf { .. }
             | Self::BetaLogPdf { .. }
             | Self::UniformLogPdf { .. } => 2,
 
-            // Ternary operations (3 inputs) - all prior operations
-            Self::NormalPriorLogPdf | Self::GammaPriorLogPdf | Self::BetaPriorLogPdf | Self::UniformPriorLogPdf => 3,
+            // Ternary operations (3 inputs) - all prior operations + MulAdd
+            Self::MulAdd
+            | Self::NormalPriorLogPdf
+            | Self::GammaPriorLogPdf
+            | Self::BetaPriorLogPdf
+            | Self::UniformPriorLogPdf => 3,
         }
     }
 
@@ -167,6 +207,14 @@ impl OpType {
             Self::Inv => vec![-output_grad / (inputs[0] * inputs[0])],
             Self::Sin => vec![output_grad * inputs[0].cos()],
             Self::Cos => vec![-output_grad * inputs[0].sin()],
+            Self::Abs => vec![if inputs[0] >= 0.0 { output_grad } else { -output_grad }],
+            Self::Exp2 => vec![output_grad * inputs[0].exp2() * 2.0_f64.ln()], // d/dx[2^x] = 2^x * ln(2)
+            Self::ExpM1 => vec![output_grad * inputs[0].exp()],                // d/dx[exp(x)-1] = exp(x)
+            Self::Log2 => vec![output_grad / (inputs[0] * 2.0_f64.ln())],      // d/dx[log₂(x)] = 1/(x*ln(2))
+            Self::Log10 => vec![output_grad / (inputs[0] * 10.0_f64.ln())],    // d/dx[log₁₀(x)] = 1/(x*ln(10))
+            Self::Ln1p => vec![output_grad / (1.0 + inputs[0])],               // d/dx[ln(1+x)] = 1/(1+x)
+            Self::Cbrt => vec![output_grad / (3.0 * inputs[0].cbrt().powi(2))], // d/dx[∛x] = 1/(3∛x²)
+            Self::Signum => vec![0.0], // Sign function has zero gradient everywhere (undefined at 0)
 
             // Binary operations
             Self::Add => vec![output_grad, output_grad],
@@ -185,6 +233,33 @@ impl OpType {
                     output_grad * result * base.ln(),
                 ]
             }
+            Self::Max => {
+                // Subgradient: gradient flows to the larger input
+                if inputs[0] > inputs[1] {
+                    vec![output_grad, 0.0]
+                } else if inputs[0] < inputs[1] {
+                    vec![0.0, output_grad]
+                } else {
+                    // At x = y, split gradient equally (conventional choice)
+                    vec![output_grad * 0.5, output_grad * 0.5]
+                }
+            }
+            Self::Min => {
+                // Subgradient: gradient flows to the smaller input
+                if inputs[0] < inputs[1] {
+                    vec![output_grad, 0.0]
+                } else if inputs[0] > inputs[1] {
+                    vec![0.0, output_grad]
+                } else {
+                    // At x = y, split gradient equally
+                    vec![output_grad * 0.5, output_grad * 0.5]
+                }
+            }
+            Self::MulAdd => vec![
+                output_grad * inputs[1], // ∂/∂x (where x is self in x.mul_add(a, b))
+                output_grad * inputs[0], // ∂/∂a
+                output_grad,             // ∂/∂b
+            ],
 
             // Distribution log-pdfs (gradients w.r.t. parameters, not observed)
             Self::NormalLogPdf { observed } => {

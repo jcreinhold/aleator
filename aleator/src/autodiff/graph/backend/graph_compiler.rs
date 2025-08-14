@@ -217,6 +217,66 @@ impl CraneliftGraphCompiler {
                 // For now, use a placeholder - should call libm or use approximation
                 input_vals[0] // Placeholder
             }
+            OpType::Abs => {
+                // Absolute value: max(x, -x)
+                let neg_x = builder.ins().fneg(input_vals[0]);
+                builder.ins().fmax(input_vals[0], neg_x)
+            }
+            OpType::Exp2 => {
+                // 2^x = exp(x * ln(2))
+                let ln2 = builder.ins().f64const(2.0_f64.ln());
+                let x_ln2 = builder.ins().fmul(input_vals[0], ln2);
+                emit_exp_approx(builder, x_ln2)
+            }
+            OpType::ExpM1 => {
+                // exp(x) - 1 - for now, just use exp(x) - 1
+                let exp_x = emit_exp_approx(builder, input_vals[0]);
+                let one = builder.ins().f64const(1.0);
+                builder.ins().fsub(exp_x, one)
+            }
+            OpType::Log2 => {
+                // log₂(x) = log(x) / log(2)
+                let log_x = emit_log_approx(builder, input_vals[0]);
+                let ln2 = builder.ins().f64const(2.0_f64.ln());
+                builder.ins().fdiv(log_x, ln2)
+            }
+            OpType::Log10 => {
+                // log₁₀(x) = log(x) / log(10)
+                let log_x = emit_log_approx(builder, input_vals[0]);
+                let ln10 = builder.ins().f64const(10.0_f64.ln());
+                builder.ins().fdiv(log_x, ln10)
+            }
+            OpType::Ln1p => {
+                // ln(1 + x) - for now, just use ln(1 + x)
+                let one = builder.ins().f64const(1.0);
+                let one_plus_x = builder.ins().fadd(one, input_vals[0]);
+                emit_log_approx(builder, one_plus_x)
+            }
+            OpType::Cbrt => {
+                // ∛x = x^(1/3)
+                let one_third = builder.ins().f64const(1.0 / 3.0);
+                let log_x = emit_log_approx(builder, input_vals[0]);
+                let third_log_x = builder.ins().fmul(log_x, one_third);
+                emit_exp_approx(builder, third_log_x)
+            }
+            OpType::Signum => {
+                // signum(x) = sign of x (-1, 0, 1)
+                let zero = builder.ins().f64const(0.0);
+                let one = builder.ins().f64const(1.0);
+                let neg_one = builder.ins().f64const(-1.0);
+
+                // This is a simplified implementation
+                // For proper signum: if x > 0 then 1, if x < 0 then -1, else 0
+                let is_pos = builder
+                    .ins()
+                    .fcmp(cranelift::prelude::FloatCC::GreaterThan, input_vals[0], zero);
+                let is_neg = builder
+                    .ins()
+                    .fcmp(cranelift::prelude::FloatCC::LessThan, input_vals[0], zero);
+
+                let pos_result = builder.ins().select(is_pos, one, zero);
+                builder.ins().select(is_neg, neg_one, pos_result)
+            }
 
             // Binary operations
             OpType::Add => builder.ins().fadd(input_vals[0], input_vals[1]),
@@ -228,6 +288,15 @@ impl CraneliftGraphCompiler {
                 let log_x = emit_log_approx(builder, input_vals[0]);
                 let y_log_x = builder.ins().fmul(input_vals[1], log_x);
                 emit_exp_approx(builder, y_log_x)
+            }
+            OpType::Max => builder.ins().fmax(input_vals[0], input_vals[1]),
+            OpType::Min => builder.ins().fmin(input_vals[0], input_vals[1]),
+
+            // Ternary operations
+            OpType::MulAdd => {
+                // Fused multiply-add: x * a + b
+                let product = builder.ins().fmul(input_vals[0], input_vals[1]);
+                builder.ins().fadd(product, input_vals[2])
             }
 
             // Observation operations (contribute to log probability)

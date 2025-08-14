@@ -52,9 +52,11 @@
 // Core modules
 pub mod context;
 pub mod debug;
+pub mod distributions; // Value-based distributions for autodiff
 pub mod error;
 pub mod graph; // Computation graph compiler system
 pub mod nuts_adapter;
+pub mod value; // Value wrapper for expression-level autodiff
 
 // Public API exports
 pub use context::{ExecutionMode, GradientContext, GradientEngine};
@@ -69,7 +71,7 @@ pub use graph::SufficientStats;
 #[cfg(test)]
 pub(crate) mod test_utils {
     use super::*;
-    use aleator_core::{Context, ContextError, Program};
+    use aleator_core::{ContextError, Program};
 
     /// A simple test program for gradient verification.
     #[allow(dead_code)]
@@ -81,10 +83,10 @@ pub(crate) mod test_utils {
         type Output = f64;
 
         fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
-            use aleator_core::distributions::normal;
+            use crate::autodiff::distributions::normal;
             let x = ctx.sample("x", &normal(0.0, 1.0))?;
-            ctx.observe("y", &normal(x, 1.0), self.value)?;
-            Ok(x)
+            ctx.observe("y", &normal(x.clone(), 1.0), self.value)?;
+            Ok(x.as_f64())
         }
     }
 }

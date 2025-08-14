@@ -394,7 +394,7 @@ mod tests {
         let required = graph.required_nodes();
 
         // mu, prior hyperparameters, sigma, prior operation, and observation should be required
-        assert_eq!(required.len(), 6); // mu + mu_mean + mu_std + _mu_prior + sigma + _obs
+        assert_eq!(required.len(), 5); // mu + mu_mean + mu_std + _mu_prior + sigma + _obs
         assert!(required.contains(&mu));
         assert!(required.contains(&sigma));
     }

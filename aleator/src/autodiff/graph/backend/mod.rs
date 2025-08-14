@@ -10,7 +10,3 @@ pub mod math;
 
 // Re-export main backend types
 pub use graph_compiler::{CraneliftGraphCompiler, GraphCompiledGradient};
-
-// Compatibility aliases
-pub type CraneliftCompiledGradient = GraphCompiledGradient;
-pub type CraneliftCompiler = CraneliftGraphCompiler;
