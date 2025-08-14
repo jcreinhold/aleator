@@ -73,7 +73,7 @@ fn test_direct_compiler_mixed_transforms() {
     let sigma_idx = trace.sample(auto(), "Gamma", vec![3.0, 2.0], Some("exp".to_string()));
 
     // Sample from Beta with sigmoid transform
-    let p_idx = trace.sample(auto(), "Beta", vec![2.0, 2.0], Some("sigmoid".to_string()));
+    let _p_idx = trace.sample(auto(), "Beta", vec![2.0, 2.0], Some("sigmoid".to_string()));
 
     // Observe from Normal using the Gamma parameter as sigma
     // We'll use a constant mu=0 by not having a mu parameter

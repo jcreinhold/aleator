@@ -1,8 +1,8 @@
 //! Benchmark to test performance improvements.
 
-use aleator::autodiff::{GradientContext, GradientEngine};
+use aleator::autodiff::{GradientContext, GradientEngine, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
-use aleator::nuts::TreeBuilder;
+use aleator::nuts::{LogProbabilityModel, TreeBuilder};
 use aleator::{auto, auto_indexed};
 use aleator_core::{Context, ContextError, Program, distributions::normal};
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
@@ -42,7 +42,8 @@ fn bench_autodiff_context_creation(c: &mut Criterion) {
     for dim in [2, 8, 32] {
         group.bench_with_input(BenchmarkId::new("create_context", dim), &dim, |b, &_dim| {
             b.iter(|| {
-                let ctx = engine.create_context::<SimpleNormalModel>();
+                // Context creation is now simpler
+                let ctx = GradientContext::new::<SimpleNormalModel>(engine.clone());
                 black_box(ctx);
             });
         });
@@ -54,25 +55,21 @@ fn bench_autodiff_context_creation(c: &mut Criterion) {
 fn bench_gradient_computation(c: &mut Criterion) {
     let mut group = c.benchmark_group("gradient_computation");
 
-    let engine = Arc::new(GradientEngine::new());
-
     for dim in [2, 8, 32] {
         let model = SimpleNormalModel { dimension: dim };
+
+        // Create adapter once for this dimension
+        let adapter = NUTSAutodiffAdapter::new(model, dim);
 
         group.bench_with_input(BenchmarkId::new("compute_gradient", dim), &dim, |b, &dim| {
             b.iter_batched(
                 || {
-                    let mut ctx = engine.create_context::<SimpleNormalModel>();
-                    ctx.set_params(&vec![0.1; dim]);
-                    (ctx, model.clone())
+                    // Create parameter vector for this iteration
+                    ParameterVector::from_slice(&vec![0.1; dim])
                 },
-                |(mut ctx, model)| {
-                    // Run the model
-                    let _ = model.run(&mut ctx);
-
-                    // Get gradients
-                    let mut grad = vec![0.0; dim];
-                    let log_prob = ctx.get_log_prob_and_gradient(&mut grad);
+                |params| {
+                    // Compute log probability and gradient
+                    let (log_prob, grad) = adapter.log_prob_and_gradient(&params).unwrap();
                     black_box((log_prob, grad));
                 },
                 criterion::BatchSize::SmallInput,

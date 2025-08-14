@@ -34,13 +34,28 @@ fn main() {
         std::hint::black_box(total);
 
         // Compute sufficient statistics once
-        let stats = SufficientStats::normal(&observations);
+        let stats = SufficientStats::from_normal_observations(&observations);
 
         // Time sufficient stats approach
+        // Note: The new API doesn't have a log_prob method on SufficientStats
+        // This is just for demonstration - actual computation would be in compiled code
         let start = Instant::now();
         let mut stats_total = 0.0;
         for _ in 0..iterations {
-            stats_total += stats.log_prob(&[mu, sigma]).unwrap_or(0.0);
+            // Manually compute log-prob using sufficient stats for demonstration
+            if let SufficientStats::Normal {
+                count,
+                sum,
+                sum_of_squares,
+            } = stats
+            {
+                let n = count as f64;
+                let mean = sum / n;
+                let variance = sum_of_squares / n - mean * mean;
+                // This is a simplified computation for demo purposes
+                stats_total += -0.5 * n * (2.0 * std::f64::consts::PI * sigma * sigma).ln()
+                    - (sum_of_squares - 2.0 * mu * sum + n * mu * mu) / (2.0 * sigma * sigma);
+            }
         }
         let stats_time = start.elapsed();
         // Prevent optimization

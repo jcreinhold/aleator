@@ -42,7 +42,7 @@ fn test_uniform_distribution() {
         // log_prob = -log(1 - x)
         // d/dx log_prob = 1/(1 - x)
         let expected_log_prob = -(1.0 - params[0]).ln();
-        let expected_grad = 1.0 / (1.0 - params[0]);
+        let _expected_grad = 1.0 / (1.0 - params[0]);
 
         // Check that values are approximately correct
         assert!(

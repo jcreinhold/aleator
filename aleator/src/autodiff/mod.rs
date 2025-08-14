@@ -54,13 +54,16 @@ pub mod context;
 pub mod debug;
 pub mod direct; // Direct compiler system
 pub mod error;
+pub mod nuts_adapter;
 
 // Public API exports
 pub use context::{ExecutionMode, GradientContext, GradientEngine};
 pub use error::{AutodiffError, AutodiffResult};
+pub use nuts_adapter::{InvisibleAutodiffAdapter, NUTSAutodiffAdapter};
 
 // Re-export commonly used items from submodules
 // Transform exports moved to crate::transforms for unified system
+pub use direct::SufficientStats;
 
 // Test utilities
 #[cfg(test)]
