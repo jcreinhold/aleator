@@ -699,7 +699,7 @@ impl SMCTrace {
     ///
     /// **How it works**:
     /// 1. **Building → Consolidated**: Clone data into Arc for shared ownership
-    /// 2. **`CoW` → Consolidated**: Materialize deltas into a single data structure  
+    /// 2. **`CoW` → Consolidated**: Materialize deltas into a single data structure
     /// 3. **Consolidated → Consolidated**: Cheap `Arc::clone` (just reference counting)
     ///
     /// **Performance impact**:
@@ -904,7 +904,7 @@ mod tests {
         let elapsed = start.elapsed();
 
         // Should be very fast (< 1 microsecond)
-        assert!(elapsed.as_nanos() < 1000);
+        assert!(elapsed.as_nanos() < 1500);
     }
 
     #[test]

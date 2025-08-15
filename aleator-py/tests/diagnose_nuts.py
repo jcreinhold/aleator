@@ -5,6 +5,7 @@ This script performs detailed analysis of NUTS sampling to identify:
 1. Gradient computation issues
 2. Transform handling problems
 3. Convergence failures
+4. Step size initialization problems
 """
 
 import numpy as np

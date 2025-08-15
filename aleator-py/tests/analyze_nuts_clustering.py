@@ -1,15 +1,14 @@
 """Comprehensive analysis of NUTS clustering behavior to identify root causes."""
 
 import numpy as np
-import matplotlib.pyplot as plt
+
 import aleator as al
-from aleator.lazy_distributions import Beta, Bernoulli
+from aleator.lazy_distributions import Bernoulli, Beta
 from aleator.recording_context import RecordingContext
 
 
 def analyze_position_dependence():
     """Analyze if NUTS clustering depends on starting position."""
-
     print("=" * 70)
     print("ANALYZING POSITION-DEPENDENT CLUSTERING")
     print("=" * 70)
@@ -46,14 +45,16 @@ def analyze_position_dependence():
 
         clustering_pattern = "STUCK" if stuck_in_region else "MIXED" if boundary_count < 5 else "BOUNDARY"
 
-        print(f"{start_pos:16.1f} | [{samples.min():.3f}, {samples.max():.3f}] | {clustering_pattern} ({boundary_count}/20 boundary)")
+        print(
+            f"{start_pos:16.1f} | [{samples.min():.3f}, {samples.max():.3f}] | {clustering_pattern} ({boundary_count}/20 boundary)"
+        )
 
         all_results[start_pos] = {
-            'samples': samples,
-            'mean': mean_pos,
-            'std': np.std(samples),
-            'boundary_count': boundary_count,
-            'pattern': clustering_pattern
+            "samples": samples,
+            "mean": mean_pos,
+            "std": np.std(samples),
+            "boundary_count": boundary_count,
+            "pattern": clustering_pattern,
         }
 
     return all_results
@@ -61,7 +62,6 @@ def analyze_position_dependence():
 
 def analyze_step_size_effects():
     """Analyze how step size affects clustering."""
-
     print("\n" + "=" * 70)
     print("ANALYZING STEP SIZE EFFECTS ON CLUSTERING")
     print("=" * 70)
@@ -95,16 +95,17 @@ def analyze_step_size_effects():
         boundary_count = np.sum((samples < 0.05) | (samples > 0.95))
 
         # Note: final_step_size might not be available, use a placeholder
-        step_size = getattr(results, 'final_step_size', 'N/A')
+        step_size = getattr(results, "final_step_size", "N/A")
         step_str = f"{step_size:10.6f}" if isinstance(step_size, float) else f"{step_size:>10s}"
-        print(f"{target_accept:12.2f} | {step_str} | [{samples.min():.3f}, {samples.max():.3f}] | {boundary_count:7d}/20")
+        print(
+            f"{target_accept:12.2f} | {step_str} | [{samples.min():.3f}, {samples.max():.3f}] | {boundary_count:7d}/20"
+        )
 
     print("\nExpected: Higher target accept prob -> smaller step size -> better mixing")
 
 
 def analyze_warmup_effects():
     """Analyze how warmup period affects final mixing."""
-
     print("\n" + "=" * 70)
     print("ANALYZING WARMUP PERIOD EFFECTS")
     print("=" * 70)
@@ -134,14 +135,15 @@ def analyze_warmup_effects():
         autocorr = np.corrcoef(samples[:-1], samples[1:])[0, 1] if len(samples) > 1 else 0
         mixing_quality = "GOOD" if autocorr < 0.5 else "POOR"
 
-        print(f"{warmup:11d} | [{samples.min():.3f}, {samples.max():.3f}] | {boundary_count:9d}/30 | {mixing_quality} (ρ={autocorr:.3f})")
+        print(
+            f"{warmup:11d} | [{samples.min():.3f}, {samples.max():.3f}] | {boundary_count:9d}/30 | {mixing_quality} (ρ={autocorr:.3f})"
+        )
 
     print("\nExpected: More warmup -> better adaptation -> better mixing")
 
 
 def analyze_geometric_issues():
     """Analyze specific geometric issues with Beta distribution."""
-
     print("\n" + "=" * 70)
     print("ANALYZING GEOMETRIC ISSUES")
     print("=" * 70)
@@ -159,6 +161,7 @@ def analyze_geometric_issues():
     print("------------|-------------|--------------|-------------------|-------")
 
     for alpha, beta, desc in beta_configs:
+
         def model(ctx):
             theta = ctx.sample("theta", Beta(alpha, beta))
             ctx.observe("y", Bernoulli(theta), [1, 0, 1])
@@ -181,13 +184,15 @@ def analyze_geometric_issues():
                 issues.append("SEVERE_CLUSTERING")
             if np.std(samples) < 0.05:
                 issues.append("STUCK")
-            num_divergent = getattr(results, 'num_divergent', 0)
+            num_divergent = getattr(results, "num_divergent", 0)
             if num_divergent > 0:
                 issues.append(f"DIVERGENT({num_divergent})")
 
             issue_str = ", ".join(issues) if issues else "OK"
 
-            print(f"Beta({alpha:3.1f},{beta:3.1f}) | {desc:11s} | [{samples.min():.3f}, {samples.max():.3f}] | {boundary_count:9d}/30 | {issue_str}")
+            print(
+                f"Beta({alpha:3.1f},{beta:3.1f}) | {desc:11s} | [{samples.min():.3f}, {samples.max():.3f}] | {boundary_count:9d}/30 | {issue_str}"
+            )
 
         except Exception as e:
             print(f"Beta({alpha:3.1f},{beta:3.1f}) | {desc:11s} | ERROR: {str(e)[:30]}...")
@@ -198,7 +203,6 @@ def analyze_geometric_issues():
 
 def main():
     """Run comprehensive NUTS clustering analysis."""
-
     print("COMPREHENSIVE NUTS CLUSTERING ANALYSIS")
     print("=" * 70)
     print("Analyzing root causes of boundary clustering in Beta-Bernoulli model")

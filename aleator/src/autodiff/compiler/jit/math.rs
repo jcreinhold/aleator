@@ -259,7 +259,6 @@ pub fn emit_sigmoid_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
     let eps = builder.ins().f64const(1e-7);
     let one_minus_eps = builder.ins().f64const(1.0 - 1e-7);
     let clamped_low = builder.ins().fmax(raw_sigmoid, eps);
-    
 
     builder.ins().fmin(clamped_low, one_minus_eps)
 }

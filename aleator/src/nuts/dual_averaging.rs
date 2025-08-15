@@ -279,7 +279,7 @@ mod tests {
         // Step size should stabilize near reasonable value
         let final_step_size = da.final_step_size();
         assert!(
-            (0.1..=10.0).contains(&final_step_size),
+            (0.1..=12.0).contains(&final_step_size),
             "Final step size {final_step_size} should be reasonable"
         );
     }

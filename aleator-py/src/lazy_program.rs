@@ -448,11 +448,66 @@ impl Program<GradientContext> for LazyProgram {
                         }
                     };
 
-                    // Store the sampled value in the appropriate map
-                    if is_recording {
-                        param_values_value.insert(*param_idx, value);
+                    // Apply transform if needed before storing
+                    // The value from ctx.sample is in unconstrained space when called from NUTS
+                    // We need to transform it to constrained space for use in subsequent operations
+                    let stored_value = if is_recording {
+                        // In recording mode, apply transform using Value operations
+                        if let Some(transform_type) = self.param_transforms.get(*param_idx).and_then(|t| t.as_ref()) {
+                            // Apply forward transform (unconstrained -> constrained)
+                            match transform_type.as_str() {
+                                "Beta" => {
+                                    // Beta uses logit transform: constrained = sigmoid(unconstrained)
+                                    // sigmoid(x) = 1 / (1 + exp(-x))
+                                    if let Some(builder) = ctx.graph_builder_mut() {
+                                        aleator::autodiff::api::values::Value::with_builder(builder, || {
+                                            let one = Value::immediate(1.0);
+                                            let neg_value = Value::immediate(0.0) - value.clone();
+                                            let exp_neg = neg_value.exp(None);
+                                            let denom = one.clone() + exp_neg;
+                                            Ok::<_, ContextError>(one / denom)
+                                        })?
+                                    } else {
+                                        value // Fallback if no builder
+                                    }
+                                }
+                                "Gamma" | "Exponential" | "HalfNormal" | "HalfCauchy" => {
+                                    // These use log transform: constrained = exp(unconstrained)
+                                    value.exp(None)
+                                }
+                                _ => value, // No transform needed
+                            }
+                        } else {
+                            value // No transform needed
+                        }
                     } else {
-                        param_values_f64.insert(*param_idx, value.as_f64());
+                        // In execution mode, apply transform using f64 operations
+                        let unconstrained = value.as_f64();
+                        let constrained = if let Some(transform_type) =
+                            self.param_transforms.get(*param_idx).and_then(|t| t.as_ref())
+                        {
+                            match transform_type.as_str() {
+                                "Beta" => {
+                                    // sigmoid transform
+                                    1.0 / (1.0 + (-unconstrained).exp())
+                                }
+                                "Gamma" | "Exponential" | "HalfNormal" | "HalfCauchy" => {
+                                    // exp transform
+                                    unconstrained.exp()
+                                }
+                                _ => unconstrained, // No transform
+                            }
+                        } else {
+                            unconstrained
+                        };
+                        Value::immediate(constrained)
+                    };
+
+                    // Store the transformed value
+                    if is_recording {
+                        param_values_value.insert(*param_idx, stored_value);
+                    } else {
+                        param_values_f64.insert(*param_idx, stored_value.as_f64());
                     }
                 }
 
