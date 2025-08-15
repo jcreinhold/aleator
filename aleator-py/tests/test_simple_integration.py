@@ -76,7 +76,6 @@ def test_simple_normal_model():
     assert results.num_divergent < 10, f"Too many divergences: {results.num_divergent}"
 
     print("\n✅ Simple normal model test PASSED!")
-    return results
 
 
 def test_two_parameter_model():
@@ -128,7 +127,6 @@ def test_two_parameter_model():
     assert 1.8 < np.mean(mu_samples) < 2.2, "Linear combination should match data"
 
     print("\n✅ Two-parameter model test PASSED!")
-    return results
 
 
 def test_dependent_parameters():
@@ -192,7 +190,6 @@ def test_dependent_parameters():
     assert 0.5 < child2_mean < 1.5, "Child2 should be near data"
 
     print("\n✅ Dependent parameters test PASSED!")
-    return results
 
 
 if __name__ == "__main__":

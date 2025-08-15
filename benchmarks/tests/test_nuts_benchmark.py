@@ -7,7 +7,7 @@ from aleator_benchmarks.models.conjugate import BetaBernoulliModel
 from aleator_benchmarks.runners.comparison import BenchmarkComparison
 
 
-def main():
+def main() -> int:
     """Run a quick test benchmark with NUTS."""
     # Initialize comparison framework
     comparison = BenchmarkComparison(

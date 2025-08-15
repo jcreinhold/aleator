@@ -173,21 +173,13 @@ class AleatorRunner:
         aleator_model = model.aleator_implementation()
         expected_params = model.expected_parameters()
 
-        # NUTS requires knowing the number of parameters upfront
-        # For single-parameter models, use 1; for multi-parameter, count them
-        if len(expected_params) <= 1:
-            num_params = 1
-        else:
-            # For hierarchical models, we need to count all tracked parameters
-            # This is a simplification - ideally the model would specify this
-            num_params = len(expected_params)
-
-        # Create NUTS sampler using recording approach for JIT compilation
-        nuts = aleator.NUTS.from_recording(
-            aleator_model,
+        # Create NUTS sampler using lazy program approach for JIT compilation
+        config = aleator.NUTSConfig(
             target_accept_prob=kwargs.get("target_accept_prob", 0.8),
             max_tree_depth=kwargs.get("max_tree_depth", 10),
+            adapt_steps=warmup,
         )
+        nuts = aleator.NUTS.from_lazy_program(aleator_model, config)
 
         # Profile the sampling
         total_samples = chains * samples
@@ -195,10 +187,7 @@ class AleatorRunner:
         all_diagnostics = []
 
         with PerformanceProfiler(total_samples) as profiler:
-            for chain_idx in range(chains):
-                # Set seed for reproducibility
-                chain_seed = None if seed is None else seed + chain_idx
-
+            for _ in range(chains):
                 # Run NUTS for this chain
                 # Initial values default to zeros (NUTS will find good initial position)
                 initial = kwargs.get("initial")
@@ -462,11 +451,12 @@ class AleatorRunner:
             try:
                 if self.nuts_available:
                     # Simple test to verify NUTS works
-                    def test_model(ctx):
+                    def test_model(ctx: aleator.Context) -> dict[str, Any]:
                         theta = ctx.sample("theta", aleator.normal(0, 1))
                         return theta
 
-                    nuts = aleator.NUTS.from_recording(test_model)
+                    config = aleator.NUTSConfig()
+                    _ = aleator.NUTS.from_lazy_program(test_model, config)
                     info["nuts"] = "ok"
                 else:
                     info["nuts"] = "not available"

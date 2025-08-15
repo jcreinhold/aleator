@@ -139,8 +139,6 @@ def test_complete_workflow():
     print("  5. Ran NUTS sampling with good convergence")
     print("  6. Produced reasonable posterior estimates")
 
-    return results
-
 
 def test_hierarchical_model():
     """Test a more complex hierarchical model."""
@@ -228,8 +226,6 @@ def test_hierarchical_model():
 
     print("\n✅ Hierarchical model test PASSED!")
 
-    return results
-
 
 def test_beta_bernoulli_model():
     """Test Beta-Bernoulli conjugate model."""
@@ -284,8 +280,6 @@ def test_beta_bernoulli_model():
     print(f"Difference:                {abs(posterior_mean - analytical_mean):.3f}")
 
     print("\n✅ Beta-Bernoulli model test PASSED!")
-
-    return results
 
 
 if __name__ == "__main__":
