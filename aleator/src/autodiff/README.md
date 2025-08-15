@@ -22,7 +22,7 @@ Program<GradientContext> → Graph Recording → JIT Compilation → NUTS Integr
 // Core API
 pub use context::{ExecutionMode, GradientContext, GradientEngine};
 pub use error::{AutodiffError, AutodiffResult};
-pub use nuts_adapter::{InvisibleAutodiffAdapter, NUTSAutodiffAdapter};
+pub use nuts_adapter::NUTSAutodiffAdapter;
 
 // Submodule exports
 pub use graph::SufficientStats;
@@ -33,7 +33,7 @@ pub use graph::SufficientStats;
 **Example Usage**:
 
 ```rust
-use aleator::autodiff::{GradientContext, InvisibleAutodiffAdapter};
+use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
 
 #[derive(Clone)]
 struct MyModel;
@@ -48,7 +48,7 @@ impl Program<GradientContext> for MyModel {
     }
 }
 
-let adapter = InvisibleAutodiffAdapter::new(MyModel, 1);
+let adapter = NUTSAutodiffAdapter::new(MyModel, 1);
 let (log_prob, grad) = adapter.log_prob_and_gradient(&params)?;
 ```
 
@@ -146,7 +146,6 @@ let constraint = match dist_type {
 **Key Types**:
 
 - `NUTSAutodiffAdapter<P>` - Main adapter implementing `LogProbabilityModel`
-- `InvisibleAutodiffAdapter<P>` - Alias for backward compatibility
 
 **Integration Process**:
 
@@ -274,7 +273,7 @@ impl Program<GradientContext> for MyModel {
 // Direct mathematical computation with analytical gradients
 
 // Result: 10-100x faster than tape-based autodiff
-let adapter = InvisibleAutodiffAdapter::new(MyModel, 1);
+let adapter = NUTSAutodiffAdapter::new(MyModel, 1);
 let (log_prob, gradients) = adapter.log_prob_and_gradient(&params)?;
 ```
 

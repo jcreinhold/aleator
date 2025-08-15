@@ -114,6 +114,11 @@ impl ComputationGraph {
         self.nodes.len()
     }
 
+    /// Get nodes for debugging (returns iterator of (index, node) pairs).
+    pub fn nodes(&self) -> impl Iterator<Item = (NodeId, &Node)> + '_ {
+        self.nodes.iter().enumerate().map(|(i, n)| (NodeId(i), n))
+    }
+
     /// Get all nodes in topological order.
     ///
     /// Returns nodes such that dependencies come before dependents.

@@ -9,10 +9,12 @@ use cranelift::prelude::*;
 use cranelift_jit::{JITBuilder, JITModule};
 use cranelift_module::{Linkage, Module};
 use fxhash::FxHashMap;
+use tracing::{debug, instrument, trace};
 
 use super::super::config::CompilerConfig;
 use super::super::graphs::graph::ComputationGraph;
 use super::super::graphs::nodes::{Constraint, Node, NodeId, OpType};
+use super::graph_distributions::{self, ParameterInfo};
 use super::math::{
     emit_cos_approx, emit_digamma_approx, emit_exp_approx, emit_log_approx, emit_log_gamma_approx, emit_sigmoid_approx,
     emit_sin_approx,
@@ -31,12 +33,15 @@ impl GraphCompiledGradient {
     ///
     /// # Panics
     /// Panics if params length doesn't match expected number of parameters.
+    #[instrument(skip(self), level = "debug")]
     pub fn compute(&self, params: &[f64]) -> (f64, Vec<f64>) {
         assert_eq!(params.len(), self.num_params);
+        trace!("Computing gradient for {} parameters", params.len());
 
         let mut gradients = vec![0.0; self.num_params];
         let log_prob = unsafe { (self.gradient_fn)(params.as_ptr(), gradients.as_mut_ptr()) };
 
+        debug!("Computed log_prob={:.6}, gradients={:?}", log_prob, gradients);
         (log_prob, gradients)
     }
 }
@@ -80,7 +85,9 @@ impl CraneliftGraphCompiler {
     ///
     /// # Panics
     /// Panics if compilation fails due to internal Cranelift errors.
+    #[instrument(skip_all, level = "info")]
     pub fn compile(&mut self, graph: &ComputationGraph) -> GraphCompiledGradient {
+        debug!("Compiling graph with {} parameters", graph.num_parameters());
         // Validate and get topological order
         graph.validate().expect("Graph validation failed");
         let order = graph.topological_order().expect("Graph has cycles");
@@ -110,7 +117,15 @@ impl CraneliftGraphCompiler {
 
         // FORWARD PASS: Compute values for all nodes
         let mut node_values: FxHashMap<NodeId, Value> = FxHashMap::default();
+        let mut constrained_values: FxHashMap<NodeId, Value> = FxHashMap::default();
         let mut param_transforms: FxHashMap<usize, Constraint> = FxHashMap::default();
+
+        // Track parameter information for distribution functions
+        let mut param_info = ParameterInfo {
+            param_indices: FxHashMap::default(),
+            constraints: FxHashMap::default(),
+        };
+
         let mut log_prob = builder.ins().f64const(0.0);
 
         for &node_id in &order {
@@ -118,31 +133,74 @@ impl CraneliftGraphCompiler {
 
             match node {
                 Node::Parameter { idx, constraint } => {
-                    // Load parameter from input array
+                    trace!("Processing parameter {} with constraint {:?}", idx, constraint);
+
+                    // Load parameter from input array (in unconstrained space)
                     let offset = builder.ins().iconst(types::I64, (*idx as i64) * 8);
                     let addr = builder.ins().iadd(params_ptr, offset);
-                    let mut value = builder.ins().load(types::F64, MemFlags::trusted(), addr, 0);
+                    let unconstrained_value = builder.ins().load(types::F64, MemFlags::trusted(), addr, 0);
 
-                    // Apply constraint transform
-                    value = match constraint {
-                        Constraint::Positive => emit_exp_approx(&mut builder, value),
-                        Constraint::UnitInterval => emit_sigmoid_approx(&mut builder, value),
-                        Constraint::Unconstrained => value,
+                    // Store unconstrained value for gradients
+                    node_values.insert(node_id, unconstrained_value);
+
+                    // Apply constraint transform and compute Jacobian
+                    let (constrained_value, log_jacobian) = match constraint {
+                        Constraint::Positive => {
+                            // Transform: y = exp(x)
+                            // Log Jacobian: log|dy/dx| = log(exp(x)) = x
+                            let transformed = emit_exp_approx(&mut builder, unconstrained_value);
+                            (transformed, unconstrained_value)
+                        }
+                        Constraint::UnitInterval => {
+                            // Transform: y = sigmoid(x) = 1/(1 + exp(-x))
+                            // Log Jacobian: log|dy/dx| = log(y(1-y)) = log(y) + log(1-y)
+                            let transformed = emit_sigmoid_approx(&mut builder, unconstrained_value);
+                            let one = builder.ins().f64const(1.0);
+                            let one_minus_y = builder.ins().fsub(one, transformed);
+                            let log_y = emit_log_approx(&mut builder, transformed);
+                            let log_one_minus_y = emit_log_approx(&mut builder, one_minus_y);
+                            let log_jacobian = builder.ins().fadd(log_y, log_one_minus_y);
+                            (transformed, log_jacobian)
+                        }
+                        Constraint::Unconstrained => {
+                            // No transform needed, log Jacobian = 0
+                            let zero = builder.ins().f64const(0.0);
+                            (unconstrained_value, zero)
+                        }
                     };
 
-                    node_values.insert(node_id, value);
-                    param_transforms.insert(*idx, constraint.clone());
+                    // Store constrained value for distribution operations
+                    constrained_values.insert(node_id, constrained_value);
 
-                    // Prior contributions are now handled as explicit graph operations
+                    // Add Jacobian adjustment to log probability
+                    log_prob = builder.ins().fadd(log_prob, log_jacobian);
+
+                    trace!("  Applied transform {:?} with Jacobian adjustment", constraint);
+
+                    // Track parameter information
+                    param_transforms.insert(*idx, constraint.clone());
+                    param_info.param_indices.insert(node_id, *idx);
+                    param_info.constraints.insert(node_id, constraint.clone());
                 }
 
                 Node::Constant(val) => {
+                    trace!("Adding constant: {}", val);
                     let value = builder.ins().f64const(*val);
                     node_values.insert(node_id, value);
                 }
 
                 Node::Operation { op, inputs } => {
-                    let value = Self::emit_operation(graph, &mut builder, op, inputs, &node_values, &mut log_prob);
+                    trace!("Processing operation: {:?}", op);
+                    let value = Self::emit_operation(
+                        graph,
+                        &mut builder,
+                        op,
+                        inputs,
+                        &node_values,
+                        &constrained_values,
+                        &param_info,
+                        &mut log_prob,
+                    );
                     if !matches!(
                         op,
                         OpType::NormalLogPdf { .. }
@@ -158,10 +216,21 @@ impl CraneliftGraphCompiler {
             }
         }
 
+        debug!("Starting backward pass for gradient computation");
+
         // REVERSE PASS: Compute gradients via backpropagation
-        Self::emit_backward_pass(&mut builder, graph, &order, &node_values, &param_transforms, grads_ptr);
+        Self::emit_backward_pass(
+            &mut builder,
+            graph,
+            &order,
+            &node_values,
+            &constrained_values,
+            &param_transforms,
+            grads_ptr,
+        );
 
         // Return log probability
+        trace!("Returning final log_prob value");
         builder.ins().return_(&[log_prob]);
         builder.finalize();
 
@@ -194,6 +263,8 @@ impl CraneliftGraphCompiler {
         op: &OpType,
         inputs: &[NodeId],
         node_values: &FxHashMap<NodeId, Value>,
+        constrained_values: &FxHashMap<NodeId, Value>,
+        param_info: &ParameterInfo,
         log_prob: &mut Value,
     ) -> Value {
         // Get input values
@@ -299,116 +370,40 @@ impl CraneliftGraphCompiler {
 
             // Observation operations (contribute to log probability)
             OpType::NormalLogPdf { observed } => {
-                let observed_val = builder.ins().f64const(*observed);
-                let mu = input_vals[0];
-                let sigma = input_vals[1];
-
-                // Compute Normal log PDF
-                let log_2pi = builder.ins().f64const(1.8378770664093453);
-                let neg_half = builder.ins().f64const(-0.5);
-                let neg_half_log_2pi = builder.ins().fmul(neg_half, log_2pi);
-
-                let log_sigma = emit_log_approx(builder, sigma);
-                let neg_log_sigma = builder.ins().fneg(log_sigma);
-
-                let diff = builder.ins().fsub(observed_val, mu);
-                let normalized = builder.ins().fdiv(diff, sigma);
-                let normalized_sq = builder.ins().fmul(normalized, normalized);
-                let neg_half_normalized_sq = builder.ins().fmul(neg_half, normalized_sq);
-
-                let obs_log_prob = builder.ins().fadd(neg_half_log_2pi, neg_log_sigma);
-                let obs_log_prob = builder.ins().fadd(obs_log_prob, neg_half_normalized_sq);
-
+                let obs_log_prob = graph_distributions::emit_normal_observation(
+                    builder,
+                    inputs,
+                    node_values,
+                    constrained_values,
+                    param_info,
+                    *observed,
+                );
                 *log_prob = builder.ins().fadd(*log_prob, obs_log_prob);
                 obs_log_prob
             }
 
             OpType::GammaLogPdf { observed } => {
-                // Gamma log PDF: log p(x | shape, rate) =
-                // shape * log(rate) + (shape - 1) * log(x) - rate * x - log Γ(shape)
-                let observed_val = builder.ins().f64const(*observed);
-                let shape = input_vals[0];
-                let rate = input_vals[1];
-
-                // Check if observed > 0 (Gamma only defined for positive values)
-                let zero = builder.ins().f64const(0.0);
-                let is_positive = builder.ins().fcmp(FloatCC::GreaterThan, observed_val, zero);
-
-                // Compute log PDF for positive observed values
-                let log_observed = emit_log_approx(builder, observed_val);
-                let log_rate = emit_log_approx(builder, rate);
-                let log_gamma_shape = emit_log_gamma_approx(builder, shape);
-
-                // shape * log(rate)
-                let term1 = builder.ins().fmul(shape, log_rate);
-
-                // (shape - 1) * log(x)
-                let one = builder.ins().f64const(1.0);
-                let shape_minus_one = builder.ins().fsub(shape, one);
-                let term2 = builder.ins().fmul(shape_minus_one, log_observed);
-
-                // -rate * x
-                let neg_rate = builder.ins().fneg(rate);
-                let term3 = builder.ins().fmul(neg_rate, observed_val);
-
-                // Combine terms
-                let sum1 = builder.ins().fadd(term1, term2);
-                let sum2 = builder.ins().fadd(sum1, term3);
-                let log_pdf_positive = builder.ins().fsub(sum2, log_gamma_shape);
-
-                // Return -infinity for non-positive observed values
-                let neg_inf = builder.ins().f64const(f64::NEG_INFINITY);
-                let obs_log_prob = builder.ins().select(is_positive, log_pdf_positive, neg_inf);
-
+                let obs_log_prob = graph_distributions::emit_gamma_observation(
+                    builder,
+                    inputs,
+                    node_values,
+                    constrained_values,
+                    param_info,
+                    *observed,
+                );
                 *log_prob = builder.ins().fadd(*log_prob, obs_log_prob);
                 obs_log_prob
             }
 
             OpType::BetaLogPdf { observed } => {
-                // Beta log PDF: log p(x | α, β) =
-                // (α - 1) * log(x) + (β - 1) * log(1 - x) - log B(α, β)
-                // where log B(α, β) = log Γ(α) + log Γ(β) - log Γ(α + β)
-                let observed_val = builder.ins().f64const(*observed);
-                let alpha = input_vals[0];
-                let beta = input_vals[1];
-
-                // Check if observed is in (0, 1)
-                let zero = builder.ins().f64const(0.0);
-                let one = builder.ins().f64const(1.0);
-                let is_positive = builder.ins().fcmp(FloatCC::GreaterThan, observed_val, zero);
-                let is_less_than_one = builder.ins().fcmp(FloatCC::LessThan, observed_val, one);
-
-                // Compute log PDF for valid observed values
-                let log_observed = emit_log_approx(builder, observed_val);
-                let one_minus_observed = builder.ins().fsub(one, observed_val);
-                let log_one_minus_observed = emit_log_approx(builder, one_minus_observed);
-
-                // (α - 1) * log(x)
-                let alpha_minus_one = builder.ins().fsub(alpha, one);
-                let term1 = builder.ins().fmul(alpha_minus_one, log_observed);
-
-                // (β - 1) * log(1 - x)
-                let beta_minus_one = builder.ins().fsub(beta, one);
-                let term2 = builder.ins().fmul(beta_minus_one, log_one_minus_observed);
-
-                // log B(α, β) = log Γ(α) + log Γ(β) - log Γ(α + β)
-                let log_gamma_alpha = emit_log_gamma_approx(builder, alpha);
-                let log_gamma_beta = emit_log_gamma_approx(builder, beta);
-                let alpha_plus_beta = builder.ins().fadd(alpha, beta);
-                let log_gamma_alpha_plus_beta = emit_log_gamma_approx(builder, alpha_plus_beta);
-
-                let log_beta_fn = builder.ins().fadd(log_gamma_alpha, log_gamma_beta);
-                let log_beta_fn = builder.ins().fsub(log_beta_fn, log_gamma_alpha_plus_beta);
-
-                // Combine terms
-                let sum = builder.ins().fadd(term1, term2);
-                let log_pdf_valid = builder.ins().fsub(sum, log_beta_fn);
-
-                // Return -infinity for observed values outside (0, 1)
-                let neg_inf = builder.ins().f64const(f64::NEG_INFINITY);
-                let is_valid = builder.ins().band(is_positive, is_less_than_one);
-                let obs_log_prob = builder.ins().select(is_valid, log_pdf_valid, neg_inf);
-
+                let obs_log_prob = graph_distributions::emit_beta_observation(
+                    builder,
+                    inputs,
+                    node_values,
+                    constrained_values,
+                    param_info,
+                    *observed,
+                );
                 *log_prob = builder.ins().fadd(*log_prob, obs_log_prob);
                 obs_log_prob
             }
@@ -449,100 +444,41 @@ impl CraneliftGraphCompiler {
 
             // Prior operations (contribute to log probability)
             OpType::NormalPriorLogPdf => {
-                let param_value = input_vals[0];
-                let mean = input_vals[1];
-                let std = input_vals[2];
-
-                // Compute Normal log PDF: -0.5 * log(2π) - log(σ) - 0.5 * ((x - μ) / σ)²
-                let log_2pi = builder.ins().f64const(1.8378770664093453);
-                let neg_half = builder.ins().f64const(-0.5);
-                let neg_half_log_2pi = builder.ins().fmul(neg_half, log_2pi);
-
-                let log_std = emit_log_approx(builder, std);
-                let neg_log_std = builder.ins().fneg(log_std);
-
-                let diff = builder.ins().fsub(param_value, mean);
-                let normalized = builder.ins().fdiv(diff, std);
-                let normalized_sq = builder.ins().fmul(normalized, normalized);
-                let neg_half_normalized_sq = builder.ins().fmul(neg_half, normalized_sq);
-
-                let prior_log_prob = builder.ins().fadd(neg_half_log_2pi, neg_log_std);
-                let prior_log_prob = builder.ins().fadd(prior_log_prob, neg_half_normalized_sq);
-
+                let prior_log_prob = graph_distributions::emit_normal_prior(
+                    builder,
+                    inputs,
+                    node_values,
+                    constrained_values,
+                    param_info,
+                );
                 *log_prob = builder.ins().fadd(*log_prob, prior_log_prob);
                 prior_log_prob
             }
 
             OpType::GammaPriorLogPdf => {
-                let param_value = input_vals[0];
-                let shape = input_vals[1];
-                let rate = input_vals[2];
-
-                // Compute Gamma log PDF: α * log(β) - log(Γ(α)) + (α - 1) * log(x) - β * x
-                let log_rate = emit_log_approx(builder, rate);
-                let shape_log_rate = builder.ins().fmul(shape, log_rate);
-
-                // Use simplified log-gamma (Stirling approximation)
-                let half = builder.ins().f64const(0.5);
-                let log_2pi = builder.ins().f64const(1.8378770664093453);
-                let shape_minus_half = builder.ins().fsub(shape, half);
-                let log_shape = emit_log_approx(builder, shape);
-                let stirling_term1 = builder.ins().fmul(shape_minus_half, log_shape);
-                let neg_shape = builder.ins().fneg(shape);
-                let half_log_2pi = builder.ins().fmul(half, log_2pi);
-                let stirling = builder.ins().fadd(stirling_term1, neg_shape);
-                let stirling = builder.ins().fadd(stirling, half_log_2pi);
-                let neg_log_gamma = builder.ins().fneg(stirling);
-
-                let one = builder.ins().f64const(1.0);
-                let shape_minus_1 = builder.ins().fsub(shape, one);
-                let log_param = emit_log_approx(builder, param_value);
-                let shape_minus_1_log_param = builder.ins().fmul(shape_minus_1, log_param);
-
-                let rate_param = builder.ins().fmul(rate, param_value);
-                let neg_rate_param = builder.ins().fneg(rate_param);
-
-                let result = builder.ins().fadd(shape_log_rate, neg_log_gamma);
-                let result = builder.ins().fadd(result, shape_minus_1_log_param);
-                let prior_log_prob = builder.ins().fadd(result, neg_rate_param);
-
+                let prior_log_prob =
+                    graph_distributions::emit_gamma_prior(builder, inputs, node_values, constrained_values, param_info);
                 *log_prob = builder.ins().fadd(*log_prob, prior_log_prob);
                 prior_log_prob
             }
 
             OpType::BetaPriorLogPdf => {
-                let param_value = input_vals[0];
-                let alpha = input_vals[1];
-                let beta = input_vals[2];
-
-                // Compute Beta log PDF (simplified): (α - 1) * log(x) + (β - 1) * log(1 - x)
-                let one = builder.ins().f64const(1.0);
-                let alpha_minus_1 = builder.ins().fsub(alpha, one);
-                let beta_minus_1 = builder.ins().fsub(beta, one);
-
-                let log_param = emit_log_approx(builder, param_value);
-                let one_minus_param = builder.ins().fsub(one, param_value);
-                let log_one_minus_param = emit_log_approx(builder, one_minus_param);
-
-                let term1 = builder.ins().fmul(alpha_minus_1, log_param);
-                let term2 = builder.ins().fmul(beta_minus_1, log_one_minus_param);
-
-                let prior_log_prob = builder.ins().fadd(term1, term2);
-
+                trace!("Computing Beta prior log PDF");
+                let prior_log_prob =
+                    graph_distributions::emit_beta_prior(builder, inputs, node_values, constrained_values, param_info);
+                trace!("Adding Beta prior log prob to total");
                 *log_prob = builder.ins().fadd(*log_prob, prior_log_prob);
                 prior_log_prob
             }
 
             OpType::UniformPriorLogPdf => {
-                let _param_value = input_vals[0];
-                let low = input_vals[1];
-                let high = input_vals[2];
-
-                // Compute Uniform log PDF: -log(high - low)
-                let width = builder.ins().fsub(high, low);
-                let log_width = emit_log_approx(builder, width);
-                let prior_log_prob = builder.ins().fneg(log_width);
-
+                let prior_log_prob = graph_distributions::emit_uniform_prior(
+                    builder,
+                    inputs,
+                    node_values,
+                    constrained_values,
+                    param_info,
+                );
                 *log_prob = builder.ins().fadd(*log_prob, prior_log_prob);
                 prior_log_prob
             }
@@ -555,6 +491,7 @@ impl CraneliftGraphCompiler {
         graph: &ComputationGraph,
         order: &[NodeId],
         node_values: &FxHashMap<NodeId, Value>,
+        constrained_values: &FxHashMap<NodeId, Value>,
         _param_transforms: &FxHashMap<usize, Constraint>,
         grads_ptr: Value,
     ) {
@@ -572,8 +509,16 @@ impl CraneliftGraphCompiler {
 
             match node {
                 Node::Parameter { idx, constraint } => {
-                    // Get the parameter's current value
-                    let param_val = *node_values.get(&node_id).unwrap();
+                    trace!(
+                        "Computing gradient for parameter {} with constraint {:?}",
+                        idx, constraint
+                    );
+
+                    // Get the parameter's unconstrained value (for exp transform gradient)
+                    let unconstrained_val = *node_values.get(&node_id).unwrap();
+
+                    // Get the parameter's constrained value (for sigmoid/unit interval)
+                    let constrained_val = *constrained_values.get(&node_id).unwrap_or(&unconstrained_val);
 
                     // Get gradient from the computation graph
                     // Prior contributions are now handled as explicit graph operations
@@ -582,18 +527,41 @@ impl CraneliftGraphCompiler {
                         .copied()
                         .unwrap_or_else(|| builder.ins().f64const(0.0));
 
-                    // Apply chain rule for constraint transform
+                    // Apply chain rule for constraint transform and add gradient of log Jacobian
                     let final_grad = match constraint {
                         Constraint::Positive => {
-                            // d/dx[exp(x)] = exp(x)
-                            builder.ins().fmul(grad_from_graph, param_val)
+                            // Transform gradient: d/dx[exp(x)] = exp(x)
+                            // constrained_val = exp(unconstrained_val), so this is correct
+                            let transform_grad = builder.ins().fmul(grad_from_graph, constrained_val);
+
+                            // Log Jacobian gradient: d/dx[log|exp(x)|] = d/dx[x] = 1
+                            // The gradient contribution from log probability is always 1.0
+                            let one = builder.ins().f64const(1.0);
+
+                            // Total gradient = transform gradient + log Jacobian gradient
+                            builder.ins().fadd(transform_grad, one)
                         }
                         Constraint::UnitInterval => {
-                            // d/dx[sigmoid(x)] = sigmoid(x) * (1 - sigmoid(x))
+                            // Transform gradient: d/dx[sigmoid(x)] = sigmoid(x) * (1 - sigmoid(x))
+                            // constrained_val = sigmoid(unconstrained_val)
                             let one = builder.ins().f64const(1.0);
-                            let one_minus_val = builder.ins().fsub(one, param_val);
-                            let sigmoid_grad = builder.ins().fmul(param_val, one_minus_val);
-                            builder.ins().fmul(grad_from_graph, sigmoid_grad)
+                            let one_minus_val = builder.ins().fsub(one, constrained_val);
+                            let sigmoid_grad = builder.ins().fmul(constrained_val, one_minus_val);
+                            let transform_grad = builder.ins().fmul(grad_from_graph, sigmoid_grad);
+
+                            // Log Jacobian gradient: d/dx[log(y) + log(1-y)] where y = sigmoid(x)
+                            // = d/dx[log(y)] + d/dx[log(1-y)]
+                            // = (1/y)(dy/dx) + (1/(1-y))(-dy/dx)
+                            // = sigmoid_grad * (1/y - 1/(1-y))
+                            // = sigmoid_grad * ((1-y) - y)/(y(1-y))
+                            // = sigmoid_grad * (1 - 2y)/(y(1-y))
+                            // = (1 - 2y) since sigmoid_grad = y(1-y)
+                            let two = builder.ins().f64const(2.0);
+                            let two_y = builder.ins().fmul(two, constrained_val);
+                            let one_minus_2y = builder.ins().fsub(one, two_y);
+
+                            // Total gradient = transform gradient + log Jacobian gradient
+                            builder.ins().fadd(transform_grad, one_minus_2y)
                         }
                         Constraint::Unconstrained => grad_from_graph,
                     };
@@ -602,6 +570,8 @@ impl CraneliftGraphCompiler {
                     let offset = builder.ins().iconst(types::I64, (*idx as i64) * 8);
                     let addr = builder.ins().iadd(grads_ptr, offset);
                     builder.ins().store(MemFlags::new(), final_grad, addr, 0);
+
+                    trace!("  Stored gradient for parameter {}", idx);
                 }
 
                 Node::Operation { op, inputs } => {
@@ -612,10 +582,36 @@ impl CraneliftGraphCompiler {
 
                     // Compute gradients with respect to inputs
                     let zero_val = builder.ins().f64const(0.0);
-                    let input_vals: Vec<Value> = inputs
-                        .iter()
-                        .map(|&id| *node_values.get(&id).unwrap_or(&zero_val))
-                        .collect();
+
+                    // For prior operations, use constrained values for parameter inputs
+                    let input_vals: Vec<Value> = if matches!(
+                        op,
+                        OpType::NormalPriorLogPdf
+                            | OpType::GammaPriorLogPdf
+                            | OpType::BetaPriorLogPdf
+                            | OpType::UniformPriorLogPdf
+                    ) {
+                        inputs
+                            .iter()
+                            .enumerate()
+                            .map(|(i, &id)| {
+                                if i == 0 {
+                                    // First input is the parameter value - use constrained value
+                                    *constrained_values
+                                        .get(&id)
+                                        .unwrap_or_else(|| node_values.get(&id).unwrap_or(&zero_val))
+                                } else {
+                                    // Other inputs are hyperparameters - use regular values
+                                    *node_values.get(&id).unwrap_or(&zero_val)
+                                }
+                            })
+                            .collect()
+                    } else {
+                        inputs
+                            .iter()
+                            .map(|&id| *node_values.get(&id).unwrap_or(&zero_val))
+                            .collect()
+                    };
 
                     let input_grads = Self::compute_operation_gradients(builder, op, &input_vals, node_grad);
 
@@ -788,6 +784,8 @@ impl CraneliftGraphCompiler {
             }
 
             OpType::GammaPriorLogPdf => {
+                // CRITICAL: Gamma distribution operates on CONSTRAINED values (positive)
+                // input_vals[0] already contains the constrained value for prior operations
                 let param_value = input_vals[0];
                 let shape = input_vals[1];
                 let rate = input_vals[2];
@@ -816,6 +814,8 @@ impl CraneliftGraphCompiler {
             }
 
             OpType::BetaPriorLogPdf => {
+                // CRITICAL: Beta distribution operates on CONSTRAINED values in (0,1)
+                // input_vals[0] already contains the constrained value for prior operations
                 let param_value = input_vals[0];
                 let alpha = input_vals[1];
                 let beta = input_vals[2];

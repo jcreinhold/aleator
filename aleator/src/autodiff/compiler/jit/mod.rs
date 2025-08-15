@@ -6,6 +6,7 @@
 pub mod batch_distributions;
 pub mod distributions;
 pub mod graph_compiler;
+pub mod graph_distributions;
 pub mod math;
 
 // Re-export main backend types

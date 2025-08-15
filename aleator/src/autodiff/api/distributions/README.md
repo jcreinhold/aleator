@@ -62,7 +62,7 @@ impl Program<GradientContext> for BayesianModel {
 }
 
 // Layer 2 & 3: Automatic compilation to fast machine code
-let adapter = InvisibleAutodiffAdapter::new(BayesianModel, 2);
+let adapter = NUTSAutodiffAdapter::new(BayesianModel, 2);
 let (log_prob, gradients) = adapter.log_prob_and_gradient(&params)?;  // ~1-10μs
 ```
 

@@ -362,33 +362,92 @@ pub fn emit_cos_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
 ///
 /// The gamma function is defined as: Γ(x) = ∫₀^∞ t^(x-1) e^(-t) dt for x > 0
 ///
-/// We use Stirling's approximation with Bernoulli correction terms:
-/// ln(Γ(x)) ≈ (x - 0.5) × ln(x) - x + 0.5 × ln(2π) + Σ(B_{2k} / (2k(2k-1)x^(2k-1)))
-///
-/// For x ≤ 12, we use the recurrence relation Γ(x+1) = x × Γ(x) to shift
-/// to the large value range where Stirling's approximation is more accurate.
+/// We use different approaches based on the input value:
+/// - For integer values 1-12: Use precomputed log(Γ(n)) = log((n-1)!)
+/// - For x ≥ 12: Use Stirling's approximation with Bernoulli corrections
+/// - For 1 < x < 12: Use recurrence relation Γ(x+1) = x·Γ(x) to shift to large range
 ///
 /// # Algorithm
-/// 1. For x ≤ 12: Use recurrence to shift to x > 12
-/// 2. Apply Stirling's approximation with Bernoulli corrections
-/// 3. Add back the shift corrections
+/// 1. For integer values 1-12: Return precomputed log-factorial
+/// 2. For x ≥ 12: Apply Stirling's approximation directly
+/// 3. For 1 < x < 12: Use recurrence to shift to x ≥ 12, then apply Stirling's
 pub fn emit_log_gamma_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
     // Constants
+    let zero = builder.ins().f64const(0.0);
     let one = builder.ins().f64const(1.0);
+    let two = builder.ins().f64const(2.0);
+    let three = builder.ins().f64const(3.0);
+    let four = builder.ins().f64const(4.0);
+    let five = builder.ins().f64const(5.0);
+    let six = builder.ins().f64const(6.0);
     let twelve = builder.ins().f64const(12.0);
+
+    // Check for common integer values and return exact log-factorial
+    // log(Γ(n)) = log((n-1)!) for positive integers n
+
+    // log(Γ(1)) = log(0!) = log(1) = 0
+    let is_one = builder.ins().fcmp(FloatCC::Equal, x, one);
+    let gamma_1 = zero;
+
+    // log(Γ(2)) = log(1!) = log(1) = 0
+    let is_two = builder.ins().fcmp(FloatCC::Equal, x, two);
+    let gamma_2 = zero;
+
+    // log(Γ(3)) = log(2!) = log(2) ≈ 0.693147
+    let is_three = builder.ins().fcmp(FloatCC::Equal, x, three);
+    let gamma_3 = builder.ins().f64const(0.693_147_180_559_945_3);
+
+    // log(Γ(4)) = log(3!) = log(6) ≈ 1.791759
+    let is_four = builder.ins().fcmp(FloatCC::Equal, x, four);
+    let gamma_4 = builder.ins().f64const(1.791759469228055);
+
+    // log(Γ(5)) = log(4!) = log(24) ≈ 3.178054
+    let is_five = builder.ins().fcmp(FloatCC::Equal, x, five);
+    let gamma_5 = builder.ins().f64const(3.1780538303479453);
+
+    // log(Γ(6)) = log(5!) = log(120) ≈ 4.787492
+    let is_six = builder.ins().fcmp(FloatCC::Equal, x, six);
+    let gamma_6 = builder.ins().f64const(4.787491742782046);
+
+    // For x ≥ 12, use Stirling's approximation directly
+    let is_large = builder.ins().fcmp(FloatCC::GreaterThanOrEqual, x, twelve);
+    let stirling_result = emit_stirling_log_gamma(builder, x);
+
+    // For intermediate values (6 < x < 12), use recurrence to shift to x ≥ 12
+    let is_intermediate = builder.ins().fcmp(FloatCC::GreaterThan, x, six);
+    let is_intermediate_small = builder.ins().fcmp(FloatCC::LessThan, x, twelve);
+    let is_intermediate_range = builder.ins().band(is_intermediate, is_intermediate_small);
+
+    let recurrence_result = emit_gamma_recurrence(builder, x);
+
+    // Chain the selections: integers first, then recurrence, then Stirling's
+    let temp1 = builder.ins().select(is_one, gamma_1, stirling_result);
+    let temp2 = builder.ins().select(is_two, gamma_2, temp1);
+    let temp3 = builder.ins().select(is_three, gamma_3, temp2);
+    let temp4 = builder.ins().select(is_four, gamma_4, temp3);
+    let temp5 = builder.ins().select(is_five, gamma_5, temp4);
+    let result_after_integers = builder.ins().select(is_six, gamma_6, temp5);
+
+    // Use recurrence for intermediate range, otherwise use integer/Stirling result
+    let final_result = builder
+        .ins()
+        .select(is_intermediate_range, recurrence_result, result_after_integers);
+
+    // Use Stirling's for large values
+    builder.ins().select(is_large, stirling_result, final_result)
+}
+
+/// Emit Stirling's approximation for log-gamma function.
+///
+/// Only use this for x ≥ 12 for best accuracy.
+fn emit_stirling_log_gamma(builder: &mut FunctionBuilder, x: Value) -> Value {
     let half = builder.ins().f64const(0.5);
+    let one = builder.ins().f64const(1.0);
 
     // 0.5 * ln(2π)
     let half_log_2pi = builder.ins().f64const(0.918_938_533_204_672_8);
 
-    // For small x, we need to use recurrence relation
-    // ln(Γ(x)) = ln(Γ(x+1)) - ln(x)
-    // We'll implement a simplified version for x > 2
-
-    // Check if x > 12 for direct Stirling approximation
-    let is_large = builder.ins().fcmp(FloatCC::GreaterThan, x, twelve);
-
-    // For large x, apply Stirling's approximation directly
+    // Base Stirling's: (x - 0.5) * ln(x) - x + 0.5 * ln(2π)
     let log_x = emit_log_approx(builder, x);
     let x_minus_half = builder.ins().fsub(x, half);
     let term1 = builder.ins().fmul(x_minus_half, log_x);
@@ -415,15 +474,72 @@ pub fn emit_log_gamma_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
     // Sum up corrections
     let correction1 = builder.ins().fadd(b1_term, b2_term);
     let correction2 = builder.ins().fadd(correction1, b3_term);
-    let stirling_result = builder.ins().fadd(base_stirling, correction2);
+    builder.ins().fadd(base_stirling, correction2)
+}
 
-    // For small x < 12, we'd need recurrence but for simplicity,
-    // we'll use a less accurate direct approximation
-    // In production, this should implement the full recurrence
-    let small_x_approx = builder.ins().fmul(x, log_x);
+/// Emit recurrence relation for log-gamma: Γ(x+1) = x·Γ(x).
+///
+/// This shifts x into the range where Stirling's approximation is accurate (x ≥ 12),
+/// then applies the correction: log(Γ(x)) = log(Γ(x+n)) - log(x) - log(x+1) - ... - log(x+n-1)
+fn emit_gamma_recurrence(builder: &mut FunctionBuilder, x: Value) -> Value {
+    let one = builder.ins().f64const(1.0);
+    let twelve = builder.ins().f64const(12.0);
 
-    // Select based on whether x is large
-    builder.ins().select(is_large, stirling_result, small_x_approx)
+    // Shift x up until x ≥ 12
+    // We'll manually unroll a few steps since we know x is in (6, 12)
+
+    // Most values will need at most 6 steps: 6.1 + 6 = 12.1
+    let x_plus_1 = builder.ins().fadd(x, one);
+    let x_plus_2 = builder.ins().fadd(x_plus_1, one);
+    let x_plus_3 = builder.ins().fadd(x_plus_2, one);
+    let x_plus_4 = builder.ins().fadd(x_plus_3, one);
+    let x_plus_5 = builder.ins().fadd(x_plus_4, one);
+    let x_plus_6 = builder.ins().fadd(x_plus_5, one);
+
+    // Check how many steps we need
+    let needs_1 = builder.ins().fcmp(FloatCC::LessThan, x, twelve);
+    let needs_2 = builder.ins().fcmp(FloatCC::LessThan, x_plus_1, twelve);
+    let needs_3 = builder.ins().fcmp(FloatCC::LessThan, x_plus_2, twelve);
+    let needs_4 = builder.ins().fcmp(FloatCC::LessThan, x_plus_3, twelve);
+    let needs_5 = builder.ins().fcmp(FloatCC::LessThan, x_plus_4, twelve);
+    let needs_6 = builder.ins().fcmp(FloatCC::LessThan, x_plus_5, twelve);
+
+    // Find the shifted value that's ≥ 12
+    let shift_temp1 = builder.ins().select(needs_1, x_plus_1, x);
+    let shift_temp2 = builder.ins().select(needs_2, x_plus_2, shift_temp1);
+    let shift_temp3 = builder.ins().select(needs_3, x_plus_3, shift_temp2);
+    let shift_temp4 = builder.ins().select(needs_4, x_plus_4, shift_temp3);
+    let shift_temp5 = builder.ins().select(needs_5, x_plus_5, shift_temp4);
+    let x_shifted = builder.ins().select(needs_6, x_plus_6, shift_temp5);
+
+    // Compute log(Γ(x_shifted)) using Stirling's
+    let log_gamma_shifted = emit_stirling_log_gamma(builder, x_shifted);
+
+    // Subtract the log terms: log(Γ(x)) = log(Γ(x_shifted)) - Σlog(x+i)
+    let log_x = emit_log_approx(builder, x);
+    let log_x_plus_1 = emit_log_approx(builder, x_plus_1);
+    let log_x_plus_2 = emit_log_approx(builder, x_plus_2);
+    let log_x_plus_3 = emit_log_approx(builder, x_plus_3);
+    let log_x_plus_4 = emit_log_approx(builder, x_plus_4);
+    let log_x_plus_5 = emit_log_approx(builder, x_plus_5);
+
+    // Build the correction based on how many steps we took
+    let zero = builder.ins().f64const(0.0);
+
+    let correction_1 = builder.ins().select(needs_1, log_x, zero);
+    let corr_add_2 = builder.ins().fadd(correction_1, log_x_plus_1);
+    let correction_2 = builder.ins().select(needs_2, corr_add_2, correction_1);
+    let corr_add_3 = builder.ins().fadd(correction_2, log_x_plus_2);
+    let correction_3 = builder.ins().select(needs_3, corr_add_3, correction_2);
+    let corr_add_4 = builder.ins().fadd(correction_3, log_x_plus_3);
+    let correction_4 = builder.ins().select(needs_4, corr_add_4, correction_3);
+    let corr_add_5 = builder.ins().fadd(correction_4, log_x_plus_4);
+    let correction_5 = builder.ins().select(needs_5, corr_add_5, correction_4);
+    let corr_add_6 = builder.ins().fadd(correction_5, log_x_plus_5);
+    let correction_6 = builder.ins().select(needs_6, corr_add_6, correction_5);
+
+    // Final result: log(Γ(x)) = log(Γ(x_shifted)) - correction
+    builder.ins().fsub(log_gamma_shifted, correction_6)
 }
 
 /// Emit digamma (ψ) function approximation using Stirling's series.

@@ -635,14 +635,14 @@ impl Default for NutsDiagnostics {
     }
 }
 
-// Note: sample_nuts function removed - use InvisibleAutodiffAdapter directly
+// Note: sample_nuts function removed - use NUTSAutodiffAdapter directly
 // Example:
 // ```rust
-// use aleator::autodiff::{InvisibleAutodiffAdapter, GradientContext};
+// use aleator::autodiff::{NUTSAutodiffAdapter, GradientContext};
 // use aleator::nuts::NutsSampler;
 // use aleator_core::Program;
 //
-// let adapter = InvisibleAutodiffAdapter::new(your_program, num_params);
+// let adapter = NUTSAutodiffAdapter::new(your_program, num_params);
 // let mut sampler = NutsSampler::new(num_params, NutsConfig::default())?;
 // let results = sampler.run(initial_position, num_warmup, num_samples, &adapter)?;
 // ```
@@ -654,7 +654,7 @@ mod tests {
     use approx::assert_relative_eq;
 
     // Note: Tests using Variable-based models removed
-    // Integration tests using InvisibleAutodiffAdapter are in tests/ directory
+    // Integration tests using NUTSAutodiffAdapter are in tests/ directory
 
     #[test]
     fn test_nuts_config_default() {

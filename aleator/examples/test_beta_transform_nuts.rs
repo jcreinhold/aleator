@@ -49,7 +49,7 @@ fn main() {
     println!("Diagnostics: {}", results.diagnostics.report());
 
     // Print first few samples
-    // NOTE: NUTS internally works in unconstrained space, but the InvisibleAutodiffAdapter
+    // NOTE: NUTS internally works in unconstrained space, but the NUTSAutodiffAdapter
     // automatically applies the transform, so these samples are already in constrained space
     println!("\nFirst 5 samples (already in constrained space):");
     for (i, sample) in results.samples.iter().take(5).enumerate() {

@@ -102,13 +102,6 @@ where
     }
 }
 
-// The adapter is automatically Send + Sync when P is Send + Sync
-
-/// Simplified adapter that doesn't expose the internals.
-///
-/// This is an alias for backward compatibility.
-pub type InvisibleAutodiffAdapter<P> = NUTSAutodiffAdapter<P>;
-
 #[cfg(test)]
 mod tests {
     use super::*;

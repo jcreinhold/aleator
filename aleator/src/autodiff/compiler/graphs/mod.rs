@@ -5,6 +5,7 @@
 //! probabilistic programs.
 
 pub mod builder;
+pub mod debug;
 pub mod errors;
 pub mod graph;
 pub mod nodes;

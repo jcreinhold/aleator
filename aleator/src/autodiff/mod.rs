@@ -20,7 +20,7 @@
 //! ## Quick Start
 //!
 //! ```rust,no_run
-//! use aleator::autodiff::{GradientContext, InvisibleAutodiffAdapter};
+//! use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
 //! use aleator::autodiff::api::distributions::normal;
 //! use aleator_core::{ContextError, Program};
 //! use aleator::nuts::LogProbabilityModel;
@@ -41,7 +41,7 @@
 //! }
 //!
 //! // Create adapter for NUTS
-//! let adapter = InvisibleAutodiffAdapter::new(MyModel, 1);
+//! let adapter = NUTSAutodiffAdapter::new(MyModel, 1);
 //! let params = ParameterVector::from_slice(&[0.5]);
 //!
 //! // Compute log probability and gradient
@@ -59,7 +59,7 @@ pub mod runtime; // Execution system
 // Public API exports (maintaining compatibility)
 pub use api::{ExecutionMode, GradientContext, GradientEngine, Value};
 pub use infrastructure::{AutodiffError, AutodiffResult};
-pub use integration::nuts::{InvisibleAutodiffAdapter, NUTSAutodiffAdapter};
+pub use integration::nuts::NUTSAutodiffAdapter;
 
 // Re-export commonly used items from submodules
 pub use compiler::SufficientStats;

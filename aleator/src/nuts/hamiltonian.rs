@@ -359,7 +359,7 @@ mod tests {
     use approx::assert_relative_eq;
 
     // Note: Test for HamiltonianState creation with autodiff moved to integration tests
-    // that use the InvisibleAutodiffAdapter from crate::autodiff::nuts_adapter
+    // that use the NUTSAutodiffAdapter from crate::autodiff::nuts_adapter
 
     #[test]
     fn test_divergence_detection() {
