@@ -37,12 +37,12 @@ mod models {
     pub struct MinimalModel;
 
     impl Program<GradientContext> for MinimalModel {
-        type Output = f64;
+        type Output = Value;
 
-        fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
+        fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
             let x = ctx.sample("x", &normal(0.0, 1.0))?;
             ctx.observe("obs", &normal(x.clone(), 1.0), 2.0)?;
-            Ok(x.as_f64())
+            Ok(x)
         }
     }
 
@@ -51,16 +51,16 @@ mod models {
     pub struct MediumModel;
 
     impl Program<GradientContext> for MediumModel {
-        type Output = f64;
+        type Output = Value;
 
-        fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
+        fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
             let mut sum = Value::immediate(0.0);
             for i in 0..10 {
                 let x = ctx.sample(auto_indexed(i), &normal(0.0, 1.0))?;
                 sum = sum + x.clone();
                 ctx.observe(("obs", i), &normal(x, 0.5), 1.5)?;
             }
-            Ok(sum.as_f64())
+            Ok(sum)
         }
     }
 
@@ -69,9 +69,9 @@ mod models {
     pub struct TransformHeavyModel;
 
     impl Program<GradientContext> for TransformHeavyModel {
-        type Output = f64;
+        type Output = Value;
 
-        fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
+        fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
             // Parameters requiring transforms
             let alpha = ctx.sample("alpha", &beta(2.0, 5.0))?;
             let scale = ctx.sample("scale", &gamma(3.0, 2.0))?;
@@ -84,7 +84,7 @@ mod models {
             let inv_scale = Value::immediate(1.0) / scale;
             ctx.observe("obs2", &gamma(mean_plus_one, inv_scale), 3.0)?;
 
-            Ok(mean.as_f64())
+            Ok(mean)
         }
     }
 }

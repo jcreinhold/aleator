@@ -30,12 +30,12 @@ use std::time::Instant;
 struct SingleGaussian;
 
 impl Program<GradientContext> for SingleGaussian {
-    type Output = f64;
+    type Output = Value;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
         // Sample from standard normal
         let x = ctx.sample(auto(), &normal(0.0, 1.0))?;
-        Ok(x.as_f64())
+        Ok(x)
     }
 }
 
@@ -44,13 +44,13 @@ impl Program<GradientContext> for SingleGaussian {
 struct TwoGaussian;
 
 impl Program<GradientContext> for TwoGaussian {
-    type Output = f64;
+    type Output = Value;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
         // Sample two independent normals
         let x = ctx.sample(auto(), &normal(0.0, 1.0))?;
         let y = ctx.sample(auto(), &normal(0.0, 1.0))?;
-        Ok((x + y).as_f64())
+        Ok(x + y)
     }
 }
 
@@ -59,14 +59,14 @@ impl Program<GradientContext> for TwoGaussian {
 struct CorrelatedGaussian;
 
 impl Program<GradientContext> for CorrelatedGaussian {
-    type Output = f64;
+    type Output = Value;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
         // Sample three parameters with some correlation structure
         let x = ctx.sample(auto(), &normal(0.0, 1.0))?;
         let y = ctx.sample(auto(), &normal(x.clone() * Value::immediate(0.2), 1.0))?; // Correlated with x
         let z = ctx.sample(auto(), &normal(0.0, 1.0))?;
-        Ok((x + y + z).as_f64())
+        Ok(x + y + z)
     }
 }
 
@@ -75,7 +75,7 @@ impl Program<GradientContext> for CorrelatedGaussian {
 struct FiveGaussian;
 
 impl Program<GradientContext> for FiveGaussian {
-    type Output = f64;
+    type Output = Value;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
         let mut sum = Value::immediate(0.0);
@@ -84,7 +84,7 @@ impl Program<GradientContext> for FiveGaussian {
             let x = ctx.sample(auto_indexed(i), &normal(0.0, 1.0))?;
             sum = sum + x;
         }
-        Ok(sum.as_f64())
+        Ok(sum)
     }
 }
 
@@ -93,7 +93,7 @@ impl Program<GradientContext> for FiveGaussian {
 struct TenGaussian;
 
 impl Program<GradientContext> for TenGaussian {
-    type Output = f64;
+    type Output = Value;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
         let mut params = Vec::with_capacity(10);
@@ -119,10 +119,7 @@ impl Program<GradientContext> for TenGaussian {
             params.push(x);
         }
 
-        Ok(params
-            .iter()
-            .fold(Value::immediate(0.0), |acc, x| acc + x.clone())
-            .as_f64())
+        Ok(params.iter().fold(Value::immediate(0.0), |acc, x| acc + x.clone()))
     }
 }
 

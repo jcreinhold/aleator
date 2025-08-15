@@ -4,9 +4,9 @@
 //! and graph recording for compilation. This unification simplifies the API
 //! by having a single context type for all operations.
 
+use fxhash::FxHashMap;
 use std::any::TypeId;
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use aleator_core::{ContextError, IntoAddress};
@@ -71,7 +71,7 @@ pub struct GradientContext {
     graph_builder: Option<GraphBuilder>,
 
     /// Map from parameter index to `NodeId` (only used in recording mode).
-    param_nodes: HashMap<usize, NodeId>,
+    param_nodes: FxHashMap<usize, NodeId>,
 }
 
 impl GradientContext {
@@ -84,7 +84,7 @@ impl GradientContext {
             rng: RefCell::new(fastrand::Rng::new()),
             param_counter: 0,
             graph_builder: None,
-            param_nodes: HashMap::new(),
+            param_nodes: FxHashMap::default(),
         }
     }
 
@@ -97,7 +97,7 @@ impl GradientContext {
             rng: RefCell::new(fastrand::Rng::new()),
             param_counter: 0,
             graph_builder: Some(GraphBuilder::new()),
-            param_nodes: HashMap::new(),
+            param_nodes: FxHashMap::default(),
         }
     }
 

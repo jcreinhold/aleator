@@ -34,6 +34,7 @@ use std::marker::PhantomData;
 
 // Mathematical operation modules
 pub mod elementary;
+pub mod pooled;
 pub mod selection;
 pub mod trigonometric;
 

@@ -10,7 +10,7 @@
 use super::super::graph::{ComputationGraph, GraphBuilder};
 use super::super::{Constraint, Distribution, NodeId, OpType};
 use crate::autodiff::error::AutodiffError;
-use std::collections::HashMap;
+use fxhash::FxHashMap;
 
 /// Represents a symbolic value from the Python `LazyProgram`.
 ///
@@ -40,7 +40,7 @@ pub struct LazyProgramToGraph {
     /// The graph builder
     builder: GraphBuilder,
     /// Mapping from `LazyProgram` value indices to graph `NodeIds`
-    value_map: HashMap<usize, NodeId>,
+    value_map: FxHashMap<usize, NodeId>,
     /// Number of parameters in the model
     num_params: usize,
 }
@@ -56,7 +56,7 @@ impl LazyProgramToGraph {
     pub fn new() -> Self {
         Self {
             builder: GraphBuilder::new(),
-            value_map: HashMap::new(),
+            value_map: FxHashMap::default(),
             num_params: 0,
         }
     }
@@ -346,7 +346,7 @@ impl LazyProgramToGraph {
     /// Returns error if any operation is invalid or the graph cannot be built.
     pub fn from_python_operations(operations: Vec<PythonOperation>) -> Result<ComputationGraph, AutodiffError> {
         let mut converter = Self::new();
-        let mut index_to_node: HashMap<usize, NodeId> = HashMap::new();
+        let mut index_to_node: FxHashMap<usize, NodeId> = FxHashMap::default();
 
         for op in operations {
             match op {

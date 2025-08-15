@@ -56,6 +56,7 @@ pub mod debug;
 pub mod distributions; // Value-based distributions for autodiff
 pub mod error;
 pub mod graph; // Computation graph compiler system
+pub mod memory; // High-performance memory pooling
 pub mod nuts_adapter;
 pub mod value; // Value wrapper for expression-level autodiff
 

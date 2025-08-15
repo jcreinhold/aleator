@@ -79,6 +79,10 @@ name = "bench_collapsed_sampling"
 
 [[bench]]
 harness = false
+name = "bench_memory_pool"
+
+[[bench]]
+harness = false
 name = "bench_addressing"
 
 [[bench]]

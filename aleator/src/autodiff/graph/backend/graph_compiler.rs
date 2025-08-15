@@ -8,7 +8,7 @@
 use cranelift::prelude::*;
 use cranelift_jit::{JITBuilder, JITModule};
 use cranelift_module::{Linkage, Module};
-use std::collections::HashMap;
+use fxhash::FxHashMap;
 
 use super::super::compiler_config::CompilerConfig;
 use super::super::graph::ComputationGraph;
@@ -109,8 +109,8 @@ impl CraneliftGraphCompiler {
         let grads_ptr = builder.block_params(entry_block)[1];
 
         // FORWARD PASS: Compute values for all nodes
-        let mut node_values: HashMap<NodeId, Value> = HashMap::new();
-        let mut param_transforms: HashMap<usize, Constraint> = HashMap::new();
+        let mut node_values: FxHashMap<NodeId, Value> = FxHashMap::default();
+        let mut param_transforms: FxHashMap<usize, Constraint> = FxHashMap::default();
         let mut log_prob = builder.ins().f64const(0.0);
 
         for &node_id in &order {
@@ -193,7 +193,7 @@ impl CraneliftGraphCompiler {
         builder: &mut FunctionBuilder,
         op: &OpType,
         inputs: &[NodeId],
-        node_values: &HashMap<NodeId, Value>,
+        node_values: &FxHashMap<NodeId, Value>,
         log_prob: &mut Value,
     ) -> Value {
         // Get input values
@@ -554,12 +554,12 @@ impl CraneliftGraphCompiler {
         builder: &mut FunctionBuilder,
         graph: &ComputationGraph,
         order: &[NodeId],
-        node_values: &HashMap<NodeId, Value>,
-        _param_transforms: &HashMap<usize, Constraint>,
+        node_values: &FxHashMap<NodeId, Value>,
+        _param_transforms: &FxHashMap<usize, Constraint>,
         grads_ptr: Value,
     ) {
         // Initialize gradient accumulator for each node
-        let mut node_grads: HashMap<NodeId, Value> = HashMap::new();
+        let mut node_grads: FxHashMap<NodeId, Value> = FxHashMap::default();
 
         // Seed gradients for output nodes (observations contribute 1.0 to log prob gradient)
         for &output_id in graph.output_nodes() {

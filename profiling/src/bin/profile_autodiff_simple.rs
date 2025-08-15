@@ -7,7 +7,7 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::arithmetic_side_effects)]
 
-use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter, distributions::normal};
+use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter, distributions::normal, value::Value};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::LogProbabilityModel;
 use aleator_core::{ContextError, Program};
@@ -22,15 +22,15 @@ use std::time::Instant;
 struct SimpleQuadraticProgram;
 
 impl Program<GradientContext> for SimpleQuadraticProgram {
-    type Output = f64;
+    type Output = Value;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
         // Two parameters with normal priors
         let x = ctx.sample("x", &normal(0.0, 1.0))?;
         let y = ctx.sample("y", &normal(0.0, 1.0))?;
 
-        // Return sum for tracking (convert to f64 for output)
-        Ok((x + y).as_f64())
+        // Return sum for tracking
+        Ok(x + y)
     }
 }
 

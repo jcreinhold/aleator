@@ -554,10 +554,7 @@ impl ExecutionTrace {
         AllocationStats {
             sites_capacity: self.parameters.capacity(),
             sites_length: self.parameters.len(),
-            index_capacity: self
-                .parameter_index
-                .as_ref()
-                .map_or(0, std::collections::HashMap::capacity),
+            index_capacity: self.parameter_index.as_ref().map_or(0, fxhash::FxHashMap::capacity),
             sites_utilization: if self.parameters.capacity() > 0 {
                 self.parameters.len() as f64 / self.parameters.capacity() as f64
             } else {
