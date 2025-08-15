@@ -9,9 +9,11 @@
 #![allow(clippy::uninlined_format_args)]
 #![allow(clippy::redundant_clone)]
 
+use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::distributions::normal;
-use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
+use aleator::autodiff::api::values::Value;
 use aleator::linalg::ParameterVector;
+use aleator::nuts::NUTSAutodiffAdapter;
 use aleator::nuts::{NutsConfig, NutsSampler};
 use aleator_core::{ContextError, Program};
 
@@ -28,7 +30,7 @@ struct BayesianLinearRegression {
 }
 
 impl Program<GradientContext> for BayesianLinearRegression {
-    type Output = f64;
+    type Output = Value;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
         // Prior on slope parameter
@@ -40,7 +42,7 @@ impl Program<GradientContext> for BayesianLinearRegression {
             ctx.observe(("y", i), &normal(mean, self.sigma), y)?;
         }
 
-        Ok(beta.into_immediate())
+        Ok(beta)
     }
 }
 

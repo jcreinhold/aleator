@@ -65,7 +65,7 @@ fn test_simple_normal_gradient() {
     let model = SimpleNormalModel { observed_value: 2.0 };
 
     let nuts = Nuts::new(0.1).expect("Failed to create NUTS sampler");
-    let config = NutsAlgorithmConfig::new().chains(1).warmup(1).samples(1);
+    let config = NutsAlgorithmConfig::new().chains(1).warmup(150).samples(1);
 
     // Run a single transition to test gradient computation
     let _samples = nuts.sample(&model, &config).expect("NUTS sampling failed");
@@ -74,11 +74,11 @@ fn test_simple_normal_gradient() {
 #[test]
 fn test_hierarchical_model_gradient() {
     let model = HierarchicalModel {
-        observations: vec![1.0, 1.5, 2.0, 2.5, 3.0],
+        observations: vec![1.0f64, 1.5, 2.0, 2.5, 3.0],
     };
 
     let nuts = Nuts::new(0.1).expect("Failed to create NUTS sampler");
-    let config = NutsAlgorithmConfig::new().chains(1).warmup(10).samples(1);
+    let config = NutsAlgorithmConfig::new().chains(1).warmup(150).samples(1);
 
     // Run a few transitions to test gradient computation
     let _samples = nuts.sample(&model, &config).expect("NUTS sampling failed");
@@ -87,7 +87,7 @@ fn test_hierarchical_model_gradient() {
 #[test]
 fn test_posterior_mean_convergence() {
     // Test that NUTS recovers the correct posterior mean for a conjugate normal model
-    let true_mu = 3.0;
+    let true_mu = 3.0f64;
     let observed_value = true_mu + 0.5; // Small noise
 
     let model = SimpleNormalModel { observed_value };
@@ -122,7 +122,7 @@ fn test_posterior_mean_convergence() {
 #[test]
 fn test_hierarchical_posterior() {
     // Generate synthetic data from known parameters
-    let observations = vec![4.5, 5.2, 4.8, 5.5, 5.0];
+    let observations = vec![4.5f64, 5.2, 4.8, 5.5, 5.0];
 
     let model = HierarchicalModel {
         observations: observations.clone(),

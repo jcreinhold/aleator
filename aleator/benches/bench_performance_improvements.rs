@@ -5,8 +5,9 @@
 
 use aleator::autodiff::api::distributions::normal;
 use aleator::autodiff::api::values::Value;
-use aleator::autodiff::{GradientContext, GradientEngine, NUTSAutodiffAdapter};
+use aleator::autodiff::{GradientContext, GradientEngine};
 use aleator::linalg::ParameterVector;
+use aleator::nuts::NUTSAutodiffAdapter;
 use aleator::nuts::{LogProbabilityModel, TreeBuilder};
 use aleator::{auto, auto_indexed};
 use aleator_core::{ContextError, Program};

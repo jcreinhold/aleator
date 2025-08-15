@@ -6,9 +6,11 @@
 #![allow(clippy::arithmetic_side_effects)] // Mathematical operations are bounded
 #![allow(clippy::indexing_slicing)] // Array indices are compile-time constants
 
+use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::distributions::{gamma, normal};
-use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
+use aleator::autodiff::api::values::Value;
 use aleator::linalg::ParameterVector;
+use aleator::nuts::NUTSAutodiffAdapter;
 use aleator::nuts::{NutsConfig, NutsSampler};
 use aleator_core::{ContextError, Program};
 use tracing::info;
@@ -45,9 +47,9 @@ impl RobustRegressionModel {
 }
 
 impl Program<GradientContext> for RobustRegressionModel {
-    type Output = f64;
+    type Output = Value;
 
-    fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
+    fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
         // Regression coefficients
         let alpha = ctx.sample("alpha", &normal(0.0, 10.0))?;
         let beta = ctx.sample("beta", &normal(0.0, 5.0))?;
@@ -72,7 +74,7 @@ impl Program<GradientContext> for RobustRegressionModel {
             ctx.observe(("y", i), &normal(mean, scaled_sigma), y)?;
         }
 
-        Ok(alpha.into_immediate())
+        Ok(alpha)
     }
 }
 

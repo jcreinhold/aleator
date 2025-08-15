@@ -2,8 +2,8 @@
 
 #![allow(clippy::indexing_slicing, clippy::unwrap_used)]
 
-use aleator::autodiff::NUTSAutodiffAdapter;
 use aleator::autodiff::api::distributions::{Gamma, Normal};
+use aleator::nuts::NUTSAutodiffAdapter;
 use aleator::{
     auto,
     autodiff::GradientContext,

@@ -7,11 +7,12 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
+use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::distributions::gamma;
 use aleator::autodiff::api::values::Value;
-use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::LogProbabilityModel;
+use aleator::nuts::NUTSAutodiffAdapter;
 use aleator_core::{ContextError, Program, auto};
 
 /// Test program that just computes log(Γ(x)) for different values

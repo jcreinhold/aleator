@@ -7,7 +7,7 @@
 use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::distributions::normal;
 use aleator::autodiff::compiler::Compiler;
-use aleator::autodiff::integration::nuts::program_recorder::record_program_to_graph as record_program_to_trace;
+use aleator::nuts::integration::program_recorder::record_program_to_graph as record_program_to_trace;
 use aleator_core::{ContextError, Program};
 
 /// Model with specific sigma values to test log approximation

@@ -6,6 +6,7 @@
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
 use aleator::autodiff::GradientContext;
+use aleator::autodiff::api::values::Value;
 use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use aleator::nuts::{Nuts, NutsAlgorithmConfig};
 use aleator::prelude::*;
@@ -36,9 +37,9 @@ struct NormalModel {
 }
 
 impl Program<GradientContext> for NormalModel {
-    type Output = f64;
+    type Output = Value;
 
-    fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
+    fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
         // Prior on mean
         let mu = ctx.sample("mu", &aleator::autodiff::api::distributions::normal(0.0, 10.0))?;
 
@@ -56,7 +57,7 @@ impl Program<GradientContext> for NormalModel {
             )?;
         }
 
-        Ok(mu.into_immediate())
+        Ok(mu)
     }
 }
 

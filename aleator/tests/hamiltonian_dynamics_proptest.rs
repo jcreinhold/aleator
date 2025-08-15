@@ -58,8 +58,9 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
-use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter, api::distributions::normal};
+use aleator::autodiff::{GradientContext, api::distributions::normal};
 use aleator::linalg::{CovarianceMatrix, ParameterVector};
+use aleator::nuts::NUTSAutodiffAdapter;
 use aleator::nuts::{DualAveraging, HamiltonianState, LeapfrogIntegrator, LogProbabilityModel, TreeBuilder};
 use aleator_core::{ContextError, Program, auto};
 use proptest::prelude::*;

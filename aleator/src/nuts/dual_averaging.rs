@@ -26,7 +26,7 @@ pub struct DualAveraging {
     log_step_size_bar: f64,
     /// Current iteration number (starts at 0)
     iteration: usize,
-    /// Running average of subgradients (NumPyro style)
+    /// Running average of subgradients (`NumPyro` style)
     g_avg: f64,
     /// Running average of log step size (shrunk toward `log_step_size_bar`)
     log_step_size_avg: f64,
@@ -92,10 +92,10 @@ impl DualAveraging {
 
     /// Update step size based on acceptance probability.
     ///
-    /// Implements NumPyro's dual averaging approach:
-    /// 1. Update weighted average: g_avg = (1 - 1/(t+t₀)) * g_avg + g/(t+t₀)
-    /// 2. Compute step size: x_t = μ - √t/γ * g_avg
-    /// 3. Update average: x̄_t = (1-η_t) * x̄_{t-1} + η_t * x_t
+    /// Implements `NumPyro`'s dual averaging approach:
+    /// 1. Update weighted average: `g_avg` = (1 - 1/(t+t₀)) * `g_avg` + g/(t+t₀)
+    /// 2. Compute step size: `x_t` = μ - √t/γ * `g_avg`
+    /// 3. Update average: `x̄_t` = (1-η_t) * x̄_{t-1} + `η_t` * `x_t`
     ///
     /// # Arguments
     /// * `accept_prob` - Acceptance probability from current iteration
@@ -115,14 +115,14 @@ impl DualAveraging {
         // Update weighted running average of subgradients (NumPyro style)
         // g_avg = (1 - 1/(t+t₀)) * g_avg + g/(t+t₀)
         let weight = 1.0 / (t + self.t0);
-        self.g_avg = (1.0 - weight) * self.g_avg + weight * g;
+        self.g_avg = (1.0 - weight).mul_add(self.g_avg, weight * g);
 
         // Compute current step size: x_t = μ - √t/γ * g_avg
-        let log_step_size = self.log_step_size_bar - (t.sqrt() / self.gamma) * self.g_avg;
+        let log_step_size = (t.sqrt() / self.gamma).mul_add(-self.g_avg, self.log_step_size_bar);
 
         // Update running average: x̄_t = (1-η_t) * x̄_{t-1} + η_t * x_t
         let eta = t.powf(-self.kappa);
-        self.log_step_size_avg = (1.0 - eta) * self.log_step_size_avg + eta * log_step_size;
+        self.log_step_size_avg = (1.0 - eta).mul_add(self.log_step_size_avg, eta * log_step_size);
 
         // Check for extreme step sizes following Stan's approach
         // Stan throws an error when step size exceeds 1e7, indicating improper posterior
@@ -135,9 +135,8 @@ impl DualAveraging {
         if log_step_size > max_log_step_size {
             return Err(NutsError::InvalidConfiguration {
                 message: format!(
-                    "Step size grew too large ({:.2e}). This typically indicates an improper posterior. \
-                     Please check your model specification.",
-                    current_step_size
+                    "Step size grew too large ({current_step_size:.2e}). This typically indicates an improper posterior. \
+                     Please check your model specification."
                 ),
             });
         }
@@ -145,9 +144,8 @@ impl DualAveraging {
         if self.log_step_size_avg > max_log_step_size {
             return Err(NutsError::InvalidConfiguration {
                 message: format!(
-                    "Average step size grew too large ({:.2e}). This typically indicates an improper posterior. \
-                     Please check your model specification.",
-                    avg_step_size
+                    "Average step size grew too large ({avg_step_size:.2e}). This typically indicates an improper posterior. \
+                     Please check your model specification."
                 ),
             });
         }
@@ -235,6 +233,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
     use super::*;
     use approx::assert_relative_eq;
+    use tracing::{debug, info};
 
     #[test]
     fn test_dual_averaging_creation() {
@@ -313,15 +312,6 @@ mod tests {
 
     #[test]
     fn test_step_size_explosion_detection() {
-        use tracing::{debug, info};
-        use tracing_subscriber;
-
-        // Set up subscriber for this test
-        let _guard = tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::DEBUG)
-            .with_test_writer()
-            .try_init();
-
         // Test that we detect when step size grows too large
         let mut da = DualAveraging::new(1e6, 0.8, 0.05, 10.0, 0.75).unwrap(); // Start with large step size
 
@@ -336,7 +326,6 @@ mod tests {
                         // If we've gone 40+ iterations without explosion, something's wrong
                         debug!("Step size isn't exploding as expected");
                     }
-                    continue;
                 }
                 Err(e) => {
                     // Should get an error about step size being too large

@@ -4,11 +4,12 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
+use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::distributions::{beta, normal};
 use aleator::autodiff::api::values::Value;
-use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::LogProbabilityModel;
+use aleator::nuts::NUTSAutodiffAdapter;
 use aleator::transforms::{SigmoidTransform, Transform, Unconstrained};
 use aleator_core::{ContextError, Program, auto};
 

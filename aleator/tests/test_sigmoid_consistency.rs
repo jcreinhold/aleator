@@ -1,7 +1,12 @@
 //! Test consistency between transform system and compiled sigmoid implementations.
 //!
-//! This test verifies that the SigmoidTransform in the transform system
-//! produces the same results as the compiled emit_sigmoid_approx function.
+//! This test verifies that the `SigmoidTransform` in the transform system
+//! produces the same results as the compiled `emit_sigmoid_approx` function.
+
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+#![allow(clippy::panic)]
 
 use aleator::transforms::{SigmoidTransform, Transform, Unconstrained};
 use approx::assert_relative_eq;
@@ -33,17 +38,17 @@ fn test_sigmoid_transform_vs_compiled() {
         );
 
         // The transform system clamps output, manual doesn't
-        if x < -10.0 || x > 10.0 {
-            // At extreme values, expect significant differences due to clamping
-            println!("  -> Extreme value: clamping expected");
-        } else {
+        if (-10.0..=10.0).contains(&x) {
             // For reasonable values, should be close but may differ due to clamping
-            if manual_sigmoid < 1e-7 || manual_sigmoid > 1.0 - 1e-7 {
-                println!("  -> Boundary region: clamping affects result");
-            } else {
+            if (1e-7..=1.0 - 1e-7).contains(&manual_sigmoid) {
                 // In the middle region, should match closely
                 assert_relative_eq!(transformed.value(), manual_sigmoid, epsilon = 1e-10);
+            } else {
+                println!("  -> Boundary region: clamping affects result");
             }
+        } else {
+            // At extreme values, expect significant differences due to clamping
+            println!("  -> Extreme value: clamping expected");
         }
     }
 }
@@ -77,8 +82,8 @@ fn test_boundary_behavior() {
     let manual_neg = 1.0 / (1.0 + 50.0_f64.exp());
     let manual_pos = 1.0 / (1.0 + (-50.0_f64).exp());
 
-    println!("  Manual sigmoid(-50) -> {:.2e}", manual_neg);
-    println!("  Manual sigmoid(+50) -> {:.10}", manual_pos);
+    println!("  Manual sigmoid(-50) -> {manual_neg:.2e}");
+    println!("  Manual sigmoid(+50) -> {manual_pos:.10}");
 
     // Show the difference
     println!(
@@ -116,10 +121,10 @@ fn test_jacobian_at_boundaries() {
         );
 
         // Jacobian should always be finite for numerical stability
-        assert!(log_jacobian.is_finite(), "Jacobian should be finite at x = {}", x);
+        assert!(log_jacobian.is_finite(), "Jacobian should be finite at x = {x}");
 
         // For debugging: compute expected Jacobian
         let expected_jacobian = (sigmoid_val * (1.0 - sigmoid_val)).ln();
-        println!("  Expected: {:.3}, Actual: {:.3}", expected_jacobian, log_jacobian);
+        println!("  Expected: {expected_jacobian:.3}, Actual: {log_jacobian:.3}");
     }
 }

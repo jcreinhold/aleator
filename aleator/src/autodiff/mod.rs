@@ -14,16 +14,16 @@
 //! - **API**: User-facing distributions, values, and context (`api/`)
 //! - **Compiler**: Complete compilation pipeline from graphs to machine code (`compiler/`)
 //! - **Runtime**: Execution system and memory management (`runtime/`)
-//! - **Integration**: Bridges to external systems like NUTS (`integration/`)
+//! - **Integration**: Moved to respective modules (e.g., NUTS in `aleator::nuts::integration`)
 //! - **Infrastructure**: Supporting utilities like errors and debugging (`infrastructure/`)
 //!
 //! ## Quick Start
 //!
 //! ```rust,no_run
-//! use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
+//! use aleator::autodiff::GradientContext;
 //! use aleator::autodiff::api::distributions::normal;
+//! use aleator::nuts::{NUTSAutodiffAdapter, LogProbabilityModel};
 //! use aleator_core::{ContextError, Program};
-//! use aleator::nuts::LogProbabilityModel;
 //! use aleator::linalg::ParameterVector;
 //!
 //! // Define a probability model as a Program
@@ -53,13 +53,11 @@
 pub mod api; // User-facing API
 pub mod compiler; // Complete compilation pipeline
 pub mod infrastructure; // Supporting utilities
-pub mod integration; // External system bridges
 pub mod runtime; // Execution system
 
 // Public API exports (maintaining compatibility)
 pub use api::{ExecutionMode, GradientContext, GradientEngine, Value};
 pub use infrastructure::{AutodiffError, AutodiffResult};
-pub use integration::nuts::NUTSAutodiffAdapter;
 
 // Re-export commonly used items from submodules
 pub use compiler::SufficientStats;

@@ -1,5 +1,10 @@
 //! Test if proper NUTS configuration resolves the stagnation issue.
 
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+#![allow(clippy::panic)]
+
 use aleator::{
     linalg::ParameterVector,
     nuts::{
@@ -8,7 +13,6 @@ use aleator::{
         sampler::{NutsConfig, NutsSampler},
     },
 };
-use fastrand::Rng;
 
 /// Simple Gaussian model for testing
 struct SimpleGaussianModel {
@@ -47,8 +51,8 @@ fn test_nuts_configuration_fixes_stagnation() {
     ];
 
     for (target_accept, max_depth, description) in configs {
-        println!("\n--- {} ---", description);
-        println!("  target_accept={}, max_tree_depth={}", target_accept, max_depth);
+        println!("\n--- {description} ---");
+        println!("  target_accept={target_accept}, max_tree_depth={max_depth}");
 
         let config = NutsConfig {
             initial_step_size: 0.1,
@@ -80,7 +84,9 @@ fn test_nuts_configuration_fixes_stagnation() {
                 }
 
                 // Analyze results
-                if !all_positions.is_empty() {
+                if all_positions.is_empty() {
+                    println!("    ⚠️  NO SAMPLES: No samples returned");
+                } else {
                     let mean_pos = all_positions.iter().sum::<f64>() / all_positions.len() as f64;
                     let min_pos = all_positions.iter().fold(f64::INFINITY, |a, &b| a.min(b));
                     let max_pos = all_positions.iter().fold(f64::NEG_INFINITY, |a, &b| a.max(b));
@@ -89,13 +95,13 @@ fn test_nuts_configuration_fixes_stagnation() {
                     // Count unique values (within reasonable precision)
                     let mut rounded_positions: Vec<i32> =
                         all_positions.iter().map(|&x| (x * 1000.0).round() as i32).collect();
-                    rounded_positions.sort();
+                    rounded_positions.sort_unstable();
                     rounded_positions.dedup();
                     let unique_count = rounded_positions.len();
 
                     println!("  Results:");
-                    println!("    Mean position: {:.6} (target: 1.0)", mean_pos);
-                    println!("    Range: [{:.6}, {:.6}] (width: {:.6})", min_pos, max_pos, range);
+                    println!("    Mean position: {mean_pos:.6} (target: 1.0)");
+                    println!("    Range: [{min_pos:.6}, {max_pos:.6}] (width: {range:.6})");
                     println!("    Unique positions: {}/{}", unique_count, all_positions.len());
 
                     if unique_count == 1 {
@@ -107,12 +113,10 @@ fn test_nuts_configuration_fixes_stagnation() {
                     } else {
                         println!("    ~ MODERATE MIXING: Some repetition");
                     }
-                } else {
-                    println!("    ⚠️  NO SAMPLES: No samples returned");
                 }
             }
             Err(e) => {
-                println!("  ⚠️  SAMPLING FAILED: {:?}", e);
+                println!("  ⚠️  SAMPLING FAILED: {e:?}");
             }
         }
     }

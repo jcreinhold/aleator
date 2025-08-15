@@ -1,5 +1,10 @@
 //! Debug why tree depth is always 0 even with reasonable step sizes.
 
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+#![allow(clippy::panic)]
+
 use aleator::{
     linalg::{CovarianceMatrix, ParameterVector},
     nuts::{
@@ -53,7 +58,7 @@ fn test_why_tree_depth_always_zero() {
     let step_sizes = [0.001, 0.01, 0.1, 0.5, 1.0];
 
     for step_size in step_sizes {
-        println!("\n--- Testing step size {} ---", step_size);
+        println!("\n--- Testing step size {step_size} ---");
 
         let integrator = LeapfrogIntegrator::new(step_size, mass_matrix.clone()).unwrap();
         let mut tree_builder = TreeBuilder::new(1000.0); // Standard divergence threshold
@@ -75,15 +80,15 @@ fn test_why_tree_depth_always_zero() {
                     if position_change < 1e-10 {
                         println!("    ⚠️  No position change");
                     } else {
-                        println!("    ✓ Position changed by {:.6}", position_change);
+                        println!("    ✓ Position changed by {position_change:.6}");
                     }
 
                     if result.diagnostics.tree_depth == 0 && max_depth > 0 {
-                        println!("    ⚠️  ISSUE: Tree depth is 0 despite max_depth={}", max_depth);
+                        println!("    ⚠️  ISSUE: Tree depth is 0 despite max_depth={max_depth}");
                     }
                 }
                 Err(e) => {
-                    println!("  Max depth {}: ERROR {:?}", max_depth, e);
+                    println!("  Max depth {max_depth}: ERROR {e:?}");
                 }
             }
         }
@@ -95,7 +100,7 @@ fn test_why_tree_depth_always_zero() {
     let integrator = LeapfrogIntegrator::new(large_step_size, mass_matrix.clone()).unwrap();
     let mut tree_builder = TreeBuilder::new(1000.0);
 
-    match tree_builder.build(initial_state.clone(), &integrator, &model, 3) {
+    match tree_builder.build(initial_state, &integrator, &model, 3) {
         Ok(result) => {
             println!(
                 "Large step {}: depth={}, n_states={}, accept_prob={:.6}, divergent={}",
@@ -112,7 +117,7 @@ fn test_why_tree_depth_always_zero() {
             }
         }
         Err(e) => {
-            println!("Large step size ERROR: {:?}", e);
+            println!("Large step size ERROR: {e:?}");
         }
     }
 }

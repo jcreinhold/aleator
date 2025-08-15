@@ -38,8 +38,8 @@
 //! ## Quick Start
 //!
 //! ```rust,no_run
-//! use aleator::nuts::{NutsSampler, NutsConfig};
-//! use aleator::autodiff::{NUTSAutodiffAdapter, GradientContext};
+//! use aleator::nuts::{NutsSampler, NutsConfig, NUTSAutodiffAdapter};
+//! use aleator::autodiff::GradientContext;
 //! use aleator::linalg::ParameterVector;
 //! use aleator::autodiff::api::distributions::normal;
 //! use aleator_core::{ContextError, Program};
@@ -84,8 +84,8 @@
 //! For more control over the sampling process:
 //!
 //! ```rust,no_run
-//! use aleator::nuts::{NutsSampler, NutsConfig};
-//! use aleator::autodiff::{NUTSAutodiffAdapter, GradientContext};
+//! use aleator::nuts::{NutsSampler, NutsConfig, NUTSAutodiffAdapter};
+//! use aleator::autodiff::GradientContext;
 //! use aleator::linalg::ParameterVector;
 //! use aleator::autodiff::api::distributions::normal;
 //! use aleator_core::{ContextError, Program};
@@ -138,12 +138,15 @@ pub mod dual_averaging;
 pub mod error;
 pub mod hamiltonian;
 pub mod initialization;
+pub mod integration;
+pub mod iterative_tree;
 pub mod leapfrog;
 pub mod mass_matrix;
 pub mod monitor;
 pub mod parallel;
 pub mod robust_evaluation;
 pub mod sampler;
+pub mod step_size_finder;
 pub mod trajectory;
 pub mod tree;
 
@@ -153,6 +156,10 @@ pub use dual_averaging::DualAveraging;
 pub use error::{NutsError, NutsResult};
 pub use hamiltonian::{HamiltonianState, LogProbabilityModel};
 pub use initialization::NutsInitializer;
+pub use integration::{
+    NUTSAutodiffAdapter, record_program_to_graph, record_program_to_trace, record_program_with_dimension,
+};
+pub use iterative_tree::{BaseTreeBuilder, IterativeTreeBuilder, TreeCombiner, TreeInfo, UturnDetector};
 pub use leapfrog::LeapfrogIntegrator;
 pub use mass_matrix::{AdaptationWindow, MassMatrixAdapter, WindowType, WindowedAdapter};
 pub use monitor::{AdaptiveTerminationCallback, PrintProgressCallback, ProgressMonitor, SamplingCallback};
@@ -160,6 +167,7 @@ pub use parallel::{ParallelNutsConfig, ParallelNutsResults, run_parallel_nuts};
 pub use sampler::{
     InitializationStrategy, NutsConfig, NutsDiagnostics, NutsSampleInfo, NutsSampler, NutsSamplingResults,
 };
+pub use step_size_finder::{find_reasonable_step_size, validate_step_size};
 pub use tree::{TreeBuilder, TreeDiagnostics, TreeResult};
 
 // Re-export from algorithm module for consistent API

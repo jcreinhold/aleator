@@ -11,9 +11,10 @@ use crate::nuts::{
     error::{NutsError, NutsResult},
     hamiltonian::{HamiltonianState, LogProbabilityModel},
     initialization::NutsInitializer,
+    iterative_tree::IterativeTreeBuilder,
     leapfrog::LeapfrogIntegrator,
     mass_matrix::{MassMatrixAdapter, WindowedAdapter},
-    tree::TreeBuilder,
+    step_size_finder::find_reasonable_step_size,
 };
 use fastrand::Rng;
 use tracing::{debug, trace};
@@ -267,13 +268,14 @@ impl NutsSampler {
             "NUTS: Generated initial momentum"
         );
 
-        // Build NUTS trajectory using the high-performance tree builder
-        let mut tree_builder = TreeBuilder::new(self.config.energy_threshold);
-        let tree_result = tree_builder.build(initial_state, &self.integrator, model, self.config.max_tree_depth)?;
+        // Build NUTS trajectory using the NumPyro-style iterative tree builder
+        let mut tree_builder = IterativeTreeBuilder::new(self.config.max_tree_depth, self.config.energy_threshold);
+        let tree_info =
+            tree_builder.build_tree(&initial_state, &self.integrator, model, self.integrator.mass_matrix())?;
 
-        // Extract final state and statistics
-        let final_state = tree_result.state;
-        let accept_prob = tree_result.diagnostics.mean_accept_prob;
+        // Extract final state and statistics from tree
+        let accept_prob = tree_info.mean_accept_prob();
+        let final_state = tree_info.z_proposal;
 
         debug!(
             final_position = ?final_state.position.as_slice(),
@@ -288,36 +290,36 @@ impl NutsSampler {
             },
             log_prob_change = %(final_state.log_prob - current_state.log_prob),
             accept_prob = %accept_prob,
-            tree_depth = %tree_result.diagnostics.tree_depth,
-            num_leapfrog_steps = %tree_result.diagnostics.n_leapfrog,
-            divergent = %tree_result.diagnostics.divergent,
+            tree_depth = %tree_info.depth,
+            num_proposals = %tree_info.num_proposals,
+            divergent = %tree_info.diverging,
             "NUTS: Tree building complete"
         );
 
         if accept_prob > 0.99 {
             trace!(
                 step_size = %self.integrator.step_size(),
-                tree_depth = %tree_result.diagnostics.tree_depth,
+                tree_depth = %tree_info.depth,
                 "High acceptance probability detected"
             );
         }
 
         trace!(
-            tree_depth = %tree_result.diagnostics.tree_depth,
-            num_states = %tree_result.diagnostics.n_states,
-            n_leapfrog = %tree_result.diagnostics.n_leapfrog,
+            tree_depth = %tree_info.depth,
+            num_proposals = %tree_info.num_proposals,
+            sum_accept_probs = %tree_info.sum_accept_probs,
             computed_accept_prob = %accept_prob,
             "Tree statistics after building"
         );
 
         // Create sample information
         let mut sample_info = NutsSampleInfo {
-            tree_depth: tree_result.diagnostics.tree_depth,
+            tree_depth: tree_info.depth,
             accept_stat: accept_prob,
             step_size: self.integrator.step_size(),
             energy: final_state.energy,
-            divergent: tree_result.diagnostics.divergent,
-            n_leapfrog: tree_result.diagnostics.n_leapfrog,
+            divergent: tree_info.diverging,
+            n_leapfrog: tree_info.num_proposals, // Note: using num_proposals as proxy for leapfrog steps
         };
 
         // Perform adaptation during warmup
@@ -369,6 +371,23 @@ impl NutsSampler {
         // Initialize first state
         let mass_matrix = self.integrator.mass_matrix();
         let mut current_state = HamiltonianState::new(initial_position, model, mass_matrix, &mut self.rng)?;
+
+        // Find reasonable initial step size if using config default
+        if (self.config.initial_step_size - 0.1).abs() < f64::EPSILON {
+            debug!("Finding reasonable initial step size...");
+            let reasonable_step_size = find_reasonable_step_size(&current_state, model, mass_matrix, None)?;
+            debug!("Found reasonable step size: {:.6}", reasonable_step_size);
+
+            // Update integrator and dual averaging with the found step size
+            let _ = self.integrator.set_step_size(reasonable_step_size);
+            self.dual_averaging = DualAveraging::new(
+                reasonable_step_size,
+                self.config.target_accept_prob,
+                0.05, // gamma
+                10.0, // t0
+                0.75, // kappa
+            )?;
+        }
 
         // Sampling loop
         for iteration in 0..total_iterations {
@@ -687,7 +706,8 @@ impl Default for NutsDiagnostics {
 // Note: sample_nuts function removed - use NUTSAutodiffAdapter directly
 // Example:
 // ```rust
-// use aleator::autodiff::{NUTSAutodiffAdapter, GradientContext};
+// use aleator::nuts::NUTSAutodiffAdapter;
+// use aleator::autodiff::GradientContext;
 // use aleator::nuts::NutsSampler;
 // use aleator_core::Program;
 //

@@ -23,14 +23,6 @@ use std::time::Instant;
 /// that adaptation stops halfway through warmup.
 #[test]
 fn test_adaptation_stops_at_50_percent_warmup() {
-    // Use tracing to capture debug logs
-    use tracing_subscriber::FmtSubscriber;
-    let subscriber = FmtSubscriber::builder()
-        .with_max_level(tracing::Level::DEBUG)
-        .with_test_writer()
-        .finish();
-    let _guard = tracing::subscriber::set_default(subscriber);
-
     // Model with challenging geometry that requires adaptation
     let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
         // Prior with very different scales

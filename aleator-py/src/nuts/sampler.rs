@@ -3,8 +3,8 @@
 use super::config::PyNUTSConfig;
 use super::result::PyNUTSResults;
 use crate::error::nuts_error_to_pyerr;
-use aleator::autodiff::NUTSAutodiffAdapter;
 use aleator::linalg::ParameterVector;
+use aleator::nuts::NUTSAutodiffAdapter;
 use aleator::nuts::{NutsConfig, NutsSampler};
 use aleator::transforms::{Constrained, TransformRegistry, Unconstrained};
 use pyo3::exceptions::PyValueError;

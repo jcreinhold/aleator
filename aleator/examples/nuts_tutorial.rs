@@ -6,9 +6,11 @@
 #![allow(clippy::arithmetic_side_effects)] // Mathematical operations are bounded
 #![allow(clippy::indexing_slicing)] // Array indices are compile-time constants
 
+use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::distributions::normal;
-use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
+use aleator::autodiff::api::values::Value;
 use aleator::linalg::ParameterVector;
+use aleator::nuts::NUTSAutodiffAdapter;
 use aleator::nuts::{InitializationStrategy, NutsConfig, NutsSampler};
 use aleator_core::{ContextError, Program};
 use tracing::{debug, info};
@@ -34,9 +36,9 @@ impl LinearRegressionModel {
 }
 
 impl Program<GradientContext> for LinearRegressionModel {
-    type Output = f64;
+    type Output = Value;
 
-    fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
+    fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
         // Parameters: [α (intercept), β (slope), log(σ)]
         // We sample these from priors
 
@@ -61,7 +63,7 @@ impl Program<GradientContext> for LinearRegressionModel {
             ctx.observe(("y", i), &normal(y_pred, sigma.clone()), y)?;
         }
 
-        Ok(alpha.into_immediate()) // Return value doesn't affect inference
+        Ok(alpha) // Return value doesn't affect inference
     }
 }
 

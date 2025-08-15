@@ -1,5 +1,10 @@
 //! Debug NUTS implementation directly in Rust to identify the root cause.
 
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+#![allow(clippy::panic)]
+
 use aleator::{
     linalg::{CovarianceMatrix, ParameterVector},
     nuts::{
@@ -57,7 +62,7 @@ fn test_nuts_tree_builder_directly() {
 
     // Test with different tree depths
     for max_depth in [0, 1, 2, 3] {
-        println!("\n--- Tree Depth {} ---", max_depth);
+        println!("\n--- Tree Depth {max_depth} ---");
 
         let result = tree_builder.build(initial_state.clone(), &integrator, &model, max_depth);
 
@@ -76,11 +81,11 @@ fn test_nuts_tree_builder_directly() {
                 if position_change < 1e-10 {
                     println!("  ⚠️  CRITICAL: Position did not change!");
                 } else {
-                    println!("  ✓ Position changed by {:.8}", position_change);
+                    println!("  ✓ Position changed by {position_change:.8}");
                 }
             }
             Err(e) => {
-                println!("  ERROR: {:?}", e);
+                println!("  ERROR: {e:?}");
             }
         }
     }
@@ -106,7 +111,7 @@ fn test_leapfrog_integrator_directly() {
 
     // Test different step sizes
     for step_size in [0.001, 0.01, 0.1, 1.0] {
-        println!("\n--- Step Size {} ---", step_size);
+        println!("\n--- Step Size {step_size} ---");
 
         let integrator = LeapfrogIntegrator::new(step_size, mass_matrix.clone()).unwrap();
 
@@ -121,13 +126,13 @@ fn test_leapfrog_integrator_directly() {
 
                 let position_change = (new_state.position[0] - initial_state.position[0]).abs();
                 if position_change < 1e-10 {
-                    println!("  ⚠️  CRITICAL: Position did not change with step size {}!", step_size);
+                    println!("  ⚠️  CRITICAL: Position did not change with step size {step_size}!");
                 } else {
-                    println!("  ✓ Position changed by {:.8}", position_change);
+                    println!("  ✓ Position changed by {position_change:.8}");
                 }
             }
             Err(e) => {
-                println!("  ERROR: {:?}", e);
+                println!("  ERROR: {e:?}");
             }
         }
     }
@@ -143,12 +148,11 @@ fn test_dual_averaging_directly() {
     println!("Initial step size: {:.6}", dual_avg.final_step_size());
 
     // Simulate different acceptance rates
-    for (iteration, accept_prob) in [(1, 0.95), (2, 0.7), (3, 0.85), (4, 0.6), (5, 0.9)].iter() {
+    for (iteration, accept_prob) in &[(1, 0.95), (2, 0.7), (3, 0.85), (4, 0.6), (5, 0.9)] {
         let (current_step, avg_step) = dual_avg.update(*accept_prob).unwrap();
 
         println!(
-            "Iteration {}: accept_prob={:.2}, current_step={:.6}, avg_step={:.6}",
-            iteration, accept_prob, current_step, avg_step
+            "Iteration {iteration}: accept_prob={accept_prob:.2}, current_step={current_step:.6}, avg_step={avg_step:.6}"
         );
 
         if current_step < 1e-10 || avg_step < 1e-10 {
@@ -157,7 +161,7 @@ fn test_dual_averaging_directly() {
     }
 
     let final_step = dual_avg.final_step_size();
-    println!("Final step size: {:.6}", final_step);
+    println!("Final step size: {final_step:.6}");
 
     if final_step < 1e-10 {
         println!("⚠️  CRITICAL: Final step size is effectively zero!");
@@ -180,7 +184,7 @@ fn test_hamiltonian_state_creation() {
 
     // Test different starting positions
     for start_pos in [-2.0, -1.0, 0.0, 1.0, 2.0] {
-        println!("\n--- Starting Position {} ---", start_pos);
+        println!("\n--- Starting Position {start_pos} ---");
 
         let initial_position = ParameterVector::from_slice(&[start_pos]);
 
@@ -206,7 +210,7 @@ fn test_hamiltonian_state_creation() {
                 }
             }
             Err(e) => {
-                println!("  ERROR creating HamiltonianState: {:?}", e);
+                println!("  ERROR creating HamiltonianState: {e:?}");
             }
         }
     }

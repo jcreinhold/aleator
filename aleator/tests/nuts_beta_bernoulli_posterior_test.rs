@@ -12,10 +12,11 @@
     clippy::float_cmp
 )]
 
+use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::distributions::beta;
 use aleator::autodiff::api::values::Value;
-use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
+use aleator::nuts::NUTSAutodiffAdapter;
 use aleator::nuts::{LogProbabilityModel, NutsConfig, NutsSampler};
 use aleator::transforms::{Constrained, SigmoidTransform, Transform, Unconstrained};
 use aleator_core::{ContextError, Program, auto};

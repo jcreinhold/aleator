@@ -1,5 +1,10 @@
 //! Test Jacobian computation correctness for parameter transforms.
 
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+#![allow(clippy::panic)]
+
 use aleator::transforms::{SigmoidTransform, Transform, Unconstrained};
 use approx::assert_relative_eq;
 
@@ -27,8 +32,7 @@ fn test_sigmoid_jacobian_analytical() {
         let difference = (analytical_log_jacobian - computed_log_jacobian).abs();
 
         println!(
-            "{:6.1} | {:12.6} | {:10.6} | {:9.4} | {:10.4} | {:10.6}",
-            x, y, dy_dx, analytical_log_jacobian, computed_log_jacobian, difference
+            "{x:6.1} | {y:12.6} | {dy_dx:10.6} | {analytical_log_jacobian:9.4} | {computed_log_jacobian:10.4} | {difference:10.6}"
         );
 
         // They should match closely
@@ -61,17 +65,17 @@ fn test_jacobian_numerical_stability() {
         );
 
         // Jacobian should always be finite for numerical stability
-        assert!(log_jacobian.is_finite(), "Jacobian should be finite at x = {}", x);
+        assert!(log_jacobian.is_finite(), "Jacobian should be finite at x = {x}");
 
         // For extreme values, check if clamping affects the result properly
         if x <= -10.0 {
             // y should be close to but not exactly 0
-            assert!(y > 0.0, "y should be > 0 at x = {}", x);
-            assert!(y < 0.1, "y should be small at x = {}", x);
+            assert!(y > 0.0, "y should be > 0 at x = {x}");
+            assert!(y < 0.1, "y should be small at x = {x}");
         } else if x >= 10.0 {
             // y should be close to but not exactly 1
-            assert!(y < 1.0, "y should be < 1 at x = {}", x);
-            assert!(y > 0.9, "y should be large at x = {}", x);
+            assert!(y < 1.0, "y should be < 1 at x = {x}");
+            assert!(y > 0.9, "y should be large at x = {x}");
         }
     }
 }
@@ -95,11 +99,11 @@ fn test_jacobian_sign_convention() {
     let expected_log_jacobian = expected_derivative.ln();
 
     println!("\nJacobian sign convention test:");
-    println!("  x = {}", x);
-    println!("  y = sigmoid(x) = {:.6}", y);
+    println!("  x = {x}");
+    println!("  y = sigmoid(x) = {y:.6}");
     println!("  dy/dx = y(1-y) = {:.6}", y * (1.0 - y));
-    println!("  log|dy/dx| = {:.6}", log_jacobian);
-    println!("  expected log|dy/dx| = {:.6}", expected_log_jacobian);
+    println!("  log|dy/dx| = {log_jacobian:.6}");
+    println!("  expected log|dy/dx| = {expected_log_jacobian:.6}");
 
     assert_relative_eq!(y, expected_y, epsilon = 1e-10);
     assert_relative_eq!(log_jacobian, expected_log_jacobian, epsilon = 1e-10);

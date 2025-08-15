@@ -7,9 +7,11 @@
 #![allow(clippy::arithmetic_side_effects)] // Mathematical operations are bounded
 #![allow(clippy::indexing_slicing)] // Array indices are compile-time constants
 
+use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::distributions::normal;
-use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
+use aleator::autodiff::api::values::Value;
 use aleator::linalg::ParameterVector;
+use aleator::nuts::NUTSAutodiffAdapter;
 use aleator::nuts::{NutsConfig, NutsSampler};
 use aleator_core::{ContextError, Program};
 use tracing::info;
@@ -42,9 +44,9 @@ impl EightSchoolsModel {
 }
 
 impl Program<GradientContext> for EightSchoolsModel {
-    type Output = f64;
+    type Output = Value;
 
-    fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
+    fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
         let n_schools = self.y_obs.len();
 
         // Hyperparameters (population-level)
@@ -66,7 +68,7 @@ impl Program<GradientContext> for EightSchoolsModel {
             ctx.observe(("y", j), &normal(theta_j, self.sigma_obs[j]), self.y_obs[j])?;
         }
 
-        Ok(0.0) // Return value doesn't affect inference
+        Ok(mu) // Return value doesn't affect inference
     }
 }
 

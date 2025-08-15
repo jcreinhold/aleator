@@ -13,11 +13,12 @@
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
+use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::distributions::{beta, gamma, normal, uniform};
 use aleator::autodiff::api::values::Value;
-use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::LogProbabilityModel;
+use aleator::nuts::NUTSAutodiffAdapter;
 use aleator::{auto, auto_indexed};
 use aleator_core::{ContextError, Program};
 use criterion::{Criterion, criterion_group, criterion_main};

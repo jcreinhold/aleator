@@ -8,11 +8,12 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::unwrap_used)]
 
+use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::distributions::normal;
 use aleator::autodiff::api::values::Value;
-use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::LogProbabilityModel;
+use aleator::nuts::NUTSAutodiffAdapter;
 use aleator::{auto, auto_indexed};
 use aleator_core::{ContextError, Program};
 use aleator_profiling::common;

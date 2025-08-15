@@ -1,5 +1,10 @@
 //! Debug trajectory weights to understand why sampling always returns initial state.
 
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+#![allow(clippy::panic)]
+
 use aleator::{
     linalg::{CovarianceMatrix, ParameterVector},
     nuts::{
@@ -7,11 +12,9 @@ use aleator::{
         hamiltonian::{HamiltonianState, LogProbabilityModel},
         leapfrog::LeapfrogIntegrator,
         trajectory::TrajectoryNode,
-        tree::TreeBuilder,
     },
 };
 use fastrand::Rng;
-use tracing_subscriber::EnvFilter;
 
 /// Simple Gaussian model for testing
 struct SimpleGaussianModel {
@@ -34,15 +37,6 @@ impl LogProbabilityModel for SimpleGaussianModel {
 
 #[test]
 fn test_trajectory_weight_calculation() {
-    // Set up tracing subscriber
-    let subscriber = tracing_subscriber::FmtSubscriber::builder()
-        .with_env_filter(EnvFilter::new("aleator::nuts::trajectory=debug"))
-        .with_target(false)
-        .without_time()
-        .finish();
-
-    let _guard = tracing::subscriber::set_default(subscriber);
-
     println!("DEBUGGING TRAJECTORY WEIGHTS");
     println!("============================");
 
@@ -82,21 +76,21 @@ fn test_trajectory_weight_calculation() {
     let accept_prob = (-energy_error).exp().min(1.0);
 
     println!("Weight calculation:");
-    println!("  energy_error = {:.8}", energy_error);
+    println!("  energy_error = {energy_error:.8}");
     println!("  -energy_error = {:.8}", -energy_error);
     println!("  min(0.0, -energy_error) = {:.8}", (0.0_f64).min(-energy_error));
-    println!("  weight = exp(min(0.0, -energy_error)) = {:.8}", weight);
-    println!("  accept_prob = exp(-energy_error).min(1.0) = {:.8}", accept_prob);
+    println!("  weight = exp(min(0.0, -energy_error)) = {weight:.8}");
+    println!("  accept_prob = exp(-energy_error).min(1.0) = {accept_prob:.8}");
 
     // Now create a trajectory manually to see what happens
     let initial_node = TrajectoryNode {
-        state: initial_state.clone(),
+        state: initial_state,
         weight: 1.0,
         accept_prob: 1.0,
     };
 
     let new_node = TrajectoryNode {
-        state: new_state.clone(),
+        state: new_state,
         weight,
         accept_prob,
     };
@@ -116,7 +110,7 @@ fn test_trajectory_weight_calculation() {
     );
 
     // Calculate sampling probabilities
-    let log_weights = vec![initial_node.weight.ln(), new_node.weight.ln()];
+    let log_weights = [initial_node.weight.ln(), new_node.weight.ln()];
     let max_log_weight = log_weights.iter().fold(f64::NEG_INFINITY, |a, &b| a.max(b));
     let sum_exp_weights: f64 = log_weights.iter().map(|&lw| (lw - max_log_weight).exp()).sum();
     let log_sum_weight = max_log_weight + sum_exp_weights.ln();
@@ -125,7 +119,7 @@ fn test_trajectory_weight_calculation() {
     let new_prob = (new_node.weight.ln() - log_sum_weight).exp();
 
     println!("\nSampling probabilities:");
-    println!("  log_sum_weight = {:.8}", log_sum_weight);
+    println!("  log_sum_weight = {log_sum_weight:.8}");
     println!(
         "  Initial node probability = {:.8} ({:.1}%)",
         initial_prob,
@@ -164,8 +158,5 @@ fn test_trajectory_weight_calculation() {
         }
     }
 
-    println!(
-        "Results: initial={}, new={} (should roughly match probabilities)",
-        initial_count, new_count
-    );
+    println!("Results: initial={initial_count}, new={new_count} (should roughly match probabilities)");
 }

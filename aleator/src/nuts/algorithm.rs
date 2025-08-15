@@ -5,8 +5,8 @@
 
 use crate::autodiff::GradientContext;
 use crate::autodiff::compiler::{CompiledGradient, Compiler};
-use crate::autodiff::integration::nuts::program_recorder::record_program_with_dimension;
 use crate::linalg::ParameterVector;
+use crate::nuts::integration::program_recorder::record_program_with_dimension;
 use crate::nuts::{
     InitializationStrategy, LogProbabilityModel, NutsConfig as InternalNutsConfig, NutsDiagnostics, NutsSampler,
     NutsSamplingResults,
@@ -238,9 +238,10 @@ impl Nuts {
     /// let result = nuts.sample(my_program, config)?;
     /// println!("Collected {} samples", result.samples.len());
     /// ```
-    pub fn sample<P>(&self, program: &P, config: &NutsConfig) -> Result<NutsResult<f64>, NutsError>
+    pub fn sample<P, O>(&self, program: &P, config: &NutsConfig) -> Result<NutsResult<f64>, NutsError>
     where
-        P: Program<GradientContext, Output = f64> + Clone + Send + Sync + 'static,
+        P: Program<GradientContext, Output = O> + Clone + Send + Sync + 'static,
+        O: 'static,
     {
         let start = Instant::now();
 
