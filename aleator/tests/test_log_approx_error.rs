@@ -1,7 +1,13 @@
 //! Test if log approximation is causing the error
 
-use aleator::autodiff::graph::{Compiler, record_program_to_trace};
-use aleator::autodiff::{GradientContext, distributions::normal};
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+
+use aleator::autodiff::GradientContext;
+use aleator::autodiff::api::distributions::normal;
+use aleator::autodiff::compiler::Compiler;
+use aleator::autodiff::integration::nuts::program_recorder::record_program_to_graph as record_program_to_trace;
 use aleator_core::{ContextError, Program};
 
 /// Model with specific sigma values to test log approximation
@@ -43,7 +49,10 @@ fn test_log_approximation_error() {
         let (log_prob, _) = compiled.compute(&[x]);
 
         // Expected log probability for x ~ N(0, sigma)
-        let expected = 0.5f64.mul_add(-(2.0 * std::f64::consts::PI).ln(), (-0.5 * (x / sigma)).mul_add(x / sigma, -sigma.ln()));
+        let expected = 0.5f64.mul_add(
+            -(2.0 * std::f64::consts::PI).ln(),
+            (-0.5 * (x / sigma)).mul_add(x / sigma, -sigma.ln()),
+        );
 
         let error = log_prob - expected;
 
@@ -53,7 +62,7 @@ fn test_log_approximation_error() {
         println!("  Error:     {error:.10}");
 
         // Check if error correlates with log(sigma)
-        if sigma != 1.0 {
+        if (sigma - 1.0) > 1e-10 {
             println!("  Error/log(σ): {:.10}", error / sigma.ln());
         }
 
@@ -84,7 +93,7 @@ fn test_computed_log_values() {
 
         fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
             // Test sigma = exp(0.5) ≈ 1.6487212707
-            let sigma = 1.6487212707001282;
+            let sigma = 1.648_721_270_700_128_2;
             let _x = ctx.sample("x", &normal(0.0, sigma))?;
             Ok(0.0)
         }
@@ -103,10 +112,16 @@ fn test_computed_log_values() {
     let exact_log_sigma = 0.5;
 
     // Expected with exact log
-    let expected_exact = 0.5f64.mul_add(-(2.0 * std::f64::consts::PI).ln(), (-0.5 * (x / sigma)).mul_add(x / sigma, -exact_log_sigma));
+    let expected_exact = 0.5f64.mul_add(
+        -(2.0 * std::f64::consts::PI).ln(),
+        (-0.5 * (x / sigma)).mul_add(x / sigma, -exact_log_sigma),
+    );
 
     // Expected with f64 log
-    let expected_f64 = 0.5f64.mul_add(-(2.0 * std::f64::consts::PI).ln(), (-0.5 * (x / sigma)).mul_add(x / sigma, -sigma.ln()));
+    let expected_f64 = 0.5f64.mul_add(
+        -(2.0 * std::f64::consts::PI).ln(),
+        (-0.5 * (x / sigma)).mul_add(x / sigma, -sigma.ln()),
+    );
 
     println!("For σ = exp(0.5):");
     println!("  σ value: {sigma:.15}");

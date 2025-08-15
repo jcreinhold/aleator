@@ -7,7 +7,7 @@
 #![allow(clippy::arithmetic_side_effects)] // Mathematical operations are bounded
 #![allow(clippy::indexing_slicing)] // Array indices are compile-time constants
 
-use aleator::autodiff::distributions::normal;
+use aleator::autodiff::api::distributions::normal;
 use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::{NutsConfig, NutsSampler};
@@ -66,7 +66,7 @@ impl Program<GradientContext> for EightSchoolsModel {
             ctx.observe(("y", j), &normal(theta_j, self.sigma_obs[j]), self.y_obs[j])?;
         }
 
-        Ok(mu.into_immediate()) // Return value doesn't affect inference
+        Ok(0.0) // Return value doesn't affect inference
     }
 }
 

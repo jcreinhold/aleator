@@ -1,7 +1,13 @@
 //! Isolate the log probability computation bug
 
-use aleator::autodiff::graph::{Compiler, record_program_to_trace};
-use aleator::autodiff::{GradientContext, distributions::normal};
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+
+use aleator::autodiff::GradientContext;
+use aleator::autodiff::api::distributions::normal;
+use aleator::autodiff::compiler::Compiler;
+use aleator::autodiff::integration::nuts::program_recorder::record_program_to_graph as record_program_to_trace;
 use aleator_core::{ContextError, Program, auto};
 use std::f64::consts::{LN_2, PI};
 

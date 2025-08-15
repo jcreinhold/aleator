@@ -7,7 +7,9 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::arithmetic_side_effects)]
 
-use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter, distributions::normal, value::Value};
+use aleator::autodiff::api::distributions::normal;
+use aleator::autodiff::api::values::Value;
+use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::LogProbabilityModel;
 use aleator_core::{ContextError, Program};

@@ -10,8 +10,8 @@
     clippy::arithmetic_side_effects
 )]
 
-use aleator::autodiff::distributions::normal;
-use aleator::autodiff::{GradientContext, value::Value};
+use aleator::autodiff::api::distributions::normal;
+use aleator::autodiff::{GradientContext, api::Value};
 use aleator::nuts::{Nuts, NutsAlgorithmConfig};
 use aleator_core::{ContextError, Program, auto};
 
@@ -28,9 +28,9 @@ impl Program<GradientContext> for SimpleNormalModel {
         let mu = ctx.sample(auto(), &normal(0.0, 1.0))?;
 
         // Observe data point from Normal(mu, 1.0)
-        ctx.observe(auto(), &normal(mu.clone(), 1.0), self.observed_value)?;
+        ctx.observe(auto(), &normal(mu, 1.0), self.observed_value)?;
 
-        Ok(mu.as_f64())
+        Ok(0.0) // Return value not used by NUTS
     }
 }
 
@@ -56,7 +56,7 @@ impl Program<GradientContext> for HierarchicalModel {
             ctx.observe(format!("obs_{i}"), &normal(global_mu.clone(), sigma.clone()), obs)?;
         }
 
-        Ok(global_mu.as_f64())
+        Ok(0.0) // Return value not used by NUTS
     }
 }
 

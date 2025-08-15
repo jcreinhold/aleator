@@ -7,8 +7,8 @@
 #![allow(clippy::arithmetic_side_effects)]
 
 use aleator::autodiff::GradientContext;
-use aleator::autodiff::distributions::{bernoulli, beta, gamma, normal, uniform};
-use aleator::autodiff::value::Value;
+use aleator::autodiff::api::distributions::{bernoulli, beta, gamma, normal, uniform};
+use aleator::autodiff::api::values::Value;
 use aleator_core::{ContextError, Program};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -73,7 +73,7 @@ impl ValueSpec {
     fn resolve_as_value(
         &self,
         params: &HashMap<usize, Value>,
-        builder: &mut Option<&mut aleator::autodiff::graph::GraphBuilder>,
+        builder: &mut Option<&mut aleator::autodiff::compiler::graphs::graph::GraphBuilder>,
     ) -> Result<Value, String> {
         match self {
             Self::Constant { value } => Ok(Value::immediate(*value)),
@@ -86,7 +86,7 @@ impl ValueSpec {
             Self::Op { op, left, right } => {
                 // Use with_builder to make the builder available for nested operations
                 if let Some(b) = builder {
-                    aleator::autodiff::value::Value::with_builder(b, || {
+                    aleator::autodiff::api::values::Value::with_builder(b, || {
                         let left_val = left.resolve_as_value(params, &mut None)?;
                         let right_val = right.resolve_as_value(params, &mut None)?;
 
@@ -262,7 +262,7 @@ impl Program<GradientContext> for LazyProgram {
                                 // Get builder and wrap parameter resolution in with_builder
                                 if let Some(builder) = ctx.graph_builder_mut() {
                                     let (mu_val, sigma_val) =
-                                        aleator::autodiff::value::Value::with_builder(builder, || {
+                                        aleator::autodiff::api::values::Value::with_builder(builder, || {
                                             let mu = mu
                                                 .resolve_as_value(&param_values_value, &mut None)
                                                 .map_err(|e| ContextError::Custom(format!("Normal mu: {e}")))?;
@@ -280,7 +280,7 @@ impl Program<GradientContext> for LazyProgram {
                             DistSpec::Gamma { shape, rate } => {
                                 if let Some(builder) = ctx.graph_builder_mut() {
                                     let (shape_val, rate_val) =
-                                        aleator::autodiff::value::Value::with_builder(builder, || {
+                                        aleator::autodiff::api::values::Value::with_builder(builder, || {
                                             let shape = shape
                                                 .resolve_as_value(&param_values_value, &mut None)
                                                 .map_err(|e| ContextError::Custom(format!("Gamma shape: {e}")))?;
@@ -301,7 +301,7 @@ impl Program<GradientContext> for LazyProgram {
                             } => {
                                 if let Some(builder) = ctx.graph_builder_mut() {
                                     let (alpha_val, beta_val) =
-                                        aleator::autodiff::value::Value::with_builder(builder, || {
+                                        aleator::autodiff::api::values::Value::with_builder(builder, || {
                                             let alpha = alpha
                                                 .resolve_as_value(&param_values_value, &mut None)
                                                 .map_err(|e| ContextError::Custom(format!("Beta alpha: {e}")))?;
@@ -319,7 +319,7 @@ impl Program<GradientContext> for LazyProgram {
                             DistSpec::Uniform { low, high } => {
                                 if let Some(builder) = ctx.graph_builder_mut() {
                                     let (low_val, high_val) =
-                                        aleator::autodiff::value::Value::with_builder(builder, || {
+                                        aleator::autodiff::api::values::Value::with_builder(builder, || {
                                             let low = low
                                                 .resolve_as_value(&param_values_value, &mut None)
                                                 .map_err(|e| ContextError::Custom(format!("Uniform low: {e}")))?;
@@ -336,7 +336,7 @@ impl Program<GradientContext> for LazyProgram {
 
                             DistSpec::Bernoulli { p } => {
                                 if let Some(builder) = ctx.graph_builder_mut() {
-                                    let p_val = aleator::autodiff::value::Value::with_builder(builder, || {
+                                    let p_val = aleator::autodiff::api::values::Value::with_builder(builder, || {
                                         p.resolve_as_value(&param_values_value, &mut None)
                                             .map_err(|e| ContextError::Custom(format!("Bernoulli p: {e}")))
                                     })?;
@@ -467,7 +467,7 @@ impl Program<GradientContext> for LazyProgram {
                             DistSpec::Normal { mu, sigma } => {
                                 if let Some(builder) = ctx.graph_builder_mut() {
                                     let (mu_val, sigma_val) =
-                                        aleator::autodiff::value::Value::with_builder(builder, || {
+                                        aleator::autodiff::api::values::Value::with_builder(builder, || {
                                             let mu = mu
                                                 .resolve_as_value(&param_values_value, &mut None)
                                                 .map_err(|e| ContextError::Custom(format!("Normal mu: {e}")))?;
@@ -485,7 +485,7 @@ impl Program<GradientContext> for LazyProgram {
                             DistSpec::Gamma { shape, rate } => {
                                 if let Some(builder) = ctx.graph_builder_mut() {
                                     let (shape_val, rate_val) =
-                                        aleator::autodiff::value::Value::with_builder(builder, || {
+                                        aleator::autodiff::api::values::Value::with_builder(builder, || {
                                             let shape = shape
                                                 .resolve_as_value(&param_values_value, &mut None)
                                                 .map_err(|e| ContextError::Custom(format!("Gamma shape: {e}")))?;
@@ -506,7 +506,7 @@ impl Program<GradientContext> for LazyProgram {
                             } => {
                                 if let Some(builder) = ctx.graph_builder_mut() {
                                     let (alpha_val, beta_val) =
-                                        aleator::autodiff::value::Value::with_builder(builder, || {
+                                        aleator::autodiff::api::values::Value::with_builder(builder, || {
                                             let alpha = alpha
                                                 .resolve_as_value(&param_values_value, &mut None)
                                                 .map_err(|e| ContextError::Custom(format!("Beta alpha: {e}")))?;
@@ -524,7 +524,7 @@ impl Program<GradientContext> for LazyProgram {
                             DistSpec::Uniform { low, high } => {
                                 if let Some(builder) = ctx.graph_builder_mut() {
                                     let (low_val, high_val) =
-                                        aleator::autodiff::value::Value::with_builder(builder, || {
+                                        aleator::autodiff::api::values::Value::with_builder(builder, || {
                                             let low = low
                                                 .resolve_as_value(&param_values_value, &mut None)
                                                 .map_err(|e| ContextError::Custom(format!("Uniform low: {e}")))?;
@@ -541,7 +541,7 @@ impl Program<GradientContext> for LazyProgram {
 
                             DistSpec::Bernoulli { p } => {
                                 if let Some(builder) = ctx.graph_builder_mut() {
-                                    let p_val = aleator::autodiff::value::Value::with_builder(builder, || {
+                                    let p_val = aleator::autodiff::api::values::Value::with_builder(builder, || {
                                         p.resolve_as_value(&param_values_value, &mut None)
                                             .map_err(|e| ContextError::Custom(format!("Bernoulli p: {e}")))
                                     })?;

@@ -13,8 +13,8 @@
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use aleator::autodiff::distributions::{beta, gamma, normal, uniform};
-use aleator::autodiff::value::Value;
+use aleator::autodiff::api::distributions::{beta, gamma, normal, uniform};
+use aleator::autodiff::api::values::Value;
 use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::LogProbabilityModel;

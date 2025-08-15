@@ -6,7 +6,7 @@
 #![allow(clippy::arithmetic_side_effects)] // Mathematical operations are bounded
 #![allow(clippy::indexing_slicing)] // Array indices are compile-time constants
 
-use aleator::autodiff::distributions::{gamma, normal};
+use aleator::autodiff::api::distributions::{gamma, normal};
 use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::{NutsConfig, NutsSampler};

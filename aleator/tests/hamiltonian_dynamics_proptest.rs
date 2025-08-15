@@ -56,8 +56,9 @@
 #![allow(clippy::excessive_precision)]
 #![allow(clippy::unwrap_used)]
 #![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
 
-use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter, distributions::normal};
+use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter, api::distributions::normal};
 use aleator::linalg::{CovarianceMatrix, ParameterVector};
 use aleator::nuts::{DualAveraging, HamiltonianState, LeapfrogIntegrator, LogProbabilityModel, TreeBuilder};
 use aleator_core::{ContextError, Program, auto};
@@ -431,7 +432,7 @@ fn test_aleator_dual_averaging() {
         };
 
         // Clamp to valid probability range
-        let accept_prob = base_accept.max(0.0).min(1.0);
+        let accept_prob = base_accept.clamp(0.0, 1.0);
 
         let (_current_step, _smoothed_step) = dual_avg.update(accept_prob);
     }

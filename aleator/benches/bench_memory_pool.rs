@@ -6,10 +6,10 @@
 //! 3. Pooled Value allocation
 //! 4. Fast operations with zero allocation
 
-use aleator::autodiff::graph::NodeId;
-use aleator::autodiff::memory::{ArenaScope, PoolScope, PooledValue};
-use aleator::autodiff::value::Value;
-use aleator::autodiff::value::pooled::{BatchValue, FastValueOps, PooledGradientContext};
+use aleator::autodiff::api::values::Value;
+use aleator::autodiff::api::values::pooled::{BatchValue, FastValueOps, PooledGradientContext};
+use aleator::autodiff::compiler::graphs::NodeId;
+use aleator::autodiff::runtime::memory::{ArenaScope, PoolScope, PooledValue};
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use std::hint::black_box;
 

@@ -4,7 +4,8 @@
 //! the same design patterns as `MetropolisHastings` and `SMC`.
 
 use crate::autodiff::GradientContext;
-use crate::autodiff::graph::{CompiledGradient, Compiler, record_program_with_dimension};
+use crate::autodiff::compiler::{CompiledGradient, Compiler};
+use crate::autodiff::integration::nuts::program_recorder::record_program_with_dimension;
 use crate::linalg::ParameterVector;
 use crate::nuts::{
     InitializationStrategy, LogProbabilityModel, NutsConfig as InternalNutsConfig, NutsDiagnostics, NutsSampler,
@@ -423,8 +424,8 @@ fn aggregate_diagnostics(diagnostics: &[NutsDiagnostics]) -> NutsDiagnostics {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
     use super::*;
-    use crate::autodiff::distributions::normal;
-    use crate::autodiff::value::Value;
+    use crate::autodiff::api::distributions::normal;
+    use crate::autodiff::api::values::Value;
     use aleator_core::ContextError;
 
     #[derive(Clone)]

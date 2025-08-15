@@ -1,8 +1,14 @@
 //! Minimal test to isolate the hierarchical model bug
 
-use aleator::autodiff::graph::{Compiler, record_program_to_trace};
-use aleator::autodiff::value::Value;
-use aleator::autodiff::{GradientContext, distributions::normal};
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+
+use aleator::autodiff::GradientContext;
+use aleator::autodiff::api::distributions::normal;
+use aleator::autodiff::api::values::Value;
+use aleator::autodiff::compiler::Compiler;
+use aleator::autodiff::integration::nuts::program_recorder::record_program_to_graph as record_program_to_trace;
 use aleator_core::{ContextError, Program};
 
 /// Most minimal hierarchical model possible
@@ -63,7 +69,10 @@ fn test_constant_vs_dependent_scale() {
     // Expected for constant scale model
     let log_p_v = (-0.5 * v).mul_add(v, -(0.5 * (2.0 * std::f64::consts::PI).ln()));
     let sigma = 1.6487; // exp(0.5)
-    let log_p_x = 0.5f64.mul_add(-(2.0 * std::f64::consts::PI).ln(), (-0.5 * (x / sigma)).mul_add(x / sigma, -sigma.ln()));
+    let log_p_x = 0.5f64.mul_add(
+        -(2.0 * std::f64::consts::PI).ln(),
+        (-0.5 * (x / sigma)).mul_add(x / sigma, -sigma.ln()),
+    );
     let expected1 = log_p_v + log_p_x;
 
     println!("Constant scale model:");
@@ -81,8 +90,10 @@ fn test_constant_vs_dependent_scale() {
 
     // Expected is the same as above
     let sigma_dynamic = v.exp();
-    let log_p_x_dynamic =
-        0.5f64.mul_add(-(2.0 * std::f64::consts::PI).ln(), (-0.5 * (x / sigma_dynamic)).mul_add(x / sigma_dynamic, -sigma_dynamic.ln()));
+    let log_p_x_dynamic = 0.5f64.mul_add(
+        -(2.0 * std::f64::consts::PI).ln(),
+        (-0.5 * (x / sigma_dynamic)).mul_add(x / sigma_dynamic, -sigma_dynamic.ln()),
+    );
     let expected2 = log_p_v + log_p_x_dynamic;
 
     println!("\nDependent scale model:");

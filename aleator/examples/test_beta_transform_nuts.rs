@@ -3,10 +3,10 @@
 #![allow(clippy::indexing_slicing, clippy::unwrap_used)]
 
 use aleator::autodiff::NUTSAutodiffAdapter;
-use aleator::autodiff::distributions::{Beta, Normal};
+use aleator::autodiff::api::distributions::{Beta, Normal};
 use aleator::{
     auto,
-    autodiff::context::GradientContext,
+    autodiff::GradientContext,
     linalg::ParameterVector,
     nuts::{NutsConfig, NutsSampler},
 };

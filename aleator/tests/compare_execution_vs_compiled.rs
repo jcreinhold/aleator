@@ -1,7 +1,13 @@
 //! Compare execution mode vs compiled mode log probabilities
 
-use aleator::autodiff::graph::{Compiler, record_program_to_trace};
-use aleator::autodiff::{GradientContext, distributions::normal};
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+
+use aleator::autodiff::GradientContext;
+use aleator::autodiff::api::distributions::normal;
+use aleator::autodiff::compiler::Compiler;
+use aleator::autodiff::integration::nuts::program_recorder::record_program_to_graph as record_program_to_trace;
 use aleator_core::{ContextError, Program};
 
 #[derive(Clone)]
@@ -25,18 +31,21 @@ fn test_execution_vs_compiled() {
     let model = HierarchicalModel;
 
     // Test values
-    let v_val = 0.5;
-    let x_val = 1.0;
+    let v_val = 0.5f64;
+    let x_val = 1.0f64;
 
     // 1. Execution mode - manually compute log prob
     println!("1. Manual calculation:");
-    let log_p_v = -0.5 * v_val * v_val - 0.5 * (2.0 * std::f64::consts::PI).ln();
+    let log_p_v = (-0.5 * v_val).mul_add(v_val, -(0.5 * (2.0 * std::f64::consts::PI).ln()));
     let sigma = v_val.exp();
-    let log_p_x = -0.5 * (x_val / sigma) * (x_val / sigma) - sigma.ln() - 0.5 * (2.0 * std::f64::consts::PI).ln();
+    let log_p_x = 0.5f64.mul_add(
+        -(2.0 * std::f64::consts::PI).ln(),
+        (-0.5 * (x_val / sigma)).mul_add(x_val / sigma, -sigma.ln()),
+    );
     let manual_total = log_p_v + log_p_x;
-    println!("   log p(v) = {:.10}", log_p_v);
-    println!("   log p(x|v) = {:.10}", log_p_x);
-    println!("   Total = {:.10}", manual_total);
+    println!("   log p(v) = {log_p_v:.10}");
+    println!("   log p(x|v) = {log_p_x:.10}");
+    println!("   Total = {manual_total:.10}");
 
     // 2. Try to test execution mode directly (if we can mock the sampling)
     // This is tricky because we can't control what values are sampled
@@ -49,13 +58,13 @@ fn test_execution_vs_compiled() {
     let compiled = compiler.compile(&trace).expect("Failed to compile");
 
     let (compiled_log_prob, gradients) = compiled.compute(&[v_val, x_val]);
-    println!("   Total = {:.10}", compiled_log_prob);
-    println!("   Gradients: {:?}", gradients);
+    println!("   Total = {compiled_log_prob:.10}");
+    println!("   Gradients: {gradients:?}");
 
     // Compare
     println!("\n3. Comparison:");
     let difference = compiled_log_prob - manual_total;
-    println!("   Difference = {:.10}", difference);
+    println!("   Difference = {difference:.10}");
 
     if difference.abs() > 1e-8 {
         println!("   ❌ MISMATCH!");
@@ -73,7 +82,7 @@ fn test_execution_vs_compiled() {
         let log_2 = 2.0_f64.ln();
         let _log_e = 1.0_f64.exp().ln(); // Should be 1
         println!("   Difference / log(2) = {:.10}", difference / log_2);
-        println!("   Difference / 1 = {:.10}", difference);
+        println!("   Difference / 1 = {difference:.10}");
 
         // Maybe it's related to the derivative of exp
         // d/dv[exp(v)] = exp(v), so gradient contribution might be involved
@@ -101,8 +110,11 @@ fn test_varying_scales() {
         let sigma = v_val.exp();
 
         // Manual calculation
-        let log_p_v = -0.5 * v_val * v_val - 0.5 * (2.0 * std::f64::consts::PI).ln();
-        let log_p_x = -0.5 * (x_val / sigma) * (x_val / sigma) - sigma.ln() - 0.5 * (2.0 * std::f64::consts::PI).ln();
+        let log_p_v = (-0.5 * v_val).mul_add(v_val, -(0.5 * (2.0 * std::f64::consts::PI).ln()));
+        let log_p_x = 0.5f64.mul_add(
+            -(2.0 * std::f64::consts::PI).ln(),
+            (-0.5 * (x_val / sigma)).mul_add(x_val / sigma, -sigma.ln()),
+        );
         let manual = log_p_v + log_p_x;
 
         // Compiled
@@ -110,7 +122,7 @@ fn test_varying_scales() {
 
         let diff = compiled - manual;
 
-        println!("v={:.1}, σ=exp(v)={:.4}: diff = {:.10}", v_val, sigma, diff);
+        println!("v={v_val:.1}, σ=exp(v)={sigma:.4}: diff = {diff:.10}");
 
         // See if diff/sigma or diff*sigma is constant
         if v_val != 0.0 {

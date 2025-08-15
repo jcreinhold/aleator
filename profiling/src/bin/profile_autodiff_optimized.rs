@@ -16,8 +16,8 @@
 #![allow(clippy::indexing_slicing)]
 
 use aleator::auto_indexed;
-use aleator::autodiff::distributions::{beta, gamma, normal, uniform};
-use aleator::autodiff::value::Value;
+use aleator::autodiff::api::distributions::{beta, gamma, normal, uniform};
+use aleator::autodiff::api::values::Value;
 use aleator::autodiff::{GradientContext, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::LogProbabilityModel;

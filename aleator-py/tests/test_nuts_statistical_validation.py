@@ -82,6 +82,7 @@ def monte_carlo_standard_error(samples):
     return np.std(samples, ddof=1) / np.sqrt(ess)
 
 
+@pytest.mark.slow
 class TestBetaBernoulliConjugate:
     """Test Beta-Bernoulli conjugate model with analytical posterior.
 
@@ -202,6 +203,7 @@ class TestBetaBernoulliConjugate:
         assert p_value > 0.01, f"KS test failed: p-value {p_value:.4f} < 0.01"
 
 
+@pytest.mark.slow
 class TestNormalConjugate:
     """Test Normal model with conjugate prior (known variance case).
 
@@ -443,6 +445,7 @@ class TestMonteCarloError:
         assert abs(ratio_empirical - ratio_theoretical) / ratio_theoretical < 0.5
 
 
+@pytest.mark.slow
 class TestUniformBeta:
     """Test Uniform distribution with Beta-distributed bounds.
 

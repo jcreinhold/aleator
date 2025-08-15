@@ -3,8 +3,8 @@
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use aleator::autodiff::distributions::normal;
-use aleator::autodiff::value::Value;
+use aleator::autodiff::api::distributions::normal;
+use aleator::autodiff::api::values::Value;
 use aleator::autodiff::{GradientContext, GradientEngine, NUTSAutodiffAdapter};
 use aleator::linalg::ParameterVector;
 use aleator::nuts::{LogProbabilityModel, TreeBuilder};

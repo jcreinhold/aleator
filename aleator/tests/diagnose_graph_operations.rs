@@ -1,7 +1,13 @@
 //! Diagnose what operations are generated in the computation graph
 
-use aleator::autodiff::graph::{Compiler, record_program_to_trace};
-use aleator::autodiff::{GradientContext, distributions::normal};
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+
+use aleator::autodiff::GradientContext;
+use aleator::autodiff::api::distributions::normal;
+use aleator::autodiff::compiler::Compiler;
+use aleator::autodiff::integration::nuts::program_recorder::record_program_to_graph as record_program_to_trace;
 use aleator_core::{ContextError, Program};
 
 /// Minimal model: just v ~ N(0,1)
@@ -84,7 +90,10 @@ fn diagnose_hierarchical() {
     // Expected
     let log_p_v = (-0.5 * v).mul_add(v, -(0.5 * (2.0 * std::f64::consts::PI).ln()));
     let sigma = v.exp();
-    let log_p_x = 0.5f64.mul_add(-(2.0 * std::f64::consts::PI).ln(), (-0.5 * (x / sigma)).mul_add(x / sigma, -sigma.ln()));
+    let log_p_x = 0.5f64.mul_add(
+        -(2.0 * std::f64::consts::PI).ln(),
+        (-0.5 * (x / sigma)).mul_add(x / sigma, -sigma.ln()),
+    );
     let expected = log_p_v + log_p_x;
 
     println!("\nLog probability check:");

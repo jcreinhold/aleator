@@ -3,6 +3,7 @@
 import json
 
 import numpy as np
+import pytest
 
 import aleator as al
 from aleator.lazy_distributions import Normal
@@ -129,6 +130,7 @@ def test_two_parameter_model():
     print("\n✅ Two-parameter model test PASSED!")
 
 
+@pytest.mark.slow
 def test_dependent_parameters():
     """Test a model with dependent parameters."""
     print("\nTesting Dependent Parameters")
@@ -164,9 +166,9 @@ def test_dependent_parameters():
 
     lazy_program = al.LazyProgram.from_json(json_spec)
 
-    # Sample
+    # Sample with more warmup and samples for better convergence
     nuts = al.NUTS.from_lazy_program(lazy_program)
-    results = nuts.sample(warmup=100, samples=200)
+    results = nuts.sample(warmup=500, samples=1000)
 
     # Analyze
     samples_array = np.array(results.samples)

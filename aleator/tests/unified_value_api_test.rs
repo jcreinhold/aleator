@@ -5,8 +5,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use aleator::autodiff::distributions::normal;
-use aleator::autodiff::value::Value;
+use aleator::autodiff::api::distributions::normal;
+use aleator::autodiff::api::values::Value;
 use aleator::autodiff::{GradientContext, GradientEngine};
 use aleator_core::{ContextError, Program};
 use approx::assert_relative_eq;

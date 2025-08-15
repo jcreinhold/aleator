@@ -41,7 +41,7 @@
 //! use aleator::nuts::{NutsSampler, NutsConfig};
 //! use aleator::autodiff::{NUTSAutodiffAdapter, GradientContext};
 //! use aleator::linalg::ParameterVector;
-//! use aleator::autodiff::distributions::normal;
+//! use aleator::autodiff::api::distributions::normal;
 //! use aleator_core::{ContextError, Program};
 //!
 //! // Define probability model as a Program
@@ -87,7 +87,7 @@
 //! use aleator::nuts::{NutsSampler, NutsConfig};
 //! use aleator::autodiff::{NUTSAutodiffAdapter, GradientContext};
 //! use aleator::linalg::ParameterVector;
-//! use aleator::autodiff::distributions::normal;
+//! use aleator::autodiff::api::distributions::normal;
 //! use aleator_core::{ContextError, Program};
 //!
 //! # #[derive(Clone)]

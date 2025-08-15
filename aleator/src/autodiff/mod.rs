@@ -9,20 +9,19 @@
 //! compiled to optimized machine code, then executed thousands of times with different
 //! parameter values. This achieves 10-100x speedup over tape-based approaches for NUTS.
 //!
-//! ## Architecture
+//! ## New Layered Architecture
 //!
-//! - **User API**: `GradientContext` and `GradientEngine` provide the main interface
-//! - **Compilation**: JIT compilation via Cranelift for fast machine code generation
-//! - **Memory**: Efficient pooling to minimize allocation overhead
-//! - **Optimizations**: CSE, operation fusion, and SIMD vectorization
-//! - **Transforms**: Automatic handling of constrained parameter spaces
-//! - **Safety**: Robust handling of edge cases in mathematical operations
+//! - **API**: User-facing distributions, values, and context (`api/`)
+//! - **Compiler**: Complete compilation pipeline from graphs to machine code (`compiler/`)
+//! - **Runtime**: Execution system and memory management (`runtime/`)
+//! - **Integration**: Bridges to external systems like NUTS (`integration/`)
+//! - **Infrastructure**: Supporting utilities like errors and debugging (`infrastructure/`)
 //!
 //! ## Quick Start
 //!
 //! ```rust,no_run
 //! use aleator::autodiff::{GradientContext, InvisibleAutodiffAdapter};
-//! use aleator::autodiff::distributions::normal;
+//! use aleator::autodiff::api::distributions::normal;
 //! use aleator_core::{ContextError, Program};
 //! use aleator::nuts::LogProbabilityModel;
 //! use aleator::linalg::ParameterVector;
@@ -50,24 +49,20 @@
 //! println!("Log-prob: {}, Gradient: {:?}", log_prob, grad);
 //! ```
 
-// Core modules
-pub mod context;
-pub mod debug;
-pub mod distributions; // Value-based distributions for autodiff
-pub mod error;
-pub mod graph; // Computation graph compiler system
-pub mod memory; // High-performance memory pooling
-pub mod nuts_adapter;
-pub mod value; // Value wrapper for expression-level autodiff
+// New layered architecture
+pub mod api; // User-facing API
+pub mod compiler; // Complete compilation pipeline
+pub mod infrastructure; // Supporting utilities
+pub mod integration; // External system bridges
+pub mod runtime; // Execution system
 
-// Public API exports
-pub use context::{ExecutionMode, GradientContext, GradientEngine};
-pub use error::{AutodiffError, AutodiffResult};
-pub use nuts_adapter::{InvisibleAutodiffAdapter, NUTSAutodiffAdapter};
+// Public API exports (maintaining compatibility)
+pub use api::{ExecutionMode, GradientContext, GradientEngine, Value};
+pub use infrastructure::{AutodiffError, AutodiffResult};
+pub use integration::nuts::{InvisibleAutodiffAdapter, NUTSAutodiffAdapter};
 
 // Re-export commonly used items from submodules
-// Transform exports moved to crate::transforms for unified system
-pub use graph::SufficientStats;
+pub use compiler::SufficientStats;
 
 // Test utilities
 #[cfg(test)]
@@ -85,7 +80,7 @@ pub(crate) mod test_utils {
         type Output = f64;
 
         fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
-            use crate::autodiff::distributions::normal;
+            use crate::autodiff::api::distributions::normal;
             let x = ctx.sample("x", &normal(0.0, 1.0))?;
             ctx.observe("y", &normal(x.clone(), 1.0), self.value)?;
             Ok(x.as_f64())

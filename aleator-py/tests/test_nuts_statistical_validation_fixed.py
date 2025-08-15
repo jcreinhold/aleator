@@ -11,7 +11,6 @@ Mathematical foundation follows Gelman et al. "Bayesian Data Analysis" (2013)
 and Vehtari et al. "Rank-normalization, folding, and localization" (2021).
 """
 
-
 import numpy as np
 import pytest
 from scipy import stats
@@ -149,16 +148,16 @@ def compute_r_hat(chains: list[np.ndarray]) -> float:
 
     # Calculate between and within chain variances
     chain_means = [np.mean(c) for c in split_chains]
-    grand_mean = np.mean(chain_means)
+    np.mean(chain_means)
 
-    m = len(split_chains)
+    len(split_chains)
     n = min(len(c) for c in split_chains)
 
-    B = n * np.var(chain_means, ddof=1)  # Between-chain variance
-    W = np.mean([np.var(c, ddof=1) for c in split_chains])  # Within-chain variance
+    b_var = n * np.var(chain_means, ddof=1)  # Between-chain variance
+    w_var = np.mean([np.var(c, ddof=1) for c in split_chains])  # Within-chain variance
 
-    var_plus = ((n - 1) * W + B) / n
-    r_hat = np.sqrt(var_plus / W) if W > 0 else float("inf")
+    var_plus = ((n - 1) * w_var + b_var) / n
+    r_hat = np.sqrt(var_plus / w_var) if w_var > 0 else float("inf")
 
     return r_hat
 
@@ -190,9 +189,7 @@ def minimum_ess_for_tolerance(posterior_std: float, tolerance: float, confidence
 class StatisticalVerifier:
     """Framework for rigorous statistical verification of MCMC results."""
 
-    def __init__(
-        self, analytical_mean: float, analytical_std: float, distribution: stats.rv_continuous | None = None
-    ):
+    def __init__(self, analytical_mean: float, analytical_std: float, distribution: stats.rv_continuous | None = None):
         """Initialize verifier with analytical results.
 
         Args:
@@ -286,6 +283,7 @@ class StatisticalVerifier:
 # =============================================================================
 
 
+@pytest.mark.slow
 class TestBetaBernoulliRigorous:
     """Rigorous test of Beta-Bernoulli conjugate model.
 
@@ -367,7 +365,7 @@ class TestBetaBernoulliRigorous:
         print(f"  KS p-value: {verification.get('ks_p_value', 'N/A'):.3f}")
         print("\nTest Results:")
         for key, value in verification.items():
-            if key.endswith("_pass") or key.endswith("_converged") or key == "all_tests_pass":
+            if key.endswith(("_pass", "_converged")) or key == "all_tests_pass":
                 print(f"  {key}: {'✓' if value else '✗'}")
 
         # Assertions with informative messages
@@ -386,6 +384,7 @@ class TestBetaBernoulliRigorous:
             assert verification["distribution_pass"], f"Distribution test failed: p = {verification['ks_p_value']:.4f}"
 
 
+@pytest.mark.slow
 class TestNormalConjugateRigorous:
     """Rigorous test of Normal model with conjugate prior.
 

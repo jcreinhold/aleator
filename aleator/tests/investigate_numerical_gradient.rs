@@ -1,7 +1,13 @@
 //! Investigate why numerical gradient differs from analytical
 
-use aleator::autodiff::graph::{Compiler, record_program_to_trace};
-use aleator::autodiff::{GradientContext, distributions::normal};
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+
+use aleator::autodiff::GradientContext;
+use aleator::autodiff::api::distributions::normal;
+use aleator::autodiff::compiler::Compiler;
+use aleator::autodiff::integration::nuts::program_recorder::record_program_to_graph as record_program_to_trace;
 use aleator_core::{ContextError, Program, auto};
 
 #[derive(Clone)]
@@ -78,20 +84,28 @@ fn investigate_numerical_gradient_issue() {
     let v_plus = v + h;
     let log_p_v_plus = (-0.5 * v_plus).mul_add(v_plus, -(0.5 * (2.0 * std::f64::consts::PI).ln()));
     let sigma_plus = v_plus.exp();
-    let log_p_x1_plus =
-        0.5f64.mul_add(-(2.0 * std::f64::consts::PI).ln(), -0.5 * x1 * x1 / (sigma_plus * sigma_plus) - sigma_plus.ln());
-    let log_p_x2_plus =
-        0.5f64.mul_add(-(2.0 * std::f64::consts::PI).ln(), -0.5 * x2 * x2 / (sigma_plus * sigma_plus) - sigma_plus.ln());
+    let log_p_x1_plus = 0.5f64.mul_add(
+        -(2.0 * std::f64::consts::PI).ln(),
+        -0.5 * x1 * x1 / (sigma_plus * sigma_plus) - sigma_plus.ln(),
+    );
+    let log_p_x2_plus = 0.5f64.mul_add(
+        -(2.0 * std::f64::consts::PI).ln(),
+        -0.5 * x2 * x2 / (sigma_plus * sigma_plus) - sigma_plus.ln(),
+    );
     let expected_plus = log_p_v_plus + log_p_x1_plus + log_p_x2_plus;
 
     // For v - h
     let v_minus = v - h;
     let log_p_v_minus = (-0.5 * v_minus).mul_add(v_minus, -(0.5 * (2.0 * std::f64::consts::PI).ln()));
     let sigma_minus = v_minus.exp();
-    let log_p_x1_minus =
-        0.5f64.mul_add(-(2.0 * std::f64::consts::PI).ln(), -0.5 * x1 * x1 / (sigma_minus * sigma_minus) - sigma_minus.ln());
-    let log_p_x2_minus =
-        0.5f64.mul_add(-(2.0 * std::f64::consts::PI).ln(), -0.5 * x2 * x2 / (sigma_minus * sigma_minus) - sigma_minus.ln());
+    let log_p_x1_minus = 0.5f64.mul_add(
+        -(2.0 * std::f64::consts::PI).ln(),
+        -0.5 * x1 * x1 / (sigma_minus * sigma_minus) - sigma_minus.ln(),
+    );
+    let log_p_x2_minus = 0.5f64.mul_add(
+        -(2.0 * std::f64::consts::PI).ln(),
+        -0.5 * x2 * x2 / (sigma_minus * sigma_minus) - sigma_minus.ln(),
+    );
     let expected_minus = log_p_v_minus + log_p_x1_minus + log_p_x2_minus;
 
     let expected_numerical = (expected_plus - expected_minus) / (2.0 * h);
