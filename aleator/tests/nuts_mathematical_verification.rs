@@ -61,7 +61,6 @@ impl Program<GradientContext> for HierarchicalModel {
 }
 
 #[test]
-#[ignore = "Requires working autodiff system"]
 fn test_simple_normal_gradient() {
     let model = SimpleNormalModel { observed_value: 2.0 };
 
@@ -73,7 +72,6 @@ fn test_simple_normal_gradient() {
 }
 
 #[test]
-#[ignore = "Requires working autodiff system"]
 fn test_hierarchical_model_gradient() {
     let model = HierarchicalModel {
         observations: vec![1.0, 1.5, 2.0, 2.5, 3.0],
@@ -87,7 +85,6 @@ fn test_hierarchical_model_gradient() {
 }
 
 #[test]
-#[ignore = "Statistical test requires many samples"]
 fn test_posterior_mean_convergence() {
     // Test that NUTS recovers the correct posterior mean for a conjugate normal model
     let true_mu = 3.0;
@@ -123,7 +120,6 @@ fn test_posterior_mean_convergence() {
 }
 
 #[test]
-#[ignore = "Statistical test requires many samples"]
 fn test_hierarchical_posterior() {
     // Generate synthetic data from known parameters
     let observations = vec![4.5, 5.2, 4.8, 5.5, 5.0];

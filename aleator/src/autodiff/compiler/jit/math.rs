@@ -252,7 +252,16 @@ pub fn emit_sigmoid_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
     let neg_x = builder.ins().fneg(x_clamped);
     let exp_neg_x = emit_exp_approx(builder, neg_x);
     let one_plus_exp = builder.ins().fadd(one, exp_neg_x);
-    builder.ins().fdiv(one, one_plus_exp)
+    let raw_sigmoid = builder.ins().fdiv(one, one_plus_exp);
+
+    // CRITICAL FIX: Clamp output to avoid exact 0 or 1 which cause infinite log-jacobians
+    // This matches the SigmoidTransform clamping in transforms/mod.rs line 332
+    let eps = builder.ins().f64const(1e-7);
+    let one_minus_eps = builder.ins().f64const(1.0 - 1e-7);
+    let clamped_low = builder.ins().fmax(raw_sigmoid, eps);
+    let clamped_both = builder.ins().fmin(clamped_low, one_minus_eps);
+
+    clamped_both
 }
 
 /// Emit high-accuracy sine approximation.

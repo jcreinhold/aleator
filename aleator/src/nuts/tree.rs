@@ -110,6 +110,7 @@ impl TreeBuilder {
         model: &dyn LogProbabilityModel,
         max_tree_depth: usize,
     ) -> NutsResult<TreeResult> {
+        // Store initial energy before moving initial_state
         let initial_energy = initial_state.energy;
 
         // Initialize trajectory endpoints and accumulated states
@@ -120,10 +121,13 @@ impl TreeBuilder {
         // Track tree statistics
         let mut tree_depth = 0;
         let mut n_leapfrog = 0;
-        let mut sum_accept_prob = 0.0;
-        let mut n_transitions = 0;
 
         trace!("Starting NUTS tree building with initial energy: {}", initial_energy);
+        trace!(
+            "Initial trajectory: {} nodes, mean_accept_prob: {}",
+            trajectory.num_states(),
+            trajectory.mean_accept_prob()
+        );
 
         // Iteratively double the trajectory
         for depth in 0..max_tree_depth {
@@ -145,13 +149,18 @@ impl TreeBuilder {
                 left_state.clone()
             };
 
-            let (subtree_endpoint, subtree_trajectory, subtree_accept, subtree_n_leapfrog, divergent) =
+            let (subtree_endpoint, subtree_trajectory, _subtree_accept, subtree_n_leapfrog, divergent) =
                 self.build_subtree_iterative(start_state, direction, depth, initial_energy, integrator, model)?;
+            trace!(
+                "Subtree at depth {}: {} nodes, mean_accept_prob: {:.6}, divergent: {}",
+                depth,
+                subtree_trajectory.num_states(),
+                subtree_trajectory.mean_accept_prob(),
+                divergent
+            );
 
             // Update statistics
             n_leapfrog += subtree_n_leapfrog;
-            sum_accept_prob += subtree_accept;
-            n_transitions += 1 << depth; // 2^depth transitions in this subtree
 
             // Update endpoints
             if direction > 0 {
@@ -164,17 +173,23 @@ impl TreeBuilder {
             if divergent {
                 debug!("Divergence detected, stopping");
                 trajectory.set_divergent();
-                tree_depth = depth;
+                // tree_depth remains at depth (don't increment for discarded work)
                 break;
             }
 
             // Combine trajectories using multinomial sampling
             trajectory = Trajectory::combine(trajectory, subtree_trajectory, &mut self.rng);
+            debug!(
+                "After combining at depth {}: {} nodes, mean_accept_prob: {:.6}",
+                depth,
+                trajectory.num_states(),
+                trajectory.mean_accept_prob()
+            );
 
             // Check U-turn criterion between the endpoints
             if Self::check_u_turn_endpoints(&left_state, &right_state)? {
                 debug!("U-turn detected at depth {}, stopping", depth);
-                tree_depth = depth;
+                tree_depth = depth + 1; // We successfully completed this depth level
                 break;
             }
 
@@ -184,17 +199,17 @@ impl TreeBuilder {
         // Sample final state from trajectory
         let final_state = trajectory.sample_state(&mut self.rng);
 
-        let mean_accept_prob = if n_transitions > 0 {
-            sum_accept_prob / f64::from(n_transitions)
-        } else {
-            1.0
-        };
+        // Compute mean acceptance probability from trajectory (not global energy comparison)
+        // The trajectory already computed per-node acceptance probabilities correctly
+        let mean_accept_prob = trajectory.mean_accept_prob();
 
-        trace!(
-            "Tree building complete: depth={}, {} leapfrog steps, {} states",
+        debug!(
+            "Tree building complete: depth={}, n_leapfrog={}, n_states={}, mean_accept_prob={:.6}, divergent={}",
             tree_depth,
             n_leapfrog,
-            trajectory.num_states()
+            trajectory.num_states(),
+            trajectory.mean_accept_prob(),
+            trajectory.is_divergent()
         );
 
         Ok(TreeResult {
@@ -262,6 +277,7 @@ impl TreeBuilder {
         let (state_1, traj_1, accept_1, n_leap_1, div_1) =
             self.build_subtree_iterative(start_state, direction, depth - 1, initial_energy, integrator, model)?;
 
+        // CRITICAL FIX: Early termination on first subtree divergence (following Stan's approach)
         if div_1 {
             return Ok((state_1, traj_1, accept_1, n_leap_1, true));
         }
@@ -269,12 +285,18 @@ impl TreeBuilder {
         let (state_2, traj_2, accept_2, n_leap_2, div_2) =
             self.build_subtree_iterative(state_1, direction, depth - 1, initial_energy, integrator, model)?;
 
-        // Combine trajectories
+        // CRITICAL FIX: Early termination on second subtree divergence
+        if div_2 {
+            return Ok((state_2, traj_2, accept_2, n_leap_2, true));
+        }
+
+        // Combine trajectories only if both subtrees are valid
         let combined_traj = Trajectory::combine(traj_1, traj_2, &mut self.rng);
         let total_accept = accept_1 + accept_2;
         let total_leapfrog = n_leap_1 + n_leap_2;
 
-        Ok((state_2, combined_traj, total_accept, total_leapfrog, div_2))
+        // Both subtrees valid, so no divergence
+        Ok((state_2, combined_traj, total_accept, total_leapfrog, false))
     }
 
     /// Perform a single leapfrog step.

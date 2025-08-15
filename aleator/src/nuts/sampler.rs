@@ -247,6 +247,8 @@ impl NutsSampler {
         trace!(
             sample_count = %self.sample_count,
             current_position = ?current_state.position.as_slice(),
+            current_log_prob = %current_state.log_prob,
+            current_step_size = %self.integrator.step_size(),
             "Starting NUTS sample"
         );
 
@@ -258,6 +260,13 @@ impl NutsSampler {
             &mut self.rng,
         )?;
 
+        debug!(
+            initial_momentum = ?initial_state.momentum.as_slice(),
+            initial_energy = %initial_state.energy,
+            log_prob = %initial_state.log_prob,
+            "NUTS: Generated initial momentum"
+        );
+
         // Build NUTS trajectory using the high-performance tree builder
         let mut tree_builder = TreeBuilder::new(self.config.energy_threshold);
         let tree_result = tree_builder.build(initial_state, &self.integrator, model, self.config.max_tree_depth)?;
@@ -265,6 +274,25 @@ impl NutsSampler {
         // Extract final state and statistics
         let final_state = tree_result.state;
         let accept_prob = tree_result.diagnostics.mean_accept_prob;
+
+        debug!(
+            final_position = ?final_state.position.as_slice(),
+            final_log_prob = %final_state.log_prob,
+            position_change = %{
+                let change: f64 = final_state.position.as_slice().iter()
+                    .zip(current_state.position.as_slice())
+                    .map(|(new, old)| (new - old).powi(2))
+                    .sum::<f64>()
+                    .sqrt();
+                change
+            },
+            log_prob_change = %(final_state.log_prob - current_state.log_prob),
+            accept_prob = %accept_prob,
+            tree_depth = %tree_result.diagnostics.tree_depth,
+            num_leapfrog_steps = %tree_result.diagnostics.n_leapfrog,
+            divergent = %tree_result.diagnostics.divergent,
+            "NUTS: Tree building complete"
+        );
 
         if accept_prob > 0.99 {
             trace!(
@@ -392,7 +420,28 @@ impl NutsSampler {
 
         // Step size adaptation
         if adapt_step_size {
-            let (current_step_size, avg_step_size) = self.dual_averaging.update(accept_prob);
+            let old_step_size = self.integrator.step_size();
+            let (current_step_size, avg_step_size) = self.dual_averaging.update(accept_prob)?;
+
+            debug!(
+                accept_prob = %accept_prob,
+                old_step_size = %old_step_size,
+                new_step_size = %current_step_size,
+                avg_step_size = %avg_step_size,
+                step_size_change = %(current_step_size - old_step_size),
+                target_accept_prob = %self.config.target_accept_prob,
+                "NUTS step size adaptation"
+            );
+
+            // Check for problematic step size values
+            if !current_step_size.is_finite() || current_step_size <= 0.0 {
+                tracing::error!(
+                    accept_prob = %accept_prob,
+                    problematic_step_size = %current_step_size,
+                    "NUTS step size adaptation produced invalid step size"
+                );
+            }
+
             // Don't cap step size - let dual averaging find the optimal value
             let _ = self.integrator.set_step_size(current_step_size);
             sample_info.step_size = current_step_size;

@@ -103,11 +103,13 @@ impl LeapfrogIntegrator {
     #[inline(always)]
     #[instrument(level = "trace", skip(self, state, model), fields(step_size = %self.step_size))]
     pub fn step(&self, state: &HamiltonianState, model: &dyn LogProbabilityModel) -> NutsResult<HamiltonianState> {
+        let initial_energy = state.energy;
         trace!(
-            "Starting leapfrog step with state: position = {:?}, momentum = {:?}, energy = {}",
+            "Starting leapfrog step with state: position = {:?}, momentum = {:?}, energy = {}, step_size = {}",
             state.position.as_slice(),
             state.momentum.as_slice(),
-            state.energy
+            state.energy,
+            self.step_size
         );
 
         // Step 1: Half step for momentum using current gradient
@@ -191,12 +193,65 @@ impl LeapfrogIntegrator {
             energy: energy_new,
         };
 
+        // Advanced energy conservation and geometric diagnostics
+        let energy_change = new_state.energy - initial_energy;
+        let relative_energy_change = if initial_energy.abs() > 1e-10 {
+            energy_change / initial_energy.abs()
+        } else {
+            energy_change.abs()
+        };
+
+        // Position and momentum magnitude changes for geometry analysis
+        let position_magnitude_change = {
+            let old_mag = state.position.as_slice().iter().map(|x| x * x).sum::<f64>().sqrt();
+            let new_mag = new_state.position.as_slice().iter().map(|x| x * x).sum::<f64>().sqrt();
+            if old_mag > 1e-10 {
+                (new_mag - old_mag) / old_mag
+            } else {
+                new_mag
+            }
+        };
+
+        let momentum_magnitude_change = {
+            let old_mag = state.momentum.as_slice().iter().map(|x| x * x).sum::<f64>().sqrt();
+            let new_mag = new_state.momentum.as_slice().iter().map(|x| x * x).sum::<f64>().sqrt();
+            if old_mag > 1e-10 {
+                (new_mag - old_mag) / old_mag
+            } else {
+                new_mag
+            }
+        };
+
         trace!(
-            initial_energy = %state.energy,
+            initial_energy = %initial_energy,
             final_energy = %new_state.energy,
-            energy_change = %(new_state.energy - state.energy),
+            energy_change = %energy_change,
+            relative_energy_change = %relative_energy_change,
+            position_magnitude_change = %position_magnitude_change,
+            momentum_magnitude_change = %momentum_magnitude_change,
             "Completed leapfrog step"
         );
+
+        // Warn about poor energy conservation (possible numerical issues)
+        if relative_energy_change.abs() > 0.1 {
+            tracing::warn!(
+                relative_energy_change = %relative_energy_change,
+                step_size = %self.step_size,
+                initial_energy = %initial_energy,
+                final_energy = %new_state.energy,
+                "Poor energy conservation in leapfrog step - possible numerical instability"
+            );
+        }
+
+        // Debug extreme parameter changes that might indicate geometry issues
+        if position_magnitude_change.abs() > 1.0 || momentum_magnitude_change.abs() > 1.0 {
+            tracing::debug!(
+                position_magnitude_change = %position_magnitude_change,
+                momentum_magnitude_change = %momentum_magnitude_change,
+                step_size = %self.step_size,
+                "Large magnitude changes in leapfrog step - may indicate geometry issues"
+            );
+        }
 
         Ok(new_state)
     }

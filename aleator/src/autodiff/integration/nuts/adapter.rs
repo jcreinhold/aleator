@@ -75,17 +75,44 @@ where
         // Convert ParameterVector to slice for compiled function
         let params = position.as_slice();
 
+        tracing::trace!(
+            params = ?params,
+            dimension = self.dimension,
+            "NUTS gradient computation: input parameters"
+        );
+
         // Compute log probability and gradients using compiled function
         let (log_prob, gradients) = self.compiled.compute(params);
 
+        tracing::debug!(
+            log_prob = %log_prob,
+            gradient_norm = %gradients.iter().map(|g| g * g).sum::<f64>().sqrt(),
+            gradients = ?gradients,
+            "NUTS gradient computation: raw results"
+        );
+
         // Check for numerical issues
         if !log_prob.is_finite() {
+            tracing::error!(
+                log_prob = %log_prob,
+                params = ?params,
+                "Non-finite log probability detected"
+            );
             return Err(NutsError::NumericalInstability {
                 message: format!("Non-finite log probability: {log_prob}"),
             });
         }
 
-        if gradients.iter().any(|&g| !g.is_finite()) {
+        let non_finite_gradients: Vec<_> = gradients.iter().enumerate().filter(|&(_, g)| !g.is_finite()).collect();
+
+        if !non_finite_gradients.is_empty() {
+            tracing::error!(
+                non_finite_count = non_finite_gradients.len(),
+                non_finite_indices = ?non_finite_gradients.iter().map(|&(i, _)| i).collect::<Vec<_>>(),
+                non_finite_values = ?non_finite_gradients.iter().map(|&(_, g)| *g).collect::<Vec<_>>(),
+                params = ?params,
+                "Non-finite gradients detected"
+            );
             return Err(NutsError::NumericalInstability {
                 message: "Non-finite gradient detected".to_string(),
             });
@@ -93,6 +120,28 @@ where
 
         // Convert gradient vector to ParameterVector
         let gradient = ParameterVector::from_slice(&gradients);
+
+        // Detailed logging for mathematical validation
+        if tracing::enabled!(tracing::Level::TRACE) {
+            let param_stats = params.iter().fold((f64::INFINITY, f64::NEG_INFINITY, 0.0), |acc, &p| {
+                (acc.0.min(p), acc.1.max(p), acc.2 + p)
+            });
+            let grad_stats = gradients
+                .iter()
+                .fold((f64::INFINITY, f64::NEG_INFINITY, 0.0), |acc, &g| {
+                    (acc.0.min(g), acc.1.max(g), acc.2 + g)
+                });
+
+            tracing::trace!(
+                param_min = %param_stats.0,
+                param_max = %param_stats.1,
+                param_sum = %param_stats.2,
+                grad_min = %grad_stats.0,
+                grad_max = %grad_stats.1,
+                grad_sum = %grad_stats.2,
+                "NUTS gradient computation: parameter and gradient statistics"
+            );
+        }
 
         Ok((log_prob, gradient))
     }

@@ -434,7 +434,7 @@ fn test_aleator_dual_averaging() {
         // Clamp to valid probability range
         let accept_prob = base_accept.clamp(0.0, 1.0);
 
-        let (_current_step, _smoothed_step) = dual_avg.update(accept_prob);
+        let (_current_step, _smoothed_step) = dual_avg.update(accept_prob).unwrap();
     }
 
     let final_step_size = dual_avg.final_step_size();

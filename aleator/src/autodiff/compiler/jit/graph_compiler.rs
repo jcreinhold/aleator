@@ -144,26 +144,33 @@ impl CraneliftGraphCompiler {
                     node_values.insert(node_id, unconstrained_value);
 
                     // Apply constraint transform and compute Jacobian
+                    trace!("  Applying constraint transform: {:?}", constraint);
                     let (constrained_value, log_jacobian) = match constraint {
                         Constraint::Positive => {
                             // Transform: y = exp(x)
                             // Log Jacobian: log|dy/dx| = log(exp(x)) = x
+                            trace!("    Positive constraint: y = exp(x), log_jacobian = x");
                             let transformed = emit_exp_approx(&mut builder, unconstrained_value);
                             (transformed, unconstrained_value)
                         }
                         Constraint::UnitInterval => {
                             // Transform: y = sigmoid(x) = 1/(1 + exp(-x))
                             // Log Jacobian: log|dy/dx| = log(y(1-y)) = log(y) + log(1-y)
+                            trace!(
+                                "    UnitInterval constraint: y = sigmoid(x) with clamping, log_jacobian = log(y) + log(1-y)"
+                            );
                             let transformed = emit_sigmoid_approx(&mut builder, unconstrained_value);
                             let one = builder.ins().f64const(1.0);
                             let one_minus_y = builder.ins().fsub(one, transformed);
                             let log_y = emit_log_approx(&mut builder, transformed);
                             let log_one_minus_y = emit_log_approx(&mut builder, one_minus_y);
                             let log_jacobian = builder.ins().fadd(log_y, log_one_minus_y);
+                            trace!("    UnitInterval: sigmoid transform complete");
                             (transformed, log_jacobian)
                         }
                         Constraint::Unconstrained => {
                             // No transform needed, log Jacobian = 0
+                            trace!("    Unconstrained: no transform, log_jacobian = 0");
                             let zero = builder.ins().f64const(0.0);
                             (unconstrained_value, zero)
                         }
