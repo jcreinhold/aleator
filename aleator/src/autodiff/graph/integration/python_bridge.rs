@@ -120,7 +120,7 @@ impl LazyProgramToGraph {
         };
 
         // Add parameter node using new approach - explicit priors
-        let param_node_id = self.builder.parameter_simple(self.num_params, constraint);
+        let param_node_id = self.builder.add_parameter(self.num_params, constraint);
 
         // Create explicit prior operation
         match prior {

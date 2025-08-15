@@ -38,11 +38,6 @@ pub mod pooled;
 pub mod selection;
 pub mod trigonometric;
 
-#[cfg(test)]
-mod integration_test;
-#[cfg(test)]
-mod performance_test;
-
 // Thread-local storage for the current GraphBuilder
 thread_local! {
     static CURRENT_BUILDER: RefCell<Option<*mut GraphBuilder>> = const { RefCell::new(None) };

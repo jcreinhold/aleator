@@ -316,10 +316,10 @@ mod tests {
 
         // Test with 1-7 values
         for len in 1..8 {
-            let vals: Vec<f64> = (0..len).map(|i| i as f64).collect();
+            let vals: Vec<f64> = (0..len).map(|i| f64::from(i)).collect();
             let batch = BatchValue::from_values(&vals);
             let expected_mask = (1u8 << len) - 1;
-            assert_eq!(batch.mask, expected_mask, "Failed for len={}", len);
+            assert_eq!(batch.mask, expected_mask, "Failed for len={len}");
         }
 
         // Test with more than 8 values (should truncate to 8)

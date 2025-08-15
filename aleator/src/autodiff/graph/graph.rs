@@ -4,7 +4,8 @@
 //! probabilistic programs as directed acyclic graphs (DAGs) of computations.
 
 use super::node::{Constraint, Node, NodeId, OpType};
-use std::collections::{HashMap, HashSet, VecDeque};
+use fxhash::{FxHashMap, FxHashSet};
+use std::collections::VecDeque;
 
 /// A computation graph representing a probabilistic program.
 #[derive(Debug, Clone)]
@@ -12,9 +13,9 @@ pub struct ComputationGraph {
     /// All nodes in the graph, indexed by `NodeId`
     nodes: Vec<Node>,
     /// Mapping from node to its dependents (forward edges)
-    dependents: HashMap<NodeId, Vec<NodeId>>,
+    dependents: FxHashMap<NodeId, Vec<NodeId>>,
     /// Mapping from node to its dependencies (backward edges)
-    dependencies: HashMap<NodeId, Vec<NodeId>>,
+    dependencies: FxHashMap<NodeId, Vec<NodeId>>,
     /// Nodes that contribute to the log probability
     output_nodes: Vec<NodeId>,
     /// Number of parameters in the model
@@ -26,15 +27,15 @@ impl ComputationGraph {
     pub fn new() -> Self {
         Self {
             nodes: Vec::new(),
-            dependents: HashMap::new(),
-            dependencies: HashMap::new(),
+            dependents: FxHashMap::default(),
+            dependencies: FxHashMap::default(),
             output_nodes: Vec::new(),
             num_parameters: 0,
         }
     }
 
     /// Add a parameter node to the graph (new approach - priors as explicit operations).
-    pub fn add_parameter_simple(&mut self, idx: usize, constraint: Constraint) -> NodeId {
+    pub fn add_parameter(&mut self, idx: usize, constraint: Constraint) -> NodeId {
         // Update parameter count to track the maximum index
         if idx >= self.num_parameters {
             self.num_parameters = idx + 1;
@@ -125,7 +126,7 @@ impl ComputationGraph {
     #[allow(clippy::unwrap_in_result)] // expect() used for true invariant violation
     #[allow(clippy::expect_used)] // expect() documents invariant that should never fail
     pub fn topological_order(&self) -> Result<Vec<NodeId>, GraphError> {
-        let mut in_degree: HashMap<NodeId, usize> = HashMap::new();
+        let mut in_degree: FxHashMap<NodeId, usize> = FxHashMap::default();
         let mut queue = VecDeque::new();
         let mut result = Vec::new();
 
@@ -206,8 +207,8 @@ impl ComputationGraph {
     /// Compute which nodes are needed for gradient computation.
     ///
     /// Returns the set of nodes that are on the path from parameters to outputs.
-    pub fn required_nodes(&self) -> HashSet<NodeId> {
-        let mut required = HashSet::new();
+    pub fn required_nodes(&self) -> FxHashSet<NodeId> {
+        let mut required = FxHashSet::default();
         let mut queue = VecDeque::new();
 
         // Start from output nodes
@@ -259,7 +260,7 @@ pub enum GraphError {
 pub struct GraphBuilder {
     graph: ComputationGraph,
     /// Cache for commonly used constants
-    constant_cache: HashMap<u64, NodeId>,
+    constant_cache: FxHashMap<u64, NodeId>,
 }
 
 impl GraphBuilder {
@@ -267,13 +268,13 @@ impl GraphBuilder {
     pub fn new() -> Self {
         Self {
             graph: ComputationGraph::new(),
-            constant_cache: HashMap::new(),
+            constant_cache: FxHashMap::default(),
         }
     }
 
     /// Add a parameter with the given index and constraint (new approach).
-    pub fn parameter_simple(&mut self, idx: usize, constraint: Constraint) -> NodeId {
-        self.graph.add_parameter_simple(idx, constraint)
+    pub fn add_parameter(&mut self, idx: usize, constraint: Constraint) -> NodeId {
+        self.graph.add_parameter(idx, constraint)
     }
 
     /// Add a constant, using cache for common values.
@@ -320,7 +321,7 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // mu ~ Normal(0, 10) - explicit approach
-        let mu = builder.parameter_simple(0, Constraint::Unconstrained);
+        let mu = builder.add_parameter(0, Constraint::Unconstrained);
         let mean = builder.constant(0.0);
         let std = builder.constant(10.0);
         let _prior = builder.operation(&OpType::NormalPriorLogPdf, &[mu, mean, std]);
@@ -341,13 +342,13 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // mu ~ Normal(0, 10) - explicit approach
-        let mu = builder.parameter_simple(0, Constraint::Unconstrained);
+        let mu = builder.add_parameter(0, Constraint::Unconstrained);
         let mu_mean = builder.constant(0.0);
         let mu_std = builder.constant(10.0);
         let _mu_prior = builder.operation(&OpType::NormalPriorLogPdf, &[mu, mu_mean, mu_std]);
 
         // tau ~ Gamma(2, 2) - explicit approach
-        let tau = builder.parameter_simple(1, Constraint::Positive);
+        let tau = builder.add_parameter(1, Constraint::Positive);
         let tau_shape = builder.constant(2.0);
         let tau_rate = builder.constant(2.0);
         let _tau_prior = builder.operation(&OpType::GammaPriorLogPdf, &[tau, tau_shape, tau_rate]);
@@ -380,7 +381,7 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Create a graph with some unused nodes
-        let mu = builder.parameter_simple(0, Constraint::Unconstrained);
+        let mu = builder.add_parameter(0, Constraint::Unconstrained);
         let mu_mean = builder.constant(0.0);
         let mu_std = builder.constant(1.0);
         let _mu_prior = builder.operation(&OpType::NormalPriorLogPdf, &[mu, mu_mean, mu_std]);

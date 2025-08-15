@@ -194,11 +194,11 @@ impl GradientContext {
                     };
 
                     // Create parameter node (no prior stored - priors become explicit operations)
-                    let param_node_id = builder.parameter_simple(self.param_counter, constraint);
+                    let param_node_id = builder.add_parameter(self.param_counter, constraint);
                     self.param_nodes.insert(self.param_counter, param_node_id);
 
-                    // Create explicit prior operation nodes
-                    // These nodes compute the log probability of the parameter value under its prior
+                    // Create prior operation nodes
+                    // For all parameters, we need to compute their log probability under their distribution
                     // Convert Value parameters to nodes or constants
                     let param_nodes: Vec<NodeId> = params
                         .iter()
