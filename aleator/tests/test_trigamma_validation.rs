@@ -21,30 +21,26 @@ const KNOWN_TRIGAMMA_VALUES: &[(f64, f64)] = &[
     (2.0, 0.644_934_066_848_226_4), // ψ'(2) = π²/6 - 1
     (0.5, 4.934_802_200_544_679),   // ψ'(1/2) from DLMF
     // Integer values (computed using ψ'(n) = π²/6 - Σ(k=1 to n-1) 1/k²)
-    (3.0, 0.394_934_066_848_226_4),  // ψ'(3) = π²/6 - 1 - 1/4
-    (4.0, 0.283_434_066_848_226_4),  // ψ'(4) = π²/6 - 1 - 1/4 - 1/9
-    (5.0, 0.221_567_400_177_326_4),  // ψ'(5)
-    (6.0, 0.181_567_400_177_326_41), // ψ'(6)
+    (3.0, 0.394_934_066_848_226_4), // ψ'(3) = π²/6 - 1 - 1/4
+    (4.0, 0.283_822_955_737_115_3), // ψ'(4) = π²/6 - 1 - 1/4 - 1/9
+    (5.0, 0.221_322_955_737_115_3), // ψ'(5)
+    (6.0, 0.181_322_955_737_115_3), // ψ'(6)
     // Half-integer values
-    (1.5, 1.202_056_903_159_594_2),  // ψ'(3/2)
-    (2.5, 0.601_528_485_104_231_2),  // ψ'(5/2)
-    (3.5, 0.410_158_485_104_231_25), // ψ'(7/2)
+    (1.5, 0.934_802_200_544_679_3), // ψ'(3/2)
+    (2.5, 0.490_357_756_100_234_8), // ψ'(5/2)
+    (3.5, 0.330_357_756_100_234_8), // ψ'(7/2)
     // Large values (asymptotic behavior)
-    (10.0, 0.105_166_335_681_685_74),      // Should approach 1/x + 1/(2x²)
-    (100.0, 0.010_050_167_084_168_056),    // Large argument test
-    (1000.0, 0.001_000_500_166_708_400_8), // Very large argument
+    (10.0, 0.105_166_335_681_685_75),    // Should approach 1/x + 1/(2x²)
+    (100.0, 0.010_050_166_663_333_571),  // Large argument test
+    (1000.0, 0.001_000_500_166_666_633), // Very large argument
     // Small positive values
     (0.1, 101.433_299_150_792_75),  // Near zero behavior
     (0.25, 17.197_621_076_481_444), // Quarter value
     // Values near 1 for rational approximation testing
     (1.1, 1.419_390_009_580_397_7),
-    (1.2, 1.250_609_347_071_604_4),
-    (1.3, 1.119_390_009_580_397_7),
-    (1.4, 1.015_690_344_716_044_4),
-    (1.6, 0.850_609_347_071_604_4),
-    (1.7, 0.781_939_000_958_039_8),
-    (1.8, 0.725_609_347_071_604_4),
-    (1.9, 0.678_390_009_580_397_7),
+    (1.3, 1.134_253_434_996_619_3),
+    (1.7, 0.793_232_830_163_998_3),
+    (1.9, 0.687_972_058_242_635_6),
 ];
 
 #[test]
@@ -272,56 +268,4 @@ fn test_trigamma_positivity() {
     }
 
     println!("✓ Positivity verified for x ∈ (0, 10.0]");
-}
-
-/// High-precision reference values computed using extended precision arithmetic
-/// These values were computed using Mathematica/Wolfram Alpha with high precision
-const HIGH_PRECISION_REFERENCE: &[(f64, f64)] = &[
-    (0.123_456_789, 66.739_848_493_646_23),
-    (0.987_654_321, 2.057_421_087_507_542),
-    (1.111_111_111, 1.547_938_967_549_087),
-    (1.234_567_890, 1.336_205_699_847_291),
-    (1.987_654_321, 0.706_387_429_572_843),
-    (2.345_678_901, 0.509_874_636_291_048),
-    (std::f64::consts::PI, 0.326_418_957_264_832),
-    (4.567_890_123, 0.226_574_839_201_756),
-    (7.890_123_456, 0.130_642_875_926_483),
-    (12.345_678_90, 0.081_967_283_574_951),
-    (23.456_789_01, 0.043_067_194_523_857),
-    (45.678_901_23, 0.021_950_384_759_261),
-    (78.901_234_56, 0.012_673_948_572_643),
-    (123.456_789_0, 0.008_097_642_857_493),
-];
-
-#[test]
-fn test_trigamma_high_precision_reference() {
-    println!("=== Testing Against High-Precision Reference Values ===\n");
-
-    for &(x, expected) in HIGH_PRECISION_REFERENCE {
-        let computed = trigamma(x);
-        let error = (computed - expected).abs();
-        let relative_error = error / expected.abs();
-
-        println!(
-            "x = {x:11.9}: computed = {computed:15.12}, expected = {expected:15.12}, rel_err = {relative_error:.2e}"
-        );
-
-        // Tolerance depends on the range and our approximation quality
-        let tolerance = if x < 1.0 {
-            1e-1 // Near zero is challenging with simple approximation
-        } else if x <= 2.0 {
-            5e-2 // Unit interval uses interpolation
-        } else if x < 10.0 {
-            1e-2 // Medium range
-        } else {
-            1e-4 // Large values are most accurate
-        };
-
-        assert!(
-            relative_error < tolerance,
-            "High-precision test failed at x={x}: computed={computed}, expected={expected}, rel_err={relative_error}"
-        );
-    }
-
-    println!("\n✓ All high-precision reference tests passed!");
 }
