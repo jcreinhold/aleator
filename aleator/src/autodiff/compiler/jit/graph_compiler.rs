@@ -19,6 +19,7 @@ use super::math::{
     emit_cos_approx, emit_digamma_approx, emit_exp_approx, emit_log_approx, emit_log_gamma_approx, emit_sigmoid_approx,
     emit_sin_approx,
 };
+use super::native_bridge::{NativeFunctionIds, NativeFunctionRegistry};
 
 /// Compiled gradient function from a computation graph.
 #[derive(Clone)]
@@ -49,6 +50,7 @@ impl GraphCompiledGradient {
 /// Compiler that generates Cranelift IR directly from computation graphs.
 pub struct CraneliftGraphCompiler {
     module: JITModule,
+    native_functions: Option<NativeFunctionIds>,
 }
 
 impl Default for CraneliftGraphCompiler {
@@ -71,10 +73,27 @@ impl CraneliftGraphCompiler {
         #[allow(clippy::unwrap_used)] // ISA build failure is unrecoverable
         let isa = isa_builder.finish(settings::Flags::new(flag_builder)).unwrap();
 
-        let builder = JITBuilder::with_isa(isa, cranelift_module::default_libcall_names());
-        let module = JITModule::new(builder);
+        let mut builder = JITBuilder::with_isa(isa, cranelift_module::default_libcall_names());
 
-        Self { module }
+        // Register native transform functions if enabled
+        if config.use_native_transforms {
+            let registry = NativeFunctionRegistry::new();
+            registry.register_with_builder(&mut builder);
+        }
+
+        let mut module = JITModule::new(builder);
+
+        // Declare native functions in the module if enabled
+        let native_functions = if config.use_native_transforms {
+            Some(NativeFunctionIds::declare_in_module(&mut module))
+        } else {
+            None
+        };
+
+        Self {
+            module,
+            native_functions,
+        }
     }
 
     /// Compile a computation graph to machine code.
@@ -145,36 +164,8 @@ impl CraneliftGraphCompiler {
 
                     // Apply constraint transform and compute Jacobian
                     trace!("  Applying constraint transform: {:?}", constraint);
-                    let (constrained_value, log_jacobian) = match constraint {
-                        Constraint::Positive => {
-                            // Transform: y = exp(x)
-                            // Log Jacobian: log|dy/dx| = log(exp(x)) = x
-                            trace!("    Positive constraint: y = exp(x), log_jacobian = x");
-                            let transformed = emit_exp_approx(&mut builder, unconstrained_value);
-                            (transformed, unconstrained_value)
-                        }
-                        Constraint::UnitInterval => {
-                            // Transform: y = sigmoid(x) = 1/(1 + exp(-x))
-                            // Log Jacobian: log|dy/dx| = log(y(1-y)) = log(y) + log(1-y)
-                            trace!(
-                                "    UnitInterval constraint: y = sigmoid(x) with clamping, log_jacobian = log(y) + log(1-y)"
-                            );
-                            let transformed = emit_sigmoid_approx(&mut builder, unconstrained_value);
-                            let one = builder.ins().f64const(1.0);
-                            let one_minus_y = builder.ins().fsub(one, transformed);
-                            let log_y = emit_log_approx(&mut builder, transformed);
-                            let log_one_minus_y = emit_log_approx(&mut builder, one_minus_y);
-                            let log_jacobian = builder.ins().fadd(log_y, log_one_minus_y);
-                            trace!("    UnitInterval: sigmoid transform complete");
-                            (transformed, log_jacobian)
-                        }
-                        Constraint::Unconstrained => {
-                            // No transform needed, log Jacobian = 0
-                            trace!("    Unconstrained: no transform, log_jacobian = 0");
-                            let zero = builder.ins().f64const(0.0);
-                            (unconstrained_value, zero)
-                        }
-                    };
+                    let (constrained_value, log_jacobian) =
+                        self.emit_constraint_transform(&mut builder, constraint, unconstrained_value);
 
                     // Store constrained value for distribution operations
                     constrained_values.insert(node_id, constrained_value);
@@ -260,6 +251,113 @@ impl CraneliftGraphCompiler {
                 std::mem::transmute::<*const u8, unsafe extern "C" fn(*const f64, *mut f64) -> f64>(code)
             },
             num_params: graph.num_parameters(),
+        }
+    }
+
+    /// Emit constraint transform using native functions or IR.
+    ///
+    /// This method decides whether to use native transform functions (fast)
+    /// or generate IR instructions (debuggable) based on configuration.
+    fn emit_constraint_transform(
+        &mut self,
+        builder: &mut FunctionBuilder,
+        constraint: &Constraint,
+        unconstrained: Value,
+    ) -> (Value, Value) {
+        // Use native transforms if configured and available
+        if self.native_functions.is_some() {
+            // Get the function IDs without borrowing self
+            let (exp_jac_id, sigmoid_jac_id) = {
+                let funcs = self.native_functions.as_ref().unwrap();
+                (funcs.exp_with_jacobian, funcs.sigmoid_with_jacobian)
+            };
+
+            match constraint {
+                Constraint::Positive => {
+                    // Allocate stack space for outputs (8 bytes, 8-byte aligned)
+                    let slot_value =
+                        builder.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, 8, 3));
+                    let slot_jacobian =
+                        builder.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, 8, 3));
+
+                    // Get stack addresses
+                    let addr_value =
+                        builder
+                            .ins()
+                            .stack_addr(self.module.target_config().pointer_type(), slot_value, 0);
+                    let addr_jacobian =
+                        builder
+                            .ins()
+                            .stack_addr(self.module.target_config().pointer_type(), slot_jacobian, 0);
+
+                    // Call native exp_with_jacobian
+                    let func_ref = self.module.declare_func_in_func(exp_jac_id, builder.func);
+                    builder
+                        .ins()
+                        .call(func_ref, &[unconstrained, addr_value, addr_jacobian]);
+
+                    // Load results from stack
+                    let value = builder.ins().load(types::F64, MemFlags::trusted(), addr_value, 0);
+                    let jacobian = builder.ins().load(types::F64, MemFlags::trusted(), addr_jacobian, 0);
+
+                    (value, jacobian)
+                }
+                Constraint::UnitInterval => {
+                    // Allocate stack space for outputs (8 bytes, 8-byte aligned)
+                    let slot_value =
+                        builder.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, 8, 3));
+                    let slot_jacobian =
+                        builder.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, 8, 3));
+
+                    // Get stack addresses
+                    let addr_value =
+                        builder
+                            .ins()
+                            .stack_addr(self.module.target_config().pointer_type(), slot_value, 0);
+                    let addr_jacobian =
+                        builder
+                            .ins()
+                            .stack_addr(self.module.target_config().pointer_type(), slot_jacobian, 0);
+
+                    // Call native sigmoid_with_jacobian
+                    let func_ref = self.module.declare_func_in_func(sigmoid_jac_id, builder.func);
+                    builder
+                        .ins()
+                        .call(func_ref, &[unconstrained, addr_value, addr_jacobian]);
+
+                    // Load results from stack
+                    let value = builder.ins().load(types::F64, MemFlags::trusted(), addr_value, 0);
+                    let jacobian = builder.ins().load(types::F64, MemFlags::trusted(), addr_jacobian, 0);
+
+                    (value, jacobian)
+                }
+                Constraint::Unconstrained => {
+                    // No transform needed
+                    let zero = builder.ins().f64const(0.0);
+                    (unconstrained, zero)
+                }
+            }
+        } else {
+            // Fall back to IR generation (original implementation)
+            match constraint {
+                Constraint::Positive => {
+                    let transformed = emit_exp_approx(builder, unconstrained);
+                    (transformed, unconstrained) // log_jacobian = x
+                }
+                Constraint::UnitInterval => {
+                    let transformed = emit_sigmoid_approx(builder, unconstrained);
+                    let one = builder.ins().f64const(1.0);
+                    let one_minus_y = builder.ins().fsub(one, transformed);
+                    let log_y = emit_log_approx(builder, transformed);
+                    let log_one_minus_y = emit_log_approx(builder, one_minus_y);
+                    let log_jacobian = builder.ins().fadd(log_y, log_one_minus_y);
+                    (transformed, log_jacobian)
+                }
+                Constraint::Unconstrained => {
+                    let zero = builder.ins().f64const(0.0);
+                    (unconstrained, zero)
+                }
+            }
         }
     }
 

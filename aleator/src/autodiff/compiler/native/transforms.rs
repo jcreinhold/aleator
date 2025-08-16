@@ -123,6 +123,11 @@ pub mod aarch64 {
     };
 
     /// Process 2 exp transforms in parallel using NEON.
+    ///
+    /// # Safety
+    /// Caller must ensure:
+    /// - Both slices have at least 2 elements
+    /// - NEON instructions are available on the target platform
     #[target_feature(enable = "neon")]
     #[inline]
     pub unsafe fn exp_batch_neon(inputs: &[f64], outputs: &mut [f64]) {
@@ -196,6 +201,11 @@ pub mod aarch64 {
     }
 
     /// Process 2 sigmoid transforms in parallel using NEON.
+    ///
+    /// # Safety
+    /// Caller must ensure:
+    /// - Both slices have at least 2 elements
+    /// - NEON instructions are available on the target platform
     #[target_feature(enable = "neon")]
     #[inline]
     pub unsafe fn sigmoid_batch_neon(inputs: &[f64], outputs: &mut [f64]) {

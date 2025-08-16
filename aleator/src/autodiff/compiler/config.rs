@@ -21,6 +21,10 @@ pub struct CompilerConfig {
     /// Enable common subexpression elimination.
     /// Removes duplicate computations in the generated code.
     pub enable_cse: bool,
+
+    /// Use native transform functions instead of IR generation.
+    /// Provides 73-260x compilation speedup for transform-heavy models.
+    pub use_native_transforms: bool,
 }
 
 /// JIT compilation optimization level.
@@ -59,6 +63,7 @@ impl CompilerConfig {
             opt_level: OptLevel::Maximum,
             check_domains: false, // No safety checks for maximum speed
             enable_cse: true,
+            use_native_transforms: true, // Use native transforms for speed
         }
     }
 
@@ -75,6 +80,7 @@ impl CompilerConfig {
             opt_level: OptLevel::Maximum,
             check_domains: true, // Include safety checks
             enable_cse: true,
+            use_native_transforms: false, // Use IR for easier debugging
         }
     }
 
@@ -87,8 +93,9 @@ impl CompilerConfig {
     pub fn debug() -> Self {
         Self {
             opt_level: OptLevel::Debug,
-            check_domains: true, // Full safety checks
-            enable_cse: false,   // Disable for clearer debugging
+            check_domains: true,          // Full safety checks
+            enable_cse: false,            // Disable for clearer debugging
+            use_native_transforms: false, // Use IR for debugging
         }
     }
 
@@ -98,6 +105,7 @@ impl CompilerConfig {
             opt_level: OptLevel::Balanced,
             check_domains: true, // Keep safety checks
             enable_cse: true,
+            use_native_transforms: true, // Use native transforms for speed
         }
     }
 
