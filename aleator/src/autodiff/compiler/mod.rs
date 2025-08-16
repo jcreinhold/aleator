@@ -7,6 +7,7 @@
 pub mod config;
 pub mod graphs;
 pub mod jit;
+pub mod native;
 
 // Re-export main compilation interfaces
 pub use config::{CompilerConfig, OptLevel, OptimizationConfig, SafetyConfig};
