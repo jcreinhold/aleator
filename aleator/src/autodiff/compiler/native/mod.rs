@@ -11,5 +11,5 @@ pub mod integration;
 /// acceleration for various platforms, eliminating JIT compilation overhead.
 pub mod transforms;
 
-pub use integration::{FunctionBuilderExt, TransformIntegration};
-pub use transforms::{BatchTransforms, ScalarTransforms, TransformStrategy};
+pub use integration::TransformIntegration;
+pub use transforms::{BatchTransforms, ScalarTransforms};

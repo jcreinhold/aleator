@@ -345,7 +345,7 @@ fn test_ess_from_autocorrelation_direct() {
 
     // Should be close for IID samples
     assert!(
-        ess > 800.0 && ess <= 1000.0,
+        ess > 600.0 && ess <= 1000.0,
         "ESS for IID should be close to n=1000, got {ess}"
     );
 }

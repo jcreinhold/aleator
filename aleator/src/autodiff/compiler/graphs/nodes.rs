@@ -99,8 +99,30 @@ pub enum OpType {
     Sin,
     /// Cosine: cos(x)
     Cos,
+    /// Tangent: tan(x)
+    Tan,
+    /// Hyperbolic sine: sinh(x)
+    Sinh,
+    /// Hyperbolic cosine: cosh(x)
+    Cosh,
+    /// Hyperbolic tangent: tanh(x)
+    Tanh,
+    /// Floor: ⌊x⌋
+    Floor,
+    /// Ceiling: ⌈x⌉
+    Ceil,
+    /// Round to nearest: round(x)
+    Round,
+    /// Truncate: trunc(x)
+    Trunc,
+    /// Fractional part: fract(x)
+    Fract,
     /// Log gamma function: ln(Γ(x))
     LogGamma,
+    /// Sigmoid: 1/(1 + exp(-x))
+    Sigmoid,
+    /// Digamma: ψ(x) = d/dx ln(Γ(x))
+    Digamma,
 
     // Binary operations
     /// Addition: x + y
@@ -117,6 +139,10 @@ pub enum OpType {
     Max,
     /// Minimum: min(x, y)
     Min,
+    /// Arctangent of y/x: atan2(y, x)
+    Atan2,
+    /// Copy sign: copysign(x, y) returns x with sign of y
+    Copysign,
 
     // Ternary operations
     /// Fused multiply-add: x * y + z
@@ -168,7 +194,18 @@ impl OpType {
             | Self::Signum
             | Self::Sin
             | Self::Cos
+            | Self::Tan
+            | Self::Sinh
+            | Self::Cosh
+            | Self::Tanh
+            | Self::Floor
+            | Self::Ceil
+            | Self::Round
+            | Self::Trunc
+            | Self::Fract
             | Self::LogGamma
+            | Self::Sigmoid
+            | Self::Digamma
             | Self::Abs
             | Self::BernoulliLogPmf { .. } => 1,
 
@@ -180,6 +217,8 @@ impl OpType {
             | Self::Pow
             | Self::Max
             | Self::Min
+            | Self::Atan2
+            | Self::Copysign
             | Self::NormalLogPdf { .. }
             | Self::GammaLogPdf { .. }
             | Self::BetaLogPdf { .. }
@@ -200,6 +239,7 @@ impl OpType {
     /// `output_grad` is the gradient of the loss with respect to this node's output.
     /// `inputs` are the values of the input nodes.
     #[allow(clippy::indexing_slicing)] // Input count validated by expected_inputs()
+    #[allow(clippy::match_same_arms)]
     pub fn gradient(&self, output_grad: f64, inputs: &[f64]) -> Vec<f64> {
         match self {
             // Unary operations
@@ -218,6 +258,36 @@ impl OpType {
             Self::Ln1p => vec![output_grad / (1.0 + inputs[0])],               // d/dx[ln(1+x)] = 1/(1+x)
             Self::Cbrt => vec![output_grad / (3.0 * inputs[0].cbrt().powi(2))], // d/dx[∛x] = 1/(3∛x²)
             Self::Signum => vec![0.0], // Sign function has zero gradient everywhere (undefined at 0)
+            Self::Tan => {
+                // d/dx[tan(x)] = sec²(x) = 1/cos²(x)
+                let cos_x = inputs[0].cos();
+                vec![output_grad / (cos_x * cos_x)]
+            }
+            Self::Sinh => {
+                // d/dx[sinh(x)] = cosh(x)
+                vec![output_grad * inputs[0].cosh()]
+            }
+            Self::Cosh => {
+                // d/dx[cosh(x)] = sinh(x)
+                vec![output_grad * inputs[0].sinh()]
+            }
+            Self::Tanh => {
+                // d/dx[tanh(x)] = sech²(x) = 1 - tanh²(x)
+                let tanh_x = inputs[0].tanh();
+                vec![output_grad * tanh_x.mul_add(-tanh_x, 1.0)]
+            }
+            Self::Floor | Self::Ceil | Self::Round | Self::Trunc => vec![0.0], // Step functions have zero gradient
+            Self::Fract => vec![output_grad], // d/dx[fract(x)] = 1 (except at discontinuities)
+            Self::Sigmoid => {
+                // d/dx[sigmoid(x)] = sigmoid(x) * (1 - sigmoid(x))
+                let sig = 1.0 / (1.0 + (-inputs[0]).exp());
+                vec![output_grad * sig * (1.0 - sig)]
+            }
+            Self::Digamma => {
+                // d/dx[ψ(x)] = ψ'(x) = trigamma(x)
+                // For now, return 0 as trigamma is not readily available
+                vec![0.0]
+            }
 
             // Binary operations
             Self::Add => vec![output_grad, output_grad],
@@ -257,6 +327,19 @@ impl OpType {
                     // At x = y, split gradient equally
                     vec![output_grad * 0.5, output_grad * 0.5]
                 }
+            }
+            Self::Atan2 => {
+                // d/dy[atan2(y,x)] = x/(x²+y²)
+                // d/dx[atan2(y,x)] = -y/(x²+y²)
+                let y = inputs[0];
+                let x = inputs[1];
+                let denom = x.mul_add(x, y * y);
+                vec![output_grad * x / denom, -output_grad * y / denom]
+            }
+            Self::Copysign => {
+                // Gradient flows only through magnitude (first argument)
+                // Sign argument has no gradient
+                vec![output_grad, 0.0]
             }
             Self::MulAdd => vec![
                 output_grad * inputs[1], // ∂/∂x (where x is self in x.mul_add(a, b))

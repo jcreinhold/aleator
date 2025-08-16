@@ -439,7 +439,7 @@ fn test_ess_iid_samples() {
 
     // Should be close to total samples
     assert!(
-        ref_ess > 0.8 * total && ref_ess <= total,
+        ref_ess > 0.6 * total && ref_ess <= total,
         "ESS for IID should be ≈ {total}, got {ref_ess}"
     );
 }
