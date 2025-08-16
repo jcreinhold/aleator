@@ -20,6 +20,7 @@ use super::math::{
     emit_sin_approx,
 };
 use super::native_bridge::{NativeFunctionIds, NativeFunctionRegistry};
+use super::stack_slot_pool::StackSlotPool;
 
 /// Compiled gradient function from a computation graph.
 #[derive(Clone)]
@@ -51,6 +52,7 @@ impl GraphCompiledGradient {
 pub struct CraneliftGraphCompiler {
     module: JITModule,
     native_functions: Option<NativeFunctionIds>,
+    slot_pool: StackSlotPool,
 }
 
 impl Default for CraneliftGraphCompiler {
@@ -93,6 +95,7 @@ impl CraneliftGraphCompiler {
         Self {
             module,
             native_functions,
+            slot_pool: StackSlotPool::new(),
         }
     }
 
@@ -106,6 +109,8 @@ impl CraneliftGraphCompiler {
     /// Panics if compilation fails due to internal Cranelift errors.
     #[instrument(skip_all, level = "info")]
     pub fn compile(&mut self, graph: &ComputationGraph) -> GraphCompiledGradient {
+        // Clear slot pool for fresh compilation
+        self.slot_pool.clear();
         debug!("Compiling graph with {} parameters", graph.num_parameters());
         // Validate and get topological order
         graph.validate().expect("Graph validation failed");
@@ -274,11 +279,8 @@ impl CraneliftGraphCompiler {
 
             match constraint {
                 Constraint::Positive => {
-                    // Allocate stack space for outputs (8 bytes, 8-byte aligned)
-                    let slot_value =
-                        builder.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, 8, 3));
-                    let slot_jacobian =
-                        builder.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, 8, 3));
+                    // Get pooled stack slots for outputs
+                    let (slot_value, slot_jacobian) = self.slot_pool.acquire_pair(builder);
 
                     // Get stack addresses
                     let addr_value =
@@ -303,11 +305,8 @@ impl CraneliftGraphCompiler {
                     (value, jacobian)
                 }
                 Constraint::UnitInterval => {
-                    // Allocate stack space for outputs (8 bytes, 8-byte aligned)
-                    let slot_value =
-                        builder.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, 8, 3));
-                    let slot_jacobian =
-                        builder.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, 8, 3));
+                    // Get pooled stack slots for outputs
+                    let (slot_value, slot_jacobian) = self.slot_pool.acquire_pair(builder);
 
                     // Get stack addresses
                     let addr_value =

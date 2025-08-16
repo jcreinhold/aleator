@@ -9,6 +9,8 @@ pub mod graph_compiler;
 pub mod graph_distributions;
 pub mod math;
 pub mod native_bridge;
+pub mod stack_slot_pool;
 
 // Re-export main backend types
 pub use graph_compiler::{CraneliftGraphCompiler, GraphCompiledGradient};
+pub use stack_slot_pool::StackSlotPool;

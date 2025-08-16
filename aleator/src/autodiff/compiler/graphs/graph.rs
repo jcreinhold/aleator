@@ -3,23 +3,64 @@
 //! This module provides the core graph data structure that represents
 //! probabilistic programs as directed acyclic graphs (DAGs) of computations.
 
+#![allow(clippy::default_trait_access)]
+
 use super::nodes::{Constraint, Node, NodeId, OpType};
 use fxhash::{FxHashMap, FxHashSet};
 use std::collections::VecDeque;
+
+/// Model complexity hint for pre-allocation sizing.
+///
+/// These categories capture common probabilistic model patterns to
+/// optimize memory allocation without over-allocating.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModelComplexity {
+    /// Linear models, simple priors (~5 nodes per parameter)
+    Simple,
+    /// Hierarchical models with hyperpriors (~15 nodes per parameter)
+    Hierarchical,
+    /// Deep models, neural ODEs (~30 nodes per parameter)
+    Complex,
+}
+
+impl ModelComplexity {
+    /// Estimate graph size from parameter count.
+    ///
+    /// Based on empirical analysis of common model structures:
+    /// - Simple: y ~ Normal(X @ beta, sigma) with priors
+    /// - Hierarchical: Multiple levels with hyperpriors
+    /// - Complex: Neural networks, ODEs with many intermediates
+    pub fn estimate_sizes(&self, num_params: usize) -> (usize, usize) {
+        match self {
+            Self::Simple => (
+                num_params * 5 + 10, // nodes: params + priors + likelihood
+                num_params * 3 + 5,  // edges: simpler connectivity
+            ),
+            Self::Hierarchical => (
+                num_params * 15 + 20, // nodes: multiple levels
+                num_params * 10 + 15, // edges: cross-level connections
+            ),
+            Self::Complex => (
+                num_params * 30 + 50, // nodes: many intermediates
+                num_params * 20 + 30, // edges: dense connectivity
+            ),
+        }
+    }
+}
 
 /// A computation graph representing a probabilistic program.
 #[derive(Debug, Clone)]
 pub struct ComputationGraph {
     /// All nodes in the graph, indexed by `NodeId`
-    nodes: Vec<Node>,
+    pub nodes: Vec<Node>,
     /// Mapping from node to its dependents (forward edges)
-    dependents: FxHashMap<NodeId, Vec<NodeId>>,
+    pub dependents: FxHashMap<NodeId, Vec<NodeId>>,
     /// Mapping from node to its dependencies (backward edges)
-    dependencies: FxHashMap<NodeId, Vec<NodeId>>,
+    pub dependencies: FxHashMap<NodeId, Vec<NodeId>>,
     /// Nodes that contribute to the log probability
-    output_nodes: Vec<NodeId>,
+    pub output_nodes: Vec<NodeId>,
     /// Number of parameters in the model
-    num_parameters: usize,
+    pub num_parameters: usize,
 }
 
 impl ComputationGraph {
@@ -30,6 +71,19 @@ impl ComputationGraph {
             dependents: FxHashMap::default(),
             dependencies: FxHashMap::default(),
             output_nodes: Vec::new(),
+            num_parameters: 0,
+        }
+    }
+
+    /// Create a computation graph with pre-allocated capacity.
+    ///
+    /// This avoids reallocation overhead during graph construction.
+    pub fn with_capacity(node_capacity: usize, edge_capacity: usize) -> Self {
+        Self {
+            nodes: Vec::with_capacity(node_capacity),
+            dependents: FxHashMap::with_capacity_and_hasher(edge_capacity, Default::default()),
+            dependencies: FxHashMap::with_capacity_and_hasher(edge_capacity, Default::default()),
+            output_nodes: Vec::with_capacity(node_capacity / 10), // ~10% are outputs
             num_parameters: 0,
         }
     }
@@ -263,18 +317,50 @@ pub enum GraphError {
 /// Builder for constructing computation graphs.
 #[derive(Debug, Clone)]
 pub struct GraphBuilder {
-    graph: ComputationGraph,
+    /// The graph being constructed
+    pub graph: ComputationGraph,
     /// Cache for commonly used constants
-    constant_cache: FxHashMap<u64, NodeId>,
+    pub constant_cache: FxHashMap<u64, NodeId>,
 }
 
 impl GraphBuilder {
-    /// Create a new graph builder.
+    /// Create a new graph builder with smart defaults.
+    ///
+    /// Pre-allocates capacity for a simple model with ~10 parameters.
+    /// This avoids reallocation overhead for common use cases.
     pub fn new() -> Self {
+        // Default to Simple complexity with 10 parameters
+        // This covers most interactive/exploratory use cases
+        let (node_capacity, edge_capacity) = ModelComplexity::Simple.estimate_sizes(10);
+        Self::with_capacity(node_capacity, edge_capacity)
+    }
+
+    /// Create a graph builder with pre-allocated capacity.
+    ///
+    /// Use this for fine-grained control over memory allocation.
+    pub fn with_capacity(node_capacity: usize, edge_capacity: usize) -> Self {
         Self {
-            graph: ComputationGraph::new(),
-            constant_cache: FxHashMap::default(),
+            graph: ComputationGraph::with_capacity(node_capacity, edge_capacity),
+            constant_cache: FxHashMap::with_capacity_and_hasher(
+                node_capacity / 10, // Constants are typically ~10% of nodes
+                Default::default(),
+            ),
         }
+    }
+
+    /// Create a graph builder with size hints based on model complexity.
+    ///
+    /// # Example
+    /// ```ignore
+    /// let builder = GraphBuilder::with_hints(
+    ///     100,
+    ///     ModelComplexity::Hierarchical
+    /// );
+    /// // Pre-allocates space for ~1500 nodes and ~1000 edges
+    /// ```
+    pub fn with_hints(num_params: usize, complexity: ModelComplexity) -> Self {
+        let (node_capacity, edge_capacity) = complexity.estimate_sizes(num_params);
+        Self::with_capacity(node_capacity, edge_capacity)
     }
 
     /// Add a parameter with the given index and constraint (new approach).

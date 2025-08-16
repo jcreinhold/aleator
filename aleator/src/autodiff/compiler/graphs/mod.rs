@@ -14,6 +14,6 @@ pub mod sufficient_stats;
 // Re-export commonly used types
 pub use builder::{CompiledGradient, Compiler};
 pub use errors::{CompilationError, DirectAutodiffError, DirectResult, MathematicalError, RuntimeError, TraceError};
-pub use graph::{ComputationGraph, GraphBuilder, GraphError};
+pub use graph::{ComputationGraph, GraphBuilder, GraphError, ModelComplexity};
 pub use nodes::{Constraint, Distribution, Node, NodeId, OpType};
 pub use sufficient_stats::SufficientStats;
