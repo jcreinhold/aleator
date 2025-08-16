@@ -1,5 +1,11 @@
 [workspace]
-members = ["aleator", "aleator-core", "aleator-derive", "aleator-py", "profiling"]
+members = [
+    "crates/aleator-core",
+    "crates/aleator-derive", 
+    "crates/aleator-py",
+    "crates/aleator",
+    "profiling"
+]
 resolver = "2"
 
 [workspace.package]
