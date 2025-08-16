@@ -1175,11 +1175,12 @@ impl CraneliftGraphCompiler {
                             }
                             OpType::GammaPriorLogPdf => {
                                 // Gamma prior gradient: inputs = [param_value, shape, rate]
+                                // Mathematical formula: log p(x|α,β) = α*log(β) - log(Γ(α)) + (α-1)*log(x) - β*x
                                 let param_val = input_vals[0];
                                 let shape = input_vals[1];
                                 let rate = input_vals[2];
 
-                                // d/d(param) log p = (shape - 1)/param - rate
+                                // ∂/∂x log p(x|α,β) = (α - 1)/x - β
                                 let one = builder.ins().f64const(1.0);
                                 let shape_minus_1 = builder.ins().fsub(shape, one);
                                 let term1 = builder.ins().fdiv(shape_minus_1, param_val);
@@ -1187,12 +1188,20 @@ impl CraneliftGraphCompiler {
                                 let grad_param = builder.ins().fmul(grad, dparam);
                                 Self::accumulate_gradient(&mut node_grads, inputs[0], grad_param, builder);
 
-                                // For completeness, gradients w.r.t. shape and rate
-                                // d/d(shape) log p = log(param) - digamma(shape) + log(rate)
-                                // d/d(rate) log p = shape/rate - param
-                                // For now, just propagate to shape and rate with zero gradient
-                                // (since they're usually constants anyway)
-                                // TODO: Implement full gradients if shape/rate become parameters
+                                // ∂/∂α log p(x|α,β) = log(β) - ψ(α) + log(x)
+                                let log_rate = emit_log_approx(builder, rate);
+                                let digamma_shape = emit_digamma_approx(builder, shape);
+                                let log_param = emit_log_approx(builder, param_val);
+                                let dshape_term1 = builder.ins().fsub(log_rate, digamma_shape);
+                                let dshape = builder.ins().fadd(dshape_term1, log_param);
+                                let grad_shape = builder.ins().fmul(grad, dshape);
+                                Self::accumulate_gradient(&mut node_grads, inputs[1], grad_shape, builder);
+
+                                // ∂/∂β log p(x|α,β) = α/β - x
+                                let shape_over_rate = builder.ins().fdiv(shape, rate);
+                                let drate = builder.ins().fsub(shape_over_rate, param_val);
+                                let grad_rate = builder.ins().fmul(grad, drate);
+                                Self::accumulate_gradient(&mut node_grads, inputs[2], grad_rate, builder);
                             }
                             OpType::BetaPriorLogPdf => {
                                 // Beta prior gradient: inputs = [param_value, alpha, beta]
