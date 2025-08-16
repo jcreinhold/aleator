@@ -60,30 +60,30 @@ impl TraceGenerator for TimeIndexedGenerator {
         let addr_str = address.as_str();
 
         // Handle indexed format: "prefix[time]"
-        if addr_str.starts_with(&self.prefix) && addr_str.ends_with(']') {
-            if let Some(bracket_pos) = addr_str.rfind('[') {
-                let prefix_part = &addr_str[..bracket_pos];
-                if prefix_part == self.prefix {
-                    // Safe arithmetic: ensure we have valid bounds for slicing
-                    let start = bracket_pos.saturating_add(1);
-                    let end = addr_str.len().saturating_sub(1);
-                    if start < end {
-                        let time_part = &addr_str[start..end];
-                        if let Ok(t) = time_part.parse::<usize>() {
-                            return self.values.get(&t).copied();
-                        }
+        if addr_str.starts_with(&self.prefix)
+            && addr_str.ends_with(']')
+            && let Some(bracket_pos) = addr_str.rfind('[')
+        {
+            let prefix_part = &addr_str[..bracket_pos];
+            if prefix_part == self.prefix {
+                // Safe arithmetic: ensure we have valid bounds for slicing
+                let start = bracket_pos.saturating_add(1);
+                let end = addr_str.len().saturating_sub(1);
+                if start < end {
+                    let time_part = &addr_str[start..end];
+                    if let Ok(t) = time_part.parse::<usize>() {
+                        return self.values.get(&t).copied();
                     }
                 }
             }
         }
 
         // Handle old format for backward compatibility: "prefix_tN"
-        if let Some(suffix) = addr_str.strip_prefix(&self.prefix) {
-            if let Some(t_str) = suffix.strip_prefix("_t") {
-                if let Ok(t) = t_str.parse::<usize>() {
-                    return self.values.get(&t).copied();
-                }
-            }
+        if let Some(suffix) = addr_str.strip_prefix(&self.prefix)
+            && let Some(t_str) = suffix.strip_prefix("_t")
+            && let Ok(t) = t_str.parse::<usize>()
+        {
+            return self.values.get(&t).copied();
         }
 
         None
@@ -95,6 +95,7 @@ impl TraceGenerator for TimeIndexedGenerator {
 }
 
 /// Default generator that provides no values.
+#[allow(dead_code)]
 #[derive(Debug, Clone, Default)]
 pub struct EmptyGenerator;
 

@@ -408,7 +408,7 @@ impl MetropolisHastings {
     ///
     /// This version updates multiple parameters using uniform random selection.
     ///
-    /// Returns (samples, parameter_samples, `acceptance_rate`)
+    /// Returns (samples, `parameter_samples`, `acceptance_rate`)
     #[allow(clippy::cognitive_complexity)]
     #[instrument(skip(program, progress), fields(chain_id))]
     fn run_random_scan_chain<F>(

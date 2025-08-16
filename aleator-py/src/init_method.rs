@@ -6,7 +6,7 @@ use pyo3::prelude::*;
 #[pyclass(name = "InitMethod", subclass)]
 pub struct PyInitMethod;
 
-/// FromPrior initialization
+/// `FromPrior` initialization
 #[pyclass(name = "FromPrior", extends = PyInitMethod)]
 pub struct PyFromPrior;
 
@@ -23,7 +23,7 @@ impl PyFromPrior {
     }
 }
 
-/// FromValue initialization
+/// `FromValue` initialization
 #[pyclass(name = "FromValue", extends = PyInitMethod)]
 pub struct PyFromValue {
     pub values: Vec<f64>,

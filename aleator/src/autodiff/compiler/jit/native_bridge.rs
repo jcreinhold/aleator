@@ -11,7 +11,7 @@ use cranelift::prelude::*;
 use cranelift_module::{FuncId, Linkage, Module};
 use std::collections::HashMap;
 
-use crate::autodiff::compiler::native::NativeTransforms;
+use crate::autodiff::compiler::native::ScalarTransforms;
 
 /// Function IDs for native transform functions registered in the JIT module.
 pub struct NativeFunctionIds {
@@ -23,6 +23,10 @@ pub struct NativeFunctionIds {
     pub exp_with_jacobian: FuncId,
     /// sigmoid(x) -> (value, `log_jacobian`)
     pub sigmoid_with_jacobian: FuncId,
+    /// Batch exp processing
+    pub exp_batch: FuncId,
+    /// Batch sigmoid processing
+    pub sigmoid_batch: FuncId,
 }
 
 /// C-compatible wrapper functions for multi-value returns.
@@ -30,11 +34,12 @@ pub struct NativeFunctionIds {
 /// Cranelift expects C ABI, but our Rust functions return tuples.
 /// These wrappers handle the conversion.
 mod wrappers {
-    use super::NativeTransforms;
+    use super::ScalarTransforms;
+    use crate::autodiff::compiler::native::BatchTransforms;
 
     /// Wrapper for `exp_with_jacobian` that writes to output pointers.
     pub extern "C" fn aleator_exp_with_jacobian(x: f64, out_value: *mut f64, out_jacobian: *mut f64) {
-        let (value, jacobian) = NativeTransforms::exp_with_jacobian(x);
+        let (value, jacobian) = ScalarTransforms::exp_with_jacobian(x);
         unsafe {
             *out_value = value;
             *out_jacobian = jacobian;
@@ -43,7 +48,7 @@ mod wrappers {
 
     /// Wrapper for `sigmoid_with_jacobian` that writes to output pointers.
     pub extern "C" fn aleator_sigmoid_with_jacobian(x: f64, out_value: *mut f64, out_jacobian: *mut f64) {
-        let (value, jacobian) = NativeTransforms::sigmoid_with_jacobian(x);
+        let (value, jacobian) = ScalarTransforms::sigmoid_with_jacobian(x);
         unsafe {
             *out_value = value;
             *out_jacobian = jacobian;
@@ -52,12 +57,30 @@ mod wrappers {
 
     /// Direct export of `exp_fast`.
     pub extern "C" fn aleator_exp_fast(x: f64) -> f64 {
-        NativeTransforms::exp_fast(x)
+        x.exp()
     }
 
     /// Direct export of `sigmoid_fast`.
     pub extern "C" fn aleator_sigmoid_fast(x: f64) -> f64 {
-        NativeTransforms::sigmoid_fast(x)
+        ScalarTransforms::sigmoid_fast(x)
+    }
+
+    /// Batch exp processing wrapper.
+    pub extern "C" fn aleator_exp_batch(inputs: *const f64, outputs: *mut f64, count: usize) {
+        unsafe {
+            let input_slice = std::slice::from_raw_parts(inputs, count);
+            let output_slice = std::slice::from_raw_parts_mut(outputs, count);
+            BatchTransforms::exp_batch(input_slice, output_slice);
+        }
+    }
+
+    /// Batch sigmoid processing wrapper.
+    pub extern "C" fn aleator_sigmoid_batch(inputs: *const f64, outputs: *mut f64, count: usize) {
+        unsafe {
+            let input_slice = std::slice::from_raw_parts(inputs, count);
+            let output_slice = std::slice::from_raw_parts_mut(outputs, count);
+            BatchTransforms::sigmoid_batch(input_slice, output_slice);
+        }
     }
 }
 
@@ -110,11 +133,43 @@ impl NativeFunctionIds {
             .declare_function("aleator_sigmoid_with_jacobian", Linkage::Import, &sigmoid_jac_sig)
             .expect("Failed to declare sigmoid_with_jacobian");
 
+        // exp_batch: (*const f64, *mut f64, usize) -> void
+        let mut exp_batch_sig = module.make_signature();
+        exp_batch_sig
+            .params
+            .push(AbiParam::new(module.target_config().pointer_type())); // inputs
+        exp_batch_sig
+            .params
+            .push(AbiParam::new(module.target_config().pointer_type())); // outputs
+        exp_batch_sig
+            .params
+            .push(AbiParam::new(module.target_config().pointer_type())); // count (usize)
+        let exp_batch = module
+            .declare_function("aleator_exp_batch", Linkage::Import, &exp_batch_sig)
+            .expect("Failed to declare exp_batch");
+
+        // sigmoid_batch: (*const f64, *mut f64, usize) -> void
+        let mut sigmoid_batch_sig = module.make_signature();
+        sigmoid_batch_sig
+            .params
+            .push(AbiParam::new(module.target_config().pointer_type())); // inputs
+        sigmoid_batch_sig
+            .params
+            .push(AbiParam::new(module.target_config().pointer_type())); // outputs
+        sigmoid_batch_sig
+            .params
+            .push(AbiParam::new(module.target_config().pointer_type())); // count (usize)
+        let sigmoid_batch = module
+            .declare_function("aleator_sigmoid_batch", Linkage::Import, &sigmoid_batch_sig)
+            .expect("Failed to declare sigmoid_batch");
+
         Self {
             exp_fast,
             sigmoid_fast,
             exp_with_jacobian,
             sigmoid_with_jacobian,
+            exp_batch,
+            sigmoid_batch,
         }
     }
 }
@@ -148,6 +203,14 @@ impl NativeFunctionRegistry {
         functions.insert(
             "aleator_sigmoid_with_jacobian".to_string(),
             wrappers::aleator_sigmoid_with_jacobian as *const u8,
+        );
+        functions.insert(
+            "aleator_exp_batch".to_string(),
+            wrappers::aleator_exp_batch as *const u8,
+        );
+        functions.insert(
+            "aleator_sigmoid_batch".to_string(),
+            wrappers::aleator_sigmoid_batch as *const u8,
         );
 
         Self { functions }

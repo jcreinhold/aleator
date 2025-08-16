@@ -200,10 +200,10 @@ impl SMC {
                 );
 
                 // Track ancestry
-                if let Some(ref mut tracker) = ancestry {
-                    if let Err(e) = tracker.record_resampling(&indices) {
-                        warn!("Failed to record ancestry: {}", e);
-                    }
+                if let Some(ref mut tracker) = ancestry
+                    && let Err(e) = tracker.record_resampling(&indices)
+                {
+                    warn!("Failed to record ancestry: {}", e);
                 }
 
                 // Resample particles
@@ -215,11 +215,11 @@ impl SMC {
             };
 
             // Invoke progress callback if provided
-            if let Some(ref callback) = config.progress_callback {
-                if !callback(t, n_particles, ess, resampled) {
-                    info!("SMC terminated early by progress callback at step {}", t);
-                    break;
-                }
+            if let Some(ref callback) = config.progress_callback
+                && !callback(t, n_particles, ess, resampled)
+            {
+                info!("SMC terminated early by progress callback at step {}", t);
+                break;
             }
         }
 
@@ -810,10 +810,10 @@ impl<T: Clone> StreamingSMC<T> {
             );
 
             // Track ancestry if enabled
-            if let Some(ref mut tracker) = self.ancestry {
-                if let Err(e) = tracker.record_resampling(&indices) {
-                    warn!("Failed to record ancestry: {}", e);
-                }
+            if let Some(ref mut tracker) = self.ancestry
+                && let Err(e) = tracker.record_resampling(&indices)
+            {
+                warn!("Failed to record ancestry: {}", e);
             }
 
             // Resample particles
@@ -824,14 +824,14 @@ impl<T: Clone> StreamingSMC<T> {
         };
 
         // Invoke progress callback if provided
-        if let Some(ref callback) = self.config.progress_callback {
-            if !callback(self.time_step, self.config.particles, ess, resampled) {
-                info!(
-                    "StreamingSMC terminated early by progress callback at step {}",
-                    self.time_step
-                );
-                return Err(SMCError::Algorithm("Terminated by progress callback".to_string()));
-            }
+        if let Some(ref callback) = self.config.progress_callback
+            && !callback(self.time_step, self.config.particles, ess, resampled)
+        {
+            info!(
+                "StreamingSMC terminated early by progress callback at step {}",
+                self.time_step
+            );
+            return Err(SMCError::Algorithm("Terminated by progress callback".to_string()));
         }
 
         // Increment time step

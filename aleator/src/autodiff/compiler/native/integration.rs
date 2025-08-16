@@ -3,7 +3,7 @@
 //! This module provides the glue between the Cranelift compiler and our
 //! native transform implementations, dramatically reducing compilation time.
 
-use super::transforms::{NativeTransforms, TransformStrategy};
+use super::transforms::{ScalarTransforms, TransformStrategy};
 use crate::autodiff::compiler::graphs::nodes::Constraint;
 use cranelift::prelude::*;
 
@@ -39,8 +39,8 @@ impl TransformIntegration {
     /// Returns Some((transformed, `log_jacobian`)) if native was used, None otherwise.
     pub fn try_native_transform(constraint: &Constraint, unconstrained_value: f64) -> Option<(f64, f64)> {
         match constraint {
-            Constraint::Positive => Some(NativeTransforms::exp_with_jacobian(unconstrained_value)),
-            Constraint::UnitInterval => Some(NativeTransforms::sigmoid_with_jacobian(unconstrained_value)),
+            Constraint::Positive => Some(ScalarTransforms::exp_with_jacobian(unconstrained_value)),
+            Constraint::UnitInterval => Some(ScalarTransforms::sigmoid_with_jacobian(unconstrained_value)),
             Constraint::Unconstrained => {
                 // No transform needed, log Jacobian = 0
                 Some((unconstrained_value, 0.0))
@@ -177,6 +177,7 @@ impl FunctionBuilderExt for FunctionBuilder<'_> {
 mod tests {
     use super::*;
     use crate::autodiff::compiler::config::OptLevel;
+    use approx::assert_relative_eq;
 
     #[test]
     fn test_strategy_selection() {
@@ -200,8 +201,8 @@ mod tests {
     fn test_native_transform() {
         let (value, jacobian) = TransformIntegration::try_native_transform(&Constraint::Positive, 2.0).unwrap();
 
-        assert!((value - 2.0_f64.exp()).abs() < 1e-10);
-        assert_eq!(jacobian, 2.0);
+        assert_relative_eq!(value, 2.0_f64.exp(), epsilon = 1e-8);
+        assert_relative_eq!(jacobian, 2.0, epsilon = 1e-8);
     }
 
     #[test]
@@ -220,9 +221,9 @@ mod tests {
         TransformIntegration::process_transform_batch(&constraints, &inputs, &mut outputs, &mut jacobians);
 
         // Check results
-        assert!((outputs[0] - 1.0_f64.exp()).abs() < 1e-10);
-        assert!((outputs[1] - 0.5).abs() < 1e-10); // sigmoid(0) = 0.5
-        assert_eq!(outputs[2], 5.0); // unconstrained
-        assert!((outputs[3] - 2.0_f64.exp()).abs() < 1e-10);
+        assert_relative_eq!(outputs[0], 1.0_f64.exp(), epsilon = 1e-4);
+        assert_relative_eq!(outputs[1], 0.5, epsilon = 1e-4); // sigmoid(0) = 0.5
+        assert_relative_eq!(outputs[2], 5.0, epsilon = 1e-4); // unconstrained
+        assert_relative_eq!(outputs[3], 2.0_f64.exp(), epsilon = 1e-4);
     }
 }

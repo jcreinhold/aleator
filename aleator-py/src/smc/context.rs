@@ -22,8 +22,8 @@ use pyo3::prelude::*;
 /// ```
 ///
 /// This context separates:
-/// - Prior terms: p(x_t | x_{t-1})
-/// - Likelihood terms: p(y_t | x_t)
+/// - Prior terms: `p(x_t` | x_{t-1})
+/// - Likelihood terms: `p(y_t` | `x_t`)
 ///
 /// # Performance
 ///
@@ -84,8 +84,8 @@ impl PySMCContext {
     ///     Sampled value as f64
     ///
     /// Raises:
-    ///     RuntimeError: If context is no longer valid
-    ///     TypeError: If distribution type is not supported
+    ///     `RuntimeError`: If context is no longer valid
+    ///     `TypeError`: If distribution type is not supported
     pub fn sample(&mut self, address: String, distribution: &Bound<'_, PyAny>) -> PyResult<f64> {
         self.check_valid()?;
 
@@ -122,8 +122,8 @@ impl PySMCContext {
     ///     value: Observed value
     ///
     /// Raises:
-    ///     RuntimeError: If context is no longer valid
-    ///     TypeError: If distribution type is not supported
+    ///     `RuntimeError`: If context is no longer valid
+    ///     `TypeError`: If distribution type is not supported
     pub fn observe(&mut self, address: String, distribution: &Bound<'_, PyAny>, value: f64) -> PyResult<()> {
         self.check_valid()?;
 

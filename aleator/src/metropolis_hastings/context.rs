@@ -238,32 +238,32 @@ impl MCMCContext {
                 }
                 ReplayMode::Clone => {
                     // Clone-based replay (current implementation)
-                    if let Some(replay) = &self.replay_trace {
-                        if let Some(site) = crate::profile_zone!("ctx_sample_replay", replay.get(&full_address)) {
-                            let value = site.value;
-                            let log_prob = distribution.log_prob(value);
+                    if let Some(replay) = &self.replay_trace
+                        && let Some(site) = crate::profile_zone!("ctx_sample_replay", replay.get(&full_address))
+                    {
+                        let value = site.value;
+                        let log_prob = distribution.log_prob(value);
 
-                            trace!(
-                                address = %full_address,
-                                value = value,
-                                log_prob = log_prob,
-                                "Clone-based replay sample"
-                            );
+                        trace!(
+                            address = %full_address,
+                            value = value,
+                            log_prob = log_prob,
+                            "Clone-based replay sample"
+                        );
 
-                            // Record in current trace
-                            let site = SampleSite {
-                                address: full_address,
-                                value,
-                                log_prob,
-                                distribution: super::exact_conditional::CompactDistribution::from_distribution(
-                                    distribution,
-                                ),
-                                is_observed: false,
-                            };
+                        // Record in current trace
+                        let site = SampleSite {
+                            address: full_address,
+                            value,
+                            log_prob,
+                            distribution: super::exact_conditional::CompactDistribution::from_distribution(
+                                distribution,
+                            ),
+                            is_observed: false,
+                        };
 
-                            self.trace.add(site);
-                            return Ok(value);
-                        }
+                        self.trace.add(site);
+                        return Ok(value);
                     }
                 }
                 ReplayMode::None => {
@@ -272,28 +272,28 @@ impl MCMCContext {
             }
 
             // Check parameter store
-            if let Some(store) = &self.parameter_store {
-                if let Some(value) = store.get(&full_address) {
-                    let log_prob = distribution.log_prob(value);
+            if let Some(store) = &self.parameter_store
+                && let Some(value) = store.get(&full_address)
+            {
+                let log_prob = distribution.log_prob(value);
 
-                    trace!(
-                        address = %full_address,
-                        value = value,
-                        log_prob = log_prob,
-                        "Using stored parameter"
-                    );
+                trace!(
+                    address = %full_address,
+                    value = value,
+                    log_prob = log_prob,
+                    "Using stored parameter"
+                );
 
-                    let site = SampleSite {
-                        address: full_address,
-                        value,
-                        log_prob,
-                        distribution: super::exact_conditional::CompactDistribution::from_distribution(distribution),
-                        is_observed: false,
-                    };
+                let site = SampleSite {
+                    address: full_address,
+                    value,
+                    log_prob,
+                    distribution: super::exact_conditional::CompactDistribution::from_distribution(distribution),
+                    is_observed: false,
+                };
 
-                    self.trace.add(site);
-                    return Ok(value);
-                }
+                self.trace.add(site);
+                return Ok(value);
             }
 
             // Sample new value
@@ -337,27 +337,27 @@ impl MCMCContext {
             let full_address = self.make_address_from_addr(address.into_address());
 
             // In-place replay mode for observations
-            if self.replay_mode == ReplayMode::InPlace {
-                if let Some(trace_ptr) = self.replay_trace_ptr {
-                    // SAFETY: We control the lifetime and ensure single-threaded access
-                    let trace = unsafe { &mut *trace_ptr };
+            if self.replay_mode == ReplayMode::InPlace
+                && let Some(trace_ptr) = self.replay_trace_ptr
+            {
+                // SAFETY: We control the lifetime and ensure single-threaded access
+                let trace = unsafe { &mut *trace_ptr };
 
-                    // Observations aren't stored but their log probability contribution
-                    // is tracked. In replay mode, we just need to update the total.
-                    let new_log_prob = distribution.log_prob(observed_value);
+                // Observations aren't stored but their log probability contribution
+                // is tracked. In replay mode, we just need to update the total.
+                let new_log_prob = distribution.log_prob(observed_value);
 
-                    trace!(
-                        address = %full_address,
-                        observed_value = observed_value,
-                        new_log_prob = new_log_prob,
-                        "In-place replay observe"
-                    );
+                trace!(
+                    address = %full_address,
+                    observed_value = observed_value,
+                    new_log_prob = new_log_prob,
+                    "In-place replay observe"
+                );
 
-                    // Update total log probability
-                    trace.update_total_log_prob_delta(new_log_prob);
+                // Update total log probability
+                trace.update_total_log_prob_delta(new_log_prob);
 
-                    return Ok(());
-                }
+                return Ok(());
             }
 
             // Normal observation (both for regular mode and clone-based replay)
@@ -617,27 +617,27 @@ impl MCMCContext {
     {
         crate::profile_zone!("ctx_observe_many", {
             // Handle in-place replay mode specially for maximum performance
-            if self.replay_mode == ReplayMode::InPlace {
-                if let Some(trace_ptr) = self.replay_trace_ptr {
-                    // SAFETY: We control the lifetime and ensure single-threaded access
-                    let trace = unsafe { &mut *trace_ptr };
+            if self.replay_mode == ReplayMode::InPlace
+                && let Some(trace_ptr) = self.replay_trace_ptr
+            {
+                // SAFETY: We control the lifetime and ensure single-threaded access
+                let trace = unsafe { &mut *trace_ptr };
 
-                    // Compute total log probability for all observations at once
-                    // This is the key optimization - vectorized computation
-                    let total_log_prob: f64 = values.iter().map(|&v| distribution.log_prob(v)).sum();
+                // Compute total log probability for all observations at once
+                // This is the key optimization - vectorized computation
+                let total_log_prob: f64 = values.iter().map(|&v| distribution.log_prob(v)).sum();
 
-                    trace!(
-                        address_prefix = address_prefix,
-                        num_observations = values.len(),
-                        total_log_prob = total_log_prob,
-                        "In-place many observations"
-                    );
+                trace!(
+                    address_prefix = address_prefix,
+                    num_observations = values.len(),
+                    total_log_prob = total_log_prob,
+                    "In-place many observations"
+                );
 
-                    // Update total log probability once instead of N times
-                    trace.update_total_log_prob_delta(total_log_prob);
+                // Update total log probability once instead of N times
+                trace.update_total_log_prob_delta(total_log_prob);
 
-                    return Ok(());
-                }
+                return Ok(());
             }
 
             // For normal mode or clone-based replay, we still need to track

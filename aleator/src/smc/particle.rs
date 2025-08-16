@@ -174,7 +174,7 @@ impl<T: Clone> ParticleSet<T> {
     ///
     /// This is the preferred method for updating particles as it avoids
     /// cloning. Used extensively in the particle advancement step.
-    pub fn get_mut(&mut self, idx: usize) -> Option<ParticleMut<T>> {
+    pub fn get_mut(&mut self, idx: usize) -> Option<ParticleMut<'_, T>> {
         if idx < self.count {
             // Safe bounds-checked access
             // The compiler can optimize these checks when it can prove they're redundant
@@ -288,7 +288,7 @@ impl<T> ParticleSet<T> {
     /// Note: Despite the name, this returns a structure that implements Iterator
     #[allow(clippy::iter_not_returning_iterator)]
     #[must_use]
-    pub const fn iter(&self) -> ParticleIter<T> {
+    pub const fn iter(&self) -> ParticleIter<'_, T> {
         ParticleIter {
             particle_set: self,
             index: 0,

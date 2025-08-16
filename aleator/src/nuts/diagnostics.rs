@@ -397,13 +397,13 @@ impl SamplingMonitor {
         }
 
         // Max tree depth check
-        if let Some(&deepest_fraction) = tree.depth_fractions.last() {
-            if deepest_fraction > 0.2 {
-                warnings.push(QualityWarning::ExcessiveMaxTreeDepth {
-                    fraction: deepest_fraction,
-                    threshold: 0.2,
-                });
-            }
+        if let Some(&deepest_fraction) = tree.depth_fractions.last()
+            && deepest_fraction > 0.2
+        {
+            warnings.push(QualityWarning::ExcessiveMaxTreeDepth {
+                fraction: deepest_fraction,
+                threshold: 0.2,
+            });
         }
 
         // Acceptance rate checks
@@ -420,13 +420,13 @@ impl SamplingMonitor {
         }
 
         // Step size collapse check
-        if let Some(&final_step) = step_sizes.last() {
-            if final_step < 1e-10 {
-                warnings.push(QualityWarning::StepSizeCollapse {
-                    final_step_size: final_step,
-                    threshold: 1e-10,
-                });
-            }
+        if let Some(&final_step) = step_sizes.last()
+            && final_step < 1e-10
+        {
+            warnings.push(QualityWarning::StepSizeCollapse {
+                final_step_size: final_step,
+                threshold: 1e-10,
+            });
         }
 
         // ESS check

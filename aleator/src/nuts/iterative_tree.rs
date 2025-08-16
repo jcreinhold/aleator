@@ -221,7 +221,7 @@ impl UturnDetector {
     /// * `r_sum` - Running sum of momentum vectors
     ///
     /// # Returns
-    /// Tuple of (left_angle, right_angle) where negative values indicate turning
+    /// Tuple of (`left_angle`, `right_angle`) where negative values indicate turning
     #[instrument(level = "trace", skip(inverse_mass_matrix, r_left, r_right, r_sum))]
     pub fn momentum_angles(
         inverse_mass_matrix: &CovarianceMatrix,
@@ -319,7 +319,7 @@ impl TreeCombiner {
 
     /// Combine two trees using the appropriate transition kernel.
     ///
-    /// This implements NumPyro's tree combination logic:
+    /// This implements `NumPyro`'s tree combination logic:
     /// - For subtrees: uniform transition kernel
     /// - For main trees: biased transition kernel with turning/divergence checks
     ///
@@ -491,7 +491,7 @@ impl IterativeTreeBuilder {
 
     /// Build NUTS tree using iterative algorithm.
     ///
-    /// This implements NumPyro's complete build_tree algorithm:
+    /// This implements `NumPyro`'s complete `build_tree` algorithm:
     /// 1. Start with initial state as depth-0 tree
     /// 2. Iteratively double tree by building subtrees
     /// 3. Randomly choose direction (forward/backward) for each doubling
@@ -583,7 +583,7 @@ impl IterativeTreeBuilder {
 
     /// Build subtree of given size using iterative approach.
     ///
-    /// This implements NumPyro's iterative subtree building with checkpoints
+    /// This implements `NumPyro`'s iterative subtree building with checkpoints
     /// for efficient U-turn detection.
     #[instrument(
         level = "trace",

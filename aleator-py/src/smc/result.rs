@@ -14,8 +14,8 @@ use pyo3::prelude::*;
 ///
 /// # Attributes
 ///
-/// - `particles`: Array of particle values (num_particles,)
-/// - `weights`: Normalized particle weights (num_particles,)
+/// - `particles`: Array of particle values (`num_particles`,)
+/// - `weights`: Normalized particle weights (`num_particles`,)
 /// - `log_weights`: Log-space weights before normalization
 /// - `ess`: Effective sample size
 /// - `resampling_count`: Number of times resampling was triggered
@@ -103,28 +103,28 @@ impl PySMCResult {
 
 #[pymethods]
 impl PySMCResult {
-    /// Get particle values as NumPy array.
+    /// Get particle values as `NumPy` array.
     ///
     /// Returns:
-    ///     NumPy array of shape (num_particles,) containing particle values
+    ///     `NumPy` array of shape (`num_particles`,) containing particle values
     #[getter]
     fn particles<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
         PyArray1::from_vec(py, self.particles.clone())
     }
 
-    /// Get normalized weights as NumPy array.
+    /// Get normalized weights as `NumPy` array.
     ///
     /// Returns:
-    ///     NumPy array of shape (num_particles,) containing normalized weights
+    ///     `NumPy` array of shape (`num_particles`,) containing normalized weights
     #[getter]
     fn weights<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
         PyArray1::from_vec(py, self.weights.clone())
     }
 
-    /// Get log weights (before normalization) as NumPy array.
+    /// Get log weights (before normalization) as `NumPy` array.
     ///
     /// Returns:
-    ///     NumPy array of shape (num_particles,) containing log weights
+    ///     `NumPy` array of shape (`num_particles`,) containing log weights
     #[getter]
     fn log_weights<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
         PyArray1::from_vec(py, self.log_weights.clone())
@@ -133,7 +133,7 @@ impl PySMCResult {
     /// Get effective sample size.
     ///
     /// ESS measures how many independent samples the weighted particle
-    /// population is worth. Higher is better, with max equal to num_particles.
+    /// population is worth. Higher is better, with max equal to `num_particles`.
     ///
     /// Returns:
     ///     Effective sample size
@@ -145,7 +145,7 @@ impl PySMCResult {
     /// Get ESS as a ratio of total particles.
     ///
     /// Returns:
-    ///     ESS / num_particles, between 0 and 1
+    ///     ESS / `num_particles`, between 0 and 1
     #[getter]
     fn ess_ratio(&self) -> f64 {
         self.ess / self.particles.len() as f64
@@ -223,7 +223,7 @@ impl PySMCResult {
     ///     Tuple of (lower, upper) bounds
     ///
     /// Raises:
-    ///     ValueError: If confidence is not in (0, 1)
+    ///     `ValueError`: If confidence is not in (0, 1)
     pub fn credible_interval(&self, confidence: f64) -> PyResult<(f64, f64)> {
         if !(0.0..1.0).contains(&confidence) {
             return Err(pyo3::exceptions::PyValueError::new_err(
@@ -247,7 +247,7 @@ impl PySMCResult {
     ///     Weighted quantile value
     ///
     /// Raises:
-    ///     ValueError: If q is not in [0, 1]
+    ///     `ValueError`: If q is not in [0, 1]
     pub fn weighted_quantile(&self, q: f64) -> PyResult<f64> {
         if !(0.0..=1.0).contains(&q) {
             return Err(pyo3::exceptions::PyValueError::new_err(

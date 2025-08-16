@@ -14,10 +14,10 @@ pub fn get_sampling_frequency() -> i32 {
         Ok(config) => {
             // Simple parser for our config format
             for line in config.lines() {
-                if let Some(rest) = line.strip_prefix("sampling_frequency = ") {
-                    if let Ok(freq) = rest.trim().parse::<i32>() {
-                        return freq;
-                    }
+                if let Some(rest) = line.strip_prefix("sampling_frequency = ")
+                    && let Ok(freq) = rest.trim().parse::<i32>()
+                {
+                    return freq;
                 }
             }
             DEFAULT_SAMPLING_FREQUENCY

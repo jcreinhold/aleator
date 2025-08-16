@@ -270,10 +270,10 @@ impl ExecutionTrace {
         }
 
         // Slow path: use index for parameters beyond 32
-        if let Some(ref index) = self.parameter_index {
-            if let Some(&idx) = index.get(address) {
-                return self.parameters.get(idx);
-            }
+        if let Some(ref index) = self.parameter_index
+            && let Some(&idx) = index.get(address)
+        {
+            return self.parameters.get(idx);
         }
 
         None
@@ -300,15 +300,15 @@ impl ExecutionTrace {
             }
 
             // Slow path: use index for parameters beyond 32
-            if let Some(ref index) = self.parameter_index {
-                if let Some(&idx) = index.get(address) {
-                    // Safe to index because idx comes from our own index map
-                    if let Some((_, v, lp, _)) = self.parameters.get_mut(idx) {
-                        self.total_log_prob += new_log_prob - *lp;
-                        *v = new_value;
-                        *lp = new_log_prob;
-                        return Ok(());
-                    }
+            if let Some(ref index) = self.parameter_index
+                && let Some(&idx) = index.get(address)
+            {
+                // Safe to index because idx comes from our own index map
+                if let Some((_, v, lp, _)) = self.parameters.get_mut(idx) {
+                    self.total_log_prob += new_log_prob - *lp;
+                    *v = new_value;
+                    *lp = new_log_prob;
+                    return Ok(());
                 }
             }
 

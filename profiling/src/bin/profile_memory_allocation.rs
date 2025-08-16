@@ -192,12 +192,11 @@ fn get_memory_usage() -> usize {
             .output()
             .ok();
 
-        if let Some(output) = output {
-            if let Ok(text) = String::from_utf8(output.stdout) {
-                if let Ok(kb) = text.trim().parse::<usize>() {
-                    return kb * 1024; // Convert KB to bytes
-                }
-            }
+        if let Some(output) = output
+            && let Ok(text) = String::from_utf8(output.stdout)
+            && let Ok(kb) = text.trim().parse::<usize>()
+        {
+            return kb * 1024; // Convert KB to bytes
         }
 
         // Fallback estimation

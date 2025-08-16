@@ -150,10 +150,10 @@ impl ResamplingStrategy for StratifiedResampling {
 
         // Precompute cumulative sum for efficiency
         for i in 0..n {
-            if let (Some(&prev), Some(&weight)) = (cumsum.get(i), weights.get(i)) {
-                if let Some(next) = cumsum.get_mut(i.saturating_add(1)) {
-                    *next = prev + weight;
-                }
+            if let (Some(&prev), Some(&weight)) = (cumsum.get(i), weights.get(i))
+                && let Some(next) = cumsum.get_mut(i.saturating_add(1))
+            {
+                *next = prev + weight;
             }
         }
 
@@ -225,10 +225,10 @@ impl ResamplingStrategy for MultinomialResampling {
             // For large N, use binary search
             let mut cumsum = vec![0.0; n.saturating_add(1)];
             for i in 0..n {
-                if let (Some(&prev), Some(&weight)) = (cumsum.get(i), weights.get(i)) {
-                    if let Some(next) = cumsum.get_mut(i.saturating_add(1)) {
-                        *next = prev + weight;
-                    }
+                if let (Some(&prev), Some(&weight)) = (cumsum.get(i), weights.get(i))
+                    && let Some(next) = cumsum.get_mut(i.saturating_add(1))
+                {
+                    *next = prev + weight;
                 }
             }
 

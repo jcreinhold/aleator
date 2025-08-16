@@ -70,16 +70,16 @@ impl PySMCConfig {
     /// Create a new SMC configuration.
     ///
     /// Args:
-    ///     num_particles: Number of particles (default: 1000)
-    ///     resampling_method: Resampling strategy (default: Systematic)
-    ///     ess_threshold: ESS threshold for resampling (default: 0.5)
+    ///     `num_particles`: Number of particles (default: 1000)
+    ///     `resampling_method`: Resampling strategy (default: Systematic)
+    ///     `ess_threshold`: ESS threshold for resampling (default: 0.5)
     ///     seed: Random seed for reproducibility (optional)
     ///
     /// Returns:
     ///     SMC configuration object
     ///
     /// Raises:
-    ///     ValueError: If parameters are invalid
+    ///     `ValueError`: If parameters are invalid
     #[new]
     #[pyo3(signature = (num_particles=None, resampling_method=None, ess_threshold=None, seed=None))]
     pub fn new(
@@ -118,7 +118,7 @@ impl PySMCConfig {
     /// Set number of particles.
     ///
     /// Args:
-    ///     num_particles: Number of particles
+    ///     `num_particles`: Number of particles
     ///
     /// Returns:
     ///     Updated configuration (for method chaining)

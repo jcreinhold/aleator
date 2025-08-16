@@ -226,10 +226,10 @@ impl SMCConfig {
             return Err("Resampling threshold must be in (0, 1]");
         }
 
-        if let Some(threads) = self.num_threads {
-            if threads == 0 {
-                return Err("Number of threads must be positive");
-            }
+        if let Some(threads) = self.num_threads
+            && threads == 0
+        {
+            return Err("Number of threads must be positive");
         }
 
         Ok(())

@@ -201,19 +201,18 @@ impl LazyProgram {
                 param_idx,
                 ..
             } = op
+                && *param_idx < num_params
             {
-                if *param_idx < num_params {
-                    // Record the distribution type for this parameter
-                    if let Some(transform) = param_transforms.get_mut(*param_idx) {
-                        *transform = Some(match distribution {
-                            DistSpec::Beta { .. } => "Beta".to_string(),
-                            DistSpec::Gamma { .. } => "Gamma".to_string(),
-                            DistSpec::Exponential { .. } => "Exponential".to_string(),
-                            DistSpec::HalfNormal { .. } => "HalfNormal".to_string(),
-                            DistSpec::HalfCauchy { .. } => "HalfCauchy".to_string(),
-                            _ => "Identity".to_string(),
-                        });
-                    }
+                // Record the distribution type for this parameter
+                if let Some(transform) = param_transforms.get_mut(*param_idx) {
+                    *transform = Some(match distribution {
+                        DistSpec::Beta { .. } => "Beta".to_string(),
+                        DistSpec::Gamma { .. } => "Gamma".to_string(),
+                        DistSpec::Exponential { .. } => "Exponential".to_string(),
+                        DistSpec::HalfNormal { .. } => "HalfNormal".to_string(),
+                        DistSpec::HalfCauchy { .. } => "HalfCauchy".to_string(),
+                        _ => "Identity".to_string(),
+                    });
                 }
             }
         }

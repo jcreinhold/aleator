@@ -37,8 +37,8 @@ fn validate_numeric(value: f64, name: &str) -> PyResult<()> {
 ///
 /// Examples:
 ///     >>> dist = aleator.Normal(0.0, 1.0)
-///     >>> sample = dist.sample()  # Returns float
-///     >>> log_p = dist.log_prob(0.5)  # Returns float
+///     >>> sample = `dist.sample()`  # Returns float
+///     >>> `log_p` = `dist.log_prob(0.5)`  # Returns float
 #[pyclass(name = "Normal")]
 #[derive(Clone)]
 pub struct PyNormal {

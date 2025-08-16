@@ -4,7 +4,12 @@
 //! SIMD instructions, eliminating the need for IR generation and compilation.
 
 pub mod integration;
+
+/// High-performance native transform implementations.
+///
+/// This module provides optimized mathematical transforms (exp, sigmoid) with SIMD
+/// acceleration for various platforms, eliminating JIT compilation overhead.
 pub mod transforms;
 
 pub use integration::{FunctionBuilderExt, TransformIntegration};
-pub use transforms::{BatchTransforms, NativeTransforms, TransformStrategy};
+pub use transforms::{BatchTransforms, ScalarTransforms, TransformStrategy};

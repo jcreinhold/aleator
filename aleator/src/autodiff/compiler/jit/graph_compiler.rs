@@ -14,7 +14,7 @@ use tracing::{debug, instrument, trace};
 use super::super::config::CompilerConfig;
 use super::super::graphs::graph::ComputationGraph;
 use super::super::graphs::nodes::{Constraint, Node, NodeId, OpType};
-use super::graph_distributions::{self, ParameterInfo};
+use super::distributions::{self, ParameterInfo};
 use super::math::{
     emit_cos_approx, emit_digamma_approx, emit_exp_approx, emit_log_approx, emit_log_gamma_approx, emit_sigmoid_approx,
     emit_sin_approx,
@@ -474,7 +474,7 @@ impl CraneliftGraphCompiler {
 
             // Observation operations (contribute to log probability)
             OpType::NormalLogPdf { observed } => {
-                let obs_log_prob = graph_distributions::emit_normal_observation(
+                let obs_log_prob = distributions::emit_normal_observation(
                     builder,
                     inputs,
                     node_values,
@@ -487,7 +487,7 @@ impl CraneliftGraphCompiler {
             }
 
             OpType::GammaLogPdf { observed } => {
-                let obs_log_prob = graph_distributions::emit_gamma_observation(
+                let obs_log_prob = distributions::emit_gamma_observation(
                     builder,
                     inputs,
                     node_values,
@@ -500,7 +500,7 @@ impl CraneliftGraphCompiler {
             }
 
             OpType::BetaLogPdf { observed } => {
-                let obs_log_prob = graph_distributions::emit_beta_observation(
+                let obs_log_prob = distributions::emit_beta_observation(
                     builder,
                     inputs,
                     node_values,
@@ -548,20 +548,15 @@ impl CraneliftGraphCompiler {
 
             // Prior operations (contribute to log probability)
             OpType::NormalPriorLogPdf => {
-                let prior_log_prob = graph_distributions::emit_normal_prior(
-                    builder,
-                    inputs,
-                    node_values,
-                    constrained_values,
-                    param_info,
-                );
+                let prior_log_prob =
+                    distributions::emit_normal_prior(builder, inputs, node_values, constrained_values, param_info);
                 *log_prob = builder.ins().fadd(*log_prob, prior_log_prob);
                 prior_log_prob
             }
 
             OpType::GammaPriorLogPdf => {
                 let prior_log_prob =
-                    graph_distributions::emit_gamma_prior(builder, inputs, node_values, constrained_values, param_info);
+                    distributions::emit_gamma_prior(builder, inputs, node_values, constrained_values, param_info);
                 *log_prob = builder.ins().fadd(*log_prob, prior_log_prob);
                 prior_log_prob
             }
@@ -569,20 +564,15 @@ impl CraneliftGraphCompiler {
             OpType::BetaPriorLogPdf => {
                 trace!("Computing Beta prior log PDF");
                 let prior_log_prob =
-                    graph_distributions::emit_beta_prior(builder, inputs, node_values, constrained_values, param_info);
+                    distributions::emit_beta_prior(builder, inputs, node_values, constrained_values, param_info);
                 trace!("Adding Beta prior log prob to total");
                 *log_prob = builder.ins().fadd(*log_prob, prior_log_prob);
                 prior_log_prob
             }
 
             OpType::UniformPriorLogPdf => {
-                let prior_log_prob = graph_distributions::emit_uniform_prior(
-                    builder,
-                    inputs,
-                    node_values,
-                    constrained_values,
-                    param_info,
-                );
+                let prior_log_prob =
+                    distributions::emit_uniform_prior(builder, inputs, node_values, constrained_values, param_info);
                 *log_prob = builder.ins().fadd(*log_prob, prior_log_prob);
                 prior_log_prob
             }

@@ -154,7 +154,7 @@ impl RobustAdaptiveMetropolis {
     /// Adapt the proposal based on acceptance.
     ///
     /// Implements the exact RAM algorithm from Vihola (2012) with full safety checks:
-    /// S_n S_n^T = S_{n-1} (I + η_n(α_n - α*) U_n U_n^T / ||U_n||^2) S_{n-1}^T
+    /// `S_n` `S_n^T` = S_{n-1} (I + `η_n(α_n` - α*) `U_n` `U_n^T` / ||`U_n||^2`) S_{n-1}^T
     #[instrument(level = "trace", skip_all, fields(iteration = self.iteration, accepted))]
     pub fn adapt(&mut self, _current: &ParameterVectorView, _proposed: &ParameterVectorView, accepted: bool) {
         self.iteration = self.iteration.saturating_add(1);

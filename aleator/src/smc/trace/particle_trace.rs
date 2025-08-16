@@ -536,10 +536,10 @@ impl SMCTrace {
             }
             TraceState::Cow { base, delta } => {
                 // Check delta first
-                if let Ok(d) = delta.lock() {
-                    if let Some(&idx) = d.new_index.get(address) {
-                        return d.new_sites.get(idx).map(|site| site.value);
-                    }
+                if let Ok(d) = delta.lock()
+                    && let Some(&idx) = d.new_index.get(address)
+                {
+                    return d.new_sites.get(idx).map(|site| site.value);
                 }
                 // If delta lock fails, fall through to base
 
@@ -553,12 +553,11 @@ impl SMCTrace {
         };
 
         // If not found and we have a generator, try that
-        if trace_value.is_none() {
-            if let Some(generator) = &self.generator {
-                if let Some((value, _log_prob)) = generator.generate(address) {
-                    return Some(value);
-                }
-            }
+        if trace_value.is_none()
+            && let Some(generator) = &self.generator
+            && let Some((value, _log_prob)) = generator.generate(address)
+        {
+            return Some(value);
         }
 
         trace_value
@@ -581,10 +580,10 @@ impl SMCTrace {
             }
             TraceState::Cow { base, delta } => {
                 // Check delta first
-                if let Ok(d) = delta.lock() {
-                    if let Some(&idx) = d.new_index.get(address) {
-                        return d.new_sites.get(idx).copied();
-                    }
+                if let Ok(d) = delta.lock()
+                    && let Some(&idx) = d.new_index.get(address)
+                {
+                    return d.new_sites.get(idx).copied();
                 }
                 // If delta lock fails, fall through to base
 

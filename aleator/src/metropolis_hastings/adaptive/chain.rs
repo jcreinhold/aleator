@@ -32,7 +32,7 @@ type AdaptiveChainResult = (Vec<f64>, FxHashMap<Address, Vec<f64>>, f64);
 
 /// Extract parameter values from trace into a vector in consistent order.
 ///
-/// Why return ParameterVector? Avoids allocation for small problems.
+/// Why return `ParameterVector`? Avoids allocation for small problems.
 /// Why transform to unconstrained? Multivariate normal proposals need R^d.
 #[instrument(level = "trace", skip_all, fields(n_params = addresses.len()))]
 fn extract_parameters(

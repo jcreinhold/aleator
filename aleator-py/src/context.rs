@@ -64,7 +64,7 @@ impl PyContext {
     ///     A new Context instance with native backend
     ///
     /// Examples:
-    ///     >>> ctx = aleator.Context()
+    ///     >>> ctx = `aleator.Context()`
     #[new]
     fn new() -> PyResult<Self> {
         let context = RustContext::new();
@@ -168,9 +168,9 @@ impl PyContext {
     ///     name: Scope name
     ///
     /// Examples:
-    ///     >>> ctx.enter_scope("group1")
+    ///     >>> `ctx.enter_scope("group1`")
     ///     >>> x = ctx.sample("x", aleator.normal(0, 1))
-    ///     >>> ctx.exit_scope()
+    ///     >>> `ctx.exit_scope()`
     fn enter_scope(&self, name: &str) -> PyResult<()> {
         self.context
             .lock()
@@ -182,7 +182,7 @@ impl PyContext {
     /// Exit the current scope
     ///
     /// Examples:
-    ///     >>> ctx.exit_scope()
+    ///     >>> `ctx.exit_scope()`
     fn exit_scope(&self) -> PyResult<()> {
         self.context
             .lock()
@@ -194,11 +194,11 @@ impl PyContext {
     /// Get the current execution trace
     ///
     /// Returns:
-    ///     ExecutionTrace: Contains all recorded samples and observations
+    ///     `ExecutionTrace`: Contains all recorded samples and observations
     ///
     /// Examples:
-    ///     >>> trace = ctx.get_trace()
-    ///     >>> print(trace.total_log_prob)
+    ///     >>> trace = `ctx.get_trace()`
+    ///     >>> `print(trace.total_log_prob)`
     fn get_trace(&self) -> PyResult<PyExecutionTrace> {
         let trace = self
             .context
@@ -214,7 +214,7 @@ impl PyContext {
     /// Clears all recorded samples and observations.
     ///
     /// Examples:
-    ///     >>> ctx.reset()
+    ///     >>> `ctx.reset()`
     fn reset(&self) -> PyResult<()> {
         self.context
             .lock()

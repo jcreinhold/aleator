@@ -136,7 +136,7 @@ pub enum ParameterVector {
 impl ParameterVector {
     /// Create a zero-initialized vector.
     ///
-    /// Why branch at 32? Aligns with trace.rs INLINE_PARAM_CAPACITY and covers
+    /// Why branch at 32? Aligns with trace.rs `INLINE_PARAM_CAPACITY` and covers
     /// majority of statistical problems efficiently with consistent design.
     #[instrument(level = "trace", skip_all)]
     pub fn zeros(n: usize) -> Self {

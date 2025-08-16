@@ -346,10 +346,10 @@ impl CovarianceMatrix {
                 for j in 0..=i {
                     let full_idx = i * n + j;
                     let packed_idx = packed_index(i, j);
-                    if let Some(&val) = data.get(full_idx) {
-                        if let Some(elem) = packed_data.get_mut(packed_idx) {
-                            *elem = val;
-                        }
+                    if let Some(&val) = data.get(full_idx)
+                        && let Some(elem) = packed_data.get_mut(packed_idx)
+                    {
+                        *elem = val;
                     }
                 }
             }
@@ -449,10 +449,10 @@ impl CovarianceMatrix {
                 for i in 1..c.dim {
                     for j in 0..i {
                         let idx = packed_index(i, j);
-                        if let Some(&elem) = c.data.get(idx) {
-                            if elem.abs() > TOLERANCE {
-                                return false;
-                            }
+                        if let Some(&elem) = c.data.get(idx)
+                            && elem.abs() > TOLERANCE
+                        {
+                            return false;
                         }
                     }
                 }
@@ -463,10 +463,10 @@ impl CovarianceMatrix {
                 for i in 1..c.dim {
                     for j in 0..i {
                         let idx = i * c.dim + j;
-                        if let Some(&elem) = c.data.get(idx) {
-                            if elem.abs() > TOLERANCE {
-                                return false;
-                            }
+                        if let Some(&elem) = c.data.get(idx)
+                            && elem.abs() > TOLERANCE
+                        {
+                            return false;
                         }
                     }
                 }

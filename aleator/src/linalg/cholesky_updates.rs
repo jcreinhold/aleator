@@ -77,10 +77,10 @@ pub fn verify_matrix_properties(cholesky_factor: &mut CovarianceMatrix) -> bool 
                 // Check upper triangle is zero
                 for j in (i.saturating_add(1))..dim {
                     let idx = i.saturating_mul(dim).saturating_add(j);
-                    if let Some(&val) = cholesky_data.get(idx) {
-                        if val.abs() > tolerance {
-                            return false; // Not lower triangular
-                        }
+                    if let Some(&val) = cholesky_data.get(idx)
+                        && val.abs() > tolerance
+                    {
+                        return false; // Not lower triangular
                     }
                 }
             }
@@ -188,7 +188,7 @@ pub fn can_safely_downdate(cholesky_factor: &mut CovarianceMatrix, v: &[f64], al
 
 /// Proper Cholesky rank-1 update using Givens rotations.
 ///
-/// Implements: L_new such that L_new * L_new^T = L * L^T + alpha * v * v^T
+/// Implements: `L_new` such that `L_new` * `L_new^T` = L * L^T + alpha * v * v^T
 /// This is the mathematically correct update as required by RAM.
 ///
 /// # Errors
@@ -309,7 +309,7 @@ pub fn cholesky_rank1_update(
 
 /// Simple Cholesky rank-1 downdate.
 ///
-/// Implements: L_new such that L_new * L_new^T = L * L^T - alpha * v * v^T
+/// Implements: `L_new` such that `L_new` * `L_new^T` = L * L^T - alpha * v * v^T
 /// Uses direct method for simplicity and stability.
 ///
 /// # Errors
@@ -436,7 +436,7 @@ pub fn cholesky_rank1_downdate(
 /// Main RAM matrix update function following Vihola 2012 exactly.
 ///
 /// Implements the complete RAM update with all safety checks:
-/// S_n S_n^T = S_{n-1} * (I + η_n(α_n - α*) * U_n U_n^T / ||U_n||^2) * S_{n-1}^T
+/// `S_n` `S_n^T` = S_{n-1} * (I + `η_n(α_n` - α*) * `U_n` `U_n^T` / ||`U_n||^2`) * S_{n-1}^T
 ///
 /// # Errors
 ///
@@ -526,10 +526,10 @@ fn compute_matrix_scale(cholesky_factor: &mut CovarianceMatrix) -> f64 {
             if let Ok(cholesky_data) = c.cholesky_factor() {
                 for i in 0..dim {
                     let idx = packed_index(i, i);
-                    if let Some(&diag_val) = cholesky_data.get(idx) {
-                        if diag_val > 0.0 {
-                            log_scale_sum += diag_val.ln();
-                        }
+                    if let Some(&diag_val) = cholesky_data.get(idx)
+                        && diag_val > 0.0
+                    {
+                        log_scale_sum += diag_val.ln();
                     }
                 }
             }
@@ -539,10 +539,10 @@ fn compute_matrix_scale(cholesky_factor: &mut CovarianceMatrix) -> f64 {
             if let Ok(cholesky_data) = c.cholesky_factor() {
                 for i in 0..dim {
                     let idx = i.saturating_mul(dim).saturating_add(i);
-                    if let Some(&diag_val) = cholesky_data.get(idx) {
-                        if diag_val > 0.0 {
-                            log_scale_sum += diag_val.ln();
-                        }
+                    if let Some(&diag_val) = cholesky_data.get(idx)
+                        && diag_val > 0.0
+                    {
+                        log_scale_sum += diag_val.ln();
                     }
                 }
             }

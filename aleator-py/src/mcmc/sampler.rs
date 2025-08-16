@@ -67,7 +67,7 @@ impl PyMetropolisHastings {
     ///
     /// Why a classmethod:
     /// - Clear intent: "I want full automation"
-    /// - No ambiguous parameters (what would step_size=None mean?)
+    /// - No ambiguous parameters (what would `step_size=None` mean?)
     /// - Matches pattern from other libraries (torch.zeros, np.arange)
     ///
     /// What it does:
@@ -159,9 +159,9 @@ impl PyMetropolisHastings {
     /// Human-readable representation.
     ///
     /// Examples:
-    /// - MetropolisHastings(step_size=0.1)
-    /// - MetropolisHastings(step_size=0.1, adaptive=True)  
-    /// - MetropolisHastings.adaptive()
+    /// - `MetropolisHastings(step_size=0.1)`
+    /// - `MetropolisHastings(step_size=0.1`, adaptive=True)  
+    /// - `MetropolisHastings.adaptive()`
     fn __repr__(&self) -> String {
         match (self.use_adaptive, self.step_size) {
             (true, 0.0) => "MetropolisHastings.adaptive()".to_string(),

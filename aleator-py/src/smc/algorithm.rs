@@ -81,17 +81,17 @@ impl PySMC {
     /// the posterior distribution.
     ///
     /// Args:
-    ///     program: Model function that takes (context, observation, prev_state, index) and returns a value
-    ///              prev_state is None for the first observation, otherwise the previous particle value
+    ///     program: Model function that takes (context, observation, `prev_state`, index) and returns a value
+    ///              `prev_state` is None for the first observation, otherwise the previous particle value
     ///     observations: List of observations to process sequentially
     ///     config: SMC configuration with number of particles, resampling options, etc.
     ///
     /// Returns:
-    ///     SMCResult containing weighted particles and diagnostics
+    ///     `SMCResult` containing weighted particles and diagnostics
     ///
     /// Raises:
-    ///     RuntimeError: If SMC execution fails
-    ///     ValueError: If configuration is invalid
+    ///     `RuntimeError`: If SMC execution fails
+    ///     `ValueError`: If configuration is invalid
     ///
     /// # Algorithm Steps
     ///
@@ -178,13 +178,13 @@ impl PySMC {
     /// convergence and obtain more robust estimates.
     ///
     /// Args:
-    ///     program: Model function that takes (context, observation, prev_state, index)
+    ///     program: Model function that takes (context, observation, `prev_state`, index)
     ///     observations: List of observations to process
     ///     config: SMC configuration
-    ///     num_runs: Number of independent SMC runs
+    ///     `num_runs`: Number of independent SMC runs
     ///
     /// Returns:
-    ///     List of SMCResult objects, one for each run
+    ///     List of `SMCResult` objects, one for each run
     ///
     /// # Use Cases
     ///

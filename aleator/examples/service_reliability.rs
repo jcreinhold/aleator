@@ -102,11 +102,11 @@ impl ServiceHealth {
             }
             CircuitState::Open => {
                 // Check if enough time has passed to try half-open
-                if let Some(opened_at) = self.circuit_opened_at {
-                    if current_time - opened_at > 30 {
-                        // 30 second timeout
-                        self.circuit_state = CircuitState::HalfOpen;
-                    }
+                if let Some(opened_at) = self.circuit_opened_at
+                    && current_time - opened_at > 30
+                {
+                    // 30 second timeout
+                    self.circuit_state = CircuitState::HalfOpen;
                 }
             }
             CircuitState::HalfOpen => {

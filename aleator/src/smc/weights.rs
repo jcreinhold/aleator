@@ -70,7 +70,9 @@ pub fn normalize_log_weights(log_weights: &mut [f64]) -> f64 {
 
     // Normalize weights in place
     // After this, Σᵢ exp(wᵢ) = 1
-    log_weights.iter_mut().for_each(|w| *w -= log_sum);
+    for w in log_weights.iter_mut() {
+        *w -= log_sum;
+    }
 
     log_sum
 }
