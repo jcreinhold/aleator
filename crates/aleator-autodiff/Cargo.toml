@@ -1,0 +1,58 @@
+[package]
+authors.workspace = true
+categories = ["compilers", "mathematics"]
+description = "Automatic differentiation system for Aleator NUTS sampling"
+documentation = "https://docs.rs/aleator-autodiff"
+edition.workspace = true
+keywords = ["autodiff", "cranelift", "gradients", "jit", "nuts"]
+license.workspace = true
+name = "aleator-autodiff"
+repository.workspace = true
+version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aleator-core = { path = "../aleator-core", version = "0.1.0" }
+aleator-linalg = { path = "../aleator-linalg", version = "0.1.0" }
+
+# Heavy Cranelift dependencies (isolated to this crate for compilation performance)
+cranelift = { version = "0.122" }
+cranelift-codegen = { version = "0.122" }
+cranelift-frontend = { version = "0.122" }
+cranelift-jit = { version = "0.122" }
+cranelift-module = { version = "0.122" }
+cranelift-native = { version = "0.122" }
+
+# Fast utilities
+fastrand = { workspace = true }
+fxhash = { workspace = true }
+smallvec = "1.15"
+thiserror = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+approx = { workspace = true }
+criterion = { workspace = true }
+proptest = { workspace = true }
+
+[features]
+default = ["std"]
+std = ["thiserror/std"]
+
+[[bench]]
+harness = false
+name = "bench_memory_pool"
+
+[[bench]]
+harness = false
+name = "bench_transforms"
+
+[[bench]]
+harness = false
+name = "bench_compilation_optimizations"
+
+[[bench]]
+harness = false
+name = "bench_sufficient_stats"

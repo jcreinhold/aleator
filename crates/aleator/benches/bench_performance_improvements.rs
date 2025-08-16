@@ -3,14 +3,14 @@
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use aleator::autodiff::api::distributions::normal;
-use aleator::autodiff::api::values::Value;
-use aleator::autodiff::{GradientContext, GradientEngine};
-use aleator::linalg::ParameterVector;
-use aleator::nuts::NUTSAutodiffAdapter;
-use aleator::nuts::{LogProbabilityModel, TreeBuilder};
-use aleator::{auto, auto_indexed};
+use aleator_autodiff::api::distributions::normal;
+use aleator_autodiff::api::values::Value;
+use aleator_autodiff::{GradientContext, GradientEngine};
 use aleator_core::{ContextError, Program};
+use aleator_core::{auto, auto_indexed};
+use aleator_linalg::ParameterVector;
+use aleator_nuts::NUTSAutodiffAdapter;
+use aleator_nuts::{LogProbabilityModel, TreeBuilder};
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 use std::sync::Arc;

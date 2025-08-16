@@ -33,15 +33,22 @@
 // Algorithm implementations use vertical architecture - each is self-contained
 
 // Algorithm implementations (vertical architecture)
-pub mod autodiff;
-pub mod diagnostics;
-pub mod forward_sampling;
-pub mod linalg;
-pub mod metropolis_hastings;
-pub mod nuts;
-pub mod simd;
-pub mod smc;
-pub mod transforms;
+// Re-export autodiff from aleator-autodiff (isolates heavy Cranelift dependencies)
+pub use aleator_autodiff as autodiff;
+// Re-export diagnostics from aleator-diagnostics
+pub use aleator_diagnostics as diagnostics;
+// Re-export forward sampling from aleator-forward
+pub use aleator_forward as forward_sampling;
+// Re-export linear algebra from aleator-linalg
+pub use aleator_linalg as linalg;
+// Re-export SIMD optimizations from aleator-simd
+pub use aleator_simd as simd;
+// Re-export SMC from aleator-smc
+pub use aleator_smc as smc;
+// Re-export MCMC from aleator-mcmc
+pub use aleator_mcmc as metropolis_hastings;
+// Re-export NUTS from aleator-nuts
+pub use aleator_nuts as nuts;
 
 // Legacy profiling module (may need to be refactored)
 pub mod profiling;
@@ -82,6 +89,7 @@ pub mod inference {
         AdaptiveMode, InferenceError, InferenceResult, InitMethod, MCMCConfig, MCMCContext, MCMCResult, MCMCSampler,
         MetropolisHastings, RAMConfig,
     };
+    pub use crate::nuts::{NUTSAutodiffAdapter, NutsConfig, NutsSampler, NutsSamplingResults};
     pub use crate::smc::{ResamplingMethod, SMC, SMCConfig, SMCContext, SMCResult};
 
     // Re-export core types

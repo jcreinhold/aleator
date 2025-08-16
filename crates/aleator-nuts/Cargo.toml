@@ -1,0 +1,44 @@
+[package]
+authors.workspace = true
+categories = ["mathematics", "science", "simulation"]
+description = "No-U-Turn Sampler (NUTS) for Aleator probabilistic programming"
+documentation = "https://docs.rs/aleator-nuts"
+edition.workspace = true
+keywords = ["bayesian", "gradient", "hmc", "nuts", "probabilistic-programming"]
+license.workspace = true
+name = "aleator-nuts"
+repository.workspace = true
+version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aleator-autodiff = { path = "../aleator-autodiff", version = "0.1.0" }
+aleator-core = { path = "../aleator-core", version = "0.1.0" }
+aleator-diagnostics = { path = "../aleator-diagnostics", version = "0.1.0" }
+aleator-linalg = { path = "../aleator-linalg", version = "0.1.0" }
+aleator-mcmc = { path = "../aleator-mcmc", version = "0.1.0" }
+fastrand = { workspace = true }
+fxhash = { workspace = true }
+smallvec = "1.15"
+thiserror = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+approx = { workspace = true }
+criterion = { workspace = true }
+proptest = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[features]
+default = ["std"]
+std = ["thiserror/std"]
+
+[[bench]]
+harness = false
+name = "bench_nuts_autodiff"
+
+[[bench]]
+harness = false
+name = "bench_nuts_parallel"

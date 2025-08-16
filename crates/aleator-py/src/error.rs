@@ -40,6 +40,7 @@ pub fn inference_error_to_pyerr(err: InferenceError) -> PyErr {
         InferenceError::ParameterNotFound(e) => PyKeyError::new_err(e.to_string()),
         InferenceError::InvalidChainSample(e) => PyValueError::new_err(e.to_string()),
         InferenceError::ProgramExecution(e) => PyRuntimeError::new_err(e.to_string()),
+        InferenceError::Linalg(e) => PyRuntimeError::new_err(format!("Linear algebra error: {e}")),
     }
 }
 

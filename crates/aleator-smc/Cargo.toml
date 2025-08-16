@@ -1,0 +1,41 @@
+[package]
+authors.workspace = true
+categories = ["mathematics", "science", "simulation"]
+description = "Sequential Monte Carlo for Aleator probabilistic programming"
+documentation = "https://docs.rs/aleator-smc"
+edition.workspace = true
+keywords = ["particle-filter", "probabilistic-programming", "sequential-monte-carlo", "smc", "state-space"]
+license.workspace = true
+name = "aleator-smc"
+repository.workspace = true
+version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aleator-core = { path = "../aleator-core", version = "0.1.0" }
+aleator-diagnostics = { path = "../aleator-diagnostics", version = "0.1.0" }
+aleator-linalg = { path = "../aleator-linalg", version = "0.1.0" }
+fastrand = { workspace = true }
+fxhash = { workspace = true }
+smallvec = "1.15"
+thiserror = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+approx = { workspace = true }
+criterion = { workspace = true }
+proptest = { workspace = true }
+
+[features]
+default = ["std"]
+std = ["thiserror/std"]
+
+[[bench]]
+harness = false
+name = "bench_lazy_trace"
+
+[[bench]]
+harness = false
+name = "bench_smc_optimization"

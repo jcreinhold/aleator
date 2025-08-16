@@ -32,3 +32,7 @@ default = ["std"]
 std = ["thiserror/std"]
 test-utils = ["std"]
 tracy = ["dep:tracy-client"]
+
+[[bench]]
+harness = false
+name = "bench_addressing"

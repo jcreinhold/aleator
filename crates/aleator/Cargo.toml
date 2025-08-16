@@ -22,8 +22,16 @@ detailed-tracing = []
 tracy = ["dep:tracy-client"]
 
 [dependencies]
+aleator-autodiff = { path = "../aleator-autodiff", version = "0.1.0" }
 aleator-core = { path = "../aleator-core", version = "0.1.0" }
 aleator-derive = { path = "../aleator-derive", version = "0.1.0", optional = true }
+aleator-diagnostics = { path = "../aleator-diagnostics", version = "0.1.0" }
+aleator-forward = { path = "../aleator-forward", version = "0.1.0" }
+aleator-linalg = { path = "../aleator-linalg", version = "0.1.0" }
+aleator-mcmc = { path = "../aleator-mcmc", version = "0.1.0" }
+aleator-nuts = { path = "../aleator-nuts", version = "0.1.0" }
+aleator-simd = { path = "../aleator-simd", version = "0.1.0" }
+aleator-smc = { path = "../aleator-smc", version = "0.1.0" }
 fastrand = { workspace = true }
 fxhash = { workspace = true }
 smallvec = "1.15"
@@ -31,14 +39,6 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 tracy-client = { workspace = true, optional = true, features = ["enable"] }
-
-# Autodiff dependencies
-cranelift = { version = "0.122" }
-cranelift-codegen = { version = "0.122" }
-cranelift-frontend = { version = "0.122" }
-cranelift-jit = { version = "0.122" }
-cranelift-module = { version = "0.122" }
-cranelift-native = { version = "0.122" }
 
 [dev-dependencies]
 approx = { workspace = true }
@@ -48,81 +48,4 @@ proptest = { workspace = true }
 
 [[bench]]
 harness = false
-name = "bench_mcmc_unified"
-
-[[bench]]
-harness = false
-name = "bench_mcmc_integration"
-
-[[bench]]
-harness = false
-name = "bench_mcmc_parallel"
-
-[[bench]]
-harness = false
-name = "bench_core_primitives"
-
-[[bench]]
-harness = false
-name = "bench_forward_sampling"
-
-[[bench]]
-harness = false
-name = "bench_observe_many"
-
-[[bench]]
-harness = false
-name = "bench_collapsed_sampling"
-
-[[bench]]
-harness = false
-name = "bench_memory_pool"
-
-[[bench]]
-harness = false
-name = "bench_addressing"
-
-[[bench]]
-harness = false
-name = "bench_lazy_trace"
-
-[[bench]]
-harness = false
-name = "bench_smc_optimization"
-
-[[bench]]
-harness = false
-name = "bench_discrete_support_optimization"
-
-[[bench]]
-harness = false
-name = "bench_mcmc_adaptive"
-
-[[bench]]
-harness = false
-name = "bench_nuts_autodiff"
-
-[[bench]]
-harness = false
 name = "bench_performance_improvements"
-
-[[bench]]
-harness = false
-name = "bench_matrix_solve"
-
-[[bench]]
-harness = false
-name = "bench_simd"
-
-[[bench]]
-harness = false
-name = "bench_nuts_parallel"
-
-[[bench]]
-harness = false
-name = "bench_transforms"
-
-[[bench]]
-harness = false
-name = "bench_compilation_optimizations"
-

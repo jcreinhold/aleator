@@ -1,0 +1,29 @@
+[package]
+authors.workspace = true
+categories = ["mathematics", "science"]
+description = "MCMC convergence diagnostics for Aleator probabilistic programming"
+documentation = "https://docs.rs/aleator-diagnostics"
+edition.workspace = true
+keywords = ["convergence", "diagnostics", "ess", "mcmc", "rhat"]
+license.workspace = true
+name = "aleator-diagnostics"
+repository.workspace = true
+version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aleator-core = { path = "../aleator-core", version = "0.1.0" }
+aleator-linalg = { path = "../aleator-linalg", version = "0.1.0" }
+fastrand = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+approx = { workspace = true }
+criterion = { workspace = true }
+proptest = { workspace = true }
+
+[features]
+default = ["std"]
+std = []

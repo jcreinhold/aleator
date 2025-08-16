@@ -1,10 +1,18 @@
 [workspace]
 members = [
-    "crates/aleator-core",
-    "crates/aleator-derive", 
-    "crates/aleator-py",
-    "crates/aleator",
-    "profiling"
+  "crates/aleator",
+  "crates/aleator-autodiff",
+  "crates/aleator-core",
+  "crates/aleator-derive",
+  "crates/aleator-diagnostics",
+  "crates/aleator-forward",
+  "crates/aleator-linalg",
+  "crates/aleator-mcmc",
+  "crates/aleator-nuts",
+  "crates/aleator-py",
+  "crates/aleator-simd",
+  "crates/aleator-smc",
+  "profiling",
 ]
 resolver = "2"
 

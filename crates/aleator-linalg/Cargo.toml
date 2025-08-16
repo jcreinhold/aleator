@@ -1,0 +1,32 @@
+[package]
+authors.workspace = true
+categories = ["mathematics", "no-std", "science"]
+description = "High-performance linear algebra operations for Aleator probabilistic programming"
+documentation = "https://docs.rs/aleator-linalg"
+edition.workspace = true
+keywords = ["cholesky", "linear-algebra", "matrix", "performance", "statistics"]
+license.workspace = true
+name = "aleator-linalg"
+repository.workspace = true
+version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aleator-core = { path = "../aleator-core", version = "0.1.0" }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+approx = { workspace = true }
+criterion = { workspace = true }
+proptest = { workspace = true }
+
+[features]
+default = ["std"]
+std = ["thiserror/std"]
+
+[[bench]]
+harness = false
+name = "bench_matrix_solve"

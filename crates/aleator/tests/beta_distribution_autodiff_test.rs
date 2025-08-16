@@ -12,14 +12,16 @@
     clippy::panic
 )]
 
-use aleator::autodiff::GradientContext;
-use aleator::autodiff::api::distributions::{ValueDistribution, beta};
-use aleator::autodiff::api::values::Value;
-use aleator::linalg::ParameterVector;
-use aleator::nuts::LogProbabilityModel;
-use aleator::nuts::NUTSAutodiffAdapter;
-use aleator::transforms::{Constrained, Constraint, SigmoidTransform, Transform, TransformRegistry, Unconstrained};
+use aleator_autodiff::GradientContext;
+use aleator_autodiff::api::distributions::{ValueDistribution, beta};
+use aleator_autodiff::api::values::Value;
 use aleator_core::{ContextError, Program, auto};
+use aleator_linalg::ParameterVector;
+use aleator_nuts::LogProbabilityModel;
+use aleator_nuts::NUTSAutodiffAdapter;
+use aleator_nuts::transforms::{
+    Constrained, Constraint, SigmoidTransform, Transform, TransformRegistry, Unconstrained,
+};
 use approx::assert_abs_diff_eq;
 
 /// Test the Beta distribution factory function and its properties.

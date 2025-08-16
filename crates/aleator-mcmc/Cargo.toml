@@ -1,0 +1,61 @@
+[package]
+authors.workspace = true
+categories = ["mathematics", "science", "simulation"]
+description = "Metropolis-Hastings MCMC for Aleator probabilistic programming"
+documentation = "https://docs.rs/aleator-mcmc"
+edition.workspace = true
+keywords = ["bayesian", "mcmc", "metropolis-hastings", "probabilistic-programming", "sampling"]
+license.workspace = true
+name = "aleator-mcmc"
+repository.workspace = true
+version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aleator-core = { path = "../aleator-core", version = "0.1.0" }
+aleator-diagnostics = { path = "../aleator-diagnostics", version = "0.1.0" }
+aleator-linalg = { path = "../aleator-linalg", version = "0.1.0" }
+fastrand = { workspace = true }
+fxhash = { workspace = true }
+smallvec = "1.15"
+thiserror = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+approx = { workspace = true }
+criterion = { workspace = true }
+proptest = { workspace = true }
+
+[features]
+default = ["std"]
+std = ["thiserror/std"]
+
+[[bench]]
+harness = false
+name = "bench_mcmc_unified"
+
+[[bench]]
+harness = false
+name = "bench_mcmc_integration"
+
+[[bench]]
+harness = false
+name = "bench_mcmc_parallel"
+
+[[bench]]
+harness = false
+name = "bench_observe_many"
+
+[[bench]]
+harness = false
+name = "bench_collapsed_sampling"
+
+[[bench]]
+harness = false
+name = "bench_discrete_support_optimization"
+
+[[bench]]
+harness = false
+name = "bench_mcmc_adaptive"

@@ -1,0 +1,34 @@
+[package]
+authors.workspace = true
+categories = ["mathematics", "science"]
+description = "Forward sampling for Aleator probabilistic programming"
+documentation = "https://docs.rs/aleator-forward"
+edition.workspace = true
+keywords = ["forward-sampling", "prior-sampling", "probabilistic-programming"]
+license.workspace = true
+name = "aleator-forward"
+repository.workspace = true
+version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aleator-core = { path = "../aleator-core", version = "0.1.0" }
+fastrand = { workspace = true }
+fxhash = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+approx = { workspace = true }
+criterion = { workspace = true }
+proptest = { workspace = true }
+
+[features]
+default = ["std"]
+std = ["thiserror/std"]
+
+[[bench]]
+harness = false
+name = "bench_forward_sampling"
