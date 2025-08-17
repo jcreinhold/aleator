@@ -19,6 +19,7 @@ from aleator.symbolic import Symbolic, SymbolicOp, to_rust_value_spec
 class TestSymbolicValues:
     """Test symbolic value system."""
 
+    @pytest.mark.unit
     def test_symbolic_creation(self):
         """Test creating symbolic values."""
         sym = Symbolic("param1", 0)
@@ -26,6 +27,7 @@ class TestSymbolicValues:
         assert sym.param_idx == 0
         assert "param1" in repr(sym)
 
+    @pytest.mark.unit
     def test_symbolic_arithmetic(self):
         """Test arithmetic operations on symbolic values."""
         a = Symbolic("a", 0)
@@ -52,6 +54,7 @@ class TestSymbolicValues:
         result = a**2
         assert result.op == "pow"
 
+    @pytest.mark.unit
     def test_symbolic_with_constants(self):
         """Test operations with constants."""
         a = Symbolic("a", 0)
@@ -65,6 +68,7 @@ class TestSymbolicValues:
         result = a * 2.5
         assert result.right == 2.5
 
+    @pytest.mark.unit
     def test_rust_value_spec_generation(self):
         """Test generation of Rust value specifications."""
         # Constant
@@ -88,6 +92,7 @@ class TestSymbolicValues:
 class TestLazyDistributions:
     """Test lazy distribution classes."""
 
+    @pytest.mark.unit
     def test_normal_distribution(self):
         """Test Normal distribution with symbolic values."""
         mu = Symbolic("mu", 0)
@@ -102,6 +107,7 @@ class TestLazyDistributions:
         assert spec["sigma"]["type"] == "param"
         assert spec["sigma"]["index"] == 1
 
+    @pytest.mark.unit
     def test_gamma_distribution(self):
         """Test Gamma distribution."""
         shape = Symbolic("shape", 0)
@@ -115,6 +121,7 @@ class TestLazyDistributions:
         assert spec["rate"]["type"] == "constant"
         assert spec["rate"]["value"] == 2.0
 
+    @pytest.mark.unit
     def test_beta_distribution(self):
         """Test Beta distribution."""
         alpha = Symbolic("alpha", 0)
@@ -127,6 +134,7 @@ class TestLazyDistributions:
         assert spec["alpha"]["type"] == "param"
         assert spec["beta"]["type"] == "param"
 
+    @pytest.mark.unit
     def test_uniform_distribution(self):
         """Test Uniform distribution."""
         low = 0.0
@@ -140,6 +148,7 @@ class TestLazyDistributions:
         assert spec["low"]["value"] == 0.0
         assert spec["high"]["type"] == "param"
 
+    @pytest.mark.unit
     def test_bernoulli_distribution(self):
         """Test Bernoulli distribution."""
         p = Symbolic("p", 0)
@@ -150,6 +159,7 @@ class TestLazyDistributions:
         assert spec["type"] == "Bernoulli"
         assert spec["p"]["type"] == "param"
 
+    @pytest.mark.unit
     def test_distributions_with_operations(self):
         """Test distributions with symbolic operations."""
         mu = Symbolic("mu", 0)
@@ -168,6 +178,7 @@ class TestLazyDistributions:
 class TestRecordingContext:
     """Test recording context functionality."""
 
+    @pytest.mark.unit
     def test_basic_recording(self):
         """Test basic model recording."""
         ctx = RecordingContext()
@@ -189,6 +200,7 @@ class TestRecordingContext:
         assert ctx.param_count == 2
         assert ctx.param_names == ["mu", "sigma"]
 
+    @pytest.mark.unit
     def test_dependent_distributions(self):
         """Test distributions with dependent parameters."""
         ctx = RecordingContext()
@@ -204,6 +216,7 @@ class TestRecordingContext:
         assert ctx.param_count == 3
         assert len(ctx.operations) == 4
 
+    @pytest.mark.unit
     def test_multiple_observations(self):
         """Test multiple observations."""
         ctx = RecordingContext()
@@ -220,6 +233,7 @@ class TestRecordingContext:
         assert "y_0" in ctx.observed_data
         assert "y_3" in ctx.observed_data
 
+    @pytest.mark.unit
     def test_json_serialization(self):
         """Test JSON serialization and deserialization."""
         ctx = RecordingContext()
@@ -240,6 +254,7 @@ class TestRecordingContext:
         assert ctx2.param_count == ctx.param_count
         assert ctx2.param_names == ctx.param_names
 
+    @pytest.mark.unit
     def test_model_summary(self):
         """Test model summary generation."""
         ctx = RecordingContext()
@@ -258,6 +273,7 @@ class TestRecordingContext:
 class TestModelValidation:
     """Test model validation."""
 
+    @pytest.mark.unit
     def test_empty_model_validation(self):
         """Test validation of empty models."""
         ctx = RecordingContext()
@@ -266,6 +282,7 @@ class TestModelValidation:
             validate_model(ctx)
         assert "no parameters" in str(exc.value)
 
+    @pytest.mark.unit
     def test_no_observations_validation(self):
         """Test validation of models without observations."""
         ctx = RecordingContext()
@@ -275,6 +292,7 @@ class TestModelValidation:
             validate_model(ctx)
         assert "no observations" in str(exc.value)
 
+    @pytest.mark.unit
     def test_duplicate_names_validation(self):
         """Test validation of duplicate parameter names."""
         ctx = RecordingContext()
@@ -286,6 +304,7 @@ class TestModelValidation:
             validate_model(ctx)
         assert "Duplicate parameter names" in str(exc.value)
 
+    @pytest.mark.unit
     def test_valid_model(self):
         """Test validation of a valid model."""
         ctx = RecordingContext()
@@ -299,6 +318,7 @@ class TestModelValidation:
 class TestLazyProgramIntegration:
     """Test integration with Rust lazy program."""
 
+    @pytest.mark.integration
     def test_simple_model_to_rust(self):
         """Test converting a simple model to Rust format."""
         ctx = RecordingContext()
@@ -324,6 +344,7 @@ class TestLazyProgramIntegration:
         assert op["type"] == "observe"
         assert op["value"] == 2.5
 
+    @pytest.mark.integration
     def test_hierarchical_model_to_rust(self):
         """Test converting a hierarchical model."""
         ctx = RecordingContext()
@@ -351,6 +372,7 @@ class TestLazyProgramIntegration:
 class TestEdgeCases:
     """Test edge cases and error conditions."""
 
+    @pytest.mark.integration
     def test_invalid_distribution_type(self):
         """Test handling of invalid distribution types."""
         ctx = RecordingContext()
@@ -360,6 +382,7 @@ class TestEdgeCases:
             ctx.sample("x", "not_a_distribution")
         assert "Expected LazyDistribution" in str(exc.value)
 
+    @pytest.mark.integration
     def test_complex_arithmetic_chains(self):
         """Test complex chains of arithmetic operations."""
         a = Symbolic("a", 0)
@@ -373,6 +396,7 @@ class TestEdgeCases:
         assert spec["type"] == "op"
         assert spec["op"] == "div"
 
+    @pytest.mark.integration
     def test_zero_parameters_edge_case(self):
         """Test model with observations but no parameters."""
         ctx = RecordingContext()
@@ -383,6 +407,7 @@ class TestEdgeCases:
         assert ctx.param_count == 0
         assert len(ctx.operations) == 1
 
+    @pytest.mark.integration
     def test_large_number_of_parameters(self):
         """Test model with many parameters."""
         ctx = RecordingContext()

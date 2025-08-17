@@ -12,6 +12,7 @@ import aleator
 from aleator import Gamma, Normal
 
 
+@pytest.mark.statistical
 class TestBetaBernoulliConjugate:
     """Rigorous test of Beta-Bernoulli conjugate model.
 
@@ -26,7 +27,6 @@ class TestBetaBernoulliConjugate:
     Var[θ|y] = (α + s)(β + n - s)/[(α + β + n)²(α + β + n + 1)]
     """
 
-    @pytest.mark.statistical
     @pytest.mark.slow
     @pytest.mark.parametrize(
         "sampler_type,n_samples",
@@ -134,6 +134,7 @@ class TestBetaBernoulliConjugate:
         assert mean == pytest.approx(5 / 9, rel=1e-6)
 
 
+@pytest.mark.statistical
 class TestNormalNormalConjugate:
     """Test Normal-Normal conjugate model with known variance.
 
@@ -148,7 +149,6 @@ class TestNormalNormalConjugate:
     μₙ = τₙ²(μ₀/τ₀² + n*ȳ/σ²)
     """
 
-    @pytest.mark.statistical
     @pytest.mark.slow
     @pytest.mark.parametrize("n_data", [10, 50, 100])
     def test_normal_posterior_recovery(self, n_data, statistical_validator, random_seed):
@@ -189,6 +189,7 @@ class TestNormalNormalConjugate:
         assert passed, f"Normal-Normal posterior validation failed: {message}"
 
 
+@pytest.mark.statistical
 class TestGammaPoissonConjugate:
     """Test Gamma-Poisson conjugate model.
 
@@ -199,7 +200,6 @@ class TestGammaPoissonConjugate:
     Posterior: λ|y ~ Gamma(α + Σyᵢ, β + n)
     """
 
-    @pytest.mark.statistical
     @pytest.mark.slow
     def test_gamma_poisson_posterior(self, statistical_validator, random_seed):
         """Test recovery of Gamma-Poisson posterior."""

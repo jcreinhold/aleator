@@ -210,6 +210,7 @@ class TestBetaBernoulliConjugate:
 
 
 @pytest.mark.slow
+@pytest.mark.statistical
 class TestNormalConjugate:
     """Test Normal model with conjugate prior (known variance case).
 
@@ -453,6 +454,7 @@ class TestMonteCarloError:
 
 
 @pytest.mark.slow
+@pytest.mark.statistical
 class TestUniformBeta:
     """Test Uniform distribution with Beta-distributed bounds.
 

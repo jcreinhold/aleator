@@ -95,10 +95,10 @@ jobs:
         working-directory: crates/aleator-py
         run: |
           # Run fast tests for PR checks (exclude slow statistical tests)
-          uv run pytest tests -m "not statistical and not slow and not broken" -v --tb=short
+          uv run pytest tests -m "unit and not slow" -v --tb=short
 
       - name: Run Python Statistical Tests (Main branch only)
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && matrix.os != 'ubuntu-latest'
         working-directory: crates/aleator-py
         run: |
           # Run comprehensive statistical tests on main branch

@@ -17,6 +17,7 @@ import aleator
 class TestDistributionBasics:
     """Test basic distribution operations."""
 
+    @pytest.mark.unit
     def test_normal_distribution(self):
         """Test Normal distribution creation and operations."""
         dist = aleator.normal(0.0, 1.0)
@@ -36,6 +37,7 @@ class TestDistributionBasics:
         assert isinstance(log_prob, float)
         assert log_prob < 0  # Log probability should be negative
 
+    @pytest.mark.unit
     def test_beta_distribution(self):
         """Test Beta distribution."""
         dist = aleator.beta(2.0, 3.0)
@@ -45,24 +47,28 @@ class TestDistributionBasics:
         log_prob = dist.log_prob(0.5)
         assert isinstance(log_prob, float)
 
+    @pytest.mark.unit
     def test_uniform_distribution(self):
         """Test Uniform distribution."""
         dist = aleator.uniform(0.0, 10.0)
         sample = dist.sample(seed=42)
         assert 0.0 <= sample < 10.0  # Uniform samples in [low, high)
 
+    @pytest.mark.unit
     def test_gamma_distribution(self):
         """Test Gamma distribution."""
         dist = aleator.gamma(2.0, 1.0)
         sample = dist.sample(seed=42)
         assert sample >= 0.0  # Gamma samples are positive
 
+    @pytest.mark.unit
     def test_bernoulli_distribution(self):
         """Test Bernoulli distribution."""
         dist = aleator.bernoulli(0.7)
         sample = dist.sample(seed=42)
         assert sample in [0.0, 1.0]  # Bernoulli returns 0 or 1
 
+    @pytest.mark.unit
     def test_categorical_distribution(self):
         """Test Categorical distribution."""
         dist = aleator.categorical([0.2, 0.5, 0.3])
@@ -73,35 +79,41 @@ class TestDistributionBasics:
 class TestDistributionProperties:
     """Test distribution property access."""
 
+    @pytest.mark.unit
     def test_normal_properties(self):
         """Test Normal distribution properties."""
         dist = aleator.Normal(3.0, 2.0)
         assert dist.mean == 3.0
         assert dist.std == 2.0
 
+    @pytest.mark.unit
     def test_beta_properties(self):
         """Test Beta distribution properties."""
         dist = aleator.Beta(2.0, 3.0)
         assert dist.alpha == 2.0
         assert dist.beta == 3.0
 
+    @pytest.mark.unit
     def test_uniform_properties(self):
         """Test Uniform distribution properties."""
         dist = aleator.Uniform(-1.0, 5.0)
         assert dist.low == -1.0
         assert dist.high == 5.0
 
+    @pytest.mark.unit
     def test_gamma_properties(self):
         """Test Gamma distribution properties."""
         dist = aleator.Gamma(2.0, 1.5)
         assert dist.shape == 2.0
         assert dist.rate == 1.5
 
+    @pytest.mark.unit
     def test_bernoulli_properties(self):
         """Test Bernoulli distribution properties."""
         dist = aleator.Bernoulli(0.7)
         assert dist.p == 0.7
 
+    @pytest.mark.unit
     def test_categorical_properties(self):
         """Test Categorical distribution properties."""
         probs = [0.2, 0.5, 0.3]
@@ -112,11 +124,13 @@ class TestDistributionProperties:
 class TestContextOperations:
     """Test Context functionality."""
 
+    @pytest.mark.unit
     def test_context_creation(self):
         """Test Context creation and basic usage."""
         ctx = aleator.Context()
         assert "Context" in repr(ctx)
 
+    @pytest.mark.unit
     def test_context_sampling(self):
         """Test sampling with Context."""
         ctx = aleator.Context()
@@ -129,6 +143,7 @@ class TestContextOperations:
         trace = ctx.get_trace()
         assert len(trace) == 1
 
+    @pytest.mark.unit
     def test_context_observation(self):
         """Test observations with Context."""
         ctx = aleator.Context()
@@ -142,6 +157,7 @@ class TestContextOperations:
         assert len(trace) == 0  # No parameters sampled, only observation recorded
         assert trace.total_log_prob < 0  # Observations contribute to log probability
 
+    @pytest.mark.unit
     def test_context_hierarchical_scopes(self):
         """Test hierarchical scoping."""
         ctx = aleator.Context()
@@ -161,6 +177,7 @@ class TestContextOperations:
         ctx.reset()
         assert len(ctx.get_trace()) == 0
 
+    @pytest.mark.unit
     def test_scope_context_manager(self):
         """Test scope context manager."""
         ctx = aleator.Context()
@@ -177,6 +194,7 @@ class TestContextOperations:
 class TestErrorHandling:
     """Test Python exception handling."""
 
+    @pytest.mark.unit
     def test_distribution_parameter_validation(self):
         """Test distribution parameter validation."""
         # Normal - negative std
@@ -197,6 +215,7 @@ class TestErrorHandling:
         with pytest.raises(ValueError, match="must be in"):
             aleator.bernoulli(1.1)
 
+    @pytest.mark.unit
     def test_categorical_validation(self):
         """Test Categorical distribution validation."""
         # Empty probabilities
@@ -207,6 +226,7 @@ class TestErrorHandling:
         with pytest.raises(ValueError):
             aleator.categorical([0.5, -0.2, 0.7])
 
+    @pytest.mark.unit
     def test_mcmc_parameter_validation(self):
         """Test MCMC parameter validation."""
         # Invalid step size
@@ -220,6 +240,7 @@ class TestErrorHandling:
 class TestMCMCOperations:
     """Test MCMC functionality."""
 
+    @pytest.mark.unit
     def test_mcmc_config_creation(self):
         """Test MCMCConfig creation and properties."""
         config = aleator.MCMCConfig()
@@ -234,6 +255,7 @@ class TestMCMCOperations:
         assert config.samples == 500
         assert config.seed == 42
 
+    @pytest.mark.unit
     def test_metropolis_hastings_creation(self):
         """Test MetropolisHastings sampler creation."""
         # Standard sampler
@@ -251,6 +273,7 @@ class TestMCMCOperations:
         assert auto_sampler.step_size == 0.0  # Sentinel for auto-tuned
         assert auto_sampler.is_adaptive
 
+    @pytest.mark.unit
     def test_simple_mcmc_sampling(self):
         """Test basic MCMC sampling."""
 
@@ -273,6 +296,7 @@ class TestMCMCOperations:
         assert hasattr(diag, "ess")
         assert hasattr(diag, "acceptance_rate")
 
+    @pytest.mark.unit
     def test_init_methods(self):
         """Test initialization methods."""
         # FromPrior
@@ -291,6 +315,7 @@ class TestMCMCOperations:
 class TestExecutionTrace:
     """Test execution trace functionality."""
 
+    @pytest.mark.unit
     def test_trace_basic_operations(self):
         """Test basic trace operations."""
         ctx = aleator.Context()
@@ -316,6 +341,7 @@ class TestExecutionTrace:
             assert hasattr(site, "log_prob")
             assert hasattr(site, "is_observed")
 
+    @pytest.mark.unit
     def test_trace_log_prob(self):
         """Test trace log probability calculation."""
         ctx = aleator.Context()
@@ -330,6 +356,7 @@ class TestExecutionTrace:
 class TestPythonSpecificBehavior:
     """Test Python-specific behavior and idioms."""
 
+    @pytest.mark.unit
     def test_repr_and_str(self):
         """Test string representations follow Python conventions."""
         # Distributions
@@ -346,6 +373,7 @@ class TestPythonSpecificBehavior:
         repr_str = repr(config)
         assert "MCMCConfig" in repr_str
 
+    @pytest.mark.unit
     def test_property_access(self):
         """Test property access works as expected."""
         # Distribution properties
@@ -362,6 +390,7 @@ class TestPythonSpecificBehavior:
         with pytest.raises(AttributeError, match="attribute 'step_size' of .* objects is not writable"):
             sampler.step_size = 0.2
 
+    @pytest.mark.unit
     def test_module_attributes(self):
         """Test module-level attributes."""
         # Version info
@@ -378,6 +407,7 @@ class TestPythonSpecificBehavior:
 class TestMemoryManagement:
     """Test memory management and GC interaction."""
 
+    @pytest.mark.unit
     def test_no_memory_leaks(self):
         """Test that objects are properly garbage collected."""
         # Create and destroy many objects

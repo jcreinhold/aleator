@@ -109,7 +109,6 @@ markers = [
   "broken: Known broken tests (NUTS bug)",
   "integration: Component integration tests (<1s)",
   "slow: Tests taking >1 second",
-  "slow: marks tests as slow (deselect with '-m \"not slow\"')",
   "statistical: Statistical validation tests (slow)",
   "system: End-to-end system tests",
   "unit: Fast unit tests (<100ms)",

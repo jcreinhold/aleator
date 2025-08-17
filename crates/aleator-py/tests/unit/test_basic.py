@@ -1,10 +1,12 @@
 """Basic tests for aleator Python bindings."""
 
 import numpy as np
+import pytest
 
 import aleator
 
 
+@pytest.mark.unit
 def test_distributions_creation():
     """Test that distributions can be created."""
     # Normal distribution
@@ -43,6 +45,7 @@ def test_distributions_creation():
     assert len(dist.probs) == 3
 
 
+@pytest.mark.unit
 def test_distribution_sampling():
     """Test sampling from distributions."""
     # Normal
@@ -71,6 +74,7 @@ def test_distribution_sampling():
     assert 0 <= sample < 3
 
 
+@pytest.mark.unit
 def test_distribution_log_prob():
     """Test log probability calculations."""
     # Normal
@@ -89,6 +93,7 @@ def test_distribution_log_prob():
     assert dist.log_prob(1.0) > dist.log_prob(0.0)  # Should favor 1
 
 
+@pytest.mark.unit
 def test_context_basic():
     """Test basic context functionality."""
     ctx = aleator.Context()
@@ -109,6 +114,7 @@ def test_context_basic():
     assert trace.total_log_prob < 0  # Log prob includes observations
 
 
+@pytest.mark.unit
 def test_context_reproducibility():
     """Test context reproducibility through distribution seeding."""
     aleator.Context()
@@ -124,6 +130,7 @@ def test_context_reproducibility():
     assert x1 == x2
 
 
+@pytest.mark.unit
 def test_mcmc_basic():
     """Test basic MCMC functionality."""
 
@@ -153,6 +160,7 @@ def test_mcmc_basic():
     assert 0.5 < mean < 0.9
 
 
+@pytest.mark.unit
 def test_smc_basic():
     """Test basic SMC functionality."""
 
@@ -185,6 +193,7 @@ def test_smc_basic():
     assert 0.6 < result.mean < 0.95
 
 
+@pytest.mark.unit
 def test_hierarchical_addresses():
     """Test hierarchical address scoping."""
     ctx = aleator.Context()

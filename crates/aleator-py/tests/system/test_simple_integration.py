@@ -10,6 +10,7 @@ from aleator.lazy_distributions import Normal
 from aleator.recording_context import RecordingContext
 
 
+@pytest.mark.system
 def test_simple_normal_model():
     """Test a simple normal model without constrained parameters."""
     print("Testing Simple Normal Model")
@@ -79,6 +80,7 @@ def test_simple_normal_model():
     print("\n✅ Simple normal model test PASSED!")
 
 
+@pytest.mark.system
 def test_two_parameter_model():
     """Test a model with two unconstrained parameters."""
     print("\nTesting Two-Parameter Model")
@@ -131,6 +133,7 @@ def test_two_parameter_model():
 
 
 @pytest.mark.slow
+@pytest.mark.system
 def test_dependent_parameters():
     """Test a model with dependent parameters."""
     print("\nTesting Dependent Parameters")
