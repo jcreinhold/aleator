@@ -26,7 +26,7 @@ pub fn batch_ln(values: &mut [f64]) {
     }
     #[cfg(not(target_feature = "avx2"))]
     {
-        batch_ln_scalar(values)
+        batch_ln_scalar(values);
     }
 }
 
