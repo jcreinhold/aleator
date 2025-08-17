@@ -676,6 +676,68 @@ impl CovarianceMatrix {
         Ok(result)
     }
 
+    /// Sample from multivariate normal distribution.
+    /// Given standard normal samples z, produces sample from N(0, M).
+    ///
+    /// # Arguments
+    /// * `z` - Standard normal samples (one per dimension)
+    /// * `result` - Output vector for the sample
+    pub fn sample_mvn(&mut self, z: &[f64], result: &mut [f64]) {
+        let dim = self.dim();
+        debug_assert_eq!(z.len(), dim, "Sample dimension mismatch");
+        debug_assert_eq!(result.len(), dim, "Result dimension mismatch");
+
+        // Compute L * z where L is Cholesky factor
+        match self {
+            Self::Small(c) => {
+                if let Ok(chol) = c.cholesky_factor() {
+                    result.fill(0.0);
+                    for i in 0..dim {
+                        let mut sum = 0.0;
+                        for j in 0..=i {
+                            let idx = packed_index(i, j);
+                            if let Some(&l_ij) = chol.get(idx) {
+                                sum += l_ij * z.get(j).copied().unwrap_or(0.0);
+                            }
+                        }
+                        if let Some(r) = result.get_mut(i) {
+                            *r = sum;
+                        }
+                    }
+                }
+            }
+            Self::Large(c) => {
+                if let Ok(chol) = c.cholesky_factor() {
+                    result.fill(0.0);
+                    for i in 0..dim {
+                        let mut sum = 0.0;
+                        for j in 0..=i {
+                            let idx = i * dim + j;
+                            if let Some(&l_ij) = chol.get(idx) {
+                                sum += l_ij * z.get(j).copied().unwrap_or(0.0);
+                            }
+                        }
+                        if let Some(r) = result.get_mut(i) {
+                            *r = sum;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Compute Mahalanobis distance: sqrt(x^T * M^(-1) * x)
+    ///
+    /// # Errors
+    /// Returns error if matrix is singular or Cholesky decomposition fails.
+    pub fn mahalanobis_distance(&mut self, x: &[f64]) -> Result<f64, LinalgError> {
+        // Compute x^T * M^(-1) * x
+        let quadratic_form = self.quadratic_form_inv(x)?;
+
+        // Return the square root (the actual distance)
+        Ok(quadratic_form.sqrt())
+    }
+
     /// Sample from multivariate normal with mean zero and covariance M.
     /// Returns a sample p ~ N(0, M).
     ///

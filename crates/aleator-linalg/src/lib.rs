@@ -39,10 +39,20 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 
 pub mod cholesky;
+pub mod cholesky_blocked;
 pub mod cholesky_updates;
 pub mod error;
 pub mod matrix;
+
+#[cfg(feature = "simd")]
+pub mod ops_simd;
+
+#[cfg(feature = "simd")]
+pub use ops_simd as ops;
+
+#[cfg(not(feature = "simd"))]
 pub mod ops;
+
 pub mod vector;
 pub mod workspace;
 

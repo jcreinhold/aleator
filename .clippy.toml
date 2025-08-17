@@ -6,11 +6,17 @@ disallowed-names = []
 # Allow larger functions in tests
 too-many-lines-threshold = 150
 
-# Allow more arguments for mathematical functions 
-too-many-arguments-threshold = 8
-
 # Allow larger types for complex mathematical structures
 type-complexity-threshold = 500
 
-# Cognitive complexity is fine for mathematical algorithms
+
+# Increase threshold for too many arguments (JIT compiler functions can be complex)
+too-many-arguments-threshold = 10
+
+# Increase cognitive complexity threshold for mathematical functions
 cognitive-complexity-threshold = 50
+
+# Allow expect/unwrap/panic in tests
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-unwrap-in-tests = true

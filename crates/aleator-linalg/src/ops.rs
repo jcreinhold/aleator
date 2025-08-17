@@ -16,6 +16,8 @@
 //! - `gemv`: For applying Cholesky factor
 //! - `outer_product_update`: For covariance updates
 
+#![allow(dead_code)]
+
 use tracing::{instrument, trace};
 
 /// Compute y = a*x + b*y (AXPY operation).
@@ -188,6 +190,60 @@ pub fn outer_product_update(
     }
 }
 
+/// Solve triangular system: L * x = b or L' * x = b.
+///
+/// Why needed? Core operation for solving with Cholesky factors.
+/// Why separate? Can optimize for triangular structure.
+#[inline]
+pub fn solve_triangular(
+    l: &[f64],     // Triangular matrix in row-major order
+    b: &[f64],     // Right-hand side
+    x: &mut [f64], // Solution vector
+    n: usize,      // Matrix dimension
+    lower: bool,   // true for lower triangular, false for upper
+) {
+    debug_assert_eq!(l.len(), n.saturating_mul(n), "Matrix size mismatch");
+    debug_assert_eq!(b.len(), n, "RHS size mismatch");
+    debug_assert_eq!(x.len(), n, "Solution size mismatch");
+
+    if lower {
+        // Forward substitution for L * x = b
+        for i in 0..n {
+            let mut sum = b.get(i).copied().unwrap_or(0.0);
+            let row_start = i.saturating_mul(n);
+
+            for j in 0..i {
+                let idx = row_start.saturating_add(j);
+                if let (Some(&lij), Some(&xj)) = (l.get(idx), x.get(j)) {
+                    sum -= lij * xj;
+                }
+            }
+
+            let diag_idx = row_start.saturating_add(i);
+            if let (Some(&lii), Some(xi)) = (l.get(diag_idx), x.get_mut(i)) {
+                *xi = sum / lii;
+            }
+        }
+    } else {
+        // Backward substitution for L' * x = b
+        for i in (0..n).rev() {
+            let mut sum = b.get(i).copied().unwrap_or(0.0);
+
+            for j in i.saturating_add(1)..n {
+                let idx = j.saturating_mul(n).saturating_add(i);
+                if let (Some(&lji), Some(&xj)) = (l.get(idx), x.get(j)) {
+                    sum -= lji * xj;
+                }
+            }
+
+            let diag_idx = i.saturating_mul(n).saturating_add(i);
+            if let (Some(&lii), Some(xi)) = (l.get(diag_idx), x.get_mut(i)) {
+                *xi = sum / lii;
+            }
+        }
+    }
+}
+
 /// Add regularization to diagonal: C\[i,i\] += epsilon.
 ///
 /// Why needed? Ensures positive definiteness for Cholesky decomposition.
@@ -206,20 +262,16 @@ pub fn add_diagonal(c: &mut [f64], epsilon: f64, n: usize) {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::indexing_slicing, clippy::unwrap_used)]
-    use super::*;
-    use approx::assert_relative_eq;
-
     #[test]
     fn test_axpy() {
         let x = vec![1.0, 2.0, 3.0];
         let mut y = vec![4.0, 5.0, 6.0];
 
-        axpy(2.0, &x, 3.0, &mut y);
+        super::axpy(2.0, &x, 3.0, &mut y);
 
-        assert_relative_eq!(y[0], 2.0f64.mul_add(1.0, 3.0 * 4.0)); // 14.0
-        assert_relative_eq!(y[1], 2.0f64.mul_add(2.0, 3.0 * 5.0)); // 19.0
-        assert_relative_eq!(y[2], 2.0f64.mul_add(3.0, 3.0 * 6.0)); // 24.0
+        approx::assert_relative_eq!(y[0], 2.0f64.mul_add(1.0, 3.0 * 4.0)); // 14.0
+        approx::assert_relative_eq!(y[1], 2.0f64.mul_add(2.0, 3.0 * 5.0)); // 19.0
+        approx::assert_relative_eq!(y[2], 2.0f64.mul_add(3.0, 3.0 * 6.0)); // 24.0
     }
 
     #[test]
@@ -227,9 +279,9 @@ mod tests {
         let x = vec![1.0, 2.0, 3.0];
         let y = vec![4.0, 5.0, 6.0];
 
-        let result = dot(&x, &y);
+        let result = super::dot(&x, &y);
 
-        assert_relative_eq!(result, 3.0f64.mul_add(6.0, 1.0f64.mul_add(4.0, 2.0 * 5.0))); // 32.0
+        approx::assert_relative_eq!(result, 3.0f64.mul_add(6.0, 1.0f64.mul_add(4.0, 2.0 * 5.0))); // 32.0
     }
 
     #[test]
@@ -242,13 +294,13 @@ mod tests {
         let x = vec![5.0, 6.0];
         let mut y = vec![7.0, 8.0];
 
-        gemv(2.0, &a, &x, 3.0, &mut y, 2);
+        super::gemv(2.0, &a, &x, 3.0, &mut y, 2);
 
         // y = 2.0 * A * x + 3.0 * y
         // A * x = [1*5 + 2*6, 3*5 + 4*6] = [17, 39]
         // Result = 2.0 * [17, 39] + 3.0 * [7, 8] = [34, 78] + [21, 24] = [55, 102]
-        assert_relative_eq!(y[0], 55.0);
-        assert_relative_eq!(y[1], 102.0);
+        approx::assert_relative_eq!(y[0], 55.0);
+        approx::assert_relative_eq!(y[1], 102.0);
     }
 
     #[test]
@@ -256,14 +308,14 @@ mod tests {
         let mut c = vec![0.0; 4]; // 2x2 matrix
         let x = vec![2.0, 3.0];
 
-        outer_product_update(&mut c, &x, 0.5, 2);
+        super::outer_product_update(&mut c, &x, 0.5, 2);
 
         // C += 0.5 * x * x'
         // x * x' = [[4, 6], [6, 9]]
         // 0.5 * x * x' = [[2, 3], [3, 4.5]]
-        assert_relative_eq!(c[0], 2.0); // C[0,0]
-        assert_relative_eq!(c[1], 3.0); // C[0,1]
-        assert_relative_eq!(c[2], 3.0); // C[1,0]
-        assert_relative_eq!(c[3], 4.5); // C[1,1]
+        approx::assert_relative_eq!(c[0], 2.0); // C[0,0]
+        approx::assert_relative_eq!(c[1], 3.0); // C[0,1]
+        approx::assert_relative_eq!(c[2], 3.0); // C[1,0]
+        approx::assert_relative_eq!(c[3], 4.5); // C[1,1]
     }
 }

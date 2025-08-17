@@ -10,6 +10,8 @@
 //! - **Graceful degradation**: Automatic fallback to scalar on unsupported platforms
 //! - **Cache-aware**: Process data in chunks that fit L1 cache
 
+pub mod linalg;
+
 #[cfg(target_arch = "aarch64")]
 mod aarch64;
 #[cfg(target_arch = "x86_64")]
