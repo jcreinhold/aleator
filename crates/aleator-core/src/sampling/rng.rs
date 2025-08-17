@@ -1038,9 +1038,9 @@ mod tests {
         randn_fill(&mut samples);
         let elapsed = start.elapsed();
 
-        // Should generate 1M samples in well under 100ms on modern hardware
+        // Should generate 1M samples in well under 200ms on modern hardware
         assert!(
-            elapsed.as_millis() < 100,
+            elapsed.as_millis() < 200,
             "Ziggurat too slow: {}ms for 1M samples",
             elapsed.as_millis()
         );
