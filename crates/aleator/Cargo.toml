@@ -34,7 +34,6 @@ aleator-simd = { path = "../aleator-simd", version = "0.1.0" }
 aleator-smc = { path = "../aleator-smc", version = "0.1.0" }
 fastrand = { workspace = true }
 thiserror = { workspace = true }
-tracy-client = { workspace = true, optional = true, features = ["enable"] }
 
 [dev-dependencies]
 approx = { workspace = true }

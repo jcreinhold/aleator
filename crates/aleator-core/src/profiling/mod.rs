@@ -43,7 +43,7 @@ pub use tracy::*;
 ///
 /// # Examples
 /// ```
-/// # use aleator::profile_zone;
+/// # use aleator_core::profile_zone;
 /// # fn evaluate_proposal(_trace: &(), _value: f64) -> f64 { 0.0 }
 /// # let trace = ();
 /// # let value = 1.0;
@@ -68,7 +68,7 @@ macro_rules! profile_zone {
 ///
 /// # Examples
 /// ```
-/// # use aleator::zone_guard;
+/// # use aleator_core::zone_guard;
 /// let _zone = zone_guard!("long_operation");
 /// // ... code ...
 /// drop(_zone); // Explicit end
@@ -94,7 +94,7 @@ macro_rules! zone_guard {
 ///
 /// # Examples
 /// ```
-/// # use aleator::profile_zone_if;
+/// # use aleator_core::profile_zone_if;
 /// # fn expensive_operation() {}
 /// # let i = 1000;
 /// profile_zone_if!(i % 1000 == 0, "sampled_iteration", {
@@ -121,7 +121,7 @@ macro_rules! profile_zone_if {
 ///
 /// # Examples
 /// ```
-/// # use aleator::profile_frame;
+/// # use aleator_core::profile_frame;
 /// // Simple frame mark
 /// profile_frame!();
 ///
@@ -153,7 +153,7 @@ macro_rules! profile_frame {
 ///
 /// # Examples
 /// ```
-/// # use aleator::profile_plot;
+/// # use aleator_core::profile_plot;
 /// # let acceptance_rate = 0.85;
 /// profile_plot!("acceptance_rate", acceptance_rate);
 /// profile_plot!("log_prob", -2534.7);
@@ -173,7 +173,7 @@ macro_rules! profile_plot {
 ///
 /// # Examples
 /// ```
-/// # use aleator::profile_thread_name;
+/// # use aleator_core::profile_thread_name;
 /// profile_thread_name!("mcmc_chain_0");
 /// profile_thread_name!("worker_thread");
 /// ```

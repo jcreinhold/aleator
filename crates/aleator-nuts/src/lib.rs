@@ -32,9 +32,6 @@
 //! let result = sampler.run(initial_position, 150, 200, &adapter);
 //! ```
 
-// Profiling support
-mod profiling;
-
 pub mod algorithm;
 pub mod diagnostics;
 pub mod dual_averaging;

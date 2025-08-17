@@ -526,7 +526,7 @@ impl MetropolisHastings {
         }
 
         for i in 0..total_iterations {
-            crate::profile_zone!("mcmc_iter", {
+            aleator_core::profile_zone!("mcmc_iter", {
                 // Store sample after warmup (current state, regardless of whether we update)
                 // Apply thinning: only store every nth sample
                 if i >= config.warmup {
@@ -783,7 +783,7 @@ impl MetropolisHastings {
                 // No step size finalization needed - using fixed step sizes throughout
 
                 // Mark frame boundary for tracy iteration timing
-                crate::profile_frame!();
+                aleator_core::profile_frame!();
             }); // End mcmc_iter zone
         }
 
@@ -1101,10 +1101,10 @@ impl MetropolisHastings {
     where
         F: Fn(&mut MCMCContext) -> Result<f64, ContextError>,
     {
-        crate::profile_zone!("mcmc_eval", {
+        aleator_core::profile_zone!("mcmc_eval", {
             // Create delta for potential rollback - O(1) operation
             let delta_start = std::time::Instant::now();
-            let delta = crate::profile_zone!("delta_create", {
+            let delta = aleator_core::profile_zone!("delta_create", {
                 template_trace.create_proposal_delta(parameter_address).ok_or_else(|| {
                     InferenceError::ParameterNotFound(ParameterNotFoundError {
                         parameter: parameter_address.to_string(),
@@ -1124,7 +1124,7 @@ impl MetropolisHastings {
             // Update parameter value directly in trace
             // We use a dummy log_prob value since it will be recomputed during replay
             let apply_start = std::time::Instant::now();
-            crate::profile_zone!("value_update", {
+            aleator_core::profile_zone!("value_update", {
                 // Use the old log_prob temporarily - it will be updated during replay
                 template_trace
                     .update_value(parameter_address, parameter_value, delta.old_log_prob)
@@ -1144,16 +1144,16 @@ impl MetropolisHastings {
             );
 
             // Create replay context for in-place replay optimization
-            let mut replay_ctx = crate::profile_zone!("replay_ctx_create", MCMCContext::new());
+            let mut replay_ctx = aleator_core::profile_zone!("replay_ctx_create", MCMCContext::new());
 
             // Enable in-place replay mode - NO CLONE!
-            crate::profile_zone!("replay_set_trace", {
+            aleator_core::profile_zone!("replay_set_trace", {
                 replay_ctx.set_replay_trace_inplace(template_trace);
             });
 
             // Run the program to recompute log probabilities IN-PLACE
             let replay_start = std::time::Instant::now();
-            let _output = crate::profile_zone!("program_replay", {
+            let _output = aleator_core::profile_zone!("program_replay", {
                 program(&mut replay_ctx).map_err(|e| {
                     InferenceError::ProgramExecution(ProgramExecutionError {
                         context: "Failed to run replay program",
@@ -1214,7 +1214,7 @@ impl MetropolisHastings {
     where
         F: Fn(&mut MCMCContext) -> Result<f64, ContextError>,
     {
-        crate::profile_zone!("mcmc_eval_optimized", {
+        aleator_core::profile_zone!("mcmc_eval_optimized", {
             tracing::trace!(
                 parameter = %delta.address,
                 "Using pre-computed delta (eliminated redundant hash lookup)"
@@ -1223,7 +1223,7 @@ impl MetropolisHastings {
             // Update parameter value directly in trace
             // We use a dummy log_prob value since it will be recomputed during replay
             let apply_start = std::time::Instant::now();
-            crate::profile_zone!("value_update", {
+            aleator_core::profile_zone!("value_update", {
                 // Use the old log_prob temporarily - it will be updated during replay
                 template_trace
                     .update_value(&delta.address, parameter_value, delta.old_log_prob)
@@ -1243,16 +1243,16 @@ impl MetropolisHastings {
             );
 
             // Create replay context for in-place replay optimization
-            let mut replay_ctx = crate::profile_zone!("replay_ctx_create", MCMCContext::new());
+            let mut replay_ctx = aleator_core::profile_zone!("replay_ctx_create", MCMCContext::new());
 
             // Enable in-place replay mode - NO CLONE!
-            crate::profile_zone!("replay_set_trace", {
+            aleator_core::profile_zone!("replay_set_trace", {
                 replay_ctx.set_replay_trace_inplace(template_trace);
             });
 
             // Run the program to recompute log probabilities IN-PLACE
             let replay_start = std::time::Instant::now();
-            let _output = crate::profile_zone!("program_replay", {
+            let _output = aleator_core::profile_zone!("program_replay", {
                 program(&mut replay_ctx).map_err(|e| {
                     InferenceError::ProgramExecution(ProgramExecutionError {
                         context: "Failed to run replay program",

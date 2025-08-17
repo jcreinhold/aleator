@@ -33,9 +33,6 @@
 //! let result = sampler.sample(&model)?;
 //! ```
 
-// Profiling support
-mod profiling;
-
 pub mod adaptive;
 pub mod algorithm;
 pub mod auto_tuning;

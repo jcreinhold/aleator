@@ -18,8 +18,7 @@ pub mod math;
 pub mod sampling;
 pub mod types;
 
-// Internal modules
-#[doc(hidden)]
+// Profiling support
 pub mod profiling;
 
 /// Internal test utilities module

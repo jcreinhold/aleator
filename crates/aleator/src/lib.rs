@@ -1,30 +1,3 @@
-// Temporarily disabled - README examples need updating for current API
-// #![doc = include_str!("../../README.md")]
-#![warn(missing_docs)]
-// Allowed per repository standards (see docs/contributing/clippy.md)
-#![allow(clippy::module_name_repetitions)] // Common in Rust libraries
-// Mathematical code often requires float comparisons
-#![allow(clippy::float_cmp)]
-// Some indexing is bounds-checked elsewhere
-#![allow(clippy::indexing_slicing)]
-// Panic/expect/unwrap are allowed in specific contexts with justification
-#![allow(clippy::panic)]
-#![allow(clippy::expect_used)]
-#![allow(clippy::unwrap_used)]
-// Todo is fine for incomplete features
-#![allow(clippy::todo)]
-// Mathematical constants approximations are intentional
-#![allow(clippy::approx_constant)]
-// Many mathematical operations have known safe bounds
-#![allow(clippy::arithmetic_side_effects)]
-// Long literals in mathematical code are fine
-#![allow(clippy::unreadable_literal)]
-// Missing errors/panics docs - will fix critical ones individually
-#![allow(clippy::missing_errors_doc)]
-#![allow(clippy::missing_panics_doc)]
-// must_use is optional for builder patterns
-#![allow(clippy::return_self_not_must_use)]
-
 //! # Aleator: Probabilistic Programming for Software Engineering
 //!
 //! Aleator is a Rust probabilistic programming language (PPL) crate designed for
@@ -50,8 +23,9 @@ pub use aleator_mcmc as metropolis_hastings;
 // Re-export NUTS from aleator-nuts
 pub use aleator_nuts as nuts;
 
-// Legacy profiling module (may need to be refactored)
-pub mod profiling;
+// Re-export profiling macros from aleator-core
+#[cfg(feature = "tracy")]
+pub use aleator_core::{profile_frame, profile_plot, profile_thread_name, profile_zone, profile_zone_if, zone_guard};
 
 // Re-export core functionality from aleator-core
 pub use aleator_core::distributions::{

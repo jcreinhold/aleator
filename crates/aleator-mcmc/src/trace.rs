@@ -288,7 +288,7 @@ impl ExecutionTrace {
     /// Returns `ContextError::TraceUpdateFailed` if the parameter was not found.
     #[inline]
     pub fn update_value(&mut self, address: &Address, new_value: f64, new_log_prob: f64) -> Result<(), ContextError> {
-        crate::profile_zone!("trace_update", {
+        aleator_core::profile_zone!("trace_update", {
             // Fast path: linear scan for first 32 (usually finds it)
             for (a, v, lp, _) in self.parameters.iter_mut().take(INLINE_PARAM_CAPACITY) {
                 if a == address {
@@ -388,7 +388,7 @@ impl ExecutionTrace {
     /// pre-proposal value, enabling efficient accept/reject decisions.
     #[inline]
     pub fn create_proposal_delta(&self, address: &Address) -> Option<ProposalDelta> {
-        crate::profile_zone!("delta_create", {
+        aleator_core::profile_zone!("delta_create", {
             self.get_parameter(address).map(|(addr, value, log_prob, _)| {
                 trace!(
                     address = %addr,
@@ -506,7 +506,7 @@ impl ExecutionTrace {
         &self,
         address: &Address,
     ) -> Option<(SampleSite, super::exact_conditional::CompactDistribution, ProposalDelta)> {
-        crate::profile_zone!("get_mcmc_info", {
+        aleator_core::profile_zone!("get_mcmc_info", {
             self.get_parameter(address)
                 .map(|(addr, value, log_prob, compact_dist)| {
                     let site = SampleSite {

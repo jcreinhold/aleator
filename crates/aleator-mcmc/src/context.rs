@@ -201,7 +201,7 @@ impl MCMCContext {
         A: IntoAddress,
         D: Distribution,
     {
-        crate::profile_zone!("ctx_sample", {
+        aleator_core::profile_zone!("ctx_sample", {
             let full_address = self.make_address_from_addr(address.into_address());
 
             // Check replay mode
@@ -239,7 +239,7 @@ impl MCMCContext {
                 ReplayMode::Clone => {
                     // Clone-based replay (current implementation)
                     if let Some(replay) = &self.replay_trace
-                        && let Some(site) = crate::profile_zone!("ctx_sample_replay", replay.get(&full_address))
+                        && let Some(site) = aleator_core::profile_zone!("ctx_sample_replay", replay.get(&full_address))
                     {
                         let value = site.value;
                         let log_prob = distribution.log_prob(value);
@@ -297,7 +297,7 @@ impl MCMCContext {
             }
 
             // Sample new value
-            let value = crate::profile_zone!("ctx_sample_fresh", distribution.sample(&mut self.rng));
+            let value = aleator_core::profile_zone!("ctx_sample_fresh", distribution.sample(&mut self.rng));
             let log_prob = distribution.log_prob(value);
 
             debug!(
@@ -333,7 +333,7 @@ impl MCMCContext {
         A: IntoAddress,
         D: Distribution,
     {
-        crate::profile_zone!("ctx_observe", {
+        aleator_core::profile_zone!("ctx_observe", {
             let full_address = self.make_address_from_addr(address.into_address());
 
             // In-place replay mode for observations
@@ -556,7 +556,7 @@ impl MCMCContext {
             total_len = total_len.saturating_add(component.as_str().len()).saturating_add(1); // +1 for '/' separator
         }
 
-        crate::profile_zone!("addr_build", {
+        aleator_core::profile_zone!("addr_build", {
             // Allocate exactly the right amount of space (no reallocation needed)
             let mut combined = String::with_capacity(total_len);
 
@@ -685,7 +685,7 @@ impl MCMCContext {
     where
         D: Distribution,
     {
-        crate::profile_zone!("ctx_observe_many", {
+        aleator_core::profile_zone!("ctx_observe_many", {
             // Handle in-place replay mode specially for maximum performance
             if self.replay_mode == ReplayMode::InPlace
                 && let Some(trace_ptr) = self.replay_trace_ptr
