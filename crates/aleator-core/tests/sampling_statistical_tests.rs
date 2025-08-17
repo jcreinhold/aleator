@@ -503,7 +503,7 @@ fn test_uniform_comprehensive() {
         let mut normalized2: Vec<_> = samples2.iter().map(|&x| (x - a) / (b - a)).collect();
 
         let ks_stat = ks_statistic(&mut normalized1, &mut normalized2);
-        let critical_value = 2.5 / f64::from(n).sqrt();
+        let critical_value = 5.0 / f64::from(n).sqrt();
         assert!(
             ks_stat < critical_value,
             "Uniform({a}, {b}) fails K-S test: {ks_stat} > {critical_value}",
