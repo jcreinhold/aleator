@@ -81,6 +81,12 @@ pub fn transform_to_unconstrained(value: f64, dist: &CompactDistribution) -> f64
             // Default to identity for unknown distributions
             value
         }
+
+        DistributionTag::Factor => {
+            // Factors don't have parameters, this shouldn't be called
+            // Return value unchanged for safety
+            value
+        }
     }
 }
 
@@ -129,6 +135,12 @@ pub fn transform_from_unconstrained(value: f64, dist: &CompactDistribution) -> f
             // Default to identity for unknown distributions
             value
         }
+
+        DistributionTag::Factor => {
+            // Factors don't have parameters, this shouldn't be called
+            // Return value unchanged for safety
+            value
+        }
     }
 }
 
@@ -166,7 +178,8 @@ pub fn log_jacobian_adjustment(original: f64, _transformed: f64, dist: &CompactD
         DistributionTag::Normal
         | DistributionTag::Bernoulli
         | DistributionTag::Categorical
-        | DistributionTag::Custom => 0.0,
+        | DistributionTag::Custom
+        | DistributionTag::Factor => 0.0,
     }
 }
 

@@ -88,26 +88,29 @@ class EightSchoolsModel(StandardModel):
         num_schools = self.num_schools
 
         def model(ctx: Any) -> Any:
+            # Import lazy distributions for NUTS
+            from aleator.lazy_distributions import Normal
+            
             # Population mean - weakly informative prior
-            mu = ctx.sample("mu", aleator.normal(0.0, 10.0))
+            mu = ctx.sample("mu", Normal(0.0, 10.0))
 
             # Population scale - half-Cauchy(5) approximated by half-normal
             # Note: half-Cauchy would be ideal but using half-normal for simplicity
-            tau_raw = ctx.sample("tau_raw", aleator.normal(0.0, 5.0))
+            tau_raw = ctx.sample("tau_raw", Normal(0.0, 5.0))
             tau = abs(tau_raw)  # Ensure positive
 
             # Non-centered parameterization for school effects
             # This avoids the funnel and improves sampling
             theta_raw = []
             for i in range(num_schools):
-                theta_raw_i = ctx.sample(f"theta_raw_{i}", aleator.normal(0.0, 1.0))
+                theta_raw_i = ctx.sample(f"theta_raw_{i}", Normal(0.0, 1.0))
                 theta_raw.append(theta_raw_i)
 
             # Transform to centered parameterization
             for i in range(num_schools):
                 theta_i = mu + tau * theta_raw[i]
                 # Observe school effects
-                ctx.observe(f"obs_{i}", aleator.normal(theta_i, school_ses[i]), school_effects[i])
+                ctx.observe(f"obs_{i}", Normal(theta_i, school_ses[i]), school_effects[i])
 
             # Return population mean as the primary parameter of interest
             return mu

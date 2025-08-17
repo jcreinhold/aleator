@@ -39,12 +39,12 @@ impl Value {
         // For now, compute as sin(x) / cos(x)
         match builder {
             Some(ref mut b) => {
-                let sin_val = self.clone().sin(Some(b));
+                let sin_val = self.sin(Some(b));
                 let cos_val = self.cos(Some(b));
                 sin_val.binary_op(cos_val, &OpType::Div, Some(b))
             }
             None => {
-                let sin_val = self.clone().sin(None);
+                let sin_val = self.sin(None);
                 let cos_val = self.cos(None);
                 sin_val.binary_op(cos_val, &OpType::Div, None)
             }
@@ -114,11 +114,11 @@ mod tests {
     fn test_pythagorean_identity() {
         // sin²(x) + cos²(x) = 1
         let x = Value::immediate(0.7);
-        let sin_x = x.clone().sin(None);
+        let sin_x = x.sin(None);
         let cos_x = x.cos(None);
 
-        let sin_squared = sin_x.clone() * sin_x;
-        let cos_squared = cos_x.clone() * cos_x;
+        let sin_squared = sin_x * sin_x;
+        let cos_squared = cos_x * cos_x;
         let sum = sin_squared + cos_squared;
 
         assert!((sum.into_immediate() - 1.0).abs() < 1e-10);
@@ -130,12 +130,12 @@ mod tests {
 
         // sin(0) = 0, cos(0) = 1
         let zero = Value::immediate(0.0);
-        assert!(zero.clone().sin(None).into_immediate().abs() < 1e-10);
+        assert!(zero.sin(None).into_immediate().abs() < 1e-10);
         assert!((zero.cos(None).into_immediate() - 1.0).abs() < 1e-10);
 
         // sin(π/6) = 0.5, cos(π/6) = √3/2
         let pi_6 = Value::immediate(std::f64::consts::PI / 6.0);
-        assert!((pi_6.clone().sin(None).into_immediate() - 0.5).abs() < 1e-10);
+        assert!((pi_6.sin(None).into_immediate() - 0.5).abs() < 1e-10);
         assert!((pi_6.cos(None).into_immediate() - (3.0_f64.sqrt() / 2.0)).abs() < 1e-10);
     }
 }

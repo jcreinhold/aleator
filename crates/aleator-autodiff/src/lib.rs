@@ -99,7 +99,7 @@ pub(crate) mod test_utils {
         fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
             use crate::api::distributions::normal;
             let x = ctx.sample("x", &normal(0.0, 1.0))?;
-            ctx.observe("y", &normal(x.clone(), 1.0), self.value)?;
+            ctx.observe("y", &normal(x, 1.0), self.value)?;
             Ok(x.as_f64())
         }
     }

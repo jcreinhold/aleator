@@ -125,7 +125,7 @@ impl Program<GradientContext> for BetaBernoulliModel {
             let obs_value = if observation { 1.0 } else { 0.0 };
 
             // Create Bernoulli distribution with parameter theta
-            let bernoulli_dist = normal(theta.clone(), Value::from(0.1)); // Using normal as Bernoulli proxy
+            let bernoulli_dist = normal(theta, Value::from(0.1)); // Using normal as Bernoulli proxy
             ctx.observe(format!("obs_{i}"), &bernoulli_dist, obs_value)?;
 
             if let Ok(mut tracer) = self.tracer.lock() {
@@ -173,7 +173,7 @@ impl Program<GradientContext> for NormalModel {
         }
 
         // Observe data from Normal(mu, 1)
-        ctx.observe(auto(), &normal(mu.clone(), 1.0), self.observation)?;
+        ctx.observe(auto(), &normal(mu, 1.0), self.observation)?;
 
         Ok(mu)
     }

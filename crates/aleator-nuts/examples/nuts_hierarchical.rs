@@ -62,7 +62,7 @@ impl Program<GradientContext> for EightSchoolsModel {
         // theta[j] ~ N(mu, tau) for each school j
         for j in 0..n_schools {
             #[allow(clippy::redundant_clone)] // Value types require clone for reuse
-            let theta_j = ctx.sample(("theta", j), &normal(mu.clone(), tau.clone()))?;
+            let theta_j = ctx.sample(("theta", j), &normal(mu, tau))?;
 
             // Likelihood: observed effect ~ N(theta[j], sigma[j])
             ctx.observe(("y", j), &normal(theta_j, self.sigma_obs[j]), self.y_obs[j])?;

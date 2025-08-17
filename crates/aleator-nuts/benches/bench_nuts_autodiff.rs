@@ -55,11 +55,11 @@ impl Program<GradientContext> for LinearRegressionProgram {
         let mut prediction = Value::from(0.0);
         for i in 0..self.num_features {
             let coef = ctx.sample(auto_indexed(i), &normal(0.0, 1.0))?;
-            prediction = prediction + coef.clone() * Value::from(i as f64 + 1.0); // Mock feature values
+            prediction = prediction + coef * Value::from(i as f64 + 1.0); // Mock feature values
         }
 
         // Observe outcome
-        ctx.observe(auto(), &normal(prediction.clone(), 1.0), 5.0)?;
+        ctx.observe(auto(), &normal(prediction, 1.0), 5.0)?;
 
         Ok(prediction)
     }
@@ -79,13 +79,9 @@ impl Program<GradientContext> for TransformHeavyProgram {
         let threshold = ctx.sample("threshold", &uniform(0.0, 1.0))?;
 
         // Complex likelihood
-        let mean = alpha * scale.clone() + threshold;
-        ctx.observe("obs1", &normal(mean.clone(), scale.clone()), 2.5)?;
-        ctx.observe(
-            "obs2",
-            &gamma(mean.clone() + Value::from(1.0), Value::from(1.0) / scale),
-            3.0,
-        )?;
+        let mean = alpha * scale + threshold;
+        ctx.observe("obs1", &normal(mean, scale), 2.5)?;
+        ctx.observe("obs2", &gamma(mean + Value::from(1.0), Value::from(1.0) / scale), 3.0)?;
 
         Ok(mean)
     }
@@ -108,16 +104,16 @@ impl Program<GradientContext> for MixtureModelProgram {
         let sigma = ctx.sample(auto(), &gamma(2.0, 2.0))?;
 
         // Mixture likelihood (approximation for benchmarking)
-        let diff1 = (Value::from(3.0) - mu1) / sigma.clone();
-        let diff2 = (Value::from(3.0) - mu2) / sigma.clone();
-        let log_p1 = Value::from(-0.5) * diff1.powf(Value::from(2.0), None) - sigma.clone().ln(None);
+        let diff1 = (Value::from(3.0) - mu1) / sigma;
+        let diff2 = (Value::from(3.0) - mu2) / sigma;
+        let log_p1 = Value::from(-0.5) * diff1.powf(Value::from(2.0), None) - sigma.ln(None);
         let log_p2 = Value::from(-0.5) * diff2.powf(Value::from(2.0), None) - sigma.ln(None);
 
         // Log-sum-exp for mixture
-        let max_log = log_p1.clone().max(log_p2.clone(), None);
-        let exp1 = (log_p1 - max_log.clone()).exp(None);
-        let exp2 = (log_p2 - max_log.clone()).exp(None);
-        let mixture_prob = exp1 * w1.clone() + exp2 * (Value::from(1.0) - w1);
+        let max_log = log_p1.max(log_p2, None);
+        let exp1 = (log_p1 - max_log).exp(None);
+        let exp2 = (log_p2 - max_log).exp(None);
+        let mixture_prob = exp1 * w1 + exp2 * (Value::from(1.0) - w1);
         let log_mixture = max_log + mixture_prob.ln(None);
 
         // Pseudo-observe to register likelihood
@@ -143,21 +139,12 @@ impl Program<GradientContext> for DeepHierarchicalProgram {
 
         // Build hierarchy
         for level in 0..self.depth {
-            let level_mean = ctx.sample(
-                auto_indexed(level),
-                &normal(current_mean.clone(), current_scale.clone()),
-            )?;
-            let level_scale = ctx.sample(
-                auto_indexed(level),
-                &gamma(2.0, Value::from(1.0) / current_scale.clone()),
-            )?;
+            let level_mean = ctx.sample(auto_indexed(level), &normal(current_mean, current_scale))?;
+            let level_scale = ctx.sample(auto_indexed(level), &gamma(2.0, Value::from(1.0) / current_scale))?;
 
             // Sample width parameters at this level
             for i in 0..self.width {
-                ctx.sample(
-                    auto_indexed(level * self.width + i),
-                    &normal(level_mean.clone(), level_scale.clone()),
-                )?;
+                ctx.sample(auto_indexed(level * self.width + i), &normal(level_mean, level_scale))?;
             }
 
             current_mean = level_mean;
@@ -326,8 +313,8 @@ fn bench_optimization_impact(c: &mut Criterion) {
 
             // Common subexpressions
             let x = ctx.sample(auto(), &normal(0.0, 1.0))?;
-            let x_sq = x.clone() * x.clone();
-            let term1 = x_sq.clone() * const_factor.clone();
+            let x_sq = x * x;
+            let term1 = x_sq * const_factor;
             let term2 = x_sq * const_factor; // Duplicate computation
 
             // Dead code (result unused)

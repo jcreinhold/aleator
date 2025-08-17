@@ -65,7 +65,7 @@ impl Program<GradientContext> for CorrelatedGaussian {
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
         // Sample three parameters with some correlation structure
         let x = ctx.sample(auto(), &normal(0.0, 1.0))?;
-        let y = ctx.sample(auto(), &normal(x.clone() * Value::immediate(0.2), 1.0))?; // Correlated with x
+        let y = ctx.sample(auto(), &normal(x * Value::immediate(0.2), 1.0))?; // Correlated with x
         let z = ctx.sample(auto(), &normal(0.0, 1.0))?;
         Ok(x + y + z)
     }
@@ -102,7 +102,7 @@ impl Program<GradientContext> for TenGaussian {
         let x0 = ctx.sample(auto(), &normal(0.0, 1.0))?;
 
         // Sample second parameter with correlation to first
-        let x1 = ctx.sample(auto(), &normal(x0.clone() * Value::immediate(0.1), 1.0))?;
+        let x1 = ctx.sample(auto(), &normal(x0 * Value::immediate(0.1), 1.0))?;
         params.push(x0);
         params.push(x1);
 
@@ -110,7 +110,7 @@ impl Program<GradientContext> for TenGaussian {
         let x2 = ctx.sample(auto(), &normal(0.0, 1.0))?;
 
         // Sample fourth parameter with correlation to third
-        let x3 = ctx.sample(auto(), &normal(x2.clone() * Value::immediate(0.1), 1.0))?;
+        let x3 = ctx.sample(auto(), &normal(x2 * Value::immediate(0.1), 1.0))?;
         params.push(x2);
         params.push(x3);
 
@@ -120,7 +120,7 @@ impl Program<GradientContext> for TenGaussian {
             params.push(x);
         }
 
-        Ok(params.iter().fold(Value::immediate(0.0), |acc, x| acc + x.clone()))
+        Ok(params.iter().fold(Value::immediate(0.0), |acc, x| acc + *x))
     }
 }
 

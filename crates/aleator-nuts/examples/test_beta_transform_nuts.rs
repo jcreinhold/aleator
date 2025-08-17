@@ -16,7 +16,7 @@ fn main() {
         let p = ctx.sample(auto(), &beta_dist)?; // p in (0, 1)
 
         // Observe some data (e.g., 0.3) from Normal(p, 0.05)
-        let normal_dist = Normal::new(p.clone(), 0.05);
+        let normal_dist = Normal::new(p, 0.05);
         ctx.observe(auto(), &normal_dist, 0.3)?;
 
         Ok(p.into_immediate()) // Return the parameter value

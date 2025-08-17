@@ -18,8 +18,6 @@ import pyro.distributions as dist
 import torch
 from scipy import stats
 
-import aleator
-
 from .base import AleatorModelFunction, AnalyticalResult, BenchmarkModel, PyroModelFunction, ValidationCriteria
 
 
@@ -103,14 +101,15 @@ class BetaBernoulliModel(ConjugateModel):
         observations = self.observations
 
         def model(ctx: Any) -> Any:
-            # Sample theta from Beta prior using scalar-first API
-            theta_dist = aleator.beta(self.alpha_prior, self.beta_prior)
-            theta = ctx.sample("theta", theta_dist)
+            # Import lazy distributions for NUTS
+            from aleator.lazy_distributions import Bernoulli, Beta
+
+            # Sample theta from Beta prior using lazy distributions
+            theta = ctx.sample("theta", Beta(self.alpha_prior, self.beta_prior))
 
             # Observe coin flips - addresses are automatically interned
             for i, obs in enumerate(observations):
-                obs_dist = aleator.bernoulli(theta)
-                ctx.observe(f"y_{i}", obs_dist, float(obs))
+                ctx.observe(f"y_{i}", Bernoulli(theta), float(obs))
 
             return theta
 
@@ -231,14 +230,15 @@ class NormalNormalModel(ConjugateModel):
         likelihood_std = self.likelihood_std
 
         def model(ctx: Any) -> Any:
-            # Prior on mean using scalar-first API
-            mu_dist = aleator.normal(self.prior_mean, self.prior_std)
-            mu = ctx.sample("mu", mu_dist)
+            # Import lazy distributions for NUTS
+            from aleator.lazy_distributions import Normal
+
+            # Prior on mean using lazy distributions
+            mu = ctx.sample("mu", Normal(self.prior_mean, self.prior_std))
 
             # Likelihood with address interning optimization
             for i, obs in enumerate(observations):
-                obs_dist = aleator.normal(mu, likelihood_std)
-                ctx.observe(f"y_{i}", obs_dist, obs)
+                ctx.observe(f"y_{i}", Normal(mu, likelihood_std), obs)
 
             return mu
 
@@ -351,16 +351,17 @@ class GammaExponentialModel(ConjugateModel):
         observations = self.observations
 
         def model(ctx: Any) -> Any:
-            # Prior on rate parameter using scalar-first API
+            # Import lazy distributions for NUTS
+            from aleator.lazy_distributions import Gamma
+
+            # Prior on rate parameter using lazy distributions
             # Note: Gamma distribution parameterized by (shape, rate)
-            lambda_dist = aleator.gamma(self.alpha_prior, self.beta_prior)
-            rate_param = ctx.sample("lambda", lambda_dist)
+            rate_param = ctx.sample("lambda", Gamma(self.alpha_prior, self.beta_prior))
 
             # Likelihood: Exponential(rate) implemented as Gamma(1, rate)
             # Why: Exponential distribution is special case of Gamma with shape=1
             for i, obs in enumerate(observations):
-                obs_dist = aleator.gamma(1.0, rate_param)
-                ctx.observe(f"y_{i}", obs_dist, obs)
+                ctx.observe(f"y_{i}", Gamma(1.0, rate_param), obs)
 
             return rate_param
 

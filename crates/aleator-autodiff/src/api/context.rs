@@ -163,7 +163,7 @@ impl GradientContext {
                 let value = distribution.sample(&mut self.rng.borrow_mut());
 
                 // Add prior log probability
-                let prior_log_prob = distribution.log_prob(value.clone());
+                let prior_log_prob = distribution.log_prob(value);
                 self.log_prob += prior_log_prob.as_f64();
 
                 #[allow(clippy::arithmetic_side_effects)] // param_counter is bounded by model size
@@ -318,6 +318,72 @@ impl GradientContext {
                     };
 
                     builder.operation(&op, &inputs);
+                    Ok(())
+                } else {
+                    Err(ContextError::InvalidState(
+                        "Graph builder not initialized in recording mode".to_string(),
+                    ))
+                }
+            }
+        }
+    }
+
+    /// Add an arbitrary log probability contribution.
+    ///
+    /// This method adds a custom log probability value to the total, enabling
+    /// models that cannot be expressed using standard distributions alone.
+    /// The log probability can be a computed Value that participates in autodiff.
+    ///
+    /// # Performance
+    ///
+    /// - Execution mode: Direct f64 addition (~2ns)
+    /// - Recording mode: Creates factor node in graph for gradient computation
+    ///
+    /// # Errors
+    ///
+    /// Returns `ContextError` if:
+    /// - The log probability is non-finite in execution mode
+    /// - Graph builder is not available in recording mode
+    #[inline]
+    pub fn factor<A>(&mut self, address: A, log_prob: Value) -> Result<(), ContextError>
+    where
+        A: IntoAddress,
+    {
+        let _addr = address.into_address();
+
+        match self.mode {
+            ExecutionMode::Execution => {
+                // In execution mode, add to accumulated log probability
+                let log_prob_val = log_prob.as_f64();
+
+                // Validate that the log probability is finite
+                if !log_prob_val.is_finite() {
+                    return Err(ContextError::Custom(format!(
+                        "Factor log probability must be finite, got: {log_prob_val}"
+                    )));
+                }
+
+                self.log_prob += log_prob_val;
+                Ok(())
+            }
+            ExecutionMode::Recording => {
+                // In recording mode, add factor node to computation graph
+                if let Some(ref mut builder) = self.graph_builder {
+                    // Create factor operation in the graph
+                    // This allows the log probability to be differentiated
+                    match log_prob {
+                        Value::Immediate(val) => {
+                            // For immediate values, add as a constant contribution
+                            // This will be included in the total log prob during graph evaluation
+                            let const_node = builder.constant(val);
+                            builder.operation(&OpType::Factor, &[const_node]);
+                        }
+                        Value::Node(id) => {
+                            // For computed values, add the factor operation
+                            // This preserves the gradient flow through the computation
+                            builder.operation(&OpType::Factor, &[id]);
+                        }
+                    }
                     Ok(())
                 } else {
                     Err(ContextError::InvalidState(

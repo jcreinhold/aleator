@@ -168,7 +168,7 @@ mod tests {
         fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
             let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
             // Now we can use mu directly as a Value (clone to avoid move)
-            ctx.observe("x", &normal(mu.clone(), 1.0), 2.0)?;
+            ctx.observe("x", &normal(mu, 1.0), 2.0)?;
             Ok(mu)
         }
     }

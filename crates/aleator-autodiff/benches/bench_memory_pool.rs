@@ -140,7 +140,7 @@ fn bench_fast_operations(c: &mut Criterion) {
 
     group.bench_function("standard_add_immediate", |b| {
         b.iter(|| {
-            let result = v1.clone() + v2.clone();
+            let result = v1 + v2;
             black_box(result);
         });
     });

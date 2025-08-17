@@ -89,7 +89,7 @@ impl Program<GradientContext> for BetaBernoulliConjugate {
             let epsilon = 0.001; // Very small variance
             ctx.observe(
                 format!("obs_{i}"),
-                &aleator_autodiff::api::distributions::normal(theta.clone(), epsilon),
+                &aleator_autodiff::api::distributions::normal(theta, epsilon),
                 obs_value,
             )?;
         }

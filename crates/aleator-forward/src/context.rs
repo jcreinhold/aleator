@@ -93,4 +93,27 @@ impl Context for ForwardSamplingContext {
         self.log_prob += distribution.log_prob(value);
         Ok(())
     }
+
+    fn factor<A>(&mut self, _address: A, log_prob: f64) -> Result<(), ContextError>
+    where
+        A: IntoAddress,
+    {
+        // Validate input for numerical stability
+        if !log_prob.is_finite() {
+            return Err(ContextError::Custom(format!(
+                "Factor log probability must be finite, got: {log_prob}"
+            )));
+        }
+
+        // In forward sampling, factors simply contribute to the joint log probability
+        // This is mathematically equivalent to multiplying the probability by exp(log_prob)
+        //
+        // Note: Factor has limited utility in pure forward sampling since we're
+        // generating samples from the model rather than performing inference.
+        // However, it's included for API consistency and to track the complete
+        // log probability of the generated sample under the model.
+        self.log_prob += log_prob;
+
+        Ok(())
+    }
 }

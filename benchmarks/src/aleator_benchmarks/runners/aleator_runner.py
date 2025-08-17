@@ -173,13 +173,25 @@ class AleatorRunner:
         aleator_model = model.aleator_implementation()
         expected_params = model.expected_parameters()
 
+        # Convert model to lazy program for NUTS
+        # Import here to avoid circular dependencies
+        from aleator.recording_context import RecordingContext
+
+        # Record the model structure
+        recording_ctx = RecordingContext()
+        aleator_model(recording_ctx)
+
+        # Convert to lazy program
+        json_spec = recording_ctx.to_json()
+        lazy_program = aleator.LazyProgram.from_json(json_spec)
+
         # Create NUTS sampler using lazy program approach for JIT compilation
         config = aleator.NUTSConfig(
             target_accept_prob=kwargs.get("target_accept_prob", 0.8),
             max_tree_depth=kwargs.get("max_tree_depth", 10),
             adapt_steps=warmup,
         )
-        nuts = aleator.NUTS.from_lazy_program(aleator_model, config)
+        nuts = aleator.NUTS.from_lazy_program(lazy_program, config)
 
         # Profile the sampling
         total_samples = chains * samples

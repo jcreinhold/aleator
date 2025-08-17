@@ -894,6 +894,13 @@ impl CraneliftGraphCompiler {
                 *log_prob = builder.ins().fadd(*log_prob, log_pdf);
                 log_pdf
             }
+            OpType::Factor => {
+                // Factor is a direct log probability contribution
+                // Add its input value to the total log probability
+                let factor_value = input_vals[0];
+                *log_prob = builder.ins().fadd(*log_prob, factor_value);
+                factor_value
+            }
         }
     }
 
@@ -1447,6 +1454,11 @@ impl CraneliftGraphCompiler {
                             OpType::UniformPriorLogPdf => {
                                 // Uniform distribution has zero gradient w.r.t. all parameters
                                 // No gradient to propagate
+                            }
+                            OpType::Factor => {
+                                // Factor is an identity operation for gradients
+                                // Gradient passes through unchanged to the input
+                                Self::accumulate_gradient(&mut node_grads, inputs[0], grad, builder);
                             }
                         }
                     }

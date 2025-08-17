@@ -246,8 +246,8 @@ mod tests {
 
         // These should not panic, though they'll fail without a builder
         // In real usage, the builder would be provided by the context
-        let _exp_x = std::panic::catch_unwind(|| x.clone().exp(None));
-        let _ln_y = std::panic::catch_unwind(|| y.clone().ln(None));
+        let _exp_x = std::panic::catch_unwind(|| x.exp(None));
+        let _ln_y = std::panic::catch_unwind(|| y.ln(None));
         let _power = std::panic::catch_unwind(|| x.powf(y, None));
     }
 
@@ -261,7 +261,7 @@ mod tests {
 
         // ln(1) = 0
         let one = Value::immediate(1.0);
-        assert!(one.clone().ln(None).into_immediate().abs() < 1e-10);
+        assert!(one.ln(None).into_immediate().abs() < 1e-10);
 
         // √1 = 1
         assert!((one.sqrt(None).into_immediate() - 1.0).abs() < 1e-10);

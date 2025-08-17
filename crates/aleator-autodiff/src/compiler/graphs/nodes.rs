@@ -173,6 +173,12 @@ pub enum OpType {
     BetaPriorLogPdf,
     /// Uniform prior distribution log-pdf: inputs = [`param_value`, low, high]
     UniformPriorLogPdf,
+
+    // Factor operations
+    /// Factor: Direct log probability contribution
+    /// This operation adds its input value directly to the total log probability
+    /// without any associated distribution. Used for custom likelihoods and potentials.
+    Factor,
 }
 
 impl OpType {
@@ -207,7 +213,8 @@ impl OpType {
             | Self::Sigmoid
             | Self::Digamma
             | Self::Abs
-            | Self::BernoulliLogPmf { .. } => 1,
+            | Self::BernoulliLogPmf { .. }
+            | Self::Factor => 1,
 
             // Binary operations (2 inputs)
             Self::Add
@@ -421,6 +428,13 @@ impl OpType {
             Self::UniformPriorLogPdf => {
                 // Uniform prior has zero gradient w.r.t. all parameters (when inside bounds)
                 vec![0.0, 0.0, 0.0]
+            }
+
+            // Factor operation
+            Self::Factor => {
+                // Factor is an identity operation - gradient passes through unchanged
+                // The input is a log probability value that gets added to the total
+                vec![output_grad]
             }
         }
     }

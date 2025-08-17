@@ -237,6 +237,43 @@ impl Context for SMCContext {
 
         Ok(())
     }
+
+    fn factor<A>(&mut self, address: A, log_prob: f64) -> Result<(), ContextError>
+    where
+        A: IntoAddress,
+    {
+        // Validate input for numerical stability
+        if !log_prob.is_finite() {
+            return Err(ContextError::Custom(format!(
+                "Factor log probability must be finite, got: {log_prob}"
+            )));
+        }
+
+        let addr = address.into_address();
+
+        // In SMC, factors are treated as observation-like contributions
+        // that affect particle weights. This is mathematically correct because:
+        //
+        // 1. Factors represent arbitrary probability contributions: P(model) *= exp(factor)
+        // 2. In SMC, particle weights are updated by observation likelihoods
+        // 3. Factors typically encode custom likelihoods or soft constraints
+        //
+        // Mathematical justification:
+        // - Weight update: w_t = w_{t-1} × exp(factor)
+        // - In log space: log(w_t) = log(w_{t-1}) + factor
+        //
+        // This ensures factors properly influence particle resampling,
+        // which is essential for SMC to explore regions of high probability.
+
+        // Track as observation likelihood for weight calculation
+        self.obs_log_lik += log_prob;
+
+        // Add to trace as a special observation with no associated value
+        // We use NaN as a sentinel value to indicate this is a factor, not a regular observation
+        self.trace.add_observation(addr, f64::NAN, log_prob)?;
+
+        Ok(())
+    }
 }
 
 // Manual Debug implementation for cleaner output

@@ -102,7 +102,7 @@ impl FastValueOps for Value {
             }
             _ => {
                 // For nodes, we still need to allocate but can use pool
-                self.clone() + other.clone()
+                *self + *other
             }
         }
     }
@@ -114,7 +114,7 @@ impl FastValueOps for Value {
                 // Zero allocation
                 Self::Immediate(a * b)
             }
-            _ => self.clone() * other.clone(),
+            _ => *self * *other,
         }
     }
 
@@ -122,7 +122,7 @@ impl FastValueOps for Value {
     fn fast_neg(&self) -> Self {
         match self {
             Self::Immediate(a) => Self::Immediate(-a),
-            Self::Node(_) => -self.clone(),
+            Self::Node(_) => -*self,
         }
     }
 }
@@ -221,7 +221,7 @@ impl<'a> ScopedValue<'a> {
     pub fn add_immediate(&self, val: f64) -> Value {
         match self.inner {
             Value::Immediate(a) => Value::Immediate(a + val),
-            node @ Value::Node(_) => node.clone() + Value::Immediate(val),
+            node @ Value::Node(_) => *node + Value::Immediate(val),
         }
     }
 }

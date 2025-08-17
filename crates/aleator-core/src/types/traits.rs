@@ -50,14 +50,15 @@ where
 
 /// Minimal context trait that all inference algorithms must provide.
 ///
-/// This trait defines only the essential operations that probabilistic
-/// programs need: sampling from distributions and observing data.
+/// This trait defines the essential operations that probabilistic programs
+/// need: sampling from distributions, observing data, and adding custom
+/// log probability contributions.
 ///
 /// # Design Rationale
 ///
 /// Each inference algorithm (MCMC, SMC, forward sampling) implements this
 /// trait differently, hiding their complex internal mechanics behind these
-/// two simple methods. This is the key abstraction that enables vertical
+/// simple methods. This is the key abstraction that enables vertical
 /// slice architecture - algorithms share this interface but nothing else.
 ///
 /// # Type Parameters
@@ -99,4 +100,26 @@ pub trait Context {
     where
         A: IntoAddress,
         D: Distribution;
+
+    /// Add an arbitrary log probability contribution.
+    ///
+    /// This method adds a custom log probability value to the total, enabling
+    /// models that cannot be expressed using standard distributions alone.
+    /// Common uses include custom likelihoods, potentials, and constraints.
+    ///
+    /// # Why Factor?
+    ///
+    /// The name "factor" comes from factor graphs in probabilistic graphical
+    /// models, where factors represent arbitrary positive functions that
+    /// contribute to the joint probability. In log space, these become
+    /// additive contributions to the log probability.
+    ///
+    /// # Errors
+    ///
+    /// Returns `ContextError` if:
+    /// - The log probability is non-finite (NaN or infinite)
+    /// - The context is in an invalid state
+    fn factor<A>(&mut self, address: A, log_prob: f64) -> Result<(), ContextError>
+    where
+        A: IntoAddress;
 }

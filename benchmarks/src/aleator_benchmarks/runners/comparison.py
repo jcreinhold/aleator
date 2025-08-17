@@ -186,30 +186,10 @@ class BenchmarkComparison:
         self.console.print(f"\n🔬 Benchmarking: {model.name}", style="bold blue")
         self.console.print(f"   {model.description}")
 
-        # Run Aleator with Metropolis-Hastings
-        self.console.print("   Running Aleator (Metropolis-Hastings)...", end="")
-        start_time = time.time()
-        try:
-            # Metropolis-Hastings configuration
-            mh_params = {
-                "chains": mcmc_config.get("chains", 4),
-                "warmup": mcmc_config.get("warmup", 1000),
-                "samples": mcmc_config.get("samples", 1000),
-                "thin": mcmc_config.get("thin", 1),
-                "seed": mcmc_config.get("seed"),
-                "step_size": mcmc_config.get("step_size", 0.1),  # MH uses smaller step size
-            }
-
-            aleator_result = self.aleator_runner.run_metropolis_hastings(model, **mh_params)
-            aleator_result["algorithm"] = "Metropolis-Hastings"  # Add algorithm indicator
-            aleator_time = time.time() - start_time
-            self.console.print(f" ✓ ({aleator_time:.1f}s)", style="green")
-        except Exception as e:
-            aleator_result = None
-            self.console.print(f" ✗ Error: {e}", style="red")
-
-        # Run Aleator with NUTS (if available)
+        # Only run Aleator with NUTS for fair comparison
+        aleator_result = None
         aleator_nuts_result = None
+
         if self.aleator_runner.nuts_available:
             self.console.print("   Running Aleator (NUTS)...", end="")
             start_time = time.time()
@@ -228,8 +208,13 @@ class BenchmarkComparison:
                 aleator_nuts_result["algorithm"] = "NUTS"  # Add algorithm indicator
                 nuts_time = time.time() - start_time
                 self.console.print(f" ✓ ({nuts_time:.1f}s)", style="green")
+
+                # Also assign to aleator_result for compatibility with display code
+                aleator_result = aleator_nuts_result
             except Exception as e:
                 self.console.print(f" ✗ Error: {e}", style="red")
+        else:
+            self.console.print("   ✗ Aleator NUTS not available", style="red")
 
         # Run Stan with NUTS
         stan_result = None
@@ -571,19 +556,7 @@ class BenchmarkComparison:
         table.add_column("Time (s)", justify="right")
         table.add_column("Memory (MB)", justify="right")
 
-        # Add Aleator MH row
-        if result.aleator_result:
-            bench = result.aleator_result["benchmark_result"]
-            table.add_row(
-                "Aleator (MH)",
-                f"{bench.effective_sample_size:.0f}",
-                f"{bench.ess_per_second:.1f}",
-                f"{bench.r_hat_final:.3f}",
-                f"{bench.elapsed_seconds:.1f}",
-                f"{bench.peak_memory_mb:.1f}",
-            )
-
-        # Add Aleator NUTS row
+        # Add Aleator NUTS row (only NUTS, no MH)
         if result.aleator_nuts_result:
             bench = result.aleator_nuts_result["benchmark_result"]
             table.add_row(
@@ -625,7 +598,7 @@ class BenchmarkComparison:
         if result.aleator_vs_stan:
             validation = result.aleator_vs_stan
             status = "✓" if validation.is_mathematically_equivalent() else "✗"
-            self.console.print(f"   Aleator (MH) vs Stan: {status} (KS p-value: {validation.ks_test_p_value:.3f})")
+            self.console.print(f"   Aleator (NUTS) vs Stan: {status} (KS p-value: {validation.ks_test_p_value:.3f})")
 
         if result.aleator_nuts_vs_stan:
             validation = result.aleator_nuts_vs_stan
@@ -635,7 +608,7 @@ class BenchmarkComparison:
         if result.aleator_vs_pyro:
             validation = result.aleator_vs_pyro
             status = "✓" if validation.is_mathematically_equivalent() else "✗"
-            self.console.print(f"   Aleator (MH) vs Pyro: {status} (KS p-value: {validation.ks_test_p_value:.3f})")
+            self.console.print(f"   Aleator (NUTS) vs Pyro: {status} (KS p-value: {validation.ks_test_p_value:.3f})")
 
         if result.aleator_nuts_vs_pyro:
             validation = result.aleator_nuts_vs_pyro

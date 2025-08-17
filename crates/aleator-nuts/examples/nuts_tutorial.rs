@@ -58,9 +58,9 @@ impl Program<GradientContext> for LinearRegressionModel {
         // Likelihood: observe data points
         for (i, (&x, &y)) in self.x_data.iter().zip(&self.y_data).enumerate() {
             #[allow(clippy::redundant_clone)] // Value types require clone for reuse
-            let y_pred = beta.clone() * x.into() + alpha.clone();
+            let y_pred = beta * x.into() + alpha;
             #[allow(clippy::redundant_clone)] // Value types require clone for reuse
-            ctx.observe(("y", i), &normal(y_pred, sigma.clone()), y)?;
+            ctx.observe(("y", i), &normal(y_pred, sigma), y)?;
         }
 
         Ok(alpha) // Return value doesn't affect inference

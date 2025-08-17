@@ -52,7 +52,7 @@ impl Program<GradientContext> for NormalModel {
             #[allow(clippy::redundant_clone)] // Value types require clone for reuse
             ctx.observe(
                 format!("obs_{i}"),
-                &aleator::autodiff::api::distributions::normal(mu.clone(), sigma.clone()),
+                &aleator::autodiff::api::distributions::normal(mu, sigma),
                 obs,
             )?;
         }

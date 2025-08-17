@@ -108,7 +108,7 @@ impl Program<GradientContext> for FunnelModel {
         // Other parameters ~ N(0, exp(v))
         let scale = v.exp(None);
         for i in 1..self.dimension {
-            ctx.sample(format!("param_{i}"), &normal(0.0, scale.clone()))?;
+            ctx.sample(format!("param_{i}"), &normal(0.0, scale))?;
         }
 
         // Return a constant value since we can't extract f64 during recording

@@ -24,7 +24,7 @@ impl Program<GradientContext> for SimpleModel {
         let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
 
         // Observe some data
-        ctx.observe("x", &normal(mu.clone(), 1.0), 2.0)?;
+        ctx.observe("x", &normal(mu, 1.0), 2.0)?;
 
         Ok(mu)
     }
@@ -76,10 +76,10 @@ fn test_value_operations() {
     let b = Value::immediate(4.0);
 
     // Test arithmetic
-    let sum = a.clone() + b.clone();
+    let sum = a + b;
     assert_relative_eq!(sum.as_f64(), 7.0);
 
-    let product = a.clone() * b;
+    let product = a * b;
     assert_relative_eq!(product.as_f64(), 12.0);
 
     // Test mathematical functions

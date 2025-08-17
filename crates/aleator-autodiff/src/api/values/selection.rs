@@ -136,8 +136,8 @@ mod tests {
         let b = Value::immediate(5.0);
 
         // max(a, b) + min(a, b) = a + b
-        let max_val = a.clone().max(b.clone(), None);
-        let min_val = a.clone().min(b.clone(), None);
+        let max_val = a.max(b, None);
+        let min_val = a.min(b, None);
         let sum = max_val + min_val;
 
         let expected = a + b;

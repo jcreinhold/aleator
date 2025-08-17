@@ -80,7 +80,7 @@ impl ValueSpec {
 
             Self::Param { index } => params
                 .get(index)
-                .cloned()
+                .copied()
                 .ok_or_else(|| format!("Missing parameter at index {index}")),
 
             Self::Op { op, left, right } => {
@@ -461,9 +461,9 @@ impl Program<GradientContext> for LazyProgram {
                                     if let Some(builder) = ctx.graph_builder_mut() {
                                         aleator::autodiff::api::values::Value::with_builder(builder, || {
                                             let one = Value::immediate(1.0);
-                                            let neg_value = Value::immediate(0.0) - value.clone();
+                                            let neg_value = Value::immediate(0.0) - value;
                                             let exp_neg = neg_value.exp(None);
-                                            let denom = one.clone() + exp_neg;
+                                            let denom = one + exp_neg;
                                             Ok::<_, ContextError>(one / denom)
                                         })?
                                     } else {

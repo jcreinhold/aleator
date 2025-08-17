@@ -66,7 +66,7 @@ impl Drop for GraphBuilderContext<'_> {
 ///
 /// This type enables natural Rust mathematical expressions to work seamlessly with
 /// automatic differentiation by building computation graphs during recording mode.
-#[derive(Debug, Clone)]
+#[derive(Debug, Copy, Clone)]
 pub enum Value {
     /// Execution mode: direct f64 value with zero overhead
     Immediate(f64),
@@ -437,10 +437,10 @@ mod tests {
         let a = Value::immediate(3.0);
         let b = Value::immediate(4.0);
 
-        let sum = a.clone() + b.clone();
+        let sum = a + b;
         assert_eq!(sum.into_immediate(), 7.0);
 
-        let product = a.clone() * b;
+        let product = a * b;
         assert_eq!(product.into_immediate(), 12.0);
 
         let neg = -a;
@@ -451,7 +451,7 @@ mod tests {
     fn test_immediate_math_functions() {
         let x = Value::immediate(2.0);
 
-        let exp_x = x.clone().unary_op(&OpType::Exp, None);
+        let exp_x = x.unary_op(&OpType::Exp, None);
         assert!((exp_x.into_immediate() - 2.0_f64.exp()).abs() < 1e-10);
 
         let sqrt_x = x.unary_op(&OpType::Sqrt, None);

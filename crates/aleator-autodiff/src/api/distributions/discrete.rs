@@ -50,12 +50,12 @@ impl ValueDistribution for Bernoulli {
             // the general case: log_prob = x * log(p) + (1-x) * log(1-p)
             // where x is the observed value (0 or 1)
 
-            let log_p = self.p.clone().ln(None);
-            let one_minus_p = Value::immediate(1.0) - self.p.clone();
+            let log_p = self.p.ln(None);
+            let one_minus_p = Value::immediate(1.0) - self.p;
             let log_one_minus_p = one_minus_p.ln(None);
 
             // log_prob = value * log(p) + (1 - value) * log(1 - p)
-            let first_term = value.clone() * log_p;
+            let first_term = value * log_p;
             let second_term = (Value::immediate(1.0) - value) * log_one_minus_p;
 
             first_term + second_term
@@ -63,7 +63,7 @@ impl ValueDistribution for Bernoulli {
     }
 
     fn dist_info(&self) -> DistInfo {
-        DistInfo::new("Bernoulli", vec![self.p.clone()])
+        DistInfo::new("Bernoulli", vec![self.p])
     }
 }
 
@@ -161,13 +161,13 @@ impl ValueDistribution for Categorical {
         } else {
             // Graph-based computation: at least one probability is a graph node
             // Get the probability value at the observed index
-            let prob = self.probs[idx].clone();
+            let prob = self.probs[idx];
 
             // Compute normalization constant (sum of all probabilities)
             let sum = self
                 .probs
                 .iter()
-                .cloned()
+                .copied()
                 .reduce(|a, b| a + b)
                 .unwrap_or_else(|| Value::immediate(0.0));
 

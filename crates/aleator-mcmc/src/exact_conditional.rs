@@ -69,6 +69,7 @@ pub struct CompactDistribution {
 /// 4. Uniform - less common but important
 /// 5. Bernoulli - binary variables
 /// 6. Categorical - discrete choices
+/// 7. Factor - custom log probability contributions
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DistributionTag {
@@ -86,6 +87,8 @@ pub enum DistributionTag {
     Categorical = 5,
     /// Custom user-defined distribution
     Custom = 6,
+    /// Factor - arbitrary log probability contribution
+    Factor = 7,
 }
 
 impl CompactDistribution {
@@ -240,6 +243,19 @@ impl CompactDistribution {
         }
     }
 
+    /// Creates a factor representation for arbitrary log probability contributions.
+    ///
+    /// Factors don't have associated distributions or parameters - they represent
+    /// direct contributions to the log probability from custom likelihoods or potentials.
+    #[inline]
+    pub const fn factor() -> Self {
+        Self {
+            tag: DistributionTag::Factor,
+            param1: 0.0, // Factors have no parameters
+            param2: 0.0,
+        }
+    }
+
     /// Get the distribution type name for debugging.
     #[inline]
     pub const fn type_name(&self) -> &'static str {
@@ -251,6 +267,7 @@ impl CompactDistribution {
             DistributionTag::Bernoulli => "Bernoulli",
             DistributionTag::Categorical => "Categorical",
             DistributionTag::Custom => "Custom",
+            DistributionTag::Factor => "Factor",
         }
     }
 
@@ -373,6 +390,12 @@ impl CompactDistribution {
                 // Default to Gaussian random walk for custom distributions
                 // Users can override by implementing custom MCMC samplers
                 normal(current, step_size).sample(rng)
+            }
+
+            DistributionTag::Factor => {
+                // Factors don't have associated parameters to propose
+                // This should never be called, but return current value for safety
+                current
             }
         }
     }

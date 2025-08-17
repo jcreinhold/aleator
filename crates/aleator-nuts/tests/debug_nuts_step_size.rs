@@ -27,7 +27,7 @@ impl Program<GradientContext> for NormalGammaModel {
         let sigma = ctx.sample(auto(), &gamma(2.0, 2.0))?;
 
         for (i, &y) in self.data.iter().enumerate() {
-            ctx.observe(auto_indexed(i), &normal(mu.clone(), sigma.clone()), y)?;
+            ctx.observe(auto_indexed(i), &normal(mu, sigma), y)?;
         }
 
         Ok(mu)
@@ -47,7 +47,7 @@ impl Program<GradientContext> for BetaBernoulliModel {
         let theta = ctx.sample(auto(), &beta(2.0, 2.0))?;
 
         for (i, &y) in self.data.iter().enumerate() {
-            ctx.observe(auto_indexed(i), &bernoulli(theta.clone()), if y { 1.0 } else { 0.0 })?;
+            ctx.observe(auto_indexed(i), &bernoulli(theta), if y { 1.0 } else { 0.0 })?;
         }
 
         Ok(theta)

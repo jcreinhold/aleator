@@ -136,7 +136,7 @@ impl Program<GradientContext> for DeepHierarchical {
         let a = ctx.sample("a", &normal(0.0, 1.0))?;
 
         // Level 1: b ~ N(a, 1)
-        let _b = ctx.sample("b", &normal(a.clone(), 1.0))?;
+        let _b = ctx.sample("b", &normal(a, 1.0))?;
 
         // Level 2: c ~ N(0, exp(a))
         let scale = a.exp(None);

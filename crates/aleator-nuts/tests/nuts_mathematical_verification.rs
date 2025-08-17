@@ -53,7 +53,7 @@ impl Program<GradientContext> for HierarchicalModel {
 
         // Likelihood for observations
         for (i, &obs) in self.observations.iter().enumerate() {
-            ctx.observe(format!("obs_{i}"), &normal(global_mu.clone(), sigma.clone()), obs)?;
+            ctx.observe(format!("obs_{i}"), &normal(global_mu, sigma), obs)?;
         }
 
         Ok(0.0) // Return value not used by NUTS

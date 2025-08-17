@@ -61,12 +61,12 @@ impl ValueDistribution for Normal {
 
             use std::f64::consts::PI;
 
-            let diff = value - self.mean.clone();
-            let z = diff / self.std.clone();
-            let z_squared = z.clone() * z;
+            let diff = value - self.mean;
+            let z = diff / self.std;
+            let z_squared = z * z;
 
             let log_2pi = Value::immediate((2.0 * PI).ln());
-            let log_std = self.std.clone().ln(None);
+            let log_std = self.std.ln(None);
             let half_z_squared = Value::immediate(0.5) * z_squared;
 
             Value::immediate(-0.5) * log_2pi - log_std - half_z_squared
@@ -74,7 +74,7 @@ impl ValueDistribution for Normal {
     }
 
     fn dist_info(&self) -> DistInfo {
-        DistInfo::new("Normal", vec![self.mean.clone(), self.std.clone()])
+        DistInfo::new("Normal", vec![self.mean, self.std])
     }
 }
 
@@ -134,23 +134,23 @@ impl ValueDistribution for Gamma {
             // Graph-based log_prob computation for autodiff
             // log p(x | shape, rate) = shape * log(rate) + (shape - 1) * log(x) - rate * x - log Γ(shape)
 
-            let log_x = value.clone().ln(None);
-            let log_rate = self.rate.clone().ln(None);
-            let shape_minus_one = self.shape.clone() - Value::immediate(1.0);
+            let log_x = value.ln(None);
+            let log_rate = self.rate.ln(None);
+            let shape_minus_one = self.shape - Value::immediate(1.0);
 
-            let first_term = self.shape.clone() * log_rate;
+            let first_term = self.shape * log_rate;
             let second_term = shape_minus_one * log_x;
-            let third_term = self.rate.clone() * value;
+            let third_term = self.rate * value;
 
             // For log_gamma, we can now compute it exactly for both immediate and graph nodes
-            let log_gamma_val = self.shape.clone().log_gamma(None);
+            let log_gamma_val = self.shape.log_gamma(None);
 
             first_term + second_term - third_term - log_gamma_val
         }
     }
 
     fn dist_info(&self) -> DistInfo {
-        DistInfo::new("Gamma", vec![self.shape.clone(), self.rate.clone()])
+        DistInfo::new("Gamma", vec![self.shape, self.rate])
     }
 }
 
@@ -211,12 +211,12 @@ impl ValueDistribution for Beta {
             // For graph nodes, we can't check bounds at compile time,
             // so we trust that transforms keep values in valid range
 
-            let log_x = value.clone().ln(None);
+            let log_x = value.ln(None);
             let one_minus_x = Value::immediate(1.0) - value;
             let log_one_minus_x = one_minus_x.ln(None);
 
-            let alpha_minus_one = self.alpha.clone() - Value::immediate(1.0);
-            let beta_minus_one = self.beta.clone() - Value::immediate(1.0);
+            let alpha_minus_one = self.alpha - Value::immediate(1.0);
+            let beta_minus_one = self.beta - Value::immediate(1.0);
 
             let first_term = alpha_minus_one * log_x;
             let second_term = beta_minus_one * log_one_minus_x;
@@ -224,9 +224,9 @@ impl ValueDistribution for Beta {
             // For log_beta function, use the identity:
             // log B(α, β) = log Γ(α) + log Γ(β) - log Γ(α + β)
             // Now we can compute this exactly for both immediate and graph nodes
-            let log_gamma_alpha = self.alpha.clone().log_gamma(None);
-            let log_gamma_beta = self.beta.clone().log_gamma(None);
-            let alpha_plus_beta = self.alpha.clone() + self.beta.clone();
+            let log_gamma_alpha = self.alpha.log_gamma(None);
+            let log_gamma_beta = self.beta.log_gamma(None);
+            let alpha_plus_beta = self.alpha + self.beta;
             let log_gamma_alpha_plus_beta = alpha_plus_beta.log_gamma(None);
             let log_beta_val = log_gamma_alpha + log_gamma_beta - log_gamma_alpha_plus_beta;
 
@@ -235,7 +235,7 @@ impl ValueDistribution for Beta {
     }
 
     fn dist_info(&self) -> DistInfo {
-        DistInfo::new("Beta", vec![self.alpha.clone(), self.beta.clone()])
+        DistInfo::new("Beta", vec![self.alpha, self.beta])
     }
 }
 
@@ -288,14 +288,14 @@ impl ValueDistribution for Uniform {
 
             // For graph mode, we can't check bounds at compile time, so we assume
             // the transform keeps values in valid range and compute -log(max - min)
-            let range = self.max.clone() - self.min.clone();
+            let range = self.max - self.min;
             let log_range = range.ln(None);
             -log_range
         }
     }
 
     fn dist_info(&self) -> DistInfo {
-        DistInfo::new("Uniform", vec![self.min.clone(), self.max.clone()])
+        DistInfo::new("Uniform", vec![self.min, self.max])
     }
 }
 

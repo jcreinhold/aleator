@@ -34,11 +34,7 @@ impl Program<GradientContext> for SimpleNormalModel {
         }
 
         // Simple likelihood
-        ctx.observe(
-            auto(),
-            &normal(sum.clone() / Value::from(self.dimension as f64), 0.1),
-            0.5,
-        )?;
+        ctx.observe(auto(), &normal(sum / Value::from(self.dimension as f64), 0.1), 0.5)?;
 
         Ok(sum)
     }

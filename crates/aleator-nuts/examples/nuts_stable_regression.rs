@@ -68,9 +68,9 @@ impl Program<GradientContext> for RobustRegressionModel {
             // Observation with scaled variance
             // y_i ~ N(alpha + beta*x, sigma/sqrt(lambda_i))
             #[allow(clippy::redundant_clone)] // Value types require clone for reuse
-            let mean = beta.clone() * x.into() + alpha.clone();
+            let mean = beta * x.into() + alpha;
             #[allow(clippy::redundant_clone)] // Value types require clone for reuse
-            let scaled_sigma = sigma.clone() / lambda.sqrt(None);
+            let scaled_sigma = sigma / lambda.sqrt(None);
             ctx.observe(("y", i), &normal(mean, scaled_sigma), y)?;
         }
 

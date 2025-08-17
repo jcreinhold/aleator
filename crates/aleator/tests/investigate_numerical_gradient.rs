@@ -19,7 +19,7 @@ impl Program<GradientContext> for FunnelForInvestigation {
     fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
         let v = ctx.sample(auto(), &normal(0.0, 1.0))?;
         let scale = v.exp(None);
-        let _x1 = ctx.sample(auto(), &normal(0.0, scale.clone()))?;
+        let _x1 = ctx.sample(auto(), &normal(0.0, scale))?;
         let _x2 = ctx.sample(auto(), &normal(0.0, scale))?;
         Ok(0.0)
     }

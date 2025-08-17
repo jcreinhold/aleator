@@ -32,6 +32,7 @@ use aleator_linalg::ParameterVector;
 /// - R̂ statistics (basic and rank-normalized)
 /// - ESS (basic, bulk, and tail)
 /// - Per-parameter diagnostics
+#[allow(clippy::arithmetic_side_effects)]
 #[allow(clippy::indexing_slicing)]
 pub fn compute_all_diagnostics(chain_samples: &[Vec<ParameterVector>], warmup: usize) -> ChainDiagnostics {
     if chain_samples.is_empty() || chain_samples[0].is_empty() {
@@ -62,6 +63,23 @@ pub fn compute_all_diagnostics(chain_samples: &[Vec<ParameterVector>], warmup: u
         let basic_ess = compute_basic_ess(&param_chains, warmup);
         let (bulk_ess, tail_ess) = compute_bulk_tail_ess(&param_chains, warmup);
 
+        // Compute mean and std from post-warmup samples
+        let all_samples: Vec<f64> = param_chains
+            .iter()
+            .flat_map(|chain| chain.iter().skip(warmup).copied())
+            .collect();
+        let mean = if all_samples.is_empty() {
+            0.0
+        } else {
+            all_samples.iter().sum::<f64>() / all_samples.len() as f64
+        };
+        let std = if all_samples.len() <= 1 {
+            0.0
+        } else {
+            let variance = all_samples.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (all_samples.len() - 1) as f64;
+            variance.sqrt()
+        };
+
         param_diagnostics.push(ParameterDiagnostics {
             parameter_index: param_idx,
             basic_rhat,
@@ -69,6 +87,8 @@ pub fn compute_all_diagnostics(chain_samples: &[Vec<ParameterVector>], warmup: u
             basic_ess,
             bulk_ess,
             tail_ess,
+            mean,
+            std,
         });
     }
 
@@ -157,10 +177,29 @@ impl Default for ChainDiagnostics {
 }
 
 impl ChainDiagnostics {
+    /// Get mean ESS across all parameters.
+    pub fn mean_ess(&self) -> f64 {
+        if self.param_diagnostics.is_empty() {
+            self.ess // Fall back to single-parameter value
+        } else {
+            self.param_diagnostics.iter().map(|d| d.bulk_ess).sum::<f64>() / self.param_diagnostics.len() as f64
+        }
+    }
+
+    /// Get maximum R-hat across all parameters.
+    pub fn max_rhat(&self) -> f64 {
+        self.max_rhat
+    }
+
+    /// Check if chains have converged (R̂ < threshold).
+    pub fn is_converged(&self, threshold: f64) -> bool {
+        self.max_rhat < threshold
+    }
     /// Compute diagnostics from simple f64 chains (single parameter).
     ///
     /// This is for backward compatibility with algorithms that track
     /// a single scalar value per sample.
+    #[allow(clippy::arithmetic_side_effects)]
     #[allow(clippy::indexing_slicing)] // Bounds checked above
     pub fn compute(chains: &[Vec<f64>]) -> Self {
         let first_chain = chains.first();
@@ -172,6 +211,20 @@ impl ChainDiagnostics {
         let r_hat = compute_split_rhat(chains, 0);
         let (bulk_ess, tail_ess) = compute_bulk_tail_ess(chains, 0);
 
+        // Compute mean and std
+        let all_samples: Vec<f64> = chains.iter().flatten().copied().collect();
+        let mean = if all_samples.is_empty() {
+            0.0
+        } else {
+            all_samples.iter().sum::<f64>() / all_samples.len() as f64
+        };
+        let std = if all_samples.len() <= 1 {
+            0.0
+        } else {
+            let variance = all_samples.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (all_samples.len() - 1) as f64;
+            variance.sqrt()
+        };
+
         Self {
             param_diagnostics: vec![ParameterDiagnostics {
                 parameter_index: 0,
@@ -180,6 +233,8 @@ impl ChainDiagnostics {
                 basic_ess: compute_basic_ess(chains, 0),
                 bulk_ess,
                 tail_ess,
+                mean,
+                std,
             }],
             max_rhat: r_hat,
             min_bulk_ess: bulk_ess,
@@ -241,6 +296,10 @@ pub struct ParameterDiagnostics {
     pub bulk_ess: f64,
     /// Tail ESS (5% and 95% quantiles)
     pub tail_ess: f64,
+    /// Posterior mean
+    pub mean: f64,
+    /// Posterior standard deviation
+    pub std: f64,
 }
 
 impl ParameterDiagnostics {

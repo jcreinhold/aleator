@@ -66,6 +66,8 @@ htmlcov/
 .hypothesis/
 profile.json.gz
 profiling_results/
+*_results.txt
+benchmark_results/
 
 # IDE
 .idea/

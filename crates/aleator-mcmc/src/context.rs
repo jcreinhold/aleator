@@ -583,6 +583,76 @@ impl MCMCContext {
         })
     }
 
+    /// Add an arbitrary log probability contribution.
+    ///
+    /// This method adds a custom log probability value to the total, enabling
+    /// models that cannot be expressed using standard distributions alone.
+    ///
+    /// # Performance
+    ///
+    /// - Direct addition to log probability (~2ns)
+    /// - No distribution storage overhead
+    /// - Optimized for hot path in MCMC
+    ///
+    /// # Errors
+    ///
+    /// Returns `ContextError` if the log probability is non-finite (NaN or infinite)
+    #[inline]
+    pub fn factor<A>(&mut self, address: A, log_prob: f64) -> Result<(), ContextError>
+    where
+        A: IntoAddress,
+    {
+        // Validate input
+        if !log_prob.is_finite() {
+            return Err(ContextError::Custom(format!(
+                "Factor log probability must be finite, got: {log_prob}"
+            )));
+        }
+
+        let full_address = self.make_address_from_addr(address.into_address());
+
+        // Handle replay modes
+        match self.replay_mode {
+            ReplayMode::InPlace => {
+                if let Some(trace_ptr) = self.replay_trace_ptr {
+                    // SAFETY: We control the lifetime and ensure single-threaded access
+                    let trace = unsafe { &mut *trace_ptr };
+                    trace.update_total_log_prob_delta(log_prob);
+
+                    trace!(
+                        address = %full_address,
+                        log_prob = log_prob,
+                        "In-place replay factor"
+                    );
+
+                    return Ok(());
+                }
+            }
+            ReplayMode::Clone | ReplayMode::None => {
+                // For clone-based replay or normal mode, add to current trace
+                trace!(
+                    address = %full_address,
+                    log_prob = log_prob,
+                    "Adding factor"
+                );
+
+                // Add factor as a special sample site with no distribution
+                // This allows it to be tracked in the trace for diagnostics
+                let site = SampleSite {
+                    address: full_address,
+                    value: 0.0, // Factors don't have values
+                    log_prob,
+                    distribution: super::exact_conditional::CompactDistribution::factor(),
+                    is_observed: false, // Factors are neither sampled nor observed
+                };
+
+                self.trace.add(site);
+            }
+        }
+
+        Ok(())
+    }
+
     /// Observe multiple values from the same distribution.
     ///
     /// Efficiently observes many values that all follow the same distribution.

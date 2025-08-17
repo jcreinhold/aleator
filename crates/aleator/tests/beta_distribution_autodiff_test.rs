@@ -261,7 +261,7 @@ impl Program<GradientContext> for BetaBernoulliModel {
             // This isn't mathematically correct, but tests the autodiff pipeline
             ctx.observe(
                 format!("obs_{i}"),
-                &aleator::autodiff::api::distributions::normal(theta.clone(), 0.01),
+                &aleator::autodiff::api::distributions::normal(theta, 0.01),
                 obs,
             )?;
         }

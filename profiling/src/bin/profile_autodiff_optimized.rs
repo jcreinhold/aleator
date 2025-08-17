@@ -42,7 +42,7 @@ mod models {
 
         fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
             let x = ctx.sample("x", &normal(0.0, 1.0))?;
-            ctx.observe("obs", &normal(x.clone(), 1.0), 2.0)?;
+            ctx.observe("obs", &normal(x, 1.0), 2.0)?;
             Ok(x)
         }
     }
@@ -58,7 +58,7 @@ mod models {
             let mut sum = Value::immediate(0.0);
             for i in 0..10 {
                 let x = ctx.sample(auto_indexed(i), &normal(0.0, 1.0))?;
-                sum = sum + x.clone();
+                sum = sum + x;
                 ctx.observe(("obs", i), &normal(x, 0.5), 1.5)?;
             }
             Ok(sum)
@@ -79,9 +79,9 @@ mod models {
             let threshold = ctx.sample("threshold", &uniform(0.0, 1.0))?;
 
             // Complex likelihood
-            let mean = alpha * scale.clone() + threshold;
-            ctx.observe("obs1", &normal(mean.clone(), scale.clone()), 2.5)?;
-            let mean_plus_one = mean.clone() + Value::immediate(1.0);
+            let mean = alpha * scale + threshold;
+            ctx.observe("obs1", &normal(mean, scale), 2.5)?;
+            let mean_plus_one = mean + Value::immediate(1.0);
             let inv_scale = Value::immediate(1.0) / scale;
             ctx.observe("obs2", &gamma(mean_plus_one, inv_scale), 3.0)?;
 
