@@ -34,7 +34,6 @@ dev = [
   "pytest>=8.3.4",
   "ruff>=0.9.6",
   "scipy>=1.10.0",
-  "scipy-stubs"
 ]
 
 [tool.maturin]
@@ -89,7 +88,7 @@ strict = false
 [[tool.mypy.overrides]]
 ignore_missing_imports = true
 # Ignoring numpy shouldn't be necessary, but for whatever reason mypy is complaining about it
-module = ["aleator._aleator", "numpy.*"]
+module = ["aleator._aleator", "numpy.*", "scipy.*"]
 
 [tool.coverage.run]
 omit = ["tests/*"]

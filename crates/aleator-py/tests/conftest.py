@@ -94,7 +94,8 @@ def beta_bernoulli_model(beta_bernoulli_data):
 
     def model(ctx):
         theta = ctx.sample("theta", Beta(2.0, 2.0))
-        ctx.observe("y", Bernoulli(theta), beta_bernoulli_data)
+        for i, obs in enumerate(beta_bernoulli_data):
+            ctx.observe(f"y_{i}", Bernoulli(theta), obs)
         return theta
 
     return model

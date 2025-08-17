@@ -3,12 +3,15 @@
 import json
 
 import numpy as np
+import pytest
 
 import aleator as al
 from aleator.lazy_distributions import Bernoulli, Beta, Gamma, Normal
 from aleator.recording_context import RecordingContext
 
 
+@pytest.mark.system
+@pytest.mark.slow
 def test_complete_workflow():
     """Test the complete workflow from model definition to NUTS sampling."""
 
@@ -140,6 +143,8 @@ def test_complete_workflow():
     print("  6. Produced reasonable posterior estimates")
 
 
+@pytest.mark.system
+@pytest.mark.slow
 def test_hierarchical_model():
     """Test a more complex hierarchical model."""
 
@@ -227,6 +232,8 @@ def test_hierarchical_model():
     print("\n✅ Hierarchical model test PASSED!")
 
 
+@pytest.mark.system
+@pytest.mark.slow
 def test_beta_bernoulli_model():
     """Test Beta-Bernoulli conjugate model."""
 
@@ -239,7 +246,7 @@ def test_beta_bernoulli_model():
 
         # Binary observations (e.g., coin flips)
         # 7 successes out of 10 trials
-        data = [1, 1, 0, 1, 0, 1, 1, 0, 1, 1]
+        data = [1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0]
 
         ctx.observe("flips", Bernoulli(theta), data)
 

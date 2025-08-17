@@ -8,9 +8,7 @@ from aleator.lazy_distributions import Bernoulli, Beta
 from aleator.recording_context import RecordingContext
 
 
-@pytest.mark.skip(
-    reason="NUTS sampler has critical transform bug for constrained distributions - see docs/nuts_issue_summary.md"
-)
+@pytest.mark.integration
 def test_extreme_unconstrained_values():
     """Test NUTS behavior with extreme unconstrained values that should trigger sigmoid clamping."""
     print("Testing sigmoid clamping with extreme unconstrained values...")
@@ -59,6 +57,7 @@ def test_extreme_unconstrained_values():
             print(f"Error: {e}")
 
 
+@pytest.mark.integration
 def test_simple_boundary_behavior():
     """Test basic boundary behavior in NUTS sampling."""
     print("\n" + "=" * 60)

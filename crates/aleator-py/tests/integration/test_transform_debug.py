@@ -1,12 +1,14 @@
 """Debug the transform logic to understand the Beta distribution issue."""
 
 import numpy as np
+import pytest
 
 import aleator as al
 from aleator.lazy_distributions import Beta
 from aleator.recording_context import RecordingContext
 
 
+@pytest.mark.integration
 def test_transform_roundtrip():
     """Test that the transform roundtrip is working correctly."""
 
@@ -46,14 +48,6 @@ def test_transform_roundtrip():
             print(f"  Error: {e}")
 
 
-def test_raw_nuts_output():
-    """Check what NUTS is actually returning before transform."""
-    # We need to access the raw unconstrained samples somehow
-    # This might require modifying the NUTS sampler to expose them
-    print("Need to check raw NUTS output...")
-
-
 if __name__ == "__main__":
     print("=== Transform Debug Test ===")
     test_transform_roundtrip()
-    test_raw_nuts_output()

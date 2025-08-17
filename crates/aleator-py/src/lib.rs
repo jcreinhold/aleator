@@ -63,6 +63,7 @@ fn _aleator(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<smc::PySMCConfig>()?;
     m.add_class::<smc::PySMCResult>()?;
     m.add_class::<smc::PyResamplingMethod>()?;
+    m.add_class::<smc::PySMCContext>()?;
 
     // Init method types and factory functions
     m.add_class::<init_method::PyInitMethod>()?;

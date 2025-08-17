@@ -28,7 +28,6 @@ class TestBetaBernoulliConjugate:
 
     @pytest.mark.statistical
     @pytest.mark.slow
-    @pytest.mark.skip(reason="NUTS sampler has critical transform bug for constrained distributions")
     @pytest.mark.parametrize(
         "sampler_type,n_samples",
         [
@@ -202,7 +201,6 @@ class TestGammaPoissonConjugate:
 
     @pytest.mark.statistical
     @pytest.mark.slow
-    @pytest.mark.skip(reason="NUTS sampler has critical transform bug for constrained distributions")
     def test_gamma_poisson_posterior(self, statistical_validator, random_seed):
         """Test recovery of Gamma-Poisson posterior."""
         # Use modern NumPy random generator
