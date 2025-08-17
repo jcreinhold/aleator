@@ -5,7 +5,6 @@
 #![allow(clippy::indexing_slicing)]
 
 use aleator_autodiff::compiler::native::{BatchTransforms, ScalarTransforms};
-use approx::assert_relative_eq;
 
 /// Test that batch processing produces identical results to scalar processing.
 #[test]
@@ -108,7 +107,7 @@ fn test_exp_batch_edge_cases() {
     BatchTransforms::exp_batch(&underflow_inputs, &mut underflow_outputs);
 
     for &output in &underflow_outputs {
-        assert_relative_eq!(output, 0.0);
+        approx::assert_relative_eq!(output, 0.0);
     }
 
     // Test special values
