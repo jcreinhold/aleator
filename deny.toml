@@ -24,7 +24,7 @@ yanked = "warn"
 # A list of advisory IDs to ignore. Note that ignored advisories will still
 # output a note when they are encountered.
 # `paste` is required by a transitive dependency and is no longer maintained
-ignore = ["RUSTSEC-2024-0436"]
+ignore = []
 
 [licenses]
 # List of explicitly allowed licenses
@@ -65,8 +65,7 @@ deny = [
 ]
 
 # Certain crates/versions that will be skipped when doing duplicate detection
-#   Some transitive dependencies require specific versions of the regex-* crates
-skip = ["regex-automata", "regex-syntax"]
+skip = ["bitflags", "itertools", "windows-sys", "windows-targets", "windows_x86_64_gnu", "windows_x86_64_msvc"]
 
 # Similarly to `skip` allows you to skip certain crates from being checked
 skip-tree = []

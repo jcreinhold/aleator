@@ -13,20 +13,10 @@ version.workspace = true
 [lints]
 workspace = true
 
-[dependencies]
-aleator-core = { path = "../aleator-core", version = "0.1.0" }
-aleator-linalg = { path = "../aleator-linalg", version = "0.1.0" }
-thiserror = { workspace = true }
-tracing = { workspace = true }
-
 [dev-dependencies]
 approx = { workspace = true }
 criterion = { workspace = true }
 proptest = { workspace = true }
-
-[features]
-default = ["std"]
-std = ["thiserror/std"]
 
 [[bench]]
 harness = false

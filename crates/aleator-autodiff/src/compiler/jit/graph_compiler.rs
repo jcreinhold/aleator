@@ -6,6 +6,7 @@
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)] // Bounds checked by graph construction
+#![allow(clippy::undocumented_unsafe_blocks)] // JIT compilation is inherently unsafe
 
 use cranelift::prelude::*;
 use cranelift_jit::{JITBuilder, JITModule};
@@ -86,6 +87,9 @@ impl Default for CraneliftGraphCompiler {
 
 impl CraneliftGraphCompiler {
     /// Create a new graph compiler with the specified configuration.
+    ///
+    /// # Panics
+    /// Panics if the host machine architecture is not supported by Cranelift.
     pub fn new(config: &CompilerConfig) -> Self {
         let mut flag_builder = settings::builder();
         config.apply_to_flags(&mut flag_builder);

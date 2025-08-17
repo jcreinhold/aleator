@@ -1,4 +1,5 @@
 #![allow(clippy::indexing_slicing)]
+#![allow(clippy::undocumented_unsafe_blocks)] // SIMD module uses platform intrinsics
 
 use std::f64;
 

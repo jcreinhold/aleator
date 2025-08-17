@@ -165,6 +165,10 @@ pub fn find_reasonable_step_size(
 ///
 /// # Returns
 /// The acceptance probability achieved with this step size
+///
+/// # Errors
+/// Returns `NutsError` if leapfrog integration fails or if the mass matrix
+/// is invalid (e.g., not positive definite).
 pub fn validate_step_size(
     state: &HamiltonianState,
     model: &dyn LogProbabilityModel,

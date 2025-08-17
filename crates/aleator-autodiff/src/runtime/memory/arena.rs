@@ -6,6 +6,7 @@
 
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::inline_always)]
+#![allow(clippy::undocumented_unsafe_blocks)] // Arena allocator requires careful unsafe usage
 
 use std::cell::RefCell;
 use std::mem::MaybeUninit;

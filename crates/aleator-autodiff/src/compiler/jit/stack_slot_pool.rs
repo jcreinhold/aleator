@@ -188,11 +188,17 @@ impl<'a> SlotPairGuard<'a> {
     }
 
     /// Get the slots for use.
+    ///
+    /// # Panics
+    /// Panics if the slots have already been taken via `take()`.
     pub fn slots(&self) -> (StackSlot, StackSlot) {
         self.slots.expect("Slots already taken")
     }
 
     /// Take ownership of slots (prevents automatic return).
+    ///
+    /// # Panics
+    /// Panics if the slots have already been taken.
     pub fn take(mut self) -> (StackSlot, StackSlot) {
         self.slots.take().expect("Slots already taken")
     }

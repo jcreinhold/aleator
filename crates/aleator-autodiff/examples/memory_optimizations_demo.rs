@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn test_model_complexity_estimates() {
-        use aleator::autodiff::compiler::graphs::ModelComplexity;
+        use aleator_autodiff::compiler::graphs::ModelComplexity;
 
         // Simple model should estimate ~5 nodes per parameter
         let (nodes, _) = ModelComplexity::Simple.estimate_sizes(10);

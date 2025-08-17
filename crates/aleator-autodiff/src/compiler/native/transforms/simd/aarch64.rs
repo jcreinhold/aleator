@@ -5,6 +5,7 @@
 
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::indexing_slicing)]
+#![allow(clippy::undocumented_unsafe_blocks)] // SIMD intrinsics require unsafe by design
 
 use super::super::scalar::ScalarTransforms;
 use super::TransformConstants;

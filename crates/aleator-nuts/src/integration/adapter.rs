@@ -56,6 +56,7 @@ impl<P: Program<GradientContext> + Clone + Send + Sync + 'static> NUTSAutodiffAd
 
         // Compile the graph to machine code
         let mut compiler = Compiler::default();
+        #[allow(clippy::expect_used)] // Compilation failure is unrecoverable during initialization
         let compiled = compiler.compile(&trace).expect("Failed to compile graph");
         let compiled = Arc::new(compiled);
 

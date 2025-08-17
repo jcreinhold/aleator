@@ -55,16 +55,25 @@ impl Value {
 // Context-aware selection methods
 impl Value {
     /// Maximum with automatic builder access.
+    ///
+    /// # Errors
+    /// Returns `ContextError` if the context is not in the expected mode.
     pub fn max_ctx(self, other: Self, ctx: &mut GradientContext) -> Result<Self, aleator_core::ContextError> {
         ctx.apply_value_operation(|builder| self.max(other, builder))
     }
 
     /// Minimum with automatic builder access.
+    ///
+    /// # Errors
+    /// Returns `ContextError` if the context is not in the expected mode.
     pub fn min_ctx(self, other: Self, ctx: &mut GradientContext) -> Result<Self, aleator_core::ContextError> {
         ctx.apply_value_operation(|builder| self.min(other, builder))
     }
 
     /// Clamp with automatic builder access.
+    ///
+    /// # Errors
+    /// Returns `ContextError` if the context is not in the expected mode.
     pub fn clamp_ctx(
         self,
         min: Self,

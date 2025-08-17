@@ -87,10 +87,17 @@ impl Value {
 
     /// Get the value as f64 for `SampleValue` trait.
     /// In recording mode, this panics as we can't get concrete values.
+    /// Extract the immediate value.
+    ///
+    /// # Panics
+    /// Panics if called on a node value (recording mode). This is intentional as it indicates
+    /// a programming error where gradient computation and value extraction are mixed.
     pub fn as_f64(&self) -> f64 {
         match self {
             Self::Immediate(val) => *val,
-            Self::Node(_) => panic!("Cannot convert graph node to f64 during recording mode"),
+            Self::Node(_) => panic!(
+                "Cannot convert graph node to f64 during recording mode - use into_immediate() or check is_immediate() first"
+            ),
         }
     }
 
@@ -127,21 +134,23 @@ impl Value {
     /// Extract the immediate value if in execution mode.
     ///
     /// # Panics
-    /// Panics if called on a node value (recording mode).
+    /// Panics if called on a node value (recording mode). This is intentional as it indicates
+    /// a programming error where gradient computation and value extraction are mixed.
     pub fn into_immediate(self) -> f64 {
         match self {
             Self::Immediate(val) => val,
-            Self::Node(_) => panic!("Cannot extract immediate value from node value"),
+            Self::Node(_) => panic!("Cannot extract immediate value from node value - check is_immediate() first"),
         }
     }
 
     /// Extract the node ID if in recording mode.
     ///
     /// # Panics
-    /// Panics if called on an immediate value (execution mode).
+    /// Panics if called on an immediate value (execution mode). This is intentional as it indicates
+    /// a programming error where the value is not in the expected recording mode.
     pub fn into_node(self) -> NodeId {
         match self {
-            Self::Immediate(_) => panic!("Cannot extract node from immediate value"),
+            Self::Immediate(_) => panic!("Cannot extract node from immediate value - check is_node() first"),
             Self::Node(id) => id,
         }
     }
@@ -191,9 +200,13 @@ impl Value {
                 let builder = if let Some(ref mut b) = builder {
                     b
                 } else if let Some(ptr) = builder_ptr {
+                    // SAFETY: The pointer comes from thread-local storage and is valid for the scope
                     unsafe { &mut *ptr }
                 } else {
-                    panic!("GraphBuilder required for recording mode")
+                    // This panic is intentional - recording mode requires a builder
+                    panic!(
+                        "GraphBuilder required for recording mode - use Value::with_builder() or provide builder explicitly"
+                    )
                 };
 
                 let result_node = builder.operation(op, &[input_node]);
@@ -223,9 +236,13 @@ impl Value {
                 let builder = if let Some(ref mut b) = builder {
                     b
                 } else if let Some(ptr) = builder_ptr {
+                    // SAFETY: The pointer comes from thread-local storage and is valid for the scope
                     unsafe { &mut *ptr }
                 } else {
-                    panic!("GraphBuilder required for recording mode")
+                    // This panic is intentional - recording mode requires a builder
+                    panic!(
+                        "GraphBuilder required for recording mode - use Value::with_builder() or provide builder explicitly"
+                    )
                 };
 
                 let result_node = builder.operation(op, &[a, b]);
@@ -242,6 +259,7 @@ impl Value {
                 let builder = if let Some(ref mut b) = builder {
                     b
                 } else if let Some(ptr) = builder_ptr {
+                    // SAFETY: The pointer comes from thread-local storage and is valid for the scope
                     unsafe { &mut *ptr }
                 } else {
                     panic!("GraphBuilder required for mixed operations")
@@ -262,6 +280,7 @@ impl Value {
                 let builder = if let Some(ref mut b) = builder {
                     b
                 } else if let Some(ptr) = builder_ptr {
+                    // SAFETY: The pointer comes from thread-local storage and is valid for the scope
                     unsafe { &mut *ptr }
                 } else {
                     panic!("GraphBuilder required for mixed operations")
@@ -299,9 +318,13 @@ impl Value {
                 let builder = if let Some(ref mut b) = builder {
                     b
                 } else if let Some(ptr) = builder_ptr {
+                    // SAFETY: The pointer comes from thread-local storage and is valid for the scope
                     unsafe { &mut *ptr }
                 } else {
-                    panic!("GraphBuilder required for recording mode")
+                    // This panic is intentional - recording mode requires a builder
+                    panic!(
+                        "GraphBuilder required for recording mode - use Value::with_builder() or provide builder explicitly"
+                    )
                 };
 
                 let result_node = builder.operation(op, &[a, b, c]);
@@ -449,9 +472,9 @@ mod tests {
 
     #[test]
     fn test_from_f64_conversion() {
-        let val: Value = 3.14.into();
+        let val: Value = 3.1.into();
         assert!(val.is_immediate());
-        assert_eq!(val.into_immediate(), 3.14);
+        assert_eq!(val.into_immediate(), 3.1);
     }
 
     #[test]

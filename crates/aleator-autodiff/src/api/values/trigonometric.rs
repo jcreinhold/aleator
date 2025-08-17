@@ -55,16 +55,25 @@ impl Value {
 // Context-aware trigonometric methods
 impl Value {
     /// Sine with automatic builder access.
+    ///
+    /// # Errors
+    /// Returns `ContextError` if the context is not in the expected mode.
     pub fn sin_ctx(self, ctx: &mut GradientContext) -> Result<Self, aleator_core::ContextError> {
         ctx.apply_value_operation(|builder| self.sin(builder))
     }
 
     /// Cosine with automatic builder access.
+    ///
+    /// # Errors
+    /// Returns `ContextError` if the context is not in the expected mode.
     pub fn cos_ctx(self, ctx: &mut GradientContext) -> Result<Self, aleator_core::ContextError> {
         ctx.apply_value_operation(|builder| self.cos(builder))
     }
 
     /// Tangent with automatic builder access.
+    ///
+    /// # Errors
+    /// Returns `ContextError` if the context is not in the expected mode.
     pub fn tan_ctx(self, ctx: &mut GradientContext) -> Result<Self, aleator_core::ContextError> {
         ctx.apply_value_operation(|builder| self.tan(builder))
     }

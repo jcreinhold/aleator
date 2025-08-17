@@ -130,21 +130,33 @@ impl Value {
     /// let log_sigma = ctx.sample_value("log_sigma", &normal(0.0, 1.0))?;
     /// let sigma = log_sigma.exp_ctx(&mut ctx)?;
     /// ```
+    ///
+    /// # Errors
+    /// Returns `ContextError` if the context is not in the expected mode.
     pub fn exp_ctx(self, ctx: &mut GradientContext) -> Result<Self, aleator_core::ContextError> {
         ctx.apply_value_operation(|builder| self.exp(builder))
     }
 
     /// Natural logarithm with automatic builder access.
+    ///
+    /// # Errors
+    /// Returns `ContextError` if the context is not in the expected mode.
     pub fn ln_ctx(self, ctx: &mut GradientContext) -> Result<Self, aleator_core::ContextError> {
         ctx.apply_value_operation(|builder| self.ln(builder))
     }
 
     /// Square root with automatic builder access.
+    ///
+    /// # Errors
+    /// Returns `ContextError` if the context is not in the expected mode.
     pub fn sqrt_ctx(self, ctx: &mut GradientContext) -> Result<Self, aleator_core::ContextError> {
         ctx.apply_value_operation(|builder| self.sqrt(builder))
     }
 
     /// Log gamma function with automatic builder access.
+    ///
+    /// # Errors
+    /// Returns `ContextError` if the context is not in the expected mode.
     pub fn log_gamma_ctx(self, ctx: &mut GradientContext) -> Result<Self, aleator_core::ContextError> {
         ctx.apply_value_operation(|builder| self.log_gamma(builder))
     }
@@ -168,7 +180,7 @@ mod tests {
 
     #[test]
     fn test_ln_immediate() {
-        let x = Value::immediate(2.718_281_828);
+        let x = Value::immediate(std::f64::consts::E);
         let result = x.ln(None);
 
         // ln(e) ≈ 1

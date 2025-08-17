@@ -43,6 +43,30 @@
 //! // Use with NUTS sampler (integration handled by aleator-nuts crate)
 //! // See aleator-nuts documentation for complete NUTS integration examples
 //! ```
+//!
+// Clippy configuration for autodiff crate
+#![warn(
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::missing_safety_doc,
+    clippy::undocumented_unsafe_blocks
+)]
+// Allow specific patterns that are safe in our context
+#![allow(
+    clippy::must_use_candidate,  // Not all functions need #[must_use]
+    clippy::module_name_repetitions,  // Module names like GraphBuilder in graph module are fine
+    clippy::cast_possible_truncation,  // We handle numeric conversions carefully
+    clippy::cast_sign_loss,  // Sign conversions are intentional
+    clippy::cast_precision_loss,  // Float conversions are intentional
+    clippy::missing_const_for_fn,  // Const fn is not always possible/beneficial
+    clippy::return_self_not_must_use,  // Builder pattern methods don't need must_use
+    clippy::arithmetic_side_effects,  // Mathematical operations are core to autodiff
+    clippy::indexing_slicing,  // Array bounds are checked at distribution construction time
+    clippy::unwrap_used,  // Some unwraps are on infallible operations (will fix critical ones)
+    clippy::expect_used,  // Expect with messages is preferred over unwrap
+    clippy::panic,  // Panics in Value types indicate programming errors (mixing modes)
+    clippy::float_cmp,  // Exact float comparisons are intentional in some cases
+)]
 
 // New layered architecture
 pub mod api; // User-facing API

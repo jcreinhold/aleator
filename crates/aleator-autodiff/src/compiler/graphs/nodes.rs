@@ -519,7 +519,7 @@ mod tests {
 
         // Test positive (exp transform)
         assert!((Constraint::Positive.transform(0.0) - 1.0).abs() < 1e-10);
-        assert!((Constraint::Positive.transform(1.0) - 2.718_281_828).abs() < 1e-6);
+        assert!((Constraint::Positive.transform(1.0) - std::f64::consts::E).abs() < 1e-6);
 
         // Test unit interval (sigmoid transform)
         assert!((Constraint::UnitInterval.transform(0.0) - 0.5).abs() < 1e-10);

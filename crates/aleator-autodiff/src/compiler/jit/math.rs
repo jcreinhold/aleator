@@ -86,8 +86,8 @@ pub fn emit_log_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
     let x_bits = builder.ins().bitcast(types::I64, MemFlags::new(), x);
 
     // IEEE 754 bit manipulation: extract exponent (bits 52-62, biased by 1023)
-    let exp_mask = builder.ins().iconst(types::I64, 0x7FF0000000000000_i64);
-    let mantissa_mask = builder.ins().iconst(types::I64, 0x000FFFFFFFFFFFFF_i64);
+    let exp_mask = builder.ins().iconst(types::I64, 0x7FF0_0000_0000_0000_i64);
+    let mantissa_mask = builder.ins().iconst(types::I64, 0x000F_FFFF_FFFF_FFFF_i64);
     let bias = builder.ins().iconst(types::I64, 1023);
 
     let exp_bits = builder.ins().band(x_bits, exp_mask);
@@ -407,15 +407,15 @@ pub fn emit_log_gamma_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
 
     // log(Γ(4)) = log(3!) = log(6) ≈ 1.791759
     let is_four = builder.ins().fcmp(FloatCC::Equal, x, four);
-    let gamma_4 = builder.ins().f64const(1.791759469228055);
+    let gamma_4 = builder.ins().f64const(1.791_759_469_228_055);
 
     // log(Γ(5)) = log(4!) = log(24) ≈ 3.178054
     let is_five = builder.ins().fcmp(FloatCC::Equal, x, five);
-    let gamma_5 = builder.ins().f64const(3.1780538303479453);
+    let gamma_5 = builder.ins().f64const(3.178_053_830_347_945_3);
 
     // log(Γ(6)) = log(5!) = log(120) ≈ 4.787492
     let is_six = builder.ins().fcmp(FloatCC::Equal, x, six);
-    let gamma_6 = builder.ins().f64const(4.787491742782046);
+    let gamma_6 = builder.ins().f64const(4.787_491_742_782_046);
 
     // For x ≥ 12, use Stirling's approximation directly
     let is_large = builder.ins().fcmp(FloatCC::GreaterThanOrEqual, x, twelve);
@@ -944,10 +944,10 @@ pub fn emit_log1p(builder: &mut FunctionBuilder, x: Value) -> Value {
     let x6 = builder.ins().fmul(x5, x);
 
     let c2 = builder.ins().f64const(-0.5); // -1/2
-    let c3 = builder.ins().f64const(0.3333333333333333); // 1/3
+    let c3 = builder.ins().f64const(0.333_333_333_333_333_3); // 1/3
     let c4 = builder.ins().f64const(-0.25); // -1/4
     let c5 = builder.ins().f64const(0.2); // 1/5
-    let c6 = builder.ins().f64const(-0.16666666666666666); // -1/6
+    let c6 = builder.ins().f64const(-0.166_666_666_666_666_66); // -1/6
 
     let term2 = builder.ins().fmul(c2, x2);
     let term3 = builder.ins().fmul(c3, x3);

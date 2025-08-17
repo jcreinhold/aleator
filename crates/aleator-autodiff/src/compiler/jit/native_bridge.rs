@@ -91,6 +91,9 @@ impl NativeFunctionIds {
     ///
     /// This creates the function signatures that Cranelift needs to emit
     /// call instructions to our native functions.
+    ///
+    /// # Panics
+    /// Panics if function declaration fails (which indicates a Cranelift internal error).
     pub fn declare_in_module<M: Module>(module: &mut M) -> Self {
         // exp_fast: f64 -> f64
         let mut exp_sig = module.make_signature();

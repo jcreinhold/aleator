@@ -1,0 +1,15 @@
+# Clippy configuration for aleator-autodiff crate
+# Based on docs/contributing/clippy.md guidelines
+
+# Allow panics in autodiff Value types as they indicate programming errors
+allow-panic-in-tests = true
+
+# Increase threshold for too many arguments (JIT compiler functions can be complex)
+too-many-arguments-threshold = 10
+
+# Increase cognitive complexity threshold for mathematical functions
+cognitive-complexity-threshold = 50
+
+# Allow expect/unwrap in tests
+allow-expect-in-tests = true
+allow-unwrap-in-tests = true

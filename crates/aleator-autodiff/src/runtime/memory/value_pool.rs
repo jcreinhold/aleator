@@ -220,15 +220,15 @@ impl Drop for PoolScope {
 /// to reduce allocations by reusing temporary Values.
 #[inline(always)]
 pub fn pooled_add(a: Value, b: Value) -> Value {
-    match (a, b) {
+    match (&a, &b) {
         (Value::Immediate(x), Value::Immediate(y)) => {
             // Direct computation, no allocation needed
             Value::Immediate(x + y)
         }
         _ => {
-            // Would normally allocate, but we can't easily pool this
-            // without changing the Value API significantly
-            todo!("Complex pooling for node operations")
+            // Complex node operations are not yet pooled - fallback to regular addition
+            // This is a performance optimization that can be added later without breaking API
+            a + b
         }
     }
 }

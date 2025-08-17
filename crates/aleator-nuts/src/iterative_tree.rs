@@ -133,6 +133,10 @@ impl BaseTreeBuilder {
     /// This function encapsulates all the complexity of computing acceptance
     /// probabilities and energy differences, providing a clean interface
     /// for the iterative tree builder.
+    ///
+    /// # Errors
+    /// Returns `NutsError` if the leapfrog integration fails or if numerical
+    /// issues are encountered during energy computation.
     #[instrument(level = "trace", skip(state, integrator, model))]
     pub fn build_base_tree(
         state: &HamiltonianState,
@@ -225,6 +229,10 @@ impl UturnDetector {
     ///
     /// # Returns
     /// Tuple of (`left_angle`, `right_angle`) where negative values indicate turning
+    ///
+    /// # Errors
+    /// Returns `NutsError` if matrix operations fail or if the mass matrix
+    /// is not positive definite.
     #[instrument(level = "trace", skip(inverse_mass_matrix, r_left, r_right, r_sum))]
     pub fn momentum_angles(
         inverse_mass_matrix: &CovarianceMatrix,
@@ -259,6 +267,10 @@ impl UturnDetector {
     /// Check if trajectory is turning using momentum angles.
     ///
     /// Returns true if either endpoint indicates turning (angle <= 0).
+    ///
+    /// # Errors
+    /// Returns `NutsError` if momentum angle computation fails or if matrix
+    /// operations encounter numerical issues.
     pub fn is_turning(
         inverse_mass_matrix: &CovarianceMatrix,
         r_left: &ParameterVector,
@@ -332,6 +344,10 @@ impl TreeCombiner {
     /// * `inverse_mass_matrix` - Mass matrix for U-turn detection
     /// * `going_right` - Direction of tree extension
     /// * `biased_transition` - Whether to use biased (main tree) or uniform (subtree) kernel
+    ///
+    /// # Errors
+    /// Returns `NutsError` if U-turn detection fails or if combining trees
+    /// encounters numerical issues during state or momentum calculations.
     #[instrument(level = "trace", skip(self, current_tree, new_tree, inverse_mass_matrix))]
     pub fn combine_trees(
         &mut self,
@@ -513,6 +529,11 @@ impl IterativeTreeBuilder {
     /// # Design Rationale
     /// This function encapsulates the entire tree building process in one interface,
     /// making it easy to use while hiding the iterative complexity inside.
+    ///
+    /// # Errors
+    /// Returns `NutsError` if tree building fails due to numerical issues,
+    /// divergences, or if the maximum tree depth is exceeded without finding
+    /// a valid proposal.
     #[instrument(level = "debug", skip(self, initial_state, integrator, model, inverse_mass_matrix))]
     pub fn build_tree(
         &mut self,

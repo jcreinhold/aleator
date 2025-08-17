@@ -4,6 +4,11 @@
 //! and graph recording for compilation. This unification simplifies the API
 //! by having a single context type for all operations.
 
+// Allow certain clippy warnings that are acceptable in this context
+#![allow(
+    clippy::indexing_slicing,  // Distribution parameters are validated before indexing
+)]
+
 use fxhash::FxHashMap;
 use std::any::TypeId;
 use std::cell::RefCell;
@@ -141,6 +146,10 @@ impl GradientContext {
     ///
     /// This mirrors the `Context::sample` interface but works with Value types
     /// for automatic differentiation support.
+    ///
+    /// # Errors
+    /// Returns `ContextError` if the distribution parameters are invalid or
+    /// if sampling fails due to numerical issues.
     pub fn sample<A, D>(&mut self, address: A, distribution: &D) -> Result<Value, ContextError>
     where
         A: IntoAddress,
@@ -259,6 +268,10 @@ impl GradientContext {
     ///
     /// This mirrors the `Context::observe` interface but works with our Value-based
     /// distribution system for automatic differentiation.
+    ///
+    /// # Errors
+    /// Returns `ContextError` if the distribution parameters are invalid or
+    /// if the observation value is outside the distribution's support.
     pub fn observe<A, D>(&mut self, address: A, distribution: &D, value: f64) -> Result<(), ContextError>
     where
         A: IntoAddress,

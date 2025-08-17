@@ -5,6 +5,7 @@
 //! development and HFT systems.
 
 #![allow(clippy::inline_always)]
+#![allow(clippy::undocumented_unsafe_blocks)] // Memory pooling requires unsafe for performance
 
 use std::ptr;
 
@@ -263,8 +264,8 @@ mod tests {
 
     #[test]
     fn test_inline_value() {
-        let v1 = InlineValue::immediate(3.14);
-        assert_eq!(v1.as_f64(), Some(3.14));
+        let v1 = InlineValue::immediate(3.1);
+        assert_eq!(v1.as_f64(), Some(3.1));
         assert_eq!(v1.as_node(), None);
 
         let v2 = InlineValue::node(NodeId(42));

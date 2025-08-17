@@ -6,6 +6,10 @@ use std::fmt::Write;
 
 impl ComputationGraph {
     /// Generate a Mermaid diagram representation of the graph
+    ///
+    /// # Panics
+    /// Panics if writing to the string buffer fails (which should never happen
+    /// for `String::write` operations).
     pub fn to_mermaid(&self) -> String {
         let mut output = String::new();
         writeln!(&mut output, "```mermaid").unwrap();

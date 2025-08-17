@@ -175,6 +175,9 @@ impl ScalarTransforms {
     /// * `inputs` - Slice of input values
     /// * `values` - Mutable slice for transform values
     /// * `jacobians` - Mutable slice for log-jacobian values
+    ///
+    /// # Panics
+    /// Panics if the input, values, and jacobians slices have different lengths.
     #[inline]
     pub fn exp_with_jacobian_batch(inputs: &[f64], values: &mut [f64], jacobians: &mut [f64]) {
         assert_eq!(inputs.len(), values.len(), "Inputs and values must have same length");
@@ -203,6 +206,9 @@ impl ScalarTransforms {
     /// * `inputs` - Slice of input values
     /// * `values` - Mutable slice for transform values
     /// * `jacobians` - Mutable slice for log-jacobian values
+    ///
+    /// # Panics
+    /// Panics if the input, values, and jacobians slices have different lengths.
     #[inline]
     pub fn sigmoid_with_jacobian_batch(inputs: &[f64], values: &mut [f64], jacobians: &mut [f64]) {
         assert_eq!(inputs.len(), values.len(), "Inputs and values must have same length");
@@ -228,6 +234,9 @@ impl ScalarTransforms {
     ///
     /// * `inputs` - Slice of input values
     /// * `outputs` - Mutable slice for results (must be same length as inputs)
+    ///
+    /// # Panics
+    /// Panics if the input and output slices have different lengths.
     #[inline]
     pub fn sigmoid_batch_scalar(inputs: &[f64], outputs: &mut [f64]) {
         assert_eq!(
@@ -250,6 +259,9 @@ impl ScalarTransforms {
     ///
     /// * `inputs` - Slice of input values
     /// * `outputs` - Mutable slice for results (must be same length as inputs)
+    ///
+    /// # Panics
+    /// Panics if the input and output slices have different lengths.
     #[inline]
     pub fn exp_batch_scalar(inputs: &[f64], outputs: &mut [f64]) {
         assert_eq!(

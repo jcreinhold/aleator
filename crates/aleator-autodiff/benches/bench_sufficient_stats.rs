@@ -6,7 +6,7 @@
 #![allow(clippy::arithmetic_side_effects)]
 
 use aleator_autodiff::SufficientStats;
-use aleator_core::distributions::{normal, Distribution, bernoulli};
+use aleator_core::distributions::{Distribution, bernoulli, normal};
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 
