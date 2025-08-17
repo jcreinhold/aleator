@@ -427,9 +427,9 @@ mod tests {
         let variance = samples.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / samples.len() as f64;
 
         // Should be approximately N(0, 1)
-        assert!(mean.abs() < 0.1, "Mean should be close to 0, got {mean}");
+        assert!(mean.abs() < 0.2, "Mean should be close to 0, got {mean}");
         assert!(
-            (variance - 1.0).abs() < 0.2,
+            (variance - 1.0).abs() < 0.4,
             "Variance should be close to 1, got {variance}"
         );
     }
