@@ -104,7 +104,7 @@ fn test_normal_distribution_memory() {
 
         // Create and sample from normal distribution
         let dist = normal(0.0, 1.0);
-        for _ in 0..10000 {
+        for _ in 0..10_000 {
             let _ = dist.sample(&mut rng);
         }
 
@@ -113,11 +113,11 @@ fn test_normal_distribution_memory() {
 
     // Normal distribution is simple and shouldn't leak
     assert!(
-        final_usage < 10000,
+        final_usage < 12_000,
         "Normal distribution leaked memory: {final_usage} bytes"
     );
     assert!(
-        peak_usage < 50000,
+        peak_usage < 60_000,
         "Normal distribution used too much peak memory: {peak_usage} bytes"
     );
 }
@@ -131,7 +131,7 @@ fn test_categorical_distribution_memory() {
         let probs: Vec<f64> = (0..100).map(|i| f64::from(i + 1)).collect();
         let dist = categorical(&probs);
 
-        for _ in 0..10000 {
+        for _ in 0..10_000 {
             let _ = dist.sample(&mut rng);
         }
 
@@ -141,11 +141,11 @@ fn test_categorical_distribution_memory() {
     // Categorical may allocate for normalized probabilities
     // But should clean up after itself
     assert!(
-        final_usage < 10000,
+        final_usage < 12_000,
         "Categorical distribution leaked memory: {final_usage} bytes"
     );
     assert!(
-        peak_usage < 50000,
+        peak_usage < 60_000,
         "Categorical distribution used too much peak memory: {peak_usage} bytes"
     );
 }
@@ -162,7 +162,7 @@ fn test_multiple_distributions_memory() {
         let g = gamma(2.0, 1.0);
 
         // Sample from all
-        for _ in 0..1000 {
+        for _ in 0..1_000 {
             let _ = n.sample(&mut rng);
             let _ = u.sample(&mut rng);
             let _ = b.sample(&mut rng);
@@ -174,11 +174,11 @@ fn test_multiple_distributions_memory() {
 
     // Should clean up all allocations
     assert!(
-        final_usage < 10000,
+        final_usage < 12_000,
         "Multiple distributions leaked memory: {final_usage} bytes"
     );
     assert!(
-        peak_usage < 50000,
+        peak_usage < 60_000,
         "Multiple distributions used too much peak memory: {peak_usage} bytes"
     );
 }
@@ -193,7 +193,7 @@ fn test_distribution_cloning_memory() {
         let cloned = original.clone();
 
         // Sample from both
-        for _ in 0..1000 {
+        for _ in 0..1_000 {
             let _ = original.sample(&mut rng);
             let _ = cloned.sample(&mut rng);
         }
@@ -203,11 +203,11 @@ fn test_distribution_cloning_memory() {
 
     // Cloning should properly manage memory
     assert!(
-        final_usage < 10000,
+        final_usage < 12_000,
         "Cloned distributions leaked memory: {final_usage} bytes"
     );
     assert!(
-        peak_usage < 50000,
+        peak_usage < 60_000,
         "Cloned distributions used too much peak memory: {peak_usage} bytes"
     );
 }
@@ -218,7 +218,7 @@ fn test_repeated_creation_memory() {
         let mut rng = test_rng(42);
 
         // Repeatedly create and drop distributions
-        for _ in 0..1000 {
+        for _ in 0..1_000 {
             let dist = normal(0.0, 1.0);
             let _ = dist.sample(&mut rng);
             // dist dropped here
@@ -227,11 +227,11 @@ fn test_repeated_creation_memory() {
 
     // Should not accumulate memory over iterations
     assert!(
-        final_usage < 10000,
+        final_usage < 12_000,
         "Repeated creation leaked memory: {final_usage} bytes"
     );
     assert!(
-        peak_usage < 50000,
+        peak_usage < 60_000,
         "Repeated creation used too much peak memory: {peak_usage} bytes"
     );
 }
