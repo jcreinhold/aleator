@@ -4,8 +4,6 @@ These distributions don't validate parameters during construction, allowing
 them to work with symbolic values during model recording.
 """
 
-from __future__ import annotations
-
 from typing import Any
 
 from .symbolic import SymbolicValue, ensure_symbolic, to_rust_value_spec

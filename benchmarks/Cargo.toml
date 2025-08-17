@@ -1,7 +1,10 @@
 [package]
-edition = "2024"
+authors = ["Aleator Team"]
+edition.workspace = true
+license.workspace = true
 name = "aleator-benchmarks"
-version = "0.1.0"
+repository.workspace = true
+version.workspace = true
 
 [dependencies]
 # Core aleator crates
@@ -16,7 +19,7 @@ aleator-nuts = { path = "../crates/aleator-nuts" }
 fastrand = { workspace = true }
 
 [dev-dependencies]
-criterion = { version = "0.5", features = ["html_reports"] }
+criterion = { workspace = true }
 
 [[bench]]
 harness = false

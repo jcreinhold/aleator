@@ -4,8 +4,6 @@ This module provides symbolic values that can be used during model recording
 to capture parameter dependencies without needing concrete values.
 """
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from typing import Any, Union
 
@@ -37,37 +35,37 @@ class Symbolic:
         return f"Symbolic({self.name}, idx={self.param_idx})"
 
     # Arithmetic operations return symbolic operations
-    def __add__(self, other: SymbolicValue) -> SymbolicOp:
+    def __add__(self, other: SymbolicValue) -> "SymbolicOp":
         return SymbolicOp("add", self, ensure_symbolic(other))
 
-    def __radd__(self, other: SymbolicValue) -> SymbolicOp:
+    def __radd__(self, other: SymbolicValue) -> "SymbolicOp":
         return SymbolicOp("add", ensure_symbolic(other), self)
 
-    def __sub__(self, other: SymbolicValue) -> SymbolicOp:
+    def __sub__(self, other: SymbolicValue) -> "SymbolicOp":
         return SymbolicOp("sub", self, ensure_symbolic(other))
 
-    def __rsub__(self, other: SymbolicValue) -> SymbolicOp:
+    def __rsub__(self, other: SymbolicValue) -> "SymbolicOp":
         return SymbolicOp("sub", ensure_symbolic(other), self)
 
-    def __mul__(self, other: SymbolicValue) -> SymbolicOp:
+    def __mul__(self, other: SymbolicValue) -> "SymbolicOp":
         return SymbolicOp("mul", self, ensure_symbolic(other))
 
-    def __rmul__(self, other: SymbolicValue) -> SymbolicOp:
+    def __rmul__(self, other: SymbolicValue) -> "SymbolicOp":
         return SymbolicOp("mul", ensure_symbolic(other), self)
 
-    def __truediv__(self, other: SymbolicValue) -> SymbolicOp:
+    def __truediv__(self, other: SymbolicValue) -> "SymbolicOp":
         return SymbolicOp("div", self, ensure_symbolic(other))
 
-    def __rtruediv__(self, other: SymbolicValue) -> SymbolicOp:
+    def __rtruediv__(self, other: SymbolicValue) -> "SymbolicOp":
         return SymbolicOp("div", ensure_symbolic(other), self)
 
-    def __neg__(self) -> SymbolicOp:
+    def __neg__(self) -> "SymbolicOp":
         return SymbolicOp("neg", self, None)
 
-    def __pow__(self, other: SymbolicValue) -> SymbolicOp:
+    def __pow__(self, other: SymbolicValue) -> "SymbolicOp":
         return SymbolicOp("pow", self, ensure_symbolic(other))
 
-    def __rpow__(self, other: SymbolicValue) -> SymbolicOp:
+    def __rpow__(self, other: SymbolicValue) -> "SymbolicOp":
         return SymbolicOp("pow", ensure_symbolic(other), self)
 
 
@@ -99,43 +97,41 @@ class SymbolicOp:
         return f"SymbolicOp({self.op}, {self.left}, {self.right})"
 
     # Chain operations
-    def __add__(self, other: SymbolicValue) -> SymbolicOp:
+    def __add__(self, other: SymbolicValue) -> "SymbolicOp":
         return SymbolicOp("add", self, ensure_symbolic(other))
 
-    def __radd__(self, other: SymbolicValue) -> SymbolicOp:
+    def __radd__(self, other: SymbolicValue) -> "SymbolicOp":
         return SymbolicOp("add", ensure_symbolic(other), self)
 
-    def __sub__(self, other: SymbolicValue) -> SymbolicOp:
+    def __sub__(self, other: SymbolicValue) -> "SymbolicOp":
         return SymbolicOp("sub", self, ensure_symbolic(other))
 
-    def __rsub__(self, other: SymbolicValue) -> SymbolicOp:
+    def __rsub__(self, other: SymbolicValue) -> "SymbolicOp":
         return SymbolicOp("sub", ensure_symbolic(other), self)
 
-    def __mul__(self, other: SymbolicValue) -> SymbolicOp:
+    def __mul__(self, other: SymbolicValue) -> "SymbolicOp":
         return SymbolicOp("mul", self, ensure_symbolic(other))
 
-    def __rmul__(self, other: SymbolicValue) -> SymbolicOp:
+    def __rmul__(self, other: SymbolicValue) -> "SymbolicOp":
         return SymbolicOp("mul", ensure_symbolic(other), self)
 
-    def __truediv__(self, other: SymbolicValue) -> SymbolicOp:
+    def __truediv__(self, other: SymbolicValue) -> "SymbolicOp":
         return SymbolicOp("div", self, ensure_symbolic(other))
 
-    def __rtruediv__(self, other: SymbolicValue) -> SymbolicOp:
+    def __rtruediv__(self, other: SymbolicValue) -> "SymbolicOp":
         return SymbolicOp("div", ensure_symbolic(other), self)
 
-    def __neg__(self) -> SymbolicOp:
+    def __neg__(self) -> "SymbolicOp":
         return SymbolicOp("neg", self, None)
 
-    def __pow__(self, other: SymbolicValue) -> SymbolicOp:
+    def __pow__(self, other: SymbolicValue) -> "SymbolicOp":
         return SymbolicOp("pow", self, ensure_symbolic(other))
 
-    def __rpow__(self, other: SymbolicValue) -> SymbolicOp:
+    def __rpow__(self, other: SymbolicValue) -> "SymbolicOp":
         return SymbolicOp("pow", ensure_symbolic(other), self)
 
 
 # SymbolicValue type is already defined at the top of the file
-
-
 def ensure_symbolic(value: Any) -> SymbolicValue:
     """Convert value to symbolic representation if needed.
 

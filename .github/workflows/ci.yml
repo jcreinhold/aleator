@@ -103,7 +103,15 @@ jobs:
           uv run ruff format --check
           uv run ruff check
 
-      - name: Run Python tests
+      - name: Run Python tests (Fast - Unit & Integration)
         working-directory: crates/aleator-py
         run: |
-          uv run pytest tests -v
+          # Run fast tests for PR checks (exclude slow statistical tests)
+          uv run pytest tests -m "not statistical and not slow and not broken" -v --tb=short
+      
+      - name: Run Python Statistical Tests (Main branch only)
+        if: github.ref == 'refs/heads/main'
+        working-directory: crates/aleator-py
+        run: |
+          # Run comprehensive statistical tests on main branch
+          uv run pytest tests -m "statistical and not broken" -v --tb=short

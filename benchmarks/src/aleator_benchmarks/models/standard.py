@@ -18,6 +18,7 @@ import pyro.distributions as dist
 import torch
 
 import aleator
+from aleator.lazy_distributions import Normal
 
 from .base import AleatorModelFunction, BenchmarkModel, PyroModelFunction, ValidationCriteria
 
@@ -88,9 +89,6 @@ class EightSchoolsModel(StandardModel):
         num_schools = self.num_schools
 
         def model(ctx: Any) -> Any:
-            # Import lazy distributions for NUTS
-            from aleator.lazy_distributions import Normal
-            
             # Population mean - weakly informative prior
             mu = ctx.sample("mu", Normal(0.0, 10.0))
 

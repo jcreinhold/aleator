@@ -30,8 +30,48 @@ Example:
 """
 
 # Import everything from the compiled extension module
-# ruff: noqa: F403 F405
-from aleator._aleator import *
+from aleator._aleator import (
+    NUTS,
+    SMC,
+    Bernoulli,
+    Beta,
+    Categorical,
+    ChainDiagnostics,
+    Context,
+    ExecutionTrace,
+    FromPrior,
+    FromValue,
+    Gamma,
+    InitMethod,
+    Jittered,
+    LazyProgram,
+    MCMCConfig,
+    MCMCContext,
+    MCMCResult,
+    MetropolisHastings,
+    Normal,
+    NUTSConfig,
+    NUTSResults,
+    ResamplingMethod,
+    SMCConfig,
+    SMCResult,
+    TraceSite,
+    Uniform,
+    bernoulli,
+    beta,
+    categorical,
+    from_prior,
+    from_value,
+    gamma,
+    jittered,
+    normal,
+    scope,
+    uniform,
+)
+
+# Import Python-only modules
+from .recording_context import RecordingContext, ValidationError, validate_model
+from .symbolic import Symbolic, SymbolicOp, ensure_symbolic, resolve_value, to_rust_value_spec
 
 # Version information
 try:
@@ -39,47 +79,45 @@ try:
 
     __version__ = version("aleator")
 except Exception:
-    __version__ = "0.1.0"
+    __version__ = "unknown"
 
 __all__ = [
-    # Contexts
+    # Contexts (from Rust)
     "Context",
     "MCMCContext",
-    "SMCContext",
     "scope",
-    # Distributions
+    # Distributions (from Rust)
     "Normal",
     "Beta",
     "Uniform",
     "Gamma",
     "Bernoulli",
     "Categorical",
-    # Distribution factories
+    # Distribution factories (from Rust)
     "normal",
     "beta",
     "uniform",
     "gamma",
     "bernoulli",
     "categorical",
-    # MCMC
+    # MCMC (from Rust)
     "MetropolisHastings",
     "MCMCConfig",
     "MCMCResult",
     "ChainDiagnostics",
-    # NUTS
+    # NUTS (from Rust)
     "NUTS",
+    "NUTSConfig",
     "NUTSResults",
-    "RecordingContext",
-    "TrackedValue",
-    # SMC
+    # SMC (from Rust)
     "SMC",
     "SMCConfig",
     "SMCResult",
     "ResamplingMethod",
-    # Trace
+    # Trace (from Rust)
     "TraceSite",
     "ExecutionTrace",
-    # Initialization
+    # Initialization (from Rust)
     "InitMethod",
     "FromPrior",
     "FromValue",
@@ -87,4 +125,15 @@ __all__ = [
     "from_prior",
     "from_value",
     "jittered",
+    # Lazy program (from Rust)
+    "LazyProgram",
+    # Python modules
+    "RecordingContext",
+    "ValidationError",
+    "validate_model",
+    "Symbolic",
+    "SymbolicOp",
+    "ensure_symbolic",
+    "resolve_value",
+    "to_rust_value_spec",
 ]
