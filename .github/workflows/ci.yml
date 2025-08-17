@@ -21,12 +21,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Remove local cargo config for CI
-        run: |
-          if [ -f .cargo/config.toml ]; then
-            mv .cargo/config.toml .cargo/config.toml.bak
-          fi
-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -45,16 +39,16 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Run Clippy (excluding Python bindings)
-        run: cargo clippy --workspace --exclude aleator-py --all-targets --all-features -- -D warnings
+        run: cargo clippy --workspace --exclude aleator-py --exclude aleator-benchmarks --exclude aleator-profiling --all-targets -- -D warnings
 
       - name: Build (excluding Python bindings)
-        run: cargo build --workspace --exclude aleator-py --all-features
+        run: cargo build --workspace --exclude aleator-py --exclude aleator-benchmarks --exclude aleator-profiling
 
       - name: Run tests (excluding Python bindings)
-        run: cargo test --workspace --exclude aleator-py --exclude aleator-benchmarks --exclude aleator-profiling --all-features
+        run: cargo test --workspace --exclude aleator-py --exclude aleator-benchmarks --exclude aleator-profiling
 
       - name: Build documentation (excluding Python bindings)
-        run: cargo doc --workspace --exclude aleator-py --no-deps --all-features
+        run: cargo doc --workspace --exclude aleator-py --exclude aleator-benchmarks --exclude aleator-profiling --no-deps
 
   test-python:
     name: Test Python Bindings
@@ -67,12 +61,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
-
-      - name: Remove local cargo config for CI
-        run: |
-          if [ -f .cargo/config.toml ]; then
-            mv .cargo/config.toml .cargo/config.toml.bak
-          fi
 
       - name: Set up Python
         uses: actions/setup-python@v5

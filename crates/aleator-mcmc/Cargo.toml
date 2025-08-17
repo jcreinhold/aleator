@@ -22,16 +22,20 @@ fxhash = { workspace = true }
 smallvec = "1.15"
 thiserror = { workspace = true }
 tracing = { workspace = true }
+tracy-client = { workspace = true, optional = true, features = ["enable"] }
 
 [dev-dependencies]
 approx = { workspace = true }
 criterion = { workspace = true }
-proptest = { workspace = true }
 
 [features]
 default = ["std"]
 std = ["thiserror/std"]
-tracy = ["thiserror/std"]
+tracy = ["aleator-core/tracy"]
+
+[[bench]]
+harness = false
+name = "bench_addressing"
 
 [[bench]]
 harness = false
@@ -60,3 +64,7 @@ name = "bench_discrete_support_optimization"
 [[bench]]
 harness = false
 name = "bench_mcmc_adaptive"
+
+# machete doesn't understand that tracy will be directly called when the macros are expanded.
+[package.metadata.cargo-machete]
+ignored = ["tracy-client"]

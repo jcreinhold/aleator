@@ -91,7 +91,7 @@ pub(crate) const fn location_hash(file: &str, line: u32, column: u32) -> u32 {
 ///
 /// # Example
 ///
-/// ```
+/// ```rust,ignore
 /// use aleator::{Context, auto};
 /// use aleator::forward_sampling::ForwardSamplingContext;
 /// use aleator_core::distributions::beta;
@@ -165,7 +165,7 @@ pub const fn auto() -> Address {
 ///
 /// # Example
 ///
-/// ```
+/// ```rust,ignore
 /// use aleator::{Context, auto_indexed};
 /// use aleator::forward_sampling::ForwardSamplingContext;
 /// use aleator_core::distributions::normal;

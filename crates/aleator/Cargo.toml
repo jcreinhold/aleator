@@ -19,7 +19,7 @@ benchmark-mode = []
 default = ["derive"]
 derive = ["dep:aleator-derive"]
 detailed-tracing = []
-tracy = ["dep:tracy-client"]
+tracy = ["aleator-core/tracy", "aleator-mcmc/tracy"]
 
 [dependencies]
 aleator-autodiff = { path = "../aleator-autodiff", version = "0.1.0" }
@@ -38,8 +38,6 @@ thiserror = { workspace = true }
 [dev-dependencies]
 approx = { workspace = true }
 criterion = { workspace = true, features = ["html_reports"] }
-doc-comment = { workspace = true }
-proptest = { workspace = true }
 
 [[bench]]
 harness = false

@@ -6,7 +6,6 @@
 
 use aleator_autodiff::AutodiffError;
 use aleator_linalg::LinalgError;
-use aleator_mcmc::InferenceError;
 use thiserror::Error;
 
 /// Errors specific to NUTS sampling
@@ -130,12 +129,6 @@ pub enum NutsError {
 
 /// Result type for NUTS operations
 pub type NutsResult<T> = Result<T, NutsError>;
-
-impl From<InferenceError> for NutsError {
-    fn from(error: InferenceError) -> Self {
-        Self::InferenceError(error.to_string())
-    }
-}
 
 impl NutsError {
     /// Check if this error indicates a divergent transition

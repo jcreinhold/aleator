@@ -84,12 +84,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Remove local cargo config for CI
-        run: |
-          if [ -f .cargo/config.toml ]; then
-            mv .cargo/config.toml .cargo/config.toml.bak
-          fi
-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -156,12 +150,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Remove local cargo config for CI
-        run: |
-          if [ -f .cargo/config.toml ]; then
-            mv .cargo/config.toml .cargo/config.toml.bak
-          fi
-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -201,12 +189,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Remove local cargo config for CI
-        run: |
-          if [ -f .cargo/config.toml ]; then
-            mv .cargo/config.toml .cargo/config.toml.bak
-          fi
-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -237,12 +219,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
-
-      - name: Remove local cargo config for CI
-        run: |
-          if [ -f .cargo/config.toml ]; then
-            mv .cargo/config.toml .cargo/config.toml.bak
-          fi
 
       - name: Set up Python
         uses: actions/setup-python@v5

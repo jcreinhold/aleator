@@ -18,7 +18,6 @@ aleator-autodiff = { path = "../aleator-autodiff", version = "0.1.0" }
 aleator-core = { path = "../aleator-core", version = "0.1.0" }
 aleator-diagnostics = { path = "../aleator-diagnostics", version = "0.1.0" }
 aleator-linalg = { path = "../aleator-linalg", version = "0.1.0" }
-aleator-mcmc = { path = "../aleator-mcmc", version = "0.1.0" }
 fastrand = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }

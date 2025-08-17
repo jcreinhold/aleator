@@ -18,13 +18,10 @@ fastrand = { workspace = true }
 fxhash = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
-tracy-client = { workspace = true, optional = true }
+tracy-client = { workspace = true, optional = true, features = ["enable"] }
 
 [dev-dependencies]
-aleator = { path = "../aleator" }
-aleator-derive = { path = "../aleator-derive" }
 approx = { workspace = true }
-criterion = { workspace = true }
 proptest = { workspace = true }
 
 [features]
@@ -32,7 +29,3 @@ default = ["std"]
 std = ["thiserror/std"]
 test-utils = ["std"]
 tracy = ["dep:tracy-client"]
-
-[[bench]]
-harness = false
-name = "bench_addressing"

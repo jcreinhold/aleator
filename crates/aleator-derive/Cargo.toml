@@ -23,7 +23,5 @@ quote = "1.0"
 syn = { version = "2.0", features = ["derive", "parsing", "printing", "proc-macro"] }
 
 [dev-dependencies]
-aleator = { path = "../aleator" }
 aleator-core = { path = "../aleator-core" }
 fastrand = { workspace = true }
-proptest = { workspace = true }

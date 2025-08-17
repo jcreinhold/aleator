@@ -86,8 +86,8 @@ fn bench_address_comparison(c: &mut Criterion) {
 }
 
 fn bench_mcmc_hot_path(c: &mut Criterion) {
-    use aleator::metropolis_hastings::MCMCContext;
     use aleator_core::distributions::{bernoulli, beta};
+    use aleator_mcmc::MCMCContext;
 
     let mut group = c.benchmark_group("mcmc_hot_path");
 
@@ -121,8 +121,8 @@ fn bench_mcmc_hot_path(c: &mut Criterion) {
 }
 
 fn bench_scaling(c: &mut Criterion) {
-    use aleator::metropolis_hastings::MCMCContext;
     use aleator_core::distributions::normal;
+    use aleator_mcmc::MCMCContext;
 
     let mut group = c.benchmark_group("address_scaling");
 
