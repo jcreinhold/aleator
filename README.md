@@ -1,244 +1,290 @@
-# Aleator: Probabilistic Programming for Software Engineers
+# Aleator
 
-Aleator is a probabilistic programming library designed for everyday software engineering problems. No tensors, no complex type systems - just simple, fast, direct operations with f64 values.
+A probabilistic programming library for Rust. Direct operations on f64 values, no tensor backends, just fast statistical computing.
 
-## ✨ Why Aleator?
+## What It Does
 
-After interviewing 50 software engineers, we found they want to answer questions like:
+Aleator helps you work with probability distributions and statistical inference. You can:
 
-- "Should I retry this request?"
-- "Is this metric anomalous?"
-- "What's the probability this cache will hit?"
+- Sample from probability distributions
+- Calculate log probabilities
+- Run Markov Chain Monte Carlo (MCMC) inference
+- Perform Sequential Monte Carlo (SMC) for dynamic models
+- Build Bayesian models with clean Rust code
 
-These are scalar problems. They don't need tensor operations or autodiff - they need simple, fast, reliable probabilistic reasoning.
+## Quick Start
 
-## 🚀 Quick Start
-
-```rust
-use aleator::prelude::*;
-
-// Should I retry this request?
-let mut ctx = Context::new();
-let retry_probability = ctx.sample("retry_prob", &beta(2.0, 5.0))?;
-
-if retry_probability > 0.3 {
-    // Retry the request
-}
-```
-
-## 📦 Installation
+Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
 aleator = "0.1"
 ```
 
-For Python:
-
-```bash
-pip install aleator
-```
-
-## 💡 Core Examples
-
-### Biased Coin Analysis
+Basic usage:
 
 ```rust
 use aleator::prelude::*;
 
-fn analyze_coin_flips(flips: &[bool]) -> f64 {
-    let mut ctx = Context::new();
+// Sample from a distribution
+let mut ctx = Context::new();
+let value = ctx.sample(auto(), &normal(0.0, 1.0))?;
 
-    // Prior: slightly biased toward fair coins
-    let bias = ctx.sample("bias", &beta(2.0, 2.0)).unwrap();
+// Calculate log probability
+let log_p = normal(0.0, 1.0).log_prob(value);
+```
 
-    // Observe the flips
-    for (i, &flip) in flips.iter().enumerate() {
-        ctx.observe(("flip", i), &bernoulli(bias), if flip { 1.0 } else { 0.0 })
-            .unwrap();
+## Core Examples
+
+### Coin Bias Estimation
+
+Estimate the bias of a coin from observed flips:
+
+```rust
+use aleator::prelude::*;
+
+fn estimate_coin_bias(ctx: &mut Context, flips: &[bool]) -> Result<f64> {
+    // Prior belief: uniform over possible biases
+    let bias = ctx.sample(auto(), &beta(1.0, 1.0))?;
+
+    // Observe each flip
+    for &flip in flips {
+        let value = if flip { 1.0 } else { 0.0 };
+        ctx.observe(auto(), &bernoulli(bias), value)?;
     }
 
-    ctx.log_prob()
+    Ok(bias)
 }
 ```
 
 ### Anomaly Detection
+
+Check if a value is unusual given historical data:
 
 ```rust
 use aleator::prelude::*;
 use aleator_core::distributions::Distribution;
 
 fn is_anomalous(value: f64, history: &[f64]) -> bool {
+    // Calculate mean and standard deviation
     let mean = history.iter().sum::<f64>() / history.len() as f64;
     let variance = history.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / history.len() as f64;
     let std = variance.sqrt();
 
+    // Check if value is unlikely under normal distribution
     let log_prob = normal(mean, std).log_prob(value);
-
-    // If log probability is very low, it's anomalous
-    log_prob < -6.0 // ~0.0025 probability
+    log_prob < -6.0 // Less than ~0.25% probability
 }
 ```
 
-### A/B Test Analysis
+### MCMC Inference
+
+Run Metropolis-Hastings to sample from a posterior:
 
 ```rust
-use aleator::forward_sampling::{ForwardSampling, ForwardSamplingConfig};
+use aleator::metropolis_hastings::{MetropolisHastings, MHConfig};
 use aleator::prelude::*;
 
-fn analyze_ab_test(clicks_a: u32, views_a: u32, clicks_b: u32, views_b: u32) {
-    let program = |ctx: &mut Context| {
-        // Priors
-        let rate_a = ctx.sample("rate_a", &beta(1.0, 1.0))?;
-        let rate_b = ctx.sample("rate_b", &beta(1.0, 1.0))?;
+// Define a model
+fn model(ctx: &mut Context) -> Result<f64> {
+    let mu = ctx.sample(auto(), &normal(0.0, 10.0))?;
+    let sigma = ctx.sample(auto(), &gamma(2.0, 2.0))?;
 
-        // Likelihood
-        for i in 0..clicks_a {
-            ctx.observe(("click_a", i), &bernoulli(rate_a), 1.0)?;
-        }
-        for i in 0..(views_a - clicks_a) {
-            ctx.observe(("no_click_a", i), &bernoulli(rate_a), 0.0)?;
-        }
+    // Observe some data
+    ctx.observe(auto(), &normal(mu, sigma), 1.5)?;
+    ctx.observe(auto(), &normal(mu, sigma), 2.0)?;
+    ctx.observe(auto(), &normal(mu, sigma), 1.8)?;
 
-        for i in 0..clicks_b {
-            ctx.observe(("click_b", i), &bernoulli(rate_b), 1.0)?;
-        }
-        for i in 0..(views_b - clicks_b) {
-            ctx.observe(("no_click_b", i), &bernoulli(rate_b), 0.0)?;
-        }
-
-        // Return which variant is better
-        Ok(if rate_b > rate_a { 1.0 } else { 0.0 })
-    };
-
-    let config = ForwardSamplingConfig::new(10_000);
-    let sampler = ForwardSampling::new(program, config).unwrap();
-    let result = sampler.run().unwrap();
-    let prob_b_better = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
-
-    println!("Probability B is better: {:.1%}", prob_b_better);
+    Ok(mu)
 }
+
+// Run inference
+let config = MHConfig::default()
+    .with_chains(4)
+    .with_warmup(1000)
+    .with_samples(5000);
+
+let sampler = MetropolisHastings::new(model, config)?;
+let result = sampler.run()?;
+
+// Analyze results
+println!("Mean: {:.2}", result.mean());
+println!("R-hat: {:.3}", result.rhat());
 ```
 
-## 🏗️ Architecture
+## Workspace Structure
 
-Aleator is built on three principles:
+The project is organized as a Rust workspace with specialized crates:
 
-1. **Simple Made Easy**: Following Rich Hickey's philosophy - simple abstractions that do one thing well
-2. **Performance by Default**: Direct f64 operations, optimized algorithms, zero unnecessary allocations
-3. **Ergonomic API**: The code you write looks like the math you're thinking
+### Core Components
 
-### Key Components
+- **aleator** - Main crate that re-exports everything
+- **aleator-core** - Distributions, traits, and fundamental types
+- **aleator-derive** - Procedural macros for model definitions
 
-- **Distributions**: Simple structs with `sample()` and `log_prob()` methods
-- **Context**: Lightweight execution tracking for probabilistic programs
-- **Inference**: Production-ready MCMC with parallel chains and diagnostics, plus SMC for dynamic models
+### Inference Algorithms
 
-## 📊 Performance
+- **aleator-mcmc** - Metropolis-Hastings MCMC
+- **aleator-nuts** - No-U-Turn Sampler (NUTS) for efficient HMC
+- **aleator-smc** - Sequential Monte Carlo for dynamic models
+- **aleator-forward** - Simple forward sampling from priors
 
-Aleator is fast because it's simple:
+### Support Libraries
 
-- **<1ns** for auto() addresses (compile-time unique addresses)
-- **~2ns** for distribution creation (CompactDistribution optimization)
-- **~11.3M samples/sec** for simple forward sampling models
-- **Linear O(n) scaling** with parameter count
-- **Zero-allocation** hot paths through careful memory management
+- **aleator-linalg** - Linear algebra operations optimized for small problems
+- **aleator-simd** - SIMD-accelerated math functions
+- **aleator-diagnostics** - Convergence diagnostics (R̂, ESS)
+- **aleator-autodiff** - Automatic differentiation for gradient-based methods
 
-Our "separate worlds" design stores only parameters during MCMC (not observations), achieving massive memory savings and cache efficiency for models with many observations.
+### Language Bindings
 
-Run benchmarks on your system:
+- **aleator-py** - Python bindings via PyO3
+
+## Python Usage
+
+Install with pip:
 
 ```bash
-# Quick validation (5s measurements)
-cargo bench --bench bench_mcmc_quick
-
-# Comprehensive benchmarks (30-60s measurements)
-cargo bench --bench bench_mcmc_micro
+pip install aleator
 ```
 
-## 🐍 Python API
-
-Clean, Pythonic interface:
+Use from Python:
 
 ```python
 import aleator
 
-# Simple sampling
+# Create a context for sampling
 ctx = aleator.Context()
-temperature = ctx.sample("temp", aleator.normal(20.0, 2.0))
+
+# Sample from distributions
+x = ctx.sample("x", aleator.normal(0, 1))
+y = ctx.sample("y", aleator.beta(2, 5))
 
 
-# MCMC inference
-def my_model(ctx):
-    return ctx.sample("x", aleator.normal(0, 1))
+# Run MCMC
+def model(ctx):
+    mu = ctx.sample("mu", aleator.normal(0, 10))
+    sigma = ctx.sample("sigma", aleator.gamma(2, 2))
+
+    # Observe data
+    ctx.observe("obs1", aleator.normal(mu, sigma), 1.5)
+    ctx.observe("obs2", aleator.normal(mu, sigma), 2.0)
+
+    return mu
 
 
 config = aleator.MCMCConfig(chains=4, warmup=1000, samples=5000)
-sampler = aleator.MetropolisHastings(step_size=0.1)
-result = sampler.sample(my_model, config)
+sampler = aleator.MetropolisHastings(model, step_size=0.1)
+result = sampler.sample(config)
+
+print(f"Posterior mean: {result.mean():.2f}")
 ```
 
-## 🔧 Advanced Usage
+## Performance
 
-### Model Derive Macro
+Aleator prioritizes simplicity and speed through direct f64 operations:
+
+- **Address generation**: <1ns with `auto()` (compile-time unique)
+- **Distribution creation**: ~2ns (optimized storage)
+- **Forward sampling**: ~11M samples/second for simple models
+- **Memory optimization**: Stack allocation for ≤32 parameters
+
+Run benchmarks:
+
+```bash
+# Quick benchmarks (5 second measurements)
+cargo bench --bench bench_mcmc_quick
+
+# Full benchmarks (30-60 second measurements)
+cargo bench --bench bench_mcmc_micro
+```
+
+## Model Definition with Macros
+
+The derive macro simplifies model specification:
 
 ```rust
 use aleator_derive::Model;
 use aleator::prelude::*;
 
 #[derive(Model)]
-struct ServerLoad {
-    #[param(prior = "normal(50.0, 10.0)")]
-    baseline_cpu: f64,
+struct LinearRegression {
+    #[param(prior = "normal(0.0, 10.0)")]
+    intercept: f64,
 
-    #[param(prior = "gamma(2.0, 1.0)")]
-    spike_rate: f64,
+    #[param(prior = "normal(0.0, 5.0)")]
+    slope: f64,
+
+    #[param(prior = "gamma(2.0, 2.0)")]
+    noise: f64,
 
     #[data]
-    observations: Vec<f64>,
+    x_values: Vec<f64>,
+
+    #[data]
+    y_values: Vec<f64>,
 }
 
-// Generated methods - clean and simple
+// The macro generates sample() and log_prob() methods
 let mut rng = new_rng();
-let model = ServerLoad::sample(&mut rng);
-let log_prob = model.log_prob();
+let prior_sample = LinearRegression::sample(&mut rng);
+let log_p = prior_sample.log_prob();
 ```
 
-### Custom Distributions
+## Custom Distributions
+
+Implement the `Distribution` trait for custom distributions:
 
 ```rust
-use aleator_core::Distribution;
+use aleator_core::distributions::Distribution;
 
-struct Kumaraswamy {
-    a: f64,
-    b: f64,
+struct Laplace {
+    location: f64,
+    scale: f64,
 }
 
-impl Distribution for Kumaraswamy {
+impl Distribution for Laplace {
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
-        let u = rng.f64();
-        (1.0 - (1.0 - u).powf(1.0 / self.b)).powf(1.0 / self.a)
+        let u = rng.f64() - 0.5;
+        self.location - self.scale * u.signum() * (1.0 - 2.0 * u.abs()).ln()
     }
 
     fn log_prob(&self, x: f64) -> f64 {
-        ((self.a - 1.0) * x.ln()
-            + (self.b - 1.0) * (1.0 - x.powf(self.a)).ln()
-            + self.a.ln()
-            + self.b.ln())
+        -((x - self.location).abs() / self.scale) - self.scale.ln() - std::f64::consts::LN_2
     }
 }
 ```
 
-## 🤝 Contributing
+## Development
 
-We welcome contributions! See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+Build and test:
 
-## 📄 License
+```bash
+# Run all tests
+cargo test --workspace
+
+# Check code with clippy
+cargo clippy --workspace --all-targets
+
+# Format code
+cargo fmt
+
+# Build documentation
+cargo doc --workspace --open
+```
+
+For Python bindings development:
+
+```bash
+cd crates/aleator-py
+uv run maturin develop  # Build and install locally
+uv run pytest          # Run Python tests
+```
+
+## License
 
 Licensed under either Apache 2.0 or MIT at your option.
 
-## 🙏 Acknowledgments
+## Contributing
 
-Inspired by Pyro, Stan, and Turing.jl. Built with excellent Rust crates like fastrand and PyO3.
-
-Special thanks to the software engineers who shared their real-world probabilistic programming needs.
+Contributions are welcome! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.

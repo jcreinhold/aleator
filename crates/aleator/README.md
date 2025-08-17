@@ -1,181 +1,193 @@
 # aleator
 
-The execution layer for probabilistic programming - contexts, traces, and inference.
+Main entry point for the Aleator probabilistic programming library. This crate re-exports functionality from specialized crates and provides a unified API.
 
-## Purpose
+## What This Crate Does
 
-This crate brings probability distributions to life through execution contexts and inference algorithms. It's where your probabilistic programs actually run.
+The `aleator` crate serves as a facade that:
 
-## Core Components
+- Re-exports distributions and core types from `aleator-core`
+- Re-exports inference algorithms from specialized crates (`aleator-mcmc`, `aleator-nuts`, `aleator-smc`)
+- Provides a unified prelude module for common imports
+- Maintains backward compatibility through re-exports
 
-### 🎯 Execution Context
+## Quick Start
 
-The heart of any probabilistic program:
+Add to your `Cargo.toml`:
 
-```rust
-use aleator::{Context, normal, beta};
-
-let mut ctx = Context::new();
-
-// Sample from distributions
-let temperature = ctx.sample("temp", &normal(20.0, 2.0))?;
-let is_raining = ctx.sample("rain", &bernoulli(0.3))?;
-
-// Condition on observations
-ctx.observe("sensor", &normal(temperature, 0.1), 19.8)?;
-
-// Get the execution trace
-let trace = ctx.trace()?;
-println!("Log probability: {}", trace.log_prob());
+```toml
+[dependencies]
+aleator = "0.1"
 ```
 
-### 🔄 Inference Algorithms
-
-Production-ready inference with clean APIs:
+Basic usage:
 
 ```rust
-use aleator::inference::{metropolis_hastings, MHConfig};
+use aleator::prelude::*;
 
-// Define your model
-fn coin_flip_model(ctx: &mut Context) -> Result<f64, ContextError> {
-    let bias = ctx.sample("bias", &beta(1.0, 1.0))?;
+// Sample from distributions
+let mut ctx = Context::new();
+let value = ctx.sample(auto(), &normal(0.0, 1.0))?;
 
-    // Observe some flips
-    for i in 0..10 {
-        ctx.observe(("flip", i), &bernoulli(bias), 1.0)?;
+// Calculate log probability
+let log_p = normal(0.0, 1.0).log_prob(value);
+```
+
+## Re-exported Modules
+
+### From aleator-core
+
+```rust
+use aleator::prelude::*;
+
+// Distributions
+let n = normal(0.0, 1.0);
+let b = beta(2.0, 5.0);
+let g = gamma(2.0, 1.0);
+
+// Context and addresses
+let mut ctx = Context::new();
+let addr = auto();  // Compile-time unique address
+```
+
+### From aleator-mcmc
+
+```rust
+use aleator::metropolis_hastings::{MetropolisHastings, MHConfig};
+
+let config = MHConfig::default()
+    .with_chains(4)
+    .with_warmup(1000)
+    .with_samples(5000);
+
+let sampler = MetropolisHastings::new(model, config)?;
+let result = sampler.run()?;
+```
+
+### From aleator-forward
+
+```rust
+use aleator::forward_sampling::{ForwardSampling, ForwardSamplingConfig};
+
+let config = ForwardSamplingConfig::new(10_000);
+let sampler = ForwardSampling::new(model, config)?;
+let result = sampler.run()?;
+```
+
+### From aleator-smc
+
+```rust
+use aleator::smc::{SMC, SMCConfig};
+
+let config = SMCConfig::new(1000);  // 1000 particles
+let smc = SMC::new(initial_model, transition_model, config)?;
+let result = smc.run(observations)?;
+```
+
+## Complete Example: Coin Bias Estimation
+
+```rust
+use aleator::prelude::*;
+use aleator::metropolis_hastings::{MetropolisHastings, MHConfig};
+
+// Define the model
+fn coin_model(ctx: &mut Context, flips: &[bool]) -> Result<f64> {
+    // Prior: uniform belief about bias
+    let bias = ctx.sample(auto(), &beta(1.0, 1.0))?;
+
+    // Likelihood: observe the flips
+    for &flip in flips {
+        let value = if flip { 1.0 } else { 0.0 };
+        ctx.observe(auto(), &bernoulli(bias), value)?;
     }
 
     Ok(bias)
 }
 
-// Run MCMC inference
-let config = MHConfig::new()
-    .with_samples(10_000)
-    .with_warmup(1_000)
-    .with_chains(4);
+// Run inference
+fn estimate_bias(flips: &[bool]) -> Result<f64> {
+    let model = |ctx: &mut Context| coin_model(ctx, flips);
 
-let result = metropolis_hastings(coin_flip_model, config)?;
-println!("Posterior mean: {:.3}", result.mean("bias"));
-```
+    let config = MHConfig::default()
+        .with_chains(4)
+        .with_warmup(1000)
+        .with_samples(5000);
 
-### 📊 Forward Sampling
+    let sampler = MetropolisHastings::new(model, config)?;
+    let result = sampler.run()?;
 
-When you need samples from the prior:
-
-```rust
-use aleator::inference::{forward_sampling, InferenceConfig};
-
-let samples = forward_sampling(
-    |ctx| ctx.sample("x", &normal(0.0, 1.0)),
-    &InferenceConfig::new(10_000)
-)?;
-```
-
-## Key Features
-
-### Efficient Trace Management
-
-- Copy-on-write updates for performance
-- Hierarchical addressing for complex models
-- Fast trace replay for inference
-
-### Parallel MCMC Chains
-
-```rust
-let config = MHConfig::new()
-    .with_chains(8)  // Run 8 chains in parallel
-    .with_samples(10_000);
-
-let result = metropolis_hastings(model, config)?;
-
-// Automatic convergence diagnostics
-println!("R-hat: {:.3}", result.rhat("param"));
-println!("ESS: {:.0}", result.ess("param"));
-```
-
-### Trace Replay
-
-Deterministic execution for debugging and testing:
-
-```rust
-// First run
-let mut ctx1 = Context::new();
-model(&mut ctx1)?;
-let trace1 = ctx1.trace()?;
-
-// Replay with same random choices
-let mut ctx2 = Context::new();
-ctx2.set_replay_trace(trace1);
-model(&mut ctx2)?;
-// Same results!
-```
-
-## Design Philosophy
-
-1. **Separation of Concerns**: Execution (this crate) vs Mathematics (aleator-core)
-2. **Performance First**: Zero-cost abstractions where possible
-3. **Inference Ready**: Built from the ground up for MCMC and other algorithms
-4. **Debugging Friendly**: Clear traces, deterministic replay, good error messages
-
-## Examples
-
-### Hierarchical Model
-
-```rust
-use aleator::{gamma, normal, Context};
-
-fn hierarchical_model(ctx: &mut Context) -> Result<(), ContextError> {
-    // Global parameters
-    let global_mean = ctx.sample("global_mean", &normal(0.0, 10.0))?;
-    let global_precision = ctx.sample("global_precision", &gamma(1.0, 1.0))?;
-
-    // Group-level parameters
-    for group in 0..5 {
-        let group_mean = ctx.sample(
-            ("group_mean", group),
-            &normal(global_mean, 1.0 / global_precision.sqrt()),
-        )?;
-
-        // Observations
-        for obs in 0..20 {
-            ctx.observe(
-                ("obs", group, obs),
-                &normal(group_mean, 1.0),
-                data[group][obs],
-            )?;
-        }
-    }
-
-    Ok(())
+    Ok(result.mean())
 }
+
+// Use it
+let flips = vec![true, true, false, true, true, false, true];
+let estimated_bias = estimate_bias(&flips)?;
+println!("Estimated coin bias: {:.3}", estimated_bias);
 ```
 
-### Custom Inference
+## Module Organization
 
-```rust
-use aleator::trace::ExecutionTrace;
-use aleator::Context;
+The crate re-exports are organized by functionality:
 
-struct MyCustomSampler;
+### Core Types (always available)
 
-impl MyCustomSampler {
-    fn step(&self, current: &ExecutionTrace) -> ExecutionTrace {
-        // Your custom MCMC logic here
-    }
-}
+- `prelude` - Common imports for most use cases
+- `distributions` - All distribution types and factory functions
+- `Context`, `Program`, `Address` - Core traits and types
+
+### Inference Algorithms (feature-gated)
+
+- `metropolis_hastings` - Metropolis-Hastings MCMC
+- `nuts` - No-U-Turn Sampler (when `nuts` feature enabled)
+- `smc` - Sequential Monte Carlo
+- `forward_sampling` - Prior sampling
+
+### Utilities
+
+- `diagnostics` - Convergence diagnostics (R̂, ESS)
+- `error` - Unified error types
+
+## Feature Flags
+
+```toml
+[dependencies]
+aleator = { version = "0.1", features = ["nuts", "parallel"] }
 ```
 
-## Performance Considerations
+Available features:
 
-- **Address Caching**: Use static addresses when possible
-- **Trace Cloning**: Minimal overhead with Arc-based sharing
-- **Parallel Chains**: Near-linear speedup with multiple cores
+- `nuts` - Enable NUTS sampler (requires autodiff)
+- `parallel` - Enable parallel chain execution
+- `simd` - Enable SIMD optimizations (auto-detected by default)
 
-## Dependencies
+## Design Rationale
 
-Core dependencies:
+This crate exists to provide a single entry point while keeping the implementation modular. Each algorithm lives in its own crate, which:
 
-- `aleator-core` - Distribution implementations
-- `fastrand` - Fast, simple RNG
+- Reduces compile times (only compile what you use)
+- Allows independent versioning of algorithms
+- Keeps dependencies isolated
+- Makes the codebase easier to understand
 
-The crate is designed to compile quickly and have minimal dependencies.
+Users import `aleator` and get access to everything through a clean, unified API.
+
+## Performance Notes
+
+Since this is primarily a re-export crate, performance characteristics depend on the underlying implementations:
+
+- Distribution operations: See `aleator-core`
+- MCMC performance: See `aleator-mcmc`
+- Linear algebra: See `aleator-linalg`
+
+The re-export layer adds zero runtime overhead - it's purely a compile-time organization.
+
+## API Stability
+
+This crate maintains a stable API by re-exporting from versioned dependencies. Breaking changes in algorithm crates can be absorbed here through compatibility layers, protecting downstream users from churn.
+
+## See Also
+
+- [aleator-core](../aleator-core) - Core distributions and traits
+- [aleator-mcmc](../aleator-mcmc) - Metropolis-Hastings implementation
+- [aleator-nuts](../aleator-nuts) - NUTS sampler
+- [aleator-py](../aleator-py) - Python bindings

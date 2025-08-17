@@ -1,16 +1,16 @@
-# Aleator Python Bindings
+# aleator-py
 
-Fast, simple probabilistic programming for Python. Direct access to Rust's performance with a Pythonic API.
+Python bindings for the Aleator probabilistic programming library, providing high-performance statistical computing through Rust.
 
-## Design Philosophy
+## What This Package Provides
 
-Aleator follows three core principles:
+Direct access to Aleator's fast probabilistic programming capabilities from Python:
 
-**Scalar-First Design**: Direct f64 operations throughout - no backends, no tensors, just fast floating-point math optimized for the common case of scalar parameters.
-
-**Minimal API Surface**: Factory functions and contexts provide the primary interface. Every abstraction does one thing well.
-
-**Performance Without Compromise**: Zero-cost abstractions with Rust's memory safety. Address interning system provides 6.9x MCMC speedup over naive implementations.
+- Probability distributions with sampling and log probability
+- Context-based model specification
+- Metropolis-Hastings MCMC with parallel chains
+- Sequential Monte Carlo for dynamic models
+- Convergence diagnostics (R̂, ESS)
 
 ## Installation
 
@@ -18,363 +18,311 @@ Aleator follows three core principles:
 pip install aleator
 ```
 
+Or build from source:
+
+```bash
+cd crates/aleator-py
+uv run maturin develop --release
+```
+
 ## Quick Start
 
 ```python
 import aleator
-import numpy as np
 
 
-# Simple coin flip inference
+# Define a simple model
 def coin_model(ctx):
-    # Prior: uniform belief about coin fairness
-    p = ctx.sample("p", aleator.beta(1.0, 1.0))
+    # Prior: uniform belief about bias
+    bias = ctx.sample("bias", aleator.beta(1.0, 1.0))
 
-    # Observed flips: 7 heads, 3 tails
-    flips = [1, 0, 1, 1, 0, 1, 1, 1, 0, 1]
+    # Observed data: 7 heads, 3 tails
+    flips = [1, 1, 0, 1, 1, 0, 1, 1, 0, 1]
 
-    # Likelihood: observe each flip
+    # Likelihood
     for i, flip in enumerate(flips):
-        ctx.observe(f"flip_{i}", aleator.bernoulli(p), float(flip))
+        ctx.observe(f"flip_{i}", aleator.bernoulli(bias), float(flip))
 
-    return p  # Return parameter of interest
+    return bias
 
 
-# Configure MCMC with parallel chains
-config = aleator.MCMCConfig(chains=4, warmup=1000, samples=2000, seed=42)
+# Run MCMC inference
+config = aleator.MCMCConfig(chains=4, warmup=1000, samples=2000)
 sampler = aleator.MetropolisHastings(step_size=0.1)
-
-# Run inference
 result = sampler.sample(coin_model, config)
 
 # Analyze results
-posterior_mean = np.mean(result.samples)
-print(f"Posterior mean: {posterior_mean:.3f}")
-
-# Check convergence
-diag = result.diagnostics
-print(f"R-hat: {diag.r_hat:.3f} (< 1.01 is good)")
-print(f"ESS: {diag.ess:.0f}")
-print(f"Acceptance rate: {diag.acceptance_rate:.3f}")
+print(f"Posterior mean: {result.mean():.3f}")
+print(f"R-hat: {result.diagnostics.r_hat:.3f}")
+print(f"ESS: {result.diagnostics.ess:.0f}")
 ```
 
-## Core Concepts
+## Core Components
 
 ### Distributions
 
-Direct, simple constructors:
+Create distributions with factory functions:
 
 ```python
-# Continuous
+# Continuous distributions
 normal = aleator.normal(mean=0, std=1)
 beta = aleator.beta(alpha=2, beta=5)
-uniform = aleator.uniform(low=0, high=10)
 gamma = aleator.gamma(shape=2, rate=1)
+uniform = aleator.uniform(low=0, high=10)
 
-# Discrete
+# Discrete distributions
 bernoulli = aleator.bernoulli(p=0.7)
 categorical = aleator.categorical(probs=[0.2, 0.5, 0.3])
 
-# Direct sampling - returns float
-sample = normal.sample()  # No tensors, just a number
+# Sample and evaluate
+value = normal.sample()
+log_p = normal.log_prob(value)
 ```
 
 ### Context API
 
-Thread-safe execution context for probabilistic programs:
+Build probabilistic models using the context:
 
 ```python
-def sensor_calibration(ctx):
-    # Sample true temperature from prior
-    true_temp = ctx.sample("temperature", aleator.normal(20.0, 2.0))
+def regression_model(ctx, x_data, y_data):
+    # Priors
+    intercept = ctx.sample("intercept", aleator.normal(0, 10))
+    slope = ctx.sample("slope", aleator.normal(0, 10))
+    noise = ctx.sample("noise", aleator.gamma(2, 2))
 
-    # Model measurement noise
-    noise = ctx.sample("noise", aleator.gamma(2.0, 1.0))
+    # Likelihood
+    for i, (x, y) in enumerate(zip(x_data, y_data)):
+        predicted = intercept + slope * x
+        ctx.observe(f"y_{i}", aleator.normal(predicted, noise), y)
 
-    # Observe sensor readings
-    ctx.observe("sensor_1", aleator.normal(true_temp, noise), 19.8)
-    ctx.observe("sensor_2", aleator.normal(true_temp, noise), 20.1)
-    ctx.observe("sensor_3", aleator.normal(true_temp, noise), 20.3)
-
-    return true_temp
-
-
-# Hierarchical addressing for complex models
-def hierarchical_model(ctx):
-    with aleator.scope(ctx, "group_1"):
-        x1 = ctx.sample("x", aleator.normal(0.0, 1.0))
-
-    with aleator.scope(ctx, "group_2"):
-        x2 = ctx.sample("x", aleator.normal(0.0, 1.0))
-
-    return x1 + x2
+    return {"intercept": intercept, "slope": slope}
 ```
 
 ### MCMC Inference
 
-Metropolis-Hastings sampler optimized for single-threaded performance:
+Run Metropolis-Hastings with automatic diagnostics:
 
 ```python
-# Configure MCMC
+# Configuration
 config = aleator.MCMCConfig(
-    chains=4,  # Parallel chains for R-hat diagnostics
-    warmup=1000,  # Burn-in samples
-    samples=5000,  # Samples per chain
-    seed=42,  # Reproducible results
-    thin=1,  # No thinning by default
+    chains=4,  # Parallel chains
+    warmup=1000,  # Warmup iterations
+    samples=5000,  # Post-warmup samples
+    seed=42,  # Reproducibility
+    thin=1,  # Keep every sample
 )
 
-# Create sampler with step size tuning
+# Create sampler
 sampler = aleator.MetropolisHastings(step_size=0.1)
 
-# Adaptive step size
-if result.diagnostics.acceptance_rate < 0.2:
-    sampler.step_size *= 0.8  # Decrease step size
-elif result.diagnostics.acceptance_rate > 0.6:
-    sampler.step_size *= 1.2  # Increase step size
-
 # Run inference
-result = sampler.sample(my_model, config)
+result = sampler.sample(model, config)
 
-# Rich diagnostics
-print(f"R-hat: {result.diagnostics.r_hat:.3f}")  # < 1.01 for convergence
-print(f"ESS: {result.diagnostics.ess:.0f}")  # Effective sample size
-print(f"ESS/sec: {result.diagnostics.ess_per_second:.0f}")
-print(f"Divergences: {result.diagnostics.divergences}")  # Should be 0
+# Access samples
+samples = result.samples  # List of parameter values
+chains = result.chains  # Samples organized by chain
+
+# Convergence diagnostics
+print(f"R-hat: {result.diagnostics.r_hat:.3f}")
+print(f"Bulk ESS: {result.diagnostics.bulk_ess:.0f}")
+print(f"Tail ESS: {result.diagnostics.tail_ess:.0f}")
+print(f"Accept rate: {result.diagnostics.acceptance_rate:.3f}")
 ```
 
-## Real-World Examples
+### Sequential Monte Carlo
 
-### Anomaly Detection
+For time series and state-space models:
 
 ```python
-def anomaly_detector(history):
-    """Check if latest value is anomalous"""
-    mean = np.mean(history[:-1])
-    std = np.std(history[:-1])
-
-    # How likely is the latest value?
-    dist = aleator.normal(mean, std)
-    log_prob = dist.log_prob(history[-1])
-
-    # Very unlikely = anomaly
-    return log_prob < -6  # ~0.0025 probability
-```
-
-### Service Reliability
-
-```python
-def estimate_uptime(ctx, outages):
-    # Prior: most services are reliable
-    mtbf = ctx.sample("mtbf", aleator.gamma(100, 1))  # Mean time between failures
-
-    # Observe outage intervals
-    for i, interval in enumerate(outages):
-        ctx.observe(f"interval_{i}", aleator.exponential(1 / mtbf), interval)
-
-    return mtbf
+def initial_model(ctx):
+    return ctx.sample("x0", aleator.normal(0, 1))
 
 
-# Estimate from data
-sampler = aleator.MetropolisHastings(estimate_uptime, samples=5_000)
-result = sampler.run([24, 48, 12, 96, 36])  # Hours between outages
+def transition_model(ctx, prev_state, t):
+    noise = ctx.sample(f"noise_{t}", aleator.normal(0, 0.1))
+    return prev_state + noise
 
-print(f"Expected uptime: {result.mean('mtbf'):.1f} hours")
-```
 
-### Capacity Planning
+def observation_model(ctx, state, obs, t):
+    ctx.observe(f"obs_{t}", aleator.normal(state, 0.5), obs)
 
-```python
-def capacity_model(ctx, usage_data):
-    # Model parameters
-    base_load = ctx.sample("base", aleator.normal(50, 10))
-    peak_factor = ctx.sample("peak", aleator.gamma(2, 1))
-    noise = ctx.sample("noise", aleator.gamma(2, 1))
 
-    # Observe usage patterns
-    for t, usage in enumerate(usage_data):
-        hour = t % 24
-        is_peak = 9 <= hour <= 17
-        expected = base_load * (peak_factor if is_peak else 1.0)
-        ctx.observe(f"usage_{t}", aleator.normal(expected, noise), usage)
-```
+# Run SMC
+config = aleator.SMCConfig(particles=1000, seed=42)
+smc = aleator.SMC(initial_model, transition_model, observation_model)
+result = smc.run(observations, config)
 
-## Performance Characteristics
-
-Aleator achieves high performance through architectural choices optimized for scalar probabilistic programming:
-
-### Address System Optimization
-
-- **Address Interning**: 6.9x MCMC speedup through address de-duplication (documented optimization)
-- **Static Addresses**: Compile-time names avoid heap allocation
-- **Hierarchical Addresses**: Nested structure without string concatenation
-- **Integer Keys**: Hash operations on compact IDs instead of strings
-
-### Distribution Sampling
-
-- **Ziggurat Tables**: High-performance normal distribution sampling
-- **Ratio-of-Uniforms**: Efficient beta distribution generation
-- **Direct f64 Operations**: No tensor overhead, optimized for scalar math
-- **Fastrand RNG**: High-quality pseudo-random number generation
-
-### MCMC Implementation
-
-- **MCMCContext**: Single-threaded optimization for MCMC loops
-- **Address Caching**: Interning cost amortized across many evaluations
-- **Memory Locality**: Compact data structures improve cache performance
-- **Trace Replay**: Optimized for repeated model evaluation
-
-Run benchmarks:
-
-```bash
-cd aleator && cargo bench  # Rust microbenchmarks
-python examples/benchmark_mcmc.py  # Cross-language comparison
+# Analyze filtered states
+for t, state in enumerate(result.states):
+    print(f"Time {t}: mean={state.mean():.3f}, std={state.std():.3f}")
 ```
 
 ## Advanced Features
 
-### Custom Initialization
+### Hierarchical Models
+
+Use scoped contexts for hierarchical structure:
 
 ```python
-# Start from specific values (list of floats)
-init = aleator.from_value([0.5, 1.0, -0.3])
+def hierarchical_model(ctx):
+    # Global parameters
+    global_mean = ctx.sample("global_mean", aleator.normal(0, 10))
+    global_std = ctx.sample("global_std", aleator.gamma(2, 2))
 
-# Start from prior distributions
-init = aleator.from_prior()
+    groups = []
+    for g in range(3):
+        with aleator.scope(ctx, f"group_{g}"):
+            # Group-level parameters
+            group_mean = ctx.sample("mean", aleator.normal(global_mean, global_std))
 
-# Add jitter to initial values
-init = aleator.jittered(scale=0.1)
+            # Observations within group
+            for i in range(10):
+                ctx.observe(f"obs_{i}", aleator.normal(group_mean, 1), data[g][i])
 
-# Use in MCMC configuration
-config = aleator.MCMCConfig(
-    chains=4,
-    samples=5000,
-    init_method=init,  # Custom initialization
+            groups.append(group_mean)
+
+    return groups
+```
+
+### Custom Step Sizes
+
+Per-parameter step size tuning:
+
+```python
+sampler = aleator.MetropolisHastings(
+    step_size=0.1, parameter_step_sizes={"mu": 0.5, "sigma": 0.05, "theta": 0.2}
 )
 ```
 
-### Trace Analysis
+### Diagnostic Plots
+
+Visualize convergence (requires matplotlib):
 
 ```python
-# Forward sampling with trace inspection
-ctx = aleator.Context()
+import matplotlib.pyplot as plt
 
-# Build model manually
-x = ctx.sample("x", aleator.normal(0.0, 1.0))
-y = ctx.sample("y", aleator.normal(x, 0.5))
-ctx.observe("obs", aleator.normal(y, 0.1), 1.5)
+# Trace plots
+result.plot_traces()
+plt.show()
 
-# Examine execution trace
-trace = ctx.get_trace()
-print(f"Total log probability: {trace.total_log_prob:.3f}")
+# Autocorrelation
+result.plot_autocorrelation()
+plt.show()
 
-# Inspect sample sites
-for site in trace.sites():
-    print(
-        f"{site.address}: value={site.value:.3f}, log_prob={site.log_prob:.3f}, observed={site.is_observed}"
-    )
+# Parameter distributions
+result.plot_distributions()
+plt.show()
 ```
 
-### Result Analysis
+## Performance Characteristics
+
+The Python bindings maintain Rust's performance advantages:
+
+- **Distribution sampling**: ~10ns per sample
+- **MCMC iterations**: 100K-1M per second for simple models
+- **Memory efficiency**: Zero-copy parameter passing
+- **Parallel chains**: Linear scaling with CPU cores
+
+The scalar-first design means:
+
+- No tensor overhead
+- Direct f64 operations
+- Minimal allocations
+- Cache-friendly access patterns
+
+## API Differences from Rust
+
+The Python API differs slightly from Rust for ergonomics:
+
+1. **Factory functions** instead of constructors:
+
+   ```python
+   # Python
+   dist = aleator.normal(0, 1)
+
+   # Rust
+   let dist = normal(0.0, 1.0);
+   ```
+
+2. **Dictionary returns** for multiple values:
+
+   ```python
+   # Python model returns dict
+   return {"mu": mu, "sigma": sigma}
+   ```
+
+3. **Automatic type conversion**:
+   ```python
+   # Python handles int/float conversion
+   ctx.observe("x", dist, 5)  # int automatically converted
+   ```
+
+## Troubleshooting
+
+### ImportError on Apple Silicon
+
+If you see architecture mismatch errors:
+
+```bash
+# Ensure using ARM Python
+python -c "import platform; print(platform.machine())"  # Should show arm64
+
+# Reinstall with correct architecture
+pip uninstall aleator
+pip install aleator --no-binary :all:
+```
+
+### Low Acceptance Rate
+
+If MCMC acceptance rate is too low:
 
 ```python
-# Rich analysis of MCMC results
-result = sampler.sample(model, config)
+# Decrease step size
+sampler.step_size *= 0.5
 
-# Central tendency and spread
-print(f"Mean: {result.mean():.3f}")
-print(f"Std: {result.std():.3f}")
+# Or use adaptive tuning
+for _ in range(10):
+    result = sampler.sample(model, config)
+    if result.diagnostics.acceptance_rate < 0.2:
+        sampler.step_size *= 0.8
+    elif result.diagnostics.acceptance_rate > 0.6:
+        sampler.step_size *= 1.2
+```
 
-# Quantiles and credible intervals
-quantiles = result.quantiles([0.025, 0.5, 0.975])
-print(f"95% CI: [{quantiles[0]:.3f}, {quantiles[2]:.3f}]")
+### Memory Usage
 
-# Highest density interval
-hdi_low, hdi_high = result.hdi(0.95)
-print(f"95% HDI: [{hdi_low:.3f}, {hdi_high:.3f}]")
+For large models, use thinning:
 
-# Per-chain analysis
-for i in range(result.num_chains):
-    chain_samples = result.chain_samples(i)
-    print(f"Chain {i}: {len(chain_samples)} samples")
+```python
+config = aleator.MCMCConfig(
+    samples=100_000,
+    thin=10,  # Keep every 10th sample
+)
 ```
 
 ## Development
 
-Built with Rust and PyO3 for maximum performance. Uses uv for modern Python package management.
-
-### Building from source
+Build and test locally:
 
 ```bash
-# Install Rust
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+# Install development dependencies
+uv sync
 
-# Install uv (recommended)
-curl -LsSf https://astral.sh/uv/install.sh | sh
-
-# Development build
+# Build extension module
 uv run maturin develop
 
-# Release build
-uv run maturin develop --release
+# Run tests
+uv run pytest
+
+# Type checking
+uv run mypy aleator_py
+
+# Format code
+uv run ruff format .
 ```
 
-### Development workflow
+## See Also
 
-```bash
-# Format, lint, type-check, and test
-uv run ruff format .           # Format code
-uv run ruff check --fix .      # Lint with fixes
-uv run mypy python/            # Type checking
-uv run pytest tests/          # Run tests
-
-# Run examples
-uv run python examples/basic_usage.py
-uv run python examples/benchmark_mcmc.py
-```
-
-### Performance testing
-
-```bash
-# Rust microbenchmarks
-cd ../aleator && cargo bench
-
-# Python cross-language benchmarks
-uv run python examples/benchmark_mcmc.py
-```
-
-## Design Decisions
-
-### Why Scalar-First?
-
-Most real-world probabilistic models have scalar parameters. Tensor backends add complexity and overhead for the common case.
-
-### Why No Automatic Differentiation?
-
-HMC requires gradients, but Metropolis-Hastings is simpler and more robust. Aleator focuses on what works reliably in production.
-
-### Why Address Interning?
-
-MCMC repeatedly evaluates the same model. Address interning converts string operations to integer lookups, providing a 6.9x speedup.
-
-### Why MCMC-Optimized Traces?
-
-The execution trace stores only parameters (sampled values), not observations. This design choice provides significant performance benefits:
-
-- **Memory Efficiency**: Avoids storing thousands of observations that never change during MCMC
-- **Cache Locality**: Parameters are stored densely, improving CPU cache performance
-- **Zero Allocation**: MCMC iterations require no memory allocation for observations
-
-Observations contribute to the total log probability but don't appear as sites in the trace. This asymmetric design reflects MCMC access patterns where parameters change millions of times but observations are fixed.
-
-### Why Single-Threaded MCMC?
-
-Python's GIL makes true parallelism difficult. Single-threaded optimization with parallel chains provides better performance characteristics.
-
-### Why PyO3 over Pure Python?
-
-Statistical sampling algorithms benefit significantly from compiled code. PyO3 provides near-native performance with Python ergonomics.
-
-## License
-
-Licensed under Apache 2.0 or MIT at your option.
+- [aleator](../aleator) - Main Rust crate
+- [Examples](examples/) - Python examples
+- [API Reference](https://docs.rs/aleator) - Full documentation

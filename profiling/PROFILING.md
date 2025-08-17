@@ -193,14 +193,14 @@ Based on our analysis, key optimizations include:
 
    ```rust
    #[inline]
-      fn sample<R: Rng>(&self, rng: &mut R) -> B::Tensor
+   fn sample<R: Rng>(&self, rng: &mut R) -> B::Tensor
    ```
 
 2. **Cache distribution objects**:
 
    ```rust
    use once_cell::sync::OnceCell;
-      cached_dist: OnceCell<RandNormal<f64>>
+   cached_dist: OnceCell<RandNormal<f64>>
    ```
 
 3. **Pre-allocate collections**:

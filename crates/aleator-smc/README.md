@@ -1,483 +1,389 @@
-# Sequential Monte Carlo (Particle Filter) Implementation
+# aleator-smc
 
-## Overview
+Sequential Monte Carlo (particle filter) implementation for time series and state-space models.
 
-This module provides a high-performance Sequential Monte Carlo (SMC) implementation optimized for sequential Bayesian inference in probabilistic programming. The implementation combines mathematical rigor with careful engineering to achieve both correctness and efficiency.
+## What This Crate Provides
 
-## Mathematical Foundation
+SMC is a family of algorithms for sequential Bayesian inference. This implementation provides:
 
-### Core Algorithm
+- Bootstrap particle filter with multiple resampling strategies
+- Support for dynamic and variable-dimension models
+- Memory-efficient particle storage
+- Marginal likelihood estimation
+- Online/streaming inference capabilities
 
-SMC approximates a sequence of posterior distributions π*t(x*{0:t} | y\_{1:t}) using N weighted particles:
+## Quick Start
 
-```
-π_t^N(x_{0:t}) = Σᵢ₌₁ᴺ wᵢ_t δ_{xᵢ_{0:t}}(x_{0:t})
-```
+Add to your `Cargo.toml`:
 
-where:
-
-- N is the number of particles
-- wᵢ_t is the normalized weight of particle i at time t
-- δ*{xᵢ*{0:t}} is the Dirac delta function centered at trajectory xᵢ\_{0:t}
-- xᵢ\_{0:t} represents the full trajectory of particle i from time 0 to t
-
-### Bootstrap Particle Filter
-
-Our implementation follows the bootstrap particle filter framework where:
-
-1. **Proposal Distribution**: q(x*t | x*{t-1}, y*t) = p(x_t | x*{t-1})
-2. **Weight Update**: w̃ᵢ*t = wᵢ*{t-1} × p(y_t | xᵢ_t)
-3. **Normalization**: wᵢ_t = w̃ᵢ_t / Σⱼ₌₁ᴺ w̃ⱼ_t
-
-This choice simplifies implementation while maintaining efficiency for many models.
-
-### Marginal Likelihood Estimation
-
-The marginal likelihood p(y\_{1:T}) is estimated as:
-
-```
-p̂(y_{1:T}) = ∏ₜ₌₁ᵀ Ẑ_t
+```toml
+[dependencies]
+aleator-smc = "0.1"
 ```
 
-where Ẑ_t is the normalization constant at time t:
-
-```
-Ẑ_t = (1/N) Σᵢ₌₁ᴺ w̃ᵢ_t
-```
-
-In log space (for numerical stability):
-
-```
-log p̂(y_{1:T}) = Σₜ₌₁ᵀ log Ẑ_t
-```
-
-### Effective Sample Size (ESS)
-
-ESS measures the efficiency of the particle approximation:
-
-```
-ESS = 1 / Σᵢ₌₁ᴺ (wᵢ_t)²
-```
-
-Properties:
-
-- ESS ∈ [1, N]
-- ESS = N when weights are uniform (ideal case)
-- ESS = 1 when one particle has all weight (complete degeneracy)
-- Resampling is triggered when ESS < τN (typically τ = 0.5)
-
-## Implementation Architecture
-
-### 1. Core Components
-
-#### SMCContext: Observation-Aware Context
-
-The `SMCContext` extends the standard `Context` trait with separate tracking of observation likelihoods:
+Basic state-space model:
 
 ```rust
-pub struct SMCContext {
-    trace: SMCTrace,
-    obs_log_lik: f64,               // Tracked separately for weight calculation
-    replay_trace: Option<SMCTrace>, // For trace replay during resampling
-}
-```
+use aleator_smc::{SMC, SMCConfig};
+use aleator_core::{Context, distributions::*};
 
-**Why**: In the bootstrap filter, particle weights depend only on p(y*t | x_t), not on p(x_t | x*{t-1}). This separation ensures mathematically correct weight updates without complex trace manipulation.
-
-#### CompactSMCTrace: Memory-Optimized Storage
-
-The trace implementation achieves 80%+ memory reduction through dense storage:
-
-```rust
-#[repr(C)]
-pub struct CompactSite {
-    value: f64,    // 8 bytes
-    log_prob: f64, // 8 bytes
-} // Total: 16 bytes per site (vs ~100 bytes in HashMap)
-```
-
-**Memory Layout**:
-
-- Hot data (values, log probs) stored contiguously in Vec<CompactSite>
-- Cold data (metadata, addresses) stored separately
-- Address → index mapping via FxHashMap for O(1) lookups
-
-#### ParticleSet: Structure-of-Arrays Design
-
-Particles are stored in SoA layout for cache efficiency:
-
-```rust
-pub struct ParticleSet<T> {
-    traces: Vec<SMCTrace>, // Accessed during advancement
-    log_weights: Vec<f64>, // Hot data - accessed every iteration
-    values: Vec<T>,        // User-defined return values
-}
-```
-
-**Benefits**:
-
-- Weight operations access contiguous memory (cache-friendly)
-- SIMD-friendly layout for vectorized operations
-- Efficient parallel updates without false sharing
-
-### 2. Resampling Algorithms
-
-The module provides four resampling strategies, each with different trade-offs:
-
-#### Systematic Resampling (Default)
-
-```rust
-// Single random offset U ~ Uniform(0, 1/N)
-// Select particles at positions: U + k/N for k = 0, 1, ..., N-1
-```
-
-- **Time**: O(N), single pass
-- **Space**: O(1) auxiliary
-- **Variance**: Minimal among unbiased resamplers
-- **Cache**: Sequential access pattern
-
-#### Stratified Resampling
-
-```rust
-// Independent Uₖ ~ Uniform(k/N, (k+1)/N) for each stratum k
-```
-
-- **Time**: O(N) with cumulative sum precomputation
-- **Space**: O(N) for cumulative weights
-- **Variance**: Slightly higher than systematic
-- **Use**: When independence between strata is desired
-
-#### Multinomial Resampling
-
-```rust
-// N independent draws from Categorical(w₁, ..., wₙ)
-```
-
-- **Time**: O(N²) naive, O(N log N) with binary search
-- **Space**: O(N) for cumulative weights (large N only)
-- **Variance**: Highest among standard methods
-- **Use**: Baseline comparison, theoretical analysis
-
-#### Residual Resampling
-
-```rust
-// Stage 1: Deterministic nᵢ = floor(N × wᵢ) copies
-// Stage 2: Systematic resampling on residuals
-```
-
-- **Time**: O(N) two-pass
-- **Space**: O(N) for residuals
-- **Variance**: Between systematic and multinomial
-- **Use**: When high-weight particles must be preserved
-
-### 3. Performance Optimizations
-
-#### Log-Space Weight Operations
-
-All weight calculations remain in log space to prevent underflow:
-
-```rust
-pub fn normalize_log_weights(log_weights: &mut [f64]) -> f64 {
-    let max_weight = log_weights
-        .iter()
-        .copied()
-        .fold(f64::NEG_INFINITY, f64::max);
-    let sum_exp: f64 = log_weights.iter().map(|&w| (w - max_weight).exp()).sum();
-    let log_sum = max_weight + sum_exp.ln();
-    log_weights.iter_mut().for_each(|w| *w -= log_sum);
-    log_sum // Returns log marginal likelihood increment
-}
-```
-
-#### ESS Without Exponentiation
-
-ESS computation eliminates expensive exp() calls:
-
-```rust
-pub fn effective_sample_size(log_weights: &[f64]) -> f64 {
-    // ESS = 1/Σᵢ wᵢ² = exp(-log(Σᵢ exp(2 × log wᵢ)))
-    let max_doubled = log_weights
-        .iter()
-        .map(|&lw| 2.0 * lw)
-        .fold(f64::NEG_INFINITY, f64::max);
-    let sum_exp: f64 = log_weights
-        .iter()
-        .map(|&lw| (2.0 * lw - max_doubled).exp())
-        .sum();
-    (-max_doubled - sum_exp.ln()).exp()
-}
-```
-
-#### In-Place Resampling
-
-The resampling implementation minimizes allocations:
-
-```rust
-fn resample_particles<T: Clone>(particles: &mut ParticleSet<T>, indices: &[usize]) {
-    // 1. Count multiplicities
-    let mut multiplicities = vec![0usize; n];
-    for &idx in indices {
-        multiplicities[idx] += 1;
-    }
-
-    // 2. Clone only multiply-selected particles
-    // 3. Reorder in-place using existing capacity
-    // 4. Reset weights to uniform (log 0.0)
-}
-```
-
-### 4. Dynamic Model Support
-
-The implementation supports models where the set of random variables changes over time:
-
-#### Lazy Trace Evaluation
-
-```rust
-pub trait TraceGenerator: Send + Sync + Debug {
-    fn generate(&self, address: &Address) -> Option<(f64, f64)>;
-    fn clone_box(&self) -> Box<dyn TraceGenerator>;
-}
-```
-
-This allows particles to:
-
-- Access values from previous time steps
-- Generate values for new addresses dynamically
-- Support variable-dimension state spaces
-
-#### Time-Indexed Addressing
-
-Efficient address generation for sequential models:
-
-```rust
-// Core functionality - compile-time unique base + runtime index
-use aleator::auto_indexed;
-
-// Direct usage - each call site gets unique base address
-for t in 0..100 {
-    let x = ctx.sample(auto_indexed(t), &normal(0.0, 1.0))?;  // auto@<hash1>[t]
-    let y = ctx.sample(auto_indexed(t), &normal(x, 0.1))?;    // auto@<hash2>[t]
-}
-
-// Explicit named indexing using tuple syntax
-let state = ctx.sample(("state", t), &normal(0.0, 1.0))?;
-let velocity = ctx.sample(("velocity", t), &normal(0.0, 0.1))?;
-```
-
-**Performance Note**: `auto_indexed()` provides <1ns addressing with zero allocation,
-making it 400x faster than `format!()` and 40% faster than tuple indexing.
-
-## Algorithm Workflow
-
-### Initialization (t=0)
-
-For the first observation:
-
-```rust
-// For each particle i = 1, ..., N:
-1. Sample x₀ᵢ ~ p(x₀)  // Initial state from prior
-2. Compute w̃₀ᵢ = p(y₀ | x₀ᵢ)  // Observation likelihood
-3. Store trace and initial weight
-
-// Normalize weights
-4. Z₀ = (1/N) Σᵢ w̃₀ᵢ  // Marginal likelihood increment
-5. w₀ᵢ = w̃₀ᵢ / (N × Z₀)  // Normalized weights
-```
-
-### Sequential Updates (t > 0)
-
-For each subsequent observation:
-
-```rust
-// For each particle i = 1, ..., N:
-1. Sample xₜᵢ ~ p(xₜ | xₜ₋₁ᵢ)  // State transition
-2. Compute w̃ₜᵢ = wₜ₋₁ᵢ × p(yₜ | xₜᵢ)  // Weight update
-
-// Normalize and resample if needed
-3. Zₜ = Σᵢ w̃ₜᵢ  // Normalization constant
-4. wₜᵢ = w̃ₜᵢ / Zₜ  // Normalized weights
-5. Compute ESS = 1 / Σᵢ (wₜᵢ)²
-6. If ESS < τN: resample particles, set weights uniform
-```
-
-### Marginal Likelihood Computation
-
-The log marginal likelihood accumulates normalization constants:
-
-```
-log p̂(y₁:ₜ) = log Z₀ + Σₛ₌₁ᵗ log Zₛ
-```
-
-where:
-
-- Z₀ = (1/N) Σᵢ p(y₀ | x₀ᵢ) includes the 1/N factor
-- Zₛ = Σᵢ w̃ₛᵢ for s > 0 are standard normalization constants
-
-## Usage Examples
-
-### State-Space Model
-
-Standard filtering for linear dynamics with nonlinear observations:
-
-```rust
+// Define a simple tracking model
 let smc = SMC::new();
+
 let result = smc.run(
     |ctx, obs, prev_state, t| {
-        // State transition: xₜ = f(xₜ₋₁) + noise
+        // State transition
         let state = if t == 0 {
-            ctx.sample(auto(), &normal(0.0, 1.0))?  // Prior
+            ctx.sample(auto(), &normal(0.0, 1.0))?  // Initial state
         } else {
             let prev = prev_state.unwrap();
-            ctx.sample(auto(), &normal(0.99 * prev, 0.1))?  // AR(1)
+            ctx.sample(auto(), &normal(0.99 * prev, 0.1))?  // AR(1) dynamics
         };
 
-        // Observation: yₜ = h(xₜ) + noise
-        ctx.observe(auto(), &normal(state.powi(2), 0.5), *obs)?;
+        // Observation model
+        ctx.observe(auto(), &normal(state, 0.5), *obs)?;
+
         Ok(state)
     },
     &observations,
     &SMCConfig::default().particles(1000)
 )?;
+
+// Analyze results
+println!("Final state estimate: {:.3}", result.final_state_mean());
+println!("Log marginal likelihood: {:.3}", result.log_marginal_likelihood);
+```
+
+## How SMC Works
+
+### Particle Representation
+
+SMC approximates the posterior distribution using weighted particles:
+
+```
+π(x₀:t | y₁:t) ≈ Σᵢ wᵢ δ(x - xᵢ)
+```
+
+Where:
+
+- `xᵢ` are particle states
+- `wᵢ` are normalized weights
+- `δ` is the Dirac delta function
+
+### Bootstrap Filter Algorithm
+
+At each time step:
+
+1. **Predict**: Sample new states from transition model
+2. **Update**: Weight particles by observation likelihood
+3. **Resample**: (Optional) Resample when effective sample size is low
+
+The bootstrap filter uses the transition model as the proposal distribution, simplifying implementation while maintaining good performance for many models.
+
+## Configuration
+
+### Basic Configuration
+
+```rust
+let config = SMCConfig::default()
+    .particles(1000)           // Number of particles
+    .resampling_threshold(0.5)  // ESS threshold (fraction of N)
+    .seed(Some(42));            // Reproducible results
+```
+
+### Resampling Strategies
+
+Choose the resampling algorithm:
+
+```rust
+use aleator_smc::ResamplingStrategy;
+
+let config = SMCConfig::default()
+    .resampling_strategy(ResamplingStrategy::Systematic);  // Default
+
+// Available strategies:
+// - Systematic: Low variance, O(N) time
+// - Stratified: Independent within strata
+// - Multinomial: Baseline method
+// - Residual: Preserves high-weight particles
+```
+
+## Model Types
+
+### Fixed-Dimension Models
+
+Standard state-space models with constant dimension:
+
+```rust
+fn tracking_model(
+    ctx: &mut Context,
+    observation: &f64,
+    prev_state: Option<&Vec<f64>>,
+    t: usize,
+) -> Result<Vec<f64>> {
+    let state = if t == 0 {
+        // Initial state distribution
+        vec![
+            ctx.sample("x", &normal(0.0, 1.0))?,
+            ctx.sample("v", &normal(0.0, 0.1))?,
+        ]
+    } else {
+        let prev = prev_state.unwrap();
+        // State transition
+        vec![
+            ctx.sample("x", &normal(prev[0] + prev[1], 0.1))?,
+            ctx.sample("v", &normal(prev[1], 0.01))?,
+        ]
+    };
+
+    // Observation model
+    ctx.observe("obs", &normal(state[0], 0.5), *observation)?;
+
+    Ok(state)
+}
 ```
 
 ### Variable-Dimension Models
 
-Models where the state dimension changes over time:
+Models where state dimension changes over time:
 
 ```rust
-|ctx, obs: &SensorData, prev_state: Option<&TrackedObjects>, t| {
-    // Number of objects can vary over time
-    let n_objects = obs.detections.len();
+fn multi_target_tracking(
+    ctx: &mut Context,
+    detections: &Vec<Detection>,
+    prev_targets: Option<&Vec<Target>>,
+    t: usize,
+) -> Result<Vec<Target>> {
+    let mut targets = Vec::new();
 
-    let mut objects = Vec::new();
-    for i in 0..n_objects {
-        // Each object has position and velocity
-        let pos = ctx.sample(
-            auto_indexed(i),
-            &normal(obs.detections[i].position, 1.0)
-        )?;
+    for (i, detection) in detections.iter().enumerate() {
+        // Each target has position and velocity
+        let position = ctx.sample(auto_indexed(i), &normal(detection.position, 1.0))?;
 
-        let vel = if t == 0 {
-            ctx.sample(auto_indexed(i + 1000), &normal(0.0, 0.5))?
-        } else if let Some(prev) = prev_state.and_then(|s| s.get(i)) {
-            // Object existed previously
-            ctx.sample(
-                auto_indexed(i + 1000),
-                &normal(prev.velocity, 0.1)
-            )?
+        let velocity = if let Some(prev) = prev_targets.and_then(|p| p.get(i)) {
+            // Existing target
+            ctx.sample(auto_indexed(i + 1000), &normal(prev.velocity, 0.1))?
         } else {
-            // New object
+            // New target
             ctx.sample(auto_indexed(i + 1000), &normal(0.0, 0.5))?
         };
 
-        objects.push(TrackedObject { position: pos, velocity: vel });
+        targets.push(Target { position, velocity });
     }
 
-    Ok(objects)
+    Ok(targets)
 }
 ```
 
-### Streaming Inference
+## Working with Results
 
-For real-time applications with sequential data:
+The `SMCResult` provides comprehensive analysis:
 
 ```rust
-let mut streaming = StreamingSMC::new(config)?;
+// State estimates
+let final_mean = result.final_state_mean();
+let final_std = result.final_state_std();
 
+// Particle cloud at each time
+for (t, particles) in result.particle_history.iter().enumerate() {
+    println!("Time {}: mean={:.3}, ESS={:.1}",
+             t, particles.mean(), particles.ess());
+}
+
+// Model evidence
+let log_ml = result.log_marginal_likelihood;
+println!("Log marginal likelihood: {:.3}", log_ml);
+
+// Resampling statistics
+for step in &result.resampling_history {
+    if step.resampled {
+        println!("Resampled at t={}, ESS before={:.1}",
+                 step.time, step.ess_before);
+    }
+}
+```
+
+## Streaming Inference
+
+For real-time applications:
+
+```rust
+use aleator_smc::StreamingSMC;
+
+let mut smc = StreamingSMC::new(config)?;
+
+// Process observations as they arrive
 for (t, observation) in sensor_stream.enumerate() {
-    let step = streaming.step(
-        |ctx, obs, prev, time| {
-            // Model implementation
-        },
-        &observation
-    )?;
+    let step = smc.step(model, &observation)?;
 
-    println!("Time {}: ESS = {:.1}, resampled = {}",
-             t, step.ess_before_resampling, step.resampled);
+    // Access current state estimate
+    let state_estimate = step.weighted_mean();
 
-    // Early stopping on convergence
-    if step.ess_before_resampling > 0.9 * config.particles as f64 {
+    // Check particle degeneracy
+    if step.ess < 0.3 * config.particles as f64 {
+        println!("Warning: Low ESS at time {}", t);
+    }
+
+    // Early stopping if needed
+    if converged(&state_estimate) {
         break;
     }
 }
+
+// Final results
+let result = smc.finalize();
 ```
 
-## Performance Considerations
+## Performance Optimizations
 
-### Memory Hierarchy Optimization
+### Memory Layout
 
-1. **L1 Cache**: Hot data (weights) fit in ~32KB
-   - 1000 particles × 8 bytes = 8KB for weights
-   - Sequential access during normalization
+The implementation uses cache-friendly data structures:
 
-2. **L2 Cache**: Active particle data
-   - CompactSite arrays accessed sequentially
-   - Minimal pointer chasing
+- **Structure-of-Arrays**: Weights stored contiguously for vectorization
+- **Compact traces**: 16 bytes per random variable (80% reduction)
+- **In-place resampling**: Minimizes allocations
 
-3. **L3 Cache**: Full trace storage
-   - SoA layout minimizes cache line transfers
-   - Resampling preserves spatial locality
+### Numerical Stability
 
-### Parallelization Strategy
-
-The implementation supports parallel particle execution:
+All computations use log-space arithmetic:
 
 ```rust
-// Work distribution for P threads processing N particles
-let chunk_size = n_particles.div_ceil(num_threads);
+// Weight normalization in log space
+let log_sum = log_sum_exp(&log_weights);
+for w in &mut log_weights {
+    *w -= log_sum;
+}
 
-// Each thread processes particles [start, end)
-thread::scope(|s| {
-    for thread_id in 0..num_threads {
-        s.spawn(move || {
-            let start = thread_id * chunk_size;
-            let end = (start + chunk_size).min(n_particles);
-            // Process particles independently
-        });
-    }
-})
+// ESS without exponentials
+let ess = effective_sample_size_log(&log_weights);
 ```
 
-### Bottleneck Analysis
+### Parallel Particle Updates
 
-1. **Model Evaluation**: O(N × M) - dominates for complex models
-2. **Weight Normalization**: O(N) - vectorizable
-3. **ESS Calculation**: O(N) - eliminated exp() calls
-4. **Resampling**: O(N) - sequential but cache-friendly
+Enable parallel execution for independent particles:
 
-## Correctness Guarantees
+```rust
+let config = SMCConfig::default()
+    .particles(10000)
+    .parallel(true)
+    .num_threads(8);
+```
 
-### Mathematical Correctness
+## Effective Sample Size (ESS)
 
-1. **Unbiased Marginal Likelihood**: The 1/N factor is correctly applied only at initialization
-2. **Proper Weighting**: Weights include only observation likelihoods, not transition probabilities
-3. **Numerical Stability**: Log-space operations prevent under/overflow
+ESS measures particle diversity:
 
-### Implementation Correctness
+```
+ESS = 1 / Σᵢ wᵢ²
+```
 
-1. **Thread Safety**: No data races during parallel execution
-2. **Memory Safety**: All operations are bounds-checked in safe Rust
-3. **Ergonomics**: Type-safe API prevents common errors
+Interpretation:
 
-### Edge Case Handling
+- ESS ≈ N: Weights nearly uniform (good)
+- ESS << N: Few particles dominate (degenerate)
+- Resampling triggered when ESS < τN (typically τ = 0.5)
 
-- **Zero Weights**: Detected and handled with uniform resampling
-- **Empty Particles**: Graceful degradation with appropriate errors
-- **Infinite Likelihoods**: Caught during weight normalization
-- **NaN Propagation**: Prevented by finite checks
+## Marginal Likelihood
 
-## Theoretical References
+SMC provides unbiased estimates of the marginal likelihood:
 
-1. **Sequential Monte Carlo Methods in Practice** (Doucet et al., 2001)
-   - Foundation for bootstrap particle filter
-   - Resampling theory and variance analysis
+```
+p(y₁:T) = p(y₁) ∏ₜ p(yₜ | y₁:t-1)
+```
 
-2. **An Introduction to Sequential Monte Carlo** (Chopin & Papaspiliopoulos, 2020)
-   - Modern SMC theory and applications
-   - Adaptive resampling strategies
+This is useful for:
 
-3. **Particle Markov Chain Monte Carlo Methods** (Andrieu et al., 2010)
-   - PMCMC theory for parameter learning
-   - Marginal likelihood estimation
+- Model comparison
+- Parameter learning
+- Online change detection
 
-This implementation represents the state-of-the-art in production-ready SMC, combining theoretical rigor with practical performance engineering.
+## Common Applications
+
+### Tracking
+
+```rust
+// Kalman filter approximation for nonlinear systems
+let result = smc.run(
+    |ctx, obs, prev, t| {
+        // Nonlinear dynamics
+        let state = f(prev, ctx)?;
+        // Nonlinear observation
+        let predicted = h(state);
+        ctx.observe("y", &normal(predicted, R), obs)?;
+        Ok(state)
+    },
+    &observations,
+    &config
+)?;
+```
+
+### Time Series Analysis
+
+```rust
+// Stochastic volatility model
+let result = smc.run(
+    |ctx, return_val, prev_vol, t| {
+        // Volatility evolution
+        let log_vol = if t == 0 {
+            ctx.sample("log_vol", &normal(0.0, 1.0))?
+        } else {
+            ctx.sample("log_vol", &normal(0.95 * prev_vol.unwrap(), 0.1))?
+        };
+
+        // Observed returns
+        let vol = log_vol.exp();
+        ctx.observe("return", &normal(0.0, vol), *return_val)?;
+
+        Ok(log_vol)
+    },
+    &returns,
+    &config
+)?;
+```
+
+### Online Learning
+
+```rust
+// Adaptive parameter estimation
+let mut param_estimate = initial_guess;
+
+for (t, data) in stream.enumerate() {
+    let step = smc.step(
+        |ctx, obs, prev, t| {
+            // Use current parameter estimate
+            model_with_params(ctx, obs, prev, t, param_estimate)
+        },
+        &data
+    )?;
+
+    // Update parameter estimate
+    param_estimate = update_params(param_estimate, &step);
+}
+```
+
+## Diagnostics
+
+Monitor algorithm health:
+
+```rust
+// Check for degeneracy
+if result.min_ess() < 0.1 * config.particles as f64 {
+    println!("Severe degeneracy detected");
+}
+
+// Resampling frequency
+let resample_rate = result.resampling_history.iter()
+    .filter(|s| s.resampled)
+    .count() as f64 / result.num_steps() as f64;
+
+if resample_rate > 0.9 {
+    println!("Consider increasing particles or adjusting model");
+}
+```
+
+## See Also
+
+- [aleator-mcmc](../aleator-mcmc) - MCMC methods
+- [aleator-core](../aleator-core) - Core distributions
+- [Examples](examples/) - Complete SMC examples

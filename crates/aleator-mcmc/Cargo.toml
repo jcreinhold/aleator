@@ -31,7 +31,7 @@ criterion = { workspace = true }
 [features]
 default = ["std"]
 std = ["thiserror/std"]
-tracy = ["aleator-core/tracy"]
+tracy = ["dep:tracy-client", "aleator-core/tracy"]
 
 [[bench]]
 harness = false
