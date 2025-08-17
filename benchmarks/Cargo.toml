@@ -16,7 +16,7 @@ aleator-nuts = { path = "../crates/aleator-nuts" }
 fastrand = { workspace = true }
 
 [dev-dependencies]
-criterion = { version = "0.5", features = ["html_reports"] }
+criterion = { version = "0.7", features = ["html_reports"] }
 
 [[bench]]
 harness = false
