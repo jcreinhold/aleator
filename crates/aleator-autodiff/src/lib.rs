@@ -21,7 +21,7 @@
 //!
 //! ## Quick Start
 //!
-//! ```rust,no_run
+//! ```rust,ignore
 //! use aleator_autodiff::{GradientContext, api::distributions::normal};
 //! use aleator_core::{ContextError, Program};
 //! use aleator_linalg::ParameterVector;

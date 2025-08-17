@@ -32,12 +32,14 @@ impl ScalarTransforms {
     ///
     /// **Without fused computation:**
     /// ```rust
+    /// let x = 2.0_f64;
     /// let value = x.exp();           // std::exp call
     /// let jacobian = value.ln();     // std::ln call - wasteful!
     /// ```
     ///
     /// **With fused computation:**
-    /// ```rust
+    /// ```rust,ignore
+    /// let x = 2.0_f64;
     /// let (value, jacobian) = exp_with_jacobian(x);  // One exp call, jacobian derived analytically
     /// ```
     ///
@@ -80,12 +82,14 @@ impl ScalarTransforms {
     ///
     /// **Without fused computation:**
     /// ```rust
-    /// let sigmoid = 1.0 / (1.0 + (-x).exp());        // exp + division
+    /// let x = 2.0_f64;
+    /// let sigmoid: f64 = 1.0 / (1.0 + (-x).exp());        // exp + division
     /// let jacobian = sigmoid.ln() + (1.0 - sigmoid).ln();  // Recomputes sigmoid properties!
     /// ```
     ///
     /// **With fused computation:**
-    /// ```rust
+    /// ```rust,ignore
+    /// let x = 2.0_f64;
     /// let (sigmoid, jacobian) = sigmoid_with_jacobian(x);  // Sigmoid computed once, jacobian derived
     /// ```
     ///

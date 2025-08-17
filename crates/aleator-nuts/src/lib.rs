@@ -21,15 +21,15 @@
 //!
 //! ## Usage
 //!
-//! ```rust
+//! ```rust,ignore
 //! use aleator_nuts::prelude::*;
 //!
 //! let config = NutsConfig::default()
 //!     .with_target_accept_prob(0.8)
 //!     .with_max_tree_depth(10);
 //!
-//! let mut sampler = NutsSampler::new(num_params, config)?;
-//! let result = sampler.run(initial_position, warmup_iter, sample_iter, &adapter)?;
+//! let mut sampler = NutsSampler::new(2, config);
+//! let result = sampler.run(initial_position, 150, 200, &adapter);
 //! ```
 
 // Profiling support

@@ -19,7 +19,7 @@ use tracing::{debug, info};
 /// # Examples
 ///
 /// ```rust
-/// use aleator::forward_sampling::{ForwardSampling, ForwardSamplingConfig, ForwardSamplingContext};
+/// use aleator_forward::{ForwardSampling, ForwardSamplingConfig, ForwardSamplingContext};
 /// use aleator_core::{Context, distributions::normal};
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {

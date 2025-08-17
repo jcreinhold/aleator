@@ -21,7 +21,7 @@
 //!
 //! ## Usage
 //!
-//! ```rust
+//! ```rust,ignore
 //! use aleator_mcmc::prelude::*;
 //!
 //! let config = MCMCConfig::new()

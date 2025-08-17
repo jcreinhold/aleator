@@ -14,8 +14,8 @@
 //! # Usage
 //!
 //! ```rust,no_run
-//! use aleator::autodiff::api::values::Value;
-//! use aleator::autodiff::compiler::graphs::graph::NodeId;
+//! use aleator_autodiff::api::values::Value;
+//! use aleator_autodiff::compiler::graphs::nodes::NodeId;
 //!
 //! // In execution mode - zero overhead
 //! let x = Value::Immediate(3.14);

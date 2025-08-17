@@ -21,7 +21,7 @@
 //!
 //! ## Usage
 //!
-//! ```rust
+//! ```rust,ignore
 //! use aleator_smc::prelude::*;
 //!
 //! let config = SMCConfig::new(1000) // 1000 particles

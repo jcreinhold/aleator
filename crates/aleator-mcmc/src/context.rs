@@ -13,7 +13,7 @@
 //! # Example
 //!
 //! ```
-//! use aleator::metropolis_hastings::context::MCMCContext;
+//! use aleator_mcmc::MCMCContext;
 //! use aleator_core::distributions;
 //!
 //! // Create context

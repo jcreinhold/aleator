@@ -13,7 +13,7 @@ use crate::error::InferenceError;
 /// # Example
 ///
 /// ```
-/// use aleator::metropolis_hastings::RAMConfig;
+/// use aleator_mcmc::RAMConfig;
 ///
 /// // Use defaults for standard problems
 /// let config = RAMConfig::default();

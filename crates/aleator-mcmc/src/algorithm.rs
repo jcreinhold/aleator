@@ -264,16 +264,14 @@ impl ParameterInfo {
 /// # Examples
 ///
 /// ```rust
-/// use aleator::metropolis_hastings::{MetropolisHastings, MCMCSampler, MCMCContext};
-/// use aleator::metropolis_hastings::MCMCConfig;
-/// use aleator::Context;
+/// use aleator_mcmc::{MetropolisHastings, MCMCSampler, MCMCContext, MCMCConfig};
 /// use aleator_core::distributions::{beta, bernoulli};
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// // Adaptive mode for better efficiency
 /// let mcmc = MetropolisHastings::new(0.1)?
 ///     .with_adaptive(true);
-///     
+///
 /// let config = MCMCConfig::new().chains(2).warmup(500).samples(1000);
 ///
 /// let result = mcmc.sample(|ctx: &mut MCMCContext| {
@@ -327,7 +325,7 @@ impl MetropolisHastings {
     /// # Example
     ///
     /// ```rust
-    /// # use aleator::metropolis_hastings::MetropolisHastings;
+    /// # use aleator_mcmc::MetropolisHastings;
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// let sampler = MetropolisHastings::adaptive()?;
     /// # Ok(())
@@ -361,7 +359,7 @@ impl MetropolisHastings {
     /// # Example
     ///
     /// ```rust
-    /// # use aleator::metropolis_hastings::MetropolisHastings;
+    /// # use aleator_mcmc::MetropolisHastings;
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// let sampler = MetropolisHastings::new(0.1)?
     ///     .with_adaptive(true);
@@ -385,14 +383,14 @@ impl MetropolisHastings {
     /// # Example
     ///
     /// ```rust
-    /// # use aleator::metropolis_hastings::{MetropolisHastings, AdaptiveMode, RAMConfig};
+    /// # use aleator_mcmc::{MetropolisHastings, AdaptiveMode, RAMConfig};
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// // Use custom RAM configuration for highly correlated problems
     /// let config = RAMConfig::builder()
     ///     .target_acceptance(0.44)
     ///     .gamma(0.6)
     ///     .build()?;
-    ///     
+    ///
     /// let sampler = MetropolisHastings::new(0.1)?
     ///     .with_adaptive_mode(AdaptiveMode::RAM(Some(config)));
     /// # Ok(())
