@@ -5,8 +5,9 @@
 
 #![allow(clippy::inline_always)]
 
-#[cfg(target_feature = "avx2")]
-use std::arch::x86_64::*;
+// AVX2 intrinsics would be imported here when implemented
+// #[cfg(target_feature = "avx2")]
+// use std::arch::x86_64::*;
 
 /// Compute natural logarithm for a batch of values.
 ///
