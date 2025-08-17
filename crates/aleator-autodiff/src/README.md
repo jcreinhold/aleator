@@ -160,7 +160,11 @@ impl<P> NUTSAutodiffAdapter<P> {
         let compiled = compiler.compile(&trace)?;
 
         // 3. Store compiled function for fast execution
-        Self { program, compiled: Arc::new(compiled), dimension }
+        Self {
+            program,
+            compiled: Arc::new(compiled),
+            dimension,
+        }
     }
 }
 ```

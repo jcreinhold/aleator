@@ -151,7 +151,7 @@ def test_mean_convergence(samples, true_mean, confidence=0.99):
     Critical value: z_α/2 for two-tailed test
     """
     mc_se = monte_carlo_standard_error(samples)
-    z_critical = stats.norm.ppf(1 - (1-confidence)/2)
+    z_critical = stats.norm.ppf(1 - (1 - confidence) / 2)
     tolerance = z_critical * mc_se
     return abs(np.mean(samples) - true_mean) < tolerance
 ```
@@ -184,7 +184,7 @@ def geweke_test(samples, first_frac=0.1, last_frac=0.5):
     last = samples[-n2:]
 
     z = (np.mean(first) - np.mean(last)) / np.sqrt(
-        np.var(first)/n1 + np.var(last)/n2
+        np.var(first) / n1 + np.var(last) / n2
     )
     return abs(z) < 1.96  # 95% confidence
 ```
@@ -221,9 +221,7 @@ impl Beta {
     fn transform(&self) -> Transform {
         // Ensure logit transform with correct Jacobian
         Transform::Logit {
-            jacobian_adjustment: |theta| {
-                theta.log() + (1.0 - theta).log()
-            }
+            jacobian_adjustment: |theta| theta.log() + (1.0 - theta).log(),
         }
     }
 }

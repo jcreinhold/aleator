@@ -98,10 +98,10 @@ None available - fundamental issue with transform system
    fn compute_gradient_constrained(params: &[f64]) -> Vec<f64> {
        // Transform to constrained space
        let constrained = transform_forward(params);
-
+   
        // Compute gradient in constrained space
        let grad_constrained = compute_gradient(constrained);
-
+   
        // Apply chain rule with Jacobian
        let jacobian = compute_jacobian(params);
        grad_constrained * jacobian

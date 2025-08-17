@@ -84,7 +84,7 @@ impl OptimizedGraphBuilder {
             graph,
             constant_cache: FxHashMap::with_capacity_and_hasher(
                 expected_nodes / 10, // Constants are ~10% of nodes
-                Default::default()
+                Default::default(),
             ),
             expected_nodes,
             expected_edges,
@@ -137,8 +137,7 @@ impl PooledGraphCompiler {
                     self.value_pool.mark_reusable(inputs[0]);
                 }
                 result
-            }
-            // ... other operations
+            } // ... other operations
         }
     }
 
@@ -174,7 +173,8 @@ impl StackSlotPool {
     }
 
     fn release_pair(&mut self, pair: (StackSlot, StackSlot)) {
-        if self.free_slots.len() < 32 { // Limit pool size
+        if self.free_slots.len() < 32 {
+            // Limit pool size
             self.free_slots.push(pair);
         }
     }
@@ -304,14 +304,13 @@ impl NativeTransformCache {
     /// Batch transform for parallel chains.
     pub fn batch_transform(&self, values: Vec<f64>, transforms: Vec<String>) -> Vec<f64> {
         // Process all transforms without GIL
-        values.par_iter()
+        values
+            .par_iter()
             .zip(transforms.par_iter())
-            .map(|(&val, transform)| {
-                match transform.as_str() {
-                    "Positive" => (self.exp_transform)(val),
-                    "UnitInterval" => (self.sigmoid_transform)(val),
-                    _ => val,
-                }
+            .map(|(&val, transform)| match transform.as_str() {
+                "Positive" => (self.exp_transform)(val),
+                "UnitInterval" => (self.sigmoid_transform)(val),
+                _ => val,
             })
             .collect()
     }
@@ -333,7 +332,12 @@ pub struct BatchedParallelSampler {
 }
 
 impl BatchedParallelSampler {
-    pub fn sample_batched(&self, py: Python, model: PyObject, config: &Config) -> PyResult<Samples> {
+    pub fn sample_batched(
+        &self,
+        py: Python,
+        model: PyObject,
+        config: &Config,
+    ) -> PyResult<Samples> {
         // Pre-compute batch boundaries
         let batches = (config.num_samples + self.batch_size - 1) / self.batch_size;
 
@@ -346,15 +350,13 @@ impl BatchedParallelSampler {
 
                     for batch in 0..batches {
                         // Acquire GIL once per batch
-                        let batch_samples = Python::with_gil(|py| {
-                            self.sample_batch(py, &model, batch_size)
-                        })?;
+                        let batch_samples =
+                            Python::with_gil(|py| self.sample_batch(py, &model, batch_size))?;
 
                         // Process batch without GIL
-                        let transformed = self.transform_cache.batch_transform(
-                            batch_samples,
-                            self.get_transforms()
-                        );
+                        let transformed = self
+                            .transform_cache
+                            .batch_transform(batch_samples, self.get_transforms());
 
                         samples.extend(transformed);
                     }
