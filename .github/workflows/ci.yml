@@ -21,9 +21,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Install lld linker (Ubuntu)
-        if: matrix.os == 'ubuntu-latest'
-        run: sudo apt-get update && sudo apt-get install -y lld
+      - name: Remove local cargo config for CI
+        run: |
+          if [ -f .cargo/config.toml ]; then
+            mv .cargo/config.toml .cargo/config.toml.bak
+          fi
 
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
