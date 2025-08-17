@@ -12,7 +12,8 @@ use aleator_benchmarks::native_benchmarks::{
     challenging::{BananaModel, MultimodalModel, NealsFunnelModel, challenging_models_mh},
 };
 use aleator_mcmc::MCMCSampler;
-use criterion::{BenchmarkId, Criterion, black_box, criterion_group, criterion_main};
+use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
+use std::hint::black_box;
 use std::time::Duration;
 
 /// Benchmark challenging models with standard settings.

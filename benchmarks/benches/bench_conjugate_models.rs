@@ -14,7 +14,8 @@ use aleator_benchmarks::native_benchmarks::{
     validate_posterior,
 };
 use aleator_mcmc::MCMCSampler;
-use criterion::{BenchmarkId, Criterion, black_box, criterion_group, criterion_main};
+use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
+use std::hint::black_box;
 use std::time::Duration;
 
 /// Benchmark all conjugate models with standard settings.

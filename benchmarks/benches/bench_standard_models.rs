@@ -11,7 +11,8 @@ use aleator_benchmarks::native_benchmarks::{
     BenchmarkConfig, BenchmarkRunner,
     standard::{EightSchoolsModel, LinearRegressionModel, LogisticRegressionModel},
 };
-use criterion::{BenchmarkId, Criterion, black_box, criterion_group, criterion_main};
+use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
+use std::hint::black_box;
 use std::time::Duration;
 
 /// Benchmark standard models with default settings.
