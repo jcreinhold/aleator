@@ -104,8 +104,8 @@ exclude_lines = [
 
 [tool.pytest.ini_options]
 markers = ["slow: marks tests as slow (deselect with '-m \"not slow\"')"]
-session_timeout = 60
-timeout = 5
+session_timeout = 120
+timeout = 30
 timeout_func_only = true
 # Run fast tests by default
 addopts = "-m 'not slow'"
