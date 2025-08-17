@@ -1,5 +1,7 @@
 """Debug NUTS tree building with detailed logging."""
 
+import os
+
 import aleator as al
 from aleator.lazy_distributions import Bernoulli, Beta
 from aleator.recording_context import RecordingContext
@@ -7,8 +9,6 @@ from aleator.recording_context import RecordingContext
 
 def setup_rust_logging():
     """Set up Rust logging to see debug output."""
-    import os
-
     os.environ["RUST_LOG"] = "aleator::nuts::tree=debug"
 
 

@@ -46,7 +46,7 @@ def analyze_position_dependence():
         clustering_pattern = "STUCK" if stuck_in_region else "MIXED" if boundary_count < 5 else "BOUNDARY"
 
         print(
-            f"{start_pos:16.1f} | [{samples.min():.3f}, {samples.max():.3f}] | {clustering_pattern} ({boundary_count}/20 boundary)"
+            f"{start_pos:16.1f} | [{samples.min():.3f}, {samples.max():.3f}] | {clustering_pattern} ({boundary_count}/20 boundary)"  # noqa: E501
         )
 
         all_results[start_pos] = {
@@ -136,7 +136,7 @@ def analyze_warmup_effects():
         mixing_quality = "GOOD" if autocorr < 0.5 else "POOR"
 
         print(
-            f"{warmup:11d} | [{samples.min():.3f}, {samples.max():.3f}] | {boundary_count:9d}/30 | {mixing_quality} (ρ={autocorr:.3f})"
+            f"{warmup:11d} | [{samples.min():.3f}, {samples.max():.3f}] | {boundary_count:9d}/30 | {mixing_quality} (ρ={autocorr:.3f})"  # noqa: E501,RUF001
         )
 
     print("\nExpected: More warmup -> better adaptation -> better mixing")
@@ -162,7 +162,7 @@ def analyze_geometric_issues():
 
     for alpha, beta, desc in beta_configs:
 
-        def model(ctx):
+        def model(ctx, alpha=alpha, beta=beta):
             theta = ctx.sample("theta", Beta(alpha, beta))
             ctx.observe("y", Bernoulli(theta), [1, 0, 1])
 
@@ -191,7 +191,7 @@ def analyze_geometric_issues():
             issue_str = ", ".join(issues) if issues else "OK"
 
             print(
-                f"Beta({alpha:3.1f},{beta:3.1f}) | {desc:11s} | [{samples.min():.3f}, {samples.max():.3f}] | {boundary_count:9d}/30 | {issue_str}"
+                f"Beta({alpha:3.1f},{beta:3.1f}) | {desc:11s} | [{samples.min():.3f}, {samples.max():.3f}] | {boundary_count:9d}/30 | {issue_str}"  # noqa: E501
             )
 
         except Exception as e:
@@ -209,7 +209,7 @@ def main():
     print()
 
     # Run all analyses
-    position_results = analyze_position_dependence()
+    _ = analyze_position_dependence()
     analyze_step_size_effects()
     analyze_warmup_effects()
     analyze_geometric_issues()

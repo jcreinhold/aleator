@@ -7,6 +7,8 @@ This module creates comprehensive diagnostics to understand:
 4. Step-by-step NUTS execution
 """
 
+import json
+
 import numpy as np
 
 import aleator as al
@@ -35,7 +37,6 @@ def test_beta_model_compilation():
     print(f"JSON spec (first 200 chars): {str(json_spec)[:200]}...")
 
     # Parse JSON if it's a string
-    import json
 
     if isinstance(json_spec, str):
         try:
@@ -228,7 +229,7 @@ def test_beta_prior_vs_posterior():
 
     # Prior only (should sample from Beta(2, 2))
     def prior_model(ctx):
-        theta = ctx.sample("theta", Beta(2.0, 2.0))
+        _ = ctx.sample("theta", Beta(2.0, 2.0))
 
     # With data (posterior should be Beta(4, 3))
     def posterior_model(ctx):
