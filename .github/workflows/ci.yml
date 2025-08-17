@@ -44,17 +44,17 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: cargo fmt --all -- --check
 
-      - name: Run Clippy
-        run: cargo clippy --all-targets --all-features -- -D warnings
+      - name: Run Clippy (excluding Python bindings)
+        run: cargo clippy --workspace --exclude aleator-py --all-targets --all-features -- -D warnings
 
-      - name: Build
-        run: cargo build --verbose --all-features
+      - name: Build (excluding Python bindings)
+        run: cargo build --workspace --exclude aleator-py --verbose --all-features
 
-      - name: Run tests
-        run: cargo test --verbose --all-features
+      - name: Run tests (excluding Python bindings)
+        run: cargo test --workspace --exclude aleator-py --verbose --all-features
 
-      - name: Build documentation
-        run: cargo doc --no-deps --all-features
+      - name: Build documentation (excluding Python bindings)
+        run: cargo doc --workspace --exclude aleator-py --no-deps --all-features
 
   test-python:
     name: Test Python Bindings
