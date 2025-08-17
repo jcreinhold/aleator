@@ -159,7 +159,7 @@ impl BatchValue {
     /// Add two batches using SIMD.
     #[cfg(target_arch = "x86_64")]
     pub fn simd_add(&self, other: &Self) -> Self {
-        use std::arch::x86_64::*;
+        use std::arch::x86_64::{_mm256_add_pd, _mm256_loadu_pd, _mm256_storeu_pd};
 
         unsafe {
             // Load 256-bit vectors (4 f64s at a time)
