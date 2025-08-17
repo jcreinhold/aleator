@@ -27,6 +27,11 @@ jobs:
             mv .cargo/config.toml .cargo/config.toml.bak
           fi
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -50,3 +55,55 @@ jobs:
 
       - name: Build documentation
         run: cargo doc --no-deps --all-features
+
+  test-python:
+    name: Test Python Bindings
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python-version: ["3.11", "3.12", "3.13"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Remove local cargo config for CI
+        run: |
+          if [ -f .cargo/config.toml ]; then
+            mv .cargo/config.toml .cargo/config.toml.bak
+          fi
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Build Python package with maturin
+        working-directory: crates/aleator-py
+        run: |
+          uv run maturin develop
+
+      - name: Install dependencies
+        working-directory: crates/aleator-py
+        run: |
+          uv sync
+
+      - name: Run Python linting
+        working-directory: crates/aleator-py
+        run: |
+          uv run ruff format --check
+          uv run ruff check
+
+      - name: Run Python tests
+        working-directory: crates/aleator-py
+        run: |
+          uv run pytest tests -v

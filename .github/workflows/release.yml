@@ -90,6 +90,11 @@ jobs:
             mv .cargo/config.toml .cargo/config.toml.bak
           fi
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -157,6 +162,11 @@ jobs:
             mv .cargo/config.toml .cargo/config.toml.bak
           fi
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
 
@@ -178,6 +188,47 @@ jobs:
       - name: Publish to crates.io
         run: cargo publish --token ${{ secrets.CARGO_REGISTRY_TOKEN }}
 
+  publish-python:
+    name: Publish Python Package
+    needs: [create-release, build-and-upload]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python-version: ["3.11", "3.12", "3.13"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Remove local cargo config for CI
+        run: |
+          if [ -f .cargo/config.toml ]; then
+            mv .cargo/config.toml .cargo/config.toml.bak
+          fi
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Build wheels
+        working-directory: crates/aleator-py
+        run: |
+          uv run maturin build --release
+
+      - name: Upload wheels
+        uses: actions/upload-artifact@v4
+        with:
+          name: wheels-${{ matrix.os }}-py${{ matrix.python-version }}
+          path: crates/aleator-py/target/wheels/*.whl
+
   update-docs:
     name: Update Documentation
     needs: publish-crate
@@ -192,6 +243,11 @@ jobs:
           if [ -f .cargo/config.toml ]; then
             mv .cargo/config.toml .cargo/config.toml.bak
           fi
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
 
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
