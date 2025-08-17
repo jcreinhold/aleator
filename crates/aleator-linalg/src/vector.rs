@@ -81,7 +81,7 @@ impl<const N: usize> SmallVector<N> {
 
 /// Heap-allocated vector for large parameter spaces.
 ///
-/// Why Box<[f64]> instead of Vec<f64>? We never resize, so capacity is waste.
+/// Why `Box<[f64]>` instead of `Vec<f64>`? We never resize, so capacity is waste.
 #[derive(Clone)]
 pub struct LargeVector {
     data: Box<[f64]>,

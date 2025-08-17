@@ -75,7 +75,7 @@ pub struct CompactDistribution {
 pub enum DistributionTag {
     /// Normal distribution (Gaussian)
     Normal = 0,
-    /// Beta distribution (values in [0,1])
+    /// Beta distribution (values in \[0,1\])
     Beta = 1,
     /// Gamma distribution (positive values)
     Gamma = 2,

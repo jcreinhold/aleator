@@ -76,7 +76,7 @@ where
 ///
 /// 1. Sort both samples
 /// 2. Use two pointers to traverse both sorted arrays
-/// 3. At each step, we're at some x value (the smaller of samples1[i] or samples2[j])
+/// 3. At each step, we're at some x value (the smaller of samples1\[i\] or samples2\[j\])
 /// 4. Compute both ECDFs at this x value
 /// 5. Track the maximum absolute difference
 /// 6. Continue until all values from both samples are processed

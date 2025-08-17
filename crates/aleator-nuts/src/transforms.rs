@@ -86,7 +86,7 @@ impl fmt::Display for Unconstrained {
 /// A parameter value in constrained space.
 ///
 /// Models work in this space because distributions have natural constraints
-/// (e.g., Beta requires [0,1], Gamma requires positive values).
+/// (e.g., Beta requires \[0,1\], Gamma requires positive values).
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[repr(transparent)]
 pub struct Constrained(pub f64);

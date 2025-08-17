@@ -1,6 +1,6 @@
 //! NUTS sampler integration for automatic differentiation.
 //!
-//! This module provides the Rust-native NUTS adapter for Program<GradientContext> models.
+//! This module provides the Rust-native NUTS adapter for `Program<GradientContext>` models.
 
 pub mod adapter;
 pub mod program_recorder;

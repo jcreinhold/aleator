@@ -10,7 +10,7 @@
 //! But many distributions have bounded support:
 //! - Beta: (0,1)
 //! - Gamma: (0,∞)
-//! - Uniform: [a,b]
+//! - Uniform: \[a,b\]
 //!
 //! Without transformation, proposals would frequently land outside valid ranges,
 //! causing rejections and poor mixing. Transformations solve this elegantly.
@@ -36,7 +36,7 @@ use super::exact_conditional::{CompactDistribution, DistributionTag};
 /// - Normal: Identity (already unconstrained)
 /// - Beta: Logit transform for (0,1) -> R
 /// - Gamma: Log transform for (0,∞) -> R
-/// - Uniform: Probit-like transform for [a,b] -> R
+/// - Uniform: Probit-like transform for \[a,b\] -> R
 pub fn transform_to_unconstrained(value: f64, dist: &CompactDistribution) -> f64 {
     match dist.tag() {
         DistributionTag::Normal => value,

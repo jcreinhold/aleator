@@ -72,10 +72,10 @@ pub fn log_beta(a: f64, b: f64) -> f64 {
 ///
 /// # Algorithm
 /// - Negative arguments: Uses reflection formula π/tan(π*remainder)
-/// - [0,1): Recurrence relation to shift to [1,2]
-/// - [1,2]: High-precision rational approximation around the root
-/// - [2,10): Recurrence to reduce to [1,2]
-/// - [10,∞): Asymptotic expansion with optimized coefficients
+/// - \[0,1): Recurrence relation to shift to \[1,2\]
+/// - \[1,2\]: High-precision rational approximation around the root
+/// - \[2,10): Recurrence to reduce to \[1,2\]
+/// - \[10,∞): Asymptotic expansion with optimized coefficients
 ///
 /// # Performance & Accuracy
 /// - Handles all edge cases including negative arguments and poles

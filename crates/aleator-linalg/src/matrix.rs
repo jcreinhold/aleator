@@ -58,7 +58,7 @@ pub fn packed_index(i: usize, j: usize) -> usize {
 #[derive(Clone)]
 pub struct SmallCovariance {
     /// Lower triangle of covariance matrix in packed format
-    /// For symmetric matrix C, we store: C[0,0], C[1,0], C[1,1], C[2,0], C[2,1], C[2,2], ...
+    /// For symmetric matrix C, we store: C\[0,0\], C\[1,0\], C\[1,1\], C\[2,0\], C\[2,1\], C\[2,2\], ...
     /// Index (i,j) with i >= j maps to: i*(i+1)/2 + j
     pub data: [f64; 528], // 32*(32+1)/2 = 528
     /// Cholesky lower triangular factor (computed in-place from data)

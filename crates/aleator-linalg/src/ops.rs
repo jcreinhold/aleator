@@ -188,7 +188,7 @@ pub fn outer_product_update(
     }
 }
 
-/// Add regularization to diagonal: C[i,i] += epsilon.
+/// Add regularization to diagonal: C\[i,i\] += epsilon.
 ///
 /// Why needed? Ensures positive definiteness for Cholesky decomposition.
 /// Why separate function? Clear intent, easy to adjust regularization strategy.

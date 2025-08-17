@@ -144,7 +144,7 @@ impl MassMatrixAdapter {
     /// - Position updates: θ = θ + ε * M^(-1) * p
     ///
     /// The covariance is computed from the M2 matrix using:
-    /// Σ[i,j] = M2[i,j] / (n-1)
+    /// Σ\[i,j\] = M2\[i,j\] / (n-1)
     ///
     /// # Arguments
     /// * `current_iter` - Current iteration number for diagonal preconditioning

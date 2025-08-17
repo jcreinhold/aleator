@@ -56,7 +56,7 @@ pub mod type_ids {
 /// Information about a distribution for tracing and transforms.
 ///
 /// This structure has been optimized for zero-allocation parameter extraction
-/// in MCMC hot paths. Previously, each creation allocated both a String and Vec<f64>,
+/// in MCMC hot paths. Previously, each creation allocated both a String and `Vec<f64>`,
 /// contributing 27% overhead to MCMC execution time. The new design uses stack-allocated
 /// arrays and static strings to eliminate all heap allocations.
 #[derive(Debug, Clone, Copy)] // Now Copy-able due to stack allocation
