@@ -9,9 +9,9 @@ use crate::compiler::native::transforms::scalar::ScalarTransforms;
 #[cfg(target_arch = "x86_64")]
 use std::arch::x86_64::{
     __m256d, _MM_FROUND_NO_EXC, _MM_FROUND_TO_NEAREST_INT, _mm256_add_epi64, _mm256_add_pd, _mm256_castpd_si256,
-    _mm256_castsi256_pd, _mm256_cvtepi32_epi64, _mm256_cvtpd_epi32, _mm256_div_pd, _mm256_fmadd_pd, _mm256_fmsub_pd,
-    _mm256_loadu_pd, _mm256_max_pd, _mm256_min_pd, _mm256_mul_pd, _mm256_round_pd, _mm256_set1_pd, _mm256_setzero_pd,
-    _mm256_slli_epi64, _mm256_storeu_pd, _mm256_sub_pd,
+    _mm256_castsi256_pd, _mm256_cvtepi32_epi64, _mm256_cvtpd_epi32, _mm256_div_pd, _mm256_fmadd_pd, _mm256_loadu_pd,
+    _mm256_max_pd, _mm256_min_pd, _mm256_mul_pd, _mm256_round_pd, _mm256_set1_pd, _mm256_setzero_pd, _mm256_slli_epi64,
+    _mm256_storeu_pd, _mm256_sub_pd,
 };
 
 /// Process 4 exp transforms in parallel using AVX2.
