@@ -17,27 +17,10 @@ from scipy import stats
 import aleator
 from aleator import Bernoulli, Beta, Gamma, Normal
 
-# ============================================================================
-# Test Markers Configuration
-# ============================================================================
-
-
-def pytest_configure(config):
-    """Register custom test markers."""
-    config.addinivalue_line("markers", "unit: Fast unit tests (<100ms)")
-    config.addinivalue_line("markers", "integration: Component integration tests (<1s)")
-    config.addinivalue_line("markers", "statistical: Statistical validation tests (slow)")
-    config.addinivalue_line("markers", "system: End-to-end system tests")
-    config.addinivalue_line("markers", "benchmark: Performance benchmarks")
-    config.addinivalue_line("markers", "slow: Tests taking >1 second")
-    config.addinivalue_line("markers", "broken: Known broken tests (NUTS bug)")
-
 
 # ============================================================================
 # Random Seed Management
 # ============================================================================
-
-
 @pytest.fixture(scope="session")
 def random_seed():
     """Consistent random seed for reproducible tests."""
@@ -54,8 +37,6 @@ def set_random_seed(random_seed):
 # ============================================================================
 # Standard Test Datasets (Session-scoped for caching)
 # ============================================================================
-
-
 @pytest.fixture(scope="session")
 def standard_test_datasets():
     """Define cached test datasets to avoid regeneration."""
@@ -80,8 +61,6 @@ def standard_test_datasets():
 # ============================================================================
 # Model Fixtures
 # ============================================================================
-
-
 @pytest.fixture
 def beta_bernoulli_data(standard_test_datasets):
     """Provide standard Beta-Bernoulli test data."""
@@ -156,31 +135,27 @@ def hierarchical_model(standard_test_datasets):
 # ============================================================================
 # MCMC Configuration Fixtures
 # ============================================================================
-
-
 @pytest.fixture
 def quick_mcmc_config():
     """Quick MCMC configuration for fast tests."""
-    return aleator.MCMCConfig(chains=1, warmup=10, samples=20, seed=42)
+    return aleator.MCMCConfig(chains=1, warmup=200, samples=200, seed=42)
 
 
 @pytest.fixture
 def standard_mcmc_config():
     """Provide standard MCMC configuration for integration tests."""
-    return aleator.MCMCConfig(chains=2, warmup=100, samples=200, seed=42)
+    return aleator.MCMCConfig(chains=2, warmup=500, samples=500, seed=42)
 
 
 @pytest.fixture
 def statistical_mcmc_config():
     """Rigorous MCMC configuration for statistical validation."""
-    return aleator.MCMCConfig(chains=4, warmup=1000, samples=2000, seed=42)
+    return aleator.MCMCConfig(chains=4, warmup=1000, samples=1000, seed=42)
 
 
 # ============================================================================
 # Statistical Validation Utilities
 # ============================================================================
-
-
 @pytest.fixture(scope="session")
 def statistical_validator():
     """Session-scoped validator with caching for expensive computations."""
@@ -307,7 +282,6 @@ class StatisticalValidator:
         mc_se_mean = np.sqrt(sample_var / ess)
 
         # Critical value for two-tailed test
-
         z_critical = stats.norm.ppf(1 - alpha / 2)
 
         # Check if sample mean is within expected range
@@ -336,8 +310,6 @@ class StatisticalValidator:
 # ============================================================================
 # Performance Profiling Utilities
 # ============================================================================
-
-
 @pytest.fixture
 def memory_profiler():
     """Memory profiling utility for performance tests."""
@@ -407,8 +379,6 @@ def performance_monitor(memory_profiler):
 # ============================================================================
 # Test Utilities
 # ============================================================================
-
-
 @pytest.fixture
 def assert_samples_valid():
     """Provide assertion helper for validating MCMC samples."""
