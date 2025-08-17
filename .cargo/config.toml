@@ -17,16 +17,16 @@ rustflags = [
 [target.x86_64-apple-darwin]
 rustflags = [
   "-C",
-  "-C",
   "link-arg=-fuse-ld=ld64", # Use native macOS linker
+  "-C",
   "target-cpu=native",
 ]
 
 [target.x86_64-unknown-linux-gnu]
 rustflags = [
   "-C",
-  "-C",
   "link-arg=-fuse-ld=lld", # Use LLVM's fast linker if available
+  "-C",
   "target-cpu=native",
 ]
 

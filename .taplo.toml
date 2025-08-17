@@ -1,4 +1,4 @@
-exclude = ["**/.venv/**/*.toml"]
+exclude = ["**/.venv/**/*.toml", ".cargo/config.toml"]
 
 [formatting]
 column_width = 120
