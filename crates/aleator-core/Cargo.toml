@@ -22,6 +22,7 @@ tracy-client = { workspace = true, optional = true, features = ["enable"] }
 
 [dev-dependencies]
 approx = { workspace = true }
+criterion = { workspace = true }
 proptest = { workspace = true }
 
 [features]
@@ -29,3 +30,7 @@ default = ["std"]
 std = ["thiserror/std"]
 test-utils = ["std"]
 tracy = ["dep:tracy-client"]
+
+[[bench]]
+harness = false
+name = "distributions_bench"

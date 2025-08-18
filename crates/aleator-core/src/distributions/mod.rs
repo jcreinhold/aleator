@@ -138,8 +138,10 @@ pub mod discrete;
 pub mod factory;
 
 // Export all distributions
-pub use continuous::{Beta, Gamma, Normal, Uniform};
-pub use discrete::{Bernoulli, Categorical};
+pub use continuous::{
+    Beta, Cauchy, ChiSquare, FDistribution, Gamma, Laplace, Logistic, Lognormal, Normal, StudentT, Uniform, Weibull,
+};
+pub use discrete::{Bernoulli, Binomial, Categorical, DiscreteUniform, Geometric, NegativeBinomial};
 pub use factory::*;
 
 /// Error type for distribution operations.

@@ -467,6 +467,786 @@ impl Distribution for Gamma {
     }
 }
 
+/// Chi-square distribution.
+///
+/// The chi-square distribution is a special case of the gamma distribution
+/// with shape = df/2 and rate = 1/2, where df is the degrees of freedom.
+/// It arises naturally in hypothesis testing and confidence intervals.
+///
+/// # Examples
+///
+/// ```rust
+/// use aleator_core::distributions::{ChiSquare, Distribution};
+/// use aleator_core::sampling::new_rng;
+///
+/// let chi2 = ChiSquare::new(5);
+///
+/// let mut rng = new_rng();
+/// let sample = chi2.sample(&mut rng);
+/// println!("Chi-square sample: {}", sample);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ChiSquare {
+    /// Degrees of freedom (must be positive)
+    df: u32,
+    /// Internal gamma distribution for efficient sampling
+    gamma: Gamma,
+}
+
+impl ChiSquare {
+    /// Create a new chi-square distribution with given degrees of freedom.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `df == 0`.
+    #[must_use]
+    #[allow(clippy::panic, clippy::expect_used)]
+    pub fn new(df: u32) -> Self {
+        Self::try_new(df).expect("Invalid ChiSquare distribution parameters")
+    }
+
+    /// Try to create a new chi-square distribution.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `df == 0`.
+    pub fn try_new(df: u32) -> Result<Self, DistributionError> {
+        if df == 0 {
+            return Err(DistributionError::InvalidParameter(
+                "Degrees of freedom must be positive".to_string(),
+            ));
+        }
+        // Chi-square(df) = Gamma(df/2, 1/2)
+        let gamma = Gamma::try_new(f64::from(df) / 2.0, 0.5)?;
+        Ok(Self { df, gamma })
+    }
+
+    /// Get the degrees of freedom.
+    #[must_use]
+    #[inline]
+    pub const fn df(&self) -> u32 {
+        self.df
+    }
+}
+
+impl Distribution for ChiSquare {
+    #[inline]
+    fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
+        self.gamma.sample(rng)
+    }
+
+    #[inline]
+    fn log_prob(&self, value: f64) -> f64 {
+        self.gamma.log_prob(value)
+    }
+
+    #[inline]
+    fn dist_info(&self) -> DistributionInfo {
+        DistributionInfo::new("ChiSquare", [f64::from(self.df), 0.0, 0.0, 0.0], 1, None)
+    }
+
+    #[inline]
+    fn type_name(&self) -> &'static str {
+        "ChiSquare"
+    }
+}
+
+/// Student's t-distribution.
+///
+/// The Student's t-distribution arises when estimating the mean of a normally
+/// distributed population with unknown variance. It has heavier tails than
+/// the normal distribution, making it robust to outliers.
+///
+/// # Examples
+///
+/// ```rust
+/// use aleator_core::distributions::{StudentT, Distribution};
+/// use aleator_core::sampling::new_rng;
+///
+/// let t_dist = StudentT::new(10.0);
+///
+/// let mut rng = new_rng();
+/// let sample = t_dist.sample(&mut rng);
+/// println!("Student's t sample: {}", sample);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StudentT {
+    /// Degrees of freedom (must be positive)
+    df: f64,
+    /// Precomputed log normalization constant for efficiency
+    log_norm: f64,
+}
+
+impl StudentT {
+    /// Create a new Student's t-distribution with given degrees of freedom.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `df <= 0`.
+    #[must_use]
+    #[allow(clippy::panic, clippy::expect_used)]
+    pub fn new(df: f64) -> Self {
+        Self::try_new(df).expect("Invalid StudentT distribution parameters")
+    }
+
+    /// Try to create a new Student's t-distribution.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `df <= 0`.
+    pub fn try_new(df: f64) -> Result<Self, DistributionError> {
+        if df <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Degrees of freedom must be positive, got {df}"
+            )));
+        }
+
+        // Precompute log normalization constant: log(Gamma((df + 1)/2) / (sqrt(df * pi) * Gamma(df/2)))
+        let log_norm = 0.5f64.mul_add(-(df * PI).ln(), log_gamma(f64::midpoint(df, 1.0)) - log_gamma(df / 2.0));
+
+        Ok(Self { df, log_norm })
+    }
+
+    /// Get the degrees of freedom.
+    #[must_use]
+    #[inline]
+    pub const fn df(&self) -> f64 {
+        self.df
+    }
+}
+
+impl Distribution for StudentT {
+    #[inline]
+    fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
+        // Sample using the Normal-Gamma mixture representation:
+        // t ~ N(0, 1) / sqrt(chi2(df) / df)
+        let normal = crate::sampling::rng::ziggurat_normal(rng);
+        let chi2 = crate::sampling::gamma_with_rng(self.df / 2.0, 2.0, rng);
+        normal / (chi2 / self.df).sqrt()
+    }
+
+    #[inline]
+    fn log_prob(&self, value: f64) -> f64 {
+        // log PDF: log_norm - ((df + 1) / 2) * log(1 + x^2 / df)
+        f64::midpoint(self.df, 1.0).mul_add(-(value * value / self.df).ln_1p(), self.log_norm)
+    }
+
+    #[inline]
+    fn dist_info(&self) -> DistributionInfo {
+        DistributionInfo::new("StudentT", [self.df, 0.0, 0.0, 0.0], 1, None)
+    }
+
+    #[inline]
+    fn type_name(&self) -> &'static str {
+        "StudentT"
+    }
+}
+
+/// Lognormal distribution.
+///
+/// The lognormal distribution is the distribution of a random variable whose
+/// logarithm is normally distributed. It's commonly used for modeling positive
+/// values that grow multiplicatively.
+///
+/// # Examples
+///
+/// ```rust
+/// use aleator_core::distributions::{Lognormal, Distribution};
+/// use aleator_core::sampling::new_rng;
+///
+/// let lognormal = Lognormal::new(0.0, 1.0);
+///
+/// let mut rng = new_rng();
+/// let sample = lognormal.sample(&mut rng);
+/// println!("Lognormal sample: {}", sample);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Lognormal {
+    /// Mean of the underlying normal distribution
+    mu: f64,
+    /// Standard deviation of the underlying normal distribution
+    sigma: f64,
+    /// Underlying normal distribution for efficient sampling
+    normal: Normal,
+}
+
+impl Lognormal {
+    /// Create a new lognormal distribution.
+    ///
+    /// # Arguments
+    /// * `mu` - Mean of the underlying normal distribution
+    /// * `sigma` - Standard deviation of the underlying normal distribution (must be > 0)
+    ///
+    /// # Panics
+    ///
+    /// Panics if `sigma <= 0`.
+    #[must_use]
+    #[allow(clippy::panic, clippy::expect_used)]
+    pub fn new(mu: f64, sigma: f64) -> Self {
+        Self::try_new(mu, sigma).expect("Invalid Lognormal distribution parameters")
+    }
+
+    /// Try to create a new lognormal distribution.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `sigma <= 0`.
+    pub fn try_new(mu: f64, sigma: f64) -> Result<Self, DistributionError> {
+        let normal = Normal::try_new(mu, sigma)?;
+        Ok(Self { mu, sigma, normal })
+    }
+
+    /// Get the mu parameter.
+    #[must_use]
+    #[inline]
+    pub const fn mu(&self) -> f64 {
+        self.mu
+    }
+
+    /// Get the sigma parameter.
+    #[must_use]
+    #[inline]
+    pub const fn sigma(&self) -> f64 {
+        self.sigma
+    }
+}
+
+impl Distribution for Lognormal {
+    #[inline]
+    fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
+        // Sample from normal and exponentiate
+        self.normal.sample(rng).exp()
+    }
+
+    #[inline]
+    fn log_prob(&self, value: f64) -> f64 {
+        if value <= 0.0 {
+            return f64::NEG_INFINITY;
+        }
+        // log PDF: -log(x) - log(sigma) - log(sqrt(2π)) - (log(x) - mu)^2 / (2 * sigma^2)
+        let log_x = value.ln();
+        0.5f64.mul_add(-(2.0 * PI).ln(), -log_x - self.sigma.ln())
+            - (log_x - self.mu).powi(2) / (2.0 * self.sigma.powi(2))
+    }
+
+    #[inline]
+    fn dist_info(&self) -> DistributionInfo {
+        DistributionInfo::new("Lognormal", [self.mu, self.sigma, 0.0, 0.0], 2, None)
+    }
+
+    #[inline]
+    fn type_name(&self) -> &'static str {
+        "Lognormal"
+    }
+}
+
+/// Laplace (double exponential) distribution.
+///
+/// The Laplace distribution has heavier tails than the normal distribution
+/// and is useful for modeling data with outliers or when you expect sharp peaks.
+///
+/// # Examples
+///
+/// ```rust
+/// use aleator_core::distributions::{Laplace, Distribution};
+/// use aleator_core::sampling::new_rng;
+///
+/// let laplace = Laplace::new(0.0, 1.0);
+///
+/// let mut rng = new_rng();
+/// let sample = laplace.sample(&mut rng);
+/// println!("Laplace sample: {}", sample);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Laplace {
+    /// Location parameter (median)
+    location: f64,
+    /// Scale parameter (must be positive)
+    scale: f64,
+    /// Precomputed log(2 * scale) for efficiency
+    log_2scale: f64,
+}
+
+impl Laplace {
+    /// Create a new Laplace distribution.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `scale <= 0`.
+    #[must_use]
+    #[allow(clippy::panic, clippy::expect_used)]
+    pub fn new(location: f64, scale: f64) -> Self {
+        Self::try_new(location, scale).expect("Invalid Laplace distribution parameters")
+    }
+
+    /// Try to create a new Laplace distribution.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `scale <= 0`.
+    pub fn try_new(location: f64, scale: f64) -> Result<Self, DistributionError> {
+        if scale <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Scale must be positive, got {scale}"
+            )));
+        }
+        Ok(Self {
+            location,
+            scale,
+            log_2scale: (2.0 * scale).ln(),
+        })
+    }
+
+    /// Get the location parameter.
+    #[must_use]
+    #[inline]
+    pub const fn location(&self) -> f64 {
+        self.location
+    }
+
+    /// Get the scale parameter.
+    #[must_use]
+    #[inline]
+    pub const fn scale(&self) -> f64 {
+        self.scale
+    }
+}
+
+impl Distribution for Laplace {
+    #[inline]
+    fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
+        // Use inverse CDF method
+        let u = rng.f64() - 0.5;
+        (self.scale * u.signum()).mul_add(-2.0f64.mul_add(-u.abs(), 1.0).ln(), self.location)
+    }
+
+    #[inline]
+    fn log_prob(&self, value: f64) -> f64 {
+        // log PDF: -log(2 * scale) - |x - location| / scale
+        -self.log_2scale - (value - self.location).abs() / self.scale
+    }
+
+    #[inline]
+    fn dist_info(&self) -> DistributionInfo {
+        DistributionInfo::new("Laplace", [self.location, self.scale, 0.0, 0.0], 2, None)
+    }
+
+    #[inline]
+    fn type_name(&self) -> &'static str {
+        "Laplace"
+    }
+}
+
+/// Cauchy distribution.
+///
+/// The Cauchy distribution has extremely heavy tails and undefined mean and variance.
+/// It's the distribution of the ratio of two independent standard normal variables.
+///
+/// # Examples
+///
+/// ```rust
+/// use aleator_core::distributions::{Cauchy, Distribution};
+/// use aleator_core::sampling::new_rng;
+///
+/// let cauchy = Cauchy::new(0.0, 1.0);
+///
+/// let mut rng = new_rng();
+/// let sample = cauchy.sample(&mut rng);
+/// println!("Cauchy sample: {}", sample);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Cauchy {
+    /// Location parameter (median)
+    location: f64,
+    /// Scale parameter (must be positive)
+    scale: f64,
+}
+
+impl Cauchy {
+    /// Create a new Cauchy distribution.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `scale <= 0`.
+    #[must_use]
+    #[allow(clippy::panic, clippy::expect_used)]
+    pub fn new(location: f64, scale: f64) -> Self {
+        Self::try_new(location, scale).expect("Invalid Cauchy distribution parameters")
+    }
+
+    /// Try to create a new Cauchy distribution.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `scale <= 0`.
+    pub fn try_new(location: f64, scale: f64) -> Result<Self, DistributionError> {
+        if scale <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Scale must be positive, got {scale}"
+            )));
+        }
+        Ok(Self { location, scale })
+    }
+
+    /// Get the location parameter.
+    #[must_use]
+    #[inline]
+    pub const fn location(&self) -> f64 {
+        self.location
+    }
+
+    /// Get the scale parameter.
+    #[must_use]
+    #[inline]
+    pub const fn scale(&self) -> f64 {
+        self.scale
+    }
+}
+
+impl Distribution for Cauchy {
+    #[inline]
+    fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
+        // Use inverse CDF method
+        let u = rng.f64();
+        self.scale.mul_add((PI * (u - 0.5)).tan(), self.location)
+    }
+
+    #[inline]
+    fn log_prob(&self, value: f64) -> f64 {
+        // log PDF: -log(π * scale) - log(1 + ((x - location) / scale)^2)
+        -(PI * self.scale).ln()
+            - ((value - self.location) / self.scale)
+                .mul_add((value - self.location) / self.scale, 1.0)
+                .ln()
+    }
+
+    #[inline]
+    fn dist_info(&self) -> DistributionInfo {
+        DistributionInfo::new("Cauchy", [self.location, self.scale, 0.0, 0.0], 2, None)
+    }
+
+    #[inline]
+    fn type_name(&self) -> &'static str {
+        "Cauchy"
+    }
+}
+
+/// Logistic distribution.
+///
+/// The logistic distribution is similar to the normal distribution but with
+/// heavier tails. It's commonly used in logistic regression and neural networks.
+///
+/// # Examples
+///
+/// ```rust
+/// use aleator_core::distributions::{Logistic, Distribution};
+/// use aleator_core::sampling::new_rng;
+///
+/// let logistic = Logistic::new(0.0, 1.0);
+///
+/// let mut rng = new_rng();
+/// let sample = logistic.sample(&mut rng);
+/// println!("Logistic sample: {}", sample);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Logistic {
+    /// Location parameter (mean)
+    location: f64,
+    /// Scale parameter (must be positive)
+    scale: f64,
+}
+
+impl Logistic {
+    /// Create a new logistic distribution.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `scale <= 0`.
+    #[must_use]
+    #[allow(clippy::panic, clippy::expect_used)]
+    pub fn new(location: f64, scale: f64) -> Self {
+        Self::try_new(location, scale).expect("Invalid Logistic distribution parameters")
+    }
+
+    /// Try to create a new logistic distribution.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `scale <= 0`.
+    pub fn try_new(location: f64, scale: f64) -> Result<Self, DistributionError> {
+        if scale <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Scale must be positive, got {scale}"
+            )));
+        }
+        Ok(Self { location, scale })
+    }
+
+    /// Get the location parameter.
+    #[must_use]
+    #[inline]
+    pub const fn location(&self) -> f64 {
+        self.location
+    }
+
+    /// Get the scale parameter.
+    #[must_use]
+    #[inline]
+    pub const fn scale(&self) -> f64 {
+        self.scale
+    }
+}
+
+impl Distribution for Logistic {
+    #[inline]
+    fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
+        // Use inverse CDF method
+        let u = rng.f64();
+        self.scale.mul_add((u / (1.0 - u)).ln(), self.location)
+    }
+
+    #[inline]
+    fn log_prob(&self, value: f64) -> f64 {
+        // log PDF: -(x - location)/scale - log(scale) - 2*log(1 + exp(-(x - location)/scale))
+        let z = (value - self.location) / self.scale;
+        2.0f64.mul_add(-(-z).exp().ln_1p(), -z - self.scale.ln())
+    }
+
+    #[inline]
+    fn dist_info(&self) -> DistributionInfo {
+        DistributionInfo::new("Logistic", [self.location, self.scale, 0.0, 0.0], 2, None)
+    }
+
+    #[inline]
+    fn type_name(&self) -> &'static str {
+        "Logistic"
+    }
+}
+
+/// Weibull distribution.
+///
+/// The Weibull distribution is commonly used in reliability engineering and
+/// survival analysis. It can model both increasing and decreasing failure rates.
+///
+/// # Examples
+///
+/// ```rust
+/// use aleator_core::distributions::{Weibull, Distribution};
+/// use aleator_core::sampling::new_rng;
+///
+/// let weibull = Weibull::new(2.0, 1.0);
+///
+/// let mut rng = new_rng();
+/// let sample = weibull.sample(&mut rng);
+/// println!("Weibull sample: {}", sample);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Weibull {
+    /// Shape parameter (k), must be positive
+    shape: f64,
+    /// Scale parameter (lambda), must be positive
+    scale: f64,
+}
+
+impl Weibull {
+    /// Create a new Weibull distribution.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `shape <= 0` or `scale <= 0`.
+    #[must_use]
+    #[allow(clippy::panic, clippy::expect_used)]
+    pub fn new(shape: f64, scale: f64) -> Self {
+        Self::try_new(shape, scale).expect("Invalid Weibull distribution parameters")
+    }
+
+    /// Try to create a new Weibull distribution.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `shape <= 0` or `scale <= 0`.
+    pub fn try_new(shape: f64, scale: f64) -> Result<Self, DistributionError> {
+        if shape <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Shape must be positive, got {shape}"
+            )));
+        }
+        if scale <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Scale must be positive, got {scale}"
+            )));
+        }
+        Ok(Self { shape, scale })
+    }
+
+    /// Get the shape parameter.
+    #[must_use]
+    #[inline]
+    pub const fn shape(&self) -> f64 {
+        self.shape
+    }
+
+    /// Get the scale parameter.
+    #[must_use]
+    #[inline]
+    pub const fn scale(&self) -> f64 {
+        self.scale
+    }
+}
+
+impl Distribution for Weibull {
+    #[inline]
+    fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
+        // Use inverse transform sampling
+        let u = rng.f64();
+        self.scale * (-u.ln()).powf(1.0 / self.shape)
+    }
+
+    #[inline]
+    fn log_prob(&self, value: f64) -> f64 {
+        if value < 0.0 {
+            return f64::NEG_INFINITY;
+        }
+        // log PDF: log(k/λ) + (k-1)*log(x/λ) - (x/λ)^k
+        let x_over_lambda = value / self.scale;
+        (self.shape - 1.0).mul_add(x_over_lambda.ln(), (self.shape / self.scale).ln()) - x_over_lambda.powf(self.shape)
+    }
+
+    #[inline]
+    fn dist_info(&self) -> DistributionInfo {
+        DistributionInfo::new("Weibull", [self.shape, self.scale, 0.0, 0.0], 2, None)
+    }
+
+    #[inline]
+    fn type_name(&self) -> &'static str {
+        "Weibull"
+    }
+}
+
+/// F-distribution.
+///
+/// The F-distribution arises in the testing of whether two observed samples
+/// have the same variance. It's the ratio of two chi-square distributions.
+///
+/// # Examples
+///
+/// ```rust
+/// use aleator_core::distributions::{FDistribution, Distribution};
+/// use aleator_core::sampling::new_rng;
+///
+/// let f_dist = FDistribution::new(5.0, 10.0);
+///
+/// let mut rng = new_rng();
+/// let sample = f_dist.sample(&mut rng);
+/// println!("F-distribution sample: {}", sample);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FDistribution {
+    /// Degrees of freedom for numerator
+    df1: f64,
+    /// Degrees of freedom for denominator
+    df2: f64,
+    /// Internal chi-square distributions for efficient sampling
+    chi2_1: ChiSquare,
+    chi2_2: ChiSquare,
+    /// Precomputed log normalization constant
+    log_norm: f64,
+}
+
+impl FDistribution {
+    /// Create a new F-distribution.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `df1 <= 0` or `df2 <= 0`.
+    #[must_use]
+    #[allow(clippy::panic, clippy::expect_used)]
+    pub fn new(df1: f64, df2: f64) -> Self {
+        Self::try_new(df1, df2).expect("Invalid FDistribution parameters")
+    }
+
+    /// Try to create a new F-distribution.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `df1 <= 0` or `df2 <= 0`.
+    pub fn try_new(df1: f64, df2: f64) -> Result<Self, DistributionError> {
+        if df1 <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "df1 must be positive, got {df1}"
+            )));
+        }
+        if df2 <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "df2 must be positive, got {df2}"
+            )));
+        }
+
+        // Create chi-square distributions for sampling
+        let chi2_1 = ChiSquare::new(df1 as u32);
+        let chi2_2 = ChiSquare::new(df2 as u32);
+
+        // Precompute log normalization constant
+        let log_norm = 0.5f64.mul_add(df1.mul_add(df1.ln(), df2 * df2.ln()), log_gamma(0.5 * (df1 + df2)))
+            - log_gamma(0.5 * df1)
+            - log_gamma(0.5 * df2);
+
+        Ok(Self {
+            df1,
+            df2,
+            chi2_1,
+            chi2_2,
+            log_norm,
+        })
+    }
+
+    /// Get the first degrees of freedom parameter.
+    #[must_use]
+    #[inline]
+    pub const fn df1(&self) -> f64 {
+        self.df1
+    }
+
+    /// Get the second degrees of freedom parameter.
+    #[must_use]
+    #[inline]
+    pub const fn df2(&self) -> f64 {
+        self.df2
+    }
+}
+
+impl Distribution for FDistribution {
+    #[inline]
+    fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
+        // F ~ (chi2_1/df1) / (chi2_2/df2)
+        let x1 = self.chi2_1.sample(rng) / self.df1;
+        let x2 = self.chi2_2.sample(rng) / self.df2;
+        x1 / x2
+    }
+
+    #[inline]
+    fn log_prob(&self, value: f64) -> f64 {
+        if value <= 0.0 {
+            return f64::NEG_INFINITY;
+        }
+        // log PDF computation
+        (0.5 * (self.df1 + self.df2)).mul_add(
+            -(self.df1 * value / self.df2).ln_1p(),
+            (0.5 * (self.df1 - 2.0)).mul_add(value.ln(), self.log_norm),
+        )
+    }
+
+    #[inline]
+    fn dist_info(&self) -> DistributionInfo {
+        DistributionInfo::new("FDistribution", [self.df1, self.df2, 0.0, 0.0], 2, None)
+    }
+
+    #[inline]
+    fn type_name(&self) -> &'static str {
+        "FDistribution"
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::indexing_slicing)]
 mod tests {
