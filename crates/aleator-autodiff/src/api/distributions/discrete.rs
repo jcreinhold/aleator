@@ -2,6 +2,8 @@
 
 use super::{DistInfo, ValueDistribution};
 use crate::api::values::Value;
+use aleator_core::Distribution;
+use aleator_core::math::log_gamma;
 use fastrand::Rng;
 
 /// Bernoulli distribution with Value parameter.
@@ -199,6 +201,299 @@ pub fn uniform_categorical(n: usize) -> Categorical {
 /// Factory function for creating a fair coin (Bernoulli with p=0.5).
 pub fn fair_coin() -> Bernoulli {
     Bernoulli::new(0.5)
+}
+
+/// Binomial distribution with Value parameters.
+///
+/// This mirrors `aleator_core::distributions::Binomial` but works with Value types.
+#[derive(Clone, Debug)]
+pub struct Binomial {
+    /// Number of trials (n ≥ 0)
+    pub n: Value,
+    /// Probability of success in each trial (0 ≤ p ≤ 1)
+    pub p: Value,
+}
+
+impl Binomial {
+    /// Create a new binomial distribution.
+    pub fn new(n: impl Into<Value>, p: impl Into<Value>) -> Self {
+        Self {
+            n: n.into(),
+            p: p.into(),
+        }
+    }
+}
+
+impl ValueDistribution for Binomial {
+    fn sample(&self, rng: &mut Rng) -> Value {
+        let n = self.n.as_f64() as u32;
+        let p = self.p.as_f64();
+
+        // Use aleator-core's binomial sampling
+        let dist = aleator_core::distributions::binomial(n, p);
+        let sample = dist.sample(rng);
+        Value::immediate(sample)
+    }
+
+    fn log_prob(&self, value: Value) -> Value {
+        if value.is_immediate() {
+            let k = value.as_f64();
+            let n = self.n.as_f64();
+            let p = self.p.as_f64();
+
+            // Check for invalid values
+            if k < 0.0 || k > n || k.floor() != k {
+                return Value::immediate(f64::NEG_INFINITY);
+            }
+
+            // Compute log binomial coefficient using log_gamma
+            // log(n choose k) = log_gamma(n+1) - log_gamma(k+1) - log_gamma(n-k+1)
+            let log_coeff = log_gamma(n + 1.0) - log_gamma(k + 1.0) - log_gamma(n - k + 1.0);
+            let log_prob = (n - k).mul_add((1.0 - p).ln(), k.mul_add(p.ln(), log_coeff));
+
+            Value::immediate(log_prob)
+        } else {
+            // Graph-based computation - this is rare for discrete distributions
+            // as observed values are typically immediate
+            let n = self.n;
+            let k = value;
+
+            // For graph mode, we approximate the binomial coefficient
+            // using Stirling's approximation via log_gamma
+            let log_n_factorial = (n + Value::immediate(1.0)).log_gamma(None);
+            let log_k_factorial = (k + Value::immediate(1.0)).log_gamma(None);
+            let n_minus_k = n - k;
+            let log_n_minus_k_factorial = (n_minus_k + Value::immediate(1.0)).log_gamma(None);
+
+            let log_coeff = log_n_factorial - log_k_factorial - log_n_minus_k_factorial;
+            let log_p = self.p.ln(None);
+            let one_minus_p = Value::immediate(1.0) - self.p;
+            let log_one_minus_p = one_minus_p.ln(None);
+
+            log_coeff + k * log_p + n_minus_k * log_one_minus_p
+        }
+    }
+
+    fn dist_info(&self) -> DistInfo {
+        DistInfo::new("Binomial", vec![self.n, self.p])
+    }
+}
+
+/// Factory function for creating a binomial distribution.
+pub fn binomial(n: impl Into<Value>, p: impl Into<Value>) -> Binomial {
+    Binomial::new(n, p)
+}
+
+/// Geometric distribution with Value parameter.
+///
+/// This mirrors `aleator_core::distributions::Geometric` but works with Value types.
+/// Models the number of failures before the first success.
+#[derive(Clone, Debug)]
+pub struct Geometric {
+    /// Probability of success (0 < p ≤ 1)
+    pub p: Value,
+}
+
+impl Geometric {
+    /// Create a new geometric distribution.
+    pub fn new(p: impl Into<Value>) -> Self {
+        Self { p: p.into() }
+    }
+}
+
+impl ValueDistribution for Geometric {
+    fn sample(&self, rng: &mut Rng) -> Value {
+        let p = self.p.as_f64();
+
+        // Use inverse transform method
+        let u = rng.f64();
+        let sample = u.log(1.0 - p);
+        Value::immediate(sample.floor())
+    }
+
+    fn log_prob(&self, value: Value) -> Value {
+        if value.is_immediate() {
+            let k = value.as_f64();
+            let p = self.p.as_f64();
+
+            // Check for invalid values
+            if k < 0.0 || k.floor() != k {
+                return Value::immediate(f64::NEG_INFINITY);
+            }
+
+            // log P(X = k) = k * log(1 - p) + log(p)
+            let log_prob = k.mul_add((1.0 - p).ln(), p.ln());
+            Value::immediate(log_prob)
+        } else {
+            // Graph-based computation
+            let one_minus_p = Value::immediate(1.0) - self.p;
+            value * one_minus_p.ln(None) + self.p.ln(None)
+        }
+    }
+
+    fn dist_info(&self) -> DistInfo {
+        DistInfo::new("Geometric", vec![self.p])
+    }
+}
+
+/// Factory function for creating a geometric distribution.
+pub fn geometric(p: impl Into<Value>) -> Geometric {
+    Geometric::new(p)
+}
+
+/// Discrete uniform distribution with Value parameters.
+///
+/// This mirrors `aleator_core::distributions::DiscreteUniform` but works with Value types.
+#[derive(Clone, Debug)]
+pub struct DiscreteUniform {
+    /// Minimum value (inclusive)
+    pub min: Value,
+    /// Maximum value (inclusive)
+    pub max: Value,
+}
+
+impl DiscreteUniform {
+    /// Create a new discrete uniform distribution.
+    pub fn new(min: impl Into<Value>, max: impl Into<Value>) -> Self {
+        Self {
+            min: min.into(),
+            max: max.into(),
+        }
+    }
+}
+
+impl ValueDistribution for DiscreteUniform {
+    fn sample(&self, rng: &mut Rng) -> Value {
+        let min = self.min.as_f64() as i32;
+        let max = self.max.as_f64() as i32;
+
+        let range = (max - min + 1) as u32;
+        let sample = min + (rng.u32(0..range) as i32);
+        Value::immediate(f64::from(sample))
+    }
+
+    fn log_prob(&self, value: Value) -> Value {
+        if value.is_immediate() {
+            let x = value.as_f64();
+            let min = self.min.as_f64();
+            let max = self.max.as_f64();
+
+            // Check if value is an integer in range
+            if x.floor() != x || x < min || x > max {
+                return Value::immediate(f64::NEG_INFINITY);
+            }
+
+            // All values in range have equal probability
+            let range = max - min + 1.0;
+            Value::immediate(-range.ln())
+        } else {
+            // Graph-based computation
+            let range = self.max - self.min + Value::immediate(1.0);
+            -range.ln(None)
+        }
+    }
+
+    fn dist_info(&self) -> DistInfo {
+        DistInfo::new("DiscreteUniform", vec![self.min, self.max])
+    }
+}
+
+/// Factory function for creating a discrete uniform distribution.
+pub fn discrete_uniform(min: impl Into<Value>, max: impl Into<Value>) -> DiscreteUniform {
+    DiscreteUniform::new(min, max)
+}
+
+/// Negative binomial distribution with Value parameters.
+///
+/// This mirrors `aleator_core::distributions::NegativeBinomial` but works with Value types.
+/// Models the number of failures before r successes.
+#[derive(Clone, Debug)]
+pub struct NegativeBinomial {
+    /// Number of successes required (r > 0)
+    pub r: Value,
+    /// Probability of success in each trial (0 < p ≤ 1)
+    pub p: Value,
+}
+
+impl NegativeBinomial {
+    /// Create a new negative binomial distribution.
+    pub fn new(r: impl Into<Value>, p: impl Into<Value>) -> Self {
+        Self {
+            r: r.into(),
+            p: p.into(),
+        }
+    }
+}
+
+impl ValueDistribution for NegativeBinomial {
+    fn sample(&self, rng: &mut Rng) -> Value {
+        let r = self.r.as_f64();
+        let p = self.p.as_f64();
+
+        // Use Gamma-Poisson mixture
+        let shape = r;
+        let scale = (1.0 - p) / p;
+        let lambda = aleator_core::sampling::rng::gamma_with_rng(shape, scale, rng);
+
+        // Sample from Poisson(lambda)
+        let mut k = 0.0;
+        let mut prod = 1.0;
+        let e_neg_lambda = (-lambda).exp();
+
+        loop {
+            prod *= rng.f64();
+            if prod < e_neg_lambda {
+                break;
+            }
+            k += 1.0;
+        }
+
+        Value::immediate(k)
+    }
+
+    fn log_prob(&self, value: Value) -> Value {
+        if value.is_immediate() {
+            let k = value.as_f64();
+            let r = self.r.as_f64();
+            let p = self.p.as_f64();
+
+            // Check for invalid values
+            if k < 0.0 || k.floor() != k {
+                return Value::immediate(f64::NEG_INFINITY);
+            }
+
+            // log P(X = k) = log Γ(r + k) - log Γ(r) - log k! + r * log(p) + k * log(1 - p)
+            let log_gamma_r_plus_k = log_gamma(r + k);
+            let log_gamma_r = log_gamma(r);
+            let log_factorial_k = log_gamma(k + 1.0);
+
+            let log_prob = k.mul_add((1.0 - p).ln(), r.mul_add(p.ln(), log_gamma_r_plus_k - log_gamma_r - log_factorial_k));
+
+            Value::immediate(log_prob)
+        } else {
+            // Graph-based computation
+            let r_plus_k = self.r + value;
+            let log_gamma_r_plus_k = r_plus_k.log_gamma(None);
+            let log_gamma_r = self.r.log_gamma(None);
+            let k_plus_one = value + Value::immediate(1.0);
+            let log_factorial_k = k_plus_one.log_gamma(None);
+
+            let log_p = self.p.ln(None);
+            let one_minus_p = Value::immediate(1.0) - self.p;
+            let log_one_minus_p = one_minus_p.ln(None);
+
+            log_gamma_r_plus_k - log_gamma_r - log_factorial_k + self.r * log_p + value * log_one_minus_p
+        }
+    }
+
+    fn dist_info(&self) -> DistInfo {
+        DistInfo::new("NegativeBinomial", vec![self.r, self.p])
+    }
+}
+
+/// Factory function for creating a negative binomial distribution.
+pub fn negative_binomial(r: impl Into<Value>, p: impl Into<Value>) -> NegativeBinomial {
+    NegativeBinomial::new(r, p)
 }
 
 #[cfg(test)]

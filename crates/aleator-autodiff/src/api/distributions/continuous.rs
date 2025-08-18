@@ -304,6 +304,711 @@ pub fn uniform(min: impl Into<Value>, max: impl Into<Value>) -> Uniform {
     Uniform::new(min, max)
 }
 
+/// Inverse Gamma distribution with Value parameters.
+#[derive(Clone, Debug)]
+pub struct InverseGamma {
+    /// Shape parameter (α > 0)
+    pub shape: Value,
+    /// Rate parameter (β > 0)
+    pub rate: Value,
+}
+
+impl InverseGamma {
+    /// Create a new inverse gamma distribution.
+    pub fn new(shape: impl Into<Value>, rate: impl Into<Value>) -> Self {
+        Self {
+            shape: shape.into(),
+            rate: rate.into(),
+        }
+    }
+}
+
+impl ValueDistribution for InverseGamma {
+    fn sample(&self, rng: &mut Rng) -> Value {
+        let shape = self.shape.as_f64();
+        let rate = self.rate.as_f64();
+
+        // Sample from InverseGamma via 1/Gamma relationship
+        let gamma_sample = aleator_core::sampling::rng::gamma_with_rng(shape, 1.0 / rate, rng);
+        Value::immediate(1.0 / gamma_sample)
+    }
+
+    fn log_prob(&self, value: Value) -> Value {
+        if value.is_immediate() {
+            let x = value.as_f64();
+            let shape = self.shape.as_f64();
+            let rate = self.rate.as_f64();
+
+            if x <= 0.0 {
+                return Value::immediate(f64::NEG_INFINITY);
+            }
+
+            let log_prob = (shape + 1.0).mul_add(-x.ln(), shape.mul_add(rate.ln(), -aleator_core::math::log_gamma(shape))) - rate / x;
+
+            Value::immediate(log_prob)
+        } else {
+            // Graph-based computation
+            let log_x = value.ln(None);
+            let log_rate = self.rate.ln(None);
+            let shape_plus_one = self.shape + Value::immediate(1.0);
+
+            let first_term = self.shape * log_rate;
+            let second_term = self.shape.log_gamma(None);
+            let third_term = shape_plus_one * log_x;
+            let fourth_term = self.rate / value;
+
+            first_term - second_term - third_term - fourth_term
+        }
+    }
+
+    fn dist_info(&self) -> DistInfo {
+        DistInfo::new("InverseGamma", vec![self.shape, self.rate])
+    }
+}
+
+/// Factory function for creating an inverse gamma distribution.
+pub fn inverse_gamma(shape: impl Into<Value>, rate: impl Into<Value>) -> InverseGamma {
+    InverseGamma::new(shape, rate)
+}
+
+/// Half-Cauchy distribution with Value parameter.
+#[derive(Clone, Debug)]
+pub struct HalfCauchy {
+    /// Scale parameter (γ > 0)
+    pub scale: Value,
+}
+
+impl HalfCauchy {
+    /// Create a new half-Cauchy distribution.
+    pub fn new(scale: impl Into<Value>) -> Self {
+        Self { scale: scale.into() }
+    }
+}
+
+impl ValueDistribution for HalfCauchy {
+    fn sample(&self, rng: &mut Rng) -> Value {
+        let scale = self.scale.as_f64();
+
+        // Use inverse transform method: scale * tan(π*u/2)
+        let u = rng.f64();
+        let sample = scale * (std::f64::consts::FRAC_PI_2 * u).tan();
+        Value::immediate(sample)
+    }
+
+    fn log_prob(&self, value: Value) -> Value {
+        const LOG_2_OVER_PI: f64 = -0.451_582_705_289_454_8;
+
+        if value.is_immediate() {
+            let x = value.as_f64();
+            let scale = self.scale.as_f64();
+
+            if x < 0.0 {
+                return Value::immediate(f64::NEG_INFINITY);
+            }
+
+            let log_prob = LOG_2_OVER_PI + scale.ln() - scale.mul_add(scale, x * x).ln();
+            Value::immediate(log_prob)
+        } else {
+            // Graph-based computation
+            let log_scale = self.scale.ln(None);
+            let scale_squared = self.scale * self.scale;
+            let x_squared = value * value;
+            let sum = scale_squared + x_squared;
+            let log_sum = sum.ln(None);
+
+            Value::immediate(LOG_2_OVER_PI) + log_scale - log_sum
+        }
+    }
+
+    fn dist_info(&self) -> DistInfo {
+        DistInfo::new("HalfCauchy", vec![self.scale])
+    }
+}
+
+/// Factory function for creating a half-Cauchy distribution.
+pub fn half_cauchy(scale: impl Into<Value>) -> HalfCauchy {
+    HalfCauchy::new(scale)
+}
+
+/// Chi-square distribution with Value parameter.
+#[derive(Clone, Debug)]
+pub struct ChiSquare {
+    /// Degrees of freedom (k > 0)
+    pub df: Value,
+}
+
+impl ChiSquare {
+    /// Create a new chi-square distribution.
+    pub fn new(df: impl Into<Value>) -> Self {
+        Self { df: df.into() }
+    }
+}
+
+impl ValueDistribution for ChiSquare {
+    fn sample(&self, rng: &mut Rng) -> Value {
+        let df = self.df.as_f64();
+
+        // Chi-square(k) is Gamma(k/2, 1/2)
+        let shape = df / 2.0;
+        let scale = 2.0;
+        let sample = aleator_core::sampling::rng::gamma_with_rng(shape, scale, rng);
+        Value::immediate(sample)
+    }
+
+    fn log_prob(&self, value: Value) -> Value {
+        // Chi-square(k) is Gamma(k/2, 1/2)
+        let half_df = self.df / Value::immediate(2.0);
+
+        // Use Gamma log_prob formula
+        if value.is_immediate() {
+            let x = value.as_f64();
+            let shape = half_df.as_f64();
+
+            if x <= 0.0 {
+                return Value::immediate(f64::NEG_INFINITY);
+            }
+
+            let log_prob = (shape - 1.0).mul_add(x.ln(), (-shape).mul_add(std::f64::consts::LN_2, -aleator_core::math::log_gamma(shape)))
+                - x / 2.0;
+
+            Value::immediate(log_prob)
+        } else {
+            // Graph-based computation using Gamma relationship
+            let shape = half_df;
+            let log_x = value.ln(None);
+            let shape_minus_one = shape - Value::immediate(1.0);
+
+            let first_term = shape * Value::immediate(-std::f64::consts::LN_2);
+            let second_term = shape.log_gamma(None);
+            let third_term = shape_minus_one * log_x;
+            let fourth_term = value / Value::immediate(2.0);
+
+            first_term - second_term + third_term - fourth_term
+        }
+    }
+
+    fn dist_info(&self) -> DistInfo {
+        DistInfo::new("ChiSquare", vec![self.df])
+    }
+}
+
+/// Factory function for creating a chi-square distribution.
+pub fn chi_square(df: impl Into<Value>) -> ChiSquare {
+    ChiSquare::new(df)
+}
+
+/// Student's t-distribution with Value parameter.
+#[derive(Clone, Debug)]
+pub struct StudentT {
+    /// Degrees of freedom (ν > 0)
+    pub df: Value,
+}
+
+impl StudentT {
+    /// Create a new Student's t-distribution.
+    pub fn new(df: impl Into<Value>) -> Self {
+        Self { df: df.into() }
+    }
+}
+
+impl ValueDistribution for StudentT {
+    fn sample(&self, rng: &mut Rng) -> Value {
+        let df = self.df.as_f64();
+
+        // Sample using the standard method: Z / sqrt(Y/df)
+        // where Z ~ N(0,1) and Y ~ ChiSquare(df)
+        let z = aleator_core::sampling::rng::ziggurat_normal(rng);
+        let y = aleator_core::sampling::rng::gamma_with_rng(df / 2.0, 2.0, rng);
+        let sample = z / (y / df).sqrt();
+
+        Value::immediate(sample)
+    }
+
+    fn log_prob(&self, value: Value) -> Value {
+        if value.is_immediate() {
+            let x = value.as_f64();
+            let df = self.df.as_f64();
+
+            let log_prob = f64::midpoint(df, 1.0).mul_add(-(x * x / df).ln_1p(), 0.5f64.mul_add(-(df * PI).ln(), aleator_core::math::log_gamma(f64::midpoint(df, 1.0)) - aleator_core::math::log_gamma(df / 2.0)));
+
+            Value::immediate(log_prob)
+        } else {
+            // Graph-based computation
+            let df_plus_one = self.df + Value::immediate(1.0);
+            let half_df = self.df / Value::immediate(2.0);
+            let half_df_plus_one = df_plus_one / Value::immediate(2.0);
+
+            let first_term = half_df_plus_one.log_gamma(None);
+            let second_term = half_df.log_gamma(None);
+            let third_term = Value::immediate(0.5) * (self.df * Value::immediate(PI)).ln(None);
+
+            let x_squared = value * value;
+            let inner_term = Value::immediate(1.0) + x_squared / self.df;
+            let fourth_term = half_df_plus_one * inner_term.ln(None);
+
+            first_term - second_term - third_term - fourth_term
+        }
+    }
+
+    fn dist_info(&self) -> DistInfo {
+        DistInfo::new("StudentT", vec![self.df])
+    }
+}
+
+/// Factory function for creating a Student's t-distribution.
+pub fn student_t(df: impl Into<Value>) -> StudentT {
+    StudentT::new(df)
+}
+
+/// Lognormal distribution with Value parameters.
+#[derive(Clone, Debug)]
+pub struct Lognormal {
+    /// Mean of the underlying normal distribution
+    pub mu: Value,
+    /// Standard deviation of the underlying normal distribution
+    pub sigma: Value,
+}
+
+impl Lognormal {
+    /// Create a new lognormal distribution.
+    pub fn new(mu: impl Into<Value>, sigma: impl Into<Value>) -> Self {
+        Self {
+            mu: mu.into(),
+            sigma: sigma.into(),
+        }
+    }
+}
+
+impl ValueDistribution for Lognormal {
+    fn sample(&self, rng: &mut Rng) -> Value {
+        let mu = self.mu.as_f64();
+        let sigma = self.sigma.as_f64();
+
+        // Sample from normal and exponentiate
+        let z = aleator_core::sampling::rng::ziggurat_normal(rng);
+        let normal_sample = z.mul_add(sigma, mu);
+        Value::immediate(normal_sample.exp())
+    }
+
+    fn log_prob(&self, value: Value) -> Value {
+        if value.is_immediate() {
+            let x = value.as_f64();
+            let mu = self.mu.as_f64();
+            let sigma = self.sigma.as_f64();
+
+            if x <= 0.0 {
+                return Value::immediate(f64::NEG_INFINITY);
+            }
+
+            let log_x = x.ln();
+            let z = (log_x - mu) / sigma;
+            let log_prob = (0.5 * z).mul_add(-z, 0.5f64.mul_add(-(2.0 * PI).ln(), -log_x - sigma.ln()));
+
+            Value::immediate(log_prob)
+        } else {
+            // Graph-based computation
+            let log_x = value.ln(None);
+            let diff = log_x - self.mu;
+            let z = diff / self.sigma;
+            let z_squared = z * z;
+
+            let first_term = -log_x;
+            let second_term = self.sigma.ln(None);
+            let third_term = Value::immediate(0.5 * (2.0 * PI).ln());
+            let fourth_term = Value::immediate(0.5) * z_squared;
+
+            first_term - second_term - third_term - fourth_term
+        }
+    }
+
+    fn dist_info(&self) -> DistInfo {
+        DistInfo::new("Lognormal", vec![self.mu, self.sigma])
+    }
+}
+
+/// Factory function for creating a lognormal distribution.
+pub fn lognormal(mu: impl Into<Value>, sigma: impl Into<Value>) -> Lognormal {
+    Lognormal::new(mu, sigma)
+}
+
+/// Laplace distribution with Value parameters.
+#[derive(Clone, Debug)]
+pub struct Laplace {
+    /// Location parameter (μ)
+    pub location: Value,
+    /// Scale parameter (b > 0)
+    pub scale: Value,
+}
+
+impl Laplace {
+    /// Create a new Laplace distribution.
+    pub fn new(location: impl Into<Value>, scale: impl Into<Value>) -> Self {
+        Self {
+            location: location.into(),
+            scale: scale.into(),
+        }
+    }
+}
+
+impl ValueDistribution for Laplace {
+    fn sample(&self, rng: &mut Rng) -> Value {
+        let location = self.location.as_f64();
+        let scale = self.scale.as_f64();
+
+        // Use inverse transform method
+        let u = rng.f64() - 0.5;
+        let sample = (scale * u.signum()).mul_add(-2.0f64.mul_add(-u.abs(), 1.0).ln(), location);
+        Value::immediate(sample)
+    }
+
+    fn log_prob(&self, value: Value) -> Value {
+        if value.is_immediate() {
+            let x = value.as_f64();
+            let location = self.location.as_f64();
+            let scale = self.scale.as_f64();
+
+            let log_prob = -(2.0 * scale).ln() - (x - location).abs() / scale;
+            Value::immediate(log_prob)
+        } else {
+            // Graph-based computation
+            let diff = value - self.location;
+            // For abs in graph mode, we use sqrt(x^2) as a differentiable approximation
+            let abs_diff = (diff * diff).sqrt(None);
+            let log_2scale = (Value::immediate(2.0) * self.scale).ln(None);
+
+            -log_2scale - abs_diff / self.scale
+        }
+    }
+
+    fn dist_info(&self) -> DistInfo {
+        DistInfo::new("Laplace", vec![self.location, self.scale])
+    }
+}
+
+/// Factory function for creating a Laplace distribution.
+pub fn laplace(location: impl Into<Value>, scale: impl Into<Value>) -> Laplace {
+    Laplace::new(location, scale)
+}
+
+/// Cauchy distribution with Value parameters.
+#[derive(Clone, Debug)]
+pub struct Cauchy {
+    /// Location parameter (x₀)
+    pub location: Value,
+    /// Scale parameter (γ > 0)
+    pub scale: Value,
+}
+
+impl Cauchy {
+    /// Create a new Cauchy distribution.
+    pub fn new(location: impl Into<Value>, scale: impl Into<Value>) -> Self {
+        Self {
+            location: location.into(),
+            scale: scale.into(),
+        }
+    }
+}
+
+impl ValueDistribution for Cauchy {
+    fn sample(&self, rng: &mut Rng) -> Value {
+        let location = self.location.as_f64();
+        let scale = self.scale.as_f64();
+
+        // Use inverse transform method
+        let u = rng.f64();
+        let sample = scale.mul_add((PI * (u - 0.5)).tan(), location);
+        Value::immediate(sample)
+    }
+
+    fn log_prob(&self, value: Value) -> Value {
+        if value.is_immediate() {
+            let x = value.as_f64();
+            let location = self.location.as_f64();
+            let scale = self.scale.as_f64();
+
+            let z = (x - location) / scale;
+            let log_prob = -(PI * scale).ln() - z.mul_add(z, 1.0).ln();
+            Value::immediate(log_prob)
+        } else {
+            // Graph-based computation
+            let diff = value - self.location;
+            let z = diff / self.scale;
+            let z_squared = z * z;
+            let one_plus_z_squared = Value::immediate(1.0) + z_squared;
+
+            let log_pi_scale = (Value::immediate(PI) * self.scale).ln(None);
+            -log_pi_scale - one_plus_z_squared.ln(None)
+        }
+    }
+
+    fn dist_info(&self) -> DistInfo {
+        DistInfo::new("Cauchy", vec![self.location, self.scale])
+    }
+}
+
+/// Factory function for creating a Cauchy distribution.
+pub fn cauchy(location: impl Into<Value>, scale: impl Into<Value>) -> Cauchy {
+    Cauchy::new(location, scale)
+}
+
+/// Logistic distribution with Value parameters.
+#[derive(Clone, Debug)]
+pub struct Logistic {
+    /// Location parameter (μ)
+    pub location: Value,
+    /// Scale parameter (s > 0)
+    pub scale: Value,
+}
+
+impl Logistic {
+    /// Create a new logistic distribution.
+    pub fn new(location: impl Into<Value>, scale: impl Into<Value>) -> Self {
+        Self {
+            location: location.into(),
+            scale: scale.into(),
+        }
+    }
+}
+
+impl ValueDistribution for Logistic {
+    fn sample(&self, rng: &mut Rng) -> Value {
+        let location = self.location.as_f64();
+        let scale = self.scale.as_f64();
+
+        // Use inverse transform method
+        let u = rng.f64();
+        let sample = scale.mul_add((u / (1.0 - u)).ln(), location);
+        Value::immediate(sample)
+    }
+
+    fn log_prob(&self, value: Value) -> Value {
+        if value.is_immediate() {
+            let x = value.as_f64();
+            let location = self.location.as_f64();
+            let scale = self.scale.as_f64();
+
+            let z = (x - location) / scale;
+            let exp_neg_z = (-z).exp();
+            let log_prob = 2.0f64.mul_add(-exp_neg_z.ln_1p(), -z - scale.ln());
+            Value::immediate(log_prob)
+        } else {
+            // Graph-based computation
+            let diff = value - self.location;
+            let z = diff / self.scale;
+            let exp_neg_z = (-z).exp(None);
+            let one_plus_exp = Value::immediate(1.0) + exp_neg_z;
+
+            -z - self.scale.ln(None) - Value::immediate(2.0) * one_plus_exp.ln(None)
+        }
+    }
+
+    fn dist_info(&self) -> DistInfo {
+        DistInfo::new("Logistic", vec![self.location, self.scale])
+    }
+}
+
+/// Factory function for creating a logistic distribution.
+pub fn logistic(location: impl Into<Value>, scale: impl Into<Value>) -> Logistic {
+    Logistic::new(location, scale)
+}
+
+/// Weibull distribution with Value parameters.
+#[derive(Clone, Debug)]
+pub struct Weibull {
+    /// Shape parameter (k > 0)
+    pub shape: Value,
+    /// Scale parameter (λ > 0)
+    pub scale: Value,
+}
+
+impl Weibull {
+    /// Create a new Weibull distribution.
+    pub fn new(shape: impl Into<Value>, scale: impl Into<Value>) -> Self {
+        Self {
+            shape: shape.into(),
+            scale: scale.into(),
+        }
+    }
+}
+
+impl ValueDistribution for Weibull {
+    fn sample(&self, rng: &mut Rng) -> Value {
+        let shape = self.shape.as_f64();
+        let scale = self.scale.as_f64();
+
+        // Use inverse transform method
+        let u = rng.f64();
+        let sample = scale * (-u.ln()).powf(1.0 / shape);
+        Value::immediate(sample)
+    }
+
+    fn log_prob(&self, value: Value) -> Value {
+        if value.is_immediate() {
+            let x = value.as_f64();
+            let shape = self.shape.as_f64();
+            let scale = self.scale.as_f64();
+
+            if x < 0.0 {
+                return Value::immediate(f64::NEG_INFINITY);
+            }
+
+            let z = x / scale;
+            let log_prob = (shape - 1.0).mul_add(x.ln(), shape.mul_add(-scale.ln(), shape.ln())) - z.powf(shape);
+            Value::immediate(log_prob)
+        } else {
+            // Graph-based computation
+            let log_shape = self.shape.ln(None);
+            let log_scale = self.scale.ln(None);
+            let log_x = value.ln(None);
+
+            let z = value / self.scale;
+            let z_to_shape = z.powf(self.shape, None);
+
+            let first_term = log_shape;
+            let second_term = self.shape * log_scale;
+            let third_term = (self.shape - Value::immediate(1.0)) * log_x;
+
+            first_term - second_term + third_term - z_to_shape
+        }
+    }
+
+    fn dist_info(&self) -> DistInfo {
+        DistInfo::new("Weibull", vec![self.shape, self.scale])
+    }
+}
+
+/// Factory function for creating a Weibull distribution.
+pub fn weibull(shape: impl Into<Value>, scale: impl Into<Value>) -> Weibull {
+    Weibull::new(shape, scale)
+}
+
+/// F-distribution with Value parameters.
+#[derive(Clone, Debug)]
+pub struct FDistribution {
+    /// First degrees of freedom (d1 > 0)
+    pub df1: Value,
+    /// Second degrees of freedom (d2 > 0)
+    pub df2: Value,
+}
+
+impl FDistribution {
+    /// Create a new F-distribution.
+    pub fn new(df1: impl Into<Value>, df2: impl Into<Value>) -> Self {
+        Self {
+            df1: df1.into(),
+            df2: df2.into(),
+        }
+    }
+}
+
+impl ValueDistribution for FDistribution {
+    fn sample(&self, rng: &mut Rng) -> Value {
+        let df1 = self.df1.as_f64();
+        let df2 = self.df2.as_f64();
+
+        // F(d1, d2) = (X1/d1) / (X2/d2) where X1 ~ ChiSquare(d1), X2 ~ ChiSquare(d2)
+        let x1 = aleator_core::sampling::rng::gamma_with_rng(df1 / 2.0, 2.0, rng);
+        let x2 = aleator_core::sampling::rng::gamma_with_rng(df2 / 2.0, 2.0, rng);
+        let sample = (x1 / df1) / (x2 / df2);
+
+        Value::immediate(sample)
+    }
+
+    fn log_prob(&self, value: Value) -> Value {
+        if value.is_immediate() {
+            let x = value.as_f64();
+            let df1 = self.df1.as_f64();
+            let df2 = self.df2.as_f64();
+
+            if x <= 0.0 {
+                return Value::immediate(f64::NEG_INFINITY);
+            }
+
+            let log_prob =
+                f64::midpoint(df1, df2).mul_add(-df1.mul_add(x, df2).ln(), (df1 / 2.0 - 1.0).mul_add(x.ln(), (0.5 * df1).mul_add(df1.ln(), 0.5 * df2 * df2.ln()) + aleator_core::math::log_gamma(f64::midpoint(df1, df2))
+                    - aleator_core::math::log_gamma(df1 / 2.0) - aleator_core::math::log_gamma(df2 / 2.0)));
+
+            Value::immediate(log_prob)
+        } else {
+            // Graph-based computation
+            let half_df1 = self.df1 / Value::immediate(2.0);
+            let half_df2 = self.df2 / Value::immediate(2.0);
+            let half_sum = (self.df1 + self.df2) / Value::immediate(2.0);
+
+            let first_term = Value::immediate(0.5) * self.df1 * self.df1.ln(None);
+            let second_term = Value::immediate(0.5) * self.df2 * self.df2.ln(None);
+            let third_term = half_sum.log_gamma(None);
+            let fourth_term = half_df1.log_gamma(None);
+            let fifth_term = half_df2.log_gamma(None);
+            let sixth_term = (half_df1 - Value::immediate(1.0)) * value.ln(None);
+            let seventh_term = half_sum * (self.df2 + self.df1 * value).ln(None);
+
+            first_term + second_term + third_term - fourth_term - fifth_term + sixth_term - seventh_term
+        }
+    }
+
+    fn dist_info(&self) -> DistInfo {
+        DistInfo::new("FDistribution", vec![self.df1, self.df2])
+    }
+}
+
+/// Factory function for creating an F-distribution.
+pub fn f_distribution(df1: impl Into<Value>, df2: impl Into<Value>) -> FDistribution {
+    FDistribution::new(df1, df2)
+}
+
+/// Exponential distribution with Value parameter.
+///
+/// This is a special case of the Gamma distribution with shape = 1.
+#[derive(Clone, Debug)]
+pub struct Exponential {
+    /// Rate parameter (λ > 0)
+    pub rate: Value,
+}
+
+impl Exponential {
+    /// Create a new exponential distribution.
+    pub fn new(rate: impl Into<Value>) -> Self {
+        Self { rate: rate.into() }
+    }
+}
+
+impl ValueDistribution for Exponential {
+    fn sample(&self, rng: &mut Rng) -> Value {
+        let rate = self.rate.as_f64();
+
+        // Use inverse transform method
+        let u = rng.f64();
+        let sample = -u.ln() / rate;
+        Value::immediate(sample)
+    }
+
+    fn log_prob(&self, value: Value) -> Value {
+        if value.is_immediate() {
+            let x = value.as_f64();
+            let rate = self.rate.as_f64();
+
+            if x < 0.0 {
+                return Value::immediate(f64::NEG_INFINITY);
+            }
+
+            Value::immediate(rate.mul_add(-x, rate.ln()))
+        } else {
+            // Graph-based computation
+            self.rate.ln(None) - self.rate * value
+        }
+    }
+
+    fn dist_info(&self) -> DistInfo {
+        DistInfo::new("Exponential", vec![self.rate])
+    }
+}
+
+/// Factory function for creating an exponential distribution.
+pub fn exponential(rate: impl Into<Value>) -> Exponential {
+    Exponential::new(rate)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

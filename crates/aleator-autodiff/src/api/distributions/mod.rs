@@ -18,11 +18,25 @@ use fastrand::Rng;
 pub mod continuous;
 pub mod discrete;
 
-// Re-export distribution types and factory functions
-pub use continuous::{Beta, Gamma, Normal, Uniform};
-pub use continuous::{beta, gamma, normal, uniform};
-pub use discrete::{Bernoulli, Categorical};
-pub use discrete::{bernoulli, categorical};
+// Re-export continuous distribution types
+pub use continuous::{
+    Beta, Cauchy, ChiSquare, Exponential, FDistribution, Gamma, HalfCauchy, InverseGamma, Laplace, Logistic, Lognormal,
+    Normal, StudentT, Uniform, Weibull,
+};
+
+// Re-export continuous distribution factory functions
+pub use continuous::{
+    beta, cauchy, chi_square, exponential, f_distribution, gamma, half_cauchy, inverse_gamma, laplace, logistic,
+    lognormal, normal, student_t, uniform, weibull,
+};
+
+// Re-export discrete distribution types
+pub use discrete::{Bernoulli, Binomial, Categorical, DiscreteUniform, Geometric, NegativeBinomial};
+
+// Re-export discrete distribution factory functions
+pub use discrete::{
+    bernoulli, binomial, categorical, discrete_uniform, fair_coin, geometric, negative_binomial, uniform_categorical,
+};
 
 /// Trait for distributions that work with Value types.
 ///
