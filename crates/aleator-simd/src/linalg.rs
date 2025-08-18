@@ -5,7 +5,7 @@
 
 #[cfg(target_arch = "aarch64")]
 mod aarch64 {
-    use std::arch::aarch64::*;
+    use std::arch::aarch64::{vaddq_f64, vdupq_n_f64, vfmaq_f64, vgetq_lane_f64, vld1q_f64, vmulq_f64, vst1q_f64};
 
     /// SIMD dot product for f64 arrays using NEON.
     /// Processes 2 f64 values at a time.
@@ -196,14 +196,14 @@ mod x86_64 {
 
 /// Compute dot product of two vectors using SIMD where available.
 #[inline]
+#[allow(clippy::needless_return)] // Returns in cfg blocks are clearer
 pub fn dot_product_simd(x: &[f64], y: &[f64]) -> f64 {
     debug_assert_eq!(x.len(), y.len());
 
     #[cfg(target_arch = "aarch64")]
     {
-        if std::arch::is_aarch64_feature_detected!("neon") {
-            return unsafe { aarch64::dot_product_neon(x, y) };
-        }
+        // NEON is always available on ARM64 (mandatory in ARMv8)
+        return unsafe { aarch64::dot_product_neon(x, y) };
     }
 
     #[cfg(target_arch = "x86_64")]
@@ -213,20 +213,21 @@ pub fn dot_product_simd(x: &[f64], y: &[f64]) -> f64 {
         }
     }
 
-    // Scalar fallback
+    // Scalar fallback for other architectures or when AVX is not available
+    #[cfg(not(target_arch = "aarch64"))]
     x.iter().zip(y.iter()).map(|(xi, yi)| xi * yi).sum()
 }
 
 /// Compute y = a*x + b*y using SIMD where available.
 #[inline]
+#[allow(clippy::needless_return)] // Returns in cfg blocks are clearer
 pub fn axpy_simd(a: f64, x: &[f64], b: f64, y: &mut [f64]) {
     debug_assert_eq!(x.len(), y.len());
 
     #[cfg(target_arch = "aarch64")]
     {
-        if std::arch::is_aarch64_feature_detected!("neon") {
-            return unsafe { aarch64::axpy_neon(a, x, b, y) };
-        }
+        // NEON is always available on ARM64 (mandatory in ARMv8)
+        return unsafe { aarch64::axpy_neon(a, x, b, y) };
     }
 
     #[cfg(target_arch = "x86_64")]
@@ -236,7 +237,8 @@ pub fn axpy_simd(a: f64, x: &[f64], b: f64, y: &mut [f64]) {
         }
     }
 
-    // Scalar fallback
+    // Scalar fallback for other architectures or when AVX is not available
+    #[cfg(not(target_arch = "aarch64"))]
     for (yi, xi) in y.iter_mut().zip(x.iter()) {
         *yi = a.mul_add(*xi, b * *yi);
     }
@@ -244,12 +246,12 @@ pub fn axpy_simd(a: f64, x: &[f64], b: f64, y: &mut [f64]) {
 
 /// Scale vector by scalar using SIMD where available.
 #[inline]
+#[allow(clippy::needless_return)] // Returns in cfg blocks are clearer
 pub fn scale_simd(a: f64, x: &mut [f64]) {
     #[cfg(target_arch = "aarch64")]
     {
-        if std::arch::is_aarch64_feature_detected!("neon") {
-            return unsafe { aarch64::scale_neon(a, x) };
-        }
+        // NEON is always available on ARM64 (mandatory in ARMv8)
+        return unsafe { aarch64::scale_neon(a, x) };
     }
 
     #[cfg(target_arch = "x86_64")]
@@ -259,7 +261,8 @@ pub fn scale_simd(a: f64, x: &mut [f64]) {
         }
     }
 
-    // Scalar fallback
+    // Scalar fallback for other architectures or when AVX is not available
+    #[cfg(not(target_arch = "aarch64"))]
     for xi in x.iter_mut() {
         *xi *= a;
     }
@@ -280,7 +283,10 @@ mod tests {
     fn test_dot_product() {
         let x = vec![1.0, 2.0, 3.0, 4.0, 5.0];
         let y = vec![2.0, 3.0, 4.0, 5.0, 6.0];
-        let expected = 1.0 * 2.0 + 2.0 * 3.0 + 3.0 * 4.0 + 4.0 * 5.0 + 5.0 * 6.0;
+        let expected = 5.0f64.mul_add(
+            6.0,
+            4.0f64.mul_add(5.0, 3.0f64.mul_add(4.0, 1.0f64.mul_add(2.0, 2.0 * 3.0))),
+        );
 
         let result = dot_product_simd(&x, &y);
         assert!((result - expected).abs() < 1e-10);
@@ -295,12 +301,12 @@ mod tests {
 
         axpy_simd(a, &x, b, &mut y);
 
-        let expected = vec![
-            0.5 * 1.0 + 0.5 * 2.0,
-            0.5 * 2.0 + 0.5 * 3.0,
-            0.5 * 3.0 + 0.5 * 4.0,
-            0.5 * 4.0 + 0.5 * 5.0,
-            0.5 * 5.0 + 0.5 * 6.0,
+        let expected = [
+            0.5f64.mul_add(1.0, 0.5 * 2.0),
+            0.5f64.mul_add(2.0, 0.5 * 3.0),
+            0.5f64.mul_add(3.0, 0.5 * 4.0),
+            0.5f64.mul_add(4.0, 0.5 * 5.0),
+            0.5f64.mul_add(5.0, 0.5 * 6.0),
         ];
 
         for (yi, ei) in y.iter().zip(expected.iter()) {
@@ -315,7 +321,7 @@ mod tests {
 
         scale_simd(a, &mut x);
 
-        let expected = vec![2.5, 5.0, 7.5, 10.0, 12.5];
+        let expected = [2.5, 5.0, 7.5, 10.0, 12.5];
 
         for (xi, ei) in x.iter().zip(expected.iter()) {
             assert!((xi - ei).abs() < 1e-10);

@@ -99,16 +99,16 @@ fn test_vector_operations_correctness() {
         ops::axpy(2.5, &x, 1.5, &mut y_result);
 
         for i in 0..n {
-            let expected = 2.5 * x[i] + 1.5 * y[i];
+            let expected = 2.5f64.mul_add(x[i], 1.5 * y[i]);
             assert_relative_eq!(y_result[i], expected, epsilon = 1e-14);
         }
 
         // Test scale
         let mut x_result = x.clone();
-        ops::scale(3.14, &mut x_result);
+        ops::scale(3.1, &mut x_result);
 
         for i in 0..n {
-            assert_relative_eq!(x_result[i], x[i] * 3.14, epsilon = 1e-14);
+            assert_relative_eq!(x_result[i], x[i] * 3.1, epsilon = 1e-14);
         }
     }
 }
@@ -182,6 +182,7 @@ fn test_extreme_values() {
 
 /// Test matrix operations preserve symmetry.
 #[test]
+#[allow(clippy::needless_range_loop)] // Loop over indices is clearer for symmetry test
 fn test_symmetry_preservation() {
     let n = 16;
     let mut cov = CovarianceMatrix::identity(n);
@@ -242,7 +243,7 @@ fn test_triangular_solve_stability() {
         for i in 0..n {
             for j in 0..=i {
                 if i == j {
-                    l[i * n + j] = 1.0 + 0.1 * i as f64;
+                    l[i * n + j] = 0.1f64.mul_add(i as f64, 1.0);
                 } else {
                     l[i * n + j] = 0.01 * (i - j) as f64;
                 }

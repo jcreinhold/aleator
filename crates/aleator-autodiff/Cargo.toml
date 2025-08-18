@@ -15,6 +15,7 @@ workspace = true
 
 [dependencies]
 aleator-core = { path = "../aleator-core", version = "0.1.0" }
+aleator-simd = { path = "../aleator-simd", version = "0.1.0" }
 
 # Heavy Cranelift dependencies (isolated to this crate for compilation performance)
 cranelift = { version = "0.122" }

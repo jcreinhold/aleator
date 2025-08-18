@@ -191,6 +191,7 @@ pub fn trmv_lower(l: &[f64], x: &[f64], y: &mut [f64], n: usize) {
 
 #[cfg(test)]
 mod tests {
+    #[allow(unused_imports)] // Might be unused when included in benchmarks
     use super::*;
 
     #[test]
@@ -201,10 +202,10 @@ mod tests {
         axpy(2.0, &x, 3.0, &mut y);
 
         // y = 2*x + 3*y
-        assert!((y[0] - (2.0 * 1.0 + 3.0 * 5.0)).abs() < 1e-10);
-        assert!((y[1] - (2.0 * 2.0 + 3.0 * 6.0)).abs() < 1e-10);
-        assert!((y[2] - (2.0 * 3.0 + 3.0 * 7.0)).abs() < 1e-10);
-        assert!((y[3] - (2.0 * 4.0 + 3.0 * 8.0)).abs() < 1e-10);
+        assert!((y[0] - 2.0f64.mul_add(1.0, 3.0 * 5.0)).abs() < 1e-10);
+        assert!((y[1] - 2.0f64.mul_add(2.0, 3.0 * 6.0)).abs() < 1e-10);
+        assert!((y[2] - 2.0f64.mul_add(3.0, 3.0 * 7.0)).abs() < 1e-10);
+        assert!((y[3] - 2.0f64.mul_add(4.0, 3.0 * 8.0)).abs() < 1e-10);
     }
 
     #[test]
@@ -213,7 +214,10 @@ mod tests {
         let y = vec![2.0, 3.0, 4.0, 5.0, 6.0];
 
         let result = dot(&x, &y);
-        let expected = 1.0 * 2.0 + 2.0 * 3.0 + 3.0 * 4.0 + 4.0 * 5.0 + 5.0 * 6.0;
+        let expected = 5.0f64.mul_add(
+            6.0,
+            4.0f64.mul_add(5.0, 3.0f64.mul_add(4.0, 1.0f64.mul_add(2.0, 2.0 * 3.0))),
+        );
 
         assert!((result - expected).abs() < 1e-10);
     }
@@ -228,10 +232,10 @@ mod tests {
         gemv(1.0, &a, &x, 0.0, &mut y, n);
 
         // Expected: A * x
-        let expected = vec![
-            1.0 * 1.0 + 2.0 * 2.0 + 3.0 * 3.0, // 14
-            4.0 * 1.0 + 5.0 * 2.0 + 6.0 * 3.0, // 32
-            7.0 * 1.0 + 8.0 * 2.0 + 9.0 * 3.0, // 50
+        let expected = [
+            3.0f64.mul_add(3.0, 1.0f64.mul_add(1.0, 2.0 * 2.0)), // 14
+            6.0f64.mul_add(3.0, 4.0f64.mul_add(1.0, 5.0 * 2.0)), // 32
+            9.0f64.mul_add(3.0, 7.0f64.mul_add(1.0, 8.0 * 2.0)), // 50
         ];
 
         for (yi, ei) in y.iter().zip(expected.iter()) {

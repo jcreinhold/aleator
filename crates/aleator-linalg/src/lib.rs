@@ -1,5 +1,10 @@
 //! # Aleator Linear Algebra: High-Performance Matrix Operations
 //!
+// Linear algebra operations require careful indexing and arithmetic.
+// These are performance-critical paths where bounds are verified.
+#![allow(clippy::arithmetic_side_effects)] // Matrix operations require arithmetic
+#![allow(clippy::indexing_slicing)] // Bounds checked by matrix dimensions
+//!
 //! This crate provides efficient linear algebra operations optimized for
 //! statistical computing and inference algorithms (MCMC, NUTS, SMC, etc.),
 //! with purpose-built implementations that avoid unnecessary overhead.

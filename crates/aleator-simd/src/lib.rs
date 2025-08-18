@@ -11,6 +11,8 @@
 //! - **Cache-aware**: Process data in chunks that fit L1 cache
 
 pub mod linalg;
+pub mod transforms;
+pub mod utils;
 
 #[cfg(target_arch = "aarch64")]
 mod aarch64;

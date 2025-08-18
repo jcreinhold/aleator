@@ -9,7 +9,6 @@ too-many-lines-threshold = 150
 # Allow larger types for complex mathematical structures
 type-complexity-threshold = 500
 
-
 # Increase threshold for too many arguments (JIT compiler functions can be complex)
 too-many-arguments-threshold = 10
 

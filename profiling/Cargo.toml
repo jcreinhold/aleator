@@ -16,7 +16,6 @@ tracy = ["aleator-core/tracy", "aleator/tracy"]
 [dependencies]
 aleator = { path = "../crates/aleator" }
 aleator-core = { path = "../crates/aleator-core" }
-criterion = { workspace = true }
 fastrand = { workspace = true }
 num_cpus = "1.17"
 pprof = { version = "0.15.0", features = ["criterion", "flamegraph", "prost-codec"] }

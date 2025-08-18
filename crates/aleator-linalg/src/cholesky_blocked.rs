@@ -130,24 +130,26 @@ fn update_trailing_matrix(matrix: &mut [f64], n: usize, k: usize, block_size: us
     // Process the update in blocks for cache efficiency
     for j in kb..n {
         for i in j..n {
-            let mut sum = 0.0;
-
             // Compute dot product L[i,k:kb] * L[j,k:kb]
             // This is the critical inner loop - optimize with SIMD if available
-            #[cfg(feature = "simd")]
-            {
-                use aleator_simd::linalg::dot_product_simd;
-                let row_i = &matrix[i * n + k..i * n + kb];
-                let row_j = &matrix[j * n + k..j * n + kb];
-                sum = dot_product_simd(row_i, row_j);
-            }
-
-            #[cfg(not(feature = "simd"))]
-            {
-                for p in k..kb {
-                    sum += matrix[i * n + p] * matrix[j * n + p];
+            let sum = {
+                #[cfg(feature = "simd")]
+                {
+                    use aleator_simd::linalg::dot_product_simd;
+                    let row_i = &matrix[i * n + k..i * n + kb];
+                    let row_j = &matrix[j * n + k..j * n + kb];
+                    dot_product_simd(row_i, row_j)
                 }
-            }
+
+                #[cfg(not(feature = "simd"))]
+                {
+                    let mut sum = 0.0;
+                    for p in k..kb {
+                        sum += matrix[i * n + p] * matrix[j * n + p];
+                    }
+                    sum
+                }
+            };
 
             matrix[i * n + j] -= sum;
         }
@@ -202,6 +204,7 @@ fn cholesky_decompose_standard(matrix: &mut [f64], n: usize) -> bool {
 mod tests {
     use super::*;
 
+    #[allow(clippy::suspicious_operation_groupings)] // Formula is (i+k)*(j+k)/(n*n), not typo
     fn create_positive_definite_matrix(n: usize) -> Vec<f64> {
         let mut matrix = vec![0.0; n * n];
 
@@ -224,6 +227,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::float_cmp)] // Testing exact zero values set by algorithm
     fn test_blocked_cholesky_small() {
         let n = 4;
         let mut matrix = create_positive_definite_matrix(n);
