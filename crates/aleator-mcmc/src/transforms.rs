@@ -79,7 +79,7 @@ pub fn transform_to_unconstrained(value: f64, dist: &CompactDistribution) -> f64
             value
         }
 
-        DistributionTag::Lognormal => {
+        DistributionTag::Lognormal | DistributionTag::InverseGamma => {
             // Same as Gamma: log transform for positive values
             let safe_value = value.max(1e-300);
             safe_value.ln()
@@ -149,7 +149,7 @@ pub fn transform_from_unconstrained(value: f64, dist: &CompactDistribution) -> f
             value
         }
 
-        DistributionTag::Lognormal => {
+        DistributionTag::Lognormal | DistributionTag::InverseGamma => {
             // Same as Gamma: inverse log is exp(x)
             value.min(700.0).exp()
         }
@@ -207,7 +207,7 @@ pub fn log_jacobian_adjustment(original: f64, _transformed: f64, dist: &CompactD
             -safe_std.ln() - (1.0 - safe_std).ln() - range.ln()
         }
 
-        DistributionTag::Lognormal => {
+        DistributionTag::Lognormal | DistributionTag::InverseGamma => {
             // Same as Gamma: log transform Jacobian
             let safe_original = original.max(1e-300);
             -safe_original.ln()

@@ -6,7 +6,8 @@
 
 use super::{
     continuous::{
-        Beta, Cauchy, ChiSquare, FDistribution, Gamma, Laplace, Logistic, Lognormal, Normal, StudentT, Uniform, Weibull,
+        Beta, Cauchy, ChiSquare, FDistribution, Gamma, InverseGamma, Laplace, Logistic, Lognormal, Normal, StudentT,
+        Uniform, Weibull,
     },
     discrete::{Bernoulli, Binomial, Categorical, DiscreteUniform, Geometric, NegativeBinomial},
 };
@@ -109,6 +110,34 @@ pub fn beta(alpha: f64, beta: f64) -> Beta {
 #[inline]
 pub fn gamma(shape: f64, rate: f64) -> Gamma {
     Gamma::new(shape, rate)
+}
+
+/// Create an inverse gamma distribution.
+///
+/// Conjugate prior for the variance of a normal distribution with known mean.
+/// Uses shape-rate parameterization: IG(α, β).
+///
+/// # Arguments
+///
+/// * `shape` - The shape parameter (α), must be > 0
+/// * `rate` - The rate parameter (β), must be > 0
+///
+/// # Panics
+///
+/// Panics if `shape <= 0` or `rate <= 0`.
+///
+/// # Examples
+///
+/// ```rust
+/// use aleator_core::distributions::inverse_gamma;
+///
+/// // Common prior for variance: IG(2, 1)
+/// let dist = inverse_gamma(2.0, 1.0);
+/// ```
+#[must_use]
+#[inline]
+pub fn inverse_gamma(shape: f64, rate: f64) -> InverseGamma {
+    InverseGamma::new(shape, rate)
 }
 
 /// Create a chi-square distribution.

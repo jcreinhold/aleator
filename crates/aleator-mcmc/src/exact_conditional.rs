@@ -113,6 +113,8 @@ pub enum DistributionTag {
     Binomial = 12,
     /// Negative binomial (overdispersed counts)
     NegativeBinomial = 13,
+    /// Inverse gamma distribution (conjugate prior for variance)
+    InverseGamma = 14,
 }
 
 impl CompactDistribution {
@@ -193,6 +195,7 @@ impl CompactDistribution {
             "DiscreteUniform" => Self::discrete_uniform(info.parameters[0], info.parameters[1]),
             "Binomial" => Self::binomial(info.parameters[0], info.parameters[1]),
             "NegativeBinomial" => Self::negative_binomial(info.parameters[0], info.parameters[1]),
+            "InverseGamma" => Self::inverse_gamma(info.parameters[0], info.parameters[1]),
             // Special handling for Chi-square - convert to Gamma
             "ChiSquare" => {
                 // Chi-square(df) = Gamma(df/2, 0.5)
@@ -384,6 +387,20 @@ impl CompactDistribution {
         }
     }
 
+    /// Creates a compact representation of an Inverse Gamma distribution.
+    ///
+    /// # Why `InverseGamma` in MCMC?
+    /// Conjugate prior for the variance of a normal distribution with known mean.
+    /// Essential for hierarchical models and variance component estimation.
+    #[inline]
+    pub const fn inverse_gamma(shape: f64, rate: f64) -> Self {
+        Self {
+            tag: DistributionTag::InverseGamma,
+            param1: shape,
+            param2: rate,
+        }
+    }
+
     /// Get the distribution type name for debugging.
     #[inline]
     pub const fn type_name(&self) -> &'static str {
@@ -402,6 +419,7 @@ impl CompactDistribution {
             DistributionTag::DiscreteUniform => "DiscreteUniform",
             DistributionTag::Binomial => "Binomial",
             DistributionTag::NegativeBinomial => "NegativeBinomial",
+            DistributionTag::InverseGamma => "InverseGamma",
         }
     }
 
@@ -593,6 +611,17 @@ impl CompactDistribution {
                 let rate = current.max(0.1);
 
                 aleator_core::sampling::rng::poisson(rate) as f64
+            }
+
+            DistributionTag::InverseGamma => {
+                // Log-normal random walk: log(θ') ~ N(log(θ), σ²)
+                // Same as Gamma since both are on (0, ∞)
+                let safe_current = current.max(1e-300);
+                let log_current = safe_current.ln();
+                let log_proposed = normal(log_current, step_size).sample(rng);
+
+                // Prevent overflow
+                log_proposed.min(700.0).exp()
             }
         }
     }
