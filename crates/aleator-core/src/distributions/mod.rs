@@ -139,8 +139,8 @@ pub mod factory;
 
 // Export all distributions
 pub use continuous::{
-    Beta, Cauchy, ChiSquare, FDistribution, Gamma, InverseGamma, Laplace, Logistic, Lognormal, Normal, StudentT,
-    Uniform, Weibull,
+    Beta, Cauchy, ChiSquare, FDistribution, Gamma, HalfCauchy, InverseGamma, Laplace, Logistic, Lognormal, Normal,
+    StudentT, Uniform, Weibull,
 };
 pub use discrete::{Bernoulli, Binomial, Categorical, DiscreteUniform, Geometric, NegativeBinomial};
 pub use factory::*;

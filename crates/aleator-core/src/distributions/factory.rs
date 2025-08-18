@@ -6,8 +6,8 @@
 
 use super::{
     continuous::{
-        Beta, Cauchy, ChiSquare, FDistribution, Gamma, InverseGamma, Laplace, Logistic, Lognormal, Normal, StudentT,
-        Uniform, Weibull,
+        Beta, Cauchy, ChiSquare, FDistribution, Gamma, HalfCauchy, InverseGamma, Laplace, Logistic, Lognormal, Normal,
+        StudentT, Uniform, Weibull,
     },
     discrete::{Bernoulli, Binomial, Categorical, DiscreteUniform, Geometric, NegativeBinomial},
 };
@@ -138,6 +138,33 @@ pub fn gamma(shape: f64, rate: f64) -> Gamma {
 #[inline]
 pub fn inverse_gamma(shape: f64, rate: f64) -> InverseGamma {
     InverseGamma::new(shape, rate)
+}
+
+/// Create a Half-Cauchy distribution.
+///
+/// The Half-Cauchy distribution is commonly used as a prior for scale
+/// parameters in Bayesian analysis, with heavier tails than the half-normal.
+///
+/// # Arguments
+///
+/// * `scale` - The scale parameter, must be > 0
+///
+/// # Panics
+///
+/// Panics if `scale <= 0`.
+///
+/// # Examples
+///
+/// ```rust
+/// use aleator_core::distributions::half_cauchy;
+///
+/// // Common prior for scale parameters
+/// let dist = half_cauchy(1.0);
+/// ```
+#[must_use]
+#[inline]
+pub fn half_cauchy(scale: f64) -> HalfCauchy {
+    HalfCauchy::new(scale)
 }
 
 /// Create a chi-square distribution.

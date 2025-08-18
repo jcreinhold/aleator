@@ -115,6 +115,8 @@ pub enum DistributionTag {
     NegativeBinomial = 13,
     /// Inverse gamma distribution (conjugate prior for variance)
     InverseGamma = 14,
+    /// Half-Cauchy distribution (heavy-tailed prior for scale parameters)
+    HalfCauchy = 15,
 }
 
 impl CompactDistribution {
@@ -196,6 +198,7 @@ impl CompactDistribution {
             "Binomial" => Self::binomial(info.parameters[0], info.parameters[1]),
             "NegativeBinomial" => Self::negative_binomial(info.parameters[0], info.parameters[1]),
             "InverseGamma" => Self::inverse_gamma(info.parameters[0], info.parameters[1]),
+            "HalfCauchy" => Self::half_cauchy(info.parameters[0]),
             // Special handling for Chi-square - convert to Gamma
             "ChiSquare" => {
                 // Chi-square(df) = Gamma(df/2, 0.5)
@@ -401,6 +404,20 @@ impl CompactDistribution {
         }
     }
 
+    /// Create a Half-Cauchy distribution.
+    ///
+    /// # Why `HalfCauchy` in MCMC?
+    /// Heavy-tailed prior for scale parameters, more robust than half-normal.
+    /// Commonly used in hierarchical models when outliers are expected.
+    #[inline]
+    pub const fn half_cauchy(scale: f64) -> Self {
+        Self {
+            tag: DistributionTag::HalfCauchy,
+            param1: scale,
+            param2: 0.0,
+        }
+    }
+
     /// Get the distribution type name for debugging.
     #[inline]
     pub const fn type_name(&self) -> &'static str {
@@ -420,6 +437,7 @@ impl CompactDistribution {
             DistributionTag::Binomial => "Binomial",
             DistributionTag::NegativeBinomial => "NegativeBinomial",
             DistributionTag::InverseGamma => "InverseGamma",
+            DistributionTag::HalfCauchy => "HalfCauchy",
         }
     }
 
@@ -616,6 +634,17 @@ impl CompactDistribution {
             DistributionTag::InverseGamma => {
                 // Log-normal random walk: log(θ') ~ N(log(θ), σ²)
                 // Same as Gamma since both are on (0, ∞)
+                let safe_current = current.max(1e-300);
+                let log_current = safe_current.ln();
+                let log_proposed = normal(log_current, step_size).sample(rng);
+
+                // Prevent overflow
+                log_proposed.min(700.0).exp()
+            }
+
+            DistributionTag::HalfCauchy => {
+                // Log-normal random walk for positive support
+                // Similar to Gamma and InverseGamma
                 let safe_current = current.max(1e-300);
                 let log_current = safe_current.ln();
                 let log_proposed = normal(log_current, step_size).sample(rng);
