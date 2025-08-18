@@ -65,11 +65,11 @@ sequenceDiagram
     participant MH as MetropolisHastings
     participant TC as Thread Controller
     participant CH as Chain Handler
-    
+
     U->>MH: sample(model, config)
     MH->>MH: Calculate total_work
     MH->>MH: Log configuration
-    
+
     alt Adaptive Mode
         MH->>MH: run_adaptive_chain
     else Random Scan Mode
@@ -85,7 +85,7 @@ sequenceDiagram
             CH-->>MH: ChainResult
         end
     end
-    
+
     MH->>MH: Merge results
     MH->>MH: Compute diagnostics
     MH-->>U: MCMCResult
@@ -113,7 +113,7 @@ graph TB
         B --> C[initialize_all_parameters]
         C --> D[Create parameter storage]
     end
-    
+
     subgraph "Main Loop"
         D --> E[For i in 0..total_iterations]
         E --> F{i >= warmup?}
@@ -130,7 +130,7 @@ graph TB
         N --> O
         O --> E
     end
-    
+
     subgraph "Finalization"
         E --> P[Calculate acceptance rate]
         P --> Q[Log statistics]
@@ -159,10 +159,10 @@ sequenceDiagram
     participant CTX as MCMCContext
     participant TR as ExecutionTrace
     participant MOD as Model
-    
+
     MH->>CTX: MCMCContext::with_seed_and_capacity(seed, hint)
     MH->>MOD: program(&mut ctx)
-    
+
     activate MOD
     MOD->>CTX: sample("theta", &beta(2.0, 2.0))
     Note over CTX: First execution (not replay)
@@ -170,24 +170,24 @@ sequenceDiagram
     CTX->>CTX: beta.log_prob(0.5) → -0.288
     CTX->>TR: add(SampleSite{...})
     CTX-->>MOD: Ok(0.5)
-    
+
     MOD->>CTX: observe("obs", &bernoulli(0.5), 1.0)
     CTX->>CTX: bernoulli.log_prob(1.0) → -0.693
     CTX->>TR: add observation to sum
     CTX-->>MOD: Ok(())
-    
+
     MOD-->>MH: Ok(0.5)
     deactivate MOD
-    
+
     MH->>TR: trace.iter().filter(!is_observed)
     TR-->>MH: Vec<SampleSite>
-    
+
     loop For each parameter
         MH->>MH: Create ParameterInfo
         Note over MH: Set step size by distribution type
         Note over MH: Set target acceptance rate
     end
-    
+
     MH-->>MH: (parameters, trace, output_idx)
 ```
 
@@ -200,16 +200,16 @@ graph LR
         B -->|InPlace| C[Use trace pointer]
         B -->|Clone| D[Use replay_trace]
         B -->|None| E[Fresh sample]
-        
+
         C --> F[Get existing value]
         D --> F
         E --> G[distribution.sample]
-        
+
         F --> H[Compute log_prob]
         G --> H
         H --> I[Add to trace]
     end
-    
+
     subgraph "ExecutionTrace::add"
         I --> J{is_observed?}
         J -->|Yes| K[Add to observation_sum]
@@ -226,29 +226,29 @@ graph LR
 ```mermaid
 stateDiagram-v2
     [*] --> SelectParameter
-    
+
     SelectParameter --> GetParameterInfo: uniform(0, n_params)
-    
+
     GetParameterInfo --> CheckDiscrete: get_parameter_mcmc_info()
-    
+
     CheckDiscrete --> ExactSampling: is_discrete_tractable
     CheckDiscrete --> ProposalGeneration: continuous
-    
+
     ExactSampling --> UpdateTrace: sample from exact conditional
     ProposalGeneration --> GenerateProposal: based on distribution
-    
+
     GenerateProposal --> CreateDelta: create_proposal_delta()
     CreateDelta --> EvaluateProposal: evaluate_at_parameter_with_delta()
-    
+
     EvaluateProposal --> ComputeRatio: Calculate MH ratio
     ComputeRatio --> AcceptReject: Draw u ~ Uniform(0,1)
-    
+
     AcceptReject --> Accept: u < accept_prob
     AcceptReject --> Reject: u >= accept_prob
-    
+
     Accept --> UpdateTrace: Keep new value
     Reject --> Rollback: rollback_proposal()
-    
+
     UpdateTrace --> [*]
     Rollback --> [*]
 ```
@@ -271,7 +271,7 @@ graph TD
     A[Random Selection] --> B[param_idx = uniform(0, n)]
     B --> C[Get parameter at index]
     C --> D[get_parameter_mcmc_info]
-    
+
     subgraph "Optimized Single Lookup"
         D --> E[Linear scan first 32]
         D --> F[Hash lookup if > 32]
@@ -291,19 +291,19 @@ let proposal = compact_dist.propose(current_site.value, param.step_size, &mut rn
 ```mermaid
 graph TB
     A[CompactDistribution::propose] --> B{Distribution Type}
-    
+
     B -->|Normal| C["x' = x + N(0, step²)"]
     B -->|Beta| D["logit(x') = logit(x) + N(0, step²)"]
     B -->|Gamma| E["log(x') = log(x) + N(0, step²)"]
     B -->|Bernoulli| F["x' = 1 - x"]
     B -->|Uniform| G["x' = reflect(x + N(0, step²))"]
-    
+
     C --> H[Return proposal]
     D --> I[Transform back: 1/(1+exp(-logit))]
     E --> J[Transform back: exp(log)]
     F --> H
     G --> K[Reflect at boundaries]
-    
+
     I --> H
     J --> H
     K --> H
@@ -327,34 +327,34 @@ sequenceDiagram
     participant TR as ExecutionTrace
     participant CTX as MCMCContext
     participant MOD as Model
-    
+
     MH->>TR: update_value(address, new_value, new_log_prob)
     Note over TR: In-place modification
-    
+
     MH->>TR: reset_total_log_prob()
-    
+
     MH->>CTX: MCMCContext::new()
     MH->>CTX: set_replay_trace_inplace(&mut trace)
     Note over CTX: Sets pointer, no clone!
-    
+
     MH->>MOD: program(&mut ctx)
     activate MOD
-    
+
     MOD->>CTX: sample("theta", &beta(2.0, 2.0))
     Note over CTX: Replay mode - use stored value
     CTX->>TR: get(&address) → new_value
     CTX->>CTX: beta.log_prob(new_value)
     CTX->>TR: update log_prob
     CTX-->>MOD: Ok(new_value)
-    
+
     MOD->>CTX: observe("obs", &bernoulli(new_value), 1.0)
     CTX->>CTX: bernoulli.log_prob(1.0)
     CTX->>TR: Update total_log_prob
     CTX-->>MOD: Ok(())
-    
+
     MOD-->>MH: Ok(new_value)
     deactivate MOD
-    
+
     MH->>CTX: clear_replay_mode()
     MH->>TR: total_log_prob()
     MH-->>MH: (ScalarState, delta)
@@ -386,19 +386,19 @@ graph TB
         B --> C["log_ratio = new_log_prob - old_log_prob + log_jacobian"]
         C --> D["accept_prob = min(1, exp(log_ratio))"]
     end
-    
+
     subgraph "Make Decision"
         D --> E[Draw u ~ Uniform(0,1)]
         E --> F{u < accept_prob?}
         F -->|Yes| G[Accept]
         F -->|No| H[Reject]
     end
-    
+
     subgraph "Update State"
         G --> I[Keep new value in trace]
         I --> J[Update current_log_prob]
         J --> K[Increment accepts counter]
-        
+
         H --> L[rollback_proposal(&delta)]
         L --> M[Restore old_value]
         M --> N[Restore old_log_prob]
@@ -416,7 +416,7 @@ graph LR
         C[observation_log_prob_sum]
         D[total_log_prob]
     end
-    
+
     subgraph "update_value Operation"
         E[Linear scan ≤32] --> F{Found?}
         F -->|Yes| G[Update in-place]
@@ -425,7 +425,7 @@ graph LR
         I --> G
         G --> J[Adjust total_log_prob]
     end
-    
+
     subgraph "rollback_proposal Operation"
         K[Use ProposalDelta] --> L[Restore value]
         L --> M[Restore log_prob]
@@ -444,7 +444,7 @@ if i >= config.warmup {
     if post_warmup_iter % config.thin == 0 {
         // Store primary output
         samples.push(output_site.value);
-        
+
         // Store all parameters
         for param in &parameters {
             let site = current_trace.get(&param.address)?;
@@ -462,10 +462,10 @@ graph TD
     D --> E{Thinning check}
     E -->|"iter % thin == 0"| F[Store samples]
     E -->|Skip| C
-    
+
     F --> G[Get output parameter]
     G --> H[samples.push(value)]
-    
+
     F --> I[For each parameter]
     I --> J[Get from trace]
     J --> K[Store in parameter_samples]
@@ -498,13 +498,13 @@ sequenceDiagram
     participant MH as MetropolisHastings
     participant CD as ChainDiagnostics
     participant RES as MCMCResult
-    
+
     Note over MH: All chains complete
-    
+
     MH->>MH: Extract samples from each chain
     MH->>MH: Extract parameter samples
     MH->>MH: Calculate mean acceptance rate
-    
+
     alt Multiple chains
         MH->>CD: compute(&chains)
         CD->>CD: Calculate R-hat
@@ -515,13 +515,13 @@ sequenceDiagram
         MH->>CD: default()
         CD-->>MH: Empty diagnostics
     end
-    
+
     MH->>RES: Create MCMCResult
     Note over RES: samples: Vec<f64>
     Note over RES: chains: Vec<Vec<f64>>
     Note over RES: parameter_samples: ParameterSamples
     Note over RES: diagnostics: ChainDiagnostics
-    
+
     MH-->>User: MCMCResult
 ```
 
@@ -534,13 +534,13 @@ graph TB
         B --> C[Calculate within-chain variance]
         C --> D["R-hat = sqrt((n-1)/n + B/W)"]
     end
-    
+
     subgraph "ESS Calculation"
         E[Calculate autocorrelation] --> F[Find first negative autocorr]
         F --> G[Sum autocorrelations]
         G --> H["ESS = n / (1 + 2*sum)"]
     end
-    
+
     subgraph "MCSE Calculation"
         I[Calculate batch means] --> J[Calculate batch variance]
         J --> K["MCSE = sqrt(var/n_batches)"]
@@ -553,10 +553,10 @@ graph TB
 graph TD
     A["User: mcmc.sample(model, config)"]
     A --> B["MetropolisHastings::sample()"]
-    
+
     B --> C{Adaptive?}
     C -->|No| D["run_random_scan_chain()"]
-    
+
     D --> E["initialize_all_parameters()"]
     E --> F["MCMCContext::with_seed_and_capacity()"]
     E --> G["program(&mut ctx) [initial]"]
@@ -564,25 +564,25 @@ graph TD
     G --> I["ctx.observe()"]
     H --> J["ExecutionTrace::add()"]
     I --> J
-    
+
     D --> K["Main iteration loop"]
     K --> L["uniform() for parameter selection"]
     K --> M["get_parameter_mcmc_info()"]
     K --> N["CompactDistribution::propose()"]
     K --> O["evaluate_at_parameter_with_delta()"]
-    
+
     O --> P["ExecutionTrace::update_value()"]
     O --> Q["MCMCContext::set_replay_trace_inplace()"]
     O --> R["program(&mut ctx) [replay]"]
     R --> S["ctx.sample() [replay mode]"]
     R --> T["ctx.observe() [recompute]"]
-    
+
     K --> U["Accept/Reject decision"]
     U --> V["ExecutionTrace::rollback_proposal()"]
-    
+
     D --> W["Calculate acceptance rate"]
     D --> X["Return ChainResult"]
-    
+
     B --> Y["Merge chain results"]
     B --> Z["ChainDiagnostics::compute()"]
     B --> AA["Create MCMCResult"]
@@ -598,21 +598,21 @@ gantt
     title Memory Allocation During MCMC
     dateFormat X
     axisFormat %s
-    
+
     section Initialization
     MCMCContext creation    :0, 1
     ExecutionTrace with capacity :1, 2
     Parameter storage vectors :2, 3
-    
+
     section Warmup Phase
     In-place trace updates :3, 1003
     No sample storage     :3, 1003
-    
+
     section Sampling Phase
     In-place trace updates :1003, 3003
     Sample storage (thinned) :1003, 3003
     Parameter storage      :1003, 3003
-    
+
     section Finalization
     Result aggregation    :3003, 3004
     Diagnostic computation :3004, 3005
@@ -628,25 +628,25 @@ graph LR
         C[Current values]
         D[RNG state]
     end
-    
+
     subgraph "L2 Cache (256KB)"
         E[Extended parameters]
         F[Hash map indices]
         G[Observation sum]
     end
-    
+
     subgraph "RAM"
         H[Sample storage]
         I[Multiple chains]
         J[Diagnostic buffers]
     end
-    
+
     A -.->|Hot path| B
     B -.->|Every iteration| C
     C -.->|Proposal| D
-    
+
     E -.->|Rare access| F
-    
+
     H -.->|Post-warmup only| I
     I -.->|End only| J
 ```

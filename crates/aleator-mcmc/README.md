@@ -314,7 +314,7 @@ The implementation has been verified against analytical posteriors:
 - **Beta-Bernoulli**: Matches Beta(α+s, β+f) exactly
 - **Gamma-Poisson**: Recovers Gamma(α+Σx, β+n) posterior
 
-See [MATHEMATICAL_VERIFICATION.md](docs/MATHEMATICAL_VERIFICATION.md) for complete proofs.
+See [mcmc-math.md](docs/mcmc-math.md) for complete proofs.
 
 ## Theory and References
 
