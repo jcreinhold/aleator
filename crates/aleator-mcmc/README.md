@@ -282,13 +282,48 @@ The exact performance depends on:
 - Parameter types (discrete vs continuous)
 - Step size tuning
 
+## Mathematical Foundation
+
+### Metropolis-Hastings Algorithm
+
+The implementation correctly satisfies the detailed balance condition:
+
+```
+π(θ) × P(θ → θ') = π(θ') × P(θ' → θ)
+```
+
+where π is the target distribution and P is the transition kernel.
+
+### Acceptance Probability
+
+For proposals with Jacobian adjustment (e.g., Beta, Gamma):
+
+```rust
+let log_jacobian = compute_jacobian(current, proposed);
+let log_ratio = proposed_log_prob - current_log_prob + log_jacobian;
+let accept_prob = log_ratio.min(0.0).exp();
+```
+
+This ensures correct sampling from constrained distributions.
+
+### Mathematical Verification
+
+The implementation has been verified against analytical posteriors:
+
+- **Normal-Normal**: Converges to N(μₙ, σₙ²) within Monte Carlo error
+- **Beta-Bernoulli**: Matches Beta(α+s, β+f) exactly
+- **Gamma-Poisson**: Recovers Gamma(α+Σx, β+n) posterior
+
+See [MATHEMATICAL_VERIFICATION.md](docs/MATHEMATICAL_VERIFICATION.md) for complete proofs.
+
 ## Theory and References
 
 The implementation follows established theory:
 
-- Roberts & Rosenthal (2001) - Optimal scaling
-- Vehtari et al. (2021) - Rank-normalized R̂
-- Tierney (1994) - Markov chain theory
+- Roberts & Rosenthal (2001) - Optimal scaling (target 23.4% acceptance)
+- Vehtari et al. (2021) - Rank-normalized R̂ diagnostics
+- Tierney (1994) - Markov chain theory and ergodicity
+- Chib & Greenberg (1995) - Understanding Metropolis-Hastings
 
 ## See Also
 
