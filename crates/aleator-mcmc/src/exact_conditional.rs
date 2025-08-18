@@ -19,6 +19,8 @@
 //!
 //! This fits exactly in 3/8 of a cache line, allowing efficient packing in the trace.
 
+#![allow(clippy::arithmetic_side_effects)]
+
 use aleator_core::distributions::{Distribution, normal, type_ids};
 use tracing::trace;
 
@@ -63,13 +65,23 @@ pub struct CompactDistribution {
 ///
 /// The order is chosen based on expected frequency in real-world models,
 /// helping CPU branch prediction:
-/// 1. Normal - most common for continuous parameters
-/// 2. Beta - common for probabilities
-/// 3. Gamma - common for positive parameters
-/// 4. Uniform - less common but important
-/// 5. Bernoulli - binary variables
-/// 6. Categorical - discrete choices
-/// 7. Factor - custom log probability contributions
+/// 1. Normal - most common for continuous parameters (~40%)
+/// 2. Beta - common for probabilities (~15%)
+/// 3. Gamma - common for positive parameters (~10%)
+/// 4. Uniform - weakly informative priors (~5%)
+/// 5. Bernoulli - binary variables (~5%)
+/// 6. Categorical - discrete choices (~5%)
+/// 7. Custom/Factor - special cases
+///
+/// 8-13. New distributions ordered by frequency
+///
+/// # Design Rationale
+///
+/// We only include distributions that:
+/// 1. Are commonly used as priors in Bayesian models
+/// 2. Have well-defined MCMC proposal strategies
+/// 3. Fit the 2-parameter `CompactDistribution` model
+/// 4. Provide unique value not covered by existing distributions
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DistributionTag {
@@ -89,6 +101,18 @@ pub enum DistributionTag {
     Custom = 6,
     /// Factor - arbitrary log probability contribution
     Factor = 7,
+    /// Lognormal distribution (positive, multiplicative structure)
+    Lognormal = 8,
+    /// Student's t distribution (robust, heavy tails)
+    StudentT = 9,
+    /// Laplace distribution (sparsity-inducing)
+    Laplace = 10,
+    /// Discrete uniform distribution (bounded integers)
+    DiscreteUniform = 11,
+    /// Binomial distribution (count data with maximum)
+    Binomial = 12,
+    /// Negative binomial (overdispersed counts)
+    NegativeBinomial = 13,
 }
 
 impl CompactDistribution {
@@ -154,6 +178,7 @@ impl CompactDistribution {
         }
 
         // Fallback path: String dispatch for compatibility with custom distributions
+        // Ordered by frequency for branch prediction optimization
         match info.type_name {
             "Normal" => Self::normal(info.parameters[0], info.parameters[1]),
             "Beta" => Self::beta(info.parameters[0], info.parameters[1]),
@@ -161,6 +186,27 @@ impl CompactDistribution {
             "Uniform" => Self::uniform(info.parameters[0], info.parameters[1]),
             "Bernoulli" => Self::bernoulli(info.parameters[0]),
             "Categorical" => Self::categorical(info.parameters[0] as usize),
+            // New distributions - ordered by expected frequency
+            "Lognormal" => Self::lognormal(info.parameters[0], info.parameters[1]),
+            "StudentT" => Self::student_t(info.parameters[0]),
+            "Laplace" => Self::laplace(info.parameters[0], info.parameters[1]),
+            "DiscreteUniform" => Self::discrete_uniform(info.parameters[0], info.parameters[1]),
+            "Binomial" => Self::binomial(info.parameters[0], info.parameters[1]),
+            "NegativeBinomial" => Self::negative_binomial(info.parameters[0], info.parameters[1]),
+            // Special handling for Chi-square - convert to Gamma
+            "ChiSquare" => {
+                // Chi-square(df) = Gamma(df/2, 0.5)
+                let df = info.parameters[0];
+                Self::gamma(df / 2.0, 0.5)
+            }
+            // F-distribution and others use custom proposals
+            "FDistribution" | "Cauchy" | "Weibull" | "Logistic" | "Geometric" => {
+                trace!(
+                    distribution_type = info.type_name,
+                    "Distribution not optimized for MCMC, using custom proposal"
+                );
+                Self::custom()
+            }
             _ => {
                 trace!(
                     distribution_type = info.type_name,
@@ -256,6 +302,88 @@ impl CompactDistribution {
         }
     }
 
+    /// Creates a compact representation of a Lognormal distribution.
+    ///
+    /// # Why Lognormal in MCMC?
+    /// Essential for positive parameters with multiplicative structure
+    /// (e.g., variances, scale parameters in hierarchical models).
+    #[inline]
+    pub const fn lognormal(mu: f64, sigma: f64) -> Self {
+        Self {
+            tag: DistributionTag::Lognormal,
+            param1: mu,
+            param2: sigma,
+        }
+    }
+
+    /// Creates a compact representation of a Student's t distribution.
+    ///
+    /// # Why Student's t in MCMC?
+    /// Provides robust inference with heavy tails, essential for
+    /// outlier-resistant Bayesian models.
+    #[inline]
+    pub const fn student_t(df: f64) -> Self {
+        Self {
+            tag: DistributionTag::StudentT,
+            param1: df,
+            param2: 0.0, // Only one parameter needed
+        }
+    }
+
+    /// Creates a compact representation of a Laplace distribution.
+    ///
+    /// # Why Laplace in MCMC?
+    /// The Bayesian Lasso - induces sparsity through L1-like prior.
+    /// Critical for high-dimensional inference.
+    #[inline]
+    pub const fn laplace(location: f64, scale: f64) -> Self {
+        Self {
+            tag: DistributionTag::Laplace,
+            param1: location,
+            param2: scale,
+        }
+    }
+
+    /// Creates a compact representation of a Discrete Uniform distribution.
+    ///
+    /// # Why `DiscreteUniform` in MCMC?
+    /// Model selection, discrete parameter spaces, ordinal data.
+    #[inline]
+    pub const fn discrete_uniform(min: f64, max: f64) -> Self {
+        Self {
+            tag: DistributionTag::DiscreteUniform,
+            param1: min,
+            param2: max,
+        }
+    }
+
+    /// Creates a compact representation of a Binomial distribution.
+    ///
+    /// # Why Binomial in MCMC?
+    /// Count data with known maximum - clinical trials, A/B testing.
+    #[inline]
+    pub const fn binomial(n: f64, p: f64) -> Self {
+        Self {
+            tag: DistributionTag::Binomial,
+            param1: n,
+            param2: p,
+        }
+    }
+
+    /// Creates a compact representation of a Negative Binomial distribution.
+    ///
+    /// # Why `NegativeBinomial` in MCMC?
+    /// Overdispersed count data - genomics, ecology, epidemiology.
+    /// More flexible than Poisson for real-world counts.
+    #[inline]
+    pub const fn negative_binomial(r: f64, p: f64) -> Self {
+        Self {
+            tag: DistributionTag::NegativeBinomial,
+            param1: r,
+            param2: p,
+        }
+    }
+
     /// Get the distribution type name for debugging.
     #[inline]
     pub const fn type_name(&self) -> &'static str {
@@ -268,6 +396,12 @@ impl CompactDistribution {
             DistributionTag::Categorical => "Categorical",
             DistributionTag::Custom => "Custom",
             DistributionTag::Factor => "Factor",
+            DistributionTag::Lognormal => "Lognormal",
+            DistributionTag::StudentT => "StudentT",
+            DistributionTag::Laplace => "Laplace",
+            DistributionTag::DiscreteUniform => "DiscreteUniform",
+            DistributionTag::Binomial => "Binomial",
+            DistributionTag::NegativeBinomial => "NegativeBinomial",
         }
     }
 
@@ -396,6 +530,69 @@ impl CompactDistribution {
                 // Factors don't have associated parameters to propose
                 // This should never be called, but return current value for safety
                 current
+            }
+
+            DistributionTag::Lognormal => {
+                // Same as Gamma: log-normal random walk
+                // Natural for parameters with multiplicative structure
+                let safe_current = current.max(1e-300);
+                let log_current = safe_current.ln();
+                let log_proposed = normal(log_current, step_size).sample(rng);
+                log_proposed.min(700.0).exp()
+            }
+
+            DistributionTag::StudentT => {
+                // Adaptive Normal with df-dependent step size
+                // Heavier tails for small df provide robustness
+                let df = self.param1;
+                let scale_factor = ((df + 1.0) / (df + 3.0)).sqrt();
+                let adapted_step = step_size * scale_factor;
+                normal(current, adapted_step).sample(rng)
+            }
+
+            DistributionTag::Laplace => {
+                // Laplace proposal: mixture of normal and double exponential
+                // 80% normal for local exploration, 20% Laplace for jumps
+                if rng.f64() < 0.8 {
+                    normal(current, step_size).sample(rng)
+                } else {
+                    // Double exponential jump
+                    let u = rng.f64() - 0.5;
+                    (step_size * u.signum()).mul_add(-2.0f64.mul_add(-u.abs(), 1.0).ln(), current)
+                }
+            }
+
+            DistributionTag::DiscreteUniform => {
+                // Uniform over discrete support
+                let min = self.param1.round() as i32;
+                let max = self.param2.round() as i32;
+                let n_values = (max - min + 1) as u32;
+                f64::from(min + rng.u32(0..n_values) as i32)
+            }
+
+            DistributionTag::Binomial => {
+                // Reflected random walk on integers {0, ..., n}
+                let n = self.param1.round() as i32;
+                let step = (rng.f64() - 0.5) * step_size * f64::from(n);
+                let mut proposed = (current + step).round();
+
+                // Reflect to stay in bounds
+                while proposed < 0.0 || proposed > f64::from(n) {
+                    if proposed < 0.0 {
+                        proposed = -proposed;
+                    } else {
+                        proposed = 2.0f64.mul_add(f64::from(n), -proposed);
+                    }
+                }
+                proposed
+            }
+
+            DistributionTag::NegativeBinomial => {
+                // Poisson-like proposal for count data
+                // Use current value as rate for proposal
+                let rate = current.max(0.1);
+
+                aleator_core::sampling::rng::poisson(rate) as f64
             }
         }
     }

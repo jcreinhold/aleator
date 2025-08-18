@@ -28,6 +28,8 @@
 //! symmetric proposals (like multivariate normal), the Jacobians cancel in
 //! the acceptance ratio, so we don't currently use them.
 
+#![allow(clippy::match_same_arms)]
+
 use super::exact_conditional::{CompactDistribution, DistributionTag};
 
 /// Transform a parameter value to unconstrained space.
@@ -73,6 +75,22 @@ pub fn transform_to_unconstrained(value: f64, dist: &CompactDistribution) -> f64
         }
 
         DistributionTag::Bernoulli | DistributionTag::Categorical => {
+            // Discrete distributions: no transform needed
+            value
+        }
+
+        DistributionTag::Lognormal => {
+            // Same as Gamma: log transform for positive values
+            let safe_value = value.max(1e-300);
+            safe_value.ln()
+        }
+
+        DistributionTag::StudentT | DistributionTag::Laplace => {
+            // Already on real line - no transform needed
+            value
+        }
+
+        DistributionTag::DiscreteUniform | DistributionTag::Binomial | DistributionTag::NegativeBinomial => {
             // Discrete distributions: no transform needed
             value
         }
@@ -131,6 +149,21 @@ pub fn transform_from_unconstrained(value: f64, dist: &CompactDistribution) -> f
             value
         }
 
+        DistributionTag::Lognormal => {
+            // Same as Gamma: inverse log is exp(x)
+            value.min(700.0).exp()
+        }
+
+        DistributionTag::StudentT | DistributionTag::Laplace => {
+            // Already on real line - no transform needed
+            value
+        }
+
+        DistributionTag::DiscreteUniform | DistributionTag::Binomial | DistributionTag::NegativeBinomial => {
+            // Discrete distributions: no transform needed
+            value
+        }
+
         DistributionTag::Custom => {
             // Default to identity for unknown distributions
             value
@@ -174,10 +207,21 @@ pub fn log_jacobian_adjustment(original: f64, _transformed: f64, dist: &CompactD
             -safe_std.ln() - (1.0 - safe_std).ln() - range.ln()
         }
 
+        DistributionTag::Lognormal => {
+            // Same as Gamma: log transform Jacobian
+            let safe_original = original.max(1e-300);
+            -safe_original.ln()
+        }
+
         // Identity transform for all other distributions
         DistributionTag::Normal
+        | DistributionTag::StudentT
+        | DistributionTag::Laplace
         | DistributionTag::Bernoulli
         | DistributionTag::Categorical
+        | DistributionTag::DiscreteUniform
+        | DistributionTag::Binomial
+        | DistributionTag::NegativeBinomial
         | DistributionTag::Custom
         | DistributionTag::Factor => 0.0,
     }
