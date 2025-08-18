@@ -32,6 +32,8 @@ use crate::{
     robust_evaluation::RobustEvaluator,
 };
 use aleator_linalg::{CovarianceMatrix, ParameterVector};
+// Import SIMD operations for performance optimization
+use aleator_linalg::ops::{axpy, dot, sum_of_squares};
 use tracing::{instrument, trace};
 
 /// Symplectic leapfrog integrator for Hamiltonian dynamics.
@@ -118,15 +120,9 @@ impl LeapfrogIntegrator {
         let mut momentum_half = state.momentum.clone();
         let half_step = self.step_size * 0.5;
 
-        // Add (ε/2) * gradient to momentum (correct Hamiltonian dynamics)
-        for i in 0..momentum_half.dim() {
-            if let (Some(momentum_elem), Some(gradient_val)) = (
-                momentum_half.as_mut_slice().get_mut(i),
-                state.gradient.as_slice().get(i),
-            ) {
-                *momentum_elem += half_step * gradient_val;
-            }
-        }
+        // Add (ε/2) * gradient to momentum using SIMD-optimized axpy
+        // momentum_half = 1.0 * momentum_half + half_step * gradient
+        axpy(half_step, state.gradient.as_slice(), 1.0, momentum_half.as_mut_slice());
 
         // Step 2: Full step for position using half-step momentum
         // θ₁ = θ₀ + ε M^(-1) p₁/₂
@@ -138,12 +134,9 @@ impl LeapfrogIntegrator {
         let mut workspace = aleator_linalg::workspace::Workspace::acquire(momentum_half.dim());
         let m_inv_p = mass_matrix.solve_with_workspace(momentum_half.as_slice(), &mut workspace)?;
 
-        // Update position: θ₁ = θ₀ + ε * v
-        for i in 0..position_new.dim() {
-            if let (Some(pos_elem), Some(&v_i)) = (position_new.as_mut_slice().get_mut(i), m_inv_p.get(i)) {
-                *pos_elem += self.step_size * v_i;
-            }
-        }
+        // Update position: θ₁ = θ₀ + ε * v using SIMD-optimized axpy
+        // position_new = 1.0 * position_new + step_size * v
+        axpy(self.step_size, &m_inv_p, 1.0, position_new.as_mut_slice());
 
         // Step 3: Compute gradient at new position using robust evaluator
         trace!("Computing gradient at new position: {:?}", position_new.as_slice());
@@ -158,13 +151,8 @@ impl LeapfrogIntegrator {
         // Step 4: Half step for momentum using new gradient
         // p₁ = p₁/₂ + (ε/2) ∇log π(θ₁)
         let mut momentum_new = momentum_half;
-        for i in 0..momentum_new.dim() {
-            if let (Some(momentum_elem), Some(gradient_val)) =
-                (momentum_new.as_mut_slice().get_mut(i), gradient_new.as_slice().get(i))
-            {
-                *momentum_elem += half_step * gradient_val;
-            }
-        }
+        // Use SIMD-optimized axpy: momentum_new = 1.0 * momentum_new + half_step * gradient_new
+        axpy(half_step, gradient_new.as_slice(), 1.0, momentum_new.as_mut_slice());
 
         // Step 5: Compute new energy using safe computation
         let potential_energy = -log_prob_new;
@@ -203,8 +191,8 @@ impl LeapfrogIntegrator {
 
         // Position and momentum magnitude changes for geometry analysis
         let position_magnitude_change = {
-            let old_mag = state.position.as_slice().iter().map(|x| x * x).sum::<f64>().sqrt();
-            let new_mag = new_state.position.as_slice().iter().map(|x| x * x).sum::<f64>().sqrt();
+            let old_mag = sum_of_squares(state.position.as_slice()).sqrt();
+            let new_mag = sum_of_squares(new_state.position.as_slice()).sqrt();
             if old_mag > 1e-10 {
                 (new_mag - old_mag) / old_mag
             } else {
@@ -213,8 +201,8 @@ impl LeapfrogIntegrator {
         };
 
         let momentum_magnitude_change = {
-            let old_mag = state.momentum.as_slice().iter().map(|x| x * x).sum::<f64>().sqrt();
-            let new_mag = new_state.momentum.as_slice().iter().map(|x| x * x).sum::<f64>().sqrt();
+            let old_mag = sum_of_squares(state.momentum.as_slice()).sqrt();
+            let new_mag = sum_of_squares(new_state.momentum.as_slice()).sqrt();
             if old_mag > 1e-10 {
                 (new_mag - old_mag) / old_mag
             } else {
@@ -416,12 +404,8 @@ impl LeapfrogIntegrator {
         let mut workspace = aleator_linalg::workspace::Workspace::acquire(momentum.dim());
         let v = mass_matrix.solve_with_workspace(momentum.as_slice(), &mut workspace)?;
 
-        let mut kinetic_energy = 0.0;
-        for i in 0..momentum.dim() {
-            if let (Some(&p_i), Some(&v_i)) = (momentum.as_slice().get(i), v.get(i)) {
-                kinetic_energy += p_i * v_i;
-            }
-        }
+        // Use SIMD-optimized dot product for kinetic energy computation
+        let kinetic_energy = dot(momentum.as_slice(), &v);
 
         Ok(0.5 * kinetic_energy)
     }

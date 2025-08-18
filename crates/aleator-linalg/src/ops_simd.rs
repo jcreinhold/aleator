@@ -5,7 +5,7 @@
 
 #![allow(dead_code)]
 
-use aleator_simd::linalg::{axpy_simd, dot_product_simd, scale_simd};
+use aleator_simd::linalg::{axpy_simd, dot_product_simd, scale_simd, sum_of_squares_simd};
 
 /// Compute y = a*x + b*y using SIMD acceleration where available.
 #[inline]
@@ -32,6 +32,12 @@ pub fn scale(a: f64, x: &mut [f64]) {
 pub fn copy(x: &[f64], y: &mut [f64]) {
     debug_assert_eq!(x.len(), y.len(), "Vector dimension mismatch");
     y.copy_from_slice(x);
+}
+
+/// Compute sum of squares using SIMD acceleration where available.
+#[inline]
+pub fn sum_of_squares(x: &[f64]) -> f64 {
+    sum_of_squares_simd(x)
 }
 
 /// SIMD-optimized matrix-vector multiply: y = alpha * A * x + beta * y.
