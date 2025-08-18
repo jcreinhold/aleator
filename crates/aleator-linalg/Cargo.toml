@@ -23,7 +23,7 @@ approx = { workspace = true }
 criterion = { workspace = true }
 
 [features]
-default = ["std", "simd"]
+default = ["simd", "std"]
 simd = ["dep:aleator-simd"]
 std = ["thiserror/std"]
 
@@ -38,3 +38,7 @@ name = "bench_linalg_comprehensive"
 [[bench]]
 harness = false
 name = "bench_simd_comparison"
+
+[[bench]]
+harness = false
+name = "bench_large_variant_comparison"

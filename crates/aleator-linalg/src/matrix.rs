@@ -13,7 +13,7 @@
 //! - Need regularization during warmup
 
 use super::cholesky::{cholesky_decompose_packed, cholesky_decompose_regularized};
-use super::ops::add_diagonal;
+use super::ops::{add_diagonal, solve_triangular};
 use super::vector::ParameterVector;
 use super::workspace::Workspace;
 use crate::error::LinalgError;
@@ -620,38 +620,12 @@ impl CovarianceMatrix {
                 let y = &mut workspace.vec1[..dim];
                 let x = &mut workspace.vec2[..dim];
 
+                // Use SIMD-optimized triangular solve
                 // Forward substitution: L * y = v
-                for i in 0..dim {
-                    let mut sum = v.get(i).copied().unwrap_or(0.0);
-                    for j in 0..i {
-                        let idx = i * dim + j;
-                        if let Some(&l_ij) = chol.get(idx) {
-                            sum -= l_ij * y.get(j).copied().unwrap_or(0.0);
-                        }
-                    }
-                    let idx_ii = i * dim + i;
-                    if let Some(&l_ii) = chol.get(idx_ii) {
-                        if l_ii.abs() < f64::EPSILON {
-                            return Err(LinalgError::DecompositionFailed("Singular matrix in Cholesky solve"));
-                        }
-                        y[i] = sum / l_ii;
-                    }
-                }
+                solve_triangular(chol, v, y, dim, true);
 
                 // Backward substitution: L^T * x = y
-                for i in (0..dim).rev() {
-                    let mut sum = y.get(i).copied().unwrap_or(0.0);
-                    for j in (i + 1)..dim {
-                        let idx = j * dim + i; // L^T[i,j] = L[j,i]
-                        if let Some(&l_ji) = chol.get(idx) {
-                            sum -= l_ji * x.get(j).copied().unwrap_or(0.0);
-                        }
-                    }
-                    let idx_ii = i * dim + i;
-                    if let Some(&l_ii) = chol.get(idx_ii) {
-                        x[i] = sum / l_ii;
-                    }
-                }
+                solve_triangular(chol, y, x, dim, false);
 
                 Ok(x.to_vec())
             }
