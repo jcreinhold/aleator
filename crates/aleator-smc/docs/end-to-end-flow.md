@@ -654,7 +654,7 @@ graph TB
         E -->|No| G[Store in sites]
 
         G --> H[Consolidate for cloning]
-        H --> I[O(1) clone operation]
+        H --> I[Clone operation]
 
         I --> J[Replay mode]
         J --> K[Get values by address]
