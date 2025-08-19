@@ -4,11 +4,11 @@
 //! discrete parameters with small support, which is more efficient than
 //! proposal-based updates.
 
-use crate::context::MCMCContext;
-use crate::error::InferenceError;
-use crate::parameter::ParameterInfo;
-use crate::proposal::evaluate_at_parameter;
-use crate::trace::ExecutionTrace;
+use super::parameter::ParameterInfo;
+use super::proposal::evaluate_at_parameter;
+use crate::api::error::InferenceError;
+use crate::engine::context::MCMCContext;
+use crate::engine::trace::ExecutionTrace;
 use aleator_core::ContextError;
 use tracing::{debug, trace, warn};
 

@@ -4,12 +4,13 @@
 //! tunes all parameters for optimal performance without user intervention.
 
 use super::ram::RobustAdaptiveMetropolis;
-use crate::auto_tuning::{AutoTuningConfig, StepSizeAdapter, find_optimal_step_size};
-use crate::config::MCMCConfig;
-use crate::context::MCMCContext;
-use crate::error::{InferenceError, ProgramExecutionError};
-use crate::trace::ExecutionTrace;
-use crate::transforms::{transform_from_unconstrained, transform_to_unconstrained};
+use crate::algorithm::auto_tuning::{AutoTuningConfig, StepSizeAdapter, find_optimal_step_size};
+use crate::api::config::MCMCConfig;
+use crate::api::error::{InferenceError, ProgramExecutionError};
+use crate::engine::context::MCMCContext;
+use crate::engine::distributions::compact::CompactDistribution;
+use crate::engine::distributions::transforms::{transform_from_unconstrained, transform_to_unconstrained};
+use crate::engine::trace::ExecutionTrace;
 use aleator_core::distributions::{Distribution, uniform};
 use aleator_core::sampling::new_rng_seeded;
 use aleator_core::{Address, ContextError};
@@ -292,7 +293,7 @@ where
 fn extract_parameters(
     trace: &ExecutionTrace,
     addresses: &[Address],
-) -> Result<(ParameterVector, Vec<crate::exact_conditional::CompactDistribution>), InferenceError> {
+) -> Result<(ParameterVector, Vec<CompactDistribution>), InferenceError> {
     let n = addresses.len();
     let mut values = ParameterVector::zeros(n);
     let mut distributions = Vec::with_capacity(n);
@@ -314,7 +315,7 @@ fn update_all_parameters(
     trace: &mut ExecutionTrace,
     addresses: &[Address],
     values: &[f64],
-    distributions: &[crate::exact_conditional::CompactDistribution],
+    distributions: &[CompactDistribution],
 ) -> Result<(), InferenceError> {
     for (i, addr) in addresses.iter().enumerate() {
         let dist = distributions

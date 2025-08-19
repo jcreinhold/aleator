@@ -3,8 +3,8 @@
 //! This module provides parameter state tracking and intelligent initialization
 //! for Random Scan Metropolis-Hastings and adaptive algorithms.
 
-use crate::exact_conditional::CompactDistribution;
-use crate::types::SampleSite;
+use crate::engine::distributions::compact::CompactDistribution;
+use crate::engine::types::SampleSite;
 use aleator_core::Address;
 use tracing::{debug, trace};
 

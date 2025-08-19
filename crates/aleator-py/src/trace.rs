@@ -3,7 +3,7 @@
 //! This module provides simplified trace representations for Python bindings.
 //! All traces use native backend with direct f64 values for optimal performance.
 
-use aleator::metropolis_hastings::trace::ExecutionTrace as RustTrace;
+use aleator::metropolis_hastings::engine::trace::ExecutionTrace as RustTrace;
 use fxhash::FxHashMap;
 use pyo3::prelude::*;
 

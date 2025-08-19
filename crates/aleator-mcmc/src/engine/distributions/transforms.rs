@@ -30,7 +30,7 @@
 
 #![allow(clippy::match_same_arms)]
 
-use super::exact_conditional::{CompactDistribution, DistributionTag};
+use super::compact::{CompactDistribution, DistributionTag};
 
 /// Transform a parameter value to unconstrained space.
 ///

@@ -8,9 +8,9 @@
 
 use aleator_core::IntoAddress;
 use aleator_core::distributions::{bernoulli, beta, normal};
-use aleator_mcmc::exact_conditional::CompactDistribution;
-use aleator_mcmc::trace::ExecutionTrace;
-use aleator_mcmc::types::SampleSite;
+use aleator_mcmc::engine::distributions::compact::CompactDistribution;
+use aleator_mcmc::engine::trace::ExecutionTrace;
+use aleator_mcmc::engine::types::SampleSite;
 use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use approx::{assert_relative_eq, assert_relative_ne};
 

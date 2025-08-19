@@ -1,6 +1,6 @@
 //! Configuration for Metropolis-Hastings MCMC algorithm.
 
-use crate::error::InferenceError;
+use super::error::InferenceError;
 
 /// Configuration for Metropolis-Hastings MCMC algorithm.
 ///

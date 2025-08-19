@@ -38,6 +38,7 @@
 //! - Leverage in-place replay for MCMC proposal evaluation
 
 // Import from sibling modules
+use super::distributions::compact::CompactDistribution;
 use super::parameter_store::ParameterStore;
 use super::trace::{AllocationStats, ExecutionTrace};
 use super::types::SampleSite;
@@ -256,9 +257,7 @@ impl MCMCContext {
                             address: full_address,
                             value,
                             log_prob,
-                            distribution: super::exact_conditional::CompactDistribution::from_distribution(
-                                distribution,
-                            ),
+                            distribution: CompactDistribution::from_distribution(distribution),
                             is_observed: false,
                         };
 
@@ -288,7 +287,7 @@ impl MCMCContext {
                     address: full_address,
                     value,
                     log_prob,
-                    distribution: super::exact_conditional::CompactDistribution::from_distribution(distribution),
+                    distribution: CompactDistribution::from_distribution(distribution),
                     is_observed: false,
                 };
 
@@ -313,7 +312,7 @@ impl MCMCContext {
                 address: full_address,
                 value,
                 log_prob,
-                distribution: super::exact_conditional::CompactDistribution::from_distribution(distribution),
+                distribution: CompactDistribution::from_distribution(distribution),
                 is_observed: false,
             };
 
@@ -375,7 +374,7 @@ impl MCMCContext {
                 address: full_address,
                 value: observed_value,
                 log_prob,
-                distribution: super::exact_conditional::CompactDistribution::from_distribution(distribution),
+                distribution: CompactDistribution::from_distribution(distribution),
                 is_observed: true,
             };
 
@@ -642,7 +641,7 @@ impl MCMCContext {
                     address: full_address,
                     value: 0.0, // Factors don't have values
                     log_prob,
-                    distribution: super::exact_conditional::CompactDistribution::factor(),
+                    distribution: CompactDistribution::factor(),
                     is_observed: false, // Factors are neither sampled nor observed
                 };
 
@@ -726,7 +725,7 @@ impl MCMCContext {
             );
 
             // Create CompactDistribution once for all observations
-            let compact_dist = super::exact_conditional::CompactDistribution::from_distribution(distribution);
+            let compact_dist = CompactDistribution::from_distribution(distribution);
 
             // Add individual observations to trace
             for (i, (&value, &log_prob)) in values.iter().zip(&log_probs).enumerate() {

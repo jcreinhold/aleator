@@ -3,7 +3,7 @@
 //! This module provides configuration options for various adaptive MCMC methods,
 //! allowing users to tune parameters for their specific problems.
 
-use crate::error::InferenceError;
+use crate::api::error::InferenceError;
 
 /// Configuration for the Robust Adaptive Metropolis (RAM) algorithm.
 ///

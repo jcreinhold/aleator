@@ -13,13 +13,13 @@
 
 use super::config::AdaptiveMode;
 use super::ram::RobustAdaptiveMetropolis;
-use crate::config::MCMCConfig;
-use crate::context::MCMCContext;
-use crate::error::{InferenceError, ProgramExecutionError};
-use crate::exact_conditional::CompactDistribution;
-use crate::trace::ExecutionTrace;
-use crate::transforms::{transform_from_unconstrained, transform_to_unconstrained};
-use crate::types::ProposalDelta;
+use crate::api::config::MCMCConfig;
+use crate::api::error::{InferenceError, ProgramExecutionError};
+use crate::engine::context::MCMCContext;
+use crate::engine::distributions::compact::CompactDistribution;
+use crate::engine::distributions::transforms::{transform_from_unconstrained, transform_to_unconstrained};
+use crate::engine::trace::ExecutionTrace;
+use crate::engine::types::ProposalDelta;
 use aleator_core::sampling::new_rng_seeded;
 use aleator_core::{Address, ContextError};
 use aleator_linalg::vector::{ParameterVector, ParameterVectorView};

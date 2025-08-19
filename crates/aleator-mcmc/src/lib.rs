@@ -35,44 +35,46 @@
 
 pub mod adaptive;
 pub mod algorithm;
-pub mod auto_tuning;
-pub mod chain;
-pub mod config;
-pub mod context;
-pub mod error;
-pub mod exact;
-pub mod exact_conditional;
-pub mod multivariate;
-pub mod parameter;
-pub mod parameter_store;
-pub mod proposal;
-pub mod result;
-pub mod trace;
-pub mod traits;
-pub mod transforms;
-pub mod types;
+pub mod api;
+pub mod engine;
 
-// Public API exports
-pub use adaptive::{AdaptiveMode, RAMConfig};
-pub use algorithm::MetropolisHastings;
-pub use config::{InitMethod, MCMCConfig};
-pub use context::MCMCContext;
-pub use error::InferenceError;
-pub use parameter_store::ParameterStore;
-pub use result::{InferenceResult, MCMCResult};
-pub use trace::ExecutionTrace;
-pub use traits::MCMCSampler;
+// Public API exports - Core types users interact with frequently
+pub use algorithm::core::MetropolisHastings;
+pub use api::config::{InitMethod, MCMCConfig};
+pub use api::error::InferenceError;
+pub use api::result::{InferenceDiagnostics, InferenceResult, MCMCResult, ParameterMetadata, ParameterSamples};
+pub use api::sampler::MCMCSampler;
+pub use engine::context::MCMCContext;
+
+// Adaptive MCMC types
+pub use adaptive::{AdaptiveMode, RAMConfig, RAMConfigBuilder, RobustAdaptiveMetropolis};
+pub use algorithm::auto_tuning::AutoTuningConfig;
+
+// Less commonly used but available at root for convenience
+pub use engine::parameter_store::ParameterStore;
+pub use engine::trace::ExecutionTrace;
 
 // Re-export core types for convenience
 pub use aleator_core::{Address, ContextError, IntoAddress, Program, auto};
 
 /// Prelude module with common imports for MCMC users.
+///
+/// Import this to get all commonly used types in scope:
+/// ```ignore
+/// use aleator_mcmc::prelude::*;
+/// ```
 pub mod prelude {
+    // Core MCMC types
     pub use crate::{
-        AdaptiveMode, InferenceError, InferenceResult, InitMethod, MCMCConfig, MCMCContext, MetropolisHastings,
-        RAMConfig, auto,
+        InferenceError, InferenceResult, InitMethod, MCMCConfig, MCMCContext, MCMCResult, MetropolisHastings,
+        ParameterSamples,
     };
-    pub use aleator_core::{Context, Program};
+
+    // Adaptive MCMC
+    pub use crate::{AdaptiveMode, RAMConfig};
+
+    // From aleator_core
+    pub use aleator_core::{Context, Program, auto};
 }
 
 #[cfg(test)]

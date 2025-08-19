@@ -3,12 +3,12 @@
 //! This module implements the core proposal mechanisms for Metropolis-Hastings
 //! including normal proposals, bounded proposals, and exact discrete sampling.
 
-use crate::context::MCMCContext;
-use crate::error::{InferenceError, ParameterNotFoundError, ProgramExecutionError};
-use crate::exact_conditional::CompactDistribution;
-use crate::trace::ExecutionTrace;
-use crate::traits::ScalarState;
-use crate::types::ProposalDelta;
+use crate::api::error::{InferenceError, ParameterNotFoundError, ProgramExecutionError};
+use crate::engine::context::MCMCContext;
+use crate::engine::distributions::compact::CompactDistribution;
+use crate::engine::trace::ExecutionTrace;
+use crate::engine::types::ProposalDelta;
+use crate::engine::types::ScalarState;
 use aleator_core::{Address, ContextError};
 use tracing::{debug, trace};
 

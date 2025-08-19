@@ -21,6 +21,7 @@
 //! Therefore, we store only what MCMC actually needs: parameter values and the total
 //! log probability. Observations contribute a pre-computed constant sum.
 
+use super::distributions::compact::CompactDistribution;
 use super::types::{ProposalDelta, SampleSite};
 use aleator_core::Address;
 use aleator_core::ContextError;
@@ -90,7 +91,7 @@ pub struct ExecutionTrace {
     ///
     /// The compact distribution is 24 bytes and stores all parameters
     /// needed for mathematically optimal proposals.
-    parameters: SmallVec<[(Address, f64, f64, super::exact_conditional::CompactDistribution); INLINE_PARAM_CAPACITY]>,
+    parameters: SmallVec<[(Address, f64, f64, CompactDistribution); INLINE_PARAM_CAPACITY]>,
 
     /// Index for O(1) parameter lookup when exceeding inline capacity.
     ///
@@ -209,13 +210,7 @@ impl ExecutionTrace {
     /// Most probabilistic models have fewer than 32 parameters (empirically verified).
     /// By deferring index creation until needed, we eliminate unnecessary allocations
     /// and keep the entire trace in L1 cache for the common case.
-    fn add_parameter(
-        &mut self,
-        address: Address,
-        value: f64,
-        log_prob: f64,
-        compact_dist: super::exact_conditional::CompactDistribution,
-    ) {
+    fn add_parameter(&mut self, address: Address, value: f64, log_prob: f64, compact_dist: CompactDistribution) {
         let idx = self.parameters.len();
         self.parameters.push((address, value, log_prob, compact_dist));
 
@@ -258,10 +253,7 @@ impl ExecutionTrace {
     /// - First 32 parameters: O(1) linear scan (all in L1 cache)
     /// - Beyond 32: O(1) hash lookup then direct access
     #[inline]
-    fn get_parameter(
-        &self,
-        address: &Address,
-    ) -> Option<&(Address, f64, f64, super::exact_conditional::CompactDistribution)> {
+    fn get_parameter(&self, address: &Address) -> Option<&(Address, f64, f64, CompactDistribution)> {
         // Fast path: linear scan for first 32 (likely to find it)
         for param in self.parameters.iter().take(INLINE_PARAM_CAPACITY) {
             if &param.0 == address {
@@ -467,7 +459,7 @@ impl ExecutionTrace {
     /// This enables mathematically optimal MCMC proposals with full
     /// access to distribution parameters while maintaining cache efficiency.
     #[inline]
-    pub fn get_compact_distribution(&self, address: &Address) -> Option<super::exact_conditional::CompactDistribution> {
+    pub fn get_compact_distribution(&self, address: &Address) -> Option<CompactDistribution> {
         self.get_parameter(address).map(|(_, _, _, compact_dist)| *compact_dist)
     }
 
@@ -505,7 +497,7 @@ impl ExecutionTrace {
     pub fn get_parameter_mcmc_info(
         &self,
         address: &Address,
-    ) -> Option<(SampleSite, super::exact_conditional::CompactDistribution, ProposalDelta)> {
+    ) -> Option<(SampleSite, CompactDistribution, ProposalDelta)> {
         aleator_core::profile_zone!("get_mcmc_info", {
             self.get_parameter(address)
                 .map(|(addr, value, log_prob, compact_dist)| {
@@ -541,12 +533,10 @@ impl ExecutionTrace {
     ///
     /// Returns simplified statistics for the separate worlds implementation.
     pub fn allocation_stats(&self) -> AllocationStats {
-        let param_memory = self.parameters.len().saturating_mul(std::mem::size_of::<(
-            Address,
-            f64,
-            f64,
-            super::exact_conditional::CompactDistribution,
-        )>());
+        let param_memory =
+            self.parameters
+                .len()
+                .saturating_mul(std::mem::size_of::<(Address, f64, f64, CompactDistribution)>());
         let index_memory = self.parameter_index.as_ref().map_or(0, |idx| {
             idx.capacity().saturating_mul(std::mem::size_of::<(Address, usize)>())
         });
@@ -612,7 +602,6 @@ mod tests {
     use aleator_core::IntoAddress;
 
     fn make_site(address: &str, value: f64, log_prob: f64, is_observed: bool) -> SampleSite {
-        use crate::exact_conditional::CompactDistribution;
         SampleSite {
             address: address.into_address(),
             value,

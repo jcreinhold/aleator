@@ -11,7 +11,7 @@ use aleator_core::IntoAddress;
 use aleator_core::distributions::{bernoulli, beta, gamma, normal};
 use aleator_diagnostics::ChainDiagnostics;
 use aleator_mcmc::MCMCResult;
-use aleator_mcmc::result::{InferenceDiagnostics, ParameterMetadata, ParameterSamples};
+use aleator_mcmc::api::result::{InferenceDiagnostics, ParameterMetadata, ParameterSamples};
 use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 
 // ==============================================================================

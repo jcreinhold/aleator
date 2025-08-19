@@ -7,7 +7,7 @@ use crate::distributions::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormal
 use crate::error::context_error_to_pyerr;
 use crate::trace::PyExecutionTrace;
 use aleator::metropolis_hastings::MCMCContext as RustContext;
-use aleator::metropolis_hastings::trace::ExecutionTrace;
+use aleator::metropolis_hastings::engine::trace::ExecutionTrace;
 use pyo3::exceptions::{PyRuntimeError, PyTypeError};
 use pyo3::prelude::*;
 use std::sync::{Arc, Mutex};

@@ -1,5 +1,6 @@
 //! Common types used across the context module.
 
+use crate::engine::distributions::compact::CompactDistribution;
 use aleator_core::Address;
 
 /// A single sample site in the execution trace.
@@ -26,7 +27,7 @@ pub struct SampleSite {
     /// The distribution for this site.
     /// For parameters: enables optimal MCMC proposals
     /// For observations: could be used for posterior predictive checks
-    pub distribution: super::exact_conditional::CompactDistribution,
+    pub distribution: CompactDistribution,
 
     /// Whether this site was observed (vs sampled).
     pub is_observed: bool,
@@ -51,4 +52,23 @@ pub struct ProposalDelta {
     pub old_log_prob: f64,
     /// Total log probability of the trace before proposal
     pub old_total_log_prob: f64,
+}
+
+/// Scalar-based state for internal MCMC computations.
+///
+/// This represents the current state of a parameter during MCMC sampling,
+/// working directly with f64 values for optimal performance.
+#[derive(Debug, Clone)]
+pub struct ScalarState {
+    /// Parameter value
+    pub value: f64,
+    /// Log probability density
+    pub log_prob: f64,
+}
+
+impl ScalarState {
+    /// Creates a new scalar state.
+    pub const fn new(value: f64, log_prob: f64) -> Self {
+        Self { value, log_prob }
+    }
 }

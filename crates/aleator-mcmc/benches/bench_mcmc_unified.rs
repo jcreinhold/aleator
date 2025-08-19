@@ -28,7 +28,7 @@
 
 use aleator_core::distributions::{Distribution, bernoulli, beta, categorical, gamma, normal, uniform};
 use aleator_core::sampling::new_rng_seeded;
-use aleator_mcmc::exact_conditional::CompactDistribution;
+use aleator_mcmc::engine::distributions::compact::CompactDistribution;
 use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;

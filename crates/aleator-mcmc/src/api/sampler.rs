@@ -1,7 +1,7 @@
 //! Common traits and interfaces for MCMC algorithms.
 
-use super::context::MCMCContext;
-use super::{InferenceError, MCMCConfig, MCMCResult};
+use super::{config::MCMCConfig, error::InferenceError, result::MCMCResult};
+use crate::engine::context::MCMCContext;
 use aleator_core::ContextError;
 
 /// Trait for MCMC sampling algorithms.
@@ -42,23 +42,4 @@ pub trait MCMCSampler {
     ) -> Result<Vec<f64>, InferenceError>
     where
         F: Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync;
-}
-
-/// Scalar-based state for internal MCMC computations.
-///
-/// This represents the current state of a parameter during MCMC sampling,
-/// working directly with f64 values for optimal performance.
-#[derive(Debug, Clone)]
-pub struct ScalarState {
-    /// Parameter value
-    pub value: f64,
-    /// Log probability density
-    pub log_prob: f64,
-}
-
-impl ScalarState {
-    /// Creates a new scalar state.
-    pub const fn new(value: f64, log_prob: f64) -> Self {
-        Self { value, log_prob }
-    }
 }

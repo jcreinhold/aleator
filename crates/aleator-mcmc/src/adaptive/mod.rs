@@ -5,6 +5,7 @@
 
 pub mod chain;
 pub mod config;
+pub mod multivariate_proposal;
 pub mod ram;
 pub mod tuned;
 
@@ -12,4 +13,4 @@ pub mod tuned;
 pub use chain::run_adaptive_chain;
 pub use config::{AdaptiveMode, RAMConfig, RAMConfigBuilder};
 pub use ram::RobustAdaptiveMetropolis;
-pub use tuned::*;
+pub use tuned::run_tuned_adaptive_chain;

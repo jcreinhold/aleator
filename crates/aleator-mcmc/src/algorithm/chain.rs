@@ -3,13 +3,13 @@
 //! This module contains the core chain execution logic for Random Scan
 //! Metropolis-Hastings, including initialization and the main sampling loop.
 
-use crate::config::{InitMethod, MCMCConfig};
-use crate::context::MCMCContext;
-use crate::error::{InferenceError, ParameterNotFoundError, ProgramExecutionError};
-use crate::exact::sample_discrete_exact;
-use crate::parameter::ParameterInfo;
-use crate::proposal::{clamp_to_distribution_bounds, evaluate_at_parameter_with_delta};
-use crate::trace::ExecutionTrace;
+use super::exact::sample_discrete_exact;
+use super::parameter::ParameterInfo;
+use super::proposal::{clamp_to_distribution_bounds, evaluate_at_parameter_with_delta};
+use crate::api::config::{InitMethod, MCMCConfig};
+use crate::api::error::{InferenceError, ParameterNotFoundError, ProgramExecutionError};
+use crate::engine::context::MCMCContext;
+use crate::engine::trace::ExecutionTrace;
 use aleator_core::distributions::{Distribution, uniform};
 use aleator_core::sampling::new_rng_seeded;
 use aleator_core::{Address, ContextError};

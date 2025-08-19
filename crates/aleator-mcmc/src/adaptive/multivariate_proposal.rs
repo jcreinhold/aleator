@@ -15,7 +15,7 @@
 //! Random Scan MH updates one parameter at a time, leading to O(1/d²) ESS scaling.
 //! Multivariate proposals update all parameters jointly, achieving O(1/d) scaling.
 
-use super::error::InferenceError;
+use crate::api::error::InferenceError;
 use aleator_core::{Distribution, distributions::normal};
 use aleator_linalg::{
     cholesky::{apply_lower_triangular, apply_lower_triangular_packed},

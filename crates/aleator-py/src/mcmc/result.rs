@@ -2,7 +2,7 @@
 
 use crate::mcmc::diagnostics::PyChainDiagnostics;
 use aleator::metropolis_hastings::MCMCResult as RustMCMCResult;
-use aleator::metropolis_hastings::result::ParameterSamples;
+use aleator::metropolis_hastings::api::result::ParameterSamples;
 use numpy::{IntoPyArray, PyArray1};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;

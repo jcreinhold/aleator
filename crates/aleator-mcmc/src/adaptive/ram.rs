@@ -4,7 +4,7 @@
 //! both the scale and shape of the proposal distribution during sampling.
 
 use super::config::RAMConfig;
-use crate::error::InferenceError;
+use crate::api::error::InferenceError;
 use aleator_core::{Distribution, distributions::normal};
 use aleator_linalg::{
     cholesky::{apply_lower_triangular, apply_lower_triangular_packed},
