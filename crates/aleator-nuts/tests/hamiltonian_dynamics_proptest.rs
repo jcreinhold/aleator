@@ -62,7 +62,7 @@ use aleator_autodiff::{GradientContext, api::distributions::normal};
 use aleator_core::{ContextError, Program, auto};
 use aleator_linalg::{CovarianceMatrix, ParameterVector};
 use aleator_nuts::NUTSAutodiffAdapter;
-use aleator_nuts::{DualAveraging, HamiltonianState, LeapfrogIntegrator, LogProbabilityModel, TreeBuilder};
+use aleator_nuts::{DualAveraging, HamiltonianState, IterativeTreeBuilder, LeapfrogIntegrator, LogProbabilityModel};
 use proptest::prelude::*;
 
 /// Test model: Multivariate normal for testing Hamiltonian dynamics
@@ -472,35 +472,24 @@ fn test_aleator_tree_building() {
         .expect("Failed to create initial state");
 
     // Create tree builder
-    let energy_threshold = initial_state.energy;
-    let mut tree_builder = TreeBuilder::new(energy_threshold);
+    let energy_threshold = 1000.0; // Standard energy threshold
+    let mut tree_builder = IterativeTreeBuilder::new(3, energy_threshold); // max depth 3
 
-    // Build tree with max depth 3
-    let tree_result = tree_builder
-        .build(
-            initial_state,
-            &integrator,
-            &adapter,
-            3, // max depth
-        )
+    // Build tree
+    let tree_info = tree_builder
+        .build_tree(&initial_state, &integrator, &adapter, &mass_matrix)
         .expect("Tree building failed");
 
     // Check tree diagnostics
-    assert!(
-        tree_result.diagnostics.n_states > 0,
-        "Tree should have at least one state"
-    );
+    assert!(tree_info.num_proposals > 0, "Tree should have at least one proposal");
 
-    assert!(
-        tree_result.diagnostics.tree_depth <= 3,
-        "Tree depth should not exceed max depth"
-    );
+    assert!(tree_info.depth <= 3, "Tree depth should not exceed max depth");
 
     // Tree should stop on U-turn or max depth
-    assert!(
-        tree_result.diagnostics.tree_depth > 0,
-        "Tree should reach max depth or detect U-turn"
-    );
+    assert!(tree_info.depth > 0, "Tree should reach max depth or detect U-turn");
 
-    println!("Tree diagnostics: {:?}", tree_result.diagnostics);
+    println!(
+        "Tree info: depth={}, proposals={}, turning={}",
+        tree_info.depth, tree_info.num_proposals, tree_info.turning
+    );
 }

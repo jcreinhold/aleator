@@ -149,7 +149,6 @@ pub mod sampler;
 pub mod step_size_finder;
 pub mod trajectory;
 pub mod transforms;
-pub mod tree;
 
 // Re-export main API for convenient use
 pub use diagnostics::{MultiChainDiagnostics, QualityWarning, SamplingMonitor};
@@ -169,7 +168,6 @@ pub use sampler::{
     InitializationStrategy, NutsConfig, NutsDiagnostics, NutsSampleInfo, NutsSampler, NutsSamplingResults,
 };
 pub use step_size_finder::{find_reasonable_step_size, validate_step_size};
-pub use tree::{TreeBuilder, TreeDiagnostics, TreeResult};
 
 // Re-export from algorithm module for consistent API
 pub use algorithm::{

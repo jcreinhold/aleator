@@ -10,7 +10,7 @@ use aleator_core::{ContextError, Program};
 use aleator_core::{auto, auto_indexed};
 use aleator_linalg::ParameterVector;
 use aleator_nuts::NUTSAutodiffAdapter;
-use aleator_nuts::{LogProbabilityModel, TreeBuilder};
+use aleator_nuts::{IterativeTreeBuilder, LogProbabilityModel};
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 use std::sync::Arc;
@@ -93,7 +93,7 @@ fn bench_fast_tree_builder(c: &mut Criterion) {
     // TreeBuilder creation doesn't depend on dimensions, just energy threshold
     group.bench_with_input(BenchmarkId::new("create", 1000), &1000.0, |b, &energy_threshold| {
         b.iter(|| {
-            let builder = TreeBuilder::new(energy_threshold);
+            let builder = IterativeTreeBuilder::new(10, energy_threshold);
             black_box(builder);
         });
     });

@@ -15,7 +15,7 @@
 #![allow(clippy::indexing_slicing)]
 
 use aleator::linalg::{CovarianceMatrix, ParameterVector};
-use aleator::nuts::{HamiltonianState, LeapfrogIntegrator, LogProbabilityModel, TreeBuilder};
+use aleator::nuts::{HamiltonianState, IterativeTreeBuilder, LeapfrogIntegrator, LogProbabilityModel};
 use aleator_profiling::common;
 use pprof::protos::Message;
 use std::fs::File;
@@ -53,9 +53,9 @@ fn profile_tree_building(
 
     // Create model and tree builder
     let model = QuadraticModel { dimension };
-    let mut tree_builder = TreeBuilder::new(1000.0); // Energy threshold for divergence
+    let mut tree_builder = IterativeTreeBuilder::new(10, 1000.0); // Energy threshold for divergence
     let mass_matrix = CovarianceMatrix::identity(dimension);
-    let integrator = LeapfrogIntegrator::new(0.1, mass_matrix)?; // Small step size
+    let integrator = LeapfrogIntegrator::new(0.1, mass_matrix.clone())?; // Small step size
 
     // Create initial state
     let initial_position = ParameterVector::zeros(dimension);
@@ -80,12 +80,7 @@ fn profile_tree_building(
     // Warmup
     println!("Warming up...");
     for _ in 0..100 {
-        let _ = tree_builder.build(
-            initial_state.clone(),
-            &integrator,
-            &model,
-            5, // max_tree_depth
-        );
+        let _ = tree_builder.build_tree(&initial_state, &integrator, &model, &mass_matrix.clone());
     }
 
     // Start profiling
@@ -111,16 +106,11 @@ fn profile_tree_building(
         );
 
         // Build trajectory
-        let result = tree_builder.build(
-            state,
-            &integrator,
-            &model,
-            8, // max_tree_depth
-        )?;
+        let result = tree_builder.build_tree(&state, &integrator, &model, &mass_matrix)?;
 
-        total_tree_depth += result.diagnostics.tree_depth;
-        total_leapfrog += result.diagnostics.n_leapfrog;
-        if result.diagnostics.divergent {
+        total_tree_depth += result.depth;
+        total_leapfrog += result.num_proposals;
+        if result.diverging {
             divergences += 1;
         }
 
@@ -168,9 +158,9 @@ fn profile_scaling() -> Result<(), Box<dyn std::error::Error>> {
         let start = Instant::now();
 
         let model = QuadraticModel { dimension: dim };
-        let mut tree_builder = TreeBuilder::new(1000.0);
+        let mut tree_builder = IterativeTreeBuilder::new(10, 1000.0);
         let mass_matrix = CovarianceMatrix::identity(dim);
-        let integrator = LeapfrogIntegrator::new(0.1, mass_matrix).unwrap();
+        let integrator = LeapfrogIntegrator::new(0.1, mass_matrix.clone()).unwrap();
 
         for _ in 0..trajectories_per_dim {
             let position = ParameterVector::zeros(dim);
@@ -186,7 +176,7 @@ fn profile_scaling() -> Result<(), Box<dyn std::error::Error>> {
                 energy: 0.5f64.mul_add(momentum.as_slice().iter().map(|&p| p * p).sum::<f64>(), -log_prob),
             };
 
-            let _ = tree_builder.build(state, &integrator, &model, 5);
+            let _ = tree_builder.build_tree(&state, &integrator, &model, &mass_matrix);
         }
 
         let elapsed = start.elapsed();
@@ -207,9 +197,9 @@ fn profile_memory_efficiency() -> Result<(), Box<dyn std::error::Error>> {
     // The TreeBuilder should have fixed memory usage regardless of tree depth
     let dim = 10;
     let model = QuadraticModel { dimension: dim };
-    let mut tree_builder = TreeBuilder::new(1000.0);
+    let mut tree_builder = IterativeTreeBuilder::new(10, 1000.0);
     let mass_matrix = CovarianceMatrix::identity(dim);
-    let integrator = LeapfrogIntegrator::new(0.1, mass_matrix)?;
+    let integrator = LeapfrogIntegrator::new(0.1, mass_matrix.clone())?;
 
     let depths = vec![1, 3, 5, 7, 9];
 
@@ -232,9 +222,9 @@ fn profile_memory_efficiency() -> Result<(), Box<dyn std::error::Error>> {
                 energy: 0.5f64.mul_add(momentum.as_slice().iter().map(|&p| p * p).sum::<f64>(), -log_prob),
             };
 
-            let result = tree_builder.build(state, &integrator, &model, max_depth)?;
+            let result = tree_builder.build_tree(&state, &integrator, &model, &mass_matrix)?;
 
-            total_nodes += 1 << result.diagnostics.tree_depth; // 2^depth nodes
+            total_nodes += 1 << result.depth; // 2^depth nodes
         }
 
         let elapsed = start.elapsed();
