@@ -1,6 +1,6 @@
 # Design Philosophy Principles
 
-## Code Architecture (Rich Hickey - "Simple Made Easy")
+## Code Architecture
 
 - **Distinguish simple from easy**: Simple = one concern, not intertwined; Easy = familiar, convenient
 - **Prioritize simplicity over easiness**: Choose designs that reduce conceptual complexity
@@ -9,7 +9,7 @@
 - **Use immutable data structures** when possible to eliminate state complexity
 - **Separate data, functions, and namespaces** clearly for better modularity
 
-## Module Design (Ousterhout - "A Philosophy of Software Design")
+## Module Design
 
 - **Create deep modules**: Simple interfaces hiding powerful, well-encapsulated functionality
 - **Minimize cognitive load**: Design interfaces that don't overwhelm users with complexity
@@ -18,7 +18,7 @@
 - **Use information hiding**: Abstract away implementation details effectively
 - **Choose clear, consistent names** that reveal intent throughout the codebase
 
-## Documentation Philosophy (Orwell - "Politics and the English Language")
+## Documentation Philosophy
 
 _Documentation should explain **why** the code works this way (design rationale), not **how** it works (implementation details):_
 
