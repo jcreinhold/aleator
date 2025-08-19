@@ -343,7 +343,9 @@ impl ValueDistribution for InverseGamma {
                 return Value::immediate(f64::NEG_INFINITY);
             }
 
-            let log_prob = (shape + 1.0).mul_add(-x.ln(), shape.mul_add(rate.ln(), -aleator_core::math::log_gamma(shape))) - rate / x;
+            let log_prob = (shape + 1.0)
+                .mul_add(-x.ln(), shape.mul_add(rate.ln(), -aleator_core::math::log_gamma(shape)))
+                - rate / x;
 
             Value::immediate(log_prob)
         } else {
@@ -468,8 +470,10 @@ impl ValueDistribution for ChiSquare {
                 return Value::immediate(f64::NEG_INFINITY);
             }
 
-            let log_prob = (shape - 1.0).mul_add(x.ln(), (-shape).mul_add(std::f64::consts::LN_2, -aleator_core::math::log_gamma(shape)))
-                - x / 2.0;
+            let log_prob = (shape - 1.0).mul_add(
+                x.ln(),
+                (-shape).mul_add(std::f64::consts::LN_2, -aleator_core::math::log_gamma(shape)),
+            ) - x / 2.0;
 
             Value::immediate(log_prob)
         } else {
@@ -529,7 +533,13 @@ impl ValueDistribution for StudentT {
             let x = value.as_f64();
             let df = self.df.as_f64();
 
-            let log_prob = f64::midpoint(df, 1.0).mul_add(-(x * x / df).ln_1p(), 0.5f64.mul_add(-(df * PI).ln(), aleator_core::math::log_gamma(f64::midpoint(df, 1.0)) - aleator_core::math::log_gamma(df / 2.0)));
+            let log_prob = f64::midpoint(df, 1.0).mul_add(
+                -(x * x / df).ln_1p(),
+                0.5f64.mul_add(
+                    -(df * PI).ln(),
+                    aleator_core::math::log_gamma(f64::midpoint(df, 1.0)) - aleator_core::math::log_gamma(df / 2.0),
+                ),
+            );
 
             Value::immediate(log_prob)
         } else {
@@ -924,9 +934,16 @@ impl ValueDistribution for FDistribution {
                 return Value::immediate(f64::NEG_INFINITY);
             }
 
-            let log_prob =
-                f64::midpoint(df1, df2).mul_add(-df1.mul_add(x, df2).ln(), (df1 / 2.0 - 1.0).mul_add(x.ln(), (0.5 * df1).mul_add(df1.ln(), 0.5 * df2 * df2.ln()) + aleator_core::math::log_gamma(f64::midpoint(df1, df2))
-                    - aleator_core::math::log_gamma(df1 / 2.0) - aleator_core::math::log_gamma(df2 / 2.0)));
+            let log_prob = f64::midpoint(df1, df2).mul_add(
+                -df1.mul_add(x, df2).ln(),
+                (df1 / 2.0 - 1.0).mul_add(
+                    x.ln(),
+                    (0.5 * df1).mul_add(df1.ln(), 0.5 * df2 * df2.ln())
+                        + aleator_core::math::log_gamma(f64::midpoint(df1, df2))
+                        - aleator_core::math::log_gamma(df1 / 2.0)
+                        - aleator_core::math::log_gamma(df2 / 2.0),
+                ),
+            );
 
             Value::immediate(log_prob)
         } else {

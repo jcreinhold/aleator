@@ -467,7 +467,10 @@ impl ValueDistribution for NegativeBinomial {
             let log_gamma_r = log_gamma(r);
             let log_factorial_k = log_gamma(k + 1.0);
 
-            let log_prob = k.mul_add((1.0 - p).ln(), r.mul_add(p.ln(), log_gamma_r_plus_k - log_gamma_r - log_factorial_k));
+            let log_prob = k.mul_add(
+                (1.0 - p).ln(),
+                r.mul_add(p.ln(), log_gamma_r_plus_k - log_gamma_r - log_factorial_k),
+            );
 
             Value::immediate(log_prob)
         } else {

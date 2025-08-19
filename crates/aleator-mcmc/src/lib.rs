@@ -36,12 +36,16 @@
 pub mod adaptive;
 pub mod algorithm;
 pub mod auto_tuning;
+pub mod chain;
 pub mod config;
 pub mod context;
 pub mod error;
+pub mod exact;
 pub mod exact_conditional;
 pub mod multivariate;
+pub mod parameter;
 pub mod parameter_store;
+pub mod proposal;
 pub mod result;
 pub mod trace;
 pub mod traits;
