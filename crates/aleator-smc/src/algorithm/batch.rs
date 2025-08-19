@@ -1,15 +1,15 @@
-//! Core Sequential Monte Carlo algorithm implementation
+//! Batch Sequential Monte Carlo algorithm implementation
 //!
-//! Provides the main SMC sampler that orchestrates particle evolution,
-//! weight updates, and resampling across sequential observations.
+//! Provides the main SMC sampler that processes all observations at once,
+//! orchestrating particle evolution, weight updates, and resampling.
 
-use super::context::SMCContext;
-use super::error::SMCError;
-use super::{
+use crate::context::SMCContext;
+use crate::error::SMCError;
+use crate::{
     config::SMCConfig,
     particle::{Particle, ParticleSet},
     resampling::AncestorTracker,
-    result::{SMCResult, SMCStep},
+    result::SMCResult,
     weights::{effective_sample_size, normalize_log_weights, should_resample},
 };
 use aleator_core::ContextError;
@@ -18,12 +18,12 @@ use std::thread;
 use std::time::Instant;
 use tracing::{info, trace, warn};
 
-/// Sequential Monte Carlo sampler
+/// Sequential Monte Carlo sampler (batch processing)
 ///
 /// Implements particle filtering for sequential inference in probabilistic models.
-/// Particularly effective for:
+/// Processes all observations at once, making it suitable for:
+/// - Offline inference with complete data
 /// - State-space models
-/// - Online/streaming inference
 /// - Non-Markovian dependencies
 /// - Model evidence computation
 #[derive(Debug, Clone)]
@@ -249,7 +249,7 @@ impl SMC {
     }
 
     /// Initialize particles for the first observation
-    fn initialize_particles<F, T, O>(
+    pub(crate) fn initialize_particles<F, T, O>(
         particles: &mut ParticleSet<T>,
         program: F,
         observation: &O,
@@ -424,7 +424,7 @@ impl SMC {
     ///
     /// With `SMCContext`, we can cleanly track observation likelihoods
     /// without complex trace manipulation.
-    fn advance_particles<F, T, O>(
+    pub(crate) fn advance_particles<F, T, O>(
         particles: &mut ParticleSet<T>,
         program: F,
         observation: &O,
@@ -457,7 +457,7 @@ impl SMC {
             let n_particles = traces.len();
             let chunk_size = n_particles.div_ceil(num_threads);
 
-            let results = thread::scope(|s| -> Result<Vec<(super::trace::SMCTrace, f64, T)>, SMCError> {
+            let results = thread::scope(|s| -> Result<Vec<(super::super::trace::SMCTrace, f64, T)>, SMCError> {
                 let handles: Vec<_> = (0..num_threads)
                     .map(|thread_id| {
                         let start = thread_id.saturating_mul(chunk_size);
@@ -466,7 +466,7 @@ impl SMC {
                         // Clone data for this thread
                         let thread_traces = traces
                             .get(start..end)
-                            .map(<[super::trace::SMCTrace]>::to_vec)
+                            .map(<[super::super::trace::SMCTrace]>::to_vec)
                             .unwrap_or_default();
                         let thread_values = values.get(start..end).map(<[T]>::to_vec).unwrap_or_default();
                         let thread_log_weights = log_weights.get(start..end).map(<[f64]>::to_vec).unwrap_or_default();
@@ -588,7 +588,7 @@ impl SMC {
     /// - Avoids allocating a new `ParticleSet`
     /// - Minimizes cloning to only duplicated particles
     /// - Preserves vector capacity for future resampling
-    fn resample_particles<T: Clone>(particles: &mut ParticleSet<T>, indices: &[usize]) {
+    pub(crate) fn resample_particles<T: Clone>(particles: &mut ParticleSet<T>, indices: &[usize]) {
         trace!("Resampling {} particles with minimal allocations", indices.len());
 
         let n = particles.len();
@@ -680,287 +680,6 @@ impl SMC {
         trace!(
             "Resampling complete: {} particles resampled efficiently",
             particles.count
-        );
-    }
-}
-
-/// Streaming SMC interface for online inference
-///
-/// Processes observations one at a time, maintaining state between calls.
-pub struct StreamingSMC<T> {
-    particles: ParticleSet<T>,
-    config: SMCConfig,
-    rng: fastrand::Rng,
-    log_marginal_likelihood: f64,
-    time_step: usize,
-    ancestry: Option<AncestorTracker>,
-}
-
-impl<T: Clone> StreamingSMC<T> {
-    /// Create new streaming SMC instance
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if configuration validation fails
-    pub fn new(config: SMCConfig) -> Result<Self, SMCError> {
-        config.validate().map_err(|e| SMCError::Configuration(e.into()))?;
-
-        let seed = config.seed.unwrap_or_else(|| {
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs())
-                .unwrap_or(42)
-        });
-
-        let ancestry = if config.store_genealogy {
-            Some(AncestorTracker::new(config.particles))
-        } else {
-            None
-        };
-
-        Ok(Self {
-            particles: ParticleSet::with_capacity(config.particles),
-            config,
-            rng: new_rng_seeded(seed),
-            log_marginal_likelihood: 0.0,
-            time_step: 0,
-            ancestry,
-        })
-    }
-
-    /// Process a single observation
-    ///
-    /// Advances the particle filter by one time step with a new observation.
-    /// This enables online inference where observations arrive sequentially.
-    ///
-    /// # Returns
-    ///
-    /// An `SMCStep` containing:
-    /// - Current particles and weights
-    /// - Marginal likelihood increment for this step
-    /// - Whether resampling occurred
-    /// - Current ESS
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if particle advancement fails
-    pub fn step<F, O>(&mut self, program: F, observation: &O) -> Result<SMCStep<T>, SMCError>
-    where
-        F: Fn(&mut SMCContext, &O, Option<&T>, usize) -> Result<T, ContextError> + Send + Sync,
-        T: Send + Sync,
-        O: Sync,
-    {
-        trace!("StreamingSMC: Processing observation at time {}", self.time_step);
-
-        // Get number of threads to use
-        let num_threads = self.config.num_threads.unwrap_or_else(|| {
-            std::thread::available_parallelism()
-                .map(std::num::NonZero::get)
-                .unwrap_or(4)
-        });
-
-        // First observation - initialize particles
-        if self.time_step == 0 {
-            SMC::initialize_particles(
-                &mut self.particles,
-                program,
-                observation,
-                0,
-                self.config.particles,
-                &mut self.rng,
-                self.config.parallel_execution,
-                num_threads,
-            )?;
-        } else {
-            // Advance existing particles
-            SMC::advance_particles(
-                &mut self.particles,
-                program,
-                observation,
-                self.time_step,
-                self.config.parallel_execution,
-                num_threads,
-            )?;
-        }
-
-        // Normalize weights and update marginal likelihood
-        let log_increment = normalize_log_weights(self.particles.weights_mut());
-
-        // Update marginal likelihood
-        if self.time_step == 0 {
-            // Initial step includes 1/N factor
-            let n_particles_f64 = self.config.particles as f64;
-            self.log_marginal_likelihood += log_increment - n_particles_f64.ln();
-        } else {
-            self.log_marginal_likelihood += log_increment;
-        }
-
-        // Compute ESS
-        let ess = effective_sample_size(self.particles.weights());
-
-        // Check if resampling needed
-        let resampled = if should_resample(self.particles.weights(), self.config.resampling_threshold) {
-            trace!("StreamingSMC: Resampling at step {} (ESS = {:.1})", self.time_step, ess);
-
-            // Perform resampling
-            let strategy = self.config.resampling_strategy.strategy();
-            let indices = strategy.resample(
-                &self.particles.weights().iter().map(|&lw| lw.exp()).collect::<Vec<_>>(),
-                &mut self.rng,
-            );
-
-            // Track ancestry if enabled
-            if let Some(ref mut tracker) = self.ancestry
-                && let Err(e) = tracker.record_resampling(&indices)
-            {
-                warn!("Failed to record ancestry: {}", e);
-            }
-
-            // Resample particles
-            SMC::resample_particles(&mut self.particles, &indices);
-            true
-        } else {
-            false
-        };
-
-        // Invoke progress callback if provided
-        if let Some(ref callback) = self.config.progress_callback
-            && !callback(self.time_step, self.config.particles, ess, resampled)
-        {
-            info!(
-                "StreamingSMC terminated early by progress callback at step {}",
-                self.time_step
-            );
-            return Err(SMCError::Algorithm("Terminated by progress callback".to_string()));
-        }
-
-        // Increment time step
-        self.time_step = self.time_step.saturating_add(1);
-
-        // Extract current particles for the step result
-        let current_particles = (0..self.particles.len())
-            .filter_map(|i| self.particles.get(i))
-            .collect();
-
-        Ok(SMCStep {
-            particles: current_particles,
-            log_likelihood_increment: log_increment,
-            ess_before_resampling: ess,
-            resampled,
-            time: self.time_step.saturating_sub(1), // Report the step we just processed
-        })
-    }
-
-    /// Get current state
-    #[must_use]
-    pub fn current_state(&self) -> SMCResult<T> {
-        SMCResult {
-            particles: (0..self.particles.len())
-                .filter_map(|i| self.particles.get(i))
-                .collect(),
-            log_marginal_likelihood: self.log_marginal_likelihood,
-            resampling_times: vec![],       // Would track this
-            effective_sample_sizes: vec![], // Would track this
-            ancestry: self.ancestry.clone(),
-            elapsed_seconds: 0.0, // Would track this
-            num_observations: self.time_step,
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::trivially_copy_pass_by_ref)]
-    #![allow(clippy::expect_used)]
-    use super::*;
-    use aleator_core::{Context, auto, distributions::normal};
-
-    #[test]
-    fn test_smc_basic() {
-        // Simple state-space model
-        fn model(ctx: &mut SMCContext, obs: &f64, prev_state: Option<&f64>, _t: usize) -> Result<f64, ContextError> {
-            // Proper sequential state-space model using previous particle value
-            let state = match prev_state {
-                None => {
-                    // Initial state at t=0: sample from prior
-                    ctx.sample("state", &normal(0.0, 1.0))?
-                }
-                Some(&prev) => {
-                    // State evolution at t>0: condition on previous state
-                    // This is a simple random walk: x_t = x_{t-1} + noise
-                    // Use the SAME address as initialization for trace replay to work
-                    ctx.sample("state", &normal(prev, 0.1))?
-                }
-            };
-
-            // Observe current state with measurement noise (unique per time step)
-            ctx.observe(auto(), &normal(state, 0.1), *obs)?;
-            Ok(state)
-        }
-
-        let observations = vec![0.5, 0.8, 1.0];
-        let config = SMCConfig::new(100).seed(42);
-        let smc = SMC::new();
-
-        let result = smc
-            .run(model, &observations, &config)
-            .expect("SMC run should succeed in test");
-
-        assert_eq!(result.particles.len(), 100);
-        assert_eq!(result.num_observations, 3);
-
-        assert!(
-            result.log_marginal_likelihood.is_finite(),
-            "Log marginal likelihood is not finite: {}",
-            result.log_marginal_likelihood
-        );
-    }
-
-    #[test]
-    fn test_streaming_smc() {
-        // Same model as above
-        fn model(ctx: &mut SMCContext, obs: &f64, prev_state: Option<&f64>, _t: usize) -> Result<f64, ContextError> {
-            let state = match prev_state {
-                None => ctx.sample("state", &normal(0.0, 1.0))?,
-                Some(&prev) => ctx.sample("state", &normal(prev, 0.1))?,
-            };
-            ctx.observe(auto(), &normal(state, 0.1), *obs)?;
-            Ok(state)
-        }
-
-        let observations = [0.5, 0.8, 1.0];
-        let config = SMCConfig::new(100).seed(42);
-        let mut streaming = StreamingSMC::new(config).expect("Streaming SMC creation should succeed");
-
-        let mut _total_log_ml = 0.0;
-        let mut _resampling_count = 0;
-
-        // Process observations one at a time
-        for (i, obs) in observations.iter().enumerate() {
-            let step = streaming.step(model, obs).expect("Streaming step should succeed");
-
-            assert_eq!(step.time, i);
-            assert_eq!(step.particles.len(), 100);
-            assert!(step.log_likelihood_increment.is_finite());
-            assert!(step.ess_before_resampling > 0.0);
-
-            _total_log_ml += step.log_likelihood_increment;
-            if step.resampled {
-                _resampling_count += 1;
-            }
-        }
-
-        // Get final state
-        let final_state = streaming.current_state();
-        assert_eq!(final_state.particles.len(), 100);
-        assert_eq!(final_state.num_observations, 3);
-
-        // The accumulated log marginal likelihood should match
-        assert!(
-            (final_state.log_marginal_likelihood - streaming.log_marginal_likelihood).abs() < 1e-10,
-            "Log marginal likelihoods don't match: {} vs {}",
-            final_state.log_marginal_likelihood,
-            streaming.log_marginal_likelihood
         );
     }
 }
