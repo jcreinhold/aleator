@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use aleator_core::{Context, ContextError, Distribution, auto};
-use aleator_smc::context::SMCContext;
+use aleator_smc::SMCContext;
 use approx::assert_relative_eq;
 
 #[test]

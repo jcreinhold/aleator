@@ -3,7 +3,7 @@
 //! Provides flexible configuration options for SMC with sensible defaults
 //! and builder pattern for convenience.
 
-use super::resampling::{ResamplingStrategy, SystematicResampling};
+use crate::resampling::{ResamplingStrategy, SystematicResampling};
 use std::sync::Arc;
 
 /// Progress callback function type for SMC
@@ -276,9 +276,9 @@ impl ResamplingMethod {
     pub fn strategy(&self) -> Box<dyn ResamplingStrategy> {
         match self {
             Self::Systematic => Box::new(SystematicResampling),
-            Self::Stratified => Box::new(super::resampling::StratifiedResampling),
-            Self::Multinomial => Box::new(super::resampling::MultinomialResampling),
-            Self::Residual => Box::new(super::resampling::ResidualResampling),
+            Self::Stratified => Box::new(crate::resampling::StratifiedResampling),
+            Self::Multinomial => Box::new(crate::resampling::MultinomialResampling),
+            Self::Residual => Box::new(crate::resampling::ResidualResampling),
             Self::Custom(strategy) => Box::new(CustomWrapper(Arc::clone(strategy))),
         }
     }

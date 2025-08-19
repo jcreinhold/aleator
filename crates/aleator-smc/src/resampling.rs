@@ -458,7 +458,7 @@ mod tests {
     #![allow(clippy::indexing_slicing)]
     #![allow(clippy::expect_used)]
     use super::*;
-    use crate::weights::normalize_log_weights;
+    use crate::engine::weights::normalize_log_weights;
 
     #[test]
     fn test_systematic_resampling() {

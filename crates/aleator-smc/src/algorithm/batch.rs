@@ -3,14 +3,14 @@
 //! Provides the main SMC sampler that processes all observations at once,
 //! orchestrating particle evolution, weight updates, and resampling.
 
-use crate::context::SMCContext;
-use crate::error::SMCError;
+use crate::api::error::SMCError;
+use crate::engine::context::SMCContext;
 use crate::{
-    config::SMCConfig,
-    particle::{Particle, ParticleSet},
+    api::config::SMCConfig,
+    api::result::SMCResult,
+    engine::particle::{Particle, ParticleSet},
+    engine::weights::{effective_sample_size, normalize_log_weights, should_resample},
     resampling::AncestorTracker,
-    result::SMCResult,
-    weights::{effective_sample_size, normalize_log_weights, should_resample},
 };
 use aleator_core::ContextError;
 use aleator_core::sampling::new_rng_seeded;
@@ -457,7 +457,7 @@ impl SMC {
             let n_particles = traces.len();
             let chunk_size = n_particles.div_ceil(num_threads);
 
-            let results = thread::scope(|s| -> Result<Vec<(super::super::trace::SMCTrace, f64, T)>, SMCError> {
+            let results = thread::scope(|s| -> Result<Vec<(crate::engine::trace::SMCTrace, f64, T)>, SMCError> {
                 let handles: Vec<_> = (0..num_threads)
                     .map(|thread_id| {
                         let start = thread_id.saturating_mul(chunk_size);
@@ -466,7 +466,7 @@ impl SMC {
                         // Clone data for this thread
                         let thread_traces = traces
                             .get(start..end)
-                            .map(<[super::super::trace::SMCTrace]>::to_vec)
+                            .map(<[crate::engine::trace::SMCTrace]>::to_vec)
                             .unwrap_or_default();
                         let thread_values = values.get(start..end).map(<[T]>::to_vec).unwrap_or_default();
                         let thread_log_weights = log_weights.get(start..end).map(<[f64]>::to_vec).unwrap_or_default();

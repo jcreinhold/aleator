@@ -12,7 +12,7 @@
 
 use aleator::prelude::*;
 use aleator::smc::SMCContext;
-use aleator::smc::trace::{SMCTrace, TraceArena, initialize_trace_pool};
+use aleator::smc::engine::trace::{SMCTrace, TraceArena, initialize_trace_pool};
 use aleator::{Context, IntoAddress, auto_indexed};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::Arc;

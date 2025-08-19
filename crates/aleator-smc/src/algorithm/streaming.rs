@@ -4,14 +4,14 @@
 //! one at a time, maintaining state between calls.
 
 use super::batch::SMC;
-use crate::context::SMCContext;
-use crate::error::SMCError;
+use crate::api::error::SMCError;
+use crate::engine::context::SMCContext;
 use crate::{
-    config::SMCConfig,
-    particle::ParticleSet,
+    api::config::SMCConfig,
+    api::result::{SMCResult, SMCStep},
+    engine::particle::ParticleSet,
+    engine::weights::{effective_sample_size, normalize_log_weights, should_resample},
     resampling::AncestorTracker,
-    result::{SMCResult, SMCStep},
-    weights::{effective_sample_size, normalize_log_weights, should_resample},
 };
 use aleator_core::ContextError;
 use aleator_core::sampling::new_rng_seeded;

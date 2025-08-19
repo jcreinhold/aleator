@@ -16,8 +16,8 @@ mod tests {
     #![allow(clippy::trivially_copy_pass_by_ref)]
     #![allow(clippy::expect_used)]
     use super::*;
-    use crate::config::SMCConfig;
-    use crate::context::SMCContext;
+    use crate::api::config::SMCConfig;
+    use crate::engine::context::SMCContext;
     use aleator_core::{Context, ContextError, auto, distributions::normal};
 
     #[test]

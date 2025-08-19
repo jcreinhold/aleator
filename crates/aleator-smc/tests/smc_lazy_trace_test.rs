@@ -3,7 +3,7 @@
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
 use aleator_core::{Address, Context, ContextError, IntoAddress, normal};
-use aleator_smc::{SMCContext, SMCTrace, TimeIndexedGenerator, TraceGenerator};
+use aleator_smc::{SMCContext, SMCTrace, TraceGenerator, engine::TimeIndexedGenerator};
 use std::sync::{Arc, Mutex};
 
 /// Simple dynamic model that uses time-indexed addresses.

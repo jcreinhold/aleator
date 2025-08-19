@@ -33,43 +33,53 @@
 //! ```
 
 pub mod algorithm;
-pub mod config;
-pub mod context;
-pub mod dynamic_model;
-pub mod error;
-pub mod particle;
+pub mod api;
+pub mod engine;
 pub mod resampling;
-pub mod result;
-pub mod trace;
-pub mod weights;
 
-// Public API exports
+// Core SMC types (frequently used)
 pub use algorithm::{SMC, StreamingSMC};
-pub use config::{ResamplingMethod, SMCConfig};
-pub use context::SMCContext;
-pub use dynamic_model::DynamicModelAdapter;
-pub use error::SMCError;
-pub use particle::{Particle, ParticleMut, ParticleSet};
+pub use api::config::{ProgressCallback, ResamplingMethod, SMCConfig};
+pub use api::error::SMCError;
+pub use api::result::{SMCResult, SMCStep};
+pub use engine::context::SMCContext;
+pub use engine::particle::{Particle, ParticleSet};
+
+// Resampling strategies
 pub use resampling::{
     AncestorTracker, MultinomialResampling, ResamplingStrategy, ResidualResampling, StratifiedResampling,
     SystematicResampling,
 };
-pub use result::{SMCResult, SMCStep};
-pub use weights::{effective_sample_size, normalize_log_weights, should_resample};
 
-// Re-export trace types
-pub use trace::{SMCTrace, Site, TimeIndexedGenerator, TraceArena, TraceGenerator, initialize_trace_pool};
+// Utility functions
+pub use engine::weights::{effective_sample_size, normalize_log_weights, should_resample};
+
+// Less common but available at root for convenience
+pub use engine::dynamic_model::DynamicModelAdapter;
+pub use engine::particle::ParticleMut;
+pub use engine::trace::{SMCTrace, TraceArena, TraceGenerator, initialize_trace_pool};
 
 // Re-export core types for convenience
 pub use aleator_core::{Address, Context, ContextError, IntoAddress, Program, auto};
 
 /// Prelude module with common imports for SMC users.
+///
+/// Import this to get all commonly used types in scope:
+/// ```ignore
+/// use aleator_smc::prelude::*;
+/// ```
 pub mod prelude {
-    pub use crate::{
-        Particle, ParticleSet, ResamplingMethod, SMC, SMCConfig, SMCContext, SMCError, SMCResult, auto,
-        effective_sample_size,
-    };
-    pub use aleator_core::{Context, Program};
+    // Core SMC types
+    pub use crate::{ResamplingMethod, SMC, SMCConfig, SMCContext, SMCError, SMCResult, StreamingSMC};
+
+    // Particles
+    pub use crate::{Particle, ParticleSet};
+
+    // Utilities
+    pub use crate::effective_sample_size;
+
+    // From aleator_core
+    pub use aleator_core::{Context, Program, auto};
 }
 
 #[cfg(test)]

@@ -3,8 +3,8 @@
 //! Provides rich diagnostic information about SMC runs including
 //! particle states, weights, marginal likelihood, and performance metrics.
 
-use super::particle::Particle;
-use super::resampling::AncestorTracker;
+use crate::engine::particle::Particle;
+use crate::resampling::AncestorTracker;
 
 /// Result of SMC inference
 ///

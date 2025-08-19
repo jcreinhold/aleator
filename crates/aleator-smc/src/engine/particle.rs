@@ -14,7 +14,7 @@
 //! or resampling. Our `SoA` design ensures that hot data (weights) are contiguous in
 //! memory, enabling vectorized operations and better cache performance.
 
-use super::SMCTrace;
+use super::trace::SMCTrace;
 use tracing::trace;
 
 /// Single particle in the SMC ensemble
