@@ -1,0 +1,362 @@
+//! Shared intermediate representation for automatic differentiation.
+//!
+//! This module provides a common graph representation that can be used
+//! by different differentiation slices, promoting consistency while
+//! allowing each slice to optimize for its specific needs.
+
+use fxhash::{FxHashMap, FxHashSet};
+use std::fmt;
+
+// Re-use existing node types from the graphs module
+pub use crate::compiler::graphs::nodes::{Constraint, Distribution, NodeId, OpType};
+
+/// A node in the computation graph.
+#[derive(Debug, Clone)]
+pub enum Node {
+    /// A parameter (model input).
+    Parameter {
+        /// Parameter index in the input array.
+        index: usize,
+        /// Constraint on this parameter.
+        constraint: Constraint,
+    },
+    /// A constant value.
+    Constant(f64),
+    /// An operation node.
+    Operation {
+        /// The operation type.
+        op: OpType,
+        /// Input node IDs.
+        inputs: Vec<NodeId>,
+    },
+}
+
+impl Node {
+    /// Check if this is a parameter node.
+    pub fn is_parameter(&self) -> bool {
+        matches!(self, Node::Parameter { .. })
+    }
+
+    /// Check if this is a constant node.
+    pub fn is_constant(&self) -> bool {
+        matches!(self, Node::Constant(_))
+    }
+
+    /// Check if this is an operation node.
+    pub fn is_operation(&self) -> bool {
+        matches!(self, Node::Operation { .. })
+    }
+
+    /// Get the inputs of this node (empty for parameters and constants).
+    pub fn inputs(&self) -> &[NodeId] {
+        match self {
+            Node::Operation { inputs, .. } => inputs,
+            _ => &[],
+        }
+    }
+}
+
+/// A simplified computation graph for shared use.
+#[derive(Debug, Clone)]
+pub struct Graph {
+    /// All nodes in the graph.
+    pub nodes: FxHashMap<NodeId, Node>,
+    /// Edges from nodes to their dependents.
+    pub dependents: FxHashMap<NodeId, Vec<NodeId>>,
+    /// Edges from nodes to their dependencies.
+    pub dependencies: FxHashMap<NodeId, Vec<NodeId>>,
+    /// Output nodes that contribute to the result.
+    pub outputs: Vec<NodeId>,
+    /// Total number of parameters.
+    pub num_parameters: usize,
+}
+
+impl Graph {
+    /// Create a new empty graph.
+    pub fn new() -> Self {
+        Self {
+            nodes: FxHashMap::default(),
+            dependents: FxHashMap::default(),
+            dependencies: FxHashMap::default(),
+            outputs: Vec::new(),
+            num_parameters: 0,
+        }
+    }
+
+    /// Add a node to the graph.
+    pub fn add_node(&mut self, id: NodeId, node: Node) {
+        // Update parameter count
+        if let Node::Parameter { index, .. } = &node {
+            self.num_parameters = self.num_parameters.max(index + 1);
+        }
+
+        // Add edges based on inputs
+        for &input_id in node.inputs() {
+            self.dependents.entry(input_id).or_default().push(id);
+            self.dependencies.entry(id).or_default().push(input_id);
+        }
+
+        self.nodes.insert(id, node);
+    }
+
+    /// Mark a node as an output.
+    pub fn add_output(&mut self, id: NodeId) {
+        if !self.outputs.contains(&id) {
+            self.outputs.push(id);
+        }
+    }
+
+    /// Get a node by ID.
+    pub fn get_node(&self, id: NodeId) -> Option<&Node> {
+        self.nodes.get(&id)
+    }
+
+    /// Get all parameter nodes.
+    pub fn parameters(&self) -> impl Iterator<Item = (NodeId, usize, Constraint)> + '_ {
+        self.nodes.iter().filter_map(|(&id, node)| {
+            if let Node::Parameter { index, constraint } = node {
+                Some((id, *index, *constraint))
+            } else {
+                None
+            }
+        })
+    }
+
+    /// Compute topological order of nodes.
+    ///
+    /// Returns nodes in an order where dependencies come before dependents.
+    pub fn topological_order(&self) -> Result<Vec<NodeId>, GraphError> {
+        let mut visited = FxHashSet::default();
+        let mut order = Vec::new();
+        let mut temp_mark = FxHashSet::default();
+
+        fn visit(
+            node: NodeId,
+            graph: &Graph,
+            visited: &mut FxHashSet<NodeId>,
+            temp_mark: &mut FxHashSet<NodeId>,
+            order: &mut Vec<NodeId>,
+        ) -> Result<(), GraphError> {
+            if visited.contains(&node) {
+                return Ok(());
+            }
+            if temp_mark.contains(&node) {
+                return Err(GraphError::CyclicDependency);
+            }
+
+            temp_mark.insert(node);
+
+            if let Some(deps) = graph.dependencies.get(&node) {
+                for &dep in deps {
+                    visit(dep, graph, visited, temp_mark, order)?;
+                }
+            }
+
+            temp_mark.remove(&node);
+            visited.insert(node);
+            order.push(node);
+
+            Ok(())
+        }
+
+        // Visit all nodes
+        for &node_id in self.nodes.keys() {
+            visit(node_id, self, &mut visited, &mut temp_mark, &mut order)?;
+        }
+
+        Ok(order)
+    }
+
+    /// Get nodes required to compute the outputs.
+    pub fn required_nodes(&self) -> FxHashSet<NodeId> {
+        let mut required = FxHashSet::default();
+        let mut to_visit = self.outputs.clone();
+
+        while let Some(node) = to_visit.pop() {
+            if required.insert(node) {
+                if let Some(deps) = self.dependencies.get(&node) {
+                    to_visit.extend(deps);
+                }
+            }
+        }
+
+        required
+    }
+
+    /// Validate the graph structure.
+    pub fn validate(&self) -> Result<(), GraphError> {
+        // Check for cycles
+        self.topological_order()?;
+
+        // Check that all referenced nodes exist
+        for (id, node) in &self.nodes {
+            for &input_id in node.inputs() {
+                if !self.nodes.contains_key(&input_id) {
+                    return Err(GraphError::MissingNode(*id, input_id));
+                }
+            }
+        }
+
+        // Check that outputs exist
+        for &output_id in &self.outputs {
+            if !self.nodes.contains_key(&output_id) {
+                return Err(GraphError::MissingOutput(output_id));
+            }
+        }
+
+        Ok(())
+    }
+}
+
+impl Default for Graph {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Errors that can occur in graph operations.
+#[derive(Debug, Clone)]
+pub enum GraphError {
+    /// Graph contains a cycle.
+    CyclicDependency,
+    /// Referenced node doesn't exist.
+    MissingNode(NodeId, NodeId),
+    /// Output node doesn't exist.
+    MissingOutput(NodeId),
+    /// Invalid operation.
+    InvalidOperation(String),
+}
+
+impl fmt::Display for GraphError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::CyclicDependency => write!(f, "Graph contains a cycle"),
+            Self::MissingNode(from, to) => write!(f, "Node {:?} references missing node {:?}", from, to),
+            Self::MissingOutput(id) => write!(f, "Output node {:?} doesn't exist", id),
+            Self::InvalidOperation(msg) => write!(f, "Invalid operation: {}", msg),
+        }
+    }
+}
+
+impl std::error::Error for GraphError {}
+
+/// Builder for constructing graphs incrementally.
+pub struct GraphBuilder {
+    graph: Graph,
+    next_id: usize,
+}
+
+impl GraphBuilder {
+    /// Create a new graph builder.
+    pub fn new() -> Self {
+        Self {
+            graph: Graph::new(),
+            next_id: 0,
+        }
+    }
+
+    /// Get the next available node ID.
+    pub fn next_id(&mut self) -> NodeId {
+        let id = NodeId(self.next_id);
+        self.next_id += 1;
+        id
+    }
+
+    /// Add a parameter node.
+    pub fn add_parameter(&mut self, index: usize, constraint: Constraint) -> NodeId {
+        let id = self.next_id();
+        self.graph.add_node(id, Node::Parameter { index, constraint });
+        id
+    }
+
+    /// Add a constant node.
+    pub fn add_constant(&mut self, value: f64) -> NodeId {
+        let id = self.next_id();
+        self.graph.add_node(id, Node::Constant(value));
+        id
+    }
+
+    /// Add an operation node.
+    pub fn add_operation(&mut self, op: OpType, inputs: Vec<NodeId>) -> NodeId {
+        let id = self.next_id();
+        self.graph.add_node(id, Node::Operation { op, inputs });
+        id
+    }
+
+    /// Mark a node as an output.
+    pub fn mark_output(&mut self, id: NodeId) {
+        self.graph.add_output(id);
+    }
+
+    /// Build the final graph.
+    pub fn build(self) -> Result<Graph, GraphError> {
+        self.graph.validate()?;
+        Ok(self.graph)
+    }
+}
+
+impl Default for GraphBuilder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_graph_construction() {
+        let mut builder = GraphBuilder::new();
+        
+        let x = builder.add_parameter(0, Constraint::Unconstrained);
+        let c = builder.add_constant(2.0);
+        let y = builder.add_operation(OpType::Mul, vec![x, c]);
+        builder.mark_output(y);
+        
+        let graph = builder.build().unwrap();
+        assert_eq!(graph.num_parameters, 1);
+        assert_eq!(graph.outputs.len(), 1);
+    }
+
+    #[test]
+    fn test_topological_order() {
+        let mut builder = GraphBuilder::new();
+        
+        let a = builder.add_parameter(0, Constraint::Unconstrained);
+        let b = builder.add_parameter(1, Constraint::Unconstrained);
+        let c = builder.add_operation(OpType::Add, vec![a, b]);
+        let d = builder.add_operation(OpType::Mul, vec![c, a]);
+        builder.mark_output(d);
+        
+        let graph = builder.build().unwrap();
+        let order = graph.topological_order().unwrap();
+        
+        // a and b should come before c, c should come before d
+        let a_pos = order.iter().position(|&n| n == a).unwrap();
+        let b_pos = order.iter().position(|&n| n == b).unwrap();
+        let c_pos = order.iter().position(|&n| n == c).unwrap();
+        let d_pos = order.iter().position(|&n| n == d).unwrap();
+        
+        assert!(a_pos < c_pos);
+        assert!(b_pos < c_pos);
+        assert!(c_pos < d_pos);
+    }
+
+    #[test]
+    fn test_required_nodes() {
+        let mut builder = GraphBuilder::new();
+        
+        let used = builder.add_parameter(0, Constraint::Unconstrained);
+        let unused = builder.add_parameter(1, Constraint::Unconstrained);
+        let output = builder.add_operation(OpType::Exp, vec![used]);
+        builder.mark_output(output);
+        
+        let graph = builder.build().unwrap();
+        let required = graph.required_nodes();
+        
+        assert!(required.contains(&used));
+        assert!(required.contains(&output));
+        assert!(!required.contains(&unused));
+    }
+}

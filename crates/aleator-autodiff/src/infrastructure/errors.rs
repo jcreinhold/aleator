@@ -53,6 +53,10 @@ pub enum AutodiffError {
     /// Graph construction error.
     #[error("Graph construction error: {0}")]
     GraphConstruction(String),
+
+    /// Runtime execution error.
+    #[error("Runtime error: {0}")]
+    Runtime(String),
 }
 
 /// Specialized result type for autodiff operations.

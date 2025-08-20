@@ -42,7 +42,7 @@ pub enum Node {
 }
 
 /// Constraint types for parameters.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Constraint {
     /// No constraint - parameter lives in ℝ
     Unconstrained,
