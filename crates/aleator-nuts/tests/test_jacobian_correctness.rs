@@ -5,7 +5,7 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::panic)]
 
-use aleator_nuts::transforms::{SigmoidTransform, Transform, Unconstrained};
+use aleator_nuts::dynamics::{SigmoidTransform, Transform, Unconstrained};
 use approx::assert_relative_eq;
 
 #[test]
@@ -133,7 +133,7 @@ fn test_beta_posterior_bias_investigation() {
 
     for theta in test_range {
         // Transform to unconstrained space
-        let constrained = aleator_nuts::transforms::Constrained::new(theta);
+        let constrained = aleator_nuts::dynamics::Constrained::new(theta);
         let unconstrained = transform.inverse(constrained);
 
         // Get jacobian adjustment

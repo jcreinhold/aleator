@@ -8,7 +8,7 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::panic)]
 
-use aleator_nuts::transforms::{SigmoidTransform, Transform, Unconstrained};
+use aleator_nuts::dynamics::{SigmoidTransform, Transform, Unconstrained};
 use approx::assert_relative_eq;
 
 #[test]

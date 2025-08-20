@@ -47,13 +47,11 @@ fn test_parallel_nuts_basic() {
     // Configure parallel sampling
     let config = ParallelNutsConfig {
         num_chains: 2,
-        nuts_config: NutsConfig {
-            initial_step_size: 0.1,
-            max_tree_depth: 5,
-            target_accept_prob: 0.8,
-            max_warmup_iterations: 200, // Increased to meet minimum requirement
-            ..Default::default()
-        },
+        nuts_config: NutsConfig::default()
+            .with_step_size(0.1)
+            .with_max_tree_depth(5)
+            .with_target_accept_prob(0.8)
+            .with_warmup(200),
         num_warmup: 100,
         num_samples: 100,
         dispersed_initialization: true,
@@ -91,13 +89,11 @@ fn test_parallel_nuts_convergence() {
     // Configure parallel sampling with more chains for better convergence assessment
     let config = ParallelNutsConfig {
         num_chains: 4,
-        nuts_config: NutsConfig {
-            initial_step_size: 0.1,
-            max_tree_depth: 8,
-            target_accept_prob: 0.8,
-            max_warmup_iterations: 500,
-            ..Default::default()
-        },
+        nuts_config: NutsConfig::default()
+            .with_step_size(0.1)
+            .with_max_tree_depth(8)
+            .with_target_accept_prob(0.8)
+            .with_warmup(500),
         num_warmup: 500,
         num_samples: 500,
         dispersed_initialization: true,

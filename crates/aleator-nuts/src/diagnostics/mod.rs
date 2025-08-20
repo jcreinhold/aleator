@@ -4,7 +4,7 @@
 //! including automatic warning detection and detailed performance metrics.
 
 use crate::error::NutsResult;
-use crate::sampler::NutsSampleInfo;
+use crate::trajectory::NutsSampleInfo;
 use aleator_linalg::ParameterVector;
 
 /// Comprehensive sampling diagnostics with automated quality checks.
@@ -14,7 +14,7 @@ use aleator_linalg::ParameterVector;
 #[derive(Clone, Debug)]
 pub struct SamplingMonitor {
     /// Basic NUTS diagnostics
-    pub basic_diagnostics: super::sampler::NutsDiagnostics,
+    pub basic_diagnostics: crate::trajectory::NutsDiagnostics,
     /// Per-parameter R-hat statistics (requires multiple chains)
     pub rhat_stats: Option<Vec<f64>>,
     /// Per-parameter effective sample sizes
@@ -139,7 +139,7 @@ impl SamplingMonitor {
         samples: &[ParameterVector],
         warmup_info: Option<&[NutsSampleInfo]>,
     ) -> Self {
-        let basic_diagnostics = super::sampler::NutsDiagnostics::from_sample_info(sample_info);
+        let basic_diagnostics = crate::trajectory::NutsDiagnostics::from_sample_info(sample_info);
         let energy_transitions = Self::compute_energy_transitions(sample_info);
         let tree_stats = Self::compute_tree_statistics(sample_info);
 
@@ -370,7 +370,7 @@ impl SamplingMonitor {
 
     /// Detect quality warnings.
     fn detect_warnings(
-        basic: &super::sampler::NutsDiagnostics,
+        basic: &crate::trajectory::NutsDiagnostics,
         energy: &EnergyTransitionStats,
         tree: &TreeDepthStatistics,
         step_sizes: &[f64],

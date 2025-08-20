@@ -7,7 +7,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use aleator_linalg::ParameterVector;
-use aleator_nuts::{LogProbabilityModel, NutsConfig, NutsError, NutsSampler, ParallelNutsConfig, run_parallel_nuts};
+use aleator_nuts::{LogProbabilityModel, NutsConfig, NutsResult, NutsSampler, ParallelNutsConfig, run_parallel_nuts};
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 use std::sync::Arc;
@@ -23,7 +23,7 @@ unsafe impl Send for MVNormalModel {}
 unsafe impl Sync for MVNormalModel {}
 
 impl LogProbabilityModel for MVNormalModel {
-    fn log_prob_and_gradient(&self, position: &ParameterVector) -> Result<(f64, ParameterVector), NutsError> {
+    fn log_prob_and_gradient(&self, position: &ParameterVector) -> NutsResult<(f64, ParameterVector)> {
         let mut log_prob = 0.0;
         let mut gradient = Vec::with_capacity(self.dimension);
 
@@ -63,16 +63,11 @@ fn bench_nuts_parallel_chains(c: &mut Criterion) {
                 let mut all_samples = Vec::new();
 
                 for i in 0..n {
-                    let mut sampler = NutsSampler::new(
-                        10,
-                        NutsConfig {
-                            initial_step_size: 0.1,
-                            max_tree_depth: 5,
-                            max_warmup_iterations: WARMUP_PER_CHAIN,
-                            ..Default::default()
-                        },
-                    )
-                    .unwrap();
+                    let config = NutsConfig::default()
+                        .with_step_size(0.1)
+                        .with_max_tree_depth(5)
+                        .with_warmup(WARMUP_PER_CHAIN);
+                    let mut sampler = NutsSampler::new(10, config).unwrap();
 
                     // Use slightly different initial positions like parallel version
                     let mut initial_position = ParameterVector::zeros(10);
@@ -104,12 +99,10 @@ fn bench_nuts_parallel_chains(c: &mut Criterion) {
 
                 let config = ParallelNutsConfig {
                     num_chains: n,
-                    nuts_config: NutsConfig {
-                        initial_step_size: 0.1,
-                        max_tree_depth: 5,
-                        max_warmup_iterations: WARMUP_PER_CHAIN,
-                        ..Default::default()
-                    },
+                    nuts_config: NutsConfig::default()
+                        .with_step_size(0.1)
+                        .with_max_tree_depth(5)
+                        .with_warmup(WARMUP_PER_CHAIN),
                     num_warmup: WARMUP_PER_CHAIN,
                     num_samples: SAMPLES_PER_CHAIN,
                     dispersed_initialization: true,
@@ -152,16 +145,11 @@ fn bench_parallel_scaling_by_dimension(c: &mut Criterion) {
                     let mut all_samples = Vec::new();
 
                     for _ in 0..NUM_CHAINS {
-                        let mut sampler = NutsSampler::new(
-                            d,
-                            NutsConfig {
-                                initial_step_size: 0.1,
-                                max_tree_depth: 5,
-                                max_warmup_iterations: WARMUP,
-                                ..Default::default()
-                            },
-                        )
-                        .unwrap();
+                        let config = NutsConfig::default()
+                            .with_step_size(0.1)
+                            .with_max_tree_depth(5)
+                            .with_warmup(WARMUP);
+                        let mut sampler = NutsSampler::new(d, config).unwrap();
 
                         let initial_position = ParameterVector::zeros(d);
                         let results = sampler.run(initial_position, WARMUP, SAMPLES, model.as_ref()).unwrap();
@@ -179,12 +167,10 @@ fn bench_parallel_scaling_by_dimension(c: &mut Criterion) {
             b.iter(|| {
                 let config = ParallelNutsConfig {
                     num_chains: NUM_CHAINS,
-                    nuts_config: NutsConfig {
-                        initial_step_size: 0.1,
-                        max_tree_depth: 5,
-                        max_warmup_iterations: WARMUP,
-                        ..Default::default()
-                    },
+                    nuts_config: NutsConfig::default()
+                        .with_step_size(0.1)
+                        .with_max_tree_depth(5)
+                        .with_warmup(WARMUP),
                     num_warmup: WARMUP,
                     num_samples: SAMPLES,
                     dispersed_initialization: true,

@@ -27,9 +27,9 @@
 //! - **Efficient**: O(1) memory usage, suitable for high-dimensional problems
 
 use crate::{
+    dynamics::hamiltonian::{HamiltonianState, LogProbabilityModel},
     error::{NutsError, NutsResult},
-    hamiltonian::{HamiltonianState, LogProbabilityModel},
-    robust_evaluation::RobustEvaluator,
+    numerical::RobustEvaluator,
 };
 use aleator_linalg::{CovarianceMatrix, ParameterVector};
 // Import SIMD operations for performance optimization
@@ -486,7 +486,7 @@ mod tests {
         let momentum = ParameterVector::from_slice(&[0.0]);
         let gradient = ParameterVector::from_slice(&[0.0]);
 
-        let state1 = crate::hamiltonian::HamiltonianState {
+        let state1 = crate::dynamics::hamiltonian::HamiltonianState {
             position: position.clone(),
             momentum: momentum.clone(),
             log_prob: 0.0,
@@ -494,7 +494,7 @@ mod tests {
             energy: 1.0,
         };
 
-        let state2 = crate::hamiltonian::HamiltonianState {
+        let state2 = crate::dynamics::hamiltonian::HamiltonianState {
             position,
             momentum,
             log_prob: 0.0,

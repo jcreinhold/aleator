@@ -5,15 +5,15 @@
 //! dual averaging, mass matrix adaptation) into a unified sampling algorithm.
 
 use crate::{
+    config::NutsConfig,
     diagnostics::SamplingMonitor,
-    dual_averaging::DualAveraging,
+    dynamics::{HamiltonianState, LeapfrogIntegrator, LogProbabilityModel},
     error::{NutsError, NutsResult},
-    hamiltonian::{HamiltonianState, LogProbabilityModel},
-    initialization::NutsInitializer,
-    iterative_tree::IterativeTreeBuilder,
-    leapfrog::LeapfrogIntegrator,
-    mass_matrix::{MassMatrixAdapter, WindowedAdapter},
-    step_size_finder::find_reasonable_step_size,
+    trajectory::builder::IterativeTreeBuilder,
+    tuning::dual_averaging::DualAveraging,
+    tuning::initialization::NutsInitializer,
+    tuning::mass_matrix::{MassMatrixAdapter, WindowedAdapter},
+    tuning::step_size_finder::find_reasonable_step_size,
 };
 use aleator_linalg::{CovarianceMatrix, ParameterVector};
 use fastrand::Rng;
@@ -33,47 +33,7 @@ pub enum InitializationStrategy {
     },
 }
 
-/// Configuration for NUTS sampling.
-///
-/// This struct contains all the parameters needed to configure the NUTS sampler,
-/// with sensible defaults based on Hoffman & Gelman (2014) and Stan's implementation.
-#[derive(Clone, Debug)]
-pub struct NutsConfig {
-    /// Initial step size for leapfrog integration
-    pub initial_step_size: f64,
-    /// Maximum tree depth (prevents excessive computation)
-    pub max_tree_depth: usize,
-    /// Target acceptance probability for step size adaptation
-    pub target_accept_prob: f64,
-    /// Whether to use dense mass matrix (vs diagonal)
-    pub use_dense_mass_matrix: bool,
-    /// Energy threshold for divergence detection
-    pub energy_threshold: f64,
-    /// Maximum warmup iterations for adaptation
-    pub max_warmup_iterations: usize,
-    /// Number of iterations to use diagonal preconditioning
-    pub diagonal_preconditioning_iters: usize,
-    /// Whether to enable divergence recovery attempts
-    pub enable_divergence_recovery: bool,
-    /// Initialization strategy
-    pub initialization_strategy: InitializationStrategy,
-}
-
-impl Default for NutsConfig {
-    fn default() -> Self {
-        Self {
-            initial_step_size: 0.1, // Stan's default
-            max_tree_depth: 10,
-            target_accept_prob: 0.8, // Optimal for NUTS according to Hoffman & Gelman
-            use_dense_mass_matrix: false,
-            energy_threshold: 1000.0, // Divergence detection threshold
-            max_warmup_iterations: 1000,
-            diagonal_preconditioning_iters: 200, // Use diagonal for first 200 iterations
-            enable_divergence_recovery: true,    // Enable by default for robustness
-            initialization_strategy: InitializationStrategy::Simple, // Conservative default
-        }
-    }
-}
+// NutsConfig moved to config.rs - using the unified configuration
 
 /// No-U-Turn Sampler implementation.
 ///
@@ -142,7 +102,7 @@ impl NutsSampler {
         // Set diagonal preconditioning if configured
         mass_adapter.set_diagonal_preconditioning(config.diagonal_preconditioning_iters);
 
-        let windowed_adapter = WindowedAdapter::new(config.max_warmup_iterations)?;
+        let windowed_adapter = WindowedAdapter::new(config.warmup)?;
 
         Ok(Self {
             integrator,
@@ -732,7 +692,7 @@ mod tests {
         assert_eq!(config.max_tree_depth, 10);
         assert_relative_eq!(config.target_accept_prob, 0.8);
         assert!(!config.use_dense_mass_matrix);
-        assert_eq!(config.max_warmup_iterations, 1000);
+        assert_eq!(config.warmup, 1000); // Using warmup field from unified config
         // Priority 2 features
         assert_eq!(config.diagonal_preconditioning_iters, 200);
         assert!(config.enable_divergence_recovery);

@@ -17,9 +17,10 @@
 #![allow(clippy::arithmetic_side_effects)]
 
 use crate::{
+    config::NutsConfig,
+    dynamics::LogProbabilityModel,
     error::NutsResult,
-    hamiltonian::LogProbabilityModel,
-    sampler::{NutsConfig, NutsSampler, NutsSamplingResults},
+    trajectory::{NutsSampler, NutsSamplingResults},
 };
 use aleator_diagnostics::{compute_bulk_tail_ess, compute_split_rhat};
 use aleator_linalg::ParameterVector;

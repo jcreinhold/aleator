@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-use aleator_nuts::transforms::{ExpTransform, SigmoidTransform, Transform, Unconstrained};
+use aleator_nuts::dynamics::{ExpTransform, SigmoidTransform, Transform, Unconstrained};
 use approx::assert_abs_diff_eq;
 
 /// Test gradient computation using finite differences.

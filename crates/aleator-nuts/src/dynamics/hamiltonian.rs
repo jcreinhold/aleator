@@ -26,7 +26,7 @@
 // Autodiff integration moved to aleator_autodiff::nuts_adapter
 use crate::{
     error::{NutsError, NutsResult},
-    robust_evaluation::RobustEvaluator,
+    numerical::RobustEvaluator,
 };
 use aleator_linalg::{CovarianceMatrix, ParameterVector};
 use fastrand::Rng;

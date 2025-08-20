@@ -101,7 +101,7 @@ impl NutsBenchmarkModel for EightSchoolsModel {
 
     fn adjust_nuts_config(&self, config: &mut NutsConfig) {
         // Eight Schools benefits from longer warmup for the funnel
-        config.max_warmup_iterations = 2000;
+        config.warmup = 2000;
         config.diagonal_preconditioning_iters = 1000;
     }
 }

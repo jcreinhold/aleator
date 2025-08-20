@@ -7,11 +7,7 @@
 
 use aleator::{
     linalg::ParameterVector,
-    nuts::{
-        error::NutsResult,
-        hamiltonian::LogProbabilityModel,
-        sampler::{NutsConfig, NutsSampler},
-    },
+    nuts::{NutsConfig, NutsResult, dynamics::LogProbabilityModel, trajectory::NutsSampler},
 };
 
 /// Simple Gaussian model for testing
@@ -54,17 +50,12 @@ fn test_nuts_configuration_fixes_stagnation() {
         println!("\n--- {description} ---");
         println!("  target_accept={target_accept}, max_tree_depth={max_depth}");
 
-        let config = NutsConfig {
-            initial_step_size: 0.1,
-            max_tree_depth: max_depth,
-            target_accept_prob: target_accept,
-            use_dense_mass_matrix: false,
-            energy_threshold: 1000.0,
-            max_warmup_iterations: 200,
-            diagonal_preconditioning_iters: 50,
-            enable_divergence_recovery: true,
-            initialization_strategy: aleator::nuts::sampler::InitializationStrategy::Simple,
-        };
+        let config = NutsConfig::default()
+            .with_step_size(0.1)
+            .with_max_tree_depth(max_depth)
+            .with_target_accept_prob(target_accept)
+            .with_warmup(200)
+            .with_samples(100);
 
         let mut sampler = NutsSampler::new(1, config).unwrap(); // dimension = 1
 

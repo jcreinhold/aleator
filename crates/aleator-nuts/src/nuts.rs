@@ -5,8 +5,9 @@
 
 use crate::integration::program_recorder::record_program_with_dimension;
 use crate::{
-    InitializationStrategy, LogProbabilityModel, NutsConfig as InternalNutsConfig, NutsDiagnostics, NutsSampler,
-    NutsSamplingResults,
+    config::NutsConfig,
+    dynamics::LogProbabilityModel,
+    trajectory::{NutsDiagnostics, NutsSampler, NutsSamplingResults},
 };
 use aleator_autodiff::GradientContext;
 use aleator_autodiff::compiler::{CompiledGradient, Compiler};
@@ -17,120 +18,10 @@ use std::thread;
 use std::time::Instant;
 use tracing::{debug, info};
 
-/// Configuration for NUTS sampling.
-#[derive(Clone, Debug)]
-pub struct NutsConfig {
-    /// Number of chains to run
-    pub chains: usize,
-    /// Number of warmup iterations per chain
-    pub warmup: usize,
-    /// Number of samples to collect per chain (after warmup)
-    pub samples: usize,
-    /// Random seed for reproducibility
-    pub seed: Option<u64>,
-    /// Whether to run chains sequentially (vs parallel)
-    pub sequential: bool,
-    /// Initial step size for leapfrog integration
-    pub step_size: f64,
-    /// Maximum tree depth
-    pub max_tree_depth: usize,
-    /// Target acceptance probability
-    pub target_accept_prob: f64,
-    /// Whether to use dense mass matrix
-    pub use_dense_mass_matrix: bool,
-}
+// NutsConfig is now in config.rs
 
-impl Default for NutsConfig {
-    fn default() -> Self {
-        Self {
-            chains: 4,
-            warmup: 1000,
-            samples: 1000,
-            seed: None,
-            sequential: false,
-            step_size: 0.1,
-            max_tree_depth: 10,
-            target_accept_prob: 0.8,
-            use_dense_mass_matrix: false,
-        }
-    }
-}
-
-impl NutsConfig {
-    /// Create a new configuration with default values.
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Set the number of chains.
-    #[must_use]
-    pub const fn chains(mut self, n: usize) -> Self {
-        self.chains = n;
-        self
-    }
-
-    /// Set the number of warmup iterations.
-    #[must_use]
-    pub const fn warmup(mut self, n: usize) -> Self {
-        self.warmup = n;
-        self
-    }
-
-    /// Set the number of samples to collect.
-    #[must_use]
-    pub const fn samples(mut self, n: usize) -> Self {
-        self.samples = n;
-        self
-    }
-
-    /// Set the random seed.
-    #[must_use]
-    pub const fn seed(mut self, seed: Option<u64>) -> Self {
-        self.seed = seed;
-        self
-    }
-
-    /// Set whether to run chains sequentially.
-    #[must_use]
-    pub const fn sequential(mut self, seq: bool) -> Self {
-        self.sequential = seq;
-        self
-    }
-
-    /// Set the initial step size.
-    #[must_use]
-    pub const fn step_size(mut self, size: f64) -> Self {
-        self.step_size = size;
-        self
-    }
-
-    /// Set the maximum tree depth.
-    #[must_use]
-    pub const fn max_tree_depth(mut self, depth: usize) -> Self {
-        self.max_tree_depth = depth;
-        self
-    }
-
-    /// Validate the configuration.
-    ///
-    /// # Errors
-    /// Returns error if any configuration parameter is invalid.
-    pub fn validate(&self) -> Result<(), String> {
-        if self.chains == 0 {
-            return Err("chains must be > 0".to_string());
-        }
-        if self.samples == 0 {
-            return Err("samples must be > 0".to_string());
-        }
-        if self.step_size <= 0.0 {
-            return Err("step_size must be > 0".to_string());
-        }
-        if self.max_tree_depth == 0 {
-            return Err("max_tree_depth must be > 0".to_string());
-        }
-        Ok(())
-    }
-}
+// Re-export for backward compatibility if needed
+pub use crate::config::NutsConfig as NutsAlgorithmConfig;
 
 /// Result from NUTS sampling.
 #[derive(Debug, Clone)]
@@ -335,25 +226,14 @@ fn run_single_chain_direct(
 ) -> Result<NutsSamplingResults, NutsError> {
     debug!("Starting NUTS chain {}", chain_id);
 
-    // Convert to internal NUTS configuration
-    let internal_config = InternalNutsConfig {
-        initial_step_size: config.step_size,
-        max_tree_depth: config.max_tree_depth,
-        target_accept_prob: config.target_accept_prob,
-        use_dense_mass_matrix: config.use_dense_mass_matrix,
-        max_warmup_iterations: config.warmup,
-        initialization_strategy: InitializationStrategy::Simple,
-        ..Default::default()
-    };
-
     // Create a simple model adapter that uses the compiled gradient
     let model = DirectCompiledModel {
         compiled: compiled.clone(),
         dimension,
     };
 
-    // Create sampler
-    let mut sampler = NutsSampler::new(dimension, internal_config)
+    // Create sampler with unified config
+    let mut sampler = NutsSampler::new(dimension, config.clone())
         .map_err(|e| NutsError::Configuration(format!("Failed to create sampler: {e}")))?;
 
     // Initial position
@@ -447,7 +327,7 @@ mod tests {
     fn test_unified_interface() {
         let _nuts = Nuts::new(0.1).unwrap();
 
-        let config = NutsConfig::new().chains(1).warmup(10).samples(10).seed(Some(42));
+        let config = NutsConfig::new(1).with_warmup(10).with_samples(10).with_seed(42);
 
         // This test demonstrates the unified interface pattern
         // In practice, the dimension determination would be more sophisticated

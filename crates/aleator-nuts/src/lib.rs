@@ -3,13 +3,14 @@
 //! This crate provides a production-ready implementation of the No-U-Turn Sampler (NUTS)
 //! algorithm with automatic differentiation integration for efficient Bayesian inference.
 //!
-//! ## Why This Design?
+//! ## Architecture
 //!
-//! We chose a vertical architecture for NUTS because:
-//! - **Autodiff Integration**: Direct integration with aleator-autodiff for efficient gradients
-//! - **Complex Algorithms**: Tree building, trajectory management, and adaptive tuning
-//! - **Performance**: Optimized leapfrog integration and memory-efficient tree operations
-//! - **Diagnostics**: Comprehensive sampling quality monitoring and divergence detection
+//! The crate is organized into mathematically coherent modules:
+//! - **`dynamics`**: Hamiltonian dynamics and leapfrog integration
+//! - **`trajectory`**: NUTS tree building and trajectory sampling
+//! - **`tuning`**: Hyperparameter adaptation during warmup
+//! - **`chains`**: Multi-chain execution and monitoring
+//! - **`diagnostics`**: Sampling quality analysis
 //!
 //! ## Key Features
 //!
@@ -32,55 +33,64 @@
 //! let result = sampler.run(initial_position, 150, 200, &adapter);
 //! ```
 
-pub mod algorithm;
+// Core modules (mathematically coherent groupings)
+pub mod chains;
 pub mod diagnostics;
-pub mod dual_averaging;
-pub mod error;
-pub mod hamiltonian;
-pub mod initialization;
+pub mod dynamics;
 pub mod integration;
-pub mod iterative_tree;
-pub mod leapfrog;
-pub mod mass_matrix;
-pub mod monitor;
-pub mod parallel;
-pub mod robust_evaluation;
-pub mod sampler;
-pub mod step_size_finder;
 pub mod trajectory;
-pub mod transforms;
+pub mod tuning;
 
-// Re-export main API for convenient use
-pub use diagnostics::{MultiChainDiagnostics, QualityWarning, SamplingMonitor};
-pub use dual_averaging::DualAveraging;
+// Root-level files
+pub mod config;
+pub mod error;
+pub mod numerical;
+pub mod nuts;
+
+// Re-export main types from config and error at root
+pub use config::NutsConfig;
 pub use error::{NutsError, NutsResult};
-pub use hamiltonian::{HamiltonianState, LogProbabilityModel};
-pub use initialization::NutsInitializer;
+
+// Re-export the main NUTS interface
+pub use nuts::Nuts;
+
+// Re-export key types from each module
+pub use chains::{
+    AdaptiveTerminationCallback, ParallelNutsConfig, ParallelNutsResults, PrintProgressCallback, ProgressMonitor,
+    SamplingCallback, run_parallel_nuts,
+};
+pub use diagnostics::{MultiChainDiagnostics, QualityWarning, SamplingMonitor};
+pub use dynamics::{HamiltonianState, LeapfrogIntegrator, LogProbabilityModel, SigmoidTransform, Transform};
 pub use integration::{
     NUTSAutodiffAdapter, record_program_to_graph, record_program_to_trace, record_program_with_dimension,
 };
-pub use iterative_tree::{BaseTreeBuilder, IterativeTreeBuilder, TreeCombiner, TreeInfo, UturnDetector};
-pub use leapfrog::LeapfrogIntegrator;
-pub use mass_matrix::{AdaptationWindow, MassMatrixAdapter, WindowType, WindowedAdapter};
-pub use monitor::{AdaptiveTerminationCallback, PrintProgressCallback, ProgressMonitor, SamplingCallback};
-pub use parallel::{ParallelNutsConfig, ParallelNutsResults, run_parallel_nuts};
-pub use sampler::{
-    InitializationStrategy, NutsConfig, NutsDiagnostics, NutsSampleInfo, NutsSampler, NutsSamplingResults,
+pub use trajectory::{
+    BaseTreeBuilder, InitializationStrategy, IterativeTreeBuilder, NutsDiagnostics, NutsSampleInfo, NutsSampler,
+    NutsSamplingResults, TreeCombiner, TreeInfo, UturnDetector,
 };
-pub use step_size_finder::{find_reasonable_step_size, validate_step_size};
-
-// Re-export from algorithm module for consistent API
-pub use algorithm::{
-    Nuts, NutsConfig as NutsAlgorithmConfig, NutsError as NutsAlgorithmError, NutsResult as NutsAlgorithmResult,
+pub use tuning::{
+    AdaptationWindow, DualAveraging, MassMatrixAdapter, NutsInitializer, WindowType, WindowedAdapter,
+    find_reasonable_step_size, validate_step_size,
 };
 
 /// Prelude module with common imports for NUTS users.
 pub mod prelude {
-    pub use crate::{
-        DualAveraging, HamiltonianState, LeapfrogIntegrator, NUTSAutodiffAdapter, NutsConfig, NutsError, NutsSampler,
-        NutsSamplingResults,
-    };
+    // Core types
+    pub use crate::{NutsConfig, NutsError, NutsResult, NutsSampler, NutsSamplingResults};
+
+    // Dynamics
+    pub use crate::{HamiltonianState, LeapfrogIntegrator};
+
+    // Tuning
+    pub use crate::DualAveraging;
+
+    // Integration
+    pub use crate::NUTSAutodiffAdapter;
+
+    // From aleator_autodiff
     pub use aleator_autodiff::GradientContext;
+
+    // From aleator_core
     pub use aleator_core::{Context, Program};
 }
 

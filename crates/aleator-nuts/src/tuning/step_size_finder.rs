@@ -4,9 +4,8 @@
 //! determining a good initial step size before dual averaging adaptation begins.
 //! This prevents poor initialization that can cause dual averaging to fail.
 
+use crate::dynamics::{HamiltonianState, LeapfrogIntegrator, LogProbabilityModel};
 use crate::error::{NutsError, NutsResult};
-use crate::hamiltonian::{HamiltonianState, LogProbabilityModel};
-use crate::leapfrog::LeapfrogIntegrator;
 use aleator_linalg::CovarianceMatrix;
 use tracing::{debug, trace};
 
@@ -189,8 +188,8 @@ pub fn validate_step_size(
 mod tests {
     #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
     use super::*;
+    use crate::dynamics::hamiltonian::{HamiltonianState, LogProbabilityModel};
     use crate::error::NutsResult;
-    use crate::hamiltonian::{HamiltonianState, LogProbabilityModel};
     use aleator_linalg::{CovarianceMatrix, ParameterVector};
     use fastrand::Rng;
 

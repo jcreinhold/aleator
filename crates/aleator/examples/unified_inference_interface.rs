@@ -8,7 +8,7 @@
 use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::values::Value;
 use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
-use aleator::nuts::{Nuts, NutsAlgorithmConfig};
+use aleator::nuts::{Nuts, NutsConfig};
 use aleator::prelude::*;
 use aleator::smc::{SMC, SMCConfig, SMCContext};
 use aleator_core::{Context, ContextError, Program};
@@ -135,12 +135,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let nuts = Nuts::new(0.1)?;
 
     // Configure (matching MH pattern)
-    let nuts_config = NutsAlgorithmConfig::new()
-        .chains(2)
-        .warmup(500)
-        .samples(1000)
-        .seed(Some(42))
-        .max_tree_depth(8);
+    let nuts_config = NutsConfig::new(2)
+        .with_warmup(500)
+        .with_samples(1000)
+        .with_seed(42)
+        .with_max_tree_depth(8);
 
     // Create model with observations
     let observations = vec![1.2, 0.8, 1.5, 2.1, 1.9, 1.3, 2.3, 1.7];
@@ -255,7 +254,7 @@ mod tests {
 
         let _mh_config = MCMCConfig::new().chains(4).warmup(1000).samples(2000);
 
-        let _nuts_config = NutsAlgorithmConfig::new().chains(4).warmup(1000).samples(2000);
+        let _nuts_config = NutsConfig::new(4).with_warmup(1000).with_samples(2000);
 
         let _smc_config = SMCConfig::new(1000).seed(42);
     }

@@ -6,8 +6,8 @@
 //! of numerical edge cases.
 
 use crate::{
+    dynamics::LogProbabilityModel,
     error::{NutsError, NutsResult},
-    hamiltonian::LogProbabilityModel,
 };
 use aleator_linalg::ParameterVector;
 use tracing::warn;

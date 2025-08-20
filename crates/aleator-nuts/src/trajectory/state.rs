@@ -29,8 +29,8 @@
 #![allow(clippy::indexing_slicing)] // Bounds are guaranteed by trajectory construction
 
 use crate::{
+    dynamics::HamiltonianState,
     error::{NutsError, NutsResult},
-    hamiltonian::HamiltonianState,
 };
 
 /// A node in the NUTS trajectory binary tree.

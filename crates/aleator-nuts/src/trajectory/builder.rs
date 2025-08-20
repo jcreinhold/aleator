@@ -25,9 +25,8 @@
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::indexing_slicing)]
 
+use crate::dynamics::{HamiltonianState, LeapfrogIntegrator, LogProbabilityModel};
 use crate::error::{NutsError, NutsResult};
-use crate::hamiltonian::{HamiltonianState, LogProbabilityModel};
-use crate::leapfrog::LeapfrogIntegrator;
 use aleator_linalg::{CovarianceMatrix, ParameterVector};
 use fastrand::Rng;
 use std::f64;

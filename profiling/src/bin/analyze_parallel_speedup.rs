@@ -59,12 +59,10 @@ fn main() {
         for i in 0..num_chains {
             let mut sampler = NutsSampler::new(
                 DIMENSION,
-                NutsConfig {
-                    initial_step_size: 0.1,
-                    max_tree_depth: 5,
-                    max_warmup_iterations: WARMUP,
-                    ..Default::default()
-                },
+                NutsConfig::default()
+                    .with_step_size(0.1)
+                    .with_max_tree_depth(5)
+                    .with_warmup(WARMUP),
             )
             .unwrap();
 
@@ -90,12 +88,10 @@ fn main() {
 
         let config = ParallelNutsConfig {
             num_chains,
-            nuts_config: NutsConfig {
-                initial_step_size: 0.1,
-                max_tree_depth: 5,
-                max_warmup_iterations: WARMUP,
-                ..Default::default()
-            },
+            nuts_config: NutsConfig::default()
+                .with_step_size(0.1)
+                .with_max_tree_depth(5)
+                .with_warmup(WARMUP),
             num_warmup: WARMUP,
             num_samples: SAMPLES,
             dispersed_initialization: true,
@@ -148,12 +144,10 @@ fn main() {
         for _ in 0..NUM_CHAINS {
             let mut sampler = NutsSampler::new(
                 dimension,
-                NutsConfig {
-                    initial_step_size: 0.1,
-                    max_tree_depth: 5,
-                    max_warmup_iterations: 150,
-                    ..Default::default()
-                },
+                NutsConfig::default()
+                    .with_step_size(0.1)
+                    .with_max_tree_depth(5)
+                    .with_warmup(150),
             )
             .unwrap();
 
@@ -166,12 +160,10 @@ fn main() {
         let start_par = Instant::now();
         let config = ParallelNutsConfig {
             num_chains: NUM_CHAINS,
-            nuts_config: NutsConfig {
-                initial_step_size: 0.1,
-                max_tree_depth: 5,
-                max_warmup_iterations: 150,
-                ..Default::default()
-            },
+            nuts_config: NutsConfig::default()
+                .with_step_size(0.1)
+                .with_max_tree_depth(5)
+                .with_warmup(150),
             num_warmup: 150,
             num_samples: 100,
             dispersed_initialization: true,

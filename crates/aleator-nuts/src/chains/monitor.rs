@@ -3,7 +3,7 @@
 //! This module provides utilities for tracking sampling progress in real-time,
 //! useful for long-running NUTS chains and interactive environments.
 
-use crate::sampler::NutsSampleInfo;
+use crate::trajectory::NutsSampleInfo;
 use std::time::{Duration, Instant};
 
 /// Real-time sampling progress monitor.

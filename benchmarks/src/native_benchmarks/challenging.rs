@@ -319,7 +319,7 @@ impl NutsBenchmarkModel for MultimodalModel {
 
     fn adjust_nuts_config(&self, config: &mut NutsConfig) {
         // Multimodal needs very long warmup to find all modes
-        config.max_warmup_iterations = 5000;
+        config.warmup = 5000;
         config.max_tree_depth = 15; // Allow very deep trees for mode jumping
     }
 }

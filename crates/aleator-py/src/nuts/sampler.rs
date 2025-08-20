@@ -5,7 +5,7 @@ use super::result::PyNUTSResults;
 use crate::error::nuts_error_to_pyerr;
 use aleator::linalg::ParameterVector;
 use aleator::nuts::NUTSAutodiffAdapter;
-use aleator::nuts::transforms::{Constrained, TransformRegistry, Unconstrained};
+use aleator::nuts::dynamics::{Constrained, TransformRegistry, Unconstrained};
 use aleator::nuts::{NutsConfig, NutsSampler};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;

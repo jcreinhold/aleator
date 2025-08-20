@@ -19,7 +19,7 @@ use aleator_core::{ContextError, Program, auto};
 use aleator_linalg::ParameterVector;
 use aleator_nuts::LogProbabilityModel;
 use aleator_nuts::NUTSAutodiffAdapter;
-use aleator_nuts::transforms::{SigmoidTransform, Transform, TransformRegistry, Unconstrained};
+use aleator_nuts::dynamics::{SigmoidTransform, Transform, TransformRegistry, Unconstrained};
 use approx::assert_relative_eq;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -188,7 +188,7 @@ fn test_transform_registry_constraint_detection() {
     println!("Beta constraint: {beta_constraint:?}");
     assert!(matches!(
         beta_constraint,
-        aleator_nuts::transforms::Constraint::OpenUnitInterval
+        aleator_nuts::dynamics::Constraint::OpenUnitInterval
     ));
 
     // Test that Beta needs a transform
@@ -524,7 +524,7 @@ fn test_complete_transform_chain() {
         );
 
         // Verify numerical gradient
-        let h = 1e-8;
+        let h = 1e-8f64;
         let y_plus = sigmoid.forward(Unconstrained::new(x + h)).value();
         let y_minus = sigmoid.forward(Unconstrained::new(x - h)).value();
 

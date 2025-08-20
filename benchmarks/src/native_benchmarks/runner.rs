@@ -177,7 +177,11 @@ impl BenchmarkRunner {
             max_tree_depth: 10,
             use_dense_mass_matrix: dimension <= 10, // Dense for small models
             diagonal_preconditioning_iters: 500,
-            max_warmup_iterations: self.config.warmup,
+            warmup: self.config.warmup,
+            samples: self.config.samples,
+            chains: 1,
+            sequential: false,
+            seed: self.config.seed,
             initialization_strategy: if self.config.smart_init {
                 InitializationStrategy::Smart {
                     num_chains: 4,

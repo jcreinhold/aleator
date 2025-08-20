@@ -19,9 +19,7 @@ use aleator_core::{ContextError, Program, auto};
 use aleator_linalg::ParameterVector;
 use aleator_nuts::LogProbabilityModel;
 use aleator_nuts::NUTSAutodiffAdapter;
-use aleator_nuts::transforms::{
-    Constrained, Constraint, SigmoidTransform, Transform, TransformRegistry, Unconstrained,
-};
+use aleator_nuts::dynamics::{Constrained, Constraint, SigmoidTransform, Transform, TransformRegistry, Unconstrained};
 use approx::assert_abs_diff_eq;
 
 /// Test the Beta distribution factory function and its properties.
@@ -343,8 +341,8 @@ fn test_beta_numerical_gradient_validation() {
 
         // Numerical gradient using finite differences
         let h = 1e-8f64;
-        let log_p_plus = (alpha - 1.0).mul_add((theta + h).ln(), (beta_param - 1.0) * (1.0 - theta - h).ln());
-        let log_p_minus = (alpha - 1.0).mul_add((theta - h).ln(), (beta_param - 1.0) * (1.0 - theta + h).ln());
+        let log_p_plus = (alpha - 1.0f64).mul_add((theta + h).ln(), (beta_param - 1.0f64) * (1.0 - theta - h).ln());
+        let log_p_minus = (alpha - 1.0f64).mul_add((theta - h).ln(), (beta_param - 1.0f64) * (1.0 - theta + h).ln());
         let numerical_grad = (log_p_plus - log_p_minus) / (2.0 * h);
 
         let error = (analytical_grad - numerical_grad).abs();
@@ -371,7 +369,7 @@ fn test_beta_complete_transform_chain() {
         let theta = sigmoid.forward(Unconstrained::new(x)).value();
 
         // Step 2: Compute Beta log probability
-        let log_p = (alpha - 1.0f64).mul_add(theta.ln(), (beta_param - 1.0) * (1.0 - theta).ln());
+        let log_p = (alpha - 1.0f64).mul_add(theta.ln(), (beta_param - 1.0f64) * (1.0 - theta).ln());
 
         // Step 3: Add Jacobian adjustment
         let log_jacobian = sigmoid.log_abs_det_jacobian(Unconstrained::new(x));
@@ -391,11 +389,11 @@ fn test_beta_complete_transform_chain() {
         let h = 1e-8f64;
 
         let theta_plus = sigmoid.forward(Unconstrained::new(x + h)).value();
-        let log_p_plus = (alpha - 1.0).mul_add(theta_plus.ln(), (beta_param - 1.0) * (1.0 - theta_plus).ln())
+        let log_p_plus = (alpha - 1.0f64).mul_add(theta_plus.ln(), (beta_param - 1.0f64) * (1.0 - theta_plus).ln())
             + sigmoid.log_abs_det_jacobian(Unconstrained::new(x + h));
 
         let theta_minus = sigmoid.forward(Unconstrained::new(x - h)).value();
-        let log_p_minus = (alpha - 1.0).mul_add(theta_minus.ln(), (beta_param - 1.0) * (1.0 - theta_minus).ln())
+        let log_p_minus = (alpha - 1.0f64).mul_add(theta_minus.ln(), (beta_param - 1.0f64) * (1.0 - theta_minus).ln())
             + sigmoid.log_abs_det_jacobian(Unconstrained::new(x - h));
 
         let numerical_grad = (log_p_plus - log_p_minus) / (2.0 * h);

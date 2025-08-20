@@ -5,9 +5,8 @@
 //! evaluating different initial positions.
 
 use crate::{
+    dynamics::{HamiltonianState, LeapfrogIntegrator, LogProbabilityModel},
     error::{NutsError, NutsResult},
-    hamiltonian::{HamiltonianState, LogProbabilityModel},
-    leapfrog::LeapfrogIntegrator,
 };
 use aleator_linalg::{CovarianceMatrix, ParameterVector};
 use fastrand::Rng;

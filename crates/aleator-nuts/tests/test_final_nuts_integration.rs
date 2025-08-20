@@ -7,9 +7,9 @@
 
 use aleator_linalg::ParameterVector;
 use aleator_nuts::{
-    error::NutsResult,
-    hamiltonian::LogProbabilityModel,
-    sampler::{NutsConfig, NutsSampler},
+    NutsConfig, NutsResult,
+    dynamics::LogProbabilityModel,
+    trajectory::{InitializationStrategy, NutsSampler},
 };
 
 /// Simple Gaussian model for testing
@@ -43,15 +43,19 @@ fn test_final_nuts_integration_all_fixes() {
 
     // Use smaller, more reasonable configuration for debugging
     let config = NutsConfig {
+        chains: 1,
+        sequential: false,
+        seed: Some(42),
+        warmup: 1000, // Very short for debugging
+        samples: 1000,
         initial_step_size: 0.1,  // Much smaller initial step size
         max_tree_depth: 10,      // Stan's default
         target_accept_prob: 0.8, // Stan's default
         use_dense_mass_matrix: false,
-        energy_threshold: 1000.0,
-        max_warmup_iterations: 1000, // Very short for debugging
         diagonal_preconditioning_iters: 5,
+        energy_threshold: 1000.0,
         enable_divergence_recovery: true,
-        initialization_strategy: aleator_nuts::sampler::InitializationStrategy::Simple,
+        initialization_strategy: InitializationStrategy::Simple,
     };
 
     println!(

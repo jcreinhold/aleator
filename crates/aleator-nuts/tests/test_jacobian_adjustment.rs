@@ -11,7 +11,7 @@ use aleator_core::{ContextError, Program, auto};
 use aleator_linalg::ParameterVector;
 use aleator_nuts::LogProbabilityModel;
 use aleator_nuts::NUTSAutodiffAdapter;
-use aleator_nuts::transforms::{SigmoidTransform, Transform, Unconstrained};
+use aleator_nuts::dynamics::{SigmoidTransform, Transform, Unconstrained};
 
 /// Simple Beta model for testing Jacobian adjustment.
 #[derive(Clone)]
