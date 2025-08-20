@@ -8,7 +8,7 @@
 
 use aleator_autodiff::api::values::Value;
 use aleator_autodiff::api::values::pooled::{BatchValue, FastValueOps, PooledGradientContext};
-use aleator_autodiff::compiler::graphs::NodeId;
+use aleator_autodiff::compiler::shared::ir::NodeId;
 use aleator_autodiff::runtime::memory::{ArenaScope, PoolScope, PooledValue};
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use std::hint::black_box;

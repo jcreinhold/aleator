@@ -16,8 +16,8 @@ use std::sync::Arc;
 
 use aleator_core::{ContextError, IntoAddress};
 
-use super::super::compiler::graphs::graph::{ComputationGraph, GraphBuilder};
-use super::super::compiler::graphs::nodes::{Constraint, NodeId, OpType};
+use super::super::compiler::shared::ir::{Constraint, NodeId, OpType};
+use super::super::compiler::shared::ir::{Graph, GraphBuilder};
 use super::super::infrastructure::errors::AutodiffError;
 use super::distributions::ValueDistribution;
 use super::values::Value;
@@ -110,9 +110,27 @@ impl GradientContext {
     ///
     /// # Errors
     /// Returns error if not in recording mode or graph construction fails
-    pub fn into_graph(self) -> Result<ComputationGraph, AutodiffError> {
+    pub fn into_graph(self) -> Result<Graph, AutodiffError> {
         match self.graph_builder {
             Some(builder) => builder.build().map_err(|e| AutodiffError::Compilation(e.to_string())),
+            None => Err(AutodiffError::Compilation(
+                "Cannot build graph: context not in recording mode".to_string(),
+            )),
+        }
+    }
+
+    /// Build a computation graph from this context without consuming it.
+    ///
+    /// # Errors
+    /// Returns error if not in recording mode or graph construction fails
+    pub fn build_graph(&mut self) -> Result<Graph, AutodiffError> {
+        match self.graph_builder.take() {
+            Some(builder) => {
+                let graph = builder.build().map_err(|e| AutodiffError::Compilation(e.to_string()))?;
+                // Reset the builder for potential future use
+                self.graph_builder = Some(GraphBuilder::new());
+                Ok(graph)
+            }
             None => Err(AutodiffError::Compilation(
                 "Cannot build graph: context not in recording mode".to_string(),
             )),
@@ -136,6 +154,180 @@ impl GradientContext {
     /// Get a mutable reference to the graph builder (if in recording mode).
     pub fn graph_builder_mut(&mut self) -> Option<&mut GraphBuilder> {
         self.graph_builder.as_mut()
+    }
+
+    /// Get the number of parameters in the model.
+    pub fn num_parameters(&self) -> usize {
+        self.param_nodes.len()
+    }
+
+    /// Get the number of operations recorded.
+    pub fn num_operations(&self) -> usize {
+        self.graph_builder
+            .as_ref()
+            .map_or(0, super::super::compiler::shared::ir::GraphBuilder::num_nodes)
+    }
+
+    /// Create a parameter node.
+    ///
+    /// # Errors
+    /// Returns error if context is not in recording mode or graph builder is not initialized.
+    pub fn parameter(&mut self, index: usize, value: f64) -> Result<Value, AutodiffError> {
+        match self.mode {
+            ExecutionMode::Execution => Ok(Value::Immediate(value)),
+            ExecutionMode::Recording => {
+                if let Some(ref mut builder) = self.graph_builder {
+                    let node_id = builder.add_parameter(index, Constraint::Unconstrained);
+                    self.param_nodes.insert(index, node_id);
+                    Ok(Value::Node(node_id))
+                } else {
+                    Err(AutodiffError::Trace("No graph builder in recording mode".to_string()))
+                }
+            }
+        }
+    }
+
+    /// Create a constant value.
+    pub fn constant(&mut self, value: f64) -> Value {
+        match self.mode {
+            ExecutionMode::Execution => Value::Immediate(value),
+            ExecutionMode::Recording => {
+                if let Some(ref mut builder) = self.graph_builder {
+                    let node_id = builder.add_constant(value);
+                    Value::Node(node_id)
+                } else {
+                    Value::Immediate(value)
+                }
+            }
+        }
+    }
+
+    /// Multiply two values.
+    ///
+    /// # Errors
+    /// Returns error if values cannot be multiplied or graph builder fails.
+    pub fn multiply(&mut self, left: Value, right: Value) -> Result<Value, AutodiffError> {
+        match self.mode {
+            ExecutionMode::Execution => {
+                let l = left.as_f64();
+                let r = right.as_f64();
+                Ok(Value::Immediate(l * r))
+            }
+            ExecutionMode::Recording => {
+                if let Some(ref mut builder) = self.graph_builder {
+                    let left_id = match left {
+                        Value::Immediate(v) => builder.add_constant(v),
+                        Value::Node(id) => id,
+                    };
+                    let right_id = match right {
+                        Value::Immediate(v) => builder.add_constant(v),
+                        Value::Node(id) => id,
+                    };
+                    let result = builder.add_operation(OpType::Mul, vec![left_id, right_id]);
+                    Ok(Value::Node(result))
+                } else {
+                    Err(AutodiffError::Trace("No graph builder in recording mode".to_string()))
+                }
+            }
+        }
+    }
+
+    /// Add two values.
+    ///
+    /// # Errors
+    /// Returns error if values cannot be added or graph builder fails.
+    pub fn add(&mut self, left: Value, right: Value) -> Result<Value, AutodiffError> {
+        match self.mode {
+            ExecutionMode::Execution => {
+                let l = left.as_f64();
+                let r = right.as_f64();
+                Ok(Value::Immediate(l + r))
+            }
+            ExecutionMode::Recording => {
+                if let Some(ref mut builder) = self.graph_builder {
+                    let left_id = match left {
+                        Value::Immediate(v) => builder.add_constant(v),
+                        Value::Node(id) => id,
+                    };
+                    let right_id = match right {
+                        Value::Immediate(v) => builder.add_constant(v),
+                        Value::Node(id) => id,
+                    };
+                    let result = builder.add_operation(OpType::Add, vec![left_id, right_id]);
+                    Ok(Value::Node(result))
+                } else {
+                    Err(AutodiffError::Trace("No graph builder in recording mode".to_string()))
+                }
+            }
+        }
+    }
+
+    /// Observe a value with a distribution.
+    ///
+    /// # Errors
+    /// Returns error if observation fails or distribution is invalid.
+    pub fn observe_distribution<A, D>(
+        &mut self,
+        address: A,
+        value: &Value,
+        distribution: &D,
+    ) -> Result<(), AutodiffError>
+    where
+        A: IntoAddress,
+        D: ValueDistribution,
+    {
+        let _addr = address.into_address();
+
+        match self.mode {
+            ExecutionMode::Execution => {
+                // Compute log probability of observing this value
+                let log_prob = distribution.log_prob(*value);
+                self.log_prob += log_prob.as_f64();
+                Ok(())
+            }
+            ExecutionMode::Recording => {
+                if let Some(ref mut builder) = self.graph_builder {
+                    // Get the value node
+                    let value_id = match value {
+                        Value::Immediate(v) => builder.add_constant(*v),
+                        Value::Node(id) => *id,
+                    };
+
+                    // Get distribution parameters
+                    let info = distribution.dist_info();
+                    let params = &info.params;
+
+                    // Convert parameters to nodes
+                    let param_nodes: Vec<NodeId> = params
+                        .iter()
+                        .map(|p| match p {
+                            Value::Immediate(val) => builder.add_constant(*val),
+                            Value::Node(id) => *id,
+                        })
+                        .collect();
+
+                    // Create likelihood operation based on distribution type
+                    let dist_type = info.type_name;
+                    match dist_type {
+                        "Normal" if param_nodes.len() >= 2 => {
+                            let log_prob = builder.add_operation(
+                                OpType::NormalPriorLogPdf,
+                                vec![value_id, param_nodes[0], param_nodes[1]],
+                            );
+                            // Mark this as contributing to the output
+                            builder.mark_output(log_prob);
+                        }
+                        _ => {
+                            // For other distributions, just mark the value as output for now
+                            builder.mark_output(value_id);
+                        }
+                    }
+                    Ok(())
+                } else {
+                    Err(AutodiffError::Trace("No graph builder in recording mode".to_string()))
+                }
+            }
+        }
     }
 }
 
@@ -212,7 +404,7 @@ impl GradientContext {
                     let param_nodes: Vec<NodeId> = params
                         .iter()
                         .map(|p| match p {
-                            Value::Immediate(val) => builder.constant(*val),
+                            Value::Immediate(val) => builder.add_constant(*val),
                             Value::Node(id) => *id,
                         })
                         .collect();
@@ -220,34 +412,42 @@ impl GradientContext {
                     match dist_type {
                         "Normal" if param_nodes.len() >= 2 => {
                             let prior_logpdf = OpType::NormalPriorLogPdf;
-                            builder.operation(&prior_logpdf, &[param_node_id, param_nodes[0], param_nodes[1]]);
+                            let log_pdf = builder
+                                .add_operation(prior_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
+                            builder.mark_output(log_pdf);
                         }
                         "Gamma" if param_nodes.len() >= 2 => {
                             let prior_logpdf = OpType::GammaPriorLogPdf;
-                            builder.operation(&prior_logpdf, &[param_node_id, param_nodes[0], param_nodes[1]]);
+                            let log_pdf = builder
+                                .add_operation(prior_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
+                            builder.mark_output(log_pdf);
                         }
                         "Beta" if param_nodes.len() >= 2 => {
                             let prior_logpdf = OpType::BetaPriorLogPdf;
-                            builder.operation(&prior_logpdf, &[param_node_id, param_nodes[0], param_nodes[1]]);
+                            let log_pdf = builder
+                                .add_operation(prior_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
+                            builder.mark_output(log_pdf);
                         }
                         "Uniform" if param_nodes.len() >= 2 => {
                             let prior_logpdf = OpType::UniformPriorLogPdf;
-                            builder.operation(&prior_logpdf, &[param_node_id, param_nodes[0], param_nodes[1]]);
+                            let log_pdf = builder
+                                .add_operation(prior_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
+                            builder.mark_output(log_pdf);
                         }
                         "Bernoulli" if !param_nodes.is_empty() => {
                             // For Bernoulli, we need a prior on the probability parameter
                             // Use a uniform prior on [0, 1]
-                            let zero_node = builder.constant(0.0);
-                            let one_node = builder.constant(1.0);
+                            let zero_node = builder.add_constant(0.0);
+                            let one_node = builder.add_constant(1.0);
                             let prior_logpdf = OpType::UniformPriorLogPdf;
-                            builder.operation(&prior_logpdf, &[param_node_id, zero_node, one_node]);
+                            builder.add_operation(prior_logpdf, vec![param_node_id, zero_node, one_node]);
                         }
                         _ => {
                             // Default: Standard normal prior
-                            let mean_node = builder.constant(0.0);
-                            let std_node = builder.constant(1.0);
+                            let mean_node = builder.add_constant(0.0);
+                            let std_node = builder.add_constant(1.0);
                             let prior_logpdf = OpType::NormalPriorLogPdf;
-                            builder.operation(&prior_logpdf, &[param_node_id, mean_node, std_node]);
+                            builder.add_operation(prior_logpdf, vec![param_node_id, mean_node, std_node]);
                         }
                     }
 
@@ -298,7 +498,7 @@ impl GradientContext {
                     let inputs: Vec<NodeId> = params
                         .iter()
                         .map(|param| match param {
-                            Value::Immediate(val) => builder.constant(*val),
+                            Value::Immediate(val) => builder.add_constant(*val),
                             Value::Node(id) => *id,
                         })
                         .collect();
@@ -317,7 +517,7 @@ impl GradientContext {
                         }
                     };
 
-                    builder.operation(&op, &inputs);
+                    builder.add_operation(op, inputs);
                     Ok(())
                 } else {
                     Err(ContextError::InvalidState(
@@ -375,13 +575,13 @@ impl GradientContext {
                         Value::Immediate(val) => {
                             // For immediate values, add as a constant contribution
                             // This will be included in the total log prob during graph evaluation
-                            let const_node = builder.constant(val);
-                            builder.operation(&OpType::Factor, &[const_node]);
+                            let const_node = builder.add_constant(val);
+                            builder.add_operation(OpType::Factor, vec![const_node]);
                         }
                         Value::Node(id) => {
                             // For computed values, add the factor operation
                             // This preserves the gradient flow through the computation
-                            builder.operation(&OpType::Factor, &[id]);
+                            builder.add_operation(OpType::Factor, vec![id]);
                         }
                     }
                     Ok(())

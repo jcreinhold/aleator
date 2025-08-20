@@ -1,0 +1,236 @@
+//! Core types for the intermediate representation.
+//!
+//! This module defines the fundamental types used throughout the IR,
+//! including node identifiers, constraints, operations, and distributions.
+
+use std::fmt;
+
+/// Unique identifier for nodes in the computation graph.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct NodeId(pub usize);
+
+impl fmt::Display for NodeId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Node({})", self.0)
+    }
+}
+
+/// Constraint types for parameters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Constraint {
+    /// No constraint - parameter lives in ℝ
+    Unconstrained,
+    /// Positive constraint - parameter lives in (0, ∞)
+    /// Applied via exp transform: τ = exp(u)
+    Positive,
+    /// Unit interval constraint - parameter lives in (0, 1)
+    /// Applied via sigmoid transform: p = 1/(1 + exp(-u))
+    UnitInterval,
+}
+
+/// Prior distributions for parameters.
+#[derive(Debug, Clone)]
+pub enum Distribution {
+    /// Normal distribution with mean and standard deviation
+    Normal { mean: f64, std: f64 },
+    /// Gamma distribution with shape and rate parameters
+    Gamma { shape: f64, rate: f64 },
+    /// Beta distribution with alpha and beta parameters
+    Beta { alpha: f64, beta: f64 },
+    /// Uniform distribution with lower and upper bounds
+    Uniform { low: f64, high: f64 },
+}
+
+/// Operation types in the computation graph.
+#[derive(Debug, Clone)]
+pub enum OpType {
+    // Unary operations
+    /// Negation: -x
+    Neg,
+    /// Exponential: exp(x)
+    Exp,
+    /// Natural logarithm: log(x)
+    Log,
+    /// Square root: sqrt(x)
+    Sqrt,
+    /// Reciprocal: 1/x
+    Inv,
+    /// Base-2 exponential: 2^x
+    Exp2,
+    /// Exponential minus 1: exp(x) - 1 (numerically stable for small x)
+    ExpM1,
+    /// Base-2 logarithm: log₂(x)
+    Log2,
+    /// Base-10 logarithm: log₁₀(x)
+    Log10,
+    /// Natural logarithm of 1 plus x: ln(1 + x) (numerically stable for small x)
+    Ln1p,
+    /// Cube root: ∛x
+    Cbrt,
+    /// Sign function: signum(x) = -1, 0, or 1
+    Signum,
+    /// Sine: sin(x)
+    Sin,
+    /// Cosine: cos(x)
+    Cos,
+    /// Tangent: tan(x)
+    Tan,
+    /// Hyperbolic sine: sinh(x)
+    Sinh,
+    /// Hyperbolic cosine: cosh(x)
+    Cosh,
+    /// Hyperbolic tangent: tanh(x)
+    Tanh,
+    /// Floor: ⌊x⌋
+    Floor,
+    /// Ceiling: ⌈x⌉
+    Ceil,
+    /// Round to nearest: round(x)
+    Round,
+    /// Truncate: trunc(x)
+    Trunc,
+    /// Fractional part: fract(x)
+    Fract,
+    /// Log gamma function: ln(Γ(x))
+    LogGamma,
+    /// Sigmoid: 1/(1 + exp(-x))
+    Sigmoid,
+    /// Digamma: ψ(x) = d/dx ln(Γ(x))
+    Digamma,
+
+    // Binary operations
+    /// Addition: x + y
+    Add,
+    /// Subtraction: x - y
+    Sub,
+    /// Multiplication: x * y
+    Mul,
+    /// Division: x / y
+    Div,
+    /// Power: x^y
+    Pow,
+    /// Maximum: max(x, y)
+    Max,
+    /// Minimum: min(x, y)
+    Min,
+    /// Arctangent of y/x: atan2(y, x)
+    Atan2,
+    /// Copy sign: copysign(x, y) returns x with sign of y
+    Copysign,
+
+    // Ternary operations
+    /// Fused multiply-add: x * y + z
+    MulAdd,
+
+    // Additional operations
+    /// Absolute value: |x|
+    Abs,
+
+    // Distribution log-pdfs for observations
+    /// Normal distribution log-pdf with observed value
+    NormalLogPdf { observed: f64 },
+    /// Gamma distribution log-pdf with observed value
+    GammaLogPdf { observed: f64 },
+    /// Beta distribution log-pdf with observed value
+    BetaLogPdf { observed: f64 },
+    /// Bernoulli distribution log-pmf with observed value
+    BernoulliLogPmf { observed: bool },
+    /// Uniform distribution log-pdf with observed value
+    UniformLogPdf { observed: f64 },
+
+    // Distribution log-pdfs for priors
+    /// Normal prior distribution log-pdf: inputs = [`param_value`, mean, std]
+    NormalPriorLogPdf,
+    /// Gamma prior distribution log-pdf: inputs = [`param_value`, shape, rate]
+    GammaPriorLogPdf,
+    /// Beta prior distribution log-pdf: inputs = [`param_value`, alpha, beta]
+    BetaPriorLogPdf,
+    /// Uniform prior distribution log-pdf: inputs = [`param_value`, low, high]
+    UniformPriorLogPdf,
+
+    // Factor operations
+    /// Factor: Direct log probability contribution
+    /// This operation adds its input value directly to the total log probability
+    /// without any associated distribution. Used for custom likelihoods and potentials.
+    Factor,
+}
+
+impl OpType {
+    /// Get the number of inputs this operation expects.
+    pub fn num_inputs(&self) -> usize {
+        #[allow(clippy::match_same_arms)]
+        match self {
+            // Unary operations (1 input)
+            Self::Neg
+            | Self::Exp
+            | Self::Exp2
+            | Self::ExpM1
+            | Self::Log
+            | Self::Log2
+            | Self::Log10
+            | Self::Ln1p
+            | Self::Sqrt
+            | Self::Cbrt
+            | Self::Inv
+            | Self::Signum
+            | Self::Sin
+            | Self::Cos
+            | Self::Tan
+            | Self::Sinh
+            | Self::Cosh
+            | Self::Tanh
+            | Self::Floor
+            | Self::Ceil
+            | Self::Round
+            | Self::Trunc
+            | Self::Fract
+            | Self::LogGamma
+            | Self::Sigmoid
+            | Self::Digamma
+            | Self::Abs
+            | Self::Factor => 1,
+
+            // Binary operations (2 inputs)
+            Self::Add
+            | Self::Sub
+            | Self::Mul
+            | Self::Div
+            | Self::Pow
+            | Self::Max
+            | Self::Min
+            | Self::Atan2
+            | Self::Copysign => 2,
+
+            // Ternary operations (3 inputs)
+            Self::MulAdd => 3,
+
+            // Distribution operations
+            Self::NormalLogPdf { .. }
+            | Self::GammaLogPdf { .. }
+            | Self::BetaLogPdf { .. }
+            | Self::BernoulliLogPmf { .. }
+            | Self::UniformLogPdf { .. } => 2, // [param, other_param] for 2-param dists
+
+            // Prior distributions (3 inputs: param_value + distribution parameters)
+            Self::NormalPriorLogPdf => 3,  // param, mean, std
+            Self::GammaPriorLogPdf => 3,   // param, shape, rate
+            Self::BetaPriorLogPdf => 3,    // param, alpha, beta
+            Self::UniformPriorLogPdf => 3, // param, low, high
+        }
+    }
+
+    /// Check if this operation is a unary operation.
+    pub fn is_unary(&self) -> bool {
+        self.num_inputs() == 1
+    }
+
+    /// Check if this operation is a binary operation.
+    pub fn is_binary(&self) -> bool {
+        self.num_inputs() == 2
+    }
+
+    /// Check if this operation is a ternary operation.
+    pub fn is_ternary(&self) -> bool {
+        self.num_inputs() == 3
+    }
+}

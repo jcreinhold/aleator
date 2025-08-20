@@ -7,16 +7,14 @@ pub mod approximations;
 pub mod distributions;
 pub mod special;
 
-use std::f64::consts;
-
 /// Core mathematical functions with their derivatives.
 pub trait MathFunction {
     /// Evaluate the function at a point.
     fn eval(&self, x: f64) -> f64;
-    
+
     /// Compute the derivative at a point.
     fn derivative(&self, x: f64) -> f64;
-    
+
     /// Check if the function is defined at a point.
     fn is_defined(&self, x: f64) -> bool {
         x.is_finite()
@@ -27,7 +25,7 @@ pub trait MathFunction {
 pub trait SpecialFunction: MathFunction {
     /// Get the name of this special function.
     fn name(&self) -> &'static str;
-    
+
     /// Check if fast approximation is available.
     fn has_fast_approximation(&self) -> bool {
         false
@@ -163,7 +161,7 @@ pub mod trigonometric {
         fn is_defined(&self, x: f64) -> bool {
             // Undefined at odd multiples of π/2
             let normalized = (x / std::f64::consts::PI + 0.5).floor();
-            let near_pole = (x - normalized * std::f64::consts::PI).abs() < 1e-10;
+            let near_pole = normalized.mul_add(-std::f64::consts::PI, x).abs() < 1e-10;
             x.is_finite() && !near_pole
         }
     }
@@ -198,9 +196,9 @@ pub mod numerical {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::elementary::*;
     use super::trigonometric::*;
+    use super::*;
 
     #[test]
     fn test_exp_function() {
@@ -225,7 +223,7 @@ mod tests {
         assert!((sigmoid.eval(0.0) - 0.5).abs() < 1e-10);
         assert!(sigmoid.eval(10.0) > 0.999);
         assert!(sigmoid.eval(-10.0) < 0.001);
-        
+
         // Test derivative at x=0: sigmoid'(0) = 0.25
         assert!((sigmoid.derivative(0.0) - 0.25).abs() < 1e-10);
     }
@@ -234,10 +232,10 @@ mod tests {
     fn test_trig_functions() {
         let sin = Sin;
         let cos = Cos;
-        
+
         assert!((sin.eval(0.0) - 0.0).abs() < 1e-10);
         assert!((cos.eval(0.0) - 1.0).abs() < 1e-10);
-        
+
         // Test derivatives
         assert!((sin.derivative(0.0) - 1.0).abs() < 1e-10); // cos(0) = 1
         assert!((cos.derivative(0.0) - 0.0).abs() < 1e-10); // -sin(0) = 0
@@ -246,11 +244,11 @@ mod tests {
     #[test]
     fn test_gradient_checking() {
         use numerical::check_gradient;
-        
+
         let exp = Exp;
         let f = |x| exp.eval(x);
         let grad = |x| exp.derivative(x);
-        
+
         assert!(check_gradient(f, grad, 1.0, 1e-6));
         assert!(check_gradient(f, grad, -1.0, 1e-6));
         assert!(check_gradient(f, grad, 0.0, 1e-6));

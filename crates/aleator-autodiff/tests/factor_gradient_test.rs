@@ -1,5 +1,9 @@
 //! Tests for factor gradient computation in autodiff.
 
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+
 use aleator_autodiff::api::context::{ExecutionMode, GradientContext};
 use aleator_autodiff::api::distributions::normal;
 use aleator_autodiff::api::values::Value;

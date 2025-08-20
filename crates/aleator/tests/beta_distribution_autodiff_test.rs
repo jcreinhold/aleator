@@ -119,11 +119,11 @@ fn test_beta_graph_recording_mode() {
             match graph_result {
                 Ok(graph) => {
                     println!("Graph built successfully!");
-                    println!("Parameters: {}", graph.num_parameters());
-                    println!("Nodes: {}", graph.num_nodes());
+                    println!("Parameters: {}", graph.num_parameters);
+                    println!("Nodes: {}", graph.nodes.len());
 
-                    assert_eq!(graph.num_parameters(), 1);
-                    assert!(graph.num_nodes() >= 1);
+                    assert_eq!(graph.num_parameters, 1);
+                    assert!(!graph.nodes.is_empty());
                 }
                 Err(e) => {
                     println!("Graph building failed: {e:?}");

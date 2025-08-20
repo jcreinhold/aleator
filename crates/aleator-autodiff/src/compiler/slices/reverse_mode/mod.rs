@@ -13,16 +13,21 @@
 //! This approach is optimal for MCMC where the same model is evaluated
 //! thousands of times with different parameter values.
 
-mod compile;
-mod execute;
-mod optimize;
-mod trace;
+pub mod compile;
+pub mod execute;
+pub mod optimize;
+pub mod trace;
 
 use crate::api::GradientContext;
+use crate::compiler::runtime::cache::{FunctionCache, ModelSignature};
 use crate::compiler::shared::ir::Graph;
-use crate::infrastructure::errors::AutodiffError;
 
 use super::{DiffResult, DifferentiationSlice, ModelComplexity, SliceConfig};
+
+pub use compile::{CompiledFunction, JitCompiler};
+pub use execute::{ExecutionConfig, GradientExecutor};
+pub use optimize::{GraphOptimizer, OptimizationStats, OptimizerConfig};
+pub use trace::{GraphTracer, OptimizationStats as TraceStats};
 
 /// Configuration for reverse-mode differentiation.
 #[derive(Clone, Debug)]
@@ -63,13 +68,50 @@ impl SliceConfig for ReverseModeConfig {
 /// computation through JIT compilation and optimization.
 pub struct ReverseModeSlice {
     config: ReverseModeConfig,
-    // Components will be added as they're implemented
+    tracer: GraphTracer,
+    compiler: JitCompiler,
+    optimizer: GraphOptimizer,
+    executor: GradientExecutor,
+    cache: Option<FunctionCache>,
 }
 
 impl ReverseModeSlice {
     /// Create a new reverse-mode slice.
     pub fn new(config: ReverseModeConfig) -> Self {
-        Self { config }
+        // Configure components based on settings
+        let compiler_config = if config.enable_jit_optimization {
+            crate::compiler::config::CompilerConfig::fast()
+        } else {
+            crate::compiler::config::CompilerConfig::debug()
+        };
+
+        let optimizer_config = if config.enable_jit_optimization {
+            OptimizerConfig::aggressive()
+        } else {
+            OptimizerConfig::minimal()
+        };
+
+        let exec_config = ExecutionConfig {
+            check_numerics: true,
+            max_parameters: 10000,
+            enable_profiling: false,
+        };
+
+        // Create cache if enabled
+        let cache = if config.enable_caching {
+            Some(FunctionCache::new(config.max_cache_size_mb * 1024 * 1024))
+        } else {
+            None
+        };
+
+        Self {
+            config,
+            tracer: GraphTracer::new(),
+            compiler: JitCompiler::with_config(compiler_config),
+            optimizer: GraphOptimizer::with_config(optimizer_config),
+            executor: GradientExecutor::with_config(exec_config),
+            cache,
+        }
     }
 }
 
@@ -82,19 +124,56 @@ impl DifferentiationSlice for ReverseModeSlice {
         Self::new(config)
     }
 
-    fn trace(&mut self, _ctx: &mut GradientContext) -> DiffResult<Self::Trace> {
-        // Implementation will use existing graph building logic
-        todo!("Implement reverse-mode tracing")
+    fn trace(&mut self, ctx: &mut GradientContext) -> DiffResult<Self::Trace> {
+        // Trace the model execution to build computation graph
+        let graph = self.tracer.trace_from_context(ctx)?;
+        Ok(graph)
     }
 
-    fn compile(&mut self, _trace: Self::Trace) -> DiffResult<Self::Compiled> {
-        // Implementation will use existing Cranelift compilation
-        todo!("Implement reverse-mode compilation")
+    fn compile(&mut self, mut trace: Self::Trace) -> DiffResult<Self::Compiled> {
+        // Debug: Check parameters before optimization
+        let params_before: Vec<_> = trace.parameters().collect();
+        tracing::debug!("Parameters before optimization: {:?}", params_before);
+        
+        // Optimize the graph if enabled (do this BEFORE caching logic)
+        if self.config.enable_jit_optimization {
+            let stats = self.optimizer.optimize(&mut trace);
+            tracing::debug!(
+                "Graph optimization: {} total optimizations applied",
+                stats.total_optimizations()
+            );
+            
+            // Debug: Check parameters after optimization
+            let params_after: Vec<_> = trace.parameters().collect();
+            tracing::debug!("Parameters after optimization: {:?}", params_after);
+        }
+
+        // Check cache if enabled
+        if let Some(ref cache) = self.cache {
+            let signature = ModelSignature::from_graph(&trace)
+                .with_optimization_level(format!("{:?}", self.compiler.optimization_level()));
+
+            // Try to get from cache or compile
+            let compile_fn = || {
+                // Compile to machine code (graph is already optimized)
+                self.compiler.compile_graph(&trace)
+            };
+
+            // Get from cache or compile
+            match cache.get_or_compile(&signature, compile_fn) {
+                Ok(cached) => Ok((*cached).clone()),
+                Err(e) => Err(e),
+            }
+        } else {
+            // No cache - compile directly
+            let compiled = self.compiler.compile_graph(&trace)?;
+            Ok(compiled)
+        }
     }
 
-    fn execute(&self, _compiled: &Self::Compiled, _params: &[f64]) -> DiffResult<(f64, Vec<f64>)> {
-        // Implementation will execute compiled function
-        todo!("Implement reverse-mode execution")
+    fn execute(&self, compiled: &Self::Compiled, params: &[f64]) -> DiffResult<(f64, Vec<f64>)> {
+        // Execute the compiled function
+        self.executor.execute(compiled, params)
     }
 
     fn name(&self) -> &'static str {
@@ -110,7 +189,5 @@ impl DifferentiationSlice for ReverseModeSlice {
     }
 }
 
-/// Placeholder for compiled function representation.
-pub struct CompiledFunction {
-    // Will contain JIT compiled function pointer
-}
+// Re-export CompiledFunction from compile module
+// (already exported above)

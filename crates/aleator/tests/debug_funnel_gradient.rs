@@ -6,7 +6,7 @@
 
 use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::distributions::normal;
-use aleator::autodiff::compiler::Compiler;
+use aleator::autodiff::compiler::{DifferentiationSlice, ReverseModeConfig, ReverseModeSlice};
 use aleator::nuts::integration::program_recorder::record_program_to_graph as record_program_to_trace;
 use aleator_core::{ContextError, Program, auto};
 
@@ -40,11 +40,12 @@ fn test_funnel_gradient_debug() {
     // Trace the program to understand the structure
     let trace = record_program_to_trace(&model).expect("Failed to trace program");
 
-    println!("Trace has {} parameters", trace.num_parameters());
+    println!("Trace has {} parameters", trace.num_parameters);
 
     // Compile the graph
-    let mut compiler = Compiler::default();
-    let compiled = compiler.compile(&trace).expect("Failed to compile");
+    let config = ReverseModeConfig::default();
+    let mut slice = ReverseModeSlice::new(config);
+    let compiled = slice.compile(trace).expect("Failed to compile");
 
     // Test at position [1.0, 0.5, -0.5]
     let params = vec![1.0, 0.5, -0.5];

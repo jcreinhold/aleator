@@ -290,15 +290,15 @@ fn test_graph_construction_for_beta_model() {
         match graph_result {
             Ok(graph) => {
                 println!("Graph construction successful!");
-                println!("Number of parameters: {}", graph.num_parameters());
-                println!("Number of nodes: {}", graph.num_nodes());
+                println!("Number of parameters: {}", graph.num_parameters);
+                println!("Number of nodes: {}", graph.nodes.len());
 
                 // Verify the graph has the expected structure
-                assert_eq!(graph.num_parameters(), 1); // Should have one parameter: theta
-                assert!(graph.num_nodes() > 1); // Should have multiple nodes
+                assert_eq!(graph.num_parameters, 1); // Should have one parameter: theta
+                assert!(graph.nodes.len() > 1); // Should have multiple nodes
 
                 // Print graph output nodes
-                println!("Output nodes: {:?}", graph.output_nodes());
+                println!("Output nodes: {:?}", graph.outputs);
             }
             Err(e) => {
                 println!("Graph construction failed: {e:?}");

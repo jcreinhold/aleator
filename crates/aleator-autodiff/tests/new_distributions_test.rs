@@ -1,5 +1,9 @@
 //! Test the newly added distributions in aleator-autodiff
 
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+
 use aleator_autodiff::api::distributions::*;
 use aleator_autodiff::api::values::Value;
 use approx::assert_relative_eq;

@@ -7,7 +7,9 @@
 pub mod codegen;
 pub mod ir;
 pub mod math;
+pub mod sufficient_stats;
 
 // Re-export commonly used types
 pub use ir::{Graph, Node, NodeId, OpType};
 pub use math::{MathFunction, SpecialFunction};
+pub use sufficient_stats::SufficientStats;

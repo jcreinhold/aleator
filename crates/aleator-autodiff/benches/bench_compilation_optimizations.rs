@@ -8,13 +8,14 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_autodiff::compiler::graphs::ModelComplexity;
-use aleator_autodiff::compiler::{CompilerConfig, Constraint, CraneliftCompiler, GraphBuilder, OpType, OptLevel};
+use aleator_autodiff::compiler::config::{CompilerConfig, OptLevel};
+use aleator_autodiff::compiler::shared::ir::{Constraint, GraphBuilder, OpType};
+use aleator_autodiff::compiler::slices::reverse_mode::JitCompiler;
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use std::hint::black_box;
 
 /// Build a transform-heavy graph to stress stack slot allocation
-fn build_transform_heavy_graph(num_params: usize) -> aleator_autodiff::compiler::ComputationGraph {
+fn build_transform_heavy_graph(num_params: usize) -> aleator_autodiff::compiler::shared::ir::Graph {
     let mut builder = GraphBuilder::new();
     let mut params = Vec::new();
 
@@ -32,9 +33,9 @@ fn build_transform_heavy_graph(num_params: usize) -> aleator_autodiff::compiler:
     if !params.is_empty() {
         let mut current = params[0];
         for &param in &params[1..] {
-            current = builder.graph.add_operation(&OpType::Add, &[current, param]);
+            current = builder.add_operation(OpType::Add, vec![current, param]);
         }
-        builder.set_direct_output(current);
+        builder.mark_output(current);
     }
 
     builder.build().expect("Failed to build graph")
@@ -58,8 +59,8 @@ fn bench_stack_slot_pool(c: &mut Criterion) {
                 ..Default::default()
             };
             b.iter(|| {
-                let mut compiler = CraneliftCompiler::new(&config);
-                black_box(compiler.compile(graph))
+                let mut compiler = JitCompiler::with_config(config.clone());
+                black_box(compiler.compile_graph(graph))
             });
         });
 
@@ -71,8 +72,8 @@ fn bench_stack_slot_pool(c: &mut Criterion) {
                 ..Default::default()
             };
             b.iter(|| {
-                let mut compiler = CraneliftCompiler::new(&config);
-                black_box(compiler.compile(graph))
+                let mut compiler = JitCompiler::with_config(config.clone());
+                black_box(compiler.compile_graph(graph))
             });
         });
     }
@@ -93,7 +94,7 @@ fn bench_graph_preallocation(c: &mut Criterion) {
             &num_params,
             |b, &num_params| {
                 b.iter(|| {
-                    let mut builder = GraphBuilder::with_hints(num_params, ModelComplexity::Complex);
+                    let mut builder = GraphBuilder::new();
                     for i in 0..num_params {
                         builder.add_parameter(i, Constraint::Unconstrained);
                     }
@@ -130,8 +131,8 @@ fn bench_compilation_scenarios(c: &mut Criterion) {
     group.bench_function("interactive_exploration", |b| {
         let config = CompilerConfig::default();
         b.iter(|| {
-            let mut compiler = CraneliftCompiler::new(&config);
-            black_box(compiler.compile(&small_graph))
+            let mut compiler = JitCompiler::with_config(config.clone());
+            black_box(compiler.compile_graph(&small_graph))
         });
     });
 
@@ -140,8 +141,8 @@ fn bench_compilation_scenarios(c: &mut Criterion) {
     group.bench_function("model_development", |b| {
         let config = CompilerConfig::default();
         b.iter(|| {
-            let mut compiler = CraneliftCompiler::new(&config);
-            black_box(compiler.compile(&medium_graph))
+            let mut compiler = JitCompiler::with_config(config.clone());
+            black_box(compiler.compile_graph(&medium_graph))
         });
     });
 
@@ -150,8 +151,8 @@ fn bench_compilation_scenarios(c: &mut Criterion) {
     group.bench_function("production_deployment", |b| {
         let config = CompilerConfig::default();
         b.iter(|| {
-            let mut compiler = CraneliftCompiler::new(&config);
-            black_box(compiler.compile(&large_graph))
+            let mut compiler = JitCompiler::with_config(config.clone());
+            black_box(compiler.compile_graph(&large_graph))
         });
     });
 
@@ -169,14 +170,14 @@ fn bench_compilation_vs_execution(c: &mut Criterion) {
         // Measure compilation
         group.bench_with_input(BenchmarkId::new("compilation", num_params), &graph, |b, graph| {
             b.iter(|| {
-                let mut compiler = CraneliftCompiler::new(&config);
-                black_box(compiler.compile(graph))
+                let mut compiler = JitCompiler::with_config(config.clone());
+                black_box(compiler.compile_graph(graph))
             });
         });
 
         // Measure execution (gradient evaluation)
-        let mut compiler = CraneliftCompiler::new(&config);
-        let compiled = compiler.compile(&graph);
+        let mut compiler = JitCompiler::with_config(config.clone());
+        let compiled = compiler.compile_graph(&graph);
         let params: Vec<f64> = (0..num_params).map(|i| i as f64 * 0.1).collect();
 
         group.bench_with_input(
@@ -185,7 +186,9 @@ fn bench_compilation_vs_execution(c: &mut Criterion) {
             |b, compiled| {
                 b.iter(|| {
                     for _ in 0..100 {
-                        let (_log_prob, _grads) = compiled.compute(&params);
+                        if let Ok(compiled) = compiled {
+                            let (_log_prob, _grads) = compiled.compute(&params);
+                        }
                     }
                 });
             },
@@ -197,7 +200,9 @@ fn bench_compilation_vs_execution(c: &mut Criterion) {
             |b, compiled| {
                 b.iter(|| {
                     for _ in 0..10_000 {
-                        let (_log_prob, _grads) = compiled.compute(&params);
+                        if let Ok(compiled) = compiled {
+                            let (_log_prob, _grads) = compiled.compute(&params);
+                        }
                     }
                 });
             },

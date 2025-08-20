@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use crate::api::GradientContext;
-use crate::compiler::graphs::nodes::{Constraint, NodeId, OpType};
+use crate::compiler::shared::ir::{Constraint, NodeId, OpType};
 use crate::infrastructure::errors::AutodiffError;
 
 /// A recorded operation on the tape.
@@ -142,12 +142,12 @@ impl TapeBuilder {
 
     /// Convert a computation graph to tape representation.
     fn convert_graph_to_tape(
-        &mut self,
-        _graph_builder: &mut crate::compiler::graphs::graph::GraphBuilder,
+        &self,
+        _graph_builder: &crate::compiler::shared::ir::GraphBuilder,
     ) -> Result<Tape, AutodiffError> {
         // Simplified implementation - would need to properly traverse the graph
         // and record all operations in execution order
-        
+
         // For now, return the tape we've built
         Ok(self.tape.clone())
     }
@@ -174,6 +174,10 @@ impl TapeBuilder {
     }
 
     /// Record an operation.
+    ///
+    /// # Errors
+    ///
+    /// Returns error if operation computation fails.
     pub fn operation(&mut self, op_type: OpType, inputs: Vec<NodeId>) -> Result<NodeId, AutodiffError> {
         // Compute the output value based on the operation
         let output_value = self.compute_operation_value(&op_type, &inputs)?;
@@ -190,7 +194,7 @@ impl TapeBuilder {
             .map(|&id| {
                 self.tape
                     .get_value(id)
-                    .ok_or_else(|| AutodiffError::Runtime(format!("Missing value for node {:?}", id)))
+                    .ok_or_else(|| AutodiffError::Runtime(format!("Missing value for node {id:?}")))
             })
             .collect();
         let values = input_values?;
@@ -247,17 +251,17 @@ mod tests {
     #[test]
     fn test_tape_builder() {
         let mut builder = TapeBuilder::new();
-        
+
         // Add a parameter
         let x = builder.parameter(0, Constraint::Unconstrained, 2.0);
-        
+
         // Add a constant
         let c = builder.constant(3.0);
-        
+
         // Record an operation
         let y = builder.operation(OpType::Mul, vec![x, c]).unwrap();
         builder.mark_output(y);
-        
+
         let tape = builder.build();
         assert_eq!(tape.num_parameters, 1);
         assert_eq!(tape.operations.len(), 1);

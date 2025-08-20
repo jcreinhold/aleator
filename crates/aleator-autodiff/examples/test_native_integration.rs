@@ -6,9 +6,9 @@
 #![allow(clippy::arithmetic_side_effects)]
 
 use aleator_autodiff::compiler::config::CompilerConfig;
-use aleator_autodiff::compiler::graphs::{ComputationGraph, GraphBuilder};
-use aleator_autodiff::compiler::jit::CraneliftGraphCompiler;
-use aleator_autodiff::compiler::{Constraint, OpType};
+use aleator_autodiff::compiler::shared::ir::{Constraint, Graph, GraphBuilder, OpType};
+use aleator_autodiff::compiler::slices::DifferentiationSlice;
+use aleator_autodiff::compiler::slices::reverse_mode::{JitCompiler, ReverseModeConfig, ReverseModeSlice};
 use std::time::Instant;
 
 fn main() {
@@ -33,7 +33,7 @@ fn main() {
     benchmark_compilation();
 }
 
-fn create_test_graph() -> ComputationGraph {
+fn create_test_graph() -> Graph {
     let mut builder = GraphBuilder::new();
 
     // Add parameters with different constraints
@@ -42,25 +42,26 @@ fn create_test_graph() -> ComputationGraph {
     let p3 = builder.add_parameter(2, Constraint::Unconstrained);
 
     // Add some operations
-    let sum1 = builder.operation(&OpType::Add, &[p1, p2]);
-    let sum2 = builder.operation(&OpType::Add, &[sum1, p3]);
+    let sum1 = builder.add_operation(OpType::Add, vec![p1, p2]);
+    let sum2 = builder.add_operation(OpType::Add, vec![sum1, p3]);
 
     // Set output
-    builder.set_direct_output(sum2);
+    builder.mark_output(sum2);
 
     builder.build().unwrap()
 }
 
-fn test_compilation(graph: &ComputationGraph, config: &CompilerConfig) {
+fn test_compilation(graph: &Graph, config: &CompilerConfig) {
     let start = Instant::now();
 
-    let mut compiler = CraneliftGraphCompiler::new(config);
-    let gradient_fn = compiler.compile(graph);
+    let mut compiler = JitCompiler::with_config(config.clone());
+    let gradient_fn = compiler.compile_graph(graph);
 
     let compile_time = start.elapsed();
 
     // Test with some parameters
     let params = vec![1.0, 0.0, 2.0]; // Unconstrained space
+    let gradient_fn = gradient_fn.expect("Compilation should succeed");
     let (log_prob, gradients) = gradient_fn.compute(&params);
 
     println!("  Compilation time: {compile_time:?}");
@@ -95,18 +96,20 @@ fn benchmark_compilation() {
     // Chain them together
     let mut current = params[0];
     for &p in &params[1..] {
-        current = builder.operation(&OpType::Add, &[current, p]);
+        current = builder.add_operation(OpType::Add, vec![current, p]);
     }
 
-    builder.set_direct_output(current);
+    builder.mark_output(current);
     let graph = builder.build().unwrap();
 
     // Benchmark IR compilation
     let config_ir = CompilerConfig::safe();
     let start = Instant::now();
     for _ in 0..10 {
-        let mut compiler = CraneliftGraphCompiler::new(&config_ir);
-        let _ = compiler.compile(&graph);
+        // Creating compiler to test instantiation
+        JitCompiler::with_config(config_ir.clone());
+        let mut slice = ReverseModeSlice::new(ReverseModeConfig::default());
+        let _ = slice.compile(graph.clone());
     }
     let ir_time = start.elapsed() / 10;
 
@@ -114,8 +117,10 @@ fn benchmark_compilation() {
     let config_native = CompilerConfig::fast();
     let start = Instant::now();
     for _ in 0..10 {
-        let mut compiler = CraneliftGraphCompiler::new(&config_native);
-        let _ = compiler.compile(&graph);
+        // Creating compiler to test instantiation
+        JitCompiler::with_config(config_native.clone());
+        let mut slice = ReverseModeSlice::new(ReverseModeConfig::default());
+        let _ = slice.compile(graph.clone());
     }
     let native_time = start.elapsed() / 10;
 

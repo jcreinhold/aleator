@@ -26,6 +26,7 @@ impl SliceConfig for SymbolicConfig {
 
 /// Symbolic differentiation slice.
 pub struct SymbolicSlice {
+    #[allow(dead_code)] // Will be used when implementing symbolic differentiation
     config: SymbolicConfig,
 }
 
@@ -47,11 +48,15 @@ impl DifferentiationSlice for SymbolicSlice {
 
     fn trace(&mut self, _ctx: &mut GradientContext) -> DiffResult<Self::Trace> {
         // Symbolic differentiation to be implemented
-        Err(AutodiffError::Compilation("Symbolic mode not yet implemented".to_string()))
+        Err(AutodiffError::Compilation(
+            "Symbolic mode not yet implemented".to_string(),
+        ))
     }
 
     fn compile(&mut self, _trace: Self::Trace) -> DiffResult<Self::Compiled> {
-        Err(AutodiffError::Compilation("Symbolic mode not yet implemented".to_string()))
+        Err(AutodiffError::Compilation(
+            "Symbolic mode not yet implemented".to_string(),
+        ))
     }
 
     fn execute(&self, _compiled: &Self::Compiled, _params: &[f64]) -> DiffResult<(f64, Vec<f64>)> {

@@ -18,8 +18,10 @@
 //! 3. **Obvious**: The purpose and flow of each slice is immediately clear
 //! 4. **Extensible**: New differentiation strategies can be added as new slices
 
+pub mod dynamic;
 pub mod forward_mode;
 pub mod reverse_mode;
+pub mod selector;
 pub mod symbolic;
 pub mod tape_based;
 
@@ -35,6 +37,10 @@ pub type DiffResult<T> = Result<T, AutodiffError>;
 /// Configuration for a differentiation slice.
 pub trait SliceConfig: Clone + Default {
     /// Validate the configuration.
+    ///
+    /// # Errors
+    ///
+    /// Returns a string describing any validation errors.
     fn validate(&self) -> Result<(), String>;
 }
 
@@ -72,6 +78,10 @@ pub trait DifferentiationSlice {
     /// Execute the compiled function to compute gradients.
     ///
     /// Returns `(log_probability, gradients)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns error if execution fails or parameters are invalid.
     fn execute(&self, compiled: &Self::Compiled, params: &[f64]) -> DiffResult<(f64, Vec<f64>)>;
 
     /// Complete differentiation pipeline from context to gradients.
@@ -143,7 +153,7 @@ impl SliceSelector {
             .iter()
             .filter(|s| s.is_available() && s.supports(complexity))
             .max_by_key(|s| s.performance_score(complexity))
-            .map(|s| s.as_ref())
+            .map(std::convert::AsRef::as_ref)
     }
 }
 

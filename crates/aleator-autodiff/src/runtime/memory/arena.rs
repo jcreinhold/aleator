@@ -11,7 +11,7 @@
 use std::cell::RefCell;
 use std::mem::MaybeUninit;
 
-use crate::compiler::graphs::nodes::NodeId;
+use crate::compiler::shared::ir::NodeId;
 
 /// Thread-local arena for Value temporaries.
 ///

@@ -7,8 +7,9 @@
 use fxhash::{FxHashMap, FxHashSet};
 use std::fmt;
 
-// Re-use existing node types from the graphs module
-pub use crate::compiler::graphs::nodes::{Constraint, Distribution, NodeId, OpType};
+// Core types module
+mod types;
+pub use types::{Constraint, Distribution, NodeId, OpType};
 
 /// A node in the computation graph.
 #[derive(Debug, Clone)]
@@ -34,23 +35,23 @@ pub enum Node {
 impl Node {
     /// Check if this is a parameter node.
     pub fn is_parameter(&self) -> bool {
-        matches!(self, Node::Parameter { .. })
+        matches!(self, Self::Parameter { .. })
     }
 
     /// Check if this is a constant node.
     pub fn is_constant(&self) -> bool {
-        matches!(self, Node::Constant(_))
+        matches!(self, Self::Constant(_))
     }
 
     /// Check if this is an operation node.
     pub fn is_operation(&self) -> bool {
-        matches!(self, Node::Operation { .. })
+        matches!(self, Self::Operation { .. })
     }
 
     /// Get the inputs of this node (empty for parameters and constants).
     pub fn inputs(&self) -> &[NodeId] {
         match self {
-            Node::Operation { inputs, .. } => inputs,
+            Self::Operation { inputs, .. } => inputs,
             _ => &[],
         }
     }
@@ -125,6 +126,9 @@ impl Graph {
     /// Compute topological order of nodes.
     ///
     /// Returns nodes in an order where dependencies come before dependents.
+    ///
+    /// # Errors
+    /// Returns error if the graph contains cycles.
     pub fn topological_order(&self) -> Result<Vec<NodeId>, GraphError> {
         let mut visited = FxHashSet::default();
         let mut order = Vec::new();
@@ -173,10 +177,10 @@ impl Graph {
         let mut to_visit = self.outputs.clone();
 
         while let Some(node) = to_visit.pop() {
-            if required.insert(node) {
-                if let Some(deps) = self.dependencies.get(&node) {
-                    to_visit.extend(deps);
-                }
+            if required.insert(node)
+                && let Some(deps) = self.dependencies.get(&node)
+            {
+                to_visit.extend(deps);
             }
         }
 
@@ -184,6 +188,9 @@ impl Graph {
     }
 
     /// Validate the graph structure.
+    ///
+    /// # Errors
+    /// Returns error if the graph structure is invalid.
     pub fn validate(&self) -> Result<(), GraphError> {
         // Check for cycles
         self.topological_order()?;
@@ -231,9 +238,9 @@ impl fmt::Display for GraphError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::CyclicDependency => write!(f, "Graph contains a cycle"),
-            Self::MissingNode(from, to) => write!(f, "Node {:?} references missing node {:?}", from, to),
-            Self::MissingOutput(id) => write!(f, "Output node {:?} doesn't exist", id),
-            Self::InvalidOperation(msg) => write!(f, "Invalid operation: {}", msg),
+            Self::MissingNode(from, to) => write!(f, "Node {from:?} references missing node {to:?}"),
+            Self::MissingOutput(id) => write!(f, "Output node {id:?} doesn't exist"),
+            Self::InvalidOperation(msg) => write!(f, "Invalid operation: {msg}"),
         }
     }
 }
@@ -289,9 +296,17 @@ impl GraphBuilder {
     }
 
     /// Build the final graph.
+    ///
+    /// # Errors
+    /// Returns error if the graph is invalid or incomplete.
     pub fn build(self) -> Result<Graph, GraphError> {
         self.graph.validate()?;
         Ok(self.graph)
+    }
+
+    /// Get the number of nodes in the graph so far.
+    pub fn num_nodes(&self) -> usize {
+        self.graph.nodes.len()
     }
 }
 
@@ -308,12 +323,12 @@ mod tests {
     #[test]
     fn test_graph_construction() {
         let mut builder = GraphBuilder::new();
-        
+
         let x = builder.add_parameter(0, Constraint::Unconstrained);
         let c = builder.add_constant(2.0);
         let y = builder.add_operation(OpType::Mul, vec![x, c]);
         builder.mark_output(y);
-        
+
         let graph = builder.build().unwrap();
         assert_eq!(graph.num_parameters, 1);
         assert_eq!(graph.outputs.len(), 1);
@@ -322,22 +337,22 @@ mod tests {
     #[test]
     fn test_topological_order() {
         let mut builder = GraphBuilder::new();
-        
+
         let a = builder.add_parameter(0, Constraint::Unconstrained);
         let b = builder.add_parameter(1, Constraint::Unconstrained);
         let c = builder.add_operation(OpType::Add, vec![a, b]);
         let d = builder.add_operation(OpType::Mul, vec![c, a]);
         builder.mark_output(d);
-        
+
         let graph = builder.build().unwrap();
         let order = graph.topological_order().unwrap();
-        
+
         // a and b should come before c, c should come before d
         let a_pos = order.iter().position(|&n| n == a).unwrap();
         let b_pos = order.iter().position(|&n| n == b).unwrap();
         let c_pos = order.iter().position(|&n| n == c).unwrap();
         let d_pos = order.iter().position(|&n| n == d).unwrap();
-        
+
         assert!(a_pos < c_pos);
         assert!(b_pos < c_pos);
         assert!(c_pos < d_pos);
@@ -346,15 +361,15 @@ mod tests {
     #[test]
     fn test_required_nodes() {
         let mut builder = GraphBuilder::new();
-        
+
         let used = builder.add_parameter(0, Constraint::Unconstrained);
         let unused = builder.add_parameter(1, Constraint::Unconstrained);
         let output = builder.add_operation(OpType::Exp, vec![used]);
         builder.mark_output(output);
-        
+
         let graph = builder.build().unwrap();
         let required = graph.required_nodes();
-        
+
         assert!(required.contains(&used));
         assert!(required.contains(&output));
         assert!(!required.contains(&unused));

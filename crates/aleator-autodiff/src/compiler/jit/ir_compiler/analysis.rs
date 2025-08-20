@@ -10,10 +10,9 @@ use fxhash::FxHashMap;
 use std::collections::BTreeMap;
 use tracing::debug;
 
-use crate::compiler::graphs::graph::ComputationGraph;
-use crate::compiler::graphs::nodes::{Constraint, Node, NodeId};
 use crate::compiler::jit::math::emit_log_approx;
 use crate::compiler::jit::native_bridge::NativeFunctionIds;
+use crate::compiler::shared::ir::{Constraint, Graph, NodeId};
 
 /// Describes a contiguous run of parameters with the same constraint.
 #[derive(Debug, Clone)]
@@ -40,19 +39,18 @@ pub struct ParameterPlan {
 /// We extract all parameter nodes, sort them by index for sequential memory access,
 /// and identify consecutive runs of parameters with the same constraint.
 /// This allows us to use SIMD batch processing for runs that are large enough.
-pub fn analyze_parameters(graph: &ComputationGraph) -> ParameterPlan {
+pub fn analyze_parameters(graph: &Graph) -> ParameterPlan {
     // Use BTreeMap to automatically sort by parameter index
     let mut params_by_idx: BTreeMap<usize, (NodeId, Constraint)> = BTreeMap::new();
 
-    // Extract all parameter nodes
-    for i in 0..graph.nodes().count() {
-        let node_id = NodeId(i);
-        if let Some(Node::Parameter { idx, constraint }) = graph.get_node(node_id) {
-            params_by_idx.insert(*idx, (node_id, constraint.clone()));
-        }
+    // Extract all parameter nodes using the new iterator
+    for (node_id, idx, constraint) in graph.parameters() {
+        debug!("analyze_parameters: Found parameter NodeId({:?}) at index {}", node_id, idx);
+        params_by_idx.insert(idx, (node_id, constraint));
     }
 
     let total_params = params_by_idx.len();
+    debug!("Found {} parameters in graph: {:?}", total_params, params_by_idx);
     let mut runs = Vec::new();
 
     if total_params == 0 {
@@ -93,7 +91,7 @@ pub fn analyze_parameters(graph: &ComputationGraph) -> ParameterPlan {
         "Parameter analysis: {} params in {} runs. Runs: {:?}",
         total_params,
         runs.len(),
-        runs.iter().map(|r| (r.constraint.clone(), r.count)).collect::<Vec<_>>()
+        runs.iter().map(|r| (r.constraint, r.count)).collect::<Vec<_>>()
     );
 
     ParameterPlan { runs }

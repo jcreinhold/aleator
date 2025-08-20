@@ -11,11 +11,12 @@
 )]
 
 pub mod distributions;
-pub mod graph_compiler;
+pub mod ir_compiler;
 pub mod math;
 pub mod native_bridge;
+pub mod native_math;
 pub mod stack_slot_pool;
 
 // Re-export main backend types
-pub use graph_compiler::{CraneliftGraphCompiler, GraphCompiledGradient};
+pub use ir_compiler::{DifferentiationMode, GraphCompiledGradient, IrCraneliftCompiler};
 pub use stack_slot_pool::StackSlotPool;

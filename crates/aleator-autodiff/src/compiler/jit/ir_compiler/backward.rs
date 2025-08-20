@@ -8,13 +8,12 @@
 use cranelift::prelude::*;
 use fxhash::FxHashMap;
 
-use crate::compiler::graphs::graph::ComputationGraph;
-use crate::compiler::graphs::nodes::{Constraint, Node, NodeId, OpType};
-use crate::compiler::jit::distributions;
+use super::distributions;
 use crate::compiler::jit::math::{
     emit_cos_approx, emit_digamma_approx, emit_exp_approx, emit_log_approx, emit_sigmoid_approx, emit_sin_approx,
     emit_trigamma_approx,
 };
+use crate::compiler::shared::ir::{Constraint, Graph, Node, NodeId, OpType};
 
 /// Emit backward pass to compute gradients via reverse-mode AD.
 ///
@@ -33,7 +32,7 @@ use crate::compiler::jit::math::{
 #[allow(clippy::too_many_lines)]
 pub fn emit_backward_pass(
     builder: &mut FunctionBuilder,
-    graph: &ComputationGraph,
+    graph: &Graph,
     order: &[NodeId],
     node_values: &FxHashMap<NodeId, Value>,
     constrained_values: &FxHashMap<NodeId, Value>,
@@ -43,7 +42,7 @@ pub fn emit_backward_pass(
     let mut node_grads: FxHashMap<NodeId, Value> = FxHashMap::default();
 
     // Seed gradients for output nodes (observations contribute 1.0 to log prob gradient)
-    for &output_id in graph.output_nodes() {
+    for &output_id in &graph.outputs {
         node_grads.insert(output_id, builder.ins().f64const(1.0));
     }
 
@@ -54,16 +53,16 @@ pub fn emit_backward_pass(
         // Only process if this node has a gradient
         if let Some(&grad) = node_grads.get(&node_id) {
             match node {
-                Node::Parameter { idx, .. } => {
+                Node::Parameter { index, .. } => {
                     // Apply chain rule through constraint transform AND add Jacobian adjustment gradient
-                    let final_grad = if let Some(constraint) = param_transforms.get(idx) {
+                    let final_grad = if let Some(&constraint) = param_transforms.get(index) {
                         compute_parameter_gradient(builder, grad, constraint, node_id, constrained_values)
                     } else {
                         grad
                     };
 
                     // Store gradient to output array
-                    let offset = builder.ins().iconst(types::I64, (*idx as i64) * 8);
+                    let offset = builder.ins().iconst(types::I64, (*index as i64) * 8);
                     let addr = builder.ins().iadd(grads_ptr, offset);
                     builder.ins().store(MemFlags::trusted(), final_grad, addr, 0);
                 }
@@ -98,7 +97,7 @@ pub fn emit_backward_pass(
 fn compute_parameter_gradient(
     builder: &mut FunctionBuilder,
     grad: Value,
-    constraint: &Constraint,
+    constraint: Constraint,
     node_id: NodeId,
     constrained_values: &FxHashMap<NodeId, Value>,
 ) -> Value {

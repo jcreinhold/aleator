@@ -4,8 +4,7 @@
 //! differentiation support. These operations have discontinuous gradients
 //! at branch points, which we handle using subgradients.
 
-use super::super::super::compiler::graphs::graph::GraphBuilder;
-use super::super::super::compiler::graphs::nodes::OpType;
+use super::super::super::compiler::shared::ir::{GraphBuilder, OpType};
 use super::super::context::GradientContext;
 use super::Value;
 

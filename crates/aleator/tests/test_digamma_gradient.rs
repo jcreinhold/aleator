@@ -4,9 +4,8 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
-use aleator::autodiff::compiler::Compiler;
-use aleator::autodiff::compiler::graphs::graph::GraphBuilder;
-use aleator::autodiff::compiler::graphs::nodes::{Constraint, OpType};
+use aleator::autodiff::compiler::shared::ir::{Constraint, GraphBuilder, OpType};
+use aleator::autodiff::compiler::{DifferentiationSlice, ReverseModeConfig, ReverseModeSlice};
 use approx::assert_relative_eq;
 
 /// Finite difference approximation for gradient computation.
@@ -30,16 +29,17 @@ fn test_digamma_gradient_correctness() {
         // Build computation graph for direct digamma(x) function
         let mut builder = GraphBuilder::new();
         let x_node = builder.add_parameter(0, Constraint::Unconstrained);
-        let digamma_x = builder.operation(&OpType::Digamma, &[x_node]);
+        let digamma_x = builder.add_operation(OpType::Digamma, vec![x_node]);
 
         // Set as direct function output (no probability wrapper)
-        builder.set_direct_output(digamma_x);
+        builder.mark_output(digamma_x);
 
         let graph = builder.build().expect("Failed to build graph");
 
         // Compile and compute gradient
-        let mut compiler = Compiler::new();
-        let compiled = compiler.compile(&graph).expect("Failed to compile");
+        let config = ReverseModeConfig::default();
+        let mut slice = ReverseModeSlice::new(config);
+        let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
         let (_, gradients) = compiled.compute(&params);
@@ -100,16 +100,17 @@ fn test_digamma_chain_rule() {
     // Build computation graph for digamma(x²)
     let mut builder = GraphBuilder::new();
     let x_node = builder.add_parameter(0, Constraint::Unconstrained);
-    let x_squared = builder.operation(&OpType::Mul, &[x_node, x_node]);
-    let digamma_x_squared = builder.operation(&OpType::Digamma, &[x_squared]);
+    let x_squared = builder.add_operation(OpType::Mul, vec![x_node, x_node]);
+    let digamma_x_squared = builder.add_operation(OpType::Digamma, vec![x_squared]);
 
-    builder.set_direct_output(digamma_x_squared);
+    builder.mark_output(digamma_x_squared);
 
     let graph = builder.build().expect("Failed to build graph");
 
     // Compile and compute gradient
-    let mut compiler = Compiler::new();
-    let compiled = compiler.compile(&graph).expect("Failed to compile");
+    let config = ReverseModeConfig::default();
+    let mut slice = ReverseModeSlice::new(config);
+    let compiled = slice.compile(graph).expect("Failed to compile");
 
     let params = vec![x];
     let (_, gradients) = compiled.compute(&params);

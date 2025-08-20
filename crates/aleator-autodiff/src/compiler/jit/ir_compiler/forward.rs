@@ -8,13 +8,12 @@ use cranelift::prelude::*;
 use fxhash::FxHashMap;
 use tracing::trace;
 
-use crate::compiler::graphs::graph::ComputationGraph;
-use crate::compiler::graphs::nodes::{NodeId, OpType};
-use crate::compiler::jit::distributions::{self, ParameterInfo};
+use super::distributions::{self, ParameterInfo};
 use crate::compiler::jit::math::{
     emit_cos_approx, emit_digamma_approx, emit_exp_approx, emit_log_approx, emit_log_gamma_approx, emit_sigmoid_approx,
     emit_sin_approx,
 };
+use crate::compiler::shared::ir::{Graph, NodeId, OpType};
 
 /// Emit IR for an operation node.
 ///
@@ -30,7 +29,7 @@ use crate::compiler::jit::math::{
 /// 3. It's easier to ensure consistency across all operations
 #[allow(clippy::too_many_lines)]
 pub fn emit_operation(
-    _graph: &ComputationGraph,
+    _graph: &Graph,
     builder: &mut FunctionBuilder,
     op: &OpType,
     inputs: &[NodeId],
@@ -39,10 +38,15 @@ pub fn emit_operation(
     param_info: &ParameterInfo,
     log_prob: &mut Value,
 ) -> Value {
+    trace!("emit_operation called for {:?} with inputs {:?}", op, inputs);
     // Get input values
     let input_vals: Vec<Value> = inputs
         .iter()
-        .map(|&id| *node_values.get(&id).expect("Input must be computed"))
+        .map(|&id| {
+            node_values.get(&id)
+                .copied()
+                .unwrap_or_else(|| panic!("Processing op {:?}: Input node {:?} must be computed before use. Available nodes: {:?}", op, id, node_values.keys().collect::<Vec<_>>()))
+        })
         .collect();
 
     match op {

@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use crate::compiler::graphs::nodes::{Constraint, NodeId, OpType};
+use crate::compiler::shared::ir::{Constraint, NodeId, OpType};
 use crate::infrastructure::errors::AutodiffError;
 
 use super::tape::{Operation, Tape};
@@ -13,6 +13,7 @@ use super::tape::{Operation, Tape};
 /// Replays tapes to compute gradients.
 pub struct TapeReplayer {
     /// Reusable gradient storage to avoid allocations.
+    #[allow(dead_code)] // Will be used for gradient caching optimization
     gradient_storage: HashMap<NodeId, f64>,
 }
 
@@ -84,7 +85,7 @@ impl TapeReplayer {
             .iter()
             .map(|&id| {
                 tape.get_value(id)
-                    .ok_or_else(|| AutodiffError::Runtime(format!("Missing value for node {:?}", id)))
+                    .ok_or_else(|| AutodiffError::Runtime(format!("Missing value for node {id:?}")))
             })
             .collect();
         let values = input_values?;
@@ -113,7 +114,11 @@ impl TapeReplayer {
             OpType::Div => {
                 // d(x/y)/dx = 1/y, d(x/y)/dy = -x/y²
                 self.accumulate_gradient(gradients, op.inputs[0], output_grad / values[1]);
-                self.accumulate_gradient(gradients, op.inputs[1], -output_grad * values[0] / (values[1] * values[1]));
+                self.accumulate_gradient(
+                    gradients,
+                    op.inputs[1],
+                    -output_grad * values[0] / (values[1] * values[1]),
+                );
             }
             OpType::Exp => {
                 // d(exp(x))/dx = exp(x)
@@ -137,7 +142,13 @@ impl TapeReplayer {
             }
             OpType::Abs => {
                 // d(|x|)/dx = sign(x)
-                let sign = if values[0] > 0.0 { 1.0 } else if values[0] < 0.0 { -1.0 } else { 0.0 };
+                let sign = if values[0] > 0.0 {
+                    1.0
+                } else if values[0] < 0.0 {
+                    -1.0
+                } else {
+                    0.0
+                };
                 self.accumulate_gradient(gradients, op.inputs[0], output_grad * sign);
             }
             OpType::Pow => {
@@ -168,14 +179,14 @@ impl TapeReplayer {
                 // For exp transform: d/dx[f(exp(x))] = f'(exp(x)) * exp(x)
                 // Plus Jacobian adjustment gradient: d/dx[x] = 1
                 let constrained = unconstrained_value.exp();
-                grad * constrained + 1.0
+                grad.mul_add(constrained, 1.0)
             }
             Constraint::UnitInterval => {
                 // For sigmoid transform: d/dx[f(sigmoid(x))] = f'(sigmoid(x)) * sigmoid'(x)
                 // Plus Jacobian adjustment: d/dx[log(s(x)) + log(1-s(x))] = 1 - 2*s(x)
                 let sigmoid = 1.0 / (1.0 + (-unconstrained_value).exp());
                 let sigmoid_deriv = sigmoid * (1.0 - sigmoid);
-                grad * sigmoid_deriv + (1.0 - 2.0 * sigmoid)
+                grad.mul_add(sigmoid_deriv, 2.0f64.mul_add(-sigmoid, 1.0))
             }
             Constraint::Unconstrained => grad,
         }
@@ -196,17 +207,17 @@ mod tests {
     #[test]
     fn test_simple_gradient() {
         let mut builder = TapeBuilder::new();
-        
+
         // f(x) = x^2, so f'(x) = 2x
         let x = builder.parameter(0, Constraint::Unconstrained, 3.0);
         let x_squared = builder.operation(OpType::Mul, vec![x, x]).unwrap();
         builder.mark_output(x_squared);
-        
+
         let tape = builder.build();
         let replayer = TapeReplayer::new();
-        
+
         let (value, grads) = replayer.compute_gradients(&tape, &[3.0]).unwrap();
-        
+
         // f(3) = 9
         assert!((value - 9.0).abs() < 1e-10);
         // f'(3) = 6
@@ -216,22 +227,22 @@ mod tests {
     #[test]
     fn test_chain_rule() {
         let mut builder = TapeBuilder::new();
-        
+
         // f(x) = exp(2x), so f'(x) = 2*exp(2x)
         let x = builder.parameter(0, Constraint::Unconstrained, 1.0);
         let two = builder.constant(2.0);
         let two_x = builder.operation(OpType::Mul, vec![two, x]).unwrap();
         let exp_two_x = builder.operation(OpType::Exp, vec![two_x]).unwrap();
         builder.mark_output(exp_two_x);
-        
+
         let tape = builder.build();
         let replayer = TapeReplayer::new();
-        
+
         let (value, grads) = replayer.compute_gradients(&tape, &[1.0]).unwrap();
-        
+
         let expected_value = (2.0_f64).exp();
         let expected_grad = 2.0 * expected_value;
-        
+
         assert!((value - expected_value).abs() < 1e-10);
         assert!((grads[0] - expected_grad).abs() < 1e-10);
     }

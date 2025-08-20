@@ -7,10 +7,10 @@
 use cranelift::prelude::*;
 use cranelift_module::Module;
 
-use crate::compiler::graphs::nodes::Constraint;
 use crate::compiler::jit::math::{emit_exp_approx, emit_log_approx, emit_sigmoid_approx};
 use crate::compiler::jit::native_bridge::NativeFunctionIds;
 use crate::compiler::jit::stack_slot_pool::StackSlotPool;
+use crate::compiler::shared::ir::Constraint;
 
 /// Emit constraint transform using native functions or IR.
 ///
@@ -21,7 +21,7 @@ use crate::compiler::jit::stack_slot_pool::StackSlotPool;
 /// is the log of the absolute value of the Jacobian determinant.
 pub fn emit_constraint_transform<M: Module>(
     builder: &mut FunctionBuilder,
-    constraint: &Constraint,
+    constraint: Constraint,
     unconstrained: Value,
     module: &mut M,
     native_functions: Option<&NativeFunctionIds>,
@@ -97,7 +97,7 @@ pub fn emit_constraint_transform<M: Module>(
 /// mathematical approximation functions.
 pub fn emit_constraint_transform_ir(
     builder: &mut FunctionBuilder,
-    constraint: &Constraint,
+    constraint: Constraint,
     unconstrained: Value,
 ) -> (Value, Value) {
     match constraint {
@@ -125,4 +125,54 @@ pub fn emit_constraint_transform_ir(
             (unconstrained, zero)
         }
     }
+}
+
+// === Native function helpers for forward mode ===
+
+/// Emit native exp function call.
+pub fn emit_native_exp<M: Module>(
+    builder: &mut FunctionBuilder,
+    x: Value,
+    module: &mut M,
+    natives: &NativeFunctionIds,
+) -> Value {
+    let func_ref = module.declare_func_in_func(natives.exp, builder.func);
+    let inst = builder.ins().call(func_ref, &[x]);
+    builder.inst_results(inst)[0]
+}
+
+/// Emit native log function call.
+pub fn emit_native_log<M: Module>(
+    builder: &mut FunctionBuilder,
+    x: Value,
+    module: &mut M,
+    natives: &NativeFunctionIds,
+) -> Value {
+    let func_ref = module.declare_func_in_func(natives.log, builder.func);
+    let inst = builder.ins().call(func_ref, &[x]);
+    builder.inst_results(inst)[0]
+}
+
+/// Emit native sin function call.
+pub fn emit_native_sin<M: Module>(
+    builder: &mut FunctionBuilder,
+    x: Value,
+    module: &mut M,
+    natives: &NativeFunctionIds,
+) -> Value {
+    let func_ref = module.declare_func_in_func(natives.sin, builder.func);
+    let inst = builder.ins().call(func_ref, &[x]);
+    builder.inst_results(inst)[0]
+}
+
+/// Emit native cos function call.
+pub fn emit_native_cos<M: Module>(
+    builder: &mut FunctionBuilder,
+    x: Value,
+    module: &mut M,
+    natives: &NativeFunctionIds,
+) -> Value {
+    let func_ref = module.declare_func_in_func(natives.cos, builder.func);
+    let inst = builder.ins().call(func_ref, &[x]);
+    builder.inst_results(inst)[0]
 }

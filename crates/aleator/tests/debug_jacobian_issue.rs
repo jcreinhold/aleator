@@ -5,8 +5,8 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::panic)]
 
-use aleator::autodiff::compiler::graphs::{Constraint, GraphBuilder, OpType};
-use aleator::autodiff::compiler::jit::CraneliftGraphCompiler;
+use aleator::autodiff::compiler::shared::ir::{Constraint, GraphBuilder, OpType};
+use aleator::autodiff::compiler::{DifferentiationSlice, ReverseModeConfig, ReverseModeSlice};
 
 #[test]
 fn debug_simple_gamma() {
@@ -14,15 +14,16 @@ fn debug_simple_gamma() {
 
     // Set up a parameter with Positive constraint (exp transform)
     let param = builder.add_parameter(0, Constraint::Positive);
-    let shape = builder.constant(2.0);
-    let rate = builder.constant(2.0);
+    let shape = builder.add_constant(2.0);
+    let rate = builder.add_constant(2.0);
 
     // Add Gamma prior
-    let _prior = builder.operation(&OpType::GammaPriorLogPdf, &[param, shape, rate]);
+    let _prior = builder.add_operation(OpType::GammaPriorLogPdf, vec![param, shape, rate]);
 
     let graph = builder.build().unwrap();
-    let mut compiler = CraneliftGraphCompiler::default();
-    let compiled = compiler.compile(&graph);
+    let config = ReverseModeConfig::default();
+    let mut slice = ReverseModeSlice::new(config);
+    let compiled = slice.compile(graph).expect("Failed to compile");
 
     // Test at various points
     for unconstrained_x in [-2.0, -1.0, 0.0, 1.0, 2.0] {

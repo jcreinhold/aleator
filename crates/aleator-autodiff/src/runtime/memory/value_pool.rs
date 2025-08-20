@@ -9,7 +9,7 @@
 use std::cell::RefCell;
 
 use crate::api::values::Value;
-use crate::compiler::graphs::nodes::NodeId;
+use crate::compiler::shared::ir::NodeId;
 
 /// Pool of pre-allocated Values for reuse.
 ///

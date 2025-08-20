@@ -66,7 +66,7 @@ fn test_gradient_context_recording_mode() {
     let graph = ctx.into_graph().unwrap();
 
     // Check that the graph was built
-    assert!(graph.num_parameters() > 0);
+    assert!(graph.num_parameters > 0);
 }
 
 #[test]

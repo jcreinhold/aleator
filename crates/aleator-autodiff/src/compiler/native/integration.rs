@@ -4,7 +4,7 @@
 //! native transform implementations, dramatically reducing compilation time.
 
 use super::transforms::ScalarTransforms;
-use crate::compiler::graphs::nodes::Constraint;
+use crate::compiler::shared::ir::Constraint;
 
 /// Helper to decide which transform strategy to use based on context.
 pub struct TransformIntegration;

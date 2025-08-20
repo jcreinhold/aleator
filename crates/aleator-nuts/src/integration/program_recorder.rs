@@ -3,17 +3,14 @@
 //! This module provides functions to record programs into computation graphs
 //! using the `GradientContext` in recording mode.
 
-use aleator_autodiff::GradientContext;
-use aleator_autodiff::compiler::graphs::graph::ComputationGraph;
+use aleator_autodiff::{GradientContext, compiler::Graph};
 use aleator_core::Program;
 
 /// Record a program to a computation graph.
 ///
 /// # Errors
 /// Returns error if program execution or graph construction fails
-pub fn record_program_to_graph<P>(
-    program: &P,
-) -> Result<ComputationGraph, aleator_autodiff::infrastructure::errors::AutodiffError>
+pub fn record_program_to_graph<P>(program: &P) -> Result<Graph, aleator_autodiff::infrastructure::errors::AutodiffError>
 where
     P: Program<GradientContext>,
 {
@@ -54,12 +51,12 @@ where
 pub fn record_program_with_dimension<P>(
     program: &P,
     _expected_dim: usize,
-) -> Result<(ComputationGraph, usize), aleator_autodiff::infrastructure::errors::AutodiffError>
+) -> Result<(Graph, usize), aleator_autodiff::infrastructure::errors::AutodiffError>
 where
     P: Program<GradientContext>,
 {
     let graph = record_program_to_graph(program)?;
-    let dimension = graph.num_parameters();
+    let dimension = graph.num_parameters;
     Ok((graph, dimension))
 }
 

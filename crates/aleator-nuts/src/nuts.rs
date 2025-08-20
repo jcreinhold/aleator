@@ -10,7 +10,6 @@ use crate::{
     trajectory::{NutsDiagnostics, NutsSampler, NutsSamplingResults},
 };
 use aleator_autodiff::GradientContext;
-use aleator_autodiff::compiler::{CompiledGradient, Compiler};
 use aleator_core::Program;
 use aleator_linalg::ParameterVector;
 use std::sync::Arc;
@@ -148,10 +147,13 @@ impl Nuts {
             config.chains, config.warmup, config.samples, dimension
         );
 
-        // Compile graph to machine code (one-time cost)
-        let mut compiler = Compiler::default();
-        let compiled = compiler
-            .compile(&graph)
+        // Compile graph to machine code using vertical slice architecture
+        use aleator_autodiff::compiler::{DifferentiationSlice, ReverseModeConfig, ReverseModeSlice};
+
+        let reverse_config = ReverseModeConfig::default();
+        let mut slice = ReverseModeSlice::new(reverse_config);
+        let compiled = slice
+            .compile(graph)
             .map_err(|e| NutsError::Configuration(format!("Failed to compile graph: {e}")))?;
         let compiled_arc = Arc::new(compiled);
 
@@ -189,7 +191,7 @@ impl Nuts {
 
 /// Run chains in parallel using direct compilation.
 fn run_parallel_chains_direct(
-    compiled: &Arc<CompiledGradient>,
+    compiled: &Arc<aleator_autodiff::compiler::CompiledFunction>,
     config: &NutsConfig,
     dimension: usize,
 ) -> Result<Vec<NutsSamplingResults>, NutsError> {
@@ -208,7 +210,7 @@ fn run_parallel_chains_direct(
 
 /// Run chains sequentially using direct compilation.
 fn run_sequential_chains_direct(
-    compiled: &Arc<CompiledGradient>,
+    compiled: &Arc<aleator_autodiff::compiler::CompiledFunction>,
     config: &NutsConfig,
     dimension: usize,
 ) -> Result<Vec<NutsSamplingResults>, NutsError> {
@@ -219,7 +221,7 @@ fn run_sequential_chains_direct(
 
 /// Run a single NUTS chain using direct compilation.
 fn run_single_chain_direct(
-    compiled: &CompiledGradient,
+    compiled: &aleator_autodiff::compiler::CompiledFunction,
     config: &NutsConfig,
     dimension: usize,
     chain_id: usize,
@@ -248,11 +250,11 @@ fn run_single_chain_direct(
         })
 }
 
-/// Simple wrapper that implements `LogProbabilityModel` using `CraneliftCompiledGradient`.
+/// Simple wrapper that implements `LogProbabilityModel` using `CompiledFunction`.
 ///
 /// This is a temporary bridge until we can remove `LogProbabilityModel` entirely.
 struct DirectCompiledModel {
-    compiled: CompiledGradient,
+    compiled: aleator_autodiff::compiler::CompiledFunction,
     dimension: usize,
 }
 

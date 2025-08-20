@@ -6,7 +6,7 @@
 
 use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::distributions::normal;
-use aleator::autodiff::compiler::Compiler;
+use aleator::autodiff::compiler::{DifferentiationSlice, ReverseModeConfig, ReverseModeSlice};
 use aleator::nuts::integration::program_recorder::record_program_to_graph as record_program_to_trace;
 use aleator_core::{ContextError, Program};
 
@@ -45,11 +45,12 @@ fn diagnose_single_param() {
     let model = SingleParam;
     let graph = record_program_to_trace(&model).expect("Failed to trace");
 
-    println!("Graph has {} parameters", graph.num_parameters());
+    println!("Graph has {} parameters", graph.num_parameters);
 
     // Now compile and test
-    let mut compiler = Compiler::default();
-    let compiled = compiler.compile(&graph).expect("Failed to compile");
+    let config = ReverseModeConfig::default();
+    let mut slice = ReverseModeSlice::new(config);
+    let compiled = slice.compile(graph).expect("Failed to compile");
 
     let v = 0.5;
     let (log_prob, _) = compiled.compute(&[v]);
@@ -77,11 +78,12 @@ fn diagnose_hierarchical() {
     let model = HierarchicalModel;
     let graph = record_program_to_trace(&model).expect("Failed to trace");
 
-    println!("Graph has {} parameters", graph.num_parameters());
+    println!("Graph has {} parameters", graph.num_parameters);
 
     // Compile and test
-    let mut compiler = Compiler::default();
-    let compiled = compiler.compile(&graph).expect("Failed to compile");
+    let config = ReverseModeConfig::default();
+    let mut slice = ReverseModeSlice::new(config);
+    let compiled = slice.compile(graph).expect("Failed to compile");
 
     let v = 0.5;
     let x = 1.0;

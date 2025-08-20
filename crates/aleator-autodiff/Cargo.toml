@@ -28,6 +28,7 @@ cranelift-native = { version = "0.122" }
 # Fast utilities
 fastrand = { workspace = true }
 fxhash = { workspace = true }
+lru = "0.12"
 thiserror = { workspace = true }
 tracing = { workspace = true }
 
@@ -35,6 +36,7 @@ tracing = { workspace = true }
 approx = { workspace = true }
 criterion = { workspace = true }
 proptest = { workspace = true }
+tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
 
 [features]
 default = ["std"]
@@ -43,6 +45,10 @@ std = ["thiserror/std"]
 [[bench]]
 harness = false
 name = "bench_memory_pool"
+
+[[bench]]
+harness = false
+name = "performance_improvements"
 
 [[bench]]
 harness = false

@@ -57,6 +57,8 @@
     clippy::module_name_repetitions,  // Module names like GraphBuilder in graph module are fine
     clippy::cast_possible_truncation,  // We handle numeric conversions carefully
     clippy::cast_sign_loss,  // Sign conversions are intentional
+    clippy::significant_drop_tightening,  // RwLock guards are managed correctly
+    clippy::unused_self,  // Some trait implementations don't need self
     clippy::cast_precision_loss,  // Float conversions are intentional
     clippy::missing_const_for_fn,  // Const fn is not always possible/beneficial
     clippy::return_self_not_must_use,  // Builder pattern methods don't need must_use
@@ -80,6 +82,15 @@ pub use infrastructure::{AutodiffError, AutodiffResult};
 
 // Re-export commonly used items from submodules
 pub use compiler::SufficientStats;
+
+// Export vertical slice architecture for external integration
+pub use compiler::slices::{
+    DiffResult, DifferentiationSlice, ModelComplexity, SliceConfig,
+    reverse_mode::{
+        CompiledFunction, GradientExecutor, GraphOptimizer, GraphTracer, JitCompiler, ReverseModeConfig,
+        ReverseModeSlice,
+    },
+};
 
 // Test utilities
 #[cfg(test)]

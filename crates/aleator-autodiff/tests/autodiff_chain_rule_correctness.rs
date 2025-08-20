@@ -29,9 +29,9 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
-use aleator_autodiff::compiler::Compiler;
-use aleator_autodiff::compiler::graphs::graph::GraphBuilder;
-use aleator_autodiff::compiler::graphs::nodes::{Constraint, OpType};
+use aleator_autodiff::compiler::shared::ir::{Constraint, GraphBuilder, OpType};
+use aleator_autodiff::compiler::slices::DifferentiationSlice;
+use aleator_autodiff::compiler::slices::reverse_mode::{ReverseModeConfig, ReverseModeSlice};
 use approx::assert_relative_eq;
 use std::f64::consts::{E, PI};
 
@@ -68,17 +68,18 @@ fn test_chain_rule_simple_composition() {
         // Build computation graph for direct sin(x²) function
         let mut builder = GraphBuilder::new();
         let x_node = builder.add_parameter(0, Constraint::Unconstrained);
-        let x_squared = builder.operation(&OpType::Mul, &[x_node, x_node]);
-        let sin_x_squared = builder.operation(&OpType::Sin, &[x_squared]);
+        let x_squared = builder.add_operation(OpType::Mul, vec![x_node, x_node]);
+        let sin_x_squared = builder.add_operation(OpType::Sin, vec![x_squared]);
 
         // Set as direct function output (no probability wrapper)
-        builder.set_direct_output(sin_x_squared);
+        builder.mark_output(sin_x_squared);
 
         let graph = builder.build().expect("Failed to build graph");
 
         // Compile and compute gradient
-        let mut compiler = Compiler::new();
-        let compiled = compiler.compile(&graph).expect("Failed to compile");
+        let config = ReverseModeConfig::default();
+        let mut slice = ReverseModeSlice::new(config);
+        let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
         let (_, gradients) = compiled.compute(&params);
@@ -118,16 +119,17 @@ fn test_chain_rule_triple_composition() {
         // Build graph for direct exp(sin(ln(x))) function
         let mut builder = GraphBuilder::new();
         let x_node = builder.add_parameter(0, Constraint::Unconstrained);
-        let ln_x = builder.operation(&OpType::Log, &[x_node]);
-        let sin_ln_x = builder.operation(&OpType::Sin, &[ln_x]);
-        let exp_sin_ln_x = builder.operation(&OpType::Exp, &[sin_ln_x]);
+        let ln_x = builder.add_operation(OpType::Log, vec![x_node]);
+        let sin_ln_x = builder.add_operation(OpType::Sin, vec![ln_x]);
+        let exp_sin_ln_x = builder.add_operation(OpType::Exp, vec![sin_ln_x]);
 
         // Set as direct function output
-        builder.set_direct_output(exp_sin_ln_x);
+        builder.mark_output(exp_sin_ln_x);
 
         let graph = builder.build().expect("Failed to build graph");
-        let mut compiler = Compiler::new();
-        let compiled = compiler.compile(&graph).expect("Failed to compile");
+        let config = ReverseModeConfig::default();
+        let mut slice = ReverseModeSlice::new(config);
+        let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
         let (_, gradients) = compiled.compute(&params);
@@ -163,16 +165,17 @@ fn test_chain_rule_reciprocal_composition() {
         // Build graph for direct 1/sin(x) function
         let mut builder = GraphBuilder::new();
         let x_node = builder.add_parameter(0, Constraint::Unconstrained);
-        let sin_x_node = builder.operation(&OpType::Sin, &[x_node]);
-        let one = builder.constant(1.0);
-        let recip_sin_x = builder.operation(&OpType::Div, &[one, sin_x_node]);
+        let sin_x_node = builder.add_operation(OpType::Sin, vec![x_node]);
+        let one = builder.add_constant(1.0);
+        let recip_sin_x = builder.add_operation(OpType::Div, vec![one, sin_x_node]);
 
         // Set as direct function output
-        builder.set_direct_output(recip_sin_x);
+        builder.mark_output(recip_sin_x);
 
         let graph = builder.build().expect("Failed to build graph");
-        let mut compiler = Compiler::new();
-        let compiled = compiler.compile(&graph).expect("Failed to compile");
+        let config = ReverseModeConfig::default();
+        let mut slice = ReverseModeSlice::new(config);
+        let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
         let (_, gradients) = compiled.compute(&params);
@@ -210,20 +213,21 @@ fn test_chain_rule_power_composition() {
         // Build graph for direct (x² + 1)³ function
         let mut builder = GraphBuilder::new();
         let x_node = builder.add_parameter(0, Constraint::Unconstrained);
-        let x_squared = builder.operation(&OpType::Mul, &[x_node, x_node]);
-        let one = builder.constant(1.0);
-        let x_squared_plus_one = builder.operation(&OpType::Add, &[x_squared, one]);
+        let x_squared = builder.add_operation(OpType::Mul, vec![x_node, x_node]);
+        let one = builder.add_constant(1.0);
+        let x_squared_plus_one = builder.add_operation(OpType::Add, vec![x_squared, one]);
 
         // Compute cube as three multiplications
-        let squared = builder.operation(&OpType::Mul, &[x_squared_plus_one, x_squared_plus_one]);
-        let cubed = builder.operation(&OpType::Mul, &[squared, x_squared_plus_one]);
+        let squared = builder.add_operation(OpType::Mul, vec![x_squared_plus_one, x_squared_plus_one]);
+        let cubed = builder.add_operation(OpType::Mul, vec![squared, x_squared_plus_one]);
 
         // Set as direct function output
-        builder.set_direct_output(cubed);
+        builder.mark_output(cubed);
 
         let graph = builder.build().expect("Failed to build graph");
-        let mut compiler = Compiler::new();
-        let compiled = compiler.compile(&graph).expect("Failed to compile");
+        let config = ReverseModeConfig::default();
+        let mut slice = ReverseModeSlice::new(config);
+        let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
         let (_, gradients) = compiled.compute(&params);
@@ -266,15 +270,16 @@ fn test_chain_rule_logarithmic_composition() {
         // Build graph for direct ln(ln(x)) function
         let mut builder = GraphBuilder::new();
         let x_node = builder.add_parameter(0, Constraint::Unconstrained);
-        let ln_x = builder.operation(&OpType::Log, &[x_node]);
-        let ln_ln_x = builder.operation(&OpType::Log, &[ln_x]);
+        let ln_x = builder.add_operation(OpType::Log, vec![x_node]);
+        let ln_ln_x = builder.add_operation(OpType::Log, vec![ln_x]);
 
         // Set as direct function output
-        builder.set_direct_output(ln_ln_x);
+        builder.mark_output(ln_ln_x);
 
         let graph = builder.build().expect("Failed to build graph");
-        let mut compiler = Compiler::new();
-        let compiled = compiler.compile(&graph).expect("Failed to compile");
+        let config = ReverseModeConfig::default();
+        let mut slice = ReverseModeSlice::new(config);
+        let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
         let (_, gradients) = compiled.compute(&params);
@@ -300,15 +305,16 @@ fn test_chain_rule_near_zero() {
 
         let mut builder = GraphBuilder::new();
         let x_node = builder.add_parameter(0, Constraint::Unconstrained);
-        let sin_x = builder.operation(&OpType::Sin, &[x_node]);
-        let quotient = builder.operation(&OpType::Div, &[sin_x, x_node]);
+        let sin_x = builder.add_operation(OpType::Sin, vec![x_node]);
+        let quotient = builder.add_operation(OpType::Div, vec![sin_x, x_node]);
 
         // Set as direct function output
-        builder.set_direct_output(quotient);
+        builder.mark_output(quotient);
 
         let graph = builder.build().expect("Failed to build graph");
-        let mut compiler = Compiler::new();
-        let compiled = compiler.compile(&graph).expect("Failed to compile");
+        let config = ReverseModeConfig::default();
+        let mut slice = ReverseModeSlice::new(config);
+        let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
         let (_, gradients) = compiled.compute(&params);
@@ -336,20 +342,21 @@ fn test_chain_rule_extreme_values() {
     let x_node = builder.add_parameter(0, Constraint::Unconstrained);
 
     // Implement tanh as (exp(2x) - 1) / (exp(2x) + 1)
-    let two = builder.constant(2.0);
-    let two_x = builder.operation(&OpType::Mul, &[two, x_node]);
-    let exp_2x = builder.operation(&OpType::Exp, &[two_x]);
-    let one = builder.constant(1.0);
-    let exp_2x_minus_1 = builder.operation(&OpType::Sub, &[exp_2x, one]);
-    let exp_2x_plus_1 = builder.operation(&OpType::Add, &[exp_2x, one]);
-    let tanh_x = builder.operation(&OpType::Div, &[exp_2x_minus_1, exp_2x_plus_1]);
+    let two = builder.add_constant(2.0);
+    let two_x = builder.add_operation(OpType::Mul, vec![two, x_node]);
+    let exp_2x = builder.add_operation(OpType::Exp, vec![two_x]);
+    let one = builder.add_constant(1.0);
+    let exp_2x_minus_1 = builder.add_operation(OpType::Sub, vec![exp_2x, one]);
+    let exp_2x_plus_1 = builder.add_operation(OpType::Add, vec![exp_2x, one]);
+    let tanh_x = builder.add_operation(OpType::Div, vec![exp_2x_minus_1, exp_2x_plus_1]);
 
     // Set as direct function output
-    builder.set_direct_output(tanh_x);
+    builder.mark_output(tanh_x);
 
     let graph = builder.build().expect("Failed to build graph");
-    let mut compiler = Compiler::new();
-    let compiled = compiler.compile(&graph).expect("Failed to compile");
+    let config = ReverseModeConfig::default();
+    let mut slice = ReverseModeSlice::new(config);
+    let compiled = slice.compile(graph).expect("Failed to compile");
 
     let params = vec![large_x];
     let (_, gradients) = compiled.compute(&params);
@@ -377,15 +384,16 @@ fn test_chain_rule_mathematical_identities() {
         // Build x^n through repeated multiplication
         let mut result = x_node;
         for _ in 1..n {
-            result = builder.operation(&OpType::Mul, &[result, x_node]);
+            result = builder.add_operation(OpType::Mul, vec![result, x_node]);
         }
 
         // Set as direct function output
-        builder.set_direct_output(result);
+        builder.mark_output(result);
 
         let graph = builder.build().expect("Failed to build graph");
-        let mut compiler = Compiler::new();
-        let compiled = compiler.compile(&graph).expect("Failed to compile");
+        let config = ReverseModeConfig::default();
+        let mut slice = ReverseModeSlice::new(config);
+        let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
         let (_, gradients) = compiled.compute(&params);
@@ -399,14 +407,15 @@ fn test_chain_rule_mathematical_identities() {
     {
         let mut builder = GraphBuilder::new();
         let x_node = builder.add_parameter(0, Constraint::Unconstrained);
-        let exp_x = builder.operation(&OpType::Exp, &[x_node]);
+        let exp_x = builder.add_operation(OpType::Exp, vec![x_node]);
 
         // Set as direct function output
-        builder.set_direct_output(exp_x);
+        builder.mark_output(exp_x);
 
         let graph = builder.build().expect("Failed to build graph");
-        let mut compiler = Compiler::new();
-        let compiled = compiler.compile(&graph).expect("Failed to compile");
+        let config = ReverseModeConfig::default();
+        let mut slice = ReverseModeSlice::new(config);
+        let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
         let (_, gradients) = compiled.compute(&params);
@@ -419,14 +428,15 @@ fn test_chain_rule_mathematical_identities() {
     {
         let mut builder = GraphBuilder::new();
         let x_node = builder.add_parameter(0, Constraint::Unconstrained);
-        let ln_x = builder.operation(&OpType::Log, &[x_node]);
+        let ln_x = builder.add_operation(OpType::Log, vec![x_node]);
 
         // Set as direct function output
-        builder.set_direct_output(ln_x);
+        builder.mark_output(ln_x);
 
         let graph = builder.build().expect("Failed to build graph");
-        let mut compiler = Compiler::new();
-        let compiled = compiler.compile(&graph).expect("Failed to compile");
+        let config = ReverseModeConfig::default();
+        let mut slice = ReverseModeSlice::new(config);
+        let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
         let (_, gradients) = compiled.compute(&params);
@@ -439,14 +449,15 @@ fn test_chain_rule_mathematical_identities() {
     {
         let mut builder = GraphBuilder::new();
         let x_node = builder.add_parameter(0, Constraint::Unconstrained);
-        let sin_x = builder.operation(&OpType::Sin, &[x_node]);
+        let sin_x = builder.add_operation(OpType::Sin, vec![x_node]);
 
         // Set as direct function output
-        builder.set_direct_output(sin_x);
+        builder.mark_output(sin_x);
 
         let graph = builder.build().expect("Failed to build graph");
-        let mut compiler = Compiler::new();
-        let compiled = compiler.compile(&graph).expect("Failed to compile");
+        let config = ReverseModeConfig::default();
+        let mut slice = ReverseModeSlice::new(config);
+        let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
         let (_, gradients) = compiled.compute(&params);
@@ -459,14 +470,15 @@ fn test_chain_rule_mathematical_identities() {
     {
         let mut builder = GraphBuilder::new();
         let x_node = builder.add_parameter(0, Constraint::Unconstrained);
-        let cos_x = builder.operation(&OpType::Cos, &[x_node]);
+        let cos_x = builder.add_operation(OpType::Cos, vec![x_node]);
 
         // Set as direct function output
-        builder.set_direct_output(cos_x);
+        builder.mark_output(cos_x);
 
         let graph = builder.build().expect("Failed to build graph");
-        let mut compiler = Compiler::new();
-        let compiled = compiler.compile(&graph).expect("Failed to compile");
+        let config = ReverseModeConfig::default();
+        let mut slice = ReverseModeSlice::new(config);
+        let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
         let (_, gradients) = compiled.compute(&params);

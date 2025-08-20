@@ -15,7 +15,7 @@
 //!
 //! ```rust,no_run
 //! use aleator_autodiff::api::values::Value;
-//! use aleator_autodiff::compiler::graphs::nodes::NodeId;
+//! use aleator_autodiff::compiler::shared::ir::NodeId;
 //!
 //! // In execution mode - zero overhead
 //! let x = Value::Immediate(3.14);
@@ -27,9 +27,7 @@
 //! let y = x.sin(None).cos(None); // Creates Sin and Cos graph nodes
 //! ```
 
-use super::super::compiler::graphs::graph::GraphBuilder;
-use super::super::compiler::graphs::nodes::NodeId;
-use super::super::compiler::graphs::nodes::OpType;
+use super::super::compiler::shared::ir::{GraphBuilder, NodeId, OpType};
 use std::cell::RefCell;
 use std::marker::PhantomData;
 
@@ -209,7 +207,7 @@ impl Value {
                     )
                 };
 
-                let result_node = builder.operation(op, &[input_node]);
+                let result_node = builder.add_operation(op.clone(), vec![input_node]);
                 Self::Node(result_node)
             }
         }
@@ -245,7 +243,7 @@ impl Value {
                     )
                 };
 
-                let result_node = builder.operation(op, &[a, b]);
+                let result_node = builder.add_operation(op.clone(), vec![a, b]);
                 Self::Node(result_node)
             }
             (Self::Immediate(val), Self::Node(node)) => {
@@ -265,8 +263,8 @@ impl Value {
                     panic!("GraphBuilder required for mixed operations")
                 };
 
-                let const_node = builder.constant(val);
-                let result_node = builder.operation(op, &[const_node, node]);
+                let const_node = builder.add_constant(val);
+                let result_node = builder.add_operation(op.clone(), vec![const_node, node]);
                 Self::Node(result_node)
             }
             (Self::Node(node), Self::Immediate(val)) => {
@@ -286,8 +284,8 @@ impl Value {
                     panic!("GraphBuilder required for mixed operations")
                 };
 
-                let const_node = builder.constant(val);
-                let result_node = builder.operation(op, &[node, const_node]);
+                let const_node = builder.add_constant(val);
+                let result_node = builder.add_operation(op.clone(), vec![node, const_node]);
                 Self::Node(result_node)
             }
         }
@@ -327,7 +325,7 @@ impl Value {
                     )
                 };
 
-                let result_node = builder.operation(op, &[a, b, c]);
+                let result_node = builder.add_operation(op.clone(), vec![a, b, c]);
                 Self::Node(result_node)
             }
             _ => panic!("Cannot mix immediate and node values in ternary operations"),

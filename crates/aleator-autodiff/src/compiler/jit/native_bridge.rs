@@ -29,6 +29,15 @@ pub struct NativeFunctionIds {
     pub exp_batch: FuncId,
     /// Batch sigmoid processing
     pub sigmoid_batch: FuncId,
+    // Basic math functions for forward mode
+    /// exp(x) -> f64
+    pub exp: FuncId,
+    /// log(x) -> f64  
+    pub log: FuncId,
+    /// sin(x) -> f64
+    pub sin: FuncId,
+    /// cos(x) -> f64
+    pub cos: FuncId,
 }
 
 /// C-compatible wrapper functions for multi-value returns.
@@ -83,6 +92,23 @@ mod wrappers {
             let output_slice = std::slice::from_raw_parts_mut(outputs, count);
             BatchTransforms::sigmoid_batch(input_slice, output_slice);
         }
+    }
+
+    // Basic math functions for forward mode
+    pub extern "C" fn aleator_exp(x: f64) -> f64 {
+        x.exp()
+    }
+
+    pub extern "C" fn aleator_log(x: f64) -> f64 {
+        x.ln()
+    }
+
+    pub extern "C" fn aleator_sin(x: f64) -> f64 {
+        x.sin()
+    }
+
+    pub extern "C" fn aleator_cos(x: f64) -> f64 {
+        x.cos()
     }
 }
 
@@ -168,6 +194,27 @@ impl NativeFunctionIds {
             .declare_function("aleator_sigmoid_batch", Linkage::Import, &sigmoid_batch_sig)
             .expect("Failed to declare sigmoid_batch");
 
+        // Basic math functions: f64 -> f64
+        let mut math_sig = module.make_signature();
+        math_sig.params.push(AbiParam::new(types::F64));
+        math_sig.returns.push(AbiParam::new(types::F64));
+
+        let exp = module
+            .declare_function("aleator_exp", Linkage::Import, &math_sig)
+            .expect("Failed to declare exp");
+
+        let log = module
+            .declare_function("aleator_log", Linkage::Import, &math_sig)
+            .expect("Failed to declare log");
+
+        let sin = module
+            .declare_function("aleator_sin", Linkage::Import, &math_sig)
+            .expect("Failed to declare sin");
+
+        let cos = module
+            .declare_function("aleator_cos", Linkage::Import, &math_sig)
+            .expect("Failed to declare cos");
+
         Self {
             exp_fast,
             sigmoid_fast,
@@ -175,6 +222,10 @@ impl NativeFunctionIds {
             sigmoid_with_jacobian,
             exp_batch,
             sigmoid_batch,
+            exp,
+            log,
+            sin,
+            cos,
         }
     }
 }
@@ -217,6 +268,12 @@ impl NativeFunctionRegistry {
             "aleator_sigmoid_batch".to_string(),
             wrappers::aleator_sigmoid_batch as *const u8,
         );
+
+        // Register basic math functions
+        functions.insert("aleator_exp".to_string(), wrappers::aleator_exp as *const u8);
+        functions.insert("aleator_log".to_string(), wrappers::aleator_log as *const u8);
+        functions.insert("aleator_sin".to_string(), wrappers::aleator_sin as *const u8);
+        functions.insert("aleator_cos".to_string(), wrappers::aleator_cos as *const u8);
 
         Self { functions }
     }

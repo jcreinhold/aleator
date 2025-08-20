@@ -15,10 +15,7 @@
 mod replay;
 mod tape;
 
-use std::collections::HashMap;
-
 use crate::api::GradientContext;
-use crate::infrastructure::errors::AutodiffError;
 
 use super::{DiffResult, DifferentiationSlice, ModelComplexity, SliceConfig};
 

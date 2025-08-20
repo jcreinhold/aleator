@@ -12,8 +12,7 @@
 //! - **Performance**: Zero overhead in execution mode via direct f64 operations
 //! - **Correctness**: All gradients validated against finite differences
 
-use super::super::super::compiler::graphs::graph::GraphBuilder;
-use super::super::super::compiler::graphs::nodes::OpType;
+use super::super::super::compiler::shared::ir::{GraphBuilder, OpType};
 use super::super::context::GradientContext;
 use super::Value;
 
@@ -167,7 +166,7 @@ mod tests {
     use approx::assert_relative_eq;
 
     use super::*;
-    use crate::compiler::graphs::nodes::NodeId;
+    use crate::compiler::shared::ir::NodeId;
 
     #[test]
     fn test_exp_immediate() {

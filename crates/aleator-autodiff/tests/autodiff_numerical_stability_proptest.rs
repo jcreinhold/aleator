@@ -33,9 +33,9 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
-use aleator_autodiff::compiler::Compiler;
-use aleator_autodiff::compiler::graphs::graph::GraphBuilder;
-use aleator_autodiff::compiler::graphs::nodes::{Constraint, OpType};
+use aleator_autodiff::compiler::shared::ir::{Constraint, GraphBuilder, OpType};
+use aleator_autodiff::compiler::slices::DifferentiationSlice;
+use aleator_autodiff::compiler::slices::reverse_mode::{ReverseModeConfig, ReverseModeSlice};
 use approx::assert_relative_eq;
 use proptest::prelude::*;
 use std::f64;
@@ -60,14 +60,15 @@ fn test_extreme_value_exponential() {
     for (x, should_be_finite) in test_cases {
         let mut builder = GraphBuilder::new();
         let x_node = builder.add_parameter(0, Constraint::Unconstrained);
-        let exp_x = builder.operation(&OpType::Exp, &[x_node]);
+        let exp_x = builder.add_operation(OpType::Exp, vec![x_node]);
 
         // Set as direct function output
-        builder.set_direct_output(exp_x);
+        builder.mark_output(exp_x);
 
         let graph = builder.build().expect("Failed to build graph");
-        let mut compiler = Compiler::new();
-        let compiled = compiler.compile(&graph).expect("Failed to compile");
+        let config = ReverseModeConfig::default();
+        let mut slice = ReverseModeSlice::new(config);
+        let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
         let (_, gradients) = compiled.compute(&params);
@@ -114,14 +115,15 @@ fn test_extreme_value_logarithm() {
     for x in test_cases {
         let mut builder = GraphBuilder::new();
         let x_node = builder.add_parameter(0, Constraint::Unconstrained);
-        let ln_x = builder.operation(&OpType::Log, &[x_node]);
+        let ln_x = builder.add_operation(OpType::Log, vec![x_node]);
 
         // Set as direct function output
-        builder.set_direct_output(ln_x);
+        builder.mark_output(ln_x);
 
         let graph = builder.build().expect("Failed to build graph");
-        let mut compiler = Compiler::new();
-        let compiled = compiler.compile(&graph).expect("Failed to compile");
+        let config = ReverseModeConfig::default();
+        let mut slice = ReverseModeSlice::new(config);
+        let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
         let (_, gradients) = compiled.compute(&params);
@@ -157,20 +159,21 @@ fn test_cancellation_error() {
     for epsilon in epsilons {
         let mut builder = GraphBuilder::new();
         let x_node = builder.add_parameter(0, Constraint::Unconstrained);
-        let eps_const = builder.constant(epsilon);
+        let eps_const = builder.add_constant(epsilon);
 
         // Compute (x + ε)² - x²
-        let x_plus_eps = builder.operation(&OpType::Add, &[x_node, eps_const]);
-        let square1 = builder.operation(&OpType::Mul, &[x_plus_eps, x_plus_eps]);
-        let square2 = builder.operation(&OpType::Mul, &[x_node, x_node]);
-        let diff = builder.operation(&OpType::Sub, &[square1, square2]);
+        let x_plus_eps = builder.add_operation(OpType::Add, vec![x_node, eps_const]);
+        let square1 = builder.add_operation(OpType::Mul, vec![x_plus_eps, x_plus_eps]);
+        let square2 = builder.add_operation(OpType::Mul, vec![x_node, x_node]);
+        let diff = builder.add_operation(OpType::Sub, vec![square1, square2]);
 
         // Set as direct function output
-        builder.set_direct_output(diff);
+        builder.mark_output(diff);
 
         let graph = builder.build().expect("Failed to build graph");
-        let mut compiler = Compiler::new();
-        let compiled = compiler.compile(&graph).expect("Failed to compile");
+        let config = ReverseModeConfig::default();
+        let mut slice = ReverseModeSlice::new(config);
+        let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
         let (_, gradients) = compiled.compute(&params);
@@ -207,15 +210,16 @@ fn test_absorption_error() {
 
     let mut builder = GraphBuilder::new();
     let x_node = builder.add_parameter(0, Constraint::Unconstrained);
-    let eps_const = builder.constant(tiny_eps);
-    let sum = builder.operation(&OpType::Add, &[x_node, eps_const]);
+    let eps_const = builder.add_constant(tiny_eps);
+    let sum = builder.add_operation(OpType::Add, vec![x_node, eps_const]);
 
     // Set as direct function output
-    builder.set_direct_output(sum);
+    builder.mark_output(sum);
 
     let graph = builder.build().expect("Failed to build graph");
-    let mut compiler = Compiler::new();
-    let compiled = compiler.compile(&graph).expect("Failed to compile");
+    let config = ReverseModeConfig::default();
+    let mut slice = ReverseModeSlice::new(config);
+    let compiled = slice.compile(graph).expect("Failed to compile");
 
     let params = vec![huge_x];
     let (_, gradients) = compiled.compute(&params);
@@ -239,14 +243,15 @@ proptest! {
 
         let mut builder = GraphBuilder::new();
         let x_node = builder.add_parameter(0, Constraint::Unconstrained);
-        let sin_x = builder.operation(&OpType::Sin, &[x_node]);
+        let sin_x = builder.add_operation(OpType::Sin, vec![x_node]);
 
         // Set as direct function output
-        builder.set_direct_output(sin_x);
+        builder.mark_output(sin_x);
 
         let graph = builder.build().expect("Failed to build graph");
-        let mut compiler = Compiler::new();
-        let compiled = compiler.compile(&graph).expect("Failed to compile");
+        let config = ReverseModeConfig::default();
+        let mut slice = ReverseModeSlice::new(config);
+        let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
         let (_, gradients) = compiled.compute(&params);
@@ -278,15 +283,16 @@ proptest! {
 
         let mut builder = GraphBuilder::new();
         let x_node = builder.add_parameter(0, Constraint::Unconstrained);
-        let num_const = builder.constant(numerator);
-        let quotient = builder.operation(&OpType::Div, &[num_const, x_node]);
+        let num_const = builder.add_constant(numerator);
+        let quotient = builder.add_operation(OpType::Div, vec![num_const, x_node]);
 
         // Set as direct function output
-        builder.set_direct_output(quotient);
+        builder.mark_output(quotient);
 
         let graph = builder.build().expect("Failed to build graph");
-        let mut compiler = Compiler::new();
-        let compiled = compiler.compile(&graph).expect("Failed to compile");
+        let config = ReverseModeConfig::default();
+        let mut slice = ReverseModeSlice::new(config);
+        let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![denominator];
         let (_, gradients) = compiled.compute(&params);
@@ -324,21 +330,22 @@ proptest! {
     ) {
         let mut builder = GraphBuilder::new();
         let x_node = builder.add_parameter(0, Constraint::Unconstrained);
-        let one = builder.constant(1.0);
+        let one = builder.add_constant(1.0);
 
         // Apply many operations that should cancel
         let mut current = x_node;
         for _ in 0..n_operations {
-            let plus_one = builder.operation(&OpType::Add, &[current, one]);
-            current = builder.operation(&OpType::Sub, &[plus_one, one]);
+            let plus_one = builder.add_operation(OpType::Add, vec![current, one]);
+            current = builder.add_operation(OpType::Sub, vec![plus_one, one]);
         }
 
         // Set as direct function output
-        builder.set_direct_output(current);
+        builder.mark_output(current);
 
         let graph = builder.build().expect("Failed to build graph");
-        let mut compiler = Compiler::new();
-        let compiled = compiler.compile(&graph).expect("Failed to compile");
+        let config = ReverseModeConfig::default();
+        let mut slice = ReverseModeSlice::new(config);
+        let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
         let (_, gradients) = compiled.compute(&params);
@@ -365,14 +372,15 @@ fn test_denormal_number_handling() {
     let x_node = builder.add_parameter(0, Constraint::Unconstrained);
 
     // Square it (will underflow to zero)
-    let squared = builder.operation(&OpType::Mul, &[x_node, x_node]);
+    let squared = builder.add_operation(OpType::Mul, vec![x_node, x_node]);
 
     // Set as direct function output
-    builder.set_direct_output(squared);
+    builder.mark_output(squared);
 
     let graph = builder.build().expect("Failed to build graph");
-    let mut compiler = Compiler::new();
-    let compiled = compiler.compile(&graph).expect("Failed to compile");
+    let config = ReverseModeConfig::default();
+    let mut slice = ReverseModeSlice::new(config);
+    let compiled = slice.compile(graph).expect("Failed to compile");
 
     let params = vec![denormal];
     let (_, gradients) = compiled.compute(&params);
@@ -411,19 +419,20 @@ fn test_sigmoid_extreme_values() {
         let x_node = builder.add_parameter(0, Constraint::Unconstrained);
 
         // Implement sigmoid as 1/(1 + exp(-x))
-        let zero = builder.constant(0.0);
-        let neg_x = builder.operation(&OpType::Sub, &[zero, x_node]);
-        let exp_neg_x = builder.operation(&OpType::Exp, &[neg_x]);
-        let one = builder.constant(1.0);
-        let one_plus = builder.operation(&OpType::Add, &[one, exp_neg_x]);
-        let sigmoid = builder.operation(&OpType::Div, &[one, one_plus]);
+        let zero = builder.add_constant(0.0);
+        let neg_x = builder.add_operation(OpType::Sub, vec![zero, x_node]);
+        let exp_neg_x = builder.add_operation(OpType::Exp, vec![neg_x]);
+        let one = builder.add_constant(1.0);
+        let one_plus = builder.add_operation(OpType::Add, vec![one, exp_neg_x]);
+        let sigmoid = builder.add_operation(OpType::Div, vec![one, one_plus]);
 
         // Set as direct function output
-        builder.set_direct_output(sigmoid);
+        builder.mark_output(sigmoid);
 
         let graph = builder.build().expect("Failed to build graph");
-        let mut compiler = Compiler::new();
-        let compiled = compiler.compile(&graph).expect("Failed to compile");
+        let config = ReverseModeConfig::default();
+        let mut slice = ReverseModeSlice::new(config);
+        let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
         let (_, gradients) = compiled.compute(&params);
@@ -457,15 +466,16 @@ fn test_reciprocal_near_zero() {
     for x in test_values {
         let mut builder = GraphBuilder::new();
         let x_node = builder.add_parameter(0, Constraint::Unconstrained);
-        let one = builder.constant(1.0);
-        let reciprocal = builder.operation(&OpType::Div, &[one, x_node]);
+        let one = builder.add_constant(1.0);
+        let reciprocal = builder.add_operation(OpType::Div, vec![one, x_node]);
 
         // Set as direct function output
-        builder.set_direct_output(reciprocal);
+        builder.mark_output(reciprocal);
 
         let graph = builder.build().expect("Failed to build graph");
-        let mut compiler = Compiler::new();
-        let compiled = compiler.compile(&graph).expect("Failed to compile");
+        let config = ReverseModeConfig::default();
+        let mut slice = ReverseModeSlice::new(config);
+        let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
         let (_, gradients) = compiled.compute(&params);

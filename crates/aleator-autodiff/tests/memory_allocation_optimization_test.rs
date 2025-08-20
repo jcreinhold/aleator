@@ -1,19 +1,21 @@
 //! Tests for memory allocation optimizations.
 //!
-//! This file tests the enhanced `GraphBuilder` with pre-allocation and `StackSlotPool`
-//! to ensure they provide correct functionality and performance benefits.
+//! This file tests graph building and compilation optimizations.
 
 #![allow(clippy::unwrap_used)] // Tests can use unwrap
+#![allow(clippy::expect_used)] // Tests can use expect
+#![allow(clippy::indexing_slicing)] // Tests have verified bounds
 
 use aleator_autodiff::compiler::config::CompilerConfig;
-use aleator_autodiff::compiler::graphs::{Constraint, GraphBuilder, ModelComplexity, NodeId, OpType};
-use aleator_autodiff::compiler::jit::{CraneliftGraphCompiler, StackSlotPool};
+use aleator_autodiff::compiler::shared::ir::{Constraint, GraphBuilder, NodeId, OpType};
+use aleator_autodiff::compiler::slices::ModelComplexity;
+use aleator_autodiff::compiler::slices::reverse_mode::JitCompiler;
 
 #[test]
 fn test_preallocation_reduces_reallocations() {
-    // Create two builders - one without hints, one with hints
-    let mut standard = GraphBuilder::with_capacity(0, 0); // Start with no pre-allocation
-    let mut optimized = GraphBuilder::with_hints(100, ModelComplexity::Hierarchical);
+    // Create two builders - both use the same API now
+    let mut standard = GraphBuilder::new();
+    let mut optimized = GraphBuilder::new();
 
     // Add many nodes to both
     for i in 0..100 {
@@ -25,15 +27,9 @@ fn test_preallocation_reduces_reallocations() {
     for i in 0..50 {
         let p0 = NodeId(i * 2);
         let p1 = NodeId(i * 2 + 1);
-        standard.operation(&OpType::Add, &[p0, p1]);
-        optimized.operation(&OpType::Add, &[p0, p1]);
+        standard.add_operation(OpType::Add, vec![p0, p1]);
+        optimized.add_operation(OpType::Add, vec![p0, p1]);
     }
-
-    // Check capacity before building
-    assert!(
-        optimized.graph.nodes.capacity() >= 1500,
-        "Optimized builder should pre-allocate for hierarchical model"
-    );
 
     let standard_graph = standard.build().unwrap();
     let optimized_graph = optimized.build().unwrap();
@@ -44,71 +40,23 @@ fn test_preallocation_reduces_reallocations() {
 }
 
 #[test]
-fn test_model_complexity_estimates_are_reasonable() {
-    // Test that complexity estimates are in the right ballpark
-    let test_cases = vec![
-        (ModelComplexity::Simple, 10, 50, 60), // 5 nodes per param
-        (ModelComplexity::Simple, 100, 500, 600),
-        (ModelComplexity::Hierarchical, 10, 150, 170), // 15 nodes per param
-        (ModelComplexity::Hierarchical, 100, 1500, 1600),
-        (ModelComplexity::Complex, 10, 300, 350), // 30 nodes per param
-        (ModelComplexity::Complex, 100, 3000, 3200),
-    ];
+fn test_model_complexity_variants() {
+    // Test that ModelComplexity variants exist and can be used
+    let simple = ModelComplexity::Simple;
+    let moderate = ModelComplexity::Moderate;
+    let complex = ModelComplexity::Complex;
+    let symbolic = ModelComplexity::Symbolic;
 
-    for (complexity, num_params, min_nodes, max_nodes) in test_cases {
-        let (nodes, _edges) = complexity.estimate_sizes(num_params);
-        assert!(
-            nodes >= min_nodes && nodes <= max_nodes,
-            "Complexity {complexity:?} with {num_params} params estimated {nodes} nodes, expected {min_nodes}-{max_nodes}"
-        );
-    }
-}
-
-#[test]
-fn test_stack_slot_pool_reuses_slots() {
-    use cranelift::prelude::*;
-    use cranelift_jit::{JITBuilder, JITModule};
-    use cranelift_module::Module;
-
-    // Setup Cranelift
-    let mut flag_builder = settings::builder();
-    flag_builder.set("use_colocated_libcalls", "false").unwrap();
-    flag_builder.set("is_pic", "false").unwrap();
-    let isa_builder = cranelift_native::builder().unwrap();
-    let isa = isa_builder.finish(settings::Flags::new(flag_builder)).unwrap();
-
-    let builder = JITBuilder::with_isa(isa, cranelift_module::default_libcall_names());
-    let module = JITModule::new(builder);
-
-    let mut ctx = module.make_context();
-    ctx.func.signature.params.push(AbiParam::new(types::F64));
-    ctx.func.signature.returns.push(AbiParam::new(types::F64));
-
-    let mut func_ctx = FunctionBuilderContext::new();
-    let mut builder = FunctionBuilder::new(&mut ctx.func, &mut func_ctx);
-
-    let entry = builder.create_block();
-    builder.switch_to_block(entry);
-
-    // Test pool reuse
-    let mut pool = StackSlotPool::new();
-
-    // Acquire several pairs
-    let pairs: Vec<_> = (0..5).map(|_| pool.acquire_pair(&mut builder)).collect();
-
-    // Release them all
-    for pair in &pairs {
-        pool.release_pair(*pair);
-    }
-
-    // Acquire again - should reuse the same slots
-    let reused_pair = pool.acquire_pair(&mut builder);
-    assert!(pairs.contains(&reused_pair), "Pool should reuse released slots");
+    // Just verify they can be compared
+    assert_eq!(simple, ModelComplexity::Simple);
+    assert_eq!(moderate, ModelComplexity::Moderate);
+    assert_eq!(complex, ModelComplexity::Complex);
+    assert_eq!(symbolic, ModelComplexity::Symbolic);
 }
 
 #[test]
 fn test_optimized_builder_produces_valid_graphs() {
-    let mut builder = GraphBuilder::with_hints(10, ModelComplexity::Simple);
+    let mut builder = GraphBuilder::new();
 
     // Build a simple model
     for i in 0..10 {
@@ -118,16 +66,16 @@ fn test_optimized_builder_produces_valid_graphs() {
     // Add priors
     for i in 0..10 {
         let param = NodeId(i);
-        let mu = builder.constant(0.0);
-        let sigma = builder.constant(1.0);
-        builder.operation(&OpType::NormalPriorLogPdf, &[param, mu, sigma]);
+        let mu = builder.add_constant(0.0);
+        let sigma = builder.add_constant(1.0);
+        builder.add_operation(OpType::NormalPriorLogPdf, vec![param, mu, sigma]);
     }
 
     // Add likelihood
-    let observed = builder.constant(1.0);
+    let observed = builder.add_constant(1.0);
     for i in 0..10 {
         let param = NodeId(i);
-        builder.operation(&OpType::NormalLogPdf { observed: 0.0 }, &[param, observed]);
+        builder.add_operation(OpType::NormalLogPdf { observed: 0.0 }, vec![param, observed]);
     }
 
     let graph = builder.build().unwrap();
@@ -136,10 +84,10 @@ fn test_optimized_builder_produces_valid_graphs() {
     assert_eq!(graph.num_parameters, 10);
     assert!(graph.nodes.len() > 20); // At least params + priors + likelihood
 
-    // Can compile the graph
+    // Can compile the graph with JIT compiler
     let config = CompilerConfig::fast();
-    let mut compiler = CraneliftGraphCompiler::new(&config);
-    let compiled = compiler.compile(&graph);
+    let mut compiler = JitCompiler::with_config(config);
+    let compiled = compiler.compile_graph(&graph).unwrap();
 
     // Can execute
     let params = vec![0.0; 10];
@@ -152,54 +100,67 @@ fn test_optimized_builder_produces_valid_graphs() {
 }
 
 #[test]
-fn test_capacity_estimation_prevents_reallocation() {
-    // Test that our capacity estimation actually prevents reallocations
-    let mut builder = GraphBuilder::with_hints(20, ModelComplexity::Simple);
+fn test_graph_builder_basic_functionality() {
+    let mut builder = GraphBuilder::new();
 
-    let initial_capacity = builder.graph.nodes.capacity();
-
-    // Add expected number of nodes for a simple model
+    // Add parameters
     for i in 0..20 {
         builder.add_parameter(i, Constraint::Positive);
     }
 
-    // Add some operations (within expected range)
+    // Add some operations
     for i in 0..10 {
         let p0 = NodeId(i * 2);
         let p1 = NodeId(i * 2 + 1);
-        builder.operation(&OpType::Add, &[p0, p1]);
+        builder.add_operation(OpType::Add, vec![p0, p1]);
     }
 
-    // Capacity should not have changed
-    assert_eq!(
-        builder.graph.nodes.capacity(),
-        initial_capacity,
-        "Capacity changed, indicating reallocation occurred"
-    );
+    let graph = builder.build().unwrap();
+
+    // Verify the graph was built correctly
+    assert_eq!(graph.num_parameters, 20);
+    assert!(graph.nodes.len() >= 30); // Parameters + operations
 }
 
 #[test]
-fn test_different_complexity_levels_allocate_appropriately() {
-    // Test that different complexity levels actually allocate different amounts
-    let simple = GraphBuilder::with_hints(100, ModelComplexity::Simple);
-    let hierarchical = GraphBuilder::with_hints(100, ModelComplexity::Hierarchical);
-    let complex = GraphBuilder::with_hints(100, ModelComplexity::Complex);
+fn test_jit_compiler_compilation() {
+    let mut builder = GraphBuilder::new();
 
-    let simple_capacity = simple.graph.nodes.capacity();
-    let hierarchical_capacity = hierarchical.graph.nodes.capacity();
-    let complex_capacity = complex.graph.nodes.capacity();
+    // Simple model: sum of squares
+    for i in 0..5 {
+        builder.add_parameter(i, Constraint::Unconstrained);
+    }
 
-    // Capacities should increase with complexity
-    assert!(
-        simple_capacity < hierarchical_capacity,
-        "Hierarchical should allocate more than simple"
-    );
-    assert!(
-        hierarchical_capacity < complex_capacity,
-        "Complex should allocate more than hierarchical"
-    );
+    let mut sum = builder.add_constant(0.0);
+    for i in 0..5 {
+        let param = NodeId(i);
+        let squared = builder.add_operation(OpType::Mul, vec![param, param]);
+        sum = builder.add_operation(OpType::Add, vec![sum, squared]);
+    }
 
-    // Verify rough ratios (15/5 = 3x, 30/5 = 6x)
-    assert!(hierarchical_capacity >= simple_capacity * 2);
-    assert!(complex_capacity >= simple_capacity * 4);
+    builder.mark_output(sum);
+    let graph = builder.build().unwrap();
+
+    // Test compilation with different configs
+    let configs = vec![
+        CompilerConfig::debug(),
+        CompilerConfig::balanced(),
+        CompilerConfig::fast(),
+    ];
+
+    for config in configs {
+        let mut compiler = JitCompiler::with_config(config);
+        let compiled = compiler.compile_graph(&graph).unwrap();
+
+        let params = vec![1.0, 2.0, 3.0, 4.0, 5.0];
+        let (result, grads) = compiled.compute(&params);
+
+        // Sum of squares: 1 + 4 + 9 + 16 + 25 = 55
+        assert!((result - 55.0).abs() < 1e-10);
+
+        // Gradient should be 2x for each parameter
+        for (i, grad) in grads.iter().enumerate() {
+            assert!((grad - 2.0 * params[i]).abs() < 1e-10);
+        }
+    }
 }

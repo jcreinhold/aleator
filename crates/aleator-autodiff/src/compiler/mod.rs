@@ -12,19 +12,20 @@
 //! method by looking at its slice in isolation.
 
 pub mod config;
-pub mod graphs;
 pub mod jit;
 pub mod native;
+pub mod runtime;
 pub mod shared;
 pub mod slices;
 
 // Re-export main compilation interfaces
 pub use config::{CompilerConfig, OptLevel, OptimizationConfig, SafetyConfig};
-pub use graphs::{CompiledGradient, Compiler, ComputationGraph, GraphBuilder, GraphError};
-pub use graphs::{Constraint, Node, NodeId, OpType, SufficientStats};
-pub use jit::{CraneliftGraphCompiler as CraneliftCompiler, GraphCompiledGradient as CraneliftCompiledGradient};
+pub use jit::{DifferentiationMode, GraphCompiledGradient, IrCraneliftCompiler};
+pub use shared::SufficientStats;
+pub use shared::ir::{Constraint, Graph, NodeId, OpType};
 
 // Re-export vertical slice architecture
-pub use slices::{DifferentiationSlice, ModelComplexity, SliceSelector};
+pub use slices::forward_mode::{ForwardModeConfig, ForwardModeSlice};
+pub use slices::reverse_mode::{CompiledFunction, ReverseModeConfig, ReverseModeSlice};
 pub use slices::tape_based::{TapeBasedSlice, TapeConfig};
-pub use slices::reverse_mode::{ReverseModeSlice, ReverseModeConfig};
+pub use slices::{DifferentiationSlice, ModelComplexity, SliceSelector};

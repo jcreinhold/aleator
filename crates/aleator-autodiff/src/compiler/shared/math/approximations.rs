@@ -55,7 +55,7 @@ pub fn fast_softplus(x: f64) -> f64 {
     } else if x < -20.0 {
         x.exp() // For small x, log(1 + exp(x)) ≈ exp(x)
     } else {
-        (1.0 + x.exp()).ln()
+        x.exp().ln_1p()
     }
 }
 
@@ -64,24 +64,25 @@ pub fn fast_softplus(x: f64) -> f64 {
 /// Uses Abramowitz and Stegun approximation.
 pub fn fast_erf(x: f64) -> f64 {
     // Constants for the approximation
-    const A1: f64 = 0.254829592;
-    const A2: f64 = -0.284496736;
-    const A3: f64 = 1.421413741;
-    const A4: f64 = -1.453152027;
-    const A5: f64 = 1.061405429;
-    const P: f64 = 0.3275911;
-    
+    const A1: f64 = 0.254_829_592;
+    const A2: f64 = -0.284_496_736;
+    const A3: f64 = 1.421_413_741;
+    const A4: f64 = -1.453_152_027;
+    const A5: f64 = 1.061_405_429;
+    const P: f64 = 0.327_591_1;
+
     let sign = if x < 0.0 { -1.0 } else { 1.0 };
     let x = x.abs();
-    
-    let t = 1.0 / (1.0 + P * x);
+
+    let t = 1.0 / P.mul_add(x, 1.0);
     let t2 = t * t;
     let t3 = t2 * t;
     let t4 = t2 * t2;
     let t5 = t3 * t2;
-    
-    let y = 1.0 - ((((A5 * t5 + A4 * t4) + A3 * t3) + A2 * t2) + A1 * t) * t * fast_exp(-x * x);
-    
+
+    let y =
+        (A1.mul_add(t, A2.mul_add(t2, A3.mul_add(t3, A5.mul_add(t5, A4 * t4)))) * t).mul_add(-fast_exp(-x * x), 1.0);
+
     sign * y
 }
 
@@ -92,30 +93,24 @@ pub fn fast_gamma(x: f64) -> f64 {
     if x <= 0.0 && x == x.floor() {
         return f64::INFINITY; // Gamma undefined at negative integers
     }
-    
+
     if x < 0.5 {
         // Use reflection formula: Γ(x)Γ(1-x) = π/sin(πx)
         std::f64::consts::PI / (fast_sin(std::f64::consts::PI * x) * fast_gamma(1.0 - x))
     } else {
         // Stirling's approximation with corrections
-        let coeffs = [
-            1.0,
-            1.0 / 12.0,
-            1.0 / 288.0,
-            -139.0 / 51840.0,
-            -571.0 / 2488320.0,
-        ];
-        
+        let coeffs = [1.0, 1.0 / 12.0, 1.0 / 288.0, -139.0 / 51_840.0, -571.0 / 2_488_320.0];
+
         let sqrt_2pi = (2.0 * std::f64::consts::PI).sqrt();
         let e = std::f64::consts::E;
-        
+
         let mut sum = coeffs[0];
         let mut x_power = 1.0;
         for &coeff in &coeffs[1..] {
             x_power *= x;
             sum += coeff / x_power;
         }
-        
+
         sqrt_2pi * (x / e).powf(x) * x.sqrt() * sum
     }
 }
@@ -125,7 +120,7 @@ pub fn fast_digamma(x: f64) -> f64 {
     if x <= 0.0 {
         return f64::NAN;
     }
-    
+
     if x < 6.0 {
         // Use recurrence relation to shift to larger values
         fast_digamma(x + 1.0) - 1.0 / x
@@ -134,7 +129,7 @@ pub fn fast_digamma(x: f64) -> f64 {
         let x2 = x * x;
         let x4 = x2 * x2;
         let x6 = x4 * x2;
-        
+
         x.ln() - 0.5 / x - 1.0 / (12.0 * x2) + 1.0 / (120.0 * x4) - 1.0 / (252.0 * x6)
     }
 }
@@ -174,7 +169,10 @@ mod tests {
         for x in [-10.0, -1.0, 0.0, 1.0, 10.0] {
             let approx = fast_sigmoid(x);
             let exact = 1.0 / (1.0 + (-x).exp());
-            assert!(relative_error(approx, exact) < 1e-8, "sigmoid({x}): {approx} vs {exact}");
+            assert!(
+                relative_error(approx, exact) < 1e-8,
+                "sigmoid({x}): {approx} vs {exact}"
+            );
         }
     }
 
@@ -201,7 +199,7 @@ mod tests {
     fn test_fast_softplus() {
         for x in [-30.0, -10.0, 0.0, 10.0, 30.0] {
             let approx = fast_softplus(x);
-            let exact = (1.0 + x.exp()).ln();
+            let exact = x.exp().ln_1p();
             // For extreme values, we need higher tolerance
             let tolerance = if x.abs() > 20.0 { 1e-6 } else { 1e-10 };
             assert!(

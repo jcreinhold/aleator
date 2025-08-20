@@ -9,7 +9,7 @@
 
 use std::ptr;
 
-use super::super::super::compiler::graphs::nodes::NodeId;
+use super::super::super::compiler::shared::ir::NodeId;
 use super::super::super::runtime::memory::arena::ArenaScope;
 use super::Value;
 

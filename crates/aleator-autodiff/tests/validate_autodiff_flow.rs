@@ -4,8 +4,9 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
-use aleator_autodiff::compiler::graphs::{Constraint, GraphBuilder, OpType};
-use aleator_autodiff::compiler::jit::CraneliftGraphCompiler;
+use aleator_autodiff::compiler::shared::ir::{Constraint, GraphBuilder, OpType};
+use aleator_autodiff::compiler::slices::DifferentiationSlice;
+use aleator_autodiff::compiler::slices::reverse_mode::{ReverseModeConfig, ReverseModeSlice};
 
 #[test]
 fn validate_gamma_autodiff_flow() {
@@ -14,13 +15,13 @@ fn validate_gamma_autodiff_flow() {
     // Build model
     let mut builder = GraphBuilder::new();
     let param = builder.add_parameter(0, Constraint::Positive);
-    let shape = builder.constant(2.0);
-    let rate = builder.constant(2.0);
-    let _prior = builder.operation(&OpType::GammaPriorLogPdf, &[param, shape, rate]);
+    let shape = builder.add_constant(2.0);
+    let rate = builder.add_constant(2.0);
+    let _prior = builder.add_operation(OpType::GammaPriorLogPdf, vec![param, shape, rate]);
 
     let graph = builder.build().unwrap();
-    let mut compiler = CraneliftGraphCompiler::default();
-    let compiled = compiler.compile(&graph);
+    let mut slice = ReverseModeSlice::new(ReverseModeConfig::default());
+    let compiled = slice.compile(graph).expect("Compilation should succeed");
 
     // Test at multiple points to validate gradient computation
     println!("Testing gradient computation at multiple points:\n");
@@ -74,13 +75,13 @@ fn validate_beta_autodiff_flow() {
     // Build model
     let mut builder = GraphBuilder::new();
     let param = builder.add_parameter(0, Constraint::UnitInterval);
-    let alpha = builder.constant(2.0);
-    let beta = builder.constant(5.0);
-    let _prior = builder.operation(&OpType::BetaPriorLogPdf, &[param, alpha, beta]);
+    let alpha = builder.add_constant(2.0);
+    let beta = builder.add_constant(5.0);
+    let _prior = builder.add_operation(OpType::BetaPriorLogPdf, vec![param, alpha, beta]);
 
     let graph = builder.build().unwrap();
-    let mut compiler = CraneliftGraphCompiler::default();
-    let compiled = compiler.compile(&graph);
+    let mut slice = ReverseModeSlice::new(ReverseModeConfig::default());
+    let compiled = slice.compile(graph).expect("Compilation should succeed");
 
     println!("Testing gradient computation at multiple points:\n");
     println!(
@@ -134,24 +135,24 @@ fn validate_combined_model_flow() {
 
     // Gamma prior on tau
     let tau = builder.add_parameter(0, Constraint::Positive);
-    let tau_shape = builder.constant(2.0);
-    let tau_rate = builder.constant(2.0);
-    let _tau_prior = builder.operation(&OpType::GammaPriorLogPdf, &[tau, tau_shape, tau_rate]);
+    let tau_shape = builder.add_constant(2.0);
+    let tau_rate = builder.add_constant(2.0);
+    let _tau_prior = builder.add_operation(OpType::GammaPriorLogPdf, vec![tau, tau_shape, tau_rate]);
 
     // Beta prior on p
     let p = builder.add_parameter(1, Constraint::UnitInterval);
-    let p_alpha = builder.constant(2.0);
-    let p_beta = builder.constant(5.0);
-    let _p_prior = builder.operation(&OpType::BetaPriorLogPdf, &[p, p_alpha, p_beta]);
+    let p_alpha = builder.add_constant(2.0);
+    let p_beta = builder.add_constant(5.0);
+    let _p_prior = builder.add_operation(OpType::BetaPriorLogPdf, vec![p, p_alpha, p_beta]);
 
     // Observation
-    let obs_mean = builder.operation(&OpType::Mul, &[tau, p]);
-    let obs_std = builder.constant(1.0);
-    let _obs = builder.operation(&OpType::NormalLogPdf { observed: 1.5 }, &[obs_mean, obs_std]);
+    let obs_mean = builder.add_operation(OpType::Mul, vec![tau, p]);
+    let obs_std = builder.add_constant(1.0);
+    let _obs = builder.add_operation(OpType::NormalLogPdf { observed: 1.5 }, vec![obs_mean, obs_std]);
 
     let graph = builder.build().unwrap();
-    let mut compiler = CraneliftGraphCompiler::default();
-    let compiled = compiler.compile(&graph);
+    let mut slice = ReverseModeSlice::new(ReverseModeConfig::default());
+    let compiled = slice.compile(graph).expect("Compilation should succeed");
 
     // Test at origin
     let params = vec![0.0, 0.0];

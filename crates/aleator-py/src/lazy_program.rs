@@ -73,7 +73,7 @@ impl ValueSpec {
     fn resolve_as_value(
         &self,
         params: &HashMap<usize, Value>,
-        builder: &mut Option<&mut aleator::autodiff::compiler::graphs::graph::GraphBuilder>,
+        builder: &mut Option<&mut aleator::autodiff::compiler::shared::ir::GraphBuilder>,
     ) -> Result<Value, String> {
         match self {
             Self::Constant { value } => Ok(Value::immediate(*value)),
