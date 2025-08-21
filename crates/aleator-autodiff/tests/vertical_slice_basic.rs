@@ -84,8 +84,9 @@ fn test_graph_builder() {
 fn test_memory_pool() {
     use aleator_autodiff::compiler::runtime::memory::{MemoryPool, PoolConfig};
 
+    use std::sync::Arc;
     let config = PoolConfig::default();
-    let pool = MemoryPool::with_config(config);
+    let pool = Arc::new(MemoryPool::with_config(config));
 
     // Acquire and release workspaces
     {

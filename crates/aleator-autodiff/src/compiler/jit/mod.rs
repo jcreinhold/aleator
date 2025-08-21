@@ -15,6 +15,7 @@ pub mod ir_compiler;
 pub mod math;
 pub mod native_bridge;
 pub mod native_math;
+pub mod safe_ffi;
 pub mod stack_slot_pool;
 
 // Re-export main backend types

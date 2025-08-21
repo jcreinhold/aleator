@@ -195,10 +195,11 @@ extern "C" fn pow_impl(x: f64, y: f64) -> f64 {
 #[unsafe(no_mangle)]
 unsafe extern "C" fn exp_vec4_impl(input: *const f64, output: *mut f64, count: usize) -> usize {
     use crate::compiler::shared::safety_helpers::{safe_pointer_operation, verify_vectorized_bounds};
-    
+
     let vec_count = count & !3; // Process in groups of 4
 
     // Use safe helper to validate and convert pointers to slices
+    // SAFETY: safe_pointer_operation validates all pointer and bounds constraints
     let result = unsafe {
         safe_pointer_operation(input, output, vec_count, |input_slice, output_slice| {
             // Process in safe chunks of 4
@@ -242,10 +243,16 @@ unsafe extern "C" fn log_vec4_impl(input: *const f64, output: *mut f64, count: u
     unsafe {
         debug_assert!(!input.is_null(), "input pointer must not be null");
         debug_assert!(!output.is_null(), "output pointer must not be null");
-        debug_assert!(input as usize % std::mem::align_of::<f64>() == 0, "input must be aligned for f64");
-        debug_assert!(output as usize % std::mem::align_of::<f64>() == 0, "output must be aligned for f64");
+        debug_assert!(
+            input as usize % std::mem::align_of::<f64>() == 0,
+            "input must be aligned for f64"
+        );
+        debug_assert!(
+            output as usize % std::mem::align_of::<f64>() == 0,
+            "output must be aligned for f64"
+        );
         debug_assert!(vec_count <= count, "vec_count must not exceed total count");
-        
+
         for i in (0..vec_count).step_by(4) {
             debug_assert!(i + 3 < count, "vectorized access must be within bounds");
             *output.add(i) = fast_log(*input.add(i));
@@ -278,10 +285,16 @@ unsafe extern "C" fn tanh_vec4_impl(input: *const f64, output: *mut f64, count: 
     unsafe {
         debug_assert!(!input.is_null(), "input pointer must not be null");
         debug_assert!(!output.is_null(), "output pointer must not be null");
-        debug_assert!(input as usize % std::mem::align_of::<f64>() == 0, "input must be aligned for f64");
-        debug_assert!(output as usize % std::mem::align_of::<f64>() == 0, "output must be aligned for f64");
+        debug_assert!(
+            input as usize % std::mem::align_of::<f64>() == 0,
+            "input must be aligned for f64"
+        );
+        debug_assert!(
+            output as usize % std::mem::align_of::<f64>() == 0,
+            "output must be aligned for f64"
+        );
         debug_assert!(vec_count <= count, "vec_count must not exceed total count");
-        
+
         for i in (0..vec_count).step_by(4) {
             debug_assert!(i + 3 < count, "vectorized access must be within bounds");
             *output.add(i) = fast_tanh(*input.add(i));

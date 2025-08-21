@@ -49,16 +49,12 @@ mod wrappers {
     use crate::compiler::native::BatchTransforms;
 
     /// Safe wrapper for batch operations that validates input before calling unsafe code.
-    /// 
+    ///
     /// This function provides a safe interface around the unsafe batch processing,
     /// performing all necessary validation before delegating to the unsafe implementation.
-    fn safe_batch_operation<F>(
-        inputs: *const f64, 
-        outputs: *mut f64, 
-        count: usize,
-        operation: F
-    ) where 
-        F: FnOnce(&[f64], &mut [f64])
+    fn safe_batch_operation<F>(inputs: *const f64, outputs: *mut f64, count: usize, operation: F)
+    where
+        F: FnOnce(&[f64], &mut [f64]),
     {
         // Validate inputs before creating slices
         if inputs.is_null() || outputs.is_null() || count == 0 {
@@ -82,7 +78,7 @@ mod wrappers {
     /// Wrapper for `exp_with_jacobian` that writes to output pointers.
     ///
     /// # Safety
-    /// 
+    ///
     /// Caller must ensure:
     /// - `out_value` is a valid, non-null pointer aligned for `f64` writes
     /// - `out_jacobian` is a valid, non-null pointer aligned for `f64` writes
@@ -95,9 +91,15 @@ mod wrappers {
         unsafe {
             debug_assert!(!out_value.is_null(), "out_value pointer must not be null");
             debug_assert!(!out_jacobian.is_null(), "out_jacobian pointer must not be null");
-            debug_assert!(out_value as usize % std::mem::align_of::<f64>() == 0, "out_value must be aligned for f64");
-            debug_assert!(out_jacobian as usize % std::mem::align_of::<f64>() == 0, "out_jacobian must be aligned for f64");
-            
+            debug_assert!(
+                out_value as usize % std::mem::align_of::<f64>() == 0,
+                "out_value must be aligned for f64"
+            );
+            debug_assert!(
+                out_jacobian as usize % std::mem::align_of::<f64>() == 0,
+                "out_jacobian must be aligned for f64"
+            );
+
             *out_value = value;
             *out_jacobian = jacobian;
         }
@@ -106,7 +108,7 @@ mod wrappers {
     /// Wrapper for `sigmoid_with_jacobian` that writes to output pointers.
     ///
     /// # Safety
-    /// 
+    ///
     /// Caller must ensure:
     /// - `out_value` is a valid, non-null pointer aligned for `f64` writes
     /// - `out_jacobian` is a valid, non-null pointer aligned for `f64` writes
@@ -119,9 +121,15 @@ mod wrappers {
         unsafe {
             debug_assert!(!out_value.is_null(), "out_value pointer must not be null");
             debug_assert!(!out_jacobian.is_null(), "out_jacobian pointer must not be null");
-            debug_assert!(out_value as usize % std::mem::align_of::<f64>() == 0, "out_value must be aligned for f64");
-            debug_assert!(out_jacobian as usize % std::mem::align_of::<f64>() == 0, "out_jacobian must be aligned for f64");
-            
+            debug_assert!(
+                out_value as usize % std::mem::align_of::<f64>() == 0,
+                "out_value must be aligned for f64"
+            );
+            debug_assert!(
+                out_jacobian as usize % std::mem::align_of::<f64>() == 0,
+                "out_jacobian must be aligned for f64"
+            );
+
             *out_value = value;
             *out_jacobian = jacobian;
         }
@@ -140,7 +148,7 @@ mod wrappers {
     /// Batch exp processing wrapper.
     ///
     /// # Safety
-    /// 
+    ///
     /// Caller must ensure:
     /// - `inputs` points to a valid array of at least `count` f64 values
     /// - `outputs` points to a valid array with space for at least `count` f64 values
@@ -156,7 +164,7 @@ mod wrappers {
     /// Batch sigmoid processing wrapper.
     ///
     /// # Safety
-    /// 
+    ///
     /// Caller must ensure:
     /// - `inputs` points to a valid array of at least `count` f64 values
     /// - `outputs` points to a valid array with space for at least `count` f64 values

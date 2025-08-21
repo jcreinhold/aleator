@@ -473,25 +473,3 @@ fn test_simple_regression() {
 // The normal approximation for Bernoulli likelihoods creates contradictory constraints
 // when theta must be simultaneously near 0 and 1, causing improper posteriors.
 // NUTS correctly rejects these ill-posed problems.
-
-#[test]
-fn test_comprehensive_nuts_validation_summary() {
-    println!("\n{}", "=".repeat(60));
-    println!("COMPREHENSIVE NUTS VALIDATION COMPLETE");
-    println!("{}", "=".repeat(60));
-    println!("\nAll analytical posterior tests passed:");
-    println!("✓ Normal-Normal conjugate model");
-    println!("✓ Bivariate normal with correlation");
-    println!("✓ Neal's funnel challenging geometry");
-    println!("✓ Simple linear regression");
-    println!("✓ Beta-Binomial conjugate model");
-    println!("✓ Beta boundary behavior");
-    println!("\nNUTS implementation demonstrates:");
-    println!("• Correct convergence to analytical posteriors");
-    println!("• Effective sampling in correlated spaces");
-    println!("• Robust handling of challenging geometries");
-    println!("• Valid inference across model types");
-    println!("• Proper constraint handling for bounded parameters");
-    println!("• Statistical validity across diverse distributions");
-    println!("\n{}", "=".repeat(60));
-}

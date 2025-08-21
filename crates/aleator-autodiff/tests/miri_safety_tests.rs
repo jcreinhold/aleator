@@ -14,12 +14,13 @@
 #[cfg(test)]
 mod miri_safety_tests {
     use aleator_autodiff::compiler::runtime::memory::MemoryPool;
+    use approx::assert_relative_eq;
     use std::sync::Arc;
 
     /// Test memory pool's raw pointer usage under Miri.
     #[test]
     fn test_memory_pool_workspace_guard_safety() {
-        let pool = MemoryPool::new();
+        let pool = Arc::new(MemoryPool::new());
 
         // Test single acquisition and release
         {
@@ -73,8 +74,8 @@ mod miri_safety_tests {
     /// Test raw pointer operations with valid data.
     #[test]
     fn test_pointer_arithmetic_safety() {
-        let input = vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0];
-        let mut output = vec![0.0; 8];
+        let input = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0];
+        let mut output = [0.0; 8];
 
         // This simulates the pattern used in vectorized math functions
         let input_ptr = input.as_ptr();
@@ -90,7 +91,7 @@ mod miri_safety_tests {
 
         // Verify results
         for i in 0..count {
-            assert_eq!(output[i], input[i] * 2.0);
+            assert_relative_eq!(output[i], input[i] * 2.0);
         }
     }
 
@@ -108,15 +109,15 @@ mod miri_safety_tests {
         let transmuted_fn: extern "C" fn(f64) -> f64 = unsafe { std::mem::transmute(fn_ptr) };
 
         // Verify the transmuted function works correctly
-        let result = transmuted_fn(3.14);
-        assert_eq!(result, 6.28);
+        let result = transmuted_fn(3.1);
+        assert_relative_eq!(result, 6.2);
     }
 
     /// Test bounds checking in vector operations.
     #[test]
     fn test_vector_bounds_safety() {
-        let values = vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0];
-        let mut jacobians = vec![0.0; 8];
+        let values = [1.0f64, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0];
+        let mut jacobians = [0.0f64; 8];
 
         // Test the chunking pattern used in SIMD operations
         let chunks_val = values.chunks_exact(2);
@@ -128,13 +129,13 @@ mod miri_safety_tests {
             assert_eq!(jac_chunk.len(), 2);
 
             // Simulate the operations done in our SIMD code
-            jac_chunk[0] = (val_chunk[0] as f64).ln();
-            jac_chunk[1] = (val_chunk[1] as f64).ln();
+            jac_chunk[0] = val_chunk[0].ln();
+            jac_chunk[1] = val_chunk[1].ln();
         }
 
         // Verify results
         for i in 0..values.len() {
-            assert_eq!(jacobians[i], (values[i] as f64).ln());
+            assert_relative_eq!(jacobians[i], values[i].ln());
         }
     }
 
@@ -156,7 +157,7 @@ mod miri_safety_tests {
         }
 
         for (i, &value) in buffer.iter().enumerate() {
-            assert_eq!(value, i as f64);
+            assert_relative_eq!(value, i as f64);
         }
     }
 
@@ -177,19 +178,19 @@ mod miri_safety_tests {
         // Test that all safety invariants we document are actually maintained
 
         // 1. Memory pool lifetime guarantees
-        let pool = MemoryPool::new();
+        let pool = Arc::new(MemoryPool::new());
         let guard = pool.acquire();
         // Guard should be valid as long as pool exists
         assert!(guard.gradients.capacity() > 0);
         drop(guard);
 
         // 2. Pointer alignment for f64
-        let buffer = vec![1.0f64; 8];
+        let buffer = [1.0f64; 8];
         let ptr = buffer.as_ptr();
         assert_eq!(ptr as usize % std::mem::align_of::<f64>(), 0);
 
         // 3. Chunk size guarantees for SIMD
-        let data = vec![1.0; 8];
+        let data = [1.0; 8];
         let chunks = data.chunks_exact(4);
         for chunk in chunks {
             assert_eq!(chunk.len(), 4);

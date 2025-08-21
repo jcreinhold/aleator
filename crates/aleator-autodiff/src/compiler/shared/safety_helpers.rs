@@ -10,9 +10,13 @@
 /// with manual bounds verification before calling unsafe operations.
 ///
 /// # Safety
-/// 
+///
 /// This function is safe to call with any valid slices. The unsafe operations
 /// are contained within and all safety invariants are verified.
+///
+/// # Errors
+///
+/// Returns `SafetyError::SizeMismatch` if input and output slices have different lengths.
 pub fn safe_vectorized_operation<F, const CHUNK_SIZE: usize>(
     input: &[f64],
     output: &mut [f64],
@@ -40,7 +44,7 @@ where
     for (input_chunk, output_chunk) in input.chunks_exact(CHUNK_SIZE).zip(output.chunks_exact_mut(CHUNK_SIZE)) {
         debug_assert_eq!(input_chunk.len(), CHUNK_SIZE);
         debug_assert_eq!(output_chunk.len(), CHUNK_SIZE);
-        
+
         operation(input_chunk, output_chunk);
     }
 
@@ -59,6 +63,11 @@ where
 /// - `output_ptr` points to a valid array with space for at least `count` f64 values
 /// - Both arrays remain valid and unaliased during the operation
 /// - `count` accurately reflects the array sizes
+///
+/// # Errors
+///
+/// Returns `SafetyError::NullPointer` if either pointer is null.
+/// Returns `SafetyError::UnalignedPointer` if pointers are not properly aligned for f64.
 pub unsafe fn safe_pointer_operation<F>(
     input_ptr: *const f64,
     output_ptr: *mut f64,
@@ -91,6 +100,7 @@ where
 
     // SAFETY: Caller guarantees pointer validity, count accuracy, and no aliasing
     let input_slice = unsafe { std::slice::from_raw_parts(input_ptr, count) };
+    // SAFETY: Caller guarantees pointer validity, count accuracy, and exclusive access
     let output_slice = unsafe { std::slice::from_raw_parts_mut(output_ptr, count) };
 
     operation(input_slice, output_slice);
@@ -109,6 +119,10 @@ where
 /// - The code has the specified function signature
 /// - The function follows the expected calling convention
 /// - The code remains valid for the returned function's lifetime
+///
+/// # Errors
+///
+/// Returns `SafetyError::NullPointer` if the code pointer is null.
 pub unsafe fn safe_function_transmute<F>(code_ptr: *const u8) -> Result<F, SafetyError>
 where
     F: Copy,
@@ -120,7 +134,7 @@ where
     // IMPORTANT: Function pointers do NOT have the same alignment requirements as data pointers.
     // On many platforms (especially x86/x86_64), instructions can start at any byte boundary.
     // ARM architectures typically require 2 or 4-byte alignment for instructions.
-    // 
+    //
     // For JIT-compiled code from Cranelift or regular Rust function pointers, the compiler
     // ensures proper alignment for the target architecture. We should NOT enforce artificial
     // alignment requirements here as it causes false positives.
@@ -149,6 +163,11 @@ where
 ///
 /// This function checks that pointers meet alignment requirements for
 /// vectorized operations without exposing unsafe pointer arithmetic.
+///
+/// # Errors
+///
+/// Returns `SafetyError::NullPointer` if the pointer is null.
+/// Returns `SafetyError::InvalidAlignment` if the pointer is not properly aligned.
 pub fn verify_simd_alignment(ptr: *const f64, required_alignment: usize) -> Result<(), SafetyError> {
     if ptr.is_null() {
         return Err(SafetyError::NullPointer);
@@ -168,11 +187,12 @@ pub fn verify_simd_alignment(ptr: *const f64, required_alignment: usize) -> Resu
 ///
 /// This function verifies that vectorized access patterns will not exceed
 /// array bounds, preventing buffer overruns in manual loop unrolling.
-pub fn verify_vectorized_bounds(
-    array_len: usize,
-    start_index: usize,
-    vector_size: usize,
-) -> Result<(), SafetyError> {
+///
+/// # Errors
+///
+/// Returns `SafetyError::IndexOutOfBounds` if the start index is out of bounds.
+/// Returns `SafetyError::ChunkSizeExceedsBounds` if the operation would exceed array bounds.
+pub fn verify_vectorized_bounds(array_len: usize, start_index: usize, vector_size: usize) -> Result<(), SafetyError> {
     if start_index >= array_len {
         return Err(SafetyError::IndexOutOfBounds {
             index: start_index,
@@ -195,33 +215,21 @@ pub fn verify_vectorized_bounds(
 pub enum SafetyError {
     /// Null pointer detected where valid pointer required
     NullPointer,
-    
+
     /// Array or count parameter is zero
     ZeroLength,
-    
+
     /// Array sizes don't match when they should
-    SizeMismatch {
-        input_len: usize,
-        output_len: usize,
-    },
-    
+    SizeMismatch { input_len: usize, output_len: usize },
+
     /// Array length not compatible with chunk size
-    InvalidChunkSize {
-        array_len: usize,
-        chunk_size: usize,
-    },
-    
+    InvalidChunkSize { array_len: usize, chunk_size: usize },
+
     /// Pointer not properly aligned
-    InvalidAlignment {
-        ptr: usize,
-        required_alignment: usize,
-    },
-    
+    InvalidAlignment { ptr: usize, required_alignment: usize },
+
     /// Array index out of bounds
-    IndexOutOfBounds {
-        index: usize,
-        len: usize,
-    },
+    IndexOutOfBounds { index: usize, len: usize },
 }
 
 impl std::fmt::Display for SafetyError {
@@ -235,7 +243,10 @@ impl std::fmt::Display for SafetyError {
             Self::InvalidChunkSize { array_len, chunk_size } => {
                 write!(f, "array length {array_len} not divisible by chunk size {chunk_size}")
             }
-            Self::InvalidAlignment { ptr, required_alignment } => {
+            Self::InvalidAlignment {
+                ptr,
+                required_alignment,
+            } => {
                 write!(f, "pointer {ptr:x} not aligned to {required_alignment} bytes")
             }
             Self::IndexOutOfBounds { index, len } => {
@@ -272,10 +283,13 @@ mod tests {
 
         let result = safe_vectorized_operation::<_, 2>(&input, &mut output, |_, _| {});
 
-        assert_eq!(result.unwrap_err(), SafetyError::SizeMismatch {
-            input_len: 2,
-            output_len: 3,
-        });
+        assert_eq!(
+            result.unwrap_err(),
+            SafetyError::SizeMismatch {
+                input_len: 2,
+                output_len: 3,
+            }
+        );
     }
 
     #[test]
@@ -285,10 +299,13 @@ mod tests {
 
         let result = safe_vectorized_operation::<_, 2>(&input, &mut output, |_, _| {});
 
-        assert_eq!(result.unwrap_err(), SafetyError::InvalidChunkSize {
-            array_len: 3,
-            chunk_size: 2,
-        });
+        assert_eq!(
+            result.unwrap_err(),
+            SafetyError::InvalidChunkSize {
+                array_len: 3,
+                chunk_size: 2,
+            }
+        );
     }
 
     #[test]

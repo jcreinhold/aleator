@@ -32,6 +32,8 @@ use cranelift_module::{Linkage, Module};
 use fxhash::FxHashMap;
 use tracing::{debug, instrument, trace};
 
+use crate::compiler::jit::safe_ffi::JitFunction;
+
 use self::distributions::ParameterInfo;
 use crate::compiler::config::CompilerConfig;
 use crate::compiler::jit::native_bridge::{NativeFunctionIds, NativeFunctionRegistry};
@@ -56,8 +58,8 @@ pub enum DifferentiationMode {
 /// Compiled gradient function from a computation graph.
 #[derive(Clone)]
 pub struct GraphCompiledGradient {
-    /// Function pointer: (`params_ptr`, `grad_ptr`) -> `log_prob`
-    gradient_fn: unsafe extern "C" fn(*const f64, *mut f64) -> f64,
+    /// Type-safe JIT function wrapper: (`params_ptr`, `grad_ptr`) -> `log_prob`
+    gradient_fn: JitFunction,
     num_params: usize,
     mode: DifferentiationMode,
 }
@@ -77,7 +79,8 @@ impl GraphCompiledGradient {
         );
 
         let mut gradients = vec![0.0; self.num_params];
-        let log_prob = unsafe { (self.gradient_fn)(params.as_ptr(), gradients.as_mut_ptr()) };
+        // Safe call through typed JIT function wrapper
+        let log_prob = self.gradient_fn.call(params, &mut gradients);
 
         debug!("Computed log_prob={:.6}, gradients={:?}", log_prob, gradients);
         (log_prob, gradients)
@@ -103,7 +106,8 @@ impl GraphCompiledGradient {
         for i in 0..self.num_params {
             let mut row = vec![0.0; self.num_params];
             // The forward mode function computes directional derivative for parameter i
-            let value = unsafe { (self.gradient_fn)(params.as_ptr(), row.as_mut_ptr()) };
+            // Safe call through typed JIT function wrapper
+            let value = self.gradient_fn.call(params, &mut row);
             if i == 0 {
                 values[0] = value;
             }
@@ -469,18 +473,15 @@ impl IrCraneliftCompiler {
         let code = self.module.get_finalized_function(id);
 
         GraphCompiledGradient {
-            // Use safe helper for function pointer transmutation with validation
-            gradient_fn: {
-                use crate::compiler::shared::safety_helpers::safe_function_transmute;
-                // SAFETY: Cranelift JIT guarantees:
-                // 1. Code has the exact signature (*const f64, *mut f64) -> f64
-                // 2. Function signature matches the declared type
-                // 3. Generated code follows the C ABI calling convention
-                // 4. Function pointer is valid for the program duration
-                unsafe {
-                    safe_function_transmute::<unsafe extern "C" fn(*const f64, *mut f64) -> f64>(code)
-                        .expect("JIT function transmutation should never fail with valid Cranelift code")
-                }
+            // Create type-safe JIT function wrapper
+            // SAFETY: Cranelift JIT guarantees:
+            // 1. Code has the exact signature (*const f64, *mut f64) -> f64
+            // 2. Function signature matches the declared type
+            // 3. Generated code follows the C ABI calling convention
+            // 4. Function pointer is valid for the program duration
+            gradient_fn: unsafe {
+                JitFunction::from_jit_code(code)
+                    .expect("JIT function creation should never fail with valid Cranelift code")
             },
             num_params: graph.num_parameters,
             mode,

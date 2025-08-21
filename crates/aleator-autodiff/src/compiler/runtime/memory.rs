@@ -112,7 +112,7 @@ impl MemoryPool {
     ///
     /// # Panics
     /// Panics if the workspace lock is poisoned.
-    pub fn acquire(&self) -> WorkspaceGuard {
+    pub fn acquire(self: &Arc<Self>) -> WorkspaceGuard {
         let mut workspaces = self.workspaces.lock().expect("workspace lock should not be poisoned");
 
         let workspace = if let Some(mut ws) = workspaces.pop() {
@@ -124,7 +124,7 @@ impl MemoryPool {
 
         WorkspaceGuard {
             workspace: Some(workspace),
-            pool: std::ptr::from_ref::<Self>(self),
+            pool: Arc::clone(self),
         }
     }
 
@@ -159,7 +159,7 @@ impl Default for MemoryPool {
 /// RAII guard for workspace lifecycle management.
 pub struct WorkspaceGuard {
     workspace: Option<Workspace>,
-    pool: *const MemoryPool,
+    pool: Arc<MemoryPool>,
 }
 
 impl WorkspaceGuard {
@@ -196,16 +196,8 @@ impl WorkspaceGuard {
 impl Drop for WorkspaceGuard {
     fn drop(&mut self) {
         if let Some(workspace) = self.workspace.take() {
-            // SAFETY: The pool pointer is guaranteed to be valid for the lifetime of this guard
-            // because:
-            // 1. The guard holds a reference to the pool via the raw pointer
-            // 2. The guard's lifetime is bounded by the pool's lifetime 
-            // 3. MemoryPool::acquire() ensures the pointer is valid when creating the guard
-            // 4. The pool cannot be dropped while guards exist due to Rust's lifetime system
-            unsafe {
-                debug_assert!(!self.pool.is_null(), "pool pointer must not be null");
-                (*self.pool).return_workspace(workspace);
-            }
+            // Safe: Arc ensures the pool remains valid
+            self.pool.return_workspace(workspace);
         }
     }
 }
@@ -259,7 +251,7 @@ mod tests {
 
     #[test]
     fn test_memory_pool() {
-        let pool = MemoryPool::new();
+        let pool = Arc::new(MemoryPool::new());
         assert!(pool.available_workspaces() > 0);
 
         let guard1 = pool.acquire();
@@ -273,7 +265,7 @@ mod tests {
 
     #[test]
     fn test_workspace_guard() {
-        let pool = MemoryPool::new();
+        let pool = Arc::new(MemoryPool::new());
 
         {
             let mut guard = pool.acquire();

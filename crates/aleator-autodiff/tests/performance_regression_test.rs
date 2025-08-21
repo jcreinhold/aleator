@@ -15,7 +15,8 @@ mod performance_tests {
     /// Test that memory pool operations remain fast after safety improvements.
     #[test]
     fn test_memory_pool_performance() {
-        let pool = MemoryPool::new();
+        use std::sync::Arc;
+        let pool = Arc::new(MemoryPool::new());
         let iterations = 10_000;
 
         let start = Instant::now();
@@ -144,8 +145,8 @@ mod performance_tests {
 
             // Test the function works
             let f = result.unwrap();
-            let result = f(3.14);
-            assert!((result - 6.28).abs() < 1e-10);
+            let result = f(3.1);
+            assert!((result - 6.2).abs() < 1e-10);
         }
 
         let duration = start.elapsed();
@@ -168,6 +169,7 @@ mod performance_tests {
     /// Comprehensive performance regression test.
     #[test]
     fn test_overall_safety_overhead() {
+        use std::sync::Arc;
         let iterations = 1000;
         let data_size = 1000;
 
@@ -175,7 +177,7 @@ mod performance_tests {
 
         for _ in 0..iterations {
             // Test memory pool
-            let pool = MemoryPool::new();
+            let pool = Arc::new(MemoryPool::new());
             let _workspace = pool.acquire();
 
             // Test vectorized operations

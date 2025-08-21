@@ -36,12 +36,12 @@ tracing = { workspace = true }
 approx = { workspace = true }
 criterion = { workspace = true }
 proptest = { workspace = true }
-tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 
 [features]
 default = ["std"]
-std = ["thiserror/std"]
 simd = ["dep:aleator-simd"]
+std = ["thiserror/std"]
 
 [[bench]]
 harness = false
