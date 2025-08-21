@@ -41,9 +41,24 @@ pub fn emit_backward_pass(
 ) {
     let mut node_grads: FxHashMap<NodeId, Value> = FxHashMap::default();
 
-    // Seed gradients for output nodes (observations contribute 1.0 to log prob gradient)
-    for &output_id in &graph.outputs {
-        node_grads.insert(output_id, builder.ins().f64const(1.0));
+    // Seed gradients based on computation pattern
+    // This is CRITICAL for correct gradient computation
+    match &graph.pattern {
+        crate::compiler::shared::ir::ComputationPattern::DirectOutput { output_node } => {
+            // For direct outputs, seed the output node with 1.0
+            node_grads.insert(*output_node, builder.ins().f64const(1.0));
+        }
+        crate::compiler::shared::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
+            // For log probability accumulation, we need to seed the log PDF terms.
+            // Each term contributes to the final log_prob with coefficient 1.0,
+            // so we seed each with 1.0. This is NOT double counting because:
+            // 1. In forward pass: log_prob = sum(log_pdf_terms)
+            // 2. In backward pass: d(log_prob)/d(log_pdf_i) = 1.0
+            // The accumulation happens in the forward pass only.
+            for &term_id in log_pdf_terms {
+                node_grads.insert(term_id, builder.ins().f64const(1.0));
+            }
+        }
     }
 
     // Traverse in reverse topological order for backpropagation
@@ -56,7 +71,19 @@ pub fn emit_backward_pass(
                 Node::Parameter { index, .. } => {
                     // Apply chain rule through constraint transform AND add Jacobian adjustment gradient
                     let final_grad = if let Some(&constraint) = param_transforms.get(index) {
-                        compute_parameter_gradient(builder, grad, constraint, node_id, constrained_values)
+                        // Check if we need Jacobian adjustment (only for log prob accumulation)
+                        let include_jacobian = matches!(
+                            graph.pattern,
+                            crate::compiler::shared::ir::ComputationPattern::LogProbAccumulation { .. }
+                        );
+                        compute_parameter_gradient(
+                            builder,
+                            grad,
+                            constraint,
+                            node_id,
+                            constrained_values,
+                            include_jacobian,
+                        )
                     } else {
                         grad
                     };
@@ -94,37 +121,57 @@ pub fn emit_backward_pass(
 }
 
 /// Compute gradient for a parameter through its constraint transform.
+///
+/// # Parameters
+/// - `include_jacobian`: If true, includes the Jacobian adjustment gradient term
+///   (used for log probability computation). If false, only applies chain rule
+///   (used for direct output computation).
 fn compute_parameter_gradient(
     builder: &mut FunctionBuilder,
     grad: Value,
     constraint: Constraint,
     node_id: NodeId,
     constrained_values: &FxHashMap<NodeId, Value>,
+    include_jacobian: bool,
 ) -> Value {
     match constraint {
         Constraint::Positive => {
-            // Total log prob = log p(exp(x)) + x
-            // Gradient = grad_from_prior * exp(x) + 1
+            // Chain rule: gradient through exp(x) transform
+            // dy/dx = exp(x), so gradient = grad * exp(x)
             let constrained_val = constrained_values.get(&node_id).expect("Must have constrained value");
-            let prior_grad = builder.ins().fmul(grad, *constrained_val);
-            let jacobian_grad = builder.ins().f64const(1.0);
-            builder.ins().fadd(prior_grad, jacobian_grad)
+            let chain_rule_grad = builder.ins().fmul(grad, *constrained_val);
+
+            if include_jacobian {
+                // For log probability, add Jacobian adjustment gradient
+                // Log Jacobian for exp transform is x, so gradient contribution is 1
+                let jacobian_grad = builder.ins().f64const(1.0);
+                builder.ins().fadd(chain_rule_grad, jacobian_grad)
+            } else {
+                // For direct output, only chain rule applies
+                chain_rule_grad
+            }
         }
         Constraint::UnitInterval => {
-            // Total log prob = log p(sigmoid(x)) + log(sigmoid(x)) + log(1-sigmoid(x))
-            // Gradient from prior: grad * sigmoid'(x)
+            // Chain rule: gradient through sigmoid(x) transform
+            // dy/dx = sigmoid(x) * (1 - sigmoid(x))
             let constrained_val = constrained_values.get(&node_id).expect("Must have constrained value");
             let one = builder.ins().f64const(1.0);
             let one_minus_sig = builder.ins().fsub(one, *constrained_val);
             let derivative = builder.ins().fmul(*constrained_val, one_minus_sig);
-            let prior_grad = builder.ins().fmul(grad, derivative);
+            let chain_rule_grad = builder.ins().fmul(grad, derivative);
 
-            // Gradient from Jacobian: d/dx [log(sigmoid(x)) + log(1-sigmoid(x))] = 1 - 2*sigmoid(x)
-            let two = builder.ins().f64const(2.0);
-            let two_sig = builder.ins().fmul(two, *constrained_val);
-            let jacobian_grad = builder.ins().fsub(one, two_sig);
-
-            builder.ins().fadd(prior_grad, jacobian_grad)
+            if include_jacobian {
+                // For log probability, add Jacobian adjustment gradient
+                // Log Jacobian for sigmoid is log(sigmoid(x)) + log(1-sigmoid(x))
+                // Its gradient is: 1 - 2*sigmoid(x)
+                let two = builder.ins().f64const(2.0);
+                let two_sig = builder.ins().fmul(two, *constrained_val);
+                let jacobian_grad = builder.ins().fsub(one, two_sig);
+                builder.ins().fadd(chain_rule_grad, jacobian_grad)
+            } else {
+                // For direct output, only chain rule applies
+                chain_rule_grad
+            }
         }
         Constraint::Unconstrained => grad,
     }

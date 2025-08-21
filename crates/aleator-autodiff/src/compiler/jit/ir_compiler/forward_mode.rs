@@ -89,20 +89,32 @@ pub fn emit_forward_mode(
         }
     }
 
-    // Store gradients for output nodes
-    for (idx, &output_id) in graph.outputs.iter().enumerate() {
-        if let Some(&deriv) = derivatives.get(&output_id) {
-            let offset = builder.ins().iconst(types::I64, (idx as i64) * 8);
-            let addr = builder.ins().iadd(grad_ptr, offset);
-            builder.ins().store(MemFlags::trusted(), deriv, addr, 0);
+    // Store gradients based on computation pattern
+    match &graph.pattern {
+        crate::compiler::shared::ir::ComputationPattern::DirectOutput { output_node } => {
+            // Store gradient for the single output
+            if let Some(&deriv) = derivatives.get(output_node) {
+                builder.ins().store(MemFlags::trusted(), deriv, grad_ptr, 0);
+            }
+            // Return the output value
+            values
+                .get(output_node)
+                .copied()
+                .unwrap_or_else(|| builder.ins().f64const(0.0))
         }
-    }
-
-    // Return the log probability (first output)
-    if let Some(&first_output) = graph.outputs.first() {
-        values[&first_output]
-    } else {
-        builder.ins().f64const(0.0)
+        crate::compiler::shared::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
+            // For probabilistic models, store gradients for each log PDF term
+            for (idx, &term_id) in log_pdf_terms.iter().enumerate() {
+                if let Some(&deriv) = derivatives.get(&term_id) {
+                    let offset = builder.ins().iconst(types::I64, (idx as i64) * 8);
+                    let addr = builder.ins().iadd(grad_ptr, offset);
+                    builder.ins().store(MemFlags::trusted(), deriv, addr, 0);
+                }
+            }
+            // Return the accumulated log probability
+            // Note: Forward mode isn't typically used for probabilistic models
+            builder.ins().f64const(0.0)
+        }
     }
 }
 

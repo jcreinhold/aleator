@@ -62,7 +62,8 @@ pub use chains::{
 pub use diagnostics::{MultiChainDiagnostics, QualityWarning, SamplingMonitor};
 pub use dynamics::{HamiltonianState, LeapfrogIntegrator, LogProbabilityModel, SigmoidTransform, Transform};
 pub use integration::{
-    NUTSAutodiffAdapter, record_program_to_graph, record_program_to_trace, record_program_with_dimension,
+    ConstrainedSamplingResults, NUTSAutodiffAdapter, record_program_to_graph, record_program_to_trace,
+    record_program_with_dimension,
 };
 pub use trajectory::{
     BaseTreeBuilder, InitializationStrategy, IterativeTreeBuilder, NutsDiagnostics, NutsSampleInfo, NutsSampler,
@@ -85,7 +86,7 @@ pub mod prelude {
     pub use crate::DualAveraging;
 
     // Integration
-    pub use crate::NUTSAutodiffAdapter;
+    pub use crate::{ConstrainedSamplingResults, NUTSAutodiffAdapter};
 
     // From aleator_autodiff
     pub use aleator_autodiff::GradientContext;

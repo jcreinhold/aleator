@@ -329,20 +329,24 @@ impl IrCraneliftCompiler {
             constrained_values.keys().collect::<Vec<_>>()
         );
 
-        // Initialize node_values map and populate with parameter values
-        // Operations need unconstrained values for correct gradient computation
-        let mut node_values = FxHashMap::default();
+        // Initialize forward_computation_values map with CONSTRAINED parameter values
+        // The forward pass uses the actual model-space values (after constraint transforms)
+        // The unconstrained values are only kept for gradient Jacobian correction
+        let mut forward_computation_values = FxHashMap::default();
         trace!(
-            "Unconstrained values: {:?}",
-            unconstrained_values.keys().collect::<Vec<_>>()
+            "Constrained values for forward pass: {:?}",
+            constrained_values.keys().collect::<Vec<_>>()
         );
-        for (&node_id, &value) in &unconstrained_values {
-            trace!("Adding parameter node {:?} to node_values", node_id);
-            node_values.insert(node_id, value);
+        for (&node_id, &value) in &constrained_values {
+            trace!(
+                "Adding constrained parameter {:?} to forward_computation_values",
+                node_id
+            );
+            forward_computation_values.insert(node_id, value);
         }
         trace!(
-            "Node values after parameter init: {:?}",
-            node_values.keys().collect::<Vec<_>>()
+            "Forward computation values after parameter init: {:?}",
+            forward_computation_values.keys().collect::<Vec<_>>()
         );
 
         // Track parameter information for distribution functions
@@ -372,7 +376,7 @@ impl IrCraneliftCompiler {
                 Some(Node::Constant(val)) => {
                     trace!("Adding constant: {}", val);
                     let value = builder.ins().f64const(*val);
-                    node_values.insert(node_id, value);
+                    forward_computation_values.insert(node_id, value);
                 }
                 Some(Node::Operation { op, inputs }) => {
                     trace!("Processing operation: {:?} with inputs {:?}", op, inputs);
@@ -381,7 +385,7 @@ impl IrCraneliftCompiler {
                         &mut builder,
                         op,
                         inputs,
-                        &node_values,
+                        &forward_computation_values,
                         &constrained_values,
                         &param_info,
                         &mut log_prob,
@@ -389,7 +393,7 @@ impl IrCraneliftCompiler {
                     // ALWAYS store computed values for chain rule correctness
                     // This is required by the mathematics of automatic differentiation
                     // All intermediate values are needed for gradient computation via backpropagation
-                    node_values.insert(node_id, value);
+                    forward_computation_values.insert(node_id, value);
                 }
                 None => {}
             }
@@ -403,7 +407,7 @@ impl IrCraneliftCompiler {
                     &mut builder,
                     graph,
                     &order,
-                    &node_values,
+                    &forward_computation_values,
                     &constrained_values,
                     &param_transforms,
                     grads_ptr,
@@ -430,19 +434,22 @@ impl IrCraneliftCompiler {
             }
         }
 
-        // Return value depends on model type:
-        // - Direct outputs: Return the output value (for mathematical functions)
-        // - Probabilistic models: Return log probability (sum of log PDFs)
-        let return_value = if graph.outputs.is_empty() {
-            // Probabilistic model log probability
-            trace!("Returning log_prob value for probabilistic model");
-            log_prob
-        } else {
-            // Direct mathematical function output
-            // Tests typically have a single output, but we could extend this
-            // to support multiple outputs in the future
-            trace!("Returning direct output value for mathematical function");
-            *node_values.get(&graph.outputs[0]).unwrap_or(&log_prob)
+        // Return value depends on computation pattern
+        let return_value = match &graph.pattern {
+            crate::compiler::shared::ir::ComputationPattern::DirectOutput { output_node } => {
+                // Direct mathematical function output
+                trace!("Returning direct output value for mathematical function");
+                *forward_computation_values.get(output_node).unwrap_or(&log_prob)
+            }
+            crate::compiler::shared::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
+                // For probabilistic models, log PDFs have been accumulated into log_prob
+                // during the forward pass. Return the accumulated value.
+                trace!(
+                    "Returning accumulated log_prob for probabilistic model with {} log PDF terms",
+                    log_pdf_terms.len()
+                );
+                log_prob
+            }
         };
         builder.ins().return_(&[return_value]);
         builder.finalize();

@@ -104,6 +104,9 @@ impl JitCompiler {
             "Graph has parameter NodeId(0)? {}",
             graph.nodes.contains_key(&crate::compiler::shared::ir::NodeId(0))
         );
+
+        // Extract parameter constraints from the graph
+        let parameter_constraints = Self::extract_parameter_constraints(graph);
         // Check cache if enabled
         if let Some(cache) = &self.cache {
             // Compute model signature for cache lookup
@@ -128,6 +131,7 @@ impl JitCompiler {
                 inner: Arc::new(cached.function.clone()),
                 num_parameters: graph.num_parameters,
                 optimization_level: self.optimization_level,
+                parameter_constraints: parameter_constraints.clone(),
             })
         } else {
             // No cache - compile directly
@@ -138,6 +142,7 @@ impl JitCompiler {
                 inner: Arc::new(compiled),
                 num_parameters: graph.num_parameters,
                 optimization_level: self.optimization_level,
+                parameter_constraints,
             })
         }
     }
@@ -158,6 +163,25 @@ impl JitCompiler {
     pub fn optimization_level(&self) -> OptLevel {
         self.optimization_level
     }
+
+    /// Extract parameter constraints from a graph.
+    ///
+    /// Returns a vector where index i contains the constraint for parameter i.
+    fn extract_parameter_constraints(graph: &Graph) -> Vec<crate::compiler::shared::ir::Constraint> {
+        use crate::compiler::shared::ir::{Constraint, Node};
+
+        let mut constraints = vec![Constraint::Unconstrained; graph.num_parameters];
+
+        for node in graph.nodes.values() {
+            if let Node::Parameter { index, constraint } = node {
+                if *index < constraints.len() {
+                    constraints[*index] = *constraint;
+                }
+            }
+        }
+
+        constraints
+    }
 }
 
 impl Default for JitCompiler {
@@ -175,6 +199,8 @@ pub struct CompiledFunction {
     pub(super) num_parameters: usize,
     /// Optimization level used.
     pub(super) optimization_level: OptLevel,
+    /// Constraints for each parameter (for transform between constrained/unconstrained spaces).
+    pub(super) parameter_constraints: Vec<crate::compiler::shared::ir::Constraint>,
 }
 
 impl CompiledFunction {
@@ -208,6 +234,74 @@ impl CompiledFunction {
     pub fn size_bytes(&self) -> usize {
         // Rough estimate: base overhead + per-parameter overhead
         std::mem::size_of::<GraphCompiledGradient>() + self.num_parameters * 32
+    }
+
+    /// Transform parameters from unconstrained to constrained space.
+    ///
+    /// This applies the appropriate transforms based on parameter constraints:
+    /// - Unconstrained: identity (no transform)
+    /// - Positive: exp transform
+    /// - UnitInterval: sigmoid transform
+    pub fn transform_to_constrained(&self, unconstrained_params: &[f64]) -> Vec<f64> {
+        assert_eq!(
+            unconstrained_params.len(),
+            self.num_parameters,
+            "Parameter count mismatch"
+        );
+
+        unconstrained_params
+            .iter()
+            .zip(&self.parameter_constraints)
+            .map(|(&x, &constraint)| match constraint {
+                crate::compiler::shared::ir::Constraint::Unconstrained => x,
+                crate::compiler::shared::ir::Constraint::Positive => x.exp(),
+                crate::compiler::shared::ir::Constraint::UnitInterval => {
+                    1.0 / (1.0 + (-x).exp()) // sigmoid
+                }
+            })
+            .collect()
+    }
+
+    /// Transform parameters from constrained to unconstrained space.
+    ///
+    /// This applies the inverse transforms:
+    /// - Unconstrained: identity (no transform)
+    /// - Positive: log transform
+    /// - UnitInterval: logit transform
+    pub fn transform_to_unconstrained(&self, constrained_params: &[f64]) -> Vec<f64> {
+        assert_eq!(
+            constrained_params.len(),
+            self.num_parameters,
+            "Parameter count mismatch"
+        );
+
+        constrained_params
+            .iter()
+            .zip(&self.parameter_constraints)
+            .map(|(&x, &constraint)| match constraint {
+                crate::compiler::shared::ir::Constraint::Unconstrained => x,
+                crate::compiler::shared::ir::Constraint::Positive => {
+                    if x <= 0.0 {
+                        f64::NEG_INFINITY
+                    } else {
+                        x.ln()
+                    }
+                }
+                crate::compiler::shared::ir::Constraint::UnitInterval => {
+                    if x <= 0.0 || x >= 1.0 {
+                        // Clamp to avoid infinities
+                        if x <= 0.0 { f64::NEG_INFINITY } else { f64::INFINITY }
+                    } else {
+                        (x / (1.0 - x)).ln() // logit
+                    }
+                }
+            })
+            .collect()
+    }
+
+    /// Get the constraints for each parameter.
+    pub fn parameter_constraints(&self) -> &[crate::compiler::shared::ir::Constraint] {
+        &self.parameter_constraints
     }
 }
 

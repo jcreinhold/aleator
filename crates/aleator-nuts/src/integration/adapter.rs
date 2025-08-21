@@ -138,6 +138,42 @@ impl<P: Program<GradientContext> + Clone + Send + Sync + 'static> NUTSAutodiffAd
     pub fn strategy(&self) -> AutodiffStrategy {
         self.strategy
     }
+
+    /// Transform samples from unconstrained to constrained space.
+    ///
+    /// NUTS internally works in unconstrained space for numerical stability,
+    /// but users typically want samples in the original constrained space.
+    pub fn transform_to_constrained(&self, unconstrained_samples: &[ParameterVector]) -> Vec<ParameterVector> {
+        unconstrained_samples
+            .iter()
+            .map(|sample| {
+                let constrained = self.compiled.transform_to_constrained(sample.as_slice());
+                ParameterVector::from_slice(&constrained)
+            })
+            .collect()
+    }
+
+    /// Transform a single sample from unconstrained to constrained space.
+    pub fn transform_sample_to_constrained(&self, unconstrained_sample: &ParameterVector) -> ParameterVector {
+        let constrained = self.compiled.transform_to_constrained(unconstrained_sample.as_slice());
+        ParameterVector::from_slice(&constrained)
+    }
+
+    /// Run NUTS sampling and return results with automatic constraint transformation.
+    ///
+    /// This is a convenience method that runs the sampler and wraps the results
+    /// to provide constrained samples by default.
+    pub fn sample(
+        self,
+        initial_position: ParameterVector,
+        warmup: usize,
+        samples: usize,
+        config: crate::NutsConfig,
+    ) -> Result<super::ConstrainedSamplingResults<P>, crate::NutsError> {
+        let mut sampler = crate::NutsSampler::new(self.dimension, config)?;
+        let raw_results = sampler.run(initial_position, warmup, samples, &self)?;
+        Ok(super::ConstrainedSamplingResults::new(raw_results, self))
+    }
 }
 
 impl<P> LogProbabilityModel for NUTSAutodiffAdapter<P>

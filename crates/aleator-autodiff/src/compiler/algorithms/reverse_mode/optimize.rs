@@ -227,6 +227,26 @@ impl GraphOptimizer {
             deps.retain(|id| required.contains(id));
         }
 
+        // Clean up pattern-specific nodes that no longer exist
+        match &mut graph.pattern {
+            crate::compiler::shared::ir::ComputationPattern::DirectOutput { output_node } => {
+                // If the output node was removed, this is an error
+                if !graph.nodes.contains_key(output_node) {
+                    // For now, just leave it - it will be caught by validation
+                }
+            }
+            crate::compiler::shared::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
+                // Remove any log PDF terms that no longer exist
+                log_pdf_terms.retain(|id| graph.nodes.contains_key(id));
+            }
+        }
+
+        // Also update deprecated outputs field for compatibility
+        #[allow(deprecated)]
+        {
+            graph.outputs.retain(|id| graph.nodes.contains_key(id));
+        }
+
         initial_count - graph.nodes.len()
     }
 
@@ -267,6 +287,32 @@ impl GraphOptimizer {
             // Update dependency maps
             if let Some(deps) = graph.dependents.remove(old_id) {
                 graph.dependents.entry(*new_id).or_default().extend(deps);
+            }
+
+            // Update pattern-specific nodes if this node was replaced
+            match &mut graph.pattern {
+                crate::compiler::shared::ir::ComputationPattern::DirectOutput { output_node } => {
+                    if output_node == old_id {
+                        *output_node = *new_id;
+                    }
+                }
+                crate::compiler::shared::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
+                    for term in log_pdf_terms {
+                        if term == old_id {
+                            *term = *new_id;
+                        }
+                    }
+                }
+            }
+
+            // Also update deprecated outputs field for compatibility
+            #[allow(deprecated)]
+            {
+                for output in &mut graph.outputs {
+                    if output == old_id {
+                        *output = *new_id;
+                    }
+                }
             }
 
             // Remove the duplicate node

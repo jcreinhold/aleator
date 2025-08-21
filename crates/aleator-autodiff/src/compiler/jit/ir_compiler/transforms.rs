@@ -104,17 +104,37 @@ pub fn emit_constraint_transform_ir(
         Constraint::Positive => {
             // Transform: y = exp(x)
             // Jacobian: |dy/dx| = exp(x), so log|J| = x
-            let transformed = emit_exp_approx(builder, unconstrained);
-            (transformed, unconstrained) // log_jacobian = x
+
+            // NUMERICAL STABILITY: Clamp input to prevent overflow/underflow
+            // exp(100) ≈ 2.7e43 (large but safe), exp(-100) ≈ 3.7e-44 (small but non-zero)
+            let max_val = builder.ins().f64const(100.0);
+            let min_val = builder.ins().f64const(-100.0);
+            let clamped = builder.ins().fmax(unconstrained, min_val);
+            let clamped = builder.ins().fmin(clamped, max_val);
+
+            let transformed = emit_exp_approx(builder, clamped);
+            (transformed, clamped) // log_jacobian = clamped x
         }
         Constraint::UnitInterval => {
             // Transform: y = sigmoid(x) = 1/(1 + exp(-x))
             // Jacobian: |dy/dx| = sigmoid(x) * (1 - sigmoid(x))
             // log|J| = log(sigmoid(x)) + log(1 - sigmoid(x))
+
+            // NUMERICAL STABILITY: emit_sigmoid_approx already handles stability
+            // but we add extra guards for the log computations
             let transformed = emit_sigmoid_approx(builder, unconstrained);
+
+            // Ensure sigmoid output is in (epsilon, 1-epsilon) for stable log
+            let epsilon = builder.ins().f64const(1e-10);
             let one = builder.ins().f64const(1.0);
-            let one_minus_y = builder.ins().fsub(one, transformed);
-            let log_y = emit_log_approx(builder, transformed);
+            let one_minus_epsilon = builder.ins().f64const(1.0 - 1e-10);
+
+            // Clamp transformed to [epsilon, 1-epsilon]
+            let clamped_y = builder.ins().fmax(transformed, epsilon);
+            let clamped_y = builder.ins().fmin(clamped_y, one_minus_epsilon);
+
+            let one_minus_y = builder.ins().fsub(one, clamped_y);
+            let log_y = emit_log_approx(builder, clamped_y);
             let log_one_minus_y = emit_log_approx(builder, one_minus_y);
             let log_jacobian = builder.ins().fadd(log_y, log_one_minus_y);
             (transformed, log_jacobian)

@@ -117,10 +117,29 @@ impl GraphTracer {
             }
         }
 
-        // Update output references
-        for output in &mut graph.outputs {
-            if let Some(&replacement) = replacements.get(output) {
-                *output = replacement;
+        // Update pattern-specific node references
+        match &mut graph.pattern {
+            crate::compiler::shared::ir::ComputationPattern::DirectOutput { output_node } => {
+                if let Some(&replacement) = replacements.get(output_node) {
+                    *output_node = replacement;
+                }
+            }
+            crate::compiler::shared::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
+                for term in log_pdf_terms {
+                    if let Some(&replacement) = replacements.get(term) {
+                        *term = replacement;
+                    }
+                }
+            }
+        }
+
+        // Update deprecated outputs field for compatibility
+        #[allow(deprecated)]
+        {
+            for output in &mut graph.outputs {
+                if let Some(&replacement) = replacements.get(output) {
+                    *output = replacement;
+                }
             }
         }
 

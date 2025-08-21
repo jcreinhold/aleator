@@ -314,12 +314,13 @@ impl GradientContext {
                                 OpType::NormalPriorLogPdf,
                                 vec![value_id, param_nodes[0], param_nodes[1]],
                             );
-                            // Mark this as contributing to the output
-                            builder.mark_output(log_prob);
+                            // Mark as log PDF term for accumulation
+                            builder.mark_as_log_pdf_term(log_prob);
                         }
                         _ => {
-                            // For other distributions, just mark the value as output for now
-                            builder.mark_output(value_id);
+                            // For other distributions, mark as direct output
+                            // TODO: Implement log PDFs for other distributions
+                            builder.mark_as_direct_output(value_id);
                         }
                     }
                     Ok(())
@@ -368,8 +369,9 @@ impl GradientContext {
             ExecutionMode::Recording => {
                 // Recording mode: build graph structure
                 if let Some(ref mut builder) = self.graph_builder {
-                    // Get distribution type and parameters
-                    let info = distribution.dist_info();
+                    // Get distribution type and parameters within builder context
+                    // This allows Value operations in distribution parameters to work
+                    let info = Value::with_builder(builder, || distribution.dist_info());
                     let dist_type = info.type_name;
                     let params = &info.params;
 
@@ -414,25 +416,29 @@ impl GradientContext {
                             let prior_logpdf = OpType::NormalPriorLogPdf;
                             let log_pdf = builder
                                 .add_operation(prior_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
-                            builder.mark_output(log_pdf);
+                            // Mark as log PDF term for accumulation, not as a direct output
+                            builder.mark_as_log_pdf_term(log_pdf);
                         }
                         "Gamma" if param_nodes.len() >= 2 => {
                             let prior_logpdf = OpType::GammaPriorLogPdf;
                             let log_pdf = builder
                                 .add_operation(prior_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
-                            builder.mark_output(log_pdf);
+                            // Mark as log PDF term for accumulation, not as a direct output
+                            builder.mark_as_log_pdf_term(log_pdf);
                         }
                         "Beta" if param_nodes.len() >= 2 => {
                             let prior_logpdf = OpType::BetaPriorLogPdf;
                             let log_pdf = builder
                                 .add_operation(prior_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
-                            builder.mark_output(log_pdf);
+                            // Mark as log PDF term for accumulation, not as a direct output
+                            builder.mark_as_log_pdf_term(log_pdf);
                         }
                         "Uniform" if param_nodes.len() >= 2 => {
                             let prior_logpdf = OpType::UniformPriorLogPdf;
                             let log_pdf = builder
                                 .add_operation(prior_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
-                            builder.mark_output(log_pdf);
+                            // Mark as log PDF term for accumulation, not as a direct output
+                            builder.mark_as_log_pdf_term(log_pdf);
                         }
                         "Bernoulli" if !param_nodes.is_empty() => {
                             // For Bernoulli, we need a prior on the probability parameter
@@ -440,14 +446,18 @@ impl GradientContext {
                             let zero_node = builder.add_constant(0.0);
                             let one_node = builder.add_constant(1.0);
                             let prior_logpdf = OpType::UniformPriorLogPdf;
-                            builder.add_operation(prior_logpdf, vec![param_node_id, zero_node, one_node]);
+                            let log_pdf = builder.add_operation(prior_logpdf, vec![param_node_id, zero_node, one_node]);
+                            // Mark as log PDF term for accumulation
+                            builder.mark_as_log_pdf_term(log_pdf);
                         }
                         _ => {
                             // Default: Standard normal prior
                             let mean_node = builder.add_constant(0.0);
                             let std_node = builder.add_constant(1.0);
                             let prior_logpdf = OpType::NormalPriorLogPdf;
-                            builder.add_operation(prior_logpdf, vec![param_node_id, mean_node, std_node]);
+                            let log_pdf = builder.add_operation(prior_logpdf, vec![param_node_id, mean_node, std_node]);
+                            // Mark as log PDF term for accumulation
+                            builder.mark_as_log_pdf_term(log_pdf);
                         }
                     }
 
@@ -489,8 +499,9 @@ impl GradientContext {
             ExecutionMode::Recording => {
                 // Recording mode: add observation to graph
                 if let Some(ref mut builder) = self.graph_builder {
-                    // Get distribution type and parameters
-                    let info = distribution.dist_info();
+                    // Get distribution type and parameters within builder context
+                    // This allows Value operations in distribution parameters to work
+                    let info = Value::with_builder(builder, || distribution.dist_info());
                     let dist_type = info.type_name;
                     let params = &info.params;
 
@@ -517,7 +528,10 @@ impl GradientContext {
                         }
                     };
 
-                    builder.add_operation(op, inputs);
+                    let log_pdf = builder.add_operation(op, inputs);
+                    // Mark observations as log_pdf_terms
+                    // They contribute to the total log probability
+                    builder.mark_as_log_pdf_term(log_pdf);
                     Ok(())
                 } else {
                     Err(ContextError::InvalidState(

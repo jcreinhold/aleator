@@ -57,6 +57,33 @@ impl Node {
     }
 }
 
+/// Describes the computation pattern of the graph.
+/// This determines how gradients flow during backpropagation.
+#[derive(Debug, Clone)]
+pub enum ComputationPattern {
+    /// Direct output computation (e.g., f(x) = x^2).
+    /// The gradient flows from a specific output node.
+    DirectOutput {
+        /// The node that produces the final output.
+        output_node: NodeId,
+    },
+    /// Log probability accumulation for probabilistic models.
+    /// Multiple log PDFs are accumulated into an implicit total.
+    LogProbAccumulation {
+        /// Nodes that compute log PDFs to be summed.
+        /// These are NOT independent outputs - they contribute to a single accumulated value.
+        log_pdf_terms: Vec<NodeId>,
+    },
+}
+
+impl Default for ComputationPattern {
+    fn default() -> Self {
+        Self::LogProbAccumulation {
+            log_pdf_terms: Vec::new(),
+        }
+    }
+}
+
 /// A simplified computation graph for shared use.
 #[derive(Debug, Clone)]
 pub struct Graph {
@@ -66,10 +93,14 @@ pub struct Graph {
     pub dependents: FxHashMap<NodeId, Vec<NodeId>>,
     /// Edges from nodes to their dependencies.
     pub dependencies: FxHashMap<NodeId, Vec<NodeId>>,
-    /// Output nodes that contribute to the result.
-    pub outputs: Vec<NodeId>,
+    /// The computation pattern determining gradient flow.
+    pub pattern: ComputationPattern,
     /// Total number of parameters.
     pub num_parameters: usize,
+
+    // Temporary compatibility field - will be removed once migration is complete
+    #[deprecated(note = "Use pattern field instead")]
+    pub outputs: Vec<NodeId>,
 }
 
 impl Graph {
@@ -79,8 +110,10 @@ impl Graph {
             nodes: FxHashMap::default(),
             dependents: FxHashMap::default(),
             dependencies: FxHashMap::default(),
-            outputs: Vec::new(),
+            pattern: ComputationPattern::default(),
             num_parameters: 0,
+            #[allow(deprecated)]
+            outputs: Vec::new(),
         }
     }
 
@@ -100,8 +133,57 @@ impl Graph {
         self.nodes.insert(id, node);
     }
 
-    /// Mark a node as an output.
+    /// Mark a node as an output (deprecated - use pattern-specific methods).
+    #[deprecated(note = "Use mark_as_direct_output or add_log_pdf_term instead")]
     pub fn add_output(&mut self, id: NodeId) {
+        #[allow(deprecated)]
+        if !self.outputs.contains(&id) {
+            self.outputs.push(id);
+        }
+
+        // Also update the pattern for compatibility
+        match &mut self.pattern {
+            ComputationPattern::DirectOutput { .. } => {
+                // If already direct output, update it
+                self.pattern = ComputationPattern::DirectOutput { output_node: id };
+            }
+            ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
+                // Add to log PDF terms
+                if !log_pdf_terms.contains(&id) {
+                    log_pdf_terms.push(id);
+                }
+            }
+        }
+    }
+
+    /// Mark a node as the direct output of the computation.
+    /// Use this for mathematical functions that return a specific value.
+    pub fn mark_as_direct_output(&mut self, id: NodeId) {
+        self.pattern = ComputationPattern::DirectOutput { output_node: id };
+        #[allow(deprecated)]
+        {
+            self.outputs = vec![id];
+        }
+    }
+
+    /// Add a log PDF term for accumulation.
+    /// Use this for probabilistic models where multiple log PDFs are summed.
+    pub fn add_log_pdf_term(&mut self, id: NodeId) {
+        match &mut self.pattern {
+            ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
+                if !log_pdf_terms.contains(&id) {
+                    log_pdf_terms.push(id);
+                }
+            }
+            ComputationPattern::DirectOutput { .. } => {
+                // Switch to accumulation pattern if adding log PDF terms
+                self.pattern = ComputationPattern::LogProbAccumulation {
+                    log_pdf_terms: vec![id],
+                };
+            }
+        }
+
+        #[allow(deprecated)]
         if !self.outputs.contains(&id) {
             self.outputs.push(id);
         }
@@ -174,7 +256,12 @@ impl Graph {
     /// Get nodes required to compute the outputs.
     pub fn required_nodes(&self) -> FxHashSet<NodeId> {
         let mut required = FxHashSet::default();
-        let mut to_visit = self.outputs.clone();
+
+        // Get starting nodes based on computation pattern
+        let mut to_visit = match &self.pattern {
+            ComputationPattern::DirectOutput { output_node } => vec![*output_node],
+            ComputationPattern::LogProbAccumulation { log_pdf_terms } => log_pdf_terms.clone(),
+        };
 
         while let Some(node) = to_visit.pop() {
             if required.insert(node)
@@ -204,10 +291,19 @@ impl Graph {
             }
         }
 
-        // Check that outputs exist
-        for &output_id in &self.outputs {
-            if !self.nodes.contains_key(&output_id) {
-                return Err(GraphError::MissingOutput(output_id));
+        // Check that pattern-specific nodes exist
+        match &self.pattern {
+            ComputationPattern::DirectOutput { output_node } => {
+                if !self.nodes.contains_key(output_node) {
+                    return Err(GraphError::MissingOutput(*output_node));
+                }
+            }
+            ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
+                for &term_id in log_pdf_terms {
+                    if !self.nodes.contains_key(&term_id) {
+                        return Err(GraphError::MissingOutput(term_id));
+                    }
+                }
             }
         }
 
@@ -290,9 +386,23 @@ impl GraphBuilder {
         id
     }
 
-    /// Mark a node as an output.
+    /// Mark a node as an output (deprecated - use pattern-specific methods).
+    #[deprecated(note = "Use mark_as_direct_output or mark_as_log_pdf_term instead")]
     pub fn mark_output(&mut self, id: NodeId) {
+        #[allow(deprecated)]
         self.graph.add_output(id);
+    }
+
+    /// Mark a node as the direct output of the computation.
+    /// Use this for mathematical functions that return a specific value.
+    pub fn mark_as_direct_output(&mut self, id: NodeId) {
+        self.graph.mark_as_direct_output(id);
+    }
+
+    /// Mark a node as a log PDF term for accumulation.
+    /// Use this for probabilistic models where multiple log PDFs are summed.
+    pub fn mark_as_log_pdf_term(&mut self, id: NodeId) {
+        self.graph.add_log_pdf_term(id);
     }
 
     /// Build the final graph.
