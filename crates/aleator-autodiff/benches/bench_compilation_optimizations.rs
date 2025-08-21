@@ -35,7 +35,7 @@ fn build_transform_heavy_graph(num_params: usize) -> aleator_autodiff::compiler:
         for &param in &params[1..] {
             current = builder.add_operation(OpType::Add, vec![current, param]);
         }
-        builder.mark_output(current);
+        builder.mark_as_direct_output(current);
     }
 
     builder.build().expect("Failed to build graph")

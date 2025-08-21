@@ -32,7 +32,7 @@ fn test_digamma_gradient_correctness() {
         let digamma_x = builder.add_operation(OpType::Digamma, vec![x_node]);
 
         // Set as direct function output (no probability wrapper)
-        builder.mark_output(digamma_x);
+        builder.mark_as_direct_output(digamma_x);
 
         let graph = builder.build().expect("Failed to build graph");
 
@@ -103,7 +103,7 @@ fn test_digamma_chain_rule() {
     let x_squared = builder.add_operation(OpType::Mul, vec![x_node, x_node]);
     let digamma_x_squared = builder.add_operation(OpType::Digamma, vec![x_squared]);
 
-    builder.mark_output(digamma_x_squared);
+    builder.mark_as_direct_output(digamma_x_squared);
 
     let graph = builder.build().expect("Failed to build graph");
 

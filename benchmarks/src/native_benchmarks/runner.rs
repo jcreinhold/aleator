@@ -182,6 +182,7 @@ impl BenchmarkRunner {
             chains: 1,
             sequential: false,
             seed: self.config.seed,
+            find_reasonable_step_size: true,
             initialization_strategy: if self.config.smart_init {
                 InitializationStrategy::Smart {
                     num_chains: 4,

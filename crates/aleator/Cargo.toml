@@ -19,6 +19,7 @@ benchmark-mode = []
 default = ["derive"]
 derive = ["dep:aleator-derive"]
 detailed-tracing = []
+simd = ["aleator-autodiff/simd", "aleator-linalg/simd", "dep:aleator-simd"]
 tracy = ["aleator-core/tracy", "aleator-mcmc/tracy"]
 
 [dependencies]
@@ -30,7 +31,7 @@ aleator-forward = { path = "../aleator-forward", version = "0.1.0" }
 aleator-linalg = { path = "../aleator-linalg", version = "0.1.0" }
 aleator-mcmc = { path = "../aleator-mcmc", version = "0.1.0" }
 aleator-nuts = { path = "../aleator-nuts", version = "0.1.0" }
-aleator-simd = { path = "../aleator-simd", version = "0.1.0" }
+aleator-simd = { path = "../aleator-simd", version = "0.1.0", optional = true }
 aleator-smc = { path = "../aleator-smc", version = "0.1.0" }
 fastrand = { workspace = true }
 thiserror = { workspace = true }

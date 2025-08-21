@@ -60,7 +60,7 @@ fn demonstrate_constant_folding() {
     let add_result = builder.add_operation(OpType::Add, vec![mul_result, div_result]);
     let final_result = builder.add_operation(OpType::Sub, vec![add_result, one]);
 
-    builder.mark_output(final_result);
+    builder.mark_as_direct_output(final_result);
 
     let mut graph = builder.build().unwrap();
     let initial_nodes = graph.nodes.len();
@@ -93,7 +93,7 @@ fn demonstrate_algebraic_simplification() {
     let term2 = builder.add_operation(OpType::Sub, vec![term1, sub_self]);
     let result = builder.add_operation(OpType::Add, vec![term2, div_by_one]);
 
-    builder.mark_output(result);
+    builder.mark_as_direct_output(result);
 
     let mut graph = builder.build().unwrap();
     let initial_nodes = graph.nodes.len();
@@ -125,7 +125,7 @@ fn demonstrate_cse() {
     let sine = builder.add_operation(OpType::Sin, vec![x_plus_2_3]);
     let result = builder.add_operation(OpType::Add, vec![product, sine]);
 
-    builder.mark_output(result);
+    builder.mark_as_direct_output(result);
 
     let mut graph = builder.build().unwrap();
     let initial_nodes = graph.nodes.len();
@@ -158,7 +158,7 @@ fn demonstrate_strength_reduction() {
     let sum1 = builder.add_operation(OpType::Add, vec![x_squared, x_sqrt]);
     let result = builder.add_operation(OpType::Add, vec![sum1, x_to_one]);
 
-    builder.mark_output(result);
+    builder.mark_as_direct_output(result);
 
     let mut graph = builder.build().unwrap();
     let initial_nodes = graph.nodes.len();
@@ -190,7 +190,7 @@ fn demonstrate_dead_code_elimination() {
     // Only this computation matters
     let result = builder.add_operation(OpType::Add, vec![x, two]);
 
-    builder.mark_output(result);
+    builder.mark_as_direct_output(result);
 
     let mut graph = builder.build().unwrap();
     let initial_nodes = graph.nodes.len();
@@ -240,7 +240,7 @@ fn demonstrate_full_optimization() {
     let sum2 = builder.add_operation(OpType::Add, vec![sum1, cos_x]);
     let result = builder.add_operation(OpType::Add, vec![sum2, constant_term]);
 
-    builder.mark_output(result);
+    builder.mark_as_direct_output(result);
 
     let graph = builder.build().unwrap();
     let initial_nodes = graph.nodes.len();

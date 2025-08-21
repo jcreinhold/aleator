@@ -1,3 +1,8 @@
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+
 use aleator_autodiff::GradientContext;
 use aleator_autodiff::api::distributions::normal;
 use aleator_core::{ContextError, Program};
@@ -57,8 +62,8 @@ fn main() {
     let std = var.sqrt();
 
     println!("\nSample statistics:");
-    println!("  Mean: {:.6} (expected: 0.0)", mean);
-    println!("  Std:  {:.6} (expected: 1.0)", std);
+    println!("  Mean: {mean:.6} (expected: 0.0)");
+    println!("  Std:  {std:.6} (expected: 1.0)");
 
     // Check for potential issues
     if results.diagnostics.n_divergent > 0 {
@@ -75,15 +80,12 @@ fn main() {
         );
     }
 
-    if std < 0.8 || std > 1.2 {
-        println!(
-            "\n⚠️  WARNING: Standard deviation far from expected (got {:.3}, expected 1.0)",
-            std
-        );
+    if !(0.8..=1.2).contains(&std) {
+        println!("\n⚠️  WARNING: Standard deviation far from expected (got {std:.3}, expected 1.0)");
     }
 
     if mean.abs() > 0.1 {
-        println!("\n⚠️  WARNING: Mean far from expected (got {:.3}, expected 0.0)", mean);
+        println!("\n⚠️  WARNING: Mean far from expected (got {mean:.3}, expected 0.0)");
     }
 
     println!("\n=== Testing with different random seeds ===\n");

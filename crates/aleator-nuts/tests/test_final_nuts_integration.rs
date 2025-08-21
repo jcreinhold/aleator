@@ -48,9 +48,10 @@ fn test_final_nuts_integration_all_fixes() {
         seed: Some(42),
         warmup: 1000, // Very short for debugging
         samples: 1000,
-        initial_step_size: 0.1,  // Much smaller initial step size
-        max_tree_depth: 10,      // Stan's default
-        target_accept_prob: 0.8, // Stan's default
+        initial_step_size: 0.1,           // Much smaller initial step size
+        find_reasonable_step_size: false, // Use the configured step size directly
+        max_tree_depth: 10,               // Stan's default
+        target_accept_prob: 0.8,          // Stan's default
         use_dense_mass_matrix: false,
         diagonal_preconditioning_iters: 5,
         energy_threshold: 1000.0,

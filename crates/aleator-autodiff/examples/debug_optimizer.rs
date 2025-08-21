@@ -20,7 +20,7 @@ fn main() {
     let square2 = builder.add_operation(OpType::Mul, vec![x_node, x_node]);
     let diff = builder.add_operation(OpType::Sub, vec![square1, square2]);
 
-    builder.mark_output(diff);
+    builder.mark_as_direct_output(diff);
 
     let mut graph = builder.build().expect("Failed to build graph");
 

@@ -5,6 +5,11 @@
 //! - Updating node references when nodes are merged or removed
 //! - Maintaining graph integrity after optimization
 
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+
 use aleator_autodiff::api::Value;
 use aleator_autodiff::compiler::algorithms::reverse_mode::optimize::{GraphOptimizer, OptimizerConfig};
 use aleator_autodiff::compiler::shared::ir::{ComputationPattern, Constraint, GraphBuilder, OpType};
@@ -45,7 +50,7 @@ fn test_optimizer_preserves_log_pdf_terms() {
             assert!(log_pdf_terms.contains(&prior1));
             assert!(log_pdf_terms.contains(&prior2));
         }
-        _ => panic!("Expected LogProbAccumulation pattern"),
+        ComputationPattern::DirectOutput { .. } => panic!("Expected LogProbAccumulation pattern"),
     }
 
     // Run optimizer
@@ -73,7 +78,7 @@ fn test_optimizer_preserves_log_pdf_terms() {
                 );
             }
         }
-        _ => panic!("Pattern should remain LogProbAccumulation"),
+        ComputationPattern::DirectOutput { .. } => panic!("Pattern should remain LogProbAccumulation"),
     }
 }
 
@@ -84,7 +89,7 @@ fn test_optimizer_merges_duplicate_constants() {
     // Add duplicate constants
     let c1 = builder.add_constant(1.0);
     let c2 = builder.add_constant(1.0); // Duplicate
-    let c3 = builder.add_constant(2.0);
+    let _ = builder.add_constant(2.0);
 
     // Add a parameter and operations using the constants
     let p = builder.add_parameter(0, Constraint::Unconstrained);
@@ -121,7 +126,7 @@ fn test_optimizer_merges_duplicate_constants() {
                 );
             }
         }
-        _ => panic!("Expected LogProbAccumulation"),
+        ComputationPattern::DirectOutput { .. } => panic!("Expected LogProbAccumulation"),
     }
 }
 
@@ -188,7 +193,7 @@ fn test_pattern_integrity_after_cse() {
         ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
             assert_eq!(log_pdf_terms.len(), 2, "Should start with 2 terms");
         }
-        _ => panic!("Expected LogProbAccumulation"),
+        ComputationPattern::DirectOutput { .. } => panic!("Expected LogProbAccumulation"),
     }
 
     // Run CSE
@@ -209,7 +214,7 @@ fn test_pattern_integrity_after_cse() {
                 );
             }
         }
-        _ => panic!("Pattern should remain LogProbAccumulation"),
+        ComputationPattern::DirectOutput { .. } => panic!("Pattern should remain LogProbAccumulation"),
     }
 }
 
@@ -256,7 +261,7 @@ fn test_complex_model_optimization() {
     // Get initial pattern info
     let initial_terms = match &graph.pattern {
         ComputationPattern::LogProbAccumulation { log_pdf_terms } => log_pdf_terms.len(),
-        _ => panic!("Expected LogProbAccumulation"),
+        ComputationPattern::DirectOutput { .. } => panic!("Expected LogProbAccumulation"),
     };
 
     println!("Before optimization: {initial_nodes} nodes, {initial_terms} log PDF terms");
@@ -268,7 +273,7 @@ fn test_complex_model_optimization() {
     let final_nodes = graph.nodes.len();
     let final_terms = match &graph.pattern {
         ComputationPattern::LogProbAccumulation { log_pdf_terms } => log_pdf_terms.len(),
-        _ => panic!("Expected LogProbAccumulation"),
+        ComputationPattern::DirectOutput { .. } => panic!("Expected LogProbAccumulation"),
     };
 
     println!("After optimization: {final_nodes} nodes, {final_terms} log PDF terms");
@@ -296,6 +301,6 @@ fn test_complex_model_optimization() {
                 );
             }
         }
-        _ => panic!("Pattern should remain LogProbAccumulation"),
+        ComputationPattern::DirectOutput { .. } => panic!("Pattern should remain LogProbAccumulation"),
     }
 }

@@ -1,3 +1,8 @@
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+
 use aleator_autodiff::GradientContext;
 use aleator_autodiff::api::distributions::normal;
 use aleator_core::{ContextError, Program};
@@ -56,7 +61,7 @@ fn main() {
     println!("\nPost-warmup diagnostics:");
     println!("  Final step size: {:.6}", results.final_step_size);
     let accept_rate = results.diagnostics.mean_accept_stat * 100.0;
-    println!("  Acceptance rate: {:.2}%", accept_rate);
+    println!("  Acceptance rate: {accept_rate:.2}%");
 
     // Check sample statistics
     let samples: Vec<f64> = results.samples.iter().map(|v| v[0]).collect();
@@ -65,13 +70,13 @@ fn main() {
     let std = variance.sqrt();
 
     println!("\nSample statistics:");
-    println!("  Mean: {:.4} (expected: 1.9048)", mean);
-    println!("  Std:  {:.4} (expected: 0.4364)", std);
+    println!("  Mean: {mean:.4} (expected: 1.9048)");
+    println!("  Std:  {std:.4} (expected: 0.4364)");
 
     // Check if samples are in unconstrained or constrained space
     println!("\nFirst 10 samples:");
     for (i, sample) in samples.iter().take(10).enumerate() {
-        println!("  Sample {}: {:.4}", i, sample);
+        println!("  Sample {i}: {sample:.4}");
     }
 
     // Run again with different initial step size
@@ -89,13 +94,13 @@ fn main() {
     println!("With initial step size 0.01:");
     println!("  Final step size: {:.6}", results2.final_step_size);
     let accept_rate2 = results2.diagnostics.mean_accept_stat * 100.0;
-    println!("  Acceptance rate: {:.2}%", accept_rate2);
+    println!("  Acceptance rate: {accept_rate2:.2}%");
 
     let samples2: Vec<f64> = results2.samples.iter().map(|v| v[0]).collect();
     let mean2 = samples2.iter().sum::<f64>() / samples2.len() as f64;
     let variance2 = samples2.iter().map(|x| (x - mean2).powi(2)).sum::<f64>() / samples2.len() as f64;
     let std2 = variance2.sqrt();
 
-    println!("  Mean: {:.4}", mean2);
-    println!("  Std:  {:.4}", std2);
+    println!("  Mean: {mean2:.4}");
+    println!("  Std:  {std2:.4}");
 }

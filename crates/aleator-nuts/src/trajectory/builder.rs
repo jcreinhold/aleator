@@ -326,9 +326,9 @@ pub struct TreeCombiner {
 }
 
 impl TreeCombiner {
-    /// Create new tree combiner.
-    pub fn new() -> Self {
-        Self { rng: Rng::new() }
+    /// Create new tree combiner with a seeded RNG.
+    pub fn new(rng: Rng) -> Self {
+        Self { rng }
     }
 
     /// Combine two trees using the appropriate transition kernel.
@@ -470,7 +470,7 @@ impl TreeCombiner {
 
 impl Default for TreeCombiner {
     fn default() -> Self {
-        Self::new()
+        Self::new(Rng::new())
     }
 }
 
@@ -499,9 +499,10 @@ impl IterativeTreeBuilder {
     /// # Arguments
     /// * `max_tree_depth` - Maximum tree depth (typically 10)
     /// * `max_delta_energy` - Energy threshold for divergence detection (typically 1000.0)
-    pub fn new(max_tree_depth: usize, max_delta_energy: f64) -> Self {
+    /// * `rng` - Random number generator for tree combination
+    pub fn new(max_tree_depth: usize, max_delta_energy: f64, rng: Rng) -> Self {
         Self {
-            combiner: TreeCombiner::new(),
+            combiner: TreeCombiner::new(rng),
             max_tree_depth,
             max_delta_energy,
         }
@@ -786,7 +787,7 @@ impl IterativeTreeBuilder {
 
 impl Default for IterativeTreeBuilder {
     fn default() -> Self {
-        Self::new(10, 1000.0) // Standard NUTS parameters
+        Self::new(10, 1000.0, Rng::new()) // Standard NUTS parameters with unseeded RNG
     }
 }
 

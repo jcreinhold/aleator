@@ -473,7 +473,7 @@ fn test_aleator_tree_building() {
 
     // Create tree builder
     let energy_threshold = 1000.0; // Standard energy threshold
-    let mut tree_builder = IterativeTreeBuilder::new(3, energy_threshold); // max depth 3
+    let mut tree_builder = IterativeTreeBuilder::new(3, energy_threshold, rng); // max depth 3
 
     // Build tree
     let tree_info = tree_builder

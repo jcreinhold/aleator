@@ -12,6 +12,7 @@ use aleator_linalg::ParameterVector;
 use aleator_nuts::NUTSAutodiffAdapter;
 use aleator_nuts::{IterativeTreeBuilder, LogProbabilityModel};
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
+use fastrand::Rng;
 use std::hint::black_box;
 use std::sync::Arc;
 
@@ -89,11 +90,12 @@ fn bench_gradient_computation(c: &mut Criterion) {
 
 fn bench_fast_tree_builder(c: &mut Criterion) {
     let mut group = c.benchmark_group("tree_builder");
+    let rng = Rng::new();
 
     // TreeBuilder creation doesn't depend on dimensions, just energy threshold
     group.bench_with_input(BenchmarkId::new("create", 1000), &1000.0, |b, &energy_threshold| {
         b.iter(|| {
-            let builder = IterativeTreeBuilder::new(10, energy_threshold);
+            let builder = IterativeTreeBuilder::new(10, energy_threshold, rng.clone());
             black_box(builder);
         });
     });

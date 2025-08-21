@@ -17,6 +17,7 @@
 use aleator::linalg::{CovarianceMatrix, ParameterVector};
 use aleator::nuts::{HamiltonianState, IterativeTreeBuilder, LeapfrogIntegrator, LogProbabilityModel};
 use aleator_profiling::common;
+use fastrand::Rng;
 use pprof::protos::Message;
 use std::fs::File;
 use std::io::Write;
@@ -53,7 +54,8 @@ fn profile_tree_building(
 
     // Create model and tree builder
     let model = QuadraticModel { dimension };
-    let mut tree_builder = IterativeTreeBuilder::new(10, 1000.0); // Energy threshold for divergence
+    let rng = Rng::with_seed(0);
+    let mut tree_builder = IterativeTreeBuilder::new(10, 1000.0, rng); // Energy threshold for divergence
     let mass_matrix = CovarianceMatrix::identity(dimension);
     let integrator = LeapfrogIntegrator::new(0.1, mass_matrix.clone())?; // Small step size
 
@@ -153,12 +155,13 @@ fn profile_scaling() -> Result<(), Box<dyn std::error::Error>> {
 
     let dimensions = vec![2, 5, 10, 20, 50];
     let trajectories_per_dim = 1000;
+    let rng = fastrand::Rng::with_seed(1);
 
     for dim in dimensions {
         let start = Instant::now();
 
         let model = QuadraticModel { dimension: dim };
-        let mut tree_builder = IterativeTreeBuilder::new(10, 1000.0);
+        let mut tree_builder = IterativeTreeBuilder::new(10, 1000.0, rng.clone());
         let mass_matrix = CovarianceMatrix::identity(dim);
         let integrator = LeapfrogIntegrator::new(0.1, mass_matrix.clone()).unwrap();
 
@@ -197,7 +200,8 @@ fn profile_memory_efficiency() -> Result<(), Box<dyn std::error::Error>> {
     // The TreeBuilder should have fixed memory usage regardless of tree depth
     let dim = 10;
     let model = QuadraticModel { dimension: dim };
-    let mut tree_builder = IterativeTreeBuilder::new(10, 1000.0);
+    let rng = fastrand::Rng::with_seed(1);
+    let mut tree_builder = IterativeTreeBuilder::new(10, 1000.0, rng);
     let mass_matrix = CovarianceMatrix::identity(dim);
     let integrator = LeapfrogIntegrator::new(0.1, mass_matrix.clone())?;
 

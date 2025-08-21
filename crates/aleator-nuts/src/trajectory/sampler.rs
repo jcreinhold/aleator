@@ -104,12 +104,19 @@ impl NutsSampler {
 
         let windowed_adapter = WindowedAdapter::new(config.warmup)?;
 
+        // Create RNG with seed if provided for deterministic sampling
+        let rng = if let Some(seed) = config.seed {
+            Rng::with_seed(seed)
+        } else {
+            Rng::new()
+        };
+
         Ok(Self {
             integrator,
             dual_averaging,
             mass_adapter,
             windowed_adapter,
-            rng: Rng::new(),
+            rng,
             config,
             sample_count: 0,
             dimension,
@@ -163,9 +170,14 @@ impl NutsSampler {
                     step_size_search_iterations: 10,
                 };
 
-                // Find best initial state
+                // Find best initial state using seeded RNG for determinism
+                let mut init_rng = if let Some(seed) = config.seed {
+                    Rng::with_seed(seed)
+                } else {
+                    Rng::new()
+                };
                 let (best_position, best_step_size) =
-                    initializer.find_initial_state(initial_positions, model, &temp_mass_matrix, &mut Rng::new())?;
+                    initializer.find_initial_state(initial_positions, model, &temp_mass_matrix, &mut init_rng)?;
 
                 debug!(
                     "Smart initialization found step size {} at position with {} parameters",
@@ -229,7 +241,10 @@ impl NutsSampler {
         );
 
         // Build NUTS trajectory using the NumPyro-style iterative tree builder
-        let mut tree_builder = IterativeTreeBuilder::new(self.config.max_tree_depth, self.config.energy_threshold);
+        // Clone the RNG for the tree builder to ensure deterministic tree combination
+        let tree_rng = self.rng.clone();
+        let mut tree_builder =
+            IterativeTreeBuilder::new(self.config.max_tree_depth, self.config.energy_threshold, tree_rng);
         let tree_info =
             tree_builder.build_tree(&initial_state, &self.integrator, model, self.integrator.mass_matrix())?;
 
@@ -332,14 +347,25 @@ impl NutsSampler {
         let mass_matrix = self.integrator.mass_matrix();
         let mut current_state = HamiltonianState::new(initial_position, model, mass_matrix, &mut self.rng)?;
 
-        // Find reasonable initial step size if using config default
-        if (self.config.initial_step_size - 0.1).abs() < f64::EPSILON {
-            debug!("Finding reasonable initial step size...");
-            let reasonable_step_size = find_reasonable_step_size(&current_state, model, mass_matrix, None)?;
+        // Find reasonable initial step size if requested
+        if self.config.find_reasonable_step_size {
+            debug!(
+                "Finding reasonable initial step size (starting from {:.6})...",
+                self.config.initial_step_size
+            );
+            let reasonable_step_size = find_reasonable_step_size(
+                &current_state.position,
+                model,
+                mass_matrix,
+                Some(self.config.initial_step_size),
+                &mut self.rng,
+            )?;
             debug!("Found reasonable step size: {:.6}", reasonable_step_size);
 
-            // Update integrator and dual averaging with the found step size
+            // Update integrator with the found step size
             let _ = self.integrator.set_step_size(reasonable_step_size);
+
+            // Reset dual averaging with the new step size
             self.dual_averaging = DualAveraging::new(
                 reasonable_step_size,
                 self.config.target_accept_prob,
@@ -347,6 +373,16 @@ impl NutsSampler {
                 10.0, // t0
                 0.75, // kappa
             )?;
+
+            debug!(
+                "Starting NUTS sampling with tuned step size: {:.6}",
+                reasonable_step_size
+            );
+        } else {
+            debug!(
+                "Starting NUTS sampling with configured step size: {:.6}",
+                self.config.initial_step_size
+            );
         }
 
         // Sampling loop

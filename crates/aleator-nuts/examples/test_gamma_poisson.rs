@@ -1,3 +1,8 @@
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+
 use aleator_autodiff::GradientContext;
 use aleator_autodiff::api::distributions::{gamma, normal};
 use aleator_autodiff::api::values::Value;
@@ -63,8 +68,8 @@ fn main() {
     let beta_post = 1.0 + n;
     let posterior_mean = alpha_post / beta_post;
 
-    println!("\nAnalytical posterior: Gamma({}, {})", alpha_post, beta_post);
-    println!("Posterior mean: {}", posterior_mean);
+    println!("\nAnalytical posterior: Gamma({alpha_post}, {beta_post})");
+    println!("Posterior mean: {posterior_mean}");
 
     // Test at various unconstrained values
     for &x in &[-1.0, 0.0, 0.5, 1.0, 1.386] {
@@ -73,9 +78,9 @@ fn main() {
         let (log_prob, gradients) = compiled.compute(&params);
 
         let lambda = x.exp();
-        println!("\nAt unconstrained x={} (constrained lambda={}):", x, lambda);
-        println!("  Log prob: {}", log_prob);
-        println!("  Gradient: {:?}", gradients);
+        println!("\nAt unconstrained x={x} (constrained lambda={lambda}):");
+        println!("  Log prob: {log_prob}");
+        println!("  Gradient: {gradients:?}");
 
         // Check gradient near posterior mode
         if (x - 1.386).abs() < 0.01 {
@@ -111,11 +116,11 @@ fn main() {
     let empirical_std = empirical_var.sqrt();
 
     println!("\nEmpirical statistics (constrained space):");
-    println!("  Mean: {:.4}", empirical_mean);
-    println!("  Std:  {:.4}", empirical_std);
+    println!("  Mean: {empirical_mean:.4}");
+    println!("  Std:  {empirical_std:.4}");
 
     println!("\nExpected statistics:");
-    println!("  Mean: {:.4}", posterior_mean);
+    println!("  Mean: {posterior_mean:.4}");
     println!("  Std:  {:.4}", (alpha_post / (beta_post * beta_post)).sqrt());
 
     println!("\nDifference:");

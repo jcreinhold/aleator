@@ -63,7 +63,7 @@ fn build_example_model() -> aleator_autodiff::compiler::shared::ir::Graph {
 
     // Add some nonlinearity
     let transformed = builder.add_operation(OpType::Tanh, vec![sum]);
-    builder.mark_output(transformed);
+    builder.mark_as_direct_output(transformed);
 
     builder.build().expect("Failed to build graph")
 }
@@ -184,6 +184,6 @@ fn build_model_variant(variant: usize) -> aleator_autodiff::compiler::shared::ir
         _ => builder.add_operation(OpType::Sigmoid, vec![y]),
     };
 
-    builder.mark_output(result);
+    builder.mark_as_direct_output(result);
     builder.build().expect("Failed to build graph")
 }

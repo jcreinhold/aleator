@@ -1,3 +1,9 @@
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+#![allow(non_snake_case)]
+
 use aleator_autodiff::GradientContext;
 use aleator_autodiff::api::distributions::normal;
 use aleator_core::{ContextError, Program};
@@ -24,7 +30,7 @@ fn main() {
     let adapter = NUTSAutodiffAdapter::new(StandardNormal, 1);
 
     // Test log probability and gradient at different positions
-    let test_positions = vec![-2.0, -1.0, 0.0, 1.0, 2.0];
+    let test_positions = vec![-2.0f64, -1.0, 0.0, 1.0, 2.0];
 
     println!("Log probability and gradient for N(0,1):");
     println!(
@@ -55,12 +61,12 @@ fn main() {
     println!("  K(p) = 0.5 * p^T * p");
 
     // Simulate a simple HMC step
-    let q0 = 0.0; // Initial position
-    let p0 = 1.0; // Initial momentum
+    let q0 = 0.0f64; // Initial position
+    let p0 = 1.0f64; // Initial momentum
 
     println!("\nInitial state:");
-    println!("  q0 = {:.4}", q0);
-    println!("  p0 = {:.4}", p0);
+    println!("  q0 = {q0:.4}");
+    println!("  p0 = {p0:.4}");
 
     let pos0 = ParameterVector::from_slice(&[q0]);
     let (log_p0, grad0) = adapter
@@ -68,21 +74,21 @@ fn main() {
         .expect("Failed to compute gradient");
 
     let U0 = -log_p0;
-    let K0 = 0.5 * p0 * p0;
+    let K0 = 0.5f64 * p0 * p0;
     let H0 = U0 + K0;
 
-    println!("  U(q0) = {:.4}", U0);
-    println!("  K(p0) = {:.4}", K0);
-    println!("  H0 = {:.4}", H0);
+    println!("  U(q0) = {U0:.4}");
+    println!("  K(p0) = {K0:.4}");
+    println!("  H0 = {H0:.4}");
 
     // Simple leapfrog step
-    let epsilon = 0.1; // Step size
+    let epsilon = 0.1f64; // Step size
 
     // Half step for momentum
-    let p_half = p0 + 0.5 * epsilon * grad0[0];
+    let p_half = (0.5f64 * epsilon).mul_add(grad0[0], p0);
 
     // Full step for position
-    let q1 = q0 + epsilon * p_half; // With identity mass matrix
+    let q1 = epsilon.mul_add(p_half, q0); // With identity mass matrix
 
     // Compute gradient at new position
     let pos1 = ParameterVector::from_slice(&[q1]);
@@ -91,26 +97,26 @@ fn main() {
         .expect("Failed to compute gradient");
 
     // Half step for momentum
-    let p1 = p_half + 0.5 * epsilon * grad1[0];
+    let p1 = (0.5f64 * epsilon).mul_add(grad1[0], p_half);
 
-    println!("\nAfter one leapfrog step (ε = {}):", epsilon);
-    println!("  q1 = {:.4}", q1);
-    println!("  p1 = {:.4}", p1);
+    println!("\nAfter one leapfrog step (ε = {epsilon}):");
+    println!("  q1 = {q1:.4}");
+    println!("  p1 = {p1:.4}");
 
     let U1 = -log_p1;
     let K1 = 0.5 * p1 * p1;
     let H1 = U1 + K1;
 
-    println!("  U(q1) = {:.4}", U1);
-    println!("  K(p1) = {:.4}", K1);
-    println!("  H1 = {:.4}", H1);
+    println!("  U(q1) = {U1:.4}");
+    println!("  K(p1) = {K1:.4}");
+    println!("  H1 = {H1:.4}");
 
     let delta_H = H1 - H0;
-    println!("\nEnergy change: ΔH = {:.6}", delta_H);
+    println!("\nEnergy change: ΔH = {delta_H:.6}");
 
     // Acceptance probability
     let accept_prob = (-delta_H).exp().min(1.0);
-    println!("Acceptance probability: {:.4}", accept_prob);
+    println!("Acceptance probability: {accept_prob:.4}");
 
     println!("\nNote: For perfect integration, ΔH should be 0");
     println!("Small ΔH (< 0.01) indicates good numerical integration");

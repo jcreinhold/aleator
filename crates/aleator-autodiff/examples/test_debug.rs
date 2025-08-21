@@ -1,3 +1,8 @@
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+#![allow(clippy::unwrap_used)]
+
 use aleator_autodiff::{
     GradientContext,
     api::Value,
@@ -66,14 +71,20 @@ fn main() {
     println!("\nGraph info:");
     println!("  Nodes: {}", graph.nodes.len());
     println!("  Parameters: {}", graph.num_parameters);
-    println!("  Outputs: {}", graph.outputs.len());
+    let output_count = match &graph.pattern {
+        aleator_autodiff::compiler::shared::ir::ComputationPattern::DirectOutput { .. } => 1,
+        aleator_autodiff::compiler::shared::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
+            log_pdf_terms.len()
+        }
+    };
+    println!("  Outputs: {output_count}");
 
     println!("\nNodes:");
     for (id, node) in &graph.nodes {
         println!("  {id:?}: {node:?}");
     }
 
-    println!("\nOutputs: {:?}", graph.outputs);
+    println!("\nPattern: {:?}", graph.pattern);
 
     println!("\n=== Validating graph ===");
     match graph.validate() {

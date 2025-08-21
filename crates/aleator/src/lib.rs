@@ -14,7 +14,8 @@ pub use aleator_diagnostics as diagnostics;
 pub use aleator_forward as forward_sampling;
 // Re-export linear algebra from aleator-linalg
 pub use aleator_linalg as linalg;
-// Re-export SIMD optimizations from aleator-simd
+// Re-export SIMD optimizations from aleator-simd (only when feature enabled)
+#[cfg(feature = "simd")]
 pub use aleator_simd as simd;
 // Re-export SMC from aleator-smc
 pub use aleator_smc as smc;

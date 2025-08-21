@@ -3,6 +3,11 @@
 //! These tests verify that models are correctly defined and that the
 //! Program trait works as expected with `GradientContext`.
 
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+
 use aleator_autodiff::compiler::shared::ir::ComputationPattern;
 use aleator_autodiff::{
     GradientContext,
@@ -101,13 +106,13 @@ fn test_model_with_value_operations() {
 
     // These should work with immediate values
     let sum = a + b;
-    assert_eq!(sum.as_f64(), 5.0);
+    assert!((sum.as_f64() - 5.0).abs() < 1e-10);
 
     let product = a * b;
-    assert_eq!(product.as_f64(), 6.0);
+    assert!((product.as_f64() - 6.0).abs() < 1e-10);
 
     let division = b / a;
-    assert_eq!(division.as_f64(), 1.5);
+    assert!((division.as_f64() - 1.5).abs() < 1e-10);
 
     let sqrt_val = a.sqrt(None);
     assert!((sqrt_val.as_f64() - 2.0_f64.sqrt()).abs() < 1e-10);
@@ -140,6 +145,6 @@ fn test_model_parameter_count() {
             assert!(!log_pdf_terms.is_empty(), "Should have log PDF terms");
             println!("Number of log PDF terms: {}", log_pdf_terms.len());
         }
-        _ => panic!("Expected LogProbAccumulation pattern"),
+        ComputationPattern::DirectOutput { .. } => panic!("Expected LogProbAccumulation pattern"),
     }
 }

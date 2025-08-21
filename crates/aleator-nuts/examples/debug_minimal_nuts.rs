@@ -1,5 +1,10 @@
 //! Minimal test to debug NUTS sampler basic behavior
 
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+
 use aleator_autodiff::{GradientContext, api::Normal};
 use aleator_core::{ContextError, Program, auto};
 use aleator_nuts::{LogProbabilityModel, integration::NUTSAutodiffAdapter};
@@ -31,7 +36,7 @@ fn main() {
         let params = aleator_linalg::ParameterVector::from_slice(&[x]);
         match adapter.log_prob_and_gradient(&params) {
             Ok((log_p, grad)) => {
-                let expected_log_p = -0.5 * (2.0 * std::f64::consts::PI).ln() - 0.5 * x * x;
+                let expected_log_p = (-0.5f64).mul_add((2.0 * std::f64::consts::PI).ln(), -(0.5 * x * x));
                 let expected_grad = -x;
 
                 println!(
@@ -53,7 +58,7 @@ fn main() {
                     );
                 }
             }
-            Err(e) => println!("x={:6.2}: ERROR: {}", x, e),
+            Err(e) => println!("x={x:6.2}: ERROR: {e}"),
         }
     }
 
@@ -78,8 +83,8 @@ fn main() {
             let std_dev = variance.sqrt();
 
             println!("Samples: {}", samples.len());
-            println!("Mean: {:.6} (expected: 0.0)", mean);
-            println!("Std:  {:.6} (expected: 1.0)", std_dev);
+            println!("Mean: {mean:.6} (expected: 0.0)");
+            println!("Std:  {std_dev:.6} (expected: 1.0)");
 
             // Check diagnostics
             let diagnostics = results.diagnostics();
@@ -99,6 +104,6 @@ fn main() {
                 println!("❌ Standard deviation error too large: {:.3}", (std_dev - 1.0).abs());
             }
         }
-        Err(e) => println!("❌ Sampling failed: {}", e),
+        Err(e) => println!("❌ Sampling failed: {e}"),
     }
 }

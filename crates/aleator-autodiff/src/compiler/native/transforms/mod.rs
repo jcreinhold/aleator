@@ -4,7 +4,7 @@
 pub mod scalar;
 
 /// SIMD batch transform processing implementations.
-pub mod simd;
+pub mod batch;
 
+pub use batch::BatchTransforms;
 pub use scalar::ScalarTransforms;
-pub use simd::BatchTransforms;

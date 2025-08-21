@@ -131,7 +131,7 @@ impl JitCompiler {
                 inner: Arc::new(cached.function.clone()),
                 num_parameters: graph.num_parameters,
                 optimization_level: self.optimization_level,
-                parameter_constraints: parameter_constraints.clone(),
+                parameter_constraints,
             })
         } else {
             // No cache - compile directly
@@ -149,7 +149,7 @@ impl JitCompiler {
 
     /// Get cache statistics if caching is enabled.
     pub fn cache_stats(&self) -> Option<crate::runtime::cache::CacheStats> {
-        self.cache.as_ref().map(|c| c.stats())
+        None // Cache disabled
     }
 
     /// Clear the function cache if enabled.
@@ -173,10 +173,10 @@ impl JitCompiler {
         let mut constraints = vec![Constraint::Unconstrained; graph.num_parameters];
 
         for node in graph.nodes.values() {
-            if let Node::Parameter { index, constraint } = node {
-                if *index < constraints.len() {
-                    constraints[*index] = *constraint;
-                }
+            if let Node::Parameter { index, constraint } = node
+                && *index < constraints.len()
+            {
+                constraints[*index] = *constraint;
             }
         }
 
@@ -241,7 +241,11 @@ impl CompiledFunction {
     /// This applies the appropriate transforms based on parameter constraints:
     /// - Unconstrained: identity (no transform)
     /// - Positive: exp transform
-    /// - UnitInterval: sigmoid transform
+    /// - `UnitInterval`: sigmoid transform
+    ///
+    /// # Panics
+    ///
+    /// Panics if the parameter count doesn't match the expected number.
     pub fn transform_to_constrained(&self, unconstrained_params: &[f64]) -> Vec<f64> {
         assert_eq!(
             unconstrained_params.len(),
@@ -267,7 +271,11 @@ impl CompiledFunction {
     /// This applies the inverse transforms:
     /// - Unconstrained: identity (no transform)
     /// - Positive: log transform
-    /// - UnitInterval: logit transform
+    /// - `UnitInterval`: logit transform
+    ///
+    /// # Panics
+    ///
+    /// Panics if the parameter count doesn't match the expected number.
     pub fn transform_to_unconstrained(&self, constrained_params: &[f64]) -> Vec<f64> {
         assert_eq!(
             constrained_params.len(),
@@ -332,7 +340,7 @@ mod tests {
         let x = builder.add_parameter(0, Constraint::Unconstrained);
         let two = builder.add_constant(2.0);
         let y = builder.add_operation(OpType::Add, vec![x, two]);
-        builder.mark_output(y);
+        builder.mark_as_direct_output(y);
 
         let graph = builder.build().unwrap();
         let compiled = compiler.compile_graph(&graph).unwrap();

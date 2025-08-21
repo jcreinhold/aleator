@@ -86,7 +86,7 @@ impl GraphCompiledGradient {
     /// Compute Jacobian matrix for models with multiple outputs.
     /// Only available in forward mode.
     ///
-    /// # Panics  
+    /// # Panics
     /// Panics if not compiled in forward mode.
     pub fn compute_jacobian(&self, params: &[f64]) -> (Vec<f64>, Vec<Vec<f64>>) {
         assert_eq!(

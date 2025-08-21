@@ -5,6 +5,7 @@
 #![allow(clippy::unwrap_used)]
 
 use aleator::linalg::CovarianceMatrix;
+#[cfg(feature = "simd")]
 use aleator::simd;
 use std::time::Instant;
 
@@ -16,6 +17,7 @@ fn main() {
     profile_matrix_operations();
 
     // Test 2: Profile ln operations with SIMD
+    #[cfg(feature = "simd")]
     profile_ln_operations();
 }
 
@@ -55,6 +57,7 @@ fn profile_matrix_operations() {
     println!();
 }
 
+#[cfg(feature = "simd")]
 fn profile_ln_operations() {
     println!("ln Operations (SIMD vs Scalar):");
     println!("-------------------------------");

@@ -285,7 +285,7 @@ pub trait LogProbabilityModel: Send {
 /// # Errors
 ///
 /// Returns error if sampling fails or Cholesky decomposition fails
-fn sample_momentum(mass_matrix: &CovarianceMatrix, rng: &mut Rng) -> NutsResult<ParameterVector> {
+pub fn sample_momentum(mass_matrix: &CovarianceMatrix, rng: &mut Rng) -> NutsResult<ParameterVector> {
     let dim = mass_matrix.dim();
 
     // Sample standard normal values

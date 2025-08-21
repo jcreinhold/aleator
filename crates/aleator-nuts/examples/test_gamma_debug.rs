@@ -1,3 +1,8 @@
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+
 use aleator_autodiff::GradientContext;
 use aleator_autodiff::api::distributions::gamma;
 use aleator_autodiff::api::values::Value;
@@ -22,7 +27,10 @@ impl Program<GradientContext> for SimpleGamma {
 
 fn main() {
     // Test with simple gamma
-    let model = SimpleGamma { alpha: 2.0, beta: 1.0 };
+    let model = SimpleGamma {
+        alpha: 2.0f64,
+        beta: 1.0f64,
+    };
 
     // Record model
     let mut ctx = GradientContext::new_recording();
@@ -43,12 +51,12 @@ fn main() {
     let compiled = compiler.compile_graph(&graph).unwrap();
 
     // Test at unconstrained value 0 -> constrained value exp(0) = 1
-    let params = vec![0.0];
+    let params = vec![0.0f64];
     let (log_prob, gradients) = compiled.compute(&params);
 
     println!("At unconstrained x=0 (constrained lambda=exp(0)=1):");
-    println!("  Log prob: {}", log_prob);
-    println!("  Gradient: {:?}", gradients);
+    println!("  Log prob: {log_prob}");
+    println!("  Gradient: {gradients:?}");
 
     // For Gamma(2, 1), at lambda=1:
     // log p(lambda) = (alpha-1)*log(lambda) - beta*lambda + const
@@ -58,10 +66,10 @@ fn main() {
     // So total log prob = -1 + const (where const = alpha*log(beta) - log_gamma(alpha))
 
     // log_gamma(2) = log(1!) = log(1) = 0
-    let const_term = 2.0 * 1.0_f64.ln() - 0.0;
+    let const_term = 2.0f64.mul_add(1.0_f64.ln(), -0.0);
     let expected_log_prob = -1.0 + const_term + 0.0; // Last 0.0 is log Jacobian
 
-    println!("  Expected log prob: {}", expected_log_prob);
+    println!("  Expected log prob: {expected_log_prob}");
 
     // Gradient should include both the prior gradient and Jacobian gradient
     // d/dx log p(exp(x)) = d/d(lambda) log p(lambda) * exp(x) + 1
@@ -71,18 +79,18 @@ fn main() {
     println!("  Expected gradient: 1.0");
 
     // Test at unconstrained value 1 -> constrained value exp(1) ≈ 2.718
-    let params = vec![1.0];
+    let params = vec![1.0f64];
     let (log_prob, gradients) = compiled.compute(&params);
 
     println!("\nAt unconstrained x=1 (constrained lambda=exp(1)≈2.718):");
-    println!("  Log prob: {}", log_prob);
-    println!("  Gradient: {:?}", gradients);
+    println!("  Log prob: {log_prob}");
+    println!("  Gradient: {gradients:?}");
 
     let lambda = 1.0_f64.exp();
-    let expected_log_prob = (2.0 - 1.0) * lambda.ln() - 1.0 * lambda + const_term + 1.0; // Last 1.0 is log Jacobian
+    let expected_log_prob = (2.0f64 - 1.0f64).mul_add(lambda.ln(), -(1.0f64 * lambda)) + const_term + 1.0f64; // Last 1.0 is log Jacobian
     let prior_grad = (2.0 - 1.0) / lambda - 1.0;
-    let expected_grad = prior_grad * lambda + 1.0; // Chain rule + Jacobian
+    let expected_grad = prior_grad.mul_add(lambda, 1.0); // Chain rule + Jacobian
 
-    println!("  Expected log prob: {}", expected_log_prob);
-    println!("  Expected gradient: {}", expected_grad);
+    println!("  Expected log prob: {expected_log_prob}");
+    println!("  Expected gradient: {expected_grad}");
 }

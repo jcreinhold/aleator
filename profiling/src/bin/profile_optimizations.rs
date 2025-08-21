@@ -4,8 +4,11 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::unwrap_used)]
 
+#[cfg(feature = "simd")]
 use aleator::linalg::CovarianceMatrix;
+#[cfg(feature = "simd")]
 use aleator::simd;
+#[cfg(feature = "simd")]
 use std::time::Instant;
 
 fn main() {
@@ -13,12 +16,15 @@ fn main() {
     println!("===================================\n");
 
     // Test 1: Matrix solve with workspace pooling
+    #[cfg(feature = "simd")]
     profile_matrix_solve();
 
     // Test 2: SIMD ln operations
+    #[cfg(feature = "simd")]
     profile_simd_ln();
 }
 
+#[cfg(feature = "simd")]
 fn profile_matrix_solve() {
     println!("Matrix Solve (with workspace pooling):");
     println!("--------------------------------------");
@@ -50,6 +56,7 @@ fn profile_matrix_solve() {
     println!();
 }
 
+#[cfg(feature = "simd")]
 fn profile_simd_ln() {
     println!("SIMD ln operations (M4 MacBook NEON):");
     println!("--------------------------------------");

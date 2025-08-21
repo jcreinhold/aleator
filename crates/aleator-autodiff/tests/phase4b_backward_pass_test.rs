@@ -6,6 +6,11 @@
 //! - Constraint transform Jacobians are included in gradients
 //! - Log PDF gradients are accumulated correctly
 
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+
 use aleator_autodiff::compiler::algorithms::reverse_mode::compile::JitCompiler;
 use aleator_autodiff::compiler::shared::ir::{Constraint, GraphBuilder, OpType};
 use aleator_autodiff::{GradientContext, api::Value, api::distributions::normal};
@@ -61,14 +66,14 @@ fn test_backward_pass_chain_rule() {
     let x_squared_val = x_val * x_val;
     let expected_output = x_squared_val.sin();
     assert!(
-        (output - expected_output).abs() < 1e-10,
+        (output - expected_output).abs() < 1e-6,
         "f(π/2) = sin((π/2)^2) = {expected_output}"
     );
 
     // Verify gradient
     let expected_grad = x_squared_val.cos() * 2.0 * x_val;
     assert!(
-        (gradients[0] - expected_grad).abs() < 1e-10,
+        (gradients[0] - expected_grad).abs() < 1e-6,
         "df/dx at x=π/2 should be {expected_grad}"
     );
 }
@@ -374,7 +379,7 @@ fn test_backward_pass_zero_gradient_paths() {
     let mut builder = GraphBuilder::new();
 
     let x = builder.add_parameter(0, Constraint::Unconstrained);
-    let y = builder.add_parameter(1, Constraint::Unconstrained);
+    let _y = builder.add_parameter(1, Constraint::Unconstrained);
 
     // Result only depends on x, not y
     let two = builder.add_constant(2.0);

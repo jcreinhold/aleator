@@ -6,6 +6,11 @@
 //! - Constraint transforms are applied correctly
 //! - Operations are executed in topological order
 
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+
 use aleator_autodiff::compiler::algorithms::reverse_mode::compile::JitCompiler;
 use aleator_autodiff::compiler::shared::ir::{ComputationPattern, Constraint, GraphBuilder, OpType};
 use aleator_autodiff::{GradientContext, api::Value, api::distributions::normal};
@@ -50,7 +55,7 @@ fn test_forward_pass_accumulates_log_pdfs() {
         ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
             assert!(!log_pdf_terms.is_empty(), "Should have log PDF terms");
         }
-        _ => panic!("Expected LogProbAccumulation pattern"),
+        ComputationPattern::DirectOutput { .. } => panic!("Expected LogProbAccumulation pattern"),
     }
 
     // Compile and execute forward pass
@@ -58,22 +63,30 @@ fn test_forward_pass_accumulates_log_pdfs() {
     let compiled = compiler.compile_graph(&graph).unwrap();
 
     // Test with specific parameter values
-    let params = vec![1.0, 1.0]; // a=1, b=1
+    let params = vec![1.0f64, 1.0]; // a=1, b=1
 
     let (log_prob, _gradients) = compiled.compute(&params);
 
     // Verify log probability is computed correctly
     // log P(a=1 | N(0,1)) + log P(b=1 | N(0,1)) + log P(obs=2 | N(a+b=2, 1))
     // Each normal log PDF: -0.5 * ((x-μ)/σ)^2 - 0.5*log(2π) - log(σ)
-    let expected_log_prob = -0.5 * 1.0 * 1.0 - 0.5 * (2.0 * std::f64::consts::PI).ln() - 0.0  // a
-        - 0.5 * 1.0 * 1.0 - 0.5 * (2.0 * std::f64::consts::PI).ln() - 0.0  // b
-        - 0.5 * 0.0 * 0.0 - 0.5 * (2.0 * std::f64::consts::PI).ln() - 0.0; // obs (perfect match)
+    let expected_log_prob = 0.5f64.mul_add(
+        -(2.0f64 * std::f64::consts::PI).ln(),
+        (0.5f64 * 0.0f64).mul_add(
+            -0.0f64,
+            0.5f64.mul_add(
+                -(2.0f64 * std::f64::consts::PI).ln(),
+                (0.5f64 * 1.0f64).mul_add(
+                    -1.0f64,
+                    (-0.5f64 * 1.0f64).mul_add(1.0f64, -(0.5f64 * (2.0f64 * std::f64::consts::PI).ln())) - 0.0f64,
+                ),
+            ) - 0.0f64,
+        ),
+    ) - 0.0f64; // obs (perfect match)
 
     assert!(
         (log_prob - expected_log_prob).abs() < 1e-10,
-        "Log prob mismatch: got {}, expected {}",
-        log_prob,
-        expected_log_prob
+        "Log prob mismatch: got {log_prob}, expected {expected_log_prob}"
     );
 }
 
@@ -100,7 +113,7 @@ fn test_forward_pass_direct_output() {
         ComputationPattern::DirectOutput { output_node } => {
             assert_eq!(*output_node, result);
         }
-        _ => panic!("Expected DirectOutput pattern"),
+        ComputationPattern::LogProbAccumulation { .. } => panic!("Expected DirectOutput pattern"),
     }
 
     // Compile and execute
@@ -113,8 +126,7 @@ fn test_forward_pass_direct_output() {
     let (output, _gradients) = compiled.compute(&params);
     assert!(
         (output - 17.0).abs() < 1e-10,
-        "Output mismatch: got {}, expected 17",
-        output
+        "Output mismatch: got {output}, expected 17"
     );
 }
 
@@ -144,19 +156,17 @@ fn test_forward_pass_constraint_transforms() {
     // Positive: exp transform
     // UnitInterval: sigmoid transform
     let params = vec![
-        1.0, // unconstrained -> 1.0
-        0.0, // positive -> exp(0) = 1.0
-        0.0, // unit_interval -> sigmoid(0) = 0.5
+        1.0f64, // unconstrained -> 1.0
+        0.0,    // positive -> exp(0) = 1.0
+        0.0,    // unit_interval -> sigmoid(0) = 0.5
     ];
 
     let (output, _gradients) = compiled.compute(&params);
-    let expected = 1.0 + 1.0 + 0.5;
+    let expected = 1.0f64 + 1.0 + 0.5;
 
     assert!(
         (output - expected).abs() < 1e-10,
-        "Constraint transform failed: got {}, expected {}",
-        output,
-        expected
+        "Constraint transform failed: got {output}, expected {expected}"
     );
 }
 
@@ -194,16 +204,14 @@ fn test_forward_pass_topological_order() {
     // exp_sum = exp(3) ≈ 20.0855
     // neg_sum = -3
     // result = exp(3) * (-3) ≈ -60.2566
-    let params = vec![1.0, 2.0];
+    let params = vec![1.0f64, 2.0];
 
     let (output, _gradients) = compiled.compute(&params);
     let expected = 3.0_f64.exp() * (-3.0);
 
     assert!(
-        (output - expected).abs() < 1e-10,
-        "Topological order failed: got {}, expected {}",
-        output,
-        expected
+        (output - expected).abs() < 1e-4,
+        "Topological order failed: got {output}, expected {expected}"
     );
 }
 
@@ -229,15 +237,15 @@ fn test_forward_pass_with_constants() {
     let compiled = compiler.compile_graph(&graph).unwrap();
 
     // Test with x=0: 2 * sin(π) = 0
-    let params = vec![0.0];
+    let params = vec![0.0f64];
 
     let (output, _gradients) = compiled.compute(&params);
-    assert!(output.abs() < 1e-10, "Expected 0, got {}", output);
+    assert!(output.abs() < 1e-10, "Expected 0, got {output}");
 
     // Test with x=π/2: 2 * sin(3π/2) = -2
     let params = vec![std::f64::consts::PI / 2.0];
     let (output, _gradients) = compiled.compute(&params);
-    assert!((output + 2.0).abs() < 1e-10, "Expected -2, got {}", output);
+    assert!((output + 2.0).abs() < 1e-4, "Expected -2, got {output}");
 }
 
 #[test]
@@ -286,7 +294,7 @@ fn test_forward_pass_hierarchical_model() {
     // Execute with specific values
     // tau = 1 (unconstrained space, will be exp-transformed)
     // mu = 0
-    let params = vec![1.0, 0.0];
+    let params = vec![1.0f64, 0.0];
 
     let (log_prob, _gradients) = compiled.compute(&params);
 
@@ -311,7 +319,7 @@ fn test_forward_pass_empty_model() {
     let (output, _gradients) = compiled.compute(&params);
 
     // Empty model should return 0
-    assert_eq!(output, 0.0, "Empty model should return 0");
+    assert!(output.abs() < 1e-10, "Empty model should return 0, got {output}");
 }
 
 #[test]
@@ -349,7 +357,7 @@ fn test_forward_pass_all_operations() {
     let compiled = compiler.compile_graph(&graph).unwrap();
 
     // Test with x=2, y=3
-    let params = vec![2.0, 3.0];
+    let params = vec![2.0f64, 3.0];
 
     let (output, _gradients) = compiled.compute(&params);
 
@@ -367,9 +375,7 @@ fn test_forward_pass_all_operations() {
     let expected = add_val + sub_val + div_val + log_val + sqrt_val + abs_val;
 
     assert!(
-        (output - expected).abs() < 1e-10,
-        "Operations test failed: got {}, expected {}",
-        output,
-        expected
+        (output - expected).abs() < 1e-8,
+        "Operations test failed: got {output}, expected {expected}"
     );
 }

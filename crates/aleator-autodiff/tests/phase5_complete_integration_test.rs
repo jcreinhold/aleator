@@ -6,7 +6,14 @@
 //! - Hamiltonian dynamics can be simulated
 //! - Log probability and gradients match analytical solutions
 
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+#![allow(clippy::many_single_char_names)]
+
 use aleator_autodiff::api::Value;
+use aleator_autodiff::compiler::CompilerConfig;
 use aleator_autodiff::compiler::algorithms::reverse_mode::compile::JitCompiler;
 use aleator_autodiff::{
     GradientContext,
@@ -36,10 +43,10 @@ impl Program<GradientContext> for GaussianModel {
 #[test]
 fn test_gaussian_posterior_gradient() {
     // Gaussian conjugate posterior - we know the exact gradient
-    let prior_mean = 0.0;
-    let prior_std = 1.0;
-    let obs_std = 1.0;
-    let observation = 2.0;
+    let prior_mean = 0.0f64;
+    let prior_std = 1.0f64;
+    let obs_std = 1.0f64;
+    let observation = 2.0f64;
 
     let model = GaussianModel {
         prior_mean,
@@ -65,13 +72,16 @@ fn test_gaussian_posterior_gradient() {
     let compiled = compiler.compile_graph(&graph).unwrap();
 
     // Test gradient at different points
-    for mu_val in &[0.0, 0.5, 1.0, 1.5, 2.0] {
+    for mu_val in &[0.0f64, 0.5, 1.0, 1.5, 2.0] {
         let params = vec![*mu_val];
         let (log_prob, gradients) = compiled.compute(&params);
 
         // Analytical gradient: d/dmu log P(mu, obs) = -(mu - prior_mean)/prior_std^2 + (obs - mu)/obs_std^2
-        let expected_grad =
-            -(mu_val - prior_mean) / (prior_std * prior_std) + (observation - mu_val) / (obs_std * obs_std);
+        let prior_variance = prior_std * prior_std;
+        let obs_variance = obs_std * obs_std;
+        let prior_term = -(mu_val - prior_mean) / prior_variance;
+        let obs_term = (observation - mu_val) / obs_variance;
+        let expected_grad = prior_term + obs_term;
 
         assert!(
             (gradients[0] - expected_grad).abs() < 1e-10,
@@ -82,7 +92,7 @@ fn test_gaussian_posterior_gradient() {
         );
 
         // Verify log probability is finite
-        assert!(log_prob.is_finite(), "Log prob should be finite at mu={}", mu_val);
+        assert!(log_prob.is_finite(), "Log prob should be finite at mu={mu_val}");
     }
 }
 
@@ -111,28 +121,28 @@ fn test_hamiltonian_dynamics_simulation() {
     let compiled = compiler.compile_graph(&graph).unwrap();
 
     // Simulate one step of Hamiltonian dynamics
-    let mut position = vec![0.0]; // Start at mu=0
-    let mut momentum = vec![1.0]; // Initial momentum
-    let step_size = 0.01;
+    let mut position = vec![0.0f64]; // Start at mu=0
+    let mut momentum = [1.0f64]; // Initial momentum
+    let step_size = 0.01f64;
 
     // Leapfrog integration step
     // 1. Half step for momentum
     let (_, gradients) = compiled.compute(&position);
-    momentum[0] += 0.5 * step_size * gradients[0];
+    momentum[0] += 0.5f64 * step_size * gradients[0];
 
     // 2. Full step for position
     position[0] += step_size * momentum[0];
 
     // 3. Half step for momentum
     let (_, gradients) = compiled.compute(&position);
-    momentum[0] += 0.5 * step_size * gradients[0];
+    momentum[0] += 0.5f64 * step_size * gradients[0];
 
     // Verify energy is approximately conserved
-    let (initial_log_prob, _) = compiled.compute(&vec![0.0]);
+    let (initial_log_prob, _) = compiled.compute(&[0.0f64]);
     let (final_log_prob, _) = compiled.compute(&position);
 
-    let initial_energy = -initial_log_prob + 0.5 * 1.0 * 1.0; // -log_prob + kinetic
-    let final_energy = -final_log_prob + 0.5 * momentum[0] * momentum[0];
+    let initial_energy = (0.5f64 * 1.0).mul_add(1.0f64, -initial_log_prob); // -log_prob + kinetic
+    let final_energy = (0.5f64 * momentum[0]).mul_add(momentum[0], -final_log_prob);
 
     // Energy should be approximately conserved (small error due to discretization)
     assert!(
@@ -165,15 +175,15 @@ fn test_hierarchical_model_compilation() {
 
             // Individual effects
             for i in 0..self.observations.len() {
-                let effect = ctx.sample(format!("effect_{}", i), &normal(group_mean, group_std))?;
-                ctx.observe(format!("obs_{}", i), &normal(effect, 1.0), self.observations[i])?;
+                let effect = ctx.sample(format!("effect_{i}"), &normal(group_mean, group_std))?;
+                ctx.observe(format!("obs_{i}"), &normal(effect, 1.0), self.observations[i])?;
             }
 
             Ok(())
         }
     }
 
-    let observations = vec![1.2, 0.8, 1.5, 0.9, 1.1];
+    let observations = vec![1.2f64, 0.8, 1.5, 0.9, 1.1];
     let model = HierarchicalModel {
         observations: observations.clone(),
     };
@@ -192,20 +202,16 @@ fn test_hierarchical_model_compilation() {
 
     // Graph should have correct number of parameters
     let num_params = 2 + observations.len(); // group_mean, group_tau, + individual effects
-    assert_eq!(
-        graph.num_parameters, num_params,
-        "Should have {} parameters",
-        num_params
-    );
+    assert_eq!(graph.num_parameters, num_params, "Should have {num_params} parameters");
 
     // Compile
     let mut compiler = JitCompiler::new();
     let compiled = compiler.compile_graph(&graph).unwrap();
 
     // Test with reasonable parameter values
-    let mut params = vec![0.0; num_params];
-    params[0] = 1.0; // group_mean near empirical mean
-    params[1] = 0.0; // group_tau (unconstrained, will be exp-transformed)
+    let mut params = vec![0.0f64; num_params];
+    params[0] = 1.0f64; // group_mean near empirical mean
+    params[1] = 0.0f64; // group_tau (unconstrained, will be exp-transformed)
 
     let (log_prob, gradients) = compiled.compute(&params);
 
@@ -214,7 +220,7 @@ fn test_hierarchical_model_compilation() {
     assert!(log_prob < 0.0, "Log prob should be negative");
 
     for (i, &grad) in gradients.iter().enumerate() {
-        assert!(grad.is_finite(), "Gradient {} should be finite", i);
+        assert!(grad.is_finite(), "Gradient {i} should be finite");
     }
 }
 
@@ -237,7 +243,7 @@ fn test_linear_regression_model() {
 
             for (i, (&x, &y)) in self.x_values.iter().zip(&self.y_values).enumerate() {
                 let mean = intercept + slope * Value::immediate(x);
-                ctx.observe(format!("obs_{}", i), &normal(mean, sigma), y)?;
+                ctx.observe(format!("obs_{i}"), &normal(mean, sigma), y)?;
             }
 
             Ok(())
@@ -245,8 +251,8 @@ fn test_linear_regression_model() {
     }
 
     // Data: y = 2 + 3*x + noise
-    let x_values = vec![0.0, 1.0, 2.0, 3.0, 4.0];
-    let y_values = vec![2.1, 5.2, 7.9, 11.1, 13.8];
+    let x_values = vec![0.0f64, 1.0, 2.0, 3.0, 4.0];
+    let y_values = vec![2.1f64, 5.2, 7.9, 11.1, 13.8];
 
     let model = LinearRegression { x_values, y_values };
 
@@ -265,7 +271,7 @@ fn test_linear_regression_model() {
     let compiled = compiler.compile_graph(&graph).unwrap();
 
     // Test at true parameters
-    let params = vec![2.0, 3.0, 0.0]; // intercept=2, slope=3, sigma=exp(0)=1
+    let params = vec![2.0f64, 3.0, 0.0]; // intercept=2, slope=3, sigma=exp(0)=1
     let (log_prob, gradients) = compiled.compute(&params);
 
     // Near true parameters, gradients should be small
@@ -325,11 +331,11 @@ fn test_model_with_transformations() {
     }
 
     let graph = ctx.build_graph().unwrap();
-    let mut compiler = JitCompiler::new();
+    let mut compiler = JitCompiler::with_config(CompilerConfig::debug());
     let compiled = compiler.compile_graph(&graph).unwrap();
 
     // Test gradient computation
-    let params = vec![0.0, 0.0]; // a=0, b=exp(0)=1
+    let params = vec![0.0f64, 0.0]; // a=0, b=exp(0)=1
     let (log_prob, gradients) = compiled.compute(&params);
 
     // Verify all values are finite
@@ -381,15 +387,15 @@ fn test_gradient_accumulation_correctness() {
     let compiled = compiler.compile_graph(&graph).unwrap();
 
     // Compute gradient numerically for comparison
-    let x_val = 0.5;
-    let eps = 1e-7;
+    let x_val = 0.5f64;
+    let eps = 1e-7f64;
 
-    let (log_prob_plus, _) = compiled.compute(&vec![x_val + eps]);
-    let (log_prob_minus, _) = compiled.compute(&vec![x_val - eps]);
-    let numerical_grad = (log_prob_plus - log_prob_minus) / (2.0 * eps);
+    let (log_prob_plus, _) = compiled.compute(&[x_val + eps]);
+    let (log_prob_minus, _) = compiled.compute(&[x_val - eps]);
+    let numerical_grad = (log_prob_plus - log_prob_minus) / (2.0f64 * eps);
 
     // Compute analytical gradient
-    let (_, gradients) = compiled.compute(&vec![x_val]);
+    let (_, gradients) = compiled.compute(&[x_val]);
 
     // Should match within numerical precision
     assert!(

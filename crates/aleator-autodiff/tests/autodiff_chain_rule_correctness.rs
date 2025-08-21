@@ -72,7 +72,7 @@ fn test_chain_rule_simple_composition() {
         let sin_x_squared = builder.add_operation(OpType::Sin, vec![x_squared]);
 
         // Set as direct function output (no probability wrapper)
-        builder.mark_output(sin_x_squared);
+        builder.mark_as_direct_output(sin_x_squared);
 
         let graph = builder.build().expect("Failed to build graph");
 
@@ -124,7 +124,7 @@ fn test_chain_rule_triple_composition() {
         let exp_sin_ln_x = builder.add_operation(OpType::Exp, vec![sin_ln_x]);
 
         // Set as direct function output
-        builder.mark_output(exp_sin_ln_x);
+        builder.mark_as_direct_output(exp_sin_ln_x);
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
@@ -170,7 +170,7 @@ fn test_chain_rule_reciprocal_composition() {
         let recip_sin_x = builder.add_operation(OpType::Div, vec![one, sin_x_node]);
 
         // Set as direct function output
-        builder.mark_output(recip_sin_x);
+        builder.mark_as_direct_output(recip_sin_x);
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
@@ -222,7 +222,7 @@ fn test_chain_rule_power_composition() {
         let cubed = builder.add_operation(OpType::Mul, vec![squared, x_squared_plus_one]);
 
         // Set as direct function output
-        builder.mark_output(cubed);
+        builder.mark_as_direct_output(cubed);
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
@@ -274,7 +274,7 @@ fn test_chain_rule_logarithmic_composition() {
         let ln_ln_x = builder.add_operation(OpType::Log, vec![ln_x]);
 
         // Set as direct function output
-        builder.mark_output(ln_ln_x);
+        builder.mark_as_direct_output(ln_ln_x);
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
@@ -309,7 +309,7 @@ fn test_chain_rule_near_zero() {
         let quotient = builder.add_operation(OpType::Div, vec![sin_x, x_node]);
 
         // Set as direct function output
-        builder.mark_output(quotient);
+        builder.mark_as_direct_output(quotient);
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
@@ -351,7 +351,7 @@ fn test_chain_rule_extreme_values() {
     let tanh_x = builder.add_operation(OpType::Div, vec![exp_2x_minus_1, exp_2x_plus_1]);
 
     // Set as direct function output
-    builder.mark_output(tanh_x);
+    builder.mark_as_direct_output(tanh_x);
 
     let graph = builder.build().expect("Failed to build graph");
     let config = ReverseModeConfig::default();
@@ -388,7 +388,7 @@ fn test_chain_rule_mathematical_identities() {
         }
 
         // Set as direct function output
-        builder.mark_output(result);
+        builder.mark_as_direct_output(result);
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
@@ -410,7 +410,7 @@ fn test_chain_rule_mathematical_identities() {
         let exp_x = builder.add_operation(OpType::Exp, vec![x_node]);
 
         // Set as direct function output
-        builder.mark_output(exp_x);
+        builder.mark_as_direct_output(exp_x);
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
@@ -431,7 +431,7 @@ fn test_chain_rule_mathematical_identities() {
         let ln_x = builder.add_operation(OpType::Log, vec![x_node]);
 
         // Set as direct function output
-        builder.mark_output(ln_x);
+        builder.mark_as_direct_output(ln_x);
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
@@ -452,7 +452,7 @@ fn test_chain_rule_mathematical_identities() {
         let sin_x = builder.add_operation(OpType::Sin, vec![x_node]);
 
         // Set as direct function output
-        builder.mark_output(sin_x);
+        builder.mark_as_direct_output(sin_x);
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
@@ -473,7 +473,7 @@ fn test_chain_rule_mathematical_identities() {
         let cos_x = builder.add_operation(OpType::Cos, vec![x_node]);
 
         // Set as direct function output
-        builder.mark_output(cos_x);
+        builder.mark_as_direct_output(cos_x);
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();

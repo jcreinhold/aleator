@@ -138,7 +138,7 @@ fn test_jit_compiler_compilation() {
         sum = builder.add_operation(OpType::Add, vec![sum, squared]);
     }
 
-    builder.mark_output(sum);
+    builder.mark_as_direct_output(sum);
     let graph = builder.build().unwrap();
 
     // Test compilation with different configs

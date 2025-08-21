@@ -5,7 +5,7 @@
 use fxhash::FxHashMap;
 
 use crate::api::GradientContext;
-use crate::compiler::shared::ir::{Graph, Node, NodeId};
+use crate::compiler::shared::ir::{ComputationPattern, Graph, Node, NodeId};
 use crate::infrastructure::errors::AutodiffError;
 
 /// Traces model execution to build computation graphs.
@@ -133,12 +133,18 @@ impl GraphTracer {
             }
         }
 
-        // Update deprecated outputs field for compatibility
-        #[allow(deprecated)]
-        {
-            for output in &mut graph.outputs {
-                if let Some(&replacement) = replacements.get(output) {
-                    *output = replacement;
+        // Update pattern outputs with replacements
+        match &mut graph.pattern {
+            ComputationPattern::DirectOutput { output_node } => {
+                if let Some(&replacement) = replacements.get(output_node) {
+                    *output_node = replacement;
+                }
+            }
+            ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
+                for term in log_pdf_terms {
+                    if let Some(&replacement) = replacements.get(term) {
+                        *term = replacement;
+                    }
                 }
             }
         }
@@ -231,7 +237,7 @@ mod tests {
         let op1 = builder.add_operation(crate::compiler::shared::ir::OpType::Add, vec![x, c1]);
         let op2 = builder.add_operation(crate::compiler::shared::ir::OpType::Add, vec![x, c2]);
         let op3 = builder.add_operation(crate::compiler::shared::ir::OpType::Add, vec![op1, op2]);
-        builder.mark_output(op3);
+        builder.mark_as_direct_output(op3);
 
         let mut graph = builder.build().unwrap();
         let initial_node_count = graph.nodes.len();

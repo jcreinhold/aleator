@@ -163,6 +163,10 @@ impl<P: Program<GradientContext> + Clone + Send + Sync + 'static> NUTSAutodiffAd
     ///
     /// This is a convenience method that runs the sampler and wraps the results
     /// to provide constrained samples by default.
+    ///
+    /// # Errors
+    ///
+    /// Returns error if sampler initialization fails or if sampling encounters numerical issues.
     pub fn sample(
         self,
         initial_position: ParameterVector,

@@ -5,7 +5,7 @@
 
 use fxhash::FxHashMap;
 
-use crate::compiler::shared::ir::{Graph, Node, NodeId, OpType};
+use crate::compiler::shared::ir::{ComputationPattern, Graph, Node, NodeId, OpType};
 
 /// Optimizes computation graphs for reverse-mode automatic differentiation.
 pub struct GraphOptimizer {
@@ -241,11 +241,7 @@ impl GraphOptimizer {
             }
         }
 
-        // Also update deprecated outputs field for compatibility
-        #[allow(deprecated)]
-        {
-            graph.outputs.retain(|id| graph.nodes.contains_key(id));
-        }
+        // No need to update deprecated outputs field anymore
 
         initial_count - graph.nodes.len()
     }
@@ -306,11 +302,18 @@ impl GraphOptimizer {
             }
 
             // Also update deprecated outputs field for compatibility
-            #[allow(deprecated)]
-            {
-                for output in &mut graph.outputs {
-                    if output == old_id {
-                        *output = *new_id;
+            // Update output references in the pattern
+            match &mut graph.pattern {
+                ComputationPattern::DirectOutput { output_node } => {
+                    if output_node == old_id {
+                        *output_node = *new_id;
+                    }
+                }
+                ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
+                    for term in log_pdf_terms {
+                        if term == old_id {
+                            *term = *new_id;
+                        }
                     }
                 }
             }
@@ -487,7 +490,7 @@ mod tests {
         let two = builder.add_constant(2.0);
         let three = builder.add_constant(3.0);
         let y = builder.add_operation(OpType::Mul, vec![two, three]);
-        builder.mark_output(y);
+        builder.mark_as_direct_output(y);
 
         let mut graph = builder.build().unwrap();
 
@@ -510,7 +513,7 @@ mod tests {
         let x = builder.add_parameter(0, Constraint::Unconstrained);
         let zero = builder.add_constant(0.0);
         let y = builder.add_operation(OpType::Mul, vec![x, zero]);
-        builder.mark_output(y);
+        builder.mark_as_direct_output(y);
 
         let mut graph = builder.build().unwrap();
 

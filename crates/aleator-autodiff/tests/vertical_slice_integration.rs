@@ -34,7 +34,7 @@ fn create_linear_model_graph() -> Graph {
     let y = builder.add_operation(OpType::Add, vec![two_x, three]);
 
     // Mark y as output
-    builder.mark_output(y);
+    builder.mark_as_direct_output(y);
 
     builder.build().unwrap()
 }
@@ -50,7 +50,7 @@ fn create_quadratic_model_graph() -> Graph {
     let x_squared = builder.add_operation(OpType::Mul, vec![x, x]);
 
     // Mark as output
-    builder.mark_output(x_squared);
+    builder.mark_as_direct_output(x_squared);
 
     builder.build().unwrap()
 }
@@ -130,7 +130,7 @@ fn test_slice_with_positive_constraint() {
     // Compute log(x)
     let log_x = builder.add_operation(OpType::Log, vec![x]);
 
-    builder.mark_output(log_x);
+    builder.mark_as_direct_output(log_x);
     let _graph = builder.build().unwrap();
 
     // TODO: Need to implement proper tracing with a model function
@@ -158,7 +158,7 @@ fn test_multiple_parameters() {
     let y = builder.add_parameter(1, Constraint::Unconstrained);
     let z = builder.add_operation(OpType::Add, vec![x, y]);
 
-    builder.mark_output(z);
+    builder.mark_as_direct_output(z);
     let _graph = builder.build().unwrap();
 
     // TODO: Need to implement proper tracing with a model function
@@ -184,7 +184,7 @@ fn test_chain_rule() {
     let x_squared = builder.add_operation(OpType::Mul, vec![x, x]);
     let sin_x_squared = builder.add_operation(OpType::Sin, vec![x_squared]);
 
-    builder.mark_output(sin_x_squared);
+    builder.mark_as_direct_output(sin_x_squared);
     let _graph = builder.build().unwrap();
 
     // TODO: Need to implement proper tracing with a model function
@@ -228,7 +228,7 @@ fn test_reverse_mode_optimization() {
     // z = y + 0 (should optimize to y)
     let z = builder.add_operation(OpType::Add, vec![x_times_one, zero]);
 
-    builder.mark_output(z);
+    builder.mark_as_direct_output(z);
     let _graph = builder.build().unwrap();
 
     // Test with optimization enabled
@@ -258,7 +258,7 @@ fn test_unit_interval_constraint() {
     let p = builder.add_parameter(0, Constraint::UnitInterval);
 
     // Just output the parameter value
-    builder.mark_output(p);
+    builder.mark_as_direct_output(p);
     let _graph = builder.build().unwrap();
 
     // TODO: Need to implement proper tracing with a model function

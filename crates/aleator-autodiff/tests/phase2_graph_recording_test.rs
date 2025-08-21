@@ -7,6 +7,11 @@
 //! - Observation log PDF operations
 //! - Correct marking of log PDF terms
 
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+
 use aleator_autodiff::api::Value;
 use aleator_autodiff::compiler::shared::ir::{ComputationPattern, Node, OpType};
 use aleator_autodiff::{
@@ -139,7 +144,9 @@ fn test_computation_pattern_marking() {
                 }
             }
         }
-        _ => panic!("Should use LogProbAccumulation pattern for probabilistic models"),
+        ComputationPattern::DirectOutput { .. } => {
+            panic!("Should use LogProbAccumulation pattern for probabilistic models")
+        }
     }
 }
 
@@ -253,7 +260,7 @@ fn test_graph_node_dependencies() {
             match node {
                 Node::Parameter { .. } => param_indices.push(i),
                 Node::Operation { .. } => operation_indices.push(i),
-                _ => {}
+                Node::Constant(_) => {}
             }
         }
     }

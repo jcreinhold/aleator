@@ -14,7 +14,21 @@ pub fn record_program_to_graph<P>(program: &P) -> Result<Graph, aleator_autodiff
 where
     P: Program<GradientContext>,
 {
-    let mut ctx = GradientContext::new_recording();
+    record_program_to_graph_with_seed(program, None)
+}
+
+/// Record a program to a computation graph with a specific seed for deterministic recording.
+///
+/// # Errors
+/// Returns error if program execution or graph construction fails
+pub fn record_program_to_graph_with_seed<P>(
+    program: &P,
+    seed: Option<u64>,
+) -> Result<Graph, aleator_autodiff::infrastructure::errors::AutodiffError>
+where
+    P: Program<GradientContext>,
+{
+    let mut ctx = GradientContext::new_recording_with_seed(seed);
 
     // The fundamental issue: We need to provide &mut GraphBuilder to Value::with_builder
     // while also passing &mut ctx to program.run(). Since GraphBuilder lives inside ctx,

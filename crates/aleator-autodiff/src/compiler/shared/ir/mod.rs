@@ -437,11 +437,11 @@ mod tests {
         let x = builder.add_parameter(0, Constraint::Unconstrained);
         let c = builder.add_constant(2.0);
         let y = builder.add_operation(OpType::Mul, vec![x, c]);
-        builder.mark_output(y);
+        builder.mark_as_direct_output(y);
 
         let graph = builder.build().unwrap();
         assert_eq!(graph.num_parameters, 1);
-        assert_eq!(graph.outputs.len(), 1);
+        assert!(matches!(graph.pattern, ComputationPattern::DirectOutput { .. }));
     }
 
     #[test]
@@ -452,7 +452,7 @@ mod tests {
         let b = builder.add_parameter(1, Constraint::Unconstrained);
         let c = builder.add_operation(OpType::Add, vec![a, b]);
         let d = builder.add_operation(OpType::Mul, vec![c, a]);
-        builder.mark_output(d);
+        builder.mark_as_direct_output(d);
 
         let graph = builder.build().unwrap();
         let order = graph.topological_order().unwrap();
@@ -475,7 +475,7 @@ mod tests {
         let used = builder.add_parameter(0, Constraint::Unconstrained);
         let unused = builder.add_parameter(1, Constraint::Unconstrained);
         let output = builder.add_operation(OpType::Exp, vec![used]);
-        builder.mark_output(output);
+        builder.mark_as_direct_output(output);
 
         let graph = builder.build().unwrap();
         let required = graph.required_nodes();

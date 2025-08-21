@@ -1,3 +1,8 @@
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+
 use aleator_autodiff::GradientContext;
 use aleator_autodiff::api::distributions::normal;
 use aleator_autodiff::api::values::Value;
@@ -57,7 +62,7 @@ fn main() {
     let epsilon = 1e-6;
 
     for i in 1..=10 {
-        let x = i as f64 * 0.5;
+        let x = f64::from(i) * 0.5;
 
         // Get autodiff gradient
         let (f_x, grad) = compiled.compute(&[x]);
@@ -70,15 +75,12 @@ fn main() {
 
         let error = (autodiff_grad - finite_diff_grad).abs();
 
-        println!(
-            "{:10.4} | {:12.6} | {:12.6} | {:12.6} | {:12.2e}",
-            x, f_x, autodiff_grad, finite_diff_grad, error
-        );
+        println!("{x:10.4} | {f_x:12.6} | {autodiff_grad:12.6} | {finite_diff_grad:12.6} | {error:12.2e}");
     }
 
     println!("\nManual gradient check at x=1.0:");
     let x = 1.0;
-    let (log_p, grad) = compiled.compute(&[x]);
+    let (_log_p, grad) = compiled.compute(&[x]);
 
     // For x=1 (no transform since we have large variance prior)
     // Prior: N(x | 0, 1000) ≈ constant (negligible contribution)

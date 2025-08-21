@@ -4,14 +4,18 @@
 //! determining a good initial step size before dual averaging adaptation begins.
 //! This prevents poor initialization that can cause dual averaging to fail.
 
-use crate::dynamics::{HamiltonianState, LeapfrogIntegrator, LogProbabilityModel};
+use crate::dynamics::{HamiltonianState, LeapfrogIntegrator, LogProbabilityModel, hamiltonian::sample_momentum};
 use crate::error::{NutsError, NutsResult};
-use aleator_linalg::CovarianceMatrix;
+use aleator_linalg::{CovarianceMatrix, ParameterVector};
+use fastrand::Rng;
 use tracing::{debug, trace};
 
 /// Default parameters for step size finding.
 const DEFAULT_INITIAL_GUESS: f64 = 1.0;
-const TARGET_ACCEPT_PROB: f64 = 0.5;
+/// Target acceptance probability for step size finding.
+/// We use 0.8 (80%) following numpyro, which is more conservative than the
+/// traditional 0.5 and aligns well with NUTS's own 80% target during sampling.
+const TARGET_ACCEPT_PROB: f64 = 0.8;
 const MAX_ITERATIONS: usize = 25;
 
 /// Find reasonable initial step size using `NumPyro`'s iterative approach.
@@ -19,20 +23,21 @@ const MAX_ITERATIONS: usize = 25;
 /// This implements Algorithm 4 from Hoffman & Gelman (2014), modified to match
 /// `NumPyro`'s implementation. The algorithm:
 /// 1. Starts with an initial guess (typically 1.0)
-/// 2. Takes a single leapfrog step
-/// 3. Computes acceptance probability
-/// 4. Doubles step size if `accept_prob` > 0.5, halves if < 0.5
-/// 5. Repeats until acceptance probability crosses 0.5 threshold
+/// 2. Samples fresh momentum for unbiased search
+/// 3. Takes a single leapfrog step
+/// 4. Computes acceptance probability
+/// 5. Doubles step size if `accept_prob` > 0.8, halves if < 0.8
+/// 6. Repeats until acceptance probability crosses 0.8 threshold
 ///
 /// # Arguments
-/// * `initial_state` - Starting Hamiltonian state (position + momentum)
-/// * `integrator` - Leapfrog integrator for taking steps
+/// * `position` - Starting position in parameter space
 /// * `model` - Log-probability model for energy computation
 /// * `mass_matrix` - Mass matrix for Hamiltonian dynamics
 /// * `initial_guess` - Initial step size guess (defaults to 1.0)
+/// * `rng` - Random number generator for momentum sampling
 ///
 /// # Returns
-/// A reasonable step size that should achieve ~50% acceptance probability
+/// A reasonable step size that should achieve ~80% acceptance probability
 ///
 /// # Errors
 /// Returns error if:
@@ -45,15 +50,18 @@ const MAX_ITERATIONS: usize = 25;
 /// step size search logic. The algorithm is mathematically proven and follows
 /// `NumPyro` exactly for consistency and comparison.
 pub fn find_reasonable_step_size(
-    initial_state: &HamiltonianState,
+    position: &ParameterVector,
     model: &dyn LogProbabilityModel,
     mass_matrix: &CovarianceMatrix,
     initial_guess: Option<f64>,
+    rng: &mut Rng,
 ) -> NutsResult<f64> {
     let mut step_size = initial_guess.unwrap_or(DEFAULT_INITIAL_GUESS);
 
-    // Validate initial state
+    // Create initial state and sample fresh momentum for unbiased search
+    let initial_state = HamiltonianState::new(position.clone(), model, mass_matrix, rng)?;
     let initial_energy = initial_state.energy;
+
     if !initial_energy.is_finite() {
         return Err(NutsError::InvalidConfiguration {
             message: format!("Initial state has invalid energy: {initial_energy}"),
@@ -63,10 +71,20 @@ pub fn find_reasonable_step_size(
     debug!("Finding reasonable step size starting from {step_size}");
     trace!("Initial state energy: {initial_energy}");
 
-    // Take initial step to determine direction
+    // Take initial step to determine direction with fresh momentum
     let direction = {
+        // Sample fresh momentum for the direction test
+        let momentum = sample_momentum(mass_matrix, rng)?;
+        let test_state = HamiltonianState {
+            position: position.clone(),
+            momentum,
+            log_prob: initial_state.log_prob,
+            gradient: initial_state.gradient.clone(),
+            energy: initial_state.energy,
+        };
+
         let integrator = LeapfrogIntegrator::new(step_size, mass_matrix.clone())?;
-        let new_state = integrator.step(initial_state, model)?;
+        let new_state = integrator.step(&test_state, model)?;
         let new_energy = new_state.energy;
         let log_accept_prob = (initial_energy - new_energy).min(0.0);
         let accept_prob = log_accept_prob.exp();
@@ -87,8 +105,18 @@ pub fn find_reasonable_step_size(
 
     // Iteratively adjust step size until we cross the target
     for iteration in 0..MAX_ITERATIONS {
+        // Sample fresh momentum for each test (following numpyro)
+        let momentum = sample_momentum(mass_matrix, rng)?;
+        let test_state = HamiltonianState {
+            position: position.clone(),
+            momentum,
+            log_prob: initial_state.log_prob,
+            gradient: initial_state.gradient.clone(),
+            energy: initial_state.energy,
+        };
+
         let integrator = LeapfrogIntegrator::new(step_size, mass_matrix.clone())?;
-        let new_state = integrator.step(initial_state, model)?;
+        let new_state = integrator.step(&test_state, model)?;
 
         let new_energy = new_state.energy;
         if !new_energy.is_finite() {
@@ -157,10 +185,11 @@ pub fn find_reasonable_step_size(
 /// algorithm is working correctly.
 ///
 /// # Arguments
-/// * `state` - Test state for validation
+/// * `position` - Test position in parameter space
 /// * `model` - Log-probability model for energy computation
 /// * `mass_matrix` - Mass matrix for dynamics
 /// * `step_size` - Step size to validate
+/// * `rng` - Random number generator for momentum sampling
 ///
 /// # Returns
 /// The acceptance probability achieved with this step size
@@ -169,15 +198,17 @@ pub fn find_reasonable_step_size(
 /// Returns `NutsError` if leapfrog integration fails or if the mass matrix
 /// is invalid (e.g., not positive definite).
 pub fn validate_step_size(
-    state: &HamiltonianState,
+    position: &ParameterVector,
     model: &dyn LogProbabilityModel,
     mass_matrix: &CovarianceMatrix,
     step_size: f64,
+    rng: &mut Rng,
 ) -> NutsResult<f64> {
+    let state = HamiltonianState::new(position.clone(), model, mass_matrix, rng)?;
     let initial_energy = state.energy;
 
     let integrator = LeapfrogIntegrator::new(step_size, mass_matrix.clone())?;
-    let new_state = integrator.step(state, model)?;
+    let new_state = integrator.step(&state, model)?;
 
     let new_energy = new_state.energy;
     let log_accept_prob = (initial_energy - new_energy).min(0.0);
@@ -188,7 +219,7 @@ pub fn validate_step_size(
 mod tests {
     #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
     use super::*;
-    use crate::dynamics::hamiltonian::{HamiltonianState, LogProbabilityModel};
+    use crate::dynamics::hamiltonian::LogProbabilityModel;
     use crate::error::NutsResult;
     use aleator_linalg::{CovarianceMatrix, ParameterVector};
     use fastrand::Rng;
@@ -210,22 +241,14 @@ mod tests {
         }
     }
 
-    fn create_test_state() -> HamiltonianState {
-        let position = ParameterVector::from_slice(&[1.0]);
-        let mass_matrix = CovarianceMatrix::identity(1);
-        let model = QuadraticModel;
-        let mut rng = Rng::new();
-
-        HamiltonianState::new(position, &model, &mass_matrix, &mut rng).unwrap()
-    }
-
     #[test]
     fn test_find_reasonable_step_size_basic() {
-        let state = create_test_state();
+        let position = ParameterVector::from_slice(&[1.0]);
         let model = QuadraticModel;
         let mass_matrix = CovarianceMatrix::identity(1);
+        let mut rng = Rng::with_seed(42);
 
-        let step_size = find_reasonable_step_size(&state, &model, &mass_matrix, None).unwrap();
+        let step_size = find_reasonable_step_size(&position, &model, &mass_matrix, None, &mut rng).unwrap();
 
         // Should find a reasonable step size
         assert!(step_size > 0.0);
@@ -233,11 +256,11 @@ mod tests {
 
         // The step size finder should work correctly - the exact acceptance probability
         // depends on the specific model and starting state, but the algorithm should
-        // find a step size that causes the acceptance probability to cross 0.5
+        // find a step size that causes the acceptance probability to cross 0.8
         println!("Found step size: {step_size}");
 
         // Validate that this step size produces finite results
-        let accept_prob = validate_step_size(&state, &model, &mass_matrix, step_size).unwrap();
+        let accept_prob = validate_step_size(&position, &model, &mass_matrix, step_size, &mut rng).unwrap();
         assert!(
             (0.0..=1.0).contains(&accept_prob),
             "Acceptance probability {accept_prob} should be between 0 and 1"
@@ -247,23 +270,25 @@ mod tests {
 
     #[test]
     fn test_find_reasonable_step_size_custom_initial() {
-        let state = create_test_state();
+        let position = ParameterVector::from_slice(&[1.0]);
         let model = QuadraticModel;
         let mass_matrix = CovarianceMatrix::identity(1);
+        let mut rng = Rng::with_seed(123);
 
         // Test with custom initial guess
-        let step_size = find_reasonable_step_size(&state, &model, &mass_matrix, Some(0.1)).unwrap();
+        let step_size = find_reasonable_step_size(&position, &model, &mass_matrix, Some(0.1), &mut rng).unwrap();
         assert!(step_size > 0.0);
     }
 
     #[test]
     fn test_validate_step_size() {
-        let state = create_test_state();
+        let position = ParameterVector::from_slice(&[1.0]);
         let model = QuadraticModel;
         let mass_matrix = CovarianceMatrix::identity(1);
+        let mut rng = Rng::with_seed(456);
 
         // Test known step size
-        let accept_prob = validate_step_size(&state, &model, &mass_matrix, 0.5).unwrap();
+        let accept_prob = validate_step_size(&position, &model, &mass_matrix, 0.5, &mut rng).unwrap();
         assert!((0.0..=1.0).contains(&accept_prob));
     }
 }

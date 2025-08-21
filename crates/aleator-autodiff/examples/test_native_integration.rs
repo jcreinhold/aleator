@@ -46,7 +46,7 @@ fn create_test_graph() -> Graph {
     let sum2 = builder.add_operation(OpType::Add, vec![sum1, p3]);
 
     // Set output
-    builder.mark_output(sum2);
+    builder.mark_as_direct_output(sum2);
 
     builder.build().unwrap()
 }
@@ -99,7 +99,7 @@ fn benchmark_compilation() {
         current = builder.add_operation(OpType::Add, vec![current, p]);
     }
 
-    builder.mark_output(current);
+    builder.mark_as_direct_output(current);
     let graph = builder.build().unwrap();
 
     // Benchmark IR compilation

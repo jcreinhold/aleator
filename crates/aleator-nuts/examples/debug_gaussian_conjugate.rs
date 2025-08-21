@@ -1,3 +1,8 @@
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+
 use aleator_autodiff::GradientContext;
 use aleator_autodiff::api::distributions::normal;
 use aleator_autodiff::api::values::Value;
@@ -51,16 +56,13 @@ fn main() {
     let posterior_mean = posterior_var * (prior_mean / prior_var + n * x_bar / likelihood_var);
     let posterior_std = posterior_var.sqrt();
 
-    println!("Data: mean={:.4}, n={}", x_bar, n);
-    println!("Prior: N({:.4}, {:.4}²)", prior_mean, prior_std);
-    println!("Likelihood std: {:.4}", likelihood_std);
-    println!(
-        "Analytical posterior: N({:.4}, {:.4}²)\n",
-        posterior_mean, posterior_std
-    );
+    println!("Data: mean={x_bar:.4}, n={n}");
+    println!("Prior: N({prior_mean:.4}, {prior_std:.4}²)");
+    println!("Likelihood std: {likelihood_std:.4}");
+    println!("Analytical posterior: N({posterior_mean:.4}, {posterior_std:.4}²)\n");
 
     let model = GaussianModel {
-        observations: observations.clone(),
+        observations,
         prior_mean,
         prior_std,
         likelihood_std,
@@ -95,7 +97,7 @@ fn main() {
     println!("{}", "-".repeat(58));
 
     for i in -10..=30 {
-        let mu = i as f64 * 0.2; // Test from -2 to 6
+        let mu = f64::from(i) * 0.2; // Test from -2 to 6
 
         let (log_prob, gradient) = compiled.compute(&[mu]);
 
@@ -113,12 +115,12 @@ fn main() {
         );
     }
 
-    println!("\nNote: Gradient should be 0 at posterior mean = {:.4}", posterior_mean);
+    println!("\nNote: Gradient should be 0 at posterior mean = {posterior_mean:.4}");
 
     // Verify gradient at posterior mean
     let (log_p_at_mean, grad_at_mean) = compiled.compute(&[posterior_mean]);
     println!("At posterior mean:");
-    println!("  Log prob: {:.4}", log_p_at_mean);
+    println!("  Log prob: {log_p_at_mean:.4}");
     println!("  Gradient: {:.4} (should be ≈ 0)", grad_at_mean[0]);
 
     // Test with finite differences
@@ -126,5 +128,5 @@ fn main() {
     let (log_p_plus, _) = compiled.compute(&[posterior_mean + epsilon]);
     let (log_p_minus, _) = compiled.compute(&[posterior_mean - epsilon]);
     let finite_diff = (log_p_plus - log_p_minus) / (2.0 * epsilon);
-    println!("  Finite diff: {:.4}", finite_diff);
+    println!("  Finite diff: {finite_diff:.4}");
 }

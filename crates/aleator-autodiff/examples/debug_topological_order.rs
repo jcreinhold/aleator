@@ -25,7 +25,7 @@ fn main() {
     let diff = builder.add_operation(OpType::Sub, vec![square1, square2]);
     println!("diff: {diff:?}");
 
-    builder.mark_output(diff);
+    builder.mark_as_direct_output(diff);
 
     let graph = builder.build().expect("Failed to build graph");
 

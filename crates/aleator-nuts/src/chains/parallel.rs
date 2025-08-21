@@ -106,7 +106,7 @@ pub fn run_parallel_nuts(
 
     // Generate initial positions for each chain
     let initial_positions = if config.dispersed_initialization {
-        generate_dispersed_positions(&initial_position, config.num_chains)
+        generate_dispersed_positions(&initial_position, config.num_chains, config.nuts_config.seed)
     } else {
         vec![initial_position; config.num_chains]
     };
@@ -126,6 +126,11 @@ pub fn run_parallel_nuts(
 
                 // Create chain-specific configuration with different step sizes
                 let mut chain_config = config_clone.nuts_config.clone();
+
+                // Derive chain-specific seed from base seed to ensure different but reproducible chains
+                if let Some(base_seed) = chain_config.seed {
+                    chain_config.seed = Some(base_seed.wrapping_add(chain_id as u64));
+                }
 
                 // Vary initial step size slightly between chains for better exploration
                 let step_size_multiplier = 1.0
@@ -198,9 +203,17 @@ pub fn run_parallel_nuts(
 ///
 /// Creates initial positions that are slightly perturbed from the base position
 /// to ensure chains start from different regions of the parameter space.
-fn generate_dispersed_positions(base_position: &ParameterVector, num_chains: usize) -> Vec<ParameterVector> {
+fn generate_dispersed_positions(
+    base_position: &ParameterVector,
+    num_chains: usize,
+    seed: Option<u64>,
+) -> Vec<ParameterVector> {
     let mut positions = Vec::with_capacity(num_chains);
-    let mut rng = fastrand::Rng::new();
+    let mut rng = if let Some(seed) = seed {
+        fastrand::Rng::with_seed(seed)
+    } else {
+        fastrand::Rng::new()
+    };
     let dimension = base_position.dim();
 
     for i in 0..num_chains {
@@ -310,7 +323,7 @@ mod tests {
     #[test]
     fn test_dispersed_positions() {
         let base = ParameterVector::from_slice(&[1.0, 2.0, 3.0]);
-        let positions = generate_dispersed_positions(&base, 4);
+        let positions = generate_dispersed_positions(&base, 4, Some(1u64));
 
         assert_eq!(positions.len(), 4);
 

@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)] // Example/debug code
+
 use aleator_autodiff::GradientContext;
 use aleator_autodiff::api::distributions::gamma;
 use aleator_autodiff::api::values::Value;
@@ -55,26 +57,29 @@ fn main() {
     let compiled = compiler.compile_graph(&graph).unwrap();
 
     // Test at unconstrained value log(4) ≈ 1.386 (posterior mean)
-    let x = 1.386;
+    let x = 1.386f64;
     let params = vec![x];
     let (log_prob, gradients) = compiled.compute(&params);
 
     let lambda = x.exp();
-    println!("\nAt unconstrained x={} (constrained lambda={}):", x, lambda);
-    println!("  Log prob: {}", log_prob);
-    println!("  Gradient: {:?}", gradients);
+    println!("\nAt unconstrained x={x} (constrained lambda={lambda}):");
+    println!("  Log prob: {log_prob}");
+    println!("  Gradient: {gradients:?}");
 
     // Compute expected log probability
     // log p(x, obs) = log p(lambda) + log p(obs|lambda) + log|Jacobian|
     // where lambda = exp(x)
 
     // Gamma log PDF: (alpha-1)*log(lambda) - beta*lambda + const
-    let log_gamma_const = 2.0 * 1.0_f64.ln(); // alpha * log(beta) - log_gamma(alpha) where log_gamma(2) = 0
-    let log_p_lambda = (2.0 - 1.0) * lambda.ln() - 1.0 * lambda + log_gamma_const;
+    let log_gamma_const = 2.0f64 * 1.0_f64.ln(); // alpha * log(beta) - log_gamma(alpha) where log_gamma(2) = 0
+    let log_p_lambda = lambda.ln() - lambda + log_gamma_const;
 
     // Normal log PDF: -0.5 * ((obs - mean)/std)^2 - 0.5*log(2*pi) - log(std)
     let std = lambda.sqrt();
-    let log_p_obs = -0.5 * ((3.0 - lambda) / std).powi(2) - 0.5 * (2.0 * std::f64::consts::PI).ln() - std.ln();
+    let log_p_obs = (-0.5f64).mul_add(
+        ((3.0f64 - lambda) / std).powi(2),
+        -(0.5f64 * (2.0f64 * std::f64::consts::PI).ln()),
+    ) - std.ln();
 
     // Log Jacobian for exp transform
     let log_jacobian = x;
@@ -82,10 +87,10 @@ fn main() {
     let expected_log_prob = log_p_lambda + log_p_obs + log_jacobian;
 
     println!("\n  Expected components:");
-    println!("    log p(lambda): {}", log_p_lambda);
-    println!("    log p(obs|lambda): {}", log_p_obs);
-    println!("    log Jacobian: {}", log_jacobian);
-    println!("    Total expected: {}", expected_log_prob);
+    println!("    log p(lambda): {log_p_lambda}");
+    println!("    log p(obs|lambda): {log_p_obs}");
+    println!("    log Jacobian: {log_jacobian}");
+    println!("    Total expected: {expected_log_prob}");
 
     println!("\n  Difference: {}", (log_prob - expected_log_prob).abs());
 }

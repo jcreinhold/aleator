@@ -1,3 +1,8 @@
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+
 use aleator_autodiff::GradientContext;
 use aleator_autodiff::api::distributions::{gamma, normal};
 use aleator_autodiff::api::values::Value;
@@ -45,9 +50,9 @@ fn main() {
     let posterior_mean = alpha_post / beta_post;
     let posterior_std = (alpha_post / (beta_post * beta_post)).sqrt();
 
-    println!("Analytical posterior: Gamma({:.1}, {:.1})", alpha_post, beta_post);
-    println!("  Mean: {:.4}", posterior_mean);
-    println!("  Std:  {:.4}\n", posterior_std);
+    println!("Analytical posterior: Gamma({alpha_post:.1}, {beta_post:.1})");
+    println!("  Mean: {posterior_mean:.4}");
+    println!("  Std:  {posterior_std:.4}\n");
 
     let model = GammaPoissonModel {
         observations: observations.clone(),
@@ -84,19 +89,19 @@ fn main() {
     ];
 
     for (unconstrained, description) in test_points {
-        println!("\nTesting at unconstrained = {:.4} ({})", unconstrained, description);
+        println!("\nTesting at unconstrained = {unconstrained:.4} ({description})");
         let constrained = compiled.transform_to_constrained(&[unconstrained]);
         println!("  Constrained λ = {:.4}", constrained[0]);
 
         let (log_prob, gradient) = compiled.compute(&[unconstrained]);
-        println!("  Log prob: {:.4}", log_prob);
+        println!("  Log prob: {log_prob:.4}");
         println!("  Gradient: {:.4}", gradient[0]);
 
         // Manual calculation for verification
         let lambda = constrained[0];
 
         // Log prior: Gamma(α, β)
-        let log_prior = (alpha_prior - 1.0) * lambda.ln() - beta_prior * lambda;
+        let log_prior = (alpha_prior - 1.0).mul_add(lambda.ln(), -(beta_prior * lambda));
 
         // Log likelihood: Σ Normal(obs | λ, √λ)
         let std = lambda.sqrt();
@@ -112,19 +117,14 @@ fn main() {
 
         let expected_log_prob = log_prior + log_lik + log_jacobian;
         println!(
-            "  Expected log prob: {:.4} (prior={:.4}, lik={:.4}, jacobian={:.4})",
-            expected_log_prob, log_prior, log_lik, log_jacobian
+            "  Expected log prob: {expected_log_prob:.4} (prior={log_prior:.4}, lik={log_lik:.4}, jacobian={log_jacobian:.4})"
         );
 
         // Gradient calculation (simplified, actual is more complex)
         // This is just to check order of magnitude
         let d_prior_d_lambda = (alpha_prior - 1.0) / lambda - beta_prior;
-        let _d_jacobian_d_unconstrained = 1.0; // d/dx of x
         let d_lambda_d_unconstrained = lambda; // d/dx of exp(x) = exp(x)
 
-        println!(
-            "  Components: d_prior/d_λ={:.4}, d_λ/d_x={:.4}",
-            d_prior_d_lambda, d_lambda_d_unconstrained
-        );
+        println!("  Components: d_prior/d_λ={d_prior_d_lambda:.4}, d_λ/d_x={d_lambda_d_unconstrained:.4}");
     }
 }

@@ -297,8 +297,8 @@ fn test_graph_construction_for_beta_model() {
                 assert_eq!(graph.num_parameters, 1); // Should have one parameter: theta
                 assert!(graph.nodes.len() > 1); // Should have multiple nodes
 
-                // Print graph output nodes
-                println!("Output nodes: {:?}", graph.outputs);
+                // Print graph pattern
+                println!("Pattern: {:?}", graph.pattern);
             }
             Err(e) => {
                 println!("Graph construction failed: {e:?}");

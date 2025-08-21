@@ -40,9 +40,12 @@ unsafe fn batch_ln_neon(values: &mut [f64]) {
 
     // Process 2 f64 values at a time using NEON
     for chunk in &mut chunks {
-        let input = unsafe { vld1q_f64(chunk.as_ptr()) };
-        let result = unsafe { ln_neon_f64(input) };
-        unsafe { vst1q_f64(chunk.as_mut_ptr(), result) };
+        // SAFETY: chunk is guaranteed to have exactly 2 elements
+        unsafe {
+            let input = vld1q_f64(chunk.as_ptr());
+            let result = ln_neon_f64(input);
+            vst1q_f64(chunk.as_mut_ptr(), result);
+        }
     }
 
     // Handle remainder with scalar
@@ -126,6 +129,7 @@ unsafe fn ln_neon_f64(x: float64x2_t) -> float64x2_t {
     let m_plus_1 = vaddq_f64(m, one);
 
     // Compute f = (m-1)/(m+1) using NEON reciprocal estimate with refinement
+    // SAFETY: m_plus_1 is a valid NEON float64x2 vector
     let recip = unsafe { fast_reciprocal_neon(m_plus_1) };
     let f = vmulq_f64(m_minus_1, recip);
     let f2 = vmulq_f64(f, f);
@@ -192,6 +196,7 @@ unsafe fn batch_ln_pairs_neon(a: &mut [f64], b: &mut [f64]) {
     // Process 2 pairs (4 values) at a time
     for i in 0..pairs {
         let idx = i * 2;
+        // SAFETY: idx is guaranteed to be within bounds and aligned
         unsafe {
             let a_vals = vld1q_f64(a.as_ptr().add(idx));
             let b_vals = vld1q_f64(b.as_ptr().add(idx));

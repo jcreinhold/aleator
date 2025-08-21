@@ -1,3 +1,8 @@
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+
 use aleator_autodiff::GradientContext;
 use aleator_autodiff::api::distributions::{gamma, normal};
 use aleator_autodiff::api::values::Value;
@@ -64,7 +69,7 @@ fn main() {
     println!("{}", "-".repeat(72));
 
     for i in -10..=20 {
-        let u = i as f64 * 0.2; // Test from -2 to 4
+        let u = f64::from(i) * 0.2; // Test from -2 to 4
         let lambda = u.exp();
 
         let (log_prob, gradient) = compiled.compute(&[u]);
@@ -89,7 +94,7 @@ fn main() {
         let d_likelihood = diff / lambda + 0.5 * diff * diff / (lambda * lambda) - 0.5 / lambda;
 
         // Total gradient with chain rule
-        let expected_grad = (d_prior + d_likelihood) * lambda + 1.0; // +1 for Jacobian
+        let expected_grad = (d_prior + d_likelihood).mul_add(lambda, 1.0); // +1 for Jacobian
 
         println!(
             "{:12.4} | {:8.4} | {:12.4} | {:12.4} | {:12.4}",

@@ -51,7 +51,8 @@ crate-type = ["cdylib"]
 name = "aleator"
 
 [dependencies]
-aleator = { path = "../aleator" }
+# Disable SIMD on ARM64 to avoid illegal instruction errors
+aleator = { path = "../aleator", default-features = false, features = ["derive"] }
 aleator-core = { path = "../aleator-core" }
 numpy = "0.25"
 # PyO3 configuration:

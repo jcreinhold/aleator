@@ -11,7 +11,7 @@ fn main() {
     let x = builder.add_parameter(0, Constraint::Unconstrained);
     let two = builder.add_constant(2.0);
     let y = builder.add_operation(OpType::Mul, vec![x, two]);
-    builder.mark_output(y);
+    builder.mark_as_direct_output(y);
 
     let graph = builder.build().expect("Failed to build graph");
 

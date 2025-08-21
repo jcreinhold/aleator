@@ -38,7 +38,7 @@ fn build_model(num_params: usize) -> aleator_autodiff::compiler::shared::ir::Gra
 
     // Add some complexity with trigonometric functions
     let final_result = builder.add_operation(OpType::Tanh, vec![sum]);
-    builder.mark_output(final_result);
+    builder.mark_as_direct_output(final_result);
 
     builder.build().expect("Failed to build graph")
 }

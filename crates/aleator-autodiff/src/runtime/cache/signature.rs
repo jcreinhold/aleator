@@ -113,9 +113,16 @@ impl ModelSignature {
             }
         }
 
-        // Hash output nodes
-        for output in &graph.outputs {
-            output.0.hash(&mut hasher);
+        // Hash output nodes based on pattern
+        match &graph.pattern {
+            crate::compiler::shared::ir::ComputationPattern::DirectOutput { output_node } => {
+                output_node.0.hash(&mut hasher);
+            }
+            crate::compiler::shared::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
+                for term in log_pdf_terms {
+                    term.0.hash(&mut hasher);
+                }
+            }
         }
 
         Self {
@@ -281,7 +288,7 @@ mod tests {
         let x = builder.add_parameter(0, Constraint::Positive);
         let c = builder.add_constant(2.0);
         let y = builder.add_operation(OpType::Mul, vec![x, c]);
-        builder.mark_output(y);
+        builder.mark_as_direct_output(y);
 
         let graph = builder.build().unwrap();
         let sig = ModelSignature::from_graph(&graph, OptLevel::Maximum);
@@ -298,14 +305,14 @@ mod tests {
         let x1 = builder1.add_parameter(0, Constraint::Unconstrained);
         let c1 = builder1.add_constant(2.0);
         let y1 = builder1.add_operation(OpType::Add, vec![x1, c1]);
-        builder1.mark_output(y1);
+        builder1.mark_as_direct_output(y1);
         let graph1 = builder1.build().unwrap();
 
         let mut builder2 = GraphBuilder::new();
         let x2 = builder2.add_parameter(0, Constraint::Unconstrained);
         let c2 = builder2.add_constant(2.0);
         let y2 = builder2.add_operation(OpType::Add, vec![x2, c2]);
-        builder2.mark_output(y2);
+        builder2.mark_as_direct_output(y2);
         let graph2 = builder2.build().unwrap();
 
         let sig1 = ModelSignature::from_graph(&graph1, OptLevel::Maximum);
@@ -320,14 +327,14 @@ mod tests {
         let x1 = builder1.add_parameter(0, Constraint::Unconstrained);
         let c1 = builder1.add_constant(2.0);
         let y1 = builder1.add_operation(OpType::Add, vec![x1, c1]);
-        builder1.mark_output(y1);
+        builder1.mark_as_direct_output(y1);
         let graph1 = builder1.build().unwrap();
 
         let mut builder2 = GraphBuilder::new();
         let x2 = builder2.add_parameter(0, Constraint::Unconstrained);
         let c2 = builder2.add_constant(2.0);
         let y2 = builder2.add_operation(OpType::Mul, vec![x2, c2]); // Different operation
-        builder2.mark_output(y2);
+        builder2.mark_as_direct_output(y2);
         let graph2 = builder2.build().unwrap();
 
         let sig1 = ModelSignature::from_graph(&graph1, OptLevel::Maximum);

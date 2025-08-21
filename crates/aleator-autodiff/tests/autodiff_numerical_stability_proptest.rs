@@ -63,7 +63,7 @@ fn test_extreme_value_exponential() {
         let exp_x = builder.add_operation(OpType::Exp, vec![x_node]);
 
         // Set as direct function output
-        builder.mark_output(exp_x);
+        builder.mark_as_direct_output(exp_x);
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
@@ -118,7 +118,7 @@ fn test_extreme_value_logarithm() {
         let ln_x = builder.add_operation(OpType::Log, vec![x_node]);
 
         // Set as direct function output
-        builder.mark_output(ln_x);
+        builder.mark_as_direct_output(ln_x);
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
@@ -168,7 +168,7 @@ fn test_cancellation_error() {
         let diff = builder.add_operation(OpType::Sub, vec![square1, square2]);
 
         // Set as direct function output
-        builder.mark_output(diff);
+        builder.mark_as_direct_output(diff);
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
@@ -214,7 +214,7 @@ fn test_absorption_error() {
     let sum = builder.add_operation(OpType::Add, vec![x_node, eps_const]);
 
     // Set as direct function output
-    builder.mark_output(sum);
+    builder.mark_as_direct_output(sum);
 
     let graph = builder.build().expect("Failed to build graph");
     let config = ReverseModeConfig::default();
@@ -246,7 +246,7 @@ proptest! {
         let sin_x = builder.add_operation(OpType::Sin, vec![x_node]);
 
         // Set as direct function output
-        builder.mark_output(sin_x);
+        builder.mark_as_direct_output(sin_x);
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
@@ -287,7 +287,7 @@ proptest! {
         let quotient = builder.add_operation(OpType::Div, vec![num_const, x_node]);
 
         // Set as direct function output
-        builder.mark_output(quotient);
+        builder.mark_as_direct_output(quotient);
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
@@ -340,7 +340,7 @@ proptest! {
         }
 
         // Set as direct function output
-        builder.mark_output(current);
+        builder.mark_as_direct_output(current);
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
@@ -375,7 +375,7 @@ fn test_denormal_number_handling() {
     let squared = builder.add_operation(OpType::Mul, vec![x_node, x_node]);
 
     // Set as direct function output
-    builder.mark_output(squared);
+    builder.mark_as_direct_output(squared);
 
     let graph = builder.build().expect("Failed to build graph");
     let config = ReverseModeConfig::default();
@@ -427,7 +427,7 @@ fn test_sigmoid_extreme_values() {
         let sigmoid = builder.add_operation(OpType::Div, vec![one, one_plus]);
 
         // Set as direct function output
-        builder.mark_output(sigmoid);
+        builder.mark_as_direct_output(sigmoid);
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
@@ -470,7 +470,7 @@ fn test_reciprocal_near_zero() {
         let reciprocal = builder.add_operation(OpType::Div, vec![one, x_node]);
 
         // Set as direct function output
-        builder.mark_output(reciprocal);
+        builder.mark_as_direct_output(reciprocal);
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();

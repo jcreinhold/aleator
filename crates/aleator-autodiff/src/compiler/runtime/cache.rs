@@ -82,9 +82,16 @@ impl ModelSignature {
             }
         }
 
-        // Hash output nodes
-        for output in &graph.outputs {
-            output.hash(&mut hasher);
+        // Hash output nodes based on pattern
+        match &graph.pattern {
+            crate::compiler::shared::ir::ComputationPattern::DirectOutput { output_node } => {
+                output_node.hash(&mut hasher);
+            }
+            crate::compiler::shared::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
+                for term in log_pdf_terms {
+                    term.hash(&mut hasher);
+                }
+            }
         }
 
         Self {

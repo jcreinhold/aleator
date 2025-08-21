@@ -11,6 +11,7 @@ use crate::trajectory::InitializationStrategy;
 /// and multi-chain NUTS sampling, with sensible defaults based on
 /// Hoffman & Gelman (2014) and Stan's implementation.
 #[derive(Clone, Debug)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct NutsConfig {
     // Multi-chain parameters
     /// Number of chains to run
@@ -29,6 +30,8 @@ pub struct NutsConfig {
     // Algorithm parameters
     /// Initial step size for leapfrog integration
     pub initial_step_size: f64,
+    /// Whether to use `find_reasonable_step_size` to automatically tune the initial step size
+    pub find_reasonable_step_size: bool,
     /// Maximum tree depth (prevents excessive computation)
     pub max_tree_depth: usize,
     /// Target acceptance probability for step size adaptation
@@ -64,7 +67,8 @@ impl Default for NutsConfig {
             samples: 1000,
 
             // Algorithm defaults (based on Stan)
-            initial_step_size: 0.1,
+            initial_step_size: 0.1,           // Default to 0.1 which works well for most models
+            find_reasonable_step_size: false, // Disabled by default as 0.1 works well
             max_tree_depth: 10,
             target_accept_prob: 0.8, // Optimal for NUTS
 
@@ -116,6 +120,13 @@ impl NutsConfig {
     #[must_use]
     pub fn with_step_size(mut self, step_size: f64) -> Self {
         self.initial_step_size = step_size;
+        self
+    }
+
+    /// Enable automatic step size finding (builder pattern).
+    #[must_use]
+    pub fn with_find_reasonable_step_size(mut self, enabled: bool) -> Self {
+        self.find_reasonable_step_size = enabled;
         self
     }
 

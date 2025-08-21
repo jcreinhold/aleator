@@ -104,7 +104,7 @@ fn demonstrate_slot_pooling() {
             let p0 = NodeId(0);
             let p1 = NodeId(1);
             let sum = builder.add_operation(OpType::Add, vec![p0, p1]);
-            builder.mark_output(sum);
+            builder.mark_as_direct_output(sum);
         }
 
         graphs.push((size, builder.build().unwrap()));
@@ -144,7 +144,7 @@ mod tests {
         let p0 = NodeId(0);
         let p1 = NodeId(1);
         let sum = builder.add_operation(OpType::Add, vec![p0, p1]);
-        builder.mark_output(sum);
+        builder.mark_as_direct_output(sum);
 
         let graph = builder.build().unwrap();
         assert_eq!(graph.num_parameters, 10);

@@ -82,11 +82,22 @@ pub struct GradientContext {
 impl GradientContext {
     /// Create a new gradient context for a specific program type.
     pub fn new<P: 'static>(_engine: Arc<GradientEngine>) -> Self {
+        Self::with_seed_for_type::<P>(None)
+    }
+
+    /// Create a new gradient context with a specific seed for deterministic sampling.
+    pub fn with_seed_for_type<P: 'static>(seed: Option<u64>) -> Self {
+        let rng = if let Some(seed) = seed {
+            RefCell::new(fastrand::Rng::with_seed(seed))
+        } else {
+            RefCell::new(fastrand::Rng::new())
+        };
+
         Self {
             _program_type: TypeId::of::<P>(),
             mode: ExecutionMode::Execution,
             log_prob: 0.0,
-            rng: RefCell::new(fastrand::Rng::new()),
+            rng,
             param_counter: 0,
             graph_builder: None,
             param_nodes: FxHashMap::default(),
@@ -95,11 +106,22 @@ impl GradientContext {
 
     /// Create a new context in recording mode for building a computation graph.
     pub fn new_recording() -> Self {
+        Self::new_recording_with_seed(None)
+    }
+
+    /// Create a new context in recording mode with a specific seed for deterministic recording.
+    pub fn new_recording_with_seed(seed: Option<u64>) -> Self {
+        let rng = if let Some(seed) = seed {
+            RefCell::new(fastrand::Rng::with_seed(seed))
+        } else {
+            RefCell::new(fastrand::Rng::new())
+        };
+
         Self {
             _program_type: TypeId::of::<()>(),
             mode: ExecutionMode::Recording,
             log_prob: 0.0,
-            rng: RefCell::new(fastrand::Rng::new()),
+            rng,
             param_counter: 0,
             graph_builder: Some(GraphBuilder::new()),
             param_nodes: FxHashMap::default(),

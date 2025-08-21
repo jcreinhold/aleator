@@ -18,7 +18,7 @@ fn main() {
     let diff = builder.add_operation(OpType::Sub, vec![square1, square2]);
 
     // Mark as output
-    builder.mark_output(diff);
+    builder.mark_as_direct_output(diff);
 
     let mut graph = builder.build().expect("Failed to build graph");
 
