@@ -187,7 +187,7 @@ impl Program<GradientContext> for ExtremeScaleModel {
 
         // Small scale parameter (order of 0.001s)
         let log_small_param = ctx.sample(auto(), &normal(-6.0, 1.0))?; // log scale
-        let small_param = log_small_param.exp(None);
+        let small_param = log_small_param.exp();
 
         // Observations at their respective scales
         ctx.observe(auto(), &normal(large_param, 50.0), self.large_scale_obs)?;
@@ -542,11 +542,11 @@ impl Program<GradientContext> for NumericalPrecisionModel {
     fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
         // Parameter that might get very small (on log scale)
         let log_small = ctx.sample(auto(), &normal(-10.0, 2.0))?;
-        let small_param = log_small.exp(None);
+        let small_param = log_small.exp();
 
         // Parameter that might get very large (but bounded)
         let bounded_large = ctx.sample(auto(), &uniform(-5.0, 5.0))?;
-        let large_param = (bounded_large * Value::from(10.0)).exp(None);
+        let large_param = (bounded_large * Value::from(10.0)).exp();
 
         // Observations that test precision
         ctx.observe(auto(), &normal(small_param * Value::from(1e6), 1e-6), 0.001)?;

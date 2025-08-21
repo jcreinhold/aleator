@@ -85,9 +85,9 @@ impl Program<GradientContext> for BetaBernoulliModel {
         for (i, &y) in self.observations.iter().enumerate() {
             // Bernoulli log-likelihood: y*log(theta) + (1-y)*log(1-theta)
             let log_lik = if y > 0.5 {
-                theta.ln(None)
+                theta.ln()
             } else {
-                (Value::from(1.0) - theta).ln(None)
+                (Value::from(1.0) - theta).ln()
             };
             ctx.factor(auto_indexed(i), log_lik)?;
         }
@@ -349,7 +349,7 @@ impl Program<GradientContext> for GammaExponentialModel {
         // Exponential(λ) has pdf: λ * exp(-λ * y)
         // Log-likelihood: log(λ) - λ * y
         for (i, &y) in self.observations.iter().enumerate() {
-            let log_lik = lambda.ln(None) - lambda * Value::from(y);
+            let log_lik = lambda.ln() - lambda * Value::from(y);
             ctx.factor(auto_indexed(i), log_lik)?;
         }
 

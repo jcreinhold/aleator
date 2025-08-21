@@ -12,8 +12,7 @@
 //! - **Performance**: Zero overhead in execution mode via direct f64 operations
 //! - **Correctness**: All gradients validated against finite differences
 
-use super::super::super::compiler::shared::ir::{GraphBuilder, OpType};
-use super::super::context::GradientContext;
+use super::super::super::compiler::shared::ir::OpType;
 use super::Value;
 
 impl Value {
@@ -24,8 +23,8 @@ impl Value {
     ///
     /// # Gradient
     /// ∂/∂x[exp(x)] = exp(x)
-    pub fn exp(self, builder: Option<&mut GraphBuilder>) -> Self {
-        self.unary_op(&OpType::Exp, builder)
+    pub fn exp(self) -> Self {
+        self.unary_op(&OpType::Exp)
     }
 
     /// Natural logarithm: ln(x)
@@ -38,8 +37,13 @@ impl Value {
     ///
     /// # Domain
     /// Defined for x > 0. Returns NaN for x ≤ 0.
-    pub fn ln(self, builder: Option<&mut GraphBuilder>) -> Self {
-        self.unary_op(&OpType::Log, builder)
+    pub fn ln(self) -> Self {
+        self.unary_op(&OpType::Log)
+    }
+
+    /// Alias for `ln` for compatibility
+    pub fn log(self) -> Self {
+        self.ln()
     }
 
     /// Square root: √x
@@ -49,8 +53,16 @@ impl Value {
     ///
     /// # Domain
     /// Defined for x ≥ 0. Returns NaN for x < 0.
-    pub fn sqrt(self, builder: Option<&mut GraphBuilder>) -> Self {
-        self.unary_op(&OpType::Sqrt, builder)
+    pub fn sqrt(self) -> Self {
+        self.unary_op(&OpType::Sqrt)
+    }
+
+    /// Absolute value: |x|
+    ///
+    /// # Gradient
+    /// ∂/∂x[|x|] = sign(x) for x ≠ 0, undefined at x = 0
+    pub fn abs(self) -> Self {
+        self.unary_op(&OpType::Abs)
     }
 
     /// Reciprocal: 1/x
@@ -59,8 +71,8 @@ impl Value {
     ///
     /// # Gradient
     /// ∂/∂x[1/x] = -1/x²
-    pub fn recip(self, builder: Option<&mut GraphBuilder>) -> Self {
-        self.unary_op(&OpType::Inv, builder)
+    pub fn recip(self) -> Self {
+        self.unary_op(&OpType::Inv)
     }
 
     /// Power function: x^y
@@ -68,25 +80,25 @@ impl Value {
     /// # Gradient
     /// ∂/∂x[x^y] = y × x^(y-1)
     /// ∂/∂y[x^y] = x^y × ln(x)
-    pub fn powf(self, exponent: Self, builder: Option<&mut GraphBuilder>) -> Self {
-        self.binary_op(exponent, &OpType::Pow, builder)
+    pub fn powf(self, exponent: Self) -> Self {
+        self.binary_op(exponent, &OpType::Pow)
     }
 
     /// Integer power: x^n
     ///
     /// More efficient than `powf` for small integer exponents.
     /// For common cases like x², x³, compiler optimizes to multiplication.
-    pub fn powi(self, n: i32, builder: Option<&mut GraphBuilder>) -> Self {
+    pub fn powi(self, n: i32) -> Self {
         let exp_value = Self::immediate(f64::from(n));
-        self.binary_op(exp_value, &OpType::Pow, builder)
+        self.binary_op(exp_value, &OpType::Pow)
     }
 
     /// Sign function: -1, 0, or 1
     ///
     /// Returns -1.0 for x < 0, 0.0 for x == 0, 1.0 for x > 0.
     /// Gradient is zero everywhere except at x = 0 where it's undefined.
-    pub fn signum(self, builder: Option<&mut GraphBuilder>) -> Self {
-        self.unary_op(&OpType::Signum, builder)
+    pub fn signum(self) -> Self {
+        self.unary_op(&OpType::Signum)
     }
 
     /// Log gamma function: ln(Γ(x))
@@ -112,52 +124,8 @@ impl Value {
     ///
     /// # Accuracy
     /// Accurate to ~15 decimal places for all positive inputs.
-    pub fn log_gamma(self, builder: Option<&mut GraphBuilder>) -> Self {
-        self.unary_op(&OpType::LogGamma, builder)
-    }
-}
-
-// Context-aware methods that automatically access the builder
-impl Value {
-    /// Natural exponential function with automatic builder access.
-    ///
-    /// This method works with a `GradientContext` and automatically accesses
-    /// the graph builder when in recording mode. No manual builder management needed.
-    ///
-    /// # Usage
-    /// ```ignore
-    /// let log_sigma = ctx.sample_value("log_sigma", &normal(0.0, 1.0))?;
-    /// let sigma = log_sigma.exp_ctx(&mut ctx)?;
-    /// ```
-    ///
-    /// # Errors
-    /// Returns `ContextError` if the context is not in the expected mode.
-    pub fn exp_ctx(self, ctx: &mut GradientContext) -> Result<Self, aleator_core::ContextError> {
-        ctx.apply_value_operation(|builder| self.exp(builder))
-    }
-
-    /// Natural logarithm with automatic builder access.
-    ///
-    /// # Errors
-    /// Returns `ContextError` if the context is not in the expected mode.
-    pub fn ln_ctx(self, ctx: &mut GradientContext) -> Result<Self, aleator_core::ContextError> {
-        ctx.apply_value_operation(|builder| self.ln(builder))
-    }
-
-    /// Square root with automatic builder access.
-    ///
-    /// # Errors
-    /// Returns `ContextError` if the context is not in the expected mode.
-    pub fn sqrt_ctx(self, ctx: &mut GradientContext) -> Result<Self, aleator_core::ContextError> {
-        ctx.apply_value_operation(|builder| self.sqrt(builder))
-    }
-
-    /// Log gamma function with automatic builder access.
-    ///
-    /// # Errors
-    /// Returns `ContextError` if the context is not in the expected mode.
-    pub fn log_gamma_ctx(self, ctx: &mut GradientContext) -> Result<Self, aleator_core::ContextError> {
-        ctx.apply_value_operation(|builder| self.log_gamma(builder))
+    pub fn log_gamma(self) -> Self {
+        self.unary_op(&OpType::LogGamma)
     }
 }
 
@@ -171,7 +139,7 @@ mod tests {
     #[test]
     fn test_exp_immediate() {
         let x = Value::immediate(2.0);
-        let result = x.exp(None);
+        let result = x.exp();
 
         let expected = 2.0_f64.exp();
         assert!((result.into_immediate() - expected).abs() < 1e-10);
@@ -180,7 +148,7 @@ mod tests {
     #[test]
     fn test_ln_immediate() {
         let x = Value::immediate(std::f64::consts::E);
-        let result = x.ln(None);
+        let result = x.ln();
 
         // ln(e) ≈ 1
         assert!((result.into_immediate() - 1.0).abs() < 1e-6);
@@ -189,7 +157,7 @@ mod tests {
     #[test]
     fn test_sqrt_immediate() {
         let x = Value::immediate(4.0);
-        let result = x.sqrt(None);
+        let result = x.sqrt();
 
         assert_relative_eq!(result.into_immediate(), 2.0);
     }
@@ -197,7 +165,7 @@ mod tests {
     #[test]
     fn test_recip_immediate() {
         let x = Value::immediate(4.0);
-        let result = x.recip(None);
+        let result = x.recip();
 
         assert_relative_eq!(result.into_immediate(), 0.25);
     }
@@ -206,7 +174,7 @@ mod tests {
     fn test_powf_immediate() {
         let base = Value::immediate(3.0);
         let exp = Value::immediate(2.0);
-        let result = base.powf(exp, None);
+        let result = base.powf(exp);
 
         assert_relative_eq!(result.into_immediate(), 9.0);
     }
@@ -214,7 +182,7 @@ mod tests {
     #[test]
     fn test_powi_immediate() {
         let x = Value::immediate(3.0);
-        let result = x.powi(3, None);
+        let result = x.powi(3);
 
         assert_relative_eq!(result.into_immediate(), 27.0);
     }
@@ -222,7 +190,7 @@ mod tests {
     #[test]
     fn test_exp_ln_roundtrip() {
         let x = Value::immediate(5.0);
-        let result = x.exp(None).ln(None);
+        let result = x.exp().ln();
 
         // exp(ln(x)) = x for x > 0
         assert!((result.into_immediate() - 5.0).abs() < 1e-10);
@@ -231,7 +199,7 @@ mod tests {
     #[test]
     fn test_sqrt_square_roundtrip() {
         let x = Value::immediate(7.0);
-        let result = x.sqrt(None).powi(2, None);
+        let result = x.sqrt().powi(2);
 
         // (√x)² = x for x ≥ 0
         assert!((result.into_immediate() - 7.0).abs() < 1e-10);
@@ -245,9 +213,9 @@ mod tests {
 
         // These should not panic, though they'll fail without a builder
         // In real usage, the builder would be provided by the context
-        let _exp_x = std::panic::catch_unwind(|| x.exp(None));
-        let _ln_y = std::panic::catch_unwind(|| y.ln(None));
-        let _power = std::panic::catch_unwind(|| x.powf(y, None));
+        let _exp_x = std::panic::catch_unwind(|| x.exp());
+        let _ln_y = std::panic::catch_unwind(|| y.ln());
+        let _power = std::panic::catch_unwind(|| x.powf(y));
     }
 
     #[test]
@@ -256,19 +224,19 @@ mod tests {
 
         // e^0 = 1
         let zero = Value::immediate(0.0);
-        assert!((zero.exp(None).into_immediate() - 1.0).abs() < 1e-10);
+        assert!((zero.exp().into_immediate() - 1.0).abs() < 1e-10);
 
         // ln(1) = 0
         let one = Value::immediate(1.0);
-        assert!(one.ln(None).into_immediate().abs() < 1e-10);
+        assert!(one.ln().into_immediate().abs() < 1e-10);
 
         // √1 = 1
-        assert!((one.sqrt(None).into_immediate() - 1.0).abs() < 1e-10);
+        assert!((one.sqrt().into_immediate() - 1.0).abs() < 1e-10);
 
         // x^0 = 1 for x > 0
         let x = Value::immediate(42.0);
         let zero_exp = Value::immediate(0.0);
-        assert!((x.powf(zero_exp, None).into_immediate() - 1.0).abs() < 1e-10);
+        assert!((x.powf(zero_exp).into_immediate() - 1.0).abs() < 1e-10);
     }
 
     #[test]
@@ -277,23 +245,23 @@ mod tests {
 
         // ln(Γ(1)) = ln(0!) = ln(1) = 0
         let gamma_1 = Value::immediate(1.0);
-        let result_1 = gamma_1.log_gamma(None);
+        let result_1 = gamma_1.log_gamma();
         assert!((result_1.into_immediate() - 0.0).abs() < 1e-10);
 
         // ln(Γ(2)) = ln(1!) = ln(1) = 0
         let gamma_2 = Value::immediate(2.0);
-        let result_2 = gamma_2.log_gamma(None);
+        let result_2 = gamma_2.log_gamma();
         assert!((result_2.into_immediate() - 0.0).abs() < 1e-10);
 
         // ln(Γ(5)) = ln(4!) = ln(24)
         let gamma_5 = Value::immediate(5.0);
-        let result_5 = gamma_5.log_gamma(None);
+        let result_5 = gamma_5.log_gamma();
         let expected_5 = 24.0_f64.ln();
         assert!((result_5.into_immediate() - expected_5).abs() < 0.1);
 
         // Test positive non-integer value
         let gamma_half = Value::immediate(0.5);
-        let result_half = gamma_half.log_gamma(None);
+        let result_half = gamma_half.log_gamma();
         // Γ(0.5) = √π, so ln(Γ(0.5)) = ln(√π) = 0.5 * ln(π)
         let expected_half = 0.5 * std::f64::consts::PI.ln();
         assert!((result_half.into_immediate() - expected_half).abs() < 0.01);

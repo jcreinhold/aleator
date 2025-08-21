@@ -56,7 +56,7 @@ impl Program<GradientContext> for RobustRegressionModel {
 
         // Global scale parameter (log-transformed for stability)
         let log_sigma = ctx.sample("log_sigma", &normal(0.0, 1.0))?;
-        let sigma = log_sigma.exp(None);
+        let sigma = log_sigma.exp();
 
         // Student-t likelihood via scale-mixture representation
         // Each observation gets a variance scaling factor
@@ -67,10 +67,8 @@ impl Program<GradientContext> for RobustRegressionModel {
 
             // Observation with scaled variance
             // y_i ~ N(alpha + beta*x, sigma/sqrt(lambda_i))
-            #[allow(clippy::redundant_clone)] // Value types require clone for reuse
-            let mean = beta * x.into() + alpha;
-            #[allow(clippy::redundant_clone)] // Value types require clone for reuse
-            let scaled_sigma = sigma / lambda.sqrt(None);
+            let mean = beta * x + alpha;
+            let scaled_sigma = sigma / lambda.sqrt();
             ctx.observe(("y", i), &normal(mean, scaled_sigma), y)?;
         }
 

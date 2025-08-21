@@ -4,8 +4,7 @@
 //! with automatic differentiation support. All functions maintain numerical
 //! stability and provide correct gradients.
 
-use super::super::super::compiler::shared::ir::{GraphBuilder, OpType};
-use super::super::context::GradientContext;
+use super::super::super::compiler::shared::ir::OpType;
 use super::Value;
 
 impl Value {
@@ -13,16 +12,16 @@ impl Value {
     ///
     /// # Gradient
     /// ∂/∂x[sin(x)] = cos(x)
-    pub fn sin(self, builder: Option<&mut GraphBuilder>) -> Self {
-        self.unary_op(&OpType::Sin, builder)
+    pub fn sin(self) -> Self {
+        self.unary_op(&OpType::Sin)
     }
 
     /// Cosine function: cos(x)
     ///
     /// # Gradient
     /// ∂/∂x[cos(x)] = -sin(x)
-    pub fn cos(self, builder: Option<&mut GraphBuilder>) -> Self {
-        self.unary_op(&OpType::Cos, builder)
+    pub fn cos(self) -> Self {
+        self.unary_op(&OpType::Cos)
     }
 
     /// Tangent function: tan(x)
@@ -31,50 +30,8 @@ impl Value {
     ///
     /// # Gradient
     /// ∂/∂x[tan(x)] = sec²(x) = 1 / cos²(x)
-    ///
-    /// # Note
-    /// This would require adding a Tan `OpType` or computing via division.
-    pub fn tan(self, mut builder: Option<&mut GraphBuilder>) -> Self {
-        // For now, compute as sin(x) / cos(x)
-        match builder {
-            Some(ref mut b) => {
-                let sin_val = self.sin(Some(b));
-                let cos_val = self.cos(Some(b));
-                sin_val.binary_op(cos_val, &OpType::Div, Some(b))
-            }
-            None => {
-                let sin_val = self.sin(None);
-                let cos_val = self.cos(None);
-                sin_val.binary_op(cos_val, &OpType::Div, None)
-            }
-        }
-    }
-}
-
-// Context-aware trigonometric methods
-impl Value {
-    /// Sine with automatic builder access.
-    ///
-    /// # Errors
-    /// Returns `ContextError` if the context is not in the expected mode.
-    pub fn sin_ctx(self, ctx: &mut GradientContext) -> Result<Self, aleator_core::ContextError> {
-        ctx.apply_value_operation(|builder| self.sin(builder))
-    }
-
-    /// Cosine with automatic builder access.
-    ///
-    /// # Errors
-    /// Returns `ContextError` if the context is not in the expected mode.
-    pub fn cos_ctx(self, ctx: &mut GradientContext) -> Result<Self, aleator_core::ContextError> {
-        ctx.apply_value_operation(|builder| self.cos(builder))
-    }
-
-    /// Tangent with automatic builder access.
-    ///
-    /// # Errors
-    /// Returns `ContextError` if the context is not in the expected mode.
-    pub fn tan_ctx(self, ctx: &mut GradientContext) -> Result<Self, aleator_core::ContextError> {
-        ctx.apply_value_operation(|builder| self.tan(builder))
+    pub fn tan(self) -> Self {
+        self.unary_op(&OpType::Tan)
     }
 }
 
@@ -85,7 +42,7 @@ mod tests {
     #[test]
     fn test_sin_immediate() {
         let x = Value::immediate(std::f64::consts::PI / 2.0);
-        let result = x.sin(None);
+        let result = x.sin();
 
         // sin(π/2) = 1
         assert!((result.into_immediate() - 1.0).abs() < 1e-10);
@@ -94,7 +51,7 @@ mod tests {
     #[test]
     fn test_cos_immediate() {
         let x = Value::immediate(0.0);
-        let result = x.cos(None);
+        let result = x.cos();
 
         // cos(0) = 1
         assert!((result.into_immediate() - 1.0).abs() < 1e-10);
@@ -103,7 +60,7 @@ mod tests {
     #[test]
     fn test_tan_immediate() {
         let x = Value::immediate(std::f64::consts::PI / 4.0);
-        let result = x.tan(None);
+        let result = x.tan();
 
         // tan(π/4) = 1
         assert!((result.into_immediate() - 1.0).abs() < 1e-10);
@@ -113,8 +70,8 @@ mod tests {
     fn test_pythagorean_identity() {
         // sin²(x) + cos²(x) = 1
         let x = Value::immediate(0.7);
-        let sin_x = x.sin(None);
-        let cos_x = x.cos(None);
+        let sin_x = x.sin();
+        let cos_x = x.cos();
 
         let sin_squared = sin_x * sin_x;
         let cos_squared = cos_x * cos_x;
@@ -129,12 +86,12 @@ mod tests {
 
         // sin(0) = 0, cos(0) = 1
         let zero = Value::immediate(0.0);
-        assert!(zero.sin(None).into_immediate().abs() < 1e-10);
-        assert!((zero.cos(None).into_immediate() - 1.0).abs() < 1e-10);
+        assert!(zero.sin().into_immediate().abs() < 1e-10);
+        assert!((zero.cos().into_immediate() - 1.0).abs() < 1e-10);
 
         // sin(π/6) = 0.5, cos(π/6) = √3/2
         let pi_6 = Value::immediate(std::f64::consts::PI / 6.0);
-        assert!((pi_6.sin(None).into_immediate() - 0.5).abs() < 1e-10);
-        assert!((pi_6.cos(None).into_immediate() - (3.0_f64.sqrt() / 2.0)).abs() < 1e-10);
+        assert!((pi_6.sin().into_immediate() - 0.5).abs() < 1e-10);
+        assert!((pi_6.cos().into_immediate() - (3.0_f64.sqrt() / 2.0)).abs() < 1e-10);
     }
 }

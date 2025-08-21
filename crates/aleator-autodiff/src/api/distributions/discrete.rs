@@ -52,9 +52,9 @@ impl ValueDistribution for Bernoulli {
             // the general case: log_prob = x * log(p) + (1-x) * log(1-p)
             // where x is the observed value (0 or 1)
 
-            let log_p = self.p.ln(None);
+            let log_p = self.p.ln();
             let one_minus_p = Value::immediate(1.0) - self.p;
-            let log_one_minus_p = one_minus_p.ln(None);
+            let log_one_minus_p = one_minus_p.ln();
 
             // log_prob = value * log(p) + (1 - value) * log(1 - p)
             let first_term = value * log_p;
@@ -175,7 +175,7 @@ impl ValueDistribution for Categorical {
 
             // Return log(prob / sum) = log(prob) - log(sum)
             let normalized_prob = prob / sum;
-            normalized_prob.ln(None)
+            normalized_prob.ln()
         }
     }
 
@@ -260,15 +260,15 @@ impl ValueDistribution for Binomial {
 
             // For graph mode, we approximate the binomial coefficient
             // using Stirling's approximation via log_gamma
-            let log_n_factorial = (n + Value::immediate(1.0)).log_gamma(None);
-            let log_k_factorial = (k + Value::immediate(1.0)).log_gamma(None);
+            let log_n_factorial = (n + Value::immediate(1.0)).log_gamma();
+            let log_k_factorial = (k + Value::immediate(1.0)).log_gamma();
             let n_minus_k = n - k;
-            let log_n_minus_k_factorial = (n_minus_k + Value::immediate(1.0)).log_gamma(None);
+            let log_n_minus_k_factorial = (n_minus_k + Value::immediate(1.0)).log_gamma();
 
             let log_coeff = log_n_factorial - log_k_factorial - log_n_minus_k_factorial;
-            let log_p = self.p.ln(None);
+            let log_p = self.p.ln();
             let one_minus_p = Value::immediate(1.0) - self.p;
-            let log_one_minus_p = one_minus_p.ln(None);
+            let log_one_minus_p = one_minus_p.ln();
 
             log_coeff + k * log_p + n_minus_k * log_one_minus_p
         }
@@ -327,7 +327,7 @@ impl ValueDistribution for Geometric {
         } else {
             // Graph-based computation
             let one_minus_p = Value::immediate(1.0) - self.p;
-            value * one_minus_p.ln(None) + self.p.ln(None)
+            value * one_minus_p.ln() + self.p.ln()
         }
     }
 
@@ -389,7 +389,7 @@ impl ValueDistribution for DiscreteUniform {
         } else {
             // Graph-based computation
             let range = self.max - self.min + Value::immediate(1.0);
-            -range.ln(None)
+            -range.ln()
         }
     }
 
@@ -476,14 +476,14 @@ impl ValueDistribution for NegativeBinomial {
         } else {
             // Graph-based computation
             let r_plus_k = self.r + value;
-            let log_gamma_r_plus_k = r_plus_k.log_gamma(None);
-            let log_gamma_r = self.r.log_gamma(None);
+            let log_gamma_r_plus_k = r_plus_k.log_gamma();
+            let log_gamma_r = self.r.log_gamma();
             let k_plus_one = value + Value::immediate(1.0);
-            let log_factorial_k = k_plus_one.log_gamma(None);
+            let log_factorial_k = k_plus_one.log_gamma();
 
-            let log_p = self.p.ln(None);
+            let log_p = self.p.ln();
             let one_minus_p = Value::immediate(1.0) - self.p;
-            let log_one_minus_p = one_minus_p.ln(None);
+            let log_one_minus_p = one_minus_p.ln();
 
             log_gamma_r_plus_k - log_gamma_r - log_factorial_k + self.r * log_p + value * log_one_minus_p
         }

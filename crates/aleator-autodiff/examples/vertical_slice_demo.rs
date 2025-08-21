@@ -27,7 +27,7 @@ impl Program<GradientContext> for SimpleModel {
 
         // Prior on log standard deviation
         let log_std = ctx.sample("log_std", &Normal::new(0.0, 1.0))?;
-        let std: Value = log_std.exp(None);
+        let std: Value = log_std.exp();
 
         // Likelihood
         for (i, &obs) in self.observed_data.iter().enumerate() {

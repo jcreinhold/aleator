@@ -57,13 +57,9 @@ fn test_gaussian_posterior_gradient() {
 
     // Record model
     let mut ctx = GradientContext::new_recording();
-    let builder_ptr = ctx.graph_builder_mut().unwrap() as *mut _;
 
-    unsafe {
-        Value::with_builder(&mut *builder_ptr, || {
-            model.run(&mut ctx).unwrap();
-        });
-    }
+    // Run model with the new safe API
+    let _ = ctx.record_program(|ctx| model.run(ctx)).unwrap();
 
     let graph = ctx.build_graph().unwrap();
 
@@ -108,13 +104,9 @@ fn test_hamiltonian_dynamics_simulation() {
 
     // Record and compile
     let mut ctx = GradientContext::new_recording();
-    let builder_ptr = ctx.graph_builder_mut().unwrap() as *mut _;
 
-    unsafe {
-        Value::with_builder(&mut *builder_ptr, || {
-            model.run(&mut ctx).unwrap();
-        });
-    }
+    // Run model with the new safe API
+    let _ = ctx.record_program(|ctx| model.run(ctx)).unwrap();
 
     let graph = ctx.build_graph().unwrap();
     let mut compiler = JitCompiler::new();
@@ -171,7 +163,7 @@ fn test_hierarchical_model_compilation() {
 
             // Hyperprior on group precision
             let group_tau = ctx.sample("group_tau", &gamma(2.0, 2.0))?;
-            let group_std = (Value::immediate(1.0) / group_tau).sqrt(None);
+            let group_std = (Value::immediate(1.0) / group_tau).sqrt();
 
             // Individual effects
             for i in 0..self.observations.len() {
@@ -190,13 +182,9 @@ fn test_hierarchical_model_compilation() {
 
     // Record
     let mut ctx = GradientContext::new_recording();
-    let builder_ptr = ctx.graph_builder_mut().unwrap() as *mut _;
 
-    unsafe {
-        Value::with_builder(&mut *builder_ptr, || {
-            model.run(&mut ctx).unwrap();
-        });
-    }
+    // Run model with the new safe API
+    let _ = ctx.record_program(|ctx| model.run(ctx)).unwrap();
 
     let graph = ctx.build_graph().unwrap();
 
@@ -258,13 +246,9 @@ fn test_linear_regression_model() {
 
     // Record and compile
     let mut ctx = GradientContext::new_recording();
-    let builder_ptr = ctx.graph_builder_mut().unwrap() as *mut _;
 
-    unsafe {
-        Value::with_builder(&mut *builder_ptr, || {
-            model.run(&mut ctx).unwrap();
-        });
-    }
+    // Run model with the new safe API
+    let _ = ctx.record_program(|ctx| model.run(ctx)).unwrap();
 
     let graph = ctx.build_graph().unwrap();
     let mut compiler = JitCompiler::new();
@@ -303,10 +287,10 @@ fn test_model_with_transformations() {
             let b = ctx.sample("b", &gamma(2.0, 2.0))?; // Positive constraint
 
             // Various transformations
-            let c = a.exp(None);
-            let d = b.ln(None);
-            let e = (a * b).sqrt(None);
-            let f = a.sin(None) + b.cos(None);
+            let c = a.exp();
+            let d = b.ln();
+            let e = (a * b).sqrt();
+            let f = a.sin() + b.cos();
 
             // Observe transformed values
             ctx.observe("obs1", &normal(c, 1.0), 1.0)?;
@@ -322,13 +306,9 @@ fn test_model_with_transformations() {
 
     // Record and compile
     let mut ctx = GradientContext::new_recording();
-    let builder_ptr = ctx.graph_builder_mut().unwrap() as *mut _;
 
-    unsafe {
-        Value::with_builder(&mut *builder_ptr, || {
-            model.run(&mut ctx).unwrap();
-        });
-    }
+    // Run model with the new safe API
+    let _ = ctx.record_program(|ctx| model.run(ctx)).unwrap();
 
     let graph = ctx.build_graph().unwrap();
     let mut compiler = JitCompiler::with_config(CompilerConfig::debug());
@@ -359,7 +339,7 @@ fn test_gradient_accumulation_correctness() {
             // Use x multiple times
             let y1 = x * Value::immediate(2.0);
             let y2 = x + Value::immediate(3.0);
-            let y3 = x.exp(None);
+            let y3 = x.exp();
 
             // Multiple observations involving x
             ctx.observe("obs1", &normal(y1, 1.0), 4.0)?;
@@ -374,13 +354,9 @@ fn test_gradient_accumulation_correctness() {
 
     // Record and compile
     let mut ctx = GradientContext::new_recording();
-    let builder_ptr = ctx.graph_builder_mut().unwrap() as *mut _;
 
-    unsafe {
-        Value::with_builder(&mut *builder_ptr, || {
-            model.run(&mut ctx).unwrap();
-        });
-    }
+    // Run model with the new safe API
+    let _ = ctx.record_program(|ctx| model.run(ctx)).unwrap();
 
     let graph = ctx.build_graph().unwrap();
     let mut compiler = JitCompiler::new();

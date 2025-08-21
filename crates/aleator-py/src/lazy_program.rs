@@ -95,7 +95,7 @@ impl ValueSpec {
                             "sub" => Ok(left_val - right_val),
                             "mul" => Ok(left_val * right_val),
                             "div" => Ok(left_val / right_val),
-                            "pow" => Ok(left_val.powf(right_val, None)),
+                            "pow" => Ok(left_val.powf(right_val)),
                             _ => Err(format!("Unknown operation: {op}")),
                         }
                     })
@@ -109,7 +109,7 @@ impl ValueSpec {
                         "sub" => Ok(left_val - right_val),
                         "mul" => Ok(left_val * right_val),
                         "div" => Ok(left_val / right_val),
-                        "pow" => Ok(left_val.powf(right_val, None)),
+                        "pow" => Ok(left_val.powf(right_val)),
                         _ => Err(format!("Unknown operation: {op}")),
                     }
                 }
@@ -462,7 +462,7 @@ impl Program<GradientContext> for LazyProgram {
                                         aleator::autodiff::api::values::Value::with_builder(builder, || {
                                             let one = Value::immediate(1.0);
                                             let neg_value = Value::immediate(0.0) - value;
-                                            let exp_neg = neg_value.exp(None);
+                                            let exp_neg = neg_value.exp();
                                             let denom = one + exp_neg;
                                             Ok::<_, ContextError>(one / denom)
                                         })?

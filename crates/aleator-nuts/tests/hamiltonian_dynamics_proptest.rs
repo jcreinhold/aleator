@@ -106,7 +106,7 @@ impl Program<GradientContext> for FunnelModel {
         let v = ctx.sample(auto(), &normal(0.0, 1.0))?;
 
         // Other parameters ~ N(0, exp(v))
-        let scale = v.exp(None);
+        let scale = v.exp();
         for i in 1..self.dimension {
             ctx.sample(format!("param_{i}"), &normal(0.0, scale))?;
         }

@@ -101,7 +101,7 @@ impl Program<GradientContext> for VaryingScale {
         // v ~ N(0, 1)
         let v = ctx.sample(auto(), &normal(0.0, 1.0))?;
         // x ~ N(0, exp(v))
-        let scale = v.exp(None);
+        let scale = v.exp();
         let _x = ctx.sample(auto(), &normal(0.0, scale))?;
         Ok(0.0)
     }

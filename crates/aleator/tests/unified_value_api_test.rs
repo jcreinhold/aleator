@@ -83,6 +83,6 @@ fn test_value_operations() {
     assert_relative_eq!(product.as_f64(), 12.0);
 
     // Test mathematical functions
-    let exp_a = a.exp(None);
+    let exp_a = a.exp();
     assert!((exp_a.as_f64() - 3.0_f64.exp()).abs() < 1e-10);
 }

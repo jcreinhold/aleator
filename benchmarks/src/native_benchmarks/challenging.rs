@@ -50,7 +50,7 @@ impl Program<GradientContext> for NealsFunnelModel {
         let v = ctx.sample(auto(), &normal(0.0, 3.0))?;
 
         // Conditional parameters with variance depending on v
-        let sigma = (v / Value::from(2.0)).exp(None);
+        let sigma = (v / Value::from(2.0)).exp();
 
         for i in 0..(self.dimension - 1) {
             let _x_i = ctx.sample(auto_indexed(i), &normal(0.0, sigma))?;
@@ -287,14 +287,14 @@ impl Program<GradientContext> for MultimodalModel {
         // Log-sum-exp for numerical stability
         let max_log_p = log_probs.iter().fold(log_probs[0], |acc, p| {
             // Simple max without conditionals (both branches evaluated)
-            acc + (*p - acc).max(Value::from(0.0), None)
+            acc + (*p - acc).max(Value::from(0.0))
         });
 
         let sum_exp = log_probs
             .iter()
-            .fold(Value::from(0.0), |acc, p| acc + (*p - max_log_p).exp(None));
+            .fold(Value::from(0.0), |acc, p| acc + (*p - max_log_p).exp());
 
-        let log_likelihood = max_log_p + sum_exp.ln(None);
+        let log_likelihood = max_log_p + sum_exp.ln();
 
         ctx.factor(auto(), log_likelihood)?;
 

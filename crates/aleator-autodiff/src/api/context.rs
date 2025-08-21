@@ -5,16 +5,27 @@
 //! by having a single context type for all operations.
 
 // Allow certain clippy warnings that are acceptable in this context
-#![allow(
-    clippy::indexing_slicing,  // Distribution parameters are validated before indexing
-)]
+#![allow(clippy::indexing_slicing)] // Distribution parameters are validated before indexing
 
 use fxhash::FxHashMap;
 use std::any::TypeId;
 use std::cell::RefCell;
 use std::sync::Arc;
 
+// Thread-local storage for GraphBuilder during record_program execution
+thread_local! {
+    pub(crate) static THREAD_LOCAL_BUILDER: RefCell<Option<GraphBuilder>> = const { RefCell::new(None) };
+}
+
 use aleator_core::{ContextError, IntoAddress};
+
+/// Get access to the thread-local `GraphBuilder` if available.
+///
+/// This is used by the Value operations when running inside `record_program()`.
+/// Returns a raw pointer to the builder that's valid for the duration of the current thread-local guard.
+pub fn get_thread_local_builder() -> Option<*mut GraphBuilder> {
+    THREAD_LOCAL_BUILDER.with(|b| b.borrow_mut().as_mut().map(std::ptr::from_mut))
+}
 
 use super::super::compiler::shared::ir::{Constraint, NodeId, OpType};
 use super::super::compiler::shared::ir::{Graph, GraphBuilder};
@@ -50,6 +61,49 @@ impl Default for GradientEngine {
     }
 }
 
+/// RAII guard for thread-local `GraphBuilder` management.
+///
+/// This guard ensures the `GraphBuilder` is properly restored to the context
+/// even if the program panics, maintaining memory safety.
+struct ThreadLocalGuard {
+    previous: Option<GraphBuilder>,
+    restore_to_context: bool,
+}
+
+impl ThreadLocalGuard {
+    fn new(builder: GraphBuilder) -> Self {
+        // Save any existing thread-local builder (for nested calls)
+        let previous = THREAD_LOCAL_BUILDER.with(|b| b.borrow_mut().replace(builder));
+        Self {
+            previous,
+            restore_to_context: true,
+        }
+    }
+
+    /// Extract the builder from thread-local storage, disabling automatic restoration.
+    /// Returns the builder that should be restored to the context manually.
+    fn take_builder(&mut self) -> Option<GraphBuilder> {
+        self.restore_to_context = false;
+        THREAD_LOCAL_BUILDER.with(|b| b.borrow_mut().take())
+    }
+}
+
+impl Drop for ThreadLocalGuard {
+    fn drop(&mut self) {
+        // Only restore if take_builder() wasn't called
+        if self.restore_to_context {
+            THREAD_LOCAL_BUILDER.with(|b| b.borrow_mut().take());
+        }
+
+        // Always restore previous thread-local builder for nesting
+        if let Some(prev) = self.previous.take() {
+            THREAD_LOCAL_BUILDER.with(|b| {
+                b.borrow_mut().replace(prev);
+            });
+        }
+    }
+}
+
 /// A unified context for gradient computation and graph recording.
 ///
 /// This context can operate in two modes:
@@ -73,7 +127,8 @@ pub struct GradientContext {
 
     // Fields for recording mode
     /// Graph builder (only used in recording mode).
-    graph_builder: Option<GraphBuilder>,
+    /// Uses `RefCell`<Option> to allow `take()` for temporary extraction.
+    graph_builder: RefCell<Option<GraphBuilder>>,
 
     /// Map from parameter index to `NodeId` (only used in recording mode).
     param_nodes: FxHashMap<usize, NodeId>,
@@ -99,7 +154,7 @@ impl GradientContext {
             log_prob: 0.0,
             rng,
             param_counter: 0,
-            graph_builder: None,
+            graph_builder: RefCell::new(None),
             param_nodes: FxHashMap::default(),
         }
     }
@@ -123,7 +178,7 @@ impl GradientContext {
             log_prob: 0.0,
             rng,
             param_counter: 0,
-            graph_builder: Some(GraphBuilder::new()),
+            graph_builder: RefCell::new(Some(GraphBuilder::new())),
             param_nodes: FxHashMap::default(),
         }
     }
@@ -133,12 +188,10 @@ impl GradientContext {
     /// # Errors
     /// Returns error if not in recording mode or graph construction fails
     pub fn into_graph(self) -> Result<Graph, AutodiffError> {
-        match self.graph_builder {
-            Some(builder) => builder.build().map_err(|e| AutodiffError::Compilation(e.to_string())),
-            None => Err(AutodiffError::Compilation(
-                "Cannot build graph: context not in recording mode".to_string(),
-            )),
-        }
+        let builder = self.graph_builder.into_inner().ok_or_else(|| {
+            AutodiffError::Compilation("Cannot build graph: context not in recording mode".to_string())
+        })?;
+        builder.build().map_err(|e| AutodiffError::Compilation(e.to_string()))
     }
 
     /// Build a computation graph from this context without consuming it.
@@ -146,17 +199,13 @@ impl GradientContext {
     /// # Errors
     /// Returns error if not in recording mode or graph construction fails
     pub fn build_graph(&mut self) -> Result<Graph, AutodiffError> {
-        match self.graph_builder.take() {
-            Some(builder) => {
-                let graph = builder.build().map_err(|e| AutodiffError::Compilation(e.to_string()))?;
-                // Reset the builder for potential future use
-                self.graph_builder = Some(GraphBuilder::new());
-                Ok(graph)
-            }
-            None => Err(AutodiffError::Compilation(
-                "Cannot build graph: context not in recording mode".to_string(),
-            )),
-        }
+        let builder = self.graph_builder.borrow_mut().take().ok_or_else(|| {
+            AutodiffError::Compilation("Cannot build graph: context not in recording mode".to_string())
+        })?;
+        let graph = builder.build().map_err(|e| AutodiffError::Compilation(e.to_string()))?;
+        // Reset the builder for potential future use
+        *self.graph_builder.borrow_mut() = Some(GraphBuilder::new());
+        Ok(graph)
     }
 
     /// Complete tracing (no-op in minimal implementation).
@@ -174,8 +223,107 @@ impl GradientContext {
     }
 
     /// Get a mutable reference to the graph builder (if in recording mode).
-    pub fn graph_builder_mut(&mut self) -> Option<&mut GraphBuilder> {
-        self.graph_builder.as_mut()
+    ///
+    /// Get access to the graph builder (for compatibility).
+    /// Returns a raw pointer to avoid lifetime issues.
+    pub fn graph_builder_mut(&mut self) -> Option<*mut GraphBuilder> {
+        self.graph_builder.borrow_mut().as_mut().map(std::ptr::from_mut)
+    }
+
+    /// Execute a closure with mutable access to the graph builder.
+    ///
+    /// This method provides safe access to the graph builder without borrow conflicts,
+    /// using interior mutability via `RefCell`.
+    ///
+    /// # Errors
+    /// Returns error if not in recording mode or if the `RefCell` is already borrowed.
+    pub fn with_graph_builder<F, R>(&self, f: F) -> Result<R, AutodiffError>
+    where
+        F: FnOnce(&mut GraphBuilder) -> R,
+    {
+        let mut guard = self.graph_builder.borrow_mut();
+        if let Some(ref mut builder) = guard.as_mut() {
+            Ok(f(builder))
+        } else {
+            Err(AutodiffError::Compilation(
+                "Graph builder not available (not in recording mode)".to_string(),
+            ))
+        }
+    }
+
+    /// Record a program execution with the graph builder.
+    ///
+    /// This method solves the borrow conflict issue by temporarily extracting
+    /// the graph builder during program execution.
+    ///
+    /// # Errors
+    /// Returns error if not in recording mode or if program execution fails.
+    pub fn record_with_builder<F, R>(&mut self, f: F) -> Result<R, AutodiffError>
+    where
+        F: FnOnce(&mut Self) -> R,
+    {
+        // Temporarily take the builder
+        let builder = self.graph_builder.borrow_mut().take();
+
+        // Execute the program
+        let result = f(self);
+
+        // Restore the builder
+        *self.graph_builder.borrow_mut() = builder;
+
+        Ok(result)
+    }
+
+    /// Get a reference to the graph builder `RefCell`.
+    ///
+    /// This method is useful when you need to use `Value::with_builder_cell`
+    /// to set up the builder context while still being able to mutably borrow
+    /// the context itself.
+    /// Check if we're in recording mode (have a graph builder).
+    pub fn has_graph_builder(&self) -> bool {
+        self.graph_builder.borrow().is_some()
+    }
+
+    /// Record a program with safe access to the graph builder.
+    ///
+    /// This method uses the `take()` pattern to temporarily extract the builder,
+    /// avoiding all borrow conflicts while maintaining safety.
+    ///
+    /// # Errors
+    /// Returns error if not in recording mode or if program execution fails.
+    ///
+    /// # Panics
+    /// Panics if the graph builder is unexpectedly missing after validation check passes.
+    pub fn record_program<P, R>(&mut self, program: P) -> Result<R, AutodiffError>
+    where
+        P: FnOnce(&mut Self) -> R,
+    {
+        // Check we have a builder
+        if !self.has_graph_builder() {
+            return Err(AutodiffError::Compilation(
+                "Graph builder not initialized in recording mode".to_string(),
+            ));
+        }
+
+        // Take the builder out temporarily
+        let builder = self.graph_builder.borrow_mut().take().ok_or_else(|| {
+            AutodiffError::Compilation(
+                "Graph builder unexpectedly missing after validation".to_string(),
+            )
+        })?;
+
+        // Set up thread-local with RAII guard
+        let mut guard = ThreadLocalGuard::new(builder);
+
+        // Run the program (no borrow conflicts!)
+        let result = program(self);
+
+        // Manually restore the builder to avoid unsafe code
+        if let Some(builder) = guard.take_builder() {
+            self.graph_builder.borrow_mut().replace(builder);
+        }
+
+        Ok(result)
     }
 
     /// Get the number of parameters in the model.
@@ -186,6 +334,7 @@ impl GradientContext {
     /// Get the number of operations recorded.
     pub fn num_operations(&self) -> usize {
         self.graph_builder
+            .borrow()
             .as_ref()
             .map_or(0, super::super::compiler::shared::ir::GraphBuilder::num_nodes)
     }
@@ -198,7 +347,8 @@ impl GradientContext {
         match self.mode {
             ExecutionMode::Execution => Ok(Value::Immediate(value)),
             ExecutionMode::Recording => {
-                if let Some(ref mut builder) = self.graph_builder {
+                let mut guard = self.graph_builder.borrow_mut();
+                if let Some(ref mut builder) = guard.as_mut() {
                     let node_id = builder.add_parameter(index, Constraint::Unconstrained);
                     self.param_nodes.insert(index, node_id);
                     Ok(Value::Node(node_id))
@@ -214,7 +364,8 @@ impl GradientContext {
         match self.mode {
             ExecutionMode::Execution => Value::Immediate(value),
             ExecutionMode::Recording => {
-                if let Some(ref mut builder) = self.graph_builder {
+                let mut guard = self.graph_builder.borrow_mut();
+                if let Some(ref mut builder) = guard.as_mut() {
                     let node_id = builder.add_constant(value);
                     Value::Node(node_id)
                 } else {
@@ -236,7 +387,8 @@ impl GradientContext {
                 Ok(Value::Immediate(l * r))
             }
             ExecutionMode::Recording => {
-                if let Some(ref mut builder) = self.graph_builder {
+                let mut guard = self.graph_builder.borrow_mut();
+                if let Some(ref mut builder) = guard.as_mut() {
                     let left_id = match left {
                         Value::Immediate(v) => builder.add_constant(v),
                         Value::Node(id) => id,
@@ -266,7 +418,8 @@ impl GradientContext {
                 Ok(Value::Immediate(l + r))
             }
             ExecutionMode::Recording => {
-                if let Some(ref mut builder) = self.graph_builder {
+                let mut guard = self.graph_builder.borrow_mut();
+                if let Some(ref mut builder) = guard.as_mut() {
                     let left_id = match left {
                         Value::Immediate(v) => builder.add_constant(v),
                         Value::Node(id) => id,
@@ -308,7 +461,8 @@ impl GradientContext {
                 Ok(())
             }
             ExecutionMode::Recording => {
-                if let Some(ref mut builder) = self.graph_builder {
+                let mut guard = self.graph_builder.borrow_mut();
+                if let Some(ref mut builder) = guard.as_mut() {
                     // Get the value node
                     let value_id = match value {
                         Value::Immediate(v) => builder.add_constant(*v),
@@ -390,110 +544,173 @@ impl GradientContext {
             }
             ExecutionMode::Recording => {
                 // Recording mode: build graph structure
-                if let Some(ref mut builder) = self.graph_builder {
-                    // Get distribution type and parameters within builder context
-                    // This allows Value operations in distribution parameters to work
-                    let info = Value::with_builder(builder, || distribution.dist_info());
-                    let dist_type = info.type_name;
-                    let params = &info.params;
-
-                    // Determine constraint based on distribution type
-                    let constraint = match dist_type {
-                        "Gamma" | "Exponential" | "HalfNormal" => Constraint::Positive,
-                        "Beta" | "Bernoulli" => Constraint::UnitInterval,
-                        "Uniform" if params.len() >= 2 => {
-                            // Check if it's unit interval
-                            if params[0].is_immediate() && params[1].is_immediate() {
-                                let min = params[0].as_f64();
-                                let max = params[1].as_f64();
-                                if min == 0.0 && max == 1.0 {
-                                    Constraint::UnitInterval
-                                } else {
-                                    Constraint::Unconstrained
-                                }
-                            } else {
-                                Constraint::Unconstrained
-                            }
-                        }
-                        _ => Constraint::Unconstrained,
-                    };
-
-                    // Create parameter node (no prior stored - priors become explicit operations)
-                    let param_node_id = builder.add_parameter(self.param_counter, constraint);
-                    self.param_nodes.insert(self.param_counter, param_node_id);
-
-                    // Create prior operation nodes
-                    // For all parameters, we need to compute their log probability under their distribution
-                    // Convert Value parameters to nodes or constants
-                    let param_nodes: Vec<NodeId> = params
-                        .iter()
-                        .map(|p| match p {
-                            Value::Immediate(val) => builder.add_constant(*val),
-                            Value::Node(id) => *id,
-                        })
-                        .collect();
-
-                    match dist_type {
-                        "Normal" if param_nodes.len() >= 2 => {
-                            let prior_logpdf = OpType::NormalPriorLogPdf;
-                            let log_pdf = builder
-                                .add_operation(prior_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
-                            // Mark as log PDF term for accumulation, not as a direct output
-                            builder.mark_as_log_pdf_term(log_pdf);
-                        }
-                        "Gamma" if param_nodes.len() >= 2 => {
-                            let prior_logpdf = OpType::GammaPriorLogPdf;
-                            let log_pdf = builder
-                                .add_operation(prior_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
-                            // Mark as log PDF term for accumulation, not as a direct output
-                            builder.mark_as_log_pdf_term(log_pdf);
-                        }
-                        "Beta" if param_nodes.len() >= 2 => {
-                            let prior_logpdf = OpType::BetaPriorLogPdf;
-                            let log_pdf = builder
-                                .add_operation(prior_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
-                            // Mark as log PDF term for accumulation, not as a direct output
-                            builder.mark_as_log_pdf_term(log_pdf);
-                        }
-                        "Uniform" if param_nodes.len() >= 2 => {
-                            let prior_logpdf = OpType::UniformPriorLogPdf;
-                            let log_pdf = builder
-                                .add_operation(prior_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
-                            // Mark as log PDF term for accumulation, not as a direct output
-                            builder.mark_as_log_pdf_term(log_pdf);
-                        }
-                        "Bernoulli" if !param_nodes.is_empty() => {
-                            // For Bernoulli, we need a prior on the probability parameter
-                            // Use a uniform prior on [0, 1]
-                            let zero_node = builder.add_constant(0.0);
-                            let one_node = builder.add_constant(1.0);
-                            let prior_logpdf = OpType::UniformPriorLogPdf;
-                            let log_pdf = builder.add_operation(prior_logpdf, vec![param_node_id, zero_node, one_node]);
-                            // Mark as log PDF term for accumulation
-                            builder.mark_as_log_pdf_term(log_pdf);
-                        }
-                        _ => {
-                            // Default: Standard normal prior
-                            let mean_node = builder.add_constant(0.0);
-                            let std_node = builder.add_constant(1.0);
-                            let prior_logpdf = OpType::NormalPriorLogPdf;
-                            let log_pdf = builder.add_operation(prior_logpdf, vec![param_node_id, mean_node, std_node]);
-                            // Mark as log PDF term for accumulation
-                            builder.mark_as_log_pdf_term(log_pdf);
+                // First try thread-local builder (when inside record_program), then context builder
+                THREAD_LOCAL_BUILDER.with(|tl| -> Result<Value, ContextError> {
+                    let mut tl_guard = tl.borrow_mut();
+                    if let Some(ref mut builder) = tl_guard.as_mut() {
+                        // Using thread-local builder (inside record_program)
+                        Self::sample_with_builder(&mut self.param_counter, &mut self.param_nodes, builder, distribution)
+                    } else {
+                        // Using context builder (direct recording mode)
+                        drop(tl_guard); // Release thread-local borrow first
+                        let mut guard = self.graph_builder.borrow_mut();
+                        if let Some(ref mut builder) = guard.as_mut() {
+                            Self::sample_with_builder(
+                                &mut self.param_counter,
+                                &mut self.param_nodes,
+                                builder,
+                                distribution,
+                            )
+                        } else {
+                            Err(ContextError::InvalidState("No graph builder available".to_string()))
                         }
                     }
-
-                    self.param_counter += 1;
-
-                    // Return the Value wrapping the node
-                    Ok(Value::node(param_node_id))
-                } else {
-                    Err(ContextError::InvalidState(
-                        "Graph builder not initialized in recording mode".to_string(),
-                    ))
-                }
+                })
             }
         }
+    }
+
+    /// Helper method to handle sampling logic with a `GraphBuilder`.
+    fn sample_with_builder<D>(
+        param_counter: &mut usize,
+        param_nodes: &mut FxHashMap<usize, NodeId>,
+        builder: &mut GraphBuilder,
+        distribution: &D,
+    ) -> Result<Value, ContextError>
+    where
+        D: ValueDistribution,
+    {
+        // Get distribution type and parameters
+        let info = distribution.dist_info();
+        let dist_type = info.type_name;
+        let params = &info.params;
+
+        // Determine constraint based on distribution type
+        let constraint = match dist_type {
+            "Gamma" | "Exponential" | "HalfNormal" => Constraint::Positive,
+            "Beta" | "Bernoulli" => Constraint::UnitInterval,
+            "Uniform" if params.len() >= 2 => {
+                // Check if it's unit interval
+                if params[0].is_immediate() && params[1].is_immediate() {
+                    let min = params[0].as_f64();
+                    let max = params[1].as_f64();
+                    if min == 0.0 && max == 1.0 {
+                        Constraint::UnitInterval
+                    } else {
+                        Constraint::Unconstrained
+                    }
+                } else {
+                    Constraint::Unconstrained
+                }
+            }
+            _ => Constraint::Unconstrained,
+        };
+
+        // Create parameter node (no prior stored - priors become explicit operations)
+        let param_node_id = builder.add_parameter(*param_counter, constraint);
+        param_nodes.insert(*param_counter, param_node_id);
+
+        // Create prior operation nodes
+        // For all parameters, we need to compute their log probability under their distribution
+        // Convert Value parameters to nodes or constants
+        let param_nodes: Vec<NodeId> = params
+            .iter()
+            .map(|p| match p {
+                Value::Immediate(val) => builder.add_constant(*val),
+                Value::Node(id) => *id,
+            })
+            .collect();
+
+        match dist_type {
+            "Normal" if param_nodes.len() >= 2 => {
+                let prior_logpdf = OpType::NormalPriorLogPdf;
+                let log_pdf = builder.add_operation(prior_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
+                // Mark as log PDF term for accumulation, not as a direct output
+                builder.mark_as_log_pdf_term(log_pdf);
+            }
+            "Gamma" if param_nodes.len() >= 2 => {
+                let prior_logpdf = OpType::GammaPriorLogPdf;
+                let log_pdf = builder.add_operation(prior_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
+                // Mark as log PDF term for accumulation, not as a direct output
+                builder.mark_as_log_pdf_term(log_pdf);
+            }
+            "Beta" if param_nodes.len() >= 2 => {
+                let prior_logpdf = OpType::BetaPriorLogPdf;
+                let log_pdf = builder.add_operation(prior_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
+                // Mark as log PDF term for accumulation, not as a direct output
+                builder.mark_as_log_pdf_term(log_pdf);
+            }
+            "Uniform" if param_nodes.len() >= 2 => {
+                let prior_logpdf = OpType::UniformPriorLogPdf;
+                let log_pdf = builder.add_operation(prior_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
+                // Mark as log PDF term for accumulation, not as a direct output
+                builder.mark_as_log_pdf_term(log_pdf);
+            }
+            "Bernoulli" if !param_nodes.is_empty() => {
+                // For Bernoulli, we need a prior on the probability parameter
+                // Use a uniform prior on [0, 1]
+                let zero_node = builder.add_constant(0.0);
+                let one_node = builder.add_constant(1.0);
+                let prior_logpdf = OpType::UniformPriorLogPdf;
+                let log_pdf = builder.add_operation(prior_logpdf, vec![param_node_id, zero_node, one_node]);
+                // Mark as log PDF term for accumulation
+                builder.mark_as_log_pdf_term(log_pdf);
+            }
+            _ => {
+                // Default: Standard normal prior
+                let mean_node = builder.add_constant(0.0);
+                let std_node = builder.add_constant(1.0);
+                let prior_logpdf = OpType::NormalPriorLogPdf;
+                let log_pdf = builder.add_operation(prior_logpdf, vec![param_node_id, mean_node, std_node]);
+                // Mark as log PDF term for accumulation
+                builder.mark_as_log_pdf_term(log_pdf);
+            }
+        }
+
+        *param_counter += 1;
+
+        // Return the Value wrapping the node
+        Ok(Value::node(param_node_id))
+    }
+
+    /// Helper method to handle observation logic with a `GraphBuilder`.
+    fn observe_with_builder<D>(builder: &mut GraphBuilder, distribution: &D, value: f64) -> Result<(), ContextError>
+    where
+        D: ValueDistribution,
+    {
+        // Get distribution type and parameters
+        let info = distribution.dist_info();
+        let dist_type = info.type_name;
+        let params = &info.params;
+
+        // Convert Value parameters to nodes or constants
+        let inputs: Vec<NodeId> = params
+            .iter()
+            .map(|param| match param {
+                Value::Immediate(val) => builder.add_constant(*val),
+                Value::Node(id) => *id,
+            })
+            .collect();
+
+        // Create observation operation
+        let op = match dist_type {
+            "Normal" if inputs.len() >= 2 => OpType::NormalLogPdf { observed: value },
+            "Gamma" if inputs.len() >= 2 => OpType::GammaLogPdf { observed: value },
+            "Beta" if inputs.len() >= 2 => OpType::BetaLogPdf { observed: value },
+            "Bernoulli" if !inputs.is_empty() => OpType::BernoulliLogPmf { observed: value != 0.0 },
+            "Uniform" if inputs.len() >= 2 => OpType::UniformLogPdf { observed: value },
+            _ => {
+                return Err(ContextError::Custom(format!(
+                    "Unsupported distribution type: {dist_type}"
+                )));
+            }
+        };
+
+        let log_pdf = builder.add_operation(op, inputs);
+        // Mark observations as log_pdf_terms
+        // They contribute to the total log probability
+        builder.mark_as_log_pdf_term(log_pdf);
+        Ok(())
     }
 
     /// Observe a value from a distribution (condition on data).
@@ -520,46 +737,23 @@ impl GradientContext {
             }
             ExecutionMode::Recording => {
                 // Recording mode: add observation to graph
-                if let Some(ref mut builder) = self.graph_builder {
-                    // Get distribution type and parameters within builder context
-                    // This allows Value operations in distribution parameters to work
-                    let info = Value::with_builder(builder, || distribution.dist_info());
-                    let dist_type = info.type_name;
-                    let params = &info.params;
-
-                    // Convert Value parameters to nodes or constants
-                    let inputs: Vec<NodeId> = params
-                        .iter()
-                        .map(|param| match param {
-                            Value::Immediate(val) => builder.add_constant(*val),
-                            Value::Node(id) => *id,
-                        })
-                        .collect();
-
-                    // Create observation operation
-                    let op = match dist_type {
-                        "Normal" if inputs.len() >= 2 => OpType::NormalLogPdf { observed: value },
-                        "Gamma" if inputs.len() >= 2 => OpType::GammaLogPdf { observed: value },
-                        "Beta" if inputs.len() >= 2 => OpType::BetaLogPdf { observed: value },
-                        "Bernoulli" if !inputs.is_empty() => OpType::BernoulliLogPmf { observed: value != 0.0 },
-                        "Uniform" if inputs.len() >= 2 => OpType::UniformLogPdf { observed: value },
-                        _ => {
-                            return Err(ContextError::Custom(format!(
-                                "Unsupported distribution type: {dist_type}"
-                            )));
+                // First try thread-local builder (when inside record_program), then context builder
+                THREAD_LOCAL_BUILDER.with(|tl| -> Result<(), ContextError> {
+                    let mut tl_guard = tl.borrow_mut();
+                    if let Some(ref mut builder) = tl_guard.as_mut() {
+                        // Using thread-local builder (inside record_program)
+                        Self::observe_with_builder(builder, distribution, value)
+                    } else {
+                        // Using context builder (direct recording mode)
+                        drop(tl_guard); // Release thread-local borrow first
+                        let mut guard = self.graph_builder.borrow_mut();
+                        if let Some(ref mut builder) = guard.as_mut() {
+                            Self::observe_with_builder(builder, distribution, value)
+                        } else {
+                            Err(ContextError::InvalidState("No graph builder available".to_string()))
                         }
-                    };
-
-                    let log_pdf = builder.add_operation(op, inputs);
-                    // Mark observations as log_pdf_terms
-                    // They contribute to the total log probability
-                    builder.mark_as_log_pdf_term(log_pdf);
-                    Ok(())
-                } else {
-                    Err(ContextError::InvalidState(
-                        "Graph builder not initialized in recording mode".to_string(),
-                    ))
-                }
+                    }
+                })
             }
         }
     }
@@ -604,7 +798,8 @@ impl GradientContext {
             }
             ExecutionMode::Recording => {
                 // In recording mode, add factor node to computation graph
-                if let Some(ref mut builder) = self.graph_builder {
+                let mut guard = self.graph_builder.borrow_mut();
+                if let Some(ref mut builder) = guard.as_mut() {
                     // Create factor operation in the graph
                     // This allows the log probability to be differentiated
                     match log_prob {
@@ -630,25 +825,4 @@ impl GradientContext {
         }
     }
 
-    /// Apply a Value operation with automatic builder access.
-    ///
-    /// This is an internal helper method that provides builder access for Value operations.
-    /// It encapsulates the pattern of checking execution mode and providing builder access.
-    pub(crate) fn apply_value_operation<F>(&mut self, f: F) -> Result<Value, ContextError>
-    where
-        F: FnOnce(Option<&mut GraphBuilder>) -> Value,
-    {
-        match self.mode {
-            ExecutionMode::Execution => Ok(f(None)),
-            ExecutionMode::Recording => {
-                if let Some(ref mut builder) = self.graph_builder {
-                    Ok(f(Some(builder)))
-                } else {
-                    Err(ContextError::InvalidState(
-                        "Graph builder not available in recording mode".to_string(),
-                    ))
-                }
-            }
-        }
-    }
 }

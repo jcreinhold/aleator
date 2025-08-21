@@ -29,7 +29,7 @@ impl Program<GradientContext> for MinimalHierarchical {
             Value::immediate(v.as_f64().exp())
         } else {
             // In recording mode, v is a node, use exp operation
-            v.exp(None)
+            v.exp()
         };
 
         // x ~ N(0, scale)

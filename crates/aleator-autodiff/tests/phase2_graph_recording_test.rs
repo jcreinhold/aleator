@@ -35,7 +35,7 @@ impl Program<GradientContext> for TestModel {
         let tau = ctx.sample("tau", &gamma(3.0, 3.0))?;
 
         // Compute derived values
-        let std = (Value::immediate(1.0) / tau).sqrt(None);
+        let std = (Value::immediate(1.0) / tau).sqrt();
 
         // Observations
         for (i, &obs) in self.observations.iter().enumerate() {
@@ -53,13 +53,9 @@ fn test_graph_recording_structure() {
     };
 
     let mut ctx = GradientContext::new_recording();
-    let builder_ptr = ctx.graph_builder_mut().unwrap() as *mut _;
 
-    unsafe {
-        Value::with_builder(&mut *builder_ptr, || {
-            model.run(&mut ctx).unwrap();
-        });
-    }
+    // Run model with the new safe API
+    let _ = ctx.record_program(|ctx| model.run(ctx)).unwrap();
 
     let graph = ctx.build_graph().unwrap();
 
@@ -107,13 +103,9 @@ fn test_computation_pattern_marking() {
     };
 
     let mut ctx = GradientContext::new_recording();
-    let builder_ptr = ctx.graph_builder_mut().unwrap() as *mut _;
 
-    unsafe {
-        Value::with_builder(&mut *builder_ptr, || {
-            model.run(&mut ctx).unwrap();
-        });
-    }
+    // Run model with the new safe API
+    let _ = ctx.record_program(|ctx| model.run(ctx)).unwrap();
 
     let graph = ctx.build_graph().unwrap();
 
@@ -175,13 +167,9 @@ fn test_parameter_constraints() {
 
     let model = ConstrainedModel;
     let mut ctx = GradientContext::new_recording();
-    let builder_ptr = ctx.graph_builder_mut().unwrap() as *mut _;
 
-    unsafe {
-        Value::with_builder(&mut *builder_ptr, || {
-            model.run(&mut ctx).unwrap();
-        });
-    }
+    // Run model with the new safe API
+    let _ = ctx.record_program(|ctx| model.run(ctx)).unwrap();
 
     let graph = ctx.build_graph().unwrap();
 
@@ -230,13 +218,9 @@ fn test_graph_node_dependencies() {
 
     let model = LinearModel;
     let mut ctx = GradientContext::new_recording();
-    let builder_ptr = ctx.graph_builder_mut().unwrap() as *mut _;
 
-    unsafe {
-        Value::with_builder(&mut *builder_ptr, || {
-            model.run(&mut ctx).unwrap();
-        });
-    }
+    // Run model with the new safe API
+    let _ = ctx.record_program(|ctx| model.run(ctx)).unwrap();
 
     let graph = ctx.build_graph().unwrap();
 

@@ -66,7 +66,7 @@ impl ValueDistribution for Normal {
             let z_squared = z * z;
 
             let log_2pi = Value::immediate((2.0 * PI).ln());
-            let log_std = self.std.ln(None);
+            let log_std = self.std.ln();
             let half_z_squared = Value::immediate(0.5) * z_squared;
 
             Value::immediate(-0.5) * log_2pi - log_std - half_z_squared
@@ -134,8 +134,8 @@ impl ValueDistribution for Gamma {
             // Graph-based log_prob computation for autodiff
             // log p(x | shape, rate) = shape * log(rate) + (shape - 1) * log(x) - rate * x - log Γ(shape)
 
-            let log_x = value.ln(None);
-            let log_rate = self.rate.ln(None);
+            let log_x = value.ln();
+            let log_rate = self.rate.ln();
             let shape_minus_one = self.shape - Value::immediate(1.0);
 
             let first_term = self.shape * log_rate;
@@ -143,7 +143,7 @@ impl ValueDistribution for Gamma {
             let third_term = self.rate * value;
 
             // For log_gamma, we can now compute it exactly for both immediate and graph nodes
-            let log_gamma_val = self.shape.log_gamma(None);
+            let log_gamma_val = self.shape.log_gamma();
 
             first_term + second_term - third_term - log_gamma_val
         }
@@ -211,9 +211,9 @@ impl ValueDistribution for Beta {
             // For graph nodes, we can't check bounds at compile time,
             // so we trust that transforms keep values in valid range
 
-            let log_x = value.ln(None);
+            let log_x = value.ln();
             let one_minus_x = Value::immediate(1.0) - value;
-            let log_one_minus_x = one_minus_x.ln(None);
+            let log_one_minus_x = one_minus_x.ln();
 
             let alpha_minus_one = self.alpha - Value::immediate(1.0);
             let beta_minus_one = self.beta - Value::immediate(1.0);
@@ -224,10 +224,10 @@ impl ValueDistribution for Beta {
             // For log_beta function, use the identity:
             // log B(α, β) = log Γ(α) + log Γ(β) - log Γ(α + β)
             // Now we can compute this exactly for both immediate and graph nodes
-            let log_gamma_alpha = self.alpha.log_gamma(None);
-            let log_gamma_beta = self.beta.log_gamma(None);
+            let log_gamma_alpha = self.alpha.log_gamma();
+            let log_gamma_beta = self.beta.log_gamma();
             let alpha_plus_beta = self.alpha + self.beta;
-            let log_gamma_alpha_plus_beta = alpha_plus_beta.log_gamma(None);
+            let log_gamma_alpha_plus_beta = alpha_plus_beta.log_gamma();
             let log_beta_val = log_gamma_alpha + log_gamma_beta - log_gamma_alpha_plus_beta;
 
             first_term + second_term - log_beta_val
@@ -289,7 +289,7 @@ impl ValueDistribution for Uniform {
             // For graph mode, we can't check bounds at compile time, so we assume
             // the transform keeps values in valid range and compute -log(max - min)
             let range = self.max - self.min;
-            let log_range = range.ln(None);
+            let log_range = range.ln();
             -log_range
         }
     }
@@ -350,12 +350,12 @@ impl ValueDistribution for InverseGamma {
             Value::immediate(log_prob)
         } else {
             // Graph-based computation
-            let log_x = value.ln(None);
-            let log_rate = self.rate.ln(None);
+            let log_x = value.ln();
+            let log_rate = self.rate.ln();
             let shape_plus_one = self.shape + Value::immediate(1.0);
 
             let first_term = self.shape * log_rate;
-            let second_term = self.shape.log_gamma(None);
+            let second_term = self.shape.log_gamma();
             let third_term = shape_plus_one * log_x;
             let fourth_term = self.rate / value;
 
@@ -412,11 +412,11 @@ impl ValueDistribution for HalfCauchy {
             Value::immediate(log_prob)
         } else {
             // Graph-based computation
-            let log_scale = self.scale.ln(None);
+            let log_scale = self.scale.ln();
             let scale_squared = self.scale * self.scale;
             let x_squared = value * value;
             let sum = scale_squared + x_squared;
-            let log_sum = sum.ln(None);
+            let log_sum = sum.ln();
 
             Value::immediate(LOG_2_OVER_PI) + log_scale - log_sum
         }
@@ -479,11 +479,11 @@ impl ValueDistribution for ChiSquare {
         } else {
             // Graph-based computation using Gamma relationship
             let shape = half_df;
-            let log_x = value.ln(None);
+            let log_x = value.ln();
             let shape_minus_one = shape - Value::immediate(1.0);
 
             let first_term = shape * Value::immediate(-std::f64::consts::LN_2);
-            let second_term = shape.log_gamma(None);
+            let second_term = shape.log_gamma();
             let third_term = shape_minus_one * log_x;
             let fourth_term = value / Value::immediate(2.0);
 
@@ -548,13 +548,13 @@ impl ValueDistribution for StudentT {
             let half_df = self.df / Value::immediate(2.0);
             let half_df_plus_one = df_plus_one / Value::immediate(2.0);
 
-            let first_term = half_df_plus_one.log_gamma(None);
-            let second_term = half_df.log_gamma(None);
-            let third_term = Value::immediate(0.5) * (self.df * Value::immediate(PI)).ln(None);
+            let first_term = half_df_plus_one.log_gamma();
+            let second_term = half_df.log_gamma();
+            let third_term = Value::immediate(0.5) * (self.df * Value::immediate(PI)).ln();
 
             let x_squared = value * value;
             let inner_term = Value::immediate(1.0) + x_squared / self.df;
-            let fourth_term = half_df_plus_one * inner_term.ln(None);
+            let fourth_term = half_df_plus_one * inner_term.ln();
 
             first_term - second_term - third_term - fourth_term
         }
@@ -617,13 +617,13 @@ impl ValueDistribution for Lognormal {
             Value::immediate(log_prob)
         } else {
             // Graph-based computation
-            let log_x = value.ln(None);
+            let log_x = value.ln();
             let diff = log_x - self.mu;
             let z = diff / self.sigma;
             let z_squared = z * z;
 
             let first_term = -log_x;
-            let second_term = self.sigma.ln(None);
+            let second_term = self.sigma.ln();
             let third_term = Value::immediate(0.5 * (2.0 * PI).ln());
             let fourth_term = Value::immediate(0.5) * z_squared;
 
@@ -683,8 +683,8 @@ impl ValueDistribution for Laplace {
             // Graph-based computation
             let diff = value - self.location;
             // For abs in graph mode, we use sqrt(x^2) as a differentiable approximation
-            let abs_diff = (diff * diff).sqrt(None);
-            let log_2scale = (Value::immediate(2.0) * self.scale).ln(None);
+            let abs_diff = (diff * diff).sqrt();
+            let log_2scale = (Value::immediate(2.0) * self.scale).ln();
 
             -log_2scale - abs_diff / self.scale
         }
@@ -746,8 +746,8 @@ impl ValueDistribution for Cauchy {
             let z_squared = z * z;
             let one_plus_z_squared = Value::immediate(1.0) + z_squared;
 
-            let log_pi_scale = (Value::immediate(PI) * self.scale).ln(None);
-            -log_pi_scale - one_plus_z_squared.ln(None)
+            let log_pi_scale = (Value::immediate(PI) * self.scale).ln();
+            -log_pi_scale - one_plus_z_squared.ln()
         }
     }
 
@@ -805,10 +805,10 @@ impl ValueDistribution for Logistic {
             // Graph-based computation
             let diff = value - self.location;
             let z = diff / self.scale;
-            let exp_neg_z = (-z).exp(None);
+            let exp_neg_z = (-z).exp();
             let one_plus_exp = Value::immediate(1.0) + exp_neg_z;
 
-            -z - self.scale.ln(None) - Value::immediate(2.0) * one_plus_exp.ln(None)
+            -z - self.scale.ln() - Value::immediate(2.0) * one_plus_exp.ln()
         }
     }
 
@@ -867,12 +867,12 @@ impl ValueDistribution for Weibull {
             Value::immediate(log_prob)
         } else {
             // Graph-based computation
-            let log_shape = self.shape.ln(None);
-            let log_scale = self.scale.ln(None);
-            let log_x = value.ln(None);
+            let log_shape = self.shape.ln();
+            let log_scale = self.scale.ln();
+            let log_x = value.ln();
 
             let z = value / self.scale;
-            let z_to_shape = z.powf(self.shape, None);
+            let z_to_shape = z.powf(self.shape);
 
             let first_term = log_shape;
             let second_term = self.shape * log_scale;
@@ -952,13 +952,13 @@ impl ValueDistribution for FDistribution {
             let half_df2 = self.df2 / Value::immediate(2.0);
             let half_sum = (self.df1 + self.df2) / Value::immediate(2.0);
 
-            let first_term = Value::immediate(0.5) * self.df1 * self.df1.ln(None);
-            let second_term = Value::immediate(0.5) * self.df2 * self.df2.ln(None);
-            let third_term = half_sum.log_gamma(None);
-            let fourth_term = half_df1.log_gamma(None);
-            let fifth_term = half_df2.log_gamma(None);
-            let sixth_term = (half_df1 - Value::immediate(1.0)) * value.ln(None);
-            let seventh_term = half_sum * (self.df2 + self.df1 * value).ln(None);
+            let first_term = Value::immediate(0.5) * self.df1 * self.df1.ln();
+            let second_term = Value::immediate(0.5) * self.df2 * self.df2.ln();
+            let third_term = half_sum.log_gamma();
+            let fourth_term = half_df1.log_gamma();
+            let fifth_term = half_df2.log_gamma();
+            let sixth_term = (half_df1 - Value::immediate(1.0)) * value.ln();
+            let seventh_term = half_sum * (self.df2 + self.df1 * value).ln();
 
             first_term + second_term + third_term - fourth_term - fifth_term + sixth_term - seventh_term
         }
@@ -1012,7 +1012,7 @@ impl ValueDistribution for Exponential {
             Value::immediate(rate.mul_add(-x, rate.ln()))
         } else {
             // Graph-based computation
-            self.rate.ln(None) - self.rate * value
+            self.rate.ln() - self.rate * value
         }
     }
 

@@ -4,8 +4,7 @@
 //! differentiation support. These operations have discontinuous gradients
 //! at branch points, which we handle using subgradients.
 
-use super::super::super::compiler::shared::ir::{GraphBuilder, OpType};
-use super::super::context::GradientContext;
+use super::super::super::compiler::shared::ir::OpType;
 use super::Value;
 
 impl Value {
@@ -14,11 +13,8 @@ impl Value {
     /// # Gradient
     /// Uses subgradient: gradient flows to the larger input.
     /// ∂/∂x[max(x, y)] = 1 if x > y, 0 if x < y, undefined at x = y
-    ///
-    /// # Note
-    /// This requires adding Max to `OpType` or implementing via conditional logic.
-    pub fn max(self, other: Self, builder: Option<&mut GraphBuilder>) -> Self {
-        self.binary_op(other, &OpType::Max, builder)
+    pub fn max(self, other: Self) -> Self {
+        self.binary_op(other, &OpType::Max)
     }
 
     /// Minimum of two values: min(self, other)
@@ -26,8 +22,8 @@ impl Value {
     /// # Gradient
     /// Uses subgradient: gradient flows to the smaller input.
     /// ∂/∂x[min(x, y)] = 1 if x < y, 0 if x > y, undefined at x = y
-    pub fn min(self, other: Self, builder: Option<&mut GraphBuilder>) -> Self {
-        self.binary_op(other, &OpType::Min, builder)
+    pub fn min(self, other: Self) -> Self {
+        self.binary_op(other, &OpType::Min)
     }
 
     /// Clamp value to range: clamp(self, min, max)
@@ -36,50 +32,10 @@ impl Value {
     ///
     /// # Gradient
     /// ∂/∂x[clamp(x, a, b)] = 1 if a < x < b, 0 otherwise
-    pub fn clamp(self, min: Self, max: Self, mut builder: Option<&mut GraphBuilder>) -> Self {
+    pub fn clamp(self, min: Self, max: Self) -> Self {
         // Implement as max(min, min(max, self))
-        match builder {
-            Some(ref mut b) => {
-                let clamped_max = self.min(max, Some(b));
-                clamped_max.max(min, Some(b))
-            }
-            None => {
-                let clamped_max = self.min(max, None);
-                clamped_max.max(min, None)
-            }
-        }
-    }
-}
-
-// Context-aware selection methods
-impl Value {
-    /// Maximum with automatic builder access.
-    ///
-    /// # Errors
-    /// Returns `ContextError` if the context is not in the expected mode.
-    pub fn max_ctx(self, other: Self, ctx: &mut GradientContext) -> Result<Self, aleator_core::ContextError> {
-        ctx.apply_value_operation(|builder| self.max(other, builder))
-    }
-
-    /// Minimum with automatic builder access.
-    ///
-    /// # Errors
-    /// Returns `ContextError` if the context is not in the expected mode.
-    pub fn min_ctx(self, other: Self, ctx: &mut GradientContext) -> Result<Self, aleator_core::ContextError> {
-        ctx.apply_value_operation(|builder| self.min(other, builder))
-    }
-
-    /// Clamp with automatic builder access.
-    ///
-    /// # Errors
-    /// Returns `ContextError` if the context is not in the expected mode.
-    pub fn clamp_ctx(
-        self,
-        min: Self,
-        max: Self,
-        ctx: &mut GradientContext,
-    ) -> Result<Self, aleator_core::ContextError> {
-        ctx.apply_value_operation(|builder| self.clamp(min, max, builder))
+        let clamped_max = self.min(max);
+        clamped_max.max(min)
     }
 }
 
@@ -91,7 +47,7 @@ mod tests {
     fn test_max_immediate() {
         let a = Value::immediate(3.0);
         let b = Value::immediate(5.0);
-        let result = a.max(b, None);
+        let result = a.max(b);
 
         assert_eq!(result.into_immediate(), 5.0);
     }
@@ -100,7 +56,7 @@ mod tests {
     fn test_min_immediate() {
         let a = Value::immediate(3.0);
         let b = Value::immediate(5.0);
-        let result = a.min(b, None);
+        let result = a.min(b);
 
         assert_eq!(result.into_immediate(), 3.0);
     }
@@ -111,21 +67,21 @@ mod tests {
         let x = Value::immediate(5.0);
         let min_val = Value::immediate(0.0);
         let max_val = Value::immediate(10.0);
-        let result = x.clamp(min_val, max_val, None);
+        let result = x.clamp(min_val, max_val);
         assert_eq!(result.into_immediate(), 5.0);
 
         // Test value below range
         let x = Value::immediate(-5.0);
         let min_val = Value::immediate(0.0);
         let max_val = Value::immediate(10.0);
-        let result = x.clamp(min_val, max_val, None);
+        let result = x.clamp(min_val, max_val);
         assert_eq!(result.into_immediate(), 0.0);
 
         // Test value above range
         let x = Value::immediate(15.0);
         let min_val = Value::immediate(0.0);
         let max_val = Value::immediate(10.0);
-        let result = x.clamp(min_val, max_val, None);
+        let result = x.clamp(min_val, max_val);
         assert_eq!(result.into_immediate(), 10.0);
     }
 
@@ -135,8 +91,8 @@ mod tests {
         let b = Value::immediate(5.0);
 
         // max(a, b) + min(a, b) = a + b
-        let max_val = a.max(b, None);
-        let min_val = a.min(b, None);
+        let max_val = a.max(b);
+        let min_val = a.min(b);
         let sum = max_val + min_val;
 
         let expected = a + b;

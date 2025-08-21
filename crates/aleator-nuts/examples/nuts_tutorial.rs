@@ -50,16 +50,14 @@ impl Program<GradientContext> for LinearRegressionModel {
 
         // Prior: log(σ) ~ N(0, 1) - this ensures σ > 0
         let log_sigma = ctx.sample("log_sigma", &normal(0.0, 1.0))?;
-        let sigma = log_sigma.exp(None);
+        let sigma = log_sigma.exp();
 
         // Note: Cannot debug print Value types directly in recording mode
         debug!("Model parameters sampled successfully");
 
         // Likelihood: observe data points
         for (i, (&x, &y)) in self.x_data.iter().zip(&self.y_data).enumerate() {
-            #[allow(clippy::redundant_clone)] // Value types require clone for reuse
-            let y_pred = beta * x.into() + alpha;
-            #[allow(clippy::redundant_clone)] // Value types require clone for reuse
+            let y_pred = beta * x + alpha;
             ctx.observe(("y", i), &normal(y_pred, sigma), y)?;
         }
 

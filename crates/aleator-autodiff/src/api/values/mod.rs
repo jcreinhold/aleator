@@ -27,9 +27,8 @@
 //! let y = x.sin(None).cos(None); // Creates Sin and Cos graph nodes
 //! ```
 
-use super::super::compiler::shared::ir::{GraphBuilder, NodeId, OpType};
-use std::cell::RefCell;
-use std::marker::PhantomData;
+use super::super::compiler::shared::ir::{NodeId, OpType};
+use std::ops::{Add, Div, Mul, Neg, Sub};
 
 // Mathematical operation modules
 pub mod elementary;
@@ -37,28 +36,9 @@ pub mod pooled;
 pub mod selection;
 pub mod trigonometric;
 
-// Thread-local storage for the current GraphBuilder
-thread_local! {
-    static CURRENT_BUILDER: RefCell<Option<*mut GraphBuilder>> = const { RefCell::new(None) };
-}
+// Thread-local storage is now managed in api::context module
 
-/// Context manager for setting the thread-local `GraphBuilder`.
-///
-/// This enables Value operations to access the builder implicitly,
-/// maintaining ergonomic operator syntax while properly handling mixed values.
-pub struct GraphBuilderContext<'a> {
-    prev: Option<*mut GraphBuilder>,
-    _phantom: PhantomData<&'a mut GraphBuilder>,
-}
-
-impl Drop for GraphBuilderContext<'_> {
-    fn drop(&mut self) {
-        // Restore the previous builder when the context exits
-        CURRENT_BUILDER.with(|b| {
-            *b.borrow_mut() = self.prev;
-        });
-    }
-}
+// GraphBuilderContext removed - thread-local management is now in api::context
 
 /// A value that can be either an immediate f64 (execution mode) or a graph node (recording mode).
 ///
@@ -99,36 +79,6 @@ impl Value {
         }
     }
 
-    /// Set a `GraphBuilder` for the duration of the callback.
-    ///
-    /// This enables natural syntax for composite expressions by making the builder
-    /// available through thread-local storage.
-    pub fn with_builder<F, R>(builder: &mut GraphBuilder, f: F) -> R
-    where
-        F: FnOnce() -> R,
-    {
-        // Save the current builder (if any)
-        let prev = CURRENT_BUILDER.with(|b| {
-            let prev = *b.borrow();
-            *b.borrow_mut() = Some(std::ptr::from_mut(builder));
-            prev
-        });
-
-        // Create a context that will restore the previous builder on drop
-        let _ctx = GraphBuilderContext {
-            prev,
-            _phantom: PhantomData,
-        };
-
-        // Execute the callback
-        f()
-    }
-
-    /// Get the thread-local builder if available.
-    fn get_thread_local_builder() -> Option<*mut GraphBuilder> {
-        CURRENT_BUILDER.with(|b| *b.borrow())
-    }
-
     /// Extract the immediate value if in execution mode.
     ///
     /// # Panics
@@ -167,20 +117,15 @@ impl Value {
     ///
     /// This is the operation that clippy automatically optimizes expressions to.
     /// Provides better accuracy and performance than separate multiply and add operations.
-    pub fn mul_add(self, a: Self, b: Self, builder: Option<&mut GraphBuilder>) -> Self {
-        self.ternary_op(a, b, &OpType::MulAdd, builder)
-    }
-
-    /// Absolute value: |self|
-    pub fn abs(self, builder: Option<&mut GraphBuilder>) -> Self {
-        self.unary_op(&OpType::Abs, builder)
+    pub fn mul_add(self, a: Self, b: Self) -> Self {
+        self.ternary_op(a, b, &OpType::MulAdd)
     }
 
     /// Apply a unary operation to this value.
     ///
     /// In execution mode, this applies the operation directly to the f64 value.
     /// In recording mode, this creates a new graph node with the operation.
-    pub(crate) fn unary_op(self, op: &OpType, mut builder: Option<&mut GraphBuilder>) -> Self {
+    pub(crate) fn unary_op(self, op: &OpType) -> Self {
         match self {
             Self::Immediate(val) => {
                 // Execute operation directly on f64 value
@@ -188,27 +133,17 @@ impl Value {
                 Self::Immediate(result)
             }
             Self::Node(input_node) => {
-                // Try to get builder from thread-local if not provided
-                let builder_ptr = if builder.is_none() {
-                    Self::get_thread_local_builder()
-                } else {
-                    None
-                };
-
-                let builder = if let Some(ref mut b) = builder {
-                    b
-                } else if let Some(ptr) = builder_ptr {
-                    // SAFETY: The pointer comes from thread-local storage and is valid for the scope
-                    unsafe { &mut *ptr }
-                } else {
-                    // This panic is intentional - recording mode requires a builder
-                    panic!(
-                        "GraphBuilder required for recording mode - use Value::with_builder() or provide builder explicitly"
-                    )
-                };
-
-                let result_node = builder.add_operation(op.clone(), vec![input_node]);
-                Self::Node(result_node)
+                // Use safe thread-local builder access
+                use crate::api::context::THREAD_LOCAL_BUILDER;
+                THREAD_LOCAL_BUILDER.with(|tl| {
+                    let mut tl_guard = tl.borrow_mut();
+                    if let Some(ref mut builder) = tl_guard.as_mut() {
+                        let result_node = builder.add_operation(op.clone(), vec![input_node]);
+                        Self::Node(result_node)
+                    } else {
+                        panic!("GraphBuilder required for recording mode - ensure you're inside record_program()")
+                    }
+                })
             }
         }
     }
@@ -216,7 +151,7 @@ impl Value {
     /// Apply a binary operation to two values.
     ///
     /// Handles mixed operations (Value + f64, f64 + Value) by converting to Value first.
-    pub(crate) fn binary_op(self, other: Self, op: &OpType, mut builder: Option<&mut GraphBuilder>) -> Self {
+    pub(crate) fn binary_op(self, other: Self, op: &OpType) -> Self {
         match (self, other) {
             (Self::Immediate(a), Self::Immediate(b)) => {
                 // Execute operation directly on f64 values
@@ -224,81 +159,51 @@ impl Value {
                 Self::Immediate(result)
             }
             (Self::Node(a), Self::Node(b)) => {
-                // Try to get builder from thread-local if not provided
-                let builder_ptr = if builder.is_none() {
-                    Self::get_thread_local_builder()
-                } else {
-                    None
-                };
-
-                let builder = if let Some(ref mut b) = builder {
-                    b
-                } else if let Some(ptr) = builder_ptr {
-                    // SAFETY: The pointer comes from thread-local storage and is valid for the scope
-                    unsafe { &mut *ptr }
-                } else {
-                    // This panic is intentional - recording mode requires a builder
-                    panic!(
-                        "GraphBuilder required for recording mode - use Value::with_builder() or provide builder explicitly"
-                    )
-                };
-
-                let result_node = builder.add_operation(op.clone(), vec![a, b]);
-                Self::Node(result_node)
+                // Use safe thread-local builder access
+                use crate::api::context::THREAD_LOCAL_BUILDER;
+                THREAD_LOCAL_BUILDER.with(|tl| {
+                    let mut tl_guard = tl.borrow_mut();
+                    if let Some(ref mut builder) = tl_guard.as_mut() {
+                        let result_node = builder.add_operation(op.clone(), vec![a, b]);
+                        Self::Node(result_node)
+                    } else {
+                        panic!("GraphBuilder required for recording mode - ensure you're inside record_program()")
+                    }
+                })
             }
             (Self::Immediate(val), Self::Node(node)) => {
-                // Try to get builder from thread-local if not provided
-                let builder_ptr = if builder.is_none() {
-                    Self::get_thread_local_builder()
-                } else {
-                    None
-                };
-
-                let builder = if let Some(ref mut b) = builder {
-                    b
-                } else if let Some(ptr) = builder_ptr {
-                    // SAFETY: The pointer comes from thread-local storage and is valid for the scope
-                    unsafe { &mut *ptr }
-                } else {
-                    panic!("GraphBuilder required for mixed operations")
-                };
-
-                let const_node = builder.add_constant(val);
-                let result_node = builder.add_operation(op.clone(), vec![const_node, node]);
-                Self::Node(result_node)
+                // Use safe thread-local builder access
+                use crate::api::context::THREAD_LOCAL_BUILDER;
+                THREAD_LOCAL_BUILDER.with(|tl| {
+                    let mut tl_guard = tl.borrow_mut();
+                    if let Some(ref mut builder) = tl_guard.as_mut() {
+                        let const_node = builder.add_constant(val);
+                        let result_node = builder.add_operation(op.clone(), vec![const_node, node]);
+                        Self::Node(result_node)
+                    } else {
+                        panic!("GraphBuilder required for mixed operations")
+                    }
+                })
             }
             (Self::Node(node), Self::Immediate(val)) => {
-                // Try to get builder from thread-local if not provided
-                let builder_ptr = if builder.is_none() {
-                    Self::get_thread_local_builder()
-                } else {
-                    None
-                };
-
-                let builder = if let Some(ref mut b) = builder {
-                    b
-                } else if let Some(ptr) = builder_ptr {
-                    // SAFETY: The pointer comes from thread-local storage and is valid for the scope
-                    unsafe { &mut *ptr }
-                } else {
-                    panic!("GraphBuilder required for mixed operations")
-                };
-
-                let const_node = builder.add_constant(val);
-                let result_node = builder.add_operation(op.clone(), vec![node, const_node]);
-                Self::Node(result_node)
+                // Use safe thread-local builder access
+                use crate::api::context::THREAD_LOCAL_BUILDER;
+                THREAD_LOCAL_BUILDER.with(|tl| {
+                    let mut tl_guard = tl.borrow_mut();
+                    if let Some(ref mut builder) = tl_guard.as_mut() {
+                        let const_node = builder.add_constant(val);
+                        let result_node = builder.add_operation(op.clone(), vec![node, const_node]);
+                        Self::Node(result_node)
+                    } else {
+                        panic!("GraphBuilder required for mixed operations")
+                    }
+                })
             }
         }
     }
 
     /// Apply a ternary operation to three values.
-    pub(crate) fn ternary_op(
-        self,
-        second: Self,
-        third: Self,
-        op: &OpType,
-        mut builder: Option<&mut GraphBuilder>,
-    ) -> Self {
+    pub(crate) fn ternary_op(self, second: Self, third: Self, op: &OpType) -> Self {
         match (self, second, third) {
             (Self::Immediate(a), Self::Immediate(b), Self::Immediate(c)) => {
                 // Execute operation directly on f64 values
@@ -306,30 +211,128 @@ impl Value {
                 Self::Immediate(result)
             }
             (Self::Node(a), Self::Node(b), Self::Node(c)) => {
-                // Try to get builder from thread-local if not provided
-                let builder_ptr = if builder.is_none() {
-                    Self::get_thread_local_builder()
-                } else {
-                    None
-                };
-
-                let builder = if let Some(ref mut b) = builder {
-                    b
-                } else if let Some(ptr) = builder_ptr {
-                    // SAFETY: The pointer comes from thread-local storage and is valid for the scope
-                    unsafe { &mut *ptr }
-                } else {
-                    // This panic is intentional - recording mode requires a builder
-                    panic!(
-                        "GraphBuilder required for recording mode - use Value::with_builder() or provide builder explicitly"
-                    )
-                };
-
-                let result_node = builder.add_operation(op.clone(), vec![a, b, c]);
-                Self::Node(result_node)
+                // Use safe thread-local builder access
+                use crate::api::context::THREAD_LOCAL_BUILDER;
+                THREAD_LOCAL_BUILDER.with(|tl| {
+                    let mut tl_guard = tl.borrow_mut();
+                    if let Some(ref mut builder) = tl_guard.as_mut() {
+                        let result_node = builder.add_operation(op.clone(), vec![a, b, c]);
+                        Self::Node(result_node)
+                    } else {
+                        panic!("GraphBuilder required for recording mode - ensure you're inside record_program()")
+                    }
+                })
             }
             _ => panic!("Cannot mix immediate and node values in ternary operations"),
         }
+    }
+}
+
+// Implement standard Rust operators for natural mathematical expressions
+
+impl Add for Value {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        self.binary_op(other, &OpType::Add)
+    }
+}
+
+impl Sub for Value {
+    type Output = Self;
+
+    fn sub(self, other: Self) -> Self {
+        self.binary_op(other, &OpType::Sub)
+    }
+}
+
+impl Mul for Value {
+    type Output = Self;
+
+    fn mul(self, other: Self) -> Self {
+        self.binary_op(other, &OpType::Mul)
+    }
+}
+
+impl Div for Value {
+    type Output = Self;
+
+    fn div(self, other: Self) -> Self {
+        self.binary_op(other, &OpType::Div)
+    }
+}
+
+impl Neg for Value {
+    type Output = Self;
+
+    fn neg(self) -> Self {
+        self.unary_op(&OpType::Neg)
+    }
+}
+
+// Support mixed operations with f64
+
+impl Add<f64> for Value {
+    type Output = Self;
+
+    fn add(self, other: f64) -> Self {
+        self + Self::immediate(other)
+    }
+}
+
+impl Add<Value> for f64 {
+    type Output = Value;
+
+    fn add(self, other: Value) -> Value {
+        Value::immediate(self) + other
+    }
+}
+
+impl Sub<f64> for Value {
+    type Output = Self;
+
+    fn sub(self, other: f64) -> Self {
+        self - Self::immediate(other)
+    }
+}
+
+impl Sub<Value> for f64 {
+    type Output = Value;
+
+    fn sub(self, other: Value) -> Value {
+        Value::immediate(self) - other
+    }
+}
+
+impl Mul<f64> for Value {
+    type Output = Self;
+
+    fn mul(self, other: f64) -> Self {
+        self * Self::immediate(other)
+    }
+}
+
+impl Mul<Value> for f64 {
+    type Output = Value;
+
+    fn mul(self, other: Value) -> Value {
+        Value::immediate(self) * other
+    }
+}
+
+impl Div<f64> for Value {
+    type Output = Self;
+
+    fn div(self, other: f64) -> Self {
+        self / Self::immediate(other)
+    }
+}
+
+impl Div<Value> for f64 {
+    type Output = Value;
+
+    fn div(self, other: Value) -> Value {
+        Value::immediate(self) / other
     }
 }
 
@@ -350,6 +353,7 @@ fn apply_unary_immediate(op: &OpType, val: f64) -> f64 {
         OpType::Signum => val.signum(),
         OpType::Sin => val.sin(),
         OpType::Cos => val.cos(),
+        OpType::Tan => val.tan(),
         OpType::LogGamma => aleator_core::math::log_gamma(val),
         OpType::Abs => val.abs(),
         _ => panic!("Unsupported unary operation: {op:?}"),
@@ -385,47 +389,6 @@ impl From<f64> for Value {
     }
 }
 
-// Basic arithmetic operator overloading (will be extended in arithmetic.rs)
-impl std::ops::Add for Value {
-    type Output = Self;
-
-    fn add(self, other: Self) -> Self {
-        self.binary_op(other, &OpType::Add, None)
-    }
-}
-
-impl std::ops::Sub for Value {
-    type Output = Self;
-
-    fn sub(self, other: Self) -> Self {
-        self.binary_op(other, &OpType::Sub, None)
-    }
-}
-
-impl std::ops::Mul for Value {
-    type Output = Self;
-
-    fn mul(self, other: Self) -> Self {
-        self.binary_op(other, &OpType::Mul, None)
-    }
-}
-
-impl std::ops::Div for Value {
-    type Output = Self;
-
-    fn div(self, other: Self) -> Self {
-        self.binary_op(other, &OpType::Div, None)
-    }
-}
-
-impl std::ops::Neg for Value {
-    type Output = Self;
-
-    fn neg(self) -> Self {
-        self.unary_op(&OpType::Neg, None)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -449,10 +412,10 @@ mod tests {
     fn test_immediate_math_functions() {
         let x = Value::immediate(2.0);
 
-        let exp_x = x.unary_op(&OpType::Exp, None);
+        let exp_x = x.unary_op(&OpType::Exp);
         assert!((exp_x.into_immediate() - 2.0_f64.exp()).abs() < 1e-10);
 
-        let sqrt_x = x.unary_op(&OpType::Sqrt, None);
+        let sqrt_x = x.unary_op(&OpType::Sqrt);
         assert!((sqrt_x.into_immediate() - 2.0_f64.sqrt()).abs() < 1e-10);
     }
 
@@ -481,7 +444,7 @@ mod tests {
         let a = Value::immediate(3.0);
         let b = Value::immediate(4.0);
 
-        let result = x.mul_add(a, b, None);
+        let result = x.mul_add(a, b);
         assert_eq!(result.into_immediate(), 10.0); // 2 * 3 + 4 = 10
     }
 
@@ -490,8 +453,8 @@ mod tests {
         let pos = Value::immediate(5.0);
         let neg = Value::immediate(-3.0);
 
-        let abs_pos = pos.abs(None);
-        let abs_neg = neg.abs(None);
+        let abs_pos = pos.abs();
+        let abs_neg = neg.abs();
 
         assert_eq!(abs_pos.into_immediate(), 5.0);
         assert_eq!(abs_neg.into_immediate(), 3.0);

@@ -64,7 +64,7 @@ impl Program<GradientContext> for EightSchoolsModel {
 
         // Population scale - half-normal for positivity
         let tau_raw = ctx.sample(auto(), &normal(0.0, 5.0))?;
-        let tau = tau_raw.abs(None);
+        let tau = tau_raw.abs();
 
         // Non-centered parameterization to avoid funnel
         // θ_j = μ + τ * η_j, where η_j ~ N(0, 1)
@@ -227,7 +227,7 @@ impl Program<GradientContext> for LogisticRegressionModel {
             }
 
             // Bernoulli log-likelihood
-            let log_lik = Value::from(y) * logit - (Value::from(1.0) + logit.exp(None)).ln(None);
+            let log_lik = Value::from(y) * logit - (Value::from(1.0) + logit.exp()).ln();
 
             ctx.factor(auto_indexed(1000 + i), log_lik)?;
         }

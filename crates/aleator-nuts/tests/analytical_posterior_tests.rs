@@ -222,7 +222,7 @@ impl Program<aleator_autodiff::GradientContext> for BetaBinomialModel {
         let mean = n * p;
         #[allow(clippy::arithmetic_side_effects)] // Value arithmetic is safe in autodiff
         let var = n * p * (Value::immediate(1.0) - p);
-        let std = var.sqrt(None);
+        let std = var.sqrt();
 
         ctx.observe("successes", &normal(mean, std), self.successes as f64)?;
 
@@ -439,7 +439,7 @@ impl Program<aleator_autodiff::GradientContext> for GammaPoissonModel {
 
         // Likelihood: approximate Poisson with Normal for continuous autodiff
         // Poisson(λ) ≈ N(λ, √λ)
-        let std = lambda.sqrt(None);
+        let std = lambda.sqrt();
         for (i, &obs) in self.observations.iter().enumerate() {
             ctx.observe(format!("obs_{i}"), &normal(lambda, std), f64::from(obs))?;
         }
@@ -531,12 +531,12 @@ impl Program<aleator_autodiff::GradientContext> for HierarchicalModel {
 
         // Prior on mean given precision - compute standard deviation from precision
         #[allow(clippy::arithmetic_side_effects)] // Value arithmetic is safe in autodiff
-        let std_mu = (Value::immediate(1.0) / tau).sqrt(None);
+        let std_mu = (Value::immediate(1.0) / tau).sqrt();
         let mu = ctx.sample("mu", &normal(Value::immediate(self.mu_mean), std_mu))?;
 
         // Likelihood
         #[allow(clippy::arithmetic_side_effects)] // Value arithmetic is safe in autodiff
-        let std_obs = (Value::immediate(1.0) / tau).sqrt(None);
+        let std_obs = (Value::immediate(1.0) / tau).sqrt();
         for (i, &obs) in self.observations.iter().enumerate() {
             ctx.observe(format!("obs_{i}"), &normal(mu, std_obs), obs)?;
         }
@@ -629,7 +629,7 @@ impl Program<aleator_autodiff::GradientContext> for FunnelModel {
 
         // Funnel: xᵢ ~ N(0, exp(y/2))
         #[allow(clippy::arithmetic_side_effects)] // Value arithmetic is safe in autodiff
-        let std = (y / Value::immediate(2.0)).exp(None);
+        let std = (y / Value::immediate(2.0)).exp();
         for i in 0..self.dimension {
             ctx.sample(format!("x_{i}"), &normal(Value::immediate(0.0), std))?;
         }

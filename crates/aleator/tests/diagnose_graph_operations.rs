@@ -32,7 +32,7 @@ impl Program<GradientContext> for HierarchicalModel {
 
     fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
         let v = ctx.sample("v", &normal(0.0, 1.0))?;
-        let scale = v.exp(None);
+        let scale = v.exp();
         let _x = ctx.sample("x", &normal(0.0, scale))?;
         Ok(0.0)
     }

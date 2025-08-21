@@ -5,7 +5,6 @@
 
 use aleator_autodiff::GradientContext;
 use aleator_autodiff::api::distributions::gamma;
-use aleator_autodiff::api::values::Value;
 use aleator_autodiff::compiler::algorithms::reverse_mode::compile::JitCompiler;
 use aleator_core::{ContextError, Program};
 
@@ -34,13 +33,8 @@ fn main() {
 
     // Record model
     let mut ctx = GradientContext::new_recording();
-    let builder_ptr = ctx.graph_builder_mut().unwrap() as *mut _;
-
-    unsafe {
-        Value::with_builder(&mut *builder_ptr, || {
-            model.run(&mut ctx).unwrap();
-        });
-    }
+    // Use the new safe API with RefCell for interior mutability
+    ctx.record_program(|ctx| model.run(ctx)).unwrap();
 
     let graph = ctx.build_graph().unwrap();
     println!("Graph has {} parameters", graph.num_parameters);

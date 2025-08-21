@@ -106,15 +106,15 @@ impl Program<GradientContext> for MixtureModelProgram {
         // Mixture likelihood (approximation for benchmarking)
         let diff1 = (Value::from(3.0) - mu1) / sigma;
         let diff2 = (Value::from(3.0) - mu2) / sigma;
-        let log_p1 = Value::from(-0.5) * diff1.powf(Value::from(2.0), None) - sigma.ln(None);
-        let log_p2 = Value::from(-0.5) * diff2.powf(Value::from(2.0), None) - sigma.ln(None);
+        let log_p1 = Value::from(-0.5) * diff1.powf(Value::from(2.0)) - sigma.ln();
+        let log_p2 = Value::from(-0.5) * diff2.powf(Value::from(2.0)) - sigma.ln();
 
         // Log-sum-exp for mixture
-        let max_log = log_p1.max(log_p2, None);
-        let exp1 = (log_p1 - max_log).exp(None);
-        let exp2 = (log_p2 - max_log).exp(None);
+        let max_log = log_p1.max(log_p2);
+        let exp1 = (log_p1 - max_log).exp();
+        let exp2 = (log_p2 - max_log).exp();
         let mixture_prob = exp1 * w1 + exp2 * (Value::from(1.0) - w1);
-        let log_mixture = max_log + mixture_prob.ln(None);
+        let log_mixture = max_log + mixture_prob.ln();
 
         // Pseudo-observe to register likelihood
         ctx.observe(auto(), &normal(0.0, 1.0), 0.0)?;

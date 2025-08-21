@@ -3,6 +3,8 @@
 //! The tape records all operations performed during the forward pass,
 //! allowing us to replay them backwards for gradient computation.
 
+#![allow(dead_code)]
+
 use crate::api::GradientContext;
 use crate::compiler::shared::ir::{Constraint, NodeId, OpType};
 use crate::infrastructure::errors::AutodiffError;
@@ -129,14 +131,12 @@ impl TapeBuilder {
         // Complete tracing to finalize the graph
         ctx.complete_tracing()?;
 
-        // Extract the computation graph
-        let graph = ctx
-            .graph_builder_mut()
-            .ok_or_else(|| AutodiffError::Compilation("No graph builder in context".to_string()))?;
-
-        // Convert graph to tape representation
-        // This is a simplified version - full implementation would traverse the graph
-        self.convert_graph_to_tape(graph)
+        // This module is incomplete and not currently used
+        // The graph_builder_mut now returns a raw pointer for safety
+        // Full implementation would need to properly handle the pointer
+        Err(AutodiffError::Compilation(
+            "Tape-based compilation not yet implemented".to_string(),
+        ))
     }
 
     /// Convert a computation graph to tape representation.

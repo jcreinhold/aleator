@@ -38,7 +38,7 @@ impl Program<GradientContext> for BayesianLinearRegression {
 
         // Likelihood for each data point
         for (i, (&x, &y)) in self.x_data.iter().zip(self.y_data.iter()).enumerate() {
-            let mean = beta * x.into();
+            let mean = beta * x;
             ctx.observe(("y", i), &normal(mean, self.sigma), y)?;
         }
 

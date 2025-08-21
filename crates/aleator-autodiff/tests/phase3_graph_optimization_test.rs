@@ -10,7 +10,6 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
-use aleator_autodiff::api::Value;
 use aleator_autodiff::compiler::algorithms::reverse_mode::optimize::{GraphOptimizer, OptimizerConfig};
 use aleator_autodiff::compiler::shared::ir::{ComputationPattern, Constraint, GraphBuilder, OpType};
 use aleator_autodiff::{GradientContext, api::distributions::normal};
@@ -247,13 +246,9 @@ fn test_complex_model_optimization() {
 
     let model = ComplexModel;
     let mut ctx = GradientContext::new_recording();
-    let builder_ptr = ctx.graph_builder_mut().unwrap() as *mut _;
 
-    unsafe {
-        Value::with_builder(&mut *builder_ptr, || {
-            model.run(&mut ctx).unwrap();
-        });
-    }
+    // Run model with the new safe API
+    let _ = ctx.record_program(|ctx| model.run(ctx)).unwrap();
 
     let mut graph = ctx.build_graph().unwrap();
     let initial_nodes = graph.nodes.len();

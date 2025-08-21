@@ -40,13 +40,9 @@ fn test_forward_pass_accumulates_log_pdfs() {
     // Record the model
     let model = SimpleModel;
     let mut ctx = GradientContext::new_recording();
-    let builder_ptr = ctx.graph_builder_mut().unwrap() as *mut _;
 
-    unsafe {
-        Value::with_builder(&mut *builder_ptr, || {
-            model.run(&mut ctx).unwrap();
-        });
-    }
+    // Run model with the new safe API
+    let _ = ctx.record_program(|ctx| model.run(ctx)).unwrap();
 
     let graph = ctx.build_graph().unwrap();
 
@@ -262,11 +258,11 @@ fn test_forward_pass_hierarchical_model() {
             let tau = ctx.sample("tau", &aleator_autodiff::api::distributions::gamma(2.0, 2.0))?;
 
             // Prior conditional on hyperprior
-            let std_mu = (Value::immediate(1.0) / tau).sqrt(None);
+            let std_mu = (Value::immediate(1.0) / tau).sqrt();
             let mu = ctx.sample("mu", &normal(0.0, std_mu))?;
 
             // Observations
-            let std_obs = (Value::immediate(1.0) / tau).sqrt(None);
+            let std_obs = (Value::immediate(1.0) / tau).sqrt();
             ctx.observe("obs1", &normal(mu, std_obs), 1.0)?;
             ctx.observe("obs2", &normal(mu, std_obs), 1.2)?;
 
@@ -277,13 +273,9 @@ fn test_forward_pass_hierarchical_model() {
     // Record model
     let model = HierarchicalModel;
     let mut ctx = GradientContext::new_recording();
-    let builder_ptr = ctx.graph_builder_mut().unwrap() as *mut _;
 
-    unsafe {
-        Value::with_builder(&mut *builder_ptr, || {
-            model.run(&mut ctx).unwrap();
-        });
-    }
+    // Run model with the new safe API
+    let _ = ctx.record_program(|ctx| model.run(ctx)).unwrap();
 
     let graph = ctx.build_graph().unwrap();
 

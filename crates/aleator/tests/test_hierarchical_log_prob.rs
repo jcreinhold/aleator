@@ -23,7 +23,7 @@ impl Program<GradientContext> for SimpleHierarchical {
         let v = ctx.sample("v", &normal(0.0, 1.0))?;
 
         // Hierarchical parameter conditioned on v
-        let scale = v.exp(None);
+        let scale = v.exp();
         let _x = ctx.sample("x", &normal(0.0, scale))?;
 
         Ok(0.0)
@@ -140,7 +140,7 @@ impl Program<GradientContext> for DeepHierarchical {
         let _b = ctx.sample("b", &normal(a, 1.0))?;
 
         // Level 2: c ~ N(0, exp(a))
-        let scale = a.exp(None);
+        let scale = a.exp();
         let _c = ctx.sample("c", &normal(0.0, scale))?;
 
         Ok(0.0)

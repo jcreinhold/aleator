@@ -5,7 +5,6 @@
 
 use aleator_autodiff::GradientContext;
 use aleator_autodiff::api::distributions::normal;
-use aleator_autodiff::api::values::Value;
 use aleator_autodiff::compiler::algorithms::reverse_mode::compile::JitCompiler;
 use aleator_core::{ContextError, Program};
 
@@ -21,7 +20,7 @@ impl Program<GradientContext> for SqrtTest {
         let x = ctx.sample("x", &normal(0.0, 1000.0))?; // Large variance = nearly flat prior
 
         // Use sqrt in the likelihood
-        let sqrt_x = x.sqrt(None);
+        let sqrt_x = x.sqrt();
 
         // Observe with sqrt as standard deviation
         ctx.observe("obs", &normal(x, sqrt_x), 4.0)?;
@@ -37,13 +36,8 @@ fn main() {
 
     // Record model
     let mut ctx = GradientContext::new_recording();
-    let builder_ptr = ctx.graph_builder_mut().unwrap() as *mut _;
-
-    unsafe {
-        Value::with_builder(&mut *builder_ptr, || {
-            model.run(&mut ctx).unwrap();
-        });
-    }
+    // Use the new safe API with RefCell for interior mutability
+    ctx.record_program(|ctx| model.run(ctx)).unwrap();
 
     let graph = ctx.build_graph().unwrap();
 

@@ -45,11 +45,11 @@ impl Program<GradientContext> for HierarchicalModel {
         let tau = ctx.sample("tau", &gamma(2.0, 2.0))?;
 
         // Prior on mean given precision
-        let std_mu = (aleator_autodiff::api::Value::immediate(1.0) / tau).sqrt(None);
+        let std_mu = (aleator_autodiff::api::Value::immediate(1.0) / tau).sqrt();
         let mu = ctx.sample("mu", &normal(aleator_autodiff::api::Value::immediate(0.0), std_mu))?;
 
         // Likelihood
-        let std_obs = (aleator_autodiff::api::Value::immediate(1.0) / tau).sqrt(None);
+        let std_obs = (aleator_autodiff::api::Value::immediate(1.0) / tau).sqrt();
         for (i, &obs) in self.observations.iter().enumerate() {
             ctx.observe(format!("obs_{i}"), &normal(mu, std_obs), obs)?;
         }
@@ -65,9 +65,8 @@ fn test_single_parameter_model_definition() {
     // Test recording mode
     let mut ctx = GradientContext::new_recording();
 
-    // Run model with thread-local builder
-    let builder_ptr = ctx.graph_builder_mut().unwrap() as *mut _;
-    let result = unsafe { aleator_autodiff::api::Value::with_builder(&mut *builder_ptr, || model.run(&mut ctx)) };
+    // Run model with the new safe API
+    let result = ctx.record_program(|ctx| model.run(ctx));
     assert!(result.is_ok(), "Model should run successfully in recording mode");
 
     // Build graph and verify structure
@@ -85,9 +84,8 @@ fn test_hierarchical_model_definition() {
     // Test recording mode
     let mut ctx = GradientContext::new_recording();
 
-    // Run model with thread-local builder
-    let builder_ptr = ctx.graph_builder_mut().unwrap() as *mut _;
-    let result = unsafe { aleator_autodiff::api::Value::with_builder(&mut *builder_ptr, || model.run(&mut ctx)) };
+    // Run model with the new safe API
+    let result = ctx.record_program(|ctx| model.run(ctx));
     assert!(result.is_ok(), "Hierarchical model should run successfully");
 
     // Build graph and verify structure
@@ -114,7 +112,7 @@ fn test_model_with_value_operations() {
     let division = b / a;
     assert!((division.as_f64() - 1.5).abs() < 1e-10);
 
-    let sqrt_val = a.sqrt(None);
+    let sqrt_val = a.sqrt();
     assert!((sqrt_val.as_f64() - 2.0_f64.sqrt()).abs() < 1e-10);
 }
 
@@ -127,13 +125,8 @@ fn test_model_parameter_count() {
     // Recording mode to check parameter count
     let mut ctx = GradientContext::new_recording();
 
-    // Run model with thread-local builder set
-    let builder_ptr = ctx.graph_builder_mut().unwrap() as *mut _;
-    unsafe {
-        aleator_autodiff::api::Value::with_builder(&mut *builder_ptr, || {
-            model.run(&mut ctx).unwrap();
-        });
-    }
+    // Run model with the new safe API
+    let _ = ctx.record_program(|ctx| model.run(ctx)).unwrap();
 
     // Build graph and check parameter count
     let graph = ctx.build_graph().unwrap();

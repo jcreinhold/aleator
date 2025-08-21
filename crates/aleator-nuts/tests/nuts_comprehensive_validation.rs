@@ -307,7 +307,7 @@ impl Program<GradientContext> for FunnelModel {
 
         // Funnel parameters: x_i ~ N(0, exp(v/2))
         let log_scale = v / Value::from(2.0);
-        let scale = log_scale.exp(None);
+        let scale = log_scale.exp();
 
         // Observe the funnel data - this creates the posterior
         for (i, &obs_x) in self.observed_x.iter().enumerate() {
@@ -416,7 +416,7 @@ impl Program<GradientContext> for SimpleRegressionModel {
         let beta_0 = ctx.sample(auto(), &normal(0.0, 10.0))?;
         let beta_1 = ctx.sample(auto(), &normal(0.0, 10.0))?;
         let log_sigma = ctx.sample(auto(), &normal(0.0, 1.0))?;
-        let sigma = log_sigma.exp(None);
+        let sigma = log_sigma.exp();
 
         // Likelihood: y_i ~ N(β₀ + β₁ x_i, σ²)
         for (i, (&x, &y)) in self.x_data.iter().zip(self.y_data.iter()).enumerate() {

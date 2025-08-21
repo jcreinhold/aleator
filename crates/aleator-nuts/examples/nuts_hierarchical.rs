@@ -56,7 +56,7 @@ impl Program<GradientContext> for EightSchoolsModel {
         // log(tau): log of between-school standard deviation
         // We use log-transform to ensure tau > 0
         let log_tau = ctx.sample("log_tau", &normal(0.0, 2.0))?;
-        let tau = log_tau.exp(None);
+        let tau = log_tau.exp();
 
         // School-specific effects
         // theta[j] ~ N(mu, tau) for each school j

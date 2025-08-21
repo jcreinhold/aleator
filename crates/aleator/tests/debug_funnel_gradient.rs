@@ -21,7 +21,7 @@ impl Program<GradientContext> for DebugFunnel {
         let v = ctx.sample(auto(), &normal(0.0, 1.0))?;
 
         // x1 ~ N(0, exp(v)) - this should be parameter 1
-        let scale = v.exp(None);
+        let scale = v.exp();
         let _x1 = ctx.sample(auto(), &normal(0.0, scale))?;
 
         // x2 ~ N(0, exp(v)) - this should be parameter 2

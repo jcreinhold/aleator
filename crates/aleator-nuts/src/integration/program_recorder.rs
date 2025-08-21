@@ -30,29 +30,10 @@ where
 {
     let mut ctx = GradientContext::new_recording_with_seed(seed);
 
-    // The fundamental issue: We need to provide &mut GraphBuilder to Value::with_builder
-    // while also passing &mut ctx to program.run(). Since GraphBuilder lives inside ctx,
-    // this creates a borrow conflict that Rust cannot resolve.
-    //
-    // We use unsafe to work around this limitation. This is sound because:
-    // 1. We own ctx for the entire duration
-    // 2. The GraphBuilder pointer remains valid throughout program.run()
-    // 3. No other code can access the GraphBuilder during this time
-    // 4. We immediately restore normal ownership after the callback
+    // Use the new safe record_program API.
+    // This completely eliminates the need for unsafe code by using RefCell for interior mutability.
+    let _result = ctx.record_program(|ctx| program.run(ctx))?;
 
-    let builder_ptr = ctx.graph_builder_mut().ok_or_else(|| {
-        aleator_autodiff::infrastructure::errors::AutodiffError::Compilation(
-            "Graph builder not initialized in recording mode".to_string(),
-        )
-    })? as *mut _;
-
-    let result = unsafe {
-        // SAFETY: builder_ptr points to ctx.graph_builder which remains valid
-        // for the entire duration of program.run() since we own ctx
-        aleator_autodiff::api::values::Value::with_builder(&mut *builder_ptr, || program.run(&mut ctx))
-    };
-
-    result.map_err(aleator_autodiff::infrastructure::errors::AutodiffError::Context)?;
     ctx.into_graph()
 }
 
