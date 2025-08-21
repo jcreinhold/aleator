@@ -134,7 +134,7 @@ impl DifferentiationSlice for ReverseModeSlice {
         // Debug: Check parameters before optimization
         let params_before: Vec<_> = trace.parameters().collect();
         tracing::debug!("Parameters before optimization: {:?}", params_before);
-        
+
         // Optimize the graph if enabled (do this BEFORE caching logic)
         if self.config.enable_jit_optimization {
             let stats = self.optimizer.optimize(&mut trace);
@@ -142,7 +142,7 @@ impl DifferentiationSlice for ReverseModeSlice {
                 "Graph optimization: {} total optimizations applied",
                 stats.total_optimizations()
             );
-            
+
             // Debug: Check parameters after optimization
             let params_after: Vec<_> = trace.parameters().collect();
             tracing::debug!("Parameters after optimization: {:?}", params_after);

@@ -304,30 +304,46 @@ impl IrCraneliftCompiler {
         let params_vec: Vec<_> = graph.parameters().collect();
         debug!("Found {} parameters total: {:?}", params_vec.len(), params_vec);
         for (node_id, idx, constraint) in graph.parameters() {
-            debug!("Found parameter: NodeId({:?}), index={}, constraint={:?}", node_id, idx, constraint);
+            debug!(
+                "Found parameter: NodeId({:?}), index={}, constraint={:?}",
+                node_id, idx, constraint
+            );
         }
         let param_plan = analyze_parameters(graph);
         debug!("Parameter plan has {} runs", param_plan.runs.len());
         for run in &param_plan.runs {
-            debug!("  Run: start_idx={}, count={}, constraint={:?}, node_ids={:?}", 
-                   run.start_idx, run.count, run.constraint, run.node_ids);
+            debug!(
+                "  Run: start_idx={}, count={}, constraint={:?}, node_ids={:?}",
+                run.start_idx, run.count, run.constraint, run.node_ids
+            );
         }
         let (unconstrained_values, constrained_values, mut log_prob) =
             self.process_all_parameters(&mut builder, &param_plan, params_ptr);
         debug!("After process_all_parameters:");
-        debug!("  unconstrained_values keys: {:?}", unconstrained_values.keys().collect::<Vec<_>>());
-        debug!("  constrained_values keys: {:?}", constrained_values.keys().collect::<Vec<_>>());
-        
+        debug!(
+            "  unconstrained_values keys: {:?}",
+            unconstrained_values.keys().collect::<Vec<_>>()
+        );
+        debug!(
+            "  constrained_values keys: {:?}",
+            constrained_values.keys().collect::<Vec<_>>()
+        );
 
         // Initialize node_values map and populate with parameter values
         // Operations need unconstrained values for correct gradient computation
         let mut node_values = FxHashMap::default();
-        trace!("Unconstrained values: {:?}", unconstrained_values.keys().collect::<Vec<_>>());
+        trace!(
+            "Unconstrained values: {:?}",
+            unconstrained_values.keys().collect::<Vec<_>>()
+        );
         for (&node_id, &value) in &unconstrained_values {
             trace!("Adding parameter node {:?} to node_values", node_id);
             node_values.insert(node_id, value);
         }
-        trace!("Node values after parameter init: {:?}", node_values.keys().collect::<Vec<_>>());
+        trace!(
+            "Node values after parameter init: {:?}",
+            node_values.keys().collect::<Vec<_>>()
+        );
 
         // Track parameter information for distribution functions
         let mut param_transforms: FxHashMap<usize, Constraint> = FxHashMap::default();
@@ -417,16 +433,16 @@ impl IrCraneliftCompiler {
         // Return value depends on model type:
         // - Direct outputs: Return the output value (for mathematical functions)
         // - Probabilistic models: Return log probability (sum of log PDFs)
-        let return_value = if !graph.outputs.is_empty() {
+        let return_value = if graph.outputs.is_empty() {
+            // Probabilistic model log probability
+            trace!("Returning log_prob value for probabilistic model");
+            log_prob
+        } else {
             // Direct mathematical function output
             // Tests typically have a single output, but we could extend this
             // to support multiple outputs in the future
             trace!("Returning direct output value for mathematical function");
             *node_values.get(&graph.outputs[0]).unwrap_or(&log_prob)
-        } else {
-            // Probabilistic model log probability
-            trace!("Returning log_prob value for probabilistic model");
-            log_prob
         };
         builder.ins().return_(&[return_value]);
         builder.finalize();

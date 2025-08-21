@@ -43,9 +43,14 @@ pub fn emit_operation(
     let input_vals: Vec<Value> = inputs
         .iter()
         .map(|&id| {
-            node_values.get(&id)
-                .copied()
-                .unwrap_or_else(|| panic!("Processing op {:?}: Input node {:?} must be computed before use. Available nodes: {:?}", op, id, node_values.keys().collect::<Vec<_>>()))
+            node_values.get(&id).copied().unwrap_or_else(|| {
+                panic!(
+                    "Processing op {:?}: Input node {:?} must be computed before use. Available nodes: {:?}",
+                    op,
+                    id,
+                    node_values.keys().collect::<Vec<_>>()
+                )
+            })
         })
         .collect();
 

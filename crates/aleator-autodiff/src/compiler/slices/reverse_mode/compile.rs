@@ -45,7 +45,7 @@ impl JitCompiler {
             cranelift: IrCraneliftCompiler::new(&config),
             optimization_level: config.opt_level,
             config,
-            cache: Some(Arc::new(FunctionCache::new()))
+            cache: Some(Arc::new(FunctionCache::new())),
         }
     }
 
@@ -55,7 +55,7 @@ impl JitCompiler {
             cranelift: IrCraneliftCompiler::new(&config),
             optimization_level: config.opt_level,
             config,
-            cache: Some(Arc::new(FunctionCache::new()))
+            cache: Some(Arc::new(FunctionCache::new())),
         }
     }
 
@@ -100,7 +100,10 @@ impl JitCompiler {
     /// - Memory allocation fails
     pub fn compile_graph(&mut self, graph: &Graph) -> Result<CompiledFunction, AutodiffError> {
         trace!("JitCompiler::compile_graph called with {} nodes", graph.nodes.len());
-        trace!("Graph has parameter NodeId(0)? {}", graph.nodes.contains_key(&crate::compiler::shared::ir::NodeId(0)));
+        trace!(
+            "Graph has parameter NodeId(0)? {}",
+            graph.nodes.contains_key(&crate::compiler::shared::ir::NodeId(0))
+        );
         // Check cache if enabled
         if let Some(cache) = &self.cache {
             // Compute model signature for cache lookup

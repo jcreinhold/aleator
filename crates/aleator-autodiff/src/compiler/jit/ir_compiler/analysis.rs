@@ -45,7 +45,10 @@ pub fn analyze_parameters(graph: &Graph) -> ParameterPlan {
 
     // Extract all parameter nodes using the new iterator
     for (node_id, idx, constraint) in graph.parameters() {
-        debug!("analyze_parameters: Found parameter NodeId({:?}) at index {}", node_id, idx);
+        debug!(
+            "analyze_parameters: Found parameter NodeId({:?}) at index {}",
+            node_id, idx
+        );
         params_by_idx.insert(idx, (node_id, constraint));
     }
 

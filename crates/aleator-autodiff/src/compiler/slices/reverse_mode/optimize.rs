@@ -138,7 +138,10 @@ impl GraphOptimizer {
         if self.config.algebraic_simplification {
             stats.algebraic_simplifications = self.simplify_algebraic(graph);
             if stats.algebraic_simplifications > 0 {
-                tracing::debug!("Algebraic simplification: {} optimizations", stats.algebraic_simplifications);
+                tracing::debug!(
+                    "Algebraic simplification: {} optimizations",
+                    stats.algebraic_simplifications
+                );
             }
         }
 
