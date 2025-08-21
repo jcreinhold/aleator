@@ -5,9 +5,9 @@
 
 #![allow(clippy::unwrap_used)]
 
+use aleator_autodiff::compiler::algorithms::DifferentiationAlgorithm;
+use aleator_autodiff::compiler::algorithms::reverse_mode::{ReverseModeAlgorithm, ReverseModeConfig};
 use aleator_autodiff::compiler::shared::ir::{Constraint, GraphBuilder, NodeId, OpType};
-use aleator_autodiff::compiler::slices::DifferentiationSlice;
-use aleator_autodiff::compiler::slices::reverse_mode::{ReverseModeConfig, ReverseModeSlice};
 use std::time::Instant;
 
 fn main() {
@@ -116,7 +116,7 @@ fn demonstrate_slot_pooling() {
     println!("  Compiling models with optimized compilation:");
     for (size, graph) in &graphs {
         // Create a new slice for each graph
-        let mut slice = ReverseModeSlice::new(config.clone());
+        let mut slice = ReverseModeAlgorithm::new(config.clone());
         let start = Instant::now();
         let _ = slice.compile(graph.clone());
         let elapsed = start.elapsed();
@@ -152,7 +152,7 @@ mod tests {
 
     #[test]
     fn test_model_complexity_variants() {
-        use aleator_autodiff::compiler::slices::ModelComplexity;
+        use aleator_autodiff::compiler::algorithms::ModelComplexity;
 
         // Just test that we can create the variants
         let simple = ModelComplexity::Simple;

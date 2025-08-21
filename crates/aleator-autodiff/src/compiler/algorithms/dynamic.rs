@@ -10,7 +10,7 @@ use crate::infrastructure::errors::AutodiffError;
 ///
 /// This allows us to switch between different differentiation strategies
 /// at runtime without exposing their internal types.
-pub trait DynamicSlice {
+pub trait AlgorithmSlice {
     /// Differentiate a model and compute gradients.
     ///
     /// # Errors
@@ -23,22 +23,22 @@ pub trait DynamicSlice {
 }
 
 /// Wrapper that adapts any `DifferentiationSlice` to `DynamicSlice`.
-pub struct SliceAdapter<S> {
+pub struct AlgorithmAdapter<S> {
     slice: S,
 }
 
-impl<S> SliceAdapter<S> {
+impl<S> AlgorithmAdapter<S> {
     /// Create a new adapter for a slice.
     pub fn new(slice: S) -> Self {
         Self { slice }
     }
 }
 
-use super::DifferentiationSlice;
+use super::DifferentiationAlgorithm;
 
-impl<S> DynamicSlice for SliceAdapter<S>
+impl<S> AlgorithmSlice for AlgorithmAdapter<S>
 where
-    S: DifferentiationSlice,
+    S: DifferentiationAlgorithm,
 {
     fn differentiate(&mut self, ctx: &mut GradientContext, params: &[f64]) -> Result<(f64, Vec<f64>), AutodiffError> {
         self.slice.differentiate(ctx, params)

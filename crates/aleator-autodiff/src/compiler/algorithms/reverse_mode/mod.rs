@@ -1,11 +1,11 @@
-//! Reverse-mode automatic differentiation slice.
+//! Reverse-mode automatic differentiation algorithm.
 //!
 //! This is the primary differentiation strategy for NUTS sampling,
 //! optimized for models with many parameters but single output (log probability).
 //!
 //! # Architecture
 //!
-//! The reverse-mode slice uses a three-stage pipeline:
+//! The reverse-mode algorithm uses a three-stage pipeline:
 //! 1. **Trace**: Build computation graph from model execution
 //! 2. **Compile**: Generate optimized machine code via Cranelift
 //! 3. **Execute**: Run compiled function with different parameters
@@ -22,7 +22,7 @@ use crate::api::GradientContext;
 use crate::compiler::runtime::cache::{FunctionCache, ModelSignature};
 use crate::compiler::shared::ir::Graph;
 
-use super::{DiffResult, DifferentiationSlice, ModelComplexity, SliceConfig};
+use super::{AlgorithmConfig, DiffResult, DifferentiationAlgorithm, ModelComplexity};
 
 pub use compile::{CompiledFunction, JitCompiler};
 pub use execute::{ExecutionConfig, GradientExecutor};
@@ -53,7 +53,7 @@ impl Default for ReverseModeConfig {
     }
 }
 
-impl SliceConfig for ReverseModeConfig {
+impl AlgorithmConfig for ReverseModeConfig {
     fn validate(&self) -> Result<(), String> {
         if self.max_cache_size_mb == 0 && self.enable_caching {
             return Err("Cache size must be > 0 when caching is enabled".to_string());
@@ -62,11 +62,11 @@ impl SliceConfig for ReverseModeConfig {
     }
 }
 
-/// Reverse-mode automatic differentiation slice.
+/// Reverse-mode automatic differentiation algorithm.
 ///
 /// This is the workhorse of NUTS sampling, providing fast gradient
 /// computation through JIT compilation and optimization.
-pub struct ReverseModeSlice {
+pub struct ReverseModeAlgorithm {
     config: ReverseModeConfig,
     tracer: GraphTracer,
     compiler: JitCompiler,
@@ -75,8 +75,8 @@ pub struct ReverseModeSlice {
     cache: Option<FunctionCache>,
 }
 
-impl ReverseModeSlice {
-    /// Create a new reverse-mode slice.
+impl ReverseModeAlgorithm {
+    /// Create a new reverse-mode algorithm.
     pub fn new(config: ReverseModeConfig) -> Self {
         // Configure components based on settings
         let compiler_config = if config.enable_jit_optimization {
@@ -115,7 +115,7 @@ impl ReverseModeSlice {
     }
 }
 
-impl DifferentiationSlice for ReverseModeSlice {
+impl DifferentiationAlgorithm for ReverseModeAlgorithm {
     type Config = ReverseModeConfig;
     type Trace = Graph;
     type Compiled = CompiledFunction;

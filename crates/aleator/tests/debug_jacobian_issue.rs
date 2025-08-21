@@ -6,7 +6,7 @@
 #![allow(clippy::panic)]
 
 use aleator::autodiff::compiler::shared::ir::{Constraint, GraphBuilder, OpType};
-use aleator::autodiff::compiler::{DifferentiationSlice, ReverseModeConfig, ReverseModeSlice};
+use aleator::autodiff::compiler::{DifferentiationAlgorithm, ReverseModeAlgorithm, ReverseModeConfig};
 
 #[test]
 fn debug_simple_gamma() {
@@ -22,7 +22,7 @@ fn debug_simple_gamma() {
 
     let graph = builder.build().unwrap();
     let config = ReverseModeConfig::default();
-    let mut slice = ReverseModeSlice::new(config);
+    let mut slice = ReverseModeAlgorithm::new(config);
     let compiled = slice.compile(graph).expect("Failed to compile");
 
     // Test at various points

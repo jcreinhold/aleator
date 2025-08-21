@@ -2,8 +2,8 @@
 //! Example code - panics are acceptable for demonstration purposes
 #![allow(clippy::expect_used)]
 
+use aleator_autodiff::compiler::algorithms::reverse_mode::GraphOptimizer;
 use aleator_autodiff::compiler::shared::ir::{Constraint, GraphBuilder, OpType};
-use aleator_autodiff::compiler::slices::reverse_mode::GraphOptimizer;
 
 fn main() {
     // Build the exact same graph as the failing test

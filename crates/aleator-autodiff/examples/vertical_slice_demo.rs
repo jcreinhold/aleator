@@ -7,8 +7,8 @@
 //! - Graceful error handling
 
 use aleator_autodiff::api::{GradientContext, Normal, Value};
-use aleator_autodiff::compiler::slices::DifferentiationSlice;
-use aleator_autodiff::compiler::slices::reverse_mode::{ReverseModeConfig, ReverseModeSlice};
+use aleator_autodiff::compiler::algorithms::DifferentiationAlgorithm;
+use aleator_autodiff::compiler::algorithms::reverse_mode::{ReverseModeAlgorithm, ReverseModeConfig};
 use aleator_autodiff::infrastructure::errors::AutodiffError;
 use aleator_core::{ContextError, Program};
 use std::time::Instant;
@@ -59,7 +59,7 @@ fn main() -> Result<(), AutodiffError> {
         enable_caching: true,
         max_cache_size_mb: 10,
     };
-    let mut slice = ReverseModeSlice::new(config);
+    let mut slice = ReverseModeAlgorithm::new(config);
 
     // Phase 2: Trace the model to build computation graph
     println!("2. Tracing model execution to build computation graph...");

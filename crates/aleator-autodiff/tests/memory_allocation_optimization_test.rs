@@ -6,10 +6,10 @@
 #![allow(clippy::expect_used)] // Tests can use expect
 #![allow(clippy::indexing_slicing)] // Tests have verified bounds
 
+use aleator_autodiff::compiler::algorithms::ModelComplexity;
+use aleator_autodiff::compiler::algorithms::reverse_mode::JitCompiler;
 use aleator_autodiff::compiler::config::CompilerConfig;
 use aleator_autodiff::compiler::shared::ir::{Constraint, GraphBuilder, NodeId, OpType};
-use aleator_autodiff::compiler::slices::ModelComplexity;
-use aleator_autodiff::compiler::slices::reverse_mode::JitCompiler;
 
 #[test]
 fn test_preallocation_reduces_reallocations() {

@@ -10,7 +10,7 @@
 use aleator_autodiff::ReverseModeConfig;
 use aleator_autodiff::api::distributions::Normal;
 use aleator_autodiff::api::{GradientContext, GradientEngine};
-use aleator_autodiff::compiler::slices::{DifferentiationSlice, reverse_mode::ReverseModeSlice};
+use aleator_autodiff::compiler::algorithms::{DifferentiationAlgorithm, reverse_mode::ReverseModeAlgorithm};
 use approx::assert_relative_eq;
 use std::sync::Arc;
 
@@ -66,7 +66,7 @@ fn multi_param_model(ctx: &mut GradientContext, params: &[f64]) -> Result<(), Bo
 #[test]
 fn test_reverse_mode_linear_model() {
     let _engine = Arc::new(GradientEngine::new());
-    let mut slice = ReverseModeSlice::new(ReverseModeConfig::default());
+    let mut slice = ReverseModeAlgorithm::new(ReverseModeConfig::default());
 
     // Trace the model
     let mut ctx = GradientContext::new_recording();
@@ -100,7 +100,7 @@ fn test_reverse_mode_linear_model() {
 #[test]
 fn test_reverse_mode_quadratic_model() {
     let _engine = Arc::new(GradientEngine::new());
-    let mut slice = ReverseModeSlice::new(ReverseModeConfig::default());
+    let mut slice = ReverseModeAlgorithm::new(ReverseModeConfig::default());
 
     // Trace the model
     let mut ctx = GradientContext::new_recording();
@@ -132,7 +132,7 @@ fn test_reverse_mode_quadratic_model() {
 #[test]
 fn test_reverse_mode_multi_param() {
     let _engine = Arc::new(GradientEngine::new());
-    let mut slice = ReverseModeSlice::new(ReverseModeConfig::default());
+    let mut slice = ReverseModeAlgorithm::new(ReverseModeConfig::default());
 
     // Trace the model
     let mut ctx = GradientContext::new_recording();
@@ -168,7 +168,7 @@ fn test_reverse_mode_multi_param() {
 #[test]
 fn test_reverse_mode_gradient_correctness() {
     let _engine = Arc::new(GradientEngine::new());
-    let mut slice = ReverseModeSlice::new(ReverseModeConfig::default());
+    let mut slice = ReverseModeAlgorithm::new(ReverseModeConfig::default());
 
     // Trace the linear model
     let mut ctx = GradientContext::new_recording();
@@ -201,14 +201,14 @@ fn test_reverse_mode_gradient_correctness() {
 #[test]
 fn test_reverse_mode_caching() {
     // Test that caching works correctly
-    let config = aleator_autodiff::compiler::slices::reverse_mode::ReverseModeConfig {
+    let config = aleator_autodiff::compiler::algorithms::reverse_mode::ReverseModeConfig {
         enable_jit_optimization: true,
         use_simd: false,
         enable_caching: true,
         max_cache_size_mb: 10,
     };
 
-    let mut slice = ReverseModeSlice::new(config);
+    let mut slice = ReverseModeAlgorithm::new(config);
 
     // Trace the model
     let mut ctx = GradientContext::new_recording();

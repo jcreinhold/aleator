@@ -5,10 +5,10 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::arithmetic_side_effects)]
 
+use aleator_autodiff::compiler::algorithms::DifferentiationAlgorithm;
+use aleator_autodiff::compiler::algorithms::reverse_mode::{JitCompiler, ReverseModeAlgorithm, ReverseModeConfig};
 use aleator_autodiff::compiler::config::CompilerConfig;
 use aleator_autodiff::compiler::shared::ir::{Constraint, Graph, GraphBuilder, OpType};
-use aleator_autodiff::compiler::slices::DifferentiationSlice;
-use aleator_autodiff::compiler::slices::reverse_mode::{JitCompiler, ReverseModeConfig, ReverseModeSlice};
 use std::time::Instant;
 
 fn main() {
@@ -108,7 +108,7 @@ fn benchmark_compilation() {
     for _ in 0..10 {
         // Creating compiler to test instantiation
         JitCompiler::with_config(config_ir.clone());
-        let mut slice = ReverseModeSlice::new(ReverseModeConfig::default());
+        let mut slice = ReverseModeAlgorithm::new(ReverseModeConfig::default());
         let _ = slice.compile(graph.clone());
     }
     let ir_time = start.elapsed() / 10;
@@ -119,7 +119,7 @@ fn benchmark_compilation() {
     for _ in 0..10 {
         // Creating compiler to test instantiation
         JitCompiler::with_config(config_native.clone());
-        let mut slice = ReverseModeSlice::new(ReverseModeConfig::default());
+        let mut slice = ReverseModeAlgorithm::new(ReverseModeConfig::default());
         let _ = slice.compile(graph.clone());
     }
     let native_time = start.elapsed() / 10;

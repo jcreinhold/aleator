@@ -8,8 +8,8 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::unwrap_used)]
 
+use aleator_autodiff::compiler::algorithms::reverse_mode::{GraphOptimizer, OptimizerConfig};
 use aleator_autodiff::compiler::shared::ir::{Constraint, GraphBuilder, OpType};
-use aleator_autodiff::compiler::slices::reverse_mode::{GraphOptimizer, OptimizerConfig};
 
 fn main() {
     println!("Graph Optimization Demo");

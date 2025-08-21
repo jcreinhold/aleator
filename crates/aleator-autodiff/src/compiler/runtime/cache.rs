@@ -10,7 +10,7 @@ use std::sync::{Arc, RwLock};
 
 use lru::LruCache;
 
-use crate::compiler::slices::reverse_mode::CompiledFunction;
+use crate::compiler::algorithms::reverse_mode::CompiledFunction;
 use crate::infrastructure::errors::AutodiffError;
 
 /// Cache for compiled gradient functions.

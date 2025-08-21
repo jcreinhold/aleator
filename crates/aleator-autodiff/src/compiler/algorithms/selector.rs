@@ -11,12 +11,12 @@ use crate::infrastructure::errors::AutodiffError;
 
 use super::{
     ModelComplexity,
-    dynamic::{DynamicSlice, SliceAdapter},
-    reverse_mode::{ReverseModeConfig, ReverseModeSlice},
-    tape_based::{TapeBasedSlice, TapeConfig},
+    dynamic::{AlgorithmAdapter, AlgorithmSlice},
+    reverse_mode::{ReverseModeAlgorithm, ReverseModeConfig},
+    tape_based::{TapeBasedAlgorithm, TapeConfig},
 };
 
-/// Automatic slice selector that chooses optimal differentiation strategy.
+/// Automatic algorithm selector that chooses optimal differentiation strategy.
 ///
 /// # Design Rationale
 ///
@@ -31,7 +31,7 @@ pub struct SliceSelector {
     config: SelectorConfig,
 }
 
-/// Configuration for slice selection.
+/// Configuration for algorithm selection.
 #[derive(Debug, Clone)]
 pub struct SelectorConfig {
     /// Enable JIT compilation for large models.
@@ -122,7 +122,7 @@ impl SliceSelector {
     ///
     /// Returns an error if model analysis fails.
     #[instrument(skip(self, ctx), level = "debug")]
-    pub fn select_for_model(&mut self, ctx: &mut GradientContext) -> Result<Box<dyn DynamicSlice>, AutodiffError> {
+    pub fn select_for_model(&mut self, ctx: &mut GradientContext) -> Result<Box<dyn AlgorithmSlice>, AutodiffError> {
         // Analyze model to determine complexity
         let complexity = self.analyze_model(ctx)?;
 
@@ -154,7 +154,7 @@ impl SliceSelector {
     /// # Errors
     ///
     /// Returns an error if the slice name is unknown.
-    pub fn select_by_name(&mut self, name: &str) -> Result<Box<dyn DynamicSlice>, AutodiffError> {
+    pub fn select_by_name(&mut self, name: &str) -> Result<Box<dyn AlgorithmSlice>, AutodiffError> {
         match name {
             "reverse_mode" | "reverse" => self.get_reverse_mode_slice(),
             "tape_based" | "tape" => self.get_tape_based_slice(),
@@ -185,7 +185,7 @@ impl SliceSelector {
     }
 
     /// Get or create reverse-mode slice.
-    fn get_reverse_mode_slice(&self) -> Result<Box<dyn DynamicSlice>, AutodiffError> {
+    fn get_reverse_mode_slice(&self) -> Result<Box<dyn AlgorithmSlice>, AutodiffError> {
         let config = if self.config.prefer_compile_speed {
             ReverseModeConfig {
                 enable_jit_optimization: false,
@@ -203,12 +203,12 @@ impl SliceSelector {
         };
 
         // Create a new slice each time (they manage their own caching)
-        let slice = ReverseModeSlice::new(config);
-        Ok(Box::new(SliceAdapter::new(slice)))
+        let slice = ReverseModeAlgorithm::new(config);
+        Ok(Box::new(AlgorithmAdapter::new(slice)))
     }
 
     /// Get or create tape-based slice.
-    fn get_tape_based_slice(&self) -> Result<Box<dyn DynamicSlice>, AutodiffError> {
+    fn get_tape_based_slice(&self) -> Result<Box<dyn AlgorithmSlice>, AutodiffError> {
         let config = TapeConfig {
             initial_capacity: 1000,
             check_gradients: false,
@@ -216,8 +216,8 @@ impl SliceSelector {
         };
 
         // Create a new slice each time
-        let slice = TapeBasedSlice::new(config);
-        Ok(Box::new(SliceAdapter::new(slice)))
+        let slice = TapeBasedAlgorithm::new(config);
+        Ok(Box::new(AlgorithmAdapter::new(slice)))
     }
 
     /// Select best slice for a compiled graph.
@@ -227,7 +227,7 @@ impl SliceSelector {
     /// # Errors
     ///
     /// Returns an error if slice selection fails.
-    pub fn select_for_graph(&mut self, graph: &Graph) -> Result<Box<dyn DynamicSlice>, AutodiffError> {
+    pub fn select_for_graph(&mut self, graph: &Graph) -> Result<Box<dyn AlgorithmSlice>, AutodiffError> {
         let num_params = graph.num_parameters;
         let num_nodes = graph.nodes.len();
 

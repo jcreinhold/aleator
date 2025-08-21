@@ -148,10 +148,10 @@ impl Nuts {
         );
 
         // Compile graph to machine code using vertical slice architecture
-        use aleator_autodiff::compiler::{DifferentiationSlice, ReverseModeConfig, ReverseModeSlice};
+        use aleator_autodiff::compiler::{DifferentiationAlgorithm, ReverseModeAlgorithm, ReverseModeConfig};
 
         let reverse_config = ReverseModeConfig::default();
-        let mut slice = ReverseModeSlice::new(reverse_config);
+        let mut slice = ReverseModeAlgorithm::new(reverse_config);
         let compiled = slice
             .compile(graph)
             .map_err(|e| NutsError::Configuration(format!("Failed to compile graph: {e}")))?;

@@ -3,8 +3,8 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::no_effect_underscore_binding)] // _x is for documentation
 
+use aleator_autodiff::compiler::algorithms::reverse_mode::GraphOptimizer;
 use aleator_autodiff::compiler::shared::ir::{Constraint, GraphBuilder, OpType};
-use aleator_autodiff::compiler::slices::reverse_mode::GraphOptimizer;
 
 fn main() {
     let _x = 1e8; // Value for testing, not used directly in graph construction

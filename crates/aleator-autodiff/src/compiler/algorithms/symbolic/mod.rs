@@ -1,13 +1,13 @@
-//! Symbolic differentiation slice.
+//! Symbolic differentiation algorithm.
 //!
-//! This slice implements symbolic differentiation for models where
+//! This algorithm implements symbolic differentiation for models where
 //! analytical derivatives can be computed. This is useful for simple
 //! models and for verifying numerical differentiation.
 
 use crate::api::GradientContext;
 use crate::infrastructure::errors::AutodiffError;
 
-use super::{DiffResult, DifferentiationSlice, ModelComplexity, SliceConfig};
+use super::{AlgorithmConfig, DiffResult, DifferentiationAlgorithm, ModelComplexity};
 
 /// Configuration for symbolic differentiation.
 #[derive(Clone, Debug, Default)]
@@ -18,26 +18,26 @@ pub struct SymbolicConfig {
     pub max_depth: usize,
 }
 
-impl SliceConfig for SymbolicConfig {
+impl AlgorithmConfig for SymbolicConfig {
     fn validate(&self) -> Result<(), String> {
         Ok(())
     }
 }
 
-/// Symbolic differentiation slice.
-pub struct SymbolicSlice {
+/// Symbolic differentiation algorithm.
+pub struct SymbolicAlgorithm {
     #[allow(dead_code)] // Will be used when implementing symbolic differentiation
     config: SymbolicConfig,
 }
 
-impl SymbolicSlice {
-    /// Create a new symbolic differentiation slice.
+impl SymbolicAlgorithm {
+    /// Create a new symbolic differentiation algorithm.
     pub fn new(config: SymbolicConfig) -> Self {
         Self { config }
     }
 }
 
-impl DifferentiationSlice for SymbolicSlice {
+impl DifferentiationAlgorithm for SymbolicAlgorithm {
     type Config = SymbolicConfig;
     type Trace = ();
     type Compiled = ();

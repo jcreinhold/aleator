@@ -7,28 +7,28 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
+use aleator_autodiff::compiler::algorithms::{AlgorithmSelector, ModelComplexity};
 use aleator_autodiff::compiler::shared::ir::{Constraint, GraphBuilder, OpType};
-use aleator_autodiff::compiler::slices::{ModelComplexity, SliceSelector};
 
 /// Test that we can create different slice configurations
 #[test]
 fn test_slice_creation() {
-    use aleator_autodiff::compiler::slices::reverse_mode::{ReverseModeConfig, ReverseModeSlice};
-    use aleator_autodiff::compiler::slices::tape_based::{TapeBasedSlice, TapeConfig};
+    use aleator_autodiff::compiler::algorithms::reverse_mode::{ReverseModeAlgorithm, ReverseModeConfig};
+    use aleator_autodiff::compiler::algorithms::tape_based::{TapeBasedAlgorithm, TapeConfig};
 
     // Create tape-based slice
     let tape_config = TapeConfig::default();
-    let _tape_slice = TapeBasedSlice::new(tape_config);
+    let _tape_slice = TapeBasedAlgorithm::new(tape_config);
 
     // Create reverse-mode slice
     let reverse_config = ReverseModeConfig::default();
-    let _reverse_slice = ReverseModeSlice::new(reverse_config);
+    let _reverse_slice = ReverseModeAlgorithm::new(reverse_config);
 }
 
 /// Test slice selector creation
 #[test]
 fn test_slice_selector_creation() {
-    let selector = SliceSelector::default();
+    let selector = AlgorithmSelector::default();
 
     // Test querying for different complexities
     let _ = selector.select(ModelComplexity::Simple);
@@ -39,7 +39,7 @@ fn test_slice_selector_creation() {
 /// Test basic tape operations
 #[test]
 fn test_tape_basic_operations() {
-    use aleator_autodiff::compiler::slices::tape_based::TapeBuilder;
+    use aleator_autodiff::compiler::algorithms::tape_based::TapeBuilder;
 
     let mut builder = TapeBuilder::new();
 

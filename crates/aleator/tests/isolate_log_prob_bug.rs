@@ -6,7 +6,7 @@
 
 use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::distributions::normal;
-use aleator::autodiff::compiler::{DifferentiationSlice, ReverseModeConfig, ReverseModeSlice};
+use aleator::autodiff::compiler::{DifferentiationAlgorithm, ReverseModeAlgorithm, ReverseModeConfig};
 use aleator::nuts::integration::program_recorder::record_program_to_graph as record_program_to_trace;
 use aleator_core::{ContextError, Program, auto};
 use std::f64::consts::{LN_2, PI};
@@ -45,7 +45,7 @@ fn test_single_normal_log_prob() {
     let model = SingleNormal;
     let trace = record_program_to_trace(&model).expect("Failed to trace");
     let config = ReverseModeConfig::default();
-    let mut slice = ReverseModeSlice::new(config);
+    let mut slice = ReverseModeAlgorithm::new(config);
     let compiled = slice.compile(trace).expect("Failed to compile");
 
     let x = 1.5;
@@ -70,7 +70,7 @@ fn test_single_normal_log_prob() {
     let model2 = SingleNormalWithScale;
     let trace2 = record_program_to_trace(&model2).expect("Failed to trace");
     let config2 = ReverseModeConfig::default();
-    let mut slice2 = ReverseModeSlice::new(config2);
+    let mut slice2 = ReverseModeAlgorithm::new(config2);
     let compiled2 = slice2.compile(trace2).expect("Failed to compile");
 
     let (log_prob2, _) = compiled2.compute(&[x]);
@@ -114,7 +114,7 @@ fn test_varying_scale_log_prob() {
     let model = VaryingScale;
     let trace = record_program_to_trace(&model).expect("Failed to trace");
     let config = ReverseModeConfig::default();
-    let mut slice = ReverseModeSlice::new(config);
+    let mut slice = ReverseModeAlgorithm::new(config);
     let compiled = slice.compile(trace).expect("Failed to compile");
 
     let v = 0.5;

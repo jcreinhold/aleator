@@ -4,9 +4,9 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
+use aleator_autodiff::compiler::algorithms::DifferentiationAlgorithm;
+use aleator_autodiff::compiler::algorithms::reverse_mode::{ReverseModeAlgorithm, ReverseModeConfig};
 use aleator_autodiff::compiler::shared::ir::{Constraint, GraphBuilder, OpType};
-use aleator_autodiff::compiler::slices::DifferentiationSlice;
-use aleator_autodiff::compiler::slices::reverse_mode::{ReverseModeConfig, ReverseModeSlice};
 
 #[test]
 fn validate_gamma_autodiff_flow() {
@@ -20,7 +20,7 @@ fn validate_gamma_autodiff_flow() {
     let _prior = builder.add_operation(OpType::GammaPriorLogPdf, vec![param, shape, rate]);
 
     let graph = builder.build().unwrap();
-    let mut slice = ReverseModeSlice::new(ReverseModeConfig::default());
+    let mut slice = ReverseModeAlgorithm::new(ReverseModeConfig::default());
     let compiled = slice.compile(graph).expect("Compilation should succeed");
 
     // Test at multiple points to validate gradient computation
@@ -80,7 +80,7 @@ fn validate_beta_autodiff_flow() {
     let _prior = builder.add_operation(OpType::BetaPriorLogPdf, vec![param, alpha, beta]);
 
     let graph = builder.build().unwrap();
-    let mut slice = ReverseModeSlice::new(ReverseModeConfig::default());
+    let mut slice = ReverseModeAlgorithm::new(ReverseModeConfig::default());
     let compiled = slice.compile(graph).expect("Compilation should succeed");
 
     println!("Testing gradient computation at multiple points:\n");
@@ -151,7 +151,7 @@ fn validate_combined_model_flow() {
     let _obs = builder.add_operation(OpType::NormalLogPdf { observed: 1.5 }, vec![obs_mean, obs_std]);
 
     let graph = builder.build().unwrap();
-    let mut slice = ReverseModeSlice::new(ReverseModeConfig::default());
+    let mut slice = ReverseModeAlgorithm::new(ReverseModeConfig::default());
     let compiled = slice.compile(graph).expect("Compilation should succeed");
 
     // Test at origin

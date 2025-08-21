@@ -6,7 +6,7 @@
 
 use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::distributions::normal;
-use aleator::autodiff::compiler::{DifferentiationSlice, ReverseModeConfig, ReverseModeSlice};
+use aleator::autodiff::compiler::{DifferentiationAlgorithm, ReverseModeAlgorithm, ReverseModeConfig};
 use aleator::nuts::integration::program_recorder::record_program_to_graph as record_program_to_trace;
 use aleator_core::{ContextError, Program};
 
@@ -55,7 +55,7 @@ fn test_execution_vs_compiled() {
     println!("\n2. Compiled mode:");
     let trace = record_program_to_trace(&model).expect("Failed to trace");
     let config = ReverseModeConfig::default();
-    let mut slice = ReverseModeSlice::new(config);
+    let mut slice = ReverseModeAlgorithm::new(config);
     let compiled = slice.compile(trace).expect("Failed to compile");
 
     let (compiled_log_prob, gradients) = compiled.compute(&[v_val, x_val]);
@@ -101,7 +101,7 @@ fn test_varying_scales() {
     let model = HierarchicalModel;
     let trace = record_program_to_trace(&model).expect("Failed to trace");
     let config = ReverseModeConfig::default();
-    let mut slice = ReverseModeSlice::new(config);
+    let mut slice = ReverseModeAlgorithm::new(config);
     let compiled = slice.compile(trace).expect("Failed to compile");
 
     // Test with different v values to see if pattern emerges

@@ -4,7 +4,7 @@
 
 use aleator_autodiff::ReverseModeConfig;
 use aleator_autodiff::api::{GradientContext, distributions::Normal};
-use aleator_autodiff::compiler::slices::{DifferentiationSlice, reverse_mode::ReverseModeSlice};
+use aleator_autodiff::compiler::algorithms::{DifferentiationAlgorithm, reverse_mode::ReverseModeAlgorithm};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("=== Aleator Autodiff: Vertical Slice Architecture Success ===\n");
@@ -34,7 +34,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         enable_caching: true,
         max_cache_size_mb: 10,
     };
-    let mut slice = ReverseModeSlice::new(config);
+    let mut slice = ReverseModeAlgorithm::new(config);
 
     // Build a simple computation graph
     let mut ctx = GradientContext::new_recording();

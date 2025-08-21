@@ -11,9 +11,9 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::unwrap_used)]
 
+use aleator_autodiff::compiler::algorithms::reverse_mode::JitCompiler;
 use aleator_autodiff::compiler::config::CompilerConfig;
 use aleator_autodiff::compiler::shared::ir::{Constraint, GraphBuilder, OpType};
-use aleator_autodiff::compiler::slices::reverse_mode::JitCompiler;
 use aleator_autodiff::runtime::cache::FunctionCache;
 use aleator_autodiff::runtime::simd::SimdGradientAccumulator;
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};

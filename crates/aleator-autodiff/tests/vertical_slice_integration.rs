@@ -7,12 +7,12 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
-use aleator_autodiff::compiler::shared::ir::{Constraint, Graph, OpType};
-use aleator_autodiff::compiler::slices::{
-    ModelComplexity, SliceSelector,
-    reverse_mode::{ReverseModeConfig, ReverseModeSlice},
-    tape_based::{TapeBasedSlice, TapeConfig},
+use aleator_autodiff::compiler::algorithms::{
+    AlgorithmSelector, ModelComplexity,
+    reverse_mode::{ReverseModeAlgorithm, ReverseModeConfig},
+    tape_based::{TapeBasedAlgorithm, TapeConfig},
 };
+use aleator_autodiff::compiler::shared::ir::{Constraint, Graph, OpType};
 
 /// Helper to create a simple linear model graph: y = 2*x + 3
 fn create_linear_model_graph() -> Graph {
@@ -62,7 +62,7 @@ fn test_tape_based_slice_linear_model() {
     // Create slice
     let config = TapeConfig::default();
     // Test that TapeBasedSlice can be created with the config
-    TapeBasedSlice::new(config);
+    TapeBasedAlgorithm::new(config);
 
     // Create a simple linear model graph
     let _graph = create_linear_model_graph();
@@ -82,7 +82,7 @@ fn test_tape_based_slice_linear_model() {
 fn test_tape_based_slice_quadratic_model() {
     let config = TapeConfig::default();
     // Test that TapeBasedSlice can be created with the config
-    TapeBasedSlice::new(config);
+    TapeBasedAlgorithm::new(config);
 
     let _graph = create_quadratic_model_graph();
     // TODO: Need to implement proper tracing with a model function
@@ -96,7 +96,7 @@ fn test_tape_based_slice_quadratic_model() {
 /// Test automatic slice selection based on model complexity.
 #[test]
 fn test_slice_selector() {
-    let selector = SliceSelector::default();
+    let selector = AlgorithmSelector::default();
 
     // Test that selector can be created
     // Note: actual slice selection would require registered slices
@@ -119,7 +119,7 @@ fn test_slice_selector() {
 fn test_slice_with_positive_constraint() {
     let config = TapeConfig::default();
     // Test that TapeBasedSlice can be created with the config
-    TapeBasedSlice::new(config);
+    TapeBasedAlgorithm::new(config);
 
     // Model with positive constraint: y = log(x)
     let mut builder = aleator_autodiff::compiler::shared::ir::GraphBuilder::new();
@@ -149,7 +149,7 @@ fn test_slice_with_positive_constraint() {
 fn test_multiple_parameters() {
     let config = TapeConfig::default();
     // Test that TapeBasedSlice can be created with the config
-    TapeBasedSlice::new(config);
+    TapeBasedAlgorithm::new(config);
 
     // Model: z = x + y
     let mut builder = aleator_autodiff::compiler::shared::ir::GraphBuilder::new();
@@ -175,7 +175,7 @@ fn test_multiple_parameters() {
 fn test_chain_rule() {
     let config = TapeConfig::default();
     // Test that TapeBasedSlice can be created with the config
-    TapeBasedSlice::new(config);
+    TapeBasedAlgorithm::new(config);
 
     // Model: y = sin(x^2)
     let mut builder = aleator_autodiff::compiler::shared::ir::GraphBuilder::new();
@@ -201,7 +201,7 @@ fn test_chain_rule() {
 fn test_parameter_count_mismatch() {
     let config = TapeConfig::default();
     // Test that TapeBasedSlice can be created with the config
-    TapeBasedSlice::new(config);
+    TapeBasedAlgorithm::new(config);
 
     let _graph = create_linear_model_graph();
     // TODO: Need to implement proper tracing with a model function
@@ -238,7 +238,7 @@ fn test_reverse_mode_optimization() {
         enable_caching: false,
         max_cache_size_mb: 0,
     };
-    let _slice = ReverseModeSlice::new(config);
+    let _slice = ReverseModeAlgorithm::new(config);
 
     // TODO: Need to implement proper tracing with a model function
     // Expected behavior: Value should be 5, gradient should be 1
@@ -250,7 +250,7 @@ fn test_reverse_mode_optimization() {
 fn test_unit_interval_constraint() {
     let config = TapeConfig::default();
     // Test that TapeBasedSlice can be created with the config
-    TapeBasedSlice::new(config);
+    TapeBasedAlgorithm::new(config);
 
     let mut builder = aleator_autodiff::compiler::shared::ir::GraphBuilder::new();
 

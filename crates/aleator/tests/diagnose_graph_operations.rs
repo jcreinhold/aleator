@@ -6,7 +6,7 @@
 
 use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::distributions::normal;
-use aleator::autodiff::compiler::{DifferentiationSlice, ReverseModeConfig, ReverseModeSlice};
+use aleator::autodiff::compiler::{DifferentiationAlgorithm, ReverseModeAlgorithm, ReverseModeConfig};
 use aleator::nuts::integration::program_recorder::record_program_to_graph as record_program_to_trace;
 use aleator_core::{ContextError, Program};
 
@@ -49,7 +49,7 @@ fn diagnose_single_param() {
 
     // Now compile and test
     let config = ReverseModeConfig::default();
-    let mut slice = ReverseModeSlice::new(config);
+    let mut slice = ReverseModeAlgorithm::new(config);
     let compiled = slice.compile(graph).expect("Failed to compile");
 
     let v = 0.5;
@@ -82,7 +82,7 @@ fn diagnose_hierarchical() {
 
     // Compile and test
     let config = ReverseModeConfig::default();
-    let mut slice = ReverseModeSlice::new(config);
+    let mut slice = ReverseModeAlgorithm::new(config);
     let compiled = slice.compile(graph).expect("Failed to compile");
 
     let v = 0.5;

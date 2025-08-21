@@ -2,9 +2,9 @@
 //! Example code - panics are acceptable for demonstration purposes
 #![allow(clippy::expect_used)]
 
+use aleator_autodiff::compiler::algorithms::DifferentiationAlgorithm;
+use aleator_autodiff::compiler::algorithms::reverse_mode::{ReverseModeAlgorithm, ReverseModeConfig};
 use aleator_autodiff::compiler::shared::ir::{Constraint, GraphBuilder, OpType};
-use aleator_autodiff::compiler::slices::DifferentiationSlice;
-use aleator_autodiff::compiler::slices::reverse_mode::{ReverseModeConfig, ReverseModeSlice};
 
 fn main() {
     // First test: Simple parameter + constant
@@ -24,7 +24,7 @@ fn main() {
     }
 
     let config = ReverseModeConfig::default();
-    let mut slice = ReverseModeSlice::new(config);
+    let mut slice = ReverseModeAlgorithm::new(config);
     let compiled = slice.compile(graph).expect("Failed to compile");
 
     let params = vec![1.0];
@@ -57,7 +57,7 @@ fn main() {
     }
 
     let config = ReverseModeConfig::default();
-    let mut slice = ReverseModeSlice::new(config);
+    let mut slice = ReverseModeAlgorithm::new(config);
 
     println!("Attempting to compile...");
     match slice.compile(graph) {

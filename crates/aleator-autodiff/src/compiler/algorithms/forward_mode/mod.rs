@@ -18,7 +18,7 @@ use crate::compiler::shared::ir::Graph;
 use crate::infrastructure::errors::AutodiffError;
 use crate::runtime::simd::SimdGradientAccumulator;
 
-use super::{DiffResult, DifferentiationSlice, ModelComplexity, SliceConfig};
+use super::{AlgorithmConfig, DiffResult, DifferentiationAlgorithm, ModelComplexity};
 
 /// Configuration for forward-mode differentiation.
 #[derive(Clone, Debug)]
@@ -42,7 +42,7 @@ impl Default for ForwardModeConfig {
     }
 }
 
-impl SliceConfig for ForwardModeConfig {
+impl AlgorithmConfig for ForwardModeConfig {
     fn validate(&self) -> Result<(), String> {
         if self.batch_size == 0 {
             return Err("Batch size must be at least 1".to_string());
@@ -54,8 +54,8 @@ impl SliceConfig for ForwardModeConfig {
     }
 }
 
-/// Forward-mode automatic differentiation slice.
-pub struct ForwardModeSlice {
+/// Forward-mode automatic differentiation algorithm.
+pub struct ForwardModeAlgorithm {
     #[allow(dead_code)] // Will be used for batched mode
     config: ForwardModeConfig,
     compiler: IrCraneliftCompiler,
@@ -63,7 +63,7 @@ pub struct ForwardModeSlice {
     simd_accumulator: Option<SimdGradientAccumulator>,
 }
 
-impl ForwardModeSlice {
+impl ForwardModeAlgorithm {
     /// Create a new forward-mode slice.
     pub fn new(config: ForwardModeConfig) -> Self {
         // Configure compiler for forward mode
@@ -96,7 +96,7 @@ impl ForwardModeSlice {
     }
 }
 
-impl DifferentiationSlice for ForwardModeSlice {
+impl DifferentiationAlgorithm for ForwardModeAlgorithm {
     type Config = ForwardModeConfig;
     type Trace = Graph;
     type Compiled = GraphCompiledGradient;

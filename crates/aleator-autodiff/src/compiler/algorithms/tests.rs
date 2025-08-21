@@ -3,15 +3,15 @@
 #[cfg(test)]
 #[allow(clippy::module_inception)] // Test module named tests is idiomatic
 mod tests {
-    use crate::compiler::slices::{
-        DifferentiationSlice, ModelComplexity, SliceConfig, SliceSelector,
-        tape_based::{TapeBasedSlice, TapeConfig},
+    use crate::compiler::algorithms::{
+        AlgorithmConfig, AlgorithmSelector, DifferentiationAlgorithm, ModelComplexity,
+        tape_based::{TapeBasedAlgorithm, TapeConfig},
     };
 
     #[test]
     fn test_tape_based_slice_creation() {
         let config = TapeConfig::new();
-        let slice = TapeBasedSlice::new(config);
+        let slice = TapeBasedAlgorithm::new(config);
 
         assert_eq!(slice.name(), "tape_based");
         assert!(slice.supports_model(ModelComplexity::Simple));
@@ -20,7 +20,7 @@ mod tests {
 
     #[test]
     fn test_slice_selector() {
-        let selector = SliceSelector::new();
+        let selector = AlgorithmSelector::new();
 
         // Since no slices are registered yet, should return None
         let selected = selector.select(ModelComplexity::Simple);
@@ -49,7 +49,7 @@ mod tests {
         for complexity in &complexities {
             // Tape-based should support all complexities
             let tape_config = TapeConfig::new();
-            let tape_slice = TapeBasedSlice::new(tape_config);
+            let tape_slice = TapeBasedAlgorithm::new(tape_config);
             assert!(
                 tape_slice.supports_model(*complexity),
                 "Tape-based should support {complexity:?}"
@@ -60,14 +60,14 @@ mod tests {
     #[test]
     fn test_vertical_slice_independence() {
         // Test that slices can be created and used independently
-        let tape_slice = TapeBasedSlice::new(TapeConfig::new());
+        let tape_slice = TapeBasedAlgorithm::new(TapeConfig::new());
 
         // Each slice should have its own configuration and state
         assert_eq!(tape_slice.name(), "tape_based");
         assert!(!tape_slice.is_checking_enabled());
 
         // Create another with different config
-        let checking_slice = TapeBasedSlice::new(TapeConfig::new().with_gradient_checking(1e-8));
+        let checking_slice = TapeBasedAlgorithm::new(TapeConfig::new().with_gradient_checking(1e-8));
         assert!(checking_slice.is_checking_enabled());
     }
 }
@@ -75,8 +75,8 @@ mod tests {
 /// Integration tests for the tape-based slice.
 #[cfg(test)]
 mod tape_integration_tests {
+    use crate::compiler::algorithms::tape_based::TapeBuilder;
     use crate::compiler::shared::ir::{Constraint, OpType};
-    use crate::compiler::slices::tape_based::TapeBuilder;
 
     #[test]
     fn test_tape_builder_basic() {
@@ -104,7 +104,7 @@ mod tape_integration_tests {
 
     #[test]
     fn test_tape_gradient_computation() {
-        use crate::compiler::slices::tape_based::TapeReplayer;
+        use crate::compiler::algorithms::tape_based::TapeReplayer;
 
         let mut builder = TapeBuilder::new();
 
@@ -127,7 +127,7 @@ mod tape_integration_tests {
 
     #[test]
     fn test_constraint_gradient_adjustment() {
-        use crate::compiler::slices::tape_based::TapeReplayer;
+        use crate::compiler::algorithms::tape_based::TapeReplayer;
 
         let mut builder = TapeBuilder::new();
 

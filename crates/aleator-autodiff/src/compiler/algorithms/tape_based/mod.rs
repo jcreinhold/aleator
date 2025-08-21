@@ -1,6 +1,6 @@
-//! Tape-based automatic differentiation slice.
+//! Tape-based automatic differentiation algorithm.
 //!
-//! This slice implements a simple tape-based reverse-mode autodiff strategy.
+//! This algorithm implements a simple tape-based reverse-mode autodiff strategy.
 //! It's slower than JIT compilation but serves as:
 //! - A reliable fallback when JIT fails
 //! - A reference implementation for testing
@@ -17,7 +17,7 @@ mod tape;
 
 use crate::api::GradientContext;
 
-use super::{DiffResult, DifferentiationSlice, ModelComplexity, SliceConfig};
+use super::{AlgorithmConfig, DiffResult, DifferentiationAlgorithm, ModelComplexity};
 
 pub use replay::TapeReplayer;
 pub use tape::{Operation, Tape, TapeBuilder};
@@ -33,7 +33,7 @@ pub struct TapeConfig {
     pub fd_epsilon: f64,
 }
 
-impl SliceConfig for TapeConfig {
+impl AlgorithmConfig for TapeConfig {
     fn validate(&self) -> Result<(), String> {
         if self.fd_epsilon <= 0.0 {
             return Err("Finite difference epsilon must be positive".to_string());
@@ -60,18 +60,18 @@ impl TapeConfig {
     }
 }
 
-/// Tape-based differentiation slice.
+/// Tape-based differentiation algorithm.
 ///
 /// This provides a simple, reliable autodiff implementation without
 /// any JIT compilation or complex optimization.
-pub struct TapeBasedSlice {
+pub struct TapeBasedAlgorithm {
     config: TapeConfig,
     tape_builder: TapeBuilder,
     replayer: TapeReplayer,
 }
 
-impl TapeBasedSlice {
-    /// Create a new tape-based differentiation slice.
+impl TapeBasedAlgorithm {
+    /// Create a new tape-based differentiation algorithm.
     pub fn new(config: TapeConfig) -> Self {
         Self {
             tape_builder: TapeBuilder::with_capacity(config.initial_capacity),
@@ -86,7 +86,7 @@ impl TapeBasedSlice {
     }
 }
 
-impl DifferentiationSlice for TapeBasedSlice {
+impl DifferentiationAlgorithm for TapeBasedAlgorithm {
     type Config = TapeConfig;
     type Trace = Tape;
     type Compiled = Tape; // No compilation needed
@@ -121,10 +121,10 @@ impl DifferentiationSlice for TapeBasedSlice {
     }
 }
 
-/// Metadata for tape-based slice selection.
+/// Metadata for tape-based algorithm selection.
 pub struct TapeBasedMetadata;
 
-impl super::SliceMetadata for TapeBasedMetadata {
+impl super::AlgorithmMetadata for TapeBasedMetadata {
     fn name(&self) -> &'static str {
         "tape_based"
     }
@@ -166,10 +166,10 @@ mod tests {
     }
 
     #[test]
-    fn test_tape_slice_creation() {
+    fn test_tape_algorithm_creation() {
         let config = TapeConfig::new();
-        let slice = TapeBasedSlice::new(config);
-        assert_eq!(slice.name(), "tape_based");
-        assert!(slice.supports_model(ModelComplexity::Complex));
+        let algorithm = TapeBasedAlgorithm::new(config);
+        assert_eq!(algorithm.name(), "tape_based");
+        assert!(algorithm.supports_model(ModelComplexity::Complex));
     }
 }

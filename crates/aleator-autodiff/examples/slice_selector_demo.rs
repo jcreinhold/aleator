@@ -9,7 +9,7 @@
 #![allow(clippy::unwrap_used)]
 
 use aleator_autodiff::api::GradientContext;
-use aleator_autodiff::compiler::slices::selector::{SelectorConfig, SliceSelector, SliceSelectorBuilder};
+use aleator_autodiff::compiler::algorithms::selector::{SelectorConfig, SliceSelector, SliceSelectorBuilder};
 
 fn main() {
     println!("Automatic Slice Selection Demo");

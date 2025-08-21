@@ -6,7 +6,7 @@
 
 use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::distributions::normal;
-use aleator::autodiff::compiler::{DifferentiationSlice, ReverseModeConfig, ReverseModeSlice};
+use aleator::autodiff::compiler::{DifferentiationAlgorithm, ReverseModeAlgorithm, ReverseModeConfig};
 use aleator::nuts::integration::program_recorder::record_program_to_graph as record_program_to_trace;
 use aleator_core::{ContextError, Program};
 
@@ -43,7 +43,7 @@ fn test_log_approximation_error() {
         let model = TestSigma { sigma };
         let trace = record_program_to_trace(&model).expect("Failed to trace");
         let config = ReverseModeConfig::default();
-        let mut slice = ReverseModeSlice::new(config);
+        let mut slice = ReverseModeAlgorithm::new(config);
         let compiled = slice.compile(trace).expect("Failed to compile");
 
         let x = 1.0;
@@ -103,7 +103,7 @@ fn test_computed_log_values() {
     let model = DirectTest;
     let trace = record_program_to_trace(&model).expect("Failed to trace");
     let config = ReverseModeConfig::default();
-    let mut slice = ReverseModeSlice::new(config);
+    let mut slice = ReverseModeAlgorithm::new(config);
     let compiled = slice.compile(trace).expect("Failed to compile");
 
     let x = 1.0;

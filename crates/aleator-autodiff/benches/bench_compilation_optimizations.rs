@@ -8,9 +8,9 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::unwrap_used)]
 
+use aleator_autodiff::compiler::algorithms::reverse_mode::JitCompiler;
 use aleator_autodiff::compiler::config::{CompilerConfig, OptLevel};
 use aleator_autodiff::compiler::shared::ir::{Constraint, GraphBuilder, OpType};
-use aleator_autodiff::compiler::slices::reverse_mode::JitCompiler;
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use std::hint::black_box;
 

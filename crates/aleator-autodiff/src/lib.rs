@@ -84,11 +84,11 @@ pub use infrastructure::{AutodiffError, AutodiffResult};
 pub use compiler::SufficientStats;
 
 // Export vertical slice architecture for external integration
-pub use compiler::slices::{
-    DiffResult, DifferentiationSlice, ModelComplexity, SliceConfig,
+pub use compiler::algorithms::{
+    AlgorithmConfig, DiffResult, DifferentiationAlgorithm, ModelComplexity,
     reverse_mode::{
-        CompiledFunction, GradientExecutor, GraphOptimizer, GraphTracer, JitCompiler, ReverseModeConfig,
-        ReverseModeSlice,
+        CompiledFunction, GradientExecutor, GraphOptimizer, GraphTracer, JitCompiler, ReverseModeAlgorithm,
+        ReverseModeConfig,
     },
 };
 

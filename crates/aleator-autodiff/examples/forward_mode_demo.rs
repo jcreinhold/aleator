@@ -8,7 +8,7 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_autodiff::compiler::slices::forward_mode::{ForwardModeConfig, ForwardModeSlice};
+use aleator_autodiff::compiler::algorithms::forward_mode::{ForwardModeAlgorithm, ForwardModeConfig};
 
 fn main() {
     println!("Forward-Mode Automatic Differentiation Demo");
@@ -34,7 +34,7 @@ fn main() {
     };
 
     // This demonstrates the configuration - actual use would compile a graph
-    let _demo_config = ForwardModeSlice::new(config);
+    let _demo_config = ForwardModeAlgorithm::new(config);
 
     println!("\nForward-mode AD is optimal here because:");
     println!("- Few inputs (2 parameters)");

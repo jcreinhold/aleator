@@ -33,9 +33,9 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
+use aleator_autodiff::compiler::algorithms::DifferentiationAlgorithm;
+use aleator_autodiff::compiler::algorithms::reverse_mode::{ReverseModeAlgorithm, ReverseModeConfig};
 use aleator_autodiff::compiler::shared::ir::{Constraint, GraphBuilder, OpType};
-use aleator_autodiff::compiler::slices::DifferentiationSlice;
-use aleator_autodiff::compiler::slices::reverse_mode::{ReverseModeConfig, ReverseModeSlice};
 use approx::assert_relative_eq;
 use proptest::prelude::*;
 use std::f64;
@@ -67,7 +67,7 @@ fn test_extreme_value_exponential() {
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
-        let mut slice = ReverseModeSlice::new(config);
+        let mut slice = ReverseModeAlgorithm::new(config);
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
@@ -122,7 +122,7 @@ fn test_extreme_value_logarithm() {
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
-        let mut slice = ReverseModeSlice::new(config);
+        let mut slice = ReverseModeAlgorithm::new(config);
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
@@ -172,7 +172,7 @@ fn test_cancellation_error() {
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
-        let mut slice = ReverseModeSlice::new(config);
+        let mut slice = ReverseModeAlgorithm::new(config);
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
@@ -218,7 +218,7 @@ fn test_absorption_error() {
 
     let graph = builder.build().expect("Failed to build graph");
     let config = ReverseModeConfig::default();
-    let mut slice = ReverseModeSlice::new(config);
+    let mut slice = ReverseModeAlgorithm::new(config);
     let compiled = slice.compile(graph).expect("Failed to compile");
 
     let params = vec![huge_x];
@@ -250,7 +250,7 @@ proptest! {
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
-        let mut slice = ReverseModeSlice::new(config);
+        let mut slice = ReverseModeAlgorithm::new(config);
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
@@ -291,7 +291,7 @@ proptest! {
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
-        let mut slice = ReverseModeSlice::new(config);
+        let mut slice = ReverseModeAlgorithm::new(config);
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![denominator];
@@ -344,7 +344,7 @@ proptest! {
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
-        let mut slice = ReverseModeSlice::new(config);
+        let mut slice = ReverseModeAlgorithm::new(config);
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
@@ -379,7 +379,7 @@ fn test_denormal_number_handling() {
 
     let graph = builder.build().expect("Failed to build graph");
     let config = ReverseModeConfig::default();
-    let mut slice = ReverseModeSlice::new(config);
+    let mut slice = ReverseModeAlgorithm::new(config);
     let compiled = slice.compile(graph).expect("Failed to compile");
 
     let params = vec![denormal];
@@ -431,7 +431,7 @@ fn test_sigmoid_extreme_values() {
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
-        let mut slice = ReverseModeSlice::new(config);
+        let mut slice = ReverseModeAlgorithm::new(config);
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
@@ -474,7 +474,7 @@ fn test_reciprocal_near_zero() {
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
-        let mut slice = ReverseModeSlice::new(config);
+        let mut slice = ReverseModeAlgorithm::new(config);
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];

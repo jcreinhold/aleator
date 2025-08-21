@@ -200,7 +200,7 @@ impl Default for TapeReplayer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::compiler::slices::tape_based::tape::TapeBuilder;
+    use crate::compiler::algorithms::tape_based::tape::TapeBuilder;
 
     #[test]
     fn test_simple_gradient() {

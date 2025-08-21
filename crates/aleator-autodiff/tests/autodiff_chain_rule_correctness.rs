@@ -29,9 +29,9 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
+use aleator_autodiff::compiler::algorithms::DifferentiationAlgorithm;
+use aleator_autodiff::compiler::algorithms::reverse_mode::{ReverseModeAlgorithm, ReverseModeConfig};
 use aleator_autodiff::compiler::shared::ir::{Constraint, GraphBuilder, OpType};
-use aleator_autodiff::compiler::slices::DifferentiationSlice;
-use aleator_autodiff::compiler::slices::reverse_mode::{ReverseModeConfig, ReverseModeSlice};
 use approx::assert_relative_eq;
 use std::f64::consts::{E, PI};
 
@@ -78,7 +78,7 @@ fn test_chain_rule_simple_composition() {
 
         // Compile and compute gradient
         let config = ReverseModeConfig::default();
-        let mut slice = ReverseModeSlice::new(config);
+        let mut slice = ReverseModeAlgorithm::new(config);
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
@@ -128,7 +128,7 @@ fn test_chain_rule_triple_composition() {
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
-        let mut slice = ReverseModeSlice::new(config);
+        let mut slice = ReverseModeAlgorithm::new(config);
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
@@ -174,7 +174,7 @@ fn test_chain_rule_reciprocal_composition() {
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
-        let mut slice = ReverseModeSlice::new(config);
+        let mut slice = ReverseModeAlgorithm::new(config);
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
@@ -226,7 +226,7 @@ fn test_chain_rule_power_composition() {
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
-        let mut slice = ReverseModeSlice::new(config);
+        let mut slice = ReverseModeAlgorithm::new(config);
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
@@ -278,7 +278,7 @@ fn test_chain_rule_logarithmic_composition() {
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
-        let mut slice = ReverseModeSlice::new(config);
+        let mut slice = ReverseModeAlgorithm::new(config);
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
@@ -313,7 +313,7 @@ fn test_chain_rule_near_zero() {
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
-        let mut slice = ReverseModeSlice::new(config);
+        let mut slice = ReverseModeAlgorithm::new(config);
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
@@ -355,7 +355,7 @@ fn test_chain_rule_extreme_values() {
 
     let graph = builder.build().expect("Failed to build graph");
     let config = ReverseModeConfig::default();
-    let mut slice = ReverseModeSlice::new(config);
+    let mut slice = ReverseModeAlgorithm::new(config);
     let compiled = slice.compile(graph).expect("Failed to compile");
 
     let params = vec![large_x];
@@ -392,7 +392,7 @@ fn test_chain_rule_mathematical_identities() {
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
-        let mut slice = ReverseModeSlice::new(config);
+        let mut slice = ReverseModeAlgorithm::new(config);
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
@@ -414,7 +414,7 @@ fn test_chain_rule_mathematical_identities() {
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
-        let mut slice = ReverseModeSlice::new(config);
+        let mut slice = ReverseModeAlgorithm::new(config);
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
@@ -435,7 +435,7 @@ fn test_chain_rule_mathematical_identities() {
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
-        let mut slice = ReverseModeSlice::new(config);
+        let mut slice = ReverseModeAlgorithm::new(config);
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
@@ -456,7 +456,7 @@ fn test_chain_rule_mathematical_identities() {
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
-        let mut slice = ReverseModeSlice::new(config);
+        let mut slice = ReverseModeAlgorithm::new(config);
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
@@ -477,7 +477,7 @@ fn test_chain_rule_mathematical_identities() {
 
         let graph = builder.build().expect("Failed to build graph");
         let config = ReverseModeConfig::default();
-        let mut slice = ReverseModeSlice::new(config);
+        let mut slice = ReverseModeAlgorithm::new(config);
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];

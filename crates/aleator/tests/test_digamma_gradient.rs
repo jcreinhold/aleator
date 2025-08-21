@@ -5,7 +5,7 @@
 #![allow(clippy::indexing_slicing)]
 
 use aleator::autodiff::compiler::shared::ir::{Constraint, GraphBuilder, OpType};
-use aleator::autodiff::compiler::{DifferentiationSlice, ReverseModeConfig, ReverseModeSlice};
+use aleator::autodiff::compiler::{DifferentiationAlgorithm, ReverseModeAlgorithm, ReverseModeConfig};
 use approx::assert_relative_eq;
 
 /// Finite difference approximation for gradient computation.
@@ -38,7 +38,7 @@ fn test_digamma_gradient_correctness() {
 
         // Compile and compute gradient
         let config = ReverseModeConfig::default();
-        let mut slice = ReverseModeSlice::new(config);
+        let mut slice = ReverseModeAlgorithm::new(config);
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
@@ -109,7 +109,7 @@ fn test_digamma_chain_rule() {
 
     // Compile and compute gradient
     let config = ReverseModeConfig::default();
-    let mut slice = ReverseModeSlice::new(config);
+    let mut slice = ReverseModeAlgorithm::new(config);
     let compiled = slice.compile(graph).expect("Failed to compile");
 
     let params = vec![x];

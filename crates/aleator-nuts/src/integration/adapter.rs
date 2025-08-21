@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use aleator_autodiff::{
     GradientContext,
-    compiler::{CompiledFunction, DifferentiationSlice, ReverseModeConfig, ReverseModeSlice},
+    compiler::{CompiledFunction, DifferentiationAlgorithm, ReverseModeAlgorithm, ReverseModeConfig},
 };
 use aleator_core::Program;
 use aleator_linalg::ParameterVector;
@@ -96,7 +96,7 @@ impl<P: Program<GradientContext> + Clone + Send + Sync + 'static> NUTSAutodiffAd
         let compiled = match selected_strategy {
             AutodiffStrategy::ReverseMode => {
                 let config = ReverseModeConfig::default();
-                let mut slice = ReverseModeSlice::new(config);
+                let mut slice = ReverseModeAlgorithm::new(config);
 
                 #[allow(clippy::expect_used)] // Compilation failure is unrecoverable
                 let compiled = slice
@@ -112,7 +112,7 @@ impl<P: Program<GradientContext> + Clone + Send + Sync + 'static> NUTSAutodiffAd
                 // as tape-based needs different infrastructure
                 tracing::warn!("Tape-based autodiff not yet implemented for Graph format, using reverse-mode");
                 let config = ReverseModeConfig::default();
-                let mut slice = ReverseModeSlice::new(config);
+                let mut slice = ReverseModeAlgorithm::new(config);
 
                 #[allow(clippy::expect_used)] // Compilation failure is unrecoverable
                 let compiled = slice

@@ -1,10 +1,10 @@
-//! Vertical slice architecture for automatic differentiation.
+//! Algorithms for automatic differentiation.
 //!
-//! Each slice represents a complete, self-contained differentiation strategy
+//! Each algorithm represents a complete, self-contained differentiation strategy
 //! from model definition to gradient computation. This architecture makes it
 //! immediately obvious how each differentiation method works end-to-end.
 //!
-//! # Available Slices
+//! # Available algorithms
 //!
 //! - **Reverse Mode**: Primary strategy for NUTS, optimal for many-to-one mappings
 //! - **Forward Mode**: Optimal for one-to-many mappings (few inputs, many outputs)
@@ -35,7 +35,7 @@ use crate::infrastructure::errors::AutodiffError;
 pub type DiffResult<T> = Result<T, AutodiffError>;
 
 /// Configuration for a differentiation slice.
-pub trait SliceConfig: Clone + Default {
+pub trait AlgorithmConfig: Clone + Default {
     /// Validate the configuration.
     ///
     /// # Errors
@@ -50,9 +50,9 @@ pub trait SliceConfig: Clone + Default {
 /// - Tracing/recording the computational graph
 /// - Compiling to efficient representation
 /// - Executing to compute gradients
-pub trait DifferentiationSlice {
+pub trait DifferentiationAlgorithm {
     /// Configuration type for this slice.
-    type Config: SliceConfig;
+    type Config: AlgorithmConfig;
 
     /// Intermediate representation used by this slice.
     type Trace;
@@ -117,13 +117,13 @@ pub enum ModelComplexity {
 }
 
 /// Strategy selector for choosing the best differentiation slice.
-pub struct SliceSelector {
+pub struct AlgorithmSelector {
     /// Available slices in priority order.
-    slices: Vec<Box<dyn SliceMetadata>>,
+    slices: Vec<Box<dyn AlgorithmMetadata>>,
 }
 
 /// Metadata about a differentiation slice for selection.
-pub trait SliceMetadata {
+pub trait AlgorithmMetadata {
     /// Get the name of this slice.
     fn name(&self) -> &'static str;
 
@@ -137,7 +137,7 @@ pub trait SliceMetadata {
     fn is_available(&self) -> bool;
 }
 
-impl SliceSelector {
+impl AlgorithmSelector {
     /// Create a new slice selector with default strategies.
     pub fn new() -> Self {
         Self {
@@ -148,7 +148,7 @@ impl SliceSelector {
     }
 
     /// Select the best slice for a given model complexity.
-    pub fn select(&self, complexity: ModelComplexity) -> Option<&dyn SliceMetadata> {
+    pub fn select(&self, complexity: ModelComplexity) -> Option<&dyn AlgorithmMetadata> {
         self.slices
             .iter()
             .filter(|s| s.is_available() && s.supports(complexity))
@@ -157,7 +157,7 @@ impl SliceSelector {
     }
 }
 
-impl Default for SliceSelector {
+impl Default for AlgorithmSelector {
     fn default() -> Self {
         Self::new()
     }
