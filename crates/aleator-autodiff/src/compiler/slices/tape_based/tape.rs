@@ -3,11 +3,10 @@
 //! The tape records all operations performed during the forward pass,
 //! allowing us to replay them backwards for gradient computation.
 
-use std::collections::HashMap;
-
 use crate::api::GradientContext;
 use crate::compiler::shared::ir::{Constraint, NodeId, OpType};
 use crate::infrastructure::errors::AutodiffError;
+use fxhash::FxHashMap;
 
 /// A recorded operation on the tape.
 #[derive(Debug, Clone)]
@@ -28,9 +27,9 @@ pub struct Tape {
     /// All recorded operations in execution order.
     pub operations: Vec<Operation>,
     /// Mapping from node ID to its value.
-    pub values: HashMap<NodeId, f64>,
+    pub values: FxHashMap<NodeId, f64>,
     /// Parameters and their constraints.
-    pub parameters: HashMap<usize, (NodeId, Constraint)>,
+    pub parameters: FxHashMap<usize, (NodeId, Constraint)>,
     /// Output nodes that contribute to the final value.
     pub output_nodes: Vec<NodeId>,
     /// Total number of parameters.
@@ -42,8 +41,8 @@ impl Tape {
     pub fn new() -> Self {
         Self {
             operations: Vec::new(),
-            values: HashMap::new(),
-            parameters: HashMap::new(),
+            values: FxHashMap::default(),
+            parameters: FxHashMap::default(),
             output_nodes: Vec::new(),
             num_parameters: 0,
         }

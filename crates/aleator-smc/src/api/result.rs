@@ -5,6 +5,7 @@
 
 use crate::engine::particle::Particle;
 use crate::resampling::AncestorTracker;
+use fxhash::FxHashSet;
 
 /// Result of SMC inference
 ///
@@ -215,9 +216,7 @@ impl<T: Clone> SMCResult<T> {
     where
         T: std::hash::Hash + Eq,
     {
-        use std::collections::HashSet;
-
-        let unique_values: HashSet<&T> = self.particles.iter().map(|p| &p.value).collect();
+        let unique_values: FxHashSet<&T> = self.particles.iter().map(|p| &p.value).collect();
 
         unique_values.len()
     }
@@ -314,9 +313,7 @@ impl<T> SMCStep<T> {
     where
         T: std::hash::Hash + Eq,
     {
-        use std::collections::HashSet;
-
-        let unique_values: HashSet<&T> = self.particles.iter().map(|p| &p.value).collect();
+        let unique_values: FxHashSet<&T> = self.particles.iter().map(|p| &p.value).collect();
 
         unique_values.len()
     }

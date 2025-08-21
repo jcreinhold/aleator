@@ -2,8 +2,6 @@
 //!
 //! This module works directly with the new IR format without any legacy conversions.
 
-use std::collections::HashMap;
-
 use fxhash::FxHashMap;
 
 use crate::api::GradientContext;
@@ -94,7 +92,7 @@ impl GraphTracer {
     /// Deduplicate constant nodes in the graph.
     fn deduplicate_constants(&mut self, graph: &mut Graph) {
         self.constant_cache.clear();
-        let mut replacements: HashMap<NodeId, NodeId> = HashMap::new();
+        let mut replacements: FxHashMap<NodeId, NodeId> = FxHashMap::default();
 
         // Find duplicate constants
         for (&id, node) in &graph.nodes {

@@ -3,7 +3,7 @@
 //! This module provides the `ModelSignature` type that uniquely identifies
 //! a model's structure for caching purposes.
 
-use std::collections::hash_map::DefaultHasher;
+use fxhash::FxHasher;
 use std::hash::{Hash, Hasher};
 
 use crate::compiler::config::OptLevel;
@@ -63,7 +63,7 @@ impl ModelSignature {
     /// - Different structures produce different hashes (with high probability)
     /// - Order independence for commutative operations
     pub fn from_graph(graph: &Graph, opt_level: OptLevel) -> Self {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = FxHasher::default();
         let mut constraints = Vec::new();
         let mut distributions = Vec::new();
 

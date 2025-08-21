@@ -10,10 +10,10 @@ use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::distributions::{bernoulli, beta, gamma, normal, uniform};
 use aleator::autodiff::api::values::Value;
 use aleator_core::{ContextError, Program};
+use fxhash::FxHashMap;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 
 /// Specification for a value (constant, parameter, or operation).
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -38,7 +38,7 @@ pub enum ValueSpec {
 
 impl ValueSpec {
     /// Resolve to concrete value given parameter values (execution mode).
-    fn resolve(&self, params: &HashMap<usize, f64>) -> Result<f64, String> {
+    fn resolve(&self, params: &FxHashMap<usize, f64>) -> Result<f64, String> {
         match self {
             Self::Constant { value } => Ok(*value),
 
@@ -72,7 +72,7 @@ impl ValueSpec {
     /// Resolve to Value type given parameter Values (recording mode).
     fn resolve_as_value(
         &self,
-        params: &HashMap<usize, Value>,
+        params: &FxHashMap<usize, Value>,
         builder: &mut Option<&mut aleator::autodiff::compiler::shared::ir::GraphBuilder>,
     ) -> Result<Value, String> {
         match self {
@@ -243,8 +243,8 @@ impl Program<GradientContext> for LazyProgram {
         let is_recording = ctx.is_recording();
 
         // Track parameter values - as Value for recording mode, converted to f64 for execution
-        let mut param_values_f64 = HashMap::new();
-        let mut param_values_value = HashMap::new();
+        let mut param_values_f64 = FxHashMap::default();
+        let mut param_values_value = FxHashMap::default();
 
         for op in &self.operations {
             match op {

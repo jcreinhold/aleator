@@ -17,6 +17,7 @@
 //! - SIMD-friendly operations where possible
 //! - Branch-free inner loops
 
+use fxhash::FxHashSet;
 use tracing::{instrument, trace};
 
 /// Trait for resampling strategies
@@ -106,7 +107,7 @@ impl ResamplingStrategy for SystematicResampling {
 
         trace!(
             "Resampling complete, selected {} unique particles",
-            indices.iter().collect::<std::collections::HashSet<_>>().len()
+            indices.iter().collect::<FxHashSet<_>>().len()
         );
 
         indices
@@ -168,7 +169,7 @@ impl ResamplingStrategy for StratifiedResampling {
 
         trace!(
             "Resampling complete, selected {} unique particles",
-            indices.iter().collect::<std::collections::HashSet<_>>().len()
+            indices.iter().collect::<FxHashSet<_>>().len()
         );
 
         indices
@@ -241,7 +242,7 @@ impl ResamplingStrategy for MultinomialResampling {
 
         trace!(
             "Resampling complete, selected {} unique particles",
-            indices.iter().collect::<std::collections::HashSet<_>>().len()
+            indices.iter().collect::<FxHashSet<_>>().len()
         );
 
         indices
@@ -340,7 +341,7 @@ impl ResamplingStrategy for ResidualResampling {
 
         trace!(
             "Resampling complete, selected {} unique particles",
-            indices.iter().collect::<std::collections::HashSet<_>>().len()
+            indices.iter().collect::<FxHashSet<_>>().len()
         );
 
         indices
@@ -448,7 +449,7 @@ impl AncestorTracker {
     pub fn unique_ancestors_per_generation(&self) -> Vec<usize> {
         self.generations
             .iter()
-            .map(|generation| generation.iter().collect::<std::collections::HashSet<_>>().len())
+            .map(|generation| generation.iter().collect::<FxHashSet<_>>().len())
             .collect()
     }
 }

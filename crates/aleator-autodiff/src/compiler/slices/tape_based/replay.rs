@@ -3,25 +3,23 @@
 //! This module implements the backward pass that replays the tape
 //! in reverse order to compute gradients via automatic differentiation.
 
-use std::collections::HashMap;
-
+use super::tape::{Operation, Tape};
 use crate::compiler::shared::ir::{Constraint, NodeId, OpType};
 use crate::infrastructure::errors::AutodiffError;
-
-use super::tape::{Operation, Tape};
+use fxhash::FxHashMap;
 
 /// Replays tapes to compute gradients.
 pub struct TapeReplayer {
     /// Reusable gradient storage to avoid allocations.
     #[allow(dead_code)] // Will be used for gradient caching optimization
-    gradient_storage: HashMap<NodeId, f64>,
+    gradient_storage: FxHashMap<NodeId, f64>,
 }
 
 impl TapeReplayer {
     /// Create a new tape replayer.
     pub fn new() -> Self {
         Self {
-            gradient_storage: HashMap::new(),
+            gradient_storage: FxHashMap::default(),
         }
     }
 
@@ -42,7 +40,7 @@ impl TapeReplayer {
         }
 
         // Initialize gradient storage
-        let mut gradients = HashMap::new();
+        let mut gradients = FxHashMap::default();
 
         // Seed gradients for output nodes
         let mut log_prob = 0.0;
@@ -76,7 +74,7 @@ impl TapeReplayer {
         &self,
         op: &Operation,
         output_grad: f64,
-        gradients: &mut HashMap<NodeId, f64>,
+        gradients: &mut FxHashMap<NodeId, f64>,
         tape: &Tape,
     ) -> Result<(), AutodiffError> {
         // Get input values for gradient computation
@@ -168,7 +166,7 @@ impl TapeReplayer {
     }
 
     /// Accumulate gradient for a node.
-    fn accumulate_gradient(&self, gradients: &mut HashMap<NodeId, f64>, node_id: NodeId, grad: f64) {
+    fn accumulate_gradient(&self, gradients: &mut FxHashMap<NodeId, f64>, node_id: NodeId, grad: f64) {
         *gradients.entry(node_id).or_insert(0.0) += grad;
     }
 

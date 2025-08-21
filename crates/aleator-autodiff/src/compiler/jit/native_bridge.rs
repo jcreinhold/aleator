@@ -11,7 +11,7 @@
 
 use cranelift::prelude::*;
 use cranelift_module::{FuncId, Linkage, Module};
-use std::collections::HashMap;
+use fxhash::FxHashMap;
 
 use crate::compiler::native::ScalarTransforms;
 
@@ -32,7 +32,7 @@ pub struct NativeFunctionIds {
     // Basic math functions for forward mode
     /// exp(x) -> f64
     pub exp: FuncId,
-    /// log(x) -> f64  
+    /// log(x) -> f64
     pub log: FuncId,
     /// sin(x) -> f64
     pub sin: FuncId,
@@ -232,7 +232,7 @@ impl NativeFunctionIds {
 
 /// Registry of native function addresses for the JIT builder.
 pub struct NativeFunctionRegistry {
-    functions: HashMap<String, *const u8>,
+    functions: FxHashMap<String, *const u8>,
 }
 
 impl Default for NativeFunctionRegistry {
@@ -244,7 +244,7 @@ impl Default for NativeFunctionRegistry {
 impl NativeFunctionRegistry {
     /// Create a new registry with all native transform functions.
     pub fn new() -> Self {
-        let mut functions = HashMap::new();
+        let mut functions = FxHashMap::default();
 
         // Register wrapper functions
         functions.insert("aleator_exp_fast".to_string(), wrappers::aleator_exp_fast as *const u8);

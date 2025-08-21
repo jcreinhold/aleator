@@ -3,7 +3,7 @@
 //! This module provides an LRU cache for compiled gradient functions,
 //! avoiding expensive recompilation of frequently used models.
 
-use std::collections::hash_map::DefaultHasher;
+use fxhash::FxHasher;
 use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
@@ -57,7 +57,7 @@ impl ModelSignature {
 
     /// Create signature from a computation graph.
     pub fn from_graph(graph: &crate::compiler::shared::ir::Graph) -> Self {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = FxHasher::default();
 
         // Hash the graph structure
         for (id, node) in &graph.nodes {
