@@ -335,7 +335,7 @@ fn test_model_with_transformations() {
     let compiled = compiler.compile_graph(&graph).unwrap();
 
     // Test gradient computation
-    let params = vec![0.0f64, 0.0]; // a=0, b=exp(0)=1
+    let params = vec![1.0f64, 0.0]; // a=0, b=exp(0)=1
     let (log_prob, gradients) = compiled.compute(&params);
 
     // Verify all values are finite

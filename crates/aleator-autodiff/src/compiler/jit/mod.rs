@@ -7,7 +7,7 @@
 #![allow(
     clippy::arithmetic_side_effects,  // Mathematical operations are core to autodiff
     clippy::indexing_slicing,  // Array access is bounds-checked by construction
-    clippy::undocumented_unsafe_blocks,  // JIT compilation requires unsafe by nature
+    // All unsafe blocks now have comprehensive safety documentation
 )]
 
 pub mod distributions;

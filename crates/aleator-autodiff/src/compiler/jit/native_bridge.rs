@@ -48,19 +48,80 @@ mod wrappers {
     use super::ScalarTransforms;
     use crate::compiler::native::BatchTransforms;
 
+    /// Safe wrapper for batch operations that validates input before calling unsafe code.
+    /// 
+    /// This function provides a safe interface around the unsafe batch processing,
+    /// performing all necessary validation before delegating to the unsafe implementation.
+    fn safe_batch_operation<F>(
+        inputs: *const f64, 
+        outputs: *mut f64, 
+        count: usize,
+        operation: F
+    ) where 
+        F: FnOnce(&[f64], &mut [f64])
+    {
+        // Validate inputs before creating slices
+        if inputs.is_null() || outputs.is_null() || count == 0 {
+            // In a real scenario, we might want to handle this more gracefully
+            // For now, we'll let the debug assertions in the unsafe code catch this
+            return;
+        }
+
+        // SAFETY: We've validated the pointers are non-null and count > 0
+        // The caller (Cranelift JIT) guarantees:
+        // - Arrays have at least `count` elements
+        // - Proper alignment for f64 access
+        // - No data races during execution
+        unsafe {
+            let input_slice = std::slice::from_raw_parts(inputs, count);
+            let output_slice = std::slice::from_raw_parts_mut(outputs, count);
+            operation(input_slice, output_slice);
+        }
+    }
+
     /// Wrapper for `exp_with_jacobian` that writes to output pointers.
+    ///
+    /// # Safety
+    /// 
+    /// Caller must ensure:
+    /// - `out_value` is a valid, non-null pointer aligned for `f64` writes
+    /// - `out_jacobian` is a valid, non-null pointer aligned for `f64` writes
+    /// - Both pointers remain valid for the duration of this function call
+    /// - No other threads are accessing the memory pointed to by these pointers
     pub extern "C" fn aleator_exp_with_jacobian(x: f64, out_value: *mut f64, out_jacobian: *mut f64) {
         let (value, jacobian) = ScalarTransforms::exp_with_jacobian(x);
+        // SAFETY: Function contract guarantees pointers are valid and aligned
+        // This is enforced by Cranelift's JIT compiler when emitting calls
         unsafe {
+            debug_assert!(!out_value.is_null(), "out_value pointer must not be null");
+            debug_assert!(!out_jacobian.is_null(), "out_jacobian pointer must not be null");
+            debug_assert!(out_value as usize % std::mem::align_of::<f64>() == 0, "out_value must be aligned for f64");
+            debug_assert!(out_jacobian as usize % std::mem::align_of::<f64>() == 0, "out_jacobian must be aligned for f64");
+            
             *out_value = value;
             *out_jacobian = jacobian;
         }
     }
 
     /// Wrapper for `sigmoid_with_jacobian` that writes to output pointers.
+    ///
+    /// # Safety
+    /// 
+    /// Caller must ensure:
+    /// - `out_value` is a valid, non-null pointer aligned for `f64` writes
+    /// - `out_jacobian` is a valid, non-null pointer aligned for `f64` writes
+    /// - Both pointers remain valid for the duration of this function call
+    /// - No other threads are accessing the memory pointed to by these pointers
     pub extern "C" fn aleator_sigmoid_with_jacobian(x: f64, out_value: *mut f64, out_jacobian: *mut f64) {
         let (value, jacobian) = ScalarTransforms::sigmoid_with_jacobian(x);
+        // SAFETY: Function contract guarantees pointers are valid and aligned
+        // This is enforced by Cranelift's JIT compiler when emitting calls
         unsafe {
+            debug_assert!(!out_value.is_null(), "out_value pointer must not be null");
+            debug_assert!(!out_jacobian.is_null(), "out_jacobian pointer must not be null");
+            debug_assert!(out_value as usize % std::mem::align_of::<f64>() == 0, "out_value must be aligned for f64");
+            debug_assert!(out_jacobian as usize % std::mem::align_of::<f64>() == 0, "out_jacobian must be aligned for f64");
+            
             *out_value = value;
             *out_jacobian = jacobian;
         }
@@ -77,21 +138,35 @@ mod wrappers {
     }
 
     /// Batch exp processing wrapper.
+    ///
+    /// # Safety
+    /// 
+    /// Caller must ensure:
+    /// - `inputs` points to a valid array of at least `count` f64 values
+    /// - `outputs` points to a valid array with space for at least `count` f64 values
+    /// - Both arrays are properly aligned for f64 access
+    /// - `count` accurately reflects the size of both arrays
+    /// - No other threads are accessing the arrays during this call
     pub extern "C" fn aleator_exp_batch(inputs: *const f64, outputs: *mut f64, count: usize) {
-        unsafe {
-            let input_slice = std::slice::from_raw_parts(inputs, count);
-            let output_slice = std::slice::from_raw_parts_mut(outputs, count);
+        safe_batch_operation(inputs, outputs, count, |input_slice, output_slice| {
             BatchTransforms::exp_batch(input_slice, output_slice);
-        }
+        });
     }
 
     /// Batch sigmoid processing wrapper.
+    ///
+    /// # Safety
+    /// 
+    /// Caller must ensure:
+    /// - `inputs` points to a valid array of at least `count` f64 values
+    /// - `outputs` points to a valid array with space for at least `count` f64 values
+    /// - Both arrays are properly aligned for f64 access
+    /// - `count` accurately reflects the size of both arrays
+    /// - No other threads are accessing the arrays during this call
     pub extern "C" fn aleator_sigmoid_batch(inputs: *const f64, outputs: *mut f64, count: usize) {
-        unsafe {
-            let input_slice = std::slice::from_raw_parts(inputs, count);
-            let output_slice = std::slice::from_raw_parts_mut(outputs, count);
+        safe_batch_operation(inputs, outputs, count, |input_slice, output_slice| {
             BatchTransforms::sigmoid_batch(input_slice, output_slice);
-        }
+        });
     }
 
     // Basic math functions for forward mode

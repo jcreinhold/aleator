@@ -80,7 +80,7 @@ fn bench_challenging_standard(c: &mut Criterion) {
 fn bench_funnel_scaling(c: &mut Criterion) {
     let mut group = c.benchmark_group("funnel_scaling");
     group.measurement_time(Duration::from_secs(45));
-    group.sample_size(5);
+    group.sample_size(10);
 
     // Test funnel with different dimensions
     for dimension in [5, 10, 20, 50] {
@@ -118,7 +118,7 @@ fn bench_funnel_scaling(c: &mut Criterion) {
 fn bench_adaptation_strategies(c: &mut Criterion) {
     let mut group = c.benchmark_group("adaptation_strategies");
     group.measurement_time(Duration::from_secs(60));
-    group.sample_size(5);
+    group.sample_size(10);
 
     // Test different adaptation strategies on the funnel
     let model = NealsFunnelModel::new(10);
@@ -187,7 +187,7 @@ fn bench_adaptation_strategies(c: &mut Criterion) {
 fn bench_multimodal_exploration(c: &mut Criterion) {
     let mut group = c.benchmark_group("multimodal_exploration");
     group.measurement_time(Duration::from_secs(90));
-    group.sample_size(5);
+    group.sample_size(10);
 
     let model = MultimodalModel::new();
 
@@ -245,7 +245,7 @@ fn bench_multimodal_exploration(c: &mut Criterion) {
 fn bench_numerical_stability(c: &mut Criterion) {
     let mut group = c.benchmark_group("numerical_stability");
     group.measurement_time(Duration::from_secs(45));
-    group.sample_size(5);
+    group.sample_size(10);
 
     // Test models that commonly cause numerical issues
     let models = challenging_models_mh();

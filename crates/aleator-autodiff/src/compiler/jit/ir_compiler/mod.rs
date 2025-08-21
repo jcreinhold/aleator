@@ -17,7 +17,7 @@
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)] // Bounds checked by graph construction
-#![allow(clippy::undocumented_unsafe_blocks)] // JIT compilation is inherently unsafe
+// All unsafe blocks now have comprehensive safety documentation
 
 mod analysis;
 mod backward;
@@ -469,8 +469,18 @@ impl IrCraneliftCompiler {
         let code = self.module.get_finalized_function(id);
 
         GraphCompiledGradient {
-            gradient_fn: unsafe {
-                std::mem::transmute::<*const u8, unsafe extern "C" fn(*const f64, *mut f64) -> f64>(code)
+            // Use safe helper for function pointer transmutation with validation
+            gradient_fn: {
+                use crate::compiler::shared::safety_helpers::safe_function_transmute;
+                // SAFETY: Cranelift JIT guarantees:
+                // 1. Code has the exact signature (*const f64, *mut f64) -> f64
+                // 2. Function signature matches the declared type
+                // 3. Generated code follows the C ABI calling convention
+                // 4. Function pointer is valid for the program duration
+                unsafe {
+                    safe_function_transmute::<unsafe extern "C" fn(*const f64, *mut f64) -> f64>(code)
+                        .expect("JIT function transmutation should never fail with valid Cranelift code")
+                }
             },
             num_params: graph.num_parameters,
             mode,

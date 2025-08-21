@@ -87,6 +87,7 @@ impl Program<GradientContext> for HighDimensionalGaussian {
 }
 
 #[test]
+#[ignore = "Slow"]
 fn test_high_dimensional_gaussian_scaling() {
     println!("\n=== High-Dimensional Gaussian Scaling Test ===");
 

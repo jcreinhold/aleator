@@ -181,29 +181,73 @@ extern "C" fn pow_impl(x: f64, y: f64) -> f64 {
 }
 
 /// Vectorized exponential for 4 values at once.
+///
+/// # Safety
+///
+/// Caller must ensure:
+/// - `input` points to a valid array of at least `count` f64 values
+/// - `output` points to a valid array with space for at least `count` f64 values  
+/// - Both arrays are properly aligned for f64 access
+/// - `count` is accurate and both arrays have sufficient capacity
+/// - No data races occur during the function execution
+///
+/// Returns the number of values processed (always a multiple of 4).
 #[unsafe(no_mangle)]
 unsafe extern "C" fn exp_vec4_impl(input: *const f64, output: *mut f64, count: usize) -> usize {
+    use crate::compiler::shared::safety_helpers::{safe_pointer_operation, verify_vectorized_bounds};
+    
     let vec_count = count & !3; // Process in groups of 4
 
-    unsafe {
-        for i in (0..vec_count).step_by(4) {
-            *output.add(i) = fast_exp(*input.add(i));
-            *output.add(i + 1) = fast_exp(*input.add(i + 1));
-            *output.add(i + 2) = fast_exp(*input.add(i + 2));
-            *output.add(i + 3) = fast_exp(*input.add(i + 3));
-        }
+    // Use safe helper to validate and convert pointers to slices
+    let result = unsafe {
+        safe_pointer_operation(input, output, vec_count, |input_slice, output_slice| {
+            // Process in safe chunks of 4
+            for i in (0..vec_count).step_by(4) {
+                // Additional bounds check using safe helper
+                if verify_vectorized_bounds(vec_count, i, 4).is_ok() {
+                    output_slice[i] = fast_exp(input_slice[i]);
+                    output_slice[i + 1] = fast_exp(input_slice[i + 1]);
+                    output_slice[i + 2] = fast_exp(input_slice[i + 2]);
+                    output_slice[i + 3] = fast_exp(input_slice[i + 3]);
+                }
+            }
+        })
+    };
+
+    // If validation failed, return 0 to indicate no processing occurred
+    if result.is_err() {
+        return 0;
     }
 
     vec_count
 }
 
 /// Vectorized logarithm for 4 values at once.
+///
+/// # Safety
+///
+/// Caller must ensure:
+/// - `input` points to a valid array of at least `count` f64 values
+/// - `output` points to a valid array with space for at least `count` f64 values  
+/// - Both arrays are properly aligned for f64 access
+/// - `count` is accurate and both arrays have sufficient capacity
+/// - No data races occur during the function execution
+///
+/// Returns the number of values processed (always a multiple of 4).
 #[unsafe(no_mangle)]
 unsafe extern "C" fn log_vec4_impl(input: *const f64, output: *mut f64, count: usize) -> usize {
     let vec_count = count & !3;
 
+    // SAFETY: Function preconditions guarantee pointer validity and bounds
     unsafe {
+        debug_assert!(!input.is_null(), "input pointer must not be null");
+        debug_assert!(!output.is_null(), "output pointer must not be null");
+        debug_assert!(input as usize % std::mem::align_of::<f64>() == 0, "input must be aligned for f64");
+        debug_assert!(output as usize % std::mem::align_of::<f64>() == 0, "output must be aligned for f64");
+        debug_assert!(vec_count <= count, "vec_count must not exceed total count");
+        
         for i in (0..vec_count).step_by(4) {
+            debug_assert!(i + 3 < count, "vectorized access must be within bounds");
             *output.add(i) = fast_log(*input.add(i));
             *output.add(i + 1) = fast_log(*input.add(i + 1));
             *output.add(i + 2) = fast_log(*input.add(i + 2));
@@ -215,12 +259,31 @@ unsafe extern "C" fn log_vec4_impl(input: *const f64, output: *mut f64, count: u
 }
 
 /// Vectorized tanh for 4 values at once.
+///
+/// # Safety
+///
+/// Caller must ensure:
+/// - `input` points to a valid array of at least `count` f64 values
+/// - `output` points to a valid array with space for at least `count` f64 values  
+/// - Both arrays are properly aligned for f64 access
+/// - `count` is accurate and both arrays have sufficient capacity
+/// - No data races occur during the function execution
+///
+/// Returns the number of values processed (always a multiple of 4).
 #[unsafe(no_mangle)]
 unsafe extern "C" fn tanh_vec4_impl(input: *const f64, output: *mut f64, count: usize) -> usize {
     let vec_count = count & !3;
 
+    // SAFETY: Function preconditions guarantee pointer validity and bounds
     unsafe {
+        debug_assert!(!input.is_null(), "input pointer must not be null");
+        debug_assert!(!output.is_null(), "output pointer must not be null");
+        debug_assert!(input as usize % std::mem::align_of::<f64>() == 0, "input must be aligned for f64");
+        debug_assert!(output as usize % std::mem::align_of::<f64>() == 0, "output must be aligned for f64");
+        debug_assert!(vec_count <= count, "vec_count must not exceed total count");
+        
         for i in (0..vec_count).step_by(4) {
+            debug_assert!(i + 3 < count, "vectorized access must be within bounds");
             *output.add(i) = fast_tanh(*input.add(i));
             *output.add(i + 1) = fast_tanh(*input.add(i + 1));
             *output.add(i + 2) = fast_tanh(*input.add(i + 2));

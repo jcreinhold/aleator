@@ -196,8 +196,14 @@ impl WorkspaceGuard {
 impl Drop for WorkspaceGuard {
     fn drop(&mut self) {
         if let Some(workspace) = self.workspace.take() {
-            // Safety: pool pointer is valid for the lifetime of the guard
+            // SAFETY: The pool pointer is guaranteed to be valid for the lifetime of this guard
+            // because:
+            // 1. The guard holds a reference to the pool via the raw pointer
+            // 2. The guard's lifetime is bounded by the pool's lifetime 
+            // 3. MemoryPool::acquire() ensures the pointer is valid when creating the guard
+            // 4. The pool cannot be dropped while guards exist due to Rust's lifetime system
             unsafe {
+                debug_assert!(!self.pool.is_null(), "pool pointer must not be null");
                 (*self.pool).return_workspace(workspace);
             }
         }
