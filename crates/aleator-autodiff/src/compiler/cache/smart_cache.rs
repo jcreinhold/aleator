@@ -313,20 +313,19 @@ impl SmartCompilationCache {
         let weight = graph.complexity_score().total();
 
         let result = {
-            self.cache
-                .write()
-                .ok()
-                .is_some_and(|mut cache| {
-                    cache.insert(signature.clone(), graph, weight);
-                    true
-                })
+            self.cache.write().ok().is_some_and(|mut cache| {
+                cache.insert(signature.clone(), graph, weight);
+                true
+            })
         };
 
-        if self.config.enable_statistics && result
-            && let Ok(mut stats) = self.statistics.write() {
-                stats.average_weight =
-                    stats.average_weight.mul_add(stats.total_lookups as f64, weight) / (stats.total_lookups + 1) as f64;
-            }
+        if self.config.enable_statistics
+            && result
+            && let Ok(mut stats) = self.statistics.write()
+        {
+            stats.average_weight =
+                stats.average_weight.mul_add(stats.total_lookups as f64, weight) / (stats.total_lookups + 1) as f64;
+        }
 
         if self.config.enable_tracing {
             tracing::trace!(
@@ -556,7 +555,7 @@ mod tests {
         let graph1 = create_test_compilation_graph(1, 100.0);
         let graph2 = create_test_compilation_graph(2, 200.0);
         let graph3 = create_test_compilation_graph(3, 300.0);
-        
+
         // Calculate actual weights for proper configuration
         // Weight calculation: 7 (base) + weight/10 (optimization) + weight*10 (time in ms)
         // So weight=100 -> 1097, weight=200 -> 2197, weight=300 -> 3297
@@ -564,7 +563,7 @@ mod tests {
         // The heaviest pair is graph2 + graph3 = 2197 + 3297 = 5494
         let config = CacheConfig {
             max_entries: 2,
-            max_weight: 5500.0,  // Just enough for the two heaviest
+            max_weight: 5500.0, // Just enough for the two heaviest
             ..CacheConfig::default()
         };
         let cache = SmartCompilationCache::with_config(config);
@@ -587,7 +586,7 @@ mod tests {
         // First, check what weight a test graph actually has
         let test_graph = create_test_compilation_graph(1, 200.0);
         let actual_weight = test_graph.complexity_score().total();
-        
+
         let config = CacheConfig {
             max_entries: 10,
             max_weight: actual_weight * 2.5, // Allow 2.5 graphs worth of weight
@@ -605,7 +604,7 @@ mod tests {
 
         // This should trigger eviction due to weight (3 graphs > 2.5 capacity)
         assert!(cache.insert(graph3));
-        
+
         // Cache should have evicted to stay under weight limit
         assert!(cache.current_weight() <= actual_weight * 2.5);
         // Should have exactly 2 items after eviction

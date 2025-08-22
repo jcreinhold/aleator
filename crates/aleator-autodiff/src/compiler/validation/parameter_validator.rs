@@ -219,9 +219,9 @@ impl ParameterValidator {
     /// - Production: ~0.1% (NaN/infinity only)
     /// - Debug: ~1% (adds range checking)
     /// - Paranoid: ~5% (adds comprehensive validation)
-    /// 
+    ///
     /// # Errors
-    /// 
+    ///
     /// Returns `ValidationError` if:
     /// - Any parameter is NaN or infinite (when NaN policy is Reject)
     /// - Any parameter is outside configured range constraints

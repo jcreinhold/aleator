@@ -18,6 +18,7 @@ pub mod execution;
 pub mod graph;
 pub mod jit;
 pub mod native;
+pub mod pipeline;
 pub mod runtime;
 pub mod shared;
 #[cfg(test)]
@@ -35,6 +36,7 @@ pub use shared::ir::{Constraint, Graph, NodeId, OpType};
 pub use cache::{CacheConfig, CacheStatistics, EvictionPolicy, SmartCompilationCache, WeightedLruCache};
 pub use execution::{ExecutionError, IsolatedExecutionContext, MemoryGuard};
 pub use graph::{CompilationGraph, ComplexityScore, OptimizationMetadata};
+pub use pipeline::{CompilationPipeline, PipelineConfig, PipelineStatistics, RetryConfig};
 pub use tracing_config::{TracingLevel, init_test_tracing, init_tracing};
 pub use validation::{NaNPolicy, ParameterValidator, RangeConstraints, SafetyLevel, ValidationError};
 

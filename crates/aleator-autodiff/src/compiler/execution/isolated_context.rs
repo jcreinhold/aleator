@@ -52,7 +52,7 @@ pub struct MemoryGuard {
 
 impl MemoryGuard {
     /// Create a new memory guard for the given allocation size.
-    fn new(allocated_bytes: usize) -> Self {
+    pub(crate) fn new(allocated_bytes: usize) -> Self {
         let generation = GLOBAL_GENERATION.fetch_add(1, Ordering::Relaxed);
 
         tracing::debug!(
@@ -68,7 +68,7 @@ impl MemoryGuard {
     }
 
     /// Check if this guard is still valid (use-after-free detection).
-    fn is_valid(&self) -> bool {
+    pub(crate) fn is_valid(&self) -> bool {
         // For testing, generation 0 means explicitly invalidated
         if self.generation == 0 {
             return false;

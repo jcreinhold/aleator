@@ -10,6 +10,8 @@
 //! - **Not Complected**: Execution safety separate from performance optimization
 //! - **Deep Module**: Complex memory management hidden behind simple API
 
+pub mod context_pool;
 pub mod isolated_context;
 
+pub use context_pool::{ExecutionContextPool, PoolConfig, PoolStatistics};
 pub use isolated_context::{ExecutionError, IsolatedExecutionContext, MemoryGuard};

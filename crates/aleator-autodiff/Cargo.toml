@@ -29,6 +29,7 @@ cranelift-native = { version = "0.122" }
 fastrand = { workspace = true }
 fxhash = { workspace = true }
 lru = "0.12"
+num_cpus = "1.16"
 thiserror = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
@@ -62,3 +63,7 @@ name = "bench_compilation_optimizations"
 [[bench]]
 harness = false
 name = "bench_sufficient_stats"
+
+[[bench]]
+harness = false
+name = "cache_performance"

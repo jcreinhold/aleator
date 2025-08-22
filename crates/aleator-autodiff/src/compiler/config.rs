@@ -3,6 +3,8 @@
 //! This module provides performance-critical configuration options that
 //! significantly impact the speed and accuracy of gradient computations.
 
+pub mod adaptive_safety;
+
 use cranelift::prelude::Configurable;
 
 /// Performance-critical configuration for the autodiff compiler.
