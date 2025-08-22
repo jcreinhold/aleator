@@ -79,7 +79,7 @@ impl PyNUTS {
         // Create NUTS sampler
         let mut sampler = NutsSampler::new(self.num_params, nuts_config).map_err(nuts_error_to_pyerr)?;
 
-        // Get parameter transforms
+        // Get parameter transforms (now returns Vec<Option<String>>)
         let param_transforms = self.program.param_transforms();
 
         // Prepare initial position in unconstrained space
@@ -119,7 +119,7 @@ impl PyNUTS {
             // Default initialization using feasible values
             let mut init_vals = Vec::with_capacity(self.num_params);
 
-            for transform_opt in param_transforms {
+            for transform_opt in &param_transforms {
                 let unconstrained_value = if let Some(dist_type) = transform_opt {
                     let constraint = TransformRegistry::constraint_for_distribution(dist_type);
                     let feasible = constraint.feasible_value();

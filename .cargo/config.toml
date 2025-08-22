@@ -1,6 +1,7 @@
 [build]
 rustflags = [
-  "-C", "target-cpu=native",
+  # Commented out target-cpu=native to avoid illegal instruction errors on different CPUs
+  # "-C", "target-cpu=native",
   "-C", "prefer-dynamic=no",
 ]
 

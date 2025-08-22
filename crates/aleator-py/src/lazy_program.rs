@@ -7,13 +7,15 @@
 #![allow(clippy::arithmetic_side_effects)]
 
 use aleator::autodiff::GradientContext;
-use aleator::autodiff::api::distributions::{bernoulli, beta, gamma, normal, uniform};
 use aleator::autodiff::api::values::Value;
 use aleator_core::{ContextError, Program};
 use fxhash::FxHashMap;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use serde::{Deserialize, Serialize};
+
+use crate::execution_strategy::ExecutionStrategy;
+use crate::transform_system::{DistributionType, TransformManager};
 
 /// Specification for a value (constant, parameter, or operation).
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -38,7 +40,8 @@ pub enum ValueSpec {
 
 impl ValueSpec {
     /// Resolve to concrete value given parameter values (execution mode).
-    fn resolve(&self, params: &FxHashMap<usize, f64>) -> Result<f64, String> {
+    #[allow(dead_code)] // Used in non-autodiff mode
+    pub fn resolve(&self, params: &FxHashMap<usize, f64>) -> Result<f64, String> {
         match self {
             Self::Constant { value } => Ok(*value),
 
@@ -73,7 +76,7 @@ impl ValueSpec {
     ///
     /// The new natural interface automatically handles recording vs execution mode
     /// via thread-local builder access, eliminating the need for explicit builder passing.
-    fn resolve_as_value(&self, params: &FxHashMap<usize, Value>) -> Result<Value, String> {
+    pub fn resolve_as_value(&self, params: &FxHashMap<usize, Value>) -> Result<Value, String> {
         match self {
             Self::Constant { value } => Ok(Value::immediate(*value)),
 
@@ -163,19 +166,29 @@ pub enum Operation {
 }
 
 /// A lazy program that can be replayed with different parameters.
+///
+/// # Design Rationale
+///
+/// We store both raw operations and compiled strategy because:
+/// - Operations are needed for serialization/introspection
+/// - Compiled strategy provides optimal execution performance
+/// - The memory overhead is acceptable given the performance gains
 #[derive(Clone, Debug)]
 pub struct LazyProgram {
+    #[allow(dead_code)] // Used for serialization/debugging
     operations: Vec<Operation>,
     num_params: usize,
-    /// Track which parameters need transforms (distribution type for each param)
-    param_transforms: Vec<Option<String>>,
+    /// Type-safe transform manager for parameters
+    transform_manager: TransformManager,
+    /// Pre-compiled execution strategy for performance
+    execution_strategy: ExecutionStrategy,
 }
 
 impl LazyProgram {
     /// Create a new lazy program from operations.
     pub fn new(operations: Vec<Operation>, num_params: usize) -> Self {
-        // Determine transforms for each parameter
-        let mut param_transforms = vec![None; num_params];
+        // Create transform manager with type-safe transforms
+        let mut transform_manager = TransformManager::new(num_params);
 
         for op in &operations {
             if let Operation::Sample {
@@ -185,24 +198,31 @@ impl LazyProgram {
             } = op
                 && *param_idx < num_params
             {
-                // Record the distribution type for this parameter
-                if let Some(transform) = param_transforms.get_mut(*param_idx) {
-                    *transform = Some(match distribution {
-                        DistSpec::Beta { .. } => "Beta".to_string(),
-                        DistSpec::Gamma { .. } => "Gamma".to_string(),
-                        DistSpec::Exponential { .. } => "Exponential".to_string(),
-                        DistSpec::HalfNormal { .. } => "HalfNormal".to_string(),
-                        DistSpec::HalfCauchy { .. } => "HalfCauchy".to_string(),
-                        _ => "Identity".to_string(),
-                    });
-                }
+                // Register the distribution type for this parameter
+                let dist_type = match distribution {
+                    DistSpec::Normal { .. } => DistributionType::Normal,
+                    DistSpec::Beta { .. } => DistributionType::Beta,
+                    DistSpec::Gamma { .. } => DistributionType::Gamma,
+                    DistSpec::Uniform { .. } => DistributionType::Uniform,
+                    DistSpec::Bernoulli { .. } => DistributionType::Bernoulli,
+                    DistSpec::Exponential { .. } => DistributionType::Exponential,
+                    DistSpec::Cauchy { .. } => DistributionType::Cauchy,
+                    DistSpec::HalfCauchy { .. } => DistributionType::HalfCauchy,
+                    DistSpec::HalfNormal { .. } => DistributionType::HalfNormal,
+                    DistSpec::StudentT { .. } => DistributionType::StudentT,
+                };
+                transform_manager.register(*param_idx, dist_type);
             }
         }
+
+        // Pre-compile execution strategy for optimal performance
+        let execution_strategy = ExecutionStrategy::compile(&operations, transform_manager.clone(), num_params);
 
         Self {
             operations,
             num_params,
-            param_transforms,
+            transform_manager,
+            execution_strategy,
         }
     }
 
@@ -211,9 +231,11 @@ impl LazyProgram {
         self.num_params
     }
 
-    /// Get transform types for parameters.
-    pub fn param_transforms(&self) -> &[Option<String>] {
-        &self.param_transforms
+    /// Get transform types for parameters (for compatibility).
+    pub fn param_transforms(&self) -> Vec<Option<String>> {
+        (0..self.num_params)
+            .map(|i| self.transform_manager.get_transform(i).map(|_| "Transform".to_string()))
+            .collect()
     }
 }
 
@@ -221,426 +243,14 @@ impl Program<GradientContext> for LazyProgram {
     type Output = Value;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
-        // Check if we're in recording mode
-        let is_recording = ctx.is_recording();
-
-        // Track parameter values - as Value for recording mode, converted to f64 for execution
-        let mut param_values_f64 = FxHashMap::default();
-        let mut param_values_value = FxHashMap::default();
-
-        for op in &self.operations {
-            match op {
-                Operation::Sample {
-                    name,
-                    distribution,
-                    param_idx,
-                } => {
-                    // Sample from distribution based on mode
-                    let value = if is_recording {
-                        // Recording mode: use Value types throughout
-                        match distribution {
-                            DistSpec::Normal { mu, sigma } => {
-                                // Get builder and wrap parameter resolution in with_builder
-                                // Natural interface: operations automatically use thread-local builder
-                                let mu_val = mu
-                                    .resolve_as_value(&param_values_value)
-                                    .map_err(|e| ContextError::Custom(format!("Normal mu: {e}")))?;
-                                let sigma_val = sigma
-                                    .resolve_as_value(&param_values_value)
-                                    .map_err(|e| ContextError::Custom(format!("Normal sigma: {e}")))?;
-                                ctx.sample(name, &normal(mu_val, sigma_val))?
-                            }
-
-                            DistSpec::Gamma { shape, rate } => {
-                                // Natural interface: operations automatically use thread-local builder
-                                let shape_val = shape
-                                    .resolve_as_value(&param_values_value)
-                                    .map_err(|e| ContextError::Custom(format!("Gamma shape: {e}")))?;
-                                let rate_val = rate
-                                    .resolve_as_value(&param_values_value)
-                                    .map_err(|e| ContextError::Custom(format!("Gamma rate: {e}")))?;
-                                ctx.sample(name, &gamma(shape_val, rate_val))?
-                            }
-
-                            DistSpec::Beta {
-                                alpha,
-                                beta: beta_param,
-                            } => {
-                                // Natural interface: operations automatically use thread-local builder
-                                let alpha_val = alpha
-                                    .resolve_as_value(&param_values_value)
-                                    .map_err(|e| ContextError::Custom(format!("Beta alpha: {e}")))?;
-                                let beta_val = beta_param
-                                    .resolve_as_value(&param_values_value)
-                                    .map_err(|e| ContextError::Custom(format!("Beta beta: {e}")))?;
-                                ctx.sample(name, &beta(alpha_val, beta_val))?
-                            }
-
-                            DistSpec::Uniform { low, high } => {
-                                // Natural interface: operations automatically use thread-local builder
-                                let low_val = low
-                                    .resolve_as_value(&param_values_value)
-                                    .map_err(|e| ContextError::Custom(format!("Uniform low: {e}")))?;
-                                let high_val = high
-                                    .resolve_as_value(&param_values_value)
-                                    .map_err(|e| ContextError::Custom(format!("Uniform high: {e}")))?;
-                                ctx.sample(name, &uniform(low_val, high_val))?
-                            }
-
-                            DistSpec::Bernoulli { p } => {
-                                // Natural interface: operations automatically use thread-local builder
-                                let p_val = p
-                                    .resolve_as_value(&param_values_value)
-                                    .map_err(|e| ContextError::Custom(format!("Bernoulli p: {e}")))?;
-                                ctx.sample(name, &bernoulli(p_val))?
-                            }
-
-                            _ => {
-                                return Err(ContextError::Custom(
-                                    "Distribution not yet implemented in recording mode".to_string(),
-                                ));
-                            }
-                        }
-                    } else {
-                        // Execution mode: use f64 types with validation
-                        match distribution {
-                            DistSpec::Normal { mu, sigma } => {
-                                let mu_val = mu
-                                    .resolve(&param_values_f64)
-                                    .map_err(|e| ContextError::Custom(format!("Normal mu: {e}")))?;
-                                let sigma_val = sigma
-                                    .resolve(&param_values_f64)
-                                    .map_err(|e| ContextError::Custom(format!("Normal sigma: {e}")))?;
-
-                                if sigma_val <= 0.0 {
-                                    return Err(ContextError::Custom(format!(
-                                        "Normal sigma must be positive, got {sigma_val}"
-                                    )));
-                                }
-
-                                ctx.sample(name, &normal(mu_val, sigma_val))?
-                            }
-
-                            DistSpec::Gamma { shape, rate } => {
-                                let shape_val = shape
-                                    .resolve(&param_values_f64)
-                                    .map_err(|e| ContextError::Custom(format!("Gamma shape: {e}")))?;
-                                let rate_val = rate
-                                    .resolve(&param_values_f64)
-                                    .map_err(|e| ContextError::Custom(format!("Gamma rate: {e}")))?;
-
-                                if shape_val <= 0.0 || rate_val <= 0.0 {
-                                    return Err(ContextError::Custom(format!(
-                                        "Gamma parameters must be positive: shape={shape_val}, rate={rate_val}"
-                                    )));
-                                }
-
-                                ctx.sample(name, &gamma(shape_val, rate_val))?
-                            }
-
-                            DistSpec::Beta {
-                                alpha,
-                                beta: beta_param,
-                            } => {
-                                let alpha_val = alpha
-                                    .resolve(&param_values_f64)
-                                    .map_err(|e| ContextError::Custom(format!("Beta alpha: {e}")))?;
-                                let beta_val = beta_param
-                                    .resolve(&param_values_f64)
-                                    .map_err(|e| ContextError::Custom(format!("Beta beta: {e}")))?;
-
-                                if alpha_val <= 0.0 || beta_val <= 0.0 {
-                                    return Err(ContextError::Custom(format!(
-                                        "Beta parameters must be positive: alpha={alpha_val}, beta={beta_val}"
-                                    )));
-                                }
-
-                                ctx.sample(name, &beta(alpha_val, beta_val))?
-                            }
-
-                            DistSpec::Uniform { low, high } => {
-                                let low_val = low
-                                    .resolve(&param_values_f64)
-                                    .map_err(|e| ContextError::Custom(format!("Uniform low: {e}")))?;
-                                let high_val = high
-                                    .resolve(&param_values_f64)
-                                    .map_err(|e| ContextError::Custom(format!("Uniform high: {e}")))?;
-
-                                if low_val >= high_val {
-                                    return Err(ContextError::Custom(format!(
-                                        "Uniform requires low < high: low={low_val}, high={high_val}"
-                                    )));
-                                }
-
-                                ctx.sample(name, &uniform(low_val, high_val))?
-                            }
-
-                            DistSpec::Bernoulli { p } => {
-                                let p_val = p
-                                    .resolve(&param_values_f64)
-                                    .map_err(|e| ContextError::Custom(format!("Bernoulli p: {e}")))?;
-
-                                if !(0.0..=1.0).contains(&p_val) {
-                                    return Err(ContextError::Custom(format!(
-                                        "Bernoulli p must be in [0, 1], got {p_val}"
-                                    )));
-                                }
-
-                                ctx.sample(name, &bernoulli(p_val))?
-                            }
-
-                            _ => {
-                                return Err(ContextError::Custom(
-                                    "Distribution not yet implemented in execution mode".to_string(),
-                                ));
-                            }
-                        }
-                    };
-
-                    // Apply transform if needed before storing
-                    // The value from ctx.sample is in unconstrained space when called from NUTS
-                    // We need to transform it to constrained space for use in subsequent operations
-                    let stored_value = if is_recording {
-                        // In recording mode, apply transform using Value operations
-                        if let Some(transform_type) = self.param_transforms.get(*param_idx).and_then(|t| t.as_ref()) {
-                            // Apply forward transform (unconstrained -> constrained)
-                            match transform_type.as_str() {
-                                "Beta" => {
-                                    // Beta uses logit transform: constrained = sigmoid(unconstrained)
-                                    // sigmoid(x) = 1 / (1 + exp(-x))
-                                    // Natural interface: operations automatically use thread-local builder
-                                    let one = Value::immediate(1.0);
-                                    let neg_value = Value::immediate(0.0) - value;
-                                    let exp_neg = neg_value.exp();
-                                    let denom = one + exp_neg;
-                                    one / denom
-                                }
-                                "Gamma" | "Exponential" | "HalfNormal" | "HalfCauchy" => {
-                                    // These use log transform: constrained = exp(unconstrained)
-                                    value.exp()
-                                }
-                                _ => value, // No transform needed
-                            }
-                        } else {
-                            value // No transform needed
-                        }
-                    } else {
-                        // In execution mode, apply transform using f64 operations
-                        let unconstrained = value.as_f64();
-                        let constrained = if let Some(transform_type) =
-                            self.param_transforms.get(*param_idx).and_then(|t| t.as_ref())
-                        {
-                            match transform_type.as_str() {
-                                "Beta" => {
-                                    // sigmoid transform
-                                    1.0 / (1.0 + (-unconstrained).exp())
-                                }
-                                "Gamma" | "Exponential" | "HalfNormal" | "HalfCauchy" => {
-                                    // exp transform
-                                    unconstrained.exp()
-                                }
-                                _ => unconstrained, // No transform
-                            }
-                        } else {
-                            unconstrained
-                        };
-                        Value::immediate(constrained)
-                    };
-
-                    // Store the transformed value
-                    if is_recording {
-                        param_values_value.insert(*param_idx, stored_value);
-                    } else {
-                        param_values_f64.insert(*param_idx, stored_value.as_f64());
-                    }
-                }
-
-                Operation::Observe {
-                    name,
-                    distribution,
-                    value,
-                } => {
-                    // Handle observations similarly
-                    if is_recording {
-                        match distribution {
-                            DistSpec::Normal { mu, sigma } => {
-                                if let Some(_builder) = ctx.graph_builder_mut() {
-                                    let mu_val = mu
-                                        .resolve_as_value(&param_values_value)
-                                        .map_err(|e| ContextError::Custom(format!("Normal mu: {e}")))?;
-                                    let sigma_val = sigma
-                                        .resolve_as_value(&param_values_value)
-                                        .map_err(|e| ContextError::Custom(format!("Normal sigma: {e}")))?;
-                                    ctx.observe(name, &normal(mu_val, sigma_val), *value)?;
-                                } else {
-                                    return Err(ContextError::Custom("No graph builder available".to_string()));
-                                }
-                            }
-
-                            DistSpec::Gamma { shape, rate } => {
-                                if let Some(_builder) = ctx.graph_builder_mut() {
-                                    let shape_val = shape
-                                        .resolve_as_value(&param_values_value)
-                                        .map_err(|e| ContextError::Custom(format!("Gamma shape: {e}")))?;
-                                    let rate_val = rate
-                                        .resolve_as_value(&param_values_value)
-                                        .map_err(|e| ContextError::Custom(format!("Gamma rate: {e}")))?;
-                                    ctx.observe(name, &gamma(shape_val, rate_val), *value)?;
-                                } else {
-                                    return Err(ContextError::Custom("No graph builder available".to_string()));
-                                }
-                            }
-
-                            DistSpec::Beta {
-                                alpha,
-                                beta: beta_param,
-                            } => {
-                                if let Some(_builder) = ctx.graph_builder_mut() {
-                                    let alpha_val = alpha
-                                        .resolve_as_value(&param_values_value)
-                                        .map_err(|e| ContextError::Custom(format!("Beta alpha: {e}")))?;
-                                    let beta_val = beta_param
-                                        .resolve_as_value(&param_values_value)
-                                        .map_err(|e| ContextError::Custom(format!("Beta beta: {e}")))?;
-                                    ctx.observe(name, &beta(alpha_val, beta_val), *value)?;
-                                } else {
-                                    return Err(ContextError::Custom("No graph builder available".to_string()));
-                                }
-                            }
-
-                            DistSpec::Uniform { low, high } => {
-                                if let Some(_builder) = ctx.graph_builder_mut() {
-                                    let low_val = low
-                                        .resolve_as_value(&param_values_value)
-                                        .map_err(|e| ContextError::Custom(format!("Uniform low: {e}")))?;
-                                    let high_val = high
-                                        .resolve_as_value(&param_values_value)
-                                        .map_err(|e| ContextError::Custom(format!("Uniform high: {e}")))?;
-                                    ctx.observe(name, &uniform(low_val, high_val), *value)?;
-                                } else {
-                                    return Err(ContextError::Custom("No graph builder available".to_string()));
-                                }
-                            }
-
-                            DistSpec::Bernoulli { p } => {
-                                if let Some(_builder) = ctx.graph_builder_mut() {
-                                    let p_val = p
-                                        .resolve_as_value(&param_values_value)
-                                        .map_err(|e| ContextError::Custom(format!("Bernoulli p: {e}")))?;
-                                    ctx.observe(name, &bernoulli(p_val), *value)?;
-                                } else {
-                                    return Err(ContextError::Custom("No graph builder available".to_string()));
-                                }
-                            }
-
-                            _ => {
-                                // Other distributions in observe
-                                return Err(ContextError::Custom(
-                                    "Distribution type not yet implemented for observe in recording mode".to_string(),
-                                ));
-                            }
-                        }
-                    } else {
-                        // Execution mode observations
-                        match distribution {
-                            DistSpec::Normal { mu, sigma } => {
-                                let mu_val = mu
-                                    .resolve(&param_values_f64)
-                                    .map_err(|e| ContextError::Custom(format!("Normal mu: {e}")))?;
-                                let sigma_val = sigma
-                                    .resolve(&param_values_f64)
-                                    .map_err(|e| ContextError::Custom(format!("Normal sigma: {e}")))?;
-
-                                if sigma_val <= 0.0 {
-                                    return Err(ContextError::Custom(format!(
-                                        "Normal sigma must be positive, got {sigma_val}"
-                                    )));
-                                }
-
-                                ctx.observe(name, &normal(mu_val, sigma_val), *value)?;
-                            }
-
-                            DistSpec::Gamma { shape, rate } => {
-                                let shape_val = shape
-                                    .resolve(&param_values_f64)
-                                    .map_err(|e| ContextError::Custom(format!("Gamma shape: {e}")))?;
-                                let rate_val = rate
-                                    .resolve(&param_values_f64)
-                                    .map_err(|e| ContextError::Custom(format!("Gamma rate: {e}")))?;
-
-                                if shape_val <= 0.0 || rate_val <= 0.0 {
-                                    return Err(ContextError::Custom(format!(
-                                        "Gamma parameters must be positive: shape={shape_val}, rate={rate_val}"
-                                    )));
-                                }
-
-                                ctx.observe(name, &gamma(shape_val, rate_val), *value)?;
-                            }
-
-                            DistSpec::Beta {
-                                alpha,
-                                beta: beta_param,
-                            } => {
-                                let alpha_val = alpha
-                                    .resolve(&param_values_f64)
-                                    .map_err(|e| ContextError::Custom(format!("Beta alpha: {e}")))?;
-                                let beta_val = beta_param
-                                    .resolve(&param_values_f64)
-                                    .map_err(|e| ContextError::Custom(format!("Beta beta: {e}")))?;
-
-                                if alpha_val <= 0.0 || beta_val <= 0.0 {
-                                    return Err(ContextError::Custom(format!(
-                                        "Beta parameters must be positive: alpha={alpha_val}, beta={beta_val}"
-                                    )));
-                                }
-
-                                ctx.observe(name, &beta(alpha_val, beta_val), *value)?;
-                            }
-
-                            DistSpec::Uniform { low, high } => {
-                                let low_val = low
-                                    .resolve(&param_values_f64)
-                                    .map_err(|e| ContextError::Custom(format!("Uniform low: {e}")))?;
-                                let high_val = high
-                                    .resolve(&param_values_f64)
-                                    .map_err(|e| ContextError::Custom(format!("Uniform high: {e}")))?;
-
-                                if low_val >= high_val {
-                                    return Err(ContextError::Custom(format!(
-                                        "Uniform requires low < high: low={low_val}, high={high_val}"
-                                    )));
-                                }
-
-                                ctx.observe(name, &uniform(low_val, high_val), *value)?;
-                            }
-
-                            DistSpec::Bernoulli { p } => {
-                                let p_val = p
-                                    .resolve(&param_values_f64)
-                                    .map_err(|e| ContextError::Custom(format!("Bernoulli p: {e}")))?;
-
-                                if !(0.0..=1.0).contains(&p_val) {
-                                    return Err(ContextError::Custom(format!(
-                                        "Bernoulli p must be in [0, 1], got {p_val}"
-                                    )));
-                                }
-
-                                ctx.observe(name, &bernoulli(p_val), *value)?;
-                            }
-
-                            _ => {
-                                // Other distributions in observe
-                                return Err(ContextError::Custom(
-                                    "Distribution type not yet implemented for observe in execution mode".to_string(),
-                                ));
-                            }
-                        }
-                    }
-                }
-            }
+        // Use pre-compiled strategy for optimal performance
+        // We chose to branch once at the top level rather than per-operation
+        // because mode doesn't change during execution
+        if ctx.is_recording() {
+            self.execution_strategy.execute_recording(ctx)
+        } else {
+            self.execution_strategy.execute_evaluation(ctx)
         }
-
-        Ok(Value::immediate(0.0)) // Return value doesn't affect inference
     }
 }
 
@@ -692,7 +302,7 @@ impl PyLazyProgram {
     /// Get the parameter transforms for debugging.
     #[getter]
     fn param_transforms(&self) -> Vec<Option<String>> {
-        self.program.param_transforms().to_vec()
+        self.program.param_transforms()
     }
 }
 

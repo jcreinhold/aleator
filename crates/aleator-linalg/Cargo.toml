@@ -23,7 +23,7 @@ approx = { workspace = true }
 criterion = { workspace = true }
 
 [features]
-default = ["simd", "std"]
+default = ["std"]
 simd = ["dep:aleator-simd"]
 std = ["thiserror/std"]
 

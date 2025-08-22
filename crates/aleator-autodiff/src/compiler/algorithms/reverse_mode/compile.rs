@@ -55,7 +55,9 @@ impl JitCompiler {
             cranelift: IrCraneliftCompiler::new(&config),
             optimization_level: config.opt_level,
             config,
-            cache: Some(Arc::new(FunctionCache::new())),
+            // TEMPORARY FIX: Disable caching to investigate memory corruption
+            // The cache might be causing JIT function pointers to be shared unsafely
+            cache: None,
         }
     }
 
@@ -134,8 +136,13 @@ impl JitCompiler {
                 parameter_constraints,
             })
         } else {
-            // No cache - compile directly
-            let compiled = self.cranelift.compile(graph);
+            // No cache - compile directly with fresh JIT module for safety
+            tracing::debug!("Creating fresh JIT compiler for memory safety");
+            
+            // CRITICAL MEMORY SAFETY FIX: Create a completely fresh JIT compiler
+            // to prevent memory corruption from module reuse
+            let mut fresh_compiler = IrCraneliftCompiler::new(&self.config);
+            let compiled = fresh_compiler.compile(graph);
 
             // Wrap in our compiled function type
             Ok(CompiledFunction {

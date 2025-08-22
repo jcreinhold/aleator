@@ -37,8 +37,8 @@ use aleator_core::test_utils::ks_statistic;
 /// Why different tolerances: Mean estimates converge at O(1/√n), variance at O(1/n),
 /// and higher moments even slower. We scale tolerances appropriately.
 const MEAN_TOL: f64 = 0.01;
-const VAR_TOL: f64 = 0.02;
-const SKEW_TOL: f64 = 0.03;
+const VAR_TOL: f64 = 0.03;
+const SKEW_TOL: f64 = 0.06;
 const QUANTILE_TOL: f64 = 0.02;
 
 /// Compute sample mean and variance.

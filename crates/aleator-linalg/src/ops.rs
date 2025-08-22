@@ -47,6 +47,14 @@ pub fn dot(x: &[f64], y: &[f64]) -> f64 {
     x.iter().zip(y.iter()).map(|(xi, yi)| xi * yi).sum()
 }
 
+/// Compute sum of squares of vector elements.
+///
+/// Why this function? Common operation in NUTS for kinetic energy.
+#[inline]
+pub fn sum_of_squares(x: &[f64]) -> f64 {
+    x.iter().map(|xi| xi * xi).sum()
+}
+
 /// Scale vector by scalar: x *= a.
 ///
 /// Why separate from axpy? Common operation, simpler optimization.

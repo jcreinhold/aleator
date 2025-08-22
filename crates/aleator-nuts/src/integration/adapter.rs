@@ -192,11 +192,18 @@ where
             params = ?params,
             dimension = self.dimension,
             strategy = ?self.strategy,
+            compiled_fn_ptr = ?std::ptr::from_ref(&*self.compiled),
             "NUTS gradient computation: input parameters"
         );
 
         // Compute log probability and gradients using compiled function
+        tracing::debug!("About to call compiled.compute() for NUTS gradient");
         let (log_prob, gradients) = self.compiled.compute(params);
+        tracing::debug!(
+            log_prob = log_prob,
+            gradients_len = gradients.len(),
+            "Compiled.compute() returned successfully"
+        );
 
         tracing::debug!(
             log_prob = %log_prob,

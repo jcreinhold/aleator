@@ -98,6 +98,7 @@ impl PySMCContext {
         // The is_valid flag ensures we don't use it after the callback returns.
 
         // Ensure the pointer is non-null
+        #[allow(clippy::expect_used)] // Null pointer is a programmer error, not a runtime condition
         let non_null = NonNull::new(ctx_ptr).expect("Context pointer must not be null");
 
         Self {

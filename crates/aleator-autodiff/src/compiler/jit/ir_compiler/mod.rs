@@ -145,11 +145,31 @@ impl IrCraneliftCompiler {
     ///
     /// # Panics
     /// Panics if the host machine architecture is not supported by Cranelift.
+    ///
+    /// # Important Note
+    /// 
+    /// Each IrCraneliftCompiler instance contains its own JIT module. 
+    /// This is critical for memory safety - reusing JIT modules across
+    /// multiple function compilations can cause memory corruption.
     pub fn new(config: &CompilerConfig) -> Self {
         let mut flag_builder = settings::builder();
         config.apply_to_flags(&mut flag_builder);
 
-        #[allow(clippy::panic)] // Host platform unsupported is unrecoverable
+        // CRITICAL: Disable ALL optimizations and use conservative settings
+        // to prevent illegal instruction generation
+        flag_builder.set("enable_verifier", "true").unwrap();
+        flag_builder.set("opt_level", "none").unwrap();
+        flag_builder.set("use_colocated_libcalls", "false").unwrap();
+        flag_builder.set("is_pic", "false").unwrap();
+        flag_builder.set("enable_heap_access_spectre_mitigation", "true").unwrap();
+        flag_builder.set("enable_table_access_spectre_mitigation", "true").unwrap();
+        flag_builder.set("enable_nan_canonicalization", "true").unwrap();
+        
+        // Disable any potential problematic features
+        flag_builder.set("enable_safepoints", "false").unwrap();
+        flag_builder.set("machine_code_cfg_info", "false").unwrap();
+
+        // Use default ISA builder - the real issue was stack slot pool exhaustion
         let isa_builder = cranelift_native::builder().unwrap_or_else(|msg| {
             panic!("host machine is not supported: {msg}");
         });
@@ -174,6 +194,7 @@ impl IrCraneliftCompiler {
             None
         };
 
+        tracing::info!("IrCraneliftCompiler::new() creating StackSlotPool");
         Self {
             module,
             native_functions,
@@ -472,6 +493,20 @@ impl IrCraneliftCompiler {
 
         let code = self.module.get_finalized_function(id);
 
+        tracing::info!(
+            code_ptr = ?code,
+            num_params = graph.num_parameters,
+            mode = ?mode,
+            module_ptr = ?std::ptr::from_ref(&self.module),
+            "JIT compilation completed, creating function wrapper"
+        );
+
+        // Validate the code pointer before creating the wrapper
+        if code.is_null() {
+            tracing::error!("Cranelift returned null code pointer");
+            panic!("JIT compilation resulted in null code pointer");
+        }
+
         GraphCompiledGradient {
             // Create type-safe JIT function wrapper
             // SAFETY: Cranelift JIT guarantees:
@@ -480,6 +515,7 @@ impl IrCraneliftCompiler {
             // 3. Generated code follows the C ABI calling convention
             // 4. Function pointer is valid for the program duration
             gradient_fn: unsafe {
+                tracing::debug!("Creating JIT function wrapper for code at {:?}", code);
                 JitFunction::from_jit_code(code)
                     .expect("JIT function creation should never fail with valid Cranelift code")
             },

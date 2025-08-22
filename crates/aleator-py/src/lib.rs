@@ -12,14 +12,18 @@
 #![allow(clippy::unnecessary_literal_bound)] // PyO3 lifetime requirements
 
 mod context;
+mod distribution_handler;
 mod distributions;
 mod error;
+mod execution_strategy;
 mod init_method;
 mod lazy_program;
 mod mcmc;
+mod memory_pool;
 mod nuts;
 mod smc;
 mod trace;
+mod transform_system;
 
 use pyo3::prelude::*;
 use pyo3::wrap_pyfunction;
@@ -27,6 +31,15 @@ use pyo3::wrap_pyfunction;
 /// Aleator Python module
 #[pymodule]
 fn _aleator(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    // Initialize tracing subscriber if RUST_LOG is set
+    use std::sync::Once;
+    static INIT: Once = Once::new();
+    INIT.call_once(|| {
+        if std::env::var("RUST_LOG").is_ok() {
+            tracing_subscriber::fmt().init();
+            tracing::info!("Tracing subscriber initialized from aleator-py");
+        }
+    });
     // Context types
     m.add_class::<context::PyContext>()?;
     m.add_function(wrap_pyfunction!(context::scope, m)?)?;

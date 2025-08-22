@@ -222,14 +222,6 @@ impl GradientContext {
         matches!(self.mode, ExecutionMode::Recording)
     }
 
-    /// Get a mutable reference to the graph builder (if in recording mode).
-    ///
-    /// Get access to the graph builder (for compatibility).
-    /// Returns a raw pointer to avoid lifetime issues.
-    pub fn graph_builder_mut(&mut self) -> Option<*mut GraphBuilder> {
-        self.graph_builder.borrow_mut().as_mut().map(std::ptr::from_mut)
-    }
-
     /// Execute a closure with mutable access to the graph builder.
     ///
     /// This method provides safe access to the graph builder without borrow conflicts,

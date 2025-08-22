@@ -63,6 +63,8 @@ fxhash = { workspace = true }
 pyo3 = { version = "0.25", features = ["abi3-py313", "auto-initialize"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0" }
+tracing = { workspace = true }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [features]
 default = ["std"]

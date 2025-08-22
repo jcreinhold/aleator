@@ -58,15 +58,55 @@ impl JitFunction {
             "Parameter and gradient arrays must have same length"
         );
 
+        tracing::trace!(
+            func_ptr = ?self.ptr.as_ptr(),
+            params_len = params.len(),
+            params_ptr = ?params.as_ptr(),
+            gradients_ptr = ?gradients.as_mut_ptr(),
+            "JIT function call starting"
+        );
+
+        // NonNull guarantees the pointer is not null, but let's validate alignment
+        // and add a memory barrier for safety
+
+        // Additional safety check: verify pointer alignment
+        let ptr_addr = self.ptr.as_ptr() as usize;
+        if ptr_addr % std::mem::align_of::<*const u8>() != 0 {
+            tracing::error!(
+                ptr_addr = ptr_addr,
+                alignment = std::mem::align_of::<*const u8>(),
+                "JIT function pointer is misaligned"
+            );
+        }
+
+        // Memory barrier to ensure all previous writes are visible before function call
+        std::sync::atomic::fence(std::sync::atomic::Ordering::SeqCst);
+
         // SAFETY: Single unsafe block with clear safety contract:
         // 1. The function pointer was validated when creating JitFunction
         // 2. We ensure params and gradients have matching lengths
         // 3. The slices are valid for the duration of the call
         // 4. The JIT code was compiled with the correct signature
-        unsafe {
+        // 5. Memory barrier ensures proper ordering
+        let result = unsafe {
             let f: unsafe extern "C" fn(*const f64, *mut f64) -> f64 = std::mem::transmute(self.ptr.as_ptr());
-            f(params.as_ptr(), gradients.as_mut_ptr())
-        }
+            
+            tracing::trace!("About to call JIT function");
+            let result = f(params.as_ptr(), gradients.as_mut_ptr());
+            tracing::trace!(result = result, "JIT function call completed");
+            
+            result
+        };
+
+        // Memory barrier after function call for safety
+        std::sync::atomic::fence(std::sync::atomic::Ordering::SeqCst);
+
+        tracing::trace!(
+            result = result,
+            "JIT function call finished successfully"
+        );
+
+        result
     }
 
     /// Get the raw function pointer.
