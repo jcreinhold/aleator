@@ -138,7 +138,7 @@ impl JitCompiler {
         } else {
             // No cache - compile directly with fresh JIT module for safety
             tracing::debug!("Creating fresh JIT compiler for memory safety");
-            
+
             // CRITICAL MEMORY SAFETY FIX: Create a completely fresh JIT compiler
             // to prevent memory corruption from module reuse
             let mut fresh_compiler = IrCraneliftCompiler::new(&self.config);

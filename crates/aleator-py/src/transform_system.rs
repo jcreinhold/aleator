@@ -140,7 +140,6 @@ impl DistributionType {
             Self::Gamma | Self::Exponential | Self::HalfNormal | Self::HalfCauchy => ConstraintType::Positive,
             Self::Beta | Self::Bernoulli => ConstraintType::UnitInterval,
             Self::Uniform => ConstraintType::Bounded { low: 0, high: 1 }, // Default bounds
-            // Note: Categorical is grouped with Unconstrained above
         }
     }
 

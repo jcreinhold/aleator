@@ -90,21 +90,18 @@ impl JitFunction {
         // 5. Memory barrier ensures proper ordering
         let result = unsafe {
             let f: unsafe extern "C" fn(*const f64, *mut f64) -> f64 = std::mem::transmute(self.ptr.as_ptr());
-            
+
             tracing::trace!("About to call JIT function");
             let result = f(params.as_ptr(), gradients.as_mut_ptr());
             tracing::trace!(result = result, "JIT function call completed");
-            
+
             result
         };
 
         // Memory barrier after function call for safety
         std::sync::atomic::fence(std::sync::atomic::Ordering::SeqCst);
 
-        tracing::trace!(
-            result = result,
-            "JIT function call finished successfully"
-        );
+        tracing::trace!(result = result, "JIT function call finished successfully");
 
         result
     }

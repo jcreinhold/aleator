@@ -147,8 +147,8 @@ impl IrCraneliftCompiler {
     /// Panics if the host machine architecture is not supported by Cranelift.
     ///
     /// # Important Note
-    /// 
-    /// Each IrCraneliftCompiler instance contains its own JIT module. 
+    ///
+    /// Each `IrCraneliftCompiler` instance contains its own JIT module.
     /// This is critical for memory safety - reusing JIT modules across
     /// multiple function compilations can cause memory corruption.
     pub fn new(config: &CompilerConfig) -> Self {
@@ -161,10 +161,14 @@ impl IrCraneliftCompiler {
         flag_builder.set("opt_level", "none").unwrap();
         flag_builder.set("use_colocated_libcalls", "false").unwrap();
         flag_builder.set("is_pic", "false").unwrap();
-        flag_builder.set("enable_heap_access_spectre_mitigation", "true").unwrap();
-        flag_builder.set("enable_table_access_spectre_mitigation", "true").unwrap();
+        flag_builder
+            .set("enable_heap_access_spectre_mitigation", "true")
+            .unwrap();
+        flag_builder
+            .set("enable_table_access_spectre_mitigation", "true")
+            .unwrap();
         flag_builder.set("enable_nan_canonicalization", "true").unwrap();
-        
+
         // Disable any potential problematic features
         flag_builder.set("enable_safepoints", "false").unwrap();
         flag_builder.set("machine_code_cfg_info", "false").unwrap();

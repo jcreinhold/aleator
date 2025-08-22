@@ -31,12 +31,12 @@ fxhash = { workspace = true }
 lru = "0.12"
 thiserror = { workspace = true }
 tracing = { workspace = true }
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 
 [dev-dependencies]
 approx = { workspace = true }
 criterion = { workspace = true }
 proptest = { workspace = true }
-tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 
 [features]
 default = ["std"]
