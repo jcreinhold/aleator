@@ -307,9 +307,7 @@ impl GradientContext {
 
         // Take the builder out temporarily
         let builder = self.graph_builder.borrow_mut().take().ok_or_else(|| {
-            AutodiffError::Compilation(
-                "Graph builder unexpectedly missing after validation".to_string(),
-            )
+            AutodiffError::Compilation("Graph builder unexpectedly missing after validation".to_string())
         })?;
 
         // Set up thread-local with RAII guard
@@ -824,5 +822,4 @@ impl GradientContext {
             }
         }
     }
-
 }

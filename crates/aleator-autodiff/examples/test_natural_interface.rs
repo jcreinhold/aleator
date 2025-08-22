@@ -4,6 +4,12 @@
 //! This demonstrates the improved UX where mathematical operations
 //! can be used naturally without explicit context passing.
 
+#![allow(clippy::unwrap_used)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::no_effect_underscore_binding)]
+
 use aleator_autodiff::{GradientContext, api::Value, api::distributions::normal};
 use aleator_core::{ContextError, Program};
 
@@ -27,10 +33,10 @@ impl Program<GradientContext> for GaussianModel {
         // Complex mathematical expressions work naturally
         let precision = sigma_squared.recip(); // 1 / σ²
         let diff = mu - Value::immediate(self.observation);
-        let mahalanobis = diff * diff * precision;
+        let _mahalanobis = diff * diff * precision;
 
         // Even trigonometric functions work naturally
-        let phase = (mu * Value::immediate(std::f64::consts::PI)).sin();
+        let _phase = (mu * Value::immediate(std::f64::consts::PI)).sin();
 
         // Observe with transformed values
         ctx.observe("obs", &normal(mu, sigma), self.observation)?;
@@ -63,10 +69,10 @@ fn main() {
                     println!("✓ Graph built successfully with {} parameters", graph.num_parameters);
                     println!("✓ Graph has {} nodes total", graph.nodes.len());
                 }
-                Err(e) => println!("✗ Graph building failed: {}", e),
+                Err(e) => println!("✗ Graph building failed: {e}"),
             }
         }
-        Err(e) => println!("✗ Recording failed: {}", e),
+        Err(e) => println!("✗ Recording failed: {e}"),
     }
 
     println!("\n🎉 Natural interface test completed!");

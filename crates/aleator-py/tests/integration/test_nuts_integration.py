@@ -183,7 +183,7 @@ class TestNUTSIntegration:
 
         # Run with custom initial value
         initial = [5.0]  # Start far from likely values
-        results = nuts.sample(warmup=200, samples=500, initial=initial)
+        results = nuts.sample(warmup=1000, samples=1000, initial=initial)
 
         # Should still converge to reasonable values
         mu_samples = np.array([s[0] for s in results.samples])

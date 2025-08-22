@@ -39,7 +39,7 @@ fn test_model<P: Program<GradientContext> + Clone>(model: &P, name: &str, initia
     let mut ctx = GradientContext::new_recording();
 
     // Use the new safe API with RefCell for interior mutability
-    ctx.record_program(|ctx| model.run(ctx)).unwrap();
+    let _ = ctx.record_program(|ctx| model.run(ctx)).unwrap();
 
     let graph = ctx.build_graph().unwrap();
 

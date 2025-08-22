@@ -38,7 +38,7 @@ def test_extreme_unconstrained_values():
         try:
             # Try to sample starting from this extreme position
             # If clamping works, we shouldn't get boundary values
-            results = nuts.sample_from_position([x], warmup=5, samples=5)
+            results = nuts.sample(warmup=5, samples=5, initial=[x])
             theta_samples = np.array([s[0] for s in results.samples])
 
             # Check if we get boundary clustering

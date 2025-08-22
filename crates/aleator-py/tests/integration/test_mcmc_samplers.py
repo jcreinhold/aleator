@@ -189,7 +189,7 @@ class TestSamplerErrorHandling:
 
         # Should raise an error for invalid model
         with pytest.raises((RuntimeError, TypeError, ValueError)) as exc:
-            _ = sampler.sample(invalid_model, config)
+            _ = sampler.sample(invalid_model, config)  # type: ignore
 
         # Error should mention the issue
         assert "Python program execution failed" in str(exc.value) or "must be real number" in str(exc.value)

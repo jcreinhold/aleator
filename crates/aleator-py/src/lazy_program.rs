@@ -69,12 +69,11 @@ impl ValueSpec {
         }
     }
 
-    /// Resolve to Value type given parameter Values (recording mode).
-    fn resolve_as_value(
-        &self,
-        params: &FxHashMap<usize, Value>,
-        builder: &mut Option<&mut aleator::autodiff::compiler::shared::ir::GraphBuilder>,
-    ) -> Result<Value, String> {
+    /// Resolve to Value type given parameter Values.
+    ///
+    /// The new natural interface automatically handles recording vs execution mode
+    /// via thread-local builder access, eliminating the need for explicit builder passing.
+    fn resolve_as_value(&self, params: &FxHashMap<usize, Value>) -> Result<Value, String> {
         match self {
             Self::Constant { value } => Ok(Value::immediate(*value)),
 
@@ -84,34 +83,17 @@ impl ValueSpec {
                 .ok_or_else(|| format!("Missing parameter at index {index}")),
 
             Self::Op { op, left, right } => {
-                // Use with_builder to make the builder available for nested operations
-                if let Some(b) = builder {
-                    aleator::autodiff::api::values::Value::with_builder(b, || {
-                        let left_val = left.resolve_as_value(params, &mut None)?;
-                        let right_val = right.resolve_as_value(params, &mut None)?;
+                // Natural interface: operations automatically use thread-local builder when available
+                let left_val = left.resolve_as_value(params)?;
+                let right_val = right.resolve_as_value(params)?;
 
-                        match op.as_str() {
-                            "add" => Ok(left_val + right_val),
-                            "sub" => Ok(left_val - right_val),
-                            "mul" => Ok(left_val * right_val),
-                            "div" => Ok(left_val / right_val),
-                            "pow" => Ok(left_val.powf(right_val)),
-                            _ => Err(format!("Unknown operation: {op}")),
-                        }
-                    })
-                } else {
-                    // No builder available, operate in immediate mode
-                    let left_val = left.resolve_as_value(params, builder)?;
-                    let right_val = right.resolve_as_value(params, builder)?;
-
-                    match op.as_str() {
-                        "add" => Ok(left_val + right_val),
-                        "sub" => Ok(left_val - right_val),
-                        "mul" => Ok(left_val * right_val),
-                        "div" => Ok(left_val / right_val),
-                        "pow" => Ok(left_val.powf(right_val)),
-                        _ => Err(format!("Unknown operation: {op}")),
-                    }
+                match op.as_str() {
+                    "add" => Ok(left_val + right_val),
+                    "sub" => Ok(left_val - right_val),
+                    "mul" => Ok(left_val * right_val),
+                    "div" => Ok(left_val / right_val),
+                    "pow" => Ok(left_val.powf(right_val)),
+                    _ => Err(format!("Unknown operation: {op}")),
                 }
             }
         }
@@ -259,90 +241,58 @@ impl Program<GradientContext> for LazyProgram {
                         match distribution {
                             DistSpec::Normal { mu, sigma } => {
                                 // Get builder and wrap parameter resolution in with_builder
-                                if let Some(builder) = ctx.graph_builder_mut() {
-                                    let (mu_val, sigma_val) =
-                                        aleator::autodiff::api::values::Value::with_builder(builder, || {
-                                            let mu = mu
-                                                .resolve_as_value(&param_values_value, &mut None)
-                                                .map_err(|e| ContextError::Custom(format!("Normal mu: {e}")))?;
-                                            let sigma = sigma
-                                                .resolve_as_value(&param_values_value, &mut None)
-                                                .map_err(|e| ContextError::Custom(format!("Normal sigma: {e}")))?;
-                                            Ok::<_, ContextError>((mu, sigma))
-                                        })?;
-                                    ctx.sample(name, &normal(mu_val, sigma_val))?
-                                } else {
-                                    return Err(ContextError::Custom("No graph builder available".to_string()));
-                                }
+                                // Natural interface: operations automatically use thread-local builder
+                                let mu_val = mu
+                                    .resolve_as_value(&param_values_value)
+                                    .map_err(|e| ContextError::Custom(format!("Normal mu: {e}")))?;
+                                let sigma_val = sigma
+                                    .resolve_as_value(&param_values_value)
+                                    .map_err(|e| ContextError::Custom(format!("Normal sigma: {e}")))?;
+                                ctx.sample(name, &normal(mu_val, sigma_val))?
                             }
 
                             DistSpec::Gamma { shape, rate } => {
-                                if let Some(builder) = ctx.graph_builder_mut() {
-                                    let (shape_val, rate_val) =
-                                        aleator::autodiff::api::values::Value::with_builder(builder, || {
-                                            let shape = shape
-                                                .resolve_as_value(&param_values_value, &mut None)
-                                                .map_err(|e| ContextError::Custom(format!("Gamma shape: {e}")))?;
-                                            let rate = rate
-                                                .resolve_as_value(&param_values_value, &mut None)
-                                                .map_err(|e| ContextError::Custom(format!("Gamma rate: {e}")))?;
-                                            Ok::<_, ContextError>((shape, rate))
-                                        })?;
-                                    ctx.sample(name, &gamma(shape_val, rate_val))?
-                                } else {
-                                    return Err(ContextError::Custom("No graph builder available".to_string()));
-                                }
+                                // Natural interface: operations automatically use thread-local builder
+                                let shape_val = shape
+                                    .resolve_as_value(&param_values_value)
+                                    .map_err(|e| ContextError::Custom(format!("Gamma shape: {e}")))?;
+                                let rate_val = rate
+                                    .resolve_as_value(&param_values_value)
+                                    .map_err(|e| ContextError::Custom(format!("Gamma rate: {e}")))?;
+                                ctx.sample(name, &gamma(shape_val, rate_val))?
                             }
 
                             DistSpec::Beta {
                                 alpha,
                                 beta: beta_param,
                             } => {
-                                if let Some(builder) = ctx.graph_builder_mut() {
-                                    let (alpha_val, beta_val) =
-                                        aleator::autodiff::api::values::Value::with_builder(builder, || {
-                                            let alpha = alpha
-                                                .resolve_as_value(&param_values_value, &mut None)
-                                                .map_err(|e| ContextError::Custom(format!("Beta alpha: {e}")))?;
-                                            let beta = beta_param
-                                                .resolve_as_value(&param_values_value, &mut None)
-                                                .map_err(|e| ContextError::Custom(format!("Beta beta: {e}")))?;
-                                            Ok::<_, ContextError>((alpha, beta))
-                                        })?;
-                                    ctx.sample(name, &beta(alpha_val, beta_val))?
-                                } else {
-                                    return Err(ContextError::Custom("No graph builder available".to_string()));
-                                }
+                                // Natural interface: operations automatically use thread-local builder
+                                let alpha_val = alpha
+                                    .resolve_as_value(&param_values_value)
+                                    .map_err(|e| ContextError::Custom(format!("Beta alpha: {e}")))?;
+                                let beta_val = beta_param
+                                    .resolve_as_value(&param_values_value)
+                                    .map_err(|e| ContextError::Custom(format!("Beta beta: {e}")))?;
+                                ctx.sample(name, &beta(alpha_val, beta_val))?
                             }
 
                             DistSpec::Uniform { low, high } => {
-                                if let Some(builder) = ctx.graph_builder_mut() {
-                                    let (low_val, high_val) =
-                                        aleator::autodiff::api::values::Value::with_builder(builder, || {
-                                            let low = low
-                                                .resolve_as_value(&param_values_value, &mut None)
-                                                .map_err(|e| ContextError::Custom(format!("Uniform low: {e}")))?;
-                                            let high = high
-                                                .resolve_as_value(&param_values_value, &mut None)
-                                                .map_err(|e| ContextError::Custom(format!("Uniform high: {e}")))?;
-                                            Ok::<_, ContextError>((low, high))
-                                        })?;
-                                    ctx.sample(name, &uniform(low_val, high_val))?
-                                } else {
-                                    return Err(ContextError::Custom("No graph builder available".to_string()));
-                                }
+                                // Natural interface: operations automatically use thread-local builder
+                                let low_val = low
+                                    .resolve_as_value(&param_values_value)
+                                    .map_err(|e| ContextError::Custom(format!("Uniform low: {e}")))?;
+                                let high_val = high
+                                    .resolve_as_value(&param_values_value)
+                                    .map_err(|e| ContextError::Custom(format!("Uniform high: {e}")))?;
+                                ctx.sample(name, &uniform(low_val, high_val))?
                             }
 
                             DistSpec::Bernoulli { p } => {
-                                if let Some(builder) = ctx.graph_builder_mut() {
-                                    let p_val = aleator::autodiff::api::values::Value::with_builder(builder, || {
-                                        p.resolve_as_value(&param_values_value, &mut None)
-                                            .map_err(|e| ContextError::Custom(format!("Bernoulli p: {e}")))
-                                    })?;
-                                    ctx.sample(name, &bernoulli(p_val))?
-                                } else {
-                                    return Err(ContextError::Custom("No graph builder available".to_string()));
-                                }
+                                // Natural interface: operations automatically use thread-local builder
+                                let p_val = p
+                                    .resolve_as_value(&param_values_value)
+                                    .map_err(|e| ContextError::Custom(format!("Bernoulli p: {e}")))?;
+                                ctx.sample(name, &bernoulli(p_val))?
                             }
 
                             _ => {
@@ -458,21 +408,16 @@ impl Program<GradientContext> for LazyProgram {
                                 "Beta" => {
                                     // Beta uses logit transform: constrained = sigmoid(unconstrained)
                                     // sigmoid(x) = 1 / (1 + exp(-x))
-                                    if let Some(builder) = ctx.graph_builder_mut() {
-                                        aleator::autodiff::api::values::Value::with_builder(builder, || {
-                                            let one = Value::immediate(1.0);
-                                            let neg_value = Value::immediate(0.0) - value;
-                                            let exp_neg = neg_value.exp();
-                                            let denom = one + exp_neg;
-                                            Ok::<_, ContextError>(one / denom)
-                                        })?
-                                    } else {
-                                        value // Fallback if no builder
-                                    }
+                                    // Natural interface: operations automatically use thread-local builder
+                                    let one = Value::immediate(1.0);
+                                    let neg_value = Value::immediate(0.0) - value;
+                                    let exp_neg = neg_value.exp();
+                                    let denom = one + exp_neg;
+                                    one / denom
                                 }
                                 "Gamma" | "Exponential" | "HalfNormal" | "HalfCauchy" => {
                                     // These use log transform: constrained = exp(unconstrained)
-                                    value.exp(None)
+                                    value.exp()
                                 }
                                 _ => value, // No transform needed
                             }
@@ -519,17 +464,13 @@ impl Program<GradientContext> for LazyProgram {
                     if is_recording {
                         match distribution {
                             DistSpec::Normal { mu, sigma } => {
-                                if let Some(builder) = ctx.graph_builder_mut() {
-                                    let (mu_val, sigma_val) =
-                                        aleator::autodiff::api::values::Value::with_builder(builder, || {
-                                            let mu = mu
-                                                .resolve_as_value(&param_values_value, &mut None)
-                                                .map_err(|e| ContextError::Custom(format!("Normal mu: {e}")))?;
-                                            let sigma = sigma
-                                                .resolve_as_value(&param_values_value, &mut None)
-                                                .map_err(|e| ContextError::Custom(format!("Normal sigma: {e}")))?;
-                                            Ok::<_, ContextError>((mu, sigma))
-                                        })?;
+                                if let Some(_builder) = ctx.graph_builder_mut() {
+                                    let mu_val = mu
+                                        .resolve_as_value(&param_values_value)
+                                        .map_err(|e| ContextError::Custom(format!("Normal mu: {e}")))?;
+                                    let sigma_val = sigma
+                                        .resolve_as_value(&param_values_value)
+                                        .map_err(|e| ContextError::Custom(format!("Normal sigma: {e}")))?;
                                     ctx.observe(name, &normal(mu_val, sigma_val), *value)?;
                                 } else {
                                     return Err(ContextError::Custom("No graph builder available".to_string()));
@@ -537,17 +478,13 @@ impl Program<GradientContext> for LazyProgram {
                             }
 
                             DistSpec::Gamma { shape, rate } => {
-                                if let Some(builder) = ctx.graph_builder_mut() {
-                                    let (shape_val, rate_val) =
-                                        aleator::autodiff::api::values::Value::with_builder(builder, || {
-                                            let shape = shape
-                                                .resolve_as_value(&param_values_value, &mut None)
-                                                .map_err(|e| ContextError::Custom(format!("Gamma shape: {e}")))?;
-                                            let rate = rate
-                                                .resolve_as_value(&param_values_value, &mut None)
-                                                .map_err(|e| ContextError::Custom(format!("Gamma rate: {e}")))?;
-                                            Ok::<_, ContextError>((shape, rate))
-                                        })?;
+                                if let Some(_builder) = ctx.graph_builder_mut() {
+                                    let shape_val = shape
+                                        .resolve_as_value(&param_values_value)
+                                        .map_err(|e| ContextError::Custom(format!("Gamma shape: {e}")))?;
+                                    let rate_val = rate
+                                        .resolve_as_value(&param_values_value)
+                                        .map_err(|e| ContextError::Custom(format!("Gamma rate: {e}")))?;
                                     ctx.observe(name, &gamma(shape_val, rate_val), *value)?;
                                 } else {
                                     return Err(ContextError::Custom("No graph builder available".to_string()));
@@ -558,17 +495,13 @@ impl Program<GradientContext> for LazyProgram {
                                 alpha,
                                 beta: beta_param,
                             } => {
-                                if let Some(builder) = ctx.graph_builder_mut() {
-                                    let (alpha_val, beta_val) =
-                                        aleator::autodiff::api::values::Value::with_builder(builder, || {
-                                            let alpha = alpha
-                                                .resolve_as_value(&param_values_value, &mut None)
-                                                .map_err(|e| ContextError::Custom(format!("Beta alpha: {e}")))?;
-                                            let beta = beta_param
-                                                .resolve_as_value(&param_values_value, &mut None)
-                                                .map_err(|e| ContextError::Custom(format!("Beta beta: {e}")))?;
-                                            Ok::<_, ContextError>((alpha, beta))
-                                        })?;
+                                if let Some(_builder) = ctx.graph_builder_mut() {
+                                    let alpha_val = alpha
+                                        .resolve_as_value(&param_values_value)
+                                        .map_err(|e| ContextError::Custom(format!("Beta alpha: {e}")))?;
+                                    let beta_val = beta_param
+                                        .resolve_as_value(&param_values_value)
+                                        .map_err(|e| ContextError::Custom(format!("Beta beta: {e}")))?;
                                     ctx.observe(name, &beta(alpha_val, beta_val), *value)?;
                                 } else {
                                     return Err(ContextError::Custom("No graph builder available".to_string()));
@@ -576,17 +509,13 @@ impl Program<GradientContext> for LazyProgram {
                             }
 
                             DistSpec::Uniform { low, high } => {
-                                if let Some(builder) = ctx.graph_builder_mut() {
-                                    let (low_val, high_val) =
-                                        aleator::autodiff::api::values::Value::with_builder(builder, || {
-                                            let low = low
-                                                .resolve_as_value(&param_values_value, &mut None)
-                                                .map_err(|e| ContextError::Custom(format!("Uniform low: {e}")))?;
-                                            let high = high
-                                                .resolve_as_value(&param_values_value, &mut None)
-                                                .map_err(|e| ContextError::Custom(format!("Uniform high: {e}")))?;
-                                            Ok::<_, ContextError>((low, high))
-                                        })?;
+                                if let Some(_builder) = ctx.graph_builder_mut() {
+                                    let low_val = low
+                                        .resolve_as_value(&param_values_value)
+                                        .map_err(|e| ContextError::Custom(format!("Uniform low: {e}")))?;
+                                    let high_val = high
+                                        .resolve_as_value(&param_values_value)
+                                        .map_err(|e| ContextError::Custom(format!("Uniform high: {e}")))?;
                                     ctx.observe(name, &uniform(low_val, high_val), *value)?;
                                 } else {
                                     return Err(ContextError::Custom("No graph builder available".to_string()));
@@ -594,11 +523,10 @@ impl Program<GradientContext> for LazyProgram {
                             }
 
                             DistSpec::Bernoulli { p } => {
-                                if let Some(builder) = ctx.graph_builder_mut() {
-                                    let p_val = aleator::autodiff::api::values::Value::with_builder(builder, || {
-                                        p.resolve_as_value(&param_values_value, &mut None)
-                                            .map_err(|e| ContextError::Custom(format!("Bernoulli p: {e}")))
-                                    })?;
+                                if let Some(_builder) = ctx.graph_builder_mut() {
+                                    let p_val = p
+                                        .resolve_as_value(&param_values_value)
+                                        .map_err(|e| ContextError::Custom(format!("Bernoulli p: {e}")))?;
                                     ctx.observe(name, &bernoulli(p_val), *value)?;
                                 } else {
                                     return Err(ContextError::Custom("No graph builder available".to_string()));

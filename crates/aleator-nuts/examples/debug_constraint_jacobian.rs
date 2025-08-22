@@ -43,7 +43,7 @@ fn main() {
     let unconstrained_model = UnconstainedGaussian;
     let mut ctx = GradientContext::new_recording();
     // Use the new safe API with RefCell for interior mutability
-    ctx.record_program(|ctx| unconstrained_model.run(ctx)).unwrap();
+    let _ = ctx.record_program(|ctx| unconstrained_model.run(ctx)).unwrap();
 
     let graph = ctx.build_graph().unwrap();
     let mut compiler = JitCompiler::new();
@@ -81,7 +81,7 @@ fn main() {
     let constrained_model = ConstrainedGamma;
     let mut ctx2 = GradientContext::new_recording();
     // Use the new safe API with RefCell for interior mutability
-    ctx2.record_program(|ctx| constrained_model.run(ctx)).unwrap();
+    let _ = ctx2.record_program(|ctx| constrained_model.run(ctx)).unwrap();
 
     let graph2 = ctx2.build_graph().unwrap();
     let mut compiler2 = JitCompiler::new();
