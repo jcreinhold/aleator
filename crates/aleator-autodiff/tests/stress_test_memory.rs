@@ -9,7 +9,7 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_autodiff::compiler::shared::ir::{Constraint, GraphBuilder, OpType};
+use aleator_autodiff::infrastructure::ir::{Constraint, GraphBuilder, OpType};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread;

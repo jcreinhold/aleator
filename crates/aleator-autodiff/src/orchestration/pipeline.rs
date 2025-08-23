@@ -5,7 +5,7 @@
 //! parallel compilation, background precompilation, and error recovery.
 
 use crate::compilation::SmartCache as SmartCompilationCache;
-use crate::compiler::config::adaptive_safety::AdaptiveSafetyConfig;
+use crate::orchestration::adaptive_safety::AdaptiveSafetyConfig;
 // ExecutionContextPool removed - premature optimization
 use crate::compilation::CompilationGraph;
 use crate::jit::{GraphCompiledGradient, IrCraneliftCompiler};
@@ -372,7 +372,8 @@ impl CompilationPipeline {
 
         // Update safety configuration to be more conservative under pressure
         if pressure > 0.9 {
-            self.safety_config.set_level(crate::execution::validator::SafetyLevel::Production);
+            self.safety_config
+                .set_level(crate::execution::validator::SafetyLevel::Production);
         }
     }
 

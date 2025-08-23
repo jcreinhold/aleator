@@ -14,6 +14,7 @@ pub mod compiler;
 pub mod distributions;
 pub mod ir_compiler;
 pub mod math;
+pub mod native;
 pub mod native_bridge;
 pub mod native_math;
 pub mod safe_ffi;

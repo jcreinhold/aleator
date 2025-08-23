@@ -9,8 +9,8 @@
 
 use aleator_autodiff::ReverseModeConfig;
 use aleator_autodiff::api::distributions::Normal;
+use aleator_autodiff::api::reverse_mode::ReverseModeAlgorithm;
 use aleator_autodiff::api::{GradientContext, GradientEngine};
-use aleator_autodiff::compiler::algorithms::reverse_mode::ReverseModeAlgorithm;
 use approx::assert_relative_eq;
 use std::sync::Arc;
 
@@ -201,7 +201,7 @@ fn test_reverse_mode_gradient_correctness() {
 #[test]
 fn test_reverse_mode_caching() {
     // Test that caching works correctly
-    let config = aleator_autodiff::compiler::algorithms::reverse_mode::ReverseModeConfig {
+    let config = aleator_autodiff::api::reverse_mode::ReverseModeConfig {
         enable_jit_optimization: true,
         use_simd: false,
         enable_caching: true,

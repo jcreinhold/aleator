@@ -13,7 +13,7 @@ use fxhash::FxHashMap;
 use tracing::trace;
 
 use super::math::{emit_log_approx, emit_log_gamma_approx};
-use crate::compiler::shared::ir::{Constraint, NodeId};
+use crate::infrastructure::ir::{Constraint, NodeId};
 
 /// Information about which nodes are parameters and their constraints.
 pub struct ParameterInfo {

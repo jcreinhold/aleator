@@ -5,8 +5,8 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::panic)]
 
-use aleator_autodiff::compiler::shared::ir::{Constraint, GraphBuilder, OpType};
-use aleator_autodiff::compiler::algorithms::reverse_mode::{ReverseModeAlgorithm, ReverseModeConfig};
+use aleator_autodiff::api::reverse_mode::{ReverseModeAlgorithm, ReverseModeConfig};
+use aleator_autodiff::infrastructure::ir::{Constraint, GraphBuilder, OpType};
 
 #[test]
 fn debug_simple_gamma() {

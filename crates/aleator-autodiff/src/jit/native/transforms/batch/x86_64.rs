@@ -5,7 +5,7 @@
 //!
 //! Basic operations (exp, sigmoid) are delegated to aleator-simd for code reuse.
 
-use crate::compiler::native::transforms::scalar::ScalarTransforms;
+use crate::jit::native::transforms::scalar::ScalarTransforms;
 
 /// Process 4 exp transforms in parallel using AVX2.
 ///

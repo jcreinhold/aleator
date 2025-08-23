@@ -73,10 +73,10 @@
 // New layered architecture
 pub mod api; // User-facing API
 pub mod compilation; // Pure compilation logic
-pub mod compiler; // Legacy compiler code (to be cleaned up)
 pub mod execution; // Safe execution management
 pub mod infrastructure; // Supporting utilities
 pub mod jit; // All unsafe code isolated here
+pub mod orchestration; // High-level orchestration
 pub mod runtime; // Legacy runtime (to be cleaned up)
 
 // Public API exports (maintaining compatibility)
@@ -84,7 +84,7 @@ pub use api::{ExecutionMode, GradientContext, GradientEngine, Value};
 pub use infrastructure::{AutodiffError, AutodiffResult};
 
 // Re-export commonly used items from submodules
-pub use compiler::SufficientStats;
+pub use infrastructure::stats::SufficientStats;
 
 // Export reverse mode components for external integration
 pub use api::reverse_mode::{ReverseModeAlgorithm, ReverseModeConfig};

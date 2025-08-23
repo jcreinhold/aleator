@@ -3,7 +3,8 @@
 //! This module provides functions to record programs into computation graphs
 //! using the `GradientContext` in recording mode.
 
-use aleator_autodiff::{GradientContext, compiler::Graph};
+use aleator_autodiff::GradientContext;
+use aleator_autodiff::infrastructure::ir::Graph;
 use aleator_core::Program;
 
 /// Record a program to a computation graph.
@@ -31,7 +32,6 @@ where
     let mut ctx = GradientContext::new_recording_with_seed(seed);
 
     // Use the new safe record_program API.
-    // This completely eliminates the need for unsafe code by using RefCell for interior mutability.
     let _result = ctx.record_program(|ctx| program.run(ctx))?;
 
     ctx.into_graph()

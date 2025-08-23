@@ -12,8 +12,8 @@
 //! - **Performance**: Zero overhead in execution mode via direct f64 operations
 //! - **Correctness**: All gradients validated against finite differences
 
-use super::super::super::compiler::shared::ir::OpType;
 use super::Value;
+use crate::infrastructure::ir::OpType;
 
 impl Value {
     /// Natural exponential function: eˣ
@@ -134,7 +134,7 @@ mod tests {
     use approx::assert_relative_eq;
 
     use super::*;
-    use crate::compiler::shared::ir::NodeId;
+    use crate::infrastructure::ir::NodeId;
 
     #[test]
     fn test_exp_immediate() {

@@ -858,7 +858,6 @@ impl Default for SMCTrace {
 // - Arc<TraceArena> provides safe shared access to consolidated traces
 // - TraceState variants are either thread-safe (Arc, Mutex) or accessed under pool synchronization
 // - All access to pool data is protected by global TRACE_POOL mutex
-// - No unsafe code remains - all operations use safe Rust
 
 #[cfg(test)]
 mod tests {

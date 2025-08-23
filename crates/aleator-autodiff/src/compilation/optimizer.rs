@@ -5,7 +5,7 @@
 
 use fxhash::FxHashMap;
 
-use crate::compiler::shared::ir::{ComputationPattern, Graph, Node, NodeId, OpType};
+use crate::infrastructure::ir::{ComputationPattern, Graph, Node, NodeId, OpType};
 
 /// Optimizes computation graphs for reverse-mode automatic differentiation.
 pub struct GraphOptimizer {
@@ -229,13 +229,13 @@ impl GraphOptimizer {
 
         // Clean up pattern-specific nodes that no longer exist
         match &mut graph.pattern {
-            crate::compiler::shared::ir::ComputationPattern::DirectOutput { output_node } => {
+            crate::infrastructure::ir::ComputationPattern::DirectOutput { output_node } => {
                 // If the output node was removed, this is an error
                 if !graph.nodes.contains_key(output_node) {
                     // For now, just leave it - it will be caught by validation
                 }
             }
-            crate::compiler::shared::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
+            crate::infrastructure::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
                 // Remove any log PDF terms that no longer exist
                 log_pdf_terms.retain(|id| graph.nodes.contains_key(id));
             }
@@ -287,12 +287,12 @@ impl GraphOptimizer {
 
             // Update pattern-specific nodes if this node was replaced
             match &mut graph.pattern {
-                crate::compiler::shared::ir::ComputationPattern::DirectOutput { output_node } => {
+                crate::infrastructure::ir::ComputationPattern::DirectOutput { output_node } => {
                     if output_node == old_id {
                         *output_node = *new_id;
                     }
                 }
-                crate::compiler::shared::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
+                crate::infrastructure::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
                     for term in log_pdf_terms {
                         if term == old_id {
                             *term = *new_id;
@@ -464,8 +464,8 @@ impl Default for GraphOptimizer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::compiler::shared::ir::Constraint;
-    use crate::compiler::shared::ir::GraphBuilder;
+    use crate::infrastructure::ir::Constraint;
+    use crate::infrastructure::ir::GraphBuilder;
 
     #[test]
     fn test_optimizer_config() {

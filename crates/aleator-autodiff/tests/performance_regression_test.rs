@@ -136,7 +136,6 @@ mod performance_tests {
     /// Comprehensive performance regression test.
     #[test]
     fn test_overall_safety_overhead() {
-        use std::sync::Arc;
         let iterations = 1000;
         let data_size = 1000;
 

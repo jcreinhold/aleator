@@ -13,7 +13,7 @@
 #![allow(clippy::indexing_slicing)]
 
 use aleator_autodiff::api::Value;
-use aleator_autodiff::compiler::shared::ir::{ComputationPattern, Node, OpType};
+use aleator_autodiff::infrastructure::ir::{ComputationPattern, Node, OpType};
 use aleator_autodiff::{
     GradientContext,
     api::distributions::{beta, gamma, normal},

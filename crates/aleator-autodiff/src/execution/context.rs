@@ -9,9 +9,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use cranelift_jit::JITModule;
 use tracing::{error, instrument, trace, warn};
 
-use crate::jit::safe_ffi::JitFunction;
 use crate::execution::validator::{ParameterValidator, ValidationError};
 use crate::infrastructure::errors::AutodiffError;
+use crate::jit::safe_ffi::JitFunction;
 
 /// Global generation counter for use-after-free detection.
 static GLOBAL_GENERATION: AtomicU64 = AtomicU64::new(1);

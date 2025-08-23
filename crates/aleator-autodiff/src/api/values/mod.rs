@@ -27,7 +27,7 @@
 //! let y = x.sin(None).cos(None); // Creates Sin and Cos graph nodes
 //! ```
 
-use super::super::compiler::shared::ir::{NodeId, OpType};
+use crate::infrastructure::ir::{NodeId, OpType};
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
 // Mathematical operation modules

@@ -8,14 +8,14 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_autodiff::compiler::algorithms::reverse_mode::JitCompiler;
-use aleator_autodiff::compiler::config::{CompilerConfig, OptLevel};
-use aleator_autodiff::compiler::shared::ir::{Constraint, GraphBuilder, OpType};
+use aleator_autodiff::JitCompiler;
+use aleator_autodiff::infrastructure::config::{CompilerConfig, OptLevel};
+use aleator_autodiff::infrastructure::ir::{Constraint, GraphBuilder, OpType};
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use std::hint::black_box;
 
 /// Build a transform-heavy graph to stress stack slot allocation
-fn build_transform_heavy_graph(num_params: usize) -> aleator_autodiff::compiler::shared::ir::Graph {
+fn build_transform_heavy_graph(num_params: usize) -> aleator_autodiff::infrastructure::ir::Graph {
     let mut builder = GraphBuilder::new();
     let mut params = Vec::new();
 

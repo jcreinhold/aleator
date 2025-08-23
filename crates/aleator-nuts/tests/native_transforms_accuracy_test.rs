@@ -8,7 +8,7 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
-use aleator_autodiff::compiler::native::transforms::{BatchTransforms, ScalarTransforms};
+use aleator_autodiff::jit::native::{BatchTransforms, ScalarTransforms};
 use approx::assert_relative_eq;
 
 /// Test sigmoid accuracy across the full range.

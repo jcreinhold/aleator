@@ -8,7 +8,7 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
-use aleator_autodiff::compiler::shared::ir::ComputationPattern;
+use aleator_autodiff::infrastructure::ir::ComputationPattern;
 use aleator_autodiff::{
     GradientContext,
     api::distributions::{gamma, normal},

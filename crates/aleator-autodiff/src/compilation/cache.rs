@@ -15,9 +15,9 @@ use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 use tracing::{instrument, warn};
 
-use crate::compiler::cache::weighted_lru::{EvictionPolicy, WeightedLruCache};
 use super::graph::CompilationGraph;
-use crate::compiler::signature::ModelSignature;
+use crate::infrastructure::cache::weighted_lru::{EvictionPolicy, WeightedLruCache};
+use crate::infrastructure::signature::ModelSignature;
 
 /// Configuration for the smart compilation cache.
 ///
@@ -491,9 +491,9 @@ impl Default for SmartCompilationCache {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::compiler::config::OptLevel;
     use crate::compilation::graph::OptimizationMetadata;
-    use crate::compiler::shared::ir::{Graph, GraphBuilder};
+    use crate::infrastructure::config::OptLevel;
+    use crate::infrastructure::ir::{Graph, GraphBuilder};
     use std::time::Duration;
 
     fn create_test_signature(hash: u64) -> ModelSignature {
@@ -508,9 +508,9 @@ mod tests {
 
     fn create_test_graph() -> Graph {
         let mut builder = GraphBuilder::new();
-        let x = builder.add_parameter(0, crate::compiler::shared::ir::Constraint::Unconstrained);
-        let y = builder.add_parameter(1, crate::compiler::shared::ir::Constraint::Unconstrained);
-        let sum = builder.add_operation(crate::compiler::shared::ir::OpType::Add, vec![x, y]);
+        let x = builder.add_parameter(0, crate::infrastructure::ir::Constraint::Unconstrained);
+        let y = builder.add_parameter(1, crate::infrastructure::ir::Constraint::Unconstrained);
+        let sum = builder.add_operation(crate::infrastructure::ir::OpType::Add, vec![x, y]);
         builder.mark_as_direct_output(sum);
         builder.build().unwrap()
     }

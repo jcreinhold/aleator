@@ -12,9 +12,9 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::many_single_char_names)]
 
+use aleator_autodiff::JitCompiler;
 use aleator_autodiff::api::Value;
-use aleator_autodiff::compiler::CompilerConfig;
-use aleator_autodiff::compiler::algorithms::reverse_mode::compile::JitCompiler;
+use aleator_autodiff::infrastructure::config::CompilerConfig;
 use aleator_autodiff::{
     GradientContext,
     api::distributions::{gamma, normal},

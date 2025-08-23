@@ -4,8 +4,8 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
-use aleator_autodiff::compiler::shared::ir::{Constraint, GraphBuilder, OpType};
-use aleator_autodiff::compiler::{DifferentiationAlgorithm, ReverseModeAlgorithm, ReverseModeConfig};
+use aleator_autodiff::infrastructure::ir::{Constraint, GraphBuilder, OpType};
+use aleator_autodiff::{ReverseModeAlgorithm, ReverseModeConfig};
 use approx::assert_relative_eq;
 
 /// Finite difference approximation for gradient computation.

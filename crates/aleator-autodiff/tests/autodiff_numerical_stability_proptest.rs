@@ -33,8 +33,8 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
-use aleator_autodiff::compiler::algorithms::reverse_mode::{ReverseModeAlgorithm, ReverseModeConfig};
-use aleator_autodiff::compiler::shared::ir::{Constraint, GraphBuilder, OpType};
+use aleator_autodiff::api::reverse_mode::{ReverseModeAlgorithm, ReverseModeConfig};
+use aleator_autodiff::infrastructure::ir::{Constraint, GraphBuilder, OpType};
 use approx::assert_relative_eq;
 use proptest::prelude::*;
 use std::f64;

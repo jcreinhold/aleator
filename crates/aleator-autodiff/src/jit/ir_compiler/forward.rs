@@ -9,11 +9,11 @@ use fxhash::FxHashMap;
 use tracing::trace;
 
 use super::distributions::{self, ParameterInfo};
+use crate::infrastructure::ir::{Graph, NodeId, OpType};
 use crate::jit::math::{
     emit_cos_approx, emit_digamma_approx, emit_exp_approx, emit_log_approx, emit_log_gamma_approx, emit_sigmoid_approx,
     emit_sin_approx,
 };
-use crate::compiler::shared::ir::{Graph, NodeId, OpType};
 
 /// Emit IR for an operation node.
 ///

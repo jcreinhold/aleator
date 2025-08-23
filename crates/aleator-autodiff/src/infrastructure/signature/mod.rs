@@ -6,8 +6,8 @@
 use fxhash::FxHasher;
 use std::hash::{Hash, Hasher};
 
-use crate::compiler::config::OptLevel;
-use crate::compiler::shared::ir::{Constraint, Graph, Node, OpType};
+use crate::infrastructure::config::OptLevel;
+use crate::infrastructure::ir::{Constraint, Graph, Node, OpType};
 
 /// Type of probability distribution in the model.
 #[derive(Debug, Clone, Hash, Eq, PartialEq)]
@@ -115,10 +115,10 @@ impl ModelSignature {
 
         // Hash output nodes based on pattern
         match &graph.pattern {
-            crate::compiler::shared::ir::ComputationPattern::DirectOutput { output_node } => {
+            crate::infrastructure::ir::ComputationPattern::DirectOutput { output_node } => {
                 output_node.0.hash(&mut hasher);
             }
-            crate::compiler::shared::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
+            crate::infrastructure::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
                 for term in log_pdf_terms {
                     term.0.hash(&mut hasher);
                 }
@@ -278,7 +278,7 @@ mod tests {
     #![allow(clippy::indexing_slicing)]
 
     use super::*;
-    use crate::compiler::shared::ir::GraphBuilder;
+    use crate::infrastructure::ir::GraphBuilder;
 
     #[test]
     fn test_signature_computation() {

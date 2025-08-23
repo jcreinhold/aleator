@@ -15,8 +15,8 @@
 
 use crate::api::GradientContext;
 use crate::compilation::{GraphOptimizer, GraphTracer, OptimizerConfig};
-use crate::compiler::shared::ir::Graph;
 use crate::execution::{ExecutionConfig, GradientExecutor};
+use crate::infrastructure::ir::Graph;
 use crate::jit::{CompiledFunction, JitCompiler};
 
 /// Configuration for reverse-mode differentiation.
@@ -74,9 +74,9 @@ impl ReverseModeAlgorithm {
     pub fn new(config: ReverseModeConfig) -> Self {
         // Configure components based on settings
         let compiler_config = if config.enable_jit_optimization {
-            crate::compiler::config::CompilerConfig::fast()
+            crate::infrastructure::config::CompilerConfig::fast()
         } else {
-            crate::compiler::config::CompilerConfig::debug()
+            crate::infrastructure::config::CompilerConfig::debug()
         };
 
         let optimizer_config = if config.enable_jit_optimization {

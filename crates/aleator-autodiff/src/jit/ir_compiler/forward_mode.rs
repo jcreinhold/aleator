@@ -18,7 +18,7 @@ use fxhash::FxHashMap;
 
 use crate::jit::native_bridge::NativeFunctionIds;
 // StackSlotPool removed - Cranelift manages its own stack slots
-use crate::compiler::shared::ir::{Graph, Node, NodeId, OpType};
+use crate::infrastructure::ir::{Graph, Node, NodeId, OpType};
 
 /// Emit forward-mode code for a computation graph.
 ///
@@ -89,7 +89,7 @@ pub fn emit_forward_mode(
 
     // Store gradients based on computation pattern
     match &graph.pattern {
-        crate::compiler::shared::ir::ComputationPattern::DirectOutput { output_node } => {
+        crate::infrastructure::ir::ComputationPattern::DirectOutput { output_node } => {
             // Store gradient for the single output
             if let Some(&deriv) = derivatives.get(output_node) {
                 builder.ins().store(MemFlags::trusted(), deriv, grad_ptr, 0);
@@ -100,7 +100,7 @@ pub fn emit_forward_mode(
                 .copied()
                 .unwrap_or_else(|| builder.ins().f64const(0.0))
         }
-        crate::compiler::shared::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
+        crate::infrastructure::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
             // For probabilistic models, store gradients for each log PDF term
             for (idx, &term_id) in log_pdf_terms.iter().enumerate() {
                 if let Some(&deriv) = derivatives.get(&term_id) {

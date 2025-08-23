@@ -35,10 +35,10 @@ use tracing::{debug, instrument, trace};
 use crate::jit::safe_ffi::JitFunction;
 
 use self::distributions::ParameterInfo;
-use crate::compiler::config::CompilerConfig;
+use crate::infrastructure::config::CompilerConfig;
 use crate::jit::native_bridge::{NativeFunctionIds, NativeFunctionRegistry};
 // StackSlotPool removed - Cranelift manages its own stack slots
-use crate::compiler::shared::ir::{Constraint, Graph, Node, NodeId};
+use crate::infrastructure::ir::{Constraint, Graph, Node, NodeId};
 
 use self::analysis::{ParameterPlan, analyze_parameters, simd_threshold};
 use self::backward::emit_backward_pass;
@@ -461,12 +461,12 @@ impl IrCraneliftCompiler {
 
         // Return value depends on computation pattern
         let return_value = match &graph.pattern {
-            crate::compiler::shared::ir::ComputationPattern::DirectOutput { output_node } => {
+            crate::infrastructure::ir::ComputationPattern::DirectOutput { output_node } => {
                 // Direct mathematical function output
                 trace!("Returning direct output value for mathematical function");
                 *forward_computation_values.get(output_node).unwrap_or(&log_prob)
             }
-            crate::compiler::shared::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
+            crate::infrastructure::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
                 // For probabilistic models, log PDFs have been accumulated into log_prob
                 // during the forward pass. Return the accumulated value.
                 trace!(

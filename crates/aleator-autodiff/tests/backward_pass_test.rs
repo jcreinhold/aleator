@@ -11,8 +11,8 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
-use aleator_autodiff::compiler::algorithms::reverse_mode::compile::JitCompiler;
-use aleator_autodiff::compiler::shared::ir::{Constraint, GraphBuilder, OpType};
+use aleator_autodiff::JitCompiler;
+use aleator_autodiff::infrastructure::ir::{Constraint, GraphBuilder, OpType};
 use aleator_autodiff::{GradientContext, api::Value, api::distributions::normal};
 use aleator_core::{ContextError, Program};
 

@@ -8,8 +8,8 @@ use fxhash::FxHashMap;
 use std::time::{Duration, Instant};
 use tracing::{instrument, warn};
 
-use crate::compiler::shared::ir::Graph;
-use crate::compiler::signature::ModelSignature;
+use crate::infrastructure::ir::Graph;
+use crate::infrastructure::signature::ModelSignature;
 
 /// Metadata about optimizations applied during compilation.
 ///
@@ -337,8 +337,8 @@ impl Eq for CompilationGraph {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::compiler::config::OptLevel;
-    use crate::compiler::shared::ir::{Graph, GraphBuilder};
+    use crate::infrastructure::config::OptLevel;
+    use crate::infrastructure::ir::{Graph, GraphBuilder};
 
     fn create_test_signature() -> ModelSignature {
         ModelSignature {
@@ -352,9 +352,9 @@ mod tests {
 
     fn create_test_graph() -> Graph {
         let mut builder = GraphBuilder::new();
-        let x = builder.add_parameter(0, crate::compiler::shared::ir::Constraint::Unconstrained);
-        let y = builder.add_parameter(1, crate::compiler::shared::ir::Constraint::Unconstrained);
-        let sum = builder.add_operation(crate::compiler::shared::ir::OpType::Add, vec![x, y]);
+        let x = builder.add_parameter(0, crate::infrastructure::ir::Constraint::Unconstrained);
+        let y = builder.add_parameter(1, crate::infrastructure::ir::Constraint::Unconstrained);
+        let sum = builder.add_operation(crate::infrastructure::ir::OpType::Add, vec![x, y]);
         builder.mark_as_direct_output(sum);
         builder.build().unwrap()
     }

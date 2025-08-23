@@ -10,8 +10,9 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
-use aleator_autodiff::compiler::algorithms::reverse_mode::optimize::{GraphOptimizer, OptimizerConfig};
-use aleator_autodiff::compiler::shared::ir::{ComputationPattern, Constraint, GraphBuilder, OpType};
+use aleator_autodiff::GraphOptimizer;
+use aleator_autodiff::compilation::OptimizerConfig;
+use aleator_autodiff::infrastructure::ir::{ComputationPattern, Constraint, GraphBuilder, OpType};
 use aleator_autodiff::{GradientContext, api::distributions::normal};
 use aleator_core::{ContextError, Program};
 

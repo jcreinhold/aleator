@@ -4,7 +4,7 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
-use aleator_autodiff::compiler::native::{BatchTransforms, ScalarTransforms};
+use aleator_autodiff::jit::native::{BatchTransforms, ScalarTransforms};
 
 /// Test that batch processing produces identical results to scalar processing.
 #[test]

@@ -9,11 +9,11 @@ use cranelift::prelude::*;
 use fxhash::FxHashMap;
 
 use super::distributions;
+use crate::infrastructure::ir::{Constraint, Graph, Node, NodeId, OpType};
 use crate::jit::math::{
     emit_cos_approx, emit_digamma_approx, emit_exp_approx, emit_log_approx, emit_sigmoid_approx, emit_sin_approx,
     emit_trigamma_approx,
 };
-use crate::compiler::shared::ir::{Constraint, Graph, Node, NodeId, OpType};
 
 /// Emit backward pass to compute gradients via reverse-mode AD.
 ///
@@ -44,11 +44,11 @@ pub fn emit_backward_pass(
     // Seed gradients based on computation pattern
     // This is CRITICAL for correct gradient computation
     match &graph.pattern {
-        crate::compiler::shared::ir::ComputationPattern::DirectOutput { output_node } => {
+        crate::infrastructure::ir::ComputationPattern::DirectOutput { output_node } => {
             // For direct outputs, seed the output node with 1.0
             node_grads.insert(*output_node, builder.ins().f64const(1.0));
         }
-        crate::compiler::shared::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
+        crate::infrastructure::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
             // For log probability accumulation, we need to seed the log PDF terms.
             // Each term contributes to the final log_prob with coefficient 1.0,
             // so we seed each with 1.0. This is NOT double counting because:
@@ -74,7 +74,7 @@ pub fn emit_backward_pass(
                         // Check if we need Jacobian adjustment (only for log prob accumulation)
                         let include_jacobian = matches!(
                             graph.pattern,
-                            crate::compiler::shared::ir::ComputationPattern::LogProbAccumulation { .. }
+                            crate::infrastructure::ir::ComputationPattern::LogProbAccumulation { .. }
                         );
                         compute_parameter_gradient(
                             builder,

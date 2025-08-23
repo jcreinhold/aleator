@@ -2,8 +2,9 @@
 //!
 //! Memory-safe integration between NUTS and the JIT compiler with isolated execution contexts.
 
-use crate::compiler::{SafeCompilationService, ServiceError, shared::ir::Graph};
 use crate::compilation::CompilationGraph;
+use crate::infrastructure::ir::Graph;
+use crate::orchestration::{SafeCompilationService, ServiceError};
 use std::sync::Arc;
 use tracing::{debug, info, instrument};
 
@@ -83,7 +84,7 @@ impl NUTSAdapter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::compiler::shared::ir::{Constraint, Graph, Node, NodeId, OpType};
+    use crate::infrastructure::ir::{Constraint, Graph, Node, NodeId, OpType};
 
     fn create_test_graph() -> (Graph, usize) {
         let mut graph = Graph::new();

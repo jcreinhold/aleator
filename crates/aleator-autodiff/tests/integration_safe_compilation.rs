@@ -2,7 +2,7 @@
 //!
 //! These tests verify the publicly exposed compilation components work correctly.
 
-use aleator_autodiff::compiler::shared::ir::{Constraint, GraphBuilder, OpType};
+use aleator_autodiff::infrastructure::ir::{Constraint, GraphBuilder, OpType};
 use std::thread;
 
 /// Test that graph building works correctly with constraints.

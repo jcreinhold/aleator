@@ -5,8 +5,8 @@
 use fxhash::FxHashMap;
 
 use crate::api::GradientContext;
-use crate::compiler::shared::ir::{ComputationPattern, Graph, Node, NodeId};
 use crate::infrastructure::errors::AutodiffError;
+use crate::infrastructure::ir::{ComputationPattern, Graph, Node, NodeId};
 
 /// Traces model execution to build computation graphs.
 ///
@@ -119,12 +119,12 @@ impl GraphTracer {
 
         // Update pattern-specific node references
         match &mut graph.pattern {
-            crate::compiler::shared::ir::ComputationPattern::DirectOutput { output_node } => {
+            crate::infrastructure::ir::ComputationPattern::DirectOutput { output_node } => {
                 if let Some(&replacement) = replacements.get(output_node) {
                     *output_node = replacement;
                 }
             }
-            crate::compiler::shared::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
+            crate::infrastructure::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
                 for term in log_pdf_terms {
                     if let Some(&replacement) = replacements.get(term) {
                         *term = replacement;
@@ -195,7 +195,7 @@ pub struct OptimizationStats {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::compiler::shared::ir::GraphBuilder;
+    use crate::infrastructure::ir::GraphBuilder;
 
     #[test]
     fn test_graph_tracer_creation() {
@@ -231,12 +231,12 @@ mod tests {
         let c1 = builder.add_constant(1.0);
         let c2 = builder.add_constant(1.0); // Duplicate
         let c3 = builder.add_constant(2.0);
-        let x = builder.add_parameter(0, crate::compiler::shared::ir::Constraint::Unconstrained);
+        let x = builder.add_parameter(0, crate::infrastructure::ir::Constraint::Unconstrained);
 
         // Use the constants
-        let op1 = builder.add_operation(crate::compiler::shared::ir::OpType::Add, vec![x, c1]);
-        let op2 = builder.add_operation(crate::compiler::shared::ir::OpType::Add, vec![x, c2]);
-        let op3 = builder.add_operation(crate::compiler::shared::ir::OpType::Add, vec![op1, op2]);
+        let op1 = builder.add_operation(crate::infrastructure::ir::OpType::Add, vec![x, c1]);
+        let op2 = builder.add_operation(crate::infrastructure::ir::OpType::Add, vec![x, c2]);
+        let op3 = builder.add_operation(crate::infrastructure::ir::OpType::Add, vec![op1, op2]);
         builder.mark_as_direct_output(op3);
 
         let mut graph = builder.build().unwrap();

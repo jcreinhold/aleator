@@ -27,11 +27,11 @@ pub fn get_thread_local_builder() -> Option<*mut GraphBuilder> {
     THREAD_LOCAL_BUILDER.with(|b| b.borrow_mut().as_mut().map(std::ptr::from_mut))
 }
 
-use super::super::compiler::shared::ir::{Constraint, NodeId, OpType};
-use super::super::compiler::shared::ir::{Graph, GraphBuilder};
 use super::super::infrastructure::errors::AutodiffError;
 use super::distributions::ValueDistribution;
 use super::values::Value;
+use crate::infrastructure::ir::{Constraint, NodeId, OpType};
+use crate::infrastructure::ir::{Graph, GraphBuilder};
 
 /// Execution mode for the gradient context.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -326,7 +326,7 @@ impl GradientContext {
         self.graph_builder
             .borrow()
             .as_ref()
-            .map_or(0, super::super::compiler::shared::ir::GraphBuilder::num_nodes)
+            .map_or(0, crate::infrastructure::ir::GraphBuilder::num_nodes)
     }
 
     /// Create a parameter node.

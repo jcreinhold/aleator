@@ -9,8 +9,8 @@ use crate::{
     dynamics::LogProbabilityModel,
     trajectory::{NutsDiagnostics, NutsSampler, NutsSamplingResults},
 };
+use aleator_autodiff::CompiledFunction;
 use aleator_autodiff::GradientContext;
-use aleator_autodiff::compiler::CompiledFunction;
 use aleator_core::Program;
 use aleator_linalg::ParameterVector;
 use std::sync::Arc;
@@ -149,7 +149,7 @@ impl Nuts {
         );
 
         // Compile graph to machine code using vertical slice architecture
-        use aleator_autodiff::compiler::{DifferentiationAlgorithm, ReverseModeAlgorithm, ReverseModeConfig};
+        use aleator_autodiff::{ReverseModeAlgorithm, ReverseModeConfig};
 
         let reverse_config = ReverseModeConfig::default();
         let mut slice = ReverseModeAlgorithm::new(reverse_config);
@@ -192,7 +192,7 @@ impl Nuts {
 
 /// Run chains in parallel using direct compilation.
 fn run_parallel_chains_direct(
-    compiled: &Arc<aleator_autodiff::compiler::CompiledFunction>,
+    compiled: &Arc<aleator_autodiff::CompiledFunction>,
     config: &NutsConfig,
     dimension: usize,
 ) -> Result<Vec<NutsSamplingResults>, NutsError> {

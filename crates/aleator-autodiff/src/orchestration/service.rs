@@ -3,15 +3,13 @@
 //! This module provides the primary interface for safe JIT compilation,
 //! managing the compilation pipeline, cache, and safety validation.
 
-use crate::compiler::signature::ModelSignature;
-use crate::compiler::{
-    config::adaptive_safety::AdaptiveSafetyConfig,
-    shared::ir::Graph,
-};
 use crate::api::reverse_mode::{ReverseModeAlgorithm, ReverseModeConfig};
 use crate::compilation::{CompilationGraph, OptimizationMetadata, SmartCache as SmartCompilationCache};
 use crate::execution::validator::SafetyLevel;
+use crate::infrastructure::ir::Graph;
+use crate::infrastructure::signature::ModelSignature;
 use crate::jit::{CompiledFunction, DifferentiationMode};
+use crate::orchestration::adaptive_safety::AdaptiveSafetyConfig;
 use std::sync::Arc;
 use std::time::Instant;
 use thiserror::Error;
@@ -57,7 +55,7 @@ impl SafeCompilationService {
         let cache_config = crate::compilation::CacheConfig {
             max_entries: 100,
             max_weight: 1000.0,
-            eviction_policy: crate::compiler::cache::EvictionPolicy::WeightedLeastRecentlyUsed,
+            eviction_policy: crate::infrastructure::cache::weighted_lru::EvictionPolicy::WeightedLeastRecentlyUsed,
             enable_statistics: true,
             maintenance_interval: std::time::Duration::from_secs(60),
             enable_tracing: false,
@@ -65,7 +63,7 @@ impl SafeCompilationService {
         let cache = Arc::new(SmartCompilationCache::with_config(cache_config));
 
         // Adaptive safety for production use
-        let adaptation_config = crate::compiler::config::adaptive_safety::AdaptationConfig {
+        let adaptation_config = crate::orchestration::adaptive_safety::AdaptationConfig {
             max_overhead_percent: 1.0, // Keep overhead minimal for NUTS
             auto_adapt: true,
             ..Default::default()
@@ -86,7 +84,7 @@ impl SafeCompilationService {
         let start = Instant::now();
 
         // Create signature for caching
-        let opt_level = crate::compiler::config::OptLevel::Maximum;
+        let opt_level = crate::infrastructure::config::OptLevel::Maximum;
         let signature = ModelSignature::from_graph(graph, opt_level);
 
         // Check cache for compilation graph

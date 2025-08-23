@@ -5,7 +5,7 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::panic)]
 
-use aleator_autodiff::{DifferentiationAlgorithm, GradientContext, ReverseModeAlgorithm, ReverseModeConfig, normal};
+use aleator_autodiff::{GradientContext, ReverseModeAlgorithm, ReverseModeConfig, normal};
 use aleator_core::{ContextError, Program};
 use aleator_nuts::integration::program_recorder::record_program_to_graph as record_program_to_trace;
 

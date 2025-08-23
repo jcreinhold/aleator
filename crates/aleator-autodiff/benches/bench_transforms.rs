@@ -3,7 +3,7 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_autodiff::compiler::native::{BatchTransforms, ScalarTransforms};
+use aleator_autodiff::jit::native::{BatchTransforms, ScalarTransforms};
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 

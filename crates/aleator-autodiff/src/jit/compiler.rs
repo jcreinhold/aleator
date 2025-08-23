@@ -5,10 +5,10 @@
 
 use tracing::trace;
 
-use crate::compiler::config::{CompilerConfig, OptLevel};
-use crate::jit::ir_compiler::{GraphCompiledGradient, IrCraneliftCompiler};
-use crate::compiler::shared::ir::Graph;
+use crate::infrastructure::config::{CompilerConfig, OptLevel};
 use crate::infrastructure::errors::AutodiffError;
+use crate::infrastructure::ir::Graph;
+use crate::jit::ir_compiler::{GraphCompiledGradient, IrCraneliftCompiler};
 
 /// JIT compiler for reverse-mode automatic differentiation.
 ///
@@ -88,8 +88,8 @@ impl JitCompiler {
     /// Extract parameter constraints from a graph.
     ///
     /// Returns a vector where index i contains the constraint for parameter i.
-    fn extract_parameter_constraints(graph: &Graph) -> Vec<crate::compiler::shared::ir::Constraint> {
-        use crate::compiler::shared::ir::{Constraint, Node};
+    fn extract_parameter_constraints(graph: &Graph) -> Vec<crate::infrastructure::ir::Constraint> {
+        use crate::infrastructure::ir::{Constraint, Node};
 
         let mut constraints = vec![Constraint::Unconstrained; graph.num_parameters];
 
@@ -125,7 +125,7 @@ pub struct CompiledFunction {
     /// Optimization level used.
     optimization_level: OptLevel,
     /// Constraints for each parameter (for transform between constrained/unconstrained spaces).
-    parameter_constraints: Vec<crate::compiler::shared::ir::Constraint>,
+    parameter_constraints: Vec<crate::infrastructure::ir::Constraint>,
 }
 
 impl CompiledFunction {
@@ -165,7 +165,7 @@ impl CompiledFunction {
     /// # Panics
     /// Panics if the parameter count doesn't match expected parameters.
     pub fn transform_to_constrained(&self, unconstrained: &[f64]) -> Vec<f64> {
-        use crate::compiler::shared::ir::Constraint;
+        use crate::infrastructure::ir::Constraint;
 
         assert_eq!(unconstrained.len(), self.num_parameters);
 
@@ -190,7 +190,7 @@ impl CompiledFunction {
     /// # Panics
     /// Panics if the parameter count doesn't match expected parameters.
     pub fn transform_to_unconstrained(&self, constrained: &[f64]) -> Vec<f64> {
-        use crate::compiler::shared::ir::Constraint;
+        use crate::infrastructure::ir::Constraint;
 
         assert_eq!(constrained.len(), self.num_parameters);
 

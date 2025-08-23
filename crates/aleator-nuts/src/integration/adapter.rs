@@ -5,10 +5,7 @@
 
 use std::sync::Arc;
 
-use aleator_autodiff::{
-    GradientContext,
-    compiler::{CompiledFunction, DifferentiationAlgorithm, ReverseModeAlgorithm, ReverseModeConfig},
-};
+use aleator_autodiff::{CompiledFunction, GradientContext, ReverseModeAlgorithm, ReverseModeConfig};
 use aleator_core::Program;
 use aleator_linalg::ParameterVector;
 

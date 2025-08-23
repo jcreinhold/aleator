@@ -4,8 +4,8 @@
 //! with automatic differentiation support. All functions maintain numerical
 //! stability and provide correct gradients.
 
-use super::super::super::compiler::shared::ir::OpType;
 use super::Value;
+use crate::infrastructure::ir::OpType;
 
 impl Value {
     /// Sine function: sin(x)

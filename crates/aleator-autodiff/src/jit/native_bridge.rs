@@ -13,7 +13,7 @@ use cranelift::prelude::*;
 use cranelift_module::{FuncId, Linkage, Module};
 use fxhash::FxHashMap;
 
-use crate::compiler::native::ScalarTransforms;
+use crate::jit::native::ScalarTransforms;
 
 /// Function IDs for native transform functions registered in the JIT module.
 pub struct NativeFunctionIds {
@@ -46,7 +46,7 @@ pub struct NativeFunctionIds {
 /// These wrappers handle the conversion.
 mod wrappers {
     use super::ScalarTransforms;
-    use crate::compiler::native::BatchTransforms;
+    use crate::jit::native::BatchTransforms;
 
     /// Safe wrapper for batch operations that validates input before calling unsafe code.
     ///

@@ -11,8 +11,8 @@ use cranelift::prelude::*;
 use cranelift_frontend::FunctionBuilder;
 use fxhash::FxHashMap;
 
+use crate::infrastructure::ir::{Constraint, NodeId};
 use crate::jit::math::{emit_digamma_approx, emit_log_approx, emit_log_gamma_approx};
-use crate::compiler::shared::ir::{Constraint, NodeId};
 
 /// Information about which nodes are parameters and their constraints.
 pub struct ParameterInfo {

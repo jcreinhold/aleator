@@ -4,8 +4,8 @@
 //! differentiation support. These operations have discontinuous gradients
 //! at branch points, which we handle using subgradients.
 
-use super::super::super::compiler::shared::ir::OpType;
 use super::Value;
+use crate::infrastructure::ir::OpType;
 
 impl Value {
     /// Maximum of two values: max(self, other)
