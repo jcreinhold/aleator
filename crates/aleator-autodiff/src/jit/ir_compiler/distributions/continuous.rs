@@ -8,7 +8,7 @@ use cranelift::prelude::*;
 use fxhash::FxHashMap;
 use tracing::trace;
 
-use crate::compilation::ParameterInfo;
+use super::ParameterInfo;
 use crate::infrastructure::ir::NodeId;
 use crate::jit::ir_compiler::math::{emit_digamma_approx, emit_log_approx, emit_log_gamma_approx};
 
@@ -21,7 +21,9 @@ fn get_value_for_node(
 ) -> Value {
     // Check if this node is a parameter and needs constrained value
     if param_info.parameter_ids.contains(&node_id) && constrained_values.contains_key(&node_id) {
-        *constrained_values.get(&node_id).expect("Constrained value should exist")
+        *constrained_values
+            .get(&node_id)
+            .expect("Constrained value should exist")
     } else {
         *input_values.get(&node_id).expect("Value should exist in input_values")
     }
@@ -145,34 +147,7 @@ pub fn emit_gamma_observation(
     builder.ins().fadd(log_prob, term4)
 }
 
-/// Emit Bernoulli observation.
-///
-/// Inputs: [p]
-/// Returns: log p(observed | p)
-pub fn emit_bernoulli_observation(
-    builder: &mut FunctionBuilder,
-    inputs: &[NodeId],
-    _input_values: &FxHashMap<NodeId, Value>,
-    constrained_values: &FxHashMap<NodeId, Value>,
-    _param_info: &ParameterInfo,
-    observed: bool,
-) -> Value {
-    // Bernoulli uses constrained value for p (must be in [0,1])
-    let p = *constrained_values.get(&inputs[0]).expect("Bernoulli p should have constrained value");
-
-    // Bernoulli log PMF: x * log(p) + (1 - x) * log(1 - p)
-    let one = builder.ins().f64const(1.0);
-    let observed_val = builder.ins().f64const(if observed { 1.0 } else { 0.0 });
-    let one_minus_observed = builder.ins().f64const(if observed { 0.0 } else { 1.0 });
-    let one_minus_p = builder.ins().fsub(one, p);
-
-    let log_p = emit_log_approx(builder, p);
-    let log_one_minus_p = emit_log_approx(builder, one_minus_p);
-
-    let term1 = builder.ins().fmul(observed_val, log_p);
-    let term2 = builder.ins().fmul(one_minus_observed, log_one_minus_p);
-    builder.ins().fadd(term1, term2)
-}
+// Bernoulli is a discrete distribution and is defined in discrete.rs
 
 // These are the only prior/sample functions still in use
 pub fn emit_normal_prior_logpdf(builder: &mut FunctionBuilder, value: Value, mean: Value, std: Value) -> Value {
@@ -403,22 +378,22 @@ pub fn emit_student_t_observation(
     let diff = builder.ins().fsub(observed_val, location);
     let normalized = builder.ins().fdiv(diff, scale);
     let normalized_sq = builder.ins().fmul(normalized, normalized);
-    
+
     let one = builder.ins().f64const(1.0);
     let normalized_sq_over_nu = builder.ins().fdiv(normalized_sq, nu);
     let one_plus_term = builder.ins().fadd(one, normalized_sq_over_nu);
-    
+
     let nu_plus_one = builder.ins().fadd(nu, one);
     let neg_half_nu_plus_one = builder.ins().f64const(-0.5);
     let exponent = builder.ins().fmul(neg_half_nu_plus_one, nu_plus_one);
-    
+
     let log_term = emit_log_approx(builder, one_plus_term);
     let scaled_log = builder.ins().fmul(exponent, log_term);
-    
+
     // Add normalization terms (simplified)
     let log_scale = emit_log_approx(builder, scale);
     let neg_log_scale = builder.ins().fneg(log_scale);
-    
+
     builder.ins().fadd(scaled_log, neg_log_scale)
 }
 
@@ -586,10 +561,9 @@ pub fn emit_weibull_observation(
     let term2 = builder.ins().fmul(k_minus_1, log_x_over_lambda);
 
     // (x/λ)^k
-    let x_over_lambda_pow_k = builder.ins().call_indirect(
-        builder.ins().iconst(types::I64, shape as i64),
-        &[x_over_lambda, shape],
-    );
+    let x_over_lambda_pow_k = builder
+        .ins()
+        .call_indirect(builder.ins().iconst(types::I64, shape as i64), &[x_over_lambda, shape]);
     let neg_term3 = builder.ins().fneg(x_over_lambda_pow_k);
 
     let log_prob = builder.ins().fadd(log_k_over_lambda, term2);

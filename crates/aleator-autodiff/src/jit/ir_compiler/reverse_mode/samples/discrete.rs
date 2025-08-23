@@ -13,7 +13,7 @@
 use cranelift::prelude::*;
 use fxhash::FxHashMap;
 
-use super::super::{accumulate_gradient, emit_chain_rule_product};
+use crate::jit::ir_compiler::reverse_mode::accumulate::{accumulate_gradient, emit_chain_rule_product};
 use crate::infrastructure::ir::NodeId;
 
 /// Emit gradients for Categorical distribution sampling.

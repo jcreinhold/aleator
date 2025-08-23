@@ -1,18 +1,22 @@
 //! Direct graph-to-Cranelift compiler for automatic differentiation.
 //!
-//! This compiler generates machine code directly from computation graphs,
-//! preserving the dependency structure needed for correct reverse-mode AD.
+//! # Why Direct Compilation
+//!
+//! We compile computation graphs directly to machine code via Cranelift rather
+//! than using an interpreter or bytecode VM. This trades compilation time
+//! (~1ms) for execution speed (native performance), which is optimal for NUTS
+//! sampling where the same model executes thousands of times.
 //!
 //! # Module Structure
 //!
-//! This module is split into focused submodules following the "Simple Made Easy" principle:
-//! - `analysis`: Parameter analysis and SIMD optimization planning
+//! Following "Simple Made Easy", each module has one clear responsibility:
+//! - `partials`: Mathematical partial derivatives (shared by both modes)
+//! - `forward_mode`: Forward-mode AD for Jacobian computation
+//! - `reverse_mode`: Reverse-mode AD for gradient computation
+//! - `analysis`: Parameter analysis and SIMD optimization
 //! - `transforms`: Constraint transformations (positive, unit interval)
-//! - `forward`: Forward pass emission for value computation
-//! - `backward`: Backward pass for gradient computation
-//!
-//! Each module has a single, clear responsibility while the main module
-//! orchestrates their interaction.
+//! - `distributions`: Distribution log-PDF computations
+//! - `math`: Mathematical function approximations
 
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::expect_used)]
@@ -22,8 +26,8 @@
 mod analysis;
 mod distributions;
 mod forward_mode;
-mod gradients;
 mod math;
+mod partials;
 mod reverse_mode;
 mod transforms;
 

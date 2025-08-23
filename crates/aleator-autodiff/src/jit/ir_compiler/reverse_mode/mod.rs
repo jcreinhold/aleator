@@ -1,26 +1,34 @@
-//! Reverse-mode automatic differentiation implementation.
+//! Reverse-mode automatic differentiation.
 //!
-//! This module implements reverse-mode AD (also known as backpropagation) which
-//! efficiently computes gradients when there are many parameters and few outputs.
-//! This is the most common case in machine learning and statistical inference.
+//! # Why Reverse Mode
 //!
-//! # Algorithm
+//! We chose reverse mode for NUTS sampling because it computes gradients of a 
+//! scalar log-probability with respect to many parameters in a single backward
+//! pass. Forward mode would require one pass per parameter, making it O(n)
+//! times slower for n parameters.
 //!
-//! Reverse-mode AD operates in two phases:
-//! 1. **Forward Pass** (`forward_pass.rs`): Compute function values for all operations
-//! 2. **Backward Pass** (`backward_pass.rs`): Propagate gradients backward through the graph
+//! # Design Decisions
 //!
-//! # Module Organization
+//! We accumulate gradients in a HashMap rather than pre-allocating arrays
+//! because computation graphs often have sparse connectivity. This trades
+//! minor allocation overhead for avoiding large zero-filled arrays and
+//! simplifies handling of dynamic graph structures.
 //!
-//! - `forward_pass`: Value computation and IR generation for forward evaluation
-//! - `backward_pass`: Gradient computation and IR generation for derivative calculation
+//! # When to Use
 //!
-//! This organization mirrors the conceptual separation of the reverse-mode algorithm
-//! while keeping both phases co-located for maintainability.
+//! - MCMC sampling (many parameters → scalar log-probability)
+//! - Maximum likelihood estimation (many parameters → scalar likelihood)
+//! - Neural network training (many weights → scalar loss)
 
+pub mod accumulate;
 pub mod backward_pass;
 pub mod forward_pass;
+pub mod observations;
+pub mod samples;
 
 // Re-export the main functions for easy access
+pub use accumulate::{accumulate_gradient, emit_chain_rule_product};
 pub use backward_pass::emit_backward_pass;
 pub use forward_pass::emit_operation;
+pub use observations::*;
+pub use samples::*;
