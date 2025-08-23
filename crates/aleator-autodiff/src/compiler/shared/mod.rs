@@ -12,5 +12,5 @@ pub mod sufficient_stats;
 
 // Re-export commonly used types
 pub use ir::{Graph, Node, NodeId, OpType};
-pub use math::{MathFunction, SpecialFunction};
+// MathFunction and SpecialFunction removed - use JIT math implementations
 pub use sufficient_stats::SufficientStats;

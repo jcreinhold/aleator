@@ -4,6 +4,11 @@
 //! concurrency to detect memory leaks, race conditions, and other issues
 //! that might not appear in normal testing.
 
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+#![allow(clippy::unwrap_used)]
+
 use aleator_autodiff::compiler::shared::ir::{Constraint, GraphBuilder, OpType};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -61,7 +66,7 @@ impl MemoryTracker {
 
 /// Stress test: Continuous graph creation and destruction.
 #[test]
-#[ignore] // Run with: cargo test --test stress_test_memory test_continuous_graph_creation -- --ignored
+#[ignore = "Slow"] // Run with: cargo test --test stress_test_memory test_continuous_graph_creation -- --ignored
 fn test_continuous_graph_creation() {
     let tracker = Arc::new(MemoryTracker::new());
     let should_stop = Arc::new(AtomicBool::new(false));
@@ -269,13 +274,16 @@ fn test_memory_pressure() {
 /// Stress test: Constraint validation under pressure.
 #[test]
 fn test_constraint_validation_stress() {
-    const ITERATIONS: usize = 100000;
+    const ITERATIONS: usize = 100_000;
 
-    let constraints = [Constraint::Positive,
+    let constraints = [
+        Constraint::Positive,
         Constraint::UnitInterval,
-        Constraint::Unconstrained];
+        Constraint::Unconstrained,
+    ];
 
-    let test_values = [-1.0,
+    let test_values = [
+        -1.0,
         0.0,
         0.5,
         1.0,
@@ -284,7 +292,8 @@ fn test_constraint_validation_stress() {
         f64::MAX,
         f64::NEG_INFINITY,
         f64::INFINITY,
-        f64::NAN];
+        f64::NAN,
+    ];
 
     for i in 0..ITERATIONS {
         let constraint = &constraints[i % constraints.len()];
@@ -306,7 +315,7 @@ fn test_constraint_validation_stress() {
 
 /// Stress test: Long-running stability test.
 #[test]
-#[ignore] // Run with: cargo test --test stress_test_memory test_long_running_stability -- --ignored
+#[ignore = "Slow"] // Run with: cargo test --test stress_test_memory test_long_running_stability -- --ignored
 fn test_long_running_stability() {
     let start = Instant::now();
     let duration = Duration::from_secs(60); // Run for 1 minute

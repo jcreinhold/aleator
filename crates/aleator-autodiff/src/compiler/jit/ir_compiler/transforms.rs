@@ -9,7 +9,6 @@ use cranelift_module::Module;
 
 use crate::compiler::jit::math::{emit_exp_approx, emit_log_approx, emit_sigmoid_approx};
 use crate::compiler::jit::native_bridge::NativeFunctionIds;
-use crate::compiler::jit::stack_slot_pool::StackSlotPool;
 use crate::compiler::shared::ir::Constraint;
 
 /// Emit constraint transform using native functions or IR.
@@ -25,14 +24,15 @@ pub fn emit_constraint_transform<M: Module>(
     unconstrained: Value,
     module: &mut M,
     native_functions: Option<&NativeFunctionIds>,
-    slot_pool: &mut StackSlotPool,
 ) -> (Value, Value) {
     // Use native transforms if configured and available
     if let Some(funcs) = native_functions {
         match constraint {
             Constraint::Positive => {
-                // Get pooled stack slots for outputs
-                let (slot_value, slot_jacobian) = slot_pool.acquire_pair(builder);
+                // Create stack slots for outputs
+                let slot_value = builder.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, 8, 3)); // 8 bytes, 8-byte aligned (2^3)
+                let slot_jacobian =
+                    builder.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, 8, 3)); // 8 bytes, 8-byte aligned
 
                 // Get stack addresses
                 let addr_value = builder
@@ -48,15 +48,17 @@ pub fn emit_constraint_transform<M: Module>(
                     .ins()
                     .call(func_ref, &[unconstrained, addr_value, addr_jacobian]);
 
-                // Load results from stack
+                // Load results
                 let value = builder.ins().load(types::F64, MemFlags::trusted(), addr_value, 0);
                 let jacobian = builder.ins().load(types::F64, MemFlags::trusted(), addr_jacobian, 0);
 
                 (value, jacobian)
             }
             Constraint::UnitInterval => {
-                // Get pooled stack slots for outputs
-                let (slot_value, slot_jacobian) = slot_pool.acquire_pair(builder);
+                // Create stack slots for outputs
+                let slot_value = builder.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, 8, 3)); // 8 bytes, 8-byte aligned (2^3)
+                let slot_jacobian =
+                    builder.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, 8, 3)); // 8 bytes, 8-byte aligned
 
                 // Get stack addresses
                 let addr_value = builder
@@ -72,7 +74,7 @@ pub fn emit_constraint_transform<M: Module>(
                     .ins()
                     .call(func_ref, &[unconstrained, addr_value, addr_jacobian]);
 
-                // Load results from stack
+                // Load results
                 let value = builder.ins().load(types::F64, MemFlags::trusted(), addr_value, 0);
                 let jacobian = builder.ins().load(types::F64, MemFlags::trusted(), addr_jacobian, 0);
 
@@ -85,16 +87,15 @@ pub fn emit_constraint_transform<M: Module>(
             }
         }
     } else {
-        // Fall back to IR generation (original implementation)
+        // Fall back to IR implementation
         emit_constraint_transform_ir(builder, constraint, unconstrained)
     }
 }
 
 /// Emit constraint transform using pure IR instructions.
 ///
-/// This is the fallback implementation when native functions are not available.
-/// It generates all transformations using Cranelift IR instructions and our
-/// mathematical approximation functions.
+/// This is the fallback when native functions are not available,
+/// and useful for debugging the transform logic.
 pub fn emit_constraint_transform_ir(
     builder: &mut FunctionBuilder,
     constraint: Constraint,
@@ -102,97 +103,46 @@ pub fn emit_constraint_transform_ir(
 ) -> (Value, Value) {
     match constraint {
         Constraint::Positive => {
-            // Transform: y = exp(x)
-            // Jacobian: |dy/dx| = exp(x), so log|J| = x
-
-            // NUMERICAL STABILITY: Clamp input to prevent overflow/underflow
-            // exp(100) ≈ 2.7e43 (large but safe), exp(-100) ≈ 3.7e-44 (small but non-zero)
-            let max_val = builder.ins().f64const(100.0);
-            let min_val = builder.ins().f64const(-100.0);
-            let clamped = builder.ins().fmax(unconstrained, min_val);
-            let clamped = builder.ins().fmin(clamped, max_val);
-
-            let transformed = emit_exp_approx(builder, clamped);
-            (transformed, clamped) // log_jacobian = clamped x
+            // exp transform: constrained = exp(unconstrained)
+            // log jacobian = unconstrained
+            let constrained = emit_exp_approx(builder, unconstrained);
+            (constrained, unconstrained)
         }
         Constraint::UnitInterval => {
-            // Transform: y = sigmoid(x) = 1/(1 + exp(-x))
-            // Jacobian: |dy/dx| = sigmoid(x) * (1 - sigmoid(x))
-            // log|J| = log(sigmoid(x)) + log(1 - sigmoid(x))
+            // sigmoid transform: constrained = 1 / (1 + exp(-unconstrained))
+            // log jacobian = log(sigmoid(x) * (1 - sigmoid(x)))
+            let constrained = emit_sigmoid_approx(builder, unconstrained);
 
-            // NUMERICAL STABILITY: emit_sigmoid_approx already handles stability
-            // but we add extra guards for the log computations
-            let transformed = emit_sigmoid_approx(builder, unconstrained);
-
-            // Ensure sigmoid output is in (epsilon, 1-epsilon) for stable log
-            let epsilon = builder.ins().f64const(1e-10);
+            // Compute log jacobian
+            // log(sigmoid(x) * (1 - sigmoid(x))) = log(sigmoid(x)) + log(1 - sigmoid(x))
             let one = builder.ins().f64const(1.0);
-            let one_minus_epsilon = builder.ins().f64const(1.0 - 1e-10);
+            let one_minus_sig = builder.ins().fsub(one, constrained);
 
-            // Clamp transformed to [epsilon, 1-epsilon]
-            let clamped_y = builder.ins().fmax(transformed, epsilon);
-            let clamped_y = builder.ins().fmin(clamped_y, one_minus_epsilon);
+            let log_sig = emit_log_approx(builder, constrained);
+            let log_one_minus_sig = emit_log_approx(builder, one_minus_sig);
+            let log_jacobian = builder.ins().fadd(log_sig, log_one_minus_sig);
 
-            let one_minus_y = builder.ins().fsub(one, clamped_y);
-            let log_y = emit_log_approx(builder, clamped_y);
-            let log_one_minus_y = emit_log_approx(builder, one_minus_y);
-            let log_jacobian = builder.ins().fadd(log_y, log_one_minus_y);
-            (transformed, log_jacobian)
+            (constrained, log_jacobian)
         }
         Constraint::Unconstrained => {
-            // No transform needed, identity has jacobian = 1, log|J| = 0
+            // No transform needed
             let zero = builder.ins().f64const(0.0);
             (unconstrained, zero)
         }
     }
 }
 
-// === Native function helpers for forward mode ===
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-/// Emit native exp function call.
-pub fn emit_native_exp<M: Module>(
-    builder: &mut FunctionBuilder,
-    x: Value,
-    module: &mut M,
-    natives: &NativeFunctionIds,
-) -> Value {
-    let func_ref = module.declare_func_in_func(natives.exp, builder.func);
-    let inst = builder.ins().call(func_ref, &[x]);
-    builder.inst_results(inst)[0]
-}
-
-/// Emit native log function call.
-pub fn emit_native_log<M: Module>(
-    builder: &mut FunctionBuilder,
-    x: Value,
-    module: &mut M,
-    natives: &NativeFunctionIds,
-) -> Value {
-    let func_ref = module.declare_func_in_func(natives.log, builder.func);
-    let inst = builder.ins().call(func_ref, &[x]);
-    builder.inst_results(inst)[0]
-}
-
-/// Emit native sin function call.
-pub fn emit_native_sin<M: Module>(
-    builder: &mut FunctionBuilder,
-    x: Value,
-    module: &mut M,
-    natives: &NativeFunctionIds,
-) -> Value {
-    let func_ref = module.declare_func_in_func(natives.sin, builder.func);
-    let inst = builder.ins().call(func_ref, &[x]);
-    builder.inst_results(inst)[0]
-}
-
-/// Emit native cos function call.
-pub fn emit_native_cos<M: Module>(
-    builder: &mut FunctionBuilder,
-    x: Value,
-    module: &mut M,
-    natives: &NativeFunctionIds,
-) -> Value {
-    let func_ref = module.declare_func_in_func(natives.cos, builder.func);
-    let inst = builder.ins().call(func_ref, &[x]);
-    builder.inst_results(inst)[0]
+    #[test]
+    fn test_transform_types() {
+        // Verify constraint enum exists and has expected variants
+        assert_eq!(
+            std::mem::size_of::<Constraint>(),
+            1,
+            "Constraint should be a single byte enum"
+        );
+    }
 }

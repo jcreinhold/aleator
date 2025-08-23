@@ -67,9 +67,9 @@ deny = [
 # Certain crates/versions that will be skipped when doing duplicate detection
 skip = [
   "bitflags",
-  "criterion",
-  "criterion-plot",
   "itertools",
+  "regex-automata",
+  "regex-syntax",
   "windows-sys",
   "windows-targets",
   "windows_x86_64_gnu",

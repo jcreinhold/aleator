@@ -16,8 +16,7 @@ pub mod math;
 pub mod native_bridge;
 pub mod native_math;
 pub mod safe_ffi;
-pub mod stack_slot_pool;
+// stack_slot_pool removed - Cranelift manages its own stack slots
 
 // Re-export main backend types
 pub use ir_compiler::{DifferentiationMode, GraphCompiledGradient, IrCraneliftCompiler};
-pub use stack_slot_pool::StackSlotPool;

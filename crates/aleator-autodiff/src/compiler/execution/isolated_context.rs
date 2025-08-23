@@ -509,7 +509,7 @@ mod tests {
         let success_count = Arc::new(AtomicUsize::new(0));
         let handles: Vec<_> = (0..5)
             .map(|i| {
-                let success_count = success_count.clone();
+                let success_count = Arc::<AtomicUsize>::clone(&success_count);
                 thread::spawn(move || {
                     let guard = MemoryGuard::new(i * 100);
                     assert!(guard.is_valid());

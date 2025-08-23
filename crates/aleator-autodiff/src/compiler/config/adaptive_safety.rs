@@ -309,15 +309,16 @@ impl AdaptiveSafetyConfig {
     /// Manually set the safety level.
     pub fn set_level(&self, level: SafetyLevel) {
         if let Ok(mut current) = self.current_level.write()
-            && *current != level {
-                info!(
-                    old_level = ?*current,
-                    new_level = ?level,
-                    "Manually setting safety level"
-                );
-                *current = level;
-                self.failure_tracker.mark_change();
-            }
+            && *current != level
+        {
+            info!(
+                old_level = ?*current,
+                new_level = ?level,
+                "Manually setting safety level"
+            );
+            *current = level;
+            self.failure_tracker.mark_change();
+        }
     }
 
     /// Get performance statistics.
@@ -386,9 +387,11 @@ mod tests {
 
     #[test]
     fn test_failure_tracking() {
-        let mut adaptation_config = AdaptationConfig::default();
-        adaptation_config.failure_threshold = 2;
-        adaptation_config.auto_adapt = false; // Disable auto-adaptation for testing
+        let adaptation_config = AdaptationConfig {
+            failure_threshold: 2,
+            auto_adapt: false, // Disable auto-adaptation for testing
+            ..Default::default()
+        };
 
         let config = AdaptiveSafetyConfig::new(SafetyLevel::Production, adaptation_config);
 

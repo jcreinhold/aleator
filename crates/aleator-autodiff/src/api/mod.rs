@@ -6,9 +6,30 @@
 
 pub mod context;
 pub mod distributions;
+pub mod nuts_integration;
 pub mod values;
 
 // Re-export commonly used items
 pub use context::{ExecutionMode, GradientContext, GradientEngine};
-pub use distributions::*;
+pub use nuts_integration::NUTSAdapter;
 pub use values::Value;
+
+// Re-export continuous distribution types
+pub use distributions::{
+    Beta, Cauchy, ChiSquare, Exponential, FDistribution, Gamma, HalfCauchy, InverseGamma, Laplace, Logistic, Lognormal,
+    Normal, StudentT, Uniform, Weibull,
+};
+
+// Re-export continuous distribution factory functions
+pub use distributions::{
+    beta, cauchy, chi_square, exponential, f_distribution, gamma, half_cauchy, inverse_gamma, laplace, logistic,
+    lognormal, normal, student_t, uniform, weibull,
+};
+
+// Re-export discrete distribution types
+pub use distributions::{Bernoulli, Binomial, Categorical, DiscreteUniform, Geometric, NegativeBinomial};
+
+// Re-export discrete distribution factory functions
+pub use distributions::{
+    bernoulli, binomial, categorical, discrete_uniform, fair_coin, geometric, negative_binomial, uniform_categorical,
+};

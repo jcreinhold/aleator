@@ -17,7 +17,7 @@ use tracing::{instrument, warn};
 
 use crate::compiler::cache::weighted_lru::{EvictionPolicy, WeightedLruCache};
 use crate::compiler::graph::CompilationGraph;
-use crate::runtime::cache::ModelSignature;
+use crate::compiler::signature::ModelSignature;
 
 /// Configuration for the smart compilation cache.
 ///
@@ -536,7 +536,7 @@ mod tests {
         // Insert a graph
         let graph = create_test_compilation_graph(12345, 50.0);
         let signature = graph.signature().clone();
-        assert!(cache.insert(graph.clone()));
+        assert!(cache.insert(Arc::<CompilationGraph>::clone(&graph)));
 
         // Should be able to retrieve it
         assert_eq!(cache.len(), 1);
@@ -655,7 +655,7 @@ mod tests {
 
         let graph = create_test_compilation_graph(12345, 50.0);
         let signature = graph.signature().clone();
-        cache.insert(graph.clone());
+        cache.insert(Arc::<CompilationGraph>::clone(&graph));
 
         let removed = cache.remove(&signature).unwrap();
         assert_eq!(removed.signature(), graph.signature());
@@ -699,8 +699,8 @@ mod tests {
         let graph1 = create_test_compilation_graph(1, 100.0);
         let graph2 = create_test_compilation_graph(2, 200.0);
 
-        assert!(lru_cache.insert(graph1.clone()));
-        assert!(lru_cache.insert(graph2.clone()));
+        assert!(lru_cache.insert(Arc::<CompilationGraph>::clone(&graph1)));
+        assert!(lru_cache.insert(Arc::<CompilationGraph>::clone(&graph2)));
 
         assert!(weight_cache.insert(graph1));
         assert!(weight_cache.insert(graph2));

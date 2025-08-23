@@ -19,7 +19,6 @@ pub mod optimize;
 pub mod trace;
 
 use crate::api::GradientContext;
-use crate::compiler::runtime::cache::{FunctionCache, ModelSignature};
 use crate::compiler::shared::ir::Graph;
 
 use super::{AlgorithmConfig, DiffResult, DifferentiationAlgorithm, ModelComplexity};
@@ -72,7 +71,7 @@ pub struct ReverseModeAlgorithm {
     compiler: JitCompiler,
     optimizer: GraphOptimizer,
     executor: GradientExecutor,
-    cache: Option<FunctionCache>,
+    // cache removed - dangerous Arc<CompiledFunction> eliminated
 }
 
 impl ReverseModeAlgorithm {
@@ -97,12 +96,7 @@ impl ReverseModeAlgorithm {
             enable_profiling: false,
         };
 
-        // Create cache if enabled
-        let cache = if config.enable_caching {
-            Some(FunctionCache::new(config.max_cache_size_mb * 1024 * 1024))
-        } else {
-            None
-        };
+        // Cache removed for safety
 
         Self {
             config,
@@ -110,7 +104,7 @@ impl ReverseModeAlgorithm {
             compiler: JitCompiler::with_config(compiler_config),
             optimizer: GraphOptimizer::with_config(optimizer_config),
             executor: GradientExecutor::with_config(exec_config),
-            cache,
+            // cache removed
         }
     }
 }
@@ -148,27 +142,9 @@ impl DifferentiationAlgorithm for ReverseModeAlgorithm {
             tracing::debug!("Parameters after optimization: {:?}", params_after);
         }
 
-        // Check cache if enabled
-        if let Some(ref cache) = self.cache {
-            let signature = ModelSignature::from_graph(&trace)
-                .with_optimization_level(format!("{:?}", self.compiler.optimization_level()));
-
-            // Try to get from cache or compile
-            let compile_fn = || {
-                // Compile to machine code (graph is already optimized)
-                self.compiler.compile_graph(&trace)
-            };
-
-            // Get from cache or compile
-            match cache.get_or_compile(&signature, compile_fn) {
-                Ok(cached) => Ok((*cached).clone()),
-                Err(e) => Err(e),
-            }
-        } else {
-            // No cache - compile directly
-            let compiled = self.compiler.compile_graph(&trace)?;
-            Ok(compiled)
-        }
+        // Compile directly (no cache for safety)
+        let compiled = self.compiler.compile_graph(&trace)?;
+        Ok(compiled)
     }
 
     fn execute(&self, compiled: &Self::Compiled, params: &[f64]) -> DiffResult<(f64, Vec<f64>)> {

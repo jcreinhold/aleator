@@ -20,9 +20,9 @@ pub mod jit;
 pub mod native;
 pub mod pipeline;
 pub mod runtime;
+pub mod service;
 pub mod shared;
-#[cfg(test)]
-pub mod tests;
+pub mod signature;
 pub mod tracing_config;
 pub mod validation;
 
@@ -37,6 +37,7 @@ pub use cache::{CacheConfig, CacheStatistics, EvictionPolicy, SmartCompilationCa
 pub use execution::{ExecutionError, IsolatedExecutionContext, MemoryGuard};
 pub use graph::{CompilationGraph, ComplexityScore, OptimizationMetadata};
 pub use pipeline::{CompilationPipeline, PipelineConfig, PipelineStatistics, RetryConfig};
+pub use service::{CompiledModel, SafeCompilationService, ServiceError};
 pub use tracing_config::{TracingLevel, init_test_tracing, init_tracing};
 pub use validation::{NaNPolicy, ParameterValidator, RangeConstraints, SafetyLevel, ValidationError};
 

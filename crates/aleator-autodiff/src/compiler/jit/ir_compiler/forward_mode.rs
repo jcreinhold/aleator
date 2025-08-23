@@ -17,7 +17,7 @@ use cranelift_module::Module;
 use fxhash::FxHashMap;
 
 use crate::compiler::jit::native_bridge::NativeFunctionIds;
-use crate::compiler::jit::stack_slot_pool::StackSlotPool;
+// StackSlotPool removed - Cranelift manages its own stack slots
 use crate::compiler::shared::ir::{Graph, Node, NodeId, OpType};
 
 /// Emit forward-mode code for a computation graph.
@@ -33,7 +33,6 @@ use crate::compiler::shared::ir::{Graph, Node, NodeId, OpType};
 /// - `seed_idx`: Index of parameter to compute derivative for
 /// - `module`: JIT module for function declarations
 /// - `native_functions`: Optional native math functions
-/// - `slot_pool`: Stack slot allocator
 ///
 /// # Returns
 /// The computed log probability value
@@ -45,7 +44,6 @@ pub fn emit_forward_mode(
     seed_idx: usize,
     module: &mut impl Module,
     native_functions: Option<&NativeFunctionIds>,
-    _slot_pool: &mut StackSlotPool,
 ) -> Value {
     // Maps from NodeId to (value, derivative) pairs
     let mut values = FxHashMap::default();
@@ -299,64 +297,37 @@ fn emit_forward_operation(
 fn emit_exp_with_native(
     builder: &mut FunctionBuilder,
     x: Value,
-    module: &mut impl Module,
-    native_functions: Option<&NativeFunctionIds>,
+    _module: &mut impl Module,
+    _native_functions: Option<&NativeFunctionIds>,
 ) -> Value {
-    if let Some(natives) = native_functions {
-        super::transforms::emit_native_exp(builder, x, module, natives)
-    } else {
-        // Fallback to Cranelift's exp approximation
-        // exp(x) approximation - Cranelift doesn't have direct exp
-        // This is a placeholder - in production would use native function or better approximation
-        let zero = builder.ins().f64const(0.0);
-        builder.ins().fadd(x, zero) // Simplified placeholder
-    }
+    super::super::math::emit_exp_approx(builder, x)
 }
 
 fn emit_log_with_native(
     builder: &mut FunctionBuilder,
     x: Value,
-    module: &mut impl Module,
-    native_functions: Option<&NativeFunctionIds>,
+    _module: &mut impl Module,
+    _native_functions: Option<&NativeFunctionIds>,
 ) -> Value {
-    if let Some(natives) = native_functions {
-        super::transforms::emit_native_log(builder, x, module, natives)
-    } else {
-        // Fallback: log(x) = log2(x) * ln(2)
-        // log(x) approximation - placeholder
-        let zero = builder.ins().f64const(0.0);
-        builder.ins().fadd(x, zero) // Simplified placeholder
-    }
+    super::super::math::emit_log_approx(builder, x)
 }
 
 fn emit_sin_with_native(
     builder: &mut FunctionBuilder,
     x: Value,
-    module: &mut impl Module,
-    native_functions: Option<&NativeFunctionIds>,
+    _module: &mut impl Module,
+    _native_functions: Option<&NativeFunctionIds>,
 ) -> Value {
-    if let Some(natives) = native_functions {
-        super::transforms::emit_native_sin(builder, x, module, natives)
-    } else {
-        // sin(x) approximation - placeholder
-        let zero = builder.ins().f64const(0.0);
-        builder.ins().fadd(x, zero) // Simplified placeholder
-    }
+    super::super::math::emit_sin_approx(builder, x)
 }
 
 fn emit_cos_with_native(
     builder: &mut FunctionBuilder,
     x: Value,
-    module: &mut impl Module,
-    native_functions: Option<&NativeFunctionIds>,
+    _module: &mut impl Module,
+    _native_functions: Option<&NativeFunctionIds>,
 ) -> Value {
-    if let Some(natives) = native_functions {
-        super::transforms::emit_native_cos(builder, x, module, natives)
-    } else {
-        // cos(x) approximation - placeholder
-        let zero = builder.ins().f64const(0.0);
-        builder.ins().fadd(x, zero) // Simplified placeholder
-    }
+    super::super::math::emit_cos_approx(builder, x)
 }
 
 fn emit_pow_with_native(

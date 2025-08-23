@@ -184,7 +184,7 @@ impl CompilationPipeline {
             max_size: config.pool_max_size,
             ..Default::default()
         };
-        let context_pool = Arc::new(ExecutionContextPool::new(pool_config));
+        let context_pool = Arc::new(ExecutionContextPool::new(&pool_config));
 
         let safety_config = Arc::new(AdaptiveSafetyConfig::default());
 
@@ -204,6 +204,10 @@ impl CompilationPipeline {
     /// We first check the cache for an existing compilation, then compile
     /// if needed with retry logic. This maximizes performance while
     /// ensuring reliability.
+    ///
+    /// # Errors
+    ///
+    /// Returns `AutodiffError::Compilation` if all compilation attempts fail.
     #[instrument(skip(self, graph))]
     pub fn compile(&self, graph: &CompilationGraph) -> Result<GraphCompiledGradient, AutodiffError> {
         let start_time = Instant::now();
@@ -223,7 +227,7 @@ impl CompilationPipeline {
             }
 
             // Create gradient function from cached graph
-            return self.create_gradient_from_graph(cached_graph);
+            return self.create_gradient_from_graph(&cached_graph);
         }
 
         // Cache miss - need to compile
@@ -311,7 +315,10 @@ impl CompilationPipeline {
     }
 
     /// Create a gradient function from a cached graph.
-    fn create_gradient_from_graph(&self, graph: Arc<CompilationGraph>) -> Result<GraphCompiledGradient, AutodiffError> {
+    fn create_gradient_from_graph(
+        &self,
+        graph: &Arc<CompilationGraph>,
+    ) -> Result<GraphCompiledGradient, AutodiffError> {
         // Create a new compiler instance for isolation
         let mut compiler = IrCraneliftCompiler::default();
 
@@ -333,7 +340,7 @@ impl CompilationPipeline {
             return;
         }
 
-        let cache = self.cache.clone();
+        let cache = Arc::<SmartCompilationCache>::clone(&self.cache);
 
         std::thread::spawn(move || {
             tracing::debug!("Starting background precompilation");
@@ -347,12 +354,9 @@ impl CompilationPipeline {
             // Attempt compilation
             // Create a new compiler instance in this thread
             let mut compiler = IrCraneliftCompiler::default();
-            match compiler.compile(graph.ir_graph()) {
-                _ => {
-                    cache.insert(Arc::new(graph));
-                    tracing::info!("Background precompilation succeeded");
-                }
-            }
+            compiler.compile(graph.ir_graph());
+            cache.insert(Arc::new(graph));
+            tracing::info!("Background precompilation succeeded");
         });
     }
 

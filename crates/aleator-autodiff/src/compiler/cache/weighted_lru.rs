@@ -584,10 +584,10 @@ where
                 // Collect in LRU order (tail to head)
                 let mut candidates = Vec::new();
                 let mut current = self.tail.clone();
-                while let Some(key) = current {
-                    if let Some(node) = self.nodes.get(&key) {
+                while let Some(ref key) = current {
+                    if let Some(node) = self.nodes.get(key) {
                         candidates.push((key.clone(), node.weight));
-                        current = node.prev.clone();
+                        current.clone_from(&node.prev);
                     } else {
                         break;
                     }

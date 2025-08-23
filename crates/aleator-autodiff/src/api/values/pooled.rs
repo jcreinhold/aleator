@@ -10,7 +10,7 @@
 use std::ptr;
 
 use super::super::super::compiler::shared::ir::NodeId;
-use super::super::super::runtime::memory::arena::ArenaScope;
+// ArenaScope removed - custom allocators eliminated
 use super::Value;
 
 /// Inline storage for small expressions.
@@ -226,11 +226,9 @@ impl<'a> ScopedValue<'a> {
     }
 }
 
-/// Optimized gradient computation context using memory pools.
-pub struct PooledGradientContext {
-    /// Arena scope for this computation
-    _arena: ArenaScope,
-}
+/// Optimized gradient computation context.
+/// Custom memory pools have been removed for safety.
+pub struct PooledGradientContext {}
 
 impl Default for PooledGradientContext {
     fn default() -> Self {
@@ -239,20 +237,17 @@ impl Default for PooledGradientContext {
 }
 
 impl PooledGradientContext {
-    /// Create a new pooled context.
+    /// Create a new context.
     pub fn new() -> Self {
-        Self {
-            _arena: ArenaScope::new(),
-        }
+        Self {}
     }
 
-    /// Compute gradient with pooled memory.
+    /// Compute gradient.
     pub fn compute_with_pool<F>(f: F) -> Vec<f64>
     where
         F: FnOnce() -> Vec<f64>,
     {
-        let _ctx = Self::new();
-        // Arena will be reset when _ctx drops
+        // Memory pooling removed - use standard allocator
         f()
     }
 }

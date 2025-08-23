@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use tracing::{instrument, warn};
 
 use crate::compiler::shared::ir::Graph;
-use crate::runtime::cache::ModelSignature;
+use crate::compiler::signature::ModelSignature;
 
 /// Metadata about optimizations applied during compilation.
 ///

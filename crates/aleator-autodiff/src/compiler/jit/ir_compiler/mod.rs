@@ -37,7 +37,7 @@ use crate::compiler::jit::safe_ffi::JitFunction;
 use self::distributions::ParameterInfo;
 use crate::compiler::config::CompilerConfig;
 use crate::compiler::jit::native_bridge::{NativeFunctionIds, NativeFunctionRegistry};
-use crate::compiler::jit::stack_slot_pool::StackSlotPool;
+// StackSlotPool removed - Cranelift manages its own stack slots
 use crate::compiler::shared::ir::{Constraint, Graph, Node, NodeId};
 
 use self::analysis::{ParameterPlan, analyze_parameters, simd_threshold};
@@ -131,7 +131,7 @@ impl GraphCompiledGradient {
 pub struct IrCraneliftCompiler {
     module: JITModule,
     native_functions: Option<NativeFunctionIds>,
-    slot_pool: StackSlotPool,
+    // slot_pool removed - Cranelift manages its own stack slots
 }
 
 impl Default for IrCraneliftCompiler {
@@ -198,11 +198,10 @@ impl IrCraneliftCompiler {
             None
         };
 
-        tracing::info!("IrCraneliftCompiler::new() creating StackSlotPool");
         Self {
             module,
             native_functions,
-            slot_pool: StackSlotPool::new(),
+            // slot_pool removed - Cranelift manages its own stack slots
         }
     }
 
@@ -249,7 +248,6 @@ impl IrCraneliftCompiler {
                         unconstrained,
                         &mut self.module,
                         self.native_functions.as_ref(),
-                        &mut self.slot_pool,
                     );
                     constrained_values.insert(node_id, constrained);
 
@@ -291,8 +289,7 @@ impl IrCraneliftCompiler {
     /// Compile a computation graph with specified differentiation mode.
     #[instrument(skip_all, level = "info")]
     fn compile_with_mode(&mut self, graph: &Graph, mode: DifferentiationMode) -> GraphCompiledGradient {
-        // Clear slot pool for fresh compilation
-        self.slot_pool.clear();
+        // Slot pool removed - Cranelift manages its own stack slots
         debug!("Compiling graph with {} parameters", graph.num_parameters);
 
         // Validate and get topological order
@@ -458,7 +455,6 @@ impl IrCraneliftCompiler {
                     seed_idx,
                     &mut self.module,
                     self.native_functions.as_ref(),
-                    &mut self.slot_pool,
                 );
             }
         }

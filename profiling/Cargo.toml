@@ -17,7 +17,6 @@ tracy = ["aleator-core/tracy", "aleator/tracy"]
 [dependencies]
 aleator = { path = "../crates/aleator" }
 aleator-core = { path = "../crates/aleator-core" }
-fastrand = { workspace = true }
 num_cpus = "1.17"
 pprof = { version = "0.15.0", features = ["criterion", "flamegraph", "prost-codec"] }
 
@@ -26,40 +25,20 @@ name = "profile_metropolis_hastings"
 path = "src/bin/profile_metropolis_hastings.rs"
 
 [[bin]]
-name = "profile_quick_test"
-path = "src/bin/profile_quick_test.rs"
-
-[[bin]]
 name = "profile_scaling"
 path = "src/bin/profile_scaling.rs"
-
-[[bin]]
-name = "profile_hot_path"
-path = "src/bin/profile_hot_path.rs"
 
 [[bin]]
 name = "tune_sampling_rate"
 path = "src/bin/tune_sampling_rate.rs"
 
 [[bin]]
-name = "profile_delta_optimization"
-path = "src/bin/profile_delta_optimization.rs"
-
-[[bin]]
 name = "profile_collapsed_sampling"
 path = "src/bin/profile_collapsed_sampling.rs"
 
 [[bin]]
-name = "profile_inplace_replay"
-path = "src/bin/profile_inplace_replay.rs"
-
-[[bin]]
 name = "profile_smc"
 path = "src/bin/profile_smc.rs"
-
-[[bin]]
-name = "profile_trace_memory"
-path = "src/bin/profile_trace_memory.rs"
 
 [[bin]]
 name = "profile_adaptive_ram"
@@ -74,14 +53,6 @@ name = "profile_comparative"
 path = "src/bin/profile_comparative.rs"
 
 [[bin]]
-name = "profile_memory_allocation"
-path = "src/bin/profile_memory_allocation.rs"
-
-[[bin]]
-name = "profile_statistical_significance"
-path = "src/bin/profile_statistical_significance.rs"
-
-[[bin]]
 name = "profile_nuts_simple"
 path = "src/bin/profile_nuts_simple.rs"
 
@@ -92,7 +63,3 @@ path = "src/bin/profile_autodiff_simple.rs"
 [[bin]]
 name = "profile_autodiff_optimized"
 path = "src/bin/profile_autodiff_optimized.rs"
-
-[[bin]]
-name = "profile_nuts_fast_tree"
-path = "src/bin/profile_nuts_fast_tree.rs"

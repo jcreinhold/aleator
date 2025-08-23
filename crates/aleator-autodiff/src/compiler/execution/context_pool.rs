@@ -133,7 +133,7 @@ pub struct ExecutionContextPool {
 
 impl ExecutionContextPool {
     /// Create a new execution context pool.
-    pub fn new(config: PoolConfig) -> Self {
+    pub fn new(config: &PoolConfig) -> Self {
         let pool = Self {
             available: Arc::new(Mutex::new(VecDeque::with_capacity(config.max_size))),
             config: config.clone(),
@@ -339,7 +339,7 @@ impl ExecutionContextPool {
 
 impl Default for ExecutionContextPool {
     fn default() -> Self {
-        Self::new(PoolConfig::default())
+        Self::new(&PoolConfig::default())
     }
 }
 
@@ -356,7 +356,7 @@ mod tests {
             ..Default::default()
         };
 
-        let pool = ExecutionContextPool::new(config);
+        let pool = ExecutionContextPool::new(&config);
         let stats = pool.statistics();
 
         assert_eq!(stats.total_created, 2);
@@ -390,7 +390,7 @@ mod tests {
             ..Default::default()
         };
 
-        let pool = ExecutionContextPool::new(config);
+        let pool = ExecutionContextPool::new(&config);
 
         // Fill pool to capacity
         let guard1 = pool.acquire(None);
@@ -417,7 +417,7 @@ mod tests {
             ..Default::default()
         };
 
-        let pool = ExecutionContextPool::new(config);
+        let pool = ExecutionContextPool::new(&config);
 
         // Create and release a context
         let guard = pool.acquire(None);

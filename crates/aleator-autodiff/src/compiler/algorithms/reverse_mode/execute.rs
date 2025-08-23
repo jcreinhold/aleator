@@ -4,7 +4,6 @@
 //! with memory pooling and error handling.
 
 use std::cell::RefCell;
-use std::sync::Arc;
 
 use crate::infrastructure::errors::AutodiffError;
 
@@ -251,7 +250,7 @@ impl BatchExecutor {
     /// Returns an error if batch size exceeds executor count or execution fails.
     pub fn execute_batch(
         &self,
-        compiled: &Arc<CompiledFunction>,
+        compiled: &CompiledFunction,
         params_batch: &[Vec<f64>],
     ) -> Result<Vec<(f64, Vec<f64>)>, AutodiffError> {
         if params_batch.len() > self.executors.len() {

@@ -92,6 +92,26 @@ pub use compiler::algorithms::{
     },
 };
 
+// Re-export continuous distribution types
+pub use api::{
+    Beta, Cauchy, ChiSquare, Exponential, FDistribution, Gamma, HalfCauchy, InverseGamma, Laplace, Logistic, Lognormal,
+    Normal, StudentT, Uniform, Weibull,
+};
+
+// Re-export continuous distribution factory functions
+pub use api::{
+    beta, cauchy, chi_square, exponential, f_distribution, gamma, half_cauchy, inverse_gamma, laplace, logistic,
+    lognormal, normal, student_t, uniform, weibull,
+};
+
+// Re-export discrete distribution types
+pub use api::{Bernoulli, Binomial, Categorical, DiscreteUniform, Geometric, NegativeBinomial};
+
+// Re-export discrete distribution factory functions
+pub use api::{
+    bernoulli, binomial, categorical, discrete_uniform, fair_coin, geometric, negative_binomial, uniform_categorical,
+};
+
 // Test utilities
 #[cfg(test)]
 pub(crate) mod test_utils {

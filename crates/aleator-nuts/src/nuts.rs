@@ -10,6 +10,7 @@ use crate::{
     trajectory::{NutsDiagnostics, NutsSampler, NutsSamplingResults},
 };
 use aleator_autodiff::GradientContext;
+use aleator_autodiff::compiler::CompiledFunction;
 use aleator_core::Program;
 use aleator_linalg::ParameterVector;
 use std::sync::Arc;
@@ -210,7 +211,7 @@ fn run_parallel_chains_direct(
 
 /// Run chains sequentially using direct compilation.
 fn run_sequential_chains_direct(
-    compiled: &Arc<aleator_autodiff::compiler::CompiledFunction>,
+    compiled: &Arc<CompiledFunction>,
     config: &NutsConfig,
     dimension: usize,
 ) -> Result<Vec<NutsSamplingResults>, NutsError> {
@@ -221,7 +222,7 @@ fn run_sequential_chains_direct(
 
 /// Run a single NUTS chain using direct compilation.
 fn run_single_chain_direct(
-    compiled: &aleator_autodiff::compiler::CompiledFunction,
+    compiled: &Arc<CompiledFunction>,
     config: &NutsConfig,
     dimension: usize,
     chain_id: usize,
@@ -230,7 +231,7 @@ fn run_single_chain_direct(
 
     // Create a simple model adapter that uses the compiled gradient
     let model = DirectCompiledModel {
-        compiled: compiled.clone(),
+        compiled: Arc::clone(compiled),
         dimension,
     };
 
@@ -254,7 +255,7 @@ fn run_single_chain_direct(
 ///
 /// This is a temporary bridge until we can remove `LogProbabilityModel` entirely.
 struct DirectCompiledModel {
-    compiled: aleator_autodiff::compiler::CompiledFunction,
+    compiled: Arc<CompiledFunction>,
     dimension: usize,
 }
 

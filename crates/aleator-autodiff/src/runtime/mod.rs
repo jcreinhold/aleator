@@ -4,13 +4,11 @@
 //! gradient functions efficiently, including memory management,
 //! function caching, and execution context.
 
-pub mod cache;
+// cache module removed - dangerous Arc<CompiledFunction> eliminated
 pub mod execution;
-pub mod memory;
+pub mod memory; // Simplified - custom allocators removed
 pub mod simd;
 
 // Re-export commonly used types
-pub use cache::{CacheConfig, CacheStats, FunctionCache, ModelSignature};
 pub use execution::ExecutionContext;
-pub use memory::{ArenaScope, PoolScope, PooledValue, ValueArena, ValuePool};
 pub use simd::{AlignedBuffer, SimdGradientAccumulator};
