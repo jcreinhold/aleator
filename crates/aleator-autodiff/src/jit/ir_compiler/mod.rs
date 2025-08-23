@@ -22,6 +22,7 @@
 mod analysis;
 mod distributions;
 mod forward_mode;
+mod gradients;
 mod math;
 mod reverse_mode;
 mod transforms;

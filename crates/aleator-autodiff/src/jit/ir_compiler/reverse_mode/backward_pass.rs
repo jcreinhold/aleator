@@ -9,7 +9,7 @@ use cranelift::prelude::*;
 use fxhash::FxHashMap;
 
 use crate::infrastructure::ir::{Constraint, Graph, Node, NodeId, OpType};
-use crate::jit::ir_compiler::distributions;
+use crate::jit::ir_compiler::gradients::{self, accumulate_gradient};
 use crate::jit::ir_compiler::math::{
     emit_cos_approx, emit_digamma_approx, emit_exp_approx, emit_log_approx, emit_sigmoid_approx, emit_sin_approx,
     emit_trigamma_approx,
@@ -188,13 +188,13 @@ fn get_input_values(
     inputs
         .iter()
         .map(|&id| {
-            // For prior operations, use the same value selection as forward pass
+            // For sample operations, use the same value selection as forward pass
             if matches!(
                 op,
-                OpType::GammaPriorLogPdf
-                    | OpType::BetaPriorLogPdf
-                    | OpType::NormalPriorLogPdf
-                    | OpType::UniformPriorLogPdf
+                OpType::GammaSampleLogPdf
+                    | OpType::BetaSampleLogPdf
+                    | OpType::NormalSampleLogPdf
+                    | OpType::UniformSampleLogPdf
             ) {
                 // Use constrained values for parameters, regular for others
                 if param_transforms.values().any(|_| true) && constrained_values.contains_key(&id) {
@@ -504,7 +504,7 @@ fn propagate_operation_gradients(
         }
 
         // Distribution operations - observed value is constant, gradient w.r.t. parameters
-        OpType::NormalLogPdf { observed } => {
+        OpType::NormalObservationLogPdf { observed } => {
             // inputs[0] is mean, inputs[1] is std
             let observed_val = builder.ins().f64const(*observed);
             let mean = input_vals[0];
@@ -528,7 +528,7 @@ fn propagate_operation_gradients(
             let grad_std = builder.ins().fmul(grad, grad_std);
             accumulate_gradient(node_grads, inputs[1], grad_std, builder);
         }
-        OpType::GammaLogPdf { observed } => {
+        OpType::GammaObservationLogPdf { observed } => {
             // inputs[0] is shape, inputs[1] is rate
             let observed_val = builder.ins().f64const(*observed);
             let shape = input_vals[0];
@@ -549,7 +549,7 @@ fn propagate_operation_gradients(
             let grad_rate = builder.ins().fmul(grad, grad_rate);
             accumulate_gradient(node_grads, inputs[1], grad_rate, builder);
         }
-        OpType::BetaLogPdf { observed } => {
+        OpType::BetaObservationLogPdf { observed } => {
             // inputs[0] is alpha, inputs[1] is beta
             let observed_val = builder.ins().f64const(*observed);
             let alpha = input_vals[0];
@@ -575,7 +575,7 @@ fn propagate_operation_gradients(
             let grad_beta = builder.ins().fmul(grad, grad_beta);
             accumulate_gradient(node_grads, inputs[1], grad_beta, builder);
         }
-        OpType::BernoulliLogPmf { observed } => {
+        OpType::BernoulliObservationLogPmf { observed } => {
             // inputs[0] is p
             let obs = builder.ins().f64const(if *observed { 1.0 } else { 0.0 });
             let p = input_vals[0];
@@ -591,48 +591,47 @@ fn propagate_operation_gradients(
             let grad_contrib = builder.ins().fmul(grad, derivative);
             accumulate_gradient(node_grads, inputs[0], grad_contrib, builder);
         }
-        OpType::UniformLogPdf { .. } => {
+        OpType::UniformObservationLogPdf { .. } => {
             // Uniform distribution has zero gradient w.r.t. its value
             // (derivative of indicator function is 0 almost everywhere)
         }
 
-        // Prior operations
-        OpType::NormalPriorLogPdf => {
-            distributions::emit_normal_prior_logpdf_grad(
+        // Sample operations
+        OpType::NormalSampleLogPdf => {
+            gradients::emit_normal_sample_grad(
                 builder,
-                input_vals[0],
-                input_vals[1],
-                input_vals[2],
+                input_vals[0], // param_value
+                input_vals[1], // mean
+                input_vals[2], // std
                 grad,
                 inputs,
                 node_grads,
             );
         }
-        OpType::GammaPriorLogPdf => {
-            distributions::emit_gamma_prior_logpdf_grad(
+        OpType::GammaSampleLogPdf => {
+            gradients::emit_gamma_sample_grad(
                 builder,
-                input_vals[0],
-                input_vals[1],
-                input_vals[2],
+                input_vals[0], // param_value
+                input_vals[1], // shape
+                input_vals[2], // rate
                 grad,
                 inputs,
                 node_grads,
             );
         }
-        OpType::BetaPriorLogPdf => {
-            distributions::emit_beta_prior_logpdf_grad(
+        OpType::BetaSampleLogPdf => {
+            gradients::emit_beta_sample_grad(
                 builder,
-                input_vals[0],
-                input_vals[1],
-                input_vals[2],
+                input_vals[0], // param_value
+                input_vals[1], // alpha
+                input_vals[2], // beta
                 grad,
                 inputs,
                 node_grads,
             );
         }
-        OpType::UniformPriorLogPdf => {
-            // Uniform distribution has zero gradient w.r.t. all parameters
-            // No gradient to propagate
+        OpType::UniformSampleLogPdf => {
+            gradients::emit_uniform_sample_grad(builder, grad, inputs, node_grads);
         }
 
         OpType::Factor => {
@@ -646,20 +645,247 @@ fn propagate_operation_gradients(
             // For now, don't propagate gradients
             // TODO: Implement gradients for these operations
         }
-    }
-}
 
-/// Helper to accumulate gradient contributions.
-fn accumulate_gradient(
-    node_grads: &mut FxHashMap<NodeId, Value>,
-    node_id: NodeId,
-    grad_contrib: Value,
-    builder: &mut FunctionBuilder,
-) {
-    node_grads
-        .entry(node_id)
-        .and_modify(|existing| {
-            *existing = builder.ins().fadd(*existing, grad_contrib);
-        })
-        .or_insert(grad_contrib);
+        // Continuous Distribution Observation Gradients
+        OpType::ExponentialObservationLogPdf { observed } => {
+            let observed_val = builder.ins().f64const(*observed);
+            gradients::emit_exponential_observation_grad(
+                builder,
+                input_vals[0],
+                observed_val,
+                grad,
+                inputs,
+                node_grads,
+            );
+        }
+        OpType::LognormalObservationLogPdf { observed } => {
+            let observed_val = builder.ins().f64const(*observed);
+            gradients::emit_lognormal_observation_grad(
+                builder,
+                input_vals[0],
+                input_vals[1],
+                observed_val,
+                grad,
+                inputs,
+                node_grads,
+            );
+        }
+        OpType::LaplaceObservationLogPdf { observed } => {
+            let observed_val = builder.ins().f64const(*observed);
+            gradients::emit_laplace_observation_grad(
+                builder,
+                input_vals[0],
+                input_vals[1],
+                observed_val,
+                grad,
+                inputs,
+                node_grads,
+            );
+        }
+        OpType::CauchyObservationLogPdf { observed } => {
+            let observed_val = builder.ins().f64const(*observed);
+            gradients::emit_cauchy_observation_grad(
+                builder,
+                input_vals[0],
+                input_vals[1],
+                observed_val,
+                grad,
+                inputs,
+                node_grads,
+            );
+        }
+        OpType::StudentTObservationLogPdf { observed } => {
+            let observed_val = builder.ins().f64const(*observed);
+            gradients::emit_student_t_observation_grad(
+                builder,
+                input_vals[0],
+                input_vals[1],
+                input_vals[2],
+                observed_val,
+                grad,
+                inputs,
+                node_grads,
+            );
+        }
+        OpType::InverseGammaObservationLogPdf { observed } => {
+            let observed_val = builder.ins().f64const(*observed);
+            gradients::emit_inverse_gamma_observation_grad(
+                builder,
+                input_vals[0],
+                input_vals[1],
+                observed_val,
+                grad,
+                inputs,
+                node_grads,
+            );
+        }
+        OpType::HalfCauchyObservationLogPdf { observed } => {
+            let observed_val = builder.ins().f64const(*observed);
+            gradients::emit_half_cauchy_observation_grad(
+                builder,
+                input_vals[0],
+                observed_val,
+                grad,
+                inputs,
+                node_grads,
+            );
+        }
+        OpType::ChiSquareObservationLogPdf { observed } => {
+            let observed_val = builder.ins().f64const(*observed);
+            gradients::emit_chi_square_observation_grad(builder, input_vals[0], observed_val, grad, inputs, node_grads);
+        }
+
+        // Discrete Distribution Observation Gradients
+        OpType::CategoricalObservationLogPmf { observed: _ } => {
+            gradients::emit_categorical_observation_grad(
+                builder,
+                input_vals[0], // Pre-selected log probability
+                grad,
+                inputs,
+                node_grads,
+            );
+        }
+        OpType::BinomialObservationLogPmf { observed } => {
+            gradients::emit_binomial_observation_grad(
+                builder,
+                input_vals[0], // n
+                input_vals[1], // p
+                *observed,
+                grad,
+                inputs,
+                node_grads,
+            );
+        }
+        OpType::GeometricObservationLogPmf { observed } => {
+            gradients::emit_geometric_observation_grad(
+                builder,
+                input_vals[0], // p
+                *observed,
+                grad,
+                inputs,
+                node_grads,
+            );
+        }
+        OpType::DiscreteUniformObservationLogPmf { observed: _ } => {
+            gradients::emit_discrete_uniform_observation_grad(
+                builder,
+                input_vals[0], // low
+                input_vals[1], // high
+                grad,
+                inputs,
+                node_grads,
+            );
+        }
+        OpType::NegativeBinomialObservationLogPmf { observed } => {
+            gradients::emit_negative_binomial_observation_grad(
+                builder,
+                input_vals[0], // r
+                input_vals[1], // p
+                *observed,
+                grad,
+                inputs,
+                node_grads,
+            );
+        }
+
+        // TODO: Implement remaining observation distributions
+        OpType::LogisticObservationLogPdf { .. }
+        | OpType::WeibullObservationLogPdf { .. }
+        | OpType::FDistributionObservationLogPdf { .. } => {
+            // These need more complex gradient implementations
+            // For now, don't propagate gradients (placeholder)
+        }
+
+        // Sample distribution gradients - now implemented!
+        OpType::ExponentialSampleLogPdf => {
+            gradients::emit_exponential_sample_grad(
+                builder,
+                input_vals[1], // rate
+                grad,
+                inputs,
+                node_grads,
+            );
+        }
+        OpType::LognormalSampleLogPdf => {
+            gradients::emit_lognormal_sample_grad(
+                builder,
+                input_vals[0], // param_value
+                input_vals[1], // mu
+                input_vals[2], // sigma
+                grad,
+                inputs,
+                node_grads,
+            );
+        }
+        OpType::LaplaceSampleLogPdf => {
+            gradients::emit_laplace_sample_grad(
+                builder,
+                input_vals[0], // param_value
+                input_vals[1], // location
+                input_vals[2], // scale
+                grad,
+                inputs,
+                node_grads,
+            );
+        }
+        OpType::CauchySampleLogPdf => {
+            gradients::emit_cauchy_sample_grad(
+                builder,
+                input_vals[0], // param_value
+                input_vals[1], // location
+                input_vals[2], // scale
+                grad,
+                inputs,
+                node_grads,
+            );
+        }
+        OpType::StudentTSampleLogPdf => {
+            gradients::emit_student_t_sample_grad(
+                builder,
+                input_vals[0], // param_value
+                input_vals[1], // nu
+                input_vals[2], // location
+                input_vals[3], // scale
+                grad,
+                inputs,
+                node_grads,
+            );
+        }
+        OpType::InverseGammaSampleLogPdf => {
+            gradients::emit_inverse_gamma_sample_grad(
+                builder,
+                input_vals[0], // param_value
+                input_vals[1], // shape
+                input_vals[2], // scale
+                grad,
+                inputs,
+                node_grads,
+            );
+        }
+        OpType::HalfCauchySampleLogPdf => {
+            gradients::emit_half_cauchy_sample_grad(
+                builder,
+                input_vals[0], // param_value
+                input_vals[1], // scale
+                grad,
+                inputs,
+                node_grads,
+            );
+        }
+        OpType::ChiSquareSampleLogPdf => {
+            gradients::emit_chi_square_sample_grad(
+                builder,
+                input_vals[0], // param_value
+                input_vals[1], // nu
+                grad,
+                inputs,
+                node_grads,
+            );
+        }
+        // TODO: Implement remaining sample distributions
+        OpType::LogisticSampleLogPdf | OpType::WeibullSampleLogPdf | OpType::FDistributionSampleLogPdf => {
+            // These need more complex mathematical derivatives
+            // For now, don't propagate gradients (placeholder)
+        }
+    }
 }

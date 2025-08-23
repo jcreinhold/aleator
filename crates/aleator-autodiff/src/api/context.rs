@@ -477,7 +477,7 @@ impl GradientContext {
                     match dist_type {
                         "Normal" if param_nodes.len() >= 2 => {
                             let log_prob = builder.add_operation(
-                                OpType::NormalPriorLogPdf,
+                                OpType::NormalSampleLogPdf,
                                 vec![value_id, param_nodes[0], param_nodes[1]],
                             );
                             // Mark as log PDF term for accumulation
@@ -613,26 +613,26 @@ impl GradientContext {
 
         match dist_type {
             "Normal" if param_nodes.len() >= 2 => {
-                let prior_logpdf = OpType::NormalPriorLogPdf;
-                let log_pdf = builder.add_operation(prior_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
+                let sample_logpdf = OpType::NormalSampleLogPdf;
+                let log_pdf = builder.add_operation(sample_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
                 // Mark as log PDF term for accumulation, not as a direct output
                 builder.mark_as_log_pdf_term(log_pdf);
             }
             "Gamma" if param_nodes.len() >= 2 => {
-                let prior_logpdf = OpType::GammaPriorLogPdf;
-                let log_pdf = builder.add_operation(prior_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
+                let sample_logpdf = OpType::GammaSampleLogPdf;
+                let log_pdf = builder.add_operation(sample_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
                 // Mark as log PDF term for accumulation, not as a direct output
                 builder.mark_as_log_pdf_term(log_pdf);
             }
             "Beta" if param_nodes.len() >= 2 => {
-                let prior_logpdf = OpType::BetaPriorLogPdf;
-                let log_pdf = builder.add_operation(prior_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
+                let sample_logpdf = OpType::BetaSampleLogPdf;
+                let log_pdf = builder.add_operation(sample_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
                 // Mark as log PDF term for accumulation, not as a direct output
                 builder.mark_as_log_pdf_term(log_pdf);
             }
             "Uniform" if param_nodes.len() >= 2 => {
-                let prior_logpdf = OpType::UniformPriorLogPdf;
-                let log_pdf = builder.add_operation(prior_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
+                let sample_logpdf = OpType::UniformSampleLogPdf;
+                let log_pdf = builder.add_operation(sample_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
                 // Mark as log PDF term for accumulation, not as a direct output
                 builder.mark_as_log_pdf_term(log_pdf);
             }
@@ -641,8 +641,8 @@ impl GradientContext {
                 // Use a uniform prior on [0, 1]
                 let zero_node = builder.add_constant(0.0);
                 let one_node = builder.add_constant(1.0);
-                let prior_logpdf = OpType::UniformPriorLogPdf;
-                let log_pdf = builder.add_operation(prior_logpdf, vec![param_node_id, zero_node, one_node]);
+                let sample_logpdf = OpType::UniformSampleLogPdf;
+                let log_pdf = builder.add_operation(sample_logpdf, vec![param_node_id, zero_node, one_node]);
                 // Mark as log PDF term for accumulation
                 builder.mark_as_log_pdf_term(log_pdf);
             }
@@ -650,8 +650,8 @@ impl GradientContext {
                 // Default: Standard normal prior
                 let mean_node = builder.add_constant(0.0);
                 let std_node = builder.add_constant(1.0);
-                let prior_logpdf = OpType::NormalPriorLogPdf;
-                let log_pdf = builder.add_operation(prior_logpdf, vec![param_node_id, mean_node, std_node]);
+                let sample_logpdf = OpType::NormalSampleLogPdf;
+                let log_pdf = builder.add_operation(sample_logpdf, vec![param_node_id, mean_node, std_node]);
                 // Mark as log PDF term for accumulation
                 builder.mark_as_log_pdf_term(log_pdf);
             }
@@ -684,11 +684,11 @@ impl GradientContext {
 
         // Create observation operation
         let op = match dist_type {
-            "Normal" if inputs.len() >= 2 => OpType::NormalLogPdf { observed: value },
-            "Gamma" if inputs.len() >= 2 => OpType::GammaLogPdf { observed: value },
-            "Beta" if inputs.len() >= 2 => OpType::BetaLogPdf { observed: value },
-            "Bernoulli" if !inputs.is_empty() => OpType::BernoulliLogPmf { observed: value != 0.0 },
-            "Uniform" if inputs.len() >= 2 => OpType::UniformLogPdf { observed: value },
+            "Normal" if inputs.len() >= 2 => OpType::NormalObservationLogPdf { observed: value },
+            "Gamma" if inputs.len() >= 2 => OpType::GammaObservationLogPdf { observed: value },
+            "Beta" if inputs.len() >= 2 => OpType::BetaObservationLogPdf { observed: value },
+            "Bernoulli" if !inputs.is_empty() => OpType::BernoulliObservationLogPmf { observed: value != 0.0 },
+            "Uniform" if inputs.len() >= 2 => OpType::UniformObservationLogPdf { observed: value },
             _ => {
                 return Err(ContextError::Custom(format!(
                     "Unsupported distribution type: {dist_type}"

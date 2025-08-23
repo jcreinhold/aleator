@@ -973,6 +973,7 @@ pub fn emit_log1p(builder: &mut FunctionBuilder, x: Value) -> Value {
 ///
 /// Used for transforming probability parameters to unconstrained space.
 /// Handles edge cases near 0 and 1 gracefully.
+#[allow(dead_code)]
 pub fn emit_logit(builder: &mut FunctionBuilder, p: Value) -> Value {
     let one = builder.ins().f64const(1.0);
     let one_minus_p = builder.ins().fsub(one, p);
@@ -984,6 +985,7 @@ pub fn emit_logit(builder: &mut FunctionBuilder, p: Value) -> Value {
 ///
 /// Uses `log1p_exp` to avoid numerical issues with large |x|.
 /// Much more stable than naive 1/(1+exp(-x)) computation.
+#[allow(dead_code)]
 pub fn emit_inv_logit(builder: &mut FunctionBuilder, x: Value) -> Value {
     let neg_x = builder.ins().fneg(x);
     let log1p_exp_neg_x = emit_log1p_exp(builder, neg_x);
