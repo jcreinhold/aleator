@@ -9,7 +9,7 @@ use crate::{
     dynamics::LogProbabilityModel,
     trajectory::{NutsDiagnostics, NutsSampler, NutsSamplingResults},
 };
-use aleator_autodiff::CompiledFunction;
+use aleator_autodiff::CompilationGraph;
 use aleator_autodiff::GradientContext;
 use aleator_core::Program;
 use aleator_linalg::ParameterVector;

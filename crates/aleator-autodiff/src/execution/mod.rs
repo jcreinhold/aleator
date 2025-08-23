@@ -1,12 +1,12 @@
 //! Safe execution management for compiled functions.
 //!
-//! This module provides isolated execution contexts with owned memory,
+//! This module provides thread-local execution with isolated memory,
 //! ensuring memory safety during gradient computation.
 
-pub mod context;
 pub mod executor;
+pub mod thread_local;
 pub mod validator;
 
-pub use context::{ExecutionError, IsolatedExecutionContext, MemoryGuard};
 pub use executor::{ExecutionConfig, GradientExecutor};
+pub use thread_local::{ThreadLocalStats, clear_cache, execute, get_stats};
 pub use validator::{ParameterValidator, ValidationError};

@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use aleator_autodiff::{CompiledFunction, GradientContext, ReverseModeAlgorithm, ReverseModeConfig};
+use aleator_autodiff::{CompilationGraph, GradientContext, ReverseModeAlgorithm, ReverseModeConfig};
 use aleator_core::Program;
 use aleator_linalg::ParameterVector;
 
@@ -33,7 +33,9 @@ pub struct NUTSAutodiffAdapter<P: Program<GradientContext> + Clone + Send + Sync
     /// The probabilistic program to be sampled
     program: P,
     /// Compiled gradient function
-    compiled: Arc<CompiledFunction>,
+    compiled: Arc<CompilationGraph>,
+    /// Algorithm for executing the compiled function
+    algorithm: ReverseModeAlgorithm,
     /// Parameter dimension
     dimension: usize,
     /// Strategy used for differentiation
@@ -123,9 +125,19 @@ impl<P: Program<GradientContext> + Clone + Send + Sync + 'static> NUTSAutodiffAd
 
         let compiled = Arc::new(compiled);
 
+        // Keep the algorithm for execution
+        let algorithm = match selected_strategy {
+            AutodiffStrategy::ReverseMode | AutodiffStrategy::TapeBased => {
+                let config = ReverseModeConfig::default();
+                ReverseModeAlgorithm::new(config)
+            }
+            AutodiffStrategy::Auto => unreachable!("Auto should be resolved above"),
+        };
+
         Self {
             program,
             compiled,
+            algorithm,
             dimension: actual_dimension,
             strategy: selected_strategy,
         }
@@ -194,8 +206,11 @@ where
         );
 
         // Compute log probability and gradients using compiled function
-        tracing::debug!("About to call compiled.compute() for NUTS gradient");
-        let (log_prob, gradients) = self.compiled.compute(params);
+        tracing::debug!("About to call algorithm.execute() for NUTS gradient");
+        let (log_prob, gradients) = self
+            .algorithm
+            .execute(&self.compiled, params)
+            .map_err(|e| NutsError::AutodiffError(e.to_string()))?;
         tracing::debug!(
             log_prob = log_prob,
             gradients_len = gradients.len(),

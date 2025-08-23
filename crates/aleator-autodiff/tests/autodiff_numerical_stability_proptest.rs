@@ -70,7 +70,7 @@ fn test_extreme_value_exponential() {
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
-        let (_, gradients) = compiled.compute(&params);
+        let (_, gradients) = slice.execute(&compiled, &params).expect("Failed to execute");
         let gradient = gradients[0];
 
         if should_be_finite {
@@ -125,7 +125,7 @@ fn test_extreme_value_logarithm() {
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
-        let (_, gradients) = compiled.compute(&params);
+        let (_, gradients) = slice.execute(&compiled, &params).expect("Failed to execute");
         let gradient = gradients[0];
 
         // Check gradient is approximately 1/x
@@ -175,7 +175,7 @@ fn test_cancellation_error() {
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
-        let (_, gradients) = compiled.compute(&params);
+        let (_, gradients) = slice.execute(&compiled, &params).expect("Failed to execute");
         let gradient = gradients[0];
 
         // Analytical gradient: d/dx[(x+ε)² - x²] = 2(x+ε) - 2x = 2ε
@@ -221,7 +221,7 @@ fn test_absorption_error() {
     let compiled = slice.compile(graph).expect("Failed to compile");
 
     let params = vec![huge_x];
-    let (_, gradients) = compiled.compute(&params);
+    let (_, gradients) = slice.execute(&compiled, &params).expect("Failed to execute");
     let gradient = gradients[0];
 
     // Gradient of x + const with respect to x is always 1
@@ -253,7 +253,7 @@ proptest! {
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
-        let (_, gradients) = compiled.compute(&params);
+        let (_, gradients) = slice.execute(&compiled, &params).expect("Failed to execute");
         let gradient = gradients[0];
 
         // d/dx[sin(x)] = cos(x)
@@ -294,7 +294,7 @@ proptest! {
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![denominator];
-        let (_, gradients) = compiled.compute(&params);
+        let (_, gradients) = slice.execute(&compiled, &params).expect("Failed to execute");
         let gradient = gradients[0];
 
         // Gradient should be -numerator/denominator²
@@ -347,7 +347,7 @@ proptest! {
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
-        let (_, gradients) = compiled.compute(&params);
+        let (_, gradients) = slice.execute(&compiled, &params).expect("Failed to execute");
         let gradient = gradients[0];
 
         // Gradient should be 1 (identity function)
@@ -382,7 +382,7 @@ fn test_denormal_number_handling() {
     let compiled = slice.compile(graph).expect("Failed to compile");
 
     let params = vec![denormal];
-    let (_, gradients) = compiled.compute(&params);
+    let (_, gradients) = slice.execute(&compiled, &params).expect("Failed to execute");
     let gradient = gradients[0];
 
     // Gradient of x² is 2x, which for denormal x is also denormal
@@ -434,7 +434,7 @@ fn test_sigmoid_extreme_values() {
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
-        let (_, gradients) = compiled.compute(&params);
+        let (_, gradients) = slice.execute(&compiled, &params).expect("Failed to execute");
         let gradient = gradients[0];
 
         // For extreme values, gradient should be nearly zero
@@ -477,7 +477,7 @@ fn test_reciprocal_near_zero() {
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
-        let (_, gradients) = compiled.compute(&params);
+        let (_, gradients) = slice.execute(&compiled, &params).expect("Failed to execute");
         let gradient = gradients[0];
 
         // Gradient of 1/x is -1/x²

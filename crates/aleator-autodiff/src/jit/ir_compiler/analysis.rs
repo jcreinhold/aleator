@@ -10,8 +10,8 @@ use fxhash::FxHashMap;
 use std::collections::BTreeMap;
 use tracing::debug;
 
+use super::math::emit_log_approx;
 use crate::infrastructure::ir::{Constraint, Graph, NodeId};
-use crate::jit::math::emit_log_approx;
 use crate::jit::native_bridge::NativeFunctionIds;
 
 /// Describes a contiguous run of parameters with the same constraint.

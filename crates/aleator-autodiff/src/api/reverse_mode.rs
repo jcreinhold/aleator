@@ -14,10 +14,9 @@
 //! thousands of times with different parameter values.
 
 use crate::api::GradientContext;
-use crate::compilation::{GraphOptimizer, GraphTracer, OptimizerConfig};
+use crate::compilation::{CompilationGraph, GraphOptimizer, GraphTracer, OptimizerConfig};
 use crate::execution::{ExecutionConfig, GradientExecutor};
 use crate::infrastructure::ir::Graph;
-use crate::jit::{CompiledFunction, JitCompiler};
 
 /// Configuration for reverse-mode differentiation.
 #[derive(Clone, Debug)]
@@ -63,9 +62,9 @@ impl ReverseModeConfig {
 pub struct ReverseModeAlgorithm {
     config: ReverseModeConfig,
     tracer: GraphTracer,
-    compiler: JitCompiler,
     optimizer: GraphOptimizer,
     executor: GradientExecutor,
+    // JitCompiler removed - compilation now handled through GradientExecutor
     // cache removed - dangerous Arc<CompiledFunction> eliminated
 }
 
@@ -73,12 +72,6 @@ impl ReverseModeAlgorithm {
     /// Create a new reverse-mode algorithm.
     pub fn new(config: ReverseModeConfig) -> Self {
         // Configure components based on settings
-        let compiler_config = if config.enable_jit_optimization {
-            crate::infrastructure::config::CompilerConfig::fast()
-        } else {
-            crate::infrastructure::config::CompilerConfig::debug()
-        };
-
         let optimizer_config = if config.enable_jit_optimization {
             OptimizerConfig::aggressive()
         } else {
@@ -96,9 +89,9 @@ impl ReverseModeAlgorithm {
         Self {
             config,
             tracer: GraphTracer::new(),
-            compiler: JitCompiler::with_config(compiler_config),
             optimizer: GraphOptimizer::with_config(optimizer_config),
             executor: GradientExecutor::with_config(exec_config),
+            // JitCompiler removed - compilation now handled through GradientExecutor
             // cache removed
         }
     }
@@ -115,14 +108,17 @@ impl ReverseModeAlgorithm {
         Ok(graph)
     }
 
-    /// Compile the traced graph into optimized machine code.
+    /// Compile the traced graph into an optimized compilation graph.
+    ///
+    /// The actual JIT compilation happens lazily on first execution
+    /// via thread-local caching.
     ///
     /// # Errors
-    /// Returns an error if compilation fails.
+    /// Returns an error if optimization fails.
     pub fn compile(
         &mut self,
         mut trace: Graph,
-    ) -> Result<CompiledFunction, crate::infrastructure::errors::AutodiffError> {
+    ) -> Result<CompilationGraph, crate::infrastructure::errors::AutodiffError> {
         // Debug: Check parameters before optimization
         let params_before: Vec<_> = trace.parameters().collect();
         tracing::debug!("Parameters before optimization: {:?}", params_before);
@@ -140,22 +136,40 @@ impl ReverseModeAlgorithm {
             tracing::debug!("Parameters after optimization: {:?}", params_after);
         }
 
-        // Compile directly (no cache for safety)
-        let compiled = self.compiler.compile_graph(&trace)?;
-        Ok(compiled)
+        // Create compilation graph - actual JIT happens lazily
+        use crate::compilation::OptimizationMetadata;
+        use crate::infrastructure::signature::ModelSignature;
+
+        let signature = ModelSignature::from_graph(&trace, crate::infrastructure::config::OptLevel::Maximum);
+        let mut metadata = OptimizationMetadata::new();
+        if self.config.enable_jit_optimization {
+            metadata.add_pass("graph_optimization".to_string());
+        }
+
+        let compilation_graph = CompilationGraph::new(
+            signature,
+            trace,
+            metadata,
+            std::time::Duration::from_millis(0), // Compilation time tracked at JIT time
+        );
+
+        Ok(compilation_graph)
     }
 
     /// Execute the compiled function with parameters.
+    ///
+    /// Uses thread-local caching to compile on first use per thread,
+    /// then reuses the compiled function for subsequent executions.
     ///
     /// # Errors
     /// Returns an error if execution fails or parameters are invalid.
     pub fn execute(
         &self,
-        compiled: &CompiledFunction,
+        graph: &CompilationGraph,
         params: &[f64],
     ) -> Result<(f64, Vec<f64>), crate::infrastructure::errors::AutodiffError> {
-        // Execute the compiled function
-        self.executor.execute(compiled, params)
+        // Execute using thread-local caching
+        crate::execution::thread_local::execute(graph, params)
     }
 
     /// Get the name of this differentiation strategy.
@@ -163,6 +177,3 @@ impl ReverseModeAlgorithm {
         "reverse_mode"
     }
 }
-
-// Re-export CompiledFunction from compile module
-// (already exported above)

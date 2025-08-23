@@ -8,6 +8,7 @@ pub mod config;
 pub mod debug;
 pub mod errors;
 pub mod ir;
+pub mod math;
 pub mod signature;
 pub mod stats;
 pub mod tracing;

@@ -1,6 +1,4 @@
-//! Tracing stage for reverse-mode autodiff - NEW IMPLEMENTATION.
-//!
-//! This module works directly with the new IR format without any legacy conversions.
+//! Tracing stage for reverse-mode autodiff
 
 use fxhash::FxHashMap;
 

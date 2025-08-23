@@ -8,9 +8,9 @@ use cranelift::prelude::*;
 use fxhash::FxHashMap;
 use tracing::trace;
 
-use super::distributions::{self, ParameterInfo};
 use crate::infrastructure::ir::{Graph, NodeId, OpType};
-use crate::jit::math::{
+use crate::jit::ir_compiler::distributions::{self, ParameterInfo};
+use crate::jit::ir_compiler::math::{
     emit_cos_approx, emit_digamma_approx, emit_exp_approx, emit_log_approx, emit_log_gamma_approx, emit_sigmoid_approx,
     emit_sin_approx,
 };
@@ -192,10 +192,14 @@ pub fn emit_operation(
                 "Emit normal log-pdf with observed={}, mean=input_vals[0], std=input_vals[1]",
                 observed
             );
-            let observed_val = builder.ins().f64const(*observed);
-            let mean = input_vals[0];
-            let std = input_vals[1];
-            let log_pdf = distributions::emit_normal_prior_logpdf(builder, observed_val, mean, std);
+            let log_pdf = distributions::emit_normal_observation(
+                builder,
+                inputs,
+                node_values,
+                constrained_values,
+                param_info,
+                *observed,
+            );
             *log_prob = builder.ins().fadd(*log_prob, log_pdf);
             log_pdf
         }
@@ -204,10 +208,14 @@ pub fn emit_operation(
                 "Emit gamma log-pdf with observed={}, shape=input_vals[0], rate=input_vals[1]",
                 observed
             );
-            let observed_val = builder.ins().f64const(*observed);
-            let shape = input_vals[0];
-            let rate = input_vals[1];
-            let log_pdf = distributions::emit_gamma_prior_logpdf(builder, observed_val, shape, rate);
+            let log_pdf = distributions::emit_gamma_observation(
+                builder,
+                inputs,
+                node_values,
+                constrained_values,
+                param_info,
+                *observed,
+            );
             *log_prob = builder.ins().fadd(*log_prob, log_pdf);
             log_pdf
         }
@@ -216,31 +224,28 @@ pub fn emit_operation(
                 "Emit beta log-pdf with observed={}, alpha=input_vals[0], beta=input_vals[1]",
                 observed
             );
-            let observed_val = builder.ins().f64const(*observed);
-            let alpha = input_vals[0];
-            let beta = input_vals[1];
-            let log_pdf = distributions::emit_beta_prior_logpdf(builder, observed_val, alpha, beta);
+            let log_pdf = distributions::emit_beta_observation(
+                builder,
+                inputs,
+                node_values,
+                constrained_values,
+                param_info,
+                *observed,
+            );
             *log_prob = builder.ins().fadd(*log_prob, log_pdf);
             log_pdf
         }
         OpType::BernoulliLogPmf { observed } => {
-            trace!("Emit bernoulli log-pmf with observed={}, p=input_vals[0]", observed);
-            let observed_val = builder.ins().f64const(if *observed { 1.0 } else { 0.0 });
-            let p = input_vals[0];
-            let one = builder.ins().f64const(1.0);
-            let one_minus_p = builder.ins().fsub(one, p);
-
-            // log p(x | p) = x * log(p) + (1 - x) * log(1 - p)
-            let log_p = emit_log_approx(builder, p);
-            let log_one_minus_p = emit_log_approx(builder, one_minus_p);
-
-            let x_log_p = builder.ins().fmul(observed_val, log_p);
-            let one_minus_x = builder.ins().fsub(one, observed_val);
-            let one_minus_x_log_one_minus_p = builder.ins().fmul(one_minus_x, log_one_minus_p);
-
-            let log_pmf = builder.ins().fadd(x_log_p, one_minus_x_log_one_minus_p);
-            *log_prob = builder.ins().fadd(*log_prob, log_pmf);
-            log_pmf
+            let log_pdf = distributions::emit_bernoulli_observation(
+                builder,
+                inputs,
+                node_values,
+                constrained_values,
+                param_info,
+                *observed,
+            );
+            *log_prob = builder.ins().fadd(*log_prob, log_pdf);
+            log_pdf
         }
         OpType::UniformLogPdf { observed } => {
             trace!(

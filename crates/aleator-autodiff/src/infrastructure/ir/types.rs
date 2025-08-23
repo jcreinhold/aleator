@@ -28,6 +28,75 @@ pub enum Constraint {
     UnitInterval,
 }
 
+impl Constraint {
+    /// Transform from unconstrained to constrained space.
+    ///
+    /// # Why This Design
+    ///
+    /// We chose to put transforms on the Constraint enum because the transform
+    /// IS the constraint - they're the same concept. This makes the code
+    /// self-documenting: to understand a constraint, you look at Constraint.
+    ///
+    /// # Safety
+    ///
+    /// The sigmoid transform uses clamping to ensure numerical stability,
+    /// preventing exact 0 or 1 values that could cause issues downstream.
+    pub fn transform(&self, unconstrained: f64) -> f64 {
+        match self {
+            Self::Unconstrained => unconstrained,
+            Self::Positive => unconstrained.exp(),
+            Self::UnitInterval => {
+                // Use optimized sigmoid for numerical stability (clamped output)
+                crate::infrastructure::math::transforms::sigmoid_fast(unconstrained)
+            }
+        }
+    }
+
+    /// Transform with Jacobian for probability calculations.
+    ///
+    /// Returns `(constrained_value, log_jacobian)` where the log-jacobian
+    /// is used for change-of-variables corrections in probability densities.
+    ///
+    /// # Why Separate Method
+    ///
+    /// Most callers don't need the Jacobian. By separating this, we make
+    /// the common case (just transform) simple, and the complex case
+    /// (with Jacobian) explicit. The JIT compiler uses this internally
+    /// for gradient computations.
+    pub fn transform_with_jacobian(&self, unconstrained: f64) -> (f64, f64) {
+        use crate::infrastructure::math::transforms;
+        match self {
+            Self::Unconstrained => (unconstrained, 0.0),
+            Self::Positive => transforms::exp_with_jacobian(unconstrained),
+            Self::UnitInterval => transforms::sigmoid_with_jacobian(unconstrained),
+        }
+    }
+
+    /// Inverse transform from constrained to unconstrained space.
+    ///
+    /// Used for initializing NUTS/HMC samplers with user-provided constrained values.
+    ///
+    /// # Numerical Stability
+    ///
+    /// - For Positive: Clamps log output to avoid -∞
+    /// - For UnitInterval: Clamps input to (ε, 1-ε) to avoid ±∞ in logit
+    pub fn inverse_transform(&self, constrained: f64) -> f64 {
+        match self {
+            Self::Unconstrained => constrained,
+            Self::Positive => {
+                // Clamp to avoid -∞ from log(0)
+                constrained.max(1e-10).ln().max(-50.0)
+            }
+            Self::UnitInterval => {
+                // Clamp to avoid ±∞ from logit at boundaries
+                const EPSILON: f64 = 1e-7;
+                let clamped = constrained.clamp(EPSILON, 1.0 - EPSILON);
+                (clamped / (1.0 - clamped)).ln()
+            }
+        }
+    }
+}
+
 /// Prior distributions for parameters.
 #[derive(Debug, Clone)]
 pub enum Distribution {

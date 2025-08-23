@@ -8,9 +8,9 @@
 use cranelift::prelude::*;
 use fxhash::FxHashMap;
 
-use super::distributions;
 use crate::infrastructure::ir::{Constraint, Graph, Node, NodeId, OpType};
-use crate::jit::math::{
+use crate::jit::ir_compiler::distributions;
+use crate::jit::ir_compiler::math::{
     emit_cos_approx, emit_digamma_approx, emit_exp_approx, emit_log_approx, emit_sigmoid_approx, emit_sin_approx,
     emit_trigamma_approx,
 };

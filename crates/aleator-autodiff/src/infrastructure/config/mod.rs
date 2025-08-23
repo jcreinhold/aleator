@@ -2,4 +2,4 @@
 
 pub mod compiler_config;
 
-pub use compiler_config::{CompilerConfig, OptLevel, OptimizationConfig, SafetyConfig};
+pub use compiler_config::{CompilerConfig, OptLevel};

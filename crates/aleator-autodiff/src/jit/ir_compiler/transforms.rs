@@ -7,8 +7,8 @@
 use cranelift::prelude::*;
 use cranelift_module::Module;
 
+use super::math::{emit_exp_approx, emit_log_approx, emit_sigmoid_approx};
 use crate::infrastructure::ir::Constraint;
-use crate::jit::math::{emit_exp_approx, emit_log_approx, emit_sigmoid_approx};
 use crate::jit::native_bridge::NativeFunctionIds;
 
 /// Emit constraint transform using native functions or IR.

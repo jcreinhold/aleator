@@ -20,10 +20,10 @@
 // All unsafe blocks now have comprehensive safety documentation
 
 mod analysis;
-mod backward;
 mod distributions;
-mod forward;
 mod forward_mode;
+mod math;
+mod reverse_mode;
 mod transforms;
 
 use cranelift::prelude::*;
@@ -41,9 +41,8 @@ use crate::jit::native_bridge::{NativeFunctionIds, NativeFunctionRegistry};
 use crate::infrastructure::ir::{Constraint, Graph, Node, NodeId};
 
 use self::analysis::{ParameterPlan, analyze_parameters, simd_threshold};
-use self::backward::emit_backward_pass;
-use self::forward::emit_operation;
 use self::forward_mode::emit_forward_mode;
+use self::reverse_mode::{emit_backward_pass, emit_operation};
 use self::transforms::emit_constraint_transform;
 
 /// Differentiation mode for compilation.
@@ -84,6 +83,15 @@ impl GraphCompiledGradient {
 
         debug!("Computed log_prob={:.6}, gradients={:?}", log_prob, gradients);
         (log_prob, gradients)
+    }
+
+    /// Extract the internal JIT function.
+    ///
+    /// This is only used internally by the JIT module to move the function
+    /// into the registry. It consumes self to ensure the function is not
+    /// used after being moved.
+    pub(crate) fn into_jit_function(self) -> JitFunction {
+        self.gradient_fn
     }
 
     /// Compute Jacobian matrix for models with multiple outputs.
@@ -522,5 +530,12 @@ impl IrCraneliftCompiler {
             num_params: graph.num_parameters,
             mode,
         }
+    }
+
+    /// Extract the JIT module, consuming the compiler.
+    ///
+    /// This is used to transfer ownership of the module to an `OwnedJitFunction`.
+    pub(crate) fn into_module(self) -> JITModule {
+        self.module
     }
 }

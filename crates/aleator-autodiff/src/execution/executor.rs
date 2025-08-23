@@ -5,9 +5,8 @@
 
 use std::cell::RefCell;
 
+use crate::compilation::CompilationGraph;
 use crate::infrastructure::errors::AutodiffError;
-
-use crate::jit::CompiledFunction;
 
 /// Executes compiled gradient functions safely.
 ///
@@ -15,6 +14,7 @@ use crate::jit::CompiledFunction;
 /// - Memory pooling for gradient computation
 /// - Numerical validation of results
 /// - Error recovery from execution failures
+/// - Safe interaction with JIT-compiled functions
 pub struct GradientExecutor {
     /// Thread-local workspace for gradient computation.
     workspace: RefCell<Workspace>,
@@ -104,19 +104,11 @@ impl GradientExecutor {
     /// - Parameter count exceeds maximum
     /// - Execution produces NaN/Inf (if checking enabled)
     /// - Internal execution failure
-    pub fn execute(&self, compiled: &CompiledFunction, params: &[f64]) -> Result<(f64, Vec<f64>), AutodiffError> {
+    pub fn execute(&self, graph: &CompilationGraph, params: &[f64]) -> Result<(f64, Vec<f64>), AutodiffError> {
         // Validate parameter count
         if params.len() > self.config.max_parameters {
             return Err(AutodiffError::ParameterCount {
                 expected: self.config.max_parameters,
-                actual: params.len(),
-            });
-        }
-
-        // Ensure compiled function matches parameters
-        if params.len() != compiled.num_parameters() {
-            return Err(AutodiffError::ParameterCount {
-                expected: compiled.num_parameters(),
                 actual: params.len(),
             });
         }
@@ -126,14 +118,14 @@ impl GradientExecutor {
         workspace.ensure_capacity(params.len());
         workspace.reset(params.len());
 
-        // Execute the compiled function
+        // Execute using thread-local caching
         let start_time = if self.config.enable_profiling {
             Some(std::time::Instant::now())
         } else {
             None
         };
 
-        let (log_prob, gradients) = compiled.compute(params);
+        let (log_prob, gradients) = crate::execution::thread_local::execute(graph, params)?;
 
         if let Some(start) = start_time {
             let elapsed = start.elapsed();
@@ -164,7 +156,7 @@ impl GradientExecutor {
     /// Panics if the gradient buffer size doesn't match parameter count.
     pub fn execute_into(
         &self,
-        compiled: &CompiledFunction,
+        graph: &CompilationGraph,
         params: &[f64],
         gradients: &mut [f64],
     ) -> Result<f64, AutodiffError> {
@@ -174,7 +166,7 @@ impl GradientExecutor {
             "Gradient buffer size must match parameter count"
         );
 
-        let (log_prob, computed_grads) = self.execute(compiled, params)?;
+        let (log_prob, computed_grads) = self.execute(graph, params)?;
 
         // Copy gradients to provided buffer
         gradients.copy_from_slice(&computed_grads);
@@ -250,7 +242,7 @@ impl BatchExecutor {
     /// Returns an error if batch size exceeds executor count or execution fails.
     pub fn execute_batch(
         &self,
-        compiled: &CompiledFunction,
+        graph: &CompilationGraph,
         params_batch: &[Vec<f64>],
     ) -> Result<Vec<(f64, Vec<f64>)>, AutodiffError> {
         if params_batch.len() > self.executors.len() {
@@ -266,7 +258,7 @@ impl BatchExecutor {
         params_batch
             .iter()
             .zip(self.executors.iter())
-            .map(|(params, executor)| executor.execute(compiled, params))
+            .map(|(params, executor)| executor.execute(graph, params))
             .collect()
     }
 }

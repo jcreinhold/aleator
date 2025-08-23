@@ -77,7 +77,6 @@ pub mod execution; // Safe execution management
 pub mod infrastructure; // Supporting utilities
 pub mod jit; // All unsafe code isolated here
 pub mod orchestration; // High-level orchestration
-pub mod runtime; // Legacy runtime (to be cleaned up)
 
 // Public API exports (maintaining compatibility)
 pub use api::{ExecutionMode, GradientContext, GradientEngine, Value};
@@ -90,7 +89,7 @@ pub use infrastructure::stats::SufficientStats;
 pub use api::reverse_mode::{ReverseModeAlgorithm, ReverseModeConfig};
 pub use compilation::{GraphOptimizer, GraphTracer};
 pub use execution::GradientExecutor;
-pub use jit::{CompiledFunction, JitCompiler};
+// Note: JIT functionality is now internal only via thread-local execution
 
 // Re-export continuous distribution types
 pub use api::{

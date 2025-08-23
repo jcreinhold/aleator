@@ -8,7 +8,6 @@ use crate::compilation::{CompilationGraph, OptimizationMetadata, SmartCache as S
 use crate::execution::validator::SafetyLevel;
 use crate::infrastructure::ir::Graph;
 use crate::infrastructure::signature::ModelSignature;
-use crate::jit::{CompiledFunction, DifferentiationMode};
 use crate::orchestration::adaptive_safety::AdaptiveSafetyConfig;
 use std::sync::Arc;
 use std::time::Instant;
@@ -46,6 +45,7 @@ pub struct CompiledModel {
 pub struct SafeCompilationService {
     cache: Arc<SmartCompilationCache>,
     safety_config: Arc<AdaptiveSafetyConfig>,
+    algorithm: ReverseModeAlgorithm,
 }
 
 impl SafeCompilationService {
@@ -70,7 +70,14 @@ impl SafeCompilationService {
         };
         let safety_config = Arc::new(AdaptiveSafetyConfig::new(SafetyLevel::Production, adaptation_config));
 
-        Self { cache, safety_config }
+        // Create algorithm for compilation and execution
+        let algorithm = ReverseModeAlgorithm::new(ReverseModeConfig::default());
+
+        Self {
+            cache,
+            safety_config,
+            algorithm,
+        }
     }
 
     /// Compile a computation graph to a safe `CompilationGraph`.
@@ -122,46 +129,6 @@ impl SafeCompilationService {
     /// Create a fresh execution context from a compilation graph.
     /// This ensures memory isolation - each execution gets its own JIT memory.
     ///
-    /// # Errors
-    ///
-    /// Returns `ServiceError::CompilationFailed` if JIT compilation fails.
-    /// Returns `ServiceError::AutodiffError` if automatic differentiation fails.
-    #[instrument(skip(self, compilation_graph))]
-    pub fn create_execution_context(
-        &self,
-        compilation_graph: &CompilationGraph,
-        mode: DifferentiationMode,
-    ) -> Result<CompiledFunction, ServiceError> {
-        debug!("Creating fresh execution context from compilation graph");
-
-        // Create a fresh compiled function (not shared via Arc!)
-        let config = ReverseModeConfig::default();
-        let mut algorithm = ReverseModeAlgorithm::new(config);
-
-        // Compile from the IR in the compilation graph
-        let function = algorithm.compile(compilation_graph.ir_graph().clone())?;
-
-        Ok(function)
-    }
-
-    /// Legacy compile method for backward compatibility.
-    ///
-    /// # Deprecated
-    ///
-    /// This method is deprecated. Use `compile_graph` and `create_execution_context` instead
-    /// for proper memory isolation.
-    ///
-    /// # Errors
-    ///
-    /// Returns `ServiceError::CompilationFailed` if graph compilation fails.
-    #[deprecated(note = "Use compile_graph and create_execution_context for memory safety")]
-    pub fn compile(&self, graph: &Graph, _mode: DifferentiationMode) -> Result<CompiledModel, ServiceError> {
-        let compilation_graph = self.compile_graph(graph)?;
-
-        Ok(CompiledModel {
-            graph: compilation_graph,
-        })
-    }
 
     /// Execute a compiled model with parameters.
     /// Creates a fresh execution context for memory isolation.
@@ -177,12 +144,9 @@ impl SafeCompilationService {
         // Validate parameters ALWAYS (not optional for safety)
         Self::validate_parameters(parameters, safety_level)?;
 
-        // Create a fresh execution context from the compilation graph
+        // Execute using thread-local caching
         // This ensures memory isolation - no shared JIT pointers!
-        let execution_context = self.create_execution_context(&model.graph, DifferentiationMode::Reverse)?;
-
-        // Execute the function using the fresh context
-        let (log_prob, gradients) = execution_context.compute(parameters);
+        let (log_prob, gradients) = self.algorithm.execute(&model.graph, parameters)?;
 
         // Combine into result format expected by NUTS: [log_prob, grad_1, grad_2, ...]
         let mut result = Vec::with_capacity(gradients.len() + 1);
@@ -215,11 +179,9 @@ impl SafeCompilationService {
         // Validate parameters ALWAYS
         Self::validate_parameters(parameters, safety_level)?;
 
-        // Create fresh execution context
-        let execution_context = self.create_execution_context(compilation_graph, DifferentiationMode::Reverse)?;
-
-        // Execute with fresh context
-        let (log_prob, gradients) = execution_context.compute(parameters);
+        // Execute using thread-local caching
+        // Each thread gets its own compiled function on first use
+        let (log_prob, gradients) = self.algorithm.execute(compilation_graph, parameters)?;
 
         // Format result
         let mut result = Vec::with_capacity(gradients.len() + 1);

@@ -13,8 +13,6 @@ use cranelift::prelude::*;
 use cranelift_module::{FuncId, Linkage, Module};
 use fxhash::FxHashMap;
 
-use crate::jit::native::ScalarTransforms;
-
 /// Function IDs for native transform functions registered in the JIT module.
 pub struct NativeFunctionIds {
     /// exp(x) -> f64
@@ -45,35 +43,8 @@ pub struct NativeFunctionIds {
 /// Cranelift expects C ABI, but our Rust functions return tuples.
 /// These wrappers handle the conversion.
 mod wrappers {
-    use super::ScalarTransforms;
-    use crate::jit::native::BatchTransforms;
-
-    /// Safe wrapper for batch operations that validates input before calling unsafe code.
-    ///
-    /// This function provides a safe interface around the unsafe batch processing,
-    /// performing all necessary validation before delegating to the unsafe implementation.
-    fn safe_batch_operation<F>(inputs: *const f64, outputs: *mut f64, count: usize, operation: F)
-    where
-        F: FnOnce(&[f64], &mut [f64]),
-    {
-        // Validate inputs before creating slices
-        if inputs.is_null() || outputs.is_null() || count == 0 {
-            // In a real scenario, we might want to handle this more gracefully
-            // For now, we'll let the debug assertions in the unsafe code catch this
-            return;
-        }
-
-        // SAFETY: We've validated the pointers are non-null and count > 0
-        // The caller (Cranelift JIT) guarantees:
-        // - Arrays have at least `count` elements
-        // - Proper alignment for f64 access
-        // - No data races during execution
-        unsafe {
-            let input_slice = std::slice::from_raw_parts(inputs, count);
-            let output_slice = std::slice::from_raw_parts_mut(outputs, count);
-            operation(input_slice, output_slice);
-        }
-    }
+    use crate::infrastructure::math::transforms;
+    use crate::jit::safety_helpers::safe_pointer_operation;
 
     /// Wrapper for `exp_with_jacobian` that writes to output pointers.
     ///
@@ -85,7 +56,7 @@ mod wrappers {
     /// - Both pointers remain valid for the duration of this function call
     /// - No other threads are accessing the memory pointed to by these pointers
     pub extern "C" fn aleator_exp_with_jacobian(x: f64, out_value: *mut f64, out_jacobian: *mut f64) {
-        let (value, jacobian) = ScalarTransforms::exp_with_jacobian(x);
+        let (value, jacobian) = transforms::exp_with_jacobian(x);
         // SAFETY: Function contract guarantees pointers are valid and aligned
         // This is enforced by Cranelift's JIT compiler when emitting calls
         unsafe {
@@ -115,7 +86,7 @@ mod wrappers {
     /// - Both pointers remain valid for the duration of this function call
     /// - No other threads are accessing the memory pointed to by these pointers
     pub extern "C" fn aleator_sigmoid_with_jacobian(x: f64, out_value: *mut f64, out_jacobian: *mut f64) {
-        let (value, jacobian) = ScalarTransforms::sigmoid_with_jacobian(x);
+        let (value, jacobian) = transforms::sigmoid_with_jacobian(x);
         // SAFETY: Function contract guarantees pointers are valid and aligned
         // This is enforced by Cranelift's JIT compiler when emitting calls
         unsafe {
@@ -142,7 +113,7 @@ mod wrappers {
 
     /// Direct export of `sigmoid_fast`.
     pub extern "C" fn aleator_sigmoid_fast(x: f64) -> f64 {
-        ScalarTransforms::sigmoid_fast(x)
+        transforms::sigmoid_fast(x)
     }
 
     /// Batch exp processing wrapper.
@@ -156,9 +127,25 @@ mod wrappers {
     /// - `count` accurately reflects the size of both arrays
     /// - No other threads are accessing the arrays during this call
     pub extern "C" fn aleator_exp_batch(inputs: *const f64, outputs: *mut f64, count: usize) {
-        safe_batch_operation(inputs, outputs, count, |input_slice, output_slice| {
-            BatchTransforms::exp_batch(input_slice, output_slice);
-        });
+        // Use safety helper to validate pointers and create safe slices
+        let result = unsafe {
+            safe_pointer_operation(inputs, outputs, count, |input_slice, output_slice| {
+                #[cfg(feature = "simd")]
+                {
+                    aleator_simd::transforms::exp_batch(input_slice, output_slice);
+                }
+                #[cfg(not(feature = "simd"))]
+                {
+                    // Fallback to scalar implementation
+                    transforms::exp_batch_scalar(input_slice, output_slice);
+                }
+            })
+        };
+
+        // Log any safety violations in debug builds
+        if let Err(_err) = result {
+            debug_assert!(false, "aleator_exp_batch safety violation detected");
+        }
     }
 
     /// Batch sigmoid processing wrapper.
@@ -172,9 +159,25 @@ mod wrappers {
     /// - `count` accurately reflects the size of both arrays
     /// - No other threads are accessing the arrays during this call
     pub extern "C" fn aleator_sigmoid_batch(inputs: *const f64, outputs: *mut f64, count: usize) {
-        safe_batch_operation(inputs, outputs, count, |input_slice, output_slice| {
-            BatchTransforms::sigmoid_batch(input_slice, output_slice);
-        });
+        // Use safety helper to validate pointers and create safe slices
+        let result = unsafe {
+            safe_pointer_operation(inputs, outputs, count, |input_slice, output_slice| {
+                #[cfg(feature = "simd")]
+                {
+                    aleator_simd::transforms::sigmoid_batch(input_slice, output_slice);
+                }
+                #[cfg(not(feature = "simd"))]
+                {
+                    // Fallback to scalar implementation
+                    transforms::sigmoid_batch_scalar(input_slice, output_slice);
+                }
+            })
+        };
+
+        // Log any safety violations in debug builds
+        if let Err(_err) = result {
+            debug_assert!(false, "aleator_sigmoid_batch safety violation detected");
+        }
     }
 
     // Basic math functions for forward mode

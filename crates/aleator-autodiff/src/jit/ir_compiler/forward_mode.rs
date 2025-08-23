@@ -16,6 +16,7 @@ use cranelift::prelude::*;
 use cranelift_module::Module;
 use fxhash::FxHashMap;
 
+use super::math::{emit_cos_approx, emit_exp_approx, emit_log_approx, emit_sin_approx};
 use crate::jit::native_bridge::NativeFunctionIds;
 // StackSlotPool removed - Cranelift manages its own stack slots
 use crate::infrastructure::ir::{Graph, Node, NodeId, OpType};
@@ -300,7 +301,7 @@ fn emit_exp_with_native(
     _module: &mut impl Module,
     _native_functions: Option<&NativeFunctionIds>,
 ) -> Value {
-    super::super::math::emit_exp_approx(builder, x)
+    emit_exp_approx(builder, x)
 }
 
 fn emit_log_with_native(
@@ -309,7 +310,7 @@ fn emit_log_with_native(
     _module: &mut impl Module,
     _native_functions: Option<&NativeFunctionIds>,
 ) -> Value {
-    super::super::math::emit_log_approx(builder, x)
+    emit_log_approx(builder, x)
 }
 
 fn emit_sin_with_native(
@@ -318,7 +319,7 @@ fn emit_sin_with_native(
     _module: &mut impl Module,
     _native_functions: Option<&NativeFunctionIds>,
 ) -> Value {
-    super::super::math::emit_sin_approx(builder, x)
+    emit_sin_approx(builder, x)
 }
 
 fn emit_cos_with_native(
@@ -327,7 +328,7 @@ fn emit_cos_with_native(
     _module: &mut impl Module,
     _native_functions: Option<&NativeFunctionIds>,
 ) -> Value {
-    super::super::math::emit_cos_approx(builder, x)
+    emit_cos_approx(builder, x)
 }
 
 fn emit_pow_with_native(

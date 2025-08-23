@@ -1,27 +1,17 @@
-//! Graph-based distribution operations for JIT compilation.
+//! Continuous distribution IR generation for JIT compilation.
 //!
-//! This module provides distribution log PDF computations and gradient calculations
-//! that work with the graph-based compilation approach, using `NodeIds` and `HashMaps`
-//! rather than flat arrays and indices.
-
-#![allow(clippy::indexing_slicing)]
-#![allow(clippy::implicit_hasher)]
+//! This module contains Cranelift IR generation functions for continuous
+//! probability distributions including Normal, Gamma, Beta, Uniform,
+//! and others.
 
 use cranelift::prelude::*;
 use cranelift_frontend::FunctionBuilder;
 use fxhash::FxHashMap;
 use tracing::trace;
 
-use super::math::{emit_log_approx, emit_log_gamma_approx};
-use crate::infrastructure::ir::{Constraint, NodeId};
-
-/// Information about which nodes are parameters and their constraints.
-pub struct ParameterInfo {
-    /// Maps `NodeId` to parameter index for parameters
-    pub param_indices: FxHashMap<NodeId, usize>,
-    /// Maps `NodeId` to constraint for parameters
-    pub constraints: FxHashMap<NodeId, Constraint>,
-}
+use super::{ParameterInfo, get_value_for_node};
+use crate::infrastructure::ir::NodeId;
+use crate::jit::ir_compiler::math::{emit_digamma_approx, emit_log_approx, emit_log_gamma_approx};
 
 /// Emit Normal distribution log PDF for an observation.
 ///
@@ -305,30 +295,6 @@ pub fn emit_uniform_prior(
     let width = builder.ins().fsub(high, low);
     let log_width = emit_log_approx(builder, width);
     builder.ins().fneg(log_width)
-}
-
-/// Helper function to get the appropriate value for a node.
-///
-/// If the node is a parameter with a constraint, use the constrained value.
-/// Otherwise, use the regular value.
-fn get_value_for_node(
-    node_id: NodeId,
-    input_values: &FxHashMap<NodeId, Value>,
-    constrained_values: &FxHashMap<NodeId, Value>,
-    param_info: &ParameterInfo,
-) -> Value {
-    // Check if this node is a parameter with a constraint
-    if param_info.constraints.contains_key(&node_id) {
-        trace!("Using constrained value for parameter node {:?}", node_id);
-        // Use the constrained value
-        *constrained_values
-            .get(&node_id)
-            .or_else(|| input_values.get(&node_id))
-            .expect("Value must exist")
-    } else {
-        // Use the regular value
-        *input_values.get(&node_id).expect("Value must exist")
-    }
 }
 
 // =============================================================================
@@ -644,7 +610,7 @@ pub fn emit_gamma_prior_logpdf_grad(
     let log_rate = emit_log_approx(builder, rate);
     let log_value = emit_log_approx(builder, value);
     let sum = builder.ins().fadd(log_rate, log_value);
-    let digamma_shape = super::math::emit_digamma_approx(builder, shape);
+    let digamma_shape = emit_digamma_approx(builder, shape);
     let grad_shape = builder.ins().fsub(sum, digamma_shape);
     let grad_shape = builder.ins().fmul(grad, grad_shape);
     accumulate_gradient(node_grads, inputs[1], grad_shape, builder);
@@ -683,9 +649,9 @@ pub fn emit_beta_prior_logpdf_grad(
     // Gradients w.r.t. alpha and beta if they're not constants
     // d/dα log Beta(x | α, β) = log(x) - digamma(α) + digamma(α + β)
     let log_value = emit_log_approx(builder, value);
-    let digamma_alpha = super::math::emit_digamma_approx(builder, alpha);
+    let digamma_alpha = emit_digamma_approx(builder, alpha);
     let alpha_plus_beta = builder.ins().fadd(alpha, beta);
-    let digamma_sum = super::math::emit_digamma_approx(builder, alpha_plus_beta);
+    let digamma_sum = emit_digamma_approx(builder, alpha_plus_beta);
     let grad_alpha = builder.ins().fsub(log_value, digamma_alpha);
     let grad_alpha = builder.ins().fadd(grad_alpha, digamma_sum);
     let grad_alpha = builder.ins().fmul(grad, grad_alpha);
@@ -693,7 +659,7 @@ pub fn emit_beta_prior_logpdf_grad(
 
     // d/dβ log Beta(x | α, β) = log(1 - x) - digamma(β) + digamma(α + β)
     let log_one_minus_x = emit_log_approx(builder, one_minus_x);
-    let digamma_beta = super::math::emit_digamma_approx(builder, beta);
+    let digamma_beta = emit_digamma_approx(builder, beta);
     let grad_beta = builder.ins().fsub(log_one_minus_x, digamma_beta);
     let grad_beta = builder.ins().fadd(grad_beta, digamma_sum);
     let grad_beta = builder.ins().fmul(grad, grad_beta);

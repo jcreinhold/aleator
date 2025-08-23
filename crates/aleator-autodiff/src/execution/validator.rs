@@ -79,8 +79,6 @@ pub enum NaNPolicy {
     Reject,
     /// Replace NaN with specified value
     Replace(f64),
-    /// Allow NaN values to pass through (unsafe)
-    Allow,
 }
 
 impl Default for NaNPolicy {
@@ -261,9 +259,6 @@ impl ParameterValidator {
                             value = param,
                             "Non-finite value detected with replace policy"
                         );
-                    }
-                    NaNPolicy::Allow => {
-                        tracing::warn!(index = i, value = param, "Non-finite value allowed by policy");
                     }
                 }
             }
@@ -446,15 +441,6 @@ mod tests {
     }
 
     #[test]
-    fn test_nan_policy_behavior() {
-        let validator = ParameterValidator::production().with_nan_policy(NaNPolicy::Allow);
-
-        // With Allow policy, NaN should pass validation
-        // (though this is unsafe and not recommended)
-        assert!(validator.validate(&[f64::NAN]).is_ok());
-    }
-
-    #[test]
     fn test_result_validation() {
         let validator = ParameterValidator::debug().with_result_validation(true);
 
@@ -502,10 +488,6 @@ mod tests {
         // Test Replace policy (warning logged but passes validation)
         let replace_validator = ParameterValidator::production().with_nan_policy(NaNPolicy::Replace(42.0));
         assert!(replace_validator.validate(&[f64::NAN]).is_ok());
-
-        // Test Allow policy
-        let allow_validator = ParameterValidator::production().with_nan_policy(NaNPolicy::Allow);
-        assert!(allow_validator.validate(&[f64::NAN]).is_ok());
     }
 
     #[test]

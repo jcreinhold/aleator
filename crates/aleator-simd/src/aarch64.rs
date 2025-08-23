@@ -360,3 +360,78 @@ mod tests {
         }
     }
 }
+
+/// Compute exp with Jacobian for a batch using NEON.
+///
+/// For the exponential transform y = exp(x), the Jacobian is simply x.
+/// This fused operation computes both exp(x) and stores x for efficiency.
+///
+/// # Safety
+///
+/// Caller must ensure:
+/// - All slices have the same length
+/// - NEON is available (always true on ARM64)
+#[target_feature(enable = "neon")]
+#[inline]
+pub unsafe fn exp_with_jacobian_neon(inputs: &[f64], values: &mut [f64], jacobians: &mut [f64]) {
+    // Use existing exp_batch for computing exp(x)
+    super::transforms::exp_batch(inputs, values);
+
+    // For exp transform: log_jacobian = x (since d/dx exp(x) = exp(x))
+    // Copy inputs to jacobians
+    jacobians.copy_from_slice(inputs);
+}
+
+/// Compute sigmoid with Jacobian for a batch using NEON.
+///
+/// For the sigmoid transform y = 1/(1+exp(-x)), the log Jacobian is log(y * (1-y)).
+/// This fused operation computes both sigmoid(x) and its log Jacobian efficiently.
+///
+/// # Safety
+///
+/// Caller must ensure:
+/// - All slices have the same length
+/// - NEON is available (always true on ARM64)
+#[target_feature(enable = "neon")]
+#[inline]
+pub unsafe fn sigmoid_with_jacobian_neon(inputs: &[f64], values: &mut [f64], jacobians: &mut [f64]) {
+    use std::arch::aarch64::{vld1q_f64, vmulq_f64, vst1q_f64, vsubq_f64};
+
+    // First compute sigmoid(x)
+    super::transforms::sigmoid_batch(inputs, values);
+
+    // Compute log_jacobian = log(sigmoid * (1 - sigmoid)) using NEON intrinsics
+    let mut chunks_val = values.chunks_exact(2);
+    let mut chunks_jac = jacobians.chunks_exact_mut(2);
+
+    for (val_chunk, jac_chunk) in (&mut chunks_val).zip(&mut chunks_jac) {
+        // Load sigmoid values
+        let sigmoid = vld1q_f64(val_chunk.as_ptr());
+
+        // Compute sigmoid * (1 - sigmoid)
+        let one = vdupq_n_f64(1.0);
+        let one_minus_sigmoid = vsubq_f64(one, sigmoid);
+        let product = vmulq_f64(sigmoid, one_minus_sigmoid);
+
+        // Store the product back and compute logarithm
+        // Note: NEON doesn't have a native log instruction, so we extract and use scalar log
+        let mut prod_array = [0.0f64; 2];
+        vst1q_f64(prod_array.as_mut_ptr(), product);
+
+        // Compute logarithm on extracted values
+        jac_chunk[0] = prod_array[0].ln();
+        jac_chunk[1] = prod_array[1].ln();
+    }
+
+    // Handle remainder scalarly
+    let remainder_val = chunks_val.remainder();
+    let remainder_jac = chunks_jac.into_remainder();
+
+    for ((&val, jac), &remainder_v) in remainder_val
+        .iter()
+        .zip(remainder_jac.iter_mut())
+        .zip(remainder_val.iter())
+    {
+        *jac = (remainder_v * (1.0 - remainder_v)).ln();
+    }
+}

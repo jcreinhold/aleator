@@ -290,6 +290,38 @@ impl CompilationGraph {
         &self.statistics
     }
 
+    /// Get a content hash for caching purposes.
+    ///
+    /// This uses the model signature's hash which uniquely identifies the
+    /// computation graph structure.
+    pub fn content_hash(&self) -> u64 {
+        self.signature.structure_hash
+    }
+
+    /// Transform parameters from unconstrained to constrained space.
+    ///
+    /// Used for presenting samples to users in their original constrained space
+    /// after NUTS/HMC sampling (which operates in unconstrained space).
+    pub fn transform_to_constrained(&self, unconstrained: &[f64]) -> Vec<f64> {
+        unconstrained
+            .iter()
+            .zip(&self.signature.constraints)
+            .map(|(value, constraint)| constraint.transform(*value))
+            .collect()
+    }
+
+    /// Transform parameters from constrained to unconstrained space.
+    ///
+    /// Used for initializing NUTS/HMC samplers when users provide
+    /// initial values in the natural constrained space.
+    pub fn transform_to_unconstrained(&self, constrained: &[f64]) -> Vec<f64> {
+        constrained
+            .iter()
+            .zip(&self.signature.constraints)
+            .map(|(value, constraint)| constraint.inverse_transform(*value))
+            .collect()
+    }
+
     /// Estimate the memory usage of this graph.
     pub fn estimated_memory_usage(&self) -> usize {
         // Rough estimate based on graph size

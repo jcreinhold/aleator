@@ -142,19 +142,3 @@ impl CompilerConfig {
         }
     }
 }
-
-// Type aliases for backward compatibility
-/// Alias for backward compatibility - use `CompilerConfig` directly.
-pub type OptimizationConfig = CompilerConfig;
-/// Alias for backward compatibility - use `CompilerConfig` directly.
-pub type SafetyConfig = CompilerConfig;
-/// Alias for backward compatibility - use `CompilerConfig` directly.
-pub type ConfigBuilder = CompilerConfig;
-
-// Deprecated types kept to prevent compilation errors
-/// Deprecated - no longer used.
-pub type MathematicalPrecision = ();
-/// Deprecated - no longer used.
-pub type MemoryStrategy = ();
-/// Deprecated - no longer used.
-pub type ErrorHandling = bool;

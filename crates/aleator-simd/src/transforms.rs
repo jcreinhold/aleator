@@ -532,6 +532,96 @@ pub fn tanh_batch(inputs: &[f64], outputs: &mut [f64]) {
     }
 }
 
+/// Compute exp with Jacobian for a batch of values using SIMD where available.
+///
+/// For the exponential transform y = exp(x), the Jacobian is simply x.
+/// This fused operation computes both exp(x) and stores x for efficiency.
+///
+/// # Arguments
+/// * `inputs` - Input values
+/// * `values` - Output array for exp(x) values
+/// * `jacobians` - Output array for Jacobian values (will contain x)
+///
+/// # Panics
+/// Panics if array lengths don't match.
+#[inline]
+pub fn exp_with_jacobian_batch(inputs: &[f64], values: &mut [f64], jacobians: &mut [f64]) {
+    assert_eq!(inputs.len(), values.len());
+    assert_eq!(inputs.len(), jacobians.len());
+
+    #[cfg(target_arch = "aarch64")]
+    {
+        unsafe { crate::aarch64::exp_with_jacobian_neon(inputs, values, jacobians) }
+    }
+    #[cfg(target_arch = "x86_64")]
+    {
+        if is_x86_feature_detected!("avx2") {
+            unsafe { crate::x86_64::exp_with_jacobian_avx2(inputs, values, jacobians) }
+        } else {
+            exp_with_jacobian_scalar(inputs, values, jacobians);
+        }
+    }
+    #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+    {
+        exp_with_jacobian_scalar(inputs, values, jacobians);
+    }
+}
+
+/// Compute sigmoid with Jacobian for a batch of values using SIMD where available.
+///
+/// For the sigmoid transform y = 1/(1+exp(-x)), the log Jacobian is log(y * (1-y)).
+/// This fused operation computes both sigmoid(x) and its log Jacobian efficiently.
+///
+/// # Arguments
+/// * `inputs` - Input values
+/// * `values` - Output array for sigmoid(x) values
+/// * `jacobians` - Output array for log Jacobian values
+///
+/// # Panics
+/// Panics if array lengths don't match.
+#[inline]
+pub fn sigmoid_with_jacobian_batch(inputs: &[f64], values: &mut [f64], jacobians: &mut [f64]) {
+    assert_eq!(inputs.len(), values.len());
+    assert_eq!(inputs.len(), jacobians.len());
+
+    #[cfg(target_arch = "aarch64")]
+    {
+        unsafe { crate::aarch64::sigmoid_with_jacobian_neon(inputs, values, jacobians) }
+    }
+    #[cfg(target_arch = "x86_64")]
+    {
+        if is_x86_feature_detected!("avx2") {
+            unsafe { crate::x86_64::sigmoid_with_jacobian_avx2(inputs, values, jacobians) }
+        } else {
+            sigmoid_with_jacobian_scalar(inputs, values, jacobians);
+        }
+    }
+    #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+    {
+        sigmoid_with_jacobian_scalar(inputs, values, jacobians);
+    }
+}
+
+/// Scalar fallback for exp with Jacobian computation.
+#[inline]
+fn exp_with_jacobian_scalar(inputs: &[f64], values: &mut [f64], jacobians: &mut [f64]) {
+    for ((input, value), jacobian) in inputs.iter().zip(values.iter_mut()).zip(jacobians.iter_mut()) {
+        *value = input.exp();
+        *jacobian = *input; // For exp transform, jacobian = x
+    }
+}
+
+/// Scalar fallback for sigmoid with Jacobian computation.
+#[inline]
+fn sigmoid_with_jacobian_scalar(inputs: &[f64], values: &mut [f64], jacobians: &mut [f64]) {
+    for ((input, value), jacobian) in inputs.iter().zip(values.iter_mut()).zip(jacobians.iter_mut()) {
+        let sigmoid = 1.0 / (1.0 + (-input).exp());
+        *value = sigmoid;
+        // log(sigmoid * (1 - sigmoid))
+        *jacobian = (sigmoid * (1.0 - sigmoid)).ln();
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::indexing_slicing)] // Test data with known sizes
 mod tests {
