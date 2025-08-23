@@ -5,15 +5,13 @@
 
 use crate::compiler::signature::ModelSignature;
 use crate::compiler::{
-    DifferentiationAlgorithm,
-    algorithms::reverse_mode::{CompiledFunction, ReverseModeAlgorithm, ReverseModeConfig},
-    cache::SmartCompilationCache,
     config::adaptive_safety::AdaptiveSafetyConfig,
-    graph::{CompilationGraph, OptimizationMetadata},
-    jit::DifferentiationMode,
     shared::ir::Graph,
-    validation::SafetyLevel,
 };
+use crate::api::reverse_mode::{ReverseModeAlgorithm, ReverseModeConfig};
+use crate::compilation::{CompilationGraph, OptimizationMetadata, SmartCache as SmartCompilationCache};
+use crate::execution::validator::SafetyLevel;
+use crate::jit::{CompiledFunction, DifferentiationMode};
 use std::sync::Arc;
 use std::time::Instant;
 use thiserror::Error;
@@ -26,7 +24,7 @@ pub enum ServiceError {
     CompilationFailed(String),
 
     #[error("Validation error: {0}")]
-    ValidationError(#[from] crate::compiler::validation::ValidationError),
+    ValidationError(#[from] crate::execution::ValidationError),
 
     #[error("Execution error: {0}")]
     ExecutionError(String),
@@ -56,7 +54,7 @@ impl SafeCompilationService {
     /// Create a new compilation service optimized for NUTS.
     pub fn new_for_nuts() -> Self {
         // NUTS-optimized cache configuration
-        let cache_config = crate::compiler::cache::CacheConfig {
+        let cache_config = crate::compilation::CacheConfig {
             max_entries: 100,
             max_weight: 1000.0,
             eviction_policy: crate::compiler::cache::EvictionPolicy::WeightedLeastRecentlyUsed,
@@ -243,7 +241,7 @@ impl SafeCompilationService {
         for (i, &param) in parameters.iter().enumerate() {
             if param.is_nan() || (level == SafetyLevel::Paranoid && param.is_infinite()) {
                 return Err(ServiceError::ValidationError(
-                    crate::compiler::validation::ValidationError::NonFinite { index: i, value: param },
+                    crate::execution::ValidationError::NonFinite { index: i, value: param },
                 ));
             }
         }
@@ -255,7 +253,7 @@ impl SafeCompilationService {
         for (i, &result) in results.iter().enumerate() {
             if result.is_nan() || (level == SafetyLevel::Paranoid && result.is_infinite()) {
                 return Err(ServiceError::ValidationError(
-                    crate::compiler::validation::ValidationError::NonFinite {
+                    crate::execution::ValidationError::NonFinite {
                         index: i,
                         value: result,
                     },

@@ -7,6 +7,7 @@
 pub mod context;
 pub mod distributions;
 pub mod nuts_integration;
+pub mod reverse_mode;
 pub mod values;
 
 // Re-export commonly used items

@@ -3,7 +3,7 @@
 //! This module provides dynamic safety level adjustment based on
 //! performance metrics and validation failures.
 
-use crate::compiler::validation::parameter_validator::SafetyLevel;
+use crate::execution::validator::SafetyLevel;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};

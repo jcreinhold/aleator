@@ -7,7 +7,7 @@
 pub mod codegen;
 pub mod ir;
 pub mod math;
-pub mod safety_helpers;
+// safety_helpers moved to jit/safety_helpers.rs
 pub mod sufficient_stats;
 
 // Re-export commonly used types

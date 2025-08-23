@@ -32,7 +32,7 @@ use std::ops::{Add, Div, Mul, Neg, Sub};
 
 // Mathematical operation modules
 pub mod elementary;
-pub mod pooled;
+// pooled module removed - custom memory pools eliminated
 pub mod selection;
 pub mod trigonometric;
 

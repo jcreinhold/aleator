@@ -1,1 +1,0 @@
-// This file has been moved to compiler/signature.rs as part of the safety refactor.

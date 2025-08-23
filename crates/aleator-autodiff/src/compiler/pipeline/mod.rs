@@ -4,12 +4,12 @@
 //! computation graphs into executable contexts with support for
 //! parallel compilation, background precompilation, and error recovery.
 
-use crate::compiler::cache::smart_cache::SmartCompilationCache;
+use crate::compilation::SmartCache as SmartCompilationCache;
 use crate::compiler::config::adaptive_safety::AdaptiveSafetyConfig;
-use crate::compiler::execution::ExecutionContextPool;
-use crate::compiler::graph::CompilationGraph;
-use crate::compiler::jit::{GraphCompiledGradient, IrCraneliftCompiler};
-use crate::compiler::validation::parameter_validator::SafetyLevel;
+// ExecutionContextPool removed - premature optimization
+use crate::compilation::CompilationGraph;
+use crate::jit::{GraphCompiledGradient, IrCraneliftCompiler};
+// SafetyLevel import removed - validation moved to execution module
 use crate::infrastructure::errors::AutodiffError;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -161,8 +161,7 @@ pub struct CompilationPipeline {
     config: PipelineConfig,
     /// Smart compilation cache.
     cache: Arc<SmartCompilationCache>,
-    /// Execution context pool.
-    context_pool: Arc<ExecutionContextPool>,
+    // context_pool removed - premature optimization
     /// Adaptive safety configuration.
     safety_config: Arc<AdaptiveSafetyConfig>,
     /// Pipeline statistics.
@@ -172,26 +171,20 @@ pub struct CompilationPipeline {
 impl CompilationPipeline {
     /// Create a new compilation pipeline.
     pub fn new(config: PipelineConfig) -> Self {
-        let cache_config = crate::compiler::cache::CacheConfig {
+        let cache_config = crate::compilation::CacheConfig {
             max_entries: config.cache_size,
             max_weight: config.cache_max_weight,
             ..Default::default()
         };
         let cache = Arc::new(SmartCompilationCache::with_config(cache_config));
 
-        let pool_config = crate::compiler::execution::PoolConfig {
-            min_size: config.pool_min_size,
-            max_size: config.pool_max_size,
-            ..Default::default()
-        };
-        let context_pool = Arc::new(ExecutionContextPool::new(&pool_config));
+        // context_pool removed - create fresh contexts as needed
 
         let safety_config = Arc::new(AdaptiveSafetyConfig::default());
 
         Self {
             config,
             cache,
-            context_pool,
             safety_config,
             statistics: Arc::new(std::sync::RwLock::new(PipelineStatistics::default())),
         }
@@ -374,23 +367,19 @@ impl CompilationPipeline {
 
     /// Adapt to memory pressure.
     pub fn adapt_to_memory_pressure(&self, pressure: f64) {
-        // Adapt context pool size based on memory pressure
-        if pressure > 0.8 {
-            self.context_pool.adapt_size(self.config.pool_min_size);
-        } else if pressure < 0.3 {
-            self.context_pool.adapt_size(self.config.pool_max_size);
-        }
+        // context_pool removed - create fresh contexts as needed
+        // Memory pressure handled by cache eviction instead
 
         // Update safety configuration to be more conservative under pressure
         if pressure > 0.9 {
-            self.safety_config.set_level(SafetyLevel::Production);
+            self.safety_config.set_level(crate::execution::validator::SafetyLevel::Production);
         }
     }
 
     /// Clear all caches and pools.
     pub fn clear(&self) {
         self.cache.clear();
-        self.context_pool.cleanup();
+        // context_pool removed - nothing to cleanup
         self.reset_statistics();
     }
 }

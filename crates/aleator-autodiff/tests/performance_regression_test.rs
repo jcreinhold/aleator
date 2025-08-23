@@ -9,47 +9,14 @@
 
 #[cfg(test)]
 mod performance_tests {
-    use aleator_autodiff::compiler::runtime::memory::MemoryPool;
     use std::time::Instant;
 
-    /// Test that memory pool operations remain fast after safety improvements.
-    #[test]
-    fn test_memory_pool_performance() {
-        use std::sync::Arc;
-        let pool = Arc::new(MemoryPool::new());
-        let iterations = 10_000;
-
-        let start = Instant::now();
-
-        for _ in 0..iterations {
-            let workspace = pool.acquire();
-            // Simulate some work
-            let _ = workspace.gradients.capacity();
-            // WorkspaceGuard drops here - tests our improved unsafe code
-        }
-
-        let duration = start.elapsed();
-
-        // Should complete 10,000 acquisitions/releases in under 100ms
-        // This is a generous bound to catch major regressions
-        assert!(
-            duration.as_millis() < 100,
-            "Memory pool operations took {}ms, expected < 100ms",
-            duration.as_millis()
-        );
-
-        println!(
-            "Memory pool: {} operations in {}μs ({:.2}ns/op)",
-            iterations,
-            duration.as_micros(),
-            duration.as_nanos() as f64 / f64::from(iterations)
-        );
-    }
+    // Memory pool test removed - custom allocators eliminated for safety
 
     /// Test that vectorized operations maintain reasonable performance.
     #[test]
     fn test_vectorized_operation_performance() {
-        use aleator_autodiff::compiler::shared::safety_helpers::safe_vectorized_operation;
+        use aleator_autodiff::jit::safety_helpers::safe_vectorized_operation;
 
         let size = 1000;
         let iterations = 1000;
@@ -88,7 +55,7 @@ mod performance_tests {
     /// Test that pointer validation doesn't add significant overhead.
     #[test]
     fn test_pointer_validation_overhead() {
-        use aleator_autodiff::compiler::shared::safety_helpers::{verify_simd_alignment, verify_vectorized_bounds};
+        use aleator_autodiff::jit::safety_helpers::{verify_simd_alignment, verify_vectorized_bounds};
 
         let data = vec![1.0f64; 1000];
         let ptr = data.as_ptr();
@@ -124,7 +91,7 @@ mod performance_tests {
     /// Test that function pointer operations remain fast.
     #[test]
     fn test_function_pointer_performance() {
-        use aleator_autodiff::compiler::shared::safety_helpers::safe_function_transmute;
+        use aleator_autodiff::jit::safety_helpers::safe_function_transmute;
 
         // Simple test function for transmutation
         extern "C" fn test_fn(x: f64) -> f64 {
@@ -176,15 +143,13 @@ mod performance_tests {
         let start = Instant::now();
 
         for _ in 0..iterations {
-            // Test memory pool
-            let pool = Arc::new(MemoryPool::new());
-            let _workspace = pool.acquire();
+            // Memory pool test removed - custom allocators eliminated
 
             // Test vectorized operations
             let input = vec![1.0; data_size];
             let mut output = vec![0.0; data_size];
 
-            let _result = aleator_autodiff::compiler::shared::safety_helpers::safe_vectorized_operation::<_, 8>(
+            let _result = aleator_autodiff::jit::safety_helpers::safe_vectorized_operation::<_, 8>(
                 &input,
                 &mut output,
                 |inp, out| {

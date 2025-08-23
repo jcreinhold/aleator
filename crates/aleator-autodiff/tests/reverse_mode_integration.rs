@@ -10,7 +10,7 @@
 use aleator_autodiff::ReverseModeConfig;
 use aleator_autodiff::api::distributions::Normal;
 use aleator_autodiff::api::{GradientContext, GradientEngine};
-use aleator_autodiff::compiler::algorithms::{DifferentiationAlgorithm, reverse_mode::ReverseModeAlgorithm};
+use aleator_autodiff::compiler::algorithms::reverse_mode::ReverseModeAlgorithm;
 use approx::assert_relative_eq;
 use std::sync::Arc;
 

@@ -6,7 +6,6 @@
 #![allow(clippy::expect_used)] // Tests can use expect
 #![allow(clippy::indexing_slicing)] // Tests have verified bounds
 
-use aleator_autodiff::compiler::algorithms::ModelComplexity;
 use aleator_autodiff::compiler::algorithms::reverse_mode::JitCompiler;
 use aleator_autodiff::compiler::config::CompilerConfig;
 use aleator_autodiff::compiler::shared::ir::{Constraint, GraphBuilder, NodeId, OpType};
@@ -39,20 +38,7 @@ fn test_preallocation_reduces_reallocations() {
     assert_eq!(standard_graph.num_parameters, optimized_graph.num_parameters);
 }
 
-#[test]
-fn test_model_complexity_variants() {
-    // Test that ModelComplexity variants exist and can be used
-    let simple = ModelComplexity::Simple;
-    let moderate = ModelComplexity::Moderate;
-    let complex = ModelComplexity::Complex;
-    let symbolic = ModelComplexity::Symbolic;
-
-    // Just verify they can be compared
-    assert_eq!(simple, ModelComplexity::Simple);
-    assert_eq!(moderate, ModelComplexity::Moderate);
-    assert_eq!(complex, ModelComplexity::Complex);
-    assert_eq!(symbolic, ModelComplexity::Symbolic);
-}
+// test_model_complexity_variants removed - ModelComplexity enum was deleted
 
 #[test]
 fn test_optimized_builder_produces_valid_graphs() {

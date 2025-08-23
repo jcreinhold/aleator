@@ -6,7 +6,7 @@
 
 // cache module removed - dangerous Arc<CompiledFunction> eliminated
 pub mod execution;
-pub mod memory; // Simplified - custom allocators removed
+// memory module removed - using standard Vec and Box instead
 pub mod simd;
 
 // Re-export commonly used types

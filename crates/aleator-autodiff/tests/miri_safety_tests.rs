@@ -13,63 +13,9 @@
 
 #[cfg(test)]
 mod miri_safety_tests {
-    use aleator_autodiff::compiler::runtime::memory::MemoryPool;
     use approx::assert_relative_eq;
-    use std::sync::Arc;
 
-    /// Test memory pool's raw pointer usage under Miri.
-    #[test]
-    fn test_memory_pool_workspace_guard_safety() {
-        let pool = Arc::new(MemoryPool::new());
-
-        // Test single acquisition and release
-        {
-            let workspace = pool.acquire();
-            assert!(workspace.gradients.capacity() > 0);
-            // WorkspaceGuard drop happens here - tests unsafe pointer dereference
-        }
-
-        // Test multiple acquisitions to stress the pooling mechanism
-        let mut guards = Vec::new();
-        for _ in 0..5 {
-            guards.push(pool.acquire());
-        }
-
-        // All guards drop here, testing concurrent returns to pool
-        drop(guards);
-
-        // Verify pool state is consistent
-        assert!(pool.available_workspaces() > 0);
-    }
-
-    /// Test memory pool with multiple threads.
-    #[test]
-    fn test_memory_pool_thread_safety() {
-        let pool = Arc::new(MemoryPool::new());
-
-        // Spawn multiple threads that acquire and release workspaces
-        let handles: Vec<_> = (0..4)
-            .map(|_| {
-                let pool = Arc::clone(&pool);
-                std::thread::spawn(move || {
-                    for _ in 0..10 {
-                        let workspace = pool.acquire();
-                        // Do some work with the workspace
-                        let _ = workspace.gradients.capacity();
-                        // workspace drops here
-                    }
-                })
-            })
-            .collect();
-
-        // Wait for all threads to complete
-        for handle in handles {
-            handle.join().unwrap();
-        }
-
-        // Verify pool state
-        assert!(pool.available_workspaces() > 0);
-    }
+    // Memory pool tests removed - custom allocators eliminated for safety
 
     /// Test raw pointer operations with valid data.
     #[test]
@@ -177,19 +123,14 @@ mod miri_safety_tests {
     fn test_safety_contracts() {
         // Test that all safety invariants we document are actually maintained
 
-        // 1. Memory pool lifetime guarantees
-        let pool = Arc::new(MemoryPool::new());
-        let guard = pool.acquire();
-        // Guard should be valid as long as pool exists
-        assert!(guard.gradients.capacity() > 0);
-        drop(guard);
+        // Memory pool tests removed - custom allocators eliminated
 
-        // 2. Pointer alignment for f64
+        // 1. Pointer alignment for f64
         let buffer = [1.0f64; 8];
         let ptr = buffer.as_ptr();
         assert_eq!(ptr as usize % std::mem::align_of::<f64>(), 0);
 
-        // 3. Chunk size guarantees for SIMD
+        // 2. Chunk size guarantees for SIMD
         let data = [1.0; 8];
         let chunks = data.chunks_exact(4);
         for chunk in chunks {

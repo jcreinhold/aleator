@@ -3,7 +3,7 @@
 //! The actual math implementations are in the JIT module.
 //! This module only contains utility functions.
 
-pub mod distributions;
+// distributions module removed - placeholder
 pub mod special;
 
 /// Numerical utilities.

@@ -2,7 +2,8 @@
 //!
 //! Memory-safe integration between NUTS and the JIT compiler with isolated execution contexts.
 
-use crate::compiler::{SafeCompilationService, ServiceError, graph::CompilationGraph, shared::ir::Graph};
+use crate::compiler::{SafeCompilationService, ServiceError, shared::ir::Graph};
+use crate::compilation::CompilationGraph;
 use std::sync::Arc;
 use tracing::{debug, info, instrument};
 
