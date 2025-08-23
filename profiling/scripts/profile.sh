@@ -95,7 +95,6 @@ case "$TARGETS" in
         # Core Performance Infrastructure
         echo ""
         echo "=== CORE PERFORMANCE INFRASTRUCTURE ==="
-        run_profile profile_hot_path "MCMC Hot Path (Core Bottlenecks)" "CORE"
         run_profile profile_scaling "Large Model Scaling (100+ parameters)" "SCALING"
 
         # Alternative Inference Methods
@@ -113,24 +112,11 @@ case "$TARGETS" in
         echo ""
         echo "=== NUTS WITH AUTODIFF ==="
         run_profile profile_nuts_simple "NUTS with Autodiff" "NUTS"
-        run_profile profile_nuts_fast_tree "NUTS with FastTreeBuilder" "NUTS"
 
         # Implementation Optimizations
         echo ""
         echo "=== IMPLEMENTATION OPTIMIZATIONS ==="
-        run_profile profile_delta_optimization "Delta Trace Optimization" "OPTIMIZATION"
         run_profile profile_collapsed_sampling "Collapsed Sampling" "OPTIMIZATION"
-        run_profile profile_inplace_replay "In-place Replay" "OPTIMIZATION"
-
-        # Memory Analysis
-        echo ""
-        echo "=== MEMORY ALLOCATION ANALYSIS ==="
-        run_profile profile_memory_allocation "Memory Usage Comparison (All Variants)" "MEMORY"
-
-        # Statistical Analysis
-        echo ""
-        echo "=== STATISTICAL SIGNIFICANCE TESTING ==="
-        run_profile profile_statistical_significance "Statistical Significance Analysis (All Variants)" "STATISTICS"
         ;;
 
     # Metropolis-Hastings specific categories
@@ -154,10 +140,6 @@ case "$TARGETS" in
         run_profile profile_comparative "Comparative MH Analysis" "MH-COMPARISON"
         ;;
 
-    # Legacy single targets (maintained for compatibility)
-    hot-path|hot_path)
-        run_profile profile_hot_path "MCMC Hot Path" "CORE"
-        ;;
     scaling)
         run_profile profile_scaling "Large Model Scaling" "SCALING"
         ;;
@@ -180,29 +162,10 @@ case "$TARGETS" in
     # NUTS profiling targets
     nuts)
         run_profile profile_nuts_simple "NUTS with Autodiff" "NUTS"
-        run_profile profile_nuts_fast_tree "NUTS with FastTreeBuilder" "NUTS"
-        ;;
-    nuts-fast)
-        run_profile profile_nuts_fast_tree "NUTS with FastTreeBuilder" "NUTS"
         ;;
 
-    delta)
-        run_profile profile_delta_optimization "Delta Trace Optimization" "OPTIMIZATION"
-        ;;
     collapsed)
         run_profile profile_collapsed_sampling "Collapsed Sampling" "OPTIMIZATION"
-        ;;
-    replay)
-        run_profile profile_inplace_replay "In-place Replay" "OPTIMIZATION"
-        ;;
-    memory|memory-allocation)
-        run_profile profile_memory_allocation "Memory Allocation Analysis" "MEMORY"
-        ;;
-    stats|statistical|significance)
-        run_profile profile_statistical_significance "Statistical Significance Testing" "STATISTICS"
-        ;;
-    quick|test)
-        run_profile profile_quick_test "Quick Test" "TEST"
         ;;
     *)
         echo "Usage: $0 [TARGET]"
@@ -220,7 +183,6 @@ case "$TARGETS" in
         echo "    mh-comparative         - Comparative analysis of all variants"
         echo ""
         echo "  Core Infrastructure:"
-        echo "    hot-path               - MCMC hot path analysis"
         echo "    scaling                - Large model scaling"
         echo ""
         echo "  Alternative Methods:"
@@ -230,14 +192,10 @@ case "$TARGETS" in
         echo "    autodiff               - Autodiff profiling targets"
         echo ""
         echo "  Implementation:"
-        echo "    delta                  - Delta trace optimization"
         echo "    collapsed              - Collapsed sampling"
-        echo "    replay                 - In-place replay"
         echo ""
         echo "  Analysis & Testing:"
         echo "    memory                 - Memory allocation profiling (all variants)"
-        echo "    stats                  - Statistical significance testing (rigorous)"
-        echo "    quick                  - Quick validation test"
         echo ""
         exit 1
         ;;

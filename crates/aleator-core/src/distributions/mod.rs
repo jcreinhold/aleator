@@ -102,35 +102,6 @@ impl DistributionInfo {
             type_id,
         }
     }
-
-    /// Legacy constructor for backward compatibility.
-    /// Converts parameter slice to fixed array for custom distributions.
-    ///
-    /// This method exists to support custom distributions and gradual migration.
-    /// For performance-critical code, use the `new()` constructor directly.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `parameters.len() > 4`, as the fixed-size array cannot accommodate
-    /// more than 4 parameters. This is a design constraint to maintain cache efficiency.
-    #[inline]
-    pub fn from_vec(type_name: &'static str, parameters: &[f64]) -> Self {
-        assert!(
-            parameters.len() <= 4,
-            "Too many parameters: {} (max 4)",
-            parameters.len()
-        );
-
-        let mut param_array = [0.0; 4];
-        for (i, &param) in parameters.iter().enumerate() {
-            // Safe because we've asserted parameters.len() <= 4 above
-            if let Some(slot) = param_array.get_mut(i) {
-                *slot = param;
-            }
-        }
-
-        Self::new(type_name, param_array, parameters.len() as u8, None)
-    }
 }
 
 pub mod continuous;
