@@ -79,7 +79,7 @@ pub mod jit; // All unsafe code isolated here
 pub mod orchestration; // High-level orchestration
 
 // Public API exports (maintaining compatibility)
-pub use api::{ExecutionMode, GradientContext, GradientEngine, Value};
+pub use api::{ExecutionMode, GradientContext, GradientEngine, TrackedValue};
 pub use infrastructure::{AutodiffError, AutodiffResult};
 
 // Re-export commonly used items from submodules

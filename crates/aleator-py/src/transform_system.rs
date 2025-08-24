@@ -3,7 +3,7 @@
 //! This module provides a strongly-typed approach to distribution transforms,
 //! replacing error-prone string-based tracking with compile-time guarantees.
 
-use aleator::autodiff::api::values::Value;
+use aleator::autodiff::api::values::TrackedValue;
 use std::fmt;
 
 /// Strongly-typed distribution constraint types.
@@ -48,30 +48,30 @@ impl TransformSpec {
     }
 
     /// Apply forward transform (unconstrained -> constrained).
-    pub fn forward(&self, value: Value, is_recording: bool) -> Value {
+    pub fn forward(&self, value: TrackedValue, is_recording: bool) -> TrackedValue {
         match self {
             Self::Identity => value,
             Self::Exp => {
                 if is_recording {
                     value.exp()
                 } else {
-                    Value::immediate(value.as_f64().exp())
+                    TrackedValue::immediate(value.as_f64().exp())
                 }
             }
             Self::Logit => {
                 if is_recording {
                     // sigmoid(x) = 1 / (1 + exp(-x))
-                    let one = Value::immediate(1.0);
+                    let one = TrackedValue::immediate(1.0);
                     #[allow(clippy::arithmetic_side_effects)] // Mathematical formula
                     {
-                        let neg_value = Value::immediate(0.0) - value;
+                        let neg_value = TrackedValue::immediate(0.0) - value;
                         let exp_neg = neg_value.exp();
                         let denom = one + exp_neg;
                         one / denom
                     }
                 } else {
                     let x = value.as_f64();
-                    Value::immediate(1.0 / (1.0 + (-x).exp()))
+                    TrackedValue::immediate(1.0 / (1.0 + (-x).exp()))
                 }
             }
             Self::Affine { low, high } => {
@@ -80,15 +80,15 @@ impl TransformSpec {
                     let sigmoid = self.forward(value, true); // Apply logit first
                     #[allow(clippy::arithmetic_side_effects)] // Mathematical formula
                     {
-                        let range = Value::immediate(high - low);
-                        let low_val = Value::immediate(*low);
+                        let range = TrackedValue::immediate(high - low);
+                        let low_val = TrackedValue::immediate(*low);
                         low_val + sigmoid * range
                     }
                 } else {
                     #[allow(clippy::arithmetic_side_effects)] // Mathematical formula
                     {
                         let sigmoid = 1.0 / (1.0 + (-value.as_f64()).exp());
-                        Value::immediate(low + sigmoid * (high - low))
+                        TrackedValue::immediate(low + sigmoid * (high - low))
                     }
                 }
             }
@@ -208,7 +208,7 @@ impl TransformManager {
     }
 
     /// Apply forward transform to a value.
-    pub fn apply_forward(&self, value: Value, param_idx: usize, is_recording: bool) -> Value {
+    pub fn apply_forward(&self, value: TrackedValue, param_idx: usize, is_recording: bool) -> TrackedValue {
         self.transforms
             .get(param_idx)
             .and_then(|t| t.as_ref())
@@ -238,13 +238,13 @@ mod tests {
     fn test_transform_specs() {
         // Test exp transform
         let exp_transform = TransformSpec::Exp;
-        let value = Value::immediate(-1.0);
+        let value = TrackedValue::immediate(-1.0);
         let transformed = exp_transform.forward(value, false);
         assert!((transformed.as_f64() - 0.367_879_4).abs() < 1e-6);
 
         // Test logit transform
         let logit_transform = TransformSpec::Logit;
-        let value = Value::immediate(0.0);
+        let value = TrackedValue::immediate(0.0);
         let transformed = logit_transform.forward(value, false);
         assert!((transformed.as_f64() - 0.5).abs() < 1e-6);
     }

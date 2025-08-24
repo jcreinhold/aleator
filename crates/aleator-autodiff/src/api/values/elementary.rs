@@ -12,10 +12,10 @@
 //! - **Performance**: Zero overhead in execution mode via direct f64 operations
 //! - **Correctness**: All gradients validated against finite differences
 
-use super::Value;
+use super::TrackedValue;
 use crate::infrastructure::ir::OpType;
 
-impl Value {
+impl TrackedValue {
     /// Natural exponential function: eˣ
     ///
     /// In execution mode, compiles to direct `f64::exp()` call.
@@ -138,7 +138,7 @@ mod tests {
 
     #[test]
     fn test_exp_immediate() {
-        let x = Value::immediate(2.0);
+        let x = TrackedValue::immediate(2.0);
         let result = x.exp();
 
         let expected = 2.0_f64.exp();
@@ -147,7 +147,7 @@ mod tests {
 
     #[test]
     fn test_ln_immediate() {
-        let x = Value::immediate(std::f64::consts::E);
+        let x = TrackedValue::immediate(std::f64::consts::E);
         let result = x.ln();
 
         // ln(e) ≈ 1
@@ -156,7 +156,7 @@ mod tests {
 
     #[test]
     fn test_sqrt_immediate() {
-        let x = Value::immediate(4.0);
+        let x = TrackedValue::immediate(4.0);
         let result = x.sqrt();
 
         assert_relative_eq!(result.into_immediate(), 2.0);
@@ -164,7 +164,7 @@ mod tests {
 
     #[test]
     fn test_recip_immediate() {
-        let x = Value::immediate(4.0);
+        let x = TrackedValue::immediate(4.0);
         let result = x.recip();
 
         assert_relative_eq!(result.into_immediate(), 0.25);
@@ -172,8 +172,8 @@ mod tests {
 
     #[test]
     fn test_powf_immediate() {
-        let base = Value::immediate(3.0);
-        let exp = Value::immediate(2.0);
+        let base = TrackedValue::immediate(3.0);
+        let exp = TrackedValue::immediate(2.0);
         let result = base.powf(exp);
 
         assert_relative_eq!(result.into_immediate(), 9.0);
@@ -181,7 +181,7 @@ mod tests {
 
     #[test]
     fn test_powi_immediate() {
-        let x = Value::immediate(3.0);
+        let x = TrackedValue::immediate(3.0);
         let result = x.powi(3);
 
         assert_relative_eq!(result.into_immediate(), 27.0);
@@ -189,7 +189,7 @@ mod tests {
 
     #[test]
     fn test_exp_ln_roundtrip() {
-        let x = Value::immediate(5.0);
+        let x = TrackedValue::immediate(5.0);
         let result = x.exp().ln();
 
         // exp(ln(x)) = x for x > 0
@@ -198,7 +198,7 @@ mod tests {
 
     #[test]
     fn test_sqrt_square_roundtrip() {
-        let x = Value::immediate(7.0);
+        let x = TrackedValue::immediate(7.0);
         let result = x.sqrt().powi(2);
 
         // (√x)² = x for x ≥ 0
@@ -208,8 +208,8 @@ mod tests {
     #[test]
     fn test_node_operations() {
         // Test that node operations don't panic (actual graph building tested elsewhere)
-        let x = Value::node(NodeId(0));
-        let y = Value::node(NodeId(1));
+        let x = TrackedValue::node(NodeId(0));
+        let y = TrackedValue::node(NodeId(1));
 
         // These should not panic, though they'll fail without a builder
         // In real usage, the builder would be provided by the context
@@ -223,19 +223,19 @@ mod tests {
         // Test that mathematical identities hold in execution mode
 
         // e^0 = 1
-        let zero = Value::immediate(0.0);
+        let zero = TrackedValue::immediate(0.0);
         assert!((zero.exp().into_immediate() - 1.0).abs() < 1e-10);
 
         // ln(1) = 0
-        let one = Value::immediate(1.0);
+        let one = TrackedValue::immediate(1.0);
         assert!(one.ln().into_immediate().abs() < 1e-10);
 
         // √1 = 1
         assert!((one.sqrt().into_immediate() - 1.0).abs() < 1e-10);
 
         // x^0 = 1 for x > 0
-        let x = Value::immediate(42.0);
-        let zero_exp = Value::immediate(0.0);
+        let x = TrackedValue::immediate(42.0);
+        let zero_exp = TrackedValue::immediate(0.0);
         assert!((x.powf(zero_exp).into_immediate() - 1.0).abs() < 1e-10);
     }
 
@@ -244,23 +244,23 @@ mod tests {
         // Test log_gamma for immediate values
 
         // ln(Γ(1)) = ln(0!) = ln(1) = 0
-        let gamma_1 = Value::immediate(1.0);
+        let gamma_1 = TrackedValue::immediate(1.0);
         let result_1 = gamma_1.log_gamma();
         assert!((result_1.into_immediate() - 0.0).abs() < 1e-10);
 
         // ln(Γ(2)) = ln(1!) = ln(1) = 0
-        let gamma_2 = Value::immediate(2.0);
+        let gamma_2 = TrackedValue::immediate(2.0);
         let result_2 = gamma_2.log_gamma();
         assert!((result_2.into_immediate() - 0.0).abs() < 1e-10);
 
         // ln(Γ(5)) = ln(4!) = ln(24)
-        let gamma_5 = Value::immediate(5.0);
+        let gamma_5 = TrackedValue::immediate(5.0);
         let result_5 = gamma_5.log_gamma();
         let expected_5 = 24.0_f64.ln();
         assert!((result_5.into_immediate() - expected_5).abs() < 0.1);
 
         // Test positive non-integer value
-        let gamma_half = Value::immediate(0.5);
+        let gamma_half = TrackedValue::immediate(0.5);
         let result_half = gamma_half.log_gamma();
         // Γ(0.5) = √π, so ln(Γ(0.5)) = ln(√π) = 0.5 * ln(π)
         let expected_half = 0.5 * std::f64::consts::PI.ln();

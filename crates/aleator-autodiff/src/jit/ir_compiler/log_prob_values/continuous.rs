@@ -10,7 +10,7 @@ use tracing::trace;
 
 use super::ParameterInfo;
 use crate::infrastructure::ir::NodeId;
-use crate::jit::ir_compiler::math::{emit_digamma_approx, emit_log_approx, emit_log_gamma_approx};
+use crate::jit::ir_compiler::math::{emit_digamma_approx, emit_exp_approx, emit_log_approx, emit_log_gamma_approx};
 
 /// Helper to get the correct value for a node based on parameter info.
 fn get_value_for_node(
@@ -20,7 +20,7 @@ fn get_value_for_node(
     param_info: &ParameterInfo,
 ) -> Value {
     // Check if this node is a parameter and needs constrained value
-    if param_info.parameter_ids.contains(&node_id) && constrained_values.contains_key(&node_id) {
+    if param_info.param_indices.contains_key(&node_id) && constrained_values.contains_key(&node_id) {
         *constrained_values
             .get(&node_id)
             .expect("Constrained value should exist")
@@ -149,8 +149,8 @@ pub fn emit_gamma_observation(
 
 // Bernoulli is a discrete distribution and is defined in discrete.rs
 
-// These are the only prior/sample functions still in use
-pub fn emit_normal_prior_logpdf(builder: &mut FunctionBuilder, value: Value, mean: Value, std: Value) -> Value {
+// Sample log probability functions (for prior sampling)
+pub fn emit_normal_sample_log_prob(builder: &mut FunctionBuilder, value: Value, mean: Value, std: Value) -> Value {
     // Compute Normal log PDF: -0.5 * log(2π) - log(σ) - 0.5 * ((x - μ) / σ)²
     let log_2pi = builder.ins().f64const(1.837_877_066_409_345_3);
     let neg_half = builder.ins().f64const(-0.5);
@@ -168,7 +168,7 @@ pub fn emit_normal_prior_logpdf(builder: &mut FunctionBuilder, value: Value, mea
     builder.ins().fadd(log_prob, neg_half_normalized_sq)
 }
 
-pub fn emit_gamma_prior_logpdf(builder: &mut FunctionBuilder, value: Value, shape: Value, rate: Value) -> Value {
+pub fn emit_gamma_sample_log_prob(builder: &mut FunctionBuilder, value: Value, shape: Value, rate: Value) -> Value {
     // Safety: ensure positive value
     const EPSILON: f64 = 1e-10;
     let epsilon_val = builder.ins().f64const(EPSILON);
@@ -194,7 +194,7 @@ pub fn emit_gamma_prior_logpdf(builder: &mut FunctionBuilder, value: Value, shap
     builder.ins().fadd(log_prob, term4)
 }
 
-pub fn emit_beta_prior_logpdf(builder: &mut FunctionBuilder, value: Value, alpha: Value, beta: Value) -> Value {
+pub fn emit_beta_sample_log_prob(builder: &mut FunctionBuilder, value: Value, alpha: Value, beta: Value) -> Value {
     // Safety: clamp to avoid numerical issues at boundaries
     const EPSILON: f64 = 1e-10;
     let epsilon_val = builder.ins().f64const(EPSILON);
@@ -225,7 +225,7 @@ pub fn emit_beta_prior_logpdf(builder: &mut FunctionBuilder, value: Value, alpha
     builder.ins().fsub(log_prob, log_beta_fn)
 }
 
-pub fn emit_uniform_prior_logpdf(builder: &mut FunctionBuilder, _value: Value, low: Value, high: Value) -> Value {
+pub fn emit_uniform_sample_log_prob(builder: &mut FunctionBuilder, _value: Value, low: Value, high: Value) -> Value {
     // Uniform prior: -log(high - low)
     let range = builder.ins().fsub(high, low);
     let log_range = emit_log_approx(builder, range);
@@ -253,7 +253,7 @@ pub fn emit_exponential_observation(
     builder.ins().fadd(log_rate, neg_rate_times_x)
 }
 
-pub fn emit_exponential_prior(
+pub fn emit_exponential_sample_log_prob(
     builder: &mut FunctionBuilder,
     inputs: &[NodeId],
     input_values: &FxHashMap<NodeId, Value>,
@@ -268,6 +268,259 @@ pub fn emit_exponential_prior(
     let rate_times_x = builder.ins().fmul(rate, value);
     let neg_rate_times_x = builder.ins().fneg(rate_times_x);
     builder.ins().fadd(log_rate, neg_rate_times_x)
+}
+
+pub fn emit_lognormal_sample_log_prob(builder: &mut FunctionBuilder, value: Value, mu: Value, sigma: Value) -> Value {
+    // Lognormal log PDF: -log(x) - log(σ) - 0.5*log(2π) - 0.5*((log(x) - μ)/σ)²
+    // Safety: ensure positive value
+    const EPSILON: f64 = 1e-10;
+    let epsilon_val = builder.ins().f64const(EPSILON);
+    let value = builder.ins().fmax(value, epsilon_val);
+
+    let log_x = emit_log_approx(builder, value);
+    let neg_log_x = builder.ins().fneg(log_x);
+    let log_sigma = emit_log_approx(builder, sigma);
+    let neg_log_sigma = builder.ins().fneg(log_sigma);
+
+    let log_2pi = builder.ins().f64const(1.837_877_066_409_345_3);
+    let neg_half = builder.ins().f64const(-0.5);
+    let neg_half_log_2pi = builder.ins().fmul(neg_half, log_2pi);
+
+    let diff = builder.ins().fsub(log_x, mu);
+    let normalized = builder.ins().fdiv(diff, sigma);
+    let normalized_sq = builder.ins().fmul(normalized, normalized);
+    let neg_half_normalized_sq = builder.ins().fmul(neg_half, normalized_sq);
+
+    let log_prob = builder.ins().fadd(neg_log_x, neg_log_sigma);
+    let log_prob = builder.ins().fadd(log_prob, neg_half_log_2pi);
+    builder.ins().fadd(log_prob, neg_half_normalized_sq)
+}
+
+pub fn emit_laplace_sample_log_prob(
+    builder: &mut FunctionBuilder,
+    value: Value,
+    location: Value,
+    scale: Value,
+) -> Value {
+    // Laplace log PDF: -log(2b) - |x - μ|/b
+    let two = builder.ins().f64const(2.0);
+    let two_scale = builder.ins().fmul(two, scale);
+    let log_two_scale = emit_log_approx(builder, two_scale);
+    let neg_log_two_scale = builder.ins().fneg(log_two_scale);
+
+    let diff = builder.ins().fsub(value, location);
+    let abs_diff = builder.ins().fabs(diff);
+    let abs_diff_over_scale = builder.ins().fdiv(abs_diff, scale);
+    let neg_abs_diff_over_scale = builder.ins().fneg(abs_diff_over_scale);
+
+    builder.ins().fadd(neg_log_two_scale, neg_abs_diff_over_scale)
+}
+
+pub fn emit_cauchy_sample_log_prob(
+    builder: &mut FunctionBuilder,
+    value: Value,
+    location: Value,
+    scale: Value,
+) -> Value {
+    // Cauchy log PDF: -log(π) - log(s) - log(1 + ((x - x₀)/s)²)
+    let pi = builder.ins().f64const(std::f64::consts::PI);
+    let log_pi = builder.ins().f64const(std::f64::consts::PI.ln());
+    let neg_log_pi = builder.ins().fneg(log_pi);
+
+    let log_scale = emit_log_approx(builder, scale);
+    let neg_log_scale = builder.ins().fneg(log_scale);
+
+    let diff = builder.ins().fsub(value, location);
+    let normalized = builder.ins().fdiv(diff, scale);
+    let normalized_sq = builder.ins().fmul(normalized, normalized);
+    let one = builder.ins().f64const(1.0);
+    let one_plus_normalized_sq = builder.ins().fadd(one, normalized_sq);
+    let log_one_plus = emit_log_approx(builder, one_plus_normalized_sq);
+    let neg_log_one_plus = builder.ins().fneg(log_one_plus);
+
+    let log_prob = builder.ins().fadd(neg_log_pi, neg_log_scale);
+    builder.ins().fadd(log_prob, neg_log_one_plus)
+}
+
+pub fn emit_student_t_sample_log_prob(builder: &mut FunctionBuilder, value: Value, df: Value) -> Value {
+    // Student-t log PDF (standard, location=0, scale=1):
+    // log(Γ((ν+1)/2)) - log(Γ(ν/2)) - 0.5*log(πν) - ((ν+1)/2)*log(1 + x²/ν)
+    let one = builder.ins().f64const(1.0);
+    let half = builder.ins().f64const(0.5);
+    let pi = builder.ins().f64const(std::f64::consts::PI);
+
+    let df_plus_1 = builder.ins().fadd(df, one);
+    let df_plus_1_half = builder.ins().fmul(df_plus_1, half);
+    let df_half = builder.ins().fmul(df, half);
+
+    let log_gamma_df_plus_1_half = emit_log_gamma_approx(builder, df_plus_1_half);
+    let log_gamma_df_half = emit_log_gamma_approx(builder, df_half);
+
+    let pi_df = builder.ins().fmul(pi, df);
+    let log_pi_df = emit_log_approx(builder, pi_df);
+    let half_log_pi_df = builder.ins().fmul(half, log_pi_df);
+    let neg_half_log_pi_df = builder.ins().fneg(half_log_pi_df);
+
+    let value_sq = builder.ins().fmul(value, value);
+    let value_sq_over_df = builder.ins().fdiv(value_sq, df);
+    let one_plus_value_sq_over_df = builder.ins().fadd(one, value_sq_over_df);
+    let log_one_plus = emit_log_approx(builder, one_plus_value_sq_over_df);
+    let neg_df_plus_1_half = builder.ins().fneg(df_plus_1_half);
+    let last_term = builder.ins().fmul(neg_df_plus_1_half, log_one_plus);
+
+    let log_prob = builder.ins().fsub(log_gamma_df_plus_1_half, log_gamma_df_half);
+    let log_prob = builder.ins().fadd(log_prob, neg_half_log_pi_df);
+    builder.ins().fadd(log_prob, last_term)
+}
+
+pub fn emit_inverse_gamma_sample_log_prob(
+    builder: &mut FunctionBuilder,
+    value: Value,
+    shape: Value,
+    scale: Value,
+) -> Value {
+    // Inverse Gamma log PDF: α*log(β) - log(Γ(α)) - (α+1)*log(x) - β/x
+    let log_scale = emit_log_approx(builder, scale);
+    let shape_log_scale = builder.ins().fmul(shape, log_scale);
+    let log_gamma_shape = emit_log_gamma_approx(builder, shape);
+    let neg_log_gamma_shape = builder.ins().fneg(log_gamma_shape);
+
+    let one = builder.ins().f64const(1.0);
+    let shape_plus_1 = builder.ins().fadd(shape, one);
+    let log_value = emit_log_approx(builder, value);
+    let shape_plus_1_log_value = builder.ins().fmul(shape_plus_1, log_value);
+    let neg_shape_plus_1_log_value = builder.ins().fneg(shape_plus_1_log_value);
+
+    let scale_over_value = builder.ins().fdiv(scale, value);
+    let neg_scale_over_value = builder.ins().fneg(scale_over_value);
+
+    let log_prob = builder.ins().fadd(shape_log_scale, neg_log_gamma_shape);
+    let log_prob = builder.ins().fadd(log_prob, neg_shape_plus_1_log_value);
+    builder.ins().fadd(log_prob, neg_scale_over_value)
+}
+
+pub fn emit_half_cauchy_sample_log_prob(builder: &mut FunctionBuilder, value: Value, scale: Value) -> Value {
+    // Half-Cauchy log PDF: log(2) - log(π) - log(s) - log(1 + (x/s)²)
+    // This is for x ≥ 0 only
+    let two = builder.ins().f64const(2.0);
+    let log_two = builder.ins().f64const(2.0_f64.ln());
+    let pi = builder.ins().f64const(std::f64::consts::PI);
+    let log_pi = builder.ins().f64const(std::f64::consts::PI.ln());
+    let neg_log_pi = builder.ins().fneg(log_pi);
+
+    let log_scale = emit_log_approx(builder, scale);
+    let neg_log_scale = builder.ins().fneg(log_scale);
+
+    let normalized = builder.ins().fdiv(value, scale);
+    let normalized_sq = builder.ins().fmul(normalized, normalized);
+    let one = builder.ins().f64const(1.0);
+    let one_plus_normalized_sq = builder.ins().fadd(one, normalized_sq);
+    let log_one_plus = emit_log_approx(builder, one_plus_normalized_sq);
+    let neg_log_one_plus = builder.ins().fneg(log_one_plus);
+
+    let log_prob = builder.ins().fadd(log_two, neg_log_pi);
+    let log_prob = builder.ins().fadd(log_prob, neg_log_scale);
+    builder.ins().fadd(log_prob, neg_log_one_plus)
+}
+
+pub fn emit_chi_square_sample_log_prob(builder: &mut FunctionBuilder, value: Value, df: Value) -> Value {
+    // Chi-square is a special case of Gamma(k/2, 1/2)
+    let half = builder.ins().f64const(0.5);
+    let shape = builder.ins().fmul(df, half);
+    let rate = half;
+    emit_gamma_sample_log_prob(builder, value, shape, rate)
+}
+
+pub fn emit_logistic_sample_log_prob(
+    builder: &mut FunctionBuilder,
+    value: Value,
+    location: Value,
+    scale: Value,
+) -> Value {
+    // Logistic log PDF: -(x - μ)/s - log(s) - 2*log(1 + exp(-(x - μ)/s))
+    let diff = builder.ins().fsub(value, location);
+    let normalized = builder.ins().fdiv(diff, scale);
+    let neg_normalized = builder.ins().fneg(normalized);
+
+    let log_scale = emit_log_approx(builder, scale);
+    let neg_log_scale = builder.ins().fneg(log_scale);
+
+    let exp_neg_normalized = emit_exp_approx(builder, neg_normalized);
+    let one = builder.ins().f64const(1.0);
+    let one_plus_exp = builder.ins().fadd(one, exp_neg_normalized);
+    let log_one_plus_exp = emit_log_approx(builder, one_plus_exp);
+    let two = builder.ins().f64const(2.0);
+    let two_log_one_plus_exp = builder.ins().fmul(two, log_one_plus_exp);
+    let neg_two_log = builder.ins().fneg(two_log_one_plus_exp);
+
+    let log_prob = builder.ins().fadd(neg_normalized, neg_log_scale);
+    builder.ins().fadd(log_prob, neg_two_log)
+}
+
+pub fn emit_weibull_sample_log_prob(builder: &mut FunctionBuilder, value: Value, shape: Value, scale: Value) -> Value {
+    // Weibull log PDF: log(k/λ) + (k-1)*log(x/λ) - (x/λ)^k
+    let k_over_lambda = builder.ins().fdiv(shape, scale);
+    let log_k_over_lambda = emit_log_approx(builder, k_over_lambda);
+
+    let x_over_lambda = builder.ins().fdiv(value, scale);
+    let log_x_over_lambda = emit_log_approx(builder, x_over_lambda);
+    let one = builder.ins().f64const(1.0);
+    let k_minus_1 = builder.ins().fsub(shape, one);
+    let term2 = builder.ins().fmul(k_minus_1, log_x_over_lambda);
+
+    // (x/λ)^k using x^y = exp(y * log(x))
+    let k_times_log = builder.ins().fmul(shape, log_x_over_lambda);
+    let x_over_lambda_pow_k = emit_exp_approx(builder, k_times_log);
+    let neg_term3 = builder.ins().fneg(x_over_lambda_pow_k);
+
+    let log_prob = builder.ins().fadd(log_k_over_lambda, term2);
+    builder.ins().fadd(log_prob, neg_term3)
+}
+
+pub fn emit_f_distribution_sample_log_prob(
+    builder: &mut FunctionBuilder,
+    value: Value,
+    df1: Value,
+    df2: Value,
+) -> Value {
+    // F-distribution log PDF:
+    // 0.5*(d1*log(d1) + d2*log(d2)) + (d1/2 - 1)*log(x) - 0.5*(d1+d2)*log(d1*x + d2) - log(B(d1/2, d2/2))
+    let half = builder.ins().f64const(0.5);
+    let one = builder.ins().f64const(1.0);
+
+    let log_df1 = emit_log_approx(builder, df1);
+    let d1_log_d1 = builder.ins().fmul(df1, log_df1);
+    let log_df2 = emit_log_approx(builder, df2);
+    let d2_log_d2 = builder.ins().fmul(df2, log_df2);
+    let sum_logs = builder.ins().fadd(d1_log_d1, d2_log_d2);
+    let half_sum_logs = builder.ins().fmul(half, sum_logs);
+
+    let d1_half = builder.ins().fmul(df1, half);
+    let d1_half_minus_1 = builder.ins().fsub(d1_half, one);
+    let log_x = emit_log_approx(builder, value);
+    let term2 = builder.ins().fmul(d1_half_minus_1, log_x);
+
+    let d1_x = builder.ins().fmul(df1, value);
+    let d1_x_plus_d2 = builder.ins().fadd(d1_x, df2);
+    let log_d1_x_plus_d2 = emit_log_approx(builder, d1_x_plus_d2);
+    let d1_plus_d2 = builder.ins().fadd(df1, df2);
+    let half_d1_plus_d2 = builder.ins().fmul(half, d1_plus_d2);
+    let term3 = builder.ins().fmul(half_d1_plus_d2, log_d1_x_plus_d2);
+    let neg_term3 = builder.ins().fneg(term3);
+
+    // log(B(d1/2, d2/2))
+    let d2_half = builder.ins().fmul(df2, half);
+    let log_gamma_d1_half = emit_log_gamma_approx(builder, d1_half);
+    let log_gamma_d2_half = emit_log_gamma_approx(builder, d2_half);
+    let d1_half_plus_d2_half = builder.ins().fadd(d1_half, d2_half);
+    let log_gamma_sum = emit_log_gamma_approx(builder, d1_half_plus_d2_half);
+    let log_beta = builder.ins().fadd(log_gamma_d1_half, log_gamma_d2_half);
+    let log_beta = builder.ins().fsub(log_beta, log_gamma_sum);
+    let neg_log_beta = builder.ins().fneg(log_beta);
+
+    let log_prob = builder.ins().fadd(half_sum_logs, term2);
+    let log_prob = builder.ins().fadd(log_prob, neg_term3);
+    builder.ins().fadd(log_prob, neg_log_beta)
 }
 
 pub fn emit_lognormal_observation(
@@ -523,7 +776,7 @@ pub fn emit_logistic_observation(
     let neg_log_scale = builder.ins().fneg(log_scale);
 
     // exp(-(x-μ)/s)
-    let exp_neg_normalized = builder.ins().fexp(neg_normalized);
+    let exp_neg_normalized = emit_exp_approx(builder, neg_normalized);
     let one = builder.ins().f64const(1.0);
     let one_plus_exp = builder.ins().fadd(one, exp_neg_normalized);
     let log_one_plus_exp = emit_log_approx(builder, one_plus_exp);
@@ -560,10 +813,10 @@ pub fn emit_weibull_observation(
     let k_minus_1 = builder.ins().fsub(shape, one);
     let term2 = builder.ins().fmul(k_minus_1, log_x_over_lambda);
 
-    // (x/λ)^k
-    let x_over_lambda_pow_k = builder
-        .ins()
-        .call_indirect(builder.ins().iconst(types::I64, shape as i64), &[x_over_lambda, shape]);
+    // (x/λ)^k using x^y = exp(y * log(x))
+    let log_x_over_lambda = emit_log_approx(builder, x_over_lambda);
+    let k_times_log = builder.ins().fmul(shape, log_x_over_lambda);
+    let x_over_lambda_pow_k = emit_exp_approx(builder, k_times_log);
     let neg_term3 = builder.ins().fneg(x_over_lambda_pow_k);
 
     let log_prob = builder.ins().fadd(log_k_over_lambda, term2);

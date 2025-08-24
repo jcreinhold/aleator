@@ -6,7 +6,7 @@
 
 use aleator_autodiff::api::context::{ExecutionMode, GradientContext};
 use aleator_autodiff::api::distributions::normal;
-use aleator_autodiff::api::values::Value;
+use aleator_autodiff::api::values::TrackedValue;
 use aleator_core::auto;
 use approx::assert_relative_eq;
 
@@ -19,12 +19,12 @@ fn test_factor_in_execution_mode() {
     assert_relative_eq!(ctx.log_prob, 0.0);
 
     // Add a factor contribution
-    let log_prob = Value::immediate(2.5);
+    let log_prob = TrackedValue::immediate(2.5);
     ctx.factor(auto(), log_prob).unwrap();
     assert_relative_eq!(ctx.log_prob, 2.5);
 
     // Add another factor
-    let log_prob2 = Value::immediate(-1.0);
+    let log_prob2 = TrackedValue::immediate(-1.0);
     ctx.factor(auto(), log_prob2).unwrap();
     assert_relative_eq!(ctx.log_prob, 1.5);
 }
@@ -35,11 +35,11 @@ fn test_factor_rejects_non_finite_in_execution() {
     ctx.mode = ExecutionMode::Execution;
 
     // NaN should be rejected
-    let result = ctx.factor(auto(), Value::immediate(f64::NAN));
+    let result = ctx.factor(auto(), TrackedValue::immediate(f64::NAN));
     assert!(result.is_err());
 
     // Infinity should be rejected
-    let result = ctx.factor(auto(), Value::immediate(f64::INFINITY));
+    let result = ctx.factor(auto(), TrackedValue::immediate(f64::INFINITY));
     assert!(result.is_err());
 }
 
@@ -69,7 +69,7 @@ fn test_factor_with_immediate_value() {
     let _theta = ctx.sample(auto(), &normal(0.0, 1.0)).unwrap();
 
     // Add a factor with an immediate value
-    let factor_value = Value::immediate(2.5);
+    let factor_value = TrackedValue::immediate(2.5);
     let result = ctx.factor(auto(), factor_value);
     assert!(result.is_ok());
 

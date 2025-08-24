@@ -12,7 +12,7 @@
 //! - **Value-aware**: Accept and return Value types for autodiff support
 //! - **Zero overhead**: In execution mode, operations compile to simple f64 math
 
-use crate::api::values::Value;
+use crate::api::values::TrackedValue;
 use fastrand::Rng;
 
 pub mod continuous;
@@ -48,13 +48,13 @@ pub trait ValueDistribution: Send + Sync {
     /// In execution mode, this returns an immediate value.
     /// In recording mode, this would create graph nodes (though sampling
     /// typically happens through the context).
-    fn sample(&self, rng: &mut Rng) -> Value;
+    fn sample(&self, rng: &mut Rng) -> TrackedValue;
 
     /// Compute the log probability at the given value.
     ///
     /// Returns a Value that represents either an immediate log probability
     /// or a graph node for the log probability computation.
-    fn log_prob(&self, value: Value) -> Value;
+    fn log_prob(&self, value: TrackedValue) -> TrackedValue;
 
     /// Get distribution information for graph building.
     ///
@@ -68,12 +68,12 @@ pub struct DistInfo {
     /// Distribution type name (e.g., "Normal", "Gamma")
     pub type_name: &'static str,
     /// Parameters as Values
-    pub params: Vec<Value>,
+    pub params: Vec<TrackedValue>,
 }
 
 impl DistInfo {
     /// Create new distribution info.
-    pub fn new(type_name: &'static str, params: Vec<Value>) -> Self {
+    pub fn new(type_name: &'static str, params: Vec<TrackedValue>) -> Self {
         Self { type_name, params }
     }
 }

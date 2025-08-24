@@ -126,31 +126,31 @@ pub fn emit_binomial_observation(
 ) -> Value {
     let n = get_value_for_node(inputs[0], input_values, constrained_values, param_info);
     let p = get_value_for_node(inputs[1], input_values, constrained_values, param_info);
-    
+
     let observed_val = builder.ins().f64const(observed as f64);
     let one = builder.ins().f64const(1.0);
-    
+
     // Compute log binomial coefficient: log(n choose x) = log_gamma(n+1) - log_gamma(x+1) - log_gamma(n-x+1)
     let n_plus_1 = builder.ins().fadd(n, one);
     let x_plus_1 = builder.ins().fadd(observed_val, one);
     let n_minus_x = builder.ins().fsub(n, observed_val);
     let n_minus_x_plus_1 = builder.ins().fadd(n_minus_x, one);
-    
+
     let log_gamma_n_plus_1 = emit_log_gamma_approx(builder, n_plus_1);
     let log_gamma_x_plus_1 = emit_log_gamma_approx(builder, x_plus_1);
     let log_gamma_n_minus_x_plus_1 = emit_log_gamma_approx(builder, n_minus_x_plus_1);
-    
+
     let log_binom_coeff = builder.ins().fsub(log_gamma_n_plus_1, log_gamma_x_plus_1);
     let log_binom_coeff = builder.ins().fsub(log_binom_coeff, log_gamma_n_minus_x_plus_1);
-    
+
     // Compute x*log(p) + (n-x)*log(1-p)
     let log_p = emit_log_approx(builder, p);
     let one_minus_p = builder.ins().fsub(one, p);
     let log_one_minus_p = emit_log_approx(builder, one_minus_p);
-    
+
     let x_log_p = builder.ins().fmul(observed_val, log_p);
     let n_minus_x_log_one_minus_p = builder.ins().fmul(n_minus_x, log_one_minus_p);
-    
+
     let result = builder.ins().fadd(log_binom_coeff, x_log_p);
     builder.ins().fadd(result, n_minus_x_log_one_minus_p)
 }
@@ -169,11 +169,11 @@ pub fn emit_geometric_observation(
     let p = get_value_for_node(inputs[0], input_values, constrained_values, param_info);
     let observed_val = builder.ins().f64const(observed as f64);
     let one = builder.ins().f64const(1.0);
-    
+
     let one_minus_p = builder.ins().fsub(one, p);
     let log_p = emit_log_approx(builder, p);
     let log_one_minus_p = emit_log_approx(builder, one_minus_p);
-    
+
     let x_log_one_minus_p = builder.ins().fmul(observed_val, log_one_minus_p);
     builder.ins().fadd(x_log_one_minus_p, log_p)
 }
@@ -192,11 +192,11 @@ pub fn emit_discrete_uniform_observation(
     let low = get_value_for_node(inputs[0], input_values, constrained_values, param_info);
     let high = get_value_for_node(inputs[1], input_values, constrained_values, param_info);
     let one = builder.ins().f64const(1.0);
-    
+
     let range = builder.ins().fsub(high, low);
     let range_plus_1 = builder.ins().fadd(range, one);
     let log_range_plus_1 = emit_log_approx(builder, range_plus_1);
-    
+
     builder.ins().fneg(log_range_plus_1)
 }
 
@@ -213,29 +213,29 @@ pub fn emit_negative_binomial_observation(
 ) -> Value {
     let r = get_value_for_node(inputs[0], input_values, constrained_values, param_info);
     let p = get_value_for_node(inputs[1], input_values, constrained_values, param_info);
-    
+
     let observed_val = builder.ins().f64const(observed as f64);
     let one = builder.ins().f64const(1.0);
-    
+
     // Compute log gamma coefficient: log_gamma(x+r) - log_gamma(x+1) - log_gamma(r)
     let x_plus_r = builder.ins().fadd(observed_val, r);
     let x_plus_1 = builder.ins().fadd(observed_val, one);
-    
+
     let log_gamma_x_plus_r = emit_log_gamma_approx(builder, x_plus_r);
     let log_gamma_x_plus_1 = emit_log_gamma_approx(builder, x_plus_1);
     let log_gamma_r = emit_log_gamma_approx(builder, r);
-    
+
     let log_coeff = builder.ins().fsub(log_gamma_x_plus_r, log_gamma_x_plus_1);
     let log_coeff = builder.ins().fsub(log_coeff, log_gamma_r);
-    
+
     // Compute r*log(p) + x*log(1-p)
     let log_p = emit_log_approx(builder, p);
     let one_minus_p = builder.ins().fsub(one, p);
     let log_one_minus_p = emit_log_approx(builder, one_minus_p);
-    
+
     let r_log_p = builder.ins().fmul(r, log_p);
     let x_log_one_minus_p = builder.ins().fmul(observed_val, log_one_minus_p);
-    
+
     let result = builder.ins().fadd(log_coeff, r_log_p);
     builder.ins().fadd(result, x_log_one_minus_p)
 }

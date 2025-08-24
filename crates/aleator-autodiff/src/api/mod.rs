@@ -13,7 +13,7 @@ pub mod values;
 // Re-export commonly used items
 pub use context::{ExecutionMode, GradientContext, GradientEngine};
 pub use nuts_integration::NUTSAdapter;
-pub use values::Value;
+pub use values::TrackedValue;
 
 // Re-export continuous distribution types
 pub use distributions::{

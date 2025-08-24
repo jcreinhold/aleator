@@ -11,7 +11,7 @@
 
 use aleator_autodiff::GradientContext;
 use aleator_autodiff::api::distributions::normal;
-use aleator_autodiff::api::values::Value;
+use aleator_autodiff::api::values::TrackedValue;
 use aleator_core::Program;
 use aleator_core::{ContextError, auto, auto_indexed};
 use aleator_mcmc::MCMCContext;
@@ -43,14 +43,14 @@ impl NealsFunnelModel {
 }
 
 impl Program<GradientContext> for NealsFunnelModel {
-    type Output = Value;
+    type Output = TrackedValue;
 
-    fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
+    fn run(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
         // Variance parameter - controls width of funnel
         let v = ctx.sample(auto(), &normal(0.0, 3.0))?;
 
         // Conditional parameters with variance depending on v
-        let sigma = (v / Value::from(2.0)).exp();
+        let sigma = (v / TrackedValue::from(2.0)).exp();
 
         for i in 0..(self.dimension - 1) {
             let _x_i = ctx.sample(auto_indexed(i), &normal(0.0, sigma))?;
@@ -150,16 +150,16 @@ impl BananaModel {
 }
 
 impl Program<GradientContext> for BananaModel {
-    type Output = Value;
+    type Output = TrackedValue;
 
-    fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
+    fn run(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
         // First dimension
         let x1 = ctx.sample(auto(), &normal(0.0, self.scale))?;
 
         // Second dimension with banana curvature
         // Mean depends on x1: curvature * (x1^2 - scale^2)
         let x1_sq = x1 * x1;
-        let mean_x2 = Value::from(self.curvature) * (x1_sq - Value::from(self.scale * self.scale));
+        let mean_x2 = TrackedValue::from(self.curvature) * (x1_sq - TrackedValue::from(self.scale * self.scale));
         let _x2 = ctx.sample(auto(), &normal(mean_x2, 1.0))?;
 
         Ok(x1)
@@ -252,9 +252,9 @@ impl MultimodalModel {
 }
 
 impl Program<GradientContext> for MultimodalModel {
-    type Output = Value;
+    type Output = TrackedValue;
 
-    fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
+    fn run(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
         // Parameters
         let x = ctx.sample(auto(), &normal(0.0, 15.0))?;
         let y = ctx.sample(auto(), &normal(0.0, 15.0))?;
@@ -265,34 +265,34 @@ impl Program<GradientContext> for MultimodalModel {
         let mut log_probs = Vec::new();
 
         // Mode 1 at (-sep, 0)
-        let dist1_x = x + Value::from(self.separation);
+        let dist1_x = x + TrackedValue::from(self.separation);
         let dist1_y = y;
-        let log_p1 = -((dist1_x * dist1_x + dist1_y * dist1_y) / Value::from(2.0));
+        let log_p1 = -((dist1_x * dist1_x + dist1_y * dist1_y) / TrackedValue::from(2.0));
         log_probs.push(log_p1);
 
         // Mode 2 at (sep, 0)
-        let dist2_x = x - Value::from(self.separation);
+        let dist2_x = x - TrackedValue::from(self.separation);
         let dist2_y = y;
-        let log_p2 = -((dist2_x * dist2_x + dist2_y * dist2_y) / Value::from(2.0));
+        let log_p2 = -((dist2_x * dist2_x + dist2_y * dist2_y) / TrackedValue::from(2.0));
         log_probs.push(log_p2);
 
         // Mode 3 at (0, sep)
         if self.n_modes > 2 {
             let dist3_x = x;
-            let dist3_y = y - Value::from(self.separation);
-            let log_p3 = -((dist3_x * dist3_x + dist3_y * dist3_y) / Value::from(2.0));
+            let dist3_y = y - TrackedValue::from(self.separation);
+            let log_p3 = -((dist3_x * dist3_x + dist3_y * dist3_y) / TrackedValue::from(2.0));
             log_probs.push(log_p3);
         }
 
         // Log-sum-exp for numerical stability
         let max_log_p = log_probs.iter().fold(log_probs[0], |acc, p| {
             // Simple max without conditionals (both branches evaluated)
-            acc + (*p - acc).max(Value::from(0.0))
+            acc + (*p - acc).max(TrackedValue::from(0.0))
         });
 
         let sum_exp = log_probs
             .iter()
-            .fold(Value::from(0.0), |acc, p| acc + (*p - max_log_p).exp());
+            .fold(TrackedValue::from(0.0), |acc, p| acc + (*p - max_log_p).exp());
 
         let log_likelihood = max_log_p + sum_exp.ln();
 

@@ -649,11 +649,10 @@ fn propagate_operation_gradients(
 
         // Continuous Distribution Observation Gradients
         OpType::ExponentialObservationLogPdf { observed } => {
-            let observed_val = builder.ins().f64const(*observed);
             observations::emit_exponential_observation_grad(
                 builder,
                 input_vals[0],
-                observed_val,
+                *observed, // Pass the f64 directly
                 grad,
                 inputs,
                 node_grads,

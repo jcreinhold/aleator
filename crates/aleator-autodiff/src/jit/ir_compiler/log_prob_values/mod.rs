@@ -1,15 +1,18 @@
-//! Distribution IR generation for JIT compilation.
+//! Log probability value computation for JIT compilation.
 //!
-//! This module provides Cranelift IR generation functions for all probability
-//! distributions supported by the autodiff system, organized by type:
-//! - `continuous`: Normal, Gamma, Beta, Uniform, and other continuous distributions
-//! - `discrete`: Bernoulli, Categorical, Binomial, and other discrete distributions
+//! This module computes the FORWARD VALUES of log probabilities, not derivatives.
+//! These values are used in the forward pass before backpropagation.
 //!
-//! Each distribution provides:
-//! - `emit_*_observation()`: For observed data (likelihood computation)
-//! - `emit_*_prior()`: For parameter sampling
-//! - `emit_*_logpdf()`: For scalar-based likelihood computation
-//! - `emit_*_logpdf_grad()`: For gradient computation in reverse-mode AD
+//! For partial derivatives, see `jit/ir_compiler/partials/`
+//! For gradient application, see `jit/ir_compiler/reverse_mode/`
+//!
+//! ## Module Structure
+//! - `continuous`: Log probability values for continuous distributions
+//! - `discrete`: Log probability values for discrete distributions
+//!
+//! ## Function Naming Convention
+//! - `emit_<dist>_observation_log_prob()`: Compute log p(observed | params)
+//! - `emit_<dist>_sample_log_prob()`: Compute log p(sample | params) for priors
 
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::implicit_hasher)]

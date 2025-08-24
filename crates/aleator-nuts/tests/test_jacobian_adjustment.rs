@@ -6,7 +6,7 @@
 
 use aleator_autodiff::GradientContext;
 use aleator_autodiff::api::distributions::{beta, normal};
-use aleator_autodiff::api::values::Value;
+use aleator_autodiff::api::values::TrackedValue;
 use aleator_core::{ContextError, Program, auto};
 use aleator_linalg::ParameterVector;
 use aleator_nuts::LogProbabilityModel;
@@ -18,9 +18,9 @@ use aleator_nuts::dynamics::{SigmoidTransform, Transform, Unconstrained};
 struct SimpleBetaModel;
 
 impl Program<GradientContext> for SimpleBetaModel {
-    type Output = Value;
+    type Output = TrackedValue;
 
-    fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
+    fn run(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
         // Just a Beta(2, 2) prior
         let theta = ctx.sample(auto(), &beta(2.0, 2.0))?;
         Ok(theta)
@@ -32,9 +32,9 @@ impl Program<GradientContext> for SimpleBetaModel {
 struct SimpleNormalModel;
 
 impl Program<GradientContext> for SimpleNormalModel {
-    type Output = Value;
+    type Output = TrackedValue;
 
-    fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
+    fn run(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
         // Just a Normal(0, 1) prior
         let mu = ctx.sample(auto(), &normal(0.0, 1.0))?;
         Ok(mu)
@@ -153,9 +153,9 @@ fn test_gamma_jacobian_adjustment() {
     struct SimpleGammaModel;
 
     impl Program<GradientContext> for SimpleGammaModel {
-        type Output = Value;
+        type Output = TrackedValue;
 
-        fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
+        fn run(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
             // Gamma(2, 1) prior
             let x = ctx.sample(auto(), &gamma(2.0, 1.0))?;
             Ok(x)

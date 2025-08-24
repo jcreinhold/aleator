@@ -48,8 +48,10 @@ pub fn unary_operation_partials(
         }
         OpType::Exp2 => {
             // ∂(2^x)/∂x = ln(2) * 2^x
+            // 2^x = exp(x * ln(2))
             let ln2 = builder.ins().f64const(0.6931471805599453); // ln(2)
-            let exp2_x = builder.ins().fexp2(x);
+            let x_ln2 = builder.ins().fmul(x, ln2);
+            let exp2_x = emit_exp_approx(builder, x_ln2);
             builder.ins().fmul(ln2, exp2_x)
         }
         OpType::ExpM1 => {
@@ -78,9 +80,12 @@ pub fn unary_operation_partials(
         }
         OpType::Cbrt => {
             // ∂(∛x)/∂x = 1/(3 * ∛(x²))
+            // ∛(x²) = x^(2/3) = exp((2/3) * log(x))
             let three = builder.ins().f64const(3.0);
-            let x_squared = builder.ins().fmul(x, x);
-            let cbrt_x_squared = builder.ins().fcbrt(x_squared);
+            let two_thirds = builder.ins().f64const(2.0 / 3.0);
+            let log_x = emit_log_approx(builder, x);
+            let two_thirds_log = builder.ins().fmul(two_thirds, log_x);
+            let cbrt_x_squared = emit_exp_approx(builder, two_thirds_log);
             let three_cbrt = builder.ins().fmul(three, cbrt_x_squared);
             let one = builder.ins().f64const(1.0);
             builder.ins().fdiv(one, three_cbrt)
@@ -106,18 +111,33 @@ pub fn unary_operation_partials(
             builder.ins().fdiv(one, cos_squared)
         }
         OpType::Sinh => {
-            // ∂(sinh(x))/∂x = cosh(x)
-            builder.ins().fcosh(x)
+            // ∂(sinh(x))/∂x = cosh(x) = (exp(x) + exp(-x))/2
+            let exp_x = emit_exp_approx(builder, x);
+            let neg_x = builder.ins().fneg(x);
+            let exp_neg_x = emit_exp_approx(builder, neg_x);
+            let sum = builder.ins().fadd(exp_x, exp_neg_x);
+            let two = builder.ins().f64const(2.0);
+            builder.ins().fdiv(sum, two)
         }
         OpType::Cosh => {
-            // ∂(cosh(x))/∂x = sinh(x)
-            builder.ins().fsinh(x)
+            // ∂(cosh(x))/∂x = sinh(x) = (exp(x) - exp(-x))/2
+            let exp_x = emit_exp_approx(builder, x);
+            let neg_x = builder.ins().fneg(x);
+            let exp_neg_x = emit_exp_approx(builder, neg_x);
+            let diff = builder.ins().fsub(exp_x, exp_neg_x);
+            let two = builder.ins().f64const(2.0);
+            builder.ins().fdiv(diff, two)
         }
         OpType::Tanh => {
             // ∂(tanh(x))/∂x = sech²(x) = 1 - tanh²(x)
-            let tanh_x = builder.ins().ftanh(x);
-            let tanh_squared = builder.ins().fmul(tanh_x, tanh_x);
+            // tanh(x) = (exp(2x) - 1)/(exp(2x) + 1)
+            let two_x = builder.ins().fadd(x, x);
+            let exp_2x = emit_exp_approx(builder, two_x);
             let one = builder.ins().f64const(1.0);
+            let exp_2x_minus_1 = builder.ins().fsub(exp_2x, one);
+            let exp_2x_plus_1 = builder.ins().fadd(exp_2x, one);
+            let tanh_x = builder.ins().fdiv(exp_2x_minus_1, exp_2x_plus_1);
+            let tanh_squared = builder.ins().fmul(tanh_x, tanh_x);
             builder.ins().fsub(one, tanh_squared)
         }
         OpType::Floor | OpType::Ceil | OpType::Round | OpType::Trunc => {
@@ -205,13 +225,16 @@ pub fn binary_operation_partials(
         OpType::Pow => {
             // ∂(x^y)/∂x = y * x^(y-1)
             // ∂(x^y)/∂y = x^y * ln(x)
-            let one = builder.ins().f64const(1.0);
-            let y_minus_1 = builder.ins().fsub(y, one);
-            let x_pow_y_minus_1 = builder.ins().fpow(x, y_minus_1);
-            let partial_x = builder.ins().fmul(y, x_pow_y_minus_1);
-
-            let x_pow_y = builder.ins().fpow(x, y);
+            // x^y = exp(y * ln(x))
             let ln_x = emit_log_approx(builder, x);
+            let y_ln_x = builder.ins().fmul(y, ln_x);
+            let x_pow_y = emit_exp_approx(builder, y_ln_x);
+
+            // For ∂/∂x: y * x^(y-1) = y * x^y / x
+            let partial_x_term = builder.ins().fmul(y, x_pow_y);
+            let partial_x = builder.ins().fdiv(partial_x_term, x);
+
+            // For ∂/∂y: x^y * ln(x)
             let partial_y = builder.ins().fmul(x_pow_y, ln_x);
 
             (partial_x, partial_y)

@@ -8,7 +8,7 @@
 
 use aleator_autodiff::GradientContext;
 use aleator_autodiff::api::distributions::normal;
-use aleator_autodiff::api::values::Value;
+use aleator_autodiff::api::values::TrackedValue;
 use aleator_core::{ContextError, Program};
 use aleator_linalg::ParameterVector;
 use aleator_nuts::NUTSAutodiffAdapter;
@@ -36,9 +36,9 @@ impl LinearRegressionModel {
 }
 
 impl Program<GradientContext> for LinearRegressionModel {
-    type Output = Value;
+    type Output = TrackedValue;
 
-    fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
+    fn run(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
         // Parameters: [α (intercept), β (slope), log(σ)]
         // We sample these from priors
 

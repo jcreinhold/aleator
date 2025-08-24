@@ -4,7 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use aleator_autodiff::api::distributions::normal;
-use aleator_autodiff::api::values::Value;
+use aleator_autodiff::api::values::TrackedValue;
 use aleator_autodiff::{GradientContext, GradientEngine};
 use aleator_core::{ContextError, Program};
 use aleator_core::{auto, auto_indexed};
@@ -23,10 +23,10 @@ struct SimpleNormalModel {
 }
 
 impl Program<GradientContext> for SimpleNormalModel {
-    type Output = Value;
+    type Output = TrackedValue;
 
-    fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
-        let mut sum = Value::from(0.0);
+    fn run(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
+        let mut sum = TrackedValue::from(0.0);
 
         // Sample parameters
         for i in 0..self.dimension {
@@ -35,7 +35,11 @@ impl Program<GradientContext> for SimpleNormalModel {
         }
 
         // Simple likelihood
-        ctx.observe(auto(), &normal(sum / Value::from(self.dimension as f64), 0.1), 0.5)?;
+        ctx.observe(
+            auto(),
+            &normal(sum / TrackedValue::from(self.dimension as f64), 0.1),
+            0.5,
+        )?;
 
         Ok(sum)
     }

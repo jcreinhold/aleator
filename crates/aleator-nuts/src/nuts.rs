@@ -309,7 +309,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
     use super::*;
     use aleator_autodiff::api::distributions::normal;
-    use aleator_autodiff::api::values::Value;
+    use aleator_autodiff::api::values::TrackedValue;
     use aleator_core::ContextError;
 
     #[derive(Clone)]
@@ -317,9 +317,9 @@ mod tests {
     struct SimpleModel;
 
     impl Program<GradientContext> for SimpleModel {
-        type Output = Value;
+        type Output = TrackedValue;
 
-        fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
+        fn run(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
             let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
             ctx.observe("x", &normal(mu, 1.0), 2.0)?;
             Ok(mu)

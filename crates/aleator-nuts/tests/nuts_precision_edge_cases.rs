@@ -16,7 +16,7 @@
 )]
 
 use aleator_autodiff::api::distributions::{normal, uniform};
-use aleator_autodiff::{GradientContext, api::Value};
+use aleator_autodiff::{GradientContext, api::TrackedValue};
 use aleator_core::{ContextError, Program, auto};
 use aleator_linalg::ParameterVector;
 use aleator_nuts::{NUTSAutodiffAdapter, NutsConfig, NutsSampler};
@@ -193,7 +193,7 @@ impl Program<GradientContext> for ExtremeScaleModel {
         ctx.observe(auto(), &normal(large_param, 50.0), self.large_scale_obs)?;
         ctx.observe(
             auto(),
-            &normal(small_param * Value::from(1000.0), 0.01),
+            &normal(small_param * TrackedValue::from(1000.0), 0.01),
             self.small_scale_obs,
         )?;
 
@@ -308,7 +308,7 @@ impl Program<GradientContext> for IllConditionedModel {
         ctx.observe(auto(), &normal(y, self.condition_ratio), 0.0)?; // Much less precise
 
         // Add a correlation term to make it more challenging
-        let correlation_term = (x + y) / Value::from(2.0);
+        let correlation_term = (x + y) / TrackedValue::from(2.0);
         ctx.observe(auto(), &normal(correlation_term, 1.0), 0.1)?;
 
         Ok(0.0)
@@ -546,11 +546,11 @@ impl Program<GradientContext> for NumericalPrecisionModel {
 
         // Parameter that might get very large (but bounded)
         let bounded_large = ctx.sample(auto(), &uniform(-5.0, 5.0))?;
-        let large_param = (bounded_large * Value::from(10.0)).exp();
+        let large_param = (bounded_large * TrackedValue::from(10.0)).exp();
 
         // Observations that test precision
-        ctx.observe(auto(), &normal(small_param * Value::from(1e6), 1e-6), 0.001)?;
-        ctx.observe(auto(), &normal(large_param / Value::from(1e6), 100.0), 50.0)?;
+        ctx.observe(auto(), &normal(small_param * TrackedValue::from(1e6), 1e-6), 0.001)?;
+        ctx.observe(auto(), &normal(large_param / TrackedValue::from(1e6), 100.0), 50.0)?;
 
         Ok(0.0)
     }

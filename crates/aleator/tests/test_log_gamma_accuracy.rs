@@ -7,7 +7,7 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
-use aleator_autodiff::{GradientContext, Value, gamma};
+use aleator_autodiff::{GradientContext, TrackedValue, gamma};
 use aleator_core::{ContextError, Program, auto};
 use aleator_linalg::ParameterVector;
 use aleator_nuts::{LogProbabilityModel, NUTSAutodiffAdapter};
@@ -19,9 +19,9 @@ struct LogGammaTest {
 }
 
 impl Program<GradientContext> for LogGammaTest {
-    type Output = Value;
+    type Output = TrackedValue;
 
-    fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
+    fn run(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
         // Use Gamma(x, 1) which has log PDF: (x-1)*log(y) - y - log(Γ(x))
         // To isolate log(Γ(x)), we set y=1 and extract from log PDF
         let y = ctx.sample(auto(), &gamma(self.x, 1.0))?;
@@ -87,9 +87,9 @@ fn test_gamma_distribution_mathematical_correctness() {
     struct GammaModel;
 
     impl Program<GradientContext> for GammaModel {
-        type Output = Value;
+        type Output = TrackedValue;
 
-        fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
+        fn run(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
             let x = ctx.sample(auto(), &gamma(2.0, 1.0))?;
             Ok(x)
         }

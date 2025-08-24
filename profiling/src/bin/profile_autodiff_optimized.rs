@@ -18,7 +18,7 @@
 use aleator::auto_indexed;
 use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::distributions::{beta, gamma, normal, uniform};
-use aleator::autodiff::api::values::Value;
+use aleator::autodiff::api::values::TrackedValue;
 use aleator::linalg::ParameterVector;
 use aleator::nuts::LogProbabilityModel;
 use aleator::nuts::NUTSAutodiffAdapter;
@@ -31,16 +31,16 @@ use std::time::Instant;
 
 /// Test different model complexities to profile various aspects
 mod models {
-    use super::{ContextError, GradientContext, Program, Value, auto_indexed, beta, gamma, normal, uniform};
+    use super::{ContextError, GradientContext, Program, TrackedValue, auto_indexed, beta, gamma, normal, uniform};
 
     /// Minimal model for baseline measurements
     #[derive(Clone)]
     pub struct MinimalModel;
 
     impl Program<GradientContext> for MinimalModel {
-        type Output = Value;
+        type Output = TrackedValue;
 
-        fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
+        fn run(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
             let x = ctx.sample("x", &normal(0.0, 1.0))?;
             ctx.observe("obs", &normal(x, 1.0), 2.0)?;
             Ok(x)
@@ -52,10 +52,10 @@ mod models {
     pub struct MediumModel;
 
     impl Program<GradientContext> for MediumModel {
-        type Output = Value;
+        type Output = TrackedValue;
 
-        fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
-            let mut sum = Value::immediate(0.0);
+        fn run(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
+            let mut sum = TrackedValue::immediate(0.0);
             for i in 0..10 {
                 let x = ctx.sample(auto_indexed(i), &normal(0.0, 1.0))?;
                 sum = sum + x;
@@ -70,9 +70,9 @@ mod models {
     pub struct TransformHeavyModel;
 
     impl Program<GradientContext> for TransformHeavyModel {
-        type Output = Value;
+        type Output = TrackedValue;
 
-        fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
+        fn run(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
             // Parameters requiring transforms
             let alpha = ctx.sample("alpha", &beta(2.0, 5.0))?;
             let scale = ctx.sample("scale", &gamma(3.0, 2.0))?;
@@ -81,8 +81,8 @@ mod models {
             // Complex likelihood
             let mean = alpha * scale + threshold;
             ctx.observe("obs1", &normal(mean, scale), 2.5)?;
-            let mean_plus_one = mean + Value::immediate(1.0);
-            let inv_scale = Value::immediate(1.0) / scale;
+            let mean_plus_one = mean + TrackedValue::immediate(1.0);
+            let inv_scale = TrackedValue::immediate(1.0) / scale;
             ctx.observe("obs2", &gamma(mean_plus_one, inv_scale), 3.0)?;
 
             Ok(mean)

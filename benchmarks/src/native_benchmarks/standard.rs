@@ -12,7 +12,7 @@
 
 use aleator_autodiff::GradientContext;
 use aleator_autodiff::api::distributions::{gamma, normal};
-use aleator_autodiff::api::values::Value;
+use aleator_autodiff::api::values::TrackedValue;
 use aleator_core::{ContextError, Program, auto, auto_indexed};
 use aleator_mcmc::MCMCContext;
 use aleator_nuts::NutsConfig;
@@ -54,9 +54,9 @@ impl EightSchoolsModel {
 }
 
 impl Program<GradientContext> for EightSchoolsModel {
-    type Output = Value;
+    type Output = TrackedValue;
 
-    fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
+    fn run(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
         let n_schools = self.school_effects.len();
 
         // Population mean - weakly informative prior
@@ -205,9 +205,9 @@ impl LogisticRegressionModel {
 }
 
 impl Program<GradientContext> for LogisticRegressionModel {
-    type Output = Value;
+    type Output = TrackedValue;
 
-    fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
+    fn run(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
         // Prior on intercept
         let alpha = ctx.sample(auto(), &normal(0.0, 2.0))?;
 
@@ -223,11 +223,11 @@ impl Program<GradientContext> for LogisticRegressionModel {
             // Compute logit
             let mut logit = alpha;
             for (k, &x_k) in x.iter().enumerate() {
-                logit = logit + beta[k] * Value::from(x_k);
+                logit = logit + beta[k] * TrackedValue::from(x_k);
             }
 
             // Bernoulli log-likelihood
-            let log_lik = Value::from(y) * logit - (Value::from(1.0) + logit.exp()).ln();
+            let log_lik = TrackedValue::from(y) * logit - (TrackedValue::from(1.0) + logit.exp()).ln();
 
             ctx.factor(auto_indexed(1000 + i), log_lik)?;
         }
@@ -350,9 +350,9 @@ impl LinearRegressionModel {
 }
 
 impl Program<GradientContext> for LinearRegressionModel {
-    type Output = Value;
+    type Output = TrackedValue;
 
-    fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
+    fn run(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
         // Prior on intercept
         let alpha = ctx.sample(auto(), &normal(0.0, 10.0))?;
 
@@ -370,7 +370,7 @@ impl Program<GradientContext> for LinearRegressionModel {
         for (i, (x, &y)) in self.x_data.iter().zip(&self.y_data).enumerate() {
             let mut mu = alpha;
             for (k, &x_k) in x.iter().enumerate() {
-                mu = mu + beta[k] * Value::from(x_k);
+                mu = mu + beta[k] * TrackedValue::from(x_k);
             }
 
             ctx.observe(auto_indexed(1000 + i), &normal(mu, sigma), y)?;

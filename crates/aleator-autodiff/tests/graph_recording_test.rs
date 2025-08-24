@@ -12,7 +12,7 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
-use aleator_autodiff::api::Value;
+use aleator_autodiff::api::TrackedValue;
 use aleator_autodiff::infrastructure::ir::{ComputationPattern, Node, OpType};
 use aleator_autodiff::{
     GradientContext,
@@ -35,7 +35,7 @@ impl Program<GradientContext> for TestModel {
         let tau = ctx.sample("tau", &gamma(3.0, 3.0))?;
 
         // Compute derived values
-        let std = (Value::immediate(1.0) / tau).sqrt();
+        let std = (TrackedValue::immediate(1.0) / tau).sqrt();
 
         // Observations
         for (i, &obs) in self.observations.iter().enumerate() {

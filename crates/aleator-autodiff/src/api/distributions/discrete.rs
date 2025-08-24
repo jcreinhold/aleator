@@ -1,7 +1,7 @@
 //! Discrete distributions that work with Value types.
 
 use super::{DistInfo, ValueDistribution};
-use crate::api::values::Value;
+use crate::api::values::TrackedValue;
 use aleator_core::Distribution;
 use aleator_core::math::log_gamma;
 use fastrand::Rng;
@@ -12,24 +12,24 @@ use fastrand::Rng;
 #[derive(Clone, Debug)]
 pub struct Bernoulli {
     /// Probability of success (0 ≤ p ≤ 1)
-    pub p: Value,
+    pub p: TrackedValue,
 }
 
 impl Bernoulli {
     /// Create a new Bernoulli distribution.
-    pub fn new(p: impl Into<Value>) -> Self {
+    pub fn new(p: impl Into<TrackedValue>) -> Self {
         Self { p: p.into() }
     }
 }
 
 impl ValueDistribution for Bernoulli {
-    fn sample(&self, rng: &mut Rng) -> Value {
+    fn sample(&self, rng: &mut Rng) -> TrackedValue {
         let p = self.p.as_f64();
         let sample = if rng.f64() < p { 1.0 } else { 0.0 };
-        Value::immediate(sample)
+        TrackedValue::immediate(sample)
     }
 
-    fn log_prob(&self, value: Value) -> Value {
+    fn log_prob(&self, value: TrackedValue) -> TrackedValue {
         if value.is_immediate() {
             let x = value.as_f64();
             let p = self.p.as_f64();
@@ -42,7 +42,7 @@ impl ValueDistribution for Bernoulli {
                 f64::NEG_INFINITY
             };
 
-            Value::immediate(log_prob)
+            TrackedValue::immediate(log_prob)
         } else {
             // Graph-based log_prob computation for autodiff
             // For Bernoulli, observed value should be immediate (0 or 1), but p can be a graph node
@@ -53,12 +53,12 @@ impl ValueDistribution for Bernoulli {
             // where x is the observed value (0 or 1)
 
             let log_p = self.p.ln();
-            let one_minus_p = Value::immediate(1.0) - self.p;
+            let one_minus_p = TrackedValue::immediate(1.0) - self.p;
             let log_one_minus_p = one_minus_p.ln();
 
             // log_prob = value * log(p) + (1 - value) * log(1 - p)
             let first_term = value * log_p;
-            let second_term = (Value::immediate(1.0) - value) * log_one_minus_p;
+            let second_term = (TrackedValue::immediate(1.0) - value) * log_one_minus_p;
 
             first_term + second_term
         }
@@ -70,7 +70,7 @@ impl ValueDistribution for Bernoulli {
 }
 
 /// Factory function for creating a Bernoulli distribution.
-pub fn bernoulli(p: impl Into<Value>) -> Bernoulli {
+pub fn bernoulli(p: impl Into<TrackedValue>) -> Bernoulli {
     Bernoulli::new(p)
 }
 
@@ -82,7 +82,7 @@ pub struct Categorical {
     /// Probabilities for each category
     /// In practice, these are usually immediate values, but we support Value
     /// for consistency and potential future extensions
-    pub probs: Vec<Value>,
+    pub probs: Vec<TrackedValue>,
     /// Cumulative probabilities for sampling (computed from probs)
     cumulative: Vec<f64>,
 }
@@ -91,8 +91,8 @@ impl Categorical {
     /// Create a new categorical distribution.
     ///
     /// The probabilities will be normalized to sum to 1.
-    pub fn new(probs: Vec<impl Into<Value>>) -> Self {
-        let value_probs: Vec<Value> = probs.into_iter().map(std::convert::Into::into).collect();
+    pub fn new(probs: Vec<impl Into<TrackedValue>>) -> Self {
+        let value_probs: Vec<TrackedValue> = probs.into_iter().map(std::convert::Into::into).collect();
 
         // Compute cumulative probabilities for sampling
         // This requires concrete f64 values
@@ -119,7 +119,7 @@ impl Categorical {
 }
 
 impl ValueDistribution for Categorical {
-    fn sample(&self, rng: &mut Rng) -> Value {
+    fn sample(&self, rng: &mut Rng) -> TrackedValue {
         let u = rng.f64();
 
         // Binary search for the category
@@ -134,32 +134,32 @@ impl ValueDistribution for Categorical {
             })
             .unwrap_or_else(|i| i);
 
-        Value::immediate(idx as f64)
+        TrackedValue::immediate(idx as f64)
     }
 
-    fn log_prob(&self, value: Value) -> Value {
+    fn log_prob(&self, value: TrackedValue) -> TrackedValue {
         // The observed value must be an immediate value (the category index)
         // even when probabilities are graph nodes
         if !value.is_immediate() {
             // Categorical observations must be immediate values
-            return Value::immediate(f64::NEG_INFINITY);
+            return TrackedValue::immediate(f64::NEG_INFINITY);
         }
 
         let idx = value.as_f64() as usize;
 
         if idx >= self.probs.len() {
-            return Value::immediate(f64::NEG_INFINITY);
+            return TrackedValue::immediate(f64::NEG_INFINITY);
         }
 
         // Check if all probabilities are immediate values
-        let all_immediate = self.probs.iter().all(super::super::values::Value::is_immediate);
+        let all_immediate = self.probs.iter().all(super::super::values::TrackedValue::is_immediate);
 
         if all_immediate {
             // Fast path: all probabilities are immediate values
             let prob = self.probs[idx].as_f64();
             // Normalize by sum
-            let sum: f64 = self.probs.iter().map(super::super::values::Value::as_f64).sum();
-            Value::immediate((prob / sum).ln())
+            let sum: f64 = self.probs.iter().map(super::super::values::TrackedValue::as_f64).sum();
+            TrackedValue::immediate((prob / sum).ln())
         } else {
             // Graph-based computation: at least one probability is a graph node
             // Get the probability value at the observed index
@@ -171,7 +171,7 @@ impl ValueDistribution for Categorical {
                 .iter()
                 .copied()
                 .reduce(|a, b| a + b)
-                .unwrap_or_else(|| Value::immediate(0.0));
+                .unwrap_or_else(|| TrackedValue::immediate(0.0));
 
             // Return log(prob / sum) = log(prob) - log(sum)
             let normalized_prob = prob / sum;
@@ -185,7 +185,7 @@ impl ValueDistribution for Categorical {
 }
 
 /// Factory function for creating a categorical distribution.
-pub fn categorical(probs: Vec<impl Into<Value>>) -> Categorical {
+pub fn categorical(probs: Vec<impl Into<TrackedValue>>) -> Categorical {
     Categorical::new(probs)
 }
 
@@ -209,14 +209,14 @@ pub fn fair_coin() -> Bernoulli {
 #[derive(Clone, Debug)]
 pub struct Binomial {
     /// Number of trials (n ≥ 0)
-    pub n: Value,
+    pub n: TrackedValue,
     /// Probability of success in each trial (0 ≤ p ≤ 1)
-    pub p: Value,
+    pub p: TrackedValue,
 }
 
 impl Binomial {
     /// Create a new binomial distribution.
-    pub fn new(n: impl Into<Value>, p: impl Into<Value>) -> Self {
+    pub fn new(n: impl Into<TrackedValue>, p: impl Into<TrackedValue>) -> Self {
         Self {
             n: n.into(),
             p: p.into(),
@@ -225,17 +225,17 @@ impl Binomial {
 }
 
 impl ValueDistribution for Binomial {
-    fn sample(&self, rng: &mut Rng) -> Value {
+    fn sample(&self, rng: &mut Rng) -> TrackedValue {
         let n = self.n.as_f64() as u32;
         let p = self.p.as_f64();
 
         // Use aleator-core's binomial sampling
         let dist = aleator_core::distributions::binomial(n, p);
         let sample = dist.sample(rng);
-        Value::immediate(sample)
+        TrackedValue::immediate(sample)
     }
 
-    fn log_prob(&self, value: Value) -> Value {
+    fn log_prob(&self, value: TrackedValue) -> TrackedValue {
         if value.is_immediate() {
             let k = value.as_f64();
             let n = self.n.as_f64();
@@ -243,7 +243,7 @@ impl ValueDistribution for Binomial {
 
             // Check for invalid values
             if k < 0.0 || k > n || k.floor() != k {
-                return Value::immediate(f64::NEG_INFINITY);
+                return TrackedValue::immediate(f64::NEG_INFINITY);
             }
 
             // Compute log binomial coefficient using log_gamma
@@ -251,7 +251,7 @@ impl ValueDistribution for Binomial {
             let log_coeff = log_gamma(n + 1.0) - log_gamma(k + 1.0) - log_gamma(n - k + 1.0);
             let log_prob = (n - k).mul_add((1.0 - p).ln(), k.mul_add(p.ln(), log_coeff));
 
-            Value::immediate(log_prob)
+            TrackedValue::immediate(log_prob)
         } else {
             // Graph-based computation - this is rare for discrete distributions
             // as observed values are typically immediate
@@ -260,14 +260,14 @@ impl ValueDistribution for Binomial {
 
             // For graph mode, we approximate the binomial coefficient
             // using Stirling's approximation via log_gamma
-            let log_n_factorial = (n + Value::immediate(1.0)).log_gamma();
-            let log_k_factorial = (k + Value::immediate(1.0)).log_gamma();
+            let log_n_factorial = (n + TrackedValue::immediate(1.0)).log_gamma();
+            let log_k_factorial = (k + TrackedValue::immediate(1.0)).log_gamma();
             let n_minus_k = n - k;
-            let log_n_minus_k_factorial = (n_minus_k + Value::immediate(1.0)).log_gamma();
+            let log_n_minus_k_factorial = (n_minus_k + TrackedValue::immediate(1.0)).log_gamma();
 
             let log_coeff = log_n_factorial - log_k_factorial - log_n_minus_k_factorial;
             let log_p = self.p.ln();
-            let one_minus_p = Value::immediate(1.0) - self.p;
+            let one_minus_p = TrackedValue::immediate(1.0) - self.p;
             let log_one_minus_p = one_minus_p.ln();
 
             log_coeff + k * log_p + n_minus_k * log_one_minus_p
@@ -280,7 +280,7 @@ impl ValueDistribution for Binomial {
 }
 
 /// Factory function for creating a binomial distribution.
-pub fn binomial(n: impl Into<Value>, p: impl Into<Value>) -> Binomial {
+pub fn binomial(n: impl Into<TrackedValue>, p: impl Into<TrackedValue>) -> Binomial {
     Binomial::new(n, p)
 }
 
@@ -291,42 +291,42 @@ pub fn binomial(n: impl Into<Value>, p: impl Into<Value>) -> Binomial {
 #[derive(Clone, Debug)]
 pub struct Geometric {
     /// Probability of success (0 < p ≤ 1)
-    pub p: Value,
+    pub p: TrackedValue,
 }
 
 impl Geometric {
     /// Create a new geometric distribution.
-    pub fn new(p: impl Into<Value>) -> Self {
+    pub fn new(p: impl Into<TrackedValue>) -> Self {
         Self { p: p.into() }
     }
 }
 
 impl ValueDistribution for Geometric {
-    fn sample(&self, rng: &mut Rng) -> Value {
+    fn sample(&self, rng: &mut Rng) -> TrackedValue {
         let p = self.p.as_f64();
 
         // Use inverse transform method
         let u = rng.f64();
         let sample = u.log(1.0 - p);
-        Value::immediate(sample.floor())
+        TrackedValue::immediate(sample.floor())
     }
 
-    fn log_prob(&self, value: Value) -> Value {
+    fn log_prob(&self, value: TrackedValue) -> TrackedValue {
         if value.is_immediate() {
             let k = value.as_f64();
             let p = self.p.as_f64();
 
             // Check for invalid values
             if k < 0.0 || k.floor() != k {
-                return Value::immediate(f64::NEG_INFINITY);
+                return TrackedValue::immediate(f64::NEG_INFINITY);
             }
 
             // log P(X = k) = k * log(1 - p) + log(p)
             let log_prob = k.mul_add((1.0 - p).ln(), p.ln());
-            Value::immediate(log_prob)
+            TrackedValue::immediate(log_prob)
         } else {
             // Graph-based computation
-            let one_minus_p = Value::immediate(1.0) - self.p;
+            let one_minus_p = TrackedValue::immediate(1.0) - self.p;
             value * one_minus_p.ln() + self.p.ln()
         }
     }
@@ -337,7 +337,7 @@ impl ValueDistribution for Geometric {
 }
 
 /// Factory function for creating a geometric distribution.
-pub fn geometric(p: impl Into<Value>) -> Geometric {
+pub fn geometric(p: impl Into<TrackedValue>) -> Geometric {
     Geometric::new(p)
 }
 
@@ -347,14 +347,14 @@ pub fn geometric(p: impl Into<Value>) -> Geometric {
 #[derive(Clone, Debug)]
 pub struct DiscreteUniform {
     /// Minimum value (inclusive)
-    pub min: Value,
+    pub min: TrackedValue,
     /// Maximum value (inclusive)
-    pub max: Value,
+    pub max: TrackedValue,
 }
 
 impl DiscreteUniform {
     /// Create a new discrete uniform distribution.
-    pub fn new(min: impl Into<Value>, max: impl Into<Value>) -> Self {
+    pub fn new(min: impl Into<TrackedValue>, max: impl Into<TrackedValue>) -> Self {
         Self {
             min: min.into(),
             max: max.into(),
@@ -363,16 +363,16 @@ impl DiscreteUniform {
 }
 
 impl ValueDistribution for DiscreteUniform {
-    fn sample(&self, rng: &mut Rng) -> Value {
+    fn sample(&self, rng: &mut Rng) -> TrackedValue {
         let min = self.min.as_f64() as i32;
         let max = self.max.as_f64() as i32;
 
         let range = (max - min + 1) as u32;
         let sample = min + (rng.u32(0..range) as i32);
-        Value::immediate(f64::from(sample))
+        TrackedValue::immediate(f64::from(sample))
     }
 
-    fn log_prob(&self, value: Value) -> Value {
+    fn log_prob(&self, value: TrackedValue) -> TrackedValue {
         if value.is_immediate() {
             let x = value.as_f64();
             let min = self.min.as_f64();
@@ -380,15 +380,15 @@ impl ValueDistribution for DiscreteUniform {
 
             // Check if value is an integer in range
             if x.floor() != x || x < min || x > max {
-                return Value::immediate(f64::NEG_INFINITY);
+                return TrackedValue::immediate(f64::NEG_INFINITY);
             }
 
             // All values in range have equal probability
             let range = max - min + 1.0;
-            Value::immediate(-range.ln())
+            TrackedValue::immediate(-range.ln())
         } else {
             // Graph-based computation
-            let range = self.max - self.min + Value::immediate(1.0);
+            let range = self.max - self.min + TrackedValue::immediate(1.0);
             -range.ln()
         }
     }
@@ -399,7 +399,7 @@ impl ValueDistribution for DiscreteUniform {
 }
 
 /// Factory function for creating a discrete uniform distribution.
-pub fn discrete_uniform(min: impl Into<Value>, max: impl Into<Value>) -> DiscreteUniform {
+pub fn discrete_uniform(min: impl Into<TrackedValue>, max: impl Into<TrackedValue>) -> DiscreteUniform {
     DiscreteUniform::new(min, max)
 }
 
@@ -410,14 +410,14 @@ pub fn discrete_uniform(min: impl Into<Value>, max: impl Into<Value>) -> Discret
 #[derive(Clone, Debug)]
 pub struct NegativeBinomial {
     /// Number of successes required (r > 0)
-    pub r: Value,
+    pub r: TrackedValue,
     /// Probability of success in each trial (0 < p ≤ 1)
-    pub p: Value,
+    pub p: TrackedValue,
 }
 
 impl NegativeBinomial {
     /// Create a new negative binomial distribution.
-    pub fn new(r: impl Into<Value>, p: impl Into<Value>) -> Self {
+    pub fn new(r: impl Into<TrackedValue>, p: impl Into<TrackedValue>) -> Self {
         Self {
             r: r.into(),
             p: p.into(),
@@ -426,7 +426,7 @@ impl NegativeBinomial {
 }
 
 impl ValueDistribution for NegativeBinomial {
-    fn sample(&self, rng: &mut Rng) -> Value {
+    fn sample(&self, rng: &mut Rng) -> TrackedValue {
         let r = self.r.as_f64();
         let p = self.p.as_f64();
 
@@ -448,10 +448,10 @@ impl ValueDistribution for NegativeBinomial {
             k += 1.0;
         }
 
-        Value::immediate(k)
+        TrackedValue::immediate(k)
     }
 
-    fn log_prob(&self, value: Value) -> Value {
+    fn log_prob(&self, value: TrackedValue) -> TrackedValue {
         if value.is_immediate() {
             let k = value.as_f64();
             let r = self.r.as_f64();
@@ -459,7 +459,7 @@ impl ValueDistribution for NegativeBinomial {
 
             // Check for invalid values
             if k < 0.0 || k.floor() != k {
-                return Value::immediate(f64::NEG_INFINITY);
+                return TrackedValue::immediate(f64::NEG_INFINITY);
             }
 
             // log P(X = k) = log Γ(r + k) - log Γ(r) - log k! + r * log(p) + k * log(1 - p)
@@ -472,17 +472,17 @@ impl ValueDistribution for NegativeBinomial {
                 r.mul_add(p.ln(), log_gamma_r_plus_k - log_gamma_r - log_factorial_k),
             );
 
-            Value::immediate(log_prob)
+            TrackedValue::immediate(log_prob)
         } else {
             // Graph-based computation
             let r_plus_k = self.r + value;
             let log_gamma_r_plus_k = r_plus_k.log_gamma();
             let log_gamma_r = self.r.log_gamma();
-            let k_plus_one = value + Value::immediate(1.0);
+            let k_plus_one = value + TrackedValue::immediate(1.0);
             let log_factorial_k = k_plus_one.log_gamma();
 
             let log_p = self.p.ln();
-            let one_minus_p = Value::immediate(1.0) - self.p;
+            let one_minus_p = TrackedValue::immediate(1.0) - self.p;
             let log_one_minus_p = one_minus_p.ln();
 
             log_gamma_r_plus_k - log_gamma_r - log_factorial_k + self.r * log_p + value * log_one_minus_p
@@ -495,7 +495,7 @@ impl ValueDistribution for NegativeBinomial {
 }
 
 /// Factory function for creating a negative binomial distribution.
-pub fn negative_binomial(r: impl Into<Value>, p: impl Into<Value>) -> NegativeBinomial {
+pub fn negative_binomial(r: impl Into<TrackedValue>, p: impl Into<TrackedValue>) -> NegativeBinomial {
     NegativeBinomial::new(r, p)
 }
 
@@ -512,15 +512,15 @@ mod tests {
         assert_relative_eq!(dist.p.as_f64(), 0.7);
 
         // Test log probability for success (1.0)
-        let log_prob_success = dist.log_prob(Value::immediate(1.0));
+        let log_prob_success = dist.log_prob(TrackedValue::immediate(1.0));
         assert!((log_prob_success.as_f64() - 0.7_f64.ln()).abs() < 1e-10);
 
         // Test log probability for failure (0.0)
-        let log_prob_failure = dist.log_prob(Value::immediate(0.0));
+        let log_prob_failure = dist.log_prob(TrackedValue::immediate(0.0));
         assert!((log_prob_failure.as_f64() - 0.3_f64.ln()).abs() < 1e-10);
 
         // Test log probability for invalid value
-        let log_prob_invalid = dist.log_prob(Value::immediate(0.5));
+        let log_prob_invalid = dist.log_prob(TrackedValue::immediate(0.5));
         assert_relative_eq!(log_prob_invalid.as_f64(), f64::NEG_INFINITY);
 
         // Test sampling produces 0 or 1
@@ -539,8 +539,8 @@ mod tests {
         assert_relative_eq!(dist.p.as_f64(), 0.5);
 
         // Log probabilities should be equal for 0 and 1
-        let log_prob_0 = dist.log_prob(Value::immediate(0.0));
-        let log_prob_1 = dist.log_prob(Value::immediate(1.0));
+        let log_prob_0 = dist.log_prob(TrackedValue::immediate(0.0));
+        let log_prob_1 = dist.log_prob(TrackedValue::immediate(1.0));
         assert!((log_prob_0.as_f64() - log_prob_1.as_f64()).abs() < 1e-10);
     }
 
@@ -553,17 +553,17 @@ mod tests {
         assert_eq!(dist.probs.len(), 3);
 
         // Test log probability for valid categories
-        let log_prob_0 = dist.log_prob(Value::immediate(0.0));
+        let log_prob_0 = dist.log_prob(TrackedValue::immediate(0.0));
         assert!((log_prob_0.as_f64() - 0.2_f64.ln()).abs() < 1e-10);
 
-        let log_prob_1 = dist.log_prob(Value::immediate(1.0));
+        let log_prob_1 = dist.log_prob(TrackedValue::immediate(1.0));
         assert!((log_prob_1.as_f64() - 0.3_f64.ln()).abs() < 1e-10);
 
-        let log_prob_2 = dist.log_prob(Value::immediate(2.0));
+        let log_prob_2 = dist.log_prob(TrackedValue::immediate(2.0));
         assert!((log_prob_2.as_f64() - 0.5_f64.ln()).abs() < 1e-10);
 
         // Test log probability for invalid category
-        let log_prob_invalid = dist.log_prob(Value::immediate(3.0));
+        let log_prob_invalid = dist.log_prob(TrackedValue::immediate(3.0));
         assert_eq!(log_prob_invalid.as_f64(), f64::NEG_INFINITY);
 
         // Test sampling produces valid categories
@@ -582,7 +582,7 @@ mod tests {
         let log_prob_expected = (0.25_f64).ln();
 
         for i in 0..4 {
-            let log_prob = dist.log_prob(Value::immediate(f64::from(i)));
+            let log_prob = dist.log_prob(TrackedValue::immediate(f64::from(i)));
             assert!((log_prob.as_f64() - log_prob_expected).abs() < 1e-10);
         }
 
@@ -601,13 +601,13 @@ mod tests {
         let dist = categorical(probs);
 
         // Check normalized log probabilities
-        let log_prob_0 = dist.log_prob(Value::immediate(0.0));
+        let log_prob_0 = dist.log_prob(TrackedValue::immediate(0.0));
         assert!((log_prob_0.as_f64() - (0.2_f64).ln()).abs() < 1e-10);
 
-        let log_prob_1 = dist.log_prob(Value::immediate(1.0));
+        let log_prob_1 = dist.log_prob(TrackedValue::immediate(1.0));
         assert!((log_prob_1.as_f64() - (0.3_f64).ln()).abs() < 1e-10);
 
-        let log_prob_2 = dist.log_prob(Value::immediate(2.0));
+        let log_prob_2 = dist.log_prob(TrackedValue::immediate(2.0));
         assert!((log_prob_2.as_f64() - (0.5_f64).ln()).abs() < 1e-10);
     }
 }

@@ -350,17 +350,25 @@ fn op_to_distribution(op: &OpType) -> Option<DistributionType> {
         OpType::BetaObservationLogPdf { .. } | OpType::BetaSampleLogPdf => Some(DistributionType::Beta),
         OpType::BernoulliObservationLogPmf { .. } => Some(DistributionType::Bernoulli),
         OpType::UniformObservationLogPdf { .. } | OpType::UniformSampleLogPdf => Some(DistributionType::Uniform),
-        OpType::ExponentialObservationLogPdf { .. } | OpType::ExponentialSampleLogPdf => Some(DistributionType::Exponential),
+        OpType::ExponentialObservationLogPdf { .. } | OpType::ExponentialSampleLogPdf => {
+            Some(DistributionType::Exponential)
+        }
         OpType::LognormalObservationLogPdf { .. } | OpType::LognormalSampleLogPdf => Some(DistributionType::Lognormal),
         OpType::LaplaceObservationLogPdf { .. } | OpType::LaplaceSampleLogPdf => Some(DistributionType::Laplace),
         OpType::CauchyObservationLogPdf { .. } | OpType::CauchySampleLogPdf => Some(DistributionType::Cauchy),
         OpType::StudentTObservationLogPdf { .. } | OpType::StudentTSampleLogPdf => Some(DistributionType::StudentT),
-        OpType::InverseGammaObservationLogPdf { .. } | OpType::InverseGammaSampleLogPdf => Some(DistributionType::InverseGamma),
-        OpType::HalfCauchyObservationLogPdf { .. } | OpType::HalfCauchySampleLogPdf => Some(DistributionType::HalfCauchy),
+        OpType::InverseGammaObservationLogPdf { .. } | OpType::InverseGammaSampleLogPdf => {
+            Some(DistributionType::InverseGamma)
+        }
+        OpType::HalfCauchyObservationLogPdf { .. } | OpType::HalfCauchySampleLogPdf => {
+            Some(DistributionType::HalfCauchy)
+        }
         OpType::ChiSquareObservationLogPdf { .. } | OpType::ChiSquareSampleLogPdf => Some(DistributionType::ChiSquare),
         OpType::LogisticObservationLogPdf { .. } | OpType::LogisticSampleLogPdf => Some(DistributionType::Logistic),
         OpType::WeibullObservationLogPdf { .. } | OpType::WeibullSampleLogPdf => Some(DistributionType::Weibull),
-        OpType::FDistributionObservationLogPdf { .. } | OpType::FDistributionSampleLogPdf => Some(DistributionType::FDistribution),
+        OpType::FDistributionObservationLogPdf { .. } | OpType::FDistributionSampleLogPdf => {
+            Some(DistributionType::FDistribution)
+        }
         OpType::CategoricalObservationLogPmf { .. } => Some(DistributionType::Categorical { num_categories: 0 }), // TODO: Extract from input
         OpType::BinomialObservationLogPmf { .. } => Some(DistributionType::Binomial),
         OpType::GeometricObservationLogPmf { .. } => Some(DistributionType::Geometric),

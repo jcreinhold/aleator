@@ -15,7 +15,7 @@ use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::distributions::{
     bernoulli, beta, cauchy, exponential, gamma, half_cauchy, normal, student_t, uniform,
 };
-use aleator::autodiff::api::values::Value;
+use aleator::autodiff::api::values::TrackedValue;
 use aleator_core::ContextError;
 use fxhash::FxHashMap;
 
@@ -328,7 +328,7 @@ impl ExecutionStrategy {
     /// 1. It's called only once per NUTS adaptation
     /// 2. Graph building overhead dominates anyway
     /// 3. Complexity isn't worth the marginal gain
-    pub fn execute_recording(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
+    pub fn execute_recording(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
         let mut params = FxHashMap::default();
 
         for op in &self.ops {
@@ -523,7 +523,7 @@ impl ExecutionStrategy {
                     let sigma = sigma_spec
                         .resolve_as_value(&params)
                         .map_err(|e| ContextError::Custom(format!("HalfNormal sigma: {e}")))?;
-                    let value = ctx.sample(name, &normal(Value::immediate(0.0), sigma))?;
+                    let value = ctx.sample(name, &normal(TrackedValue::immediate(0.0), sigma))?;
                     let abs_value = value.abs();
                     let stored = self.transforms.apply_forward(abs_value, *param_idx, true);
                     params.insert(*param_idx, stored);
@@ -625,7 +625,7 @@ impl ExecutionStrategy {
             }
         }
 
-        Ok(Value::immediate(0.0))
+        Ok(TrackedValue::immediate(0.0))
     }
 
     /// Execute in evaluation mode (maximum performance).
@@ -635,7 +635,7 @@ impl ExecutionStrategy {
     /// 2. Better CPU branch prediction
     /// 3. Compiler can vectorize across operations
     #[inline]
-    pub fn execute_evaluation(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
+    pub fn execute_evaluation(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
         // Use memory-efficient storage instead of HashMap
         let mut params = ParameterStorage::new(self.num_params);
 
@@ -1062,6 +1062,6 @@ impl ExecutionStrategy {
             }
         }
 
-        Ok(Value::immediate(0.0))
+        Ok(TrackedValue::immediate(0.0))
     }
 }

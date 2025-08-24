@@ -14,7 +14,7 @@
 
 use aleator_autodiff::GradientContext;
 use aleator_autodiff::api::distributions::{ValueDistribution, beta};
-use aleator_autodiff::api::values::Value;
+use aleator_autodiff::api::values::TrackedValue;
 use aleator_core::{ContextError, Program, auto};
 use aleator_linalg::ParameterVector;
 use aleator_nuts::LogProbabilityModel;
@@ -37,13 +37,13 @@ fn test_beta_distribution_creation() {
     assert_eq!(info.params.len(), 2);
 
     // Check parameter values
-    if let Value::Immediate(alpha) = info.params[0] {
+    if let TrackedValue::Immediate(alpha) = info.params[0] {
         assert_eq!(alpha, 2.0);
     } else {
         panic!("Alpha parameter should be immediate value");
     }
 
-    if let Value::Immediate(beta_param) = info.params[1] {
+    if let TrackedValue::Immediate(beta_param) = info.params[1] {
         assert_eq!(beta_param, 3.0);
     } else {
         panic!("Beta parameter should be immediate value");
@@ -108,7 +108,7 @@ fn test_beta_graph_recording_mode() {
             println!("Recording mode sample result: {value:?}");
 
             // Value should be a node reference in recording mode
-            if let Value::Node(node_id) = value {
+            if let TrackedValue::Node(node_id) = value {
                 println!("Created parameter node: {node_id:?}");
             } else {
                 println!("WARNING: Expected node reference, got immediate value");
@@ -146,9 +146,9 @@ struct BetaPriorModel {
 }
 
 impl Program<GradientContext> for BetaPriorModel {
-    type Output = Value;
+    type Output = TrackedValue;
 
-    fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
+    fn run(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
         let theta = ctx.sample(auto(), &beta(self.alpha, self.beta))?;
         Ok(theta)
     }
@@ -247,9 +247,9 @@ struct BetaBernoulliModel {
 }
 
 impl Program<GradientContext> for BetaBernoulliModel {
-    type Output = Value;
+    type Output = TrackedValue;
 
-    fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
+    fn run(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
         // Beta prior
         let theta = ctx.sample(auto(), &beta(self.alpha, self.beta))?;
 

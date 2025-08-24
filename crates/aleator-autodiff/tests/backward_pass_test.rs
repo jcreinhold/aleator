@@ -13,7 +13,7 @@
 
 use aleator_autodiff::JitCompiler;
 use aleator_autodiff::infrastructure::ir::{Constraint, GraphBuilder, OpType};
-use aleator_autodiff::{GradientContext, api::Value, api::distributions::normal};
+use aleator_autodiff::{GradientContext, api::TrackedValue, api::distributions::normal};
 use aleator_core::{ContextError, Program};
 
 #[test]
@@ -322,11 +322,11 @@ fn test_backward_pass_hierarchical_model_gradients() {
             let tau = ctx.sample("tau", &aleator_autodiff::api::distributions::gamma(2.0, 2.0))?;
 
             // Prior conditional on hyperprior
-            let std_mu = (Value::immediate(1.0) / tau).sqrt();
+            let std_mu = (TrackedValue::immediate(1.0) / tau).sqrt();
             let mu = ctx.sample("mu", &normal(0.0, std_mu))?;
 
             // Single observation for simpler gradient check
-            let std_obs = (Value::immediate(1.0) / tau).sqrt();
+            let std_obs = (TrackedValue::immediate(1.0) / tau).sqrt();
             ctx.observe("obs", &normal(mu, std_obs), 1.0)?;
 
             Ok(())

@@ -15,7 +15,7 @@
 
 use aleator_autodiff::GradientContext;
 use aleator_autodiff::api::distributions::{beta, gamma, normal, uniform};
-use aleator_autodiff::api::values::Value;
+use aleator_autodiff::api::values::TrackedValue;
 use aleator_core::{ContextError, Program};
 use aleator_core::{auto, auto_indexed};
 use aleator_linalg::ParameterVector;
@@ -34,7 +34,7 @@ use std::time::Duration;
 struct MinimalProgram;
 
 impl Program<GradientContext> for MinimalProgram {
-    type Output = Value;
+    type Output = TrackedValue;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
         ctx.sample(auto(), &normal(0.0, 1.0))
@@ -48,14 +48,14 @@ struct LinearRegressionProgram {
 }
 
 impl Program<GradientContext> for LinearRegressionProgram {
-    type Output = Value;
+    type Output = TrackedValue;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
         // Sample coefficients
-        let mut prediction = Value::from(0.0);
+        let mut prediction = TrackedValue::from(0.0);
         for i in 0..self.num_features {
             let coef = ctx.sample(auto_indexed(i), &normal(0.0, 1.0))?;
-            prediction = prediction + coef * Value::from(i as f64 + 1.0); // Mock feature values
+            prediction = prediction + coef * TrackedValue::from(i as f64 + 1.0); // Mock feature values
         }
 
         // Observe outcome
@@ -70,7 +70,7 @@ impl Program<GradientContext> for LinearRegressionProgram {
 struct TransformHeavyProgram;
 
 impl Program<GradientContext> for TransformHeavyProgram {
-    type Output = Value;
+    type Output = TrackedValue;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
         // Multiple constrained parameters
@@ -81,7 +81,11 @@ impl Program<GradientContext> for TransformHeavyProgram {
         // Complex likelihood
         let mean = alpha * scale + threshold;
         ctx.observe("obs1", &normal(mean, scale), 2.5)?;
-        ctx.observe("obs2", &gamma(mean + Value::from(1.0), Value::from(1.0) / scale), 3.0)?;
+        ctx.observe(
+            "obs2",
+            &gamma(mean + TrackedValue::from(1.0), TrackedValue::from(1.0) / scale),
+            3.0,
+        )?;
 
         Ok(mean)
     }
@@ -92,7 +96,7 @@ impl Program<GradientContext> for TransformHeavyProgram {
 struct MixtureModelProgram;
 
 impl Program<GradientContext> for MixtureModelProgram {
-    type Output = Value;
+    type Output = TrackedValue;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
         // Mixture weights
@@ -104,16 +108,16 @@ impl Program<GradientContext> for MixtureModelProgram {
         let sigma = ctx.sample(auto(), &gamma(2.0, 2.0))?;
 
         // Mixture likelihood (approximation for benchmarking)
-        let diff1 = (Value::from(3.0) - mu1) / sigma;
-        let diff2 = (Value::from(3.0) - mu2) / sigma;
-        let log_p1 = Value::from(-0.5) * diff1.powf(Value::from(2.0)) - sigma.ln();
-        let log_p2 = Value::from(-0.5) * diff2.powf(Value::from(2.0)) - sigma.ln();
+        let diff1 = (TrackedValue::from(3.0) - mu1) / sigma;
+        let diff2 = (TrackedValue::from(3.0) - mu2) / sigma;
+        let log_p1 = TrackedValue::from(-0.5) * diff1.powf(TrackedValue::from(2.0)) - sigma.ln();
+        let log_p2 = TrackedValue::from(-0.5) * diff2.powf(TrackedValue::from(2.0)) - sigma.ln();
 
         // Log-sum-exp for mixture
         let max_log = log_p1.max(log_p2);
         let exp1 = (log_p1 - max_log).exp();
         let exp2 = (log_p2 - max_log).exp();
-        let mixture_prob = exp1 * w1 + exp2 * (Value::from(1.0) - w1);
+        let mixture_prob = exp1 * w1 + exp2 * (TrackedValue::from(1.0) - w1);
         let log_mixture = max_log + mixture_prob.ln();
 
         // Pseudo-observe to register likelihood
@@ -131,16 +135,19 @@ struct DeepHierarchicalProgram {
 }
 
 impl Program<GradientContext> for DeepHierarchicalProgram {
-    type Output = Value;
+    type Output = TrackedValue;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
-        let mut current_mean = Value::from(0.0);
-        let mut current_scale = Value::from(1.0);
+        let mut current_mean = TrackedValue::from(0.0);
+        let mut current_scale = TrackedValue::from(1.0);
 
         // Build hierarchy
         for level in 0..self.depth {
             let level_mean = ctx.sample(auto_indexed(level), &normal(current_mean, current_scale))?;
-            let level_scale = ctx.sample(auto_indexed(level), &gamma(2.0, Value::from(1.0) / current_scale))?;
+            let level_scale = ctx.sample(
+                auto_indexed(level),
+                &gamma(2.0, TrackedValue::from(1.0) / current_scale),
+            )?;
 
             // Sample width parameters at this level
             for i in 0..self.width {
@@ -305,11 +312,11 @@ fn bench_optimization_impact(c: &mut Criterion) {
     struct OptimizableProgram;
 
     impl Program<GradientContext> for OptimizableProgram {
-        type Output = Value;
+        type Output = TrackedValue;
 
         fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
             // Constants that should be folded
-            let const_factor = Value::from(2.0 * std::f64::consts::PI / 2.0);
+            let const_factor = TrackedValue::from(2.0 * std::f64::consts::PI / 2.0);
 
             // Common subexpressions
             let x = ctx.sample(auto(), &normal(0.0, 1.0))?;
@@ -421,11 +428,11 @@ fn bench_edge_cases(c: &mut Criterion) {
     struct EmptyProgram;
 
     impl Program<GradientContext> for EmptyProgram {
-        type Output = Value;
+        type Output = TrackedValue;
 
         fn run(&self, _ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
             // Return a constant to satisfy the type requirement
-            Ok(Value::from(0.0))
+            Ok(TrackedValue::from(0.0))
         }
     }
 

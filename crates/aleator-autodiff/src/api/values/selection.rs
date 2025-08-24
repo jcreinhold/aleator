@@ -4,10 +4,10 @@
 //! differentiation support. These operations have discontinuous gradients
 //! at branch points, which we handle using subgradients.
 
-use super::Value;
+use super::TrackedValue;
 use crate::infrastructure::ir::OpType;
 
-impl Value {
+impl TrackedValue {
     /// Maximum of two values: max(self, other)
     ///
     /// # Gradient
@@ -45,8 +45,8 @@ mod tests {
 
     #[test]
     fn test_max_immediate() {
-        let a = Value::immediate(3.0);
-        let b = Value::immediate(5.0);
+        let a = TrackedValue::immediate(3.0);
+        let b = TrackedValue::immediate(5.0);
         let result = a.max(b);
 
         assert_eq!(result.into_immediate(), 5.0);
@@ -54,8 +54,8 @@ mod tests {
 
     #[test]
     fn test_min_immediate() {
-        let a = Value::immediate(3.0);
-        let b = Value::immediate(5.0);
+        let a = TrackedValue::immediate(3.0);
+        let b = TrackedValue::immediate(5.0);
         let result = a.min(b);
 
         assert_eq!(result.into_immediate(), 3.0);
@@ -64,31 +64,31 @@ mod tests {
     #[test]
     fn test_clamp_immediate() {
         // Test value within range
-        let x = Value::immediate(5.0);
-        let min_val = Value::immediate(0.0);
-        let max_val = Value::immediate(10.0);
+        let x = TrackedValue::immediate(5.0);
+        let min_val = TrackedValue::immediate(0.0);
+        let max_val = TrackedValue::immediate(10.0);
         let result = x.clamp(min_val, max_val);
         assert_eq!(result.into_immediate(), 5.0);
 
         // Test value below range
-        let x = Value::immediate(-5.0);
-        let min_val = Value::immediate(0.0);
-        let max_val = Value::immediate(10.0);
+        let x = TrackedValue::immediate(-5.0);
+        let min_val = TrackedValue::immediate(0.0);
+        let max_val = TrackedValue::immediate(10.0);
         let result = x.clamp(min_val, max_val);
         assert_eq!(result.into_immediate(), 0.0);
 
         // Test value above range
-        let x = Value::immediate(15.0);
-        let min_val = Value::immediate(0.0);
-        let max_val = Value::immediate(10.0);
+        let x = TrackedValue::immediate(15.0);
+        let min_val = TrackedValue::immediate(0.0);
+        let max_val = TrackedValue::immediate(10.0);
         let result = x.clamp(min_val, max_val);
         assert_eq!(result.into_immediate(), 10.0);
     }
 
     #[test]
     fn test_max_min_properties() {
-        let a = Value::immediate(3.0);
-        let b = Value::immediate(5.0);
+        let a = TrackedValue::immediate(3.0);
+        let b = TrackedValue::immediate(5.0);
 
         // max(a, b) + min(a, b) = a + b
         let max_val = a.max(b);

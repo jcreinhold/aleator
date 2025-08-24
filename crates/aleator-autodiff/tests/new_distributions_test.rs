@@ -5,7 +5,7 @@
 #![allow(clippy::indexing_slicing)]
 
 use aleator_autodiff::api::distributions::*;
-use aleator_autodiff::api::values::Value;
+use aleator_autodiff::api::values::TrackedValue;
 use approx::assert_relative_eq;
 use fastrand::Rng;
 
@@ -21,7 +21,7 @@ fn test_inverse_gamma() {
     }
 
     // Test log_prob
-    let log_prob = dist.log_prob(Value::immediate(1.0));
+    let log_prob = dist.log_prob(TrackedValue::immediate(1.0));
     assert!(log_prob.as_f64().is_finite());
 }
 
@@ -37,12 +37,12 @@ fn test_half_cauchy() {
     }
 
     // Test log_prob at 0 (should be highest)
-    let log_prob_0 = dist.log_prob(Value::immediate(0.0));
-    let log_prob_2 = dist.log_prob(Value::immediate(2.0));
+    let log_prob_0 = dist.log_prob(TrackedValue::immediate(0.0));
+    let log_prob_2 = dist.log_prob(TrackedValue::immediate(2.0));
     assert!(log_prob_0.as_f64() > log_prob_2.as_f64());
 
     // Test negative value gives -infinity
-    assert_relative_eq!(dist.log_prob(Value::immediate(-1.0)).as_f64(), f64::NEG_INFINITY);
+    assert_relative_eq!(dist.log_prob(TrackedValue::immediate(-1.0)).as_f64(), f64::NEG_INFINITY);
 }
 
 #[test]
@@ -57,7 +57,7 @@ fn test_chi_square() {
     }
 
     // Test log_prob
-    let log_prob = dist.log_prob(Value::immediate(2.0));
+    let log_prob = dist.log_prob(TrackedValue::immediate(2.0));
     assert!(log_prob.as_f64().is_finite());
 }
 
@@ -73,7 +73,7 @@ fn test_student_t() {
     }
 
     // Test log_prob
-    let log_prob = dist.log_prob(Value::immediate(0.0));
+    let log_prob = dist.log_prob(TrackedValue::immediate(0.0));
     assert!(log_prob.as_f64().is_finite());
 }
 
@@ -89,11 +89,11 @@ fn test_lognormal() {
     }
 
     // Test log_prob
-    let log_prob = dist.log_prob(Value::immediate(1.0));
+    let log_prob = dist.log_prob(TrackedValue::immediate(1.0));
     assert!(log_prob.as_f64().is_finite());
 
     // Test negative value gives -infinity
-    assert_relative_eq!(dist.log_prob(Value::immediate(-1.0)).as_f64(), f64::NEG_INFINITY);
+    assert_relative_eq!(dist.log_prob(TrackedValue::immediate(-1.0)).as_f64(), f64::NEG_INFINITY);
 }
 
 #[test]
@@ -107,8 +107,8 @@ fn test_laplace() {
     }
 
     // Test log_prob is highest at location
-    let log_prob_0 = dist.log_prob(Value::immediate(0.0));
-    let log_prob_2 = dist.log_prob(Value::immediate(2.0));
+    let log_prob_0 = dist.log_prob(TrackedValue::immediate(0.0));
+    let log_prob_2 = dist.log_prob(TrackedValue::immediate(2.0));
     assert!(log_prob_0.as_f64() > log_prob_2.as_f64());
 }
 
@@ -124,7 +124,7 @@ fn test_cauchy() {
     }
 
     // Test log_prob
-    let log_prob = dist.log_prob(Value::immediate(0.0));
+    let log_prob = dist.log_prob(TrackedValue::immediate(0.0));
     assert!(log_prob.as_f64().is_finite());
 }
 
@@ -139,7 +139,7 @@ fn test_logistic() {
     }
 
     // Test log_prob
-    let log_prob = dist.log_prob(Value::immediate(0.0));
+    let log_prob = dist.log_prob(TrackedValue::immediate(0.0));
     assert!(log_prob.as_f64().is_finite());
 }
 
@@ -155,11 +155,11 @@ fn test_weibull() {
     }
 
     // Test log_prob
-    let log_prob = dist.log_prob(Value::immediate(1.0));
+    let log_prob = dist.log_prob(TrackedValue::immediate(1.0));
     assert!(log_prob.as_f64().is_finite());
 
     // Test negative value gives -infinity
-    assert_relative_eq!(dist.log_prob(Value::immediate(-1.0)).as_f64(), f64::NEG_INFINITY);
+    assert_relative_eq!(dist.log_prob(TrackedValue::immediate(-1.0)).as_f64(), f64::NEG_INFINITY);
 }
 
 #[test]
@@ -174,7 +174,7 @@ fn test_f_distribution() {
     }
 
     // Test log_prob
-    let log_prob = dist.log_prob(Value::immediate(1.0));
+    let log_prob = dist.log_prob(TrackedValue::immediate(1.0));
     assert!(log_prob.as_f64().is_finite());
 }
 
@@ -190,11 +190,11 @@ fn test_exponential() {
     }
 
     // Test log_prob
-    let log_prob = dist.log_prob(Value::immediate(0.5));
+    let log_prob = dist.log_prob(TrackedValue::immediate(0.5));
     assert!(log_prob.as_f64().is_finite());
 
     // Test negative value gives -infinity
-    assert_relative_eq!(dist.log_prob(Value::immediate(-1.0)).as_f64(), f64::NEG_INFINITY);
+    assert_relative_eq!(dist.log_prob(TrackedValue::immediate(-1.0)).as_f64(), f64::NEG_INFINITY);
 }
 
 #[test]
@@ -211,13 +211,13 @@ fn test_binomial() {
     }
 
     // Test log_prob for valid value
-    let log_prob = dist.log_prob(Value::immediate(3.0));
+    let log_prob = dist.log_prob(TrackedValue::immediate(3.0));
     assert!(log_prob.as_f64().is_finite());
 
     // Test invalid values
-    assert_relative_eq!(dist.log_prob(Value::immediate(-1.0)).as_f64(), f64::NEG_INFINITY);
-    assert_relative_eq!(dist.log_prob(Value::immediate(11.0)).as_f64(), f64::NEG_INFINITY);
-    assert_relative_eq!(dist.log_prob(Value::immediate(3.5)).as_f64(), f64::NEG_INFINITY);
+    assert_relative_eq!(dist.log_prob(TrackedValue::immediate(-1.0)).as_f64(), f64::NEG_INFINITY);
+    assert_relative_eq!(dist.log_prob(TrackedValue::immediate(11.0)).as_f64(), f64::NEG_INFINITY);
+    assert_relative_eq!(dist.log_prob(TrackedValue::immediate(3.5)).as_f64(), f64::NEG_INFINITY);
 }
 
 #[test]
@@ -234,12 +234,12 @@ fn test_geometric() {
     }
 
     // Test log_prob
-    let log_prob = dist.log_prob(Value::immediate(2.0));
+    let log_prob = dist.log_prob(TrackedValue::immediate(2.0));
     assert!(log_prob.as_f64().is_finite());
 
     // Test invalid values
-    assert_relative_eq!(dist.log_prob(Value::immediate(-1.0)).as_f64(), f64::NEG_INFINITY);
-    assert_relative_eq!(dist.log_prob(Value::immediate(2.5)).as_f64(), f64::NEG_INFINITY);
+    assert_relative_eq!(dist.log_prob(TrackedValue::immediate(-1.0)).as_f64(), f64::NEG_INFINITY);
+    assert_relative_eq!(dist.log_prob(TrackedValue::immediate(2.5)).as_f64(), f64::NEG_INFINITY);
 }
 
 #[test]
@@ -256,16 +256,16 @@ fn test_discrete_uniform() {
     }
 
     // Test log_prob - all values in range should have same probability
-    let log_prob_1 = dist.log_prob(Value::immediate(1.0));
-    let log_prob_3 = dist.log_prob(Value::immediate(3.0));
-    let log_prob_6 = dist.log_prob(Value::immediate(6.0));
+    let log_prob_1 = dist.log_prob(TrackedValue::immediate(1.0));
+    let log_prob_3 = dist.log_prob(TrackedValue::immediate(3.0));
+    let log_prob_6 = dist.log_prob(TrackedValue::immediate(6.0));
 
     assert_relative_eq!(log_prob_1.as_f64(), log_prob_3.as_f64());
     assert_relative_eq!(log_prob_3.as_f64(), log_prob_6.as_f64());
 
     // Test out of range
-    assert_relative_eq!(dist.log_prob(Value::immediate(0.0)).as_f64(), f64::NEG_INFINITY);
-    assert_relative_eq!(dist.log_prob(Value::immediate(7.0)).as_f64(), f64::NEG_INFINITY);
+    assert_relative_eq!(dist.log_prob(TrackedValue::immediate(0.0)).as_f64(), f64::NEG_INFINITY);
+    assert_relative_eq!(dist.log_prob(TrackedValue::immediate(7.0)).as_f64(), f64::NEG_INFINITY);
 }
 
 #[test]
@@ -282,12 +282,12 @@ fn test_negative_binomial() {
     }
 
     // Test log_prob
-    let log_prob = dist.log_prob(Value::immediate(5.0));
+    let log_prob = dist.log_prob(TrackedValue::immediate(5.0));
     assert!(log_prob.as_f64().is_finite());
 
     // Test invalid values
-    assert_relative_eq!(dist.log_prob(Value::immediate(-1.0)).as_f64(), f64::NEG_INFINITY);
-    assert_relative_eq!(dist.log_prob(Value::immediate(5.5)).as_f64(), f64::NEG_INFINITY);
+    assert_relative_eq!(dist.log_prob(TrackedValue::immediate(-1.0)).as_f64(), f64::NEG_INFINITY);
+    assert_relative_eq!(dist.log_prob(TrackedValue::immediate(5.5)).as_f64(), f64::NEG_INFINITY);
 }
 
 #[test]

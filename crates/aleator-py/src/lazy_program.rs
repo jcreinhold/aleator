@@ -7,7 +7,7 @@
 #![allow(clippy::arithmetic_side_effects)]
 
 use aleator::autodiff::GradientContext;
-use aleator::autodiff::api::values::Value;
+use aleator::autodiff::api::values::TrackedValue;
 use aleator_core::{ContextError, Program};
 use fxhash::FxHashMap;
 use pyo3::exceptions::PyValueError;
@@ -76,9 +76,9 @@ impl ValueSpec {
     ///
     /// The new natural interface automatically handles recording vs execution mode
     /// via thread-local builder access, eliminating the need for explicit builder passing.
-    pub fn resolve_as_value(&self, params: &FxHashMap<usize, Value>) -> Result<Value, String> {
+    pub fn resolve_as_value(&self, params: &FxHashMap<usize, TrackedValue>) -> Result<TrackedValue, String> {
         match self {
-            Self::Constant { value } => Ok(Value::immediate(*value)),
+            Self::Constant { value } => Ok(TrackedValue::immediate(*value)),
 
             Self::Param { index } => params
                 .get(index)
@@ -240,9 +240,9 @@ impl LazyProgram {
 }
 
 impl Program<GradientContext> for LazyProgram {
-    type Output = Value;
+    type Output = TrackedValue;
 
-    fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
+    fn run(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
         // Use pre-compiled strategy for optimal performance
         // We chose to branch once at the top level rather than per-operation
         // because mode doesn't change during execution

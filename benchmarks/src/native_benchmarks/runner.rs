@@ -14,7 +14,7 @@
 use std::time::Instant;
 
 use aleator_autodiff::GradientContext;
-use aleator_autodiff::api::values::Value;
+use aleator_autodiff::api::values::TrackedValue;
 use aleator_core::{ContextError, Program};
 use aleator_linalg::ParameterVector;
 use aleator_mcmc::{InitMethod, MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
@@ -104,7 +104,7 @@ impl BenchmarkResults {
 /// of autodiff integration and gradient computation.
 pub trait NutsBenchmarkModel: Send + Sync {
     /// The program type (must be Clone for NUTS adapter)
-    type Program: Program<GradientContext, Output = Value> + Clone + Send + Sync + 'static;
+    type Program: Program<GradientContext, Output = TrackedValue> + Clone + Send + Sync + 'static;
 
     /// Model name for reporting
     fn name(&self) -> &str;

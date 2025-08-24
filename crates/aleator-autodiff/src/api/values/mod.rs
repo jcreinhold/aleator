@@ -45,14 +45,14 @@ pub mod trigonometric;
 /// This type enables natural Rust mathematical expressions to work seamlessly with
 /// automatic differentiation by building computation graphs during recording mode.
 #[derive(Debug, Copy, Clone)]
-pub enum Value {
+pub enum TrackedValue {
     /// Execution mode: direct f64 value with zero overhead
     Immediate(f64),
     /// Recording mode: reference to a node in the computation graph
     Node(NodeId),
 }
 
-impl Value {
+impl TrackedValue {
     /// Create a new immediate value (execution mode).
     pub fn immediate(value: f64) -> Self {
         Self::Immediate(value)
@@ -230,7 +230,7 @@ impl Value {
 
 // Implement standard Rust operators for natural mathematical expressions
 
-impl Add for Value {
+impl Add for TrackedValue {
     type Output = Self;
 
     fn add(self, other: Self) -> Self {
@@ -238,7 +238,7 @@ impl Add for Value {
     }
 }
 
-impl Sub for Value {
+impl Sub for TrackedValue {
     type Output = Self;
 
     fn sub(self, other: Self) -> Self {
@@ -246,7 +246,7 @@ impl Sub for Value {
     }
 }
 
-impl Mul for Value {
+impl Mul for TrackedValue {
     type Output = Self;
 
     fn mul(self, other: Self) -> Self {
@@ -254,7 +254,7 @@ impl Mul for Value {
     }
 }
 
-impl Div for Value {
+impl Div for TrackedValue {
     type Output = Self;
 
     fn div(self, other: Self) -> Self {
@@ -262,7 +262,7 @@ impl Div for Value {
     }
 }
 
-impl Neg for Value {
+impl Neg for TrackedValue {
     type Output = Self;
 
     fn neg(self) -> Self {
@@ -272,7 +272,7 @@ impl Neg for Value {
 
 // Support mixed operations with f64
 
-impl Add<f64> for Value {
+impl Add<f64> for TrackedValue {
     type Output = Self;
 
     fn add(self, other: f64) -> Self {
@@ -280,15 +280,15 @@ impl Add<f64> for Value {
     }
 }
 
-impl Add<Value> for f64 {
-    type Output = Value;
+impl Add<TrackedValue> for f64 {
+    type Output = TrackedValue;
 
-    fn add(self, other: Value) -> Value {
-        Value::immediate(self) + other
+    fn add(self, other: TrackedValue) -> TrackedValue {
+        TrackedValue::immediate(self) + other
     }
 }
 
-impl Sub<f64> for Value {
+impl Sub<f64> for TrackedValue {
     type Output = Self;
 
     fn sub(self, other: f64) -> Self {
@@ -296,15 +296,15 @@ impl Sub<f64> for Value {
     }
 }
 
-impl Sub<Value> for f64 {
-    type Output = Value;
+impl Sub<TrackedValue> for f64 {
+    type Output = TrackedValue;
 
-    fn sub(self, other: Value) -> Value {
-        Value::immediate(self) - other
+    fn sub(self, other: TrackedValue) -> TrackedValue {
+        TrackedValue::immediate(self) - other
     }
 }
 
-impl Mul<f64> for Value {
+impl Mul<f64> for TrackedValue {
     type Output = Self;
 
     fn mul(self, other: f64) -> Self {
@@ -312,15 +312,15 @@ impl Mul<f64> for Value {
     }
 }
 
-impl Mul<Value> for f64 {
-    type Output = Value;
+impl Mul<TrackedValue> for f64 {
+    type Output = TrackedValue;
 
-    fn mul(self, other: Value) -> Value {
-        Value::immediate(self) * other
+    fn mul(self, other: TrackedValue) -> TrackedValue {
+        TrackedValue::immediate(self) * other
     }
 }
 
-impl Div<f64> for Value {
+impl Div<f64> for TrackedValue {
     type Output = Self;
 
     fn div(self, other: f64) -> Self {
@@ -328,11 +328,11 @@ impl Div<f64> for Value {
     }
 }
 
-impl Div<Value> for f64 {
-    type Output = Value;
+impl Div<TrackedValue> for f64 {
+    type Output = TrackedValue;
 
-    fn div(self, other: Value) -> Value {
-        Value::immediate(self) / other
+    fn div(self, other: TrackedValue) -> TrackedValue {
+        TrackedValue::immediate(self) / other
     }
 }
 
@@ -383,7 +383,7 @@ fn apply_ternary_immediate(op: &OpType, a: f64, b: f64, c: f64) -> f64 {
 }
 
 // Conversion from f64 for mixed operations
-impl From<f64> for Value {
+impl From<f64> for TrackedValue {
     fn from(val: f64) -> Self {
         Self::Immediate(val)
     }
@@ -395,8 +395,8 @@ mod tests {
 
     #[test]
     fn test_immediate_arithmetic() {
-        let a = Value::immediate(3.0);
-        let b = Value::immediate(4.0);
+        let a = TrackedValue::immediate(3.0);
+        let b = TrackedValue::immediate(4.0);
 
         let sum = a + b;
         assert_eq!(sum.into_immediate(), 7.0);
@@ -410,7 +410,7 @@ mod tests {
 
     #[test]
     fn test_immediate_math_functions() {
-        let x = Value::immediate(2.0);
+        let x = TrackedValue::immediate(2.0);
 
         let exp_x = x.unary_op(&OpType::Exp);
         assert!((exp_x.into_immediate() - 2.0_f64.exp()).abs() < 1e-10);
@@ -421,8 +421,8 @@ mod tests {
 
     #[test]
     fn test_value_type_checks() {
-        let immediate = Value::immediate(42.0);
-        let node = Value::node(NodeId(0));
+        let immediate = TrackedValue::immediate(42.0);
+        let node = TrackedValue::node(NodeId(0));
 
         assert!(immediate.is_immediate());
         assert!(!immediate.is_node());
@@ -433,16 +433,16 @@ mod tests {
 
     #[test]
     fn test_from_f64_conversion() {
-        let val: Value = 3.1.into();
+        let val: TrackedValue = 3.1.into();
         assert!(val.is_immediate());
         assert_eq!(val.into_immediate(), 3.1);
     }
 
     #[test]
     fn test_mul_add_immediate() {
-        let x = Value::immediate(2.0);
-        let a = Value::immediate(3.0);
-        let b = Value::immediate(4.0);
+        let x = TrackedValue::immediate(2.0);
+        let a = TrackedValue::immediate(3.0);
+        let b = TrackedValue::immediate(4.0);
 
         let result = x.mul_add(a, b);
         assert_eq!(result.into_immediate(), 10.0); // 2 * 3 + 4 = 10
@@ -450,8 +450,8 @@ mod tests {
 
     #[test]
     fn test_abs_immediate() {
-        let pos = Value::immediate(5.0);
-        let neg = Value::immediate(-3.0);
+        let pos = TrackedValue::immediate(5.0);
+        let neg = TrackedValue::immediate(-3.0);
 
         let abs_pos = pos.abs();
         let abs_neg = neg.abs();

@@ -11,7 +11,7 @@
 )]
 
 use aleator_autodiff::api::distributions::normal;
-use aleator_autodiff::{GradientContext, api::Value};
+use aleator_autodiff::{GradientContext, api::TrackedValue};
 use aleator_core::{ContextError, Program, auto};
 use aleator_linalg::ParameterVector;
 use aleator_nuts::{NUTSAutodiffAdapter, NutsConfig, NutsSampler};
@@ -187,8 +187,8 @@ impl Program<GradientContext> for BivariateNormalModel {
         let correlation = self.target_cov[0][1] / (target_std_x * target_std_y);
         if correlation.abs() > 0.1 {
             // Observe that the difference from expected correlation is small
-            let correlation_residual = (y - Value::from(self.target_mean[1]))
-                - Value::from(correlation) * (x - Value::from(self.target_mean[0]));
+            let correlation_residual = (y - TrackedValue::from(self.target_mean[1]))
+                - TrackedValue::from(correlation) * (x - TrackedValue::from(self.target_mean[0]));
             let residual_std = target_std_y * correlation.mul_add(-correlation, 1.0).sqrt();
             ctx.observe(auto(), &normal(correlation_residual, residual_std), 0.0)?;
         }
@@ -306,7 +306,7 @@ impl Program<GradientContext> for FunnelModel {
         let v = ctx.sample(auto(), &normal(0.0, 3.0))?;
 
         // Funnel parameters: x_i ~ N(0, exp(v/2))
-        let log_scale = v / Value::from(2.0);
+        let log_scale = v / TrackedValue::from(2.0);
         let scale = log_scale.exp();
 
         // Observe the funnel data - this creates the posterior
@@ -420,7 +420,7 @@ impl Program<GradientContext> for SimpleRegressionModel {
 
         // Likelihood: y_i ~ N(β₀ + β₁ x_i, σ²)
         for (i, (&x, &y)) in self.x_data.iter().zip(self.y_data.iter()).enumerate() {
-            let mean = beta_0 + beta_1 * Value::from(x);
+            let mean = beta_0 + beta_1 * TrackedValue::from(x);
             ctx.observe(format!("y_{i}"), &normal(mean, sigma), y)?;
         }
 

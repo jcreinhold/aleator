@@ -5,7 +5,7 @@
 
 use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::distributions::{bernoulli, beta, gamma, normal, uniform};
-use aleator::autodiff::api::values::Value;
+use aleator::autodiff::api::values::TrackedValue;
 use aleator_core::ContextError;
 use fxhash::FxHashMap;
 
@@ -24,7 +24,7 @@ impl OperationHandler {
         name: &str,
         distribution: &DistSpec,
         param_idx: usize,
-        param_values_value: &mut FxHashMap<usize, Value>,
+        param_values_value: &mut FxHashMap<usize, TrackedValue>,
         param_values_f64: &mut FxHashMap<usize, f64>,
         transform_manager: &TransformManager,
     ) -> Result<(), ContextError> {
@@ -183,7 +183,7 @@ impl OperationHandler {
         name: &str,
         distribution: &DistSpec,
         value: f64,
-        param_values_value: &FxHashMap<usize, Value>,
+        param_values_value: &FxHashMap<usize, TrackedValue>,
         param_values_f64: &FxHashMap<usize, f64>,
     ) -> Result<(), ContextError> {
         let is_recording = ctx.is_recording();
@@ -334,7 +334,7 @@ impl OperationHandler {
         name: &str,
         distribution: &DistSpec,
         param_idx: usize,
-        param_values_value: &mut FxHashMap<usize, Value>,
+        param_values_value: &mut FxHashMap<usize, TrackedValue>,
         param_values_f64: &mut FxHashMap<usize, f64>,
         param_transforms: &[Option<String>],
     ) -> Result<(), ContextError> {

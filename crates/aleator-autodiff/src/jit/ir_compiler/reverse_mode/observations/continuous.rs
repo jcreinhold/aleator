@@ -18,16 +18,13 @@ use crate::jit::ir_compiler::reverse_mode::accumulate::{accumulate_gradient, emi
 pub fn emit_exponential_observation_grad(
     builder: &mut FunctionBuilder,
     rate: Value,
-    observed_val: Value,
+    observed: f64, // Changed to f64 since this is a constant observation
     grad: Value,
     inputs: &[NodeId],
     node_grads: &mut FxHashMap<NodeId, Value>,
 ) {
     // Use shared partial derivative computation
-    let Value::Float(observed_val) = observed_val else {
-        panic!("Expected float value for observed_val");
-    };
-    let partial_rate = partials::exponential_observation_partials(builder, observed_val, rate);
+    let partial_rate = partials::exponential_observation_partials(builder, observed, rate);
 
     // Apply chain rule and accumulate gradient
     let grad_rate = emit_chain_rule_product(builder, grad, partial_rate);

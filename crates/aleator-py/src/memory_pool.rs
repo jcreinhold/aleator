@@ -13,7 +13,7 @@
 //! We trade flexibility (fixed size) for performance (single allocation).
 //! This is optimal for MCMC where the model structure never changes.
 
-use aleator::autodiff::api::values::Value;
+use aleator::autodiff::api::values::TrackedValue;
 use std::mem::MaybeUninit;
 
 /// Fixed-capacity parameter storage with zero allocations after initialization.
@@ -30,7 +30,7 @@ pub enum ParameterStorage {
         /// Bitset tracking which indices are initialized
         initialized: u8,
     },
-    /// Medium models (≤32 parameters) - stack allocated  
+    /// Medium models (≤32 parameters) - stack allocated
     Medium {
         values: [MaybeUninit<f64>; 32],
         /// Bitset tracking which indices are initialized
@@ -155,7 +155,7 @@ impl ParameterStorage {
 #[allow(dead_code)] // Reserved for future optimization
 pub struct ValuePool {
     /// Pre-allocated Value objects
-    pool: Vec<Value>,
+    pool: Vec<TrackedValue>,
     /// Next available index
     next: usize,
 }
@@ -164,7 +164,7 @@ impl ValuePool {
     /// Create a pool with the given capacity.
     #[allow(dead_code)]
     pub fn new(capacity: usize) -> Self {
-        let pool = (0..capacity).map(|_| Value::immediate(0.0)).collect();
+        let pool = (0..capacity).map(|_| TrackedValue::immediate(0.0)).collect();
 
         Self { pool, next: 0 }
     }
@@ -177,7 +177,7 @@ impl ValuePool {
     /// 3. Amortized O(1) still achieved
     #[inline]
     #[allow(dead_code)]
-    pub fn get(&mut self, value: f64) -> Value {
+    pub fn get(&mut self, value: f64) -> TrackedValue {
         if self.next < self.pool.len() {
             // Reuse pooled Value
             #[allow(clippy::arithmetic_side_effects)] // Bounded by pool.len()
@@ -186,10 +186,10 @@ impl ValuePool {
             }
             // In real implementation, would update the Value's internal state
             // For now, create new one (simplified)
-            Value::immediate(value)
+            TrackedValue::immediate(value)
         } else {
             // Pool exhausted, create new
-            let v = Value::immediate(value);
+            let v = TrackedValue::immediate(value);
             self.pool.push(v);
             #[allow(clippy::arithmetic_side_effects)] // Pool growth is controlled
             {

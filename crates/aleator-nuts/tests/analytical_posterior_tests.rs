@@ -208,7 +208,7 @@ impl Program<aleator_autodiff::GradientContext> for BetaBinomialModel {
     type Output = ();
 
     fn run(&self, ctx: &mut aleator_autodiff::GradientContext) -> Result<(), ContextError> {
-        use aleator_autodiff::api::Value;
+        use aleator_autodiff::api::TrackedValue;
         use aleator_autodiff::api::distributions::{beta, normal};
 
         // Prior: p ~ Beta(α, β)
@@ -217,11 +217,11 @@ impl Program<aleator_autodiff::GradientContext> for BetaBinomialModel {
         // Likelihood: approximate Binomial with Normal for continuous autodiff
         // Binomial(n, p) ≈ N(np, np(1-p))
         #[allow(clippy::arithmetic_side_effects)] // Value arithmetic is safe in autodiff
-        let n = Value::immediate(self.trials as f64);
+        let n = TrackedValue::immediate(self.trials as f64);
         #[allow(clippy::arithmetic_side_effects)] // Value arithmetic is safe in autodiff
         let mean = n * p;
         #[allow(clippy::arithmetic_side_effects)] // Value arithmetic is safe in autodiff
-        let var = n * p * (Value::immediate(1.0) - p);
+        let var = n * p * (TrackedValue::immediate(1.0) - p);
         let std = var.sqrt();
 
         ctx.observe("successes", &normal(mean, std), self.successes as f64)?;
@@ -523,7 +523,7 @@ impl Program<aleator_autodiff::GradientContext> for HierarchicalModel {
     type Output = ();
 
     fn run(&self, ctx: &mut aleator_autodiff::GradientContext) -> Result<(), ContextError> {
-        use aleator_autodiff::api::Value;
+        use aleator_autodiff::api::TrackedValue;
         use aleator_autodiff::api::distributions::{gamma, normal};
 
         // Hyperprior on precision
@@ -531,12 +531,12 @@ impl Program<aleator_autodiff::GradientContext> for HierarchicalModel {
 
         // Prior on mean given precision - compute standard deviation from precision
         #[allow(clippy::arithmetic_side_effects)] // Value arithmetic is safe in autodiff
-        let std_mu = (Value::immediate(1.0) / tau).sqrt();
-        let mu = ctx.sample("mu", &normal(Value::immediate(self.mu_mean), std_mu))?;
+        let std_mu = (TrackedValue::immediate(1.0) / tau).sqrt();
+        let mu = ctx.sample("mu", &normal(TrackedValue::immediate(self.mu_mean), std_mu))?;
 
         // Likelihood
         #[allow(clippy::arithmetic_side_effects)] // Value arithmetic is safe in autodiff
-        let std_obs = (Value::immediate(1.0) / tau).sqrt();
+        let std_obs = (TrackedValue::immediate(1.0) / tau).sqrt();
         for (i, &obs) in self.observations.iter().enumerate() {
             ctx.observe(format!("obs_{i}"), &normal(mu, std_obs), obs)?;
         }
@@ -621,7 +621,7 @@ impl Program<aleator_autodiff::GradientContext> for FunnelModel {
     type Output = ();
 
     fn run(&self, ctx: &mut aleator_autodiff::GradientContext) -> Result<(), ContextError> {
-        use aleator_autodiff::api::Value;
+        use aleator_autodiff::api::TrackedValue;
         use aleator_autodiff::api::distributions::normal;
 
         // Neck: y ~ N(0, 3)
@@ -629,9 +629,9 @@ impl Program<aleator_autodiff::GradientContext> for FunnelModel {
 
         // Funnel: xᵢ ~ N(0, exp(y/2))
         #[allow(clippy::arithmetic_side_effects)] // Value arithmetic is safe in autodiff
-        let std = (y / Value::immediate(2.0)).exp();
+        let std = (y / TrackedValue::immediate(2.0)).exp();
         for i in 0..self.dimension {
-            ctx.sample(format!("x_{i}"), &normal(Value::immediate(0.0), std))?;
+            ctx.sample(format!("x_{i}"), &normal(TrackedValue::immediate(0.0), std))?;
         }
 
         Ok(())

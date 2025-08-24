@@ -342,32 +342,32 @@ impl OpType {
             | Self::FDistributionObservationLogPdf { .. }
             | Self::BinomialObservationLogPmf { .. }
             | Self::DiscreteUniformObservationLogPmf { .. } => 2, // [param1, param2] for 2-param dists
-            
+
             Self::ExponentialObservationLogPdf { .. }
             | Self::HalfCauchyObservationLogPdf { .. }
             | Self::ChiSquareObservationLogPdf { .. }
             | Self::CategoricalObservationLogPmf { .. }
             | Self::GeometricObservationLogPmf { .. }
             | Self::NegativeBinomialObservationLogPmf { .. } => 1, // [param] for 1-param dists
-            
+
             Self::StudentTObservationLogPdf { .. } => 3, // [nu, location, scale] for 3-param dists
 
             // Sample distributions
-            Self::NormalSampleLogPdf => 3,  // param, mean, std
-            Self::GammaSampleLogPdf => 3,   // param, shape, rate
-            Self::BetaSampleLogPdf => 3,    // param, alpha, beta
-            Self::UniformSampleLogPdf => 3, // param, low, high
-            Self::LognormalSampleLogPdf => 3, // param, mu, sigma
-            Self::LaplaceSampleLogPdf => 3, // param, location, scale
-            Self::CauchySampleLogPdf => 3, // param, location, scale
-            Self::InverseGammaSampleLogPdf => 3, // param, shape, scale
-            Self::LogisticSampleLogPdf => 3, // param, location, scale
-            Self::WeibullSampleLogPdf => 3, // param, shape, scale
+            Self::NormalSampleLogPdf => 3,        // param, mean, std
+            Self::GammaSampleLogPdf => 3,         // param, shape, rate
+            Self::BetaSampleLogPdf => 3,          // param, alpha, beta
+            Self::UniformSampleLogPdf => 3,       // param, low, high
+            Self::LognormalSampleLogPdf => 3,     // param, mu, sigma
+            Self::LaplaceSampleLogPdf => 3,       // param, location, scale
+            Self::CauchySampleLogPdf => 3,        // param, location, scale
+            Self::InverseGammaSampleLogPdf => 3,  // param, shape, scale
+            Self::LogisticSampleLogPdf => 3,      // param, location, scale
+            Self::WeibullSampleLogPdf => 3,       // param, shape, scale
             Self::FDistributionSampleLogPdf => 3, // param, df1, df2
-            Self::ExponentialSampleLogPdf => 2, // param, rate
-            Self::HalfCauchySampleLogPdf => 2, // param, scale
-            Self::ChiSquareSampleLogPdf => 2, // param, nu
-            Self::StudentTSampleLogPdf => 4, // param, nu, location, scale
+            Self::ExponentialSampleLogPdf => 2,   // param, rate
+            Self::HalfCauchySampleLogPdf => 2,    // param, scale
+            Self::ChiSquareSampleLogPdf => 2,     // param, nu
+            Self::StudentTSampleLogPdf => 4,      // param, nu, location, scale
         }
     }
 

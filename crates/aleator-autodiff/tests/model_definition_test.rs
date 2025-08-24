@@ -45,11 +45,14 @@ impl Program<GradientContext> for HierarchicalModel {
         let tau = ctx.sample("tau", &gamma(2.0, 2.0))?;
 
         // Prior on mean given precision
-        let std_mu = (aleator_autodiff::api::Value::immediate(1.0) / tau).sqrt();
-        let mu = ctx.sample("mu", &normal(aleator_autodiff::api::Value::immediate(0.0), std_mu))?;
+        let std_mu = (aleator_autodiff::api::TrackedValue::immediate(1.0) / tau).sqrt();
+        let mu = ctx.sample(
+            "mu",
+            &normal(aleator_autodiff::api::TrackedValue::immediate(0.0), std_mu),
+        )?;
 
         // Likelihood
-        let std_obs = (aleator_autodiff::api::Value::immediate(1.0) / tau).sqrt();
+        let std_obs = (aleator_autodiff::api::TrackedValue::immediate(1.0) / tau).sqrt();
         for (i, &obs) in self.observations.iter().enumerate() {
             ctx.observe(format!("obs_{i}"), &normal(mu, std_obs), obs)?;
         }
@@ -96,11 +99,11 @@ fn test_hierarchical_model_definition() {
 
 #[test]
 fn test_model_with_value_operations() {
-    use aleator_autodiff::api::Value;
+    use aleator_autodiff::api::TrackedValue;
 
     // Test Value operations outside of model execution
-    let a = Value::immediate(2.0);
-    let b = Value::immediate(3.0);
+    let a = TrackedValue::immediate(2.0);
+    let b = TrackedValue::immediate(3.0);
 
     // These should work with immediate values
     let sum = a + b;

@@ -14,7 +14,7 @@
 
 use aleator_autodiff::GradientContext;
 use aleator_autodiff::api::distributions::{beta, normal};
-use aleator_autodiff::api::values::Value;
+use aleator_autodiff::api::values::TrackedValue;
 use aleator_core::{ContextError, Program, auto};
 use aleator_linalg::ParameterVector;
 use aleator_nuts::LogProbabilityModel;
@@ -99,9 +99,9 @@ impl BetaBernoulliModel {
 }
 
 impl Program<GradientContext> for BetaBernoulliModel {
-    type Output = Value;
+    type Output = TrackedValue;
 
-    fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
+    fn run(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
         // Record the start of execution
         if let Ok(mut tracer) = self.tracer.lock() {
             tracer.record_operation("Starting Beta-Bernoulli model execution".to_string());
@@ -113,7 +113,7 @@ impl Program<GradientContext> for BetaBernoulliModel {
 
         if let Ok(mut tracer) = self.tracer.lock() {
             tracer.record_operation("Sampled theta from Beta(2, 2)".to_string());
-            if let Value::Immediate(val) = theta {
+            if let TrackedValue::Immediate(val) = theta {
                 tracer.record_parameter("theta".to_string(), val);
             } else {
                 tracer.record_parameter("theta".to_string(), f64::NAN); // Placeholder for recording mode
@@ -125,7 +125,7 @@ impl Program<GradientContext> for BetaBernoulliModel {
             let obs_value = if observation { 1.0 } else { 0.0 };
 
             // Create Bernoulli distribution with parameter theta
-            let bernoulli_dist = normal(theta, Value::from(0.1)); // Using normal as Bernoulli proxy
+            let bernoulli_dist = normal(theta, TrackedValue::from(0.1)); // Using normal as Bernoulli proxy
             ctx.observe(format!("obs_{i}"), &bernoulli_dist, obs_value)?;
 
             if let Ok(mut tracer) = self.tracer.lock() {
@@ -154,9 +154,9 @@ impl NormalModel {
 }
 
 impl Program<GradientContext> for NormalModel {
-    type Output = Value;
+    type Output = TrackedValue;
 
-    fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
+    fn run(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
         if let Ok(mut tracer) = self.tracer.lock() {
             tracer.record_operation("Starting Normal model execution".to_string());
         }
@@ -165,7 +165,7 @@ impl Program<GradientContext> for NormalModel {
         let mu = ctx.sample(auto(), &normal(0.0, 1.0))?;
 
         if let Ok(mut tracer) = self.tracer.lock() {
-            if let Value::Immediate(val) = mu {
+            if let TrackedValue::Immediate(val) = mu {
                 tracer.record_parameter("mu".to_string(), val);
             } else {
                 tracer.record_parameter("mu".to_string(), f64::NAN); // Placeholder for recording mode

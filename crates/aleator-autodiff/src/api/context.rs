@@ -29,7 +29,7 @@ pub fn get_thread_local_builder() -> Option<*mut GraphBuilder> {
 
 use super::super::infrastructure::errors::AutodiffError;
 use super::distributions::ValueDistribution;
-use super::values::Value;
+use super::values::TrackedValue;
 use crate::infrastructure::ir::{Constraint, NodeId, OpType};
 use crate::infrastructure::ir::{Graph, GraphBuilder};
 
@@ -333,15 +333,15 @@ impl GradientContext {
     ///
     /// # Errors
     /// Returns error if context is not in recording mode or graph builder is not initialized.
-    pub fn parameter(&mut self, index: usize, value: f64) -> Result<Value, AutodiffError> {
+    pub fn parameter(&mut self, index: usize, value: f64) -> Result<TrackedValue, AutodiffError> {
         match self.mode {
-            ExecutionMode::Execution => Ok(Value::Immediate(value)),
+            ExecutionMode::Execution => Ok(TrackedValue::Immediate(value)),
             ExecutionMode::Recording => {
                 let mut guard = self.graph_builder.borrow_mut();
                 if let Some(ref mut builder) = guard.as_mut() {
                     let node_id = builder.add_parameter(index, Constraint::Unconstrained);
                     self.param_nodes.insert(index, node_id);
-                    Ok(Value::Node(node_id))
+                    Ok(TrackedValue::Node(node_id))
                 } else {
                     Err(AutodiffError::Trace("No graph builder in recording mode".to_string()))
                 }
@@ -350,16 +350,16 @@ impl GradientContext {
     }
 
     /// Create a constant value.
-    pub fn constant(&mut self, value: f64) -> Value {
+    pub fn constant(&mut self, value: f64) -> TrackedValue {
         match self.mode {
-            ExecutionMode::Execution => Value::Immediate(value),
+            ExecutionMode::Execution => TrackedValue::Immediate(value),
             ExecutionMode::Recording => {
                 let mut guard = self.graph_builder.borrow_mut();
                 if let Some(ref mut builder) = guard.as_mut() {
                     let node_id = builder.add_constant(value);
-                    Value::Node(node_id)
+                    TrackedValue::Node(node_id)
                 } else {
-                    Value::Immediate(value)
+                    TrackedValue::Immediate(value)
                 }
             }
         }
@@ -369,26 +369,26 @@ impl GradientContext {
     ///
     /// # Errors
     /// Returns error if values cannot be multiplied or graph builder fails.
-    pub fn multiply(&mut self, left: Value, right: Value) -> Result<Value, AutodiffError> {
+    pub fn multiply(&mut self, left: TrackedValue, right: TrackedValue) -> Result<TrackedValue, AutodiffError> {
         match self.mode {
             ExecutionMode::Execution => {
                 let l = left.as_f64();
                 let r = right.as_f64();
-                Ok(Value::Immediate(l * r))
+                Ok(TrackedValue::Immediate(l * r))
             }
             ExecutionMode::Recording => {
                 let mut guard = self.graph_builder.borrow_mut();
                 if let Some(ref mut builder) = guard.as_mut() {
                     let left_id = match left {
-                        Value::Immediate(v) => builder.add_constant(v),
-                        Value::Node(id) => id,
+                        TrackedValue::Immediate(v) => builder.add_constant(v),
+                        TrackedValue::Node(id) => id,
                     };
                     let right_id = match right {
-                        Value::Immediate(v) => builder.add_constant(v),
-                        Value::Node(id) => id,
+                        TrackedValue::Immediate(v) => builder.add_constant(v),
+                        TrackedValue::Node(id) => id,
                     };
                     let result = builder.add_operation(OpType::Mul, vec![left_id, right_id]);
-                    Ok(Value::Node(result))
+                    Ok(TrackedValue::Node(result))
                 } else {
                     Err(AutodiffError::Trace("No graph builder in recording mode".to_string()))
                 }
@@ -400,26 +400,26 @@ impl GradientContext {
     ///
     /// # Errors
     /// Returns error if values cannot be added or graph builder fails.
-    pub fn add(&mut self, left: Value, right: Value) -> Result<Value, AutodiffError> {
+    pub fn add(&mut self, left: TrackedValue, right: TrackedValue) -> Result<TrackedValue, AutodiffError> {
         match self.mode {
             ExecutionMode::Execution => {
                 let l = left.as_f64();
                 let r = right.as_f64();
-                Ok(Value::Immediate(l + r))
+                Ok(TrackedValue::Immediate(l + r))
             }
             ExecutionMode::Recording => {
                 let mut guard = self.graph_builder.borrow_mut();
                 if let Some(ref mut builder) = guard.as_mut() {
                     let left_id = match left {
-                        Value::Immediate(v) => builder.add_constant(v),
-                        Value::Node(id) => id,
+                        TrackedValue::Immediate(v) => builder.add_constant(v),
+                        TrackedValue::Node(id) => id,
                     };
                     let right_id = match right {
-                        Value::Immediate(v) => builder.add_constant(v),
-                        Value::Node(id) => id,
+                        TrackedValue::Immediate(v) => builder.add_constant(v),
+                        TrackedValue::Node(id) => id,
                     };
                     let result = builder.add_operation(OpType::Add, vec![left_id, right_id]);
-                    Ok(Value::Node(result))
+                    Ok(TrackedValue::Node(result))
                 } else {
                     Err(AutodiffError::Trace("No graph builder in recording mode".to_string()))
                 }
@@ -434,7 +434,7 @@ impl GradientContext {
     pub fn observe_distribution<A, D>(
         &mut self,
         address: A,
-        value: &Value,
+        value: &TrackedValue,
         distribution: &D,
     ) -> Result<(), AutodiffError>
     where
@@ -455,8 +455,8 @@ impl GradientContext {
                 if let Some(ref mut builder) = guard.as_mut() {
                     // Get the value node
                     let value_id = match value {
-                        Value::Immediate(v) => builder.add_constant(*v),
-                        Value::Node(id) => *id,
+                        TrackedValue::Immediate(v) => builder.add_constant(*v),
+                        TrackedValue::Node(id) => *id,
                     };
 
                     // Get distribution parameters
@@ -467,8 +467,8 @@ impl GradientContext {
                     let param_nodes: Vec<NodeId> = params
                         .iter()
                         .map(|p| match p {
-                            Value::Immediate(val) => builder.add_constant(*val),
-                            Value::Node(id) => *id,
+                            TrackedValue::Immediate(val) => builder.add_constant(*val),
+                            TrackedValue::Node(id) => *id,
                         })
                         .collect();
 
@@ -509,7 +509,7 @@ impl GradientContext {
     /// # Errors
     /// Returns `ContextError` if the distribution parameters are invalid or
     /// if sampling fails due to numerical issues.
-    pub fn sample<A, D>(&mut self, address: A, distribution: &D) -> Result<Value, ContextError>
+    pub fn sample<A, D>(&mut self, address: A, distribution: &D) -> Result<TrackedValue, ContextError>
     where
         A: IntoAddress,
         D: ValueDistribution,
@@ -535,7 +535,7 @@ impl GradientContext {
             ExecutionMode::Recording => {
                 // Recording mode: build graph structure
                 // First try thread-local builder (when inside record_program), then context builder
-                THREAD_LOCAL_BUILDER.with(|tl| -> Result<Value, ContextError> {
+                THREAD_LOCAL_BUILDER.with(|tl| -> Result<TrackedValue, ContextError> {
                     let mut tl_guard = tl.borrow_mut();
                     if let Some(ref mut builder) = tl_guard.as_mut() {
                         // Using thread-local builder (inside record_program)
@@ -566,7 +566,7 @@ impl GradientContext {
         param_nodes: &mut FxHashMap<usize, NodeId>,
         builder: &mut GraphBuilder,
         distribution: &D,
-    ) -> Result<Value, ContextError>
+    ) -> Result<TrackedValue, ContextError>
     where
         D: ValueDistribution,
     {
@@ -606,8 +606,8 @@ impl GradientContext {
         let param_nodes: Vec<NodeId> = params
             .iter()
             .map(|p| match p {
-                Value::Immediate(val) => builder.add_constant(*val),
-                Value::Node(id) => *id,
+                TrackedValue::Immediate(val) => builder.add_constant(*val),
+                TrackedValue::Node(id) => *id,
             })
             .collect();
 
@@ -660,7 +660,7 @@ impl GradientContext {
         *param_counter += 1;
 
         // Return the Value wrapping the node
-        Ok(Value::node(param_node_id))
+        Ok(TrackedValue::node(param_node_id))
     }
 
     /// Helper method to handle observation logic with a `GraphBuilder`.
@@ -677,8 +677,8 @@ impl GradientContext {
         let inputs: Vec<NodeId> = params
             .iter()
             .map(|param| match param {
-                Value::Immediate(val) => builder.add_constant(*val),
-                Value::Node(id) => *id,
+                TrackedValue::Immediate(val) => builder.add_constant(*val),
+                TrackedValue::Node(id) => *id,
             })
             .collect();
 
@@ -721,7 +721,7 @@ impl GradientContext {
         match self.mode {
             ExecutionMode::Execution => {
                 // Normal execution: compute log probability
-                let log_prob = distribution.log_prob(Value::immediate(value));
+                let log_prob = distribution.log_prob(TrackedValue::immediate(value));
                 self.log_prob += log_prob.as_f64();
                 Ok(())
             }
@@ -765,7 +765,7 @@ impl GradientContext {
     /// - The log probability is non-finite in execution mode
     /// - Graph builder is not available in recording mode
     #[inline]
-    pub fn factor<A>(&mut self, address: A, log_prob: Value) -> Result<(), ContextError>
+    pub fn factor<A>(&mut self, address: A, log_prob: TrackedValue) -> Result<(), ContextError>
     where
         A: IntoAddress,
     {
@@ -793,13 +793,13 @@ impl GradientContext {
                     // Create factor operation in the graph
                     // This allows the log probability to be differentiated
                     match log_prob {
-                        Value::Immediate(val) => {
+                        TrackedValue::Immediate(val) => {
                             // For immediate values, add as a constant contribution
                             // This will be included in the total log prob during graph evaluation
                             let const_node = builder.add_constant(val);
                             builder.add_operation(OpType::Factor, vec![const_node]);
                         }
-                        Value::Node(id) => {
+                        TrackedValue::Node(id) => {
                             // For computed values, add the factor operation
                             // This preserves the gradient flow through the computation
                             builder.add_operation(OpType::Factor, vec![id]);

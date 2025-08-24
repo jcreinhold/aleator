@@ -11,7 +11,7 @@
 
 use aleator_autodiff::GradientContext;
 use aleator_autodiff::api::distributions::{beta, gamma, normal};
-use aleator_autodiff::api::values::Value;
+use aleator_autodiff::api::values::TrackedValue;
 use aleator_core::Program;
 use aleator_core::{ContextError, auto, auto_indexed};
 use aleator_linalg::ParameterVector;
@@ -75,9 +75,9 @@ impl BetaBernoulliModel {
 
 // NUTS implementation
 impl Program<GradientContext> for BetaBernoulliModel {
-    type Output = Value;
+    type Output = TrackedValue;
 
-    fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
+    fn run(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
         // Sample theta from prior
         let theta = ctx.sample(auto(), &beta(self.alpha_prior, self.beta_prior))?;
 
@@ -87,7 +87,7 @@ impl Program<GradientContext> for BetaBernoulliModel {
             let log_lik = if y > 0.5 {
                 theta.ln()
             } else {
-                (Value::from(1.0) - theta).ln()
+                (TrackedValue::from(1.0) - theta).ln()
             };
             ctx.factor(auto_indexed(i), log_lik)?;
         }
@@ -213,9 +213,9 @@ impl NormalNormalModel {
 
 // NUTS implementation
 impl Program<GradientContext> for NormalNormalModel {
-    type Output = Value;
+    type Output = TrackedValue;
 
-    fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
+    fn run(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
         // Sample mu from prior
         let mu = ctx.sample(auto(), &normal(self.prior_mean, self.prior_std))?;
 
@@ -339,9 +339,9 @@ impl GammaExponentialModel {
 
 // NUTS implementation
 impl Program<GradientContext> for GammaExponentialModel {
-    type Output = Value;
+    type Output = TrackedValue;
 
-    fn run(&self, ctx: &mut GradientContext) -> Result<Value, ContextError> {
+    fn run(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
         // Sample lambda from prior
         let lambda = ctx.sample(auto(), &gamma(self.alpha_prior, self.beta_prior))?;
 
@@ -349,7 +349,7 @@ impl Program<GradientContext> for GammaExponentialModel {
         // Exponential(λ) has pdf: λ * exp(-λ * y)
         // Log-likelihood: log(λ) - λ * y
         for (i, &y) in self.observations.iter().enumerate() {
-            let log_lik = lambda.ln() - lambda * Value::from(y);
+            let log_lik = lambda.ln() - lambda * TrackedValue::from(y);
             ctx.factor(auto_indexed(i), log_lik)?;
         }
 

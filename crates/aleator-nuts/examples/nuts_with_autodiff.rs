@@ -11,7 +11,7 @@
 
 use aleator_autodiff::GradientContext;
 use aleator_autodiff::api::distributions::normal;
-use aleator_autodiff::api::values::Value;
+use aleator_autodiff::api::values::TrackedValue;
 use aleator_core::{ContextError, Program};
 use aleator_linalg::ParameterVector;
 use aleator_nuts::NUTSAutodiffAdapter;
@@ -30,7 +30,7 @@ struct BayesianLinearRegression {
 }
 
 impl Program<GradientContext> for BayesianLinearRegression {
-    type Output = Value;
+    type Output = TrackedValue;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
         // Prior on slope parameter

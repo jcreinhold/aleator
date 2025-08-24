@@ -2,7 +2,7 @@
 //!
 //! # Why Reverse Mode
 //!
-//! We chose reverse mode for NUTS sampling because it computes gradients of a 
+//! We chose reverse mode for NUTS sampling because it computes gradients of a
 //! scalar log-probability with respect to many parameters in a single backward
 //! pass. Forward mode would require one pass per parameter, making it O(n)
 //! times slower for n parameters.

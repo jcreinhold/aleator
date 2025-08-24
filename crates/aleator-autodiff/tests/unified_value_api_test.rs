@@ -5,7 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use aleator_autodiff::{GradientContext, GradientEngine, Value, api::normal};
+use aleator_autodiff::{GradientContext, GradientEngine, TrackedValue, api::normal};
 use aleator_core::{ContextError, Program};
 use approx::assert_relative_eq;
 use std::sync::Arc;
@@ -15,7 +15,7 @@ use std::sync::Arc;
 struct SimpleModel;
 
 impl Program<GradientContext> for SimpleModel {
-    type Output = Value;
+    type Output = TrackedValue;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
         // Sample returns Value type for gradient contexts
@@ -70,8 +70,8 @@ fn test_gradient_context_recording_mode() {
 #[test]
 fn test_value_operations() {
     // Test Value operations in execution mode
-    let a = Value::immediate(3.0);
-    let b = Value::immediate(4.0);
+    let a = TrackedValue::immediate(3.0);
+    let b = TrackedValue::immediate(4.0);
 
     // Test arithmetic
     let sum = a + b;

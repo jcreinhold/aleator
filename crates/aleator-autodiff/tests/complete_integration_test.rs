@@ -13,7 +13,7 @@
 #![allow(clippy::many_single_char_names)]
 
 use aleator_autodiff::JitCompiler;
-use aleator_autodiff::api::Value;
+use aleator_autodiff::api::TrackedValue;
 use aleator_autodiff::infrastructure::config::CompilerConfig;
 use aleator_autodiff::{
     GradientContext,
@@ -163,7 +163,7 @@ fn test_hierarchical_model_compilation() {
 
             // Hyperprior on group precision
             let group_tau = ctx.sample("group_tau", &gamma(2.0, 2.0))?;
-            let group_std = (Value::immediate(1.0) / group_tau).sqrt();
+            let group_std = (TrackedValue::immediate(1.0) / group_tau).sqrt();
 
             // Individual effects
             for i in 0..self.observations.len() {
@@ -230,7 +230,7 @@ fn test_linear_regression_model() {
             let sigma = ctx.sample("sigma", &gamma(2.0, 2.0))?;
 
             for (i, (&x, &y)) in self.x_values.iter().zip(&self.y_values).enumerate() {
-                let mean = intercept + slope * Value::immediate(x);
+                let mean = intercept + slope * TrackedValue::immediate(x);
                 ctx.observe(format!("obs_{i}"), &normal(mean, sigma), y)?;
             }
 
@@ -337,8 +337,8 @@ fn test_gradient_accumulation_correctness() {
             let x = ctx.sample("x", &normal(0.0, 1.0))?;
 
             // Use x multiple times
-            let y1 = x * Value::immediate(2.0);
-            let y2 = x + Value::immediate(3.0);
+            let y1 = x * TrackedValue::immediate(2.0);
+            let y2 = x + TrackedValue::immediate(3.0);
             let y3 = x.exp();
 
             // Multiple observations involving x

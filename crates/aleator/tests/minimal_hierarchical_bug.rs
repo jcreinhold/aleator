@@ -4,7 +4,7 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
-use aleator_autodiff::{GradientContext, ReverseModeAlgorithm, ReverseModeConfig, Value, normal};
+use aleator_autodiff::{GradientContext, ReverseModeAlgorithm, ReverseModeConfig, TrackedValue, normal};
 use aleator_core::{ContextError, Program};
 use aleator_nuts::integration::program_recorder::record_program_to_graph as record_program_to_trace;
 
@@ -23,7 +23,7 @@ impl Program<GradientContext> for MinimalHierarchical {
         // This is where the bug might be - when scale depends on a parameter
         let scale = if v.is_immediate() {
             // In execution mode, v is immediate, compute exp directly
-            Value::immediate(v.as_f64().exp())
+            TrackedValue::immediate(v.as_f64().exp())
         } else {
             // In recording mode, v is a node, use exp operation
             v.exp()

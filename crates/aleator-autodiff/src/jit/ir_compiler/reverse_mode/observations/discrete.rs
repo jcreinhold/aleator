@@ -9,9 +9,9 @@
 use cranelift::prelude::*;
 use fxhash::FxHashMap;
 
-use crate::jit::ir_compiler::reverse_mode::accumulate::{accumulate_gradient, emit_chain_rule_product};
 use crate::infrastructure::ir::NodeId;
 use crate::jit::ir_compiler::math::{emit_digamma_approx, emit_log_approx};
+use crate::jit::ir_compiler::reverse_mode::accumulate::{accumulate_gradient, emit_chain_rule_product};
 
 /// Emit gradients for Categorical distribution log PMF.
 ///
@@ -47,24 +47,24 @@ pub fn emit_binomial_observation_grad(
 ) {
     let observed_val = builder.ins().f64const(observed as f64);
     let one = builder.ins().f64const(1.0);
-    
+
     // ∂/∂n = ψ(n+1) - ψ(n-x+1)
     let n_plus_1 = builder.ins().fadd(n, one);
     let n_minus_x = builder.ins().fsub(n, observed_val);
     let n_minus_x_plus_1 = builder.ins().fadd(n_minus_x, one);
-    
+
     let digamma_n_plus_1 = emit_digamma_approx(builder, n_plus_1);
     let digamma_n_minus_x_plus_1 = emit_digamma_approx(builder, n_minus_x_plus_1);
-    
+
     let grad_n = builder.ins().fsub(digamma_n_plus_1, digamma_n_minus_x_plus_1);
     let grad_n = emit_chain_rule_product(builder, grad, grad_n);
     accumulate_gradient(node_grads, inputs[0], grad_n, builder);
-    
+
     // ∂/∂p = x/p - (n-x)/(1-p)
     let one_minus_p = builder.ins().fsub(one, p);
     let x_over_p = builder.ins().fdiv(observed_val, p);
     let n_minus_x_over_one_minus_p = builder.ins().fdiv(n_minus_x, one_minus_p);
-    
+
     let grad_p = builder.ins().fsub(x_over_p, n_minus_x_over_one_minus_p);
     let grad_p = emit_chain_rule_product(builder, grad, grad_p);
     accumulate_gradient(node_grads, inputs[1], grad_p, builder);
@@ -85,11 +85,11 @@ pub fn emit_geometric_observation_grad(
     let observed_val = builder.ins().f64const(observed as f64);
     let one = builder.ins().f64const(1.0);
     let one_minus_p = builder.ins().fsub(one, p);
-    
+
     // ∂/∂p = 1/p - x/(1-p)
     let one_over_p = builder.ins().fdiv(one, p);
     let x_over_one_minus_p = builder.ins().fdiv(observed_val, one_minus_p);
-    
+
     let grad_p = builder.ins().fsub(one_over_p, x_over_one_minus_p);
     let grad_p = emit_chain_rule_product(builder, grad, grad_p);
     accumulate_gradient(node_grads, inputs[0], grad_p, builder);
@@ -110,12 +110,12 @@ pub fn emit_discrete_uniform_observation_grad(
     let one = builder.ins().f64const(1.0);
     let range = builder.ins().fsub(high, low);
     let range_plus_1 = builder.ins().fadd(range, one);
-    
+
     // ∂/∂low = 1/(high - low + 1)
     let grad_low = builder.ins().fdiv(one, range_plus_1);
     let grad_low = emit_chain_rule_product(builder, grad, grad_low);
     accumulate_gradient(node_grads, inputs[0], grad_low, builder);
-    
+
     // ∂/∂high = -1/(high - low + 1)
     let grad_high = builder.ins().fdiv(one, range_plus_1);
     let grad_high = builder.ins().fneg(grad_high);
@@ -138,23 +138,23 @@ pub fn emit_negative_binomial_observation_grad(
 ) {
     let observed_val = builder.ins().f64const(observed as f64);
     let one = builder.ins().f64const(1.0);
-    
+
     // ∂/∂r = ψ(x+r) - ψ(r) + log(p)
     let x_plus_r = builder.ins().fadd(observed_val, r);
     let digamma_x_plus_r = emit_digamma_approx(builder, x_plus_r);
     let digamma_r = emit_digamma_approx(builder, r);
     let log_p = emit_log_approx(builder, p);
-    
+
     let grad_r = builder.ins().fsub(digamma_x_plus_r, digamma_r);
     let grad_r = builder.ins().fadd(grad_r, log_p);
     let grad_r = emit_chain_rule_product(builder, grad, grad_r);
     accumulate_gradient(node_grads, inputs[0], grad_r, builder);
-    
+
     // ∂/∂p = r/p - x/(1-p)
     let one_minus_p = builder.ins().fsub(one, p);
     let r_over_p = builder.ins().fdiv(r, p);
     let x_over_one_minus_p = builder.ins().fdiv(observed_val, one_minus_p);
-    
+
     let grad_p = builder.ins().fsub(r_over_p, x_over_one_minus_p);
     let grad_p = emit_chain_rule_product(builder, grad, grad_p);
     accumulate_gradient(node_grads, inputs[1], grad_p, builder);

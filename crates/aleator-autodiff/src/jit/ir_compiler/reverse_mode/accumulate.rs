@@ -50,10 +50,6 @@ pub fn accumulate_gradient(
 ///
 /// Computes: ∂L/∂x = ∂L/∂y × ∂y/∂x
 #[inline]
-pub fn emit_chain_rule_product(
-    builder: &mut FunctionBuilder,
-    incoming_grad: Value,
-    local_derivative: Value,
-) -> Value {
+pub fn emit_chain_rule_product(builder: &mut FunctionBuilder, incoming_grad: Value, local_derivative: Value) -> Value {
     builder.ins().fmul(incoming_grad, local_derivative)
 }

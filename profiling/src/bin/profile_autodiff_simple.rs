@@ -9,7 +9,7 @@
 
 use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::distributions::normal;
-use aleator::autodiff::api::values::Value;
+use aleator::autodiff::api::values::TrackedValue;
 use aleator::linalg::ParameterVector;
 use aleator::nuts::LogProbabilityModel;
 use aleator::nuts::NUTSAutodiffAdapter;
@@ -25,7 +25,7 @@ use std::time::Instant;
 struct SimpleQuadraticProgram;
 
 impl Program<GradientContext> for SimpleQuadraticProgram {
-    type Output = Value;
+    type Output = TrackedValue;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
         // Two parameters with normal priors

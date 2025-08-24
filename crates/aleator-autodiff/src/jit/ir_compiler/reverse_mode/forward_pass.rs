@@ -9,7 +9,7 @@ use fxhash::FxHashMap;
 use tracing::trace;
 
 use crate::infrastructure::ir::{Graph, NodeId, OpType};
-use crate::jit::ir_compiler::distributions::{self, ParameterInfo};
+use crate::jit::ir_compiler::log_prob_values::{self as distributions, ParameterInfo};
 use crate::jit::ir_compiler::math::{
     emit_cos_approx, emit_digamma_approx, emit_exp_approx, emit_log_approx, emit_log_gamma_approx, emit_sigmoid_approx,
     emit_sin_approx,
@@ -255,7 +255,10 @@ pub fn emit_operation(
             let observed_val = builder.ins().f64const(*observed);
             let low = input_vals[0];
             let high = input_vals[1];
-            let log_pdf = distributions::emit_uniform_prior_logpdf(builder, observed_val, low, high);
+            // TODO: This should be emit_uniform_observation_log_prob once implemented
+            let range = builder.ins().fsub(high, low);
+            let log_range = crate::jit::ir_compiler::math::emit_log_approx(builder, range);
+            let log_pdf = builder.ins().fneg(log_range);
             *log_prob = builder.ins().fadd(*log_prob, log_pdf);
             log_pdf
         }
@@ -266,7 +269,7 @@ pub fn emit_operation(
             let value = get_value_for_node(inputs[0], param_info, constrained_values, &input_vals);
             let mean_val = input_vals[1];
             let std_val = input_vals[2];
-            let log_pdf = distributions::emit_normal_prior_logpdf(builder, value, mean_val, std_val);
+            let log_pdf = distributions::emit_normal_sample_log_prob(builder, value, mean_val, std_val);
             *log_prob = builder.ins().fadd(*log_prob, log_pdf);
             log_pdf
         }
@@ -274,7 +277,7 @@ pub fn emit_operation(
             let value = get_value_for_node(inputs[0], param_info, constrained_values, &input_vals);
             let shape_val = input_vals[1];
             let rate_val = input_vals[2];
-            let log_pdf = distributions::emit_gamma_prior_logpdf(builder, value, shape_val, rate_val);
+            let log_pdf = distributions::emit_gamma_sample_log_prob(builder, value, shape_val, rate_val);
             *log_prob = builder.ins().fadd(*log_prob, log_pdf);
             log_pdf
         }
@@ -282,7 +285,7 @@ pub fn emit_operation(
             let value = get_value_for_node(inputs[0], param_info, constrained_values, &input_vals);
             let alpha_val = input_vals[1];
             let beta_val = input_vals[2];
-            let log_pdf = distributions::emit_beta_prior_logpdf(builder, value, alpha_val, beta_val);
+            let log_pdf = distributions::emit_beta_sample_log_prob(builder, value, alpha_val, beta_val);
             *log_prob = builder.ins().fadd(*log_prob, log_pdf);
             log_pdf
         }
@@ -290,7 +293,7 @@ pub fn emit_operation(
             let value = get_value_for_node(inputs[0], param_info, constrained_values, &input_vals);
             let low_val = input_vals[1];
             let high_val = input_vals[2];
-            let log_pdf = distributions::emit_uniform_prior_logpdf(builder, value, low_val, high_val);
+            let log_pdf = distributions::emit_uniform_sample_log_prob(builder, value, low_val, high_val);
             *log_prob = builder.ins().fadd(*log_prob, log_pdf);
             log_pdf
         }
