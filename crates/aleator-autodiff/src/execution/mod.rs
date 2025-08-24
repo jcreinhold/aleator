@@ -3,10 +3,9 @@
 //! This module provides thread-local execution with isolated memory,
 //! ensuring memory safety during gradient computation.
 
-pub mod executor;
-pub mod thread_local;
-pub mod validator;
+pub(crate) mod executor;
+pub(crate) mod thread_local;
+pub(crate) mod validator;
 
-pub use executor::{ExecutionConfig, GradientExecutor};
-pub use thread_local::{ThreadLocalStats, clear_cache, execute, get_stats};
-pub use validator::{ParameterValidator, ValidationError};
+pub(crate) use executor::{ExecutionConfig, GradientExecutor};
+pub(crate) use validator::ValidationError;

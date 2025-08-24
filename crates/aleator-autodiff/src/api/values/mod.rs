@@ -36,16 +36,16 @@ pub mod elementary;
 pub mod selection;
 pub mod trigonometric;
 
-// Thread-local storage is now managed in api::context module
-
-// GraphBuilderContext removed - thread-local management is now in api::context
-
 /// A value that can be either an immediate f64 (execution mode) or a graph node (recording mode).
 ///
 /// This type enables natural Rust mathematical expressions to work seamlessly with
 /// automatic differentiation by building computation graphs during recording mode.
 #[derive(Debug, Copy, Clone)]
-pub enum TrackedValue {
+pub struct TrackedValue(pub(crate) TrackedValueImpl);
+
+/// Internal implementation of `TrackedValue`.
+#[derive(Debug, Copy, Clone)]
+pub(crate) enum TrackedValueImpl {
     /// Execution mode: direct f64 value with zero overhead
     Immediate(f64),
     /// Recording mode: reference to a node in the computation graph
@@ -55,12 +55,12 @@ pub enum TrackedValue {
 impl TrackedValue {
     /// Create a new immediate value (execution mode).
     pub fn immediate(value: f64) -> Self {
-        Self::Immediate(value)
+        Self(TrackedValueImpl::Immediate(value))
     }
 
     /// Create a new node value (recording mode).
-    pub fn node(id: NodeId) -> Self {
-        Self::Node(id)
+    pub(crate) fn node(id: NodeId) -> Self {
+        Self(TrackedValueImpl::Node(id))
     }
 
     /// Get the value as f64 for `SampleValue` trait.
@@ -71,9 +71,9 @@ impl TrackedValue {
     /// Panics if called on a node value (recording mode). This is intentional as it indicates
     /// a programming error where gradient computation and value extraction are mixed.
     pub fn as_f64(&self) -> f64 {
-        match self {
-            Self::Immediate(val) => *val,
-            Self::Node(_) => panic!(
+        match self.0 {
+            TrackedValueImpl::Immediate(val) => val,
+            TrackedValueImpl::Node(_) => panic!(
                 "Cannot convert graph node to f64 during recording mode - use into_immediate() or check is_immediate() first"
             ),
         }
@@ -85,9 +85,11 @@ impl TrackedValue {
     /// Panics if called on a node value (recording mode). This is intentional as it indicates
     /// a programming error where gradient computation and value extraction are mixed.
     pub fn into_immediate(self) -> f64 {
-        match self {
-            Self::Immediate(val) => val,
-            Self::Node(_) => panic!("Cannot extract immediate value from node value - check is_immediate() first"),
+        match self.0 {
+            TrackedValueImpl::Immediate(val) => val,
+            TrackedValueImpl::Node(_) => {
+                panic!("Cannot extract immediate value from node value - check is_immediate() first")
+            }
         }
     }
 
@@ -96,21 +98,23 @@ impl TrackedValue {
     /// # Panics
     /// Panics if called on an immediate value (execution mode). This is intentional as it indicates
     /// a programming error where the value is not in the expected recording mode.
-    pub fn into_node(self) -> NodeId {
-        match self {
-            Self::Immediate(_) => panic!("Cannot extract node from immediate value - check is_node() first"),
-            Self::Node(id) => id,
+    pub(crate) fn into_node(self) -> NodeId {
+        match self.0 {
+            TrackedValueImpl::Immediate(_) => {
+                panic!("Cannot extract node from immediate value - check is_node() first")
+            }
+            TrackedValueImpl::Node(id) => id,
         }
     }
 
     /// Check if this value is in execution mode.
     pub fn is_immediate(&self) -> bool {
-        matches!(self, Self::Immediate(_))
+        matches!(self.0, TrackedValueImpl::Immediate(_))
     }
 
     /// Check if this value is in recording mode.
     pub fn is_node(&self) -> bool {
-        matches!(self, Self::Node(_))
+        matches!(self.0, TrackedValueImpl::Node(_))
     }
 
     /// Fused multiply-add: self * a + b
@@ -126,20 +130,20 @@ impl TrackedValue {
     /// In execution mode, this applies the operation directly to the f64 value.
     /// In recording mode, this creates a new graph node with the operation.
     pub(crate) fn unary_op(self, op: &OpType) -> Self {
-        match self {
-            Self::Immediate(val) => {
+        match self.0 {
+            TrackedValueImpl::Immediate(val) => {
                 // Execute operation directly on f64 value
                 let result = apply_unary_immediate(op, val);
-                Self::Immediate(result)
+                Self(TrackedValueImpl::Immediate(result))
             }
-            Self::Node(input_node) => {
+            TrackedValueImpl::Node(input_node) => {
                 // Use safe thread-local builder access
                 use crate::api::context::THREAD_LOCAL_BUILDER;
                 THREAD_LOCAL_BUILDER.with(|tl| {
                     let mut tl_guard = tl.borrow_mut();
                     if let Some(ref mut builder) = tl_guard.as_mut() {
                         let result_node = builder.add_operation(op.clone(), vec![input_node]);
-                        Self::Node(result_node)
+                        Self(TrackedValueImpl::Node(result_node))
                     } else {
                         panic!("GraphBuilder required for recording mode - ensure you're inside record_program()")
                     }
@@ -152,26 +156,26 @@ impl TrackedValue {
     ///
     /// Handles mixed operations (Value + f64, f64 + Value) by converting to Value first.
     pub(crate) fn binary_op(self, other: Self, op: &OpType) -> Self {
-        match (self, other) {
-            (Self::Immediate(a), Self::Immediate(b)) => {
+        match (self.0, other.0) {
+            (TrackedValueImpl::Immediate(a), TrackedValueImpl::Immediate(b)) => {
                 // Execute operation directly on f64 values
                 let result = apply_binary_immediate(op, a, b);
-                Self::Immediate(result)
+                Self(TrackedValueImpl::Immediate(result))
             }
-            (Self::Node(a), Self::Node(b)) => {
+            (TrackedValueImpl::Node(a), TrackedValueImpl::Node(b)) => {
                 // Use safe thread-local builder access
                 use crate::api::context::THREAD_LOCAL_BUILDER;
                 THREAD_LOCAL_BUILDER.with(|tl| {
                     let mut tl_guard = tl.borrow_mut();
                     if let Some(ref mut builder) = tl_guard.as_mut() {
                         let result_node = builder.add_operation(op.clone(), vec![a, b]);
-                        Self::Node(result_node)
+                        Self(TrackedValueImpl::Node(result_node))
                     } else {
                         panic!("GraphBuilder required for recording mode - ensure you're inside record_program()")
                     }
                 })
             }
-            (Self::Immediate(val), Self::Node(node)) => {
+            (TrackedValueImpl::Immediate(val), TrackedValueImpl::Node(node)) => {
                 // Use safe thread-local builder access
                 use crate::api::context::THREAD_LOCAL_BUILDER;
                 THREAD_LOCAL_BUILDER.with(|tl| {
@@ -179,13 +183,13 @@ impl TrackedValue {
                     if let Some(ref mut builder) = tl_guard.as_mut() {
                         let const_node = builder.add_constant(val);
                         let result_node = builder.add_operation(op.clone(), vec![const_node, node]);
-                        Self::Node(result_node)
+                        Self(TrackedValueImpl::Node(result_node))
                     } else {
                         panic!("GraphBuilder required for mixed operations")
                     }
                 })
             }
-            (Self::Node(node), Self::Immediate(val)) => {
+            (TrackedValueImpl::Node(node), TrackedValueImpl::Immediate(val)) => {
                 // Use safe thread-local builder access
                 use crate::api::context::THREAD_LOCAL_BUILDER;
                 THREAD_LOCAL_BUILDER.with(|tl| {
@@ -193,7 +197,7 @@ impl TrackedValue {
                     if let Some(ref mut builder) = tl_guard.as_mut() {
                         let const_node = builder.add_constant(val);
                         let result_node = builder.add_operation(op.clone(), vec![node, const_node]);
-                        Self::Node(result_node)
+                        Self(TrackedValueImpl::Node(result_node))
                     } else {
                         panic!("GraphBuilder required for mixed operations")
                     }
@@ -204,20 +208,20 @@ impl TrackedValue {
 
     /// Apply a ternary operation to three values.
     pub(crate) fn ternary_op(self, second: Self, third: Self, op: &OpType) -> Self {
-        match (self, second, third) {
-            (Self::Immediate(a), Self::Immediate(b), Self::Immediate(c)) => {
+        match (self.0, second.0, third.0) {
+            (TrackedValueImpl::Immediate(a), TrackedValueImpl::Immediate(b), TrackedValueImpl::Immediate(c)) => {
                 // Execute operation directly on f64 values
                 let result = apply_ternary_immediate(op, a, b, c);
-                Self::Immediate(result)
+                Self(TrackedValueImpl::Immediate(result))
             }
-            (Self::Node(a), Self::Node(b), Self::Node(c)) => {
+            (TrackedValueImpl::Node(a), TrackedValueImpl::Node(b), TrackedValueImpl::Node(c)) => {
                 // Use safe thread-local builder access
                 use crate::api::context::THREAD_LOCAL_BUILDER;
                 THREAD_LOCAL_BUILDER.with(|tl| {
                     let mut tl_guard = tl.borrow_mut();
                     if let Some(ref mut builder) = tl_guard.as_mut() {
                         let result_node = builder.add_operation(op.clone(), vec![a, b, c]);
-                        Self::Node(result_node)
+                        Self(TrackedValueImpl::Node(result_node))
                     } else {
                         panic!("GraphBuilder required for recording mode - ensure you're inside record_program()")
                     }
@@ -385,7 +389,7 @@ fn apply_ternary_immediate(op: &OpType, a: f64, b: f64, c: f64) -> f64 {
 // Conversion from f64 for mixed operations
 impl From<f64> for TrackedValue {
     fn from(val: f64) -> Self {
-        Self::Immediate(val)
+        Self(TrackedValueImpl::Immediate(val))
     }
 }
 

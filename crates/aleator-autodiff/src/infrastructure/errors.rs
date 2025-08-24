@@ -57,6 +57,22 @@ pub enum AutodiffError {
     /// Runtime execution error.
     #[error("Runtime error: {0}")]
     Runtime(String),
+
+    /// Validation error for parameters or results.
+    #[error("Validation error: {0}")]
+    Validation(String),
+
+    /// Execution error during JIT function execution.
+    #[error("Execution error: {0}")]
+    Execution(String),
+
+    /// Dimension mismatch in parameters.
+    #[error("Dimension mismatch: expected {expected} parameters, got {actual}")]
+    DimensionMismatch { expected: usize, actual: usize },
+
+    /// Internal error that shouldn't happen.
+    #[error("Internal error: {0}")]
+    InternalError(String),
 }
 
 /// Specialized result type for autodiff operations.

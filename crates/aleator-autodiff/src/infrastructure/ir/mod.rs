@@ -9,11 +9,11 @@ use std::fmt;
 
 // Core types module
 mod types;
-pub use types::{Constraint, Distribution, NodeId, OpType};
+pub(crate) use types::{Constraint, NodeId, OpType};
 
 /// A node in the computation graph.
 #[derive(Debug, Clone)]
-pub enum Node {
+pub(crate) enum Node {
     /// A parameter (model input).
     Parameter {
         /// Parameter index in the input array.
@@ -60,7 +60,7 @@ impl Node {
 /// Describes the computation pattern of the graph.
 /// This determines how gradients flow during backpropagation.
 #[derive(Debug, Clone)]
-pub enum ComputationPattern {
+pub(crate) enum ComputationPattern {
     /// Direct output computation (e.g., f(x) = x^2).
     /// The gradient flows from a specific output node.
     DirectOutput {
@@ -86,7 +86,7 @@ impl Default for ComputationPattern {
 
 /// A simplified computation graph for shared use.
 #[derive(Debug, Clone)]
-pub struct Graph {
+pub(crate) struct Graph {
     /// All nodes in the graph.
     pub nodes: FxHashMap<NodeId, Node>,
     /// Edges from nodes to their dependents.
@@ -296,7 +296,7 @@ impl Default for Graph {
 
 /// Errors that can occur in graph operations.
 #[derive(Debug, Clone)]
-pub enum GraphError {
+pub(crate) enum GraphError {
     /// Graph contains a cycle.
     CyclicDependency,
     /// Referenced node doesn't exist.
@@ -321,7 +321,7 @@ impl fmt::Display for GraphError {
 impl std::error::Error for GraphError {}
 
 /// Builder for constructing graphs incrementally.
-pub struct GraphBuilder {
+pub(crate) struct GraphBuilder {
     graph: Graph,
     next_id: usize,
 }

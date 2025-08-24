@@ -14,5 +14,4 @@ pub mod stats;
 pub mod tracing;
 
 // Re-export commonly used types
-pub use debug::{ErrorContext, MathErrorKind};
-pub use errors::{AutodiffError, AutodiffResult};
+pub use errors::{AutodiffError, AutodiffResult}; // Keep public - part of API

@@ -6,19 +6,18 @@
 
 pub mod context;
 pub mod distributions;
-pub mod forward_mode;
 pub mod gradient_computer;
-pub mod reverse_mode;
 pub mod types;
 pub mod values;
 
-// Re-export commonly used items
-pub use context::{ExecutionMode, GradientContext, GradientEngine};
-pub use forward_mode::{ForwardModeAlgorithm, ForwardModeBuilder};
+// Re-export public API items only
+pub use context::GradientContext;
 pub use gradient_computer::GradientComputer;
-pub use reverse_mode::ReverseModeAlgorithm;
 pub use types::ComputationResult;
 pub use values::TrackedValue;
+
+// Internal items (ExecutionMode, GradientEngine, ForwardModeAlgorithm, ReverseModeAlgorithm)
+// are not exposed - users interact only through GradientComputer
 
 // Re-export continuous distribution types
 pub use distributions::{

@@ -1,108 +1,103 @@
-//! Safe gradient computation using the compilation service.
+//! Safe gradient computation using JIT compilation.
 //!
-//! Provides memory-safe gradient computation with JIT compilation and isolated execution contexts.
+//! This module provides the main public interface for computing gradients
+//! of probabilistic programs using automatic differentiation.
 
+use crate::api::{ComputationResult, GradientContext};
 use crate::compilation::CompilationGraph;
+use crate::infrastructure::errors::AutodiffError;
 use crate::infrastructure::ir::Graph;
 use crate::orchestration::{CompilationService, DifferentiationMode, ServiceError};
+use aleator_core::Program;
 use std::sync::Arc;
 use tracing::{debug, info, instrument};
 
-/// Gradient computer using JIT compilation with memory isolation.
+/// Gradient computer for probabilistic programs.
 ///
-/// Each gradient computation gets a fresh execution context, ensuring
-/// complete memory isolation and preventing JIT pointer corruption.
-/// This can be used by any gradient-based algorithm (NUTS, HMC, optimization, etc.).
+/// This is the main interface for computing gradients using automatic differentiation.
+/// It compiles your model once and can then efficiently compute gradients for
+/// different parameter values.
+///
+/// # Example
+///
+/// ```rust,ignore
+/// use aleator_autodiff::{GradientComputer, GradientContext};
+/// use aleator_core::Program;
+///
+/// struct MyModel;
+/// impl Program<GradientContext> for MyModel {
+///     type Output = f64;
+///     fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
+///         // Define your model here
+///         Ok(0.0)
+///     }
+/// }
+///
+/// let computer = GradientComputer::new_from_program(&MyModel, 2)?;
+/// let result = computer.compute(&[1.0, 2.0])?;
+/// println!("Log prob: {}, Gradients: {:?}", result.log_prob, result.gradients);
+/// ```
 pub struct GradientComputer {
-    /// Thread-safe compilation service for gradient computation
+    /// Internal compilation service (hidden from users)
     service: Arc<CompilationService>,
-    /// Only store the compilation graph (pure data, safe to share)
+    /// Compiled computation graph (hidden from users)
     compilation_graph: Arc<CompilationGraph>,
+    /// Parameter dimension
     dimension: usize,
 }
 
 impl GradientComputer {
-    /// Create a new gradient computer for the given computation graph.
+    /// Create a gradient computer from a probabilistic program.
     ///
-    /// The graph should represent the log probability computation,
-    /// with parameters as inputs and log probability as output.
+    /// This is the recommended way to create a gradient computer. The program
+    /// will be traced and compiled for efficient gradient computation.
     ///
-    /// Uses reverse-mode differentiation by default, which is optimal
-    /// for functions with many inputs and few outputs (typical for
-    /// log probability computations).
+    /// # Arguments
     ///
-    /// # Errors
+    /// * `program` - The probabilistic program to compute gradients for
+    /// * `dimension` - The number of parameters in the model
     ///
-    /// Returns `ServiceError::CompilationFailed` if the graph cannot be compiled.
-    #[instrument(skip(graph))]
-    pub fn new(graph: &Graph, dimension: usize) -> Result<Self, ServiceError> {
-        // Default to reverse mode (optimal for gradient-based sampling)
-        let service = Arc::new(CompilationService::new_reverse_mode());
-        info!(
-            dimension = dimension,
-            mode = "reverse",
-            "Using reverse-mode differentiation"
-        );
-
-        info!(dimension = dimension, "Compiling computation graph");
-        // Only compile to CompilationGraph (pure data), not to executable code
-        let compilation_graph = service.compile_graph(graph)?;
-
-        debug!("Gradient computer ready with safe compilation graph");
-
-        Ok(Self {
-            service,
-            compilation_graph,
-            dimension,
-        })
-    }
-
-    /// Compute log probability, gradient, and constrained parameters with memory isolation.
+    /// # Returns
     ///
-    /// Creates a fresh execution context for each computation, ensuring
-    /// no shared JIT pointers and complete memory safety.
-    ///
-    /// Returns a `ComputationResult` containing log probability, gradients, and constrained parameters.
+    /// A gradient computer ready to compute gradients
     ///
     /// # Errors
     ///
-    /// Returns `ServiceError::ExecutionError` if execution fails.
-    /// Returns `ServiceError::ValidationError` if parameter validation fails.
-    #[instrument(skip(self, parameters), level = "trace")]
-    pub fn compute(&self, parameters: &[f64]) -> Result<crate::api::ComputationResult, ServiceError> {
-        debug_assert_eq!(parameters.len(), self.dimension, "Parameter dimension mismatch");
+    /// Returns an error if the program cannot be compiled
+    #[instrument(skip(program))]
+    pub fn new_from_program<P>(program: &P, dimension: usize) -> Result<Self, AutodiffError>
+    where
+        P: Program<GradientContext>,
+    {
+        info!(dimension = dimension, "Recording program to computation graph");
 
-        // Use the new safe execution method that creates fresh contexts
-        // This ensures memory isolation - no shared JIT pointers!
-        let result = self.service.execute_safe(&self.compilation_graph, parameters)?;
+        // Record the program to a graph
+        let graph = crate::api::context::record_program_to_graph(program)?;
 
-        // Result format: [log_prob, grad_1, grad_2, ..., grad_n, constrained_1, constrained_2, ..., constrained_n]
-        let expected_len = 1 + 2 * self.dimension; // log_prob + gradients + constrained
-        debug_assert_eq!(result.len(), expected_len, "Unexpected output dimension");
-
-        let log_prob = result[0];
-        let gradient = result[1..=self.dimension].to_vec();
-        let constrained = result[(self.dimension + 1)..].to_vec();
-
-        debug!("Computed gradient and constrained parameters with isolated execution context");
-
-        Ok(crate::api::ComputationResult::new(log_prob, gradient, constrained))
+        // Create with reverse mode (optimal for gradient computation)
+        Self::new_internal(&graph, dimension, DifferentiationMode::Reverse)
     }
 
-    /// Get the parameter dimension.
-    pub fn dimension(&self) -> usize {
-        self.dimension
+    /// Create from an internal graph (for aleator-nuts integration).
+    ///
+    /// This method is pub(crate) and only for internal use.
+    #[doc(hidden)]
+    pub(crate) fn new_from_graph(graph: &Graph, dimension: usize) -> Result<Self, AutodiffError> {
+        Self::new_internal(graph, dimension, DifferentiationMode::Reverse)
     }
 
-    /// Create a new gradient computer with explicit mode selection.
-    ///
-    /// Use this to choose between forward and reverse mode differentiation.
-    ///
-    /// # Errors
-    ///
-    /// Returns `ServiceError::CompilationFailed` if the graph cannot be compiled.
-    #[instrument(skip(graph))]
-    pub fn new_with_mode(graph: &Graph, dimension: usize, mode: DifferentiationMode) -> Result<Self, ServiceError> {
+    /// Create with a specific differentiation mode (internal use only).
+    #[doc(hidden)]
+    pub(crate) fn new_with_mode(
+        graph: &Graph,
+        dimension: usize,
+        mode: DifferentiationMode,
+    ) -> Result<Self, AutodiffError> {
+        Self::new_internal(graph, dimension, mode)
+    }
+
+    /// Internal constructor that handles the actual creation.
+    fn new_internal(graph: &Graph, dimension: usize, mode: DifferentiationMode) -> Result<Self, AutodiffError> {
         let service = match mode {
             DifferentiationMode::Forward => {
                 info!(dimension = dimension, "Using forward-mode differentiation");
@@ -114,10 +109,17 @@ impl GradientComputer {
             }
         };
 
-        info!(dimension = dimension, "Compiling graph with {:?} mode", mode);
-        let compilation_graph = service.compile_graph(graph)?;
+        info!(dimension = dimension, "Compiling computation graph");
 
-        debug!("Gradient computer ready with safe compilation graph ({:?} mode)", mode);
+        // Compile the graph
+        let compilation_graph = service.compile_graph(graph).map_err(|e| match e {
+            ServiceError::CompilationFailed(msg) => AutodiffError::Compilation(msg),
+            ServiceError::ValidationError(err) => AutodiffError::Validation(format!("Validation failed: {err}")),
+            ServiceError::ExecutionError(msg) => AutodiffError::Execution(msg),
+            ServiceError::AutodiffError(err) => err,
+        })?;
+
+        debug!("Gradient computer ready");
 
         Ok(Self {
             service,
@@ -125,77 +127,129 @@ impl GradientComputer {
             dimension,
         })
     }
+
+    /// Compute log probability and gradients for the given parameters.
+    ///
+    /// This method efficiently computes:
+    /// - The log probability of the model at the given parameters
+    /// - The gradient with respect to each parameter
+    /// - The parameters transformed to constrained space (for user presentation)
+    ///
+    /// # Arguments
+    ///
+    /// * `parameters` - Parameter values in unconstrained space
+    ///
+    /// # Returns
+    ///
+    /// A `ComputationResult` containing log probability, gradients, and constrained parameters
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if:
+    /// - The parameter count doesn't match the model dimension
+    /// - Any parameters are NaN or infinite
+    /// - Computation fails for numerical reasons
+    #[instrument(skip(self, parameters), level = "trace")]
+    pub fn compute(&self, parameters: &[f64]) -> Result<ComputationResult, AutodiffError> {
+        // Validate dimension
+        if parameters.len() != self.dimension {
+            return Err(AutodiffError::DimensionMismatch {
+                expected: self.dimension,
+                actual: parameters.len(),
+            });
+        }
+
+        // Execute with memory isolation
+        let result = self
+            .service
+            .execute_safe(&self.compilation_graph, parameters)
+            .map_err(|e| match e {
+                ServiceError::ValidationError(err) => {
+                    AutodiffError::Validation(format!("Parameter validation failed: {err}"))
+                }
+                ServiceError::ExecutionError(msg) => AutodiffError::Execution(msg),
+                ServiceError::CompilationFailed(msg) => AutodiffError::Compilation(msg),
+                ServiceError::AutodiffError(err) => err,
+            })?;
+
+        // Parse the result array
+        // Format: [log_prob, grad_1, ..., grad_n, constrained_1, ..., constrained_n]
+        let expected_len = 1 + 2 * self.dimension;
+        if result.len() != expected_len {
+            return Err(AutodiffError::InternalError(format!(
+                "Unexpected result length: expected {}, got {}",
+                expected_len,
+                result.len()
+            )));
+        }
+
+        let log_prob = result[0];
+        let gradient = result[1..=self.dimension].to_vec();
+        let constrained = result[(self.dimension + 1)..].to_vec();
+
+        debug!("Computed gradient successfully");
+
+        Ok(ComputationResult::new(log_prob, gradient, constrained))
+    }
+
+    /// Get the parameter dimension of the model.
+    pub fn dimension(&self) -> usize {
+        self.dimension
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::infrastructure::ir::{Constraint, Graph, Node, NodeId, OpType};
+    use aleator_core::{ContextError, Program};
 
-    fn create_test_graph() -> (Graph, usize) {
-        let mut graph = Graph::new();
+    // Simple test program
+    struct TestModel;
 
-        // Simple graph: f(x, y) = x^2 + y^2
-        // Create parameter nodes
-        let x = NodeId(0);
-        let y = NodeId(1);
-        graph.add_node(
-            x,
-            Node::Parameter {
-                index: 0,
-                constraint: Constraint::Unconstrained,
-            },
-        );
-        graph.add_node(
-            y,
-            Node::Parameter {
-                index: 1,
-                constraint: Constraint::Unconstrained,
-            },
-        );
+    impl Program<GradientContext> for TestModel {
+        type Output = f64;
 
-        // Create operation nodes for x^2 and y^2
-        let x_squared = NodeId(2);
-        graph.add_node(
-            x_squared,
-            Node::Operation {
-                op: OpType::Mul,
-                inputs: vec![x, x],
-            },
-        );
+        fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
+            use crate::api::distributions::normal;
 
-        let y_squared = NodeId(3);
-        graph.add_node(
-            y_squared,
-            Node::Operation {
-                op: OpType::Mul,
-                inputs: vec![y, y],
-            },
-        );
-
-        // Create sum node
-        let sum = NodeId(4);
-        graph.add_node(
-            sum,
-            Node::Operation {
-                op: OpType::Add,
-                inputs: vec![x_squared, y_squared],
-            },
-        );
-
-        // Mark sum as output
-        graph.mark_as_direct_output(sum);
-
-        (graph, 2)
+            // Simple model: x ~ Normal(0, 1)
+            let x = ctx.sample("x", &normal(0.0, 1.0))?;
+            Ok(x.as_f64())
+        }
     }
 
     #[test]
-    fn test_gradient_computer_creation() {
-        let (graph, dim) = create_test_graph();
-        let adapter = GradientComputer::new(&graph, dim);
-        assert!(adapter.is_ok());
+    fn test_gradient_computer_from_program() {
+        let computer = GradientComputer::new_from_program(&TestModel, 1);
+        assert!(computer.is_ok());
 
-        let adapter = adapter.unwrap();
-        assert_eq!(adapter.dimension(), 2);
+        let computer = computer.unwrap();
+        assert_eq!(computer.dimension(), 1);
+
+        // Test computation
+        let result = computer.compute(&[0.5]);
+        assert!(result.is_ok());
+
+        let result = result.unwrap();
+        assert!(result.log_prob.is_finite());
+        assert_eq!(result.gradients.len(), 1);
+        assert_eq!(result.constrained_params.len(), 1);
+    }
+
+    #[test]
+    fn test_dimension_mismatch() {
+        let computer = GradientComputer::new_from_program(&TestModel, 1).unwrap();
+
+        // Try with wrong number of parameters
+        let result = computer.compute(&[0.5, 1.0]);
+        assert!(result.is_err());
+
+        match result.unwrap_err() {
+            AutodiffError::DimensionMismatch { expected, actual } => {
+                assert_eq!(expected, 1);
+                assert_eq!(actual, 2);
+            }
+            _ => panic!("Expected DimensionMismatch error"),
+        }
     }
 }

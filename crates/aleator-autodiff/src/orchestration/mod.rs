@@ -3,10 +3,10 @@
 //! This module coordinates the compilation pipeline and service management
 //! for automatic differentiation.
 
-pub mod adaptive_safety;
-pub mod pipeline;
-pub mod service;
+pub(crate) mod adaptive_safety;
+pub(crate) mod forward_mode;
+pub(crate) mod pipeline;
+pub(crate) mod reverse_mode;
+pub(crate) mod service;
 
-pub use adaptive_safety::AdaptiveSafetyConfig;
-pub use pipeline::{CompilationPipeline, PipelineConfig, PipelineStatistics, RetryConfig};
-pub use service::{CompilationService, CompiledModel, DifferentiationMode, ServiceError};
+pub(crate) use service::{CompilationService, DifferentiationMode, ServiceError};

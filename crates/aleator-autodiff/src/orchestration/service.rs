@@ -3,8 +3,8 @@
 //! This module provides the primary interface for safe JIT compilation,
 //! managing the compilation pipeline, cache, and safety validation.
 
-use crate::api::forward_mode::{ForwardModeAlgorithm, ForwardModeConfig};
-use crate::api::reverse_mode::{ReverseModeAlgorithm, ReverseModeConfig};
+use crate::orchestration::forward_mode::{ForwardModeAlgorithm, ForwardModeConfig};
+use crate::orchestration::reverse_mode::{ReverseModeAlgorithm, ReverseModeConfig};
 use crate::compilation::{CacheConfig, CompilationCache, CompilationGraph, OptimizationMetadata};
 use crate::execution::validator::SafetyLevel;
 use crate::infrastructure::cache::EvictionPolicy;

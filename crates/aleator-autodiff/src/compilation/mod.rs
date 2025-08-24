@@ -4,12 +4,12 @@
 //! forms, without any execution logic. All data structures here are immutable
 //! and safe to cache.
 
-pub mod cache;
-pub mod graph;
-pub mod optimizer;
-pub mod trace;
+pub(crate) mod cache;
+pub(crate) mod graph;
+pub(crate) mod optimizer;
+pub(crate) mod trace;
 
-pub use cache::{CacheConfig, CacheStatistics, CompilationCache};
-pub use graph::{CompilationGraph, ComplexityScore, OptimizationMetadata};
-pub use optimizer::{GraphOptimizer, OptimizationStats, OptimizerConfig};
-pub use trace::{GraphTracer, OptimizationStats as TraceStats};
+pub(crate) use cache::{CacheConfig, CompilationCache};
+pub(crate) use graph::{CompilationGraph, OptimizationMetadata};
+pub(crate) use optimizer::{GraphOptimizer, OptimizerConfig};
+pub(crate) use trace::GraphTracer;
