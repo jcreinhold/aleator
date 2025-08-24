@@ -7,4 +7,4 @@ pub mod program_recorder;
 
 // Re-export main NUTS integration types
 pub use adapter::{AutodiffStrategy, NUTSAutodiffAdapter, NUTSAutodiffAdapterBuilder};
-pub use program_recorder::{record_program_to_graph, record_program_with_dimension};
+pub use program_recorder::record_program_with_dimension;

@@ -41,7 +41,7 @@ impl Constraint {
     ///
     /// The sigmoid transform uses clamping to ensure numerical stability,
     /// preventing exact 0 or 1 values that could cause issues downstream.
-    pub fn transform(&self, unconstrained: f64) -> f64 {
+    pub fn transform(self, unconstrained: f64) -> f64 {
         match self {
             Self::Unconstrained => unconstrained,
             Self::Positive => unconstrained.exp(),
@@ -63,7 +63,7 @@ impl Constraint {
     /// the common case (just transform) simple, and the complex case
     /// (with Jacobian) explicit. The JIT compiler uses this internally
     /// for gradient computations.
-    pub fn transform_with_jacobian(&self, unconstrained: f64) -> (f64, f64) {
+    pub fn transform_with_jacobian(self, unconstrained: f64) -> (f64, f64) {
         use crate::infrastructure::math::transforms;
         match self {
             Self::Unconstrained => (unconstrained, 0.0),
@@ -80,7 +80,7 @@ impl Constraint {
     ///
     /// - For Positive: Clamps log output to avoid -∞
     /// - For `UnitInterval`: Clamps input to (ε, 1-ε) to avoid ±∞ in logit
-    pub fn inverse_transform(&self, constrained: f64) -> f64 {
+    pub fn inverse_transform(self, constrained: f64) -> f64 {
         match self {
             Self::Unconstrained => constrained,
             Self::Positive => {

@@ -6,7 +6,7 @@
 use cranelift_jit::JITModule;
 
 use super::safe_ffi::JitFunction;
-use crate::{api::ComputationResult, infrastructure::errors::AutodiffError};
+use crate::api::{AutodiffError, ComputationResult};
 
 /// Owns a JIT function and its executable memory.
 ///

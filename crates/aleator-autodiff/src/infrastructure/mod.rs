@@ -6,12 +6,8 @@
 pub mod cache;
 pub mod config;
 pub mod debug;
-pub mod errors;
 pub mod ir;
 pub mod math;
 pub mod signature;
 pub mod stats;
 pub mod tracing;
-
-// Re-export commonly used types
-pub use errors::{AutodiffError, AutodiffResult}; // Keep public - part of API

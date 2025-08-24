@@ -3,9 +3,8 @@
 //! This module provides safe execution of compiled gradient functions
 //! with memory pooling and error handling.
 
-use crate::api::ComputationResult;
+use crate::api::{AutodiffError, ComputationResult};
 use crate::compilation::CompilationGraph;
-use crate::infrastructure::errors::AutodiffError;
 
 /// Executes compiled gradient functions safely.
 ///
@@ -167,51 +166,8 @@ impl Default for GradientExecutor {
     }
 }
 
-/// Batch executor for running multiple gradient computations.
-///
-/// This is useful for parallel chain execution in MCMC.
-pub struct BatchExecutor {
-    /// Individual executors for each thread/chain.
-    executors: Vec<GradientExecutor>,
-}
-
-impl BatchExecutor {
-    /// Create a new batch executor for specified number of chains.
-    pub fn new(num_chains: usize) -> Self {
-        Self {
-            executors: (0..num_chains).map(|_| GradientExecutor::new()).collect(),
-        }
-    }
-
-    /// Execute gradient computation for multiple parameter sets.
-    ///
-    /// Returns vectors of log probabilities and gradients.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if batch size exceeds executor count or execution fails.
-    pub fn execute_batch(
-        &self,
-        graph: &CompilationGraph,
-        params_batch: &[Vec<f64>],
-    ) -> Result<Vec<ComputationResult>, AutodiffError> {
-        if params_batch.len() > self.executors.len() {
-            return Err(AutodiffError::Runtime(format!(
-                "Batch size {} exceeds executor count {}",
-                params_batch.len(),
-                self.executors.len()
-            )));
-        }
-
-        // Execute sequentially for now
-        // TODO: Add parallel feature flag and rayon dependency for parallel execution
-        params_batch
-            .iter()
-            .zip(self.executors.iter())
-            .map(|(params, executor)| executor.execute(graph, params))
-            .collect()
-    }
-}
+// BatchExecutor removed - over-engineered for single execution pattern
+// NUTS handles its own parallel chains without needing batch execution here
 
 #[cfg(test)]
 mod tests {
@@ -235,12 +191,6 @@ mod tests {
         assert!(!executor.config().check_numerics);
         assert_eq!(executor.config().max_parameters, 100);
         assert!(executor.config().enable_profiling);
-    }
-
-    #[test]
-    fn test_batch_executor() {
-        let batch_executor = BatchExecutor::new(4);
-        assert_eq!(batch_executor.executors.len(), 4);
     }
 
     #[test]

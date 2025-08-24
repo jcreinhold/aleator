@@ -70,40 +70,67 @@
     clippy::float_cmp,  // Exact float comparisons are intentional in some cases
 )]
 
-// New layered architecture
-pub mod api; // User-facing API
-pub mod compilation; // Pure compilation logic
-pub mod execution; // Safe execution management
-pub mod infrastructure; // Supporting utilities
-pub mod jit; // All unsafe code isolated here
-pub mod orchestration; // High-level orchestration
-
-// Public API exports - Simple, clear interface
-pub use api::{ComputationResult, GradientComputer, GradientContext, TrackedValue};
-pub use infrastructure::errors::{AutodiffError, AutodiffResult};
-
 // Internal modules - not exposed to users
-// All compilation, execution, and orchestration details are hidden
-// Users interact only through GradientComputer and GradientContext
+mod compilation;
+mod execution;
+mod infrastructure;
+mod jit;
 
-// Re-export continuous distribution types
-pub use api::{
-    Beta, Cauchy, ChiSquare, Exponential, FDistribution, Gamma, HalfCauchy, InverseGamma, Laplace, Logistic, Lognormal,
-    Normal, StudentT, Uniform, Weibull,
-};
+// Public API module
+pub mod api;
 
-// Re-export continuous distribution factory functions
-pub use api::{
-    beta, cauchy, chi_square, exponential, f_distribution, gamma, half_cauchy, inverse_gamma, laplace, logistic,
-    lognormal, normal, student_t, uniform, weibull,
-};
+// Core public types users need
+pub use api::{AutodiffError, ComputationResult, GradientComputer, GradientContext, TrackedValue};
 
-// Re-export discrete distribution types
-pub use api::{Bernoulli, Binomial, Categorical, DiscreteUniform, Geometric, NegativeBinomial};
-
-// Re-export discrete distribution factory functions
-pub use api::{
-    bernoulli, binomial, categorical, discrete_uniform, fair_coin, geometric, negative_binomial, uniform_categorical,
+// Distribution types and factory functions from api module
+pub use api::distributions::{
+    // Discrete distributions
+    Bernoulli,
+    // Continuous distributions
+    Beta,
+    Binomial,
+    Categorical,
+    Cauchy,
+    ChiSquare,
+    DiscreteUniform,
+    Exponential,
+    FDistribution,
+    Gamma,
+    Geometric,
+    HalfCauchy,
+    InverseGamma,
+    Laplace,
+    Logistic,
+    Lognormal,
+    NegativeBinomial,
+    Normal,
+    StudentT,
+    Uniform,
+    Weibull,
+    // Factory functions
+    bernoulli,
+    beta,
+    binomial,
+    categorical,
+    cauchy,
+    chi_square,
+    discrete_uniform,
+    exponential,
+    f_distribution,
+    fair_coin,
+    gamma,
+    geometric,
+    half_cauchy,
+    inverse_gamma,
+    laplace,
+    logistic,
+    lognormal,
+    negative_binomial,
+    normal,
+    student_t,
+    uniform,
+    uniform_categorical,
+    weibull,
 };
 
 // Test utilities

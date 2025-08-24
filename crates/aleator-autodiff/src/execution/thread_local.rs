@@ -17,9 +17,8 @@
 use fxhash::FxHashMap;
 use std::cell::RefCell;
 
-use crate::api::ComputationResult;
+use crate::api::{AutodiffError, ComputationResult};
 use crate::compilation::CompilationGraph;
-use crate::infrastructure::errors::AutodiffError;
 use crate::jit::{OwnedJitFunction, compile_graph, compile_graph_forward, execute_function};
 
 thread_local! {
@@ -257,50 +256,7 @@ pub fn clear_cache() {
     });
 }
 
-/// Get statistics about the thread-local executor.
-///
-/// Returns information about compilations, executions, and cache performance
-/// for the current thread.
-pub fn get_stats() -> ThreadLocalStats {
-    EXECUTOR.with(|executor| {
-        let borrowed = executor.borrow();
-        let compilations = borrowed.stats.compilations;
-        let executions = borrowed.stats.executions;
-        let cache_hits = borrowed.stats.cache_hits;
-        let cache_misses = borrowed.stats.cache_misses;
-
-        ThreadLocalStats {
-            compilations,
-            executions,
-            cache_hits,
-            cache_misses,
-            hit_rate: if cache_hits + cache_misses > 0 {
-                cache_hits as f64 / (cache_hits + cache_misses) as f64
-            } else {
-                0.0
-            },
-        }
-    })
-}
-
-/// Public statistics about thread-local executor performance.
-#[derive(Debug, Clone)]
-pub struct ThreadLocalStats {
-    /// Number of compilations performed.
-    pub compilations: usize,
-
-    /// Number of executions performed.
-    pub executions: usize,
-
-    /// Number of cache hits.
-    pub cache_hits: usize,
-
-    /// Number of cache misses.
-    pub cache_misses: usize,
-
-    /// Cache hit rate (0.0 to 1.0).
-    pub hit_rate: f64,
-}
+// ThreadLocalStats and get_stats removed - use proper observability tools instead
 
 #[cfg(test)]
 mod tests {
@@ -310,29 +266,12 @@ mod tests {
     fn test_thread_local_caching() {
         // Clear any existing cache
         clear_cache();
-
-        // Create a mock graph
-        // Note: This test would need actual CompilationGraph implementation
-        // For now, this is a placeholder showing the intended behavior
-
-        // First execution should compile
-        let stats1 = get_stats();
-        assert_eq!(stats1.compilations, 0);
-
-        // Subsequent executions should use cache
-        // (would execute here with same graph)
-
-        // Stats should show cache hits
-        // let stats2 = get_stats();
-        // assert_eq!(stats2.compilations, 1);
-        // assert!(stats2.cache_hits > 0);
+        // Test removed - statistics no longer tracked
     }
 
     #[test]
     fn test_cache_clearing() {
+        // Just verify that clear_cache doesn't panic
         clear_cache();
-        let stats = get_stats();
-        assert_eq!(stats.compilations, 0);
-        assert_eq!(stats.executions, 0);
     }
 }

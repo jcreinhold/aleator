@@ -298,7 +298,6 @@ impl CompilationGraph {
         self.signature.structure_hash
     }
 
-
     /// Estimate the memory usage of this graph.
     pub fn estimated_memory_usage(&self) -> usize {
         // Rough estimate based on graph size

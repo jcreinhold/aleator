@@ -11,7 +11,7 @@ use crate::infrastructure::ir::{Constraint, Graph, Node, OpType};
 
 /// Type of probability distribution in the model.
 #[derive(Debug, Clone, Hash, Eq, PartialEq)]
-pub(crate) enum DistributionType {
+pub enum DistributionType {
     /// Normal distribution with mean and std parameters.
     Normal,
     /// Gamma distribution with shape and rate parameters.
@@ -73,7 +73,7 @@ pub(crate) enum DistributionType {
 ///
 /// We use hashing rather than storing the full graph to keep signatures small.
 #[derive(Debug, Clone, Hash, Eq, PartialEq)]
-pub(crate) struct ModelSignature {
+pub struct ModelSignature {
     /// Hash of the graph structure (topology + operations).
     pub structure_hash: u64,
     /// Parameter constraints in order.

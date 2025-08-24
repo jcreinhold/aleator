@@ -2,11 +2,14 @@
 //!
 //! This module provides a simple bridge between aleator-autodiff and the NUTS sampler.
 
-use aleator_autodiff::{DifferentiationMode, GradientComputer, GradientContext, ServiceError};
+use aleator_autodiff::{GradientComputer, GradientContext};
 use aleator_core::Program;
 use aleator_linalg::ParameterVector;
 
-use crate::{dynamics::{LogProbabilityModel, ModelEvaluation}, NutsError, NutsResult};
+use crate::{
+    NutsError, NutsResult,
+    dynamics::{LogProbabilityModel, ModelEvaluation},
+};
 
 /// Strategy for automatic differentiation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,20 +73,20 @@ impl<P: Program<GradientContext> + Clone + Send + Sync + 'static> NUTSAutodiffAd
     ///
     /// Returns error if the program cannot be compiled
     pub fn with_strategy(program: P, dimension: usize, strategy: AutodiffStrategy) -> Result<Self, NutsError> {
-        // Map strategy to differentiation mode
-        let mode = match strategy {
-            AutodiffStrategy::ReverseMode => DifferentiationMode::Reverse,
-            AutodiffStrategy::ForwardMode => DifferentiationMode::Forward,
+        // Map strategy to simple boolean flag (deep interface)
+        let use_forward_mode = match strategy {
+            AutodiffStrategy::ForwardMode => true,
+            AutodiffStrategy::ReverseMode => false,
         };
 
-        // Record the program to a graph
-        let graph = super::program_recorder::record_program_to_graph(&program)
-            .map_err(|e| NutsError::AutodiffError(format!("Failed to trace program: {e}")))?;
-        
-        tracing::info!("Recorded graph with {} parameters", graph.num_parameters);
+        tracing::info!(
+            "Creating gradient computer with {} mode for {} parameters",
+            if use_forward_mode { "forward" } else { "reverse" },
+            dimension
+        );
 
-        // Create the safe gradient computer
-        let computer = GradientComputer::new_with_mode(&graph, dimension, mode)
+        // Use the new deep interface - no need to expose Graph or DifferentiationMode
+        let computer = GradientComputer::new_from_program_with_options(&program, dimension, use_forward_mode)
             .map_err(|e| NutsError::AutodiffError(format!("Failed to create gradient computer: {e}")))?;
 
         let actual_dimension = computer.dimension();
@@ -95,7 +98,7 @@ impl<P: Program<GradientContext> + Clone + Send + Sync + 'static> NUTSAutodiffAd
             );
         }
 
-        tracing::info!("Using safe gradient computer with {:?} mode", mode);
+        tracing::info!("Using gradient computer with {:?} strategy", strategy);
 
         Ok(Self {
             program,
@@ -109,8 +112,6 @@ impl<P: Program<GradientContext> + Clone + Send + Sync + 'static> NUTSAutodiffAd
     pub fn strategy(&self) -> AutodiffStrategy {
         self.strategy
     }
-
-
 }
 
 impl<P> LogProbabilityModel for NUTSAutodiffAdapter<P>
@@ -126,16 +127,11 @@ where
         );
 
         // Use the compute method that returns a ComputationResult
-        let result = self.computer
+        // The deep interface already maps all errors to AutodiffError
+        let result = self
+            .computer
             .compute(position.as_slice())
-            .map_err(|e| match e {
-                ServiceError::ValidationError(msg) => NutsError::InitializationError {
-                    message: format!("Parameter validation failed: {msg}"),
-                },
-                ServiceError::ExecutionError(msg) => NutsError::NumericalInstability { message: msg },
-                ServiceError::CompilationFailed(msg) => NutsError::AutodiffError(msg),
-                ServiceError::AutodiffError(err) => NutsError::AutodiffError(err.to_string()),
-            })?;
+            .map_err(|e| NutsError::AutodiffError(e.to_string()))?;
 
         // Check for numerical issues
         if !result.log_prob.is_finite() {
@@ -173,17 +169,14 @@ where
     P: Program<GradientContext> + Clone + Send + Sync + 'static,
 {
     fn clone(&self) -> Self {
-        // We need to recreate the adapter since SafeGradientComputer doesn't implement Clone
-        let mode = match self.strategy {
-            AutodiffStrategy::ReverseMode => DifferentiationMode::Reverse,
-            AutodiffStrategy::ForwardMode => DifferentiationMode::Forward,
+        // We need to recreate the adapter since GradientComputer doesn't implement Clone
+        let use_forward_mode = match self.strategy {
+            AutodiffStrategy::ForwardMode => true,
+            AutodiffStrategy::ReverseMode => false,
         };
 
-        // Record the program to a graph
-        let graph = super::program_recorder::record_program_to_graph(&self.program)
-            .expect("Failed to trace program during clone");
-
-        let computer = GradientComputer::new_with_mode(&graph, self.dimension, mode)
+        // Use the deep interface - simple and clean
+        let computer = GradientComputer::new_from_program_with_options(&self.program, self.dimension, use_forward_mode)
             .expect("Failed to recreate gradient computer");
 
         Self {

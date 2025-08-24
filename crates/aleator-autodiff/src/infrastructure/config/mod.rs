@@ -1,5 +1,5 @@
 //! Configuration for compilation and optimization.
 
-pub(crate) mod compiler_config;
+pub mod compiler_config;
 
-pub(crate) use compiler_config::{CompilerConfig, OptLevel};
+pub use compiler_config::{CompilerConfig, OptLevel};

@@ -6,12 +6,14 @@
 
 pub mod context;
 pub mod distributions;
+pub mod errors;
 pub mod gradient_computer;
 pub mod types;
 pub mod values;
 
 // Re-export public API items only
 pub use context::GradientContext;
+pub use errors::{AutodiffError, AutodiffResult};
 pub use gradient_computer::GradientComputer;
 pub use types::ComputationResult;
 pub use values::TrackedValue;

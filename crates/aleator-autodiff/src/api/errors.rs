@@ -4,7 +4,6 @@ use thiserror::Error;
 
 /// Errors that can occur during automatic differentiation.
 #[derive(Debug, Error)]
-#[allow(missing_docs)]
 pub enum AutodiffError {
     /// Error during trace recording.
     #[error("Trace error: {0}")]

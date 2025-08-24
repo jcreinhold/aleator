@@ -3,13 +3,14 @@
 //! This module provides the main public interface for computing gradients
 //! of probabilistic programs using automatic differentiation.
 
-use crate::api::{ComputationResult, GradientContext};
-use crate::compilation::CompilationGraph;
-use crate::infrastructure::errors::AutodiffError;
+use super::{AutodiffError, ComputationResult, GradientContext};
+use crate::compilation::{CompilationGraph, GraphOptimizer, OptimizationMetadata};
+use crate::infrastructure::config::OptLevel;
 use crate::infrastructure::ir::Graph;
-use crate::orchestration::{CompilationService, DifferentiationMode, ServiceError};
+use crate::infrastructure::signature::ModelSignature;
 use aleator_core::Program;
 use std::sync::Arc;
+use std::time::Instant;
 use tracing::{debug, info, instrument};
 
 /// Gradient computer for probabilistic programs.
@@ -38,12 +39,16 @@ use tracing::{debug, info, instrument};
 /// println!("Log prob: {}, Gradients: {:?}", result.log_prob, result.gradients);
 /// ```
 pub struct GradientComputer {
-    /// Internal compilation service (hidden from users)
-    service: Arc<CompilationService>,
-    /// Compiled computation graph (hidden from users)
+    /// Compiled computation graph
     compilation_graph: Arc<CompilationGraph>,
+    /// Graph optimizer for future use
+    #[allow(dead_code)]
+    optimizer: GraphOptimizer,
     /// Parameter dimension
     dimension: usize,
+    /// Whether to use forward mode (future feature)
+    #[allow(dead_code)]
+    use_forward_mode: bool,
 }
 
 impl GradientComputer {
@@ -75,7 +80,48 @@ impl GradientComputer {
         let graph = crate::api::context::record_program_to_graph(program)?;
 
         // Create with reverse mode (optimal for gradient computation)
-        Self::new_internal(&graph, dimension, DifferentiationMode::Reverse)
+        Self::new_internal(&graph, dimension, false)
+    }
+
+    /// Create a gradient computer with options for differentiation mode.
+    ///
+    /// This method provides a deep interface that hides internal implementation details
+    /// while allowing users to choose between forward and reverse mode differentiation.
+    ///
+    /// # Arguments
+    ///
+    /// * `program` - The probabilistic program to compute gradients for
+    /// * `dimension` - The number of parameters in the model
+    /// * `use_forward_mode` - If true, uses forward-mode differentiation;
+    ///                        if false (default), uses reverse-mode which is optimal for NUTS
+    ///
+    /// # Returns
+    ///
+    /// A gradient computer ready to compute gradients
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the program cannot be compiled
+    #[instrument(skip(program))]
+    pub fn new_from_program_with_options<P>(
+        program: &P,
+        dimension: usize,
+        use_forward_mode: bool,
+    ) -> Result<Self, AutodiffError>
+    where
+        P: Program<GradientContext>,
+    {
+        info!(
+            dimension = dimension,
+            mode = if use_forward_mode { "forward" } else { "reverse" },
+            "Recording program to computation graph with mode selection"
+        );
+
+        // Record the program to a graph
+        let graph = crate::api::context::record_program_to_graph(program)?;
+
+        // Create with selected mode
+        Self::new_internal(&graph, dimension, use_forward_mode)
     }
 
     /// Create from an internal graph (for aleator-nuts integration).
@@ -83,7 +129,7 @@ impl GradientComputer {
     /// This method is pub(crate) and only for internal use.
     #[doc(hidden)]
     pub(crate) fn new_from_graph(graph: &Graph, dimension: usize) -> Result<Self, AutodiffError> {
-        Self::new_internal(graph, dimension, DifferentiationMode::Reverse)
+        Self::new_internal(graph, dimension, false)
     }
 
     /// Create with a specific differentiation mode (internal use only).
@@ -91,40 +137,51 @@ impl GradientComputer {
     pub(crate) fn new_with_mode(
         graph: &Graph,
         dimension: usize,
-        mode: DifferentiationMode,
+        use_forward_mode: bool,
     ) -> Result<Self, AutodiffError> {
-        Self::new_internal(graph, dimension, mode)
+        Self::new_internal(graph, dimension, use_forward_mode)
     }
 
     /// Internal constructor that handles the actual creation.
-    fn new_internal(graph: &Graph, dimension: usize, mode: DifferentiationMode) -> Result<Self, AutodiffError> {
-        let service = match mode {
-            DifferentiationMode::Forward => {
-                info!(dimension = dimension, "Using forward-mode differentiation");
-                Arc::new(CompilationService::new_forward_mode())
-            }
-            DifferentiationMode::Reverse => {
-                info!(dimension = dimension, "Using reverse-mode differentiation");
-                Arc::new(CompilationService::new_reverse_mode())
-            }
-        };
+    fn new_internal(graph: &Graph, dimension: usize, use_forward_mode: bool) -> Result<Self, AutodiffError> {
+        info!(
+            dimension = dimension,
+            mode = if use_forward_mode { "forward" } else { "reverse" },
+            "Compiling computation graph"
+        );
 
-        info!(dimension = dimension, "Compiling computation graph");
+        let start = Instant::now();
 
-        // Compile the graph
-        let compilation_graph = service.compile_graph(graph).map_err(|e| match e {
-            ServiceError::CompilationFailed(msg) => AutodiffError::Compilation(msg),
-            ServiceError::ValidationError(err) => AutodiffError::Validation(format!("Validation failed: {err}")),
-            ServiceError::ExecutionError(msg) => AutodiffError::Execution(msg),
-            ServiceError::AutodiffError(err) => err,
-        })?;
+        // Create graph optimizer for future use
+        let optimizer = GraphOptimizer::new();
+
+        // For now, we don't optimize - this is for future use
+        // let mut optimized_graph = graph.clone();
+        // optimizer.optimize(&mut optimized_graph);
+
+        // Create compilation graph
+        let signature = ModelSignature::from_graph(graph, OptLevel::Maximum);
+        let mut metadata = OptimizationMetadata::new();
+        if use_forward_mode {
+            metadata.add_pass("forward_mode".to_string());
+        } else {
+            metadata.add_pass("reverse_mode".to_string());
+        }
+
+        let compilation_graph = Arc::new(CompilationGraph::new(
+            signature,
+            graph.clone(),
+            metadata,
+            start.elapsed(),
+        ));
 
         debug!("Gradient computer ready");
 
         Ok(Self {
-            service,
             compilation_graph,
+            optimizer,
             dimension,
+            use_forward_mode,
         })
     }
 
@@ -159,18 +216,25 @@ impl GradientComputer {
             });
         }
 
-        // Execute with memory isolation
-        let result = self
-            .service
-            .execute_safe(&self.compilation_graph, parameters)
-            .map_err(|e| match e {
-                ServiceError::ValidationError(err) => {
-                    AutodiffError::Validation(format!("Parameter validation failed: {err}"))
-                }
-                ServiceError::ExecutionError(msg) => AutodiffError::Execution(msg),
-                ServiceError::CompilationFailed(msg) => AutodiffError::Compilation(msg),
-                ServiceError::AutodiffError(err) => err,
-            })?;
+        // Validate parameters for NaN/infinity
+        for (i, &param) in parameters.iter().enumerate() {
+            if !param.is_finite() {
+                return Err(AutodiffError::Validation(format!(
+                    "Non-finite parameter at index {i}: {param}"
+                )));
+            }
+        }
+
+        // Execute using thread-local caching for memory isolation
+        let computation_result = crate::execution::thread_local::execute(&self.compilation_graph, parameters)
+            .map_err(|e| AutodiffError::Execution(e.to_string()))?;
+
+        // Format result: [log_prob, grad_1, ..., grad_n, constrained_1, ..., constrained_n]
+        let mut result =
+            Vec::with_capacity(1 + computation_result.gradients.len() + computation_result.constrained_params.len());
+        result.push(computation_result.log_prob);
+        result.extend_from_slice(&computation_result.gradients);
+        result.extend_from_slice(&computation_result.constrained_params);
 
         // Parse the result array
         // Format: [log_prob, grad_1, ..., grad_n, constrained_1, ..., constrained_n]

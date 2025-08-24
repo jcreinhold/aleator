@@ -23,11 +23,10 @@ mod safe_ffi;
 mod safety_helpers;
 
 // Only export safe types to rest of crate
-pub(crate) use owned::OwnedJitFunction;
+pub use owned::OwnedJitFunction;
 
-use crate::api::ComputationResult;
+use crate::api::{AutodiffError, ComputationResult};
 use crate::compilation::CompilationGraph;
-use crate::infrastructure::errors::AutodiffError;
 
 /// Compile a computation graph into an owned JIT function.
 ///
@@ -44,7 +43,7 @@ use crate::infrastructure::errors::AutodiffError;
 ///
 /// This function is completely safe to call. All unsafe JIT operations
 /// are encapsulated within the module.
-pub(crate) fn compile_graph(graph: &CompilationGraph) -> Result<OwnedJitFunction, AutodiffError> {
+pub fn compile_graph(graph: &CompilationGraph) -> Result<OwnedJitFunction, AutodiffError> {
     tracing::debug!(
         graph_hash = graph.content_hash(),
         "Compiling computation graph to JIT function"
@@ -79,7 +78,7 @@ pub(crate) fn compile_graph(graph: &CompilationGraph) -> Result<OwnedJitFunction
 ///
 /// This function is completely safe to call. All unsafe operations
 /// are handled internally by `OwnedJitFunction`.
-pub(crate) fn execute_function(
+pub fn execute_function(
     function: &OwnedJitFunction,
     params: &[f64],
 ) -> Result<ComputationResult, AutodiffError> {
@@ -95,7 +94,7 @@ pub(crate) fn execute_function(
 /// This function is completely safe to call. All unsafe JIT operations
 /// are encapsulated within the module.
 #[allow(dead_code)] // Forward-mode infrastructure ready but not yet integrated into public API
-pub(crate) fn compile_graph_forward(graph: &CompilationGraph) -> Result<OwnedJitFunction, AutodiffError> {
+pub fn compile_graph_forward(graph: &CompilationGraph) -> Result<OwnedJitFunction, AutodiffError> {
     tracing::debug!(
         graph_hash = graph.content_hash(),
         "Compiling computation graph to JIT function with forward-mode AD"

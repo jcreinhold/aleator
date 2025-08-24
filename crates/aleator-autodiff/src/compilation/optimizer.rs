@@ -2,6 +2,7 @@
 //!
 //! This module implements graph-level optimizations to improve
 //! the efficiency of gradient computation.
+#![allow(dead_code)] // Preserved for future graph optimization features
 
 use fxhash::FxHashMap;
 

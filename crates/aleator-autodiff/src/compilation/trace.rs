@@ -2,8 +2,7 @@
 
 use fxhash::FxHashMap;
 
-use crate::api::GradientContext;
-use crate::infrastructure::errors::AutodiffError;
+use crate::api::{AutodiffError, GradientContext};
 use crate::infrastructure::ir::{ComputationPattern, Graph, Node, NodeId};
 
 /// Traces model execution to build computation graphs.

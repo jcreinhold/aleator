@@ -26,8 +26,8 @@ pub(crate) fn get_thread_local_builder() -> Option<*mut GraphBuilder> {
     THREAD_LOCAL_BUILDER.with(|b| b.borrow_mut().as_mut().map(std::ptr::from_mut))
 }
 
-use super::super::infrastructure::errors::AutodiffError;
 use super::distributions::ValueDistribution;
+use super::errors::AutodiffError;
 use super::values::{TrackedValue, TrackedValueImpl};
 use crate::infrastructure::ir::{Constraint, NodeId, OpType};
 use crate::infrastructure::ir::{Graph, GraphBuilder};
@@ -178,7 +178,7 @@ impl GradientContext {
     ///
     /// # Errors
     /// Returns error if not in recording mode or graph construction fails
-    pub(crate) fn build_graph(&mut self) -> Result<Graph, AutodiffError> {
+    pub(crate) fn build_graph(&self) -> Result<Graph, AutodiffError> {
         let builder = self.graph_builder.borrow_mut().take().ok_or_else(|| {
             AutodiffError::Compilation("Cannot build graph: context not in recording mode".to_string())
         })?;

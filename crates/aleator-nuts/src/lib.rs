@@ -61,9 +61,7 @@ pub use chains::{
 };
 pub use diagnostics::{MultiChainDiagnostics, QualityWarning, SamplingMonitor};
 pub use dynamics::{HamiltonianState, LeapfrogIntegrator, LogProbabilityModel, SigmoidTransform, Transform};
-pub use integration::{
-    NUTSAutodiffAdapter, record_program_to_graph, record_program_with_dimension,
-};
+pub use integration::{NUTSAutodiffAdapter, record_program_with_dimension};
 pub use trajectory::{
     BaseTreeBuilder, InitializationStrategy, IterativeTreeBuilder, NutsDiagnostics, NutsSampleInfo, NutsSampler,
     NutsSamplingResults, TreeCombiner, TreeInfo, UturnDetector,
