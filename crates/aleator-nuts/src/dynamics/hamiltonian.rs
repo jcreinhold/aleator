@@ -38,7 +38,7 @@ use tracing::trace;
 /// with all necessary derived quantities for efficient NUTS operations.
 #[derive(Clone, Debug)]
 pub struct HamiltonianState {
-    /// Position parameters θ
+    /// Position parameters θ (in unconstrained space)
     pub position: ParameterVector,
     /// Momentum variables p
     pub momentum: ParameterVector,
@@ -48,6 +48,8 @@ pub struct HamiltonianState {
     pub gradient: ParameterVector,
     /// Hamiltonian energy H(θ, p) = U(θ) + K(p)
     pub energy: f64,
+    /// Parameters transformed to constrained space (stored for efficiency)
+    pub constrained_params: ParameterVector,
 }
 
 impl HamiltonianState {
@@ -79,7 +81,10 @@ impl HamiltonianState {
     ) -> NutsResult<Self> {
         tracing::debug!("HamiltonianState::new at position: {:?}", position.as_slice());
 
-        // Use robust evaluator for safe model evaluation
+        // Evaluate model to get log prob, gradient, and constrained params
+        let model_eval = model.evaluate(&position)?;
+        
+        // Use robust evaluator for numerical safety checks
         let evaluator = RobustEvaluator::new();
         let (log_prob, gradient) = evaluator.evaluate_safely(model, &position)?;
 
@@ -109,6 +114,7 @@ impl HamiltonianState {
             log_prob,
             gradient,
             energy,
+            constrained_params: model_eval.constrained_params,
         })
     }
 
@@ -146,7 +152,10 @@ impl HamiltonianState {
             });
         }
 
-        // Use robust evaluator for safe model evaluation
+        // Evaluate model to get log prob, gradient, and constrained params
+        let model_eval = model.evaluate(&position)?;
+        
+        // Use robust evaluator for numerical safety checks
         let evaluator = RobustEvaluator::new();
         let (log_prob, gradient) = evaluator.evaluate_safely(model, &position)?;
 
@@ -161,6 +170,7 @@ impl HamiltonianState {
             log_prob,
             gradient,
             energy,
+            constrained_params: model_eval.constrained_params,
         })
     }
 
@@ -237,6 +247,22 @@ impl HamiltonianState {
     }
 }
 
+/// Result of evaluating a probabilistic model at a given position.
+/// 
+/// Contains all computed values needed by NUTS: log probability,
+/// gradients for HMC dynamics, and constrained parameters for user presentation.
+#[derive(Debug, Clone)]
+pub struct ModelEvaluation {
+    /// Log probability of the model at the given position
+    pub log_prob: f64,
+    
+    /// Gradient with respect to unconstrained parameters (includes Jacobian adjustment)
+    pub gradient: ParameterVector,
+    
+    /// Parameters transformed to constrained space for user presentation
+    pub constrained_params: ParameterVector,
+}
+
 /// Trait for models that can provide log-probability and gradients.
 ///
 /// This trait defines the interface between NUTS and probability models,
@@ -245,15 +271,18 @@ impl HamiltonianState {
 /// Note: We only require Send for basic NUTS operation. Sync can be added
 /// when parallel chain support is implemented.
 pub trait LogProbabilityModel: Send {
-    /// Compute log-probability and gradient at given position.
+    /// Evaluate the model at the given unconstrained position.
+    /// 
+    /// Returns log probability, gradients, and constrained parameters
+    /// in a single computation without redundant transforms.
     ///
     /// # Arguments
     ///
-    /// * `position` - Parameter values at which to evaluate
+    /// * `position` - Unconstrained parameter values at which to evaluate
     ///
     /// # Returns
     ///
-    /// Tuple of (`log_probability`, `gradient_vector`)
+    /// `ModelEvaluation` containing log probability, gradient, and constrained parameters
     ///
     /// # Errors
     ///
@@ -262,7 +291,7 @@ pub trait LogProbabilityModel: Send {
     /// # Performance Note
     /// Returns `ParameterVector` instead of `Vec<f64>` to enable zero-allocation
     /// gradients for dimensions ≤ 32 through small-vector optimization.
-    fn log_prob_and_gradient(&self, position: &ParameterVector) -> NutsResult<(f64, ParameterVector)>;
+    fn evaluate(&self, position: &ParameterVector) -> NutsResult<ModelEvaluation>;
 
     /// Get dimension of parameter space.
     fn dimension(&self) -> usize;
@@ -369,11 +398,12 @@ mod tests {
         let gradient = ParameterVector::from_slice(&[0.0]);
 
         let state = HamiltonianState {
-            position,
+            position: position.clone(),
             momentum,
             log_prob: 0.0,
             gradient,
             energy: 1500.0, // High energy
+            constrained_params: position,
         };
 
         let initial_energy = 0.0;
@@ -393,11 +423,12 @@ mod tests {
         let gradient = ParameterVector::from_slice(&[0.0]);
 
         let state = HamiltonianState {
-            position: current_position,
+            position: current_position.clone(),
             momentum,
             log_prob: 0.0,
             gradient,
             energy: 0.0,
+            constrained_params: current_position,
         };
 
         let u_turn = state.check_u_turn(&start_position).unwrap();

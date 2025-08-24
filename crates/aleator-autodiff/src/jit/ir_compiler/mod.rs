@@ -62,7 +62,7 @@ pub enum DifferentiationMode {
 #[derive(Clone)]
 #[allow(dead_code)] // Forward-mode fields pending full integration
 pub struct GraphCompiledGradient {
-    /// Type-safe JIT function wrapper: (`params_ptr`, `grad_ptr`) -> `log_prob`
+    /// Type-safe JIT function wrapper: (`params_ptr`, `grad_ptr`, `constrained_ptr`) -> `log_prob`
     gradient_fn: JitFunction,
     /// For forward mode with multiple functions, one per parameter seed
     forward_functions: Option<Vec<JitFunction>>,
@@ -72,12 +72,15 @@ pub struct GraphCompiledGradient {
 
 #[allow(dead_code)] // Forward-mode methods pending full integration
 impl GraphCompiledGradient {
-    /// Compute gradient for given parameters.
+    /// Compute gradient and constrained parameters for given unconstrained parameters.
+    ///
+    /// Returns (`log_prob`, gradients, `constrained_params`) where `constrained_params`
+    /// are the transformed parameter values that the JIT compiler computed internally.
     ///
     /// # Panics
     /// Panics if params length doesn't match expected number of parameters.
     #[instrument(skip(self), level = "debug")]
-    pub fn compute(&self, params: &[f64]) -> (f64, Vec<f64>) {
+    pub fn compute(&self, params: &[f64]) -> (f64, Vec<f64>, Vec<f64>) {
         assert_eq!(params.len(), self.num_params);
         trace!(
             "Computing gradient for {} parameters using {:?} mode",
@@ -86,11 +89,12 @@ impl GraphCompiledGradient {
         );
 
         let mut gradients = vec![0.0; self.num_params];
-        // Safe call through typed JIT function wrapper
-        let log_prob = self.gradient_fn.call(params, &mut gradients);
+        let mut constrained = vec![0.0; self.num_params];
+        // Safe call through typed JIT function wrapper with constrained output
+        let log_prob = self.gradient_fn.call(params, &mut gradients, &mut constrained);
 
-        debug!("Computed log_prob={:.6}, gradients={:?}", log_prob, gradients);
-        (log_prob, gradients)
+        debug!("Computed log_prob={:.6}, gradients={:?}, constrained={:?}", log_prob, gradients, constrained);
+        (log_prob, gradients, constrained)
     }
 
     /// Extract the internal JIT function.
@@ -122,9 +126,10 @@ impl GraphCompiledGradient {
 
         for seed_idx in 0..self.num_params {
             let mut row = vec![0.0; self.num_params];
+            let mut constrained = vec![0.0; self.num_params];
             // Call the forward-mode function with seed vector [0, ..., 1, ..., 0]
             // where the 1 is at position seed_idx
-            let value = self.gradient_fn.call(params, &mut row);
+            let value = self.gradient_fn.call(params, &mut row, &mut constrained);
             if seed_idx == 0 {
                 // Store the function value (same for all seed vectors)
                 values.push(value);
@@ -331,6 +336,10 @@ impl IrCraneliftCompiler {
             .signature
             .params
             .push(AbiParam::new(self.module.target_config().pointer_type())); // gradients
+        ctx.func
+            .signature
+            .params
+            .push(AbiParam::new(self.module.target_config().pointer_type())); // constrained
         ctx.func.signature.returns.push(AbiParam::new(types::F64)); // log_prob
 
         // Build the function
@@ -343,6 +352,7 @@ impl IrCraneliftCompiler {
 
         let params_ptr = builder.block_params(entry_block)[0];
         let grads_ptr = builder.block_params(entry_block)[1];
+        let constrained_ptr = builder.block_params(entry_block)[2];
 
         // PHASE 1: Analyze and process ALL parameters first (optimal memory access)
         debug!("Looking for parameters in graph...");
@@ -373,6 +383,19 @@ impl IrCraneliftCompiler {
             "  constrained_values keys: {:?}",
             constrained_values.keys().collect::<Vec<_>>()
         );
+
+        // Store constrained parameter values in the output array
+        // Need to match them to their original parameter indices from the plan
+        for run in &param_plan.runs {
+            for (i, &node_id) in run.node_ids.iter().enumerate() {
+                let idx = run.start_idx + i;
+                if let Some(&constrained_value) = constrained_values.get(&node_id) {
+                    let offset = builder.ins().iconst(types::I64, (idx as i64) * 8);
+                    let addr = builder.ins().iadd(constrained_ptr, offset);
+                    builder.ins().store(MemFlags::trusted(), constrained_value, addr, 0);
+                }
+            }
+        }
 
         // Initialize forward_computation_values map with CONSTRAINED parameter values
         // The forward pass uses the actual model-space values (after constraint transforms)

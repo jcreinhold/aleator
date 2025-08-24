@@ -25,6 +25,7 @@ mod safety_helpers;
 // Only export safe types to rest of crate
 pub(crate) use owned::OwnedJitFunction;
 
+use crate::api::ComputationResult;
 use crate::compilation::CompilationGraph;
 use crate::infrastructure::errors::AutodiffError;
 
@@ -78,7 +79,10 @@ pub(crate) fn compile_graph(graph: &CompilationGraph) -> Result<OwnedJitFunction
 ///
 /// This function is completely safe to call. All unsafe operations
 /// are handled internally by `OwnedJitFunction`.
-pub(crate) fn execute_function(function: &OwnedJitFunction, params: &[f64]) -> Result<(f64, Vec<f64>), AutodiffError> {
+pub(crate) fn execute_function(
+    function: &OwnedJitFunction,
+    params: &[f64],
+) -> Result<ComputationResult, AutodiffError> {
     function.execute(params)
 }
 

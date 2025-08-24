@@ -57,34 +57,36 @@ impl GradientComputer {
         })
     }
 
-    /// Compute log probability and gradient with memory isolation.
+    /// Compute log probability, gradient, and constrained parameters with memory isolation.
     ///
     /// Creates a fresh execution context for each computation, ensuring
     /// no shared JIT pointers and complete memory safety.
     ///
-    /// Returns (`log_prob`, gradient) for the given parameters.
+    /// Returns a `ComputationResult` containing log probability, gradients, and constrained parameters.
     ///
     /// # Errors
     ///
     /// Returns `ServiceError::ExecutionError` if execution fails.
     /// Returns `ServiceError::ValidationError` if parameter validation fails.
     #[instrument(skip(self, parameters), level = "trace")]
-    pub fn log_prob_and_gradient(&self, parameters: &[f64]) -> Result<(f64, Vec<f64>), ServiceError> {
+    pub fn compute(&self, parameters: &[f64]) -> Result<crate::api::ComputationResult, ServiceError> {
         debug_assert_eq!(parameters.len(), self.dimension, "Parameter dimension mismatch");
 
         // Use the new safe execution method that creates fresh contexts
         // This ensures memory isolation - no shared JIT pointers!
         let result = self.service.execute_safe(&self.compilation_graph, parameters)?;
 
-        // Result format: [log_prob, grad_1, grad_2, ..., grad_n]
-        debug_assert_eq!(result.len(), self.dimension + 1, "Unexpected output dimension");
+        // Result format: [log_prob, grad_1, grad_2, ..., grad_n, constrained_1, constrained_2, ..., constrained_n]
+        let expected_len = 1 + 2 * self.dimension; // log_prob + gradients + constrained
+        debug_assert_eq!(result.len(), expected_len, "Unexpected output dimension");
 
         let log_prob = result[0];
-        let gradient = result[1..].to_vec();
+        let gradient = result[1..=self.dimension].to_vec();
+        let constrained = result[(self.dimension + 1)..].to_vec();
 
-        debug!("Computed gradient with isolated execution context");
+        debug!("Computed gradient and constrained parameters with isolated execution context");
 
-        Ok((log_prob, gradient))
+        Ok(crate::api::ComputationResult::new(log_prob, gradient, constrained))
     }
 
     /// Get the parameter dimension.

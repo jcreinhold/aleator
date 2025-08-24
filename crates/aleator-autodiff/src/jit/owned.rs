@@ -6,7 +6,7 @@
 use cranelift_jit::JITModule;
 
 use super::safe_ffi::JitFunction;
-use crate::infrastructure::errors::AutodiffError;
+use crate::{api::ComputationResult, infrastructure::errors::AutodiffError};
 
 /// Owns a JIT function and its executable memory.
 ///
@@ -65,7 +65,7 @@ impl OwnedJitFunction {
     /// This method is safe to call. All unsafe operations are encapsulated
     /// internally. The function validates inputs and outputs to prevent
     /// undefined behavior.
-    pub(crate) fn execute(&self, params: &[f64]) -> Result<(f64, Vec<f64>), AutodiffError> {
+    pub(crate) fn execute(&self, params: &[f64]) -> Result<ComputationResult, AutodiffError> {
         // Validate parameter count
         if params.len() != self.param_count {
             return Err(AutodiffError::ParameterCount {
@@ -74,12 +74,13 @@ impl OwnedJitFunction {
             });
         }
 
-        // Prepare gradient buffer
+        // Prepare gradient and constrained parameter buffers
         let mut gradients = vec![0.0; self.param_count];
+        let mut constrained = vec![0.0; self.param_count];
 
         // Execute the JIT function
         // This is the ONLY unsafe operation in this module
-        let log_prob = self.function.call(params, &mut gradients);
+        let log_prob = self.function.call(params, &mut gradients, &mut constrained);
 
         // Validate results to catch any computation errors
         if !log_prob.is_finite() {
@@ -96,7 +97,15 @@ impl OwnedJitFunction {
             }
         }
 
-        Ok((log_prob, gradients))
+        for (i, &const_val) in constrained.iter().enumerate() {
+            if !const_val.is_finite() {
+                return Err(AutodiffError::Runtime(format!(
+                    "Non-finite constrained parameter at index {i}: {const_val}"
+                )));
+            }
+        }
+
+        Ok(ComputationResult::new(log_prob, gradients, constrained))
     }
 }
 

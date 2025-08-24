@@ -14,7 +14,7 @@
 //! thousands of times with different parameter values.
 
 use crate::AutodiffError;
-use crate::api::GradientContext;
+use crate::api::{ComputationResult, GradientContext};
 use crate::compilation::{CompilationGraph, GraphOptimizer, GraphTracer, OptimizationMetadata, OptimizerConfig};
 use crate::execution::{ExecutionConfig, GradientExecutor};
 use crate::infrastructure::config::OptLevel;
@@ -155,7 +155,7 @@ impl ReverseModeAlgorithm {
     ///
     /// # Errors
     /// Returns an error if execution fails or parameters are invalid.
-    pub fn execute(&self, graph: &CompilationGraph, params: &[f64]) -> Result<(f64, Vec<f64>), AutodiffError> {
+    pub fn execute(&self, graph: &CompilationGraph, params: &[f64]) -> Result<ComputationResult, AutodiffError> {
         // Execute using thread-local caching
         crate::execution::thread_local::execute(graph, params)
     }

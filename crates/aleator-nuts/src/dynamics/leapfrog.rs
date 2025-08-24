@@ -138,8 +138,13 @@ impl LeapfrogIntegrator {
         // position_new = 1.0 * position_new + step_size * v
         axpy(self.step_size, &m_inv_p, 1.0, position_new.as_mut_slice());
 
-        // Step 3: Compute gradient at new position using robust evaluator
+        // Step 3: Compute gradient at new position and get constrained params
         trace!("Computing gradient at new position: {:?}", position_new.as_slice());
+
+        // Get full model evaluation including constrained params
+        let model_eval = model.evaluate(&position_new)?;
+
+        // Use robust evaluator for safety checks
         let evaluator = RobustEvaluator::new();
         let (log_prob_new, gradient_new_vec) = evaluator.evaluate_safely(model, &position_new)?;
         trace!(
@@ -179,6 +184,7 @@ impl LeapfrogIntegrator {
             log_prob: log_prob_new,
             gradient: gradient_new,
             energy: energy_new,
+            constrained_params: model_eval.constrained_params,
         };
 
         // Advanced energy conservation and geometric diagnostics
@@ -492,14 +498,16 @@ mod tests {
             log_prob: 0.0,
             gradient: gradient.clone(),
             energy: 1.0,
+            constrained_params: position.clone(),
         };
 
         let state2 = crate::dynamics::hamiltonian::HamiltonianState {
-            position,
+            position: position.clone(),
             momentum,
             log_prob: 0.0,
             gradient,
             energy: 1.1,
+            constrained_params: position,
         };
 
         let error = LeapfrogIntegrator::energy_error(&state1, &state2);

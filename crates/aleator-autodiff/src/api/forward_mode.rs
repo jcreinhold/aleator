@@ -6,6 +6,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::api::ComputationResult;
 use crate::compilation::{CompilationGraph, OptimizationMetadata};
 use crate::execution::executor::GradientExecutor;
 use crate::infrastructure::config::{CompilerConfig, OptLevel};
@@ -116,7 +117,7 @@ impl ForwardModeAlgorithm {
     /// # Errors
     ///
     /// Returns an error if execution fails or parameters are invalid.
-    pub fn execute(&self, graph: &CompilationGraph, params: &[f64]) -> Result<(f64, Vec<f64>), AutodiffError> {
+    pub fn execute(&self, graph: &CompilationGraph, params: &[f64]) -> Result<ComputationResult, AutodiffError> {
         // For forward mode, we delegate to the compiled forward-mode function
         // This uses thread-local caching just like reverse mode
         crate::execution::thread_local::execute_forward(graph, params)
@@ -125,8 +126,31 @@ impl ForwardModeAlgorithm {
     /// Compute the Jacobian matrix for the function.
     ///
     /// Returns `(values, jacobian)` where:
-    /// - `values`: The function output values
+    /// - `values`: The function output values (currently just log probability)
     /// - `jacobian`: The Jacobian matrix (rows = outputs, cols = inputs)
+    ///
+    /// # Design Note: Why No Constrained Values?
+    /// 
+    /// The Jacobian computes derivatives of outputs w.r.t. inputs:
+    /// - **Inputs**: Unconstrained parameters (what NUTS/HMC propose in)
+    /// - **Output**: Log probability (what we're maximizing)
+    /// 
+    /// Constrained values are intermediate computations used internally to evaluate
+    /// the log probability, but they're not part of the derivative relationship
+    /// we're computing. Users of the Jacobian need sensitivity information for:
+    /// - Optimization algorithms
+    /// - Sensitivity analysis 
+    /// - Understanding parameter influence
+    ///
+    /// If users need constrained values, they should use `compute_gradient()` or
+    /// `execute()` which return the full `ComputationResult` including constrained parameters.
+    ///
+    /// # Current Implementation Limitation
+    /// 
+    /// This currently computes the same gradient multiple times (once per parameter).
+    /// True forward-mode AD would compute different directional derivatives by seeding
+    /// different input parameters. This is a placeholder until we implement proper
+    /// forward-mode compilation with configurable seed vectors.
     ///
     /// # Errors
     ///
@@ -144,16 +168,22 @@ impl ForwardModeAlgorithm {
         let mut jacobian = Vec::with_capacity(num_params);
         let mut values = Vec::new();
 
+        // TODO: This is inefficient - we're computing the same gradient multiple times.
+        // Proper forward-mode would seed different input parameters to get different
+        // columns of the Jacobian. For now, this is a placeholder that at least
+        // returns the correct shape.
         for seed_idx in 0..num_params {
             // Execute with forward mode for this seed parameter
             // Once we have proper forward-mode compilation with seeding,
             // we'll call the appropriate execute function here
-            let (value, grads) = crate::execution::thread_local::execute_forward(compilation_graph, params)?;
+            let result = crate::execution::thread_local::execute_forward(compilation_graph, params)?;
 
             if seed_idx == 0 {
-                values.push(value);
+                values.push(result.log_prob);
             }
-            jacobian.push(grads);
+            // Currently returns the same gradient each time - will be fixed when
+            // we implement proper forward-mode with seed vectors
+            jacobian.push(result.gradients);
         }
 
         Ok((values, jacobian))
@@ -167,14 +197,10 @@ impl ForwardModeAlgorithm {
     /// # Errors
     ///
     /// Returns an error if compilation or execution fails.
-    pub fn compute_gradient(&mut self, params: &[f64]) -> Result<(f64, Vec<f64>), AutodiffError> {
+    pub fn compute_gradient(&mut self, params: &[f64]) -> Result<ComputationResult, AutodiffError> {
         // Get or create compilation graph
         let compilation_graph = self.get_or_create_compilation_graph()?;
-
-        // For now, use the standard execution which defaults to reverse mode
-        // TODO: Once forward-mode compilation is properly integrated,
-        // we'll use the forward-mode specific execution here
-        crate::execution::thread_local::execute(compilation_graph, params)
+        crate::execution::thread_local::execute_forward(compilation_graph, params)
     }
 
     /// Get or create the compilation graph.

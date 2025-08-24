@@ -6,7 +6,7 @@
 //! of numerical edge cases.
 
 use crate::{
-    dynamics::LogProbabilityModel,
+    dynamics::{LogProbabilityModel, ModelEvaluation},
     error::{NutsError, NutsResult},
 };
 use aleator_linalg::ParameterVector;
@@ -101,7 +101,7 @@ impl RobustEvaluator {
         }
 
         // Evaluate model
-        let (log_prob, gradient) = match model.log_prob_and_gradient(position) {
+        let ModelEvaluation { log_prob, gradient, .. } = match model.evaluate(position) {
             Ok(result) => result,
             Err(e) => {
                 warn!("Model evaluation failed: {}, returning safe values", e);
@@ -204,8 +204,12 @@ mod tests {
     }
 
     impl LogProbabilityModel for MockModel {
-        fn log_prob_and_gradient(&self, _position: &ParameterVector) -> NutsResult<(f64, ParameterVector)> {
-            Ok((self.log_prob, ParameterVector::from_slice(&self.gradient)))
+        fn evaluate(&self, position: &ParameterVector) -> NutsResult<ModelEvaluation> {
+            Ok(ModelEvaluation {
+                log_prob: self.log_prob,
+                gradient: ParameterVector::from_slice(&self.gradient),
+                constrained_params: position.clone(), // Mock model has no constraints
+            })
         }
 
         fn dimension(&self) -> usize {

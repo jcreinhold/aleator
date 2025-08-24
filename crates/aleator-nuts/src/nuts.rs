@@ -166,8 +166,12 @@ impl Nuts {
 
         #[allow(clippy::indexing_slicing)]
         for result in chain_results {
-            all_samples.extend(result.samples.iter().map(|v| v[0])); // Primary parameter
-            chains.push(result.samples.iter().map(|v| v[0]).collect());
+            // Use the constrained samples that were already computed during sampling
+            // Extract primary parameter from each constrained sample
+            let constrained_chain: Vec<f64> = result.constrained_samples.iter().map(|v| v[0]).collect();
+
+            all_samples.extend(&constrained_chain);
+            chains.push(constrained_chain);
             all_diagnostics.push(result.diagnostics);
         }
 

@@ -55,8 +55,5 @@ where
     Ok((graph, dimension))
 }
 
-// Compatibility alias
-pub use record_program_to_graph as record_program_to_trace;
-
 // Re-export GradientContext for convenience (no longer need TracingContext)
 pub use aleator_autodiff::GradientContext as TracingContext;

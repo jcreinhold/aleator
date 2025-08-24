@@ -17,6 +17,7 @@
 use fxhash::FxHashMap;
 use std::cell::RefCell;
 
+use crate::api::ComputationResult;
 use crate::compilation::CompilationGraph;
 use crate::infrastructure::errors::AutodiffError;
 use crate::jit::{OwnedJitFunction, compile_graph, compile_graph_forward, execute_function};
@@ -72,7 +73,11 @@ impl ThreadLocalExecutor {
     ///
     /// Compiles the graph on first use, then reuses the compiled
     /// function for all subsequent executions in this thread.
-    fn execute_internal(&mut self, graph: &CompilationGraph, params: &[f64]) -> Result<(f64, Vec<f64>), AutodiffError> {
+    fn execute_internal(
+        &mut self,
+        graph: &CompilationGraph,
+        params: &[f64],
+    ) -> Result<ComputationResult, AutodiffError> {
         // Get cached function or compile
         let hash = graph.content_hash();
 
@@ -125,7 +130,7 @@ impl ThreadLocalExecutor {
         &mut self,
         graph: &CompilationGraph,
         params: &[f64],
-    ) -> Result<(f64, Vec<f64>), AutodiffError> {
+    ) -> Result<ComputationResult, AutodiffError> {
         // Get cached function or compile
         let hash = graph.content_hash();
 
@@ -214,7 +219,7 @@ impl ThreadLocalExecutor {
 /// - Parameters length doesn't match the graph's expected parameter count
 /// - JIT compilation fails on first execution
 /// - Numerical errors occur during gradient computation
-pub fn execute(graph: &CompilationGraph, params: &[f64]) -> Result<(f64, Vec<f64>), AutodiffError> {
+pub fn execute(graph: &CompilationGraph, params: &[f64]) -> Result<ComputationResult, AutodiffError> {
     EXECUTOR.with(|executor| executor.borrow_mut().execute_internal(graph, params))
 }
 
@@ -238,7 +243,7 @@ pub fn execute(graph: &CompilationGraph, params: &[f64]) -> Result<(f64, Vec<f64
 /// - Parameters length doesn't match the graph's expected parameter count
 /// - JIT compilation fails on first execution
 /// - Numerical errors occur during gradient computation
-pub fn execute_forward(graph: &CompilationGraph, params: &[f64]) -> Result<(f64, Vec<f64>), AutodiffError> {
+pub fn execute_forward(graph: &CompilationGraph, params: &[f64]) -> Result<ComputationResult, AutodiffError> {
     EXECUTOR.with(|executor| executor.borrow_mut().execute_forward_internal(graph, params))
 }
 

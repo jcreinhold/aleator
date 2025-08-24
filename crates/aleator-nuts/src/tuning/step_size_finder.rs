@@ -81,6 +81,7 @@ pub fn find_reasonable_step_size(
             log_prob: initial_state.log_prob,
             gradient: initial_state.gradient.clone(),
             energy: initial_state.energy,
+            constrained_params: initial_state.constrained_params.clone(),
         };
 
         let integrator = LeapfrogIntegrator::new(step_size, mass_matrix.clone())?;
@@ -113,6 +114,7 @@ pub fn find_reasonable_step_size(
             log_prob: initial_state.log_prob,
             gradient: initial_state.gradient.clone(),
             energy: initial_state.energy,
+            constrained_params: initial_state.constrained_params.clone(),
         };
 
         let integrator = LeapfrogIntegrator::new(step_size, mass_matrix.clone())?;
@@ -219,7 +221,7 @@ pub fn validate_step_size(
 mod tests {
     #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::arithmetic_side_effects)]
     use super::*;
-    use crate::dynamics::hamiltonian::LogProbabilityModel;
+    use crate::dynamics::{LogProbabilityModel, ModelEvaluation};
     use crate::error::NutsResult;
     use aleator_linalg::{CovarianceMatrix, ParameterVector};
     use fastrand::Rng;
@@ -229,11 +231,16 @@ mod tests {
     struct QuadraticModel;
 
     impl LogProbabilityModel for QuadraticModel {
-        fn log_prob_and_gradient(&self, position: &ParameterVector) -> NutsResult<(f64, ParameterVector)> {
+        fn evaluate(&self, position: &ParameterVector) -> NutsResult<ModelEvaluation> {
             let x = position.as_slice()[0];
             let log_prob = -0.5 * x * x; // Negative because this is -U(x)
             let gradient = ParameterVector::from_slice(&[x]); // Gradient of -U is x
-            Ok((log_prob, gradient))
+
+            Ok(ModelEvaluation {
+                log_prob,
+                gradient,
+                constrained_params: position.clone(), // Test model has no constraints
+            })
         }
 
         fn dimension(&self) -> usize {

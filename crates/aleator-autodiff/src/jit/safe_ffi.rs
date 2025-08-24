@@ -13,12 +13,14 @@ use crate::jit::safety_helpers::safe_function_transmute;
 ///
 /// This wrapper encapsulates a JIT function pointer with compile-time
 /// type safety, eliminating the need for unsafe transmutation at call sites.
+/// Function signature: `extern "C" fn(*const f64, *mut f64, *mut f64) -> f64`
+/// Arguments: (`unconstrained_params`, `gradients_output`, `constrained_params_output`) -> `log_prob`
 #[repr(transparent)]
 pub struct JitFunction {
     /// Non-null pointer to the JIT-compiled code.
     ptr: NonNull<u8>,
     /// Phantom data to encode the function signature type.
-    _phantom: PhantomData<unsafe extern "C" fn(*const f64, *mut f64) -> f64>,
+    _phantom: PhantomData<unsafe extern "C" fn(*const f64, *mut f64, *mut f64) -> f64>,
 }
 
 impl JitFunction {
@@ -28,7 +30,7 @@ impl JitFunction {
     ///
     /// Caller must ensure:
     /// - `code` points to valid JIT-compiled code
-    /// - The code has the signature: `extern "C" fn(*const f64, *mut f64) -> f64`
+    /// - The code has the signature: `extern "C" fn(*const f64, *mut f64, *mut f64) -> f64`
     /// - The code follows the C ABI calling convention
     /// - The code remains valid for the lifetime of this wrapper
     pub unsafe fn from_jit_code(code: *const u8) -> Option<Self> {
@@ -38,12 +40,13 @@ impl JitFunction {
         })
     }
 
-    /// Call the JIT function with parameters and gradient output.
+    /// Call the JIT function with parameters, gradient output, and constrained parameter output.
     ///
     /// # Arguments
     ///
-    /// * `params` - Input parameters slice
+    /// * `params` - Input parameters slice (unconstrained)
     /// * `gradients` - Output gradients slice (must be same length as params)
+    /// * `constrained` - Output constrained parameters slice (must be same length as params)
     ///
     /// # Returns
     ///
@@ -51,13 +54,18 @@ impl JitFunction {
     ///
     /// # Panics
     ///
-    /// Panics if `params` and `gradients` have different lengths.
+    /// Panics if `params`, `gradients`, and `constrained` have different lengths.
     #[inline]
-    pub fn call(&self, params: &[f64], gradients: &mut [f64]) -> f64 {
+    pub fn call(&self, params: &[f64], gradients: &mut [f64], constrained: &mut [f64]) -> f64 {
         assert_eq!(
             params.len(),
             gradients.len(),
             "Parameter and gradient arrays must have same length"
+        );
+        assert_eq!(
+            params.len(),
+            constrained.len(),
+            "Parameter and constrained arrays must have same length"
         );
 
         tracing::trace!(
@@ -65,11 +73,9 @@ impl JitFunction {
             params_len = params.len(),
             params_ptr = ?params.as_ptr(),
             gradients_ptr = ?gradients.as_mut_ptr(),
-            "JIT function call starting"
+            constrained_ptr = ?constrained.as_mut_ptr(),
+            "JIT function call with constrained output starting"
         );
-
-        // NonNull guarantees the pointer is not null, but let's validate alignment
-        // and add a memory barrier for safety
 
         // Additional safety check: verify pointer alignment
         let ptr_addr = self.ptr.as_ptr() as usize;
@@ -86,18 +92,18 @@ impl JitFunction {
 
         // SAFETY: Single unsafe block with clear safety contract:
         // 1. The function pointer was validated when creating JitFunction
-        // 2. We ensure params and gradients have matching lengths
+        // 2. We ensure all arrays have matching lengths
         // 3. The slices are valid for the duration of the call
         // 4. The JIT code was compiled with the correct signature
         // 5. Memory barrier ensures proper ordering
         let result = unsafe {
             // Use safety helper for function pointer transmutation
-            let f: unsafe extern "C" fn(*const f64, *mut f64) -> f64 =
+            let f: unsafe extern "C" fn(*const f64, *mut f64, *mut f64) -> f64 =
                 safe_function_transmute(self.ptr.as_ptr()).expect("JIT function pointer should be valid");
 
-            tracing::trace!("About to call JIT function");
-            let result = f(params.as_ptr(), gradients.as_mut_ptr());
-            tracing::trace!(result = result, "JIT function call completed");
+            tracing::trace!("About to call JIT function with constrained output");
+            let result = f(params.as_ptr(), gradients.as_mut_ptr(), constrained.as_mut_ptr());
+            tracing::trace!(result = result, "JIT function call with constrained output completed");
 
             result
         };
@@ -105,7 +111,7 @@ impl JitFunction {
         // Memory barrier after function call for safety
         std::sync::atomic::fence(std::sync::atomic::Ordering::SeqCst);
 
-        tracing::trace!(result = result, "JIT function call finished successfully");
+        tracing::trace!(result = result, "JIT function call with constrained output finished successfully");
 
         result
     }
@@ -147,12 +153,13 @@ impl std::fmt::Debug for JitFunction {
 mod tests {
     use super::*;
 
-    // Test function that doubles the input
-    extern "C" fn test_double(params: *const f64, grads: *mut f64) -> f64 {
+    // Test function that doubles the input and copies to constrained output
+    extern "C" fn test_double(params: *const f64, grads: *mut f64, constrained: *mut f64) -> f64 {
         // SAFETY: Test function with known valid pointers from test harness
         unsafe {
             let value = *params;
             *grads = 2.0; // Gradient of 2x is 2
+            *constrained = value; // For test, constrained = unconstrained
             value * 2.0
         }
     }
@@ -173,11 +180,13 @@ mod tests {
 
         let params = vec![3.1];
         let mut grads = vec![0.0];
+        let mut constrained = vec![0.0];
 
-        let result = jit_fn.call(&params, &mut grads);
+        let result = jit_fn.call(&params, &mut grads, &mut constrained);
 
         assert!((result - 6.2).abs() < 1e-10);
         assert!((grads[0] - 2.0).abs() < 1e-10);
+        assert!((constrained[0] - 3.1).abs() < 1e-10);
     }
 
     #[test]
@@ -189,8 +198,9 @@ mod tests {
 
         let params = vec![1.0, 2.0];
         let mut grads = vec![0.0];
+        let mut constrained = vec![0.0];
 
-        jit_fn.call(&params, &mut grads);
+        jit_fn.call(&params, &mut grads, &mut constrained);
     }
 
     #[test]

@@ -32,7 +32,9 @@ fn validate_gamma_autodiff_flow() {
 
     for unconstrained_x in [-2.0f64, -1.0, 0.0, 1.0, 2.0] {
         let params = vec![unconstrained_x];
-        let (log_prob, gradients) = compiled.compute(&params);
+        let result = slice.execute(&compiled, &params).expect("Failed to execute");
+        let log_prob = result.log_prob;
+        let gradients = result.gradients;
 
         // Manual calculations for validation
         let constrained_y = unconstrained_x.exp();
@@ -91,7 +93,9 @@ fn validate_beta_autodiff_flow() {
 
     for unconstrained_x in [-2.0f64, -1.0, 0.0, 1.0, 2.0] {
         let params = vec![unconstrained_x];
-        let (log_prob, gradients) = compiled.compute(&params);
+        let result = slice.execute(&compiled, &params).expect("Failed to execute");
+        let log_prob = result.log_prob;
+        let gradients = result.gradients;
 
         // Manual calculations
         let constrained_y = 1.0 / (1.0 + (-unconstrained_x).exp());
@@ -147,7 +151,8 @@ fn validate_combined_model_flow() {
     // Observation
     let obs_mean = builder.add_operation(OpType::Mul, vec![tau, p]);
     let obs_std = builder.add_constant(1.0);
-    let _obs = builder.add_operation(OpType::NormalLogPdf { observed: 1.5 }, vec![obs_mean, obs_std]);
+    let observed = builder.add_constant(1.5);
+    let _obs = builder.add_operation(OpType::NormalLogPdf, vec![observed, obs_mean, obs_std]);
 
     let graph = builder.build().unwrap();
     let mut slice = ReverseModeAlgorithm::new(ReverseModeConfig::default());
@@ -155,7 +160,9 @@ fn validate_combined_model_flow() {
 
     // Test at origin
     let params = vec![0.0, 0.0];
-    let (log_prob, gradients) = compiled.compute(&params);
+    let result = slice.execute(&compiled, &params).expect("Failed to execute");
+    let log_prob = result.log_prob;
+    let gradients = result.gradients;
 
     println!("At (0, 0) in unconstrained space:");
     println!("  τ = exp(0) = 1.0");
@@ -182,15 +189,19 @@ fn validate_combined_model_flow() {
     // Numerical gradient check
     let h = 1e-8f64;
     let params_tau_plus = vec![h, 0.0];
-    let (log_prob_tau_plus, _) = compiled.compute(&params_tau_plus);
+    let result_tau_plus = slice.execute(&compiled, &params_tau_plus).expect("Failed to execute");
+    let log_prob_tau_plus = result_tau_plus.log_prob;
     let params_tau_minus = vec![-h, 0.0];
-    let (log_prob_tau_minus, _) = compiled.compute(&params_tau_minus);
+    let result_tau_minus = slice.execute(&compiled, &params_tau_minus).expect("Failed to execute");
+    let log_prob_tau_minus = result_tau_minus.log_prob;
     let numerical_grad_tau = (log_prob_tau_plus - log_prob_tau_minus) / (2.0 * h);
 
     let params_p_plus = vec![0.0, h];
-    let (log_prob_p_plus, _) = compiled.compute(&params_p_plus);
+    let result_p_plus = slice.execute(&compiled, &params_p_plus).expect("Failed to execute");
+    let log_prob_p_plus = result_p_plus.log_prob;
     let params_p_minus = vec![0.0, -h];
-    let (log_prob_p_minus, _) = compiled.compute(&params_p_minus);
+    let result_p_minus = slice.execute(&compiled, &params_p_minus).expect("Failed to execute");
+    let log_prob_p_minus = result_p_minus.log_prob;
     let numerical_grad_p = (log_prob_p_plus - log_prob_p_minus) / (2.0 * h);
 
     println!("\nNumerical gradient check:");

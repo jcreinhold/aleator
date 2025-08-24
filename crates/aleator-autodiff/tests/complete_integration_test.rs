@@ -70,7 +70,9 @@ fn test_gaussian_posterior_gradient() {
     // Test gradient at different points
     for mu_val in &[0.0f64, 0.5, 1.0, 1.5, 2.0] {
         let params = vec![*mu_val];
-        let (log_prob, gradients) = compiled.compute(&params);
+        let result = slice.execute(&compiled, &params).expect("Failed to execute");
+        let log_prob = result.log_prob;
+        let gradients = result.gradients;
 
         // Analytical gradient: d/dmu log P(mu, obs) = -(mu - prior_mean)/prior_std^2 + (obs - mu)/obs_std^2
         let prior_variance = prior_std * prior_std;
@@ -119,19 +121,23 @@ fn test_hamiltonian_dynamics_simulation() {
 
     // Leapfrog integration step
     // 1. Half step for momentum
-    let (_, gradients) = compiled.compute(&position);
+    let result = slice.execute(&compiled, &position).expect("Failed to execute");
+    let gradients = result.gradients;
     momentum[0] += 0.5f64 * step_size * gradients[0];
 
     // 2. Full step for position
     position[0] += step_size * momentum[0];
 
     // 3. Half step for momentum
-    let (_, gradients) = compiled.compute(&position);
+    let result = slice.execute(&compiled, &position).expect("Failed to execute");
+    let gradients = result.gradients;
     momentum[0] += 0.5f64 * step_size * gradients[0];
 
     // Verify energy is approximately conserved
-    let (initial_log_prob, _) = compiled.compute(&[0.0f64]);
-    let (final_log_prob, _) = compiled.compute(&position);
+    let result = slice.execute(&compiled, &[0.0f64]).expect("Failed to execute");
+    let initial_log_prob = result.log_prob;
+    let result = slice.execute(&compiled, &position).expect("Failed to execute");
+    let final_log_prob = result.log_prob;
 
     let initial_energy = (0.5f64 * 1.0).mul_add(1.0f64, -initial_log_prob); // -log_prob + kinetic
     let final_energy = (0.5f64 * momentum[0]).mul_add(momentum[0], -final_log_prob);
@@ -201,7 +207,9 @@ fn test_hierarchical_model_compilation() {
     params[0] = 1.0f64; // group_mean near empirical mean
     params[1] = 0.0f64; // group_tau (unconstrained, will be exp-transformed)
 
-    let (log_prob, gradients) = compiled.compute(&params);
+    let result = slice.execute(&compiled, &params).expect("Failed to execute");
+    let log_prob = result.log_prob;
+    let gradients = result.gradients;
 
     // Should compute valid log prob and gradients
     assert!(log_prob.is_finite(), "Log prob should be finite");
@@ -256,7 +264,9 @@ fn test_linear_regression_model() {
 
     // Test at true parameters
     let params = vec![2.0f64, 3.0, 0.0]; // intercept=2, slope=3, sigma=exp(0)=1
-    let (log_prob, gradients) = compiled.compute(&params);
+    let result = slice.execute(&compiled, &params).expect("Failed to execute");
+    let log_prob = result.log_prob;
+    let gradients = result.gradients;
 
     // Near true parameters, gradients should be small
     assert!(
@@ -316,7 +326,9 @@ fn test_model_with_transformations() {
 
     // Test gradient computation
     let params = vec![1.0f64, 0.0]; // a=0, b=exp(0)=1
-    let (log_prob, gradients) = compiled.compute(&params);
+    let result = slice.execute(&compiled, &params).expect("Failed to execute");
+    let log_prob = result.log_prob;
+    let gradients = result.gradients;
 
     // Verify all values are finite
     assert!(log_prob.is_finite(), "Log prob should be finite");
@@ -366,12 +378,15 @@ fn test_gradient_accumulation_correctness() {
     let x_val = 0.5f64;
     let eps = 1e-7f64;
 
-    let (log_prob_plus, _) = compiled.compute(&[x_val + eps]);
-    let (log_prob_minus, _) = compiled.compute(&[x_val - eps]);
+    let result_plus = slice.execute(&compiled, &[x_val + eps]).expect("Failed to execute");
+    let log_prob_plus = result_plus.log_prob;
+    let result_minus = slice.execute(&compiled, &[x_val - eps]).expect("Failed to execute");
+    let log_prob_minus = result_minus.log_prob;
     let numerical_grad = (log_prob_plus - log_prob_minus) / (2.0f64 * eps);
 
     // Compute analytical gradient
-    let (_, gradients) = compiled.compute(&[x_val]);
+    let result = slice.execute(&compiled, &[x_val]).expect("Failed to execute");
+    let gradients = result.gradients;
 
     // Should match within numerical precision
     assert!(

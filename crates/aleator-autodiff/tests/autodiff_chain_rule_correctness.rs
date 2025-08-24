@@ -81,8 +81,8 @@ fn test_chain_rule_simple_composition() {
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
-        let (_, gradients) = slice.execute(&compiled, &params).expect("Failed to execute");
-        let autodiff = gradients[0];
+        let result = slice.execute(&compiled, &params).expect("Failed to execute");
+        let autodiff = result.gradients[0];
 
         // Analytical gradient of sin(x²): d/dx[sin(x²)] = 2x·cos(x²)
         let analytical = 2.0 * x * (x * x).cos();
@@ -131,8 +131,8 @@ fn test_chain_rule_triple_composition() {
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
-        let (_, gradients) = slice.execute(&compiled, &params).expect("Failed to execute");
-        let autodiff = gradients[0];
+        let result = slice.execute(&compiled, &params).expect("Failed to execute");
+        let autodiff = result.gradients[0];
 
         // Finite difference
         let numerical = finite_difference(|t| (t.ln().sin()).exp(), x, 1e-8);
@@ -177,8 +177,8 @@ fn test_chain_rule_reciprocal_composition() {
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
-        let (_, gradients) = slice.execute(&compiled, &params).expect("Failed to execute");
-        let autodiff = gradients[0];
+        let result = slice.execute(&compiled, &params).expect("Failed to execute");
+        let autodiff = result.gradients[0];
 
         let numerical = finite_difference(|t| 1.0 / t.sin(), x, 1e-8);
 
@@ -229,8 +229,8 @@ fn test_chain_rule_power_composition() {
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
-        let (_, gradients) = slice.execute(&compiled, &params).expect("Failed to execute");
-        let autodiff = gradients[0];
+        let result = slice.execute(&compiled, &params).expect("Failed to execute");
+        let autodiff = result.gradients[0];
 
         let numerical = finite_difference(
             |t| {
@@ -281,8 +281,8 @@ fn test_chain_rule_logarithmic_composition() {
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
-        let (_, gradients) = slice.execute(&compiled, &params).expect("Failed to execute");
-        let autodiff = gradients[0];
+        let result = slice.execute(&compiled, &params).expect("Failed to execute");
+        let autodiff = result.gradients[0];
 
         let numerical = finite_difference(|t| t.ln().ln(), x, 1e-8);
 
@@ -316,8 +316,8 @@ fn test_chain_rule_near_zero() {
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
-        let (_, gradients) = slice.execute(&compiled, &params).expect("Failed to execute");
-        let autodiff = gradients[0];
+        let result = slice.execute(&compiled, &params).expect("Failed to execute");
+        let autodiff = result.gradients[0];
 
         // Near zero, the derivative may be large due to singularity (sin(x)/x at x=0)
         // We just check it's not completely unreasonable
@@ -358,8 +358,8 @@ fn test_chain_rule_extreme_values() {
     let compiled = slice.compile(graph).expect("Failed to compile");
 
     let params = vec![large_x];
-    let (_, gradients) = slice.execute(&compiled, &params).expect("Failed to execute");
-    let autodiff_large = gradients[0];
+    let result = slice.execute(&compiled, &params).expect("Failed to execute");
+    let autodiff_large = result.gradients[0];
 
     // tanh'(x) = sech²(x) = 1/cosh²(x)
     // For large x, tanh(x) ≈ 1, so tanh'(x) ≈ 0
@@ -395,8 +395,8 @@ fn test_chain_rule_mathematical_identities() {
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
-        let (_, gradients) = slice.execute(&compiled, &params).expect("Failed to execute");
-        let autodiff = gradients[0];
+        let result = slice.execute(&compiled, &params).expect("Failed to execute");
+        let autodiff = result.gradients[0];
 
         let expected = f64::from(n) * x.powi(n - 1);
         assert_relative_eq!(autodiff, expected, epsilon = 1e-5);
@@ -417,8 +417,8 @@ fn test_chain_rule_mathematical_identities() {
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
-        let (_, gradients) = slice.execute(&compiled, &params).expect("Failed to execute");
-        let exp_grad = gradients[0];
+        let result = slice.execute(&compiled, &params).expect("Failed to execute");
+        let exp_grad = result.gradients[0];
 
         assert_relative_eq!(exp_grad, x.exp(), epsilon = 1e-5);
     }
@@ -438,8 +438,8 @@ fn test_chain_rule_mathematical_identities() {
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
-        let (_, gradients) = slice.execute(&compiled, &params).expect("Failed to execute");
-        let ln_grad = gradients[0];
+        let result = slice.execute(&compiled, &params).expect("Failed to execute");
+        let ln_grad = result.gradients[0];
 
         assert_relative_eq!(ln_grad, 1.0 / x, epsilon = 1e-5);
     }
@@ -459,8 +459,8 @@ fn test_chain_rule_mathematical_identities() {
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
-        let (_, gradients) = slice.execute(&compiled, &params).expect("Failed to execute");
-        let sin_grad = gradients[0];
+        let result = slice.execute(&compiled, &params).expect("Failed to execute");
+        let sin_grad = result.gradients[0];
 
         assert_relative_eq!(sin_grad, x.cos(), epsilon = 1e-5);
     }
@@ -480,8 +480,8 @@ fn test_chain_rule_mathematical_identities() {
         let compiled = slice.compile(graph).expect("Failed to compile");
 
         let params = vec![x];
-        let (_, gradients) = slice.execute(&compiled, &params).expect("Failed to execute");
-        let cos_grad = gradients[0];
+        let result = slice.execute(&compiled, &params).expect("Failed to execute");
+        let cos_grad = result.gradients[0];
 
         assert_relative_eq!(cos_grad, -x.sin(), epsilon = 1e-5);
     }

@@ -802,11 +802,12 @@ mod tests {
         let position = ParameterVector::from_slice(&[1.0]);
         let momentum = ParameterVector::from_slice(&[0.5]);
         let state = HamiltonianState {
-            position,
+            position: position.clone(),
             momentum,
             log_prob: -0.5,
             gradient: ParameterVector::from_slice(&[1.0]),
             energy: 1.0,
+            constrained_params: position,
         };
 
         let tree = TreeInfo::from_initial_state(state);

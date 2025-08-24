@@ -5,11 +5,13 @@
 
 use crate::api::forward_mode::{ForwardModeAlgorithm, ForwardModeConfig};
 use crate::api::reverse_mode::{ReverseModeAlgorithm, ReverseModeConfig};
-use crate::compilation::{CompilationCache, CompilationGraph, OptimizationMetadata};
+use crate::compilation::{CacheConfig, CompilationCache, CompilationGraph, OptimizationMetadata};
 use crate::execution::validator::SafetyLevel;
+use crate::infrastructure::cache::EvictionPolicy;
+use crate::infrastructure::config::OptLevel;
 use crate::infrastructure::ir::Graph;
 use crate::infrastructure::signature::ModelSignature;
-use crate::orchestration::adaptive_safety::AdaptiveSafetyConfig;
+use crate::orchestration::adaptive_safety::{AdaptationConfig, AdaptiveSafetyConfig};
 use std::sync::Arc;
 use std::time::Instant;
 use thiserror::Error;
@@ -94,10 +96,10 @@ impl CompilationService {
     /// Create a new compilation service with default configuration.
     fn new_with_defaults() -> Self {
         // NUTS-optimized cache configuration
-        let cache_config = crate::compilation::CacheConfig {
+        let cache_config = CacheConfig {
             max_entries: 100,
             max_weight: 1000.0,
-            eviction_policy: crate::infrastructure::cache::weighted_lru::EvictionPolicy::WeightedLeastRecentlyUsed,
+            eviction_policy: EvictionPolicy::WeightedLeastRecentlyUsed,
             enable_statistics: true,
             maintenance_interval: std::time::Duration::from_secs(60),
             enable_tracing: false,
@@ -105,7 +107,7 @@ impl CompilationService {
         let cache = Arc::new(CompilationCache::with_config(cache_config));
 
         // Adaptive safety for production use
-        let adaptation_config = crate::orchestration::adaptive_safety::AdaptationConfig {
+        let adaptation_config = AdaptationConfig {
             max_overhead_percent: 1.0, // Keep overhead minimal for NUTS
             auto_adapt: true,
             ..Default::default()
@@ -151,7 +153,7 @@ impl CompilationService {
         let start = Instant::now();
 
         // Create signature for caching
-        let opt_level = crate::infrastructure::config::OptLevel::Maximum;
+        let opt_level = OptLevel::Maximum;
         let signature = ModelSignature::from_graph(graph, opt_level);
 
         // Check cache for compilation graph
@@ -205,15 +207,15 @@ impl CompilationService {
 
         // Execute using thread-local caching
         // This ensures memory isolation - no shared JIT pointers!
-        let (log_prob, gradients) = match self.mode {
+        let computation_result = match self.mode {
             DifferentiationMode::Reverse => self.reverse_algorithm.execute(&model.graph, parameters)?,
             DifferentiationMode::Forward => self.forward_algorithm.execute(&model.graph, parameters)?,
         };
 
         // Combine into result format expected by NUTS: [log_prob, grad_1, grad_2, ...]
-        let mut result = Vec::with_capacity(gradients.len() + 1);
-        result.push(log_prob);
-        result.extend_from_slice(&gradients);
+        let mut result = Vec::with_capacity(computation_result.gradients.len() + 1);
+        result.push(computation_result.log_prob);
+        result.extend_from_slice(&computation_result.gradients);
 
         // Validate results if needed
         if safety_level != SafetyLevel::Production {
@@ -243,15 +245,14 @@ impl CompilationService {
 
         // Execute using thread-local caching
         // Each thread gets its own compiled function on first use
-        let (log_prob, gradients) = match self.mode {
-            DifferentiationMode::Reverse => self.reverse_algorithm.execute(compilation_graph, parameters)?,
-            DifferentiationMode::Forward => self.forward_algorithm.execute(compilation_graph, parameters)?,
-        };
+        let computation_result = crate::execution::thread_local::execute(compilation_graph, parameters)?;
 
-        // Format result
-        let mut result = Vec::with_capacity(gradients.len() + 1);
-        result.push(log_prob);
-        result.extend_from_slice(&gradients);
+        // Format result: [log_prob, grad_1, ..., grad_n, constrained_1, ..., constrained_n]
+        let mut result =
+            Vec::with_capacity(1 + computation_result.gradients.len() + computation_result.constrained_params.len());
+        result.push(computation_result.log_prob);
+        result.extend_from_slice(&computation_result.gradients);
+        result.extend_from_slice(&computation_result.constrained_params);
 
         // Validate results
         if safety_level != SafetyLevel::Production {

@@ -9,7 +9,7 @@ pub mod hamiltonian;
 pub mod leapfrog;
 pub mod transforms;
 
-pub use hamiltonian::{HamiltonianState, LogProbabilityModel};
+pub use hamiltonian::{HamiltonianState, LogProbabilityModel, ModelEvaluation};
 pub use leapfrog::LeapfrogIntegrator;
 pub use transforms::{
     Constrained, Constraint, ExpTransform, IdentityTransform, LowerBoundTransform, SigmoidTransform, Transform,

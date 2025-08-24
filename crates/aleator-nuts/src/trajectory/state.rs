@@ -300,6 +300,7 @@ mod tests {
             log_prob: -2.0,
             gradient: ParameterVector::from_slice(&[0.1]),
             energy: 2.5,
+            constrained_params: ParameterVector::from_slice(&[0.0]),
         };
 
         let trajectory = Trajectory::new(state);

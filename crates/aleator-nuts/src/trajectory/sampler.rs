@@ -341,6 +341,7 @@ impl NutsSampler {
 
         let total_iterations = num_warmup.saturating_add(num_samples);
         let mut samples = Vec::with_capacity(num_samples);
+        let mut constrained_samples = Vec::with_capacity(num_samples);
         let mut sample_info = Vec::with_capacity(total_iterations);
 
         // Initialize first state
@@ -392,6 +393,8 @@ impl NutsSampler {
             // Store sample if past warmup
             if iteration >= num_warmup {
                 samples.push(new_state.position.clone());
+                // Use the constrained parameters already stored in the state
+                constrained_samples.push(new_state.constrained_params.clone());
             }
 
             sample_info.push(info);
@@ -410,6 +413,7 @@ impl NutsSampler {
 
         Ok(NutsSamplingResults {
             samples,
+            constrained_samples,
             sample_info,
             final_step_size: self.integrator.step_size(),
             final_mass_matrix: self.integrator.mass_matrix().clone(),
@@ -520,8 +524,10 @@ pub struct NutsSampleInfo {
 /// Complete results from NUTS sampling.
 #[derive(Clone, Debug)]
 pub struct NutsSamplingResults {
-    /// Parameter samples collected after warmup
+    /// Parameter samples collected after warmup (in unconstrained space)
     pub samples: Vec<ParameterVector>,
+    /// Parameter samples in constrained space for user presentation
+    pub constrained_samples: Vec<ParameterVector>,
     /// Information for each sampling iteration
     pub sample_info: Vec<NutsSampleInfo>,
     /// Final adapted step size

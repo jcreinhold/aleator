@@ -6,7 +6,7 @@ use aleator_autodiff::{DifferentiationMode, GradientComputer, GradientContext, S
 use aleator_core::Program;
 use aleator_linalg::ParameterVector;
 
-use crate::{LogProbabilityModel, NutsError, NutsResult};
+use crate::{dynamics::{LogProbabilityModel, ModelEvaluation}, NutsError, NutsResult};
 
 /// Strategy for automatic differentiation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,6 +79,8 @@ impl<P: Program<GradientContext> + Clone + Send + Sync + 'static> NUTSAutodiffAd
         // Record the program to a graph
         let graph = super::program_recorder::record_program_to_graph(&program)
             .map_err(|e| NutsError::AutodiffError(format!("Failed to trace program: {e}")))?;
+        
+        tracing::info!("Recorded graph with {} parameters", graph.num_parameters);
 
         // Create the safe gradient computer
         let computer = GradientComputer::new_with_mode(&graph, dimension, mode)
@@ -108,49 +110,14 @@ impl<P: Program<GradientContext> + Clone + Send + Sync + 'static> NUTSAutodiffAd
         self.strategy
     }
 
-    /// Transform samples from unconstrained to constrained space.
-    ///
-    /// NUTS internally works in unconstrained space for numerical stability,
-    /// but users typically want samples in the original constrained space.
-    pub fn transform_to_constrained(&self, _unconstrained_samples: &[ParameterVector]) -> Vec<ParameterVector> {
-        // For now, return unconstrained samples as-is
-        // TODO: Add constraint transformation support to SafeGradientAdapter
-        todo!("Constraint transformation not yet implemented in SafeGradientAdapter");
-    }
 
-    /// Transform a single sample from unconstrained to constrained space.
-    pub fn transform_sample_to_constrained(&self, _unconstrained_sample: &ParameterVector) -> ParameterVector {
-        // For now, return unconstrained sample as-is
-        // TODO: Add constraint transformation support to SafeGradientAdapter
-        todo!("Constraint transformation not yet implemented in SafeGradientAdapter");
-    }
-
-    /// Run NUTS sampling and return results with automatic constraint transformation.
-    ///
-    /// This is a convenience method that runs the sampler and wraps the results
-    /// to provide constrained samples by default.
-    ///
-    /// # Errors
-    ///
-    /// Returns error if sampler initialization fails or if sampling encounters numerical issues.
-    pub fn sample(
-        self,
-        initial_position: ParameterVector,
-        warmup: usize,
-        samples: usize,
-        config: crate::NutsConfig,
-    ) -> Result<super::ConstrainedSamplingResults<P>, crate::NutsError> {
-        let mut sampler = crate::NutsSampler::new(self.dimension, config)?;
-        let raw_results = sampler.run(initial_position, warmup, samples, &self)?;
-        Ok(super::ConstrainedSamplingResults::new(raw_results, self))
-    }
 }
 
 impl<P> LogProbabilityModel for NUTSAutodiffAdapter<P>
 where
     P: Program<GradientContext> + Clone + Send + Sync + 'static,
 {
-    fn log_prob_and_gradient(&self, position: &ParameterVector) -> NutsResult<(f64, ParameterVector)> {
+    fn evaluate(&self, position: &ParameterVector) -> NutsResult<ModelEvaluation> {
         tracing::trace!(
             params = ?position.as_slice(),
             dimension = self.dimension,
@@ -158,36 +125,42 @@ where
             "NUTS gradient computation: input parameters"
         );
 
-        // Use the safe gradient computer
-        let (log_prob, gradient_vec) =
-            self.computer
-                .log_prob_and_gradient(position.as_slice())
-                .map_err(|e| match e {
-                    ServiceError::ValidationError(msg) => NutsError::InitializationError {
-                        message: format!("Parameter validation failed: {msg}"),
-                    },
-                    ServiceError::ExecutionError(msg) => NutsError::NumericalInstability { message: msg },
-                    ServiceError::CompilationFailed(msg) => NutsError::AutodiffError(msg),
-                    ServiceError::AutodiffError(err) => NutsError::AutodiffError(err.to_string()),
-                })?;
+        // Use the compute method that returns a ComputationResult
+        let result = self.computer
+            .compute(position.as_slice())
+            .map_err(|e| match e {
+                ServiceError::ValidationError(msg) => NutsError::InitializationError {
+                    message: format!("Parameter validation failed: {msg}"),
+                },
+                ServiceError::ExecutionError(msg) => NutsError::NumericalInstability { message: msg },
+                ServiceError::CompilationFailed(msg) => NutsError::AutodiffError(msg),
+                ServiceError::AutodiffError(err) => NutsError::AutodiffError(err.to_string()),
+            })?;
 
         // Check for numerical issues
-        if !log_prob.is_finite() {
+        if !result.log_prob.is_finite() {
             return Err(NutsError::NumericalInstability {
-                message: format!("Non-finite log probability: {log_prob}"),
+                message: format!("Non-finite log probability: {}", result.log_prob),
             });
         }
 
-        if gradient_vec.iter().any(|&g| !g.is_finite()) {
+        if result.gradients.iter().any(|&g| !g.is_finite()) {
             return Err(NutsError::NumericalInstability {
                 message: "Non-finite gradient detected".to_string(),
             });
         }
 
-        // Convert gradient vector to ParameterVector
-        let gradient = ParameterVector::from_slice(&gradient_vec);
+        if result.constrained_params.iter().any(|&c| !c.is_finite()) {
+            return Err(NutsError::NumericalInstability {
+                message: "Non-finite constrained parameter detected".to_string(),
+            });
+        }
 
-        Ok((log_prob, gradient))
+        Ok(ModelEvaluation {
+            log_prob: result.log_prob,
+            gradient: ParameterVector::from_slice(&result.gradients),
+            constrained_params: ParameterVector::from_slice(&result.constrained_params),
+        })
     }
 
     fn dimension(&self) -> usize {

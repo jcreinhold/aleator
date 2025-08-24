@@ -3,6 +3,7 @@
 //! This module provides safe execution of compiled gradient functions
 //! with memory pooling and error handling.
 
+use crate::api::ComputationResult;
 use crate::compilation::CompilationGraph;
 use crate::infrastructure::errors::AutodiffError;
 
@@ -58,7 +59,7 @@ impl GradientExecutor {
     /// - Parameter count exceeds maximum
     /// - Execution produces NaN/Inf (if checking enabled)
     /// - Internal execution failure
-    pub fn execute(&self, graph: &CompilationGraph, params: &[f64]) -> Result<(f64, Vec<f64>), AutodiffError> {
+    pub fn execute(&self, graph: &CompilationGraph, params: &[f64]) -> Result<ComputationResult, AutodiffError> {
         // Validate parameter count
         if params.len() > self.config.max_parameters {
             return Err(AutodiffError::ParameterCount {
@@ -74,7 +75,7 @@ impl GradientExecutor {
             None
         };
 
-        let (log_prob, gradients) = super::thread_local::execute(graph, params)?;
+        let result = super::thread_local::execute(graph, params)?;
 
         if let Some(start) = start_time {
             let elapsed = start.elapsed();
@@ -87,10 +88,10 @@ impl GradientExecutor {
 
         // Check numerics if enabled
         if self.config.check_numerics {
-            self.validate_numerics(log_prob, &gradients)?;
+            self.validate_numerics(result.log_prob, &result.gradients)?;
         }
 
-        Ok((log_prob, gradients))
+        Ok(result)
     }
 
     /// Execute with a pre-allocated gradient buffer.
@@ -115,12 +116,12 @@ impl GradientExecutor {
             "Gradient buffer size must match parameter count"
         );
 
-        let (log_prob, computed_grads) = self.execute(graph, params)?;
+        let result = self.execute(graph, params)?;
 
         // Copy gradients to provided buffer
-        gradients.copy_from_slice(&computed_grads);
+        gradients.copy_from_slice(&result.gradients);
 
-        Ok(log_prob)
+        Ok(result.log_prob)
     }
 
     /// Validate that results are numerically valid.
@@ -193,7 +194,7 @@ impl BatchExecutor {
         &self,
         graph: &CompilationGraph,
         params_batch: &[Vec<f64>],
-    ) -> Result<Vec<(f64, Vec<f64>)>, AutodiffError> {
+    ) -> Result<Vec<ComputationResult>, AutodiffError> {
         if params_batch.len() > self.executors.len() {
             return Err(AutodiffError::Runtime(format!(
                 "Batch size {} exceeds executor count {}",

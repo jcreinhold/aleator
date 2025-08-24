@@ -5,7 +5,6 @@ use super::result::PyNUTSResults;
 use crate::error::nuts_error_to_pyerr;
 use aleator::linalg::ParameterVector;
 use aleator::nuts::NUTSAutodiffAdapter;
-use aleator::nuts::dynamics::{Constrained, TransformRegistry, Unconstrained};
 use aleator::nuts::{NutsConfig, NutsSampler};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -79,8 +78,9 @@ impl PyNUTS {
         // Create NUTS sampler
         let mut sampler = NutsSampler::new(self.num_params, nuts_config).map_err(nuts_error_to_pyerr)?;
 
-        // Get parameter transforms (now returns Vec<Option<String>>)
-        let param_transforms = self.program.param_transforms();
+        // Create adapter (needed for transforms)
+        let adapter = NUTSAutodiffAdapter::new(self.program.clone(), self.num_params)
+            .map_err(|e| PyValueError::new_err(format!("Failed to create NUTS adapter: {e}")))?;
 
         // Prepare initial position in unconstrained space
         let initial_position = if let Some(init) = initial {
@@ -92,77 +92,24 @@ impl PyNUTS {
                 )));
             }
 
-            // Transform from constrained to unconstrained space
-            let mut unconstrained = Vec::with_capacity(self.num_params);
-            for (i, value) in init.iter().enumerate() {
-                let unconstrained_value = if let Some(dist_type) = param_transforms.get(i).and_then(|t| t.as_ref()) {
-                    let constraint = TransformRegistry::constraint_for_distribution(dist_type);
-
-                    // Validate constraint
-                    if !constraint.check(Constrained(*value)) {
-                        return Err(PyValueError::new_err(format!(
-                            "Initial value {value} at index {i} doesn't satisfy {dist_type} constraint"
-                        )));
-                    }
-
-                    // Apply inverse transform
-                    let transform = TransformRegistry::biject_to(constraint);
-                    transform.inverse(Constrained(*value)).value()
-                } else {
-                    *value // No transform
-                };
-                unconstrained.push(unconstrained_value);
-            }
-
-            ParameterVector::from_slice(&unconstrained)
+            // Transform from constrained to unconstrained space using unified system
+            let constrained_vec = ParameterVector::from_slice(&init);
+            adapter.transform_sample_to_unconstrained(&constrained_vec)
         } else {
-            // Default initialization using feasible values
-            let mut init_vals = Vec::with_capacity(self.num_params);
-
-            for transform_opt in &param_transforms {
-                let unconstrained_value = if let Some(dist_type) = transform_opt {
-                    let constraint = TransformRegistry::constraint_for_distribution(dist_type);
-                    let feasible = constraint.feasible_value();
-                    let transform = TransformRegistry::biject_to(constraint);
-                    transform.inverse(feasible).value()
-                } else {
-                    0.0 // Default for unknown
-                };
-                init_vals.push(unconstrained_value);
-            }
-
-            ParameterVector::from_slice(&init_vals)
+            // Default initialization - start at zero in unconstrained space
+            ParameterVector::zeros(self.num_params)
         };
-
-        // Create adapter (transforms are handled internally)
-        let adapter = NUTSAutodiffAdapter::new(self.program.clone(), self.num_params);
 
         // Run sampling (release GIL for performance)
         let results = py
             .allow_threads(|| sampler.run(initial_position, warmup, samples, &adapter))
             .map_err(nuts_error_to_pyerr)?;
 
-        // Convert samples back to constrained space
-        let samples_vec: Vec<Vec<f64>> = results
-            .samples
+        // Convert samples back to constrained space using unified transform system
+        let constrained_samples = adapter.transform_to_constrained(&results.samples);
+        let samples_vec: Vec<Vec<f64>> = constrained_samples
             .iter()
-            .map(|param_vec| {
-                let unconstrained = param_vec.as_slice();
-                let mut constrained = Vec::with_capacity(self.num_params);
-
-                for (i, value) in unconstrained.iter().enumerate() {
-                    let constrained_value = if let Some(dist_type) = param_transforms.get(i).and_then(|t| t.as_ref()) {
-                        let constraint = TransformRegistry::constraint_for_distribution(dist_type);
-                        let transform = TransformRegistry::biject_to(constraint);
-                        transform.forward(Unconstrained(*value)).value()
-                    } else {
-                        *value // No transform
-                    };
-                    constrained.push(constrained_value);
-                }
-
-                constrained
-            })
+            .map(|param_vec| param_vec.as_slice().to_vec())
             .collect();
 
         Ok(PyNUTSResults {

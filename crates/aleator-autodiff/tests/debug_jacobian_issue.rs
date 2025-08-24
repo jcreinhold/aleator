@@ -28,7 +28,9 @@ fn debug_simple_gamma() {
     // Test at various points
     for unconstrained_x in [-2.0f64, -1.0, 0.0, 1.0, 2.0] {
         let params = vec![unconstrained_x];
-        let (log_prob, gradients) = compiled.compute(&params);
+        let result = slice.execute(&compiled, &params).expect("Failed to execute");
+        let log_prob = result.log_prob;
+        let gradients = result.gradients;
 
         let constrained_y = unconstrained_x.exp();
 

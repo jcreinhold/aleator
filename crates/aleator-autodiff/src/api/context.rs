@@ -579,6 +579,7 @@ impl GradientContext {
 
         // Determine constraint based on distribution type
         let constraint = match dist_type {
+            "Normal" | "Cauchy" | "StudentT" => Constraint::Unconstrained,
             "Gamma" | "Exponential" | "HalfNormal" => Constraint::Positive,
             "Beta" | "Bernoulli" => Constraint::UnitInterval,
             "Uniform" if params.len() >= 2 => {
