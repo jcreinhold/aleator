@@ -30,8 +30,8 @@ fn test_optimizer_preserves_log_pdf_terms() {
     let one = builder.add_constant(1.0);
 
     // Add prior log PDFs
-    let prior1 = builder.add_operation(OpType::NormalPriorLogPdf, vec![p1, zero, one]);
-    let prior2 = builder.add_operation(OpType::NormalPriorLogPdf, vec![p2, zero, one]);
+    let prior1 = builder.add_operation(OpType::NormalLogPdf, vec![p1, zero, one]);
+    let prior2 = builder.add_operation(OpType::NormalLogPdf, vec![p2, zero, one]);
 
     // Mark them as log PDF terms
     builder.mark_as_log_pdf_term(prior1);

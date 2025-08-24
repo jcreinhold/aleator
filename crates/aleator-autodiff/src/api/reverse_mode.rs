@@ -13,10 +13,13 @@
 //! This approach is optimal for MCMC where the same model is evaluated
 //! thousands of times with different parameter values.
 
+use crate::AutodiffError;
 use crate::api::GradientContext;
-use crate::compilation::{CompilationGraph, GraphOptimizer, GraphTracer, OptimizerConfig};
+use crate::compilation::{CompilationGraph, GraphOptimizer, GraphTracer, OptimizationMetadata, OptimizerConfig};
 use crate::execution::{ExecutionConfig, GradientExecutor};
+use crate::infrastructure::config::OptLevel;
 use crate::infrastructure::ir::Graph;
+use crate::infrastructure::signature::ModelSignature;
 
 /// Configuration for reverse-mode differentiation.
 #[derive(Clone, Debug)]
@@ -80,7 +83,7 @@ impl ReverseModeAlgorithm {
 
         let exec_config = ExecutionConfig {
             check_numerics: true,
-            max_parameters: 10000,
+            max_parameters: 10_000,
             enable_profiling: false,
         };
 
@@ -102,7 +105,7 @@ impl ReverseModeAlgorithm {
     ///
     /// # Errors
     /// Returns an error if tracing fails or model execution errors.
-    pub fn trace(&mut self, ctx: &mut GradientContext) -> Result<Graph, crate::infrastructure::errors::AutodiffError> {
+    pub fn trace(&mut self, ctx: &mut GradientContext) -> Result<Graph, AutodiffError> {
         // Trace the model execution to build computation graph
         let graph = self.tracer.trace_from_context(ctx)?;
         Ok(graph)
@@ -115,10 +118,7 @@ impl ReverseModeAlgorithm {
     ///
     /// # Errors
     /// Returns an error if optimization fails.
-    pub fn compile(
-        &mut self,
-        mut trace: Graph,
-    ) -> Result<CompilationGraph, crate::infrastructure::errors::AutodiffError> {
+    pub fn compile(&mut self, mut trace: Graph) -> Result<CompilationGraph, AutodiffError> {
         // Debug: Check parameters before optimization
         let params_before: Vec<_> = trace.parameters().collect();
         tracing::debug!("Parameters before optimization: {:?}", params_before);
@@ -137,10 +137,7 @@ impl ReverseModeAlgorithm {
         }
 
         // Create compilation graph - actual JIT happens lazily
-        use crate::compilation::OptimizationMetadata;
-        use crate::infrastructure::signature::ModelSignature;
-
-        let signature = ModelSignature::from_graph(&trace, crate::infrastructure::config::OptLevel::Maximum);
+        let signature = ModelSignature::from_graph(&trace, OptLevel::Maximum);
         let mut metadata = OptimizationMetadata::new();
         if self.config.enable_jit_optimization {
             metadata.add_pass("graph_optimization".to_string());
@@ -163,11 +160,7 @@ impl ReverseModeAlgorithm {
     ///
     /// # Errors
     /// Returns an error if execution fails or parameters are invalid.
-    pub fn execute(
-        &self,
-        graph: &CompilationGraph,
-        params: &[f64],
-    ) -> Result<(f64, Vec<f64>), crate::infrastructure::errors::AutodiffError> {
+    pub fn execute(&self, graph: &CompilationGraph, params: &[f64]) -> Result<(f64, Vec<f64>), AutodiffError> {
         // Execute using thread-local caching
         crate::execution::thread_local::execute(graph, params)
     }

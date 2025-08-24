@@ -10,7 +10,7 @@ use std::hint::black_box;
 fn bench_sigmoid_single(c: &mut Criterion) {
     let mut group = c.benchmark_group("sigmoid_single");
 
-    for &x in &[-2.0, -1.0, 0.0, 1.0, 2.0] {
+    for &x in &[-2.0f64, -1.0, 0.0, 1.0, 2.0] {
         group.bench_with_input(BenchmarkId::new("native", x), &x, |b, &x| {
             b.iter(|| ScalarTransforms::sigmoid_fast(black_box(x)));
         });

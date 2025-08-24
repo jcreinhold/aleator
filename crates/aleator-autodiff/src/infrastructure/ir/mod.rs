@@ -133,29 +133,6 @@ impl Graph {
         self.nodes.insert(id, node);
     }
 
-    /// Mark a node as an output (deprecated - use pattern-specific methods).
-    #[deprecated(note = "Use mark_as_direct_output or add_log_pdf_term instead")]
-    pub fn add_output(&mut self, id: NodeId) {
-        #[allow(deprecated)]
-        if !self.outputs.contains(&id) {
-            self.outputs.push(id);
-        }
-
-        // Also update the pattern for compatibility
-        match &mut self.pattern {
-            ComputationPattern::DirectOutput { .. } => {
-                // If already direct output, update it
-                self.pattern = ComputationPattern::DirectOutput { output_node: id };
-            }
-            ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
-                // Add to log PDF terms
-                if !log_pdf_terms.contains(&id) {
-                    log_pdf_terms.push(id);
-                }
-            }
-        }
-    }
-
     /// Mark a node as the direct output of the computation.
     /// Use this for mathematical functions that return a specific value.
     pub fn mark_as_direct_output(&mut self, id: NodeId) {
@@ -384,13 +361,6 @@ impl GraphBuilder {
         let id = self.next_id();
         self.graph.add_node(id, Node::Operation { op, inputs });
         id
-    }
-
-    /// Mark a node as an output (deprecated - use pattern-specific methods).
-    #[deprecated(note = "Use mark_as_direct_output or mark_as_log_pdf_term instead")]
-    pub fn mark_output(&mut self, id: NodeId) {
-        #[allow(deprecated)]
-        self.graph.add_output(id);
     }
 
     /// Mark a node as the direct output of the computation.

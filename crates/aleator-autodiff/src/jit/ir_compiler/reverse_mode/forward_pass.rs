@@ -9,7 +9,14 @@ use fxhash::FxHashMap;
 use tracing::trace;
 
 use crate::infrastructure::ir::{Graph, NodeId, OpType};
-use crate::jit::ir_compiler::log_prob_values::{self as distributions, ParameterInfo};
+use crate::jit::ir_compiler::distributions::continuous::{
+    Beta, Cauchy, ChiSquare, Exponential, FDistribution, Gamma, HalfCauchy, InverseGamma, Laplace, Logistic, Lognormal,
+    Normal, StudentT, Uniform, Weibull,
+};
+use crate::jit::ir_compiler::distributions::discrete::{
+    Bernoulli, Binomial, Categorical, DiscreteUniform, Geometric, Multinomial, NegativeBinomial, Poisson,
+};
+use crate::jit::ir_compiler::distributions::{IRDistribution, ParameterInfo};
 use crate::jit::ir_compiler::math::{
     emit_cos_approx, emit_digamma_approx, emit_exp_approx, emit_log_approx, emit_log_gamma_approx, emit_sigmoid_approx,
     emit_sin_approx,
@@ -34,8 +41,8 @@ pub fn emit_operation(
     op: &OpType,
     inputs: &[NodeId],
     node_values: &FxHashMap<NodeId, Value>,
-    constrained_values: &FxHashMap<NodeId, Value>,
-    param_info: &ParameterInfo,
+    _constrained_values: &FxHashMap<NodeId, Value>,
+    _param_info: &ParameterInfo,
     log_prob: &mut Value,
 ) -> Value {
     trace!("emit_operation called for {:?} with inputs {:?}", op, inputs);
@@ -185,119 +192,6 @@ pub fn emit_operation(
             builder.ins().fadd(xy, input_vals[2])
         }
 
-        // Distribution log PDFs that contribute to total log probability
-        // The observed value is stored in the OpType, parameters come from inputs
-        OpType::NormalObservationLogPdf { observed } => {
-            trace!(
-                "Emit normal log-pdf with observed={}, mean=input_vals[0], std=input_vals[1]",
-                observed
-            );
-            let log_pdf = distributions::emit_normal_observation(
-                builder,
-                inputs,
-                node_values,
-                constrained_values,
-                param_info,
-                *observed,
-            );
-            *log_prob = builder.ins().fadd(*log_prob, log_pdf);
-            log_pdf
-        }
-        OpType::GammaObservationLogPdf { observed } => {
-            trace!(
-                "Emit gamma log-pdf with observed={}, shape=input_vals[0], rate=input_vals[1]",
-                observed
-            );
-            let log_pdf = distributions::emit_gamma_observation(
-                builder,
-                inputs,
-                node_values,
-                constrained_values,
-                param_info,
-                *observed,
-            );
-            *log_prob = builder.ins().fadd(*log_prob, log_pdf);
-            log_pdf
-        }
-        OpType::BetaObservationLogPdf { observed } => {
-            trace!(
-                "Emit beta log-pdf with observed={}, alpha=input_vals[0], beta=input_vals[1]",
-                observed
-            );
-            let log_pdf = distributions::emit_beta_observation(
-                builder,
-                inputs,
-                node_values,
-                constrained_values,
-                param_info,
-                *observed,
-            );
-            *log_prob = builder.ins().fadd(*log_prob, log_pdf);
-            log_pdf
-        }
-        OpType::BernoulliObservationLogPmf { observed } => {
-            let log_pdf = distributions::emit_bernoulli_observation(
-                builder,
-                inputs,
-                node_values,
-                constrained_values,
-                param_info,
-                *observed,
-            );
-            *log_prob = builder.ins().fadd(*log_prob, log_pdf);
-            log_pdf
-        }
-        OpType::UniformObservationLogPdf { observed } => {
-            trace!(
-                "Emit uniform log-pdf with observed={}, low=input_vals[0], high=input_vals[1]",
-                observed
-            );
-            let observed_val = builder.ins().f64const(*observed);
-            let low = input_vals[0];
-            let high = input_vals[1];
-            // TODO: This should be emit_uniform_observation_log_prob once implemented
-            let range = builder.ins().fsub(high, low);
-            let log_range = crate::jit::ir_compiler::math::emit_log_approx(builder, range);
-            let log_pdf = builder.ins().fneg(log_range);
-            *log_prob = builder.ins().fadd(*log_prob, log_pdf);
-            log_pdf
-        }
-
-        // Sample distributions need special handling - they use transformed values
-        OpType::NormalSampleLogPdf => {
-            // For priors, we need the CONSTRAINED value if the parameter has a transform
-            let value = get_value_for_node(inputs[0], param_info, constrained_values, &input_vals);
-            let mean_val = input_vals[1];
-            let std_val = input_vals[2];
-            let log_pdf = distributions::emit_normal_sample_log_prob(builder, value, mean_val, std_val);
-            *log_prob = builder.ins().fadd(*log_prob, log_pdf);
-            log_pdf
-        }
-        OpType::GammaSampleLogPdf => {
-            let value = get_value_for_node(inputs[0], param_info, constrained_values, &input_vals);
-            let shape_val = input_vals[1];
-            let rate_val = input_vals[2];
-            let log_pdf = distributions::emit_gamma_sample_log_prob(builder, value, shape_val, rate_val);
-            *log_prob = builder.ins().fadd(*log_prob, log_pdf);
-            log_pdf
-        }
-        OpType::BetaSampleLogPdf => {
-            let value = get_value_for_node(inputs[0], param_info, constrained_values, &input_vals);
-            let alpha_val = input_vals[1];
-            let beta_val = input_vals[2];
-            let log_pdf = distributions::emit_beta_sample_log_prob(builder, value, alpha_val, beta_val);
-            *log_prob = builder.ins().fadd(*log_prob, log_pdf);
-            log_pdf
-        }
-        OpType::UniformSampleLogPdf => {
-            let value = get_value_for_node(inputs[0], param_info, constrained_values, &input_vals);
-            let low_val = input_vals[1];
-            let high_val = input_vals[2];
-            let log_pdf = distributions::emit_uniform_sample_log_prob(builder, value, low_val, high_val);
-            *log_prob = builder.ins().fadd(*log_prob, log_pdf);
-            log_pdf
-        }
-
         // Factor is just adding to log probability
         OpType::Factor => {
             let factor_value = input_vals[0];
@@ -312,59 +206,171 @@ pub fn emit_operation(
             input_vals[0]
         }
 
-        // New distribution types - TODO: Implement proper handling
-        OpType::ExponentialObservationLogPdf { .. }
-        | OpType::LognormalObservationLogPdf { .. }
-        | OpType::LaplaceObservationLogPdf { .. }
-        | OpType::CauchyObservationLogPdf { .. }
-        | OpType::StudentTObservationLogPdf { .. }
-        | OpType::InverseGammaObservationLogPdf { .. }
-        | OpType::HalfCauchyObservationLogPdf { .. }
-        | OpType::ChiSquareObservationLogPdf { .. }
-        | OpType::LogisticObservationLogPdf { .. }
-        | OpType::WeibullObservationLogPdf { .. }
-        | OpType::FDistributionObservationLogPdf { .. }
-        | OpType::CategoricalObservationLogPmf { .. }
-        | OpType::BinomialObservationLogPmf { .. }
-        | OpType::GeometricObservationLogPmf { .. }
-        | OpType::DiscreteUniformObservationLogPmf { .. }
-        | OpType::NegativeBinomialObservationLogPmf { .. }
-        | OpType::ExponentialSampleLogPdf
-        | OpType::LognormalSampleLogPdf
-        | OpType::LaplaceSampleLogPdf
-        | OpType::CauchySampleLogPdf
-        | OpType::StudentTSampleLogPdf
-        | OpType::InverseGammaSampleLogPdf
-        | OpType::HalfCauchySampleLogPdf
-        | OpType::ChiSquareSampleLogPdf
-        | OpType::LogisticSampleLogPdf
-        | OpType::WeibullSampleLogPdf
-        | OpType::FDistributionSampleLogPdf => {
-            // Placeholder: these should call the corresponding distribution functions
-            // TODO: Implement proper distribution handling using the functions from distributions module
-            let zero = builder.ins().f64const(0.0);
-            *log_prob = builder.ins().fadd(*log_prob, zero);
-            zero
+        // Distribution log PDFs that contribute to total log probability
+        // The x value is now input_vals[0], parameters are input_vals[1..]
+        // Continuous distribution log PDFs
+        OpType::BetaLogPdf => {
+            let x = input_vals[0];
+            let params = &input_vals[1..];
+            let log_pdf = Beta::emit_log_prob(builder, x, params);
+            *log_prob = builder.ins().fadd(*log_prob, log_pdf);
+            log_pdf
         }
-    }
-}
+        OpType::CauchyLogPdf => {
+            let x = input_vals[0];
+            let params = &input_vals[1..];
+            let log_pdf = Cauchy::emit_log_prob(builder, x, params);
+            *log_prob = builder.ins().fadd(*log_prob, log_pdf);
+            log_pdf
+        }
+        OpType::ChiSquareLogPdf => {
+            let x = input_vals[0];
+            let params = &input_vals[1..];
+            let log_pdf = ChiSquare::emit_log_prob(builder, x, params);
+            *log_prob = builder.ins().fadd(*log_prob, log_pdf);
+            log_pdf
+        }
+        OpType::ExponentialLogPdf => {
+            let x = input_vals[0];
+            let params = &input_vals[1..];
+            let log_pdf = Exponential::emit_log_prob(builder, x, params);
+            *log_prob = builder.ins().fadd(*log_prob, log_pdf);
+            log_pdf
+        }
+        OpType::FDistributionLogPdf => {
+            let x = input_vals[0];
+            let params = &input_vals[1..];
+            let log_pdf = FDistribution::emit_log_prob(builder, x, params);
+            *log_prob = builder.ins().fadd(*log_prob, log_pdf);
+            log_pdf
+        }
+        OpType::GammaLogPdf => {
+            let x = input_vals[0];
+            let params = &input_vals[1..];
+            let log_pdf = Gamma::emit_log_prob(builder, x, params);
+            *log_prob = builder.ins().fadd(*log_prob, log_pdf);
+            log_pdf
+        }
+        OpType::HalfCauchyLogPdf => {
+            let x = input_vals[0];
+            let params = &input_vals[1..];
+            let log_pdf = HalfCauchy::emit_log_prob(builder, x, params);
+            *log_prob = builder.ins().fadd(*log_prob, log_pdf);
+            log_pdf
+        }
+        OpType::InverseGammaLogPdf => {
+            let x = input_vals[0];
+            let params = &input_vals[1..];
+            let log_pdf = InverseGamma::emit_log_prob(builder, x, params);
+            *log_prob = builder.ins().fadd(*log_prob, log_pdf);
+            log_pdf
+        }
+        OpType::LaplaceLogPdf => {
+            let x = input_vals[0];
+            let params = &input_vals[1..];
+            let log_pdf = Laplace::emit_log_prob(builder, x, params);
+            *log_prob = builder.ins().fadd(*log_prob, log_pdf);
+            log_pdf
+        }
+        OpType::LogisticLogPdf => {
+            let x = input_vals[0];
+            let params = &input_vals[1..];
+            let log_pdf = Logistic::emit_log_prob(builder, x, params);
+            *log_prob = builder.ins().fadd(*log_prob, log_pdf);
+            log_pdf
+        }
+        OpType::LognormalLogPdf => {
+            let x = input_vals[0];
+            let params = &input_vals[1..];
+            let log_pdf = Lognormal::emit_log_prob(builder, x, params);
+            *log_prob = builder.ins().fadd(*log_prob, log_pdf);
+            log_pdf
+        }
+        OpType::NormalLogPdf => {
+            let x = input_vals[0];
+            let params = &input_vals[1..];
+            let log_pdf = Normal::emit_log_prob(builder, x, params);
+            *log_prob = builder.ins().fadd(*log_prob, log_pdf);
+            log_pdf
+        }
+        OpType::StudentTLogPdf => {
+            let x = input_vals[0];
+            let params = &input_vals[1..];
+            let log_pdf = StudentT::emit_log_prob(builder, x, params);
+            *log_prob = builder.ins().fadd(*log_prob, log_pdf);
+            log_pdf
+        }
+        OpType::UniformLogPdf => {
+            let x = input_vals[0];
+            let params = &input_vals[1..];
+            let log_pdf = Uniform::emit_log_prob(builder, x, params);
+            *log_prob = builder.ins().fadd(*log_prob, log_pdf);
+            log_pdf
+        }
+        OpType::WeibullLogPdf => {
+            let x = input_vals[0];
+            let params = &input_vals[1..];
+            let log_pdf = Weibull::emit_log_prob(builder, x, params);
+            *log_prob = builder.ins().fadd(*log_prob, log_pdf);
+            log_pdf
+        }
 
-/// Get the appropriate value for a node based on whether it's a parameter with constraints.
-///
-/// For parameters with constraints, we use the constrained value when computing
-/// prior log probabilities. For all other nodes, we use the regular computed value.
-fn get_value_for_node(
-    node_id: NodeId,
-    param_info: &ParameterInfo,
-    constrained_values: &FxHashMap<NodeId, Value>,
-    input_vals: &[Value],
-) -> Value {
-    // Check if this is a parameter with a constraint
-    if param_info.param_indices.contains_key(&node_id) {
-        // Use constrained value for parameters
-        *constrained_values.get(&node_id).unwrap_or(&input_vals[0])
-    } else {
-        // Use regular value for non-parameters
-        input_vals[0]
+        // Discrete distribution log PMFs
+        OpType::BernoulliLogPmf => {
+            let x = input_vals[0];
+            let params = &input_vals[1..];
+            let log_pmf = Bernoulli::emit_log_prob(builder, x, params);
+            *log_prob = builder.ins().fadd(*log_prob, log_pmf);
+            log_pmf
+        }
+        OpType::BinomialLogPmf => {
+            let x = input_vals[0];
+            let params = &input_vals[1..];
+            let log_pmf = Binomial::emit_log_prob(builder, x, params);
+            *log_prob = builder.ins().fadd(*log_prob, log_pmf);
+            log_pmf
+        }
+        OpType::CategoricalLogPmf => {
+            let x = input_vals[0];
+            let params = &input_vals[1..];
+            let log_pmf = Categorical::emit_log_prob(builder, x, params);
+            *log_prob = builder.ins().fadd(*log_prob, log_pmf);
+            log_pmf
+        }
+        OpType::DiscreteUniformLogPmf => {
+            let x = input_vals[0];
+            let params = &input_vals[1..];
+            let log_pmf = DiscreteUniform::emit_log_prob(builder, x, params);
+            *log_prob = builder.ins().fadd(*log_prob, log_pmf);
+            log_pmf
+        }
+        OpType::GeometricLogPmf => {
+            let x = input_vals[0];
+            let params = &input_vals[1..];
+            let log_pmf = Geometric::emit_log_prob(builder, x, params);
+            *log_prob = builder.ins().fadd(*log_prob, log_pmf);
+            log_pmf
+        }
+        OpType::MultinomialLogPmf => {
+            let x = input_vals[0];
+            let params = &input_vals[1..];
+            let log_pmf = Multinomial::emit_log_prob(builder, x, params);
+            *log_prob = builder.ins().fadd(*log_prob, log_pmf);
+            log_pmf
+        }
+        OpType::NegativeBinomialLogPmf => {
+            let x = input_vals[0];
+            let params = &input_vals[1..];
+            let log_pmf = NegativeBinomial::emit_log_prob(builder, x, params);
+            *log_prob = builder.ins().fadd(*log_prob, log_pmf);
+            log_pmf
+        }
+        OpType::PoissonLogPmf => {
+            let x = input_vals[0];
+            let params = &input_vals[1..];
+            let log_pmf = Poisson::emit_log_prob(builder, x, params);
+            *log_prob = builder.ins().fadd(*log_prob, log_pmf);
+            log_pmf
+        }
     }
 }

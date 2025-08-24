@@ -19,6 +19,7 @@ use std::cell::RefCell;
 
 use crate::compilation::CompilationGraph;
 use crate::infrastructure::errors::AutodiffError;
+use crate::jit::{OwnedJitFunction, compile_graph, execute_function};
 
 thread_local! {
     /// Thread-local executor instance.
@@ -31,7 +32,7 @@ thread_local! {
 struct ThreadLocalExecutor {
     /// Cache mapping graph hash to compiled function.
     /// Each thread compiles once per unique graph.
-    cache: FxHashMap<u64, crate::jit::OwnedJitFunction>,
+    cache: FxHashMap<u64, OwnedJitFunction>,
 
     /// Statistics for monitoring performance.
     stats: ExecutorStats,
@@ -85,7 +86,7 @@ impl ThreadLocalExecutor {
                 "Executing cached JIT function"
             );
 
-            return crate::jit::execute_function(func, params);
+            return execute_function(func, params);
         }
 
         // Need to compile
@@ -100,10 +101,10 @@ impl ThreadLocalExecutor {
         );
 
         // Compile the graph
-        let func = crate::jit::compile_graph(graph)?;
+        let func = compile_graph(graph)?;
 
         // Execute it
-        let result = crate::jit::execute_function(&func, params)?;
+        let result = execute_function(&func, params)?;
 
         // Cache it for next time
         self.cache.insert(hash, func);

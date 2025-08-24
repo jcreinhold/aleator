@@ -48,6 +48,10 @@ pub enum DistributionType {
     FDistribution,
     /// Binomial distribution with n and p parameters.
     Binomial,
+    /// Poisson distribution with rate parameter.
+    Poisson,
+    /// Multinomial distribution with count and probability parameters.
+    Multinomial,
     /// Geometric distribution with p parameter.
     Geometric,
     /// Discrete Uniform distribution with low and high parameters.
@@ -234,108 +238,32 @@ fn hash_op_type(op: &OpType, hasher: &mut impl Hasher) {
         // Ternary operations
         OpType::MulAdd => "muladd".hash(hasher),
 
-        // Distribution operations - hash the observed value too
-        OpType::NormalObservationLogPdf { observed } => {
-            "normal_pdf".hash(hasher);
-            observed.to_bits().hash(hasher);
-        }
-        OpType::GammaObservationLogPdf { observed } => {
-            "gamma_pdf".hash(hasher);
-            observed.to_bits().hash(hasher);
-        }
-        OpType::BetaObservationLogPdf { observed } => {
-            "beta_pdf".hash(hasher);
-            observed.to_bits().hash(hasher);
-        }
-        OpType::BernoulliObservationLogPmf { observed } => {
-            "bernoulli_pmf".hash(hasher);
-            observed.hash(hasher);
-        }
-        OpType::UniformObservationLogPdf { observed } => {
-            "uniform_pdf".hash(hasher);
-            observed.to_bits().hash(hasher);
-        }
-        OpType::ExponentialObservationLogPdf { observed } => {
-            "exponential_pdf".hash(hasher);
-            observed.to_bits().hash(hasher);
-        }
-        OpType::LognormalObservationLogPdf { observed } => {
-            "lognormal_pdf".hash(hasher);
-            observed.to_bits().hash(hasher);
-        }
-        OpType::LaplaceObservationLogPdf { observed } => {
-            "laplace_pdf".hash(hasher);
-            observed.to_bits().hash(hasher);
-        }
-        OpType::CauchyObservationLogPdf { observed } => {
-            "cauchy_pdf".hash(hasher);
-            observed.to_bits().hash(hasher);
-        }
-        OpType::StudentTObservationLogPdf { observed } => {
-            "studentt_pdf".hash(hasher);
-            observed.to_bits().hash(hasher);
-        }
-        OpType::InverseGammaObservationLogPdf { observed } => {
-            "inverse_gamma_pdf".hash(hasher);
-            observed.to_bits().hash(hasher);
-        }
-        OpType::HalfCauchyObservationLogPdf { observed } => {
-            "half_cauchy_pdf".hash(hasher);
-            observed.to_bits().hash(hasher);
-        }
-        OpType::ChiSquareObservationLogPdf { observed } => {
-            "chi_square_pdf".hash(hasher);
-            observed.to_bits().hash(hasher);
-        }
-        OpType::LogisticObservationLogPdf { observed } => {
-            "logistic_pdf".hash(hasher);
-            observed.to_bits().hash(hasher);
-        }
-        OpType::WeibullObservationLogPdf { observed } => {
-            "weibull_pdf".hash(hasher);
-            observed.to_bits().hash(hasher);
-        }
-        OpType::FDistributionObservationLogPdf { observed } => {
-            "f_distribution_pdf".hash(hasher);
-            observed.to_bits().hash(hasher);
-        }
-        OpType::CategoricalObservationLogPmf { observed } => {
-            "categorical_pmf".hash(hasher);
-            observed.hash(hasher);
-        }
-        OpType::BinomialObservationLogPmf { observed } => {
-            "binomial_pmf".hash(hasher);
-            observed.hash(hasher);
-        }
-        OpType::GeometricObservationLogPmf { observed } => {
-            "geometric_pmf".hash(hasher);
-            observed.hash(hasher);
-        }
-        OpType::DiscreteUniformObservationLogPmf { observed } => {
-            "discrete_uniform_pmf".hash(hasher);
-            observed.hash(hasher);
-        }
-        OpType::NegativeBinomialObservationLogPmf { observed } => {
-            "negative_binomial_pmf".hash(hasher);
-            observed.hash(hasher);
-        }
+        // Continuous distribution operations
+        OpType::NormalLogPdf => "normal_pdf".hash(hasher),
+        OpType::GammaLogPdf => "gamma_pdf".hash(hasher),
+        OpType::BetaLogPdf => "beta_pdf".hash(hasher),
+        OpType::UniformLogPdf => "uniform_pdf".hash(hasher),
+        OpType::ExponentialLogPdf => "exponential_pdf".hash(hasher),
+        OpType::LognormalLogPdf => "lognormal_pdf".hash(hasher),
+        OpType::LaplaceLogPdf => "laplace_pdf".hash(hasher),
+        OpType::CauchyLogPdf => "cauchy_pdf".hash(hasher),
+        OpType::StudentTLogPdf => "studentt_pdf".hash(hasher),
+        OpType::InverseGammaLogPdf => "inverse_gamma_pdf".hash(hasher),
+        OpType::HalfCauchyLogPdf => "half_cauchy_pdf".hash(hasher),
+        OpType::ChiSquareLogPdf => "chi_square_pdf".hash(hasher),
+        OpType::LogisticLogPdf => "logistic_pdf".hash(hasher),
+        OpType::WeibullLogPdf => "weibull_pdf".hash(hasher),
+        OpType::FDistributionLogPdf => "f_distribution_pdf".hash(hasher),
 
-        // Sample operations
-        OpType::NormalSampleLogPdf => "normal_sample".hash(hasher),
-        OpType::GammaSampleLogPdf => "gamma_sample".hash(hasher),
-        OpType::BetaSampleLogPdf => "beta_sample".hash(hasher),
-        OpType::UniformSampleLogPdf => "uniform_sample".hash(hasher),
-        OpType::ExponentialSampleLogPdf => "exponential_sample".hash(hasher),
-        OpType::LognormalSampleLogPdf => "lognormal_sample".hash(hasher),
-        OpType::LaplaceSampleLogPdf => "laplace_sample".hash(hasher),
-        OpType::CauchySampleLogPdf => "cauchy_sample".hash(hasher),
-        OpType::StudentTSampleLogPdf => "studentt_sample".hash(hasher),
-        OpType::InverseGammaSampleLogPdf => "inverse_gamma_sample".hash(hasher),
-        OpType::HalfCauchySampleLogPdf => "half_cauchy_sample".hash(hasher),
-        OpType::ChiSquareSampleLogPdf => "chi_square_sample".hash(hasher),
-        OpType::LogisticSampleLogPdf => "logistic_sample".hash(hasher),
-        OpType::WeibullSampleLogPdf => "weibull_sample".hash(hasher),
-        OpType::FDistributionSampleLogPdf => "f_distribution_sample".hash(hasher),
+        // Discrete distribution operations
+        OpType::BernoulliLogPmf => "bernoulli_pmf".hash(hasher),
+        OpType::BinomialLogPmf => "binomial_pmf".hash(hasher),
+        OpType::CategoricalLogPmf => "categorical_pmf".hash(hasher),
+        OpType::DiscreteUniformLogPmf => "discrete_uniform_pmf".hash(hasher),
+        OpType::GeometricLogPmf => "geometric_pmf".hash(hasher),
+        OpType::NegativeBinomialLogPmf => "negative_binomial_pmf".hash(hasher),
+        OpType::PoissonLogPmf => "poisson_pmf".hash(hasher),
+        OpType::MultinomialLogPmf => "multinomial_pmf".hash(hasher),
 
         // Special operations
         OpType::Factor => "factor".hash(hasher),
@@ -345,35 +273,29 @@ fn hash_op_type(op: &OpType, hasher: &mut impl Hasher) {
 /// Convert an operation type to a distribution type if applicable.
 fn op_to_distribution(op: &OpType) -> Option<DistributionType> {
     match op {
-        OpType::NormalObservationLogPdf { .. } | OpType::NormalSampleLogPdf => Some(DistributionType::Normal),
-        OpType::GammaObservationLogPdf { .. } | OpType::GammaSampleLogPdf => Some(DistributionType::Gamma),
-        OpType::BetaObservationLogPdf { .. } | OpType::BetaSampleLogPdf => Some(DistributionType::Beta),
-        OpType::BernoulliObservationLogPmf { .. } => Some(DistributionType::Bernoulli),
-        OpType::UniformObservationLogPdf { .. } | OpType::UniformSampleLogPdf => Some(DistributionType::Uniform),
-        OpType::ExponentialObservationLogPdf { .. } | OpType::ExponentialSampleLogPdf => {
-            Some(DistributionType::Exponential)
-        }
-        OpType::LognormalObservationLogPdf { .. } | OpType::LognormalSampleLogPdf => Some(DistributionType::Lognormal),
-        OpType::LaplaceObservationLogPdf { .. } | OpType::LaplaceSampleLogPdf => Some(DistributionType::Laplace),
-        OpType::CauchyObservationLogPdf { .. } | OpType::CauchySampleLogPdf => Some(DistributionType::Cauchy),
-        OpType::StudentTObservationLogPdf { .. } | OpType::StudentTSampleLogPdf => Some(DistributionType::StudentT),
-        OpType::InverseGammaObservationLogPdf { .. } | OpType::InverseGammaSampleLogPdf => {
-            Some(DistributionType::InverseGamma)
-        }
-        OpType::HalfCauchyObservationLogPdf { .. } | OpType::HalfCauchySampleLogPdf => {
-            Some(DistributionType::HalfCauchy)
-        }
-        OpType::ChiSquareObservationLogPdf { .. } | OpType::ChiSquareSampleLogPdf => Some(DistributionType::ChiSquare),
-        OpType::LogisticObservationLogPdf { .. } | OpType::LogisticSampleLogPdf => Some(DistributionType::Logistic),
-        OpType::WeibullObservationLogPdf { .. } | OpType::WeibullSampleLogPdf => Some(DistributionType::Weibull),
-        OpType::FDistributionObservationLogPdf { .. } | OpType::FDistributionSampleLogPdf => {
-            Some(DistributionType::FDistribution)
-        }
-        OpType::CategoricalObservationLogPmf { .. } => Some(DistributionType::Categorical { num_categories: 0 }), // TODO: Extract from input
-        OpType::BinomialObservationLogPmf { .. } => Some(DistributionType::Binomial),
-        OpType::GeometricObservationLogPmf { .. } => Some(DistributionType::Geometric),
-        OpType::DiscreteUniformObservationLogPmf { .. } => Some(DistributionType::DiscreteUniform),
-        OpType::NegativeBinomialObservationLogPmf { .. } => Some(DistributionType::NegativeBinomial),
+        OpType::NormalLogPdf => Some(DistributionType::Normal),
+        OpType::GammaLogPdf => Some(DistributionType::Gamma),
+        OpType::BetaLogPdf => Some(DistributionType::Beta),
+        OpType::BernoulliLogPmf => Some(DistributionType::Bernoulli),
+        OpType::UniformLogPdf => Some(DistributionType::Uniform),
+        OpType::ExponentialLogPdf => Some(DistributionType::Exponential),
+        OpType::LognormalLogPdf => Some(DistributionType::Lognormal),
+        OpType::LaplaceLogPdf => Some(DistributionType::Laplace),
+        OpType::CauchyLogPdf => Some(DistributionType::Cauchy),
+        OpType::StudentTLogPdf => Some(DistributionType::StudentT),
+        OpType::InverseGammaLogPdf => Some(DistributionType::InverseGamma),
+        OpType::HalfCauchyLogPdf => Some(DistributionType::HalfCauchy),
+        OpType::ChiSquareLogPdf => Some(DistributionType::ChiSquare),
+        OpType::LogisticLogPdf => Some(DistributionType::Logistic),
+        OpType::WeibullLogPdf => Some(DistributionType::Weibull),
+        OpType::FDistributionLogPdf => Some(DistributionType::FDistribution),
+        OpType::CategoricalLogPmf => Some(DistributionType::Categorical { num_categories: 0 }), // TODO: Extract from input
+        OpType::BinomialLogPmf => Some(DistributionType::Binomial),
+        OpType::GeometricLogPmf => Some(DistributionType::Geometric),
+        OpType::DiscreteUniformLogPmf => Some(DistributionType::DiscreteUniform),
+        OpType::NegativeBinomialLogPmf => Some(DistributionType::NegativeBinomial),
+        OpType::PoissonLogPmf => Some(DistributionType::Poisson),
+        OpType::MultinomialLogPmf => Some(DistributionType::Multinomial),
         _ => None,
     }
 }

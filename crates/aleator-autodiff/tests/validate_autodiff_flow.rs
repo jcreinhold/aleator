@@ -16,7 +16,7 @@ fn validate_gamma_autodiff_flow() {
     let param = builder.add_parameter(0, Constraint::Positive);
     let shape = builder.add_constant(2.0);
     let rate = builder.add_constant(2.0);
-    let _prior = builder.add_operation(OpType::GammaPriorLogPdf, vec![param, shape, rate]);
+    let _prior = builder.add_operation(OpType::GammaLogPdf, vec![param, shape, rate]);
 
     let graph = builder.build().unwrap();
     let mut slice = ReverseModeAlgorithm::new(ReverseModeConfig::default());
@@ -30,7 +30,7 @@ fn validate_gamma_autodiff_flow() {
     );
     println!("{}", "-".repeat(90));
 
-    for unconstrained_x in [-2.0, -1.0, 0.0, 1.0, 2.0] {
+    for unconstrained_x in [-2.0f64, -1.0, 0.0, 1.0, 2.0] {
         let params = vec![unconstrained_x];
         let (log_prob, gradients) = compiled.compute(&params);
 
@@ -76,7 +76,7 @@ fn validate_beta_autodiff_flow() {
     let param = builder.add_parameter(0, Constraint::UnitInterval);
     let alpha = builder.add_constant(2.0);
     let beta = builder.add_constant(5.0);
-    let _prior = builder.add_operation(OpType::BetaPriorLogPdf, vec![param, alpha, beta]);
+    let _prior = builder.add_operation(OpType::BetaLogPdf, vec![param, alpha, beta]);
 
     let graph = builder.build().unwrap();
     let mut slice = ReverseModeAlgorithm::new(ReverseModeConfig::default());
@@ -89,7 +89,7 @@ fn validate_beta_autodiff_flow() {
     );
     println!("{}", "-".repeat(90));
 
-    for unconstrained_x in [-2.0, -1.0, 0.0, 1.0, 2.0] {
+    for unconstrained_x in [-2.0f64, -1.0, 0.0, 1.0, 2.0] {
         let params = vec![unconstrained_x];
         let (log_prob, gradients) = compiled.compute(&params);
 
@@ -136,13 +136,13 @@ fn validate_combined_model_flow() {
     let tau = builder.add_parameter(0, Constraint::Positive);
     let tau_shape = builder.add_constant(2.0);
     let tau_rate = builder.add_constant(2.0);
-    let _tau_prior = builder.add_operation(OpType::GammaPriorLogPdf, vec![tau, tau_shape, tau_rate]);
+    let _tau_prior = builder.add_operation(OpType::GammaLogPdf, vec![tau, tau_shape, tau_rate]);
 
     // Beta prior on p
     let p = builder.add_parameter(1, Constraint::UnitInterval);
     let p_alpha = builder.add_constant(2.0);
     let p_beta = builder.add_constant(5.0);
-    let _p_prior = builder.add_operation(OpType::BetaPriorLogPdf, vec![p, p_alpha, p_beta]);
+    let _p_prior = builder.add_operation(OpType::BetaLogPdf, vec![p, p_alpha, p_beta]);
 
     // Observation
     let obs_mean = builder.add_operation(OpType::Mul, vec![tau, p]);
@@ -180,7 +180,7 @@ fn validate_combined_model_flow() {
     println!("  (pulling them toward higher values to match observation)");
 
     // Numerical gradient check
-    let h = 1e-8;
+    let h = 1e-8f64;
     let params_tau_plus = vec![h, 0.0];
     let (log_prob_tau_plus, _) = compiled.compute(&params_tau_plus);
     let params_tau_minus = vec![-h, 0.0];

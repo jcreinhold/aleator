@@ -472,23 +472,28 @@ impl GradientContext {
                         })
                         .collect();
 
-                    // Create likelihood operation based on distribution type
+                    // Create log-pdf operation using the new OpType variants
                     let dist_type = info.type_name;
-                    match dist_type {
-                        "Normal" if param_nodes.len() >= 2 => {
-                            let log_prob = builder.add_operation(
-                                OpType::NormalSampleLogPdf,
-                                vec![value_id, param_nodes[0], param_nodes[1]],
-                            );
-                            // Mark as log PDF term for accumulation
-                            builder.mark_as_log_pdf_term(log_prob);
-                        }
+                    let logpdf_op = match dist_type {
+                        "Normal" => OpType::NormalLogPdf,
+                        "Gamma" => OpType::GammaLogPdf,
+                        "Beta" => OpType::BetaLogPdf,
+                        "Uniform" => OpType::UniformLogPdf,
+                        "Exponential" => OpType::ExponentialLogPdf,
                         _ => {
-                            // For other distributions, mark as direct output
-                            // TODO: Implement log PDFs for other distributions
-                            builder.mark_as_direct_output(value_id);
+                            return Err(AutodiffError::Trace(format!(
+                                "Unknown distribution type: {}",
+                                dist_type
+                            )));
                         }
-                    }
+                    };
+
+                    // Build input vector: [x, params...]
+                    let mut inputs = vec![value_id];
+                    inputs.extend(param_nodes);
+
+                    let log_prob = builder.add_operation(logpdf_op, inputs);
+                    builder.mark_as_log_pdf_term(log_prob);
                     Ok(())
                 } else {
                     Err(AutodiffError::Trace("No graph builder in recording mode".to_string()))
@@ -593,7 +598,11 @@ impl GradientContext {
                     Constraint::Unconstrained
                 }
             }
-            _ => Constraint::Unconstrained,
+            _ => {
+                return Err(ContextError::Custom(format!(
+                    "Unsupported distribution type: {dist_type}"
+                )));
+            }
         };
 
         // Create parameter node (no prior stored - priors become explicit operations)
@@ -611,51 +620,54 @@ impl GradientContext {
             })
             .collect();
 
-        match dist_type {
-            "Normal" if param_nodes.len() >= 2 => {
-                let sample_logpdf = OpType::NormalSampleLogPdf;
-                let log_pdf = builder.add_operation(sample_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
-                // Mark as log PDF term for accumulation, not as a direct output
-                builder.mark_as_log_pdf_term(log_pdf);
-            }
-            "Gamma" if param_nodes.len() >= 2 => {
-                let sample_logpdf = OpType::GammaSampleLogPdf;
-                let log_pdf = builder.add_operation(sample_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
-                // Mark as log PDF term for accumulation, not as a direct output
-                builder.mark_as_log_pdf_term(log_pdf);
-            }
-            "Beta" if param_nodes.len() >= 2 => {
-                let sample_logpdf = OpType::BetaSampleLogPdf;
-                let log_pdf = builder.add_operation(sample_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
-                // Mark as log PDF term for accumulation, not as a direct output
-                builder.mark_as_log_pdf_term(log_pdf);
-            }
-            "Uniform" if param_nodes.len() >= 2 => {
-                let sample_logpdf = OpType::UniformSampleLogPdf;
-                let log_pdf = builder.add_operation(sample_logpdf, vec![param_node_id, param_nodes[0], param_nodes[1]]);
-                // Mark as log PDF term for accumulation, not as a direct output
-                builder.mark_as_log_pdf_term(log_pdf);
-            }
-            "Bernoulli" if !param_nodes.is_empty() => {
-                // For Bernoulli, we need a prior on the probability parameter
-                // Use a uniform prior on [0, 1]
-                let zero_node = builder.add_constant(0.0);
-                let one_node = builder.add_constant(1.0);
-                let sample_logpdf = OpType::UniformSampleLogPdf;
-                let log_pdf = builder.add_operation(sample_logpdf, vec![param_node_id, zero_node, one_node]);
-                // Mark as log PDF term for accumulation
-                builder.mark_as_log_pdf_term(log_pdf);
-            }
+        // Create log-pdf operation using the new OpType variants
+        let logpdf_op = match dist_type {
+            "Normal" => OpType::NormalLogPdf,
+            "Gamma" => OpType::GammaLogPdf,
+            "Beta" => OpType::BetaLogPdf,
+            "Uniform" => OpType::UniformLogPdf,
+            "Exponential" => OpType::ExponentialLogPdf,
+            "Laplace" => OpType::LaplaceLogPdf,
+            "Cauchy" => OpType::CauchyLogPdf,
+            "StudentT" => OpType::StudentTLogPdf,
+            "Logistic" => OpType::LogisticLogPdf,
+            "Lognormal" => OpType::LognormalLogPdf,
+            "Bernoulli" => OpType::BernoulliLogPmf,
+            "Binomial" => OpType::BinomialLogPmf,
+            "Categorical" => OpType::CategoricalLogPmf,
+            "DiscreteUniform" => OpType::DiscreteUniformLogPmf,
+            "Geometric" => OpType::GeometricLogPmf,
+            "NegativeBinomial" => OpType::NegativeBinomialLogPmf,
+            "Poisson" => OpType::PoissonLogPmf,
             _ => {
-                // Default: Standard normal prior
-                let mean_node = builder.add_constant(0.0);
-                let std_node = builder.add_constant(1.0);
-                let sample_logpdf = OpType::NormalSampleLogPdf;
-                let log_pdf = builder.add_operation(sample_logpdf, vec![param_node_id, mean_node, std_node]);
-                // Mark as log PDF term for accumulation
-                builder.mark_as_log_pdf_term(log_pdf);
+                return Err(ContextError::Custom(format!(
+                    "Unsupported distribution type: {dist_type}"
+                )));
             }
+        };
+
+        // Build input vector: [x, params...]
+        let mut inputs = vec![param_node_id];
+        inputs.extend(param_nodes);
+
+        // Handle special cases where we need to add default parameters
+        match dist_type {
+            "Bernoulli" if inputs.len() == 1 => {
+                // For Bernoulli sample, add a uniform prior on [0, 1]
+                let half = builder.add_constant(0.5);
+                inputs.push(half);
+            }
+            _ if inputs.len() == 1 && logpdf_op == OpType::NormalLogPdf => {
+                // Default Normal prior with mean=0, std=1
+                let mean = builder.add_constant(0.0);
+                let std = builder.add_constant(1.0);
+                inputs = vec![param_node_id, mean, std];
+            }
+            _ => {}
         }
+
+        let log_pdf = builder.add_operation(logpdf_op, inputs);
+        builder.mark_as_log_pdf_term(log_pdf);
 
         *param_counter += 1;
 
@@ -682,13 +694,28 @@ impl GradientContext {
             })
             .collect();
 
-        // Create observation operation
-        let op = match dist_type {
-            "Normal" if inputs.len() >= 2 => OpType::NormalObservationLogPdf { observed: value },
-            "Gamma" if inputs.len() >= 2 => OpType::GammaObservationLogPdf { observed: value },
-            "Beta" if inputs.len() >= 2 => OpType::BetaObservationLogPdf { observed: value },
-            "Bernoulli" if !inputs.is_empty() => OpType::BernoulliObservationLogPmf { observed: value != 0.0 },
-            "Uniform" if inputs.len() >= 2 => OpType::UniformObservationLogPdf { observed: value },
+        // Create constant node for observed value
+        let x_node = builder.add_constant(value);
+
+        // Create log-pdf operation using the new OpType variants
+        let logpdf_op = match dist_type {
+            "Normal" => OpType::NormalLogPdf,
+            "Gamma" => OpType::GammaLogPdf,
+            "Beta" => OpType::BetaLogPdf,
+            "Uniform" => OpType::UniformLogPdf,
+            "Exponential" => OpType::ExponentialLogPdf,
+            "Laplace" => OpType::LaplaceLogPdf,
+            "Cauchy" => OpType::CauchyLogPdf,
+            "StudentT" => OpType::StudentTLogPdf,
+            "Logistic" => OpType::LogisticLogPdf,
+            "Lognormal" => OpType::LognormalLogPdf,
+            "Bernoulli" => OpType::BernoulliLogPmf,
+            "Binomial" => OpType::BinomialLogPmf,
+            "Categorical" => OpType::CategoricalLogPmf,
+            "DiscreteUniform" => OpType::DiscreteUniformLogPmf,
+            "Geometric" => OpType::GeometricLogPmf,
+            "NegativeBinomial" => OpType::NegativeBinomialLogPmf,
+            "Poisson" => OpType::PoissonLogPmf,
             _ => {
                 return Err(ContextError::Custom(format!(
                     "Unsupported distribution type: {dist_type}"
@@ -696,9 +723,11 @@ impl GradientContext {
             }
         };
 
-        let log_pdf = builder.add_operation(op, inputs);
-        // Mark observations as log_pdf_terms
-        // They contribute to the total log probability
+        // Build input vector: [x, params...]
+        let mut op_inputs = vec![x_node];
+        op_inputs.extend(inputs);
+
+        let log_pdf = builder.add_operation(logpdf_op, op_inputs);
         builder.mark_as_log_pdf_term(log_pdf);
         Ok(())
     }

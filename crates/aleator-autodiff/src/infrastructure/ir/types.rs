@@ -111,7 +111,7 @@ pub enum Distribution {
 }
 
 /// Operation types in the computation graph.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum OpType {
     // Unary operations
     /// Negation: -x
@@ -195,81 +195,56 @@ pub enum OpType {
     /// Absolute value: |x|
     Abs,
 
-    // Distribution log-pdfs for observations (observe operations)
-    /// Normal distribution observation log-pdf with observed value
-    NormalObservationLogPdf { observed: f64 },
-    /// Gamma distribution observation log-pdf with observed value
-    GammaObservationLogPdf { observed: f64 },
-    /// Beta distribution observation log-pdf with observed value
-    BetaObservationLogPdf { observed: f64 },
-    /// Bernoulli distribution observation log-pmf with observed value
-    BernoulliObservationLogPmf { observed: bool },
-    /// Uniform distribution observation log-pdf with observed value
-    UniformObservationLogPdf { observed: f64 },
-    /// Exponential distribution observation log-pdf with observed value
-    ExponentialObservationLogPdf { observed: f64 },
-    /// Lognormal distribution observation log-pdf with observed value
-    LognormalObservationLogPdf { observed: f64 },
-    /// Laplace distribution observation log-pdf with observed value
-    LaplaceObservationLogPdf { observed: f64 },
-    /// Cauchy distribution observation log-pdf with observed value
-    CauchyObservationLogPdf { observed: f64 },
-    /// Student's T distribution observation log-pdf with observed value
-    StudentTObservationLogPdf { observed: f64 },
-    /// Inverse Gamma distribution observation log-pdf with observed value
-    InverseGammaObservationLogPdf { observed: f64 },
-    /// Half Cauchy distribution observation log-pdf with observed value
-    HalfCauchyObservationLogPdf { observed: f64 },
-    /// Chi-Squared distribution observation log-pdf with observed value
-    ChiSquareObservationLogPdf { observed: f64 },
-    /// Logistic distribution observation log-pdf with observed value
-    LogisticObservationLogPdf { observed: f64 },
-    /// Weibull distribution observation log-pdf with observed value
-    WeibullObservationLogPdf { observed: f64 },
-    /// F distribution observation log-pdf with observed value
-    FDistributionObservationLogPdf { observed: f64 },
-    /// Categorical distribution observation log-pmf with observed value
-    CategoricalObservationLogPmf { observed: usize },
-    /// Binomial distribution observation log-pmf with observed value
-    BinomialObservationLogPmf { observed: usize },
-    /// Geometric distribution observation log-pmf with observed value
-    GeometricObservationLogPmf { observed: usize },
-    /// Discrete Uniform distribution observation log-pmf with observed value
-    DiscreteUniformObservationLogPmf { observed: isize },
-    /// Negative Binomial distribution observation log-pmf with observed value
-    NegativeBinomialObservationLogPmf { observed: usize },
+    // Continuous distribution log-pdfs
+    /// Beta distribution log-pdf: inputs = [x, alpha, beta]
+    BetaLogPdf,
+    /// Cauchy distribution log-pdf: inputs = [x, location, scale]
+    CauchyLogPdf,
+    /// Chi-Squared distribution log-pdf: inputs = [x, df]
+    ChiSquareLogPdf,
+    /// Exponential distribution log-pdf: inputs = [x, rate]
+    ExponentialLogPdf,
+    /// F distribution log-pdf: inputs = [x, df1, df2]
+    FDistributionLogPdf,
+    /// Gamma distribution log-pdf: inputs = [x, shape, rate]
+    GammaLogPdf,
+    /// Half Cauchy distribution log-pdf: inputs = [x, scale]
+    HalfCauchyLogPdf,
+    /// Inverse Gamma distribution log-pdf: inputs = [x, shape, scale]
+    InverseGammaLogPdf,
+    /// Laplace distribution log-pdf: inputs = [x, location, scale]
+    LaplaceLogPdf,
+    /// Logistic distribution log-pdf: inputs = [x, location, scale]
+    LogisticLogPdf,
+    /// Lognormal distribution log-pdf: inputs = [x, mu, sigma]
+    LognormalLogPdf,
+    /// Normal distribution log-pdf: inputs = [x, mean, std]
+    NormalLogPdf,
+    /// Student's T distribution log-pdf: inputs = [x, df, location, scale]
+    StudentTLogPdf,
+    /// Uniform distribution log-pdf: inputs = [x, low, high]
+    UniformLogPdf,
+    /// Weibull distribution log-pdf: inputs = [x, shape, scale]
+    WeibullLogPdf,
 
-    // Distribution log-pdfs for samples (priors)
-    /// Normal sample distribution log-pdf: inputs = [`param_value`, mean, std]
-    NormalSampleLogPdf,
-    /// Gamma sample distribution log-pdf: inputs = [`param_value`, shape, rate]
-    GammaSampleLogPdf,
-    /// Beta sample distribution log-pdf: inputs = [`param_value`, alpha, beta]
-    BetaSampleLogPdf,
-    /// Uniform sample distribution log-pdf: inputs = [`param_value`, low, high]
-    UniformSampleLogPdf,
-    /// Exponential sample distribution log-pdf: inputs = [`param_value`, rate]
-    ExponentialSampleLogPdf,
-    /// Lognormal sample distribution log-pdf: inputs = [`param_value`, mu, sigma]
-    LognormalSampleLogPdf,
-    /// Laplace sample distribution log-pdf: inputs = [`param_value`, location, scale]
-    LaplaceSampleLogPdf,
-    /// Cauchy sample distribution log-pdf: inputs = [`param_value`, location, scale]
-    CauchySampleLogPdf,
-    /// Student's T sample distribution log-pdf: inputs = [`param_value`, nu, location, scale]
-    StudentTSampleLogPdf,
-    /// Inverse Gamma sample distribution log-pdf: inputs = [`param_value`, shape, scale]
-    InverseGammaSampleLogPdf,
-    /// Half Cauchy sample distribution log-pdf: inputs = [`param_value`, scale]
-    HalfCauchySampleLogPdf,
-    /// Chi-Squared sample distribution log-pdf: inputs = [`param_value`, nu]
-    ChiSquareSampleLogPdf,
-    /// Logistic sample distribution log-pdf: inputs = [`param_value`, location, scale]
-    LogisticSampleLogPdf,
-    /// Weibull sample distribution log-pdf: inputs = [`param_value`, shape, scale]
-    WeibullSampleLogPdf,
-    /// F distribution sample log-pdf: inputs = [`param_value`, df1, df2]
-    FDistributionSampleLogPdf,
+    // Discrete distribution log-pmfs
+    /// Bernoulli distribution log-pmf: inputs = [x, p]
+    BernoulliLogPmf,
+    /// Binomial distribution log-pmf: inputs = [x, n, p]
+    BinomialLogPmf,
+    /// Categorical distribution log-pmf: inputs = [x, p1, p2, ...]
+    CategoricalLogPmf,
+    /// Discrete Uniform distribution log-pmf: inputs = [x, low, high]
+    DiscreteUniformLogPmf,
+    /// Geometric distribution log-pmf: inputs = [x, p]
+    GeometricLogPmf,
+    /// Multinomial distribution log-pmf: inputs = [x1, x2, ..., n, p1, p2, ...]
+    /// Note: simplified for now; full multinomial needs vector handling
+    MultinomialLogPmf,
+    /// Negative Binomial distribution log-pmf: inputs = [x, r, p]
+    NegativeBinomialLogPmf,
+    /// Poisson distribution log-pmf: inputs = [x, lambda]
+    PoissonLogPmf,
 
     // Factor operations
     /// Factor: Direct log probability contribution
@@ -327,47 +302,32 @@ impl OpType {
             // Ternary operations (3 inputs)
             Self::MulAdd => 3,
 
-            // Observation distribution operations
-            Self::NormalObservationLogPdf { .. }
-            | Self::GammaObservationLogPdf { .. }
-            | Self::BetaObservationLogPdf { .. }
-            | Self::BernoulliObservationLogPmf { .. }
-            | Self::UniformObservationLogPdf { .. }
-            | Self::LognormalObservationLogPdf { .. }
-            | Self::LaplaceObservationLogPdf { .. }
-            | Self::CauchyObservationLogPdf { .. }
-            | Self::InverseGammaObservationLogPdf { .. }
-            | Self::LogisticObservationLogPdf { .. }
-            | Self::WeibullObservationLogPdf { .. }
-            | Self::FDistributionObservationLogPdf { .. }
-            | Self::BinomialObservationLogPmf { .. }
-            | Self::DiscreteUniformObservationLogPmf { .. } => 2, // [param1, param2] for 2-param dists
+            // Continuous distribution operations
+            Self::NormalLogPdf => 3,        // x, mean, std
+            Self::GammaLogPdf => 3,         // x, shape, rate
+            Self::BetaLogPdf => 3,          // x, alpha, beta
+            Self::UniformLogPdf => 3,       // x, low, high
+            Self::LognormalLogPdf => 3,     // x, mu, sigma
+            Self::LaplaceLogPdf => 3,       // x, location, scale
+            Self::CauchyLogPdf => 3,        // x, location, scale
+            Self::InverseGammaLogPdf => 3,  // x, shape, scale
+            Self::LogisticLogPdf => 3,      // x, location, scale
+            Self::WeibullLogPdf => 3,       // x, shape, scale
+            Self::FDistributionLogPdf => 3, // x, df1, df2
+            Self::ExponentialLogPdf => 2,   // x, rate
+            Self::HalfCauchyLogPdf => 2,    // x, scale
+            Self::ChiSquareLogPdf => 2,     // x, df
+            Self::StudentTLogPdf => 4,      // x, df, location, scale
 
-            Self::ExponentialObservationLogPdf { .. }
-            | Self::HalfCauchyObservationLogPdf { .. }
-            | Self::ChiSquareObservationLogPdf { .. }
-            | Self::CategoricalObservationLogPmf { .. }
-            | Self::GeometricObservationLogPmf { .. }
-            | Self::NegativeBinomialObservationLogPmf { .. } => 1, // [param] for 1-param dists
-
-            Self::StudentTObservationLogPdf { .. } => 3, // [nu, location, scale] for 3-param dists
-
-            // Sample distributions
-            Self::NormalSampleLogPdf => 3,        // param, mean, std
-            Self::GammaSampleLogPdf => 3,         // param, shape, rate
-            Self::BetaSampleLogPdf => 3,          // param, alpha, beta
-            Self::UniformSampleLogPdf => 3,       // param, low, high
-            Self::LognormalSampleLogPdf => 3,     // param, mu, sigma
-            Self::LaplaceSampleLogPdf => 3,       // param, location, scale
-            Self::CauchySampleLogPdf => 3,        // param, location, scale
-            Self::InverseGammaSampleLogPdf => 3,  // param, shape, scale
-            Self::LogisticSampleLogPdf => 3,      // param, location, scale
-            Self::WeibullSampleLogPdf => 3,       // param, shape, scale
-            Self::FDistributionSampleLogPdf => 3, // param, df1, df2
-            Self::ExponentialSampleLogPdf => 2,   // param, rate
-            Self::HalfCauchySampleLogPdf => 2,    // param, scale
-            Self::ChiSquareSampleLogPdf => 2,     // param, nu
-            Self::StudentTSampleLogPdf => 4,      // param, nu, location, scale
+            // Discrete distribution operations
+            Self::BernoulliLogPmf => 2,        // x, p
+            Self::BinomialLogPmf => 3,         // x, n, p
+            Self::CategoricalLogPmf => 3,      // x, p1, p2 (simplified, variable arity)
+            Self::DiscreteUniformLogPmf => 3,  // x, low, high
+            Self::GeometricLogPmf => 2,        // x, p
+            Self::NegativeBinomialLogPmf => 3, // x, r, p
+            Self::PoissonLogPmf => 2,          // x, lambda
+            Self::MultinomialLogPmf => 4,      // x, n, p1, p2 (simplified)
         }
     }
 

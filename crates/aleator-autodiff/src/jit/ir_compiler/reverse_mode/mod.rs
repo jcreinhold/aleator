@@ -23,12 +23,7 @@
 pub mod accumulate;
 pub mod backward_pass;
 pub mod forward_pass;
-pub mod observations;
-pub mod samples;
 
 // Re-export the main functions for easy access
-pub use accumulate::{accumulate_gradient, emit_chain_rule_product};
 pub use backward_pass::emit_backward_pass;
 pub use forward_pass::emit_operation;
-pub use observations::*;
-pub use samples::*;

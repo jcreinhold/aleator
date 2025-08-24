@@ -5,7 +5,7 @@
 
 // adaptive_safety moved to orchestration module
 
-use cranelift::prelude::Configurable;
+use cranelift::prelude::{Configurable, settings::Builder};
 
 /// Performance-critical configuration for the autodiff compiler.
 ///
@@ -124,7 +124,7 @@ impl CompilerConfig {
     ///
     /// # Panics
     /// Panics if flag setting fails (indicates invalid configuration)
-    pub fn apply_to_flags(&self, flag_builder: &mut cranelift::prelude::settings::Builder) {
+    pub fn apply_to_flags(&self, flag_builder: &mut Builder) {
         // Basic optimizations that are always safe
         #[allow(clippy::unwrap_used)] // Flag setting failure indicates invalid config
         flag_builder.set("use_colocated_libcalls", "false").unwrap();

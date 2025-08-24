@@ -18,7 +18,7 @@ fn debug_simple_gamma() {
     let rate = builder.add_constant(2.0);
 
     // Add Gamma prior
-    let _prior = builder.add_operation(OpType::GammaPriorLogPdf, vec![param, shape, rate]);
+    let _prior = builder.add_operation(OpType::GammaLogPdf, vec![param, shape, rate]);
 
     let graph = builder.build().unwrap();
     let config = ReverseModeConfig::default();
@@ -26,7 +26,7 @@ fn debug_simple_gamma() {
     let compiled = slice.compile(graph).expect("Failed to compile");
 
     // Test at various points
-    for unconstrained_x in [-2.0, -1.0, 0.0, 1.0, 2.0] {
+    for unconstrained_x in [-2.0f64, -1.0, 0.0, 1.0, 2.0] {
         let params = vec![unconstrained_x];
         let (log_prob, gradients) = compiled.compute(&params);
 

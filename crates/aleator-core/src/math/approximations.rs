@@ -108,7 +108,7 @@ pub fn fast_log(x: f64) -> f64 {
 
 /// Fast sigmoid function: 1 / (1 + exp(-x)).
 ///
-/// Uses fast_exp internally for improved performance while
+/// Uses `fast_exp` internally for improved performance while
 /// handling numerical stability for extreme values.
 #[inline]
 pub fn fast_sigmoid(x: f64) -> f64 {
@@ -174,7 +174,7 @@ pub fn fast_cos(x: f64) -> f64 {
     x.cos()
 }
 
-/// Fast power function x^y using fast_exp and fast_log.
+/// Fast power function x^y using `fast_exp` and `fast_log`.
 ///
 /// Computes x^y = exp(y * log(x)) using fast approximations.
 #[inline]

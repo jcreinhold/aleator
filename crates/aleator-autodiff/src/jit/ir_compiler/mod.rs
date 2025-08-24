@@ -24,10 +24,9 @@
 // All unsafe blocks now have comprehensive safety documentation
 
 mod analysis;
-mod log_prob_values;
+mod distributions;
 mod forward_mode;
 mod math;
-mod partials;
 mod reverse_mode;
 mod transforms;
 
@@ -39,7 +38,7 @@ use tracing::{debug, instrument, trace};
 
 use crate::jit::safe_ffi::JitFunction;
 
-use self::log_prob_values::ParameterInfo;
+use self::distributions::ParameterInfo;
 use crate::infrastructure::config::CompilerConfig;
 use crate::jit::native_bridge::{NativeFunctionIds, NativeFunctionRegistry};
 // StackSlotPool removed - Cranelift manages its own stack slots

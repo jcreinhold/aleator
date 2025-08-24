@@ -125,7 +125,7 @@ impl GradientExecutor {
             None
         };
 
-        let (log_prob, gradients) = crate::execution::thread_local::execute(graph, params)?;
+        let (log_prob, gradients) = super::thread_local::execute(graph, params)?;
 
         if let Some(start) = start_time {
             let elapsed = start.elapsed();

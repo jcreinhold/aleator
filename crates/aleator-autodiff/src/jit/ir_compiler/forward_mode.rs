@@ -16,8 +16,8 @@ use cranelift::prelude::*;
 use cranelift_module::Module;
 use fxhash::FxHashMap;
 
+use super::distributions;
 use super::math::{emit_cos_approx, emit_exp_approx, emit_log_approx, emit_sin_approx};
-use super::partials;
 use crate::jit::native_bridge::NativeFunctionIds;
 // StackSlotPool removed - Cranelift manages its own stack slots
 use crate::infrastructure::ir::{Graph, Node, NodeId, OpType};
@@ -282,131 +282,52 @@ fn emit_forward_operation(
             let deriv = builder.ins().fmul(sign, dx);
             (value, deriv)
         }
-        // Distribution observation operations
-        OpType::NormalObservationLogPdf { observed } => {
-            let mean = values[&inputs[0]];
-            let std = values[&inputs[1]];
-            let d_mean = derivatives[&inputs[0]];
-            let d_std = derivatives[&inputs[1]];
-
-            // Compute log PDF value inline
-            let observed_val = builder.ins().f64const(*observed);
-            let log_2pi = builder.ins().f64const(1.837_877_066_409_345_3);
-            let neg_half = builder.ins().f64const(-0.5);
-            let neg_half_log_2pi = builder.ins().fmul(neg_half, log_2pi);
-
-            let log_std = emit_log_approx(builder, std);
-            let neg_log_std = builder.ins().fneg(log_std);
-
-            let diff = builder.ins().fsub(observed_val, mean);
-            let normalized = builder.ins().fdiv(diff, std);
-            let normalized_sq = builder.ins().fmul(normalized, normalized);
-            let neg_half_normalized_sq = builder.ins().fmul(neg_half, normalized_sq);
-
-            let log_prob = builder.ins().fadd(neg_half_log_2pi, neg_log_std);
-            let value = builder.ins().fadd(log_prob, neg_half_normalized_sq);
-
-            // Compute derivative using shared partials
-            let (partial_mean, partial_std) =
-                partials::continuous::normal_observation_partials(builder, *observed, mean, std);
-            let deriv_mean = builder.ins().fmul(partial_mean, d_mean);
-            let deriv_std = builder.ins().fmul(partial_std, d_std);
-            let deriv = builder.ins().fadd(deriv_mean, deriv_std);
-
-            (value, deriv)
-        }
-        OpType::ExponentialObservationLogPdf { observed } => {
-            let rate = values[&inputs[0]];
-            let d_rate = derivatives[&inputs[0]];
-
-            // Compute log PDF value inline
-            let observed_val = builder.ins().f64const(*observed);
-            let log_rate = emit_log_approx(builder, rate);
-            let rate_times_x = builder.ins().fmul(rate, observed_val);
-            let neg_rate_times_x = builder.ins().fneg(rate_times_x);
-            let value = builder.ins().fadd(log_rate, neg_rate_times_x);
-
-            // Compute derivative using shared partial
-            let partial_rate = partials::continuous::exponential_observation_partials(builder, *observed, rate);
-            let deriv = builder.ins().fmul(partial_rate, d_rate);
-
-            (value, deriv)
-        }
-        OpType::UniformObservationLogPdf { observed } => {
-            let low = values[&inputs[0]];
-            let high = values[&inputs[1]];
-            let d_low = derivatives[&inputs[0]];
-            let d_high = derivatives[&inputs[1]];
-
-            // Compute log PDF value inline
-            let range = builder.ins().fsub(high, low);
-            let log_range = emit_log_approx(builder, range);
-            let value = builder.ins().fneg(log_range);
-
-            // Compute derivative using shared partials
-            let (partial_low, partial_high) =
-                partials::continuous::uniform_observation_partials(builder, *observed, low, high);
-            let deriv_low = builder.ins().fmul(partial_low, d_low);
-            let deriv_high = builder.ins().fmul(partial_high, d_high);
-            let deriv = builder.ins().fadd(deriv_low, deriv_high);
-
-            (value, deriv)
-        }
-
-        // Distribution sample operations
-        OpType::NormalSampleLogPdf => {
-            let param_value = values[&inputs[0]];
+        // Distribution operations
+        OpType::NormalLogPdf => {
+            let x = values[&inputs[0]];
             let mean = values[&inputs[1]];
             let std = values[&inputs[2]];
-            let d_param = derivatives[&inputs[0]];
+            let dx = derivatives[&inputs[0]];
             let d_mean = derivatives[&inputs[1]];
             let d_std = derivatives[&inputs[2]];
 
-            // Compute log PDF value inline (same as observation)
-            let log_2pi = builder.ins().f64const(1.837_877_066_409_345_3);
-            let neg_half = builder.ins().f64const(-0.5);
-            let neg_half_log_2pi = builder.ins().fmul(neg_half, log_2pi);
+            // Compute log PDF value
+            let value = distributions::continuous::Normal::log_pdf(builder, x, mean, std);
 
-            let log_std = emit_log_approx(builder, std);
-            let neg_log_std = builder.ins().fneg(log_std);
-
-            let diff = builder.ins().fsub(param_value, mean);
-            let normalized = builder.ins().fdiv(diff, std);
-            let normalized_sq = builder.ins().fmul(normalized, normalized);
-            let neg_half_normalized_sq = builder.ins().fmul(neg_half, normalized_sq);
-
-            let log_prob = builder.ins().fadd(neg_half_log_2pi, neg_log_std);
-            let value = builder.ins().fadd(log_prob, neg_half_normalized_sq);
-
-            // Compute derivative using shared partials
-            let (partial_param, partial_mean, partial_std) =
-                partials::continuous::normal_sample_partials(builder, param_value, mean, std);
-            let deriv_param = builder.ins().fmul(partial_param, d_param);
+            // Compute derivative using partials
+            let (partial_x, partial_mean, partial_std) =
+                distributions::continuous::Normal::partials(builder, x, mean, std);
+            let deriv_x = builder.ins().fmul(partial_x, dx);
             let deriv_mean = builder.ins().fmul(partial_mean, d_mean);
             let deriv_std = builder.ins().fmul(partial_std, d_std);
-            let deriv = builder.ins().fadd(deriv_param, deriv_mean);
+            let deriv = builder.ins().fadd(deriv_x, deriv_mean);
             let deriv = builder.ins().fadd(deriv, deriv_std);
 
             (value, deriv)
         }
-        OpType::ExponentialSampleLogPdf => {
-            let param_value = values[&inputs[0]];
+        OpType::ExponentialLogPdf => {
+            let x = values[&inputs[0]];
             let rate = values[&inputs[1]];
-            let d_param = derivatives[&inputs[0]];
+            let dx = derivatives[&inputs[0]];
             let d_rate = derivatives[&inputs[1]];
 
-            // Compute log PDF value inline
+            // For now, compute inline until Exponential is refactored
             let log_rate = emit_log_approx(builder, rate);
-            let rate_times_x = builder.ins().fmul(rate, param_value);
+            let rate_times_x = builder.ins().fmul(rate, x);
             let neg_rate_times_x = builder.ins().fneg(rate_times_x);
             let value = builder.ins().fadd(log_rate, neg_rate_times_x);
 
-            // Compute derivative using shared partials
-            let (partial_param, partial_rate) =
-                partials::continuous::exponential_sample_partials(builder, param_value, rate);
-            let deriv_param = builder.ins().fmul(partial_param, d_param);
+            // Compute derivative manually for now
+            // ∂log_pdf/∂x = -rate
+            let partial_x = builder.ins().fneg(rate);
+            // ∂log_pdf/∂rate = 1/rate - x
+            let one = builder.ins().f64const(1.0);
+            let one_over_rate = builder.ins().fdiv(one, rate);
+            let partial_rate = builder.ins().fsub(one_over_rate, x);
+
+            let deriv_x = builder.ins().fmul(partial_x, dx);
             let deriv_rate = builder.ins().fmul(partial_rate, d_rate);
-            let deriv = builder.ins().fadd(deriv_param, deriv_rate);
+            let deriv = builder.ins().fadd(deriv_x, deriv_rate);
 
             (value, deriv)
         }

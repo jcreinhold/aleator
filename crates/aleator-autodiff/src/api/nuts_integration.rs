@@ -138,8 +138,7 @@ mod tests {
         );
 
         // Mark sum as output
-        #[allow(deprecated)]
-        graph.add_output(sum);
+        graph.mark_as_direct_output(sum);
 
         (graph, 2)
     }
