@@ -37,7 +37,7 @@ impl Weibull {
 
     /// Compute all partial derivatives for Weibull distribution.
     ///
-    /// Returns (∂log_pdf/∂x, ∂log_pdf/∂shape, ∂log_pdf/∂scale)
+    /// Returns (∂`log_pdf/∂x`, ∂`log_pdf/∂shape`, ∂`log_pdf/∂scale`)
     pub fn partials(builder: &mut FunctionBuilder, x: Value, shape: Value, scale: Value) -> (Value, Value, Value) {
         let x_over_lambda = builder.ins().fdiv(x, scale);
         let log_x_over_lambda = emit_log_approx(builder, x_over_lambda);

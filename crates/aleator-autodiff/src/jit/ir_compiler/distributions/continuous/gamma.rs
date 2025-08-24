@@ -40,7 +40,7 @@ impl Gamma {
 
     /// Compute all partial derivatives for Gamma distribution.
     ///
-    /// Returns (∂log_pdf/∂x, ∂log_pdf/∂shape, ∂log_pdf/∂rate)
+    /// Returns (∂`log_pdf/∂x`, ∂`log_pdf/∂shape`, ∂`log_pdf/∂rate`)
     pub fn partials(builder: &mut FunctionBuilder, x: Value, shape: Value, rate: Value) -> (Value, Value, Value) {
         let one = builder.ins().f64const(1.0);
         let shape_minus_1 = builder.ins().fsub(shape, one);

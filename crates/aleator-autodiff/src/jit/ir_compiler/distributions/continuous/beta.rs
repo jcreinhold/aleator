@@ -52,7 +52,7 @@ impl Beta {
 
     /// Compute all partial derivatives for Beta distribution.
     ///
-    /// Returns (∂log_pdf/∂x, ∂log_pdf/∂alpha, ∂log_pdf/∂beta)
+    /// Returns (∂`log_pdf/∂x`, ∂`log_pdf/∂alpha`, ∂`log_pdf/∂beta`)
     pub fn partials(builder: &mut FunctionBuilder, x: Value, alpha: Value, beta: Value) -> (Value, Value, Value) {
         let one = builder.ins().f64const(1.0);
         let epsilon = builder.ins().f64const(1e-10);

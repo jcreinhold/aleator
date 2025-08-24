@@ -17,7 +17,7 @@ use crate::infrastructure::ir::NodeId;
 ///
 /// In reverse-mode AD, a node may contribute to the final output through
 /// multiple paths. The chain rule requires summing all these contributions.
-/// We use a HashMap rather than pre-allocated arrays because computation
+/// We use a `HashMap` rather than pre-allocated arrays because computation
 /// graphs often have sparse connectivity.
 ///
 /// # Mathematical Foundation

@@ -32,7 +32,7 @@ impl Laplace {
 
     /// Compute all partial derivatives for Laplace distribution.
     ///
-    /// Returns (∂log_pdf/∂x, ∂log_pdf/∂location, ∂log_pdf/∂scale)
+    /// Returns (∂`log_pdf/∂x`, ∂`log_pdf/∂location`, ∂`log_pdf/∂scale`)
     pub fn partials(builder: &mut FunctionBuilder, x: Value, location: Value, scale: Value) -> (Value, Value, Value) {
         let diff = builder.ins().fsub(x, location);
 

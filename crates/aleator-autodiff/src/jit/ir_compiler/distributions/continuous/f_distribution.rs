@@ -57,7 +57,7 @@ impl FDistribution {
 
     /// Compute all partial derivatives for F-distribution.
     ///
-    /// Returns (∂log_pdf/∂x, ∂log_pdf/∂df1, ∂log_pdf/∂df2)
+    /// Returns (∂`log_pdf/∂x`, ∂`log_pdf/∂df1`, ∂`log_pdf/∂df2`)
     pub fn partials(builder: &mut FunctionBuilder, x: Value, df1: Value, df2: Value) -> (Value, Value, Value) {
         let half = builder.ins().f64const(0.5);
         let one = builder.ins().f64const(1.0);

@@ -19,7 +19,7 @@ use std::cell::RefCell;
 
 use crate::compilation::CompilationGraph;
 use crate::infrastructure::errors::AutodiffError;
-use crate::jit::{OwnedJitFunction, compile_graph, execute_function};
+use crate::jit::{OwnedJitFunction, compile_graph, compile_graph_forward, execute_function};
 
 thread_local! {
     /// Thread-local executor instance.
@@ -30,9 +30,13 @@ thread_local! {
 
 /// Thread-local executor that caches JIT-compiled functions.
 struct ThreadLocalExecutor {
-    /// Cache mapping graph hash to compiled function.
+    /// Cache mapping graph hash to compiled function (reverse mode).
     /// Each thread compiles once per unique graph.
     cache: FxHashMap<u64, OwnedJitFunction>,
+
+    /// Cache mapping graph hash to compiled function (forward mode).
+    /// Separate cache for forward mode functions.
+    forward_cache: FxHashMap<u64, OwnedJitFunction>,
 
     /// Statistics for monitoring performance.
     stats: ExecutorStats,
@@ -59,6 +63,7 @@ impl ThreadLocalExecutor {
     fn new() -> Self {
         Self {
             cache: FxHashMap::default(),
+            forward_cache: FxHashMap::default(),
             stats: ExecutorStats::default(),
         }
     }
@@ -113,22 +118,80 @@ impl ThreadLocalExecutor {
         Ok(result)
     }
 
+    /// Execute a computation graph with forward-mode differentiation.
+    ///
+    /// Similar to `execute_internal` but compiles with forward mode.
+    fn execute_forward_internal(
+        &mut self,
+        graph: &CompilationGraph,
+        params: &[f64],
+    ) -> Result<(f64, Vec<f64>), AutodiffError> {
+        // Get cached function or compile
+        let hash = graph.content_hash();
+
+        // Try to use cached function first (from forward cache)
+        if let Some(func) = self.forward_cache.get(&hash) {
+            // Found in cache
+            self.stats.cache_hits += 1;
+            self.stats.executions += 1;
+
+            let cache_size = self.forward_cache.len();
+            tracing::trace!(
+                hash = hash,
+                thread_id = ?std::thread::current().id(),
+                execution_number = self.stats.executions,
+                cache_size = cache_size,
+                mode = "forward",
+                "Executing cached JIT function (forward mode)"
+            );
+
+            return execute_function(func, params);
+        }
+
+        // Need to compile
+        self.stats.cache_misses += 1;
+        self.stats.compilations += 1;
+
+        tracing::debug!(
+            hash = hash,
+            thread_id = ?std::thread::current().id(),
+            compilation_number = self.stats.compilations,
+            mode = "forward",
+            "Compiling new JIT function for this thread (forward mode)"
+        );
+
+        // Compile the graph with forward mode
+        let func = compile_graph_forward(graph)?;
+
+        // Execute it
+        let result = execute_function(&func, params)?;
+
+        // Cache it for next time
+        self.forward_cache.insert(hash, func);
+        self.stats.executions += 1;
+
+        Ok(result)
+    }
+
     /// Clear the cache, freeing all compiled functions.
     ///
     /// This is useful for testing or when memory pressure is high.
     fn clear_cache(&mut self) {
-        let count = self.cache.len();
+        let reverse_count = self.cache.len();
+        let forward_count = self.forward_cache.len();
         self.cache.clear();
+        self.forward_cache.clear();
 
         tracing::info!(
             thread_id = ?std::thread::current().id(),
-            functions_freed = count,
+            reverse_functions_freed = reverse_count,
+            forward_functions_freed = forward_count,
             "Cleared thread-local JIT cache"
         );
     }
 }
 
-/// Execute a computation graph with thread-local caching.
+/// Execute a computation graph with thread-local caching (reverse mode).
 ///
 /// This is the main entry point for JIT execution. It ensures that:
 /// - Each thread compiles each unique model exactly once
@@ -144,8 +207,39 @@ impl ThreadLocalExecutor {
 ///
 /// This function is thread-safe because each thread has its own
 /// executor instance. No synchronization is needed.
+///
+/// # Errors
+///
+/// Returns `AutodiffError` if:
+/// - Parameters length doesn't match the graph's expected parameter count
+/// - JIT compilation fails on first execution
+/// - Numerical errors occur during gradient computation
 pub fn execute(graph: &CompilationGraph, params: &[f64]) -> Result<(f64, Vec<f64>), AutodiffError> {
     EXECUTOR.with(|executor| executor.borrow_mut().execute_internal(graph, params))
+}
+
+/// Execute a computation graph with thread-local caching (forward mode).
+///
+/// Similar to `execute` but uses forward-mode differentiation.
+///
+/// # Performance
+///
+/// First execution in a thread: ~1ms (compilation)
+/// Subsequent executions: ~1μs (cached execution)
+///
+/// # Thread Safety
+///
+/// This function is thread-safe because each thread has its own
+/// executor instance. No synchronization is needed.
+///
+/// # Errors
+///
+/// Returns `AutodiffError` if:
+/// - Parameters length doesn't match the graph's expected parameter count
+/// - JIT compilation fails on first execution
+/// - Numerical errors occur during gradient computation
+pub fn execute_forward(graph: &CompilationGraph, params: &[f64]) -> Result<(f64, Vec<f64>), AutodiffError> {
+    EXECUTOR.with(|executor| executor.borrow_mut().execute_forward_internal(graph, params))
 }
 
 /// Clear the thread-local cache.

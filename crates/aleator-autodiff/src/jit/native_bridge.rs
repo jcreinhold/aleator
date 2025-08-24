@@ -14,6 +14,7 @@ use cranelift_module::{FuncId, Linkage, Module};
 use fxhash::FxHashMap;
 
 /// Function IDs for native transform functions registered in the JIT module.
+#[allow(dead_code)] // Reserved for future SIMD optimizations
 pub struct NativeFunctionIds {
     /// exp(x) -> f64
     pub exp_fast: FuncId,
@@ -128,6 +129,10 @@ mod wrappers {
     /// - No other threads are accessing the arrays during this call
     pub extern "C" fn aleator_exp_batch(inputs: *const f64, outputs: *mut f64, count: usize) {
         // Use safety helper to validate pointers and create safe slices
+        // SAFETY: Caller guarantees:
+        // - inputs and outputs are valid, aligned pointers to arrays of `count` f64 values
+        // - The arrays don't overlap and no concurrent access occurs
+        // - safe_pointer_operation validates alignment and null checks before access
         let result = unsafe {
             safe_pointer_operation(inputs, outputs, count, |input_slice, output_slice| {
                 #[cfg(feature = "simd")]
@@ -160,6 +165,10 @@ mod wrappers {
     /// - No other threads are accessing the arrays during this call
     pub extern "C" fn aleator_sigmoid_batch(inputs: *const f64, outputs: *mut f64, count: usize) {
         // Use safety helper to validate pointers and create safe slices
+        // SAFETY: Caller guarantees:
+        // - inputs and outputs are valid, aligned pointers to arrays of `count` f64 values
+        // - The arrays don't overlap and no concurrent access occurs
+        // - safe_pointer_operation validates alignment and null checks before access
         let result = unsafe {
             safe_pointer_operation(inputs, outputs, count, |input_slice, output_slice| {
                 #[cfg(feature = "simd")]

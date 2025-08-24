@@ -41,7 +41,7 @@ impl HalfCauchy {
 
     /// Compute all partial derivatives for Half-Cauchy distribution.
     ///
-    /// Returns (∂log_pdf/∂x, ∂log_pdf/∂scale)
+    /// Returns (∂`log_pdf/∂x`, ∂`log_pdf/∂scale`)
     pub fn partials(builder: &mut FunctionBuilder, x: Value, scale: Value) -> (Value, Value) {
         let normalized = builder.ins().fdiv(x, scale);
         let normalized_sq = builder.ins().fmul(normalized, normalized);

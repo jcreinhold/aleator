@@ -66,9 +66,8 @@ pub struct ReverseModeAlgorithm {
     config: ReverseModeConfig,
     tracer: GraphTracer,
     optimizer: GraphOptimizer,
+    #[allow(dead_code)] // Reserved for future batch execution features
     executor: GradientExecutor,
-    // JitCompiler removed - compilation now handled through GradientExecutor
-    // cache removed - dangerous Arc<CompiledFunction> eliminated
 }
 
 impl ReverseModeAlgorithm {
@@ -87,15 +86,11 @@ impl ReverseModeAlgorithm {
             enable_profiling: false,
         };
 
-        // Cache removed for safety
-
         Self {
             config,
             tracer: GraphTracer::new(),
             optimizer: GraphOptimizer::with_config(optimizer_config),
             executor: GradientExecutor::with_config(exec_config),
-            // JitCompiler removed - compilation now handled through GradientExecutor
-            // cache removed
         }
     }
 }

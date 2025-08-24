@@ -61,7 +61,7 @@ impl StudentT {
 
     /// Compute all partial derivatives for Student's t-distribution.
     ///
-    /// Returns (∂log_pdf/∂x, ∂log_pdf/∂df, ∂log_pdf/∂location, ∂log_pdf/∂scale)
+    /// Returns (∂`log_pdf/∂x`, ∂`log_pdf/∂df`, ∂`log_pdf/∂location`, ∂`log_pdf/∂scale`)
     pub fn partials(
         builder: &mut FunctionBuilder,
         x: Value,

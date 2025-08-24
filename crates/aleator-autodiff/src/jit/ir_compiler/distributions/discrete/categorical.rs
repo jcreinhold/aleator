@@ -14,8 +14,9 @@ pub struct Categorical;
 
 impl Categorical {
     /// Compute log probability for Categorical distribution.
-    /// Log PMF: log(p_k) where k is the observed category
+    /// Log PMF: `log(p_k)` where k is the observed category
     /// For simplicity, we assume x encodes the index and params contains probabilities
+    #[allow(clippy::branches_sharing_code)]
     pub fn log_pdf(builder: &mut FunctionBuilder, _x: Value, probs: &[Value]) -> Value {
         // In a real implementation, we'd index into the probability array
         // For now, we'll use a simplified version that assumes single probability
@@ -24,7 +25,7 @@ impl Categorical {
             let p = probs[0];
             emit_log_approx(builder, p)
         } else {
-            // For multiple categories, we'd need to index based on value
+            // TODO: For multiple categories, we'd need to index based on value
             // This is a simplified implementation
             let p = probs[0]; // Placeholder - would need proper indexing
             emit_log_approx(builder, p)
@@ -33,8 +34,8 @@ impl Categorical {
 
     /// Compute all partial derivatives for Categorical distribution.
     ///
-    /// Returns (∂log_pmf/∂x, ∂log_pmf/∂p_0, ∂log_pmf/∂p_1, ...)
-    /// Note: For discrete distributions, ∂log_pmf/∂x is 0 since x is discrete
+    /// Returns (∂`log_pmf/∂x`, ∂`log_pmf/∂p_0`, ∂`log_pmf/∂p_1`, ...)
+    /// Note: For discrete distributions, ∂`log_pmf/∂x` is 0 since x is discrete
     pub fn partials(builder: &mut FunctionBuilder, _x: Value, probs: &[Value]) -> (Value, Vec<Value>) {
         let zero = builder.ins().f64const(0.0);
         let one = builder.ins().f64const(1.0);

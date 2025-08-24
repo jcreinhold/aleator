@@ -8,6 +8,8 @@
 //! for most numerical algorithms while being much faster than standard library
 //! implementations.
 
+#![allow(clippy::arithmetic_side_effects)]
+
 /// Fast exponential with ~1e-6 relative error.
 ///
 /// Uses range reduction and Padé approximation for maximum speed
@@ -178,6 +180,7 @@ pub fn fast_cos(x: f64) -> f64 {
 ///
 /// Computes x^y = exp(y * log(x)) using fast approximations.
 #[inline]
+#[allow(clippy::float_cmp)]
 pub fn fast_pow(x: f64, y: f64) -> f64 {
     if x <= 0.0 {
         if x == 0.0 {

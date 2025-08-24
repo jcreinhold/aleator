@@ -26,8 +26,8 @@ impl DiscreteUniform {
 
     /// Compute all partial derivatives for Discrete Uniform distribution.
     ///
-    /// Returns (∂log_pmf/∂x, ∂log_pmf/∂low, ∂log_pmf/∂high)
-    /// Note: For discrete distributions, ∂log_pmf/∂x is 0 since x is discrete
+    /// Returns (∂`log_pmf/∂x`, ∂`log_pmf/∂low`, ∂`log_pmf/∂high`)
+    /// Note: For discrete distributions, ∂`log_pmf/∂x` is 0 since x is discrete
     pub fn partials(builder: &mut FunctionBuilder, _x: Value, low: Value, high: Value) -> (Value, Value, Value) {
         let zero = builder.ins().f64const(0.0);
         let one = builder.ins().f64const(1.0);

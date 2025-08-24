@@ -11,7 +11,7 @@ use fastrand::Rng;
 use tracing::{debug, trace};
 
 /// Default parameters for step size finding.
-const DEFAULT_INITIAL_GUESS: f64 = 1.0;
+const DEFAULT_INITIAL_GUESS: f64 = 0.1;
 /// Target acceptance probability for step size finding.
 /// We use 0.8 (80%) following numpyro, which is more conservative than the
 /// traditional 0.5 and aligns well with NUTS's own 80% target during sampling.

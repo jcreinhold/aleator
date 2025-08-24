@@ -40,7 +40,7 @@ impl InverseGamma {
 
     /// Compute all partial derivatives for Inverse Gamma distribution.
     ///
-    /// Returns (∂log_pdf/∂x, ∂log_pdf/∂shape, ∂log_pdf/∂scale)
+    /// Returns (∂`log_pdf/∂x`, ∂`log_pdf/∂shape`, ∂`log_pdf/∂scale`)
     pub fn partials(builder: &mut FunctionBuilder, x: Value, shape: Value, scale: Value) -> (Value, Value, Value) {
         let one = builder.ins().f64const(1.0);
         let shape_plus_1 = builder.ins().fadd(shape, one);

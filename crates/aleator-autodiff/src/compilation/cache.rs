@@ -163,7 +163,7 @@ impl CacheStatistics {
     }
 }
 
-/// Smart compilation cache for safe sharing of compilation results.
+/// Compilation cache for safe sharing of compilation results.
 ///
 /// This cache stores `CompilationGraph` objects (pure data) instead of
 /// JIT function pointers, eliminating the memory corruption vector that
@@ -182,7 +182,7 @@ impl CacheStatistics {
 /// - **Fast JIT from cache**: ~10x faster than full compilation
 /// - **Intelligent eviction**: Keeps expensive compilations longer
 #[derive(Debug)]
-pub struct SmartCompilationCache {
+pub struct CompilationCache {
     /// The underlying weighted LRU cache
     cache: RwLock<WeightedLruCache<ModelSignature, Arc<CompilationGraph>>>,
 
@@ -196,7 +196,7 @@ pub struct SmartCompilationCache {
     last_maintenance: RwLock<Instant>,
 }
 
-impl SmartCompilationCache {
+impl CompilationCache {
     /// Create a new smart compilation cache with default configuration.
     pub fn new() -> Self {
         Self::with_config(CacheConfig::default())
@@ -477,7 +477,7 @@ impl SmartCompilationCache {
     }
 }
 
-impl Default for SmartCompilationCache {
+impl Default for CompilationCache {
     fn default() -> Self {
         Self::new()
     }
@@ -527,7 +527,7 @@ mod tests {
 
     #[test]
     fn test_cache_basic_operations() {
-        let cache = SmartCompilationCache::new();
+        let cache = CompilationCache::new();
 
         // Cache should start empty
         assert_eq!(cache.len(), 0);
@@ -566,7 +566,7 @@ mod tests {
             max_weight: 5500.0, // Just enough for the two heaviest
             ..CacheConfig::default()
         };
-        let cache = SmartCompilationCache::with_config(config);
+        let cache = CompilationCache::with_config(config);
 
         // Insert first graph
         assert!(cache.insert(graph1));
@@ -592,7 +592,7 @@ mod tests {
             max_weight: actual_weight * 2.5, // Allow 2.5 graphs worth of weight
             ..CacheConfig::default()
         };
-        let cache = SmartCompilationCache::with_config(config);
+        let cache = CompilationCache::with_config(config);
 
         // Insert graphs that will eventually exceed weight limit
         let graph1 = create_test_compilation_graph(1, 200.0);
@@ -617,7 +617,7 @@ mod tests {
             enable_statistics: true,
             ..CacheConfig::default()
         };
-        let cache = SmartCompilationCache::with_config(config);
+        let cache = CompilationCache::with_config(config);
 
         let graph = create_test_compilation_graph(12345, 50.0);
         let signature = graph.signature().clone();
@@ -638,7 +638,7 @@ mod tests {
 
     #[test]
     fn test_cache_clear() {
-        let cache = SmartCompilationCache::new();
+        let cache = CompilationCache::new();
 
         let graph = create_test_compilation_graph(12345, 50.0);
         cache.insert(graph);
@@ -651,7 +651,7 @@ mod tests {
 
     #[test]
     fn test_cache_remove() {
-        let cache = SmartCompilationCache::new();
+        let cache = CompilationCache::new();
 
         let graph = create_test_compilation_graph(12345, 50.0);
         let signature = graph.signature().clone();
@@ -665,15 +665,15 @@ mod tests {
 
     #[test]
     fn test_cache_config_presets() {
-        let prod_cache = SmartCompilationCache::production();
+        let prod_cache = CompilationCache::production();
         assert_eq!(prod_cache.config().max_entries, 50);
         assert!(!prod_cache.config().enable_tracing);
 
-        let dev_cache = SmartCompilationCache::development();
+        let dev_cache = CompilationCache::development();
         assert_eq!(dev_cache.config().max_entries, 200);
         assert!(dev_cache.config().enable_tracing);
 
-        let bench_cache = SmartCompilationCache::benchmarking();
+        let bench_cache = CompilationCache::benchmarking();
         assert_eq!(bench_cache.config().max_entries, 1000);
         assert!(!bench_cache.config().enable_statistics);
     }
@@ -686,14 +686,14 @@ mod tests {
             eviction_policy: EvictionPolicy::LeastRecentlyUsed,
             ..CacheConfig::default()
         };
-        let lru_cache = SmartCompilationCache::with_config(lru_config);
+        let lru_cache = CompilationCache::with_config(lru_config);
 
         let weight_config = CacheConfig {
             max_entries: 2,
             eviction_policy: EvictionPolicy::WeightPriority,
             ..CacheConfig::default()
         };
-        let weight_cache = SmartCompilationCache::with_config(weight_config);
+        let weight_cache = CompilationCache::with_config(weight_config);
 
         // Both should work with their respective policies
         let graph1 = create_test_compilation_graph(1, 100.0);

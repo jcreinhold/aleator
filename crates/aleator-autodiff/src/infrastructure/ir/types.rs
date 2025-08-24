@@ -79,7 +79,7 @@ impl Constraint {
     /// # Numerical Stability
     ///
     /// - For Positive: Clamps log output to avoid -∞
-    /// - For UnitInterval: Clamps input to (ε, 1-ε) to avoid ±∞ in logit
+    /// - For `UnitInterval`: Clamps input to (ε, 1-ε) to avoid ±∞ in logit
     pub fn inverse_transform(&self, constrained: f64) -> f64 {
         match self {
             Self::Unconstrained => constrained,
@@ -111,7 +111,7 @@ pub enum Distribution {
 }
 
 /// Operation types in the computation graph.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OpType {
     // Unary operations
     /// Negation: -x

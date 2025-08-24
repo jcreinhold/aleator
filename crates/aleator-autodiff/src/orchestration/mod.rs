@@ -9,4 +9,4 @@ pub mod service;
 
 pub use adaptive_safety::AdaptiveSafetyConfig;
 pub use pipeline::{CompilationPipeline, PipelineConfig, PipelineStatistics, RetryConfig};
-pub use service::{CompiledModel, SafeCompilationService, ServiceError};
+pub use service::{CompilationService, CompiledModel, DifferentiationMode, ServiceError};

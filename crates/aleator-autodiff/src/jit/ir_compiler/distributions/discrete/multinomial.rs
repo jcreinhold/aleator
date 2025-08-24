@@ -46,8 +46,8 @@ impl Multinomial {
 
     /// Compute all partial derivatives for Multinomial distribution.
     ///
-    /// Returns (∂log_pmf/∂x, ∂log_pmf/∂n, ∂log_pmf/∂p_0, ∂log_pmf/∂p_1, ...)
-    /// Note: For discrete distributions, ∂log_pmf/∂x is 0 since x is discrete
+    /// Returns (∂`log_pmf/∂x`, ∂`log_pmf/∂n`, ∂`log_pmf/∂p_0`, ∂`log_pmf/∂p_1`, ...)
+    /// Note: For discrete distributions, ∂`log_pmf/∂x` is 0 since x is discrete
     pub fn partials(
         builder: &mut FunctionBuilder,
         counts: &[Value],

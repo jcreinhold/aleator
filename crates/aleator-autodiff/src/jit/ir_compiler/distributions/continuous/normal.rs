@@ -41,7 +41,7 @@ impl Normal {
 
     /// Compute all partial derivatives for Normal distribution.
     ///
-    /// Returns (∂log_pdf/∂x, ∂log_pdf/∂mean, ∂log_pdf/∂std)
+    /// Returns (∂`log_pdf/∂x`, ∂`log_pdf/∂mean`, ∂`log_pdf/∂std`)
     pub fn partials(builder: &mut FunctionBuilder, x: Value, mean: Value, std: Value) -> (Value, Value, Value) {
         let diff = builder.ins().fsub(x, mean);
         let std_sq = builder.ins().fmul(std, std);

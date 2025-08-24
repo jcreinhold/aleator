@@ -13,6 +13,9 @@ use tracing::debug;
 use super::math::emit_log_approx;
 use crate::infrastructure::ir::{Constraint, Graph, NodeId};
 use crate::jit::native_bridge::NativeFunctionIds;
+// TODO: Use these safety helpers when we can emit runtime checks in Cranelift IR
+#[allow(unused_imports)]
+use crate::jit::safety_helpers::{verify_simd_alignment, verify_vectorized_bounds};
 
 /// Describes a contiguous run of parameters with the same constraint.
 #[derive(Debug, Clone)]

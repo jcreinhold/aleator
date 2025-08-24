@@ -16,7 +16,7 @@ pub struct Binomial;
 impl Binomial {
     /// Compute log probability for Binomial distribution.
     /// Log PMF: log(C(n,k)) + k*log(p) + (n-k)*log(1-p)
-    /// where C(n,k) = n!/(k!(n-k)!) = exp(log_gamma(n+1) - log_gamma(k+1) - log_gamma(n-k+1))
+    /// where C(n,k) = n!/(k!(n-k)!) = `exp(log_gamma(n+1)` - `log_gamma(k+1)` - log_gamma(n-k+1))
     pub fn log_pdf(builder: &mut FunctionBuilder, x: Value, n: Value, p: Value) -> Value {
         let one = builder.ins().f64const(1.0);
 
@@ -47,8 +47,8 @@ impl Binomial {
 
     /// Compute all partial derivatives for Binomial distribution.
     ///
-    /// Returns (∂log_pmf/∂x, ∂log_pmf/∂n, ∂log_pmf/∂p)
-    /// Note: For discrete distributions, ∂log_pmf/∂x is 0 since x is discrete
+    /// Returns (∂`log_pmf/∂x`, ∂`log_pmf/∂n`, ∂`log_pmf/∂p`)
+    /// Note: For discrete distributions, ∂`log_pmf/∂x` is 0 since x is discrete
     pub fn partials(builder: &mut FunctionBuilder, x: Value, n: Value, p: Value) -> (Value, Value, Value) {
         let zero = builder.ins().f64const(0.0);
         let one = builder.ins().f64const(1.0);

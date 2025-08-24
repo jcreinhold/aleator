@@ -98,11 +98,6 @@ impl OwnedJitFunction {
 
         Ok((log_prob, gradients))
     }
-
-    /// Get the number of parameters this function expects.
-    pub(crate) fn param_count(&self) -> usize {
-        self.param_count
-    }
 }
 
 impl Drop for OwnedJitFunction {

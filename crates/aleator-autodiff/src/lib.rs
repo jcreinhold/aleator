@@ -79,7 +79,7 @@ pub mod jit; // All unsafe code isolated here
 pub mod orchestration; // High-level orchestration
 
 // Public API exports (maintaining compatibility)
-pub use api::{ExecutionMode, GradientContext, GradientEngine, TrackedValue};
+pub use api::{ExecutionMode, GradientComputer, GradientContext, GradientEngine, TrackedValue};
 pub use infrastructure::{AutodiffError, AutodiffResult};
 
 // Re-export commonly used items from submodules
@@ -87,8 +87,9 @@ pub use infrastructure::stats::SufficientStats;
 
 // Export reverse mode components for external integration
 pub use api::reverse_mode::{ReverseModeAlgorithm, ReverseModeConfig};
-pub use compilation::{GraphOptimizer, GraphTracer};
+pub use compilation::{CompilationGraph, GraphOptimizer, GraphTracer};
 pub use execution::GradientExecutor;
+pub use orchestration::{CompilationService, DifferentiationMode, ServiceError};
 // Note: JIT functionality is now internal only via thread-local execution
 
 // Re-export continuous distribution types

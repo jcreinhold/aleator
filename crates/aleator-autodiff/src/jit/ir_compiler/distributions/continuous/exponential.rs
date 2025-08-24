@@ -25,7 +25,7 @@ impl Exponential {
 
     /// Compute all partial derivatives for Exponential distribution.
     ///
-    /// Returns (∂log_pdf/∂x, ∂log_pdf/∂rate)
+    /// Returns (∂`log_pdf/∂x`, ∂`log_pdf/∂rate`)
     pub fn partials(builder: &mut FunctionBuilder, x: Value, rate: Value) -> (Value, Value) {
         // ∂log_pdf/∂x = -rate
         let dx = builder.ins().fneg(rate);

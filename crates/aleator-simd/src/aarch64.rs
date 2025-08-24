@@ -293,7 +293,7 @@ pub unsafe fn sigmoid_with_jacobian_neon(inputs: &[f64], values: &mut [f64], jac
         let remainder_val = chunks_val.remainder();
         let remainder_jac = chunks_jac.into_remainder();
 
-        for ((&val, jac), &remainder_v) in remainder_val
+        for ((_, jac), &remainder_v) in remainder_val
             .iter()
             .zip(remainder_jac.iter_mut())
             .zip(remainder_val.iter())

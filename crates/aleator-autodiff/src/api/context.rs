@@ -481,10 +481,7 @@ impl GradientContext {
                         "Uniform" => OpType::UniformLogPdf,
                         "Exponential" => OpType::ExponentialLogPdf,
                         _ => {
-                            return Err(AutodiffError::Trace(format!(
-                                "Unknown distribution type: {}",
-                                dist_type
-                            )));
+                            return Err(AutodiffError::Trace(format!("Unknown distribution type: {dist_type}")));
                         }
                     };
 

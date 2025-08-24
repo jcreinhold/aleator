@@ -7,6 +7,8 @@
 use std::marker::PhantomData;
 use std::ptr::NonNull;
 
+use crate::jit::safety_helpers::safe_function_transmute;
+
 /// Type-safe wrapper for JIT-compiled gradient functions.
 ///
 /// This wrapper encapsulates a JIT function pointer with compile-time
@@ -89,7 +91,9 @@ impl JitFunction {
         // 4. The JIT code was compiled with the correct signature
         // 5. Memory barrier ensures proper ordering
         let result = unsafe {
-            let f: unsafe extern "C" fn(*const f64, *mut f64) -> f64 = std::mem::transmute(self.ptr.as_ptr());
+            // Use safety helper for function pointer transmutation
+            let f: unsafe extern "C" fn(*const f64, *mut f64) -> f64 =
+                safe_function_transmute(self.ptr.as_ptr()).expect("JIT function pointer should be valid");
 
             tracing::trace!("About to call JIT function");
             let result = f(params.as_ptr(), gradients.as_mut_ptr());
@@ -109,6 +113,8 @@ impl JitFunction {
     /// Get the raw function pointer.
     ///
     /// This is primarily for testing and debugging.
+    #[cfg(debug_assertions)]
+    #[allow(dead_code)]
     pub fn as_ptr(&self) -> *const u8 {
         self.ptr.as_ptr().cast_const()
     }

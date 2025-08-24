@@ -17,6 +17,7 @@
 /// # Errors
 ///
 /// Returns `SafetyError::SizeMismatch` if input and output slices have different lengths.
+#[allow(dead_code)] // Will be used when SIMD optimizations are fully integrated
 pub fn safe_vectorized_operation<F, const CHUNK_SIZE: usize>(
     input: &[f64],
     output: &mut [f64],
@@ -123,6 +124,7 @@ where
 /// # Errors
 ///
 /// Returns `SafetyError::NullPointer` if the code pointer is null.
+#[allow(dead_code)] // Already used in safe_ffi.rs but might show as unused due to module visibility
 pub unsafe fn safe_function_transmute<F>(code_ptr: *const u8) -> Result<F, SafetyError>
 where
     F: Copy,
@@ -168,6 +170,7 @@ where
 ///
 /// Returns `SafetyError::NullPointer` if the pointer is null.
 /// Returns `SafetyError::InvalidAlignment` if the pointer is not properly aligned.
+#[allow(dead_code)] // Will be used when SIMD runtime checks are added
 pub fn verify_simd_alignment(ptr: *const f64, required_alignment: usize) -> Result<(), SafetyError> {
     if ptr.is_null() {
         return Err(SafetyError::NullPointer);
@@ -192,6 +195,7 @@ pub fn verify_simd_alignment(ptr: *const f64, required_alignment: usize) -> Resu
 ///
 /// Returns `SafetyError::IndexOutOfBounds` if the start index is out of bounds.
 /// Returns `SafetyError::ChunkSizeExceedsBounds` if the operation would exceed array bounds.
+#[allow(dead_code)] // Will be used when SIMD runtime checks are added
 pub fn verify_vectorized_bounds(array_len: usize, start_index: usize, vector_size: usize) -> Result<(), SafetyError> {
     if start_index >= array_len {
         return Err(SafetyError::IndexOutOfBounds {
@@ -212,6 +216,7 @@ pub fn verify_vectorized_bounds(array_len: usize, start_index: usize, vector_siz
 
 /// Errors that can occur in safety helper functions.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(dead_code)] // These variants will be used when safety checks are fully integrated
 pub enum SafetyError {
     /// Null pointer detected where valid pointer required
     NullPointer,

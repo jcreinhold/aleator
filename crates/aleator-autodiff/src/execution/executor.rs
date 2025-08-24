@@ -3,21 +3,16 @@
 //! This module provides safe execution of compiled gradient functions
 //! with memory pooling and error handling.
 
-use std::cell::RefCell;
-
 use crate::compilation::CompilationGraph;
 use crate::infrastructure::errors::AutodiffError;
 
 /// Executes compiled gradient functions safely.
 ///
 /// The `GradientExecutor` manages:
-/// - Memory pooling for gradient computation
 /// - Numerical validation of results
 /// - Error recovery from execution failures
-/// - Safe interaction with JIT-compiled functions
+/// - Safe interaction with JIT-compiled functions via thread-local execution
 pub struct GradientExecutor {
-    /// Thread-local workspace for gradient computation.
-    workspace: RefCell<Workspace>,
     /// Configuration for execution.
     config: ExecutionConfig,
 }
@@ -43,44 +38,6 @@ impl Default for ExecutionConfig {
     }
 }
 
-/// Workspace for gradient computation.
-///
-/// This provides reusable memory for gradient computation
-/// to avoid allocations in the hot path.
-struct Workspace {
-    /// Pre-allocated gradient vector.
-    gradients: Vec<f64>,
-    /// Pre-allocated parameter copy.
-    params_copy: Vec<f64>,
-}
-
-impl Workspace {
-    /// Create a new workspace with specified capacity.
-    fn with_capacity(capacity: usize) -> Self {
-        Self {
-            gradients: Vec::with_capacity(capacity),
-            params_copy: Vec::with_capacity(capacity),
-        }
-    }
-
-    /// Reset the workspace for reuse.
-    fn reset(&mut self, size: usize) {
-        self.gradients.clear();
-        self.gradients.resize(size, 0.0);
-        self.params_copy.clear();
-    }
-
-    /// Ensure workspace has sufficient capacity.
-    fn ensure_capacity(&mut self, size: usize) {
-        if self.gradients.capacity() < size {
-            self.gradients.reserve(size - self.gradients.capacity());
-        }
-        if self.params_copy.capacity() < size {
-            self.params_copy.reserve(size - self.params_copy.capacity());
-        }
-    }
-}
-
 impl GradientExecutor {
     /// Create a new gradient executor with default configuration.
     pub fn new() -> Self {
@@ -89,10 +46,7 @@ impl GradientExecutor {
 
     /// Create a new gradient executor with specified configuration.
     pub fn with_config(config: ExecutionConfig) -> Self {
-        Self {
-            workspace: RefCell::new(Workspace::with_capacity(config.max_parameters)),
-            config,
-        }
+        Self { config }
     }
 
     /// Execute a compiled function to compute gradients.
@@ -112,11 +66,6 @@ impl GradientExecutor {
                 actual: params.len(),
             });
         }
-
-        // Prepare workspace
-        let mut workspace = self.workspace.borrow_mut();
-        workspace.ensure_capacity(params.len());
-        workspace.reset(params.len());
 
         // Execute using thread-local caching
         let start_time = if self.config.enable_profiling {
@@ -285,19 +234,6 @@ mod tests {
         assert!(!executor.config().check_numerics);
         assert_eq!(executor.config().max_parameters, 100);
         assert!(executor.config().enable_profiling);
-    }
-
-    #[test]
-    fn test_workspace_management() {
-        let mut workspace = Workspace::with_capacity(10);
-        assert!(workspace.gradients.capacity() >= 10);
-
-        workspace.reset(5);
-        assert_eq!(workspace.gradients.len(), 5);
-        assert!(workspace.gradients.iter().all(|&x| x == 0.0));
-
-        workspace.ensure_capacity(20);
-        assert!(workspace.gradients.capacity() >= 20);
     }
 
     #[test]

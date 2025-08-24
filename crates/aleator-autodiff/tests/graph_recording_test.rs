@@ -77,7 +77,7 @@ fn test_graph_recording_structure() {
                 operation_count += 1;
                 match op {
                     OpType::BetaLogPdf | OpType::GammaLogPdf => prior_count += 1,
-                    OpType::NormalLogPdf { .. } => observation_count += 1,
+                    OpType::NormalLogPdf => observation_count += 1,
                     _ => {}
                 }
             }
@@ -126,10 +126,7 @@ fn test_computation_pattern_marking() {
                 let node = graph.nodes.get(&term_id).expect("Log PDF term should exist in graph");
 
                 if let Node::Operation { op, .. } = node {
-                    let is_log_pdf = matches!(
-                        op,
-                        OpType::BetaLogPdf | OpType::GammaLogPdf | OpType::NormalLogPdf { .. }
-                    );
+                    let is_log_pdf = matches!(op, OpType::BetaLogPdf | OpType::GammaLogPdf | OpType::NormalLogPdf);
                     assert!(is_log_pdf, "Term should be a log PDF operation");
                 } else {
                     panic!("Log PDF term should be an operation node");

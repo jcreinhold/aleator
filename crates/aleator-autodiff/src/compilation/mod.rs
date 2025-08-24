@@ -9,7 +9,7 @@ pub mod graph;
 pub mod optimizer;
 pub mod trace;
 
-pub use cache::{CacheConfig, CacheStatistics, SmartCompilationCache as SmartCache};
+pub use cache::{CacheConfig, CacheStatistics, CompilationCache};
 pub use graph::{CompilationGraph, ComplexityScore, OptimizationMetadata};
 pub use optimizer::{GraphOptimizer, OptimizationStats, OptimizerConfig};
 pub use trace::{GraphTracer, OptimizationStats as TraceStats};

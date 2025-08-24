@@ -41,7 +41,7 @@ impl Lognormal {
 
     /// Compute all partial derivatives for Lognormal distribution.
     ///
-    /// Returns (∂log_pdf/∂x, ∂log_pdf/∂mu, ∂log_pdf/∂sigma)
+    /// Returns (∂`log_pdf/∂x`, ∂`log_pdf/∂mu`, ∂`log_pdf/∂sigma`)
     pub fn partials(builder: &mut FunctionBuilder, x: Value, mu: Value, sigma: Value) -> (Value, Value, Value) {
         let one = builder.ins().f64const(1.0);
 

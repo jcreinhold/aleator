@@ -4,7 +4,7 @@
 //! computation graphs into executable contexts with support for
 //! parallel compilation, background precompilation, and error recovery.
 
-use crate::compilation::SmartCache as SmartCompilationCache;
+use crate::compilation::CompilationCache;
 use crate::orchestration::adaptive_safety::AdaptiveSafetyConfig;
 // ExecutionContextPool removed - premature optimization
 use crate::compilation::CompilationGraph;
@@ -159,7 +159,7 @@ pub struct CompilationPipeline {
     /// Configuration for the pipeline.
     config: PipelineConfig,
     /// Smart compilation cache.
-    cache: Arc<SmartCompilationCache>,
+    cache: Arc<CompilationCache>,
     // context_pool removed - premature optimization
     /// Adaptive safety configuration.
     safety_config: Arc<AdaptiveSafetyConfig>,
@@ -175,7 +175,7 @@ impl CompilationPipeline {
             max_weight: config.cache_max_weight,
             ..Default::default()
         };
-        let cache = Arc::new(SmartCompilationCache::with_config(cache_config));
+        let cache = Arc::new(CompilationCache::with_config(cache_config));
 
         // context_pool removed - create fresh contexts as needed
 
@@ -314,7 +314,7 @@ impl CompilationPipeline {
             return;
         }
 
-        let cache = Arc::<SmartCompilationCache>::clone(&self.cache);
+        let cache = Arc::<CompilationCache>::clone(&self.cache);
 
         std::thread::spawn(move || {
             tracing::debug!("Starting background precompilation");

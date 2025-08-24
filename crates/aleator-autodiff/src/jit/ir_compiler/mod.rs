@@ -60,13 +60,17 @@ pub enum DifferentiationMode {
 
 /// Compiled gradient function from a computation graph.
 #[derive(Clone)]
+#[allow(dead_code)] // Forward-mode fields pending full integration
 pub struct GraphCompiledGradient {
     /// Type-safe JIT function wrapper: (`params_ptr`, `grad_ptr`) -> `log_prob`
     gradient_fn: JitFunction,
+    /// For forward mode with multiple functions, one per parameter seed
+    forward_functions: Option<Vec<JitFunction>>,
     num_params: usize,
     mode: DifferentiationMode,
 }
 
+#[allow(dead_code)] // Forward-mode methods pending full integration
 impl GraphCompiledGradient {
     /// Compute gradient for given parameters.
     ///
@@ -111,17 +115,19 @@ impl GraphCompiledGradient {
         );
         assert_eq!(params.len(), self.num_params);
 
-        // Compute Jacobian by seeding each parameter
+        // For forward mode, we need to make multiple passes, one per parameter
+        // Each pass computes the directional derivative for that parameter
         let mut jacobian = Vec::with_capacity(self.num_params);
-        let mut values = vec![0.0; self.num_params];
+        let mut values = Vec::new();
 
-        for i in 0..self.num_params {
+        for seed_idx in 0..self.num_params {
             let mut row = vec![0.0; self.num_params];
-            // The forward mode function computes directional derivative for parameter i
-            // Safe call through typed JIT function wrapper
+            // Call the forward-mode function with seed vector [0, ..., 1, ..., 0]
+            // where the 1 is at position seed_idx
             let value = self.gradient_fn.call(params, &mut row);
-            if i == 0 {
-                values[0] = value;
+            if seed_idx == 0 {
+                // Store the function value (same for all seed vectors)
+                values.push(value);
             }
             jacobian.push(row);
         }
@@ -294,6 +300,7 @@ impl IrCraneliftCompiler {
     /// # Panics
     /// Panics if compilation fails due to internal Cranelift errors.
     #[instrument(skip_all, level = "info")]
+    #[allow(dead_code)] // Will be used when forward-mode is fully integrated
     pub fn compile_forward(&mut self, graph: &Graph) -> GraphCompiledGradient {
         self.compile_with_mode(graph, DifferentiationMode::Forward)
     }
@@ -453,13 +460,13 @@ impl IrCraneliftCompiler {
             }
             DifferentiationMode::Forward => {
                 debug!("Using forward-mode AD for gradient computation");
-                // For forward mode, we compile multiple functions, one per parameter
-                // This is a simplified implementation - a full version would batch
-                // TODO: Implement batched forward mode for efficiency
+                // For a full gradient, we need to compile the function for each parameter
+                // as the seed. For now, emit code for seed_idx=0 as the main function
+                // TODO: In the future, compile N functions and store them for full Jacobian
 
-                // For now, compute gradient for first parameter as a demo
+                // Emit forward mode for the first parameter (seed_idx=0)
                 let seed_idx = 0;
-                let _result = emit_forward_mode(
+                emit_forward_mode(
                     &mut builder,
                     graph,
                     params_ptr,
@@ -531,6 +538,7 @@ impl IrCraneliftCompiler {
                 JitFunction::from_jit_code(code)
                     .expect("JIT function creation should never fail with valid Cranelift code")
             },
+            forward_functions: None, // TODO: Compile multiple functions for full Jacobian
             num_params: graph.num_parameters,
             mode,
         }

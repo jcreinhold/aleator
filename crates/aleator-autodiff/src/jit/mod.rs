@@ -55,7 +55,7 @@ pub(crate) fn compile_graph(graph: &CompilationGraph) -> Result<OwnedJitFunction
     let config = CompilerConfig::fast();
     let mut cranelift_compiler = ir_compiler::IrCraneliftCompiler::new(&config);
 
-    // Compile the graph directly
+    // Compile the graph directly (using reverse mode by default)
     let compiled_gradient = cranelift_compiler.compile(graph.ir_graph());
 
     // Get the JIT function and parameter count
@@ -80,4 +80,37 @@ pub(crate) fn compile_graph(graph: &CompilationGraph) -> Result<OwnedJitFunction
 /// are handled internally by `OwnedJitFunction`.
 pub(crate) fn execute_function(function: &OwnedJitFunction, params: &[f64]) -> Result<(f64, Vec<f64>), AutodiffError> {
     function.execute(params)
+}
+
+/// Compile a computation graph with forward-mode automatic differentiation.
+///
+/// This is useful for computing Jacobians when there are few inputs and many outputs.
+///
+/// # Safety
+///
+/// This function is completely safe to call. All unsafe JIT operations
+/// are encapsulated within the module.
+#[allow(dead_code)] // Forward-mode infrastructure ready but not yet integrated into public API
+pub(crate) fn compile_graph_forward(graph: &CompilationGraph) -> Result<OwnedJitFunction, AutodiffError> {
+    tracing::debug!(
+        graph_hash = graph.content_hash(),
+        "Compiling computation graph to JIT function with forward-mode AD"
+    );
+
+    // Create a fresh Cranelift compiler for this compilation
+    use crate::infrastructure::config::CompilerConfig;
+    let config = CompilerConfig::fast();
+    let mut cranelift_compiler = ir_compiler::IrCraneliftCompiler::new(&config);
+
+    // Compile the graph with forward mode
+    let compiled_gradient = cranelift_compiler.compile_forward(graph.ir_graph());
+
+    // Get the JIT function and parameter count
+    let jit_function = compiled_gradient.into_jit_function();
+    let param_count = graph.ir_graph().num_parameters;
+
+    // Extract the module from the compiler
+    let module = cranelift_compiler.into_module();
+
+    Ok(OwnedJitFunction::new(jit_function, module, param_count))
 }

@@ -29,7 +29,7 @@ impl Uniform {
 
     /// Compute all partial derivatives for Uniform distribution.
     ///
-    /// Returns (∂log_pdf/∂x, ∂log_pdf/∂low, ∂log_pdf/∂high)
+    /// Returns (∂`log_pdf/∂x`, ∂`log_pdf/∂low`, ∂`log_pdf/∂high`)
     pub fn partials(builder: &mut FunctionBuilder, _x: Value, low: Value, high: Value) -> (Value, Value, Value) {
         // ∂log_pdf/∂x = 0 (constant density within bounds)
         let dx = builder.ins().f64const(0.0);

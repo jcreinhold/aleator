@@ -604,6 +604,7 @@ pub fn sigmoid_with_jacobian_batch(inputs: &[f64], values: &mut [f64], jacobians
 
 /// Scalar fallback for exp with Jacobian computation.
 #[inline]
+#[allow(dead_code)]
 fn exp_with_jacobian_scalar(inputs: &[f64], values: &mut [f64], jacobians: &mut [f64]) {
     for ((input, value), jacobian) in inputs.iter().zip(values.iter_mut()).zip(jacobians.iter_mut()) {
         *value = input.exp();
@@ -613,6 +614,7 @@ fn exp_with_jacobian_scalar(inputs: &[f64], values: &mut [f64], jacobians: &mut 
 
 /// Scalar fallback for sigmoid with Jacobian computation.
 #[inline]
+#[allow(dead_code)]
 fn sigmoid_with_jacobian_scalar(inputs: &[f64], values: &mut [f64], jacobians: &mut [f64]) {
     for ((input, value), jacobian) in inputs.iter().zip(values.iter_mut()).zip(jacobians.iter_mut()) {
         let sigmoid = 1.0 / (1.0 + (-input).exp());

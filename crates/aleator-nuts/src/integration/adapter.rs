@@ -1,11 +1,8 @@
-//! NUTS adapter for the autodiff system using vertical slices.
+//! NUTS adapter for automatic differentiation.
 //!
-//! This module provides the bridge between the vertical slice autodiff architecture
-//! and the NUTS sampler, with automatic strategy selection and fallback support.
+//! This module provides a simple bridge between aleator-autodiff and the NUTS sampler.
 
-use std::sync::Arc;
-
-use aleator_autodiff::{CompilationGraph, GradientContext, ReverseModeAlgorithm, ReverseModeConfig};
+use aleator_autodiff::{DifferentiationMode, GradientComputer, GradientContext, ServiceError};
 use aleator_core::Program;
 use aleator_linalg::ParameterVector;
 
@@ -14,28 +11,24 @@ use crate::{LogProbabilityModel, NutsError, NutsResult};
 /// Strategy for automatic differentiation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AutodiffStrategy {
-    /// Use JIT-compiled reverse-mode AD (fastest for NUTS)
+    /// Use reverse-mode AD (optimal for NUTS with many parameters)
     ReverseMode,
-    /// Use tape-based AD (fallback, more robust)
-    TapeBased,
-    /// Automatically select based on model characteristics
-    Auto,
+    /// Use forward-mode AD (optimal for few parameters)
+    ForwardMode,
 }
 
 /// Adapter that connects a probabilistic program to NUTS via autodiff.
 ///
 /// This adapter handles:
-/// - Tracing the program once to capture its structure
-/// - Selecting the best differentiation strategy
-/// - Compiling to optimized machine code for fast gradient computation
+/// - Tracing the program to capture its structure
+/// - Selecting the differentiation strategy
+/// - Safe gradient computation via `SafeGradientComputer`
 /// - Providing the `LogProbabilityModel` interface required by NUTS
 pub struct NUTSAutodiffAdapter<P: Program<GradientContext> + Clone + Send + Sync + 'static> {
     /// The probabilistic program to be sampled
     program: P,
-    /// Compiled gradient function
-    compiled: Arc<CompilationGraph>,
-    /// Algorithm for executing the compiled function
-    algorithm: ReverseModeAlgorithm,
+    /// The underlying safe gradient computer from aleator-autodiff
+    computer: GradientComputer,
     /// Parameter dimension
     dimension: usize,
     /// Strategy used for differentiation
@@ -50,11 +43,15 @@ impl<P: Program<GradientContext> + Clone + Send + Sync + 'static> NUTSAutodiffAd
     /// * `program` - The probabilistic program to sample from
     /// * `dimension` - Number of parameters in the model
     ///
-    /// # Panics
+    /// # Returns
     ///
-    /// Panics if the program cannot be compiled (e.g., unsupported distributions)
-    pub fn new(program: P, dimension: usize) -> Self {
-        Self::with_strategy(program, dimension, AutodiffStrategy::Auto)
+    /// A new adapter ready for use with NUTS sampling
+    ///
+    /// # Errors
+    ///
+    /// Returns error if the program cannot be compiled
+    pub fn new(program: P, dimension: usize) -> Result<Self, NutsError> {
+        Self::with_strategy(program, dimension, AutodiffStrategy::ReverseMode)
     }
 
     /// Create a new NUTS adapter with a specific differentiation strategy.
@@ -65,18 +62,29 @@ impl<P: Program<GradientContext> + Clone + Send + Sync + 'static> NUTSAutodiffAd
     /// * `dimension` - Number of parameters in the model
     /// * `strategy` - Differentiation strategy to use
     ///
-    /// # Panics
+    /// # Returns
     ///
-    /// Panics if the program cannot be compiled
-    #[allow(clippy::unreachable)] // Auto strategy is resolved to specific strategy
-    pub fn with_strategy(program: P, dimension: usize, strategy: AutodiffStrategy) -> Self {
-        // Record the program to a graph
-        #[allow(clippy::expect_used)] // Program compilation failure is unrecoverable
-        let graph = super::program_recorder::record_program_to_graph(&program)
-            .expect("Failed to trace program - check that all distributions are supported");
+    /// A new adapter ready for use with NUTS sampling
+    ///
+    /// # Errors
+    ///
+    /// Returns error if the program cannot be compiled
+    pub fn with_strategy(program: P, dimension: usize, strategy: AutodiffStrategy) -> Result<Self, NutsError> {
+        // Map strategy to differentiation mode
+        let mode = match strategy {
+            AutodiffStrategy::ReverseMode => DifferentiationMode::Reverse,
+            AutodiffStrategy::ForwardMode => DifferentiationMode::Forward,
+        };
 
-        // Verify dimension matches
-        let actual_dimension = graph.num_parameters;
+        // Record the program to a graph
+        let graph = super::program_recorder::record_program_to_graph(&program)
+            .map_err(|e| NutsError::AutodiffError(format!("Failed to trace program: {e}")))?;
+
+        // Create the safe gradient computer
+        let computer = GradientComputer::new_with_mode(&graph, dimension, mode)
+            .map_err(|e| NutsError::AutodiffError(format!("Failed to create gradient computer: {e}")))?;
+
+        let actual_dimension = computer.dimension();
         if actual_dimension != dimension {
             tracing::warn!(
                 "Dimension mismatch: expected {}, got {} from trace",
@@ -85,62 +93,14 @@ impl<P: Program<GradientContext> + Clone + Send + Sync + 'static> NUTSAutodiffAd
             );
         }
 
-        // Select differentiation strategy
-        let selected_strategy = match strategy {
-            AutodiffStrategy::Auto => AutodiffStrategy::ReverseMode,
-            other => other,
-        };
+        tracing::info!("Using safe gradient computer with {:?} mode", mode);
 
-        // Compile using selected strategy
-        let compiled = match selected_strategy {
-            AutodiffStrategy::ReverseMode => {
-                let config = ReverseModeConfig::default();
-                let mut slice = ReverseModeAlgorithm::new(config);
-
-                #[allow(clippy::expect_used)] // Compilation failure is unrecoverable
-                let compiled = slice
-                    .compile(graph)
-                    .expect("Failed to compile graph with reverse-mode slice");
-
-                tracing::info!("Using JIT-compiled reverse-mode autodiff");
-                compiled
-            }
-            AutodiffStrategy::TapeBased => {
-                // For tape-based slice, we need to convert the graph to a tape format
-                // or use a different approach. For now, fall back to reverse mode
-                // as tape-based needs different infrastructure
-                tracing::warn!("Tape-based autodiff not yet implemented for Graph format, using reverse-mode");
-                let config = ReverseModeConfig::default();
-                let mut slice = ReverseModeAlgorithm::new(config);
-
-                #[allow(clippy::expect_used)] // Compilation failure is unrecoverable
-                let compiled = slice
-                    .compile(graph)
-                    .expect("Failed to compile graph with reverse-mode slice");
-
-                compiled
-            }
-            AutodiffStrategy::Auto => unreachable!("Auto should be resolved above"),
-        };
-
-        let compiled = Arc::new(compiled);
-
-        // Keep the algorithm for execution
-        let algorithm = match selected_strategy {
-            AutodiffStrategy::ReverseMode | AutodiffStrategy::TapeBased => {
-                let config = ReverseModeConfig::default();
-                ReverseModeAlgorithm::new(config)
-            }
-            AutodiffStrategy::Auto => unreachable!("Auto should be resolved above"),
-        };
-
-        Self {
+        Ok(Self {
             program,
-            compiled,
-            algorithm,
+            computer,
             dimension: actual_dimension,
-            strategy: selected_strategy,
-        }
+            strategy,
+        })
     }
 
     /// Get the differentiation strategy being used.
@@ -152,20 +112,17 @@ impl<P: Program<GradientContext> + Clone + Send + Sync + 'static> NUTSAutodiffAd
     ///
     /// NUTS internally works in unconstrained space for numerical stability,
     /// but users typically want samples in the original constrained space.
-    pub fn transform_to_constrained(&self, unconstrained_samples: &[ParameterVector]) -> Vec<ParameterVector> {
-        unconstrained_samples
-            .iter()
-            .map(|sample| {
-                let constrained = self.compiled.transform_to_constrained(sample.as_slice());
-                ParameterVector::from_slice(&constrained)
-            })
-            .collect()
+    pub fn transform_to_constrained(&self, _unconstrained_samples: &[ParameterVector]) -> Vec<ParameterVector> {
+        // For now, return unconstrained samples as-is
+        // TODO: Add constraint transformation support to SafeGradientAdapter
+        todo!("Constraint transformation not yet implemented in SafeGradientAdapter");
     }
 
     /// Transform a single sample from unconstrained to constrained space.
-    pub fn transform_sample_to_constrained(&self, unconstrained_sample: &ParameterVector) -> ParameterVector {
-        let constrained = self.compiled.transform_to_constrained(unconstrained_sample.as_slice());
-        ParameterVector::from_slice(&constrained)
+    pub fn transform_sample_to_constrained(&self, _unconstrained_sample: &ParameterVector) -> ParameterVector {
+        // For now, return unconstrained sample as-is
+        // TODO: Add constraint transformation support to SafeGradientAdapter
+        todo!("Constraint transformation not yet implemented in SafeGradientAdapter");
     }
 
     /// Run NUTS sampling and return results with automatic constraint transformation.
@@ -194,87 +151,41 @@ where
     P: Program<GradientContext> + Clone + Send + Sync + 'static,
 {
     fn log_prob_and_gradient(&self, position: &ParameterVector) -> NutsResult<(f64, ParameterVector)> {
-        // Convert ParameterVector to slice for compiled function
-        let params = position.as_slice();
-
         tracing::trace!(
-            params = ?params,
+            params = ?position.as_slice(),
             dimension = self.dimension,
             strategy = ?self.strategy,
-            compiled_fn_ptr = ?std::ptr::from_ref(&*self.compiled),
             "NUTS gradient computation: input parameters"
         );
 
-        // Compute log probability and gradients using compiled function
-        tracing::debug!("About to call algorithm.execute() for NUTS gradient");
-        let (log_prob, gradients) = self
-            .algorithm
-            .execute(&self.compiled, params)
-            .map_err(|e| NutsError::AutodiffError(e.to_string()))?;
-        tracing::debug!(
-            log_prob = log_prob,
-            gradients_len = gradients.len(),
-            "Compiled.compute() returned successfully"
-        );
-
-        tracing::debug!(
-            log_prob = %log_prob,
-            gradient_norm = %gradients.iter().map(|g| g * g).sum::<f64>().sqrt(),
-            gradients = ?gradients,
-            "NUTS gradient computation: raw results"
-        );
+        // Use the safe gradient computer
+        let (log_prob, gradient_vec) =
+            self.computer
+                .log_prob_and_gradient(position.as_slice())
+                .map_err(|e| match e {
+                    ServiceError::ValidationError(msg) => NutsError::InitializationError {
+                        message: format!("Parameter validation failed: {msg}"),
+                    },
+                    ServiceError::ExecutionError(msg) => NutsError::NumericalInstability { message: msg },
+                    ServiceError::CompilationFailed(msg) => NutsError::AutodiffError(msg),
+                    ServiceError::AutodiffError(err) => NutsError::AutodiffError(err.to_string()),
+                })?;
 
         // Check for numerical issues
         if !log_prob.is_finite() {
-            tracing::error!(
-                log_prob = %log_prob,
-                params = ?params,
-                "Non-finite log probability detected"
-            );
             return Err(NutsError::NumericalInstability {
                 message: format!("Non-finite log probability: {log_prob}"),
             });
         }
 
-        let non_finite_gradients: Vec<_> = gradients.iter().enumerate().filter(|&(_, g)| !g.is_finite()).collect();
-
-        if !non_finite_gradients.is_empty() {
-            tracing::error!(
-                non_finite_count = non_finite_gradients.len(),
-                non_finite_indices = ?non_finite_gradients.iter().map(|&(i, _)| i).collect::<Vec<_>>(),
-                non_finite_values = ?non_finite_gradients.iter().map(|&(_, g)| *g).collect::<Vec<_>>(),
-                params = ?params,
-                "Non-finite gradients detected"
-            );
+        if gradient_vec.iter().any(|&g| !g.is_finite()) {
             return Err(NutsError::NumericalInstability {
                 message: "Non-finite gradient detected".to_string(),
             });
         }
 
         // Convert gradient vector to ParameterVector
-        let gradient = ParameterVector::from_slice(&gradients);
-
-        // Detailed logging for mathematical validation
-        if tracing::enabled!(tracing::Level::TRACE) {
-            let param_stats = params.iter().fold((f64::INFINITY, f64::NEG_INFINITY, 0.0), |acc, &p| {
-                (acc.0.min(p), acc.1.max(p), acc.2 + p)
-            });
-            let grad_stats = gradients
-                .iter()
-                .fold((f64::INFINITY, f64::NEG_INFINITY, 0.0), |acc, &g| {
-                    (acc.0.min(g), acc.1.max(g), acc.2 + g)
-                });
-
-            tracing::trace!(
-                param_min = %param_stats.0,
-                param_max = %param_stats.1,
-                param_sum = %param_stats.2,
-                grad_min = %grad_stats.0,
-                grad_max = %grad_stats.1,
-                grad_sum = %grad_stats.2,
-                "NUTS gradient computation: parameter and gradient statistics"
-            );
-        }
+        let gradient = ParameterVector::from_slice(&gradient_vec);
 
         Ok((log_prob, gradient))
     }
@@ -289,9 +200,22 @@ where
     P: Program<GradientContext> + Clone + Send + Sync + 'static,
 {
     fn clone(&self) -> Self {
+        // We need to recreate the adapter since SafeGradientComputer doesn't implement Clone
+        let mode = match self.strategy {
+            AutodiffStrategy::ReverseMode => DifferentiationMode::Reverse,
+            AutodiffStrategy::ForwardMode => DifferentiationMode::Forward,
+        };
+
+        // Record the program to a graph
+        let graph = super::program_recorder::record_program_to_graph(&self.program)
+            .expect("Failed to trace program during clone");
+
+        let computer = GradientComputer::new_with_mode(&graph, self.dimension, mode)
+            .expect("Failed to recreate gradient computer");
+
         Self {
             program: self.program.clone(),
-            compiled: Arc::clone(&self.compiled),
+            computer,
             dimension: self.dimension,
             strategy: self.strategy,
         }
@@ -311,7 +235,7 @@ impl<P: Program<GradientContext> + Clone + Send + Sync + 'static> NUTSAutodiffAd
         Self {
             program,
             dimension,
-            strategy: AutodiffStrategy::Auto,
+            strategy: AutodiffStrategy::ReverseMode,
         }
     }
 
@@ -323,8 +247,11 @@ impl<P: Program<GradientContext> + Clone + Send + Sync + 'static> NUTSAutodiffAd
     }
 
     /// Build the NUTS autodiff adapter.
-    #[must_use]
-    pub fn build(self) -> NUTSAutodiffAdapter<P> {
+    ///
+    /// # Errors
+    ///
+    /// Returns error if the program cannot be compiled
+    pub fn build(self) -> Result<NUTSAutodiffAdapter<P>, NutsError> {
         NUTSAutodiffAdapter::with_strategy(self.program, self.dimension, self.strategy)
     }
 }

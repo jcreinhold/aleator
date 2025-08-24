@@ -3,8 +3,9 @@
 //! This module provides the primary interface for safe JIT compilation,
 //! managing the compilation pipeline, cache, and safety validation.
 
+use crate::api::forward_mode::{ForwardModeAlgorithm, ForwardModeConfig};
 use crate::api::reverse_mode::{ReverseModeAlgorithm, ReverseModeConfig};
-use crate::compilation::{CompilationGraph, OptimizationMetadata, SmartCache as SmartCompilationCache};
+use crate::compilation::{CompilationCache, CompilationGraph, OptimizationMetadata};
 use crate::execution::validator::SafetyLevel;
 use crate::infrastructure::ir::Graph;
 use crate::infrastructure::signature::ModelSignature;
@@ -13,6 +14,21 @@ use std::sync::Arc;
 use std::time::Instant;
 use thiserror::Error;
 use tracing::{debug, info, instrument};
+
+/// Differentiation mode for automatic differentiation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DifferentiationMode {
+    /// Reverse-mode AD: efficient for many parameters, few outputs (e.g., NUTS).
+    Reverse,
+    /// Forward-mode AD: efficient for few parameters, many outputs (e.g., Jacobians).
+    Forward,
+}
+
+impl Default for DifferentiationMode {
+    fn default() -> Self {
+        Self::Reverse
+    }
+}
 
 /// Errors that can occur in the compilation service.
 #[derive(Debug, Error)]
@@ -41,16 +57,42 @@ pub struct CompiledModel {
 /// Main compilation service providing safe JIT compilation.
 ///
 /// Design: Orchestrates compilation with caching and safety validation.
-/// Optimized for NUTS sampling workloads.
-pub struct SafeCompilationService {
-    cache: Arc<SmartCompilationCache>,
+/// Supports both forward and reverse mode differentiation.
+pub struct CompilationService {
+    cache: Arc<CompilationCache>,
     safety_config: Arc<AdaptiveSafetyConfig>,
-    algorithm: ReverseModeAlgorithm,
+    reverse_algorithm: ReverseModeAlgorithm,
+    forward_algorithm: ForwardModeAlgorithm,
+    mode: DifferentiationMode,
 }
 
-impl SafeCompilationService {
+impl CompilationService {
+    /// Create a new compilation service with forward-mode differentiation.
+    ///
+    /// Use this when you have few parameters and many outputs.
+    pub fn new_forward_mode() -> Self {
+        let mut service = Self::new_with_defaults();
+        service.mode = DifferentiationMode::Forward;
+        service
+    }
+
+    /// Create a new compilation service with reverse-mode differentiation.
+    ///
+    /// Use this when you have many parameters and few outputs.
+    pub fn new_reverse_mode() -> Self {
+        let mut service = Self::new_with_defaults();
+        service.mode = DifferentiationMode::Reverse;
+        service
+    }
+
     /// Create a new compilation service optimized for NUTS.
+    /// This is an alias for `new_reverse_mode()` since NUTS typically has many parameters.
     pub fn new_for_nuts() -> Self {
+        Self::new_reverse_mode()
+    }
+
+    /// Create a new compilation service with default configuration.
+    fn new_with_defaults() -> Self {
         // NUTS-optimized cache configuration
         let cache_config = crate::compilation::CacheConfig {
             max_entries: 100,
@@ -60,7 +102,7 @@ impl SafeCompilationService {
             maintenance_interval: std::time::Duration::from_secs(60),
             enable_tracing: false,
         };
-        let cache = Arc::new(SmartCompilationCache::with_config(cache_config));
+        let cache = Arc::new(CompilationCache::with_config(cache_config));
 
         // Adaptive safety for production use
         let adaptation_config = crate::orchestration::adaptive_safety::AdaptationConfig {
@@ -70,17 +112,20 @@ impl SafeCompilationService {
         };
         let safety_config = Arc::new(AdaptiveSafetyConfig::new(SafetyLevel::Production, adaptation_config));
 
-        // Create algorithm for compilation and execution
-        let algorithm = ReverseModeAlgorithm::new(ReverseModeConfig::default());
+        // Create algorithms for both modes
+        let reverse_algorithm = ReverseModeAlgorithm::new(ReverseModeConfig::default());
+        let forward_algorithm = ForwardModeAlgorithm::new(ForwardModeConfig::default());
 
         Self {
             cache,
             safety_config,
-            algorithm,
+            reverse_algorithm,
+            forward_algorithm,
+            mode: DifferentiationMode::Reverse, // Default to reverse for NUTS
         }
     }
 
-    /// Compile a computation graph to a safe `CompilationGraph`.
+    /// Compile a computation graph to a safe `CompilationGraph` using the configured mode.
     /// This only produces the pure data structure, not executable code.
     ///
     /// # Errors
@@ -88,6 +133,21 @@ impl SafeCompilationService {
     /// Returns `ServiceError::CompilationFailed` if graph compilation fails.
     #[instrument(skip(self, graph))]
     pub fn compile_graph(&self, graph: &Graph) -> Result<Arc<CompilationGraph>, ServiceError> {
+        self.compile_graph_with_mode(graph, self.mode)
+    }
+
+    /// Compile a computation graph with a specific differentiation mode.
+    /// This only produces the pure data structure, not executable code.
+    ///
+    /// # Errors
+    ///
+    /// Returns `ServiceError::CompilationFailed` if graph compilation fails.
+    #[instrument(skip(self, graph))]
+    pub fn compile_graph_with_mode(
+        &self,
+        graph: &Graph,
+        mode: DifferentiationMode,
+    ) -> Result<Arc<CompilationGraph>, ServiceError> {
         let start = Instant::now();
 
         // Create signature for caching
@@ -101,11 +161,14 @@ impl SafeCompilationService {
         }
 
         // Full compilation needed (to CompilationGraph only)
-        debug!("Cache miss - creating compilation graph");
+        debug!("Cache miss - creating compilation graph with {:?} mode", mode);
 
         // Create compilation graph for caching
         let mut optimization_metadata = OptimizationMetadata::new();
-        optimization_metadata.add_pass("reverse_mode".to_string());
+        match mode {
+            DifferentiationMode::Reverse => optimization_metadata.add_pass("reverse_mode".to_string()),
+            DifferentiationMode::Forward => optimization_metadata.add_pass("forward_mode".to_string()),
+        }
 
         let compilation_duration = start.elapsed();
         let compilation_graph = Arc::new(CompilationGraph::new(
@@ -126,10 +189,6 @@ impl SafeCompilationService {
         Ok(compilation_graph)
     }
 
-    /// Create a fresh execution context from a compilation graph.
-    /// This ensures memory isolation - each execution gets its own JIT memory.
-    ///
-
     /// Execute a compiled model with parameters.
     /// Creates a fresh execution context for memory isolation.
     ///
@@ -146,7 +205,10 @@ impl SafeCompilationService {
 
         // Execute using thread-local caching
         // This ensures memory isolation - no shared JIT pointers!
-        let (log_prob, gradients) = self.algorithm.execute(&model.graph, parameters)?;
+        let (log_prob, gradients) = match self.mode {
+            DifferentiationMode::Reverse => self.reverse_algorithm.execute(&model.graph, parameters)?,
+            DifferentiationMode::Forward => self.forward_algorithm.execute(&model.graph, parameters)?,
+        };
 
         // Combine into result format expected by NUTS: [log_prob, grad_1, grad_2, ...]
         let mut result = Vec::with_capacity(gradients.len() + 1);
@@ -181,7 +243,10 @@ impl SafeCompilationService {
 
         // Execute using thread-local caching
         // Each thread gets its own compiled function on first use
-        let (log_prob, gradients) = self.algorithm.execute(compilation_graph, parameters)?;
+        let (log_prob, gradients) = match self.mode {
+            DifferentiationMode::Reverse => self.reverse_algorithm.execute(compilation_graph, parameters)?,
+            DifferentiationMode::Forward => self.forward_algorithm.execute(compilation_graph, parameters)?,
+        };
 
         // Format result
         let mut result = Vec::with_capacity(gradients.len() + 1);
@@ -241,7 +306,7 @@ mod tests {
 
     #[test]
     fn test_service_creation() {
-        let service = SafeCompilationService::new_for_nuts();
+        let service = CompilationService::new_for_nuts();
         assert_eq!(service.safety_level(), SafetyLevel::Production);
     }
 }

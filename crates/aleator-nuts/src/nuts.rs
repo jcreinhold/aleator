@@ -4,12 +4,11 @@
 //! the same design patterns as `MetropolisHastings` and `SMC`.
 
 use crate::integration::program_recorder::record_program_with_dimension;
+use crate::integration::{AutodiffStrategy, NUTSAutodiffAdapter};
 use crate::{
     config::NutsConfig,
-    dynamics::LogProbabilityModel,
     trajectory::{NutsDiagnostics, NutsSampler, NutsSamplingResults},
 };
-use aleator_autodiff::CompilationGraph;
 use aleator_autodiff::GradientContext;
 use aleator_core::Program;
 use aleator_linalg::ParameterVector;
@@ -139,8 +138,8 @@ impl Nuts {
         // Validate configuration
         config.validate().map_err(NutsError::Configuration)?;
 
-        // Record program to graph and determine dimension
-        let (graph, dimension) = record_program_with_dimension(program, 0)
+        // Determine dimension from the program
+        let (_, dimension) = record_program_with_dimension(program, 0)
             .map_err(|e| NutsError::Configuration(format!("Failed to record program: {e}")))?;
 
         info!(
@@ -148,21 +147,16 @@ impl Nuts {
             config.chains, config.warmup, config.samples, dimension
         );
 
-        // Compile graph to machine code using vertical slice architecture
-        use aleator_autodiff::{ReverseModeAlgorithm, ReverseModeConfig};
-
-        let reverse_config = ReverseModeConfig::default();
-        let mut slice = ReverseModeAlgorithm::new(reverse_config);
-        let compiled = slice
-            .compile(graph)
-            .map_err(|e| NutsError::Configuration(format!("Failed to compile graph: {e}")))?;
-        let compiled_arc = Arc::new(compiled);
+        // Create NUTS autodiff adapter - defaults to reverse mode
+        let adapter = NUTSAutodiffAdapter::with_strategy(program.clone(), dimension, AutodiffStrategy::ReverseMode)
+            .map_err(|e| NutsError::Configuration(format!("Failed to create gradient adapter: {e}")))?;
+        let adapter_arc = Arc::new(adapter);
 
         // Run chains
         let chain_results = if config.chains > 1 && !config.sequential {
-            run_parallel_chains_direct(&compiled_arc, config, dimension)?
+            run_parallel_chains_safe(&adapter_arc, config, dimension)?
         } else {
-            run_sequential_chains_direct(&compiled_arc, config, dimension)?
+            run_sequential_chains_safe(&adapter_arc, config, dimension)?
         };
 
         // Combine results
@@ -190,17 +184,20 @@ impl Nuts {
     }
 }
 
-/// Run chains in parallel using direct compilation.
-fn run_parallel_chains_direct(
-    compiled: &Arc<aleator_autodiff::CompiledFunction>,
+/// Run chains in parallel using autodiff adapter.
+fn run_parallel_chains_safe<P>(
+    adapter: &Arc<NUTSAutodiffAdapter<P>>,
     config: &NutsConfig,
     dimension: usize,
-) -> Result<Vec<NutsSamplingResults>, NutsError> {
+) -> Result<Vec<NutsSamplingResults>, NutsError>
+where
+    P: Program<GradientContext> + Clone + Send + Sync + 'static,
+{
     let handles = (0..config.chains).map(|chain_id| {
-        let compiled = Arc::clone(compiled);
+        let adapter = Arc::clone(adapter);
         let config = config.clone();
 
-        thread::spawn(move || run_single_chain_direct(&compiled, &config, dimension, chain_id))
+        thread::spawn(move || run_single_chain_safe(&adapter, &config, dimension, chain_id))
     });
 
     handles
@@ -209,31 +206,34 @@ fn run_parallel_chains_direct(
         .collect()
 }
 
-/// Run chains sequentially using direct compilation.
-fn run_sequential_chains_direct(
-    compiled: &Arc<CompiledFunction>,
+/// Run chains sequentially using autodiff adapter.
+fn run_sequential_chains_safe<P>(
+    adapter: &Arc<NUTSAutodiffAdapter<P>>,
     config: &NutsConfig,
     dimension: usize,
-) -> Result<Vec<NutsSamplingResults>, NutsError> {
+) -> Result<Vec<NutsSamplingResults>, NutsError>
+where
+    P: Program<GradientContext> + Clone + Send + Sync + 'static,
+{
     (0..config.chains)
-        .map(|chain_id| run_single_chain_direct(compiled, config, dimension, chain_id))
+        .map(|chain_id| run_single_chain_safe(adapter, config, dimension, chain_id))
         .collect()
 }
 
-/// Run a single NUTS chain using direct compilation.
-fn run_single_chain_direct(
-    compiled: &Arc<CompiledFunction>,
+/// Run a single NUTS chain using autodiff adapter.
+fn run_single_chain_safe<P>(
+    adapter: &Arc<NUTSAutodiffAdapter<P>>,
     config: &NutsConfig,
     dimension: usize,
     chain_id: usize,
-) -> Result<NutsSamplingResults, NutsError> {
+) -> Result<NutsSamplingResults, NutsError>
+where
+    P: Program<GradientContext> + Clone + Send + Sync + 'static,
+{
     debug!("Starting NUTS chain {}", chain_id);
 
-    // Create a simple model adapter that uses the compiled gradient
-    let model = DirectCompiledModel {
-        compiled: Arc::clone(compiled),
-        dimension,
-    };
+    // The adapter already implements LogProbabilityModel
+    let model = adapter.as_ref();
 
     // Create sampler with unified config
     let mut sampler = NutsSampler::new(dimension, config.clone())
@@ -244,32 +244,11 @@ fn run_single_chain_direct(
 
     // Run sampling
     sampler
-        .run(initial_position, config.warmup, config.samples, &model)
+        .run(initial_position, config.warmup, config.samples, model)
         .map_err(|e| NutsError::SamplingFailed {
             chain: chain_id,
             message: e.to_string(),
         })
-}
-
-/// Simple wrapper that implements `LogProbabilityModel` using `CompiledFunction`.
-///
-/// This is a temporary bridge until we can remove `LogProbabilityModel` entirely.
-struct DirectCompiledModel {
-    compiled: Arc<CompiledFunction>,
-    dimension: usize,
-}
-
-impl LogProbabilityModel for DirectCompiledModel {
-    fn log_prob_and_gradient(&self, position: &ParameterVector) -> crate::NutsResult<(f64, ParameterVector)> {
-        let params = position.as_slice();
-        let (log_prob, grad_vec) = self.compiled.compute(params);
-        let gradient = ParameterVector::from_slice(&grad_vec);
-        Ok((log_prob, gradient))
-    }
-
-    fn dimension(&self) -> usize {
-        self.dimension
-    }
 }
 
 /// Aggregate diagnostics from multiple chains.

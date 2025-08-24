@@ -38,7 +38,7 @@ impl Cauchy {
 
     /// Compute all partial derivatives for Cauchy distribution.
     ///
-    /// Returns (∂log_pdf/∂x, ∂log_pdf/∂location, ∂log_pdf/∂scale)
+    /// Returns (∂`log_pdf/∂x`, ∂`log_pdf/∂location`, ∂`log_pdf/∂scale`)
     pub fn partials(builder: &mut FunctionBuilder, x: Value, location: Value, scale: Value) -> (Value, Value, Value) {
         let diff = builder.ins().fsub(x, location);
         let scale_sq = builder.ins().fmul(scale, scale);

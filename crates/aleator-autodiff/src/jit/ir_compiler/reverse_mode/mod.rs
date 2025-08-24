@@ -9,7 +9,7 @@
 //!
 //! # Design Decisions
 //!
-//! We accumulate gradients in a HashMap rather than pre-allocating arrays
+//! We accumulate gradients in a `HashMap` rather than pre-allocating arrays
 //! because computation graphs often have sparse connectivity. This trades
 //! minor allocation overhead for avoiding large zero-filled arrays and
 //! simplifies handling of dynamic graph structures.

@@ -1,42 +1,54 @@
-//! NUTS integration using the safe compilation service.
+//! Safe gradient computation using the compilation service.
 //!
-//! Memory-safe integration between NUTS and the JIT compiler with isolated execution contexts.
+//! Provides memory-safe gradient computation with JIT compilation and isolated execution contexts.
 
 use crate::compilation::CompilationGraph;
 use crate::infrastructure::ir::Graph;
-use crate::orchestration::{SafeCompilationService, ServiceError};
+use crate::orchestration::{CompilationService, DifferentiationMode, ServiceError};
 use std::sync::Arc;
 use tracing::{debug, info, instrument};
 
-/// NUTS autodiff adapter using safe JIT compilation with memory isolation.
+/// Gradient computer using JIT compilation with memory isolation.
 ///
 /// Each gradient computation gets a fresh execution context, ensuring
 /// complete memory isolation and preventing JIT pointer corruption.
-pub struct NUTSAdapter {
-    service: Arc<SafeCompilationService>,
+/// This can be used by any gradient-based algorithm (NUTS, HMC, optimization, etc.).
+pub struct GradientComputer {
+    /// Thread-safe compilation service for gradient computation
+    service: Arc<CompilationService>,
     /// Only store the compilation graph (pure data, safe to share)
     compilation_graph: Arc<CompilationGraph>,
     dimension: usize,
 }
 
-impl NUTSAdapter {
-    /// Create a new NUTS adapter for the given computation graph.
+impl GradientComputer {
+    /// Create a new gradient computer for the given computation graph.
     ///
     /// The graph should represent the log probability computation,
     /// with parameters as inputs and log probability as output.
+    ///
+    /// Uses reverse-mode differentiation by default, which is optimal
+    /// for functions with many inputs and few outputs (typical for
+    /// log probability computations).
     ///
     /// # Errors
     ///
     /// Returns `ServiceError::CompilationFailed` if the graph cannot be compiled.
     #[instrument(skip(graph))]
     pub fn new(graph: &Graph, dimension: usize) -> Result<Self, ServiceError> {
-        let service = Arc::new(SafeCompilationService::new_for_nuts());
+        // Default to reverse mode (optimal for gradient-based sampling)
+        let service = Arc::new(CompilationService::new_reverse_mode());
+        info!(
+            dimension = dimension,
+            mode = "reverse",
+            "Using reverse-mode differentiation"
+        );
 
-        info!(dimension = dimension, "Compiling graph for NUTS");
+        info!(dimension = dimension, "Compiling computation graph");
         // Only compile to CompilationGraph (pure data), not to executable code
         let compilation_graph = service.compile_graph(graph)?;
 
-        debug!("NUTS adapter ready with safe compilation graph");
+        debug!("Gradient computer ready with safe compilation graph");
 
         Ok(Self {
             service,
@@ -78,6 +90,38 @@ impl NUTSAdapter {
     /// Get the parameter dimension.
     pub fn dimension(&self) -> usize {
         self.dimension
+    }
+
+    /// Create a new gradient computer with explicit mode selection.
+    ///
+    /// Use this to choose between forward and reverse mode differentiation.
+    ///
+    /// # Errors
+    ///
+    /// Returns `ServiceError::CompilationFailed` if the graph cannot be compiled.
+    #[instrument(skip(graph))]
+    pub fn new_with_mode(graph: &Graph, dimension: usize, mode: DifferentiationMode) -> Result<Self, ServiceError> {
+        let service = match mode {
+            DifferentiationMode::Forward => {
+                info!(dimension = dimension, "Using forward-mode differentiation");
+                Arc::new(CompilationService::new_forward_mode())
+            }
+            DifferentiationMode::Reverse => {
+                info!(dimension = dimension, "Using reverse-mode differentiation");
+                Arc::new(CompilationService::new_reverse_mode())
+            }
+        };
+
+        info!(dimension = dimension, "Compiling graph with {:?} mode", mode);
+        let compilation_graph = service.compile_graph(graph)?;
+
+        debug!("Gradient computer ready with safe compilation graph ({:?} mode)", mode);
+
+        Ok(Self {
+            service,
+            compilation_graph,
+            dimension,
+        })
     }
 }
 
@@ -144,9 +188,9 @@ mod tests {
     }
 
     #[test]
-    fn test_adapter_creation() {
+    fn test_gradient_computer_creation() {
         let (graph, dim) = create_test_graph();
-        let adapter = NUTSAdapter::new(&graph, dim);
+        let adapter = GradientComputer::new(&graph, dim);
         assert!(adapter.is_ok());
 
         let adapter = adapter.unwrap();

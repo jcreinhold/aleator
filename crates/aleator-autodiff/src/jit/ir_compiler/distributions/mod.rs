@@ -54,7 +54,7 @@ pub trait IRDistribution {
     /// Accumulate gradients for inputs that need them.
     ///
     /// Uses the partials to accumulate gradients for any subset of inputs.
-    /// x_id is Some(id) if x needs gradient, None for observed constants.
+    /// `x_id` is Some(id) if x needs gradient, None for observed constants.
     fn emit_grad(
         builder: &mut FunctionBuilder,
         grad: Value,
@@ -80,8 +80,8 @@ pub fn emit_log_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
 /// Used to track parameter indices and constraints for gradient computation.
 #[derive(Debug, Clone)]
 pub struct ParameterInfo {
-    /// Maps NodeId to parameter index for parameters
+    /// Maps `NodeId` to parameter index for parameters
     pub param_indices: FxHashMap<NodeId, usize>,
-    /// Maps NodeId to constraint for parameters
+    /// Maps `NodeId` to constraint for parameters
     pub constraints: FxHashMap<NodeId, crate::infrastructure::ir::Constraint>,
 }

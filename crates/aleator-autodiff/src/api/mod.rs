@@ -6,13 +6,16 @@
 
 pub mod context;
 pub mod distributions;
-pub mod nuts_integration;
+pub mod forward_mode;
+pub mod gradient_computer;
 pub mod reverse_mode;
 pub mod values;
 
 // Re-export commonly used items
 pub use context::{ExecutionMode, GradientContext, GradientEngine};
-pub use nuts_integration::NUTSAdapter;
+pub use forward_mode::{ForwardModeAlgorithm, ForwardModeBuilder};
+pub use gradient_computer::GradientComputer;
+pub use reverse_mode::ReverseModeAlgorithm;
 pub use values::TrackedValue;
 
 // Re-export continuous distribution types

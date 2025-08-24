@@ -45,7 +45,7 @@ impl ChiSquare {
 
     /// Compute all partial derivatives for Chi-square distribution.
     ///
-    /// Returns (∂log_pdf/∂x, ∂log_pdf/∂df)
+    /// Returns (∂`log_pdf/∂x`, ∂`log_pdf/∂df`)
     pub fn partials(builder: &mut FunctionBuilder, x: Value, df: Value) -> (Value, Value) {
         let half = builder.ins().f64const(0.5);
         let one = builder.ins().f64const(1.0);
