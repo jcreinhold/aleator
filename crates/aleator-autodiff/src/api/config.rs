@@ -7,6 +7,7 @@
 ///
 /// These settings can significantly impact compilation and runtime performance.
 #[derive(Debug, Clone)]
+#[allow(clippy::struct_excessive_bools)] // Configuration structs commonly need multiple bool flags
 pub struct CompilerConfig {
     /// Cranelift JIT optimization level.
     /// Higher levels produce faster code but take longer to compile.

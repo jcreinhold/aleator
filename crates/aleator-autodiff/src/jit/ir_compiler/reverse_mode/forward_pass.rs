@@ -519,7 +519,7 @@ pub fn emit_operation(
                 let (sum_x, sum_x2) = compute_sufficient_stats(builder, &inputs[0..data_end], node_values);
 
                 // Compute batch log PDF
-                let log_2pi = builder.ins().f64const(1.837877066409345); // log(2π)
+                let log_2pi = builder.ins().f64const(1.837_877_066_409_345); // log(2π)
                 let neg_half_n = builder.ins().f64const(-n / 2.0);
                 let term1 = builder.ins().fmul(neg_half_n, log_2pi);
 

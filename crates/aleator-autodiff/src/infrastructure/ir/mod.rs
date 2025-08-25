@@ -95,6 +95,7 @@ pub struct Graph {
     pub outputs: Vec<NodeId>,
 }
 
+#[allow(dead_code)] // These methods provide a complete Graph API for future use
 impl Graph {
     /// Create a new empty graph.
     pub fn new() -> Self {

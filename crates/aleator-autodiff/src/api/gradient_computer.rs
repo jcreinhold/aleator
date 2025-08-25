@@ -41,6 +41,7 @@ pub struct GradientComputer {
     /// Compiled computation graph
     compilation_graph: Arc<CompilationGraph>,
     /// Graph optimizer for future use
+    #[allow(dead_code)] // Will be used for runtime re-optimization in future versions
     optimizer: GraphOptimizer,
     /// Parameter dimension
     dimension: usize,
@@ -337,6 +338,13 @@ impl GradientComputer {
     /// let jacobian = computer.compute_jacobian(&params)?;
     /// // For a model with 3 parameters, jacobian[0] contains [∂L/∂θ₁, ∂L/∂θ₂, ∂L/∂θ₃]
     /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if:
+    /// - The parameter count doesn't match the model dimension
+    /// - Any parameters are NaN or infinite
+    /// - Computation fails due to numerical issues
     pub fn compute_jacobian(&self, parameters: &[f64]) -> Result<Vec<Vec<f64>>, AutodiffError> {
         if parameters.len() != self.dimension {
             return Err(AutodiffError::DimensionMismatch {

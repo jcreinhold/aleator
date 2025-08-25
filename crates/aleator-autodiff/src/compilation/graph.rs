@@ -47,6 +47,7 @@ impl CompilationGraph {
     /// # Arguments
     /// * `signature` - Unique model signature
     /// * `ir_graph` - Optimized IR graph
+    #[allow(dead_code)] // Part of public API, will be used when direct graph construction is needed
     #[instrument(skip(signature, ir_graph), fields(
         signature_hash = signature.structure_hash,
         node_count = ir_graph.nodes().count(),

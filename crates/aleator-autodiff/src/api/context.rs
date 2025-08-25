@@ -515,7 +515,7 @@ impl GradientContext {
         // Determine constraint based on distribution type
         let constraint = match dist_type {
             "Normal" | "Cauchy" | "StudentT" => Constraint::Unconstrained,
-            "Gamma" | "Exponential" | "HalfNormal" => Constraint::Positive,
+            "Gamma" | "Exponential" | "HalfNormal" | "InverseGamma" | "HalfCauchy" => Constraint::Positive,
             "Beta" | "Bernoulli" => Constraint::UnitInterval,
             "Uniform" if params.len() >= 2 => {
                 // Check if it's unit interval
@@ -560,6 +560,8 @@ impl GradientContext {
             "Beta" => OpType::BetaLogPdf,
             "Uniform" => OpType::UniformLogPdf,
             "Exponential" => OpType::ExponentialLogPdf,
+            "InverseGamma" => OpType::InverseGammaLogPdf,
+            "HalfCauchy" => OpType::HalfCauchyLogPdf,
             "Laplace" => OpType::LaplaceLogPdf,
             "Cauchy" => OpType::CauchyLogPdf,
             "StudentT" => OpType::StudentTLogPdf,
@@ -637,6 +639,8 @@ impl GradientContext {
             "Beta" => OpType::BetaLogPdf,
             "Uniform" => OpType::UniformLogPdf,
             "Exponential" => OpType::ExponentialLogPdf,
+            "InverseGamma" => OpType::InverseGammaLogPdf,
+            "HalfCauchy" => OpType::HalfCauchyLogPdf,
             "Laplace" => OpType::LaplaceLogPdf,
             "Cauchy" => OpType::CauchyLogPdf,
             "StudentT" => OpType::StudentTLogPdf,

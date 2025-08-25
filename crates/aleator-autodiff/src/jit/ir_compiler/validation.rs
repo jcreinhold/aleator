@@ -57,12 +57,14 @@ fn validate_operation(op: &OpType, inputs: &[crate::infrastructure::ir::NodeId])
 
     if is_batch_op {
         // Batch operations need at least 2-3 inputs (parameters + at least one value)
+        #[allow(clippy::match_same_arms)]
         let min_inputs = match op {
             OpType::NormalBatchLogPdf => 3,      // [values..., mean, std]
             OpType::GammaBatchLogPdf => 3,       // [values..., shape, rate]
             OpType::BetaBatchLogPdf => 3,        // [values..., alpha, beta]
             OpType::UniformBatchLogPdf => 3,     // [values..., low, high]
             OpType::ExponentialBatchLogPdf => 2, // [values..., rate]
+            #[allow(clippy::unreachable)] // is_batch_op check above guarantees this is one of the batch ops
             _ => unreachable!("Already checked is_batch_op"),
         };
 
@@ -99,9 +101,11 @@ fn validate_operation(op: &OpType, inputs: &[crate::infrastructure::ir::NodeId])
 /// Check if an operation is supported by the JIT compiler.
 fn is_supported_operation(op: &OpType) -> bool {
     use OpType::{
-        Abs, Add, BernoulliLogPmf, BetaBatchLogPdf, BetaLogPdf, BinomialLogPmf, CategoricalLogPmf, Cos, Div, Exp,
-        ExponentialBatchLogPdf, GammaBatchLogPdf, GammaLogPdf, Inv, Log, Max, Min, Mul, MulAdd, Neg, NormalBatchLogPdf,
-        NormalLogPdf, Pow, Sin, Sqrt, Sub, Tan, UniformBatchLogPdf, UniformLogPdf,
+        Abs, Add, BernoulliLogPmf, BetaBatchLogPdf, BetaLogPdf, BinomialLogPmf, CategoricalLogPmf, CauchyLogPdf, Cos,
+        Div, Exp, ExponentialBatchLogPdf, ExponentialLogPdf, GammaBatchLogPdf, GammaLogPdf, GeometricLogPmf,
+        HalfCauchyLogPdf, Inv, InverseGammaLogPdf, LaplaceLogPdf, Log, LogisticLogPdf, LognormalLogPdf, Max, Min, Mul,
+        MulAdd, Neg, NegativeBinomialLogPmf, NormalBatchLogPdf, NormalLogPdf, PoissonLogPmf, Pow, Sin, Sqrt,
+        StudentTLogPdf, Sub, Tan, UniformBatchLogPdf, UniformLogPdf,
     };
 
     #[allow(clippy::match_same_arms)]
@@ -116,8 +120,24 @@ fn is_supported_operation(op: &OpType) -> bool {
         MulAdd => true,
 
         // Distribution operations
-        NormalLogPdf | BetaLogPdf | GammaLogPdf | UniformLogPdf | BernoulliLogPmf | BinomialLogPmf
-        | CategoricalLogPmf => true,
+        NormalLogPdf
+        | BetaLogPdf
+        | GammaLogPdf
+        | UniformLogPdf
+        | ExponentialLogPdf
+        | InverseGammaLogPdf
+        | HalfCauchyLogPdf
+        | LaplaceLogPdf
+        | CauchyLogPdf
+        | StudentTLogPdf
+        | LogisticLogPdf
+        | LognormalLogPdf
+        | BernoulliLogPmf
+        | BinomialLogPmf
+        | CategoricalLogPmf
+        | GeometricLogPmf
+        | NegativeBinomialLogPmf
+        | PoissonLogPmf => true,
 
         // Batch distribution operations
         NormalBatchLogPdf | BetaBatchLogPdf | GammaBatchLogPdf | UniformBatchLogPdf | ExponentialBatchLogPdf => true,

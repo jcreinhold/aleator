@@ -1,6 +1,6 @@
 //! Integration tests for batch operations with sufficient statistics.
 
-use aleator_autodiff::{CompilerConfig, GradientComputer, GradientContext};
+use aleator_autodiff::{CompilerConfig, GradientComputer, GradientContext, exponential, gamma, inverse_gamma, normal};
 use aleator_core::{ContextError, Program};
 
 /// Test model that uses batch operations for multiple observations.
@@ -12,11 +12,9 @@ impl Program<GradientContext> for BatchNormalModel {
     type Output = f64;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
-        use aleator_autodiff::api::distributions::{normal, uniform};
-
         // Sample parameters from priors
-        let mu = ctx.sample("mu", &uniform(-10.0, 10.0))?;
-        let sigma = ctx.sample("sigma", &uniform(0.1, 10.0))?;
+        let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
+        let sigma = ctx.sample("sigma", &inverse_gamma(1.0, 1.0))?;
 
         // Multiple observations with the same distribution
         // Individual observe calls should be optimized to batch operations
@@ -31,7 +29,9 @@ impl Program<GradientContext> for BatchNormalModel {
 #[test]
 fn test_batch_normal_gradients() {
     // Initialize tracing for debug output
-    let _ = tracing_subscriber::fmt().with_env_filter("debug").try_init();
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+        .init();
 
     // Create model with 100 observations all at value 0.0
     let model = BatchNormalModel {
@@ -70,10 +70,8 @@ impl Program<GradientContext> for BatchExponentialModel {
     type Output = f64;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
-        use aleator_autodiff::api::distributions::{exponential, uniform};
-
         // Sample rate parameter from prior
-        let rate = ctx.sample("rate", &uniform(0.1, 10.0))?;
+        let rate = ctx.sample("rate", &gamma(1.0, 1.0))?;
 
         // Multiple observations
         for (i, &obs_val) in self.observed_values.iter().enumerate() {
@@ -112,11 +110,9 @@ impl Program<GradientContext> for BatchGammaModel {
     type Output = f64;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
-        use aleator_autodiff::api::distributions::{gamma, uniform};
-
         // Sample shape and rate parameters from priors
-        let shape = ctx.sample("shape", &uniform(0.1, 10.0))?;
-        let rate = ctx.sample("rate", &uniform(0.1, 10.0))?;
+        let shape = ctx.sample("shape", &gamma(1.0, 1.0))?;
+        let rate = ctx.sample("rate", &gamma(1.0, 1.0))?;
 
         // Multiple observations
         for (i, &obs_val) in self.observed_values.iter().enumerate() {
