@@ -106,6 +106,7 @@ pub fn apply_constraints_forward(
 /// Compute the derivative of a constraint transformation.
 ///
 /// This is used when we need just the derivative without the full transformation.
+#[allow(dead_code)] // Future optimization for forward mode gradients
 pub fn constraint_derivative(builder: &mut FunctionBuilder, unconstrained: Value, constraint: Constraint) -> Value {
     match constraint {
         Constraint::Unconstrained => {

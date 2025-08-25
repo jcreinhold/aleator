@@ -317,6 +317,46 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
+        OpType::BetaLogPdf => {
+            let x = values[&inputs[0]];
+            let alpha = values[&inputs[1]];
+            let beta = values[&inputs[2]];
+            let dx = derivatives[&inputs[0]];
+            let d_alpha = derivatives[&inputs[1]];
+            let d_beta = derivatives[&inputs[2]];
+
+            let value = distributions::continuous::Beta::log_pdf(builder, x, alpha, beta);
+            let (partial_x, partial_alpha, partial_beta) =
+                distributions::continuous::Beta::partials(builder, x, alpha, beta);
+
+            let deriv = builder.ins().fmul(partial_x, dx);
+            let term_alpha = builder.ins().fmul(partial_alpha, d_alpha);
+            let deriv = builder.ins().fadd(deriv, term_alpha);
+            let term_beta = builder.ins().fmul(partial_beta, d_beta);
+            let deriv = builder.ins().fadd(deriv, term_beta);
+
+            (value, deriv)
+        }
+        OpType::UniformLogPdf => {
+            let x = values[&inputs[0]];
+            let low = values[&inputs[1]];
+            let high = values[&inputs[2]];
+            let dx = derivatives[&inputs[0]];
+            let d_low = derivatives[&inputs[1]];
+            let d_high = derivatives[&inputs[2]];
+
+            let value = distributions::continuous::Uniform::log_pdf(builder, x, low, high);
+            let (partial_x, partial_low, partial_high) =
+                distributions::continuous::Uniform::partials(builder, x, low, high);
+
+            let deriv = builder.ins().fmul(partial_x, dx);
+            let term_low = builder.ins().fmul(partial_low, d_low);
+            let deriv = builder.ins().fadd(deriv, term_low);
+            let term_high = builder.ins().fmul(partial_high, d_high);
+            let deriv = builder.ins().fadd(deriv, term_high);
+
+            (value, deriv)
+        }
 
         // For other operations, we could add them as needed
         _ => {

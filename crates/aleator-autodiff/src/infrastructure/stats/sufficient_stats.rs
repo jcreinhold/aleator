@@ -68,6 +68,7 @@ pub enum SufficientStats {
 
     /// Categorical distribution: (count, `category_counts`)
     /// For Categorical(p₁, ..., pₖ): sufficient for computing likelihood
+    #[allow(dead_code)] // Future implementation for categorical distributions
     Categorical {
         /// Total number of observations
         count: usize,
@@ -142,6 +143,7 @@ impl SufficientStats {
     /// # Arguments
     /// * `observations` - Vector of category indices (0-based)
     /// * `num_categories` - Total number of possible categories
+    #[allow(dead_code)] // Future implementation for categorical distributions
     pub fn from_categorical_observations(observations: &[usize], num_categories: usize) -> Self {
         let count = observations.len();
         let mut category_counts = vec![0; num_categories];
@@ -160,6 +162,7 @@ impl SufficientStats {
     }
 
     /// Get the number of observations in this sufficient statistic.
+    #[allow(dead_code)] // Future implementation for batch statistics
     pub fn count(&self) -> usize {
         match self {
             Self::Normal { count, .. }
@@ -178,6 +181,7 @@ impl SufficientStats {
     ///
     /// # Errors
     /// Returns error if statistics are of different types or incompatible
+    #[allow(dead_code)] // Future implementation for batch statistics
     pub fn combine(self, other: Self) -> Result<Self, &'static str> {
         match (self, other) {
             (

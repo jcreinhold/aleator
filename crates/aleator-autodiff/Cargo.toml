@@ -42,15 +42,3 @@ proptest = { workspace = true }
 default = ["std"]
 simd = ["dep:aleator-simd"]
 std = ["thiserror/std"]
-
-[[bench]]
-harness = false
-name = "bench_transforms"
-
-[[bench]]
-harness = false
-name = "bench_compilation_optimizations"
-
-[[bench]]
-harness = false
-name = "bench_sufficient_stats"

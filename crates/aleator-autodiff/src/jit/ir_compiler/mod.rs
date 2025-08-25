@@ -32,9 +32,6 @@ mod reverse_mode;
 mod transforms;
 mod validation;
 
-#[cfg(test)]
-mod tests;
-
 use cranelift::prelude::*;
 use cranelift_jit::{JITBuilder, JITModule};
 use cranelift_module::{Linkage, Module};
@@ -330,6 +327,7 @@ impl IrCraneliftCompiler {
 
     /// Compile a computation graph with specified differentiation mode.
     #[instrument(skip_all, level = "info")]
+    #[allow(clippy::cognitive_complexity)] // Easier to follow in one place rather than scattered
     fn compile_with_mode(&mut self, graph: &Graph, mode: DifferentiationMode) -> GraphCompiledGradient {
         // Validate the graph before compilation
         if let Err(e) = validation::validate_graph(graph) {

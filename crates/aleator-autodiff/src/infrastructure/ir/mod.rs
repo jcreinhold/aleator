@@ -147,62 +147,59 @@ impl Graph {
     #[cfg(debug_assertions)]
     fn generate_debug_name(&self, node: &Node, id: NodeId) -> String {
         match node {
-            Node::Parameter { index, constraint } => {
-                match constraint {
-                    Constraint::Unconstrained => format!("param_{}", index),
-                    Constraint::Positive => format!("param_{}_pos", index),
-                    Constraint::UnitInterval => format!("param_{}_unit", index),
-                }
-            }
+            Node::Parameter { index, constraint } => match constraint {
+                Constraint::Unconstrained => format!("param_{index}"),
+                Constraint::Positive => format!("param_{index}_pos"),
+                Constraint::UnitInterval => format!("param_{index}_unit"),
+            },
             Node::Constant(value) => {
                 if value.fract() == 0.0 && *value >= 0.0 && *value <= 10.0 {
                     format!("const_{}", *value as i32)
                 } else {
-                    format!("const_{:.3}", value)
+                    format!("const_{value:.3}")
                 }
             }
-            Node::Operation { op, inputs } => {
-                match op {
-                    OpType::NormalLogPdf => {
-                        if inputs.len() == 3 {
-                            let x_name = self.get_debug_name(inputs[0]);
-                            let mean_name = self.get_debug_name(inputs[1]);
-                            let std_name = self.get_debug_name(inputs[2]);
-                            format!("normal_pdf({}, {}, {})", x_name, mean_name, std_name)
-                        } else {
-                            format!("normal_pdf_{}", id.0)
-                        }
+            Node::Operation { op, inputs } => match op {
+                OpType::NormalLogPdf => {
+                    if inputs.len() == 3 {
+                        let x_name = self.get_debug_name(inputs[0]);
+                        let mean_name = self.get_debug_name(inputs[1]);
+                        let std_name = self.get_debug_name(inputs[2]);
+                        format!("normal_pdf({x_name}, {mean_name}, {std_name})")
+                    } else {
+                        format!("normal_pdf_{}", id.0)
                     }
-                    OpType::GammaLogPdf => {
-                        if inputs.len() == 3 {
-                            let x_name = self.get_debug_name(inputs[0]);
-                            let shape_name = self.get_debug_name(inputs[1]);
-                            let rate_name = self.get_debug_name(inputs[2]);
-                            format!("gamma_pdf({}, {}, {})", x_name, shape_name, rate_name)
-                        } else {
-                            format!("gamma_pdf_{}", id.0)
-                        }
-                    }
-                    OpType::Add => format!("add_{}", id.0),
-                    OpType::Sub => format!("sub_{}", id.0),
-                    OpType::Mul => format!("mul_{}", id.0),
-                    OpType::Div => format!("div_{}", id.0),
-                    OpType::Neg => format!("neg_{}", id.0),
-                    OpType::Exp => format!("exp_{}", id.0),
-                    OpType::Log => format!("log_{}", id.0),
-                    OpType::Sin => format!("sin_{}", id.0),
-                    OpType::Cos => format!("cos_{}", id.0),
-                    _ => format!("{:?}_{}", op, id.0).to_lowercase(),
                 }
-            }
+                OpType::GammaLogPdf => {
+                    if inputs.len() == 3 {
+                        let x_name = self.get_debug_name(inputs[0]);
+                        let shape_name = self.get_debug_name(inputs[1]);
+                        let rate_name = self.get_debug_name(inputs[2]);
+                        format!("gamma_pdf({x_name}, {shape_name}, {rate_name})")
+                    } else {
+                        format!("gamma_pdf_{}", id.0)
+                    }
+                }
+                OpType::Add => format!("add_{}", id.0),
+                OpType::Sub => format!("sub_{}", id.0),
+                OpType::Mul => format!("mul_{}", id.0),
+                OpType::Div => format!("div_{}", id.0),
+                OpType::Neg => format!("neg_{}", id.0),
+                OpType::Exp => format!("exp_{}", id.0),
+                OpType::Log => format!("log_{}", id.0),
+                OpType::Sin => format!("sin_{}", id.0),
+                OpType::Cos => format!("cos_{}", id.0),
+                _ => format!("{:?}_{}", op, id.0).to_lowercase(),
+            },
         }
     }
 
-    /// Get debug name for a node (debug builds only), fallback to NodeId format.
+    /// Get debug name for a node (debug builds only), fallback to `NodeId` format.
     #[cfg(debug_assertions)]
     fn get_debug_name(&self, id: NodeId) -> String {
-        self.debug_names.get(&id)
-            .map(|name| name.clone())
+        self.debug_names
+            .get(&id)
+            .cloned()
             .unwrap_or_else(|| format!("node_{}", id.0))
     }
 
@@ -215,10 +212,10 @@ impl Graph {
     /// Get the debug name for a node (debug builds only).
     #[cfg(debug_assertions)]
     pub fn debug_name(&self, id: NodeId) -> Option<&str> {
-        self.debug_names.get(&id).map(|s| s.as_str())
+        self.debug_names.get(&id).map(std::string::String::as_str)
     }
 
-    /// Get a formatted debug representation of a NodeId with its name (debug builds only).
+    /// Get a formatted debug representation of a `NodeId` with its name (debug builds only).
     #[cfg(debug_assertions)]
     pub fn format_node_debug(&self, id: NodeId) -> String {
         if let Some(name) = self.debug_name(id) {

@@ -11,6 +11,38 @@ use fxhash::FxHashMap;
 
 use crate::infrastructure::ir::NodeId;
 
+/// Internal implementation with debug support.
+fn accumulate_gradient_impl(
+    node_grads: &mut FxHashMap<NodeId, Value>,
+    node_id: NodeId,
+    grad_contrib: Value,
+    builder: &mut FunctionBuilder,
+    #[cfg(debug_assertions)] graph: &crate::infrastructure::ir::Graph,
+) {
+    if node_grads.contains_key(&node_id) {
+        #[cfg(debug_assertions)]
+        {
+            let debug_name = graph.format_node_debug(node_id);
+            tracing::debug!("Adding gradient for {}", debug_name);
+        }
+        let existing = node_grads[&node_id];
+        let new_grad = builder.ins().fadd(existing, grad_contrib);
+        node_grads.insert(node_id, new_grad);
+        #[cfg(debug_assertions)]
+        {
+            let debug_name = graph.format_node_debug(node_id);
+            tracing::debug!("Accumulated gradient for {}", debug_name);
+        }
+    } else {
+        #[cfg(debug_assertions)]
+        {
+            let debug_name = graph.format_node_debug(node_id);
+            tracing::debug!("Setting initial gradient for {}", debug_name);
+        }
+        node_grads.insert(node_id, grad_contrib);
+    }
+}
+
 /// Accumulate gradient contributions for a node.
 ///
 /// # Why Accumulation is Necessary
@@ -32,15 +64,31 @@ pub fn accumulate_gradient(
     grad_contrib: Value,
     builder: &mut FunctionBuilder,
 ) {
+    // For backward compatibility, we don't have debug naming here
     if node_grads.contains_key(&node_id) {
-        tracing::debug!("ACCUMULATING: Adding grad for {:?} (already exists) - adding new contribution", node_id);
         let existing = node_grads[&node_id];
         let new_grad = builder.ins().fadd(existing, grad_contrib);
         node_grads.insert(node_id, new_grad);
-        tracing::debug!("ACCUMULATING: Total accumulated grad for {:?} is now the sum of previous + new", node_id);
     } else {
-        tracing::debug!("ACCUMULATING: Setting initial grad for {:?} - this is the first contribution", node_id);
         node_grads.insert(node_id, grad_contrib);
+    }
+}
+
+/// Accumulate gradient with debug naming support (used in `backward_pass.rs`).
+pub(super) fn accumulate_gradient_with_debug(
+    node_grads: &mut FxHashMap<NodeId, Value>,
+    node_id: NodeId,
+    grad_contrib: Value,
+    builder: &mut FunctionBuilder,
+    graph: &crate::infrastructure::ir::Graph,
+) {
+    #[cfg(debug_assertions)]
+    {
+        accumulate_gradient_impl(node_grads, node_id, grad_contrib, builder, graph);
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        accumulate_gradient(node_grads, node_id, grad_contrib, builder);
     }
 }
 

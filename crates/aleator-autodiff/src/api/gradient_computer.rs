@@ -530,14 +530,14 @@ mod tests {
 
         for (name, config) in configs {
             let computer = GradientComputer::new_with_config(&TestModel, 1, config);
-            assert!(computer.is_ok(), "Failed to create computer with {} config", name);
+            assert!(computer.is_ok(), "Failed to create computer with {name} config");
 
             let computer = computer.unwrap();
             assert_eq!(computer.dimension(), 1);
 
             // Test computation works with each config
             let result = computer.compute(&[0.5]);
-            assert!(result.is_ok(), "Computation failed with {} config", name);
+            assert!(result.is_ok(), "Computation failed with {name} config");
         }
     }
 

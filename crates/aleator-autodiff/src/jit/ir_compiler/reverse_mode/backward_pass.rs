@@ -8,7 +8,7 @@
 use cranelift::prelude::*;
 use fxhash::FxHashMap;
 
-use super::accumulate::accumulate_gradient;
+use super::accumulate::accumulate_gradient_with_debug;
 use crate::infrastructure::ir::{Constraint, Graph, Node, NodeId, OpType};
 use crate::jit::ir_compiler::distributions::IRDistribution;
 use crate::jit::ir_compiler::distributions::continuous::{
@@ -62,51 +62,45 @@ pub fn emit_backward_pass(
             // The pattern log_prob = sum(log_pdf_terms) means each term contributes with coefficient 1.0.
             // In reverse mode: d(log_prob)/d(log_pdf_i) = 1.0 for each term.
             // Therefore, we seed each term with 1.0.
-            tracing::debug!(
-                "REVERSE MODE DEBUG: Seeding {} LogProbAccumulation terms with 1.0 each",
-                log_pdf_terms.len()
-            );
+            tracing::debug!("Seeding {} log probability terms", log_pdf_terms.len());
             for (i, &term_id) in log_pdf_terms.iter().enumerate() {
-                let node_description = graph
-                    .get_node(term_id)
-                    .map(|node| {
-                        #[cfg(debug_assertions)]
-                        {
-                            let debug_name = graph.format_node_debug(term_id);
-                            match node {
-                                crate::infrastructure::ir::Node::Parameter { index, constraint } => {
-                                    format!("{} Parameter(index={}, constraint={:?})", debug_name, index, constraint)
-                                }
-                                crate::infrastructure::ir::Node::Constant(val) => {
-                                    format!("{} Constant({})", debug_name, val)
-                                }
-                                crate::infrastructure::ir::Node::Operation { op, inputs } => {
-                                    let input_names: Vec<String> =
-                                        inputs.iter().map(|&id| graph.format_node_debug(id)).collect();
-                                    format!(
-                                        "{} Operation({:?}, inputs=[{}])",
-                                        debug_name,
-                                        op,
-                                        input_names.join(", ")
-                                    )
-                                }
+                let node_description = graph.get_node(term_id).map_or("MISSING".to_string(), |node| {
+                    #[cfg(debug_assertions)]
+                    {
+                        let debug_name = graph.format_node_debug(term_id);
+                        match node {
+                            crate::infrastructure::ir::Node::Parameter { index, constraint } => {
+                                format!("{debug_name} Parameter(index={index}, constraint={constraint:?})")
+                            }
+                            crate::infrastructure::ir::Node::Constant(val) => {
+                                format!("{debug_name} Constant({val})")
+                            }
+                            crate::infrastructure::ir::Node::Operation { op, inputs } => {
+                                let input_names: Vec<String> =
+                                    inputs.iter().map(|&id| graph.format_node_debug(id)).collect();
+                                format!(
+                                    "{} Operation({:?}, inputs=[{}])",
+                                    debug_name,
+                                    op,
+                                    input_names.join(", ")
+                                )
                             }
                         }
-                        #[cfg(not(debug_assertions))]
-                        {
-                            match node {
-                                crate::infrastructure::ir::Node::Parameter { index, constraint } => {
-                                    format!("Parameter(index={}, constraint={:?})", index, constraint)
-                                }
-                                crate::infrastructure::ir::Node::Constant(val) => format!("Constant({})", val),
-                                crate::infrastructure::ir::Node::Operation { op, inputs } => {
-                                    format!("Operation({:?}, inputs={:?})", op, inputs)
-                                }
+                    }
+                    #[cfg(not(debug_assertions))]
+                    {
+                        match node {
+                            crate::infrastructure::ir::Node::Parameter { index, constraint } => {
+                                format!("Parameter(index={}, constraint={:?})", index, constraint)
+                            }
+                            crate::infrastructure::ir::Node::Constant(val) => format!("Constant({})", val),
+                            crate::infrastructure::ir::Node::Operation { op, inputs } => {
+                                format!("Operation({:?}, inputs={:?})", op, inputs)
                             }
                         }
-                    })
-                    .unwrap_or_else(|| "MISSING".to_string());
-                tracing::debug!("  Seeding term [{}]: {}", i, node_description);
+                    }
+                });
+                tracing::debug!("Seeding term {}: {}", i, node_description);
                 node_grads.insert(term_id, builder.ins().f64const(1.0));
             }
         }
@@ -137,13 +131,14 @@ pub fn emit_backward_pass(
                             graph.pattern,
                             crate::infrastructure::ir::ComputationPattern::LogProbAccumulation { .. }
                         );
+                        let debug_name = graph.format_node_debug(node_id);
                         tracing::debug!(
-                            "REVERSE MODE DEBUG: Parameter {:?} has constraint {:?}, include_jacobian={}",
-                            node_id,
+                            "Parameter {} has constraint {:?}, jacobian={}",
+                            debug_name,
                             constraint,
                             include_jacobian
                         );
-                        tracing::debug!("  Input gradient: {:?}", grad);
+                        tracing::debug!("Input gradient: {:?}", grad);
                         let result = compute_parameter_gradient(
                             builder,
                             grad,
@@ -152,21 +147,19 @@ pub fn emit_backward_pass(
                             constrained_values,
                             include_jacobian,
                         );
-                        tracing::debug!("  Output gradient: {:?}", result);
+                        tracing::debug!("Output gradient: {:?}", result);
                         result
                     } else {
-                        tracing::debug!(
-                            "REVERSE MODE DEBUG: Parameter {:?} has no constraint, grad={:?}",
-                            node_id,
-                            grad
-                        );
+                        let debug_name = graph.format_node_debug(node_id);
+                        tracing::debug!("Parameter {} unconstrained, grad={:?}", debug_name, grad);
                         grad
                     };
 
                     // Store gradient to output array
+                    let debug_name = graph.format_node_debug(node_id);
                     tracing::debug!(
-                        "REVERSE MODE DEBUG: Storing final gradient for parameter {} (index {}): {:?}",
-                        node_id,
+                        "Storing gradient for parameter {} (index {}): {:?}",
+                        debug_name,
                         index,
                         final_grad
                     );
@@ -194,6 +187,7 @@ pub fn emit_backward_pass(
                         node_id,
                         node_values,
                         &mut node_grads,
+                        graph,
                     );
                 }
             }
@@ -300,6 +294,7 @@ fn propagate_operation_gradients(
     node_id: NodeId,
     node_values: &FxHashMap<NodeId, Value>,
     node_grads: &mut FxHashMap<NodeId, Value>,
+    graph: &Graph,
 ) {
     #[allow(clippy::match_same_arms)]
     match op {
@@ -307,21 +302,21 @@ fn propagate_operation_gradients(
         OpType::Neg => {
             // d/dx (-x) = -1
             let neg_grad = builder.ins().fneg(grad);
-            accumulate_gradient(node_grads, inputs[0], neg_grad, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], neg_grad, builder, graph);
         }
         OpType::Exp => {
             // d/dx exp(x) = exp(x)
             // Use the computed exp(x) value from forward pass instead of recomputing
             let exp_x = *node_values.get(&node_id).expect("Exp value must exist");
             let grad_contrib = builder.ins().fmul(grad, exp_x);
-            accumulate_gradient(node_grads, inputs[0], grad_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_contrib, builder, graph);
         }
         OpType::Log => {
             // d/dx log(x) = 1/x
             let one = builder.ins().f64const(1.0);
             let inv_x = builder.ins().fdiv(one, input_vals[0]);
             let grad_contrib = builder.ins().fmul(grad, inv_x);
-            accumulate_gradient(node_grads, inputs[0], grad_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_contrib, builder, graph);
         }
         OpType::Sqrt => {
             // d/dx sqrt(x) = 1/(2*sqrt(x))
@@ -331,7 +326,7 @@ fn propagate_operation_gradients(
             let one = builder.ins().f64const(1.0);
             let derivative = builder.ins().fdiv(one, two_sqrt_x);
             let grad_contrib = builder.ins().fmul(grad, derivative);
-            accumulate_gradient(node_grads, inputs[0], grad_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_contrib, builder, graph);
         }
         OpType::Sigmoid => {
             // d/dx sigmoid(x) = sigmoid(x) * (1 - sigmoid(x))
@@ -340,20 +335,20 @@ fn propagate_operation_gradients(
             let one_minus_sig = builder.ins().fsub(one, sig_x);
             let derivative = builder.ins().fmul(sig_x, one_minus_sig);
             let grad_contrib = builder.ins().fmul(grad, derivative);
-            accumulate_gradient(node_grads, inputs[0], grad_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_contrib, builder, graph);
         }
         OpType::Sin => {
             // d/dx sin(x) = cos(x)
             let cos_x = emit_cos_approx(builder, input_vals[0]);
             let grad_contrib = builder.ins().fmul(grad, cos_x);
-            accumulate_gradient(node_grads, inputs[0], grad_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_contrib, builder, graph);
         }
         OpType::Cos => {
             // d/dx cos(x) = -sin(x)
             let sin_x = emit_sin_approx(builder, input_vals[0]);
             let neg_sin_x = builder.ins().fneg(sin_x);
             let grad_contrib = builder.ins().fmul(grad, neg_sin_x);
-            accumulate_gradient(node_grads, inputs[0], grad_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_contrib, builder, graph);
         }
         OpType::Tan => {
             // d/dx tan(x) = sec²(x) = 1/cos²(x)
@@ -362,19 +357,19 @@ fn propagate_operation_gradients(
             let one = builder.ins().f64const(1.0);
             let sec_sq = builder.ins().fdiv(one, cos_sq);
             let grad_contrib = builder.ins().fmul(grad, sec_sq);
-            accumulate_gradient(node_grads, inputs[0], grad_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_contrib, builder, graph);
         }
         OpType::LogGamma => {
             // d/dx log_gamma(x) = digamma(x)
             let digamma_x = emit_digamma_approx(builder, input_vals[0]);
             let grad_contrib = builder.ins().fmul(grad, digamma_x);
-            accumulate_gradient(node_grads, inputs[0], grad_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_contrib, builder, graph);
         }
         OpType::Digamma => {
             // d/dx digamma(x) = trigamma(x)
             let trigamma_x = emit_trigamma_approx(builder, input_vals[0]);
             let grad_contrib = builder.ins().fmul(grad, trigamma_x);
-            accumulate_gradient(node_grads, inputs[0], grad_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_contrib, builder, graph);
         }
         OpType::Abs => {
             // d/dx |x| = sign(x)
@@ -386,7 +381,7 @@ fn propagate_operation_gradients(
             let pos_result = builder.ins().select(is_pos, one, zero);
             let sign = builder.ins().select(is_neg, neg_one, pos_result);
             let grad_contrib = builder.ins().fmul(grad, sign);
-            accumulate_gradient(node_grads, inputs[0], grad_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_contrib, builder, graph);
         }
         OpType::Signum => {
             // d/dx sign(x) = 0 (discontinuous)
@@ -398,13 +393,13 @@ fn propagate_operation_gradients(
             let exp2_x = *node_values.get(&node_id).expect("Exp2 value must exist");
             let derivative = builder.ins().fmul(exp2_x, ln2);
             let grad_contrib = builder.ins().fmul(grad, derivative);
-            accumulate_gradient(node_grads, inputs[0], grad_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_contrib, builder, graph);
         }
         OpType::ExpM1 => {
             // d/dx (exp(x) - 1) = exp(x)
             let exp_x = emit_exp_approx(builder, input_vals[0]);
             let grad_contrib = builder.ins().fmul(grad, exp_x);
-            accumulate_gradient(node_grads, inputs[0], grad_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_contrib, builder, graph);
         }
         OpType::Log2 => {
             // d/dx log₂(x) = 1/(x * ln(2))
@@ -413,7 +408,7 @@ fn propagate_operation_gradients(
             let one = builder.ins().f64const(1.0);
             let derivative = builder.ins().fdiv(one, x_ln2);
             let grad_contrib = builder.ins().fmul(grad, derivative);
-            accumulate_gradient(node_grads, inputs[0], grad_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_contrib, builder, graph);
         }
         OpType::Log10 => {
             // d/dx log₁₀(x) = 1/(x * ln(10))
@@ -422,7 +417,7 @@ fn propagate_operation_gradients(
             let one = builder.ins().f64const(1.0);
             let derivative = builder.ins().fdiv(one, x_ln10);
             let grad_contrib = builder.ins().fmul(grad, derivative);
-            accumulate_gradient(node_grads, inputs[0], grad_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_contrib, builder, graph);
         }
         OpType::Ln1p => {
             // d/dx ln(1 + x) = 1/(1 + x)
@@ -430,7 +425,7 @@ fn propagate_operation_gradients(
             let one_plus_x = builder.ins().fadd(one, input_vals[0]);
             let derivative = builder.ins().fdiv(one, one_plus_x);
             let grad_contrib = builder.ins().fmul(grad, derivative);
-            accumulate_gradient(node_grads, inputs[0], grad_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_contrib, builder, graph);
         }
         OpType::Cbrt => {
             // d/dx x^(1/3) = (1/3) * x^(-2/3)
@@ -445,7 +440,7 @@ fn propagate_operation_gradients(
             let x_pow = emit_exp_approx(builder, log_pow);
             let derivative = builder.ins().fmul(third, x_pow);
             let grad_contrib = builder.ins().fmul(grad, derivative);
-            accumulate_gradient(node_grads, inputs[0], grad_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_contrib, builder, graph);
         }
         OpType::Inv => {
             // d/dx (1/x) = -1/x²
@@ -453,7 +448,7 @@ fn propagate_operation_gradients(
             let x_sq = builder.ins().fmul(input_vals[0], input_vals[0]);
             let derivative = builder.ins().fdiv(neg_one, x_sq);
             let grad_contrib = builder.ins().fmul(grad, derivative);
-            accumulate_gradient(node_grads, inputs[0], grad_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_contrib, builder, graph);
         }
         OpType::Sinh => {
             // ∂(sinh(x))/∂x = cosh(x) = (exp(x) + exp(-x))/2
@@ -464,7 +459,7 @@ fn propagate_operation_gradients(
             let sum = builder.ins().fadd(exp_x, exp_neg_x);
             let two = builder.ins().f64const(2.0);
             let grad_contrib = builder.ins().fdiv(sum, two);
-            accumulate_gradient(node_grads, inputs[0], grad_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_contrib, builder, graph);
         }
         OpType::Cosh => {
             // ∂(cosh(x))/∂x = sinh(x) = (exp(x) - exp(-x))/2
@@ -475,7 +470,7 @@ fn propagate_operation_gradients(
             let diff = builder.ins().fsub(exp_x, exp_neg_x);
             let two = builder.ins().f64const(2.0);
             let grad_contrib = builder.ins().fdiv(diff, two);
-            accumulate_gradient(node_grads, inputs[0], grad_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_contrib, builder, graph);
         }
         OpType::Tanh => {
             // d/dx tanh(x) = 1 - tanh²(x)
@@ -490,37 +485,37 @@ fn propagate_operation_gradients(
             let tanh_sq = builder.ins().fmul(tanh_x, tanh_x);
             let derivative = builder.ins().fsub(one, tanh_sq);
             let grad_contrib = builder.ins().fmul(grad, derivative);
-            accumulate_gradient(node_grads, inputs[0], grad_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_contrib, builder, graph);
         }
         OpType::Floor | OpType::Ceil | OpType::Round | OpType::Trunc => {
             // These operations have zero derivative almost everywhere
             let grad_contrib = builder.ins().f64const(0.0);
-            accumulate_gradient(node_grads, inputs[0], grad_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_contrib, builder, graph);
         }
         OpType::Fract => {
             // ∂(fract(x))/∂x = 1 (except at integer values)
             let grad_contrib = builder.ins().f64const(1.0);
-            accumulate_gradient(node_grads, inputs[0], grad_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_contrib, builder, graph);
         }
 
         // Binary operations
         OpType::Add => {
             // d/dx (x + y) = 1, d/dy (x + y) = 1
-            accumulate_gradient(node_grads, inputs[0], grad, builder);
-            accumulate_gradient(node_grads, inputs[1], grad, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad, builder, graph);
+            accumulate_gradient_with_debug(node_grads, inputs[1], grad, builder, graph);
         }
         OpType::Sub => {
             // d/dx (x - y) = 1, d/dy (x - y) = -1
-            accumulate_gradient(node_grads, inputs[0], grad, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad, builder, graph);
             let neg_grad = builder.ins().fneg(grad);
-            accumulate_gradient(node_grads, inputs[1], neg_grad, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[1], neg_grad, builder, graph);
         }
         OpType::Mul => {
             // d/dx (x * y) = y, d/dy (x * y) = x
             let grad_x = builder.ins().fmul(grad, input_vals[1]);
             let grad_y = builder.ins().fmul(grad, input_vals[0]);
-            accumulate_gradient(node_grads, inputs[0], grad_x, builder);
-            accumulate_gradient(node_grads, inputs[1], grad_y, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_x, builder, graph);
+            accumulate_gradient_with_debug(node_grads, inputs[1], grad_y, builder, graph);
         }
         OpType::Div => {
             // d/dx (x / y) = 1/y, d/dy (x / y) = -x/y²
@@ -533,8 +528,8 @@ fn propagate_operation_gradients(
             let neg_x_div_y2 = builder.ins().fdiv(neg_x_div_y, input_vals[1]);
             let grad_y = builder.ins().fmul(grad, neg_x_div_y2);
 
-            accumulate_gradient(node_grads, inputs[0], grad_x, builder);
-            accumulate_gradient(node_grads, inputs[1], grad_y, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_x, builder, graph);
+            accumulate_gradient_with_debug(node_grads, inputs[1], grad_y, builder, graph);
         }
         OpType::Pow => {
             // d/dx x^y = y * x^(y-1)
@@ -551,8 +546,8 @@ fn propagate_operation_gradients(
             let grad_y = builder.ins().fmul(result, log_x);
             let grad_y = builder.ins().fmul(grad, grad_y);
 
-            accumulate_gradient(node_grads, inputs[0], grad_x, builder);
-            accumulate_gradient(node_grads, inputs[1], grad_y, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_x, builder, graph);
+            accumulate_gradient_with_debug(node_grads, inputs[1], grad_y, builder, graph);
         }
         OpType::Max => {
             // Subgradient: gradient flows to the larger input
@@ -562,8 +557,8 @@ fn propagate_operation_gradients(
             let zero = builder.ins().f64const(0.0);
             let grad_x = builder.ins().select(is_x_greater, grad, zero);
             let grad_y = builder.ins().select(is_x_greater, zero, grad);
-            accumulate_gradient(node_grads, inputs[0], grad_x, builder);
-            accumulate_gradient(node_grads, inputs[1], grad_y, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_x, builder, graph);
+            accumulate_gradient_with_debug(node_grads, inputs[1], grad_y, builder, graph);
         }
         OpType::Min => {
             // Subgradient: gradient flows to the smaller input
@@ -573,8 +568,8 @@ fn propagate_operation_gradients(
             let zero = builder.ins().f64const(0.0);
             let grad_x = builder.ins().select(is_x_less, grad, zero);
             let grad_y = builder.ins().select(is_x_less, zero, grad);
-            accumulate_gradient(node_grads, inputs[0], grad_x, builder);
-            accumulate_gradient(node_grads, inputs[1], grad_y, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_x, builder, graph);
+            accumulate_gradient_with_debug(node_grads, inputs[1], grad_y, builder, graph);
         }
         OpType::Atan2 => {
             // d/dy atan2(y, x) = x/(x² + y²)
@@ -592,12 +587,12 @@ fn propagate_operation_gradients(
             let grad_x = builder.ins().fdiv(neg_y, denom);
             let grad_x = builder.ins().fmul(grad, grad_x);
 
-            accumulate_gradient(node_grads, inputs[0], grad_y, builder);
-            accumulate_gradient(node_grads, inputs[1], grad_x, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_y, builder, graph);
+            accumulate_gradient_with_debug(node_grads, inputs[1], grad_x, builder, graph);
         }
         OpType::Copysign => {
             // Gradient flows only through magnitude (first argument)
-            accumulate_gradient(node_grads, inputs[0], grad, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad, builder, graph);
             // Second argument (sign) has no gradient
         }
 
@@ -608,15 +603,15 @@ fn propagate_operation_gradients(
             // d/dz (x * y + z) = 1
             let grad_x = builder.ins().fmul(grad, input_vals[1]);
             let grad_y = builder.ins().fmul(grad, input_vals[0]);
-            accumulate_gradient(node_grads, inputs[0], grad_x, builder);
-            accumulate_gradient(node_grads, inputs[1], grad_y, builder);
-            accumulate_gradient(node_grads, inputs[2], grad, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad_x, builder, graph);
+            accumulate_gradient_with_debug(node_grads, inputs[1], grad_y, builder, graph);
+            accumulate_gradient_with_debug(node_grads, inputs[2], grad, builder, graph);
         }
 
         OpType::Factor => {
             // Factor is an identity operation for gradients
             // Gradient passes through unchanged to the input
-            accumulate_gradient(node_grads, inputs[0], grad, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[0], grad, builder, graph);
         }
 
         // Continuous Distribution Log PDF Gradients
@@ -819,7 +814,7 @@ fn propagate_operation_gradients(
             let diff_sum = builder.ins().fsub(sum_x, n_mu);
             let grad_mu = builder.ins().fmul(inv_sigma_sq, diff_sum);
             let grad_mu_contrib = builder.ins().fmul(grad, grad_mu);
-            accumulate_gradient(node_grads, inputs[inputs.len() - 2], grad_mu_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[inputs.len() - 2], grad_mu_contrib, builder, graph);
 
             // Gradient w.r.t. σ
             let inv_sigma = builder.ins().fdiv(one, sigma);
@@ -840,7 +835,7 @@ fn propagate_operation_gradients(
             let second_term = builder.ins().fmul(inv_sigma_cubed, sum_sq_diff);
             let grad_sigma = builder.ins().fadd(neg_n_over_sigma, second_term);
             let grad_sigma_contrib = builder.ins().fmul(grad, grad_sigma);
-            accumulate_gradient(node_grads, inputs[inputs.len() - 1], grad_sigma_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[inputs.len() - 1], grad_sigma_contrib, builder, graph);
 
             // Gradient w.r.t. each data point xᵢ
             let neg_inv_sigma_sq = builder.ins().fneg(inv_sigma_sq);
@@ -849,7 +844,7 @@ fn propagate_operation_gradients(
                 let diff = builder.ins().fsub(x_val, mu);
                 let grad_xi = builder.ins().fmul(neg_inv_sigma_sq, diff);
                 let grad_xi_contrib = builder.ins().fmul(grad, grad_xi);
-                accumulate_gradient(node_grads, input_id, grad_xi_contrib, builder);
+                accumulate_gradient_with_debug(node_grads, input_id, grad_xi_contrib, builder, graph);
             }
         }
         OpType::ExponentialBatchLogPdf => {
@@ -879,13 +874,19 @@ fn propagate_operation_gradients(
             let n_over_lambda = builder.ins().fmul(n_val, inv_lambda);
             let grad_lambda = builder.ins().fsub(n_over_lambda, sum_x);
             let grad_lambda_contrib = builder.ins().fmul(grad, grad_lambda);
-            accumulate_gradient(node_grads, inputs[inputs.len() - 1], grad_lambda_contrib, builder);
+            accumulate_gradient_with_debug(
+                node_grads,
+                inputs[inputs.len() - 1],
+                grad_lambda_contrib,
+                builder,
+                graph,
+            );
 
             // Gradient w.r.t. each data point xᵢ
             let neg_lambda = builder.ins().fneg(lambda);
             let grad_xi_contrib = builder.ins().fmul(grad, neg_lambda);
             for &input_id in &inputs[..inputs.len() - 1] {
-                accumulate_gradient(node_grads, input_id, grad_xi_contrib, builder);
+                accumulate_gradient_with_debug(node_grads, input_id, grad_xi_contrib, builder, graph);
             }
         }
         OpType::GammaBatchLogPdf => {
@@ -923,7 +924,7 @@ fn propagate_operation_gradients(
             let grad_alpha = builder.ins().fsub(n_log_beta, n_digamma_alpha);
             let grad_alpha = builder.ins().fadd(grad_alpha, sum_log_x);
             let grad_alpha_contrib = builder.ins().fmul(grad, grad_alpha);
-            accumulate_gradient(node_grads, inputs[inputs.len() - 2], grad_alpha_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[inputs.len() - 2], grad_alpha_contrib, builder, graph);
 
             // Gradient w.r.t. β
             let one = builder.ins().f64const(1.0);
@@ -932,7 +933,7 @@ fn propagate_operation_gradients(
             let n_alpha_over_beta = builder.ins().fmul(n_alpha, inv_beta);
             let grad_beta = builder.ins().fsub(n_alpha_over_beta, sum_x);
             let grad_beta_contrib = builder.ins().fmul(grad, grad_beta);
-            accumulate_gradient(node_grads, inputs[inputs.len() - 1], grad_beta_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[inputs.len() - 1], grad_beta_contrib, builder, graph);
 
             // Gradient w.r.t. each data point xᵢ
             let alpha_minus_1 = builder.ins().fsub(alpha, one);
@@ -943,7 +944,7 @@ fn propagate_operation_gradients(
                 let first_term = builder.ins().fmul(alpha_minus_1, inv_x);
                 let grad_xi = builder.ins().fadd(first_term, neg_beta);
                 let grad_xi_contrib = builder.ins().fmul(grad, grad_xi);
-                accumulate_gradient(node_grads, input_id, grad_xi_contrib, builder);
+                accumulate_gradient_with_debug(node_grads, input_id, grad_xi_contrib, builder, graph);
             }
         }
         OpType::BetaBatchLogPdf => {
@@ -989,7 +990,7 @@ fn propagate_operation_gradients(
             let grad_alpha = builder.ins().fsub(n_digamma_alpha, n_digamma_alpha_plus_beta);
             let grad_alpha = builder.ins().fadd(grad_alpha, sum_log_x);
             let grad_alpha_contrib = builder.ins().fmul(grad, grad_alpha);
-            accumulate_gradient(node_grads, inputs[inputs.len() - 2], grad_alpha_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[inputs.len() - 2], grad_alpha_contrib, builder, graph);
 
             // Gradient w.r.t. β
             let digamma_beta = emit_digamma_approx(builder, beta);
@@ -997,7 +998,7 @@ fn propagate_operation_gradients(
             let grad_beta = builder.ins().fsub(n_digamma_beta, n_digamma_alpha_plus_beta);
             let grad_beta = builder.ins().fadd(grad_beta, sum_log_1_minus_x);
             let grad_beta_contrib = builder.ins().fmul(grad, grad_beta);
-            accumulate_gradient(node_grads, inputs[inputs.len() - 1], grad_beta_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[inputs.len() - 1], grad_beta_contrib, builder, graph);
 
             // Gradient w.r.t. each data point xᵢ
             let alpha_minus_1 = builder.ins().fsub(alpha, one);
@@ -1017,7 +1018,7 @@ fn propagate_operation_gradients(
 
                 let grad_xi = builder.ins().fadd(first_term, neg_second_term);
                 let grad_xi_contrib = builder.ins().fmul(grad, grad_xi);
-                accumulate_gradient(node_grads, input_id, grad_xi_contrib, builder);
+                accumulate_gradient_with_debug(node_grads, input_id, grad_xi_contrib, builder, graph);
             }
         }
         OpType::UniformBatchLogPdf => {
@@ -1045,12 +1046,12 @@ fn propagate_operation_gradients(
 
             // Gradient w.r.t. a
             let grad_a_contrib = builder.ins().fmul(grad, n_over_b_minus_a);
-            accumulate_gradient(node_grads, inputs[inputs.len() - 2], grad_a_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[inputs.len() - 2], grad_a_contrib, builder, graph);
 
             // Gradient w.r.t. b
             let neg_n_over_b_minus_a = builder.ins().fneg(n_over_b_minus_a);
             let grad_b_contrib = builder.ins().fmul(grad, neg_n_over_b_minus_a);
-            accumulate_gradient(node_grads, inputs[inputs.len() - 1], grad_b_contrib, builder);
+            accumulate_gradient_with_debug(node_grads, inputs[inputs.len() - 1], grad_b_contrib, builder, graph);
 
             // Gradient w.r.t. data points is zero (in the interior)
             // No need to accumulate anything for data points
@@ -1060,7 +1061,6 @@ fn propagate_operation_gradients(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::api::context::record_program_to_graph;
     use crate::api::distributions::normal;
     use crate::{GradientComputer, GradientContext};
@@ -1096,7 +1096,7 @@ mod tests {
 
         // For development debugging: record and optimize the graph to understand the structure
         let unoptimized_graph = record_program_to_graph(&model).expect("Failed to record graph");
-        let mut optimized_graph = unoptimized_graph.clone();
+        let mut optimized_graph = unoptimized_graph;
         let optimizer = crate::compilation::optimizer::GraphOptimizer::new();
         let _stats = optimizer.optimize(&mut optimized_graph);
 
