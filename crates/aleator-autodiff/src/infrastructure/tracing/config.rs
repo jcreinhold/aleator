@@ -8,6 +8,7 @@ use tracing::Level;
 use tracing_subscriber::{EnvFilter, FmtSubscriber, fmt::format::FmtSpan, util::SubscriberInitExt};
 
 /// Tracing configuration for different deployment environments.
+#[allow(dead_code)] // Reserved for future performance monitoring features
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TracingLevel {
     /// Production: Minimal logging for performance
@@ -20,6 +21,7 @@ pub enum TracingLevel {
     Benchmarking,
 }
 
+#[allow(dead_code)] // Implementation reserved for future performance monitoring features
 impl TracingLevel {
     /// Get the appropriate tracing level.
     pub fn level(&self) -> Level {
@@ -65,6 +67,7 @@ impl TracingLevel {
 /// // For production deployment
 /// init_tracing(TracingLevel::Production);
 /// ```
+#[allow(dead_code)] // Reserved for future performance monitoring features
 pub fn init_tracing(level: TracingLevel) {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(level.filter()));
 
@@ -84,6 +87,7 @@ pub fn init_tracing(level: TracingLevel) {
 }
 
 /// Initialize tracing for testing with custom configuration.
+#[allow(dead_code)] // Reserved for future performance monitoring features  
 pub fn init_test_tracing() {
     let _ = tracing_subscriber::fmt()
         .with_max_level(Level::TRACE)
@@ -93,6 +97,7 @@ pub fn init_test_tracing() {
 }
 
 /// Structured logging field definitions for consistency across the codebase.
+#[allow(dead_code)] // Reserved for future performance monitoring features
 pub mod fields {
     pub const SIGNATURE_HASH: &str = "signature_hash";
     pub const PARAM_COUNT: &str = "param_count";

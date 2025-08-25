@@ -7,6 +7,7 @@
 use std::fmt;
 
 /// Mathematical error types that can occur during gradient computation.
+#[allow(dead_code)] // Reserved for future numerical debugging features
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MathErrorKind {
     /// Attempted to compute log of non-positive value.
@@ -24,6 +25,7 @@ pub enum MathErrorKind {
 /// Context for tracking errors during gradient computation.
 ///
 /// This is only active in debug builds to maintain zero overhead in release.
+#[allow(dead_code)] // Reserved for future numerical debugging features
 #[derive(Debug, Clone)]
 pub struct ErrorContext {
     /// Errors encountered during execution
@@ -47,6 +49,7 @@ pub struct ErrorRecord {
     pub instruction_index: usize,
 }
 
+#[allow(dead_code)] // Implementation reserved for future numerical debugging features
 impl ErrorContext {
     /// Create new error context
     pub const fn new() -> Self {

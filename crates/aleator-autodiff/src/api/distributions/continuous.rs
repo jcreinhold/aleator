@@ -334,33 +334,11 @@ impl ValueDistribution for InverseGamma {
     }
 
     fn log_prob(&self, value: TrackedValue) -> TrackedValue {
-        if value.is_immediate() {
-            let x = value.as_f64();
-            let shape = self.shape.as_f64();
-            let rate = self.rate.as_f64();
-
-            if x <= 0.0 {
-                return TrackedValue::immediate(f64::NEG_INFINITY);
-            }
-
-            let log_prob = (shape + 1.0)
-                .mul_add(-x.ln(), shape.mul_add(rate.ln(), -aleator_core::math::log_gamma(shape)))
-                - rate / x;
-
-            TrackedValue::immediate(log_prob)
-        } else {
-            // Graph-based computation
-            let log_x = value.ln();
-            let log_rate = self.rate.ln();
-            let shape_plus_one = self.shape + TrackedValue::immediate(1.0);
-
-            let first_term = self.shape * log_rate;
-            let second_term = self.shape.log_gamma();
-            let third_term = shape_plus_one * log_x;
-            let fourth_term = self.rate / value;
-
-            first_term - second_term - third_term - fourth_term
-        }
+        // Use JIT-compiled inverse-gamma log-pdf operation: inputs = [x, shape, scale]
+        // Note: Our API uses rate parameter, but JIT expects scale where scale = 1/rate
+        use crate::infrastructure::ir::OpType;
+        let scale = TrackedValue::immediate(1.0) / self.rate;
+        value.ternary_op(self.shape, scale, &OpType::InverseGammaLogPdf)
     }
 
     fn dist_info(&self) -> DistInfo {
@@ -398,28 +376,9 @@ impl ValueDistribution for HalfCauchy {
     }
 
     fn log_prob(&self, value: TrackedValue) -> TrackedValue {
-        const LOG_2_OVER_PI: f64 = -0.451_582_705_289_454_8;
-
-        if value.is_immediate() {
-            let x = value.as_f64();
-            let scale = self.scale.as_f64();
-
-            if x < 0.0 {
-                return TrackedValue::immediate(f64::NEG_INFINITY);
-            }
-
-            let log_prob = LOG_2_OVER_PI + scale.ln() - scale.mul_add(scale, x * x).ln();
-            TrackedValue::immediate(log_prob)
-        } else {
-            // Graph-based computation
-            let log_scale = self.scale.ln();
-            let scale_squared = self.scale * self.scale;
-            let x_squared = value * value;
-            let sum = scale_squared + x_squared;
-            let log_sum = sum.ln();
-
-            TrackedValue::immediate(LOG_2_OVER_PI) + log_scale - log_sum
-        }
+        // Use JIT-compiled half-cauchy log-pdf operation: inputs = [x, scale]
+        use crate::infrastructure::ir::OpType;
+        value.binary_op(self.scale, &OpType::HalfCauchyLogPdf)
     }
 
     fn dist_info(&self) -> DistInfo {
@@ -458,37 +417,9 @@ impl ValueDistribution for ChiSquare {
     }
 
     fn log_prob(&self, value: TrackedValue) -> TrackedValue {
-        // Chi-square(k) is Gamma(k/2, 1/2)
-        let half_df = self.df / TrackedValue::immediate(2.0);
-
-        // Use Gamma log_prob formula
-        if value.is_immediate() {
-            let x = value.as_f64();
-            let shape = half_df.as_f64();
-
-            if x <= 0.0 {
-                return TrackedValue::immediate(f64::NEG_INFINITY);
-            }
-
-            let log_prob = (shape - 1.0).mul_add(
-                x.ln(),
-                (-shape).mul_add(std::f64::consts::LN_2, -aleator_core::math::log_gamma(shape)),
-            ) - x / 2.0;
-
-            TrackedValue::immediate(log_prob)
-        } else {
-            // Graph-based computation using Gamma relationship
-            let shape = half_df;
-            let log_x = value.ln();
-            let shape_minus_one = shape - TrackedValue::immediate(1.0);
-
-            let first_term = shape * TrackedValue::immediate(-std::f64::consts::LN_2);
-            let second_term = shape.log_gamma();
-            let third_term = shape_minus_one * log_x;
-            let fourth_term = value / TrackedValue::immediate(2.0);
-
-            first_term - second_term + third_term - fourth_term
-        }
+        // Use JIT-compiled chi-square log-pdf operation: inputs = [x, df]
+        use crate::infrastructure::ir::OpType;
+        value.binary_op(self.df, &OpType::ChiSquareLogPdf)
     }
 
     fn dist_info(&self) -> DistInfo {
@@ -853,33 +784,9 @@ impl ValueDistribution for Weibull {
     }
 
     fn log_prob(&self, value: TrackedValue) -> TrackedValue {
-        if value.is_immediate() {
-            let x = value.as_f64();
-            let shape = self.shape.as_f64();
-            let scale = self.scale.as_f64();
-
-            if x < 0.0 {
-                return TrackedValue::immediate(f64::NEG_INFINITY);
-            }
-
-            let z = x / scale;
-            let log_prob = (shape - 1.0).mul_add(x.ln(), shape.mul_add(-scale.ln(), shape.ln())) - z.powf(shape);
-            TrackedValue::immediate(log_prob)
-        } else {
-            // Graph-based computation
-            let log_shape = self.shape.ln();
-            let log_scale = self.scale.ln();
-            let log_x = value.ln();
-
-            let z = value / self.scale;
-            let z_to_shape = z.powf(self.shape);
-
-            let first_term = log_shape;
-            let second_term = self.shape * log_scale;
-            let third_term = (self.shape - TrackedValue::immediate(1.0)) * log_x;
-
-            first_term - second_term + third_term - z_to_shape
-        }
+        // Use JIT-compiled weibull log-pdf operation: inputs = [x, shape, scale]
+        use crate::infrastructure::ir::OpType;
+        value.ternary_op(self.shape, self.scale, &OpType::WeibullLogPdf)
     }
 
     fn dist_info(&self) -> DistInfo {
@@ -925,43 +832,9 @@ impl ValueDistribution for FDistribution {
     }
 
     fn log_prob(&self, value: TrackedValue) -> TrackedValue {
-        if value.is_immediate() {
-            let x = value.as_f64();
-            let df1 = self.df1.as_f64();
-            let df2 = self.df2.as_f64();
-
-            if x <= 0.0 {
-                return TrackedValue::immediate(f64::NEG_INFINITY);
-            }
-
-            let log_prob = f64::midpoint(df1, df2).mul_add(
-                -df1.mul_add(x, df2).ln(),
-                (df1 / 2.0 - 1.0).mul_add(
-                    x.ln(),
-                    (0.5 * df1).mul_add(df1.ln(), 0.5 * df2 * df2.ln())
-                        + aleator_core::math::log_gamma(f64::midpoint(df1, df2))
-                        - aleator_core::math::log_gamma(df1 / 2.0)
-                        - aleator_core::math::log_gamma(df2 / 2.0),
-                ),
-            );
-
-            TrackedValue::immediate(log_prob)
-        } else {
-            // Graph-based computation
-            let half_df1 = self.df1 / TrackedValue::immediate(2.0);
-            let half_df2 = self.df2 / TrackedValue::immediate(2.0);
-            let half_sum = (self.df1 + self.df2) / TrackedValue::immediate(2.0);
-
-            let first_term = TrackedValue::immediate(0.5) * self.df1 * self.df1.ln();
-            let second_term = TrackedValue::immediate(0.5) * self.df2 * self.df2.ln();
-            let third_term = half_sum.log_gamma();
-            let fourth_term = half_df1.log_gamma();
-            let fifth_term = half_df2.log_gamma();
-            let sixth_term = (half_df1 - TrackedValue::immediate(1.0)) * value.ln();
-            let seventh_term = half_sum * (self.df2 + self.df1 * value).ln();
-
-            first_term + second_term + third_term - fourth_term - fifth_term + sixth_term - seventh_term
-        }
+        // Use JIT-compiled f-distribution log-pdf operation: inputs = [x, df1, df2]
+        use crate::infrastructure::ir::OpType;
+        value.ternary_op(self.df1, self.df2, &OpType::FDistributionLogPdf)
     }
 
     fn dist_info(&self) -> DistInfo {

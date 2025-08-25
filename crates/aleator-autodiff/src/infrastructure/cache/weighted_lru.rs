@@ -9,6 +9,7 @@ use std::hash::Hash;
 use std::time::{Duration, Instant};
 
 /// Eviction policy for weighted LRU cache.
+#[allow(dead_code)] // Reserved for future memory optimization features in production deployments
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EvictionPolicy {
     /// Pure LRU - evict least recently used regardless of weight
@@ -135,6 +136,7 @@ struct AccessRecord {
 /// This cache is designed for compilation graphs where some items are much
 /// more expensive to recreate than others. By considering weight (compilation cost)
 /// in eviction decisions, we can improve overall cache efficiency.
+#[allow(dead_code)] // Reserved for future memory optimization features in production deployments
 #[derive(Debug)]
 pub struct WeightedLruCache<K, V>
 where
@@ -162,6 +164,7 @@ where
     adaptive_weight_multiplier: f64,
 }
 
+#[allow(dead_code)] // Implementation reserved for future memory optimization features
 impl<K, V> WeightedLruCache<K, V>
 where
     K: Hash + Eq + Clone,

@@ -177,22 +177,6 @@ impl ThreadLocalExecutor {
         Ok(result)
     }
 
-    /// Clear the cache, freeing all compiled functions.
-    ///
-    /// This is useful for testing or when memory pressure is high.
-    fn clear_cache(&mut self) {
-        let reverse_count = self.cache.len();
-        let forward_count = self.forward_cache.len();
-        self.cache.clear();
-        self.forward_cache.clear();
-
-        tracing::info!(
-            thread_id = ?std::thread::current().id(),
-            reverse_functions_freed = reverse_count,
-            forward_functions_freed = forward_count,
-            "Cleared thread-local JIT cache"
-        );
-    }
 }
 
 /// Execute a computation graph with thread-local caching (reverse mode).
@@ -246,15 +230,6 @@ pub fn execute_forward(graph: &CompilationGraph, params: &[f64]) -> Result<Compu
     EXECUTOR.with(|executor| executor.borrow_mut().execute_forward_internal(graph, params))
 }
 
-/// Clear the thread-local cache.
-///
-/// This frees all compiled functions in the current thread's cache.
-/// Useful for testing or when memory needs to be reclaimed.
-pub fn clear_cache() {
-    EXECUTOR.with(|executor| {
-        executor.borrow_mut().clear_cache();
-    });
-}
 
 // ThreadLocalStats and get_stats removed - use proper observability tools instead
 
@@ -264,14 +239,7 @@ mod tests {
 
     #[test]
     fn test_thread_local_caching() {
-        // Clear any existing cache
-        clear_cache();
         // Test removed - statistics no longer tracked
     }
 
-    #[test]
-    fn test_cache_clearing() {
-        // Just verify that clear_cache doesn't panic
-        clear_cache();
-    }
 }

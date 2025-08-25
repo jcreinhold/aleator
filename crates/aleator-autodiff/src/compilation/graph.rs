@@ -9,7 +9,6 @@ use tracing::instrument;
 use crate::infrastructure::ir::Graph;
 use crate::infrastructure::signature::ModelSignature;
 
-
 /// Immutable compilation result containing all expensive compilation work.
 ///
 /// This data structure is designed to be safely cached and shared across
@@ -57,11 +56,6 @@ impl CompilationGraph {
         );
 
         Self { signature, ir_graph }
-    }
-
-    /// Get the model signature.
-    pub fn signature(&self) -> &ModelSignature {
-        &self.signature
     }
 
     /// Get the optimized IR graph.
@@ -125,7 +119,7 @@ mod tests {
 
         let compilation_graph = CompilationGraph::new(signature.clone(), graph);
 
-        assert_eq!(compilation_graph.signature(), &signature);
+        assert_eq!(compilation_graph.signature, signature);
     }
 
     #[test]
@@ -142,5 +136,4 @@ mod tests {
         // Should not be equal due to different signatures
         assert_ne!(graph1, graph2);
     }
-
 }

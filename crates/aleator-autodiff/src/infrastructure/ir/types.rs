@@ -226,6 +226,7 @@ pub enum OpType {
     GeometricLogPmf,
     /// Multinomial distribution log-pmf: inputs = [x1, x2, ..., n, p1, p2, ...]
     /// Note: simplified for now; full multinomial needs vector handling
+    #[allow(dead_code)] // Needs additional data structures for vector handling
     MultinomialLogPmf,
     /// Negative Binomial distribution log-pmf: inputs = [x, r, p]
     NegativeBinomialLogPmf,

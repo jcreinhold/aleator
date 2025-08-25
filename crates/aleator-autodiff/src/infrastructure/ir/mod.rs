@@ -63,6 +63,7 @@ impl Node {
 pub enum ComputationPattern {
     /// Direct output computation (e.g., f(x) = x^2).
     /// The gradient flows from a specific output node.
+    #[allow(dead_code)] // Reserved for future direct computation features
     DirectOutput {
         /// The node that produces the final output.
         output_node: NodeId,
@@ -135,6 +136,7 @@ impl Graph {
 
     /// Mark a node as the direct output of the computation.
     /// Use this for mathematical functions that return a specific value.
+    #[allow(dead_code)] // Reserved for future direct computation features
     pub fn mark_as_direct_output(&mut self, id: NodeId) {
         self.pattern = ComputationPattern::DirectOutput { output_node: id };
         #[allow(deprecated)]
@@ -142,6 +144,7 @@ impl Graph {
             self.outputs = vec![id];
         }
     }
+
 
     /// Add a log PDF term for accumulation.
     /// Use this for probabilistic models where multiple log PDFs are summed.
@@ -304,6 +307,7 @@ pub enum GraphError {
     /// Output node doesn't exist.
     MissingOutput(NodeId),
     /// Invalid operation.
+    #[allow(dead_code)] // Reserved for future validation features
     InvalidOperation(String),
 }
 
@@ -365,6 +369,7 @@ impl GraphBuilder {
 
     /// Mark a node as the direct output of the computation.
     /// Use this for mathematical functions that return a specific value.
+    #[allow(dead_code)] // Reserved for future direct computation features
     pub fn mark_as_direct_output(&mut self, id: NodeId) {
         self.graph.mark_as_direct_output(id);
     }

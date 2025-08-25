@@ -18,13 +18,6 @@ thread_local! {
 
 use aleator_core::{ContextError, IntoAddress, Program};
 
-/// Get access to the thread-local `GraphBuilder` if available.
-///
-/// This is used by the Value operations when running inside `record_program()`.
-/// Returns a raw pointer to the builder that's valid for the duration of the current thread-local guard.
-pub(crate) fn get_thread_local_builder() -> Option<*mut GraphBuilder> {
-    THREAD_LOCAL_BUILDER.with(|b| b.borrow_mut().as_mut().map(std::ptr::from_mut))
-}
 
 use super::distributions::ValueDistribution;
 use super::errors::AutodiffError;

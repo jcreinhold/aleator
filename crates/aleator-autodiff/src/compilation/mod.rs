@@ -5,7 +5,6 @@
 
 pub mod graph;
 pub mod optimizer;
-pub mod trace;
 
 pub use graph::CompilationGraph;
 pub use optimizer::GraphOptimizer;
