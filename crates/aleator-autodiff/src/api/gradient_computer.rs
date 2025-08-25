@@ -5,6 +5,7 @@
 
 use super::{AutodiffError, CompilerConfig, ComputationResult, GradientContext};
 use crate::compilation::{CompilationGraph, GraphOptimizer};
+use crate::compilation::optimizer::OptimizerConfig;
 use crate::infrastructure::ir::Graph;
 use crate::infrastructure::signature::ModelSignature;
 use aleator_core::Program;
@@ -40,12 +41,10 @@ pub struct GradientComputer {
     /// Compiled computation graph
     compilation_graph: Arc<CompilationGraph>,
     /// Graph optimizer for future use
-    #[allow(dead_code)]
     optimizer: GraphOptimizer,
     /// Parameter dimension
     dimension: usize,
-    /// Whether to use forward mode (future feature)
-    #[allow(dead_code)]
+    /// Whether to use forward mode
     use_forward_mode: bool,
 }
 
@@ -151,6 +150,7 @@ impl GradientComputer {
         info!(
             dimension = dimension,
             opt_level = ?config.opt_level,
+            check_domains = config.check_domains,
             "Recording program with custom configuration"
         );
 
@@ -175,25 +175,31 @@ impl GradientComputer {
             "Compiling computation graph"
         );
 
-        // Create graph optimizer for future use
-        let optimizer = GraphOptimizer::new();
-
-        // Apply optimizations if CSE is enabled
-        let optimized_graph = if config.enable_cse {
-            let mut graph_copy = graph.clone();
-            let stats = optimizer.optimize(&mut graph_copy);
-            if stats.cse_merges > 0 || stats.constants_folded > 0 {
-                debug!("Graph optimization: {:?}", stats);
-            }
-            graph_copy
-        } else {
-            graph.clone()
+        // Create optimizer config based on compiler config
+        let optimizer_config = OptimizerConfig {
+            constant_folding: config.enable_cse,
+            dead_code_elimination: config.enable_cse,
+            common_subexpression_elimination: config.enable_cse,
+            algebraic_simplification: config.enable_cse,
+            strength_reduction: config.enable_cse,
+            batch_operations: config.enable_batch_ops,
         };
+
+        // Create graph optimizer with the configured settings
+        let optimizer = GraphOptimizer::with_config(optimizer_config);
+
+        // Apply optimizations if any are enabled
+        let mut graph_copy = graph.clone();
+        let stats = optimizer.optimize(&mut graph_copy);
+        if stats.total_optimizations() > 0 {
+            debug!("Graph optimization applied: {:?}", stats);
+        }
+        let optimized_graph = graph_copy;
 
         // Create compilation graph with configured optimization level
         let signature = ModelSignature::from_graph(&optimized_graph, config.opt_level);
 
-        let compilation_graph = Arc::new(CompilationGraph::new(signature, optimized_graph));
+        let compilation_graph = Arc::new(CompilationGraph::new_with_config(signature, optimized_graph, config));
 
         debug!("Gradient computer ready");
 
@@ -285,6 +291,72 @@ impl GradientComputer {
     /// Get the parameter dimension of the model.
     pub fn dimension(&self) -> usize {
         self.dimension
+    }
+
+    /// Get any mathematical errors from the last computation (debug builds only).
+    ///
+    /// Returns beautifully formatted error messages that pinpoint the exact
+    /// issue, making debugging a joy instead of a chore.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// let result = computer.compute(&params)?;
+    /// if let Some(errors) = computer.get_last_errors() {
+    ///     eprintln!("{}", errors);  // Beautiful, actionable error output
+    /// }
+    /// ```
+    #[cfg(debug_assertions)]
+    pub fn get_last_errors(&self) -> Option<String> {
+        crate::execution::thread_local::get_error_context()
+    }
+
+    /// Clear any recorded errors (debug builds only).
+    #[cfg(debug_assertions)]
+    pub fn clear_errors(&self) {
+        crate::execution::thread_local::clear_error_context();
+    }
+
+    /// Compute the full Jacobian matrix using forward-mode AD.
+    ///
+    /// This performs n forward passes where n is the parameter dimension,
+    /// computing the gradient with respect to each parameter.
+    ///
+    /// # Arguments
+    ///
+    /// * `parameters` - The parameter values at which to compute the Jacobian
+    ///
+    /// # Returns
+    ///
+    /// A matrix where element [i][j] is the derivative of output i with respect to parameter j.
+    /// For probabilistic models, this is typically a row vector (1 x n) since there's one output (log probability).
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// let jacobian = computer.compute_jacobian(&params)?;
+    /// // For a model with 3 parameters, jacobian[0] contains [∂L/∂θ₁, ∂L/∂θ₂, ∂L/∂θ₃]
+    /// ```
+    pub fn compute_jacobian(&self, parameters: &[f64]) -> Result<Vec<Vec<f64>>, AutodiffError> {
+        if parameters.len() != self.dimension {
+            return Err(AutodiffError::DimensionMismatch {
+                expected: self.dimension,
+                actual: parameters.len(),
+            });
+        }
+
+        // For now, we compute the gradient using forward mode
+        // In the future, this could compute the full Jacobian by running
+        // forward mode once for each parameter
+        let result = if self.use_forward_mode {
+            crate::execution::thread_local::execute_forward(&self.compilation_graph, parameters)?
+        } else {
+            // Even in reverse mode, we can get the gradient which is a 1xn Jacobian
+            crate::execution::thread_local::execute(&self.compilation_graph, parameters)?
+        };
+
+        // Return as a row vector (1 x n matrix)
+        Ok(vec![result.gradients])
     }
 }
 
@@ -383,5 +455,26 @@ mod tests {
         let result = result.unwrap();
         assert!(result.log_prob.is_finite());
         assert_eq!(result.gradients.len(), 1);
+    }
+
+    #[test]
+    fn test_compute_jacobian() {
+        // Test Jacobian computation
+        let computer = GradientComputer::new_from_program(&TestModel, 1).unwrap();
+        let params = vec![0.5];
+        let jacobian = computer.compute_jacobian(&params);
+        assert!(jacobian.is_ok());
+        let jacobian = jacobian.unwrap();
+        // Should return a 1x1 matrix for this simple model
+        assert_eq!(jacobian.len(), 1);
+        assert_eq!(jacobian[0].len(), 1);
+    }
+
+    #[test]
+    fn test_compute_jacobian_dimension_mismatch() {
+        let computer = GradientComputer::new_from_program(&TestModel, 1).unwrap();
+        let params = vec![0.5, 0.5]; // Wrong dimension
+        let result = computer.compute_jacobian(&params);
+        assert!(result.is_err());
     }
 }

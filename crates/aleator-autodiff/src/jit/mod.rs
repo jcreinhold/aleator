@@ -51,9 +51,9 @@ pub fn compile_graph(graph: &CompilationGraph) -> Result<OwnedJitFunction, Autod
 
     // Create a fresh Cranelift compiler for this compilation
     // This ensures complete isolation - no shared state between compilations
-    use crate::api::config::CompilerConfig;
-    let config = CompilerConfig::fast();
-    let mut cranelift_compiler = ir_compiler::IrCraneliftCompiler::new(&config);
+    // Use the config from the compilation graph
+    let config = graph.config();
+    let mut cranelift_compiler = ir_compiler::IrCraneliftCompiler::new(config);
 
     // Compile the graph directly (using reverse mode by default)
     let compiled_gradient = cranelift_compiler.compile(graph.ir_graph());
@@ -90,7 +90,6 @@ pub fn execute_function(function: &OwnedJitFunction, params: &[f64]) -> Result<C
 ///
 /// This function is completely safe to call. All unsafe JIT operations
 /// are encapsulated within the module.
-#[allow(dead_code)] // Forward-mode infrastructure ready but not yet integrated into public API
 pub fn compile_graph_forward(graph: &CompilationGraph) -> Result<OwnedJitFunction, AutodiffError> {
     tracing::debug!(
         graph_hash = graph.content_hash(),
@@ -98,9 +97,9 @@ pub fn compile_graph_forward(graph: &CompilationGraph) -> Result<OwnedJitFunctio
     );
 
     // Create a fresh Cranelift compiler for this compilation
-    use crate::api::config::CompilerConfig;
-    let config = CompilerConfig::fast();
-    let mut cranelift_compiler = ir_compiler::IrCraneliftCompiler::new(&config);
+    // Use the config from the compilation graph
+    let config = graph.config();
+    let mut cranelift_compiler = ir_compiler::IrCraneliftCompiler::new(config);
 
     // Compile the graph with forward mode
     let compiled_gradient = cranelift_compiler.compile_forward(graph.ir_graph());

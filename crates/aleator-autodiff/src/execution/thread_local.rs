@@ -21,11 +21,18 @@ use crate::api::{AutodiffError, ComputationResult};
 use crate::compilation::CompilationGraph;
 use crate::jit::{OwnedJitFunction, compile_graph, compile_graph_forward, execute_function};
 
+#[cfg(debug_assertions)]
+use crate::infrastructure::debug::ErrorContext;
+
 thread_local! {
     /// Thread-local executor instance.
     /// Each thread gets its own executor with its own JIT cache.
     static EXECUTOR: RefCell<ThreadLocalExecutor> =
         RefCell::new(ThreadLocalExecutor::new());
+
+    /// Thread-local error context for debugging (debug builds only).
+    #[cfg(debug_assertions)]
+    pub(crate) static ERROR_CONTEXT: RefCell<ErrorContext> = const { RefCell::new(ErrorContext::new()) };
 }
 
 /// Thread-local executor that caches JIT-compiled functions.
@@ -203,6 +210,34 @@ impl ThreadLocalExecutor {
 /// - Numerical errors occur during gradient computation
 pub fn execute(graph: &CompilationGraph, params: &[f64]) -> Result<ComputationResult, AutodiffError> {
     EXECUTOR.with(|executor| executor.borrow_mut().execute_internal(graph, params))
+}
+
+/// Get the current error context for debugging (debug builds only).
+///
+/// This provides access to any mathematical errors that occurred during
+/// the last gradient computation in this thread.
+///
+/// # Returns
+///
+/// A formatted string describing any errors, or None if no errors occurred.
+#[cfg(debug_assertions)]
+pub fn get_error_context() -> Option<String> {
+    ERROR_CONTEXT.with(|ctx| {
+        let context = ctx.borrow();
+        if context.has_errors() {
+            Some(context.format_errors())
+        } else {
+            None
+        }
+    })
+}
+
+/// Clear the error context (debug builds only).
+#[cfg(debug_assertions)]
+pub fn clear_error_context() {
+    ERROR_CONTEXT.with(|ctx| {
+        *ctx.borrow_mut() = ErrorContext::new();
+    });
 }
 
 /// Execute a computation graph with thread-local caching (forward mode).

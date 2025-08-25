@@ -186,52 +186,17 @@ thread_local! {
     static DEBUG_CONTEXT: std::cell::RefCell<Option<ErrorContext>> = const { std::cell::RefCell::new(None) };
 }
 
-/// Set up debug context for current thread
-#[cfg(debug_assertions)]
-pub fn setup_debug_context() {
-    DEBUG_CONTEXT.with(|ctx| {
-        *ctx.borrow_mut() = Some(ErrorContext::new());
-    });
-}
-
-/// Clear debug context
-#[cfg(debug_assertions)]
-pub fn clear_debug_context() {
-    DEBUG_CONTEXT.with(|ctx| {
-        *ctx.borrow_mut() = None;
-    });
-}
-
-/// Get debug context if available
-#[cfg(debug_assertions)]
-pub fn get_debug_context() -> Option<ErrorContext> {
-    DEBUG_CONTEXT.with(|ctx| ctx.borrow().clone())
-}
-
-/// No-op versions for release builds
-#[cfg(not(debug_assertions))]
-#[allow(missing_docs)]
-pub fn setup_debug_context() {}
-
-#[cfg(not(debug_assertions))]
-#[allow(missing_docs)]
-pub fn clear_debug_context() {}
-
-#[cfg(not(debug_assertions))]
-#[allow(missing_docs)]
-pub fn get_debug_context() -> Option<ErrorContext> {
-    None
-}
+// Removed unused debug context functions - we use ERROR_CONTEXT in thread_local.rs instead
 
 /// Record a math error in debug mode.
 /// No-op in release builds for zero overhead.
 #[cfg(debug_assertions)]
 pub fn record_math_error(kind: MathErrorKind, operation: &str, inputs: Vec<f64>) {
-    DEBUG_CONTEXT.with(|ctx| {
-        if let Some(ref mut context) = *ctx.borrow_mut() {
-            context.current_operation = Some(operation.to_string());
-            context.record_error(kind, inputs);
-        }
+    use crate::execution::thread_local::ERROR_CONTEXT;
+    ERROR_CONTEXT.with(|ctx| {
+        let mut context = ctx.borrow_mut();
+        context.current_operation = Some(operation.to_string());
+        context.record_error(kind, inputs);
     });
 }
 

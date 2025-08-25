@@ -76,6 +76,14 @@ impl CommonSubexpressionEliminator {
 
         for node_id in order {
             if let Some(node) = graph.nodes.get(&node_id) {
+                // Skip distribution operations - they represent distinct observations
+                // even if they have the same inputs (e.g., multiple samples from same distribution)
+                if let Node::Operation { op, .. } = node {
+                    if Self::is_distribution_operation(op) {
+                        continue;
+                    }
+                }
+
                 let expr = self.node_to_expression(node);
 
                 // Check if we've seen this expression before
@@ -133,6 +141,27 @@ impl CommonSubexpressionEliminator {
         matches!(op, OpType::Add | OpType::Mul | OpType::Max | OpType::Min)
     }
 
+    /// Check if an operation is a distribution operation (log PDF/PMF).
+    /// These represent distinct observations and shouldn't be merged by CSE.
+    fn is_distribution_operation(op: &OpType) -> bool {
+        matches!(
+            op,
+            OpType::NormalLogPdf
+                | OpType::BetaLogPdf
+                | OpType::GammaLogPdf
+                | OpType::UniformLogPdf
+                | OpType::ExponentialLogPdf
+                | OpType::BernoulliLogPmf
+                | OpType::BinomialLogPmf
+                | OpType::CategoricalLogPmf
+                | OpType::NormalBatchLogPdf
+                | OpType::BetaBatchLogPdf
+                | OpType::GammaBatchLogPdf
+                | OpType::UniformBatchLogPdf
+                | OpType::ExponentialBatchLogPdf
+        )
+    }
+
     /// Rewrite the graph to use canonical nodes.
     fn rewrite_graph(&self, graph: &mut Graph) {
         // Update all operation inputs to use canonical nodes
@@ -144,22 +173,22 @@ impl CommonSubexpressionEliminator {
             }
         }
 
-        // Remove duplicate nodes
+        // Remove duplicate nodes using the safe removal method
         for &duplicate_id in self.replacements.keys() {
-            graph.nodes.remove(&duplicate_id);
-
-            // Update dependency tracking
-            graph.dependencies.remove(&duplicate_id);
-
-            // Clone deps to avoid borrow checker issue
+            // Transfer dependents to the canonical node before removal
             let deps_to_move = graph.dependents.get(&duplicate_id).cloned();
             if let Some(deps) = deps_to_move {
                 let canonical_id = self.get_canonical_id(duplicate_id);
                 if let Some(canonical_deps) = graph.dependents.get_mut(&canonical_id) {
                     canonical_deps.extend(deps);
+                    // Deduplicate
+                    canonical_deps.sort_by_key(|id| id.0);
+                    canonical_deps.dedup();
                 }
             }
-            graph.dependents.remove(&duplicate_id);
+            
+            // Use the safe remove_node method which handles all cleanup
+            graph.remove_node(duplicate_id);
         }
 
         // Update pattern outputs if needed

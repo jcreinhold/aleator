@@ -6,6 +6,7 @@
 
 use tracing::instrument;
 
+use crate::api::config::CompilerConfig;
 use crate::infrastructure::ir::Graph;
 use crate::infrastructure::signature::ModelSignature;
 
@@ -35,6 +36,9 @@ pub struct CompilationGraph {
 
     /// Optimized intermediate representation graph
     ir_graph: Graph,
+
+    /// Compiler configuration for JIT compilation
+    config: CompilerConfig,
 }
 
 impl CompilationGraph {
@@ -49,18 +53,32 @@ impl CompilationGraph {
         param_count = ir_graph.num_parameters
     ))]
     pub fn new(signature: ModelSignature, ir_graph: Graph) -> Self {
+        Self::new_with_config(signature, ir_graph, CompilerConfig::fast())
+    }
+
+    /// Create a new compilation graph with specific config.
+    pub fn new_with_config(signature: ModelSignature, ir_graph: Graph, config: CompilerConfig) -> Self {
         tracing::info!(
             parameters = ir_graph.num_parameters,
             nodes = ir_graph.nodes.len(),
             "Created compilation graph"
         );
 
-        Self { signature, ir_graph }
+        Self {
+            signature,
+            ir_graph,
+            config,
+        }
     }
 
     /// Get the optimized IR graph.
     pub fn ir_graph(&self) -> &Graph {
         &self.ir_graph
+    }
+
+    /// Get the compiler configuration.
+    pub fn config(&self) -> &CompilerConfig {
+        &self.config
     }
 
     /// Get a content hash for caching purposes.

@@ -218,6 +218,14 @@ impl IrCraneliftCompiler {
             registry.register_with_builder(&mut builder);
         }
 
+        // Register error recording function for domain checking
+        if config.check_domains {
+            builder.symbol(
+                "jit_record_math_error",
+                domain_checks::jit_record_math_error as *const u8,
+            );
+        }
+
         let mut module = JITModule::new(builder);
 
         // Declare native functions in the module if enabled
@@ -354,6 +362,21 @@ impl IrCraneliftCompiler {
             .push(AbiParam::new(self.module.target_config().pointer_type())); // constrained
         ctx.func.signature.returns.push(AbiParam::new(types::F64)); // log_prob
 
+        // Declare error recording function if domain checking is enabled
+        let error_record_func = if self.check_domains {
+            let mut sig = self.module.make_signature();
+            sig.params.push(AbiParam::new(types::I32)); // error_kind
+            sig.params.push(AbiParam::new(types::I32)); // op_type
+            sig.params.push(AbiParam::new(types::F64)); // input_value
+            let func = self
+                .module
+                .declare_function("jit_record_math_error", Linkage::Import, &sig)
+                .expect("Failed to declare error function");
+            Some(self.module.declare_func_in_func(func, &mut ctx.func))
+        } else {
+            None
+        };
+
         // Build the function
         let mut func_ctx = FunctionBuilderContext::new();
         let mut builder = FunctionBuilder::new(&mut ctx.func, &mut func_ctx);
@@ -470,6 +493,7 @@ impl IrCraneliftCompiler {
                         &param_info,
                         &mut log_prob,
                         self.check_domains,
+                        error_record_func,
                     );
                     // ALWAYS store computed values for chain rule correctness
                     // This is required by the mathematics of automatic differentiation

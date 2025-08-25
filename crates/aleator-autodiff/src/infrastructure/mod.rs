@@ -3,7 +3,6 @@
 //! This module provides supporting infrastructure including error handling,
 //! debugging utilities, configuration, and shared data structures.
 
-pub mod cache;
 pub mod debug;
 pub mod ir;
 pub mod math;

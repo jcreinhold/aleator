@@ -83,6 +83,8 @@ pub struct Graph {
     pub pattern: ComputationPattern,
     /// Total number of parameters.
     pub num_parameters: usize,
+    /// Next available node ID (monotonically increasing).
+    pub(crate) next_id: usize,
 
     // Temporary compatibility field - will be removed once migration is complete
     #[deprecated(note = "Use pattern field instead")]
@@ -98,6 +100,7 @@ impl Graph {
             dependencies: FxHashMap::default(),
             pattern: ComputationPattern::default(),
             num_parameters: 0,
+            next_id: 0,
             #[allow(deprecated)]
             outputs: Vec::new(),
         }
@@ -109,6 +112,9 @@ impl Graph {
         if let Node::Parameter { index, .. } = &node {
             self.num_parameters = self.num_parameters.max(index + 1);
         }
+
+        // Track the highest ID seen
+        self.next_id = self.next_id.max(id.0 + 1);
 
         // Add edges based on inputs
         for &input_id in node.inputs() {
@@ -156,6 +162,60 @@ impl Graph {
     /// Get a node by ID.
     pub fn get_node(&self, id: NodeId) -> Option<&Node> {
         self.nodes.get(&id)
+    }
+
+    /// Get the next available node ID.
+    pub fn next_node_id(&mut self) -> NodeId {
+        let id = NodeId(self.next_id);
+        self.next_id += 1;
+        id
+    }
+
+    /// Remove a node from the graph, maintaining consistency.
+    ///
+    /// This method properly cleans up all references to the node in:
+    /// - The nodes map
+    /// - Dependencies and dependents maps
+    /// - Other nodes' dependency/dependent lists
+    pub fn remove_node(&mut self, id: NodeId) {
+        // Get the node's inputs before removing it
+        let node_inputs = self.nodes.get(&id).map(|n| n.inputs().to_vec());
+        
+        // Remove the node itself
+        self.nodes.remove(&id);
+        
+        // Get and remove dependencies
+        let node_deps = self.dependencies.remove(&id);
+        
+        // Get and remove dependents  
+        let node_dependents = self.dependents.remove(&id);
+        
+        // Clean up references from inputs (they should no longer have this node as dependent)
+        if let Some(inputs) = node_inputs {
+            for input_id in inputs {
+                if let Some(deps) = self.dependents.get_mut(&input_id) {
+                    deps.retain(|&dep_id| dep_id != id);
+                }
+            }
+        }
+        
+        // Clean up references from dependents (they should no longer have this node as dependency)
+        if let Some(dependents) = node_dependents {
+            for dependent_id in dependents {
+                if let Some(deps) = self.dependencies.get_mut(&dependent_id) {
+                    deps.retain(|&dep_id| dep_id != id);
+                }
+            }
+        }
+        
+        // Clean up any other references in all dependency/dependent lists
+        // This is a safety measure in case there are any inconsistencies
+        for deps in self.dependencies.values_mut() {
+            deps.retain(|&dep_id| dep_id != id);
+        }
+        for deps in self.dependents.values_mut() {
+            deps.retain(|&dep_id| dep_id != id);
+        }
     }
 
     /// Get all parameter nodes.
@@ -368,7 +428,9 @@ impl GraphBuilder {
     ///
     /// # Errors
     /// Returns error if the graph is invalid or incomplete.
-    pub fn build(self) -> Result<Graph, GraphError> {
+    pub fn build(mut self) -> Result<Graph, GraphError> {
+        // Ensure the graph's next_id matches the builder's
+        self.graph.next_id = self.next_id;
         self.graph.validate()?;
         Ok(self.graph)
     }

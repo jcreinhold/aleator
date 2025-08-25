@@ -71,7 +71,14 @@ pub fn emit_backward_pass(
 
     // Traverse in reverse topological order for backpropagation
     for &node_id in order.iter().rev() {
-        let node = graph.get_node(node_id).expect("Node must exist");
+        let node = graph.get_node(node_id);
+        if node.is_none() {
+            tracing::error!("Node {:?} in topological order doesn't exist in graph", node_id);
+            tracing::error!("Graph has {} nodes", graph.nodes.len());
+            tracing::error!("Node IDs in graph: {:?}", graph.nodes.keys().collect::<Vec<_>>());
+            panic!("Node must exist");
+        }
+        let node = node.unwrap();
 
         // Only process if this node has a gradient
         if let Some(&grad) = node_grads.get(&node_id) {
@@ -666,12 +673,275 @@ fn propagate_operation_gradients(
         }
 
         // Batch operations - implement later with sufficient statistics
-        OpType::NormalBatchLogPdf
-        | OpType::GammaBatchLogPdf
-        | OpType::BetaBatchLogPdf
-        | OpType::UniformBatchLogPdf
-        | OpType::ExponentialBatchLogPdf => {
-            todo!("Implement batch gradient computation using sufficient statistics")
+        OpType::NormalBatchLogPdf => {
+            // For Normal(μ, σ) batch log PDF:
+            // log p(x₁,...,xₙ | μ, σ) = -n/2 * log(2π) - n * log(σ) - 1/(2σ²) * Σ(xᵢ - μ)²
+            //
+            // Gradients:
+            // ∂L/∂μ = 1/σ² * (Σxᵢ - nμ)
+            // ∂L/∂σ = -n/σ + 1/σ³ * Σ(xᵢ - μ)²
+            // ∂L/∂xᵢ = -1/σ² * (xᵢ - μ)
+
+            // Get parameters
+            let mu = input_vals[inputs.len() - 2];
+            let sigma = input_vals[inputs.len() - 1];
+
+            // Compute common terms
+            let one = builder.ins().f64const(1.0);
+            let sigma_sq = builder.ins().fmul(sigma, sigma);
+            let inv_sigma_sq = builder.ins().fdiv(one, sigma_sq);
+
+            // Count data points
+            let n = (inputs.len() - 2) as f64;
+            let n_val = builder.ins().f64const(n);
+
+            // Compute sum of data points
+            let mut sum_x = builder.ins().f64const(0.0);
+            for &input_id in &inputs[..inputs.len() - 2] {
+                let x_val = *node_values.get(&input_id).expect("Input value must exist");
+                sum_x = builder.ins().fadd(sum_x, x_val);
+            }
+
+            // Gradient w.r.t. μ
+            let n_mu = builder.ins().fmul(n_val, mu);
+            let diff_sum = builder.ins().fsub(sum_x, n_mu);
+            let grad_mu = builder.ins().fmul(inv_sigma_sq, diff_sum);
+            let grad_mu_contrib = builder.ins().fmul(grad, grad_mu);
+            accumulate_gradient(node_grads, inputs[inputs.len() - 2], grad_mu_contrib, builder);
+
+            // Gradient w.r.t. σ
+            let inv_sigma = builder.ins().fdiv(one, sigma);
+            let neg_n = builder.ins().fneg(n_val);
+            let neg_n_over_sigma = builder.ins().fmul(neg_n, inv_sigma);
+
+            // Compute sum of squared differences
+            let mut sum_sq_diff = builder.ins().f64const(0.0);
+            for &input_id in &inputs[..inputs.len() - 2] {
+                let x_val = *node_values.get(&input_id).expect("Input value must exist");
+                let diff = builder.ins().fsub(x_val, mu);
+                let diff_sq = builder.ins().fmul(diff, diff);
+                sum_sq_diff = builder.ins().fadd(sum_sq_diff, diff_sq);
+            }
+
+            let sigma_cubed = builder.ins().fmul(sigma_sq, sigma);
+            let inv_sigma_cubed = builder.ins().fdiv(one, sigma_cubed);
+            let second_term = builder.ins().fmul(inv_sigma_cubed, sum_sq_diff);
+            let grad_sigma = builder.ins().fadd(neg_n_over_sigma, second_term);
+            let grad_sigma_contrib = builder.ins().fmul(grad, grad_sigma);
+            accumulate_gradient(node_grads, inputs[inputs.len() - 1], grad_sigma_contrib, builder);
+
+            // Gradient w.r.t. each data point xᵢ
+            let neg_inv_sigma_sq = builder.ins().fneg(inv_sigma_sq);
+            for &input_id in &inputs[..inputs.len() - 2] {
+                let x_val = *node_values.get(&input_id).expect("Input value must exist");
+                let diff = builder.ins().fsub(x_val, mu);
+                let grad_xi = builder.ins().fmul(neg_inv_sigma_sq, diff);
+                let grad_xi_contrib = builder.ins().fmul(grad, grad_xi);
+                accumulate_gradient(node_grads, input_id, grad_xi_contrib, builder);
+            }
+        }
+        OpType::ExponentialBatchLogPdf => {
+            // For Exponential(λ) batch log PDF:
+            // log p(x₁,...,xₙ | λ) = n * log(λ) - λ * Σxᵢ
+            //
+            // Gradients:
+            // ∂L/∂λ = n/λ - Σxᵢ
+            // ∂L/∂xᵢ = -λ
+
+            // Get rate parameter
+            let lambda = input_vals[inputs.len() - 1];
+
+            // Count data points and compute sum
+            let n = (inputs.len() - 1) as f64;
+            let n_val = builder.ins().f64const(n);
+
+            let mut sum_x = builder.ins().f64const(0.0);
+            for &input_id in &inputs[..inputs.len() - 1] {
+                let x_val = *node_values.get(&input_id).expect("Input value must exist");
+                sum_x = builder.ins().fadd(sum_x, x_val);
+            }
+
+            // Gradient w.r.t. λ
+            let one = builder.ins().f64const(1.0);
+            let inv_lambda = builder.ins().fdiv(one, lambda);
+            let n_over_lambda = builder.ins().fmul(n_val, inv_lambda);
+            let grad_lambda = builder.ins().fsub(n_over_lambda, sum_x);
+            let grad_lambda_contrib = builder.ins().fmul(grad, grad_lambda);
+            accumulate_gradient(node_grads, inputs[inputs.len() - 1], grad_lambda_contrib, builder);
+
+            // Gradient w.r.t. each data point xᵢ
+            let neg_lambda = builder.ins().fneg(lambda);
+            let grad_xi_contrib = builder.ins().fmul(grad, neg_lambda);
+            for &input_id in &inputs[..inputs.len() - 1] {
+                accumulate_gradient(node_grads, input_id, grad_xi_contrib, builder);
+            }
+        }
+        OpType::GammaBatchLogPdf => {
+            // For Gamma(α, β) batch log PDF:
+            // log p(x₁,...,xₙ | α, β) = n*α*log(β) - n*log(Γ(α)) + (α-1)*Σlog(xᵢ) - β*Σxᵢ
+            //
+            // Gradients:
+            // ∂L/∂α = n*log(β) - n*ψ(α) + Σlog(xᵢ)
+            // ∂L/∂β = n*α/β - Σxᵢ
+            // ∂L/∂xᵢ = (α-1)/xᵢ - β
+
+            // Get parameters
+            let alpha = input_vals[inputs.len() - 2];
+            let beta = input_vals[inputs.len() - 1];
+
+            // Count data points
+            let n = (inputs.len() - 2) as f64;
+            let n_val = builder.ins().f64const(n);
+
+            // Compute sufficient statistics
+            let mut sum_x = builder.ins().f64const(0.0);
+            let mut sum_log_x = builder.ins().f64const(0.0);
+            for &input_id in &inputs[..inputs.len() - 2] {
+                let x_val = *node_values.get(&input_id).expect("Input value must exist");
+                sum_x = builder.ins().fadd(sum_x, x_val);
+                let log_x = emit_log_approx(builder, x_val);
+                sum_log_x = builder.ins().fadd(sum_log_x, log_x);
+            }
+
+            // Gradient w.r.t. α
+            let log_beta = emit_log_approx(builder, beta);
+            let n_log_beta = builder.ins().fmul(n_val, log_beta);
+            let digamma_alpha = emit_digamma_approx(builder, alpha);
+            let n_digamma_alpha = builder.ins().fmul(n_val, digamma_alpha);
+            let grad_alpha = builder.ins().fsub(n_log_beta, n_digamma_alpha);
+            let grad_alpha = builder.ins().fadd(grad_alpha, sum_log_x);
+            let grad_alpha_contrib = builder.ins().fmul(grad, grad_alpha);
+            accumulate_gradient(node_grads, inputs[inputs.len() - 2], grad_alpha_contrib, builder);
+
+            // Gradient w.r.t. β
+            let one = builder.ins().f64const(1.0);
+            let inv_beta = builder.ins().fdiv(one, beta);
+            let n_alpha = builder.ins().fmul(n_val, alpha);
+            let n_alpha_over_beta = builder.ins().fmul(n_alpha, inv_beta);
+            let grad_beta = builder.ins().fsub(n_alpha_over_beta, sum_x);
+            let grad_beta_contrib = builder.ins().fmul(grad, grad_beta);
+            accumulate_gradient(node_grads, inputs[inputs.len() - 1], grad_beta_contrib, builder);
+
+            // Gradient w.r.t. each data point xᵢ
+            let alpha_minus_1 = builder.ins().fsub(alpha, one);
+            let neg_beta = builder.ins().fneg(beta);
+            for &input_id in &inputs[..inputs.len() - 2] {
+                let x_val = *node_values.get(&input_id).expect("Input value must exist");
+                let inv_x = builder.ins().fdiv(one, x_val);
+                let first_term = builder.ins().fmul(alpha_minus_1, inv_x);
+                let grad_xi = builder.ins().fadd(first_term, neg_beta);
+                let grad_xi_contrib = builder.ins().fmul(grad, grad_xi);
+                accumulate_gradient(node_grads, input_id, grad_xi_contrib, builder);
+            }
+        }
+        OpType::BetaBatchLogPdf => {
+            // For Beta(α, β) batch log PDF:
+            // log p(x₁,...,xₙ | α, β) = n*log(B(α,β)) + (α-1)*Σlog(xᵢ) + (β-1)*Σlog(1-xᵢ)
+            // where log(B(α,β)) = log(Γ(α)) + log(Γ(β)) - log(Γ(α+β))
+            //
+            // Gradients:
+            // ∂L/∂α = n*(ψ(α) - ψ(α+β)) + Σlog(xᵢ)
+            // ∂L/∂β = n*(ψ(β) - ψ(α+β)) + Σlog(1-xᵢ)
+            // ∂L/∂xᵢ = (α-1)/xᵢ - (β-1)/(1-xᵢ)
+
+            // Get parameters
+            let alpha = input_vals[inputs.len() - 2];
+            let beta = input_vals[inputs.len() - 1];
+
+            // Count data points
+            let n = (inputs.len() - 2) as f64;
+            let n_val = builder.ins().f64const(n);
+            let one = builder.ins().f64const(1.0);
+
+            // Compute sufficient statistics
+            let mut sum_log_x = builder.ins().f64const(0.0);
+            let mut sum_log_1_minus_x = builder.ins().f64const(0.0);
+            for &input_id in &inputs[..inputs.len() - 2] {
+                let x_val = *node_values.get(&input_id).expect("Input value must exist");
+                let log_x = emit_log_approx(builder, x_val);
+                sum_log_x = builder.ins().fadd(sum_log_x, log_x);
+
+                let one_minus_x = builder.ins().fsub(one, x_val);
+                let log_1_minus_x = emit_log_approx(builder, one_minus_x);
+                sum_log_1_minus_x = builder.ins().fadd(sum_log_1_minus_x, log_1_minus_x);
+            }
+
+            // Common terms for gradients
+            let alpha_plus_beta = builder.ins().fadd(alpha, beta);
+            let digamma_alpha_plus_beta = emit_digamma_approx(builder, alpha_plus_beta);
+            let n_digamma_alpha_plus_beta = builder.ins().fmul(n_val, digamma_alpha_plus_beta);
+
+            // Gradient w.r.t. α
+            let digamma_alpha = emit_digamma_approx(builder, alpha);
+            let n_digamma_alpha = builder.ins().fmul(n_val, digamma_alpha);
+            let grad_alpha = builder.ins().fsub(n_digamma_alpha, n_digamma_alpha_plus_beta);
+            let grad_alpha = builder.ins().fadd(grad_alpha, sum_log_x);
+            let grad_alpha_contrib = builder.ins().fmul(grad, grad_alpha);
+            accumulate_gradient(node_grads, inputs[inputs.len() - 2], grad_alpha_contrib, builder);
+
+            // Gradient w.r.t. β
+            let digamma_beta = emit_digamma_approx(builder, beta);
+            let n_digamma_beta = builder.ins().fmul(n_val, digamma_beta);
+            let grad_beta = builder.ins().fsub(n_digamma_beta, n_digamma_alpha_plus_beta);
+            let grad_beta = builder.ins().fadd(grad_beta, sum_log_1_minus_x);
+            let grad_beta_contrib = builder.ins().fmul(grad, grad_beta);
+            accumulate_gradient(node_grads, inputs[inputs.len() - 1], grad_beta_contrib, builder);
+
+            // Gradient w.r.t. each data point xᵢ
+            let alpha_minus_1 = builder.ins().fsub(alpha, one);
+            let beta_minus_1 = builder.ins().fsub(beta, one);
+            for &input_id in &inputs[..inputs.len() - 2] {
+                let x_val = *node_values.get(&input_id).expect("Input value must exist");
+
+                // (α-1)/xᵢ
+                let inv_x = builder.ins().fdiv(one, x_val);
+                let first_term = builder.ins().fmul(alpha_minus_1, inv_x);
+
+                // -(β-1)/(1-xᵢ)
+                let one_minus_x = builder.ins().fsub(one, x_val);
+                let inv_one_minus_x = builder.ins().fdiv(one, one_minus_x);
+                let second_term = builder.ins().fmul(beta_minus_1, inv_one_minus_x);
+                let neg_second_term = builder.ins().fneg(second_term);
+
+                let grad_xi = builder.ins().fadd(first_term, neg_second_term);
+                let grad_xi_contrib = builder.ins().fmul(grad, grad_xi);
+                accumulate_gradient(node_grads, input_id, grad_xi_contrib, builder);
+            }
+        }
+        OpType::UniformBatchLogPdf => {
+            // For Uniform(a, b) batch log PDF:
+            // log p(x₁,...,xₙ | a, b) = -n * log(b - a) if all xᵢ ∈ [a, b], else -∞
+            //
+            // Gradients (when all points are in bounds):
+            // ∂L/∂a = n/(b - a)
+            // ∂L/∂b = -n/(b - a)
+            // ∂L/∂xᵢ = 0 (constant w.r.t. data in the interior)
+
+            // Get parameters
+            let a = input_vals[inputs.len() - 2];
+            let b = input_vals[inputs.len() - 1];
+
+            // Count data points
+            let n = (inputs.len() - 2) as f64;
+            let n_val = builder.ins().f64const(n);
+
+            // Compute gradient terms
+            let b_minus_a = builder.ins().fsub(b, a);
+            let one = builder.ins().f64const(1.0);
+            let inv_b_minus_a = builder.ins().fdiv(one, b_minus_a);
+            let n_over_b_minus_a = builder.ins().fmul(n_val, inv_b_minus_a);
+
+            // Gradient w.r.t. a
+            let grad_a_contrib = builder.ins().fmul(grad, n_over_b_minus_a);
+            accumulate_gradient(node_grads, inputs[inputs.len() - 2], grad_a_contrib, builder);
+
+            // Gradient w.r.t. b
+            let neg_n_over_b_minus_a = builder.ins().fneg(n_over_b_minus_a);
+            let grad_b_contrib = builder.ins().fmul(grad, neg_n_over_b_minus_a);
+            accumulate_gradient(node_grads, inputs[inputs.len() - 1], grad_b_contrib, builder);
+
+            // Gradient w.r.t. data points is zero (in the interior)
+            // No need to accumulate anything for data points
         }
     }
 }

@@ -28,6 +28,8 @@ pub struct OptimizerConfig {
     pub algebraic_simplification: bool,
     /// Enable strength reduction.
     pub strength_reduction: bool,
+    /// Enable batch operation detection for sufficient statistics.
+    pub batch_operations: bool,
 }
 
 impl Default for OptimizerConfig {
@@ -38,6 +40,7 @@ impl Default for OptimizerConfig {
             common_subexpression_elimination: true,
             algebraic_simplification: true,
             strength_reduction: true,
+            batch_operations: true,
         }
     }
 }
@@ -56,6 +59,7 @@ impl OptimizerConfig {
             common_subexpression_elimination: false,
             algebraic_simplification: false,
             strength_reduction: false,
+            batch_operations: false,
         }
     }
 
@@ -67,6 +71,7 @@ impl OptimizerConfig {
             common_subexpression_elimination: false,
             algebraic_simplification: false,
             strength_reduction: false,
+            batch_operations: false,
         }
     }
 }
@@ -84,6 +89,8 @@ pub struct OptimizationStats {
     pub algebraic_simplifications: usize,
     /// Number of strength reductions.
     pub strength_reductions: usize,
+    /// Number of batch operations created.
+    pub batch_operations_created: usize,
 }
 
 impl OptimizationStats {
@@ -94,6 +101,7 @@ impl OptimizationStats {
             + self.cse_merges
             + self.algebraic_simplifications
             + self.strength_reductions
+            + self.batch_operations_created
     }
 }
 
@@ -148,6 +156,13 @@ impl GraphOptimizer {
 
         if self.config.strength_reduction {
             stats.strength_reductions = self.reduce_strength(graph);
+        }
+
+        if self.config.batch_operations {
+            stats.batch_operations_created = self.detect_and_create_batch_operations(graph);
+            if stats.batch_operations_created > 0 {
+                tracing::debug!("Batch operations: {} created", stats.batch_operations_created);
+            }
         }
 
         stats
@@ -384,6 +399,148 @@ impl GraphOptimizer {
         }
 
         None
+    }
+
+    /// Detect and create batch operations for consecutive operations with same distribution.
+    fn detect_and_create_batch_operations(&self, graph: &mut Graph) -> usize {
+        tracing::debug!("Starting batch operation detection with {} nodes", graph.nodes.len());
+        let mut batch_count = 0;
+        let mut batches_to_create = Vec::new();
+
+        // Track consecutive operations by type and parameters
+        #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+        struct DistributionKey {
+            op_type: String, // Use string representation for simplicity
+            param_nodes: Vec<NodeId>,
+        }
+
+        // Group operations by distribution type and parameters
+        let mut operation_groups: FxHashMap<DistributionKey, Vec<NodeId>> = FxHashMap::default();
+
+        // Debug: Show what operations we have
+        for (&node_id, node) in &graph.nodes {
+            if let Node::Operation { op, .. } = node {
+                tracing::debug!("Found operation node {:?}: {:?}", node_id, op);
+            }
+        }
+
+        for (&node_id, node) in &graph.nodes {
+            if let Node::Operation { op, inputs } = node {
+                // Check if this is a distribution operation
+                let batch_op = match op {
+                    OpType::NormalLogPdf if inputs.len() == 3 => {
+                        // inputs: [data, mean, std]
+                        let key = DistributionKey {
+                            op_type: "NormalLogPdf".to_string(),
+                            param_nodes: vec![inputs[1], inputs[2]], // mean, std
+                        };
+                        Some((key, OpType::NormalBatchLogPdf))
+                    }
+                    OpType::ExponentialLogPdf if inputs.len() == 2 => {
+                        // inputs: [data, rate]
+                        let key = DistributionKey {
+                            op_type: "ExponentialLogPdf".to_string(),
+                            param_nodes: vec![inputs[1]], // rate
+                        };
+                        Some((key, OpType::ExponentialBatchLogPdf))
+                    }
+                    OpType::GammaLogPdf if inputs.len() == 3 => {
+                        // inputs: [data, shape, rate]
+                        let key = DistributionKey {
+                            op_type: "GammaLogPdf".to_string(),
+                            param_nodes: vec![inputs[1], inputs[2]], // shape, rate
+                        };
+                        Some((key, OpType::GammaBatchLogPdf))
+                    }
+                    OpType::BetaLogPdf if inputs.len() == 3 => {
+                        // inputs: [data, alpha, beta]
+                        let key = DistributionKey {
+                            op_type: "BetaLogPdf".to_string(),
+                            param_nodes: vec![inputs[1], inputs[2]], // alpha, beta
+                        };
+                        Some((key, OpType::BetaBatchLogPdf))
+                    }
+                    OpType::UniformLogPdf if inputs.len() == 3 => {
+                        // inputs: [data, min, max]
+                        let key = DistributionKey {
+                            op_type: "UniformLogPdf".to_string(),
+                            param_nodes: vec![inputs[1], inputs[2]], // min, max
+                        };
+                        Some((key, OpType::UniformBatchLogPdf))
+                    }
+                    _ => None,
+                };
+
+                if let Some((key, _batch_op_type)) = batch_op {
+                    operation_groups.entry(key).or_default().push(node_id);
+                }
+            }
+        }
+
+        // Create batch operations for groups with multiple observations
+        for (key, node_ids) in operation_groups {
+            if node_ids.len() >= 3 {
+                // Only batch if we have at least 3 observations
+                // Get the batch operation type
+                let batch_op_type = match key.op_type.as_str() {
+                    "NormalLogPdf" => OpType::NormalBatchLogPdf,
+                    "ExponentialLogPdf" => OpType::ExponentialBatchLogPdf,
+                    "GammaLogPdf" => OpType::GammaBatchLogPdf,
+                    "BetaLogPdf" => OpType::BetaBatchLogPdf,
+                    "UniformLogPdf" => OpType::UniformBatchLogPdf,
+                    _ => continue,
+                };
+
+                // Collect data nodes from the individual operations
+                let mut data_nodes = Vec::new();
+                for &node_id in &node_ids {
+                    if let Some(Node::Operation { inputs, .. }) = graph.nodes.get(&node_id) {
+                        data_nodes.push(inputs[0]); // First input is always the data
+                    }
+                }
+
+                // Create the batch operation
+                // Inputs: [data_nodes..., param_nodes...]
+                let mut batch_inputs = data_nodes;
+                batch_inputs.extend(&key.param_nodes);
+
+                batches_to_create.push((node_ids.clone(), batch_op_type, batch_inputs));
+                batch_count += 1;
+            }
+        }
+
+        // Apply the batch operations
+        tracing::debug!("Creating {} batch operations", batches_to_create.len());
+        for (old_node_ids, batch_op_type, batch_inputs) in batches_to_create {
+            // Create new batch node with a unique ID
+            let batch_node_id = graph.next_node_id();
+            tracing::debug!("Creating batch node {:?} to replace {:?}", batch_node_id, old_node_ids);
+
+            // Add the new batch node
+            graph.add_node(
+                batch_node_id,
+                Node::Operation {
+                    op: batch_op_type,
+                    inputs: batch_inputs.clone(),
+                },
+            );
+
+            // Update pattern to use batch node instead of individual nodes
+            if let crate::infrastructure::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } =
+                &mut graph.pattern
+            {
+                // Remove old nodes and add batch node
+                log_pdf_terms.retain(|id| !old_node_ids.contains(id));
+                log_pdf_terms.push(batch_node_id);
+            }
+
+            // Remove old nodes from the graph using the safe removal method
+            for &old_id in &old_node_ids {
+                graph.remove_node(old_id);
+            }
+        }
+
+        batch_count
     }
 }
 
