@@ -4,13 +4,12 @@
 //! of probabilistic programs using automatic differentiation.
 
 use super::{AutodiffError, ComputationResult, GradientContext};
-use crate::compilation::{CompilationGraph, GraphOptimizer, OptimizationMetadata};
+use crate::compilation::{CompilationGraph, GraphOptimizer};
 use crate::infrastructure::config::OptLevel;
 use crate::infrastructure::ir::Graph;
 use crate::infrastructure::signature::ModelSignature;
 use aleator_core::Program;
 use std::sync::Arc;
-use std::time::Instant;
 use tracing::{debug, info, instrument};
 
 /// Gradient computer for probabilistic programs.
@@ -150,8 +149,6 @@ impl GradientComputer {
             "Compiling computation graph"
         );
 
-        let start = Instant::now();
-
         // Create graph optimizer for future use
         let optimizer = GraphOptimizer::new();
 
@@ -161,18 +158,10 @@ impl GradientComputer {
 
         // Create compilation graph
         let signature = ModelSignature::from_graph(graph, OptLevel::Maximum);
-        let mut metadata = OptimizationMetadata::new();
-        if use_forward_mode {
-            metadata.add_pass("forward_mode".to_string());
-        } else {
-            metadata.add_pass("reverse_mode".to_string());
-        }
 
         let compilation_graph = Arc::new(CompilationGraph::new(
             signature,
             graph.clone(),
-            metadata,
-            start.elapsed(),
         ));
 
         debug!("Gradient computer ready");
@@ -226,8 +215,14 @@ impl GradientComputer {
         }
 
         // Execute using thread-local caching for memory isolation
-        let computation_result = crate::execution::thread_local::execute(&self.compilation_graph, parameters)
-            .map_err(|e| AutodiffError::Execution(e.to_string()))?;
+        let computation_result = if self.use_forward_mode {
+            // Use forward-mode differentiation
+            crate::execution::thread_local::execute_forward(&self.compilation_graph, parameters)
+        } else {
+            // Use reverse-mode differentiation (default)
+            crate::execution::thread_local::execute(&self.compilation_graph, parameters)
+        }
+        .map_err(|e| AutodiffError::Execution(e.to_string()))?;
 
         // Format result: [log_prob, grad_1, ..., grad_n, constrained_1, ..., constrained_n]
         let mut result =

@@ -664,5 +664,14 @@ fn propagate_operation_gradients(
             let params = &input_vals[1..];
             Poisson::emit_grad(builder, grad, x, Some(node_id), params, inputs, node_grads);
         }
+
+        // Batch operations - implement later with sufficient statistics
+        OpType::NormalBatchLogPdf
+        | OpType::GammaBatchLogPdf
+        | OpType::BetaBatchLogPdf
+        | OpType::UniformBatchLogPdf
+        | OpType::ExponentialBatchLogPdf => {
+            todo!("Implement batch gradient computation using sufficient statistics")
+        }
     }
 }

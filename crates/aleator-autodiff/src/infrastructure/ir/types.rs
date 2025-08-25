@@ -37,11 +37,11 @@ impl Constraint {
     /// IS the constraint - they're the same concept. This makes the code
     /// self-documenting: to understand a constraint, you look at Constraint.
     ///
-    /// # Safety
+    /// Internal use only - constraint transformations are handled automatically by JIT.
     ///
     /// The sigmoid transform uses clamping to ensure numerical stability,
     /// preventing exact 0 or 1 values that could cause issues downstream.
-    pub fn transform(self, unconstrained: f64) -> f64 {
+    pub(crate) fn transform(self, unconstrained: f64) -> f64 {
         match self {
             Self::Unconstrained => unconstrained,
             Self::Positive => unconstrained.exp(),
@@ -52,18 +52,11 @@ impl Constraint {
         }
     }
 
-    /// Transform with Jacobian for probability calculations.
+    /// Internal use only - transform with Jacobian for gradient computation.
     ///
     /// Returns `(constrained_value, log_jacobian)` where the log-jacobian
     /// is used for change-of-variables corrections in probability densities.
-    ///
-    /// # Why Separate Method
-    ///
-    /// Most callers don't need the Jacobian. By separating this, we make
-    /// the common case (just transform) simple, and the complex case
-    /// (with Jacobian) explicit. The JIT compiler uses this internally
-    /// for gradient computations.
-    pub fn transform_with_jacobian(self, unconstrained: f64) -> (f64, f64) {
+    pub(crate) fn transform_with_jacobian(self, unconstrained: f64) -> (f64, f64) {
         use crate::infrastructure::math::transforms;
         match self {
             Self::Unconstrained => (unconstrained, 0.0),
@@ -72,15 +65,8 @@ impl Constraint {
         }
     }
 
-    /// Inverse transform from constrained to unconstrained space.
-    ///
-    /// Used for initializing NUTS/HMC samplers with user-provided constrained values.
-    ///
-    /// # Numerical Stability
-    ///
-    /// - For Positive: Clamps log output to avoid -∞
-    /// - For `UnitInterval`: Clamps input to (ε, 1-ε) to avoid ±∞ in logit
-    pub fn inverse_transform(self, constrained: f64) -> f64 {
+    /// Internal use only - inverse transform from constrained to unconstrained space.
+    pub(crate) fn inverse_transform(self, constrained: f64) -> f64 {
         match self {
             Self::Unconstrained => constrained,
             Self::Positive => {
@@ -246,6 +232,23 @@ pub enum OpType {
     /// Poisson distribution log-pmf: inputs = [x, lambda]
     PoissonLogPmf,
 
+    // Batch operations using sufficient statistics
+    /// Batch Normal distribution log-pdf: inputs = [x1, x2, ..., xn, mean, std]
+    /// Uses sufficient statistics (n, Σx, Σx²) for O(1) computation
+    NormalBatchLogPdf,
+    /// Batch Gamma distribution log-pdf: inputs = [x1, x2, ..., xn, shape, rate]
+    /// Uses sufficient statistics (n, Σx, Σlog(x)) for O(1) computation
+    GammaBatchLogPdf,
+    /// Batch Beta distribution log-pdf: inputs = [x1, x2, ..., xn, alpha, beta]
+    /// Uses sufficient statistics (n, Σlog(x), Σlog(1-x)) for O(1) computation
+    BetaBatchLogPdf,
+    /// Batch Uniform distribution log-pdf: inputs = [x1, x2, ..., xn, low, high]
+    /// Uses sufficient statistics (n, min, max) for O(1) computation
+    UniformBatchLogPdf,
+    /// Batch Exponential distribution log-pdf: inputs = [x1, x2, ..., xn, rate]
+    /// Uses sufficient statistics (n, Σx) for O(1) computation
+    ExponentialBatchLogPdf,
+
     // Factor operations
     /// Factor: Direct log probability contribution
     /// This operation adds its input value directly to the total log probability
@@ -328,6 +331,13 @@ impl OpType {
             Self::NegativeBinomialLogPmf => 3, // x, r, p
             Self::PoissonLogPmf => 2,          // x, lambda
             Self::MultinomialLogPmf => 4,      // x, n, p1, p2 (simplified)
+
+            // Batch operations - variable number of inputs, handle dynamically in JIT
+            Self::NormalBatchLogPdf => 0,      // Variable: [values..., mean, std]
+            Self::GammaBatchLogPdf => 0,       // Variable: [values..., shape, rate]
+            Self::BetaBatchLogPdf => 0,        // Variable: [values..., alpha, beta]
+            Self::UniformBatchLogPdf => 0,     // Variable: [values..., low, high]
+            Self::ExponentialBatchLogPdf => 0, // Variable: [values..., rate]
         }
     }
 

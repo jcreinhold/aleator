@@ -82,6 +82,9 @@ pub mod api;
 // Core public types users need
 pub use api::{AutodiffError, ComputationResult, GradientComputer, GradientContext, TrackedValue};
 
+// Sufficient statistics for batch operations
+pub use infrastructure::stats::sufficient_stats::SufficientStats;
+
 // Distribution types and factory functions from api module
 pub use api::distributions::{
     // Discrete distributions

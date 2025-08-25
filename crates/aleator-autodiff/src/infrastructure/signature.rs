@@ -265,6 +265,13 @@ fn hash_op_type(op: &OpType, hasher: &mut impl Hasher) {
         OpType::PoissonLogPmf => "poisson_pmf".hash(hasher),
         OpType::MultinomialLogPmf => "multinomial_pmf".hash(hasher),
 
+        // Batch operations
+        OpType::NormalBatchLogPdf => "normal_batch_pdf".hash(hasher),
+        OpType::GammaBatchLogPdf => "gamma_batch_pdf".hash(hasher),
+        OpType::BetaBatchLogPdf => "beta_batch_pdf".hash(hasher),
+        OpType::UniformBatchLogPdf => "uniform_batch_pdf".hash(hasher),
+        OpType::ExponentialBatchLogPdf => "exponential_batch_pdf".hash(hasher),
+
         // Special operations
         OpType::Factor => "factor".hash(hasher),
     }

@@ -372,5 +372,14 @@ pub fn emit_operation(
             *log_prob = builder.ins().fadd(*log_prob, log_pmf);
             log_pmf
         }
+
+        // Batch operations - implement later with sufficient statistics
+        OpType::NormalBatchLogPdf
+        | OpType::GammaBatchLogPdf
+        | OpType::BetaBatchLogPdf
+        | OpType::UniformBatchLogPdf
+        | OpType::ExponentialBatchLogPdf => {
+            todo!("Implement batch operations using sufficient statistics")
+        }
     }
 }

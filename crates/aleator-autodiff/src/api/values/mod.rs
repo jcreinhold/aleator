@@ -125,6 +125,218 @@ impl TrackedValue {
         self.ternary_op(a, b, &OpType::MulAdd)
     }
 
+    // === Mathematical Functions ===
+
+    /// Base-2 exponential: 2^x
+    ///
+    /// Computes 2 raised to the power of x.
+    /// More efficient than `powf(2.0, x)` for this specific operation.
+    ///
+    /// # Gradient
+    /// ∂/∂x[2^x] = 2^x × ln(2)
+    pub fn exp2(self) -> Self {
+        self.unary_op(&OpType::Exp2)
+    }
+
+    /// Exponential minus 1: exp(x) - 1
+    ///
+    /// Numerically stable computation of exp(x) - 1 for small x.
+    /// For |x| < 1e-5, uses Taylor series to avoid catastrophic cancellation.
+    ///
+    /// # Gradient  
+    /// ∂/∂x[exp(x) - 1] = exp(x)
+    pub fn exp_m1(self) -> Self {
+        self.unary_op(&OpType::ExpM1)
+    }
+
+    /// Base-2 logarithm: log₂(x)
+    ///
+    /// Computes the logarithm base 2 of x.
+    /// More accurate than `ln(x) / ln(2)` for this specific operation.
+    ///
+    /// # Gradient
+    /// ∂/∂x[log₂(x)] = 1 / (x × ln(2))
+    ///
+    /// # Domain
+    /// Defined for x > 0. Returns NaN for x ≤ 0.
+    pub fn log2(self) -> Self {
+        self.unary_op(&OpType::Log2)
+    }
+
+    /// Base-10 logarithm: log₁₀(x)
+    ///
+    /// Computes the logarithm base 10 of x.
+    /// More accurate than `ln(x) / ln(10)` for this specific operation.
+    ///
+    /// # Gradient
+    /// ∂/∂x[log₁₀(x)] = 1 / (x × ln(10))
+    ///
+    /// # Domain
+    /// Defined for x > 0. Returns NaN for x ≤ 0.
+    pub fn log10(self) -> Self {
+        self.unary_op(&OpType::Log10)
+    }
+
+    /// Natural logarithm of 1 plus x: ln(1 + x)
+    ///
+    /// Numerically stable computation of ln(1 + x) for small x.
+    /// For |x| < 1e-5, uses Taylor series to avoid catastrophic cancellation.
+    ///
+    /// # Gradient
+    /// ∂/∂x[ln(1 + x)] = 1 / (1 + x)
+    ///
+    /// # Domain
+    /// Defined for x > -1. Returns NaN for x ≤ -1.
+    pub fn ln_1p(self) -> Self {
+        self.unary_op(&OpType::Ln1p)
+    }
+
+    /// Cube root: ∛x
+    ///
+    /// Computes the cube root of x. Unlike square root, defined for negative x.
+    ///
+    /// # Gradient
+    /// ∂/∂x[∛x] = 1 / (3 × ∛(x²))
+    pub fn cbrt(self) -> Self {
+        self.unary_op(&OpType::Cbrt)
+    }
+
+    /// Hyperbolic sine: sinh(x)
+    ///
+    /// Computes (exp(x) - exp(-x)) / 2.
+    /// Uses numerically stable implementation for large |x|.
+    ///
+    /// # Gradient
+    /// ∂/∂x[sinh(x)] = cosh(x)
+    pub fn sinh(self) -> Self {
+        self.unary_op(&OpType::Sinh)
+    }
+
+    /// Hyperbolic cosine: cosh(x) 
+    ///
+    /// Computes (exp(x) + exp(-x)) / 2.
+    /// Uses numerically stable implementation for large |x|.
+    ///
+    /// # Gradient
+    /// ∂/∂x[cosh(x)] = sinh(x)
+    pub fn cosh(self) -> Self {
+        self.unary_op(&OpType::Cosh)
+    }
+
+    /// Hyperbolic tangent: tanh(x)
+    ///
+    /// Computes sinh(x) / cosh(x).
+    /// Uses numerically stable implementation avoiding overflow.
+    ///
+    /// # Gradient
+    /// ∂/∂x[tanh(x)] = 1 - tanh²(x)
+    pub fn tanh(self) -> Self {
+        self.unary_op(&OpType::Tanh)
+    }
+
+    /// Floor function: ⌊x⌋
+    ///
+    /// Returns the largest integer less than or equal to x.
+    ///
+    /// # Gradient
+    /// Zero everywhere except at integer points (undefined).
+    /// Treated as zero for automatic differentiation.
+    pub fn floor(self) -> Self {
+        self.unary_op(&OpType::Floor)
+    }
+
+    /// Ceiling function: ⌈x⌉
+    ///
+    /// Returns the smallest integer greater than or equal to x.
+    ///
+    /// # Gradient
+    /// Zero everywhere except at integer points (undefined).
+    /// Treated as zero for automatic differentiation.
+    pub fn ceil(self) -> Self {
+        self.unary_op(&OpType::Ceil)
+    }
+
+    /// Round to nearest integer: round(x)
+    ///
+    /// Rounds x to the nearest integer, with ties rounded away from zero.
+    ///
+    /// # Gradient
+    /// Zero everywhere except at half-integer points (undefined).
+    /// Treated as zero for automatic differentiation.
+    pub fn round(self) -> Self {
+        self.unary_op(&OpType::Round)
+    }
+
+    /// Truncate towards zero: trunc(x)
+    ///
+    /// Removes the fractional part, rounding towards zero.
+    ///
+    /// # Gradient
+    /// Zero everywhere except at integer points (undefined).
+    /// Treated as zero for automatic differentiation.
+    pub fn trunc(self) -> Self {
+        self.unary_op(&OpType::Trunc)
+    }
+
+    /// Fractional part: fract(x)
+    ///
+    /// Returns x - trunc(x), the fractional part of x.
+    ///
+    /// # Gradient
+    /// 1.0 everywhere except at integer points (undefined).
+    /// Treated as 1.0 for automatic differentiation.
+    pub fn fract(self) -> Self {
+        self.unary_op(&OpType::Fract)
+    }
+
+    /// Sigmoid function: 1 / (1 + exp(-x))
+    ///
+    /// Numerically stable implementation avoiding overflow for large |x|.
+    /// Commonly used in machine learning and statistics.
+    ///
+    /// # Gradient
+    /// ∂/∂x[sigmoid(x)] = sigmoid(x) × (1 - sigmoid(x))
+    pub fn sigmoid(self) -> Self {
+        self.unary_op(&OpType::Sigmoid)
+    }
+
+    /// Digamma function: ψ(x) = d/dx[ln(Γ(x))]
+    ///
+    /// The logarithmic derivative of the gamma function.
+    /// Essential for gradients of log-gamma and related functions.
+    ///
+    /// # Algorithm
+    /// Uses asymptotic expansion for large x and recurrence for small x.
+    ///
+    /// # Domain
+    /// Defined for x > 0. Returns NaN for x ≤ 0.
+    pub fn digamma(self) -> Self {
+        self.unary_op(&OpType::Digamma)
+    }
+
+    /// Two-argument arctangent: atan2(y, x)
+    ///
+    /// Computes the angle θ such that x = r×cos(θ) and y = r×sin(θ).
+    /// Returns values in [-π, π], handling all quadrants correctly.
+    ///
+    /// # Gradient
+    /// ∂/∂y[atan2(y, x)] = x / (x² + y²)
+    /// ∂/∂x[atan2(y, x)] = -y / (x² + y²)
+    pub fn atan2(self, x: Self) -> Self {
+        self.binary_op(x, &OpType::Atan2)
+    }
+
+    /// Copy sign: copysign(magnitude, sign)
+    ///
+    /// Returns a value with the magnitude of self and the sign of sign.
+    ///
+    /// # Gradient
+    /// ∂/∂magnitude[copysign(magnitude, sign)] = sign(sign)
+    /// ∂/∂sign[copysign(magnitude, sign)] = 0
+    pub fn copysign(self, sign: Self) -> Self {
+        self.binary_op(sign, &OpType::Copysign)
+    }
+
     /// Apply a unary operation to this value.
     ///
     /// In execution mode, this applies the operation directly to the f64 value.
