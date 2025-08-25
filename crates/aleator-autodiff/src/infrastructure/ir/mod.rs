@@ -90,6 +90,10 @@ pub struct Graph {
     /// Next available node ID (monotonically increasing).
     next_id: usize,
 
+    /// Debug names for nodes (only in debug builds for development convenience)
+    #[cfg(debug_assertions)]
+    debug_names: FxHashMap<NodeId, String>,
+
     // Temporary compatibility field - will be removed once migration is complete
     #[deprecated(note = "Use pattern field instead")]
     pub outputs: Vec<NodeId>,
@@ -106,6 +110,8 @@ impl Graph {
             pattern: ComputationPattern::default(),
             num_parameters: 0,
             next_id: 0,
+            #[cfg(debug_assertions)]
+            debug_names: FxHashMap::default(),
             #[allow(deprecated)]
             outputs: Vec::new(),
         }
@@ -121,6 +127,13 @@ impl Graph {
         // Track the highest ID seen
         self.next_id = self.next_id.max(id.0 + 1);
 
+        // Generate debug name in debug builds
+        #[cfg(debug_assertions)]
+        {
+            let debug_name = self.generate_debug_name(&node, id);
+            self.debug_names.insert(id, debug_name);
+        }
+
         // Add edges based on inputs
         for &input_id in node.inputs() {
             self.dependents.entry(input_id).or_default().push(id);
@@ -128,6 +141,91 @@ impl Graph {
         }
 
         self.nodes.insert(id, node);
+    }
+
+    /// Generate a meaningful debug name for a node (debug builds only).
+    #[cfg(debug_assertions)]
+    fn generate_debug_name(&self, node: &Node, id: NodeId) -> String {
+        match node {
+            Node::Parameter { index, constraint } => {
+                match constraint {
+                    Constraint::Unconstrained => format!("param_{}", index),
+                    Constraint::Positive => format!("param_{}_pos", index),
+                    Constraint::UnitInterval => format!("param_{}_unit", index),
+                }
+            }
+            Node::Constant(value) => {
+                if value.fract() == 0.0 && *value >= 0.0 && *value <= 10.0 {
+                    format!("const_{}", *value as i32)
+                } else {
+                    format!("const_{:.3}", value)
+                }
+            }
+            Node::Operation { op, inputs } => {
+                match op {
+                    OpType::NormalLogPdf => {
+                        if inputs.len() == 3 {
+                            let x_name = self.get_debug_name(inputs[0]);
+                            let mean_name = self.get_debug_name(inputs[1]);
+                            let std_name = self.get_debug_name(inputs[2]);
+                            format!("normal_pdf({}, {}, {})", x_name, mean_name, std_name)
+                        } else {
+                            format!("normal_pdf_{}", id.0)
+                        }
+                    }
+                    OpType::GammaLogPdf => {
+                        if inputs.len() == 3 {
+                            let x_name = self.get_debug_name(inputs[0]);
+                            let shape_name = self.get_debug_name(inputs[1]);
+                            let rate_name = self.get_debug_name(inputs[2]);
+                            format!("gamma_pdf({}, {}, {})", x_name, shape_name, rate_name)
+                        } else {
+                            format!("gamma_pdf_{}", id.0)
+                        }
+                    }
+                    OpType::Add => format!("add_{}", id.0),
+                    OpType::Sub => format!("sub_{}", id.0),
+                    OpType::Mul => format!("mul_{}", id.0),
+                    OpType::Div => format!("div_{}", id.0),
+                    OpType::Neg => format!("neg_{}", id.0),
+                    OpType::Exp => format!("exp_{}", id.0),
+                    OpType::Log => format!("log_{}", id.0),
+                    OpType::Sin => format!("sin_{}", id.0),
+                    OpType::Cos => format!("cos_{}", id.0),
+                    _ => format!("{:?}_{}", op, id.0).to_lowercase(),
+                }
+            }
+        }
+    }
+
+    /// Get debug name for a node (debug builds only), fallback to NodeId format.
+    #[cfg(debug_assertions)]
+    fn get_debug_name(&self, id: NodeId) -> String {
+        self.debug_names.get(&id)
+            .map(|name| name.clone())
+            .unwrap_or_else(|| format!("node_{}", id.0))
+    }
+
+    /// Set a custom debug name for a node (debug builds only).
+    #[cfg(debug_assertions)]
+    pub fn set_debug_name(&mut self, id: NodeId, name: String) {
+        self.debug_names.insert(id, name);
+    }
+
+    /// Get the debug name for a node (debug builds only).
+    #[cfg(debug_assertions)]
+    pub fn debug_name(&self, id: NodeId) -> Option<&str> {
+        self.debug_names.get(&id).map(|s| s.as_str())
+    }
+
+    /// Get a formatted debug representation of a NodeId with its name (debug builds only).
+    #[cfg(debug_assertions)]
+    pub fn format_node_debug(&self, id: NodeId) -> String {
+        if let Some(name) = self.debug_name(id) {
+            format!("{}[{}]", name, id.0)
+        } else {
+            format!("NodeId({})", id.0)
+        }
     }
 
     /// Mark a node as the direct output of the computation.

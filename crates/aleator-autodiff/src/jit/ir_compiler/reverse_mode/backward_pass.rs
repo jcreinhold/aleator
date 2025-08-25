@@ -62,19 +62,51 @@ pub fn emit_backward_pass(
             // The pattern log_prob = sum(log_pdf_terms) means each term contributes with coefficient 1.0.
             // In reverse mode: d(log_prob)/d(log_pdf_i) = 1.0 for each term.
             // Therefore, we seed each term with 1.0.
-            tracing::debug!("REVERSE MODE DEBUG: Seeding {} LogProbAccumulation terms with 1.0 each", log_pdf_terms.len());
+            tracing::debug!(
+                "REVERSE MODE DEBUG: Seeding {} LogProbAccumulation terms with 1.0 each",
+                log_pdf_terms.len()
+            );
             for (i, &term_id) in log_pdf_terms.iter().enumerate() {
-                let node_type = graph.get_node(term_id)
-                    .map(|node| match node {
-                        crate::infrastructure::ir::Node::Parameter { index, constraint } => 
-                            format!("Parameter(index={}, constraint={:?})", index, constraint),
-                        crate::infrastructure::ir::Node::Constant(val) => 
-                            format!("Constant({})", val),
-                        crate::infrastructure::ir::Node::Operation { op, inputs } => 
-                            format!("Operation({:?}, inputs={:?})", op, inputs),
+                let node_description = graph
+                    .get_node(term_id)
+                    .map(|node| {
+                        #[cfg(debug_assertions)]
+                        {
+                            let debug_name = graph.format_node_debug(term_id);
+                            match node {
+                                crate::infrastructure::ir::Node::Parameter { index, constraint } => {
+                                    format!("{} Parameter(index={}, constraint={:?})", debug_name, index, constraint)
+                                }
+                                crate::infrastructure::ir::Node::Constant(val) => {
+                                    format!("{} Constant({})", debug_name, val)
+                                }
+                                crate::infrastructure::ir::Node::Operation { op, inputs } => {
+                                    let input_names: Vec<String> =
+                                        inputs.iter().map(|&id| graph.format_node_debug(id)).collect();
+                                    format!(
+                                        "{} Operation({:?}, inputs=[{}])",
+                                        debug_name,
+                                        op,
+                                        input_names.join(", ")
+                                    )
+                                }
+                            }
+                        }
+                        #[cfg(not(debug_assertions))]
+                        {
+                            match node {
+                                crate::infrastructure::ir::Node::Parameter { index, constraint } => {
+                                    format!("Parameter(index={}, constraint={:?})", index, constraint)
+                                }
+                                crate::infrastructure::ir::Node::Constant(val) => format!("Constant({})", val),
+                                crate::infrastructure::ir::Node::Operation { op, inputs } => {
+                                    format!("Operation({:?}, inputs={:?})", op, inputs)
+                                }
+                            }
+                        }
                     })
                     .unwrap_or_else(|| "MISSING".to_string());
-                tracing::debug!("  Seeding term [{}]: {:?} ({}) with 1.0", i, term_id, node_type);
+                tracing::debug!("  Seeding term [{}]: {}", i, node_description);
                 node_grads.insert(term_id, builder.ins().f64const(1.0));
             }
         }
@@ -105,7 +137,12 @@ pub fn emit_backward_pass(
                             graph.pattern,
                             crate::infrastructure::ir::ComputationPattern::LogProbAccumulation { .. }
                         );
-                        tracing::debug!("REVERSE MODE DEBUG: Parameter {:?} has constraint {:?}, include_jacobian={}", node_id, constraint, include_jacobian);
+                        tracing::debug!(
+                            "REVERSE MODE DEBUG: Parameter {:?} has constraint {:?}, include_jacobian={}",
+                            node_id,
+                            constraint,
+                            include_jacobian
+                        );
                         tracing::debug!("  Input gradient: {:?}", grad);
                         let result = compute_parameter_gradient(
                             builder,
@@ -118,12 +155,21 @@ pub fn emit_backward_pass(
                         tracing::debug!("  Output gradient: {:?}", result);
                         result
                     } else {
-                        tracing::debug!("REVERSE MODE DEBUG: Parameter {:?} has no constraint, grad={:?}", node_id, grad);
+                        tracing::debug!(
+                            "REVERSE MODE DEBUG: Parameter {:?} has no constraint, grad={:?}",
+                            node_id,
+                            grad
+                        );
                         grad
                     };
 
                     // Store gradient to output array
-                    tracing::debug!("REVERSE MODE DEBUG: Storing final gradient for parameter {} (index {}): {:?}", node_id, index, final_grad);
+                    tracing::debug!(
+                        "REVERSE MODE DEBUG: Storing final gradient for parameter {} (index {}): {:?}",
+                        node_id,
+                        index,
+                        final_grad
+                    );
                     let offset = builder.ins().iconst(types::I64, (*index as i64) * 8);
                     let addr = builder.ins().iadd(grads_ptr, offset);
                     builder.ins().store(MemFlags::trusted(), final_grad, addr, 0);
@@ -577,119 +623,165 @@ fn propagate_operation_gradients(
         OpType::BetaLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
-            Beta::emit_grad(builder, grad, x, Some(node_id), params, inputs, node_grads);
+            let x_id = Some(inputs[0]);
+            let param_ids = &inputs[1..];
+            Beta::emit_grad(builder, grad, x, x_id, params, param_ids, node_grads);
         }
         OpType::CauchyLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
-            Cauchy::emit_grad(builder, grad, x, Some(node_id), params, inputs, node_grads);
+            let x_id = Some(inputs[0]);
+            let param_ids = &inputs[1..];
+            Cauchy::emit_grad(builder, grad, x, x_id, params, param_ids, node_grads);
         }
         OpType::ChiSquareLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
-            ChiSquare::emit_grad(builder, grad, x, Some(node_id), params, inputs, node_grads);
+            let x_id = Some(inputs[0]);
+            let param_ids = &inputs[1..];
+            ChiSquare::emit_grad(builder, grad, x, x_id, params, param_ids, node_grads);
         }
         OpType::ExponentialLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
-            Exponential::emit_grad(builder, grad, x, Some(node_id), params, inputs, node_grads);
+            let x_id = Some(inputs[0]);
+            let param_ids = &inputs[1..];
+            Exponential::emit_grad(builder, grad, x, x_id, params, param_ids, node_grads);
         }
         OpType::FDistributionLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
-            FDistribution::emit_grad(builder, grad, x, Some(node_id), params, inputs, node_grads);
+            let x_id = Some(inputs[0]);
+            let param_ids = &inputs[1..];
+            FDistribution::emit_grad(builder, grad, x, x_id, params, param_ids, node_grads);
         }
         OpType::GammaLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
-            Gamma::emit_grad(builder, grad, x, Some(node_id), params, inputs, node_grads);
+            let x_id = Some(inputs[0]);
+            let param_ids = &inputs[1..];
+            Gamma::emit_grad(builder, grad, x, x_id, params, param_ids, node_grads);
         }
         OpType::HalfCauchyLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
-            HalfCauchy::emit_grad(builder, grad, x, Some(node_id), params, inputs, node_grads);
+            let x_id = Some(inputs[0]);
+            let param_ids = &inputs[1..];
+            HalfCauchy::emit_grad(builder, grad, x, x_id, params, param_ids, node_grads);
         }
         OpType::InverseGammaLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
-            InverseGamma::emit_grad(builder, grad, x, Some(node_id), params, inputs, node_grads);
+            let x_id = Some(inputs[0]);
+            let param_ids = &inputs[1..];
+            InverseGamma::emit_grad(builder, grad, x, x_id, params, param_ids, node_grads);
         }
         OpType::LaplaceLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
-            Laplace::emit_grad(builder, grad, x, Some(node_id), params, inputs, node_grads);
+            let x_id = Some(inputs[0]);
+            let param_ids = &inputs[1..];
+            Laplace::emit_grad(builder, grad, x, x_id, params, param_ids, node_grads);
         }
         OpType::LogisticLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
-            Logistic::emit_grad(builder, grad, x, Some(node_id), params, inputs, node_grads);
+            let x_id = Some(inputs[0]);
+            let param_ids = &inputs[1..];
+            Logistic::emit_grad(builder, grad, x, x_id, params, param_ids, node_grads);
         }
         OpType::LognormalLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
-            Lognormal::emit_grad(builder, grad, x, Some(node_id), params, inputs, node_grads);
+            let x_id = Some(inputs[0]);
+            let param_ids = &inputs[1..];
+            Lognormal::emit_grad(builder, grad, x, x_id, params, param_ids, node_grads);
         }
         OpType::NormalLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
-            Normal::emit_grad(builder, grad, x, Some(node_id), params, inputs, node_grads);
+            let x_id = Some(inputs[0]); // Use the actual input node ID, not the operation ID
+            let param_ids = &inputs[1..];
+            Normal::emit_grad(builder, grad, x, x_id, params, param_ids, node_grads);
         }
         OpType::StudentTLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
-            StudentT::emit_grad(builder, grad, x, Some(node_id), params, inputs, node_grads);
+            let x_id = Some(inputs[0]);
+            let param_ids = &inputs[1..];
+            StudentT::emit_grad(builder, grad, x, x_id, params, param_ids, node_grads);
         }
         OpType::UniformLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
-            Uniform::emit_grad(builder, grad, x, Some(node_id), params, inputs, node_grads);
+            let x_id = Some(inputs[0]);
+            let param_ids = &inputs[1..];
+            Uniform::emit_grad(builder, grad, x, x_id, params, param_ids, node_grads);
         }
         OpType::WeibullLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
-            Weibull::emit_grad(builder, grad, x, Some(node_id), params, inputs, node_grads);
+            let x_id = Some(inputs[0]);
+            let param_ids = &inputs[1..];
+            Weibull::emit_grad(builder, grad, x, x_id, params, param_ids, node_grads);
         }
 
         // Discrete Distribution Log PMF Gradients
         OpType::BernoulliLogPmf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
-            Bernoulli::emit_grad(builder, grad, x, Some(node_id), params, inputs, node_grads);
+            let x_id = Some(inputs[0]);
+            let param_ids = &inputs[1..];
+            Bernoulli::emit_grad(builder, grad, x, x_id, params, param_ids, node_grads);
         }
         OpType::BinomialLogPmf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
-            Binomial::emit_grad(builder, grad, x, Some(node_id), params, inputs, node_grads);
+            let x_id = Some(inputs[0]);
+            let param_ids = &inputs[1..];
+            Binomial::emit_grad(builder, grad, x, x_id, params, param_ids, node_grads);
         }
         OpType::CategoricalLogPmf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
-            Categorical::emit_grad(builder, grad, x, Some(node_id), params, inputs, node_grads);
+            let x_id = Some(inputs[0]);
+            let param_ids = &inputs[1..];
+            Categorical::emit_grad(builder, grad, x, x_id, params, param_ids, node_grads);
         }
         OpType::DiscreteUniformLogPmf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
-            DiscreteUniform::emit_grad(builder, grad, x, Some(node_id), params, inputs, node_grads);
+            let x_id = Some(inputs[0]);
+            let param_ids = &inputs[1..];
+            DiscreteUniform::emit_grad(builder, grad, x, x_id, params, param_ids, node_grads);
         }
         OpType::GeometricLogPmf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
-            Geometric::emit_grad(builder, grad, x, Some(node_id), params, inputs, node_grads);
+            let x_id = Some(inputs[0]);
+            let param_ids = &inputs[1..];
+            Geometric::emit_grad(builder, grad, x, x_id, params, param_ids, node_grads);
         }
         OpType::MultinomialLogPmf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
-            Multinomial::emit_grad(builder, grad, x, Some(node_id), params, inputs, node_grads);
+            let x_id = Some(inputs[0]);
+            let param_ids = &inputs[1..];
+            Multinomial::emit_grad(builder, grad, x, x_id, params, param_ids, node_grads);
         }
         OpType::NegativeBinomialLogPmf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
-            NegativeBinomial::emit_grad(builder, grad, x, Some(node_id), params, inputs, node_grads);
+            let x_id = Some(inputs[0]);
+            let param_ids = &inputs[1..];
+            NegativeBinomial::emit_grad(builder, grad, x, x_id, params, param_ids, node_grads);
         }
         OpType::PoissonLogPmf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
-            Poisson::emit_grad(builder, grad, x, Some(node_id), params, inputs, node_grads);
+            let x_id = Some(inputs[0]);
+            let param_ids = &inputs[1..];
+            Poisson::emit_grad(builder, grad, x, x_id, params, param_ids, node_grads);
         }
 
         // Batch operations - implement later with sufficient statistics
@@ -969,9 +1061,9 @@ fn propagate_operation_gradients(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{GradientComputer, GradientContext};
-    use crate::api::distributions::normal;
     use crate::api::context::record_program_to_graph;
+    use crate::api::distributions::normal;
+    use crate::{GradientComputer, GradientContext};
     use aleator_core::{ContextError, Program};
 
     /// Simple Gaussian model for debugging
@@ -995,89 +1087,42 @@ mod tests {
 
     #[test]
     fn debug_reverse_mode_graph_structure() {
-        let _ = tracing_subscriber::fmt::fmt()
-            .with_max_level(tracing::Level::DEBUG)
-            .with_target(true)
-            .with_env_filter("aleator_autodiff::jit::ir_compiler::reverse_mode=debug")
-            .try_init();
-
         let model = DebugGaussianModel {
             prior_mean: 0.0,
             prior_std: 1.0,
             obs_std: 1.0,
             observation: 2.0,
         };
-        
-        // DEBUG: Print the full graph structure
-        println!("\n=== FULL GRAPH STRUCTURE ===");
-        let graph = record_program_to_graph(&model).expect("Failed to record graph");
-        
-        println!("Graph pattern: {:?}", graph.pattern);
-        println!("Number of nodes: {}", graph.nodes().count());
-        println!("Number of parameters: {}", graph.num_parameters());
-        
-        println!("\nAll nodes:");
-        for (node_id, node) in graph.nodes() {
-            match node {
-                crate::infrastructure::ir::Node::Parameter { index, constraint } => {
-                    println!("  {:?}: Parameter(index={}, constraint={:?})", node_id, index, constraint);
-                }
-                crate::infrastructure::ir::Node::Constant(val) => {
-                    println!("  {:?}: Constant({})", node_id, val);
-                }
-                crate::infrastructure::ir::Node::Operation { op, inputs } => {
-                    println!("  {:?}: Operation({:?}, inputs={:?})", node_id, op, inputs);
-                }
-            }
-        }
-        
-        if let crate::infrastructure::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } = &graph.pattern {
-            println!("\nLog PDF terms:");
-            for (i, &term_id) in log_pdf_terms.iter().enumerate() {
-                println!("  [{}]: {:?}", i, term_id);
-            }
-        }
-        
-        println!("\n=== GRADIENT COMPUTATION ===");
-        
+
+        // For development debugging: record and optimize the graph to understand the structure
+        let unoptimized_graph = record_program_to_graph(&model).expect("Failed to record graph");
+        let mut optimized_graph = unoptimized_graph.clone();
+        let optimizer = crate::compilation::optimizer::GraphOptimizer::new();
+        let _stats = optimizer.optimize(&mut optimized_graph);
+
         // Test at mu=0 where the issue occurs
         let params = vec![0.0f64];
-        
+
         // Forward mode
         let forward_computer = GradientComputer::new_from_program_with_options(&model, 1, true)
             .expect("Failed to create forward mode computer");
-        let forward_result = forward_computer.compute(&params).expect("Failed to compute forward gradient");
-        
+        let forward_result = forward_computer
+            .compute(&params)
+            .expect("Failed to compute forward gradient");
+
         // Reverse mode
         let reverse_computer = GradientComputer::new_from_program_with_options(&model, 1, false)
             .expect("Failed to create reverse mode computer");
-        let reverse_result = reverse_computer.compute(&params).expect("Failed to compute reverse gradient");
-        
+        let reverse_result = reverse_computer
+            .compute(&params)
+            .expect("Failed to compute reverse gradient");
+
         // Expected analytical gradient at mu=0:
         // d/dmu log P(mu, obs) = -(mu - prior_mean)/prior_std^2 + (obs - mu)/obs_std^2
         // = -(0 - 0)/1 + (2 - 0)/1 = 0 + 2 = 2
         let expected_grad = 2.0;
-        
-        println!("At mu=0:");
-        println!("  Forward mode: log_prob={}, grad={}", forward_result.log_prob, forward_result.gradients[0]);
-        println!("  Reverse mode: log_prob={}, grad={}", reverse_result.log_prob, reverse_result.gradients[0]);
-        println!("  Expected grad: {}", expected_grad);
-        
-        println!("  Forward grad error: {}", (forward_result.gradients[0] - expected_grad).abs());
-        println!("  Reverse grad error: {}", (reverse_result.gradients[0] - expected_grad).abs());
-        
-        if (forward_result.gradients[0] - expected_grad).abs() < 1e-10 {
-            println!("  ✓ Forward mode gradient is correct");
-        } else {
-            println!("  ✗ Forward mode gradient is incorrect");
-        }
-        
-        if (reverse_result.gradients[0] - expected_grad).abs() < 1e-10 {
-            println!("  ✓ Reverse mode gradient is correct");
-        } else {
-            println!("  ✗ Reverse mode gradient is incorrect");
-        }
-        
-        println!("  Mode difference: {}", (forward_result.gradients[0] - reverse_result.gradients[0]).abs());
+        assert!((forward_result.gradients[0] - expected_grad).abs() < 1e-8);
+        assert!((reverse_result.gradients[0] - expected_grad).abs() < 1e-8);
+        assert!((forward_result.gradients[0] - reverse_result.gradients[0]).abs() < 1e-6);
     }
 }
