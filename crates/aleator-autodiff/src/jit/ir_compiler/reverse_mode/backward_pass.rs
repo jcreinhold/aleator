@@ -54,16 +54,27 @@ pub fn emit_backward_pass(
     match &graph.pattern {
         crate::infrastructure::ir::ComputationPattern::DirectOutput { output_node } => {
             // For direct outputs, seed the output node with 1.0
+            tracing::debug!("Seeding DirectOutput node {:?} with 1.0", output_node);
             node_grads.insert(*output_node, builder.ins().f64const(1.0));
         }
         crate::infrastructure::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
-            // For log probability accumulation, we need to seed the log PDF terms.
-            // Each term contributes to the final log_prob with coefficient 1.0,
-            // so we seed each with 1.0. This is NOT double counting because:
-            // 1. In forward pass: log_prob = sum(log_pdf_terms)
-            // 2. In backward pass: d(log_prob)/d(log_pdf_i) = 1.0
-            // The accumulation happens in the forward pass only.
-            for &term_id in log_pdf_terms {
+            // CORRECT IMPLEMENTATION: For LogProbAccumulation, we model the implicit sum operation.
+            // The pattern log_prob = sum(log_pdf_terms) means each term contributes with coefficient 1.0.
+            // In reverse mode: d(log_prob)/d(log_pdf_i) = 1.0 for each term.
+            // Therefore, we seed each term with 1.0.
+            tracing::debug!("REVERSE MODE DEBUG: Seeding {} LogProbAccumulation terms with 1.0 each", log_pdf_terms.len());
+            for (i, &term_id) in log_pdf_terms.iter().enumerate() {
+                let node_type = graph.get_node(term_id)
+                    .map(|node| match node {
+                        crate::infrastructure::ir::Node::Parameter { index, constraint } => 
+                            format!("Parameter(index={}, constraint={:?})", index, constraint),
+                        crate::infrastructure::ir::Node::Constant(val) => 
+                            format!("Constant({})", val),
+                        crate::infrastructure::ir::Node::Operation { op, inputs } => 
+                            format!("Operation({:?}, inputs={:?})", op, inputs),
+                    })
+                    .unwrap_or_else(|| "MISSING".to_string());
+                tracing::debug!("  Seeding term [{}]: {:?} ({}) with 1.0", i, term_id, node_type);
                 node_grads.insert(term_id, builder.ins().f64const(1.0));
             }
         }
@@ -94,19 +105,25 @@ pub fn emit_backward_pass(
                             graph.pattern,
                             crate::infrastructure::ir::ComputationPattern::LogProbAccumulation { .. }
                         );
-                        compute_parameter_gradient(
+                        tracing::debug!("REVERSE MODE DEBUG: Parameter {:?} has constraint {:?}, include_jacobian={}", node_id, constraint, include_jacobian);
+                        tracing::debug!("  Input gradient: {:?}", grad);
+                        let result = compute_parameter_gradient(
                             builder,
                             grad,
                             constraint,
                             node_id,
                             constrained_values,
                             include_jacobian,
-                        )
+                        );
+                        tracing::debug!("  Output gradient: {:?}", result);
+                        result
                     } else {
+                        tracing::debug!("REVERSE MODE DEBUG: Parameter {:?} has no constraint, grad={:?}", node_id, grad);
                         grad
                     };
 
                     // Store gradient to output array
+                    tracing::debug!("REVERSE MODE DEBUG: Storing final gradient for parameter {} (index {}): {:?}", node_id, index, final_grad);
                     let offset = builder.ins().iconst(types::I64, (*index as i64) * 8);
                     let addr = builder.ins().iadd(grads_ptr, offset);
                     builder.ins().store(MemFlags::trusted(), final_grad, addr, 0);
@@ -946,5 +963,121 @@ fn propagate_operation_gradients(
             // Gradient w.r.t. data points is zero (in the interior)
             // No need to accumulate anything for data points
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{GradientComputer, GradientContext};
+    use crate::api::distributions::normal;
+    use crate::api::context::record_program_to_graph;
+    use aleator_core::{ContextError, Program};
+
+    /// Simple Gaussian model for debugging
+    #[derive(Clone)]
+    struct DebugGaussianModel {
+        prior_mean: f64,
+        prior_std: f64,
+        obs_std: f64,
+        observation: f64,
+    }
+
+    impl Program<GradientContext> for DebugGaussianModel {
+        type Output = ();
+
+        fn run(&self, ctx: &mut GradientContext) -> Result<(), ContextError> {
+            let mu = ctx.sample("mu", &normal(self.prior_mean, self.prior_std))?;
+            ctx.observe("obs", &normal(mu, self.obs_std), self.observation)?;
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn debug_reverse_mode_graph_structure() {
+        let _ = tracing_subscriber::fmt::fmt()
+            .with_max_level(tracing::Level::DEBUG)
+            .with_target(true)
+            .with_env_filter("aleator_autodiff::jit::ir_compiler::reverse_mode=debug")
+            .try_init();
+
+        let model = DebugGaussianModel {
+            prior_mean: 0.0,
+            prior_std: 1.0,
+            obs_std: 1.0,
+            observation: 2.0,
+        };
+        
+        // DEBUG: Print the full graph structure
+        println!("\n=== FULL GRAPH STRUCTURE ===");
+        let graph = record_program_to_graph(&model).expect("Failed to record graph");
+        
+        println!("Graph pattern: {:?}", graph.pattern);
+        println!("Number of nodes: {}", graph.nodes().count());
+        println!("Number of parameters: {}", graph.num_parameters());
+        
+        println!("\nAll nodes:");
+        for (node_id, node) in graph.nodes() {
+            match node {
+                crate::infrastructure::ir::Node::Parameter { index, constraint } => {
+                    println!("  {:?}: Parameter(index={}, constraint={:?})", node_id, index, constraint);
+                }
+                crate::infrastructure::ir::Node::Constant(val) => {
+                    println!("  {:?}: Constant({})", node_id, val);
+                }
+                crate::infrastructure::ir::Node::Operation { op, inputs } => {
+                    println!("  {:?}: Operation({:?}, inputs={:?})", node_id, op, inputs);
+                }
+            }
+        }
+        
+        if let crate::infrastructure::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } = &graph.pattern {
+            println!("\nLog PDF terms:");
+            for (i, &term_id) in log_pdf_terms.iter().enumerate() {
+                println!("  [{}]: {:?}", i, term_id);
+            }
+        }
+        
+        println!("\n=== GRADIENT COMPUTATION ===");
+        
+        // Test at mu=0 where the issue occurs
+        let params = vec![0.0f64];
+        
+        // Forward mode
+        let forward_computer = GradientComputer::new_from_program_with_options(&model, 1, true)
+            .expect("Failed to create forward mode computer");
+        let forward_result = forward_computer.compute(&params).expect("Failed to compute forward gradient");
+        
+        // Reverse mode
+        let reverse_computer = GradientComputer::new_from_program_with_options(&model, 1, false)
+            .expect("Failed to create reverse mode computer");
+        let reverse_result = reverse_computer.compute(&params).expect("Failed to compute reverse gradient");
+        
+        // Expected analytical gradient at mu=0:
+        // d/dmu log P(mu, obs) = -(mu - prior_mean)/prior_std^2 + (obs - mu)/obs_std^2
+        // = -(0 - 0)/1 + (2 - 0)/1 = 0 + 2 = 2
+        let expected_grad = 2.0;
+        
+        println!("At mu=0:");
+        println!("  Forward mode: log_prob={}, grad={}", forward_result.log_prob, forward_result.gradients[0]);
+        println!("  Reverse mode: log_prob={}, grad={}", reverse_result.log_prob, reverse_result.gradients[0]);
+        println!("  Expected grad: {}", expected_grad);
+        
+        println!("  Forward grad error: {}", (forward_result.gradients[0] - expected_grad).abs());
+        println!("  Reverse grad error: {}", (reverse_result.gradients[0] - expected_grad).abs());
+        
+        if (forward_result.gradients[0] - expected_grad).abs() < 1e-10 {
+            println!("  ✓ Forward mode gradient is correct");
+        } else {
+            println!("  ✗ Forward mode gradient is incorrect");
+        }
+        
+        if (reverse_result.gradients[0] - expected_grad).abs() < 1e-10 {
+            println!("  ✓ Reverse mode gradient is correct");
+        } else {
+            println!("  ✗ Reverse mode gradient is incorrect");
+        }
+        
+        println!("  Mode difference: {}", (forward_result.gradients[0] - reverse_result.gradients[0]).abs());
     }
 }

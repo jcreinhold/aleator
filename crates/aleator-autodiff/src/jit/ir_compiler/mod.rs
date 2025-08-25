@@ -32,6 +32,9 @@ mod reverse_mode;
 mod transforms;
 mod validation;
 
+#[cfg(test)]
+mod tests;
+
 use cranelift::prelude::*;
 use cranelift_jit::{JITBuilder, JITModule};
 use cranelift_module::{Linkage, Module};
@@ -47,7 +50,7 @@ use crate::jit::native_bridge::{NativeFunctionIds, NativeFunctionRegistry};
 use crate::infrastructure::ir::{Constraint, Graph, Node, NodeId};
 
 use self::analysis::{ParameterPlan, analyze_parameters, simd_threshold};
-use self::forward_mode::emit_forward_mode;
+use self::forward_mode::emit_forward_mode_full_gradient;
 use self::reverse_mode::{emit_backward_pass, emit_operation};
 use self::transforms::emit_constraint_transform;
 
@@ -520,21 +523,19 @@ impl IrCraneliftCompiler {
             }
             DifferentiationMode::Forward => {
                 debug!("Using forward-mode AD for gradient computation");
-                // For a full gradient, we need to compile the function for each parameter
-                // as the seed. For now, emit code for seed_idx=0 as the main function
-                // TODO: In the future, compile N functions and store them for full Jacobian
-
-                // Emit forward mode for the first parameter (seed_idx=0)
-                let seed_idx = 0;
-                emit_forward_mode(
+                // Emit forward mode that computes the full gradient
+                // This internally iterates through all seed vectors
+                let forward_log_prob = emit_forward_mode_full_gradient(
                     &mut builder,
                     graph,
                     params_ptr,
                     grads_ptr,
-                    seed_idx,
+                    constrained_ptr,
                     &mut self.module,
                     self.native_functions.as_ref(),
                 );
+                // Override log_prob with forward mode result
+                log_prob = forward_log_prob;
             }
         }
 

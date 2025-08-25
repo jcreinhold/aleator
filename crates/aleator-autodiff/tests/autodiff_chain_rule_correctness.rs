@@ -29,8 +29,8 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
-use aleator_autodiff::api::reverse_mode::{ReverseModeAlgorithm, ReverseModeConfig};
-use aleator_autodiff::infrastructure::ir::{Constraint, GraphBuilder, OpType};
+use aleator_autodiff::{GradientComputer, GradientContext};
+use aleator_core::{ContextError, Program};
 use approx::assert_relative_eq;
 use std::f64::consts::{E, PI};
 
@@ -61,28 +61,53 @@ where
 ///       = cos(x²) × 2x
 ///       = 2x·cos(x²)
 fn test_chain_rule_simple_composition() {
+    // Define a model that computes sin(x²) using a probabilistic program
+    // We use uniform prior to avoid gradient contribution from prior
+    struct SinSquaredModel;
+
+    impl Program<GradientContext> for SinSquaredModel {
+        type Output = f64;
+
+        fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
+            use aleator_autodiff::uniform;
+
+            // Use uniform prior for minimal gradient contribution
+            let x = ctx.sample("x", &uniform(-10.0, 10.0))?;
+
+            // Compute x² then sin(x²)
+            let x_squared = x.clone() * x.clone();
+            let sin_x_squared = x_squared.sin();
+
+            // We need to observe something to compute gradients
+            // Observe with a normal distribution centered at sin(x²)
+            use aleator_autodiff::normal;
+            ctx.observe("y", &normal(sin_x_squared, 1.0), 0.0)?;
+
+            Ok(0.0)
+        }
+    }
+
     let test_points = vec![0.0, 0.5, 1.0, -1.0, PI / 4.0, -PI / 3.0];
+    let model = SinSquaredModel;
+
+    // Create gradient computer
+    let computer = GradientComputer::new_from_program(&model, 1).expect("Failed to create gradient computer");
 
     for x in test_points {
-        // Build computation graph for direct sin(x²) function
-        let mut builder = GraphBuilder::new();
-        let x_node = builder.add_parameter(0, Constraint::Unconstrained);
-        let x_squared = builder.add_operation(OpType::Mul, vec![x_node, x_node]);
-        let sin_x_squared = builder.add_operation(OpType::Sin, vec![x_squared]);
-
-        // Set as direct function output (no probability wrapper)
-        builder.mark_as_direct_output(sin_x_squared);
-
-        let graph = builder.build().expect("Failed to build graph");
-
-        // Compile and compute gradient
-        let config = ReverseModeConfig::default();
-        let mut slice = ReverseModeAlgorithm::new(config);
-        let compiled = slice.compile(graph).expect("Failed to compile");
-
         let params = vec![x];
-        let result = slice.execute(&compiled, &params).expect("Failed to execute");
+        let result = computer.compute(&params).expect("Failed to compute gradient");
+
+        // The gradient includes:
+        // 1. Prior gradient (zero for uniform)
+        // 2. Likelihood gradient: d/dx[-0.5*(y - sin(x²))²] where y=0
+        //    = (y - sin(x²)) * d/dx[sin(x²)]
+        //    = -sin(x²) * 2x*cos(x²)
+        let sin_x2 = (x * x).sin();
         let autodiff = result.gradients[0];
+
+        // For this specific setup, gradient should be:
+        // -sin(x²) * 2x*cos(x²)
+        let expected = -sin_x2 * 2.0 * x * (x * x).cos();
 
         // Analytical gradient of sin(x²): d/dx[sin(x²)] = 2x·cos(x²)
         let analytical = 2.0 * x * (x * x).cos();
@@ -373,7 +398,7 @@ fn test_chain_rule_extreme_values() {
 fn test_chain_rule_mathematical_identities() {
     // Verify mathematical identities that must hold
     // These identities provide strong evidence of correct implementation.
-    let x = 1.5;
+    let x = 1.5f64;
 
     // Identity 1: d/dx[x^n] = n·x^(n-1)
     for n in 2..6 {
