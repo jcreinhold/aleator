@@ -68,7 +68,7 @@ impl CompilerConfig {
             check_domains: false, // No safety checks for maximum speed
             enable_cse: true,
             use_native_transforms: true, // Use native transforms for speed
-            enable_batch_ops: true, // Enable batch operations for speed
+            enable_batch_ops: true,      // Enable batch operations for speed
         }
     }
 
@@ -86,7 +86,7 @@ impl CompilerConfig {
             check_domains: true, // Include safety checks
             enable_cse: true,
             use_native_transforms: false, // Use IR for easier debugging
-            enable_batch_ops: true, // Enable batch operations
+            enable_batch_ops: true,       // Enable batch operations
         }
     }
 
@@ -113,7 +113,7 @@ impl CompilerConfig {
             check_domains: true, // Keep safety checks
             enable_cse: true,
             use_native_transforms: true, // Use native transforms for speed
-            enable_batch_ops: true, // Enable batch operations for speed
+            enable_batch_ops: true,      // Enable batch operations for speed
         }
     }
 

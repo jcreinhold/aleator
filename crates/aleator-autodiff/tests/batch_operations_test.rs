@@ -31,10 +31,8 @@ impl Program<GradientContext> for BatchNormalModel {
 #[test]
 fn test_batch_normal_gradients() {
     // Initialize tracing for debug output
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter("debug")
-        .try_init();
-    
+    let _ = tracing_subscriber::fmt().with_env_filter("debug").try_init();
+
     // Create model with 100 observations all at value 0.0
     let model = BatchNormalModel {
         observed_values: vec![0.0; 100],

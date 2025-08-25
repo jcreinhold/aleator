@@ -26,9 +26,9 @@ pub enum ValidationError {
 /// - All operations are supported by the JIT compiler
 /// - The graph structure is valid
 pub fn validate_graph(graph: &Graph) -> Result<(), ValidationError> {
-    debug!("Validating graph with {} nodes", graph.nodes.len());
+    debug!("Validating graph with {} nodes", graph.nodes().count());
 
-    for node in graph.nodes.values() {
+    for (_id, node) in graph.nodes() {
         match node {
             Node::Parameter { .. } | Node::Constant(_) => {
                 // These are always valid
@@ -58,14 +58,14 @@ fn validate_operation(op: &OpType, inputs: &[crate::infrastructure::ir::NodeId])
     if is_batch_op {
         // Batch operations need at least 2-3 inputs (parameters + at least one value)
         let min_inputs = match op {
-            OpType::NormalBatchLogPdf => 3,       // [values..., mean, std]
-            OpType::GammaBatchLogPdf => 3,        // [values..., shape, rate]
-            OpType::BetaBatchLogPdf => 3,         // [values..., alpha, beta]
-            OpType::UniformBatchLogPdf => 3,      // [values..., low, high]
-            OpType::ExponentialBatchLogPdf => 2,  // [values..., rate]
+            OpType::NormalBatchLogPdf => 3,      // [values..., mean, std]
+            OpType::GammaBatchLogPdf => 3,       // [values..., shape, rate]
+            OpType::BetaBatchLogPdf => 3,        // [values..., alpha, beta]
+            OpType::UniformBatchLogPdf => 3,     // [values..., low, high]
+            OpType::ExponentialBatchLogPdf => 2, // [values..., rate]
             _ => unreachable!("Already checked is_batch_op"),
         };
-        
+
         if inputs.len() < min_inputs {
             return Err(ValidationError::InvalidInputCount {
                 op: op.clone(),
@@ -99,10 +99,9 @@ fn validate_operation(op: &OpType, inputs: &[crate::infrastructure::ir::NodeId])
 /// Check if an operation is supported by the JIT compiler.
 fn is_supported_operation(op: &OpType) -> bool {
     use OpType::{
-        Abs, Add, BernoulliLogPmf, BetaLogPdf, BetaBatchLogPdf, BinomialLogPmf, CategoricalLogPmf, 
-        Cos, Div, Exp, ExponentialBatchLogPdf, GammaLogPdf, GammaBatchLogPdf, Inv, Log,
-        Max, Min, Mul, MulAdd, Neg, NormalLogPdf, NormalBatchLogPdf, Pow, Sin, Sqrt, Sub, Tan, 
-        UniformLogPdf, UniformBatchLogPdf,
+        Abs, Add, BernoulliLogPmf, BetaBatchLogPdf, BetaLogPdf, BinomialLogPmf, CategoricalLogPmf, Cos, Div, Exp,
+        ExponentialBatchLogPdf, GammaBatchLogPdf, GammaLogPdf, Inv, Log, Max, Min, Mul, MulAdd, Neg, NormalBatchLogPdf,
+        NormalLogPdf, Pow, Sin, Sqrt, Sub, Tan, UniformBatchLogPdf, UniformLogPdf,
     };
 
     #[allow(clippy::match_same_arms)]
@@ -119,10 +118,9 @@ fn is_supported_operation(op: &OpType) -> bool {
         // Distribution operations
         NormalLogPdf | BetaLogPdf | GammaLogPdf | UniformLogPdf | BernoulliLogPmf | BinomialLogPmf
         | CategoricalLogPmf => true,
-        
+
         // Batch distribution operations
-        NormalBatchLogPdf | BetaBatchLogPdf | GammaBatchLogPdf | UniformBatchLogPdf 
-        | ExponentialBatchLogPdf => true,
+        NormalBatchLogPdf | BetaBatchLogPdf | GammaBatchLogPdf | UniformBatchLogPdf | ExponentialBatchLogPdf => true,
 
         // Currently unsupported operations
         _ => false,

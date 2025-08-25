@@ -164,7 +164,7 @@ impl ModelSignature {
             constraints,
             distributions,
             opt_level,
-            num_parameters: graph.num_parameters,
+            num_parameters: graph.num_parameters(),
         }
     }
 }

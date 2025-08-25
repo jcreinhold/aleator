@@ -74,8 +74,11 @@ pub fn emit_backward_pass(
         let node = graph.get_node(node_id);
         if node.is_none() {
             tracing::error!("Node {:?} in topological order doesn't exist in graph", node_id);
-            tracing::error!("Graph has {} nodes", graph.nodes.len());
-            tracing::error!("Node IDs in graph: {:?}", graph.nodes.keys().collect::<Vec<_>>());
+            tracing::error!("Graph has {} nodes", graph.nodes().count());
+            tracing::error!(
+                "Node IDs in graph: {:?}",
+                graph.nodes().map(|(id, _)| id).collect::<Vec<_>>()
+            );
             panic!("Node must exist");
         }
         let node = node.unwrap();

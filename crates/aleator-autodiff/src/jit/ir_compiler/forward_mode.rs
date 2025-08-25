@@ -74,7 +74,7 @@ pub fn emit_forward_mode(
     let ordered_nodes = graph.topological_order().expect("Graph should not have cycles");
 
     for &node_id in &ordered_nodes {
-        match &graph.nodes[&node_id] {
+        match graph.get_node(node_id).unwrap() {
             Node::Parameter { .. } => {
                 // Already handled above
             }

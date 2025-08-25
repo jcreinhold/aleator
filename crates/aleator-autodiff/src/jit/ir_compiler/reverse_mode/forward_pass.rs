@@ -628,7 +628,7 @@ pub fn emit_operation(
             // inputs: [x1, x2, ..., xn, alpha, beta]
             // Batch log PDF = n*(log(B(α,β))) + (α-1)*Σlog(xi) + (β-1)*Σlog(1-xi)
             // where B(α,β) = Γ(α)Γ(β)/Γ(α+β)
-            
+
             if inputs.len() < 3 {
                 builder.ins().f64const(f64::NEG_INFINITY)
             } else {
@@ -636,56 +636,56 @@ pub fn emit_operation(
                 let data_end = inputs.len() - 2;
                 let alpha_val = node_values[&inputs[data_end]];
                 let beta_val = node_values[&inputs[data_end + 1]];
-                
+
                 // Compute sufficient statistics: Σlog(xi) and Σlog(1-xi)
                 let mut sum_log_x = builder.ins().f64const(0.0);
                 let mut sum_log_1mx = builder.ins().f64const(0.0);
-                
+
                 for &idx in &inputs[0..data_end] {
                     let x = node_values[&idx];
                     let log_x = emit_log_approx(builder, x);
                     sum_log_x = builder.ins().fadd(sum_log_x, log_x);
-                    
+
                     let one = builder.ins().f64const(1.0);
                     let one_minus_x = builder.ins().fsub(one, x);
                     let log_1mx = emit_log_approx(builder, one_minus_x);
                     sum_log_1mx = builder.ins().fadd(sum_log_1mx, log_1mx);
                 }
-                
+
                 // Compute log beta function: log(B(α,β)) = log(Γ(α)) + log(Γ(β)) - log(Γ(α+β))
                 let log_gamma_alpha = emit_log_gamma_approx(builder, alpha_val);
                 let log_gamma_beta = emit_log_gamma_approx(builder, beta_val);
                 let alpha_plus_beta = builder.ins().fadd(alpha_val, beta_val);
                 let log_gamma_alpha_plus_beta = emit_log_gamma_approx(builder, alpha_plus_beta);
-                
+
                 let log_beta = builder.ins().fadd(log_gamma_alpha, log_gamma_beta);
                 let log_beta = builder.ins().fsub(log_beta, log_gamma_alpha_plus_beta);
-                
+
                 // Compute batch log PDF
                 let n_val = builder.ins().f64const(n);
                 let neg_n_log_beta = builder.ins().fmul(n_val, log_beta);
                 let neg_n_log_beta = builder.ins().fneg(neg_n_log_beta);
-                
+
                 let one = builder.ins().f64const(1.0);
                 let alpha_minus_1 = builder.ins().fsub(alpha_val, one);
                 let term2 = builder.ins().fmul(alpha_minus_1, sum_log_x);
-                
+
                 let beta_minus_1 = builder.ins().fsub(beta_val, one);
                 let term3 = builder.ins().fmul(beta_minus_1, sum_log_1mx);
-                
+
                 let result = builder.ins().fadd(neg_n_log_beta, term2);
                 let result = builder.ins().fadd(result, term3);
-                
+
                 // Add to total log prob
                 *log_prob = builder.ins().fadd(*log_prob, result);
                 result
             }
         }
-        
+
         OpType::UniformBatchLogPdf => {
             // inputs: [x1, x2, ..., xn, min, max]
             // Batch log PDF = -n * log(max - min) if all xi in [min, max], else -∞
-            
+
             if inputs.len() < 3 {
                 builder.ins().f64const(f64::NEG_INFINITY)
             } else {
@@ -693,7 +693,7 @@ pub fn emit_operation(
                 let data_end = inputs.len() - 2;
                 let min_val = node_values[&inputs[data_end]];
                 let max_val = node_values[&inputs[data_end + 1]];
-                
+
                 // For uniform, we just need to check all values are in bounds
                 // In the simplified version, we assume they are and compute the log PDF
                 let range = builder.ins().fsub(max_val, min_val);
@@ -701,7 +701,7 @@ pub fn emit_operation(
                 let n_val = builder.ins().f64const(n);
                 let neg_n_log_range = builder.ins().fmul(n_val, log_range);
                 let result = builder.ins().fneg(neg_n_log_range);
-                
+
                 // Add to total log prob
                 *log_prob = builder.ins().fadd(*log_prob, result);
                 result

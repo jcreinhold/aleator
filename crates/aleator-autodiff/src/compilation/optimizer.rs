@@ -174,26 +174,26 @@ impl GraphOptimizer {
         let mut constant_values = FxHashMap::default();
 
         // First pass: identify constant nodes
-        for (&id, node) in &graph.nodes {
+        for (id, node) in graph.nodes() {
             if let Node::Constant(value) = node {
                 constant_values.insert(id, *value);
             }
         }
 
         // Second pass: fold operations with constant inputs
-        let mut replacements = FxHashMap::default();
-        for (&id, node) in &graph.nodes {
+        let mut replacements = Vec::new();
+        for (id, node) in graph.nodes() {
             if let Node::Operation { op, inputs } = node
                 && let Some(value) = self.try_fold_operation(op, inputs, &constant_values)
             {
-                replacements.insert(id, value);
+                replacements.push((id, value));
                 folded += 1;
             }
         }
 
-        // Apply replacements
+        // Apply replacements using safe API
         for (id, value) in replacements {
-            graph.nodes.insert(id, Node::Constant(value));
+            graph.replace_nodes(&[id], Node::Constant(value));
         }
 
         folded
@@ -226,40 +226,52 @@ impl GraphOptimizer {
     /// Eliminate nodes that don't contribute to outputs.
     fn eliminate_dead_code(&self, graph: &mut Graph) -> usize {
         let required = graph.required_nodes();
-        let initial_count = graph.nodes.len();
 
-        // Remove non-required nodes
-        graph.nodes.retain(|id, _| required.contains(id));
+        // Collect nodes to remove
+        let nodes_to_remove: Vec<NodeId> = graph
+            .nodes()
+            .filter_map(|(id, _)| if required.contains(&id) { None } else { Some(id) })
+            .collect();
 
-        // Clean up dependency maps
-        graph.dependents.retain(|id, _| required.contains(id));
-        graph.dependencies.retain(|id, _| required.contains(id));
+        let removal_count = nodes_to_remove.len();
 
-        for deps in graph.dependents.values_mut() {
-            deps.retain(|id| required.contains(id));
-        }
-
-        for deps in graph.dependencies.values_mut() {
-            deps.retain(|id| required.contains(id));
+        // Remove non-required nodes using the safe API
+        for id in nodes_to_remove {
+            graph.remove_node(id);
         }
 
         // Clean up pattern-specific nodes that no longer exist
-        match &mut graph.pattern {
+        // We need to temporarily extract the pattern to avoid borrow checker issues
+        let mut pattern_needs_update = false;
+        let mut terms_to_retain = Vec::new();
+
+        match &graph.pattern {
             crate::infrastructure::ir::ComputationPattern::DirectOutput { output_node } => {
                 // If the output node was removed, this is an error
-                if !graph.nodes.contains_key(output_node) {
+                if !graph.contains_node(*output_node) {
                     // For now, just leave it - it will be caught by validation
                 }
             }
             crate::infrastructure::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
-                // Remove any log PDF terms that no longer exist
-                log_pdf_terms.retain(|id| graph.nodes.contains_key(id));
+                // Collect terms that still exist
+                for term in log_pdf_terms {
+                    if graph.contains_node(*term) {
+                        terms_to_retain.push(*term);
+                    }
+                }
+                pattern_needs_update = terms_to_retain.len() != log_pdf_terms.len();
             }
         }
 
-        // No need to update deprecated outputs field anymore
+        // Update pattern if needed
+        if pattern_needs_update
+            && let crate::infrastructure::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } =
+                &mut graph.pattern
+        {
+            *log_pdf_terms = terms_to_retain;
+        }
 
-        initial_count - graph.nodes.len()
+        removal_count
     }
 
     /// Eliminate common subexpressions.
@@ -279,7 +291,7 @@ impl GraphOptimizer {
         // Collect simplifications to apply
         let mut updates = Vec::new();
 
-        for (&id, node) in &graph.nodes {
+        for (id, node) in graph.nodes() {
             if let Node::Operation { op, inputs } = node
                 && let Some(simplified) = self.try_simplify_algebraic(op, inputs, graph)
             {
@@ -288,9 +300,9 @@ impl GraphOptimizer {
             }
         }
 
-        // Apply simplifications
+        // Apply simplifications using replace_nodes API
         for (id, new_node) in updates {
-            graph.nodes.insert(id, new_node);
+            graph.replace_nodes(&[id], new_node);
         }
 
         simplifications
@@ -338,8 +350,8 @@ impl GraphOptimizer {
 
     /// Check if a node is a constant with specific value.
     fn is_constant(&self, id: NodeId, value: f64, graph: &Graph) -> bool {
-        if let Some(Node::Constant(v)) = graph.nodes.get(&id) {
-            (*v - value).abs() < 1e-10
+        if let Some(Node::Constant(v)) = graph.get_node(id) {
+            (v - value).abs() < 1e-10
         } else {
             false
         }
@@ -347,7 +359,7 @@ impl GraphOptimizer {
 
     /// Create an identity node (reference to existing node).
     fn identity_node(&self, id: NodeId, graph: &Graph) -> Node {
-        graph.nodes.get(&id).cloned().unwrap_or(Node::Constant(0.0))
+        graph.get_node(id).cloned().unwrap_or(Node::Constant(0.0))
     }
 
     /// Apply strength reduction optimizations.
@@ -355,7 +367,7 @@ impl GraphOptimizer {
         let mut reductions = 0;
         let mut updates = Vec::new();
 
-        for (&id, node) in &graph.nodes {
+        for (id, node) in graph.nodes() {
             if let Node::Operation { op, inputs } = node
                 && let Some(reduced) = self.try_reduce_strength(op, inputs, graph)
             {
@@ -364,9 +376,9 @@ impl GraphOptimizer {
             }
         }
 
-        // Apply reductions
+        // Apply reductions using replace_nodes API
         for (id, new_node) in updates {
-            graph.nodes.insert(id, new_node);
+            graph.replace_nodes(&[id], new_node);
         }
 
         reductions
@@ -403,7 +415,10 @@ impl GraphOptimizer {
 
     /// Detect and create batch operations for consecutive operations with same distribution.
     fn detect_and_create_batch_operations(&self, graph: &mut Graph) -> usize {
-        tracing::debug!("Starting batch operation detection with {} nodes", graph.nodes.len());
+        tracing::debug!(
+            "Starting batch operation detection with {} nodes",
+            graph.nodes().count()
+        );
         let mut batch_count = 0;
         let mut batches_to_create = Vec::new();
 
@@ -418,13 +433,13 @@ impl GraphOptimizer {
         let mut operation_groups: FxHashMap<DistributionKey, Vec<NodeId>> = FxHashMap::default();
 
         // Debug: Show what operations we have
-        for (&node_id, node) in &graph.nodes {
+        for (node_id, node) in graph.nodes() {
             if let Node::Operation { op, .. } = node {
                 tracing::debug!("Found operation node {:?}: {:?}", node_id, op);
             }
         }
 
-        for (&node_id, node) in &graph.nodes {
+        for (node_id, node) in graph.nodes() {
             if let Node::Operation { op, inputs } = node {
                 // Check if this is a distribution operation
                 let batch_op = match op {
@@ -494,7 +509,7 @@ impl GraphOptimizer {
                 // Collect data nodes from the individual operations
                 let mut data_nodes = Vec::new();
                 for &node_id in &node_ids {
-                    if let Some(Node::Operation { inputs, .. }) = graph.nodes.get(&node_id) {
+                    if let Some(Node::Operation { inputs, .. }) = graph.get_node(node_id) {
                         data_nodes.push(inputs[0]); // First input is always the data
                     }
                 }
@@ -589,7 +604,7 @@ mod tests {
         assert!(stats.constants_folded > 0);
 
         // The multiplication should be folded to 6.0
-        if let Some(Node::Constant(value)) = graph.nodes.get(&y) {
+        if let Some(Node::Constant(value)) = graph.get_node(y) {
             assert_eq!(*value, 6.0);
         }
     }

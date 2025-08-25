@@ -47,7 +47,10 @@ impl CommonSubexpressionEliminator {
     ///
     /// Returns true if any optimizations were made.
     pub fn optimize(&mut self, graph: &mut Graph) -> bool {
-        debug!("Starting CSE optimization on graph with {} nodes", graph.nodes.len());
+        debug!(
+            "Starting CSE optimization on graph with {} nodes",
+            graph.nodes().count()
+        );
 
         // First pass: identify common subexpressions
         self.identify_common_subexpressions(graph);
@@ -75,13 +78,13 @@ impl CommonSubexpressionEliminator {
         };
 
         for node_id in order {
-            if let Some(node) = graph.nodes.get(&node_id) {
+            if let Some(node) = graph.get_node(node_id) {
                 // Skip distribution operations - they represent distinct observations
                 // even if they have the same inputs (e.g., multiple samples from same distribution)
-                if let Node::Operation { op, .. } = node {
-                    if Self::is_distribution_operation(op) {
-                        continue;
-                    }
+                if let Node::Operation { op, .. } = node
+                    && Self::is_distribution_operation(op)
+                {
+                    continue;
                 }
 
                 let expr = self.node_to_expression(node);
@@ -165,28 +168,37 @@ impl CommonSubexpressionEliminator {
     /// Rewrite the graph to use canonical nodes.
     fn rewrite_graph(&self, graph: &mut Graph) {
         // Update all operation inputs to use canonical nodes
-        for node in graph.nodes.values_mut() {
-            if let Node::Operation { inputs, .. } = node {
-                for input in inputs.iter_mut() {
-                    *input = self.get_canonical_id(*input);
+        // Update all operation inputs to use canonical nodes
+        // We need to collect the updates first, then apply them
+        let mut updates = Vec::new();
+        for (id, node) in graph.nodes() {
+            if let Node::Operation { op, inputs } = node {
+                let canonical_inputs: Vec<_> = inputs.iter().map(|&input| self.get_canonical_id(input)).collect();
+
+                // Only update if inputs changed
+                if canonical_inputs != *inputs {
+                    updates.push((
+                        id,
+                        Node::Operation {
+                            op: op.clone(),
+                            inputs: canonical_inputs,
+                        },
+                    ));
                 }
             }
+        }
+
+        // Apply updates
+        for (id, new_node) in updates {
+            graph.replace_nodes(&[id], new_node);
         }
 
         // Remove duplicate nodes using the safe removal method
         for &duplicate_id in self.replacements.keys() {
             // Transfer dependents to the canonical node before removal
-            let deps_to_move = graph.dependents.get(&duplicate_id).cloned();
-            if let Some(deps) = deps_to_move {
-                let canonical_id = self.get_canonical_id(duplicate_id);
-                if let Some(canonical_deps) = graph.dependents.get_mut(&canonical_id) {
-                    canonical_deps.extend(deps);
-                    // Deduplicate
-                    canonical_deps.sort_by_key(|id| id.0);
-                    canonical_deps.dedup();
-                }
-            }
-            
+            // Transfer of dependents is now handled internally by remove_node
+            // The graph maintains consistency automatically
+
             // Use the safe remove_node method which handles all cleanup
             graph.remove_node(duplicate_id);
         }
@@ -235,7 +247,7 @@ mod tests {
         let _y = builder.add_operation(OpType::Add, vec![expr1, expr2]);
 
         let mut graph = builder.build().unwrap();
-        let initial_nodes = graph.nodes.len();
+        let initial_nodes = graph.nodes().count();
 
         // Apply CSE
         let mut cse = CommonSubexpressionEliminator::new();
@@ -243,7 +255,7 @@ mod tests {
 
         assert!(optimized);
         assert_eq!(cse.eliminated_count, 1);
-        assert!(graph.nodes.len() < initial_nodes);
+        assert!(graph.nodes().count() < initial_nodes);
     }
 
     #[test]
@@ -285,7 +297,7 @@ mod tests {
         let _y = builder.add_operation(OpType::Mul, vec![x_plus_1, x_minus_1]);
 
         let mut graph = builder.build().unwrap();
-        let initial_nodes = graph.nodes.len();
+        let initial_nodes = graph.nodes().count();
 
         // Apply CSE
         let mut cse = CommonSubexpressionEliminator::new();
@@ -293,6 +305,6 @@ mod tests {
 
         assert!(!optimized);
         assert_eq!(cse.eliminated_count, 0);
-        assert_eq!(graph.nodes.len(), initial_nodes);
+        assert_eq!(graph.nodes().count(), initial_nodes);
     }
 }

@@ -49,8 +49,8 @@ impl CompilationGraph {
     /// * `ir_graph` - Optimized IR graph
     #[instrument(skip(signature, ir_graph), fields(
         signature_hash = signature.structure_hash,
-        node_count = ir_graph.nodes.len(),
-        param_count = ir_graph.num_parameters
+        node_count = ir_graph.nodes().count(),
+        param_count = ir_graph.num_parameters()
     ))]
     pub fn new(signature: ModelSignature, ir_graph: Graph) -> Self {
         Self::new_with_config(signature, ir_graph, CompilerConfig::fast())
@@ -59,8 +59,8 @@ impl CompilationGraph {
     /// Create a new compilation graph with specific config.
     pub fn new_with_config(signature: ModelSignature, ir_graph: Graph, config: CompilerConfig) -> Self {
         tracing::info!(
-            parameters = ir_graph.num_parameters,
-            nodes = ir_graph.nodes.len(),
+            parameters = ir_graph.num_parameters(),
+            nodes = ir_graph.nodes().count(),
             "Created compilation graph"
         );
 

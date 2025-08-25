@@ -334,7 +334,7 @@ impl IrCraneliftCompiler {
         }
 
         // Slot pool removed - Cranelift manages its own stack slots
-        debug!("Compiling graph with {} parameters", graph.num_parameters);
+        debug!("Compiling graph with {} parameters", graph.num_parameters());
 
         // Validate and get topological order
         graph
@@ -574,7 +574,7 @@ impl IrCraneliftCompiler {
 
         tracing::info!(
             code_ptr = ?code,
-            num_params = graph.num_parameters,
+            num_params = graph.num_parameters(),
             mode = ?mode,
             module_ptr = ?std::ptr::from_ref(&self.module),
             "JIT compilation completed, creating function wrapper"
@@ -599,7 +599,7 @@ impl IrCraneliftCompiler {
                     .expect("JIT function creation should never fail with valid Cranelift code")
             },
             forward_functions: None, // TODO: Compile multiple functions for full Jacobian
-            num_params: graph.num_parameters,
+            num_params: graph.num_parameters(),
             mode,
         }
     }

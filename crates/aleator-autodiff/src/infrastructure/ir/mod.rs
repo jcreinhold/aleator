@@ -12,7 +12,7 @@ mod types;
 pub use types::{Constraint, NodeId, OpType};
 
 /// A node in the computation graph.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Node {
     /// A parameter (model input).
     Parameter {
@@ -71,20 +71,24 @@ impl Default for ComputationPattern {
 }
 
 /// A simplified computation graph for shared use.
+///
+/// This is a deep module that encapsulates graph complexity behind a simple interface.
+/// The internal structure maintains three synchronized data structures (nodes, dependencies, dependents)
+/// but presents a clean API that automatically maintains invariants.
 #[derive(Debug, Clone)]
 pub struct Graph {
     /// All nodes in the graph.
-    pub nodes: FxHashMap<NodeId, Node>,
+    nodes: FxHashMap<NodeId, Node>,
     /// Edges from nodes to their dependents.
-    pub dependents: FxHashMap<NodeId, Vec<NodeId>>,
+    dependents: FxHashMap<NodeId, Vec<NodeId>>,
     /// Edges from nodes to their dependencies.
-    pub dependencies: FxHashMap<NodeId, Vec<NodeId>>,
+    dependencies: FxHashMap<NodeId, Vec<NodeId>>,
     /// The computation pattern determining gradient flow.
     pub pattern: ComputationPattern,
     /// Total number of parameters.
-    pub num_parameters: usize,
+    num_parameters: usize,
     /// Next available node ID (monotonically increasing).
-    pub(crate) next_id: usize,
+    next_id: usize,
 
     // Temporary compatibility field - will be removed once migration is complete
     #[deprecated(note = "Use pattern field instead")]
@@ -164,6 +168,49 @@ impl Graph {
         self.nodes.get(&id)
     }
 
+    /// Check if a node exists.
+    pub fn contains_node(&self, id: NodeId) -> bool {
+        self.nodes.contains_key(&id)
+    }
+
+    /// Get the number of parameters.
+    pub fn num_parameters(&self) -> usize {
+        self.num_parameters
+    }
+
+    /// Iterate over all nodes.
+    pub fn nodes(&self) -> impl Iterator<Item = (NodeId, &Node)> + '_ {
+        self.nodes.iter().map(|(&id, node)| (id, node))
+    }
+
+    /// Get the dependencies of a node.
+    pub fn get_dependencies(&self, id: NodeId) -> Option<&[NodeId]> {
+        self.dependencies.get(&id).map(std::vec::Vec::as_slice)
+    }
+
+    /// Get the dependents of a node.
+    pub fn get_dependents(&self, id: NodeId) -> Option<&[NodeId]> {
+        self.dependents.get(&id).map(std::vec::Vec::as_slice)
+    }
+
+    /// Get all nodes (for compatibility during migration).
+    #[deprecated(note = "Use nodes() iterator instead")]
+    pub fn all_nodes(&self) -> &FxHashMap<NodeId, Node> {
+        &self.nodes
+    }
+
+    /// Get dependencies map (for compatibility during migration).
+    #[deprecated(note = "Use get_dependencies() instead")]
+    pub fn dependencies_map(&self) -> &FxHashMap<NodeId, Vec<NodeId>> {
+        &self.dependencies
+    }
+
+    /// Get dependents map (for compatibility during migration).
+    #[deprecated(note = "Use get_dependents() instead")]
+    pub fn dependents_map(&self) -> &FxHashMap<NodeId, Vec<NodeId>> {
+        &self.dependents
+    }
+
     /// Get the next available node ID.
     pub fn next_node_id(&mut self) -> NodeId {
         let id = NodeId(self.next_id);
@@ -180,16 +227,16 @@ impl Graph {
     pub fn remove_node(&mut self, id: NodeId) {
         // Get the node's inputs before removing it
         let node_inputs = self.nodes.get(&id).map(|n| n.inputs().to_vec());
-        
+
         // Remove the node itself
         self.nodes.remove(&id);
-        
+
         // Get and remove dependencies
-        let node_deps = self.dependencies.remove(&id);
-        
-        // Get and remove dependents  
+        let _node_deps = self.dependencies.remove(&id);
+
+        // Get and remove dependents
         let node_dependents = self.dependents.remove(&id);
-        
+
         // Clean up references from inputs (they should no longer have this node as dependent)
         if let Some(inputs) = node_inputs {
             for input_id in inputs {
@@ -198,7 +245,7 @@ impl Graph {
                 }
             }
         }
-        
+
         // Clean up references from dependents (they should no longer have this node as dependency)
         if let Some(dependents) = node_dependents {
             for dependent_id in dependents {
@@ -207,7 +254,7 @@ impl Graph {
                 }
             }
         }
-        
+
         // Clean up any other references in all dependency/dependent lists
         // This is a safety measure in case there are any inconsistencies
         for deps in self.dependencies.values_mut() {
@@ -296,6 +343,61 @@ impl Graph {
         }
 
         required
+    }
+
+    /// Replace multiple nodes with a single new node.
+    ///
+    /// This is the primary API for optimization passes that merge nodes.
+    /// It handles all bookkeeping automatically, including:
+    /// - Removing old nodes from the graph
+    /// - Updating pattern references
+    /// - Maintaining dependency/dependent consistency
+    pub fn replace_nodes(&mut self, old_ids: &[NodeId], new_node: Node) -> NodeId {
+        let new_id = self.next_node_id();
+
+        // Add the new node
+        self.add_node(new_id, new_node);
+
+        // Update pattern if needed
+        if let ComputationPattern::LogProbAccumulation { log_pdf_terms } = &mut self.pattern {
+            // Check if any old node was a log PDF term
+            let was_log_pdf = old_ids.iter().any(|id| log_pdf_terms.contains(id));
+
+            // Remove old nodes from log_pdf_terms
+            log_pdf_terms.retain(|id| !old_ids.contains(id));
+
+            // Add new node if any old node was a log PDF term
+            if was_log_pdf {
+                log_pdf_terms.push(new_id);
+            }
+        }
+
+        // Remove old nodes
+        for &old_id in old_ids {
+            self.remove_node(old_id);
+        }
+
+        new_id
+    }
+
+    /// Merge nodes using a custom merger function.
+    ///
+    /// The merger function receives the nodes to merge and produces a new node.
+    /// This is useful for optimizations that need to inspect nodes before merging.
+    pub fn merge_nodes<F>(&mut self, ids: &[NodeId], merger: F) -> Result<NodeId, GraphError>
+    where
+        F: FnOnce(Vec<&Node>) -> Node,
+    {
+        // Collect nodes to merge
+        let nodes_to_merge: Result<Vec<_>, _> = ids
+            .iter()
+            .map(|&id| self.nodes.get(&id).ok_or(GraphError::MissingOutput(id)))
+            .collect();
+
+        let nodes_to_merge = nodes_to_merge?;
+        let new_node = merger(nodes_to_merge);
+
+        Ok(self.replace_nodes(ids, new_node))
     }
 
     /// Validate the graph structure.
@@ -504,5 +606,221 @@ mod tests {
         assert!(required.contains(&used));
         assert!(required.contains(&output));
         assert!(!required.contains(&unused));
+    }
+
+    #[test]
+    fn test_graph_consistency_after_node_removal() {
+        let mut graph = Graph::new();
+
+        // Create a simple graph: c = a + b
+        let a = NodeId(0);
+        let b = NodeId(1);
+        let c = NodeId(2);
+
+        graph.add_node(
+            a,
+            Node::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+        );
+        graph.add_node(
+            b,
+            Node::Parameter {
+                index: 1,
+                constraint: Constraint::Unconstrained,
+            },
+        );
+        graph.add_node(
+            c,
+            Node::Operation {
+                op: OpType::Add,
+                inputs: vec![a, b],
+            },
+        );
+
+        // Verify initial structure
+        assert!(graph.contains_node(a));
+        assert!(graph.contains_node(b));
+        assert!(graph.contains_node(c));
+        assert_eq!(graph.get_dependents(a), Some(&[c][..]));
+        assert_eq!(graph.get_dependents(b), Some(&[c][..]));
+        assert_eq!(graph.get_dependencies(c), Some(&[a, b][..]));
+
+        // Remove node c
+        graph.remove_node(c);
+
+        // Verify consistency after removal
+        assert!(graph.contains_node(a));
+        assert!(graph.contains_node(b));
+        assert!(!graph.contains_node(c));
+        assert_eq!(graph.get_dependents(a), Some(&[][..])); // No more dependents
+        assert_eq!(graph.get_dependents(b), Some(&[][..])); // No more dependents
+        assert_eq!(graph.get_dependencies(c), None); // Node doesn't exist
+
+        // Graph should still validate
+        assert!(graph.validate().is_ok());
+    }
+
+    #[test]
+    fn test_replace_nodes_maintains_pattern() {
+        let mut graph = Graph::new();
+
+        // Create nodes
+        let a = NodeId(0);
+        let b = NodeId(1);
+        let c = NodeId(2);
+
+        graph.add_node(a, Node::Constant(1.0));
+        graph.add_node(b, Node::Constant(2.0));
+        graph.add_node(
+            c,
+            Node::Operation {
+                op: OpType::Add,
+                inputs: vec![a, b],
+            },
+        );
+
+        // Mark c as a log PDF term
+        graph.add_log_pdf_term(c);
+
+        // Replace a and b with a single constant
+        let new_id = graph.replace_nodes(&[a, b], Node::Constant(3.0));
+
+        // Verify structure
+        assert!(!graph.contains_node(a));
+        assert!(!graph.contains_node(b));
+        assert!(graph.contains_node(new_id));
+        assert!(graph.contains_node(c)); // c should still exist
+
+        // Pattern should still contain c
+        if let ComputationPattern::LogProbAccumulation { log_pdf_terms } = &graph.pattern {
+            assert!(log_pdf_terms.contains(&c));
+        } else {
+            panic!("Wrong pattern type");
+        }
+    }
+
+    #[test]
+    fn test_merge_nodes_with_custom_merger() {
+        let mut graph = Graph::new();
+
+        // Create constant nodes
+        let a = NodeId(0);
+        let b = NodeId(1);
+        let c = NodeId(2);
+
+        graph.add_node(a, Node::Constant(1.0));
+        graph.add_node(b, Node::Constant(2.0));
+        graph.add_node(c, Node::Constant(3.0));
+
+        // Merge nodes by summing their values
+        let result = graph.merge_nodes(&[a, b, c], |nodes| {
+            let sum = nodes.iter().fold(
+                0.0,
+                |acc, node| {
+                    if let Node::Constant(v) = node { acc + v } else { acc }
+                },
+            );
+            Node::Constant(sum)
+        });
+
+        assert!(result.is_ok());
+        let new_id = result.unwrap();
+
+        // Verify the merge
+        assert!(!graph.contains_node(a));
+        assert!(!graph.contains_node(b));
+        assert!(!graph.contains_node(c));
+        assert!(graph.contains_node(new_id));
+
+        // Check the merged value
+        if let Some(Node::Constant(v)) = graph.get_node(new_id) {
+            assert_eq!(*v, 6.0);
+        } else {
+            panic!("Expected constant node");
+        }
+    }
+
+    #[test]
+    fn test_graph_validation_detects_missing_references() {
+        let mut graph = Graph::new();
+
+        // Create an operation that references a non-existent node
+        let a = NodeId(0);
+        let b = NodeId(1); // This won't be added
+        let c = NodeId(2);
+
+        graph.add_node(
+            a,
+            Node::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+        );
+        // Deliberately not adding b
+        graph.add_node(
+            c,
+            Node::Operation {
+                op: OpType::Add,
+                inputs: vec![a, b],
+            },
+        );
+
+        // Validation should fail
+        let result = graph.validate();
+        assert!(result.is_err());
+
+        if let Err(GraphError::MissingNode(from, to)) = result {
+            assert_eq!(from, c);
+            assert_eq!(to, b);
+        } else {
+            panic!("Expected MissingNode error");
+        }
+    }
+
+    #[test]
+    fn test_node_iteration() {
+        let mut graph = Graph::new();
+
+        // Add some nodes
+        graph.add_node(NodeId(0), Node::Constant(1.0));
+        graph.add_node(NodeId(1), Node::Constant(2.0));
+        graph.add_node(
+            NodeId(2),
+            Node::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+        );
+
+        // Count nodes
+        assert_eq!(graph.nodes().count(), 3);
+
+        // Check we can iterate and access nodes
+        for (id, node) in graph.nodes() {
+            assert!(graph.contains_node(id));
+            assert_eq!(graph.get_node(id), Some(node));
+        }
+    }
+
+    #[test]
+    fn test_monotonic_node_id_generation() {
+        let mut graph = Graph::new();
+
+        let id1 = graph.next_node_id();
+        let id2 = graph.next_node_id();
+        let id3 = graph.next_node_id();
+
+        assert_eq!(id1, NodeId(0));
+        assert_eq!(id2, NodeId(1));
+        assert_eq!(id3, NodeId(2));
+
+        // Add nodes with higher IDs manually
+        graph.add_node(NodeId(10), Node::Constant(1.0));
+
+        // Next ID should be after the highest seen
+        let id4 = graph.next_node_id();
+        assert_eq!(id4, NodeId(11));
     }
 }

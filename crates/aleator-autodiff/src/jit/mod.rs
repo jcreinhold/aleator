@@ -60,7 +60,7 @@ pub fn compile_graph(graph: &CompilationGraph) -> Result<OwnedJitFunction, Autod
 
     // Get the JIT function and parameter count
     let jit_function = compiled_gradient.into_jit_function();
-    let param_count = graph.ir_graph().num_parameters;
+    let param_count = graph.ir_graph().num_parameters();
 
     // We need to extract the module from the compiler
     // Since GraphCompiledGradient doesn't store it, we'll get it from the compiler
@@ -106,7 +106,7 @@ pub fn compile_graph_forward(graph: &CompilationGraph) -> Result<OwnedJitFunctio
 
     // Get the JIT function and parameter count
     let jit_function = compiled_gradient.into_jit_function();
-    let param_count = graph.ir_graph().num_parameters;
+    let param_count = graph.ir_graph().num_parameters();
 
     // Extract the module from the compiler
     let module = cranelift_compiler.into_module();
