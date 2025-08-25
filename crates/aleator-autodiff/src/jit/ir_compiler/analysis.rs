@@ -10,7 +10,6 @@ use fxhash::FxHashMap;
 use std::collections::BTreeMap;
 use tracing::debug;
 
-use super::math::emit_log_approx;
 use crate::infrastructure::ir::{Constraint, Graph, NodeId};
 use crate::jit::native_bridge::NativeFunctionIds;
 // TODO: Use these safety helpers when we can emit runtime checks in Cranelift IR
@@ -136,7 +135,12 @@ pub fn process_parameter_run_simd<M: Module>(
     );
 
     // Allocate stack space for outputs (8-byte aligned)
-    let output_slot = builder.create_sized_stack_slot(StackSlotData::new(
+    let values_slot = builder.create_sized_stack_slot(StackSlotData::new(
+        StackSlotKind::ExplicitSlot,
+        (run.count * 8) as u32,
+        3, // 2^3 = 8-byte alignment
+    ));
+    let jacobians_slot = builder.create_sized_stack_slot(StackSlotData::new(
         StackSlotKind::ExplicitSlot,
         (run.count * 8) as u32,
         3, // 2^3 = 8-byte alignment
@@ -145,17 +149,20 @@ pub fn process_parameter_run_simd<M: Module>(
     // Calculate pointer to this run's parameters
     let offset = builder.ins().iconst(types::I64, (run.start_idx * 8) as i64);
     let input_ptr = builder.ins().iadd(params_ptr, offset);
-    let output_ptr = builder
+    let values_ptr = builder
         .ins()
-        .stack_addr(module.target_config().pointer_type(), output_slot, 0);
+        .stack_addr(module.target_config().pointer_type(), values_slot, 0);
+    let jacobians_ptr = builder
+        .ins()
+        .stack_addr(module.target_config().pointer_type(), jacobians_slot, 0);
     let count = builder
         .ins()
         .iconst(module.target_config().pointer_type(), run.count as i64);
 
-    // Call appropriate batch function
+    // Call appropriate batch function with jacobian computation
     let func_id = match run.constraint {
-        Constraint::Positive => native_functions.exp_batch,
-        Constraint::UnitInterval => native_functions.sigmoid_batch,
+        Constraint::Positive => native_functions.exp_with_jacobian_batch,
+        Constraint::UnitInterval => native_functions.sigmoid_with_jacobian_batch,
         Constraint::Unconstrained => {
             // No transform needed - just copy values directly
             for (i, &node_id) in run.node_ids.iter().enumerate() {
@@ -171,9 +178,11 @@ pub fn process_parameter_run_simd<M: Module>(
     };
 
     let func_ref = module.declare_func_in_func(func_id, builder.func);
-    builder.ins().call(func_ref, &[input_ptr, output_ptr, count]);
+    builder
+        .ins()
+        .call(func_ref, &[input_ptr, values_ptr, jacobians_ptr, count]);
 
-    // Load results and compute jacobians
+    // Load results from batch processing
     for (i, &node_id) in run.node_ids.iter().enumerate() {
         // Load unconstrained value
         let idx = run.start_idx + i;
@@ -183,24 +192,15 @@ pub fn process_parameter_run_simd<M: Module>(
         unconstrained_values.insert(node_id, unconstrained);
 
         // Load transformed value
-        let output_offset = builder.ins().iconst(types::I64, (i * 8) as i64);
-        let output_addr = builder.ins().iadd(output_ptr, output_offset);
-        let constrained = builder.ins().load(types::F64, MemFlags::trusted(), output_addr, 0);
+        let values_offset = builder.ins().iconst(types::I64, (i * 8) as i64);
+        let values_addr = builder.ins().iadd(values_ptr, values_offset);
+        let constrained = builder.ins().load(types::F64, MemFlags::trusted(), values_addr, 0);
         constrained_values.insert(node_id, constrained);
 
-        // Compute jacobian
-        let jacobian = match run.constraint {
-            Constraint::Positive => unconstrained, // log|exp'(x)| = x
-            Constraint::UnitInterval => {
-                // log|sigmoid'(x)| = log(y) + log(1-y)
-                let one = builder.ins().f64const(1.0);
-                let one_minus_y = builder.ins().fsub(one, constrained);
-                let log_y = emit_log_approx(builder, constrained);
-                let log_one_minus_y = emit_log_approx(builder, one_minus_y);
-                builder.ins().fadd(log_y, log_one_minus_y)
-            }
-            Constraint::Unconstrained => builder.ins().f64const(0.0),
-        };
+        // Load pre-computed jacobian
+        let jacobian_offset = builder.ins().iconst(types::I64, (i * 8) as i64);
+        let jacobian_addr = builder.ins().iadd(jacobians_ptr, jacobian_offset);
+        let jacobian = builder.ins().load(types::F64, MemFlags::trusted(), jacobian_addr, 0);
 
         *total_log_jacobian = builder.ins().fadd(*total_log_jacobian, jacobian);
     }

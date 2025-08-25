@@ -4,6 +4,7 @@
 //! forms, without any execution logic.
 
 pub mod graph;
+pub mod optimization;
 pub mod optimizer;
 
 pub use graph::CompilationGraph;

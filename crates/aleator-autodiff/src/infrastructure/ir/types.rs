@@ -28,76 +28,8 @@ pub enum Constraint {
     UnitInterval,
 }
 
-impl Constraint {
-    /// Transform from unconstrained to constrained space.
-    ///
-    /// # Why This Design
-    ///
-    /// We chose to put transforms on the Constraint enum because the transform
-    /// IS the constraint - they're the same concept. This makes the code
-    /// self-documenting: to understand a constraint, you look at Constraint.
-    ///
-    /// Internal use only - constraint transformations are handled automatically by JIT.
-    ///
-    /// The sigmoid transform uses clamping to ensure numerical stability,
-    /// preventing exact 0 or 1 values that could cause issues downstream.
-    pub(crate) fn transform(self, unconstrained: f64) -> f64 {
-        match self {
-            Self::Unconstrained => unconstrained,
-            Self::Positive => unconstrained.exp(),
-            Self::UnitInterval => {
-                // Use optimized sigmoid for numerical stability (clamped output)
-                crate::infrastructure::math::transforms::sigmoid_fast(unconstrained)
-            }
-        }
-    }
-
-    /// Internal use only - transform with Jacobian for gradient computation.
-    ///
-    /// Returns `(constrained_value, log_jacobian)` where the log-jacobian
-    /// is used for change-of-variables corrections in probability densities.
-    pub(crate) fn transform_with_jacobian(self, unconstrained: f64) -> (f64, f64) {
-        use crate::infrastructure::math::transforms;
-        match self {
-            Self::Unconstrained => (unconstrained, 0.0),
-            Self::Positive => transforms::exp_with_jacobian(unconstrained),
-            Self::UnitInterval => transforms::sigmoid_with_jacobian(unconstrained),
-        }
-    }
-
-    /// Internal use only - inverse transform from constrained to unconstrained space.
-    pub(crate) fn inverse_transform(self, constrained: f64) -> f64 {
-        match self {
-            Self::Unconstrained => constrained,
-            Self::Positive => {
-                // Clamp to avoid -∞ from log(0)
-                constrained.max(1e-10).ln().max(-50.0)
-            }
-            Self::UnitInterval => {
-                // Clamp to avoid ±∞ from logit at boundaries
-                const EPSILON: f64 = 1e-7;
-                let clamped = constrained.clamp(EPSILON, 1.0 - EPSILON);
-                (clamped / (1.0 - clamped)).ln()
-            }
-        }
-    }
-}
-
-/// Prior distributions for parameters.
-#[derive(Debug, Clone)]
-pub enum Distribution {
-    /// Normal distribution with mean and standard deviation
-    Normal { mean: f64, std: f64 },
-    /// Gamma distribution with shape and rate parameters
-    Gamma { shape: f64, rate: f64 },
-    /// Beta distribution with alpha and beta parameters
-    Beta { alpha: f64, beta: f64 },
-    /// Uniform distribution with lower and upper bounds
-    Uniform { low: f64, high: f64 },
-}
-
 /// Operation types in the computation graph.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum OpType {
     // Unary operations
     /// Negation: -x
@@ -340,20 +272,5 @@ impl OpType {
             Self::UniformBatchLogPdf => 0,     // Variable: [values..., low, high]
             Self::ExponentialBatchLogPdf => 0, // Variable: [values..., rate]
         }
-    }
-
-    /// Check if this operation is a unary operation.
-    pub fn is_unary(&self) -> bool {
-        self.num_inputs() == 1
-    }
-
-    /// Check if this operation is a binary operation.
-    pub fn is_binary(&self) -> bool {
-        self.num_inputs() == 2
-    }
-
-    /// Check if this operation is a ternary operation.
-    pub fn is_ternary(&self) -> bool {
-        self.num_inputs() == 3
     }
 }

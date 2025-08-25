@@ -1,11 +1,7 @@
-//! Simplified configuration for high-performance autodiff compilation.
+//! Configuration for high-performance autodiff compilation.
 //!
 //! This module provides performance-critical configuration options that
 //! significantly impact the speed and accuracy of gradient computations.
-
-// adaptive_safety moved to orchestration module
-
-use cranelift::prelude::{Configurable, settings::Builder};
 
 /// Performance-critical configuration for the autodiff compiler.
 ///
@@ -124,9 +120,11 @@ impl CompilerConfig {
 
     /// Apply configuration to Cranelift flags.
     ///
-    /// # Panics
-    /// Panics if flag setting fails (indicates invalid configuration)
-    pub fn apply_to_flags(&self, flag_builder: &mut Builder) {
+    /// This is an internal method used by the JIT compiler.
+    #[doc(hidden)]
+    pub fn apply_to_flags(&self, flag_builder: &mut cranelift::prelude::settings::Builder) {
+        use cranelift::prelude::Configurable;
+
         // Basic optimizations that are always safe
         #[allow(clippy::unwrap_used)] // Flag setting failure indicates invalid config
         flag_builder.set("use_colocated_libcalls", "false").unwrap();

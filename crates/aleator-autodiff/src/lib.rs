@@ -80,7 +80,7 @@ mod jit;
 pub mod api;
 
 // Core public types users need
-pub use api::{AutodiffError, ComputationResult, GradientComputer, GradientContext, TrackedValue};
+pub use api::{AutodiffError, CompilerConfig, ComputationResult, GradientComputer, GradientContext, TrackedValue};
 
 // Sufficient statistics for batch operations
 pub use infrastructure::stats::sufficient_stats::SufficientStats;

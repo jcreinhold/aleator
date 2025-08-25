@@ -111,7 +111,10 @@ impl JitFunction {
         // Memory barrier after function call for safety
         std::sync::atomic::fence(std::sync::atomic::Ordering::SeqCst);
 
-        tracing::trace!(result = result, "JIT function call with constrained output finished successfully");
+        tracing::trace!(
+            result = result,
+            "JIT function call with constrained output finished successfully"
+        );
 
         result
     }

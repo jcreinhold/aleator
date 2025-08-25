@@ -6,7 +6,7 @@
 
 use fxhash::FxHashMap;
 
-use crate::infrastructure::ir::{ComputationPattern, Graph, Node, NodeId, OpType};
+use crate::infrastructure::ir::{Graph, Node, NodeId, OpType};
 
 /// Optimizes computation graphs for reverse-mode automatic differentiation.
 pub struct GraphOptimizer {
@@ -249,81 +249,12 @@ impl GraphOptimizer {
 
     /// Eliminate common subexpressions.
     fn eliminate_common_subexpressions(&self, graph: &mut Graph) -> usize {
-        let mut expression_map: FxHashMap<(String, Vec<NodeId>), NodeId> = FxHashMap::default();
-        let mut replacements = FxHashMap::default();
-        let mut merges = 0;
+        use super::optimization::CommonSubexpressionEliminator;
 
-        // Find duplicate expressions
-        for (&id, node) in &graph.nodes {
-            if let Node::Operation { op, inputs } = node {
-                let key = (format!("{op:?}"), inputs.clone());
-
-                if let Some(&existing_id) = expression_map.get(&key) {
-                    // Found duplicate
-                    replacements.insert(id, existing_id);
-                    merges += 1;
-                } else {
-                    expression_map.insert(key, id);
-                }
-            }
-        }
-
-        // Apply replacements
-        for (old_id, new_id) in &replacements {
-            // Update all references to old_id
-            for node in graph.nodes.values_mut() {
-                if let Node::Operation { inputs, .. } = node {
-                    for input in inputs {
-                        if input == old_id {
-                            *input = *new_id;
-                        }
-                    }
-                }
-            }
-
-            // Update dependency maps
-            if let Some(deps) = graph.dependents.remove(old_id) {
-                graph.dependents.entry(*new_id).or_default().extend(deps);
-            }
-
-            // Update pattern-specific nodes if this node was replaced
-            match &mut graph.pattern {
-                crate::infrastructure::ir::ComputationPattern::DirectOutput { output_node } => {
-                    if output_node == old_id {
-                        *output_node = *new_id;
-                    }
-                }
-                crate::infrastructure::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
-                    for term in log_pdf_terms {
-                        if term == old_id {
-                            *term = *new_id;
-                        }
-                    }
-                }
-            }
-
-            // Also update deprecated outputs field for compatibility
-            // Update output references in the pattern
-            match &mut graph.pattern {
-                ComputationPattern::DirectOutput { output_node } => {
-                    if output_node == old_id {
-                        *output_node = *new_id;
-                    }
-                }
-                ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
-                    for term in log_pdf_terms {
-                        if term == old_id {
-                            *term = *new_id;
-                        }
-                    }
-                }
-            }
-
-            // Remove the duplicate node
-            graph.nodes.remove(old_id);
-        }
-
-        merges
+        let mut cse = CommonSubexpressionEliminator::new();
+        // Return the number of eliminations from the CSE stats
+        // For now, we'll use a simple approach
+        usize::from(cse.optimize(graph))
     }
 
     /// Apply algebraic simplifications.

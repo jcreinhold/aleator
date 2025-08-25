@@ -33,21 +33,6 @@ pub enum Node {
 }
 
 impl Node {
-    /// Check if this is a parameter node.
-    pub fn is_parameter(&self) -> bool {
-        matches!(self, Self::Parameter { .. })
-    }
-
-    /// Check if this is a constant node.
-    pub fn is_constant(&self) -> bool {
-        matches!(self, Self::Constant(_))
-    }
-
-    /// Check if this is an operation node.
-    pub fn is_operation(&self) -> bool {
-        matches!(self, Self::Operation { .. })
-    }
-
     /// Get the inputs of this node (empty for parameters and constants).
     pub fn inputs(&self) -> &[NodeId] {
         match self {
@@ -144,7 +129,6 @@ impl Graph {
             self.outputs = vec![id];
         }
     }
-
 
     /// Add a log PDF term for accumulation.
     /// Use this for probabilistic models where multiple log PDFs are summed.

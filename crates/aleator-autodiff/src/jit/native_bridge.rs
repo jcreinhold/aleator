@@ -28,6 +28,10 @@ pub struct NativeFunctionIds {
     pub exp_batch: FuncId,
     /// Batch sigmoid processing
     pub sigmoid_batch: FuncId,
+    /// Batch exp with jacobian processing
+    pub exp_with_jacobian_batch: FuncId,
+    /// Batch sigmoid with jacobian processing
+    pub sigmoid_with_jacobian_batch: FuncId,
     // Basic math functions for forward mode
     /// exp(x) -> f64
     pub exp: FuncId,
@@ -189,6 +193,88 @@ mod wrappers {
         }
     }
 
+    /// Batch exponential transformation with jacobian computation.
+    ///
+    /// Computes exp(x) for each input and stores both the transformed value
+    /// and the log-jacobian in separate output arrays.
+    ///
+    /// # Safety
+    /// Caller must ensure:
+    /// - `inputs`, `values`, and `jacobians` are valid for `count` elements
+    /// - `count` accurately reflects the size of all arrays
+    /// - No other threads are accessing the arrays during this call
+    pub extern "C" fn aleator_exp_with_jacobian_batch(
+        inputs: *const f64,
+        values: *mut f64,
+        jacobians: *mut f64,
+        count: usize,
+    ) {
+        // Use safety helper to validate pointers and create safe slices
+        // SAFETY: Caller guarantees:
+        // 1. Pointers are valid for count elements
+        // 2. Memory regions don't overlap
+        // 3. No concurrent access during this call
+        let result = unsafe {
+            safe_pointer_operation(inputs, values, count, |input_slice, value_slice| {
+                // SAFETY: Same guarantees as above apply to jacobians pointer
+                let jacobian_slice = std::slice::from_raw_parts_mut(jacobians, count);
+
+                // Use the optimized batch transform from infrastructure
+                crate::infrastructure::math::transforms::exp_with_jacobian_batch(
+                    input_slice,
+                    value_slice,
+                    jacobian_slice,
+                );
+            })
+        };
+
+        // Log any safety violations in debug builds
+        if let Err(_err) = result {
+            debug_assert!(false, "aleator_exp_with_jacobian_batch safety violation detected");
+        }
+    }
+
+    /// Batch sigmoid transformation with jacobian computation.
+    ///
+    /// Computes sigmoid(x) for each input and stores both the transformed value
+    /// and the log-jacobian in separate output arrays.
+    ///
+    /// # Safety
+    /// Caller must ensure:
+    /// - `inputs`, `values`, and `jacobians` are valid for `count` elements
+    /// - `count` accurately reflects the size of all arrays
+    /// - No other threads are accessing the arrays during this call
+    pub extern "C" fn aleator_sigmoid_with_jacobian_batch(
+        inputs: *const f64,
+        values: *mut f64,
+        jacobians: *mut f64,
+        count: usize,
+    ) {
+        // Use safety helper to validate pointers and create safe slices
+        // SAFETY: Caller guarantees:
+        // 1. Pointers are valid for count elements
+        // 2. Memory regions don't overlap
+        // 3. No concurrent access during this call
+        let result = unsafe {
+            safe_pointer_operation(inputs, values, count, |input_slice, value_slice| {
+                // SAFETY: Same guarantees as above apply to jacobians pointer
+                let jacobian_slice = std::slice::from_raw_parts_mut(jacobians, count);
+
+                // Use the optimized batch transform from infrastructure
+                crate::infrastructure::math::transforms::sigmoid_with_jacobian_batch(
+                    input_slice,
+                    value_slice,
+                    jacobian_slice,
+                );
+            })
+        };
+
+        // Log any safety violations in debug builds
+        if let Err(_err) = result {
+            debug_assert!(false, "aleator_sigmoid_with_jacobian_batch safety violation detected");
+        }
+    }
+
     // Basic math functions for forward mode
     pub extern "C" fn aleator_exp(x: f64) -> f64 {
         x.exp()
@@ -289,6 +375,50 @@ impl NativeFunctionIds {
             .declare_function("aleator_sigmoid_batch", Linkage::Import, &sigmoid_batch_sig)
             .expect("Failed to declare sigmoid_batch");
 
+        // exp_with_jacobian_batch: (*const f64, *mut f64, *mut f64, usize) -> void
+        let mut exp_with_jacobian_batch_sig = module.make_signature();
+        exp_with_jacobian_batch_sig
+            .params
+            .push(AbiParam::new(module.target_config().pointer_type())); // inputs
+        exp_with_jacobian_batch_sig
+            .params
+            .push(AbiParam::new(module.target_config().pointer_type())); // values
+        exp_with_jacobian_batch_sig
+            .params
+            .push(AbiParam::new(module.target_config().pointer_type())); // jacobians
+        exp_with_jacobian_batch_sig
+            .params
+            .push(AbiParam::new(module.target_config().pointer_type())); // count (usize)
+        let exp_with_jacobian_batch = module
+            .declare_function(
+                "aleator_exp_with_jacobian_batch",
+                Linkage::Import,
+                &exp_with_jacobian_batch_sig,
+            )
+            .expect("Failed to declare exp_with_jacobian_batch");
+
+        // sigmoid_with_jacobian_batch: (*const f64, *mut f64, *mut f64, usize) -> void
+        let mut sigmoid_with_jacobian_batch_sig = module.make_signature();
+        sigmoid_with_jacobian_batch_sig
+            .params
+            .push(AbiParam::new(module.target_config().pointer_type())); // inputs
+        sigmoid_with_jacobian_batch_sig
+            .params
+            .push(AbiParam::new(module.target_config().pointer_type())); // values
+        sigmoid_with_jacobian_batch_sig
+            .params
+            .push(AbiParam::new(module.target_config().pointer_type())); // jacobians
+        sigmoid_with_jacobian_batch_sig
+            .params
+            .push(AbiParam::new(module.target_config().pointer_type())); // count (usize)
+        let sigmoid_with_jacobian_batch = module
+            .declare_function(
+                "aleator_sigmoid_with_jacobian_batch",
+                Linkage::Import,
+                &sigmoid_with_jacobian_batch_sig,
+            )
+            .expect("Failed to declare sigmoid_with_jacobian_batch");
+
         // Basic math functions: f64 -> f64
         let mut math_sig = module.make_signature();
         math_sig.params.push(AbiParam::new(types::F64));
@@ -317,6 +447,8 @@ impl NativeFunctionIds {
             sigmoid_with_jacobian,
             exp_batch,
             sigmoid_batch,
+            exp_with_jacobian_batch,
+            sigmoid_with_jacobian_batch,
             exp,
             log,
             sin,
@@ -362,6 +494,14 @@ impl NativeFunctionRegistry {
         functions.insert(
             "aleator_sigmoid_batch".to_string(),
             wrappers::aleator_sigmoid_batch as *const u8,
+        );
+        functions.insert(
+            "aleator_exp_with_jacobian_batch".to_string(),
+            wrappers::aleator_exp_with_jacobian_batch as *const u8,
+        );
+        functions.insert(
+            "aleator_sigmoid_with_jacobian_batch".to_string(),
+            wrappers::aleator_sigmoid_with_jacobian_batch as *const u8,
         );
 
         // Register basic math functions

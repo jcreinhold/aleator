@@ -93,20 +93,6 @@ impl TrackedValue {
         }
     }
 
-    /// Extract the node ID if in recording mode.
-    ///
-    /// # Panics
-    /// Panics if called on an immediate value (execution mode). This is intentional as it indicates
-    /// a programming error where the value is not in the expected recording mode.
-    pub(crate) fn into_node(self) -> NodeId {
-        match self.0 {
-            TrackedValueImpl::Immediate(_) => {
-                panic!("Cannot extract node from immediate value - check is_node() first")
-            }
-            TrackedValueImpl::Node(id) => id,
-        }
-    }
-
     /// Check if this value is in execution mode.
     pub fn is_immediate(&self) -> bool {
         matches!(self.0, TrackedValueImpl::Immediate(_))
@@ -143,7 +129,7 @@ impl TrackedValue {
     /// Numerically stable computation of exp(x) - 1 for small x.
     /// For |x| < 1e-5, uses Taylor series to avoid catastrophic cancellation.
     ///
-    /// # Gradient  
+    /// # Gradient
     /// ∂/∂x[exp(x) - 1] = exp(x)
     pub fn exp_m1(self) -> Self {
         self.unary_op(&OpType::ExpM1)
@@ -212,7 +198,7 @@ impl TrackedValue {
         self.unary_op(&OpType::Sinh)
     }
 
-    /// Hyperbolic cosine: cosh(x) 
+    /// Hyperbolic cosine: cosh(x)
     ///
     /// Computes (exp(x) + exp(-x)) / 2.
     /// Uses numerically stable implementation for large |x|.

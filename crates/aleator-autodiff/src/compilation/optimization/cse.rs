@@ -1,0 +1,269 @@
+//! Common Subexpression Elimination optimization.
+//!
+//! This module identifies and eliminates duplicate computations in the graph,
+//! replacing them with references to previously computed values.
+
+use fxhash::FxHashMap;
+use std::hash::Hash;
+use tracing::{debug, trace};
+
+use crate::infrastructure::ir::{Graph, Node, NodeId, OpType};
+
+/// A canonical representation of an expression for CSE.
+#[derive(Debug, Clone, Hash, Eq, PartialEq)]
+enum Expression {
+    /// A constant value (using bit representation for exact equality)
+    Constant(u64),
+    /// An operation with canonicalized inputs
+    Operation { op: OpType, inputs: Vec<NodeId> },
+    /// A parameter reference
+    Parameter(usize),
+}
+
+/// Performs common subexpression elimination on a computation graph.
+///
+/// This optimization identifies duplicate computations and replaces them
+/// with references to the first occurrence, reducing redundant work.
+pub struct CommonSubexpressionEliminator {
+    /// Map from expressions to their first occurrence node
+    expression_map: FxHashMap<Expression, NodeId>,
+    /// Map from nodes to their replacement (if eliminated)
+    replacements: FxHashMap<NodeId, NodeId>,
+    /// Statistics for reporting
+    eliminated_count: usize,
+}
+
+impl CommonSubexpressionEliminator {
+    /// Create a new CSE optimizer.
+    pub fn new() -> Self {
+        Self {
+            expression_map: FxHashMap::default(),
+            replacements: FxHashMap::default(),
+            eliminated_count: 0,
+        }
+    }
+
+    /// Optimize a graph by eliminating common subexpressions.
+    ///
+    /// Returns true if any optimizations were made.
+    pub fn optimize(&mut self, graph: &mut Graph) -> bool {
+        debug!("Starting CSE optimization on graph with {} nodes", graph.nodes.len());
+
+        // First pass: identify common subexpressions
+        self.identify_common_subexpressions(graph);
+
+        // Second pass: rewrite the graph
+        if self.replacements.is_empty() {
+            debug!("CSE found no duplicate computations");
+            false
+        } else {
+            self.rewrite_graph(graph);
+            debug!("CSE eliminated {} duplicate computations", self.eliminated_count);
+            true
+        }
+    }
+
+    /// Identify common subexpressions in the graph.
+    fn identify_common_subexpressions(&mut self, graph: &Graph) {
+        // Process nodes in topological order to ensure dependencies are processed first
+        let order = match graph.topological_order() {
+            Ok(order) => order,
+            Err(e) => {
+                debug!("Cannot perform CSE on graph with cycles: {:?}", e);
+                return;
+            }
+        };
+
+        for node_id in order {
+            if let Some(node) = graph.nodes.get(&node_id) {
+                let expr = self.node_to_expression(node);
+
+                // Check if we've seen this expression before
+                if let Some(&existing_id) = self.expression_map.get(&expr) {
+                    // Found a duplicate!
+                    if existing_id != node_id {
+                        trace!("Found duplicate: {:?} duplicates {:?}", node_id, existing_id);
+                        self.replacements.insert(node_id, existing_id);
+                        self.eliminated_count += 1;
+                    }
+                } else {
+                    // First occurrence of this expression
+                    self.expression_map.insert(expr, node_id);
+                }
+            }
+        }
+    }
+
+    /// Convert a node to its canonical expression representation.
+    fn node_to_expression(&self, node: &Node) -> Expression {
+        match node {
+            Node::Parameter { index, .. } => Expression::Parameter(*index),
+            Node::Constant(value) => {
+                // Use bit representation for exact floating-point equality
+                Expression::Constant(value.to_bits())
+            }
+            Node::Operation { op, inputs } => {
+                // Canonicalize inputs by following replacements
+                let canonical_inputs: Vec<NodeId> = inputs.iter().map(|&id| self.get_canonical_id(id)).collect();
+
+                // For commutative operations, sort inputs for canonical form
+                let canonical_inputs = if Self::is_commutative(op) {
+                    let mut sorted = canonical_inputs;
+                    sorted.sort_by_key(|id| id.0);
+                    sorted
+                } else {
+                    canonical_inputs
+                };
+
+                Expression::Operation {
+                    op: op.clone(),
+                    inputs: canonical_inputs,
+                }
+            }
+        }
+    }
+
+    /// Get the canonical ID for a node (following replacement chain).
+    fn get_canonical_id(&self, id: NodeId) -> NodeId {
+        self.replacements.get(&id).copied().unwrap_or(id)
+    }
+
+    /// Check if an operation is commutative.
+    fn is_commutative(op: &OpType) -> bool {
+        matches!(op, OpType::Add | OpType::Mul | OpType::Max | OpType::Min)
+    }
+
+    /// Rewrite the graph to use canonical nodes.
+    fn rewrite_graph(&self, graph: &mut Graph) {
+        // Update all operation inputs to use canonical nodes
+        for node in graph.nodes.values_mut() {
+            if let Node::Operation { inputs, .. } = node {
+                for input in inputs.iter_mut() {
+                    *input = self.get_canonical_id(*input);
+                }
+            }
+        }
+
+        // Remove duplicate nodes
+        for &duplicate_id in self.replacements.keys() {
+            graph.nodes.remove(&duplicate_id);
+
+            // Update dependency tracking
+            graph.dependencies.remove(&duplicate_id);
+
+            // Clone deps to avoid borrow checker issue
+            let deps_to_move = graph.dependents.get(&duplicate_id).cloned();
+            if let Some(deps) = deps_to_move {
+                let canonical_id = self.get_canonical_id(duplicate_id);
+                if let Some(canonical_deps) = graph.dependents.get_mut(&canonical_id) {
+                    canonical_deps.extend(deps);
+                }
+            }
+            graph.dependents.remove(&duplicate_id);
+        }
+
+        // Update pattern outputs if needed
+        use crate::infrastructure::ir::ComputationPattern;
+        match &mut graph.pattern {
+            ComputationPattern::DirectOutput { output_node } => {
+                *output_node = self.get_canonical_id(*output_node);
+            }
+            ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
+                for term in log_pdf_terms.iter_mut() {
+                    *term = self.get_canonical_id(*term);
+                }
+            }
+        }
+    }
+}
+
+impl Default for CommonSubexpressionEliminator {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::infrastructure::ir::{Constraint, GraphBuilder};
+
+    #[test]
+    fn test_cse_simple_duplicate() {
+        let mut builder = GraphBuilder::new();
+
+        // Create: y = (x + 1) + (x + 1)
+        let x = builder.add_parameter(0, Constraint::Unconstrained);
+        let one = builder.add_constant(1.0);
+
+        // First x + 1
+        let expr1 = builder.add_operation(OpType::Add, vec![x, one]);
+
+        // Second x + 1 (duplicate)
+        let expr2 = builder.add_operation(OpType::Add, vec![x, one]);
+
+        // Add them together
+        let _y = builder.add_operation(OpType::Add, vec![expr1, expr2]);
+
+        let mut graph = builder.build().unwrap();
+        let initial_nodes = graph.nodes.len();
+
+        // Apply CSE
+        let mut cse = CommonSubexpressionEliminator::new();
+        let optimized = cse.optimize(&mut graph);
+
+        assert!(optimized);
+        assert_eq!(cse.eliminated_count, 1);
+        assert!(graph.nodes.len() < initial_nodes);
+    }
+
+    #[test]
+    fn test_cse_commutative() {
+        let mut builder = GraphBuilder::new();
+
+        // Create: y = (a + b) + (b + a)
+        let a = builder.add_parameter(0, Constraint::Unconstrained);
+        let b = builder.add_parameter(1, Constraint::Unconstrained);
+
+        // a + b
+        let expr1 = builder.add_operation(OpType::Add, vec![a, b]);
+
+        // b + a (should be recognized as duplicate due to commutativity)
+        let expr2 = builder.add_operation(OpType::Add, vec![b, a]);
+
+        let _y = builder.add_operation(OpType::Add, vec![expr1, expr2]);
+
+        let mut graph = builder.build().unwrap();
+
+        // Apply CSE
+        let mut cse = CommonSubexpressionEliminator::new();
+        let optimized = cse.optimize(&mut graph);
+
+        assert!(optimized);
+        assert_eq!(cse.eliminated_count, 1);
+    }
+
+    #[test]
+    fn test_cse_no_duplicates() {
+        let mut builder = GraphBuilder::new();
+
+        // Create: y = (x + 1) * (x - 1)
+        let x = builder.add_parameter(0, Constraint::Unconstrained);
+        let one = builder.add_constant(1.0);
+
+        let x_plus_1 = builder.add_operation(OpType::Add, vec![x, one]);
+        let x_minus_1 = builder.add_operation(OpType::Sub, vec![x, one]);
+        let _y = builder.add_operation(OpType::Mul, vec![x_plus_1, x_minus_1]);
+
+        let mut graph = builder.build().unwrap();
+        let initial_nodes = graph.nodes.len();
+
+        // Apply CSE
+        let mut cse = CommonSubexpressionEliminator::new();
+        let optimized = cse.optimize(&mut graph);
+
+        assert!(!optimized);
+        assert_eq!(cse.eliminated_count, 0);
+        assert_eq!(graph.nodes.len(), initial_nodes);
+    }
+}

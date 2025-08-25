@@ -18,7 +18,6 @@ thread_local! {
 
 use aleator_core::{ContextError, IntoAddress, Program};
 
-
 use super::distributions::ValueDistribution;
 use super::errors::AutodiffError;
 use super::values::{TrackedValue, TrackedValueImpl};
@@ -108,11 +107,6 @@ pub struct GradientContext {
 }
 
 impl GradientContext {
-    /// Create a new gradient context for a specific program type.
-    pub(crate) fn new<P: 'static>() -> Self {
-        Self::with_seed_for_type::<P>(None)
-    }
-
     /// Create a new gradient context with a specific seed for deterministic sampling.
     pub fn with_seed_for_type<P: 'static>(seed: Option<u64>) -> Self {
         let rng = if let Some(seed) = seed {
@@ -156,17 +150,6 @@ impl GradientContext {
         }
     }
 
-    /// Build the recorded graph (only valid in recording mode).
-    ///
-    /// # Errors
-    /// Returns error if not in recording mode or graph construction fails
-    pub(crate) fn into_graph(self) -> Result<Graph, AutodiffError> {
-        let builder = self.graph_builder.into_inner().ok_or_else(|| {
-            AutodiffError::Compilation("Cannot build graph: context not in recording mode".to_string())
-        })?;
-        builder.build().map_err(|e| AutodiffError::Compilation(e.to_string()))
-    }
-
     /// Build a computation graph from this context without consuming it.
     ///
     /// # Errors
@@ -193,27 +176,6 @@ impl GradientContext {
     /// Check if context is in recording mode.
     pub fn is_recording(&self) -> bool {
         matches!(self.mode, ExecutionMode::Recording)
-    }
-
-    /// Execute a closure with mutable access to the graph builder.
-    ///
-    /// This method provides safe access to the graph builder without borrow conflicts,
-    /// using interior mutability via `RefCell`.
-    ///
-    /// # Errors
-    /// Returns error if not in recording mode or if the `RefCell` is already borrowed.
-    pub(crate) fn with_graph_builder<F, R>(&self, f: F) -> Result<R, AutodiffError>
-    where
-        F: FnOnce(&mut GraphBuilder) -> R,
-    {
-        let mut guard = self.graph_builder.borrow_mut();
-        if let Some(ref mut builder) = guard.as_mut() {
-            Ok(f(builder))
-        } else {
-            Err(AutodiffError::Compilation(
-                "Graph builder not available (not in recording mode)".to_string(),
-            ))
-        }
     }
 
     /// Record a program execution with the graph builder.
@@ -764,7 +726,7 @@ impl GradientContext {
     ///
     /// For exponential family distributions, sufficient statistics T(x) capture all
     /// information needed for likelihood computation:
-    /// - Normal(μ,σ): T = (n, Σxᵢ, Σxᵢ²) 
+    /// - Normal(μ,σ): T = (n, Σxᵢ, Σxᵢ²)
     /// - Gamma(α,β): T = (n, Σxᵢ, Σlog(xᵢ))
     /// - Beta(α,β): T = (n, Σlog(xᵢ), Σlog(1-xᵢ))
     ///
@@ -780,7 +742,7 @@ impl GradientContext {
     /// # Errors
     ///
     /// Returns error if:
-    /// - Distribution type doesn't support sufficient statistics 
+    /// - Distribution type doesn't support sufficient statistics
     /// - Values are invalid for the distribution
     /// - Graph building fails in recording mode
     ///
@@ -795,12 +757,7 @@ impl GradientContext {
     /// // Use observe_many for 1000x speedup:
     /// ctx.observe_many("data", &normal(mu, sigma), &data)?;
     /// ```
-    pub fn observe_many<A, D>(
-        &mut self,
-        address: A,
-        distribution: &D,
-        values: &[f64],
-    ) -> Result<(), ContextError>
+    pub fn observe_many<A, D>(&mut self, address: A, distribution: &D, values: &[f64]) -> Result<(), ContextError>
     where
         A: IntoAddress,
         D: ValueDistribution,
@@ -810,111 +767,145 @@ impl GradientContext {
         }
 
         let _batch_address = address.into_address();
-        
+
         match self.mode {
             ExecutionMode::Execution => {
                 // Execution mode: compute sufficient statistics for O(1) likelihood
                 let info = distribution.dist_info();
                 let dist_type = info.type_name;
-                
+
                 // Compute sufficient statistics and batch log probability
                 let total_log_prob = match dist_type {
                     "Normal" => {
                         // For Normal(μ,σ): use sufficient statistics (n, Σx, Σx²)
                         let stats = crate::SufficientStats::from_normal_observations(values);
-                        if let crate::SufficientStats::Normal { count, sum, sum_of_squares } = stats {
+                        if let crate::SufficientStats::Normal {
+                            count,
+                            sum,
+                            sum_of_squares,
+                        } = stats
+                        {
                             let mu = info.params[0].as_f64();
                             let sigma = info.params[1].as_f64();
-                            
+
                             // Batch likelihood: -n/2 * log(2π) - n*log(σ) - (Σx² - 2μΣx + nμ²)/(2σ²)
                             let n = count as f64;
                             let sigma_sq = sigma * sigma;
-                            let sum_sq_centered = sum_of_squares - 2.0 * mu * sum + n * mu * mu;
-                            
-                            -0.5 * n * (2.0 * std::f64::consts::PI).ln() 
-                                - n * sigma.ln() 
-                                - sum_sq_centered / (2.0 * sigma_sq)
+                            let sum_sq_centered = (n * mu).mul_add(mu, (2.0 * mu).mul_add(-sum, sum_of_squares));
+
+                            Ok((-0.5 * n).mul_add((2.0 * std::f64::consts::PI).ln(), -(n * sigma.ln()))
+                                - sum_sq_centered / (2.0 * sigma_sq))
                         } else {
-                            unreachable!("Normal stats should return Normal variant");
+                            Err(ContextError::Custom(
+                                "Normal stats should return Normal variant".to_string(),
+                            ))
                         }
-                    },
+                    }
                     "Gamma" => {
                         // For Gamma(α,β): use sufficient statistics (n, Σx, Σlog(x))
                         let stats = crate::SufficientStats::from_gamma_observations(values);
-                        if let crate::SufficientStats::Gamma { count, sum, sum_of_logs } = stats {
+                        if let crate::SufficientStats::Gamma {
+                            count,
+                            sum,
+                            sum_of_logs,
+                        } = stats
+                        {
                             let alpha = info.params[0].as_f64();
                             let beta = info.params[1].as_f64(); // rate parameter
-                            
+
                             // Batch likelihood: n[α*log(β) - log(Γ(α))] + (α-1)*Σlog(x) - β*Σx
                             let n = count as f64;
                             let log_gamma_alpha = aleator_core::math::log_gamma(alpha);
-                            
-                            n * (alpha * beta.ln() - log_gamma_alpha) 
-                                + (alpha - 1.0) * sum_of_logs 
-                                - beta * sum
+
+                            Ok(beta.mul_add(
+                                -sum,
+                                n.mul_add(alpha.mul_add(beta.ln(), -log_gamma_alpha), (alpha - 1.0) * sum_of_logs),
+                            ))
                         } else {
-                            unreachable!("Gamma stats should return Gamma variant");
+                            Err(ContextError::Custom(
+                                "Gamma stats should return Gamma variant".to_string(),
+                            ))
                         }
-                    },
+                    }
                     "Beta" => {
                         // For Beta(α,β): use sufficient statistics (n, Σlog(x), Σlog(1-x))
                         let stats = crate::SufficientStats::from_beta_observations(values);
-                        if let crate::SufficientStats::Beta { count, sum_of_logs, sum_of_log_complements } = stats {
+                        if let crate::SufficientStats::Beta {
+                            count,
+                            sum_of_logs,
+                            sum_of_log_complements,
+                        } = stats
+                        {
                             let alpha = info.params[0].as_f64();
                             let beta = info.params[1].as_f64();
-                            
+
                             // Batch likelihood: n[log(Γ(α+β)) - log(Γ(α)) - log(Γ(β))] + (α-1)*Σlog(x) + (β-1)*Σlog(1-x)
                             let n = count as f64;
-                            let log_beta_fn = aleator_core::math::log_gamma(alpha + beta) 
-                                - aleator_core::math::log_gamma(alpha) 
+                            let log_beta_fn = aleator_core::math::log_gamma(alpha + beta)
+                                - aleator_core::math::log_gamma(alpha)
                                 - aleator_core::math::log_gamma(beta);
-                            
-                            n * log_beta_fn 
-                                + (alpha - 1.0) * sum_of_logs 
-                                + (beta - 1.0) * sum_of_log_complements
+
+                            Ok((beta - 1.0).mul_add(
+                                sum_of_log_complements,
+                                n.mul_add(log_beta_fn, (alpha - 1.0) * sum_of_logs),
+                            ))
                         } else {
-                            unreachable!("Beta stats should return Beta variant");
+                            Err(ContextError::Custom(
+                                "Beta stats should return Beta variant".to_string(),
+                            ))
                         }
-                    },
+                    }
                     "Bernoulli" => {
                         // For Bernoulli(p): use sufficient statistics (n, successes)
                         let stats = crate::SufficientStats::from_bernoulli_observations(values);
                         if let crate::SufficientStats::Bernoulli { count, successes } = stats {
                             let p = info.params[0].as_f64();
-                            
+
                             // Batch likelihood: successes*log(p) + (n-successes)*log(1-p)
                             let failures = count - successes;
-                            successes as f64 * p.ln() + failures as f64 * (1.0 - p).ln()
+                            Ok((successes as f64).mul_add(p.ln(), failures as f64 * (1.0 - p).ln()))
                         } else {
-                            unreachable!("Bernoulli stats should return Bernoulli variant");
+                            Err(ContextError::Custom(
+                                "Bernoulli stats should return Bernoulli variant".to_string(),
+                            ))
                         }
-                    },
+                    }
                     "Uniform" => {
                         // For Uniform(a,b): check all values are in bounds, then -n*log(b-a)
                         let stats = crate::SufficientStats::from_uniform_observations(values);
-                        if let crate::SufficientStats::Uniform { count, min_observed, max_observed } = stats {
+                        if let crate::SufficientStats::Uniform {
+                            count,
+                            min_observed,
+                            max_observed,
+                        } = stats
+                        {
                             let a = info.params[0].as_f64();
                             let b = info.params[1].as_f64();
-                            
+
                             // Check bounds
-                            if min_observed < a || max_observed > b {
+                            Ok(if min_observed < a || max_observed > b {
                                 f64::NEG_INFINITY // Outside support
                             } else {
                                 -(count as f64) * (b - a).ln()
-                            }
+                            })
                         } else {
-                            unreachable!("Uniform stats should return Uniform variant");
+                            Err(ContextError::Custom(
+                                "Uniform stats should return Uniform variant".to_string(),
+                            ))
                         }
-                    },
+                    }
                     _ => {
                         // Fallback to individual computation for unsupported distributions
-                        values.iter().map(|&v| distribution.log_prob(TrackedValue::immediate(v)).as_f64()).sum()
+                        Ok(values
+                            .iter()
+                            .map(|&v| distribution.log_prob(TrackedValue::immediate(v)).as_f64())
+                            .sum())
                     }
-                };
-                
+                }?;
+
                 self.log_prob += total_log_prob;
                 Ok(())
-            },
+            }
             ExecutionMode::Recording => {
                 // Recording mode: create batch observation node in computation graph
                 // This will use sufficient statistics during JIT compilation for efficiency
@@ -923,7 +914,8 @@ impl GradientContext {
                     if let Some(ref mut builder) = tl_guard.as_mut() {
                         // Get distribution parameters as nodes
                         let info = distribution.dist_info();
-                        let param_nodes: Vec<NodeId> = info.params
+                        let param_nodes: Vec<NodeId> = info
+                            .params
                             .iter()
                             .map(|p| match p.0 {
                                 TrackedValueImpl::Immediate(val) => builder.add_constant(val),
@@ -932,9 +924,7 @@ impl GradientContext {
                             .collect();
 
                         // Add values as constants
-                        let value_nodes: Vec<NodeId> = values.iter()
-                            .map(|&v| builder.add_constant(v))
-                            .collect();
+                        let value_nodes: Vec<NodeId> = values.iter().map(|&v| builder.add_constant(v)).collect();
 
                         // Create batch observation operation
                         let dist_type = info.type_name;
@@ -957,7 +947,7 @@ impl GradientContext {
 
                         let batch_log_prob = builder.add_operation(batch_op, inputs);
                         builder.mark_as_log_pdf_term(batch_log_prob);
-                        
+
                         Ok(())
                     } else {
                         // Try context builder as fallback
@@ -965,7 +955,8 @@ impl GradientContext {
                         if let Some(ref mut builder) = guard.as_mut() {
                             // Same logic as above but with context builder
                             let info = distribution.dist_info();
-                            let param_nodes: Vec<NodeId> = info.params
+                            let param_nodes: Vec<NodeId> = info
+                                .params
                                 .iter()
                                 .map(|p| match p.0 {
                                     TrackedValueImpl::Immediate(val) => builder.add_constant(val),
@@ -973,14 +964,12 @@ impl GradientContext {
                                 })
                                 .collect();
 
-                            let value_nodes: Vec<NodeId> = values.iter()
-                                .map(|&v| builder.add_constant(v))
-                                .collect();
+                            let value_nodes: Vec<NodeId> = values.iter().map(|&v| builder.add_constant(v)).collect();
 
                             let dist_type = info.type_name;
                             let batch_op = match dist_type {
                                 "Normal" => OpType::NormalBatchLogPdf,
-                                "Gamma" => OpType::GammaBatchLogPdf, 
+                                "Gamma" => OpType::GammaBatchLogPdf,
                                 "Beta" => OpType::BetaBatchLogPdf,
                                 "Uniform" => OpType::UniformBatchLogPdf,
                                 "Exponential" => OpType::ExponentialBatchLogPdf,
@@ -996,7 +985,7 @@ impl GradientContext {
 
                             let batch_log_prob = builder.add_operation(batch_op, inputs);
                             builder.mark_as_log_pdf_term(batch_log_prob);
-                            
+
                             Ok(())
                         } else {
                             Err(ContextError::InvalidState("No graph builder available".to_string()))

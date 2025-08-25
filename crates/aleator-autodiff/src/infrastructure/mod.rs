@@ -4,10 +4,8 @@
 //! debugging utilities, configuration, and shared data structures.
 
 pub mod cache;
-pub mod config;
 pub mod debug;
 pub mod ir;
 pub mod math;
 pub mod signature;
 pub mod stats;
-pub mod tracing;

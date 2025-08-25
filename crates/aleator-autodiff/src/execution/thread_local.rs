@@ -176,7 +176,6 @@ impl ThreadLocalExecutor {
 
         Ok(result)
     }
-
 }
 
 /// Execute a computation graph with thread-local caching (reverse mode).
@@ -228,18 +227,4 @@ pub fn execute(graph: &CompilationGraph, params: &[f64]) -> Result<ComputationRe
 /// - Numerical errors occur during gradient computation
 pub fn execute_forward(graph: &CompilationGraph, params: &[f64]) -> Result<ComputationResult, AutodiffError> {
     EXECUTOR.with(|executor| executor.borrow_mut().execute_forward_internal(graph, params))
-}
-
-
-// ThreadLocalStats and get_stats removed - use proper observability tools instead
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_thread_local_caching() {
-        // Test removed - statistics no longer tracked
-    }
-
 }

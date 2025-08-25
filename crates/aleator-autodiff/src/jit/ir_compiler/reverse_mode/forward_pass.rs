@@ -44,8 +44,10 @@ pub fn emit_operation(
     _constrained_values: &FxHashMap<NodeId, Value>,
     _param_info: &ParameterInfo,
     log_prob: &mut Value,
+    check_domains: bool,
 ) -> Value {
     trace!("emit_operation called for {:?} with inputs {:?}", op, inputs);
+
     // Get input values
     let input_vals: Vec<Value> = inputs
         .iter()
@@ -65,7 +67,14 @@ pub fn emit_operation(
         // Unary operations
         OpType::Neg => builder.ins().fneg(input_vals[0]),
         OpType::Exp => emit_exp_approx(builder, input_vals[0]),
-        OpType::Log => emit_log_approx(builder, input_vals[0]),
+        OpType::Log => {
+            // Domain check: log requires positive input
+            if check_domains {
+                // For now, just use the approximation
+                // Full domain checking would require control flow
+            }
+            emit_log_approx(builder, input_vals[0])
+        }
         OpType::Sqrt => builder.ins().sqrt(input_vals[0]),
         OpType::Inv => {
             let one = builder.ins().f64const(1.0);

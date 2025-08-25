@@ -34,7 +34,7 @@ impl Program<GradientContext> for SimpleNormalModel {
 fn test_nuts_with_new_autodiff() {
     // Initialize tracing if RUST_LOG is set
     let _ = tracing_subscriber::fmt::try_init();
-    
+
     // Create a simple model
     let model = SimpleNormalModel { observed_value: 2.5 };
 
@@ -54,7 +54,11 @@ fn test_nuts_with_new_autodiff() {
     // Run sampling
     let result = sampler.run(initial, 200, 200, &adapter);
 
-    assert!(result.is_ok(), "NUTS sampling should succeed: {:?}", result.as_ref().err());
+    assert!(
+        result.is_ok(),
+        "NUTS sampling should succeed: {:?}",
+        result.as_ref().err()
+    );
 
     let samples = result.unwrap();
     assert_eq!(samples.samples.len(), 200, "Should have 200 samples");
@@ -87,7 +91,7 @@ fn test_autodiff_strategy_selection() {
     assert_eq!(adapter_reverse.strategy(), AutodiffStrategy::ReverseMode);
 
     // Test forward mode strategy
-    let adapter_forward = NUTSAutodiffAdapter::with_strategy(model, 1, AutodiffStrategy::ForwardMode)
-        .expect("Failed to create adapter");
+    let adapter_forward =
+        NUTSAutodiffAdapter::with_strategy(model, 1, AutodiffStrategy::ForwardMode).expect("Failed to create adapter");
     assert_eq!(adapter_forward.strategy(), AutodiffStrategy::ForwardMode);
 }

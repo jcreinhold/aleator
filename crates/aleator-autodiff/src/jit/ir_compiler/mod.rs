@@ -25,10 +25,12 @@
 
 mod analysis;
 mod distributions;
+mod domain_checks;
 mod forward_mode;
 mod math;
 mod reverse_mode;
 mod transforms;
+mod validation;
 
 use cranelift::prelude::*;
 use cranelift_jit::{JITBuilder, JITModule};
@@ -39,7 +41,7 @@ use tracing::{debug, instrument, trace};
 use crate::jit::safe_ffi::JitFunction;
 
 use self::distributions::ParameterInfo;
-use crate::infrastructure::config::CompilerConfig;
+use crate::api::config::CompilerConfig;
 use crate::jit::native_bridge::{NativeFunctionIds, NativeFunctionRegistry};
 // StackSlotPool removed - Cranelift manages its own stack slots
 use crate::infrastructure::ir::{Constraint, Graph, Node, NodeId};
@@ -93,7 +95,10 @@ impl GraphCompiledGradient {
         // Safe call through typed JIT function wrapper with constrained output
         let log_prob = self.gradient_fn.call(params, &mut gradients, &mut constrained);
 
-        debug!("Computed log_prob={:.6}, gradients={:?}, constrained={:?}", log_prob, gradients, constrained);
+        debug!(
+            "Computed log_prob={:.6}, gradients={:?}, constrained={:?}",
+            log_prob, gradients, constrained
+        );
         (log_prob, gradients, constrained)
     }
 
@@ -154,6 +159,7 @@ impl GraphCompiledGradient {
 pub struct IrCraneliftCompiler {
     module: JITModule,
     native_functions: Option<NativeFunctionIds>,
+    check_domains: bool,
     // slot_pool removed - Cranelift manages its own stack slots
 }
 
@@ -224,6 +230,7 @@ impl IrCraneliftCompiler {
         Self {
             module,
             native_functions,
+            check_domains: config.check_domains,
             // slot_pool removed - Cranelift manages its own stack slots
         }
     }
@@ -313,6 +320,11 @@ impl IrCraneliftCompiler {
     /// Compile a computation graph with specified differentiation mode.
     #[instrument(skip_all, level = "info")]
     fn compile_with_mode(&mut self, graph: &Graph, mode: DifferentiationMode) -> GraphCompiledGradient {
+        // Validate the graph before compilation
+        if let Err(e) = validation::validate_graph(graph) {
+            panic!("Graph validation failed: {e}");
+        }
+
         // Slot pool removed - Cranelift manages its own stack slots
         debug!("Compiling graph with {} parameters", graph.num_parameters);
 
@@ -457,6 +469,7 @@ impl IrCraneliftCompiler {
                         &constrained_values,
                         &param_info,
                         &mut log_prob,
+                        self.check_domains,
                     );
                     // ALWAYS store computed values for chain rule correctness
                     // This is required by the mathematics of automatic differentiation

@@ -90,7 +90,7 @@ impl Eq for CompilationGraph {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::infrastructure::config::OptLevel;
+    use crate::api::config::OptLevel;
     use crate::infrastructure::ir::{Graph, GraphBuilder};
 
     fn create_test_signature() -> ModelSignature {

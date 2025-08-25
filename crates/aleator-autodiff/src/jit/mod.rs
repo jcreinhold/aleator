@@ -51,7 +51,7 @@ pub fn compile_graph(graph: &CompilationGraph) -> Result<OwnedJitFunction, Autod
 
     // Create a fresh Cranelift compiler for this compilation
     // This ensures complete isolation - no shared state between compilations
-    use crate::infrastructure::config::CompilerConfig;
+    use crate::api::config::CompilerConfig;
     let config = CompilerConfig::fast();
     let mut cranelift_compiler = ir_compiler::IrCraneliftCompiler::new(&config);
 
@@ -78,10 +78,7 @@ pub fn compile_graph(graph: &CompilationGraph) -> Result<OwnedJitFunction, Autod
 ///
 /// This function is completely safe to call. All unsafe operations
 /// are handled internally by `OwnedJitFunction`.
-pub fn execute_function(
-    function: &OwnedJitFunction,
-    params: &[f64],
-) -> Result<ComputationResult, AutodiffError> {
+pub fn execute_function(function: &OwnedJitFunction, params: &[f64]) -> Result<ComputationResult, AutodiffError> {
     function.execute(params)
 }
 
@@ -101,7 +98,7 @@ pub fn compile_graph_forward(graph: &CompilationGraph) -> Result<OwnedJitFunctio
     );
 
     // Create a fresh Cranelift compiler for this compilation
-    use crate::infrastructure::config::CompilerConfig;
+    use crate::api::config::CompilerConfig;
     let config = CompilerConfig::fast();
     let mut cranelift_compiler = ir_compiler::IrCraneliftCompiler::new(&config);
 

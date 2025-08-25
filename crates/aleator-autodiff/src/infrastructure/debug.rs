@@ -7,7 +7,6 @@
 use std::fmt;
 
 /// Mathematical error types that can occur during gradient computation.
-#[allow(dead_code)] // Reserved for future numerical debugging features
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MathErrorKind {
     /// Attempted to compute log of non-positive value.
@@ -25,7 +24,6 @@ pub enum MathErrorKind {
 /// Context for tracking errors during gradient computation.
 ///
 /// This is only active in debug builds to maintain zero overhead in release.
-#[allow(dead_code)] // Reserved for future numerical debugging features
 #[derive(Debug, Clone)]
 pub struct ErrorContext {
     /// Errors encountered during execution
@@ -49,7 +47,6 @@ pub struct ErrorRecord {
     pub instruction_index: usize,
 }
 
-#[allow(dead_code)] // Implementation reserved for future numerical debugging features
 impl ErrorContext {
     /// Create new error context
     pub const fn new() -> Self {
@@ -225,3 +222,20 @@ pub fn clear_debug_context() {}
 pub fn get_debug_context() -> Option<ErrorContext> {
     None
 }
+
+/// Record a math error in debug mode.
+/// No-op in release builds for zero overhead.
+#[cfg(debug_assertions)]
+pub fn record_math_error(kind: MathErrorKind, operation: &str, inputs: Vec<f64>) {
+    DEBUG_CONTEXT.with(|ctx| {
+        if let Some(ref mut context) = *ctx.borrow_mut() {
+            context.current_operation = Some(operation.to_string());
+            context.record_error(kind, inputs);
+        }
+    });
+}
+
+/// No-op version for release builds
+#[cfg(not(debug_assertions))]
+#[inline(always)]
+pub fn record_math_error(_kind: MathErrorKind, _operation: &str, _inputs: Vec<f64>) {}

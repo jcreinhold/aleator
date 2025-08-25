@@ -6,7 +6,7 @@
 use fxhash::FxHasher;
 use std::hash::{Hash, Hasher};
 
-use crate::infrastructure::config::OptLevel;
+use crate::api::config::OptLevel;
 use crate::infrastructure::ir::{Constraint, Graph, Node, OpType};
 
 /// Type of probability distribution in the model.
@@ -166,29 +166,6 @@ impl ModelSignature {
             opt_level,
             num_parameters: graph.num_parameters,
         }
-    }
-
-    /// Estimate the size of a compiled function for this signature.
-    ///
-    /// This is a heuristic based on model complexity.
-    pub fn estimate_size_bytes(&self) -> usize {
-        // Base overhead for function metadata
-        let base_size = 4096;
-
-        // Per-parameter overhead (stack slots, gradient storage)
-        let param_size = self.num_parameters * 256;
-
-        // Per-distribution overhead (specialized code)
-        let dist_size = self.distributions.len() * 512;
-
-        // Optimization level affects code size
-        let opt_multiplier = match self.opt_level {
-            OptLevel::Debug => 2,    // More debug info
-            OptLevel::Balanced => 1, // Baseline
-            OptLevel::Maximum => 3,  // More unrolling/inlining
-        };
-
-        (base_size + param_size + dist_size) * opt_multiplier
     }
 }
 

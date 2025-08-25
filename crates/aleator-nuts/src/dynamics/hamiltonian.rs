@@ -83,7 +83,7 @@ impl HamiltonianState {
 
         // Evaluate model to get log prob, gradient, and constrained params
         let model_eval = model.evaluate(&position)?;
-        
+
         // Use robust evaluator for numerical safety checks
         let evaluator = RobustEvaluator::new();
         let (log_prob, gradient) = evaluator.evaluate_safely(model, &position)?;
@@ -154,7 +154,7 @@ impl HamiltonianState {
 
         // Evaluate model to get log prob, gradient, and constrained params
         let model_eval = model.evaluate(&position)?;
-        
+
         // Use robust evaluator for numerical safety checks
         let evaluator = RobustEvaluator::new();
         let (log_prob, gradient) = evaluator.evaluate_safely(model, &position)?;
@@ -248,17 +248,17 @@ impl HamiltonianState {
 }
 
 /// Result of evaluating a probabilistic model at a given position.
-/// 
+///
 /// Contains all computed values needed by NUTS: log probability,
 /// gradients for HMC dynamics, and constrained parameters for user presentation.
 #[derive(Debug, Clone)]
 pub struct ModelEvaluation {
     /// Log probability of the model at the given position
     pub log_prob: f64,
-    
+
     /// Gradient with respect to unconstrained parameters (includes Jacobian adjustment)
     pub gradient: ParameterVector,
-    
+
     /// Parameters transformed to constrained space for user presentation
     pub constrained_params: ParameterVector,
 }
@@ -272,7 +272,7 @@ pub struct ModelEvaluation {
 /// when parallel chain support is implemented.
 pub trait LogProbabilityModel: Send {
     /// Evaluate the model at the given unconstrained position.
-    /// 
+    ///
     /// Returns log probability, gradients, and constrained parameters
     /// in a single computation without redundant transforms.
     ///

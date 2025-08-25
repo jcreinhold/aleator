@@ -4,6 +4,7 @@
 //! with automatic differentiation support. It includes distributions, values,
 //! and execution context.
 
+pub mod config;
 pub mod context;
 pub mod distributions;
 pub mod errors;
@@ -12,6 +13,7 @@ pub mod types;
 pub mod values;
 
 // Re-export public API items only
+pub use config::CompilerConfig;
 pub use context::GradientContext;
 pub use errors::{AutodiffError, AutodiffResult};
 pub use gradient_computer::GradientComputer;

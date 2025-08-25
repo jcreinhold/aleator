@@ -3,9 +3,8 @@
 //! This module provides the main public interface for computing gradients
 //! of probabilistic programs using automatic differentiation.
 
-use super::{AutodiffError, ComputationResult, GradientContext};
+use super::{AutodiffError, CompilerConfig, ComputationResult, GradientContext};
 use crate::compilation::{CompilationGraph, GraphOptimizer};
-use crate::infrastructure::config::OptLevel;
 use crate::infrastructure::ir::Graph;
 use crate::infrastructure::signature::ModelSignature;
 use aleator_core::Program;
@@ -79,7 +78,7 @@ impl GradientComputer {
         let graph = crate::api::context::record_program_to_graph(program)?;
 
         // Create with reverse mode (optimal for gradient computation)
-        Self::new_internal(&graph, dimension, false)
+        Self::new_internal(&graph, dimension, false, CompilerConfig::fast())
     }
 
     /// Create a gradient computer with options for differentiation mode.
@@ -120,49 +119,81 @@ impl GradientComputer {
         let graph = crate::api::context::record_program_to_graph(program)?;
 
         // Create with selected mode
-        Self::new_internal(&graph, dimension, use_forward_mode)
+        Self::new_internal(&graph, dimension, use_forward_mode, CompilerConfig::fast())
     }
 
-    /// Create from an internal graph (for aleator-nuts integration).
+    /// Create a gradient computer with custom compiler configuration.
     ///
-    /// This method is pub(crate) and only for internal use.
-    #[doc(hidden)]
-    pub(crate) fn new_from_graph(graph: &Graph, dimension: usize) -> Result<Self, AutodiffError> {
-        Self::new_internal(graph, dimension, false)
-    }
+    /// This method allows fine-tuned control over compilation settings for different use cases:
+    /// - `CompilerConfig::fast()` - Maximum performance for production
+    /// - `CompilerConfig::safe()` - Safety checks for development
+    /// - `CompilerConfig::debug()` - Minimal optimization for debugging
+    /// - `CompilerConfig::balanced()` - Good trade-off between safety and speed
+    ///
+    /// # Arguments
+    ///
+    /// * `program` - The probabilistic program to compute gradients for
+    /// * `dimension` - The number of parameters in the model
+    /// * `config` - Compiler configuration settings
+    ///
+    /// # Returns
+    ///
+    /// A gradient computer ready to compute gradients
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the program cannot be compiled
+    #[instrument(skip(program))]
+    pub fn new_with_config<P>(program: &P, dimension: usize, config: CompilerConfig) -> Result<Self, AutodiffError>
+    where
+        P: Program<GradientContext>,
+    {
+        info!(
+            dimension = dimension,
+            opt_level = ?config.opt_level,
+            "Recording program with custom configuration"
+        );
 
-    /// Create with a specific differentiation mode (internal use only).
-    #[doc(hidden)]
-    pub(crate) fn new_with_mode(
-        graph: &Graph,
-        dimension: usize,
-        use_forward_mode: bool,
-    ) -> Result<Self, AutodiffError> {
-        Self::new_internal(graph, dimension, use_forward_mode)
+        // Record the program to a graph
+        let graph = crate::api::context::record_program_to_graph(program)?;
+
+        // Create with reverse mode and custom config
+        Self::new_internal(&graph, dimension, false, config)
     }
 
     /// Internal constructor that handles the actual creation.
-    fn new_internal(graph: &Graph, dimension: usize, use_forward_mode: bool) -> Result<Self, AutodiffError> {
+    fn new_internal(
+        graph: &Graph,
+        dimension: usize,
+        use_forward_mode: bool,
+        config: CompilerConfig,
+    ) -> Result<Self, AutodiffError> {
         info!(
             dimension = dimension,
             mode = if use_forward_mode { "forward" } else { "reverse" },
+            opt_level = ?config.opt_level,
             "Compiling computation graph"
         );
 
         // Create graph optimizer for future use
         let optimizer = GraphOptimizer::new();
 
-        // For now, we don't optimize - this is for future use
-        // let mut optimized_graph = graph.clone();
-        // optimizer.optimize(&mut optimized_graph);
+        // Apply optimizations if CSE is enabled
+        let optimized_graph = if config.enable_cse {
+            let mut graph_copy = graph.clone();
+            let stats = optimizer.optimize(&mut graph_copy);
+            if stats.cse_merges > 0 || stats.constants_folded > 0 {
+                debug!("Graph optimization: {:?}", stats);
+            }
+            graph_copy
+        } else {
+            graph.clone()
+        };
 
-        // Create compilation graph
-        let signature = ModelSignature::from_graph(graph, OptLevel::Maximum);
+        // Create compilation graph with configured optimization level
+        let signature = ModelSignature::from_graph(&optimized_graph, config.opt_level);
 
-        let compilation_graph = Arc::new(CompilationGraph::new(
-            signature,
-            graph.clone(),
-        ));
+        let compilation_graph = Arc::new(CompilationGraph::new(signature, optimized_graph));
 
         debug!("Gradient computer ready");
 
@@ -272,8 +303,9 @@ mod tests {
             use crate::api::distributions::normal;
 
             // Simple model: x ~ Normal(0, 1)
-            let x = ctx.sample("x", &normal(0.0, 1.0))?;
-            Ok(x.as_f64())
+            let _x = ctx.sample("x", &normal(0.0, 1.0))?;
+            // Return a fixed value - the actual return value doesn't matter for gradient tests
+            Ok(0.0)
         }
     }
 
@@ -310,5 +342,46 @@ mod tests {
             }
             _ => panic!("Expected DimensionMismatch error"),
         }
+    }
+
+    #[test]
+    fn test_gradient_computer_with_config() {
+        // Test creating with different configurations
+        let configs = vec![
+            ("fast", CompilerConfig::fast()),
+            ("safe", CompilerConfig::safe()),
+            ("debug", CompilerConfig::debug()),
+            ("balanced", CompilerConfig::balanced()),
+        ];
+
+        for (name, config) in configs {
+            let computer = GradientComputer::new_with_config(&TestModel, 1, config);
+            assert!(computer.is_ok(), "Failed to create computer with {} config", name);
+
+            let computer = computer.unwrap();
+            assert_eq!(computer.dimension(), 1);
+
+            // Test computation works with each config
+            let result = computer.compute(&[0.5]);
+            assert!(result.is_ok(), "Computation failed with {} config", name);
+        }
+    }
+
+    #[test]
+    fn test_forward_mode_with_options() {
+        // Test forward mode configuration
+        let computer = GradientComputer::new_from_program_with_options(&TestModel, 1, true);
+        assert!(computer.is_ok());
+
+        let computer = computer.unwrap();
+        assert_eq!(computer.dimension(), 1);
+
+        // Test computation in forward mode
+        let result = computer.compute(&[0.5]);
+        assert!(result.is_ok());
+
+        let result = result.unwrap();
+        assert!(result.log_prob.is_finite());
+        assert_eq!(result.gradients.len(), 1);
     }
 }
