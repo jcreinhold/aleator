@@ -16,7 +16,7 @@ pub mod values;
 pub use config::CompilerConfig;
 pub use context::GradientContext;
 pub use errors::{AutodiffError, AutodiffResult};
-pub use gradient_computer::GradientComputer;
+pub use gradient_computer::{GradientComputer, OptimizationReport, OptimizationSuggestions};
 pub use types::ComputationResult;
 pub use values::TrackedValue;
 

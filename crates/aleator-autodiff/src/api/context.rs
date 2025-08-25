@@ -782,8 +782,11 @@ impl GradientContext {
                 let total_log_prob = match dist_type {
                     "Normal" => {
                         // For Normal(μ,σ): use sufficient statistics (n, Σx, Σx²)
-                        let stats = crate::SufficientStats::from_normal_observations(values);
-                        if let crate::SufficientStats::Normal {
+                        let stats =
+                            crate::infrastructure::stats::sufficient_stats::SufficientStats::from_normal_observations(
+                                values,
+                            );
+                        if let crate::infrastructure::stats::sufficient_stats::SufficientStats::Normal {
                             count,
                             sum,
                             sum_of_squares,
@@ -807,8 +810,11 @@ impl GradientContext {
                     }
                     "Gamma" => {
                         // For Gamma(α,β): use sufficient statistics (n, Σx, Σlog(x))
-                        let stats = crate::SufficientStats::from_gamma_observations(values);
-                        if let crate::SufficientStats::Gamma {
+                        let stats =
+                            crate::infrastructure::stats::sufficient_stats::SufficientStats::from_gamma_observations(
+                                values,
+                            );
+                        if let crate::infrastructure::stats::sufficient_stats::SufficientStats::Gamma {
                             count,
                             sum,
                             sum_of_logs,
@@ -833,8 +839,11 @@ impl GradientContext {
                     }
                     "Beta" => {
                         // For Beta(α,β): use sufficient statistics (n, Σlog(x), Σlog(1-x))
-                        let stats = crate::SufficientStats::from_beta_observations(values);
-                        if let crate::SufficientStats::Beta {
+                        let stats =
+                            crate::infrastructure::stats::sufficient_stats::SufficientStats::from_beta_observations(
+                                values,
+                            );
+                        if let crate::infrastructure::stats::sufficient_stats::SufficientStats::Beta {
                             count,
                             sum_of_logs,
                             sum_of_log_complements,
@@ -861,8 +870,12 @@ impl GradientContext {
                     }
                     "Bernoulli" => {
                         // For Bernoulli(p): use sufficient statistics (n, successes)
-                        let stats = crate::SufficientStats::from_bernoulli_observations(values);
-                        if let crate::SufficientStats::Bernoulli { count, successes } = stats {
+                        let stats = crate::infrastructure::stats::sufficient_stats::SufficientStats::from_bernoulli_observations(values);
+                        if let crate::infrastructure::stats::sufficient_stats::SufficientStats::Bernoulli {
+                            count,
+                            successes,
+                        } = stats
+                        {
                             let p = info.params[0].as_f64();
 
                             // Batch likelihood: successes*log(p) + (n-successes)*log(1-p)
@@ -876,8 +889,11 @@ impl GradientContext {
                     }
                     "Uniform" => {
                         // For Uniform(a,b): check all values are in bounds, then -n*log(b-a)
-                        let stats = crate::SufficientStats::from_uniform_observations(values);
-                        if let crate::SufficientStats::Uniform {
+                        let stats =
+                            crate::infrastructure::stats::sufficient_stats::SufficientStats::from_uniform_observations(
+                                values,
+                            );
+                        if let crate::infrastructure::stats::sufficient_stats::SufficientStats::Uniform {
                             count,
                             min_observed,
                             max_observed,
