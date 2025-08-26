@@ -191,9 +191,10 @@ impl GraphOptimizer {
             }
         }
 
-        // Apply replacements using safe API
+        // Apply replacements by updating nodes in place
         for (id, value) in replacements {
-            graph.replace_nodes(&[id], Node::Constant(value));
+            // Update the node in place to preserve its ID
+            graph.update_node_in_place(id, Node::Constant(value));
         }
 
         folded
@@ -300,9 +301,9 @@ impl GraphOptimizer {
             }
         }
 
-        // Apply simplifications using replace_nodes API
+        // Apply simplifications by updating nodes in place
         for (id, new_node) in updates {
-            graph.replace_nodes(&[id], new_node);
+            graph.update_node_in_place(id, new_node);
         }
 
         simplifications
@@ -376,9 +377,9 @@ impl GraphOptimizer {
             }
         }
 
-        // Apply reductions using replace_nodes API
+        // Apply reductions by updating nodes in place
         for (id, new_node) in updates {
-            graph.replace_nodes(&[id], new_node);
+            graph.update_node_in_place(id, new_node);
         }
 
         reductions

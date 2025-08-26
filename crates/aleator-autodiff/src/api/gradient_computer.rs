@@ -217,6 +217,14 @@ impl GradientComputer {
         if stats.total_optimizations() > 0 {
             debug!("Graph optimization applied: {:?}", stats);
         }
+
+        // Validate the optimized graph before passing it to compilation
+        if let Err(e) = graph_copy.validate() {
+            return Err(AutodiffError::Compilation(format!(
+                "Graph invalid after optimization: {e}"
+            )));
+        }
+
         let optimized_graph = graph_copy;
 
         // Create compilation graph with configured optimization level

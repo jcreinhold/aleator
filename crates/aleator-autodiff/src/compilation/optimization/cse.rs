@@ -136,7 +136,20 @@ impl CommonSubexpressionEliminator {
 
     /// Get the canonical ID for a node (following replacement chain).
     fn get_canonical_id(&self, id: NodeId) -> NodeId {
-        self.replacements.get(&id).copied().unwrap_or(id)
+        // Follow the chain of replacements to find the ultimate canonical node
+        let mut current = id;
+        let mut visited = std::collections::HashSet::new();
+
+        while let Some(&replacement) = self.replacements.get(&current) {
+            // Detect cycles in replacement chain (shouldn't happen but let's be safe)
+            if !visited.insert(current) {
+                // Cycle detected, return original ID
+                return id;
+            }
+            current = replacement;
+        }
+
+        current
     }
 
     /// Check if an operation is commutative.
@@ -167,11 +180,15 @@ impl CommonSubexpressionEliminator {
 
     /// Rewrite the graph to use canonical nodes.
     fn rewrite_graph(&self, graph: &mut Graph) {
-        // Update all operation inputs to use canonical nodes
-        // Update all operation inputs to use canonical nodes
+        // First, update all operation inputs to use canonical nodes
         // We need to collect the updates first, then apply them
         let mut updates = Vec::new();
         for (id, node) in graph.nodes() {
+            // Skip nodes that are going to be removed
+            if self.replacements.contains_key(&id) {
+                continue;
+            }
+
             if let Node::Operation { op, inputs } = node {
                 let canonical_inputs: Vec<_> = inputs.iter().map(|&input| self.get_canonical_id(input)).collect();
 
@@ -188,22 +205,28 @@ impl CommonSubexpressionEliminator {
             }
         }
 
-        // Apply updates
+        // Apply updates using the new update_node_in_place method
         for (id, new_node) in updates {
-            graph.replace_nodes(&[id], new_node);
+            graph.update_node_in_place(id, new_node);
         }
 
-        // Remove duplicate nodes using the safe removal method
-        for &duplicate_id in self.replacements.keys() {
-            // Transfer dependents to the canonical node before removal
-            // Transfer of dependents is now handled internally by remove_node
-            // The graph maintains consistency automatically
-
-            // Use the safe remove_node method which handles all cleanup
-            graph.remove_node(duplicate_id);
+        // Validate that we haven't created any broken references before removing nodes
+        #[cfg(debug_assertions)]
+        {
+            for (id, node) in graph.nodes() {
+                for &input_id in node.inputs() {
+                    // Check if this input is going to be removed
+                    if self.replacements.contains_key(&input_id) {
+                        let canonical_id = self.get_canonical_id(input_id);
+                        panic!(
+                            "CSE bug: Node {id:?} references {input_id:?} which will be removed (should reference {canonical_id:?} instead)"
+                        );
+                    }
+                }
+            }
         }
 
-        // Update pattern outputs if needed
+        // Update pattern outputs before removing nodes
         use crate::infrastructure::ir::ComputationPattern;
         match &mut graph.pattern {
             ComputationPattern::DirectOutput { output_node } => {
@@ -213,7 +236,19 @@ impl CommonSubexpressionEliminator {
                 for term in log_pdf_terms.iter_mut() {
                     *term = self.get_canonical_id(*term);
                 }
+                // Remove duplicate terms
+                log_pdf_terms.retain(|&id| !self.replacements.contains_key(&id));
             }
+        }
+
+        // Now remove duplicate nodes
+        for &duplicate_id in self.replacements.keys() {
+            trace!(
+                "CSE: Removing duplicate node {:?}, replaced by {:?}",
+                duplicate_id,
+                self.replacements.get(&duplicate_id)
+            );
+            graph.remove_node(duplicate_id);
         }
     }
 }

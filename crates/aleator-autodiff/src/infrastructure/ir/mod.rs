@@ -327,6 +327,10 @@ impl Graph {
         // Remove the node itself
         self.nodes.remove(&id);
 
+        // Remove debug name in debug builds
+        #[cfg(debug_assertions)]
+        self.debug_names.remove(&id);
+
         // Get and remove dependencies
         let _node_deps = self.dependencies.remove(&id);
 
@@ -441,6 +445,37 @@ impl Graph {
         required
     }
 
+    /// Update a node in place without changing its ID.
+    ///
+    /// This is useful for optimization passes that need to update node inputs
+    /// without creating new nodes.
+    pub fn update_node_in_place(&mut self, id: NodeId, new_node: Node) {
+        if let Some(existing) = self.nodes.get_mut(&id) {
+            // Update dependencies based on the new node
+            if let Some(old_deps) = self.dependencies.remove(&id) {
+                // Remove this node from old dependencies' dependents
+                for dep in old_deps {
+                    if let Some(dependents) = self.dependents.get_mut(&dep) {
+                        dependents.retain(|&d| d != id);
+                    }
+                }
+            }
+
+            // Set the new node
+            *existing = new_node;
+
+            // Add new dependencies
+            let new_deps = existing.inputs().to_vec();
+            if !new_deps.is_empty() {
+                self.dependencies.insert(id, new_deps.clone());
+                // Add this node to new dependencies' dependents
+                for dep in new_deps {
+                    self.dependents.entry(dep).or_default().push(id);
+                }
+            }
+        }
+    }
+
     /// Replace multiple nodes with a single new node.
     ///
     /// This is the primary API for optimization passes that merge nodes.
@@ -487,7 +522,17 @@ impl Graph {
         // Collect nodes to merge
         let nodes_to_merge: Result<Vec<_>, _> = ids
             .iter()
-            .map(|&id| self.nodes.get(&id).ok_or(GraphError::MissingOutput(id)))
+            .map(|&id| {
+                self.nodes.get(&id).ok_or_else(|| {
+                    #[cfg(debug_assertions)]
+                    {
+                        let name = self.debug_names.get(&id).cloned();
+                        GraphError::MissingOutput(id, name)
+                    }
+                    #[cfg(not(debug_assertions))]
+                    GraphError::MissingOutput(id)
+                })
+            })
             .collect();
 
         let nodes_to_merge = nodes_to_merge?;
@@ -508,6 +553,13 @@ impl Graph {
         for (id, node) in &self.nodes {
             for &input_id in node.inputs() {
                 if !self.nodes.contains_key(&input_id) {
+                    #[cfg(debug_assertions)]
+                    {
+                        let from_name = self.debug_names.get(id).cloned();
+                        let to_name = self.debug_names.get(&input_id).cloned();
+                        return Err(GraphError::MissingNode(*id, input_id, from_name, to_name));
+                    }
+                    #[cfg(not(debug_assertions))]
                     return Err(GraphError::MissingNode(*id, input_id));
                 }
             }
@@ -517,12 +569,24 @@ impl Graph {
         match &self.pattern {
             ComputationPattern::DirectOutput { output_node } => {
                 if !self.nodes.contains_key(output_node) {
+                    #[cfg(debug_assertions)]
+                    {
+                        let name = self.debug_names.get(output_node).cloned();
+                        return Err(GraphError::MissingOutput(*output_node, name));
+                    }
+                    #[cfg(not(debug_assertions))]
                     return Err(GraphError::MissingOutput(*output_node));
                 }
             }
             ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
                 for &term_id in log_pdf_terms {
                     if !self.nodes.contains_key(&term_id) {
+                        #[cfg(debug_assertions)]
+                        {
+                            let name = self.debug_names.get(&term_id).cloned();
+                            return Err(GraphError::MissingOutput(term_id, name));
+                        }
+                        #[cfg(not(debug_assertions))]
                         return Err(GraphError::MissingOutput(term_id));
                     }
                 }
@@ -545,8 +609,16 @@ pub enum GraphError {
     /// Graph contains a cycle.
     CyclicDependency,
     /// Referenced node doesn't exist.
+    /// In debug builds, includes debug names if available.
+    #[cfg(debug_assertions)]
+    MissingNode(NodeId, NodeId, Option<String>, Option<String>), // (from_id, to_id, from_name, to_name)
+    #[cfg(not(debug_assertions))]
     MissingNode(NodeId, NodeId),
     /// Output node doesn't exist.
+    /// In debug builds, includes debug name if available.
+    #[cfg(debug_assertions)]
+    MissingOutput(NodeId, Option<String>), // (id, debug_name)
+    #[cfg(not(debug_assertions))]
     MissingOutput(NodeId),
     /// Invalid operation.
     #[allow(dead_code)] // Reserved for future validation features
@@ -557,7 +629,32 @@ impl fmt::Display for GraphError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::CyclicDependency => write!(f, "Graph contains a cycle"),
+            #[cfg(debug_assertions)]
+            Self::MissingNode(from, to, from_name, to_name) => match (from_name.as_deref(), to_name.as_deref()) {
+                (Some(from_str), Some(to_str)) => {
+                    write!(
+                        f,
+                        "Node {from_str} (id={from:?}) references missing node {to_str} (id={to:?})"
+                    )
+                }
+                (Some(from_str), None) => {
+                    write!(f, "Node {from_str} (id={from:?}) references missing node {to:?}")
+                }
+                (None, Some(to_str)) => {
+                    write!(f, "Node {from:?} references missing node {to_str} (id={to:?})")
+                }
+                (None, None) => {
+                    write!(f, "Node {from:?} references missing node {to:?}")
+                }
+            },
+            #[cfg(not(debug_assertions))]
             Self::MissingNode(from, to) => write!(f, "Node {from:?} references missing node {to:?}"),
+            #[cfg(debug_assertions)]
+            Self::MissingOutput(id, name) => match name.as_deref() {
+                Some(node_str) => write!(f, "Output node {node_str} (id={id:?}) doesn't exist"),
+                None => write!(f, "Output node {id:?} doesn't exist"),
+            },
+            #[cfg(not(debug_assertions))]
             Self::MissingOutput(id) => write!(f, "Output node {id:?} doesn't exist"),
             Self::InvalidOperation(msg) => write!(f, "Invalid operation: {msg}"),
         }
@@ -867,6 +964,14 @@ mod tests {
         let result = graph.validate();
         assert!(result.is_err());
 
+        #[cfg(debug_assertions)]
+        if let Err(GraphError::MissingNode(from, to, _, _)) = result {
+            assert_eq!(from, c);
+            assert_eq!(to, b);
+        } else {
+            panic!("Expected MissingNode error");
+        }
+        #[cfg(not(debug_assertions))]
         if let Err(GraphError::MissingNode(from, to)) = result {
             assert_eq!(from, c);
             assert_eq!(to, b);
