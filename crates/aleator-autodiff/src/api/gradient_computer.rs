@@ -140,6 +140,7 @@ impl GradientComputer {
             algebraic_simplification: config.enable_cse,
             strength_reduction: config.enable_cse,
             batch_operations: config.enable_batch_ops,
+            marginalize_discrete: config.enable_cse, // Enable with CSE optimizations
         };
 
         // Create graph optimizer with the configured settings
@@ -359,7 +360,8 @@ impl GradientComputer {
             common_subexpression_elimination: false, // CSE can interfere with batch ops
             algebraic_simplification: true,
             strength_reduction: true,
-            batch_operations: true, // Enable batch operations for better performance
+            batch_operations: true,     // Enable batch operations for better performance
+            marginalize_discrete: true, // Enable discrete marginalization
         };
 
         // Apply optimization (this uses the stored optimizer field)

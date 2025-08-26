@@ -17,19 +17,28 @@ pub struct ConjugacyDatabase {
 
 /// Key for identifying conjugate patterns in the database.
 #[derive(Debug, Clone, Hash, Eq, PartialEq)]
-enum ConjugatePatternKey {
+pub enum ConjugatePatternKey {
     BetaBinomial,
     GammaPoisson,
     BetaGeometric,
     DirichletCategorical,
-    GammaNormal,          // Future: Normal likelihood with Gamma precision
-    BetaNegativeBinomial, // Future: NegativeBinomial with Beta success probability
+    InverseGammaNormal,
+    /// Future: Normal likelihood with Gamma precision.
+    /// This pattern arises in hierarchical models with unknown variance.
+    #[allow(dead_code)]
+    GammaNormal,
+    /// Future: `NegativeBinomial` with Beta success probability.
+    /// Useful for overdispersed count data with uncertainty in the success probability.
+    #[allow(dead_code)]
+    BetaNegativeBinomial,
 }
 
 /// Rule for performing analytical marginalization.
 #[derive(Debug, Clone)]
 pub struct MarginalizationRule {
-    /// Function that creates the marginalized node
+    /// Function that creates the marginalized node.
+    /// Will be used when JIT compiler integration is complete.
+    #[allow(dead_code)]
     pub transformation: MarginalizationTransform,
     /// Expected computational cost (relative scale)
     pub computational_cost: usize,
@@ -55,13 +64,19 @@ pub struct MarginalizationContext {
 /// Numerical stability classification for marginalization rules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NumericalStability {
-    /// Very stable across all parameter ranges
+    /// Very stable across all parameter ranges.
+    /// Will be used when implementing actual marginalized distributions.
+    #[allow(dead_code)]
     Excellent,
     /// Stable for typical parameter ranges
     Good,
-    /// May have issues with extreme parameters
+    /// May have issues with extreme parameters.
+    /// Will be used for distributions with numerical challenges.
+    #[allow(dead_code)]
     Moderate,
-    /// Requires careful numerical handling
+    /// Requires careful numerical handling.
+    /// Will be used for distributions prone to overflow/underflow.
+    #[allow(dead_code)]
     Poor,
 }
 
@@ -90,6 +105,8 @@ impl ConjugacyDatabase {
     }
 
     /// Check if a conjugate pattern is supported.
+    /// Future use: Query supported patterns before attempting marginalization.
+    #[allow(dead_code)]
     pub fn is_supported(&self, pattern: &ConjugatePattern) -> bool {
         let key = Self::pattern_to_key(pattern);
         self.patterns.contains_key(&key)
@@ -145,10 +162,20 @@ impl ConjugacyDatabase {
             },
         );
 
+        // InverseGamma-Normal conjugacy
+        self.patterns.insert(
+            ConjugatePatternKey::InverseGammaNormal,
+            MarginalizationRule {
+                transformation: create_inverse_gamma_normal_marginalization,
+                computational_cost: 20, // Requires Student-t computation
+                numerical_stability: NumericalStability::Good,
+                description: "InverseGamma(α,β) + Normal(μ,σ²) → StudentT(df=2α, loc=μ, scale=√(β/α))".to_string(),
+            },
+        );
+
         // Future patterns can be added here:
         // - Dirichlet-Categorical
         // - Gamma-Normal (precision)
-        // - InverseGamma-Normal (variance)
         // - Wishart-MultivariateNormal
     }
 
@@ -159,6 +186,7 @@ impl ConjugacyDatabase {
             ConjugatePattern::GammaPoisson { .. } => ConjugatePatternKey::GammaPoisson,
             ConjugatePattern::BetaGeometric { .. } => ConjugatePatternKey::BetaGeometric,
             ConjugatePattern::DirichletCategorical { .. } => ConjugatePatternKey::DirichletCategorical,
+            ConjugatePattern::InverseGammaNormal { .. } => ConjugatePatternKey::InverseGammaNormal,
         }
     }
 }
@@ -232,6 +260,33 @@ fn create_beta_geometric_marginalization(ctx: &MarginalizationContext) -> Option
         Some(Node::Operation {
             op: OpType::BetaGeometricLogPmf,
             inputs: vec![x, alpha, beta],
+        })
+    } else {
+        None
+    }
+}
+
+/// Create an InverseGamma-Normal marginalized distribution (Student-t).
+///
+/// Mathematical formula:
+/// The marginalization of σ² ~ InverseGamma(α, β) and x | σ² ~ Normal(μ, σ²)
+/// results in x ~ StudentT(df=2α, loc=μ, scale=√(β/α))
+fn create_inverse_gamma_normal_marginalization(ctx: &MarginalizationContext) -> Option<Node> {
+    if ctx.prior_params.len() >= 2 && !ctx.likelihood_params.is_empty() {
+        // prior_params: [α, β] from InverseGamma(α, β)
+        // likelihood_params: [μ] from Normal(x | μ, σ²)
+        // observation: x
+
+        let alpha = ctx.prior_params[0];
+        let beta = ctx.prior_params[1];
+        let mu = ctx.likelihood_params[0];
+        let x = ctx.observation;
+
+        // Student-t parameters: df = 2α, loc = μ, scale² = β/α
+        // Note: We pass the parameters directly - the JIT compiler will handle the computation
+        Some(Node::Operation {
+            op: OpType::StudentTMarginalLogPdf,
+            inputs: vec![x, alpha, mu, beta], // x, α (for df=2α), μ, β (for scale²=β/α)
         })
     } else {
         None
@@ -326,6 +381,33 @@ pub fn create_marginalization_context(
         ConjugatePattern::DirichletCategorical { .. } => {
             // More complex vector case - not implemented yet
             None
+        }
+
+        ConjugatePattern::InverseGammaNormal { .. } => {
+            if let (
+                Node::Operation {
+                    inputs: prior_inputs, ..
+                },
+                Node::Operation {
+                    inputs: likelihood_inputs,
+                    ..
+                },
+            ) = (prior_node, likelihood_node)
+            {
+                if prior_inputs.len() >= 3 && likelihood_inputs.len() >= 3 {
+                    // InverseGamma: [σ², α, β], Normal: [x, μ, σ]
+                    // Note: The σ in Normal comes from sqrt(σ²) where σ² ~ InverseGamma
+                    Some(MarginalizationContext {
+                        prior_params: vec![prior_inputs[1], prior_inputs[2]], // α, β
+                        likelihood_params: vec![likelihood_inputs[1]],        // μ
+                        observation: likelihood_inputs[0],                    // x
+                    })
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
         }
     }
 }
@@ -431,81 +513,4 @@ mod tests {
         assert_eq!(ctx.likelihood_params, vec![NodeId(4)]); // n
         assert_eq!(ctx.observation, NodeId(0)); // x
     }
-}
-
-/// Documentation of supported conjugate pairs and their mathematical formulations.
-pub mod documentation {
-    //! Mathematical documentation for supported conjugate patterns.
-
-    /// # Beta-Binomial Conjugacy
-    ///
-    /// ## Prior
-    /// p ~ Beta(α, β)
-    ///
-    /// ## Likelihood  
-    /// x | p ~ Binomial(n, p)
-    ///
-    /// ## Marginal (Compound Distribution)
-    /// x ~ BetaBinomial(α, β, n)
-    ///
-    /// ### Probability Mass Function
-    /// ```text
-    /// P(x | α, β, n) = C(n,x) × B(x+α, n-x+β) / B(α,β)
-    /// ```
-    /// where:
-    /// - C(n,x) = n! / (x!(n-x)!) is the binomial coefficient
-    /// - B(a,b) = Γ(a)Γ(b)/Γ(a+b) is the Beta function
-    ///
-    /// ### Log Probability Mass Function
-    /// ```text  
-    /// log P(x | α, β, n) = log_gamma(n+1) - log_gamma(x+1) - log_gamma(n-x+1)
-    ///                    + log_gamma(x+α) + log_gamma(n-x+β) - log_gamma(n+α+β)
-    ///                    - log_gamma(α) - log_gamma(β) + log_gamma(α+β)
-    /// ```
-    pub const BETA_BINOMIAL_FORMULA: &str = r"
-    P(x | α, β, n) = C(n,x) × B(x+α, n-x+β) / B(α,β)
-    ";
-
-    /// # Gamma-Poisson Conjugacy
-    ///
-    /// ## Prior
-    /// λ ~ Gamma(α, β)
-    ///
-    /// ## Likelihood
-    /// x | λ ~ Poisson(λ)
-    ///
-    /// ## Marginal (Compound Distribution)
-    /// x ~ NegativeBinomial(r=α, p=β/(1+β))
-    ///
-    /// ### Probability Mass Function
-    /// ```text
-    /// P(x | α, β) = Γ(x+α) / (Γ(α) × x!) × (β/(1+β))^α × (1/(1+β))^x
-    /// ```
-    ///
-    /// ### Alternative Parameterization
-    /// Using the standard NegativeBinomial(r, p) parameterization:
-    /// - r = α (shape parameter)
-    /// - p = β/(1+β) (success probability)
-    pub const GAMMA_POISSON_FORMULA: &str = r"
-    P(x | α, β) = Γ(x+α) / (Γ(α) × x!) × (β/(1+β))^α × (1/(1+β))^x
-    ";
-
-    /// # Beta-Geometric Conjugacy
-    ///
-    /// ## Prior
-    /// p ~ Beta(α, β)
-    ///
-    /// ## Likelihood
-    /// x | p ~ Geometric(p)  [number of trials until first success]
-    ///
-    /// ## Marginal (Compound Distribution)
-    /// x ~ BetaGeometric(α, β)
-    ///
-    /// ### Probability Mass Function
-    /// ```text
-    /// P(x | α, β) = B(α+1, β+x-1) / B(α, β)  for x = 1, 2, 3, ...
-    /// ```
-    pub const BETA_GEOMETRIC_FORMULA: &str = r"
-    P(x | α, β) = B(α+1, β+x-1) / B(α, β)  for x = 1, 2, 3, ...
-    ";
 }

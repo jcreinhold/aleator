@@ -33,7 +33,9 @@ pub struct MarginalizationOpportunity {
     pub support_size: Option<usize>,
     /// Computational complexity of marginalization
     pub complexity: MarginalizationComplexity,
-    /// Nodes affected by this marginalization
+    /// Nodes affected by this marginalization.
+    /// Future use: Track dependencies for optimization ordering and debugging.
+    #[allow(dead_code)]
     pub affected_nodes: Vec<NodeId>,
     /// Pattern type for conjugacy matching
     pub pattern: Option<ConjugatePattern>,
@@ -66,11 +68,16 @@ pub enum ConjugatePattern {
     },
     /// Beta prior with Geometric likelihood
     BetaGeometric { beta_node: NodeId, geometric_node: NodeId },
+    /// `InverseGamma` prior with Normal likelihood (variance parameterization)
+    InverseGammaNormal {
+        inverse_gamma_node: NodeId,
+        normal_node: NodeId,
+    },
 }
 
 /// Analysis statistics for reporting and debugging.
 #[derive(Debug, Default)]
-struct AnalysisStats {
+pub struct AnalysisStats {
     total_nodes: usize,
     discrete_nodes: usize,
     trivial_opportunities: usize,
@@ -136,6 +143,8 @@ impl DiscreteVariableAnalyzer {
     }
 
     /// Get the set of discrete nodes.
+    /// Future use: Debugging marginalization passes and understanding graph structure.
+    #[allow(dead_code)]
     pub fn discrete_nodes(&self) -> &FxHashSet<NodeId> {
         &self.discrete_nodes
     }
@@ -146,6 +155,8 @@ impl DiscreteVariableAnalyzer {
     }
 
     /// Get analysis statistics.
+    /// Future use: Performance monitoring and optimization pass reporting.
+    #[allow(dead_code)]
     pub fn stats(&self) -> &AnalysisStats {
         &self.analysis_stats
     }
@@ -193,6 +204,7 @@ impl DiscreteVariableAnalyzer {
         // Collect patterns first to avoid borrowing conflicts
         let mut patterns_found = Vec::new();
 
+        // Check discrete distributions for conjugate patterns
         for opportunity in &self.marginalization_opportunities {
             if let Some(pattern) = self.find_conjugate_pattern(opportunity.discrete_node, graph) {
                 debug!(
@@ -203,7 +215,31 @@ impl DiscreteVariableAnalyzer {
             }
         }
 
-        // Apply patterns to opportunities
+        // Also check continuous distributions for conjugate patterns (e.g., InverseGamma-Normal)
+        for (node_id, node) in graph.nodes() {
+            if let Node::Operation {
+                op: OpType::NormalLogPdf,
+                ..
+            } = node
+                && let Some(pattern) = self.find_conjugate_pattern(node_id, graph) {
+                    debug!(
+                        "Found continuous conjugate pattern: {:?} for node {:?}",
+                        pattern, node_id
+                    );
+                    // Create an opportunity for continuous marginalization
+                    let opportunity = MarginalizationOpportunity {
+                        discrete_node: node_id, // Using the Normal node as the "marginalized" node
+                        complexity: MarginalizationComplexity::Moderate,
+                        support_size: None,
+                        affected_nodes: vec![],
+                        pattern: Some(pattern.clone()),
+                    };
+                    self.marginalization_opportunities.push(opportunity);
+                    self.analysis_stats.conjugate_patterns += 1;
+                }
+        }
+
+        // Apply patterns to opportunities for discrete patterns
         for (discrete_node, pattern) in patterns_found {
             for opportunity in &mut self.marginalization_opportunities {
                 if opportunity.discrete_node == discrete_node {
@@ -373,9 +409,9 @@ impl DiscreteVariableAnalyzer {
         continuous_deps
     }
 
-    /// Try to find a conjugate pattern for a discrete distribution.
-    fn find_conjugate_pattern(&self, discrete_node: NodeId, graph: &Graph) -> Option<ConjugatePattern> {
-        if let Some(Node::Operation { op, inputs }) = graph.get_node(discrete_node) {
+    /// Try to find a conjugate pattern for a distribution.
+    fn find_conjugate_pattern(&self, node_id: NodeId, graph: &Graph) -> Option<ConjugatePattern> {
+        if let Some(Node::Operation { op, inputs }) = graph.get_node(node_id) {
             match op {
                 OpType::BinomialLogPmf => {
                     // Look for Beta prior on the probability parameter
@@ -384,7 +420,7 @@ impl DiscreteVariableAnalyzer {
                         if let Some(beta_node) = self.find_beta_prior(p_param, graph) {
                             return Some(ConjugatePattern::BetaBinomial {
                                 beta_node,
-                                binomial_node: discrete_node,
+                                binomial_node: node_id,
                             });
                         }
                     }
@@ -397,9 +433,31 @@ impl DiscreteVariableAnalyzer {
                         if let Some(gamma_node) = self.find_gamma_prior(lambda_param, graph) {
                             return Some(ConjugatePattern::GammaPoisson {
                                 gamma_node,
-                                poisson_node: discrete_node,
+                                poisson_node: node_id,
                             });
                         }
+                    }
+                }
+
+                OpType::NormalLogPdf => {
+                    // Look for InverseGamma prior on the variance parameter
+                    // Normal(x, mean, std) where std = sqrt(variance)
+                    if inputs.len() >= 3 {
+                        let std_param = inputs[2]; // normal(x, mean, std)
+                        // Check if std comes from a sqrt operation
+                        if let Some(Node::Operation {
+                            op: OpType::Sqrt,
+                            inputs: sqrt_inputs,
+                        }) = graph.get_node(std_param)
+                            && !sqrt_inputs.is_empty() {
+                                let variance_param = sqrt_inputs[0];
+                                if let Some(inverse_gamma_node) = self.find_inverse_gamma_prior(variance_param, graph) {
+                                    return Some(ConjugatePattern::InverseGammaNormal {
+                                        inverse_gamma_node,
+                                        normal_node: node_id,
+                                    });
+                                }
+                            }
                     }
                 }
 
@@ -416,7 +474,7 @@ impl DiscreteVariableAnalyzer {
                         if let Some(beta_node) = self.find_beta_prior(p_param, graph) {
                             return Some(ConjugatePattern::BetaGeometric {
                                 beta_node,
-                                geometric_node: discrete_node,
+                                geometric_node: node_id,
                             });
                         }
                     }
@@ -439,6 +497,12 @@ impl DiscreteVariableAnalyzer {
     fn find_gamma_prior(&self, param_node: NodeId, graph: &Graph) -> Option<NodeId> {
         // Traverse backwards to find if this parameter comes from a Gamma distribution
         self.find_distribution_source(param_node, &OpType::GammaLogPdf, graph)
+    }
+
+    /// Look for an `InverseGamma` distribution node that generates the given parameter.
+    fn find_inverse_gamma_prior(&self, param_node: NodeId, graph: &Graph) -> Option<NodeId> {
+        // Traverse backwards to find if this parameter comes from an InverseGamma distribution
+        self.find_distribution_source(param_node, &OpType::InverseGammaLogPdf, graph)
     }
 
     /// Find the source distribution for a parameter by traversing backwards.

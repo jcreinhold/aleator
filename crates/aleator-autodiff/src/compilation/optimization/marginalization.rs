@@ -33,7 +33,7 @@ struct MarginalizationPattern {
 
 /// Statistics about marginalization transformations performed.
 #[derive(Debug, Default)]
-struct TransformationStats {
+pub struct TransformationStats {
     total_opportunities: usize,
     transformed_nodes: usize,
     cached_transformations: usize,
@@ -159,6 +159,10 @@ impl MarginalizationCompiler {
                     // Not implemented yet - more complex vector operations
                     None
                 }
+                ConjugatePattern::InverseGammaNormal {
+                    inverse_gamma_node,
+                    normal_node,
+                } => self.marginalize_inverse_gamma_normal(*inverse_gamma_node, *normal_node, graph),
             }
         } else {
             // Try generic marginalization for simple cases
@@ -287,6 +291,52 @@ impl MarginalizationCompiler {
         None
     }
 
+    /// Marginalize InverseGamma-Normal conjugate pair analytically.
+    ///
+    /// InverseGamma(α, β) + Normal(μ, σ²) → StudentT(df=2α, loc=μ, scale=√(β/α))
+    fn marginalize_inverse_gamma_normal(
+        &mut self,
+        inverse_gamma_node: NodeId,
+        normal_node: NodeId,
+        graph: &Graph,
+    ) -> Option<Node> {
+        let inverse_gamma = graph.get_node(inverse_gamma_node)?;
+        let normal = graph.get_node(normal_node)?;
+
+        if let (
+            Node::Operation {
+                op: OpType::InverseGammaLogPdf,
+                inputs: ig_inputs,
+            },
+            Node::Operation {
+                op: OpType::NormalLogPdf,
+                inputs: normal_inputs,
+            },
+        ) = (inverse_gamma, normal)
+            && ig_inputs.len() >= 3
+            && normal_inputs.len() >= 3
+        {
+            // InverseGamma: [σ², α, β]
+            // Normal: [x, μ, σ] where σ = sqrt(σ²)
+            let x = normal_inputs[0];
+            let mu = normal_inputs[1];
+            let alpha = ig_inputs[1];
+            let beta = ig_inputs[2];
+
+            // Create marginalized Student-t distribution
+            // StudentT(x, α, μ, β) where the JIT compiler will compute df=2α and scale=√(β/α)
+            let marginalized = Node::Operation {
+                op: OpType::StudentTMarginalLogPdf,
+                inputs: vec![x, alpha, mu, beta],
+            };
+
+            self.transformation_stats.transformed_nodes += 1;
+            return Some(marginalized);
+        }
+
+        None
+    }
+
     /// Try generic marginalization for simple discrete distributions.
     fn try_generic_marginalization(&self, opportunity: &MarginalizationOpportunity, graph: &Graph) -> Option<Node> {
         if opportunity.complexity == MarginalizationComplexity::Trivial {
@@ -372,6 +422,8 @@ impl Default for MarginalizationCompiler {
 // We need to extend OpType with marginalized distribution operations
 impl OpType {
     /// Check if this is a marginalized distribution operation.
+    /// Future use: Prevent double-marginalization in optimization passes.
+    #[allow(dead_code)]
     pub fn is_marginalized_distribution(&self) -> bool {
         matches!(
             self,

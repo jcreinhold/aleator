@@ -198,6 +198,12 @@ pub enum OpType {
     /// Used as placeholder for marginalized Bernoulli terms
     BernoulliMarginalLogProb,
 
+    // Marginalized continuous distributions (analytical conjugate pairs)
+    /// Student-t marginalized distribution log-pdf: inputs = [x, df, loc, `scale_squared`]
+    /// Result of marginalizing σ² ~ InverseGamma(α, β) from Normal(x | μ, σ²)
+    /// This produces a Student-t(x | df=2α, loc=μ, scale=√(β/α))
+    StudentTMarginalLogPdf,
+
     // Factor operations
     /// Factor: Direct log probability contribution
     /// This operation adds its input value directly to the total log probability
@@ -293,6 +299,9 @@ impl OpType {
             Self::GammaPoissonMarginalLogPmf => 3, // x, alpha, beta
             Self::BetaGeometricLogPmf => 3,        // x, alpha, beta
             Self::BernoulliMarginalLogProb => 1,   // p
+
+            // Marginalized continuous distributions
+            Self::StudentTMarginalLogPdf => 4, // x, df, loc, scale_squared
         }
     }
 }

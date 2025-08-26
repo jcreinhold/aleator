@@ -255,6 +255,9 @@ fn hash_op_type(op: &OpType, hasher: &mut impl Hasher) {
         OpType::BetaGeometricLogPmf => "beta_geometric_pmf".hash(hasher),
         OpType::BernoulliMarginalLogProb => "bernoulli_marginal_prob".hash(hasher),
 
+        // Marginalized continuous distributions
+        OpType::StudentTMarginalLogPdf => "student_t_marginal_pdf".hash(hasher),
+
         // Special operations
         OpType::Factor => "factor".hash(hasher),
     }

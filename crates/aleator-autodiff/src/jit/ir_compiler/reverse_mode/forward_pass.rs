@@ -704,13 +704,249 @@ pub fn emit_operation(
         }
 
         // Marginalized discrete distributions
-        OpType::BetaBinomialLogPmf
-        | OpType::GammaPoissonMarginalLogPmf
-        | OpType::BetaGeometricLogPmf
-        | OpType::BernoulliMarginalLogProb => {
-            // For now, emit a placeholder constant
-            // TODO: Implement the actual marginalized distribution calculations
+        OpType::BetaBinomialLogPmf => {
+            // Beta-Binomial: P(x | α, β, n) = C(n,x) * B(x+α, n-x+β) / B(α,β)
+            // Log PMF: log C(n,x) + log B(x+α, n-x+β) - log B(α,β)
+            // where log B(a,b) = log Γ(a) + log Γ(b) - log Γ(a+b)
+            trace!("BetaBinomial with {} inputs", inputs.len());
+
+            if inputs.len() != 4 {
+                // Invalid inputs, return zero probability
+                let result = builder.ins().f64const(f64::NEG_INFINITY);
+                *log_prob = builder.ins().fadd(*log_prob, result);
+                return result;
+            }
+
+            let x = node_values[&inputs[0]]; // observation
+            let alpha = node_values[&inputs[1]]; // Beta α parameter
+            let beta_param = node_values[&inputs[2]]; // Beta β parameter
+            let n = node_values[&inputs[3]]; // Binomial n parameter
+
+            let one = builder.ins().f64const(1.0);
+
+            // Compute log binomial coefficient: log C(n,x)
+            let n_plus_1 = builder.ins().fadd(n, one);
+            let x_plus_1 = builder.ins().fadd(x, one);
+            let n_minus_x = builder.ins().fsub(n, x);
+            let n_minus_x_plus_1 = builder.ins().fadd(n_minus_x, one);
+
+            let log_gamma_n_plus_1 = emit_log_gamma_approx(builder, n_plus_1);
+            let log_gamma_x_plus_1 = emit_log_gamma_approx(builder, x_plus_1);
+            let log_gamma_n_minus_x_plus_1 = emit_log_gamma_approx(builder, n_minus_x_plus_1);
+
+            let log_binom_coeff = builder.ins().fsub(log_gamma_n_plus_1, log_gamma_x_plus_1);
+            let log_binom_coeff = builder.ins().fsub(log_binom_coeff, log_gamma_n_minus_x_plus_1);
+
+            // Compute log B(x+α, n-x+β)
+            let x_plus_alpha = builder.ins().fadd(x, alpha);
+            let n_minus_x_plus_beta = builder.ins().fadd(n_minus_x, beta_param);
+            let sum_numerator = builder.ins().fadd(x_plus_alpha, n_minus_x_plus_beta);
+
+            let log_gamma_x_plus_alpha = emit_log_gamma_approx(builder, x_plus_alpha);
+            let log_gamma_n_minus_x_plus_beta = emit_log_gamma_approx(builder, n_minus_x_plus_beta);
+            let log_gamma_sum_numerator = emit_log_gamma_approx(builder, sum_numerator);
+
+            let log_beta_numerator = builder
+                .ins()
+                .fadd(log_gamma_x_plus_alpha, log_gamma_n_minus_x_plus_beta);
+            let log_beta_numerator = builder.ins().fsub(log_beta_numerator, log_gamma_sum_numerator);
+
+            // Compute log B(α,β)
+            let alpha_plus_beta = builder.ins().fadd(alpha, beta_param);
+            let log_gamma_alpha = emit_log_gamma_approx(builder, alpha);
+            let log_gamma_beta = emit_log_gamma_approx(builder, beta_param);
+            let log_gamma_alpha_plus_beta = emit_log_gamma_approx(builder, alpha_plus_beta);
+
+            let log_beta_denominator = builder.ins().fadd(log_gamma_alpha, log_gamma_beta);
+            let log_beta_denominator = builder.ins().fsub(log_beta_denominator, log_gamma_alpha_plus_beta);
+
+            // Final result: log C(n,x) + log B(x+α, n-x+β) - log B(α,β)
+            let result = builder.ins().fadd(log_binom_coeff, log_beta_numerator);
+            let result = builder.ins().fsub(result, log_beta_denominator);
+
+            *log_prob = builder.ins().fadd(*log_prob, result);
+            result
+        }
+
+        OpType::GammaPoissonMarginalLogPmf => {
+            // Gamma-Poisson marginal is Negative Binomial(r=α, p=β/(1+β))
+            // Log PMF: log Γ(x+α) - log Γ(α) - log x! + α log(β/(1+β)) + x log(1/(1+β))
+            trace!("GammaPoisson with {} inputs", inputs.len());
+
+            if inputs.len() != 3 {
+                // Invalid inputs, return zero probability
+                let result = builder.ins().f64const(f64::NEG_INFINITY);
+                *log_prob = builder.ins().fadd(*log_prob, result);
+                return result;
+            }
+
+            let x = node_values[&inputs[0]]; // observation
+            let alpha = node_values[&inputs[1]]; // Gamma shape parameter
+            let beta_param = node_values[&inputs[2]]; // Gamma rate parameter
+
+            let one = builder.ins().f64const(1.0);
+
+            // Compute log Γ(x+α) - log Γ(α) - log x!
+            let x_plus_alpha = builder.ins().fadd(x, alpha);
+            let x_plus_1 = builder.ins().fadd(x, one);
+
+            let log_gamma_x_plus_alpha = emit_log_gamma_approx(builder, x_plus_alpha);
+            let log_gamma_alpha = emit_log_gamma_approx(builder, alpha);
+            let log_factorial_x = emit_log_gamma_approx(builder, x_plus_1);
+
+            let result = builder.ins().fsub(log_gamma_x_plus_alpha, log_gamma_alpha);
+            let result = builder.ins().fsub(result, log_factorial_x);
+
+            // Compute α log(β/(1+β)) + x log(1/(1+β))
+            let one_plus_beta = builder.ins().fadd(one, beta_param);
+            let beta_over_one_plus_beta = builder.ins().fdiv(beta_param, one_plus_beta);
+            let one_over_one_plus_beta = builder.ins().fdiv(one, one_plus_beta);
+
+            let log_p = emit_log_approx(builder, beta_over_one_plus_beta);
+            let log_one_minus_p = emit_log_approx(builder, one_over_one_plus_beta);
+
+            let alpha_log_p = builder.ins().fmul(alpha, log_p);
+            let x_log_one_minus_p = builder.ins().fmul(x, log_one_minus_p);
+
+            let result = builder.ins().fadd(result, alpha_log_p);
+            let result = builder.ins().fadd(result, x_log_one_minus_p);
+
+            *log_prob = builder.ins().fadd(*log_prob, result);
+            result
+        }
+
+        OpType::BetaGeometricLogPmf => {
+            // Beta-Geometric: P(x | α, β) = B(x+α-1, β+1) / B(α, β)
+            // Log PMF: log B(x+α-1, β+1) - log B(α, β)
+            trace!("BetaGeometric with {} inputs", inputs.len());
+
+            if inputs.len() != 3 {
+                // Invalid inputs, return zero probability
+                let result = builder.ins().f64const(f64::NEG_INFINITY);
+                *log_prob = builder.ins().fadd(*log_prob, result);
+                return result;
+            }
+
+            let x = node_values[&inputs[0]]; // observation (x >= 1)
+            let alpha = node_values[&inputs[1]]; // Beta α parameter
+            let beta_param = node_values[&inputs[2]]; // Beta β parameter
+
+            let one = builder.ins().f64const(1.0);
+
+            // Compute log B(x+α-1, β+1)
+            let x_plus_alpha_minus_1 = builder.ins().fadd(x, alpha);
+            let x_plus_alpha_minus_1 = builder.ins().fsub(x_plus_alpha_minus_1, one);
+            let beta_plus_1 = builder.ins().fadd(beta_param, one);
+            let sum_numerator = builder.ins().fadd(x_plus_alpha_minus_1, beta_plus_1);
+
+            let log_gamma_x_plus_alpha_minus_1 = emit_log_gamma_approx(builder, x_plus_alpha_minus_1);
+            let log_gamma_beta_plus_1 = emit_log_gamma_approx(builder, beta_plus_1);
+            let log_gamma_sum_numerator = emit_log_gamma_approx(builder, sum_numerator);
+
+            let log_beta_numerator = builder
+                .ins()
+                .fadd(log_gamma_x_plus_alpha_minus_1, log_gamma_beta_plus_1);
+            let log_beta_numerator = builder.ins().fsub(log_beta_numerator, log_gamma_sum_numerator);
+
+            // Compute log B(α,β)
+            let alpha_plus_beta = builder.ins().fadd(alpha, beta_param);
+            let log_gamma_alpha = emit_log_gamma_approx(builder, alpha);
+            let log_gamma_beta = emit_log_gamma_approx(builder, beta_param);
+            let log_gamma_alpha_plus_beta = emit_log_gamma_approx(builder, alpha_plus_beta);
+
+            let log_beta_denominator = builder.ins().fadd(log_gamma_alpha, log_gamma_beta);
+            let log_beta_denominator = builder.ins().fsub(log_beta_denominator, log_gamma_alpha_plus_beta);
+
+            // Final result: log B(x+α-1, β+1) - log B(α, β)
+            let result = builder.ins().fsub(log_beta_numerator, log_beta_denominator);
+
+            *log_prob = builder.ins().fadd(*log_prob, result);
+            result
+        }
+
+        OpType::BernoulliMarginalLogProb => {
+            // Marginalized Bernoulli: When we marginalize out a Bernoulli variable,
+            // the result is log(p^x * (1-p)^(1-x)) integrated over x ∈ {0,1}
+            // This equals log(p + (1-p)) = log(1) = 0
+            // This is a constant that doesn't affect gradients
             let result = builder.ins().f64const(0.0);
+            *log_prob = builder.ins().fadd(*log_prob, result);
+            result
+        }
+
+        OpType::StudentTMarginalLogPdf => {
+            // Student-t distribution from InverseGamma-Normal marginalization
+            // inputs: [x, alpha, mu, beta]
+            // Computes StudentT(x | df=2α, loc=μ, scale=√(β/α))
+            trace!("StudentT Marginal with {} inputs", inputs.len());
+
+            if inputs.len() != 4 {
+                // Invalid inputs, return zero probability
+                let result = builder.ins().f64const(f64::NEG_INFINITY);
+                *log_prob = builder.ins().fadd(*log_prob, result);
+                return result;
+            }
+
+            let x = node_values[&inputs[0]]; // observation
+            let alpha = node_values[&inputs[1]]; // shape parameter from InverseGamma
+            let mu = node_values[&inputs[2]]; // location parameter (mean)
+            let beta = node_values[&inputs[3]]; // scale parameter from InverseGamma
+
+            // Student-t parameters:
+            // df = 2α (degrees of freedom)
+            // loc = μ (location)
+            // scale = √(β/α)
+
+            let two = builder.ins().f64const(2.0);
+            let df = builder.ins().fmul(two, alpha);
+
+            // Compute scale = sqrt(β/α)
+            let beta_over_alpha = builder.ins().fdiv(beta, alpha);
+            let scale = builder.ins().sqrt(beta_over_alpha);
+
+            // Compute standardized value: z = (x - μ) / scale
+            let x_minus_mu = builder.ins().fsub(x, mu);
+            let z = builder.ins().fdiv(x_minus_mu, scale);
+            let z_squared = builder.ins().fmul(z, z);
+
+            // Student-t log pdf formula:
+            // log p(x) = log Γ((df+1)/2) - log Γ(df/2) - 0.5*log(df*π) - log(scale)
+            //            - (df+1)/2 * log(1 + z²/df)
+
+            let one = builder.ins().f64const(1.0);
+            let half = builder.ins().f64const(0.5);
+            let pi = builder.ins().f64const(std::f64::consts::PI);
+
+            // Compute log Γ((df+1)/2) - log Γ(df/2)
+            let df_plus_1 = builder.ins().fadd(df, one);
+            let df_plus_1_over_2 = builder.ins().fmul(df_plus_1, half);
+            let df_over_2 = builder.ins().fmul(df, half);
+
+            let log_gamma_df_plus_1_over_2 = emit_log_gamma_approx(builder, df_plus_1_over_2);
+            let log_gamma_df_over_2 = emit_log_gamma_approx(builder, df_over_2);
+
+            let gamma_term = builder.ins().fsub(log_gamma_df_plus_1_over_2, log_gamma_df_over_2);
+
+            // Compute -0.5*log(df*π)
+            let df_pi = builder.ins().fmul(df, pi);
+            let log_df_pi = emit_log_approx(builder, df_pi);
+            let half_log_df_pi = builder.ins().fmul(half, log_df_pi);
+
+            // Compute -log(scale)
+            let log_scale = emit_log_approx(builder, scale);
+
+            // Compute -(df+1)/2 * log(1 + z²/df)
+            let z_squared_over_df = builder.ins().fdiv(z_squared, df);
+            let one_plus_z_squared_over_df = builder.ins().fadd(one, z_squared_over_df);
+            let log_one_plus = emit_log_approx(builder, one_plus_z_squared_over_df);
+            let neg_df_plus_1_over_2 = builder.ins().fneg(df_plus_1_over_2);
+            let last_term = builder.ins().fmul(neg_df_plus_1_over_2, log_one_plus);
+
+            // Sum all terms
+            let result = builder.ins().fsub(gamma_term, half_log_df_pi);
+            let result = builder.ins().fsub(result, log_scale);
+            let result = builder.ins().fadd(result, last_term);
+
             *log_prob = builder.ins().fadd(*log_prob, result);
             result
         }

@@ -31,6 +31,8 @@ pub struct OptimizerConfig {
     pub strength_reduction: bool,
     /// Enable batch operation detection for sufficient statistics.
     pub batch_operations: bool,
+    /// Enable analytical marginalization of discrete variables.
+    pub marginalize_discrete: bool,
 }
 
 impl Default for OptimizerConfig {
@@ -42,6 +44,7 @@ impl Default for OptimizerConfig {
             algebraic_simplification: true,
             strength_reduction: true,
             batch_operations: true,
+            marginalize_discrete: false,
         }
     }
 }
@@ -61,6 +64,7 @@ impl OptimizerConfig {
             algebraic_simplification: false,
             strength_reduction: false,
             batch_operations: false,
+            marginalize_discrete: false,
         }
     }
 
@@ -73,6 +77,7 @@ impl OptimizerConfig {
             algebraic_simplification: false,
             strength_reduction: false,
             batch_operations: false,
+            marginalize_discrete: false,
         }
     }
 }
@@ -92,6 +97,8 @@ pub struct OptimizationStats {
     pub strength_reductions: usize,
     /// Number of batch operations created.
     pub batch_operations_created: usize,
+    /// Number of discrete variables marginalized.
+    pub discrete_marginalized: usize,
 }
 
 impl OptimizationStats {
@@ -103,6 +110,7 @@ impl OptimizationStats {
             + self.algebraic_simplifications
             + self.strength_reductions
             + self.batch_operations_created
+            + self.discrete_marginalized
     }
 }
 
@@ -131,6 +139,18 @@ impl GraphOptimizer {
         }
 
         // Apply optimization passes in order
+
+        // Marginalization should happen early to simplify the graph
+        if self.config.marginalize_discrete {
+            stats.discrete_marginalized = self.marginalize_discrete_variables(graph);
+            if stats.discrete_marginalized > 0 {
+                tracing::debug!(
+                    "Discrete marginalization: {} variables marginalized",
+                    stats.discrete_marginalized
+                );
+            }
+        }
+
         if self.config.constant_folding {
             stats.constants_folded = self.fold_constants(graph);
             if stats.constants_folded > 0 {
@@ -587,6 +607,40 @@ impl GraphOptimizer {
         }
 
         batch_count
+    }
+
+    /// Marginalize discrete variables analytically when possible.
+    fn marginalize_discrete_variables(&self, graph: &mut Graph) -> usize {
+        use super::optimization::discrete_analysis::DiscreteVariableAnalyzer;
+        use super::optimization::marginalization::MarginalizationCompiler;
+
+        // Analyze the graph for discrete variables
+        let mut analyzer = DiscreteVariableAnalyzer::new();
+        let found_discrete = analyzer.analyze(graph);
+
+        if !found_discrete {
+            return 0;
+        }
+
+        // Get marginalization opportunities
+        let opportunities = analyzer.opportunities();
+        let conjugate_count = opportunities.iter().filter(|o| o.pattern.is_some()).count();
+
+        if conjugate_count == 0 {
+            tracing::debug!("No conjugate patterns found for marginalization");
+            return 0;
+        }
+
+        // Apply marginalization transformations
+        let mut compiler = MarginalizationCompiler::new();
+        let transformed = compiler.marginalize_discrete_variables(graph, &analyzer);
+
+        if transformed {
+            // Return the number of discrete variables marginalized
+            conjugate_count
+        } else {
+            0
+        }
     }
 }
 

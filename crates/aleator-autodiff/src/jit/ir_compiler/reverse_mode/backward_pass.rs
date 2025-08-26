@@ -1067,22 +1067,229 @@ fn propagate_operation_gradients(
             // No need to accumulate anything for data points
         }
 
-        // Marginalized discrete distributions - these are handled at compile time
-        // so no runtime gradients are needed (they've already been marginalized out)
-        OpType::BetaBinomialLogPmf
-        | OpType::GammaPoissonMarginalLogPmf
-        | OpType::BetaGeometricLogPmf
-        | OpType::BernoulliMarginalLogProb => {
-            // These operations represent analytically marginalized distributions
-            // Gradients flow through their continuous parameters normally
-            // This should be handled by the JIT compiler's automatic differentiation
-            for (i, &input) in inputs.iter().enumerate() {
-                if i > 0 {
-                    // Skip the discrete variable (first input)
-                    // Use unit gradient for now - proper implementation would
-                    // compute the actual partial derivatives
-                    accumulate_gradient_with_debug(node_grads, input, grad, builder, graph);
-                }
+        // Marginalized discrete distributions
+        OpType::BetaBinomialLogPmf => {
+            // Beta-Binomial gradients: ∂log P / ∂α and ∂log P / ∂β
+            // Using digamma functions for the derivatives
+            if inputs.len() == 4 {
+                let x = node_values[&inputs[0]];
+                let alpha = node_values[&inputs[1]];
+                let beta_param = node_values[&inputs[2]];
+                let n = node_values[&inputs[3]];
+
+                // Compute ∂log P / ∂α using digamma
+                let x_plus_alpha = builder.ins().fadd(x, alpha);
+                let alpha_plus_beta = builder.ins().fadd(alpha, beta_param);
+                let n_minus_x = builder.ins().fsub(n, x);
+                let n_plus_alpha_plus_beta = builder.ins().fadd(n, alpha_plus_beta);
+
+                let digamma_x_plus_alpha = emit_digamma_approx(builder, x_plus_alpha);
+                let digamma_alpha = emit_digamma_approx(builder, alpha);
+                let digamma_n_plus_alpha_plus_beta = emit_digamma_approx(builder, n_plus_alpha_plus_beta);
+                let digamma_alpha_plus_beta = emit_digamma_approx(builder, alpha_plus_beta);
+
+                let grad_alpha = builder.ins().fsub(digamma_x_plus_alpha, digamma_alpha);
+                let temp = builder
+                    .ins()
+                    .fsub(digamma_n_plus_alpha_plus_beta, digamma_alpha_plus_beta);
+                let grad_alpha = builder.ins().fsub(grad_alpha, temp);
+                let grad_alpha = builder.ins().fmul(grad, grad_alpha);
+
+                // Compute ∂log P / ∂β using digamma
+                let n_minus_x_plus_beta = builder.ins().fadd(n_minus_x, beta_param);
+                let digamma_n_minus_x_plus_beta = emit_digamma_approx(builder, n_minus_x_plus_beta);
+                let digamma_beta = emit_digamma_approx(builder, beta_param);
+
+                let grad_beta = builder.ins().fsub(digamma_n_minus_x_plus_beta, digamma_beta);
+                let grad_beta = builder.ins().fsub(grad_beta, temp); // reuse temp from above
+                let grad_beta = builder.ins().fmul(grad, grad_beta);
+
+                // Accumulate gradients (skip discrete variable x at inputs[0])
+                accumulate_gradient_with_debug(node_grads, inputs[1], grad_alpha, builder, graph);
+                accumulate_gradient_with_debug(node_grads, inputs[2], grad_beta, builder, graph);
+                // Note: n (inputs[3]) is typically fixed, so no gradient needed
+            }
+        }
+
+        OpType::GammaPoissonMarginalLogPmf => {
+            // Gamma-Poisson (Negative Binomial) gradients
+            if inputs.len() == 3 {
+                let x = node_values[&inputs[0]];
+                let alpha = node_values[&inputs[1]];
+                let beta_param = node_values[&inputs[2]];
+
+                let one = builder.ins().f64const(1.0);
+                let one_plus_beta = builder.ins().fadd(one, beta_param);
+
+                // Compute ∂log P / ∂α
+                let x_plus_alpha = builder.ins().fadd(x, alpha);
+                let digamma_x_plus_alpha = emit_digamma_approx(builder, x_plus_alpha);
+                let digamma_alpha = emit_digamma_approx(builder, alpha);
+                let log_beta = emit_log_approx(builder, beta_param);
+                let log_one_plus_beta = emit_log_approx(builder, one_plus_beta);
+
+                let grad_alpha = builder.ins().fsub(digamma_x_plus_alpha, digamma_alpha);
+                let temp = builder.ins().fsub(log_beta, log_one_plus_beta);
+                let grad_alpha = builder.ins().fadd(grad_alpha, temp);
+                let grad_alpha = builder.ins().fmul(grad, grad_alpha);
+
+                // Compute ∂log P / ∂β
+                let alpha_over_beta = builder.ins().fdiv(alpha, beta_param);
+                let x_plus_alpha_over_one_plus_beta = builder.ins().fdiv(x_plus_alpha, one_plus_beta);
+                let grad_beta = builder.ins().fsub(alpha_over_beta, x_plus_alpha_over_one_plus_beta);
+                let grad_beta = builder.ins().fmul(grad, grad_beta);
+
+                // Accumulate gradients
+                accumulate_gradient_with_debug(node_grads, inputs[1], grad_alpha, builder, graph);
+                accumulate_gradient_with_debug(node_grads, inputs[2], grad_beta, builder, graph);
+            }
+        }
+
+        OpType::BetaGeometricLogPmf => {
+            // Beta-Geometric gradients
+            if inputs.len() == 3 {
+                let x = node_values[&inputs[0]];
+                let alpha = node_values[&inputs[1]];
+                let beta_param = node_values[&inputs[2]];
+
+                let one = builder.ins().f64const(1.0);
+
+                // Compute ∂log P / ∂α
+                let x_plus_alpha_minus_1 = builder.ins().fadd(x, alpha);
+                let x_plus_alpha_minus_1 = builder.ins().fsub(x_plus_alpha_minus_1, one);
+                let beta_plus_1 = builder.ins().fadd(beta_param, one);
+                let x_plus_alpha_plus_beta = builder.ins().fadd(x_plus_alpha_minus_1, beta_plus_1);
+                let alpha_plus_beta = builder.ins().fadd(alpha, beta_param);
+
+                let digamma_x_plus_alpha_minus_1 = emit_digamma_approx(builder, x_plus_alpha_minus_1);
+                let digamma_x_plus_alpha_plus_beta = emit_digamma_approx(builder, x_plus_alpha_plus_beta);
+                let digamma_alpha = emit_digamma_approx(builder, alpha);
+                let digamma_alpha_plus_beta = emit_digamma_approx(builder, alpha_plus_beta);
+
+                let grad_alpha = builder
+                    .ins()
+                    .fsub(digamma_x_plus_alpha_minus_1, digamma_x_plus_alpha_plus_beta);
+                let temp = builder.ins().fsub(digamma_alpha, digamma_alpha_plus_beta);
+                let grad_alpha = builder.ins().fsub(grad_alpha, temp);
+                let grad_alpha = builder.ins().fmul(grad, grad_alpha);
+
+                // Compute ∂log P / ∂β
+                let digamma_beta_plus_1 = emit_digamma_approx(builder, beta_plus_1);
+                let digamma_beta = emit_digamma_approx(builder, beta_param);
+
+                let grad_beta = builder.ins().fsub(digamma_beta_plus_1, digamma_x_plus_alpha_plus_beta);
+                let temp2 = builder.ins().fsub(digamma_beta, digamma_alpha_plus_beta);
+                let grad_beta = builder.ins().fsub(grad_beta, temp2);
+                let grad_beta = builder.ins().fmul(grad, grad_beta);
+
+                // Accumulate gradients
+                accumulate_gradient_with_debug(node_grads, inputs[1], grad_alpha, builder, graph);
+                accumulate_gradient_with_debug(node_grads, inputs[2], grad_beta, builder, graph);
+            }
+        }
+
+        OpType::BernoulliMarginalLogProb => {
+            // Bernoulli marginal - typically integrated to a constant
+            // No gradients to propagate for the marginalized variable
+        }
+
+        OpType::StudentTMarginalLogPdf => {
+            // Student-t gradients from InverseGamma-Normal marginalization
+            // inputs: [x, alpha, mu, beta]
+            if inputs.len() == 4 {
+                let x = node_values[&inputs[0]];
+                let alpha = node_values[&inputs[1]];
+                let mu = node_values[&inputs[2]];
+                let beta = node_values[&inputs[3]];
+
+                let two = builder.ins().f64const(2.0);
+                let one = builder.ins().f64const(1.0);
+                let half = builder.ins().f64const(0.5);
+
+                // Compute df = 2α and scale = √(β/α)
+                let df = builder.ins().fmul(two, alpha);
+                let beta_over_alpha = builder.ins().fdiv(beta, alpha);
+                let scale = builder.ins().sqrt(beta_over_alpha);
+                let scale_squared = builder.ins().fmul(scale, scale);
+
+                // Compute z = (x - μ) / scale
+                let x_minus_mu = builder.ins().fsub(x, mu);
+                let z = builder.ins().fdiv(x_minus_mu, scale);
+                let z_squared = builder.ins().fmul(z, z);
+
+                // Common term: 1 + z²/df
+                let z_squared_over_df = builder.ins().fdiv(z_squared, df);
+                let one_plus_z_squared_over_df = builder.ins().fadd(one, z_squared_over_df);
+
+                // ∂log p / ∂x = -(df+1) * (x-μ) / (scale² * df * (1 + z²/df))
+                let df_plus_1 = builder.ins().fadd(df, one);
+                let neg_df_plus_1 = builder.ins().fneg(df_plus_1);
+                let scale_squared_df = builder.ins().fmul(scale_squared, df);
+                let denominator = builder.ins().fmul(scale_squared_df, one_plus_z_squared_over_df);
+                let grad_x = builder.ins().fdiv(x_minus_mu, denominator);
+                let grad_x = builder.ins().fmul(neg_df_plus_1, grad_x);
+                let _grad_x_final = builder.ins().fmul(grad, grad_x);
+
+                // ∂log p / ∂μ = (df+1) * (x-μ) / (scale² * df * (1 + z²/df))
+                let grad_mu = builder.ins().fdiv(x_minus_mu, denominator);
+                let grad_mu = builder.ins().fmul(df_plus_1, grad_mu);
+                let grad_mu = builder.ins().fmul(grad, grad_mu);
+
+                // ∂log p / ∂α (complex - involves digamma functions)
+                let df_plus_1_over_2 = builder.ins().fmul(df_plus_1, half);
+                let df_over_2 = builder.ins().fmul(df, half);
+                let digamma_df_plus_1_over_2 = emit_digamma_approx(builder, df_plus_1_over_2);
+                let digamma_df_over_2 = emit_digamma_approx(builder, df_over_2);
+
+                // Partial derivative contributions
+                let digamma_diff = builder.ins().fsub(digamma_df_plus_1_over_2, digamma_df_over_2);
+                let inv_df = builder.ins().fdiv(one, df);
+                let log_one_plus = emit_log_approx(builder, one_plus_z_squared_over_df);
+
+                // Additional terms for ∂log p / ∂α
+                let term1 = digamma_diff;
+                let term2 = builder.ins().fneg(inv_df);
+                let term3 = builder.ins().fneg(log_one_plus);
+                let df_plus_1_z_squared_over_df_squared = builder.ins().fmul(df_plus_1, z_squared_over_df);
+                let df_plus_1_z_squared_over_df_squared = builder.ins().fdiv(df_plus_1_z_squared_over_df_squared, df);
+                let term4 = builder
+                    .ins()
+                    .fdiv(df_plus_1_z_squared_over_df_squared, one_plus_z_squared_over_df);
+
+                let grad_alpha = builder.ins().fadd(term1, term2);
+                let grad_alpha = builder.ins().fadd(grad_alpha, term3);
+                let grad_alpha = builder.ins().fadd(grad_alpha, term4);
+
+                // Scale gradient by partial derivative of df and scale with respect to α
+                let two_grad_alpha = builder.ins().fmul(two, grad_alpha); // df = 2α
+                let scale_grad_alpha_factor = builder.ins().fdiv(beta, alpha);
+                let scale_grad_alpha_factor = builder.ins().fdiv(scale_grad_alpha_factor, scale);
+                let neg_half = builder.ins().fneg(half);
+                let scale_grad_alpha_factor = builder.ins().fmul(neg_half, scale_grad_alpha_factor);
+                let scale_grad_alpha_factor = builder.ins().fdiv(scale_grad_alpha_factor, alpha);
+
+                let grad_alpha = builder.ins().fadd(two_grad_alpha, scale_grad_alpha_factor);
+                let grad_alpha = builder.ins().fmul(grad, grad_alpha);
+
+                // ∂log p / ∂β (affects scale)
+                let inv_scale = builder.ins().fdiv(one, scale);
+                let half_inv_beta = builder.ins().fdiv(half, beta);
+                let grad_beta = builder.ins().fmul(inv_scale, half_inv_beta);
+
+                // Additional contribution from the (1 + z²/df) term
+                let df_plus_1_z_squared = builder.ins().fmul(df_plus_1, z_squared);
+                let contribution = builder.ins().fdiv(df_plus_1_z_squared, one_plus_z_squared_over_df);
+                let contribution = builder.ins().fdiv(contribution, scale_squared);
+                let inv_beta = builder.ins().fdiv(one, beta);
+                let contribution = builder.ins().fmul(contribution, inv_beta);
+
+                let grad_beta = builder.ins().fsub(grad_beta, contribution);
+                let grad_beta = builder.ins().fmul(grad, grad_beta);
+
+                // Accumulate gradients (skip observation x at inputs[0])
+                accumulate_gradient_with_debug(node_grads, inputs[1], grad_alpha, builder, graph);
+                accumulate_gradient_with_debug(node_grads, inputs[2], grad_mu, builder, graph);
+                accumulate_gradient_with_debug(node_grads, inputs[3], grad_beta, builder, graph);
             }
         }
     }
