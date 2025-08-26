@@ -249,6 +249,12 @@ fn hash_op_type(op: &OpType, hasher: &mut impl Hasher) {
         OpType::UniformBatchLogPdf => "uniform_batch_pdf".hash(hasher),
         OpType::ExponentialBatchLogPdf => "exponential_batch_pdf".hash(hasher),
 
+        // Marginalized discrete distributions
+        OpType::BetaBinomialLogPmf => "beta_binomial_pmf".hash(hasher),
+        OpType::GammaPoissonMarginalLogPmf => "gamma_poisson_marginal_pmf".hash(hasher),
+        OpType::BetaGeometricLogPmf => "beta_geometric_pmf".hash(hasher),
+        OpType::BernoulliMarginalLogProb => "bernoulli_marginal_prob".hash(hasher),
+
         // Special operations
         OpType::Factor => "factor".hash(hasher),
     }

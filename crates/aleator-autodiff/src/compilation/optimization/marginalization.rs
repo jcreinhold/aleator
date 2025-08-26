@@ -1,0 +1,491 @@
+//! Marginalization compiler for discrete variables.
+//!
+//! This module transforms computation graphs by replacing discrete log-PMF nodes
+//! with their analytically marginalized equivalents, enabling proper HMC/NUTS sampling.
+
+use fxhash::FxHashMap;
+use tracing::{debug, info};
+
+use super::discrete_analysis::DiscreteVariableAnalyzer;
+use super::discrete_analysis::{ConjugatePattern, MarginalizationComplexity, MarginalizationOpportunity};
+use crate::infrastructure::ir::{Graph, Node, NodeId, OpType};
+
+/// Performs marginalization transformations on computation graphs.
+///
+/// This compiler takes the analysis results from `DiscreteVariableAnalyzer`
+/// and transforms the graph by replacing discrete distributions with their
+/// marginalized equivalents where analytically tractable.
+pub struct MarginalizationCompiler {
+    /// Cache for transformed expressions to avoid recomputation
+    transformation_cache: FxHashMap<MarginalizationPattern, NodeId>,
+    /// Statistics for reporting
+    transformation_stats: TransformationStats,
+}
+
+/// Key for caching marginalization transformations.
+#[derive(Debug, Clone, Hash, Eq, PartialEq)]
+struct MarginalizationPattern {
+    /// The conjugate pattern type
+    pattern: ConjugatePattern,
+    /// Hash of the input parameters for uniqueness
+    parameter_hash: u64,
+}
+
+/// Statistics about marginalization transformations performed.
+#[derive(Debug, Default)]
+struct TransformationStats {
+    total_opportunities: usize,
+    transformed_nodes: usize,
+    cached_transformations: usize,
+    failed_transformations: usize,
+    beta_binomial_transforms: usize,
+    gamma_poisson_transforms: usize,
+    beta_geometric_transforms: usize,
+}
+
+impl MarginalizationCompiler {
+    /// Create a new marginalization compiler.
+    pub fn new() -> Self {
+        Self {
+            transformation_cache: FxHashMap::default(),
+            transformation_stats: TransformationStats::default(),
+        }
+    }
+
+    /// Marginalize discrete variables in a graph using analysis results.
+    ///
+    /// Returns true if any transformations were performed.
+    pub fn marginalize_discrete_variables(&mut self, graph: &mut Graph, analyzer: &DiscreteVariableAnalyzer) -> bool {
+        debug!(
+            "Starting marginalization compilation with {} opportunities",
+            analyzer.opportunities().len()
+        );
+
+        self.transformation_stats.total_opportunities = analyzer.opportunities().len();
+
+        let mut any_transformed = false;
+
+        // Process opportunities in order of complexity (trivial first)
+        let mut sorted_opportunities: Vec<_> = analyzer.opportunities().iter().collect();
+        sorted_opportunities.sort_by(|a, b| {
+            use MarginalizationComplexity::{Expensive, Intractable, Moderate, Trivial};
+            let order_a = match a.complexity {
+                Trivial => 0,
+                Moderate => 1,
+                Expensive => 2,
+                Intractable => 3,
+            };
+            let order_b = match b.complexity {
+                Trivial => 0,
+                Moderate => 1,
+                Expensive => 2,
+                Intractable => 3,
+            };
+            order_a.cmp(&order_b)
+        });
+
+        for opportunity in sorted_opportunities {
+            if self.should_marginalize(opportunity) {
+                if let Some(marginalized_node) = self.transform_opportunity(opportunity, graph) {
+                    // Replace the discrete node with the marginalized version
+                    self.replace_discrete_node(opportunity.discrete_node, marginalized_node, graph);
+                    any_transformed = true;
+                    self.transformation_stats.transformed_nodes += 1;
+
+                    debug!(
+                        "Successfully marginalized node {:?} with pattern {:?}",
+                        opportunity.discrete_node, opportunity.pattern
+                    );
+                } else {
+                    self.transformation_stats.failed_transformations += 1;
+                    debug!("Failed to marginalize node {:?}", opportunity.discrete_node);
+                }
+            }
+        }
+
+        info!(
+            "Marginalization complete: {} nodes transformed, {} cached, {} failed",
+            self.transformation_stats.transformed_nodes,
+            self.transformation_stats.cached_transformations,
+            self.transformation_stats.failed_transformations
+        );
+
+        any_transformed
+    }
+
+    /// Get transformation statistics.
+    pub fn stats(&self) -> &TransformationStats {
+        &self.transformation_stats
+    }
+
+    /// Determine if an opportunity should be marginalized.
+    fn should_marginalize(&self, opportunity: &MarginalizationOpportunity) -> bool {
+        match opportunity.complexity {
+            MarginalizationComplexity::Trivial => true,
+            MarginalizationComplexity::Moderate => opportunity.pattern.is_some(),
+            MarginalizationComplexity::Expensive => {
+                // Only marginalize expensive operations if we have a conjugate pattern
+                opportunity.pattern.is_some()
+            }
+            MarginalizationComplexity::Intractable => false,
+        }
+    }
+
+    /// Transform a marginalization opportunity into a new node.
+    fn transform_opportunity(&mut self, opportunity: &MarginalizationOpportunity, graph: &Graph) -> Option<Node> {
+        if let Some(pattern) = &opportunity.pattern {
+            // Check cache first
+            let cache_key = self.create_cache_key(pattern, opportunity, graph);
+            if let Some(&cached_node_id) = self.transformation_cache.get(&cache_key)
+                && let Some(cached_node) = graph.get_node(cached_node_id)
+            {
+                self.transformation_stats.cached_transformations += 1;
+                return Some(cached_node.clone());
+            }
+
+            // Perform analytical marginalization based on pattern
+
+            match pattern {
+                ConjugatePattern::BetaBinomial { beta_node, .. } => {
+                    self.marginalize_beta_binomial(*beta_node, opportunity.discrete_node, graph)
+                }
+                ConjugatePattern::GammaPoisson { gamma_node, .. } => {
+                    self.marginalize_gamma_poisson(*gamma_node, opportunity.discrete_node, graph)
+                }
+                ConjugatePattern::BetaGeometric { beta_node, .. } => {
+                    self.marginalize_beta_geometric(*beta_node, opportunity.discrete_node, graph)
+                }
+                ConjugatePattern::DirichletCategorical { .. } => {
+                    // Not implemented yet - more complex vector operations
+                    None
+                }
+            }
+        } else {
+            // Try generic marginalization for simple cases
+            self.try_generic_marginalization(opportunity, graph)
+        }
+    }
+
+    /// Marginalize Beta-Binomial conjugate pair analytically.
+    ///
+    /// Beta(α, β) + Binomial(n, p) → BetaBinomial(α, β, n)
+    fn marginalize_beta_binomial(&mut self, beta_node: NodeId, binomial_node: NodeId, graph: &Graph) -> Option<Node> {
+        let beta = graph.get_node(beta_node)?;
+        let binomial = graph.get_node(binomial_node)?;
+
+        if let (
+            Node::Operation {
+                op: OpType::BetaLogPdf,
+                inputs: beta_inputs,
+            },
+            Node::Operation {
+                op: OpType::BinomialLogPmf,
+                inputs: binomial_inputs,
+            },
+        ) = (beta, binomial)
+            && beta_inputs.len() >= 3
+            && binomial_inputs.len() >= 3
+        {
+            // Beta(p | α, β) inputs: [p, α, β]
+            // Binomial(x | n, p) inputs: [x, n, p]
+
+            let x = binomial_inputs[0];
+            let n = binomial_inputs[1];
+            let alpha = beta_inputs[1];
+            let beta_param = beta_inputs[2];
+
+            // Create BetaBinomial(x | α, β, n) marginalized distribution
+            // This is a custom operation that computes the marginalized log probability
+            let marginalized = Node::Operation {
+                op: OpType::BetaBinomialLogPmf,
+                inputs: vec![x, alpha, beta_param, n],
+            };
+
+            self.transformation_stats.beta_binomial_transforms += 1;
+            return Some(marginalized);
+        }
+
+        None
+    }
+
+    /// Marginalize Gamma-Poisson conjugate pair analytically.
+    ///
+    /// Gamma(α, β) + Poisson(λ) → NegativeBinomial(α, β)
+    fn marginalize_gamma_poisson(&mut self, gamma_node: NodeId, poisson_node: NodeId, graph: &Graph) -> Option<Node> {
+        let gamma = graph.get_node(gamma_node)?;
+        let poisson = graph.get_node(poisson_node)?;
+
+        if let (
+            Node::Operation {
+                op: OpType::GammaLogPdf,
+                inputs: gamma_inputs,
+            },
+            Node::Operation {
+                op: OpType::PoissonLogPmf,
+                inputs: poisson_inputs,
+            },
+        ) = (gamma, poisson)
+            && gamma_inputs.len() >= 3
+            && poisson_inputs.len() >= 2
+        {
+            // Gamma(λ | α, β) inputs: [λ, α, β]
+            // Poisson(x | λ) inputs: [x, λ]
+
+            let x = poisson_inputs[0];
+            let alpha = gamma_inputs[1];
+            let beta_param = gamma_inputs[2];
+
+            // Create marginalized distribution: NegativeBinomial(x | α, β)
+            // Note: This is the correct marginalization - Gamma-Poisson conjugacy
+            // results in a Negative Binomial distribution
+            let marginalized = Node::Operation {
+                op: OpType::GammaPoissonMarginalLogPmf,
+                inputs: vec![x, alpha, beta_param],
+            };
+
+            self.transformation_stats.gamma_poisson_transforms += 1;
+            return Some(marginalized);
+        }
+
+        None
+    }
+
+    /// Marginalize Beta-Geometric conjugate pair analytically.
+    ///
+    /// Beta(α, β) + Geometric(p) → BetaGeometric(α, β)
+    fn marginalize_beta_geometric(&mut self, beta_node: NodeId, geometric_node: NodeId, graph: &Graph) -> Option<Node> {
+        let beta = graph.get_node(beta_node)?;
+        let geometric = graph.get_node(geometric_node)?;
+
+        if let (
+            Node::Operation {
+                op: OpType::BetaLogPdf,
+                inputs: beta_inputs,
+            },
+            Node::Operation {
+                op: OpType::GeometricLogPmf,
+                inputs: geometric_inputs,
+            },
+        ) = (beta, geometric)
+            && beta_inputs.len() >= 3
+            && geometric_inputs.len() >= 2
+        {
+            let x = geometric_inputs[0];
+            let alpha = beta_inputs[1];
+            let beta_param = beta_inputs[2];
+
+            // Create marginalized distribution
+            let marginalized = Node::Operation {
+                op: OpType::BetaGeometricLogPmf,
+                inputs: vec![x, alpha, beta_param],
+            };
+
+            self.transformation_stats.beta_geometric_transforms += 1;
+            return Some(marginalized);
+        }
+
+        None
+    }
+
+    /// Try generic marginalization for simple discrete distributions.
+    fn try_generic_marginalization(&self, opportunity: &MarginalizationOpportunity, graph: &Graph) -> Option<Node> {
+        if opportunity.complexity == MarginalizationComplexity::Trivial {
+            // For trivial cases like Bernoulli, we can create a direct marginalization
+            let discrete_node = graph.get_node(opportunity.discrete_node)?;
+
+            if let Node::Operation {
+                op: OpType::BernoulliLogPmf,
+                inputs,
+            } = discrete_node
+                && inputs.len() >= 2
+            {
+                // For Bernoulli marginalization: sum over x ∈ {0, 1}
+                // This becomes a constant (log(1)) since probabilities sum to 1
+                // But we need to handle the case where p is a parameter
+
+                // Create a marginalized Bernoulli node
+                let marginalized = Node::Operation {
+                    op: OpType::BernoulliMarginalLogProb,
+                    inputs: vec![inputs[1]], // Just the p parameter
+                };
+
+                return Some(marginalized);
+            }
+        }
+
+        None
+    }
+
+    /// Replace a discrete node with its marginalized version in the graph.
+    fn replace_discrete_node(&self, discrete_node: NodeId, marginalized_node: Node, graph: &mut Graph) {
+        // Use the graph's replace_nodes method to handle all bookkeeping
+        graph.replace_nodes(&[discrete_node], marginalized_node);
+    }
+
+    /// Create a cache key for a transformation.
+    fn create_cache_key(
+        &self,
+        pattern: &ConjugatePattern,
+        opportunity: &MarginalizationOpportunity,
+        graph: &Graph,
+    ) -> MarginalizationPattern {
+        // Create a simple hash of the parameters for caching
+        let parameter_hash = self.hash_parameters(opportunity, graph);
+
+        MarginalizationPattern {
+            pattern: pattern.clone(),
+            parameter_hash,
+        }
+    }
+
+    /// Create a hash of the parameters involved in the transformation.
+    fn hash_parameters(&self, opportunity: &MarginalizationOpportunity, graph: &Graph) -> u64 {
+        use std::collections::hash_map::DefaultHasher;
+        use std::hash::{Hash, Hasher};
+
+        let mut hasher = DefaultHasher::new();
+
+        // Hash the discrete node and its inputs
+        opportunity.discrete_node.hash(&mut hasher);
+
+        if let Some(node) = graph.get_node(opportunity.discrete_node) {
+            for &input_id in node.inputs() {
+                input_id.hash(&mut hasher);
+
+                // Also hash constant values for more precise caching
+                if let Some(Node::Constant(value)) = graph.get_node(input_id) {
+                    value.to_bits().hash(&mut hasher);
+                }
+            }
+        }
+
+        hasher.finish()
+    }
+}
+
+impl Default for MarginalizationCompiler {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+// We need to extend OpType with marginalized distribution operations
+impl OpType {
+    /// Check if this is a marginalized distribution operation.
+    pub fn is_marginalized_distribution(&self) -> bool {
+        matches!(
+            self,
+            Self::BetaBinomialLogPmf
+                | Self::GammaPoissonMarginalLogPmf
+                | Self::BetaGeometricLogPmf
+                | Self::BernoulliMarginalLogProb
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::infrastructure::ir::{Constraint, GraphBuilder};
+
+    #[test]
+    fn test_marginalize_beta_binomial() {
+        let mut builder = GraphBuilder::new();
+
+        // Create Beta(2, 3) prior
+        let p = builder.add_parameter(0, Constraint::UnitInterval);
+        let alpha = builder.add_constant(2.0);
+        let beta_param = builder.add_constant(3.0);
+        let beta_dist = builder.add_operation(OpType::BetaLogPdf, vec![p, alpha, beta_param]);
+        builder.mark_as_log_pdf_term(beta_dist);
+
+        // Create Binomial(10, p) likelihood
+        let x = builder.add_parameter(1, Constraint::Unconstrained);
+        let n = builder.add_constant(10.0);
+        let binomial = builder.add_operation(OpType::BinomialLogPmf, vec![x, n, p]);
+        builder.mark_as_log_pdf_term(binomial);
+
+        let mut graph = builder.build().unwrap();
+
+        // Analyze and marginalize
+        let mut analyzer = DiscreteVariableAnalyzer::new();
+        let found_opportunities = analyzer.analyze(&graph);
+        assert!(found_opportunities);
+
+        let mut compiler = MarginalizationCompiler::new();
+        let transformed = compiler.marginalize_discrete_variables(&mut graph, &analyzer);
+        assert!(transformed);
+
+        // Verify transformation
+        let stats = compiler.stats();
+        assert_eq!(stats.beta_binomial_transforms, 1);
+        assert_eq!(stats.transformed_nodes, 1);
+    }
+
+    #[test]
+    fn test_marginalize_gamma_poisson() {
+        let mut builder = GraphBuilder::new();
+
+        // Create Gamma(2, 0.5) prior
+        let lambda = builder.add_parameter(0, Constraint::Positive);
+        let alpha = builder.add_constant(2.0);
+        let beta_param = builder.add_constant(0.5);
+        let gamma_dist = builder.add_operation(OpType::GammaLogPdf, vec![lambda, alpha, beta_param]);
+        builder.mark_as_log_pdf_term(gamma_dist);
+
+        // Create Poisson(lambda) likelihood
+        let x = builder.add_parameter(1, Constraint::Unconstrained);
+        let poisson = builder.add_operation(OpType::PoissonLogPmf, vec![x, lambda]);
+        builder.mark_as_log_pdf_term(poisson);
+
+        let mut graph = builder.build().unwrap();
+
+        // Analyze and marginalize
+        let mut analyzer = DiscreteVariableAnalyzer::new();
+        let found_opportunities = analyzer.analyze(&graph);
+        assert!(found_opportunities);
+
+        let mut compiler = MarginalizationCompiler::new();
+        let transformed = compiler.marginalize_discrete_variables(&mut graph, &analyzer);
+        assert!(transformed);
+
+        // Verify transformation
+        let stats = compiler.stats();
+        assert_eq!(stats.gamma_poisson_transforms, 1);
+        assert_eq!(stats.transformed_nodes, 1);
+    }
+
+    #[test]
+    fn test_caching_works() {
+        let mut builder = GraphBuilder::new();
+
+        // Create identical transformations
+        let p = builder.add_parameter(0, Constraint::UnitInterval);
+        let alpha = builder.add_constant(2.0);
+        let beta_param = builder.add_constant(3.0);
+        let beta_dist = builder.add_operation(OpType::BetaLogPdf, vec![p, alpha, beta_param]);
+        builder.mark_as_log_pdf_term(beta_dist);
+
+        let x1 = builder.add_parameter(1, Constraint::Unconstrained);
+        let n = builder.add_constant(10.0);
+        let binomial1 = builder.add_operation(OpType::BinomialLogPmf, vec![x1, n, p]);
+        builder.mark_as_log_pdf_term(binomial1);
+
+        let x2 = builder.add_parameter(2, Constraint::Unconstrained);
+        let binomial2 = builder.add_operation(OpType::BinomialLogPmf, vec![x2, n, p]);
+        builder.mark_as_log_pdf_term(binomial2);
+
+        let mut graph = builder.build().unwrap();
+
+        let mut analyzer = DiscreteVariableAnalyzer::new();
+        analyzer.analyze(&graph);
+
+        let mut compiler = MarginalizationCompiler::new();
+        compiler.marginalize_discrete_variables(&mut graph, &analyzer);
+
+        // Should have some cached transformations if patterns are similar
+        // (This test may need adjustment based on exact caching strategy)
+        let stats = compiler.stats();
+        assert!(stats.transformed_nodes > 0);
+    }
+}

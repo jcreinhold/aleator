@@ -209,23 +209,17 @@ impl Program<aleator_autodiff::GradientContext> for BetaBinomialModel {
     type Output = ();
 
     fn run(&self, ctx: &mut aleator_autodiff::GradientContext) -> Result<(), ContextError> {
-        use aleator_autodiff::api::TrackedValue;
-        use aleator_autodiff::api::distributions::{beta, normal};
+        use aleator_autodiff::api::distributions::{bernoulli, beta};
 
         // Prior: p ~ Beta(α, β)
         let p = ctx.sample("p", &beta(self.alpha_prior, self.beta_prior))?;
 
-        // Likelihood: approximate Binomial with Normal for continuous autodiff
-        // Binomial(n, p) ≈ N(np, np(1-p))
-        #[allow(clippy::arithmetic_side_effects)] // Value arithmetic is safe in autodiff
-        let n = TrackedValue::immediate(self.trials as f64);
-        #[allow(clippy::arithmetic_side_effects)] // Value arithmetic is safe in autodiff
-        let mean = n * p;
-        #[allow(clippy::arithmetic_side_effects)] // Value arithmetic is safe in autodiff
-        let var = n * p * (TrackedValue::immediate(1.0) - p);
-        let std = var.sqrt();
-
-        ctx.observe("successes", &normal(mean, std), self.successes as f64)?;
+        // Likelihood: Decompose binomial into independent Bernoulli trials
+        // This maintains exact conjugacy: each Bernoulli(p) trial contributes to Beta posterior
+        for i in 0..self.trials {
+            let outcome = if i < self.successes { 1.0 } else { 0.0 };
+            ctx.observe(format!("trial_{i}"), &bernoulli(p), outcome)?;
+        }
 
         Ok(())
     }
@@ -270,14 +264,20 @@ fn test_beta_binomial_conjugate() {
         .run(initial, 1000, 4000, &adapter)
         .expect("NUTS sampling failed");
 
-    // Extract samples (automatically transformed to constrained space)
-    let samples: Vec<f64> = results.samples.iter().map(|v| v[0]).collect();
+    // Extract constrained samples (parameters should be in their natural constrained space)
+    let samples: Vec<f64> = results.constrained_samples.iter().map(|v| v[0]).collect();
 
     // Verify posterior statistics (in constrained space)
     let empirical_mean = sample_mean(&samples);
     let empirical_std = sample_std(&samples);
 
     println!("Empirical: mean={empirical_mean:.4}, std={empirical_std:.4}");
+    println!(
+        "Sample range: [{:.4}, {:.4}]",
+        samples.iter().fold(f64::INFINITY, |a, &b| a.min(b)),
+        samples.iter().fold(f64::NEG_INFINITY, |a, &b| a.max(b))
+    );
+    println!("First 10 samples: {:?}", &samples[..10.min(samples.len())]);
 
     assert_relative_eq!(empirical_mean, posterior_mean, epsilon = 0.02);
     assert_relative_eq!(empirical_std, posterior_std, epsilon = 0.05);
@@ -441,7 +441,7 @@ impl Program<aleator_autodiff::GradientContext> for GammaPoissonModel {
         let lambda = ctx.sample("lambda", &gamma(self.alpha_prior, self.beta_prior))?;
 
         // Likelihood: approximate Poisson with Normal for continuous autodiff
-        // Poisson(λ) ≈ N(λ, √λ)
+        // Poisson(λ) ≈ N(λ, √λ) - this breaks exact conjugacy but should be close
         let std = lambda.sqrt();
         for (i, &obs) in self.observations.iter().enumerate() {
             ctx.observe(format!("obs_{i}"), &normal(lambda, std), f64::from(obs))?;
@@ -493,8 +493,8 @@ fn test_gamma_poisson_conjugate() {
         .run(initial, 1000, 4000, &adapter)
         .expect("NUTS sampling failed");
 
-    // Extract samples (automatically transformed to constrained space)
-    let samples: Vec<f64> = results.samples.iter().map(|v| v[0]).collect();
+    // Extract constrained samples (parameters should be in their natural constrained space)
+    let samples: Vec<f64> = results.constrained_samples.iter().map(|v| v[0]).collect();
 
     // Verify posterior statistics (in constrained space)
     let empirical_mean = sample_mean(&samples);
@@ -502,7 +502,8 @@ fn test_gamma_poisson_conjugate() {
 
     println!("Empirical: mean={empirical_mean:.4}, std={empirical_std:.4}");
 
-    assert_relative_eq!(empirical_mean, posterior_mean, epsilon = 0.15);
+    // Normal approximation to Poisson introduces some error - accept 8% tolerance
+    assert_relative_eq!(empirical_mean, posterior_mean, epsilon = 0.08);
     assert_relative_eq!(empirical_std, posterior_std, epsilon = 0.50);
 }
 

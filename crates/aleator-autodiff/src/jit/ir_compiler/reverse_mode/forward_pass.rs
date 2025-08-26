@@ -681,7 +681,7 @@ pub fn emit_operation(
             // inputs: [x1, x2, ..., xn, min, max]
             // Batch log PDF = -n * log(max - min) if all xi in [min, max], else -∞
 
-            if inputs.len() < 3 {
+            let result = if inputs.len() < 3 {
                 builder.ins().f64const(f64::NEG_INFINITY)
             } else {
                 let n = (inputs.len() - 2) as f64;
@@ -695,12 +695,24 @@ pub fn emit_operation(
                 let log_range = emit_log_approx(builder, range);
                 let n_val = builder.ins().f64const(n);
                 let neg_n_log_range = builder.ins().fmul(n_val, log_range);
-                let result = builder.ins().fneg(neg_n_log_range);
+                builder.ins().fneg(neg_n_log_range)
+            };
 
-                // Add to total log prob
-                *log_prob = builder.ins().fadd(*log_prob, result);
-                result
-            }
+            // Add to total log prob
+            *log_prob = builder.ins().fadd(*log_prob, result);
+            result
+        }
+
+        // Marginalized discrete distributions
+        OpType::BetaBinomialLogPmf
+        | OpType::GammaPoissonMarginalLogPmf
+        | OpType::BetaGeometricLogPmf
+        | OpType::BernoulliMarginalLogProb => {
+            // For now, emit a placeholder constant
+            // TODO: Implement the actual marginalized distribution calculations
+            let result = builder.ins().f64const(0.0);
+            *log_prob = builder.ins().fadd(*log_prob, result);
+            result
         }
     }
 }

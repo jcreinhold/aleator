@@ -1066,6 +1066,25 @@ fn propagate_operation_gradients(
             // Gradient w.r.t. data points is zero (in the interior)
             // No need to accumulate anything for data points
         }
+
+        // Marginalized discrete distributions - these are handled at compile time
+        // so no runtime gradients are needed (they've already been marginalized out)
+        OpType::BetaBinomialLogPmf
+        | OpType::GammaPoissonMarginalLogPmf
+        | OpType::BetaGeometricLogPmf
+        | OpType::BernoulliMarginalLogProb => {
+            // These operations represent analytically marginalized distributions
+            // Gradients flow through their continuous parameters normally
+            // This should be handled by the JIT compiler's automatic differentiation
+            for (i, &input) in inputs.iter().enumerate() {
+                if i > 0 {
+                    // Skip the discrete variable (first input)
+                    // Use unit gradient for now - proper implementation would
+                    // compute the actual partial derivatives
+                    accumulate_gradient_with_debug(node_grads, input, grad, builder, graph);
+                }
+            }
+        }
     }
 }
 

@@ -182,6 +182,22 @@ pub enum OpType {
     /// Uses sufficient statistics (n, Σx) for O(1) computation
     ExponentialBatchLogPdf,
 
+    // Marginalized discrete distributions (analytical conjugate pairs)
+    /// Beta-Binomial marginalized distribution log-pmf: inputs = [x, alpha, beta, n]
+    /// Result of marginalizing p ~ Beta(alpha, beta) from Binomial(x | n, p)
+    BetaBinomialLogPmf,
+    /// Gamma-Poisson marginalized distribution log-pmf: inputs = [x, alpha, beta]
+    /// Result of marginalizing λ ~ Gamma(alpha, beta) from Poisson(x | λ)
+    /// Mathematically equivalent to NegativeBinomial(x | alpha, beta/(1+beta))
+    GammaPoissonMarginalLogPmf,
+    /// Beta-Geometric marginalized distribution log-pmf: inputs = [x, alpha, beta]
+    /// Result of marginalizing p ~ Beta(alpha, beta) from Geometric(x | p)
+    BetaGeometricLogPmf,
+    /// Bernoulli marginalized log probability: inputs = [p]
+    /// Result of marginalizing x ~ Bernoulli(p) - returns log(1) = 0
+    /// Used as placeholder for marginalized Bernoulli terms
+    BernoulliMarginalLogProb,
+
     // Factor operations
     /// Factor: Direct log probability contribution
     /// This operation adds its input value directly to the total log probability
@@ -271,6 +287,12 @@ impl OpType {
             Self::BetaBatchLogPdf => 0,        // Variable: [values..., alpha, beta]
             Self::UniformBatchLogPdf => 0,     // Variable: [values..., low, high]
             Self::ExponentialBatchLogPdf => 0, // Variable: [values..., rate]
+
+            // Marginalized discrete distributions
+            Self::BetaBinomialLogPmf => 4,         // x, alpha, beta, n
+            Self::GammaPoissonMarginalLogPmf => 3, // x, alpha, beta
+            Self::BetaGeometricLogPmf => 3,        // x, alpha, beta
+            Self::BernoulliMarginalLogProb => 1,   // p
         }
     }
 }
