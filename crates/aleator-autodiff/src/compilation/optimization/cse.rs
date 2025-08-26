@@ -5,7 +5,7 @@
 
 use fxhash::FxHashMap;
 use std::hash::Hash;
-use tracing::{debug, trace};
+use tracing::debug;
 
 use crate::infrastructure::ir::{Graph, Node, NodeId, OpType};
 
@@ -52,6 +52,10 @@ impl CommonSubexpressionEliminator {
             graph.nodes().count()
         );
 
+        // Debug: Show parameters before CSE
+        let params_before: Vec<_> = graph.parameters();
+        debug!("Parameters before CSE: {:?}", params_before);
+
         // First pass: identify common subexpressions
         self.identify_common_subexpressions(graph);
 
@@ -64,6 +68,22 @@ impl CommonSubexpressionEliminator {
             debug!("CSE eliminated {} duplicate computations", self.eliminated_count);
             true
         }
+    }
+
+    /// Check if a node is used as input to distribution operations.
+    /// Such nodes shouldn't be merged as they serve different distribution contexts.
+    fn is_distribution_input(&self, node_id: NodeId, graph: &Graph) -> bool {
+        // Check if this node is directly used by any distribution operation
+        if let Some(dependents) = graph.get_dependents(node_id) {
+            for &dep_id in dependents {
+                if let Some(Node::Operation { op, .. }) = graph.get_node(dep_id)
+                    && Self::is_distribution_operation(op)
+                {
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     /// Identify common subexpressions in the graph.
@@ -87,13 +107,33 @@ impl CommonSubexpressionEliminator {
                     continue;
                 }
 
+                // Skip nodes that are inputs to distributions
+                // These serve different distribution contexts and shouldn't be merged
+                if self.is_distribution_input(node_id, graph) {
+                    debug!("Skipping distribution input node {:?} from CSE", node_id);
+                    continue;
+                }
+
                 let expr = self.node_to_expression(node);
 
                 // Check if we've seen this expression before
                 if let Some(&existing_id) = self.expression_map.get(&expr) {
                     // Found a duplicate!
                     if existing_id != node_id {
-                        trace!("Found duplicate: {:?} duplicates {:?}", node_id, existing_id);
+                        #[cfg(debug_assertions)]
+                        {
+                            let node_name = graph.format_node_debug(node_id);
+                            let existing_name = graph.format_node_debug(existing_id);
+                            debug!(
+                                "CSE: Found duplicate - {} duplicates {}, expr: {:?}",
+                                node_name, existing_name, expr
+                            );
+                        }
+                        #[cfg(not(debug_assertions))]
+                        debug!(
+                            "CSE: Found duplicate - Node {:?} duplicates Node {:?}, expr: {:?}",
+                            node_id, existing_id, expr
+                        );
                         self.replacements.insert(node_id, existing_id);
                         self.eliminated_count += 1;
                     }
@@ -241,7 +281,18 @@ impl CommonSubexpressionEliminator {
 
         // Now remove duplicate nodes
         for &duplicate_id in self.replacements.keys() {
-            trace!(
+            #[cfg(debug_assertions)]
+            {
+                let dup_name = graph.format_node_debug(duplicate_id);
+                let replacement_id = self.replacements[&duplicate_id];
+                let replacement_name = graph.format_node_debug(replacement_id);
+                debug!(
+                    "CSE: Removing duplicate node {}, replaced by {}",
+                    dup_name, replacement_name
+                );
+            }
+            #[cfg(not(debug_assertions))]
+            debug!(
                 "CSE: Removing duplicate node {:?}, replaced by {:?}",
                 duplicate_id,
                 self.replacements.get(&duplicate_id)

@@ -20,12 +20,10 @@ pub struct CompilerConfig {
 
     /// Enable safety checks for domain errors (NaN, infinity, etc).
     /// Costs ~10-20% performance but helps catch numerical issues.
-    #[allow(dead_code)] // Reserved for future safety configuration features
     pub check_domains: bool,
 
     /// Enable common subexpression elimination.
     /// Removes duplicate computations in the generated code.
-    #[allow(dead_code)] // Reserved for future optimization configuration features
     pub enable_cse: bool,
 
     /// Use native transform functions instead of IR generation.
@@ -146,13 +144,11 @@ impl CompilerConfig {
     ///
     /// This is the best choice for:
     /// - Computing directional derivatives
-    /// - Models with few inputs and many outputs  
+    /// - Models with few inputs and many outputs
     /// - Sensitivity analysis
     pub fn forward() -> Self {
         let mut config = Self::fast();
         config.ad_mode = ADMode::Forward;
-        // Batch operations are now safe with role analysis
-        config.enable_batch_ops = true;
         config
     }
 

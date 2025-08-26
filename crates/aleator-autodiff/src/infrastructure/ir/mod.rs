@@ -5,11 +5,15 @@
 //! allowing each slice to optimize for its specific needs.
 
 use fxhash::{FxHashMap, FxHashSet};
+use std::collections::BTreeMap;
 use std::fmt;
 
 // Core types module
 mod types;
 pub use types::{Constraint, NodeId, OpType};
+
+// Invariant checking module
+pub mod invariants;
 
 /// A node in the computation graph.
 #[derive(Debug, Clone, PartialEq)]
@@ -79,6 +83,9 @@ impl Default for ComputationPattern {
 pub struct Graph {
     /// All nodes in the graph.
     nodes: FxHashMap<NodeId, Node>,
+    /// Explicit parameter registry: index -> `NodeId`.
+    /// Using `BTreeMap` for deterministic iteration and O(log n) lookups.
+    parameter_registry: BTreeMap<usize, NodeId>,
     /// Edges from nodes to their dependents.
     dependents: FxHashMap<NodeId, Vec<NodeId>>,
     /// Edges from nodes to their dependencies.
@@ -105,6 +112,7 @@ impl Graph {
     pub fn new() -> Self {
         Self {
             nodes: FxHashMap::default(),
+            parameter_registry: BTreeMap::new(),
             dependents: FxHashMap::default(),
             dependencies: FxHashMap::default(),
             pattern: ComputationPattern::default(),
@@ -119,9 +127,10 @@ impl Graph {
 
     /// Add a node to the graph.
     pub fn add_node(&mut self, id: NodeId, node: Node) {
-        // Update parameter count
+        // Update parameter count and registry
         if let Node::Parameter { index, .. } = &node {
             self.num_parameters = self.num_parameters.max(index + 1);
+            self.parameter_registry.insert(*index, id);
         }
 
         // Track the highest ID seen
@@ -324,6 +333,11 @@ impl Graph {
         // Get the node's inputs before removing it
         let node_inputs = self.nodes.get(&id).map(|n| n.inputs().to_vec());
 
+        // If this is a parameter, remove it from the registry
+        if let Some(Node::Parameter { index, .. }) = self.nodes.get(&id) {
+            self.parameter_registry.remove(index);
+        }
+
         // Remove the node itself
         self.nodes.remove(&id);
 
@@ -365,15 +379,25 @@ impl Graph {
         }
     }
 
-    /// Get all parameter nodes.
-    pub fn parameters(&self) -> impl Iterator<Item = (NodeId, usize, Constraint)> + '_ {
-        self.nodes.iter().filter_map(|(&id, node)| {
-            if let Node::Parameter { index, constraint } = node {
-                Some((id, *index, *constraint))
-            } else {
-                None
-            }
-        })
+    /// Get all parameter nodes, sorted by parameter index for deterministic iteration.
+    pub fn parameters(&self) -> Vec<(NodeId, usize, Constraint)> {
+        // Use the parameter registry for O(n) iteration in sorted order
+        self.parameter_registry
+            .iter()
+            .filter_map(|(&index, &node_id)| {
+                if let Some(Node::Parameter { constraint, .. }) = self.get_node(node_id) {
+                    Some((node_id, index, *constraint))
+                } else {
+                    // This should never happen if registry is maintained correctly
+                    None
+                }
+            })
+            .collect()
+    }
+
+    /// Get parameter node by index directly.
+    pub fn get_parameter_node(&self, index: usize) -> Option<NodeId> {
+        self.parameter_registry.get(&index).copied()
     }
 
     /// Compute topological order of nodes.

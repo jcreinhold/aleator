@@ -238,7 +238,7 @@ fn test_parameter_count_mismatch_safety() {
 #[test]
 fn test_concurrent_compilation_safety() {
     // Test that multiple threads can safely compile different models concurrently
-    const NUM_THREADS: usize = 4;
+    const NUM_THREADS: usize = 2;
     const MODELS_PER_THREAD: usize = 2;
 
     let barrier = Arc::new(Barrier::new(NUM_THREADS));

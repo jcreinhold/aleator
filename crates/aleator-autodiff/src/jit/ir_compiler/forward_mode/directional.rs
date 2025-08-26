@@ -42,7 +42,7 @@ pub fn compute_directional_derivative(
     let mut unconstrained_derivatives = FxHashMap::default();
 
     // Step 1: Load unconstrained parameters and set up seed vector
-    let parameters = graph.parameters().collect::<Vec<_>>();
+    let parameters = graph.parameters();
     for &(node_id, idx, _constraint) in &parameters {
         // Load unconstrained value
         let offset = builder.ins().iconst(types::I64, (idx as i64) * 8);

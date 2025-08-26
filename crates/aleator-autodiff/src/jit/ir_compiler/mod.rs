@@ -392,7 +392,7 @@ impl IrCraneliftCompiler {
 
         // PHASE 1: Analyze and process ALL parameters first (optimal memory access)
         debug!("Looking for parameters in graph...");
-        let params_vec: Vec<_> = graph.parameters().collect();
+        let params_vec = graph.parameters();
         debug!("Found {} parameters total: {:?}", params_vec.len(), params_vec);
         for (node_id, idx, constraint) in graph.parameters() {
             debug!(

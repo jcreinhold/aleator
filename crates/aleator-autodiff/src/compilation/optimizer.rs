@@ -121,7 +121,14 @@ impl GraphOptimizer {
     ///
     /// Applies configured optimization passes to improve efficiency.
     pub fn optimize(&self, graph: &mut Graph) -> OptimizationStats {
+        use crate::infrastructure::ir::invariants::GraphInvariants;
+
         let mut stats = OptimizationStats::default();
+
+        // Check invariants before optimization
+        if let Err(e) = GraphInvariants::check_all(graph) {
+            tracing::error!("Graph invariants violated before optimization: {}", e);
+        }
 
         // Apply optimization passes in order
         if self.config.constant_folding {
@@ -142,6 +149,11 @@ impl GraphOptimizer {
             stats.cse_merges = self.eliminate_common_subexpressions(graph);
             if stats.cse_merges > 0 {
                 tracing::debug!("CSE: {} merges", stats.cse_merges);
+            }
+
+            // Check invariants after CSE
+            if let Err(e) = GraphInvariants::check_all(graph) {
+                tracing::error!("Graph invariants violated after CSE: {}", e);
             }
         }
 

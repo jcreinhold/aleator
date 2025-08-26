@@ -258,12 +258,6 @@ fn test_bayesian_linear_regression() {
 
 #[test]
 fn test_hierarchical_model() {
-    // Initialize tracing for debugging
-    let _guard = tracing_subscriber::fmt()
-        .with_env_filter("aleator_autodiff=debug")
-        .with_test_writer()
-        .try_init();
-
     // 3 groups with 2 observations each
     let group_data = vec![
         vec![1.0_f64, 1.5],  // Group 0: mean around 1.25
