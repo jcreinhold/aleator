@@ -27,7 +27,7 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_autodiff::GradientComputer;
+use aleator_autodiff::{CompilerConfig, GradientComputer};
 use aleator_autodiff::{
     GradientContext,
     api::distributions::{beta, exponential, gamma, normal},
@@ -118,10 +118,10 @@ fn test_numerical_consistency(model: &StabilityTestModel, params: &[f64], tolera
     }
 
     // Create forward and reverse mode computers
-    let Ok(forward_computer) = GradientComputer::new_from_program_with_options(model, params.len(), true) else {
+    let Ok(forward_computer) = GradientComputer::new(model, params.len(), CompilerConfig::forward()) else {
         return true;
     };
-    let Ok(reverse_computer) = GradientComputer::new_from_program_with_options(model, params.len(), false) else {
+    let Ok(reverse_computer) = GradientComputer::new(model, params.len(), CompilerConfig::default()) else {
         return true;
     };
 
@@ -252,10 +252,10 @@ proptest! {
         let params = vec![param1, param2];
 
         // The key test is that this doesn't panic or crash
-        let forward_result = GradientComputer::new_from_program_with_options(&model, 2, true)
+        let forward_result = GradientComputer::new(&model, 2, CompilerConfig::forward())
             .and_then(|computer| computer.compute(&params));
 
-        let reverse_result = GradientComputer::new_from_program_with_options(&model, 2, false)
+        let reverse_result = GradientComputer::new(&model, 2, CompilerConfig::default())
             .and_then(|computer| computer.compute(&params));
 
         // We don't require these to succeed for extreme values, just that they don't crash
@@ -306,11 +306,11 @@ fn test_special_float_values() {
         let params = vec![0.0, special_val]; // Normal mean, special std value
 
         // Test that special values don't cause panics
-        let forward_result = GradientComputer::new_from_program_with_options(&model, 2, true)
-            .and_then(|computer| computer.compute(&params));
+        let forward_result =
+            GradientComputer::new(&model, 2, CompilerConfig::forward()).and_then(|computer| computer.compute(&params));
 
-        let reverse_result = GradientComputer::new_from_program_with_options(&model, 2, false)
-            .and_then(|computer| computer.compute(&params));
+        let reverse_result =
+            GradientComputer::new(&model, 2, CompilerConfig::default()).and_then(|computer| computer.compute(&params));
 
         // Results may fail or produce special values, but should not panic
         match (forward_result, reverse_result) {
@@ -356,8 +356,8 @@ fn test_precision_loss_scenarios() {
     for &(x, y) in &near_equal_pairs {
         let params = vec![x, y - x + 1.0]; // Use difference as std parameter (made positive)
 
-        let forward_computer = GradientComputer::new_from_program_with_options(&model, 2, true);
-        let reverse_computer = GradientComputer::new_from_program_with_options(&model, 2, false);
+        let forward_computer = GradientComputer::new(&model, 2, CompilerConfig::forward());
+        let reverse_computer = GradientComputer::new(&model, 2, CompilerConfig::default());
 
         if let (Ok(f_comp), Ok(r_comp)) = (forward_computer, reverse_computer)
             && let (Ok(f_result), Ok(r_result)) = (f_comp.compute(&params), r_comp.compute(&params))
@@ -378,7 +378,7 @@ fn test_precision_loss_scenarios() {
     for &(large, small) in &absorption_pairs {
         let params = vec![large + small, 1.0]; // Add small to large for mean, use fixed std
 
-        let computer = GradientComputer::new_from_program_with_options(&model, 2, false);
+        let computer = GradientComputer::new(&model, 2, CompilerConfig::default());
 
         if let Ok(computer) = computer
             && let Ok(result) = computer.compute(&params)
@@ -415,7 +415,7 @@ fn test_denormal_number_handling() {
             // Skip values that underflow to exactly zero
             let params = vec![denormal_val, 1.0]; // Use denormal as mean, normal std
 
-            let computer = GradientComputer::new_from_program_with_options(&model, 2, false);
+            let computer = GradientComputer::new(&model, 2, CompilerConfig::default());
 
             if let Ok(computer) = computer {
                 // Should handle denormal numbers without crashing
@@ -462,7 +462,7 @@ fn test_gradient_magnitude_bounds() {
     ];
 
     for params in reasonable_test_cases {
-        let computer = GradientComputer::new_from_program_with_options(&model, 2, false)
+        let computer = GradientComputer::new(&model, 2, CompilerConfig::default())
             .expect("Should compile for reasonable parameters");
 
         let result = computer

@@ -6,6 +6,7 @@
 
 use fxhash::FxHashMap;
 
+use crate::compilation::role_analyzer::RoleAnalyzer;
 use crate::infrastructure::ir::{Graph, Node, NodeId, OpType};
 
 /// Optimizes computation graphs for reverse-mode automatic differentiation.
@@ -415,11 +416,19 @@ impl GraphOptimizer {
     }
 
     /// Detect and create batch operations for consecutive operations with same distribution.
+    #[allow(clippy::cognitive_complexity)] // Batch detection requires analyzing all distribution patterns
     fn detect_and_create_batch_operations(&self, graph: &mut Graph) -> usize {
         tracing::debug!(
             "Starting batch operation detection with {} nodes",
             graph.nodes().count()
         );
+
+        // Perform role analysis to identify parameter usage
+        let mut role_analyzer = RoleAnalyzer::new();
+        let parameter_roles = role_analyzer.analyze(graph);
+
+        tracing::debug!("Role analysis complete: {} parameters analyzed", parameter_roles.len());
+
         let mut batch_count = 0;
         let mut batches_to_create = Vec::new();
 
@@ -513,6 +522,15 @@ impl GraphOptimizer {
                     if let Some(Node::Operation { inputs, .. }) = graph.get_node(node_id) {
                         data_nodes.push(inputs[0]); // First input is always the data
                     }
+                }
+
+                // Check if batching is safe for these data nodes
+                if !role_analyzer.can_batch_safely(&data_nodes, &parameter_roles) {
+                    tracing::debug!(
+                        "Skipping batch for {} operations due to dual-role parameters",
+                        key.op_type
+                    );
+                    continue;
                 }
 
                 // Create the batch operation

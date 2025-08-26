@@ -26,7 +26,7 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_autodiff::GradientComputer;
+use aleator_autodiff::{CompilerConfig, GradientComputer};
 use aleator_autodiff::{
     GradientContext,
     api::distributions::{bernoulli, beta, gamma, normal},
@@ -132,10 +132,10 @@ fn test_normal_mean_gradient() {
 
         // Test at several mean values
         for mean in [-2.0, -1.0, 0.0, 1.0, 2.0] {
-            let forward_computer = GradientComputer::new_from_program_with_options(&model, 1, true)
-                .expect("Failed to create forward computer");
-            let reverse_computer = GradientComputer::new_from_program_with_options(&model, 1, false)
-                .expect("Failed to create reverse computer");
+            let forward_computer =
+                GradientComputer::new(&model, 1, CompilerConfig::forward()).expect("Failed to create forward computer");
+            let reverse_computer =
+                GradientComputer::new(&model, 1, CompilerConfig::default()).expect("Failed to create reverse computer");
 
             let forward_result = forward_computer
                 .compute(&[mean])
@@ -168,10 +168,10 @@ fn test_normal_std_gradient() {
 
         // Test at several std values
         for std_dev in [0.5, 1.0, 1.5, 2.0] {
-            let forward_computer = GradientComputer::new_from_program_with_options(&model, 1, true)
-                .expect("Failed to create forward computer");
-            let reverse_computer = GradientComputer::new_from_program_with_options(&model, 1, false)
-                .expect("Failed to create reverse computer");
+            let forward_computer =
+                GradientComputer::new(&model, 1, CompilerConfig::forward()).expect("Failed to create forward computer");
+            let reverse_computer =
+                GradientComputer::new(&model, 1, CompilerConfig::default()).expect("Failed to create reverse computer");
 
             let forward_result = forward_computer
                 .compute(&[std_dev])
@@ -213,10 +213,10 @@ fn test_gamma_shape_gradient() {
 
         // Test at several shape values
         for shape in [0.5, 1.0, 1.5, 2.0, 3.0] {
-            let forward_computer = GradientComputer::new_from_program_with_options(&model, 1, true)
-                .expect("Failed to create forward computer");
-            let reverse_computer = GradientComputer::new_from_program_with_options(&model, 1, false)
-                .expect("Failed to create reverse computer");
+            let forward_computer =
+                GradientComputer::new(&model, 1, CompilerConfig::forward()).expect("Failed to create forward computer");
+            let reverse_computer =
+                GradientComputer::new(&model, 1, CompilerConfig::default()).expect("Failed to create reverse computer");
 
             let forward_result = forward_computer
                 .compute(&[shape])
@@ -268,10 +268,10 @@ fn test_beta_alpha_gradient() {
 
         // Test at several alpha values
         for alpha in [0.5, 1.0, 1.5, 2.0, 3.0] {
-            let forward_computer = GradientComputer::new_from_program_with_options(&model, 1, true)
-                .expect("Failed to create forward computer");
-            let reverse_computer = GradientComputer::new_from_program_with_options(&model, 1, false)
-                .expect("Failed to create reverse computer");
+            let forward_computer =
+                GradientComputer::new(&model, 1, CompilerConfig::forward()).expect("Failed to create forward computer");
+            let reverse_computer =
+                GradientComputer::new(&model, 1, CompilerConfig::default()).expect("Failed to create reverse computer");
 
             let forward_result = forward_computer
                 .compute(&[alpha])
@@ -312,10 +312,10 @@ fn test_bernoulli_gradient() {
 
         // Test at several probability values
         for p in [0.1, 0.3, 0.5, 0.7, 0.9] {
-            let forward_computer = GradientComputer::new_from_program_with_options(&model, 1, true)
-                .expect("Failed to create forward computer");
-            let reverse_computer = GradientComputer::new_from_program_with_options(&model, 1, false)
-                .expect("Failed to create reverse computer");
+            let forward_computer =
+                GradientComputer::new(&model, 1, CompilerConfig::forward()).expect("Failed to create forward computer");
+            let reverse_computer =
+                GradientComputer::new(&model, 1, CompilerConfig::default()).expect("Failed to create reverse computer");
 
             let forward_result = forward_computer
                 .compute(&[p])
@@ -354,7 +354,7 @@ fn test_distribution_gradient_finiteness() {
             std_dev: 1.0,
             observation: 0.0,
         };
-        let computer = GradientComputer::new_from_program_with_options(&model, 1, false).unwrap();
+        let computer = GradientComputer::new(&model, 1, CompilerConfig::default()).unwrap();
         let result = computer.compute(&[1.0]).unwrap();
         assert!(result.log_prob.is_finite(), "Normal log prob should be finite");
         assert!(result.gradients[0].is_finite(), "Normal gradient should be finite");
@@ -367,7 +367,7 @@ fn test_distribution_gradient_finiteness() {
             rate: 1.0,
             observation: 2.0,
         };
-        let computer = GradientComputer::new_from_program_with_options(&model, 1, false).unwrap();
+        let computer = GradientComputer::new(&model, 1, CompilerConfig::default()).unwrap();
         let result = computer.compute(&[2.0]).unwrap();
         assert!(result.log_prob.is_finite(), "Gamma log prob should be finite");
         assert!(result.gradients[0].is_finite(), "Gamma gradient should be finite");
@@ -380,7 +380,7 @@ fn test_distribution_gradient_finiteness() {
             beta_param: 2.0,
             observation: 0.5,
         };
-        let computer = GradientComputer::new_from_program_with_options(&model, 1, false).unwrap();
+        let computer = GradientComputer::new(&model, 1, CompilerConfig::default()).unwrap();
         let result = computer.compute(&[2.0]).unwrap();
         assert!(result.log_prob.is_finite(), "Beta log prob should be finite");
         assert!(result.gradients[0].is_finite(), "Beta gradient should be finite");
@@ -390,7 +390,7 @@ fn test_distribution_gradient_finiteness() {
     // Test Bernoulli distribution
     {
         let model = BernoulliTest { observation: 1.0 };
-        let computer = GradientComputer::new_from_program_with_options(&model, 1, false).unwrap();
+        let computer = GradientComputer::new(&model, 1, CompilerConfig::default()).unwrap();
         let result = computer.compute(&[0.7]).unwrap();
         assert!(result.log_prob.is_finite(), "Bernoulli log prob should be finite");
         assert!(result.gradients[0].is_finite(), "Bernoulli gradient should be finite");

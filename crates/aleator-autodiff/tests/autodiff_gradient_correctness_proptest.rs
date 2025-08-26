@@ -27,7 +27,7 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_autodiff::GradientComputer;
+use aleator_autodiff::{CompilerConfig, GradientComputer};
 use aleator_autodiff::{
     GradientContext,
     api::{
@@ -125,7 +125,7 @@ fn numerical_gradient(model: &SingleParamModel, param_value: f64) -> f64 {
     // not the fixed values in the model. So we perturb the parameter value
     // passed to compute(), not the model's param_value field.
     let computer =
-        GradientComputer::new_from_program_with_options(model, 1, false).expect("Failed to create gradient computer");
+        GradientComputer::new(model, 1, CompilerConfig::default()).expect("Failed to create gradient computer");
 
     let result_plus = computer
         .compute(&[param_value + FINITE_DIFF_H])
@@ -140,9 +140,9 @@ fn numerical_gradient(model: &SingleParamModel, param_value: f64) -> f64 {
 /// Test that forward and reverse mode produce identical gradients
 fn test_forward_reverse_equivalence(model: &SingleParamModel, param_value: f64) -> Result<(), TestCaseError> {
     let forward_computer =
-        GradientComputer::new_from_program_with_options(model, 1, true).expect("Failed to create forward computer");
+        GradientComputer::new(model, 1, CompilerConfig::forward()).expect("Failed to create forward computer");
     let reverse_computer =
-        GradientComputer::new_from_program_with_options(model, 1, false).expect("Failed to create reverse computer");
+        GradientComputer::new(model, 1, CompilerConfig::default()).expect("Failed to create reverse computer");
 
     let forward_result = forward_computer
         .compute(&[param_value])
@@ -171,7 +171,7 @@ fn test_forward_reverse_equivalence(model: &SingleParamModel, param_value: f64) 
 /// Test that analytical gradient matches numerical gradient
 fn test_gradient_correctness(model: &SingleParamModel, param_value: f64) -> Result<(), TestCaseError> {
     let computer =
-        GradientComputer::new_from_program_with_options(model, 1, false).expect("Failed to create gradient computer");
+        GradientComputer::new(model, 1, CompilerConfig::default()).expect("Failed to create gradient computer");
 
     let result = computer.compute(&[param_value]).expect("Failed to compute gradient");
 
@@ -336,8 +336,7 @@ fn test_extreme_parameter_values() {
         };
 
         // Should not panic or produce NaN/infinite gradients
-        let computer =
-            GradientComputer::new_from_program_with_options(&model, 1, false).expect("Failed to create computer");
+        let computer = GradientComputer::new(&model, 1, CompilerConfig::default()).expect("Failed to create computer");
         let result = computer.compute(&[param_value]).expect("Failed to compute gradient");
 
         assert!(
@@ -360,8 +359,7 @@ fn test_gradient_determinism() {
         observation: 2.0,
     };
 
-    let computer =
-        GradientComputer::new_from_program_with_options(&model, 1, false).expect("Failed to create computer");
+    let computer = GradientComputer::new(&model, 1, CompilerConfig::default()).expect("Failed to create computer");
 
     // Compute gradient multiple times
     let results: Vec<_> = (0..10)

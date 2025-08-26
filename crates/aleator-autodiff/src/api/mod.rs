@@ -13,7 +13,7 @@ pub mod types;
 pub mod values;
 
 // Re-export public API items only
-pub use config::CompilerConfig;
+pub use config::{ADMode, CompilerConfig};
 pub use context::GradientContext;
 pub use errors::{AutodiffError, AutodiffResult};
 pub use gradient_computer::{GradientComputer, OptimizationReport, OptimizationSuggestions};

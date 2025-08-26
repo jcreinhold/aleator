@@ -54,6 +54,12 @@ pub fn emit_backward_pass(
     match &graph.pattern {
         crate::infrastructure::ir::ComputationPattern::DirectOutput { output_node } => {
             // For direct outputs, seed the output node with 1.0
+            #[cfg(debug_assertions)]
+            {
+                let debug_name = graph.format_node_debug(*output_node);
+                tracing::debug!("Seeding DirectOutput node {} with 1.0", debug_name);
+            }
+            #[cfg(not(debug_assertions))]
             tracing::debug!("Seeding DirectOutput node {:?} with 1.0", output_node);
             node_grads.insert(*output_node, builder.ins().f64const(1.0));
         }
@@ -110,7 +116,14 @@ pub fn emit_backward_pass(
     for &node_id in order.iter().rev() {
         let node = graph.get_node(node_id);
         if node.is_none() {
+            #[cfg(debug_assertions)]
+            {
+                let debug_name = graph.format_node_debug(node_id);
+                tracing::error!("Node {} in topological order doesn't exist in graph", debug_name);
+            }
+            #[cfg(not(debug_assertions))]
             tracing::error!("Node {:?} in topological order doesn't exist in graph", node_id);
+
             tracing::error!("Graph has {} nodes", graph.nodes().count());
             tracing::error!(
                 "Node IDs in graph: {:?}",
@@ -131,10 +144,9 @@ pub fn emit_backward_pass(
                             graph.pattern,
                             crate::infrastructure::ir::ComputationPattern::LogProbAccumulation { .. }
                         );
-                        let debug_name = graph.format_node_debug(node_id);
                         tracing::debug!(
-                            "Parameter {} has constraint {:?}, jacobian={}",
-                            debug_name,
+                            "Parameter {:?} has constraint {:?}, jacobian={}",
+                            node_id,
                             constraint,
                             include_jacobian
                         );
@@ -150,16 +162,14 @@ pub fn emit_backward_pass(
                         tracing::debug!("Output gradient: {:?}", result);
                         result
                     } else {
-                        let debug_name = graph.format_node_debug(node_id);
-                        tracing::debug!("Parameter {} unconstrained, grad={:?}", debug_name, grad);
+                        tracing::debug!("Parameter {:?} unconstrained, grad={:?}", node_id, grad);
                         grad
                     };
 
                     // Store gradient to output array
-                    let debug_name = graph.format_node_debug(node_id);
                     tracing::debug!(
-                        "Storing gradient for parameter {} (index {}): {:?}",
-                        debug_name,
+                        "Storing gradient for parameter {:?} (index {}): {:?}",
+                        node_id,
                         index,
                         final_grad
                     );
@@ -1063,7 +1073,7 @@ fn propagate_operation_gradients(
 mod tests {
     use crate::api::context::record_program_to_graph;
     use crate::api::distributions::normal;
-    use crate::{GradientComputer, GradientContext};
+    use crate::{CompilerConfig, GradientComputer, GradientContext};
     use aleator_core::{ContextError, Program};
 
     /// Simple Gaussian model for debugging
@@ -1104,14 +1114,14 @@ mod tests {
         let params = vec![0.0f64];
 
         // Forward mode
-        let forward_computer = GradientComputer::new_from_program_with_options(&model, 1, true)
+        let forward_computer = GradientComputer::new(&model, 1, CompilerConfig::forward())
             .expect("Failed to create forward mode computer");
         let forward_result = forward_computer
             .compute(&params)
             .expect("Failed to compute forward gradient");
 
         // Reverse mode
-        let reverse_computer = GradientComputer::new_from_program_with_options(&model, 1, false)
+        let reverse_computer = GradientComputer::new(&model, 1, CompilerConfig::default())
             .expect("Failed to create reverse mode computer");
         let reverse_result = reverse_computer
             .compute(&params)

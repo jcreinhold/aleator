@@ -3,6 +3,10 @@
 //! This example shows how to use the new runtime optimization features
 //! to adaptively improve performance based on execution patterns.
 
+#![allow(clippy::arithmetic_side_effects)] // Safe arithmetic in controlled loops
+#![allow(clippy::expect_used)] // Example code with known valid inputs
+#![allow(clippy::cast_precision_loss)] // Safe casts in example code
+
 use aleator_autodiff::{CompilerConfig, GradientComputer, GradientContext};
 use aleator_core::{ContextError, Program};
 use std::time::Instant;
@@ -25,11 +29,11 @@ impl Program<GradientContext> for HierarchicalModel {
 
         // Group-level parameters and observations
         for group in 0..self.num_groups {
-            let group_mean = ctx.sample(&format!("group_mean_{}", group), &normal(global_mean, global_variance))?;
+            let group_mean = ctx.sample(format!("group_mean_{group}"), &normal(global_mean, global_variance))?;
 
             // Many observations within each group
             for obs in 0..self.observations_per_group {
-                ctx.observe(&format!("obs_{}_{}", group, obs), &normal(group_mean, 1.0), 0.0)?;
+                ctx.observe(format!("obs_{group}_{obs}"), &normal(group_mean, 1.0), 0.0)?;
             }
         }
 
@@ -57,8 +61,8 @@ fn main() {
 
     // Create gradient computer with basic configuration
     let config = CompilerConfig::fast();
-    let mut computer = GradientComputer::new_with_config(&model, 2 + model.num_groups, config)
-        .expect("Failed to create gradient computer");
+    let mut computer =
+        GradientComputer::new(&model, 2 + model.num_groups, config).expect("Failed to create gradient computer");
 
     // Parameters: [global_mean, global_variance, group_mean_0, ..., group_mean_9]
     let params: Vec<f64> = vec![0.0; 2 + model.num_groups];
@@ -85,7 +89,7 @@ fn main() {
         std::hint::black_box(result);
     }
     let initial_time = start.elapsed();
-    let initial_per_iter = initial_time.as_secs_f64() / iterations as f64;
+    let initial_per_iter = initial_time.as_secs_f64() / f64::from(iterations);
     println!("  Performance: {:.3}ms per iteration\n", initial_per_iter * 1000.0);
 
     // Analyze optimization opportunities
@@ -113,15 +117,15 @@ fn main() {
         std::hint::black_box(result);
     }
     let optimized_time = start.elapsed();
-    let optimized_per_iter = optimized_time.as_secs_f64() / iterations as f64;
+    let optimized_per_iter = optimized_time.as_secs_f64() / f64::from(iterations);
     println!("  Performance: {:.3}ms per iteration", optimized_per_iter * 1000.0);
 
     // Calculate improvement
     let speedup = initial_per_iter / optimized_per_iter;
     let improvement = ((1.0 - optimized_per_iter / initial_per_iter) * 100.0).max(0.0);
     println!("\nResults:");
-    println!("  Speedup: {:.2}x", speedup);
-    println!("  Improvement: {:.1}%", improvement);
+    println!("  Speedup: {speedup:.2}x");
+    println!("  Improvement: {improvement:.1}%");
 
     // Demonstrate that results are still correct
     println!("\nVerifying correctness:");

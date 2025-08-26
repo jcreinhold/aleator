@@ -55,7 +55,7 @@ pub struct OptimizationSuggestions {
 ///     }
 /// }
 ///
-/// let computer = GradientComputer::new_from_program(&MyModel, 2)?;
+/// let computer = GradientComputer::new(&MyModel, 2, CompilerConfig::default())?;
 /// let result = computer.compute(&[1.0, 2.0])?;
 /// println!("Log prob: {}, Gradients: {:?}", result.log_prob, result.gradients);
 /// ```
@@ -74,114 +74,48 @@ pub struct GradientComputer {
 impl GradientComputer {
     /// Create a gradient computer from a probabilistic program.
     ///
-    /// This is the recommended way to create a gradient computer. The program
-    /// will be traced and compiled for efficient gradient computation.
-    ///
     /// # Arguments
     ///
     /// * `program` - The probabilistic program to compute gradients for
     /// * `dimension` - The number of parameters in the model
+    /// * `config` - Compiler configuration including AD mode and optimization settings
     ///
-    /// # Returns
+    /// # Examples
     ///
-    /// A gradient computer ready to compute gradients
+    /// ```rust,ignore
+    /// // Default: reverse-mode AD with maximum optimization
+    /// let computer = GradientComputer::new(&model, 10, CompilerConfig::default())?;
+    ///
+    /// // Forward-mode AD for directional derivatives
+    /// let computer = GradientComputer::new(&model, 10, CompilerConfig::forward())?;
+    ///
+    /// // Debug configuration with safety checks
+    /// let computer = GradientComputer::new(&model, 10, CompilerConfig::debug())?;
+    /// ```
     ///
     /// # Errors
     ///
     /// Returns an error if the program cannot be compiled
     #[instrument(skip(program))]
-    pub fn new_from_program<P>(program: &P, dimension: usize) -> Result<Self, AutodiffError>
-    where
-        P: Program<GradientContext>,
-    {
-        info!(dimension = dimension, "Recording program to computation graph");
-
-        // Record the program to a graph
-        let graph = crate::api::context::record_program_to_graph(program)?;
-
-        // Create with reverse mode (optimal for gradient computation)
-        Self::new_internal(&graph, dimension, false, CompilerConfig::fast())
-    }
-
-    /// Create a gradient computer with options for differentiation mode.
-    ///
-    /// This method provides a deep interface that hides internal implementation details
-    /// while allowing users to choose between forward and reverse mode differentiation.
-    ///
-    /// # Arguments
-    ///
-    /// * `program` - The probabilistic program to compute gradients for
-    /// * `dimension` - The number of parameters in the model
-    /// * `use_forward_mode` - If true, uses forward-mode differentiation;
-    ///                        if false (default), uses reverse-mode which is optimal for NUTS
-    ///
-    /// # Returns
-    ///
-    /// A gradient computer ready to compute gradients
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the program cannot be compiled
-    #[instrument(skip(program))]
-    pub fn new_from_program_with_options<P>(
-        program: &P,
-        dimension: usize,
-        use_forward_mode: bool,
-    ) -> Result<Self, AutodiffError>
+    pub fn new<P>(program: &P, dimension: usize, config: CompilerConfig) -> Result<Self, AutodiffError>
     where
         P: Program<GradientContext>,
     {
         info!(
             dimension = dimension,
-            mode = if use_forward_mode { "forward" } else { "reverse" },
-            "Recording program to computation graph with mode selection"
-        );
-
-        // Record the program to a graph
-        let graph = crate::api::context::record_program_to_graph(program)?;
-
-        // Create with selected mode
-        Self::new_internal(&graph, dimension, use_forward_mode, CompilerConfig::fast())
-    }
-
-    /// Create a gradient computer with custom compiler configuration.
-    ///
-    /// This method allows fine-tuned control over compilation settings for different use cases:
-    /// - `CompilerConfig::fast()` - Maximum performance for production
-    /// - `CompilerConfig::safe()` - Safety checks for development
-    /// - `CompilerConfig::debug()` - Minimal optimization for debugging
-    /// - `CompilerConfig::balanced()` - Good trade-off between safety and speed
-    ///
-    /// # Arguments
-    ///
-    /// * `program` - The probabilistic program to compute gradients for
-    /// * `dimension` - The number of parameters in the model
-    /// * `config` - Compiler configuration settings
-    ///
-    /// # Returns
-    ///
-    /// A gradient computer ready to compute gradients
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the program cannot be compiled
-    #[instrument(skip(program))]
-    pub fn new_with_config<P>(program: &P, dimension: usize, config: CompilerConfig) -> Result<Self, AutodiffError>
-    where
-        P: Program<GradientContext>,
-    {
-        info!(
-            dimension = dimension,
+            mode = ?config.ad_mode,
             opt_level = ?config.opt_level,
-            check_domains = config.check_domains,
-            "Recording program with custom configuration"
+            "Recording program to computation graph"
         );
 
         // Record the program to a graph
         let graph = crate::api::context::record_program_to_graph(program)?;
 
-        // Create with reverse mode and custom config
-        Self::new_internal(&graph, dimension, false, config)
+        // Extract AD mode from config
+        let use_forward_mode = matches!(config.ad_mode, crate::api::config::ADMode::Forward);
+
+        // Create with specified configuration
+        Self::new_internal(&graph, dimension, use_forward_mode, config)
     }
 
     /// Internal constructor that handles the actual creation.
@@ -493,7 +427,7 @@ mod tests {
 
     #[test]
     fn test_gradient_computer_from_program() {
-        let computer = GradientComputer::new_from_program(&TestModel, 1);
+        let computer = GradientComputer::new(&TestModel, 1, CompilerConfig::default());
         assert!(computer.is_ok());
 
         let computer = computer.unwrap();
@@ -511,7 +445,7 @@ mod tests {
 
     #[test]
     fn test_dimension_mismatch() {
-        let computer = GradientComputer::new_from_program(&TestModel, 1).unwrap();
+        let computer = GradientComputer::new(&TestModel, 1, CompilerConfig::default()).unwrap();
 
         // Try with wrong number of parameters
         let result = computer.compute(&[0.5, 1.0]);
@@ -537,7 +471,7 @@ mod tests {
         ];
 
         for (name, config) in configs {
-            let computer = GradientComputer::new_with_config(&TestModel, 1, config);
+            let computer = GradientComputer::new(&TestModel, 1, config);
             assert!(computer.is_ok(), "Failed to create computer with {name} config");
 
             let computer = computer.unwrap();
@@ -552,7 +486,7 @@ mod tests {
     #[test]
     fn test_forward_mode_with_options() {
         // Test forward mode configuration
-        let computer = GradientComputer::new_from_program_with_options(&TestModel, 1, true);
+        let computer = GradientComputer::new(&TestModel, 1, CompilerConfig::forward());
         assert!(computer.is_ok());
 
         let computer = computer.unwrap();
@@ -570,7 +504,7 @@ mod tests {
     #[test]
     fn test_compute_jacobian() {
         // Test Jacobian computation
-        let computer = GradientComputer::new_from_program(&TestModel, 1).unwrap();
+        let computer = GradientComputer::new(&TestModel, 1, CompilerConfig::default()).unwrap();
         let params = vec![0.5];
         let jacobian = computer.compute_jacobian(&params);
         assert!(jacobian.is_ok());
@@ -582,7 +516,7 @@ mod tests {
 
     #[test]
     fn test_compute_jacobian_dimension_mismatch() {
-        let computer = GradientComputer::new_from_program(&TestModel, 1).unwrap();
+        let computer = GradientComputer::new(&TestModel, 1, CompilerConfig::default()).unwrap();
         let params = vec![0.5, 0.5]; // Wrong dimension
         let result = computer.compute_jacobian(&params);
         assert!(result.is_err());

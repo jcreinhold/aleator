@@ -213,7 +213,7 @@ mod tests {
         let jit_fn = unsafe { JitFunction::from_jit_code(fn_ptr).unwrap() };
         let cloned = jit_fn.clone();
 
-        assert_eq!(jit_fn.as_ptr(), cloned.as_ptr());
+        assert_eq!(jit_fn.ptr.as_ptr(), cloned.ptr.as_ptr());
     }
 
     #[test]

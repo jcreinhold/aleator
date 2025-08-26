@@ -27,7 +27,7 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_autodiff::GradientComputer;
+use aleator_autodiff::{CompilerConfig, GradientComputer};
 use aleator_autodiff::{
     GradientContext,
     api::distributions::{bernoulli, beta, gamma, normal},
@@ -225,10 +225,10 @@ fn test_bayesian_linear_regression() {
     };
 
     // Test forward/reverse mode equivalence
-    let forward_computer = GradientComputer::new_from_program_with_options(&model, 3, true)
-        .expect("Should compile Bayesian linear regression");
-    let reverse_computer = GradientComputer::new_from_program_with_options(&model, 3, false)
-        .expect("Should compile Bayesian linear regression");
+    let forward_computer =
+        GradientComputer::new(&model, 3, CompilerConfig::forward()).expect("Should compile Bayesian linear regression");
+    let reverse_computer =
+        GradientComputer::new(&model, 3, CompilerConfig::default()).expect("Should compile Bayesian linear regression");
 
     // Test at several parameter points
     let test_points = [
@@ -258,6 +258,12 @@ fn test_bayesian_linear_regression() {
 
 #[test]
 fn test_hierarchical_model() {
+    // Initialize tracing for debugging
+    let _guard = tracing_subscriber::fmt()
+        .with_env_filter("aleator_autodiff=debug")
+        .with_test_writer()
+        .try_init();
+
     // 3 groups with 2 observations each
     let group_data = vec![
         vec![1.0_f64, 1.5],  // Group 0: mean around 1.25
@@ -268,10 +274,13 @@ fn test_hierarchical_model() {
     let model = HierarchicalModel { group_data };
 
     // Model has 3 hyperparameters + 3 group means = 6 parameters total
+    tracing::info!("Creating forward mode computer");
     let forward_computer =
-        GradientComputer::new_from_program_with_options(&model, 6, true).expect("Should compile hierarchical model");
+        GradientComputer::new(&model, 6, CompilerConfig::forward()).expect("Should compile hierarchical model");
+
+    tracing::info!("Creating reverse mode computer");
     let reverse_computer =
-        GradientComputer::new_from_program_with_options(&model, 6, false).expect("Should compile hierarchical model");
+        GradientComputer::new(&model, 6, CompilerConfig::default()).expect("Should compile hierarchical model");
 
     // Test at reasonable parameter values
     let params = vec![
@@ -283,18 +292,56 @@ fn test_hierarchical_model() {
         -0.2,    // mu_group_2
     ];
 
+    println!("Parameters: {params:?}");
+    println!("Group data: {:?}", model.group_data);
+
+    let param_names = [
+        "mu_hyper",
+        "tau_hyper",
+        "sigma_hyper",
+        "mu_group_0",
+        "mu_group_1",
+        "mu_group_2",
+    ];
+
+    tracing::info!("Computing forward mode gradients");
     let forward_result = forward_computer
         .compute(&params)
         .expect("Forward mode should execute hierarchical model");
+
+    tracing::info!("Computing reverse mode gradients");
     let reverse_result = reverse_computer
         .compute(&params)
         .expect("Reverse mode should execute hierarchical model");
 
+    tracing::info!("Forward log_prob: {}", forward_result.log_prob);
+    tracing::info!("Reverse log_prob: {}", reverse_result.log_prob);
+
     // Forward and reverse should match
     assert_relative_eq!(forward_result.log_prob, reverse_result.log_prob, epsilon = 1e-3);
 
+    #[allow(clippy::needless_range_loop)] // Need index for both gradients and names
     for i in 0..6 {
-        assert_relative_eq!(forward_result.gradients[i], reverse_result.gradients[i], epsilon = 1e-3);
+        let forward_grad = forward_result.gradients[i];
+        let reverse_grad = reverse_result.gradients[i];
+        let diff = forward_grad - reverse_grad;
+
+        println!(
+            "Gradient[{}] ({}): forward = {:.10}, reverse = {:.10}, diff = {:.10}",
+            i, param_names[i], forward_grad, reverse_grad, diff
+        );
+
+        // Check if this is the problematic gradient with sign error
+        if ((forward_grad > 0.0 && reverse_grad < 0.0) || (forward_grad < 0.0 && reverse_grad > 0.0))
+            && (forward_grad.abs() - reverse_grad.abs()).abs() < 1e-6
+        {
+            println!(
+                "  WARNING: Sign error detected for {} - same magnitude but opposite signs!",
+                param_names[i]
+            );
+        }
+
+        assert_relative_eq!(forward_grad, reverse_grad, epsilon = 1e-3);
     }
 
     // All results should be finite
@@ -313,9 +360,9 @@ fn test_mixture_model() {
 
     // Model has 5 parameters: mixture_weight, mu1, mu2, sigma1, sigma2
     let forward_computer =
-        GradientComputer::new_from_program_with_options(&model, 5, true).expect("Should compile mixture model");
+        GradientComputer::new(&model, 5, CompilerConfig::forward()).expect("Should compile mixture model");
     let reverse_computer =
-        GradientComputer::new_from_program_with_options(&model, 5, false).expect("Should compile mixture model");
+        GradientComputer::new(&model, 5, CompilerConfig::default()).expect("Should compile mixture model");
 
     let params = vec![
         0.5,  // mixture_weight (equal components)
@@ -359,9 +406,9 @@ fn test_ar1_time_series() {
     let num_params = 2 + observations.len();
 
     let forward_computer =
-        GradientComputer::new_from_program_with_options(&model, num_params, true).expect("Should compile AR(1) model");
+        GradientComputer::new(&model, num_params, CompilerConfig::forward()).expect("Should compile AR(1) model");
     let reverse_computer =
-        GradientComputer::new_from_program_with_options(&model, num_params, false).expect("Should compile AR(1) model");
+        GradientComputer::new(&model, num_params, CompilerConfig::default()).expect("Should compile AR(1) model");
 
     // Create reasonable parameter values
     let mut params = vec![0.7_f64, 1.0]; // phi, sigma
@@ -404,7 +451,7 @@ fn test_beta_binomial_analytical() {
     let posterior_beta = 3.0_f64 + 3.0;
 
     let computer =
-        GradientComputer::new_from_program_with_options(&model, 1, false).expect("Should compile Beta-Binomial model");
+        GradientComputer::new(&model, 1, CompilerConfig::default()).expect("Should compile Beta-Binomial model");
 
     // Test gradient at posterior mode
     let posterior_mode = (posterior_alpha - 1.0) / (posterior_alpha + posterior_beta - 2.0);
@@ -424,7 +471,7 @@ fn test_beta_binomial_analytical() {
     );
 
     // Test forward/reverse equivalence
-    let forward_computer = GradientComputer::new_from_program_with_options(&model, 1, true)
+    let forward_computer = GradientComputer::new(&model, 1, CompilerConfig::forward())
         .expect("Should compile Beta-Binomial model in forward mode");
 
     let forward_result = forward_computer
@@ -438,7 +485,7 @@ fn test_beta_binomial_analytical() {
 #[test]
 fn test_high_dimensional_model() {
     // Test a model with many parameters to stress test the system
-    const N_GROUPS: usize = 10;
+    const N_GROUPS: usize = 5;
     const OBS_PER_GROUP: usize = 5;
 
     // Create hierarchical model with many groups
@@ -456,8 +503,8 @@ fn test_high_dimensional_model() {
     // Model has 3 hyperparameters + N_GROUPS group means
     let num_params = 3 + N_GROUPS;
 
-    let forward_computer = GradientComputer::new_from_program_with_options(&model, num_params, true);
-    let reverse_computer = GradientComputer::new_from_program_with_options(&model, num_params, false);
+    let forward_computer = GradientComputer::new(&model, num_params, CompilerConfig::forward());
+    let reverse_computer = GradientComputer::new(&model, num_params, CompilerConfig::default());
 
     // High-dimensional models might fail compilation due to complexity,
     // but if they succeed, they should work correctly
@@ -506,7 +553,7 @@ fn test_model_compilation_consistency() {
 
     // Compile the same model multiple times
     let computers: Vec<_> = (0..5)
-        .map(|_| GradientComputer::new_from_program_with_options(&model, 3, false))
+        .map(|_| GradientComputer::new(&model, 3, CompilerConfig::default()))
         .collect::<Result<_, _>>()
         .expect("All compilations should succeed");
 

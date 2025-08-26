@@ -31,7 +31,7 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_autodiff::GradientComputer;
+use aleator_autodiff::{CompilerConfig, GradientComputer};
 use aleator_autodiff::{GradientContext, api::distributions::normal};
 use aleator_core::{ContextError, Program};
 use std::sync::{Arc, Barrier};
@@ -95,7 +95,7 @@ fn test_basic_jit_compilation_safety() {
     };
 
     // Create gradient computer (triggers JIT compilation)
-    let computer = GradientComputer::new_from_program_with_options(&model, 11, false) // 11 parameters total
+    let computer = GradientComputer::new(&model, 11, CompilerConfig::default()) // 11 parameters total
         .expect("Should successfully compile model");
 
     // Execute multiple times to test function pointer stability
@@ -123,7 +123,7 @@ fn test_parameter_count_safety() {
         complexity: 5,
     };
     let computer =
-        GradientComputer::new_from_program_with_options(&model, 6, false).expect("Should successfully compile model");
+        GradientComputer::new(&model, 6, CompilerConfig::default()).expect("Should successfully compile model");
 
     // Test with correct parameter count (should succeed)
     let correct_params = vec![0.0; 6];
@@ -167,10 +167,14 @@ fn test_concurrent_compilation_safety() {
                         complexity: model_id + 1,
                     };
 
-                    let computer = GradientComputer::new_from_program_with_options(
+                    let computer = GradientComputer::new(
                         &model,
                         model.complexity + 1,
-                        model_id % 2 == 0, // Alternate between forward and reverse mode
+                        if model_id % 2 == 0 {
+                            CompilerConfig::forward()
+                        } else {
+                            CompilerConfig::default()
+                        }, // Alternate between forward and reverse mode
                     )
                     .expect("Should compile successfully in concurrent environment");
 
@@ -224,7 +228,7 @@ fn test_deep_computation_graph_safety() {
         let model = StressTestModel { depth };
 
         // This should not cause stack overflow or memory corruption
-        let computer_result = GradientComputer::new_from_program_with_options(&model, depth + 1, false);
+        let computer_result = GradientComputer::new(&model, depth + 1, CompilerConfig::default());
 
         match computer_result {
             Ok(computer) => {
@@ -269,8 +273,7 @@ fn test_memory_layout_safety() {
         observation: 1.0,
         complexity: 5,
     };
-    let computer =
-        GradientComputer::new_from_program_with_options(&model, 6, false).expect("Should compile successfully");
+    let computer = GradientComputer::new(&model, 6, CompilerConfig::default()).expect("Should compile successfully");
 
     // Test with various parameter patterns that might reveal memory layout issues
     let test_patterns = [
@@ -322,7 +325,7 @@ fn test_resource_cleanup_safety() {
                 complexity: i % 10 + 1,
             };
 
-            if let Ok(computer) = GradientComputer::new_from_program_with_options(&model, model.complexity + 1, false) {
+            if let Ok(computer) = GradientComputer::new(&model, model.complexity + 1, CompilerConfig::default()) {
                 computers.push(computer);
             }
         }
@@ -353,8 +356,7 @@ fn test_extreme_parameter_values_safety() {
         observation: 0.0,
         complexity: 3,
     };
-    let computer =
-        GradientComputer::new_from_program_with_options(&model, 4, false).expect("Should compile successfully");
+    let computer = GradientComputer::new(&model, 4, CompilerConfig::default()).expect("Should compile successfully");
 
     let extreme_values = [
         f64::INFINITY,
@@ -410,8 +412,7 @@ fn test_function_pointer_safety() {
         observation: 1.0,
         complexity: 2,
     };
-    let computer =
-        GradientComputer::new_from_program_with_options(&model, 3, false).expect("Should compile successfully");
+    let computer = GradientComputer::new(&model, 3, CompilerConfig::default()).expect("Should compile successfully");
 
     // This simulates the pattern used internally for calling JIT-compiled functions
     let params = [1.0, 2.0, 3.0];
@@ -450,8 +451,7 @@ fn test_memory_alignment_safety() {
         observation: 0.5,
         complexity: 4,
     };
-    let computer =
-        GradientComputer::new_from_program_with_options(&model, 5, false).expect("Should compile successfully");
+    let computer = GradientComputer::new(&model, 5, CompilerConfig::default()).expect("Should compile successfully");
 
     // Test with vectors of different sizes to potentially test different alignments
     let sizes = [1, 2, 3, 4, 5, 8, 16, 32, 64];

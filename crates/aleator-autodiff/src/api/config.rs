@@ -9,6 +9,11 @@
 #[derive(Debug, Clone)]
 #[allow(clippy::struct_excessive_bools)] // Configuration structs commonly need multiple bool flags
 pub struct CompilerConfig {
+    /// Automatic differentiation mode.
+    /// - Forward mode: efficient for few inputs, many outputs (directional derivatives)
+    /// - Reverse mode: efficient for many inputs, few outputs (typical for ML gradients)
+    pub ad_mode: ADMode,
+
     /// Cranelift JIT optimization level.
     /// Higher levels produce faster code but take longer to compile.
     pub opt_level: OptLevel,
@@ -30,6 +35,20 @@ pub struct CompilerConfig {
     /// Enable batch operation detection for sufficient statistics.
     /// Groups consecutive operations with the same distribution for O(1) computation.
     pub enable_batch_ops: bool,
+}
+
+/// Automatic differentiation mode selection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ADMode {
+    /// Forward-mode automatic differentiation.
+    /// Computes directional derivatives efficiently.
+    /// Best for: few inputs, many outputs.
+    Forward,
+
+    /// Reverse-mode automatic differentiation (backpropagation).
+    /// Computes gradients efficiently.
+    /// Best for: many inputs, few outputs (typical for optimization).
+    Reverse,
 }
 
 /// JIT compilation optimization level.
@@ -63,8 +82,10 @@ impl CompilerConfig {
     /// - Performance-critical applications
     ///
     /// Uses polynomial approximations with 10-12 decimal places accuracy.
+    /// Defaults to reverse-mode AD (optimal for gradient computation).
     pub fn fast() -> Self {
         Self {
+            ad_mode: ADMode::Reverse, // Reverse mode is optimal for gradients
             opt_level: OptLevel::Maximum,
             check_domains: false, // No safety checks for maximum speed
             enable_cse: true,
@@ -83,6 +104,7 @@ impl CompilerConfig {
     /// Includes safety checks at ~10-20% performance cost.
     pub fn safe() -> Self {
         Self {
+            ad_mode: ADMode::Reverse, // Reverse mode is typical for gradients
             opt_level: OptLevel::Maximum,
             check_domains: true, // Include safety checks
             enable_cse: true,
@@ -99,6 +121,7 @@ impl CompilerConfig {
     /// - Tracking down compilation issues
     pub fn debug() -> Self {
         Self {
+            ad_mode: ADMode::Reverse, // Reverse mode is typical for gradients
             opt_level: OptLevel::Debug,
             check_domains: true,          // Full safety checks
             enable_cse: false,            // Disable for clearer debugging
@@ -110,12 +133,27 @@ impl CompilerConfig {
     /// Create a balanced configuration with good speed and safety.
     pub fn balanced() -> Self {
         Self {
+            ad_mode: ADMode::Reverse, // Reverse mode is typical for gradients
             opt_level: OptLevel::Balanced,
             check_domains: true, // Keep safety checks
             enable_cse: true,
             use_native_transforms: true, // Use native transforms for speed
             enable_batch_ops: true,      // Enable batch operations for speed
         }
+    }
+
+    /// Create a configuration for forward-mode automatic differentiation.
+    ///
+    /// This is the best choice for:
+    /// - Computing directional derivatives
+    /// - Models with few inputs and many outputs  
+    /// - Sensitivity analysis
+    pub fn forward() -> Self {
+        let mut config = Self::fast();
+        config.ad_mode = ADMode::Forward;
+        // Batch operations are now safe with role analysis
+        config.enable_batch_ops = true;
+        config
     }
 
     /// Convert to Cranelift optimization level.

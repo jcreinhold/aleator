@@ -34,7 +34,7 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_autodiff::GradientComputer;
+use aleator_autodiff::{CompilerConfig, GradientComputer};
 use aleator_autodiff::{
     GradientContext,
     api::distributions::{beta, gamma, normal},
@@ -199,10 +199,10 @@ fn test_unconstrained_transformation() {
         // Test that unconstrained parameters don't add Jacobian adjustment
         let model = UnconstrainedTest { observation: 2.0 };
 
-        let forward_computer = GradientComputer::new_from_program_with_options(&model, 1, true)
-            .expect("Failed to create forward computer");
-        let reverse_computer = GradientComputer::new_from_program_with_options(&model, 1, false)
-            .expect("Failed to create reverse computer");
+        let forward_computer =
+            GradientComputer::new(&model, 1, CompilerConfig::forward()).expect("Failed to create forward computer");
+        let reverse_computer =
+            GradientComputer::new(&model, 1, CompilerConfig::default()).expect("Failed to create reverse computer");
 
         let forward_result = forward_computer
             .compute(&[u])
@@ -239,10 +239,10 @@ fn test_positive_constraint_gradient_correctness() {
         let test_values = [-2.0f64, -1.0, 0.0, 1.0, 2.0];
 
         for &u in &test_values {
-            let forward_computer = GradientComputer::new_from_program_with_options(&model, 1, true)
-                .expect("Failed to create forward computer");
-            let reverse_computer = GradientComputer::new_from_program_with_options(&model, 1, false)
-                .expect("Failed to create reverse computer");
+            let forward_computer =
+                GradientComputer::new(&model, 1, CompilerConfig::forward()).expect("Failed to create forward computer");
+            let reverse_computer =
+                GradientComputer::new(&model, 1, CompilerConfig::default()).expect("Failed to create reverse computer");
 
             let forward_result = forward_computer
                 .compute(&[u])
@@ -277,10 +277,10 @@ fn test_unit_interval_constraint_gradient_correctness() {
         let test_values = [-3.0f64, -1.0, 0.0, 1.0, 3.0];
 
         for &u in &test_values {
-            let forward_computer = GradientComputer::new_from_program_with_options(&model, 1, true)
-                .expect("Failed to create forward computer");
-            let reverse_computer = GradientComputer::new_from_program_with_options(&model, 1, false)
-                .expect("Failed to create reverse computer");
+            let forward_computer =
+                GradientComputer::new(&model, 1, CompilerConfig::forward()).expect("Failed to create forward computer");
+            let reverse_computer =
+                GradientComputer::new(&model, 1, CompilerConfig::default()).expect("Failed to create reverse computer");
 
             let forward_result = forward_computer
                 .compute(&[u])
@@ -323,10 +323,10 @@ fn test_multiple_constraints_interaction() {
         for &(mean_u, std_u) in &test_cases {
             let params = vec![mean_u, std_u];
 
-            let forward_computer = GradientComputer::new_from_program_with_options(&model, 2, true)
-                .expect("Failed to create forward computer");
-            let reverse_computer = GradientComputer::new_from_program_with_options(&model, 2, false)
-                .expect("Failed to create reverse computer");
+            let forward_computer =
+                GradientComputer::new(&model, 2, CompilerConfig::forward()).expect("Failed to create forward computer");
+            let reverse_computer =
+                GradientComputer::new(&model, 2, CompilerConfig::default()).expect("Failed to create reverse computer");
 
             let forward_result = forward_computer
                 .compute(&params)
@@ -363,8 +363,7 @@ fn test_constraint_boundary_behavior() {
             use_as_std: true,
         };
 
-        let computer =
-            GradientComputer::new_from_program_with_options(&model, 1, false).expect("Failed to create computer");
+        let computer = GradientComputer::new(&model, 1, CompilerConfig::default()).expect("Failed to create computer");
 
         let result = computer.compute(&[u]);
 
@@ -393,8 +392,7 @@ fn test_constraint_boundary_behavior() {
             use_as_std: true,
         };
 
-        let computer =
-            GradientComputer::new_from_program_with_options(&model, 1, false).expect("Failed to create computer");
+        let computer = GradientComputer::new(&model, 1, CompilerConfig::default()).expect("Failed to create computer");
 
         let result = computer.compute(&[u]);
 
@@ -430,7 +428,7 @@ fn test_jacobian_adjustment_inclusion() {
         observation,
         use_as_std: true,
     };
-    let constrained_computer = GradientComputer::new_from_program_with_options(&constrained_model, 1, false)
+    let constrained_computer = GradientComputer::new(&constrained_model, 1, CompilerConfig::default())
         .expect("Failed to create constrained computer");
     let constrained_result = constrained_computer
         .compute(&[u])
@@ -469,7 +467,7 @@ fn test_jacobian_adjustment_inclusion() {
 
     // The actual test is that the automatic differentiation handles the constraint
     // correctly, which we verify through forward/reverse mode consistency
-    let forward_computer = GradientComputer::new_from_program_with_options(&constrained_model, 1, true)
+    let forward_computer = GradientComputer::new(&constrained_model, 1, CompilerConfig::forward())
         .expect("Failed to create forward computer");
     let forward_result = forward_computer
         .compute(&[u])

@@ -28,7 +28,7 @@
 #![allow(clippy::unwrap_used)]
 
 use aleator_autodiff::api::distributions::{bernoulli, beta, gamma, normal, uniform};
-use aleator_autodiff::{GradientComputer, GradientContext};
+use aleator_autodiff::{CompilerConfig, GradientComputer, GradientContext};
 use aleator_core::{ContextError, Program};
 
 /// Simple model for API testing
@@ -62,14 +62,14 @@ fn test_gradient_computer_creation() {
         observation: 1.0,
     };
 
-    let forward_computer = GradientComputer::new_from_program_with_options(&model, 4, true); // 1 initial + 3 param_count
+    let forward_computer = GradientComputer::new(&model, 4, CompilerConfig::forward()); // 1 initial + 3 param_count
     assert!(forward_computer.is_ok(), "Should create forward mode gradient computer");
 
-    let reverse_computer = GradientComputer::new_from_program_with_options(&model, 4, false); // 1 initial + 3 param_count
+    let reverse_computer = GradientComputer::new(&model, 4, CompilerConfig::balanced()); // 1 initial + 3 param_count
     assert!(reverse_computer.is_ok(), "Should create reverse mode gradient computer");
 
     // Test creation with convenience constructor
-    let default_computer = GradientComputer::new_from_program(&model, 4); // 1 initial + 3 param_count
+    let default_computer = GradientComputer::new(&model, 4, CompilerConfig::default()); // 1 initial + 3 param_count
     assert!(
         default_computer.is_ok(),
         "Should create gradient computer with defaults"
@@ -84,7 +84,7 @@ fn test_gradient_computer_parameter_count_validation() {
     };
 
     // Test with correct parameter count
-    let computer = GradientComputer::new_from_program_with_options(&model, 6, false) // 1 initial + 5 param_count
+    let computer = GradientComputer::new(&model, 6, CompilerConfig::default()) // 1 initial + 5 param_count
         .expect("Should create computer with correct parameter count");
 
     let params = vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]; // 1 initial + 5 param_count
@@ -111,7 +111,7 @@ fn test_gradient_computer_result_structure() {
         param_count: 3,
         observation: 2.0,
     };
-    let computer = GradientComputer::new_from_program_with_options(&model, 4, false).expect("Should create computer"); // 1 initial + 3 param_count
+    let computer = GradientComputer::new(&model, 4, CompilerConfig::default()).expect("Should create computer"); // 1 initial + 3 param_count
 
     let params = vec![0.5, 1.0, 1.5, 2.0]; // 1 initial + 3 param_count
     let result = computer.compute(&params).expect("Should compute successfully");
@@ -143,7 +143,7 @@ fn test_gradient_computer_determinism() {
         param_count: 2,
         observation: 1.5,
     };
-    let computer = GradientComputer::new_from_program_with_options(&model, 3, false).expect("Should create computer"); // 1 initial + 2 param_count
+    let computer = GradientComputer::new(&model, 3, CompilerConfig::default()).expect("Should create computer"); // 1 initial + 2 param_count
 
     let params = vec![1.0, 2.0, 3.0]; // 1 initial + 2 param_count
 
@@ -229,7 +229,7 @@ fn test_distribution_api_contracts() {
     }
 
     let model = DistributionTestModel;
-    let computer = GradientComputer::new_from_program_with_options(&model, 4, false);
+    let computer = GradientComputer::new(&model, 4, CompilerConfig::default());
     assert!(computer.is_ok(), "Should compile model using various distributions");
 }
 
@@ -241,7 +241,7 @@ fn test_error_handling_contracts() {
         param_count: 2,
         observation: 0.0,
     };
-    let computer = GradientComputer::new_from_program_with_options(&model, 2, false).expect("Should create computer");
+    let computer = GradientComputer::new(&model, 2, CompilerConfig::default()).expect("Should create computer");
 
     // Test parameter count mismatch errors
     let wrong_params = vec![1.0]; // Should need 2 parameters
@@ -269,7 +269,7 @@ fn test_thread_safety() {
         observation: 1.0,
     };
     let computer =
-        Arc::new(GradientComputer::new_from_program_with_options(&model, 3, false).expect("Should create computer")); // 1 initial + 2 param_count
+        Arc::new(GradientComputer::new(&model, 3, CompilerConfig::default()).expect("Should create computer")); // 1 initial + 2 param_count
 
     // Spawn multiple threads using the same computer
     let results: Vec<_> = (0..4)
@@ -311,7 +311,18 @@ fn test_resource_usage_patterns() {
     // Create and drop many computers
     for batch in 0..5 {
         let computers: Vec<_> = (0..10)
-            .filter_map(|i| GradientComputer::new_from_program_with_options(&model, 3, i % 2 == 0).ok())
+            .filter_map(|i| {
+                GradientComputer::new(
+                    &model,
+                    3,
+                    if i % 2 == 0 {
+                        CompilerConfig::default()
+                    } else {
+                        CompilerConfig::forward()
+                    },
+                )
+                .ok()
+            })
             .collect();
 
         // Use each computer once
@@ -336,9 +347,9 @@ fn test_api_consistency_across_modes() {
     };
 
     let forward_computer =
-        GradientComputer::new_from_program_with_options(&model, 5, true).expect("Should create forward computer"); // 1 initial + 4 param_count
+        GradientComputer::new(&model, 5, CompilerConfig::forward()).expect("Should create forward computer"); // 1 initial + 4 param_count
     let reverse_computer =
-        GradientComputer::new_from_program_with_options(&model, 5, false).expect("Should create reverse computer"); // 1 initial + 4 param_count
+        GradientComputer::new(&model, 5, CompilerConfig::default()).expect("Should create reverse computer"); // 1 initial + 4 param_count
 
     let params = vec![1.0, -1.0, 0.5, 2.0, 2.5]; // 1 initial + 4 param_count
 
@@ -377,7 +388,7 @@ fn test_parameter_bounds_and_edge_cases() {
         param_count: 1,
         observation: 0.0,
     };
-    let computer = GradientComputer::new_from_program_with_options(&model, 1, false).expect("Should create computer");
+    let computer = GradientComputer::new(&model, 1, CompilerConfig::default()).expect("Should create computer");
 
     // Test extreme but finite parameter values
     let extreme_values = [
@@ -452,7 +463,7 @@ fn test_model_complexity_limits() {
             observation: 1.0,
         };
 
-        let computer_result = GradientComputer::new_from_program_with_options(&model, complexity, false);
+        let computer_result = GradientComputer::new(&model, complexity, CompilerConfig::default());
 
         match computer_result {
             Ok(computer) => {
