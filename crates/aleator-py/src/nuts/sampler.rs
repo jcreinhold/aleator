@@ -82,7 +82,8 @@ impl PyNUTS {
         let adapter = NUTSAutodiffAdapter::new(self.program.clone(), self.num_params)
             .map_err(|e| PyValueError::new_err(format!("Failed to create NUTS adapter: {e}")))?;
 
-        // Prepare initial position in unconstrained space
+        // Prepare initial position
+        // Note: NUTS operates in unconstrained space. The autodiff handles transforms internally.
         let initial_position = if let Some(init) = initial {
             if init.len() != self.num_params {
                 return Err(PyValueError::new_err(format!(
@@ -92,9 +93,8 @@ impl PyNUTS {
                 )));
             }
 
-            // Transform from constrained to unconstrained space using unified system
-            let constrained_vec = ParameterVector::from_slice(&init);
-            adapter.transform_sample_to_unconstrained(&constrained_vec)
+            // User provides values in unconstrained space
+            ParameterVector::from_slice(&init)
         } else {
             // Default initialization - start at zero in unconstrained space
             ParameterVector::zeros(self.num_params)
@@ -105,9 +105,10 @@ impl PyNUTS {
             .allow_threads(|| sampler.run(initial_position, warmup, samples, &adapter))
             .map_err(nuts_error_to_pyerr)?;
 
-        // Convert samples back to constrained space using unified transform system
-        let constrained_samples = adapter.transform_to_constrained(&results.samples);
-        let samples_vec: Vec<Vec<f64>> = constrained_samples
+        // Return the constrained samples for user-facing results
+        // The autodiff JIT compiler handles the transform from unconstrained to constrained space
+        let samples_vec: Vec<Vec<f64>> = results
+            .constrained_samples
             .iter()
             .map(|param_vec| param_vec.as_slice().to_vec())
             .collect();

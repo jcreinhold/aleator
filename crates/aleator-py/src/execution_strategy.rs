@@ -21,7 +21,6 @@ use fxhash::FxHashMap;
 
 use crate::lazy_program::{DistSpec, Operation, ValueSpec};
 use crate::memory_pool::{EfficientResolver, ParameterStorage};
-use crate::transform_system::TransformManager;
 
 /// Pre-compiled operation for fast execution.
 ///
@@ -167,8 +166,6 @@ enum CompiledOp {
 pub struct ExecutionStrategy {
     /// Pre-compiled operations
     ops: Vec<CompiledOp>,
-    /// Transform manager for parameter constraints
-    transforms: TransformManager,
     /// Number of parameters
     num_params: usize,
 }
@@ -180,14 +177,10 @@ impl ExecutionStrategy {
     /// 1. Compilation cost is amortized over thousands of executions
     /// 2. Predictable performance (no surprise compilations)
     /// 3. Fail fast if operations are unsupported
-    pub fn compile(operations: &[Operation], transforms: TransformManager, num_params: usize) -> Self {
+    pub fn compile(operations: &[Operation], num_params: usize) -> Self {
         let ops = operations.iter().map(Self::compile_operation).collect();
 
-        Self {
-            ops,
-            transforms,
-            num_params,
-        }
+        Self { ops, num_params }
     }
 
     /// Compile a single operation.
@@ -346,8 +339,8 @@ impl ExecutionStrategy {
                         .resolve_as_value(&params)
                         .map_err(|e| ContextError::Custom(format!("Normal sigma: {e}")))?;
                     let value = ctx.sample(name, &normal(mu, sigma))?;
-                    let stored = self.transforms.apply_forward(value, *param_idx, true);
-                    params.insert(*param_idx, stored);
+                    // Value is already in constrained space from sample statement
+                    params.insert(*param_idx, value);
                 }
                 CompiledOp::SampleGamma {
                     name,
@@ -362,8 +355,8 @@ impl ExecutionStrategy {
                         .resolve_as_value(&params)
                         .map_err(|e| ContextError::Custom(format!("Gamma rate: {e}")))?;
                     let value = ctx.sample(name, &gamma(shape, rate))?;
-                    let stored = self.transforms.apply_forward(value, *param_idx, true);
-                    params.insert(*param_idx, stored);
+                    // Value is already in constrained space (positive) from sample statement
+                    params.insert(*param_idx, value);
                 }
                 CompiledOp::SampleBeta {
                     name,
@@ -378,8 +371,8 @@ impl ExecutionStrategy {
                         .resolve_as_value(&params)
                         .map_err(|e| ContextError::Custom(format!("Beta beta: {e}")))?;
                     let value = ctx.sample(name, &beta(alpha, beta_val))?;
-                    let stored = self.transforms.apply_forward(value, *param_idx, true);
-                    params.insert(*param_idx, stored);
+                    // Value is already in unit interval from sample statement
+                    params.insert(*param_idx, value);
                 }
                 CompiledOp::SampleUniform {
                     name,
@@ -394,8 +387,8 @@ impl ExecutionStrategy {
                         .resolve_as_value(&params)
                         .map_err(|e| ContextError::Custom(format!("Uniform high: {e}")))?;
                     let value = ctx.sample(name, &uniform(low, high))?;
-                    let stored = self.transforms.apply_forward(value, *param_idx, true);
-                    params.insert(*param_idx, stored);
+                    // Value is already in [low, high] from sample statement
+                    params.insert(*param_idx, value);
                 }
                 CompiledOp::SampleBernoulli {
                     name,
@@ -406,8 +399,8 @@ impl ExecutionStrategy {
                         .resolve_as_value(&params)
                         .map_err(|e| ContextError::Custom(format!("Bernoulli p: {e}")))?;
                     let value = ctx.sample(name, &bernoulli(p))?;
-                    let stored = self.transforms.apply_forward(value, *param_idx, true);
-                    params.insert(*param_idx, stored);
+                    // Value is already 0 or 1 from sample statement
+                    params.insert(*param_idx, value);
                 }
 
                 CompiledOp::ObserveNormal {
@@ -483,8 +476,8 @@ impl ExecutionStrategy {
                         .resolve_as_value(&params)
                         .map_err(|e| ContextError::Custom(format!("Exponential rate: {e}")))?;
                     let value = ctx.sample(name, &exponential(rate))?;
-                    let stored = self.transforms.apply_forward(value, *param_idx, true);
-                    params.insert(*param_idx, stored);
+                    // Value is already positive from sample statement
+                    params.insert(*param_idx, value);
                 }
                 CompiledOp::SampleCauchy {
                     name,
@@ -499,8 +492,8 @@ impl ExecutionStrategy {
                         .resolve_as_value(&params)
                         .map_err(|e| ContextError::Custom(format!("Cauchy scale: {e}")))?;
                     let value = ctx.sample(name, &cauchy(location, scale))?;
-                    let stored = self.transforms.apply_forward(value, *param_idx, true);
-                    params.insert(*param_idx, stored);
+                    // Value is unconstrained from sample statement
+                    params.insert(*param_idx, value);
                 }
                 CompiledOp::SampleHalfCauchy {
                     name,
@@ -511,8 +504,8 @@ impl ExecutionStrategy {
                         .resolve_as_value(&params)
                         .map_err(|e| ContextError::Custom(format!("HalfCauchy scale: {e}")))?;
                     let value = ctx.sample(name, &half_cauchy(scale))?;
-                    let stored = self.transforms.apply_forward(value, *param_idx, true);
-                    params.insert(*param_idx, stored);
+                    // Value is already positive from sample statement
+                    params.insert(*param_idx, value);
                 }
                 CompiledOp::SampleHalfNormal {
                     name,
@@ -525,8 +518,8 @@ impl ExecutionStrategy {
                         .map_err(|e| ContextError::Custom(format!("HalfNormal sigma: {e}")))?;
                     let value = ctx.sample(name, &normal(TrackedValue::immediate(0.0), sigma))?;
                     let abs_value = value.abs();
-                    let stored = self.transforms.apply_forward(abs_value, *param_idx, true);
-                    params.insert(*param_idx, stored);
+                    // Value is already positive from abs
+                    params.insert(*param_idx, abs_value);
                 }
                 CompiledOp::SampleStudentT {
                     name,
@@ -548,8 +541,8 @@ impl ExecutionStrategy {
                     let std_value = ctx.sample(name, &student_t(df))?;
                     #[allow(clippy::arithmetic_side_effects)] // Mathematical transform
                     let value = std_value * scale + loc;
-                    let stored = self.transforms.apply_forward(value, *param_idx, true);
-                    params.insert(*param_idx, stored);
+                    // Value is unconstrained from sample statement
+                    params.insert(*param_idx, value);
                 }
 
                 // New distribution observers
@@ -664,8 +657,8 @@ impl ExecutionStrategy {
                     }
 
                     let value = ctx.sample(name, &normal(mu, sigma))?;
-                    let stored = self.transforms.apply_forward(value, *param_idx, false).as_f64();
-                    params.insert(*param_idx, stored);
+                    // Value is already in constrained space from sample statement
+                    params.insert(*param_idx, value.as_f64());
                 }
                 CompiledOp::SampleGamma {
                     name,
@@ -687,8 +680,8 @@ impl ExecutionStrategy {
                     }
 
                     let value = ctx.sample(name, &gamma(shape, rate))?;
-                    let stored = self.transforms.apply_forward(value, *param_idx, false).as_f64();
-                    params.insert(*param_idx, stored);
+                    // Value is already positive from sample statement
+                    params.insert(*param_idx, value.as_f64());
                 }
                 CompiledOp::SampleBeta {
                     name,
@@ -710,8 +703,8 @@ impl ExecutionStrategy {
                     }
 
                     let value = ctx.sample(name, &beta(alpha, beta_val))?;
-                    let stored = self.transforms.apply_forward(value, *param_idx, false).as_f64();
-                    params.insert(*param_idx, stored);
+                    // Value is already in unit interval from sample statement
+                    params.insert(*param_idx, value.as_f64());
                 }
                 CompiledOp::SampleUniform {
                     name,
@@ -733,8 +726,8 @@ impl ExecutionStrategy {
                     }
 
                     let value = ctx.sample(name, &uniform(low, high))?;
-                    let stored = self.transforms.apply_forward(value, *param_idx, false).as_f64();
-                    params.insert(*param_idx, stored);
+                    // Value is already in [low, high] from sample statement
+                    params.insert(*param_idx, value.as_f64());
                 }
                 CompiledOp::SampleBernoulli {
                     name,
@@ -750,8 +743,8 @@ impl ExecutionStrategy {
                     }
 
                     let value = ctx.sample(name, &bernoulli(p))?;
-                    let stored = self.transforms.apply_forward(value, *param_idx, false).as_f64();
-                    params.insert(*param_idx, stored);
+                    // Value is already 0 or 1 from sample statement
+                    params.insert(*param_idx, value.as_f64());
                 }
 
                 CompiledOp::ObserveNormal {
@@ -865,8 +858,8 @@ impl ExecutionStrategy {
                     }
 
                     let value = ctx.sample(name, &exponential(rate))?;
-                    let stored = self.transforms.apply_forward(value, *param_idx, false).as_f64();
-                    params.insert(*param_idx, stored);
+                    // Value is already positive from sample statement
+                    params.insert(*param_idx, value.as_f64());
                 }
                 CompiledOp::SampleCauchy {
                     name,
@@ -886,8 +879,8 @@ impl ExecutionStrategy {
                     }
 
                     let value = ctx.sample(name, &cauchy(location, scale))?;
-                    let stored = self.transforms.apply_forward(value, *param_idx, false).as_f64();
-                    params.insert(*param_idx, stored);
+                    // Value is unconstrained from sample statement
+                    params.insert(*param_idx, value.as_f64());
                 }
                 CompiledOp::SampleHalfCauchy {
                     name,
@@ -905,8 +898,8 @@ impl ExecutionStrategy {
                     }
 
                     let value = ctx.sample(name, &half_cauchy(scale))?;
-                    let stored = self.transforms.apply_forward(value, *param_idx, false).as_f64();
-                    params.insert(*param_idx, stored);
+                    // Value is already positive from sample statement
+                    params.insert(*param_idx, value.as_f64());
                 }
                 CompiledOp::SampleHalfNormal {
                     name,
@@ -926,8 +919,8 @@ impl ExecutionStrategy {
                     // Simulate HalfNormal with abs(Normal(0, sigma))
                     let value = ctx.sample(name, &normal(0.0, sigma))?;
                     let abs_value = value.abs();
-                    let stored = self.transforms.apply_forward(abs_value, *param_idx, false).as_f64();
-                    params.insert(*param_idx, stored);
+                    // Value is already positive from abs
+                    params.insert(*param_idx, abs_value.as_f64());
                 }
                 CompiledOp::SampleStudentT {
                     name,
@@ -959,8 +952,8 @@ impl ExecutionStrategy {
                     let std_value = ctx.sample(name, &student_t(df))?;
                     #[allow(clippy::arithmetic_side_effects)] // Mathematical transform
                     let value = std_value * scale + loc;
-                    let stored = self.transforms.apply_forward(value, *param_idx, false).as_f64();
-                    params.insert(*param_idx, stored);
+                    // Value is unconstrained from sample statement
+                    params.insert(*param_idx, value.as_f64());
                 }
 
                 // New distribution observers (evaluation mode)

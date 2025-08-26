@@ -15,7 +15,6 @@ use pyo3::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::execution_strategy::ExecutionStrategy;
-use crate::transform_system::{DistributionType, TransformManager};
 
 /// Specification for a value (constant, parameter, or operation).
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -178,8 +177,6 @@ pub struct LazyProgram {
     #[allow(dead_code)] // Used for serialization/debugging
     operations: Vec<Operation>,
     num_params: usize,
-    /// Type-safe transform manager for parameters
-    transform_manager: TransformManager,
     /// Pre-compiled execution strategy for performance
     execution_strategy: ExecutionStrategy,
 }
@@ -187,41 +184,12 @@ pub struct LazyProgram {
 impl LazyProgram {
     /// Create a new lazy program from operations.
     pub fn new(operations: Vec<Operation>, num_params: usize) -> Self {
-        // Create transform manager with type-safe transforms
-        let mut transform_manager = TransformManager::new(num_params);
-
-        for op in &operations {
-            if let Operation::Sample {
-                distribution,
-                param_idx,
-                ..
-            } = op
-                && *param_idx < num_params
-            {
-                // Register the distribution type for this parameter
-                let dist_type = match distribution {
-                    DistSpec::Normal { .. } => DistributionType::Normal,
-                    DistSpec::Beta { .. } => DistributionType::Beta,
-                    DistSpec::Gamma { .. } => DistributionType::Gamma,
-                    DistSpec::Uniform { .. } => DistributionType::Uniform,
-                    DistSpec::Bernoulli { .. } => DistributionType::Bernoulli,
-                    DistSpec::Exponential { .. } => DistributionType::Exponential,
-                    DistSpec::Cauchy { .. } => DistributionType::Cauchy,
-                    DistSpec::HalfCauchy { .. } => DistributionType::HalfCauchy,
-                    DistSpec::HalfNormal { .. } => DistributionType::HalfNormal,
-                    DistSpec::StudentT { .. } => DistributionType::StudentT,
-                };
-                transform_manager.register(*param_idx, dist_type);
-            }
-        }
-
         // Pre-compile execution strategy for optimal performance
-        let execution_strategy = ExecutionStrategy::compile(&operations, transform_manager.clone(), num_params);
+        let execution_strategy = ExecutionStrategy::compile(&operations, num_params);
 
         Self {
             operations,
             num_params,
-            transform_manager,
             execution_strategy,
         }
     }
@@ -233,9 +201,8 @@ impl LazyProgram {
 
     /// Get transform types for parameters (for compatibility).
     pub fn param_transforms(&self) -> Vec<Option<String>> {
-        (0..self.num_params)
-            .map(|i| self.transform_manager.get_transform(i).map(|_| "Transform".to_string()))
-            .collect()
+        // Transforms are now handled internally by autodiff JIT compiler
+        vec![None; self.num_params]
     }
 }
 

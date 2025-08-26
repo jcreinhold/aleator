@@ -12,7 +12,6 @@
 #![allow(clippy::unnecessary_literal_bound)] // PyO3 lifetime requirements
 
 mod context;
-mod distribution_handler;
 mod distributions;
 mod error;
 mod execution_strategy;
@@ -23,7 +22,6 @@ mod memory_pool;
 mod nuts;
 mod smc;
 mod trace;
-mod transform_system;
 
 use pyo3::prelude::*;
 use pyo3::wrap_pyfunction;

@@ -184,11 +184,9 @@ impl CommonSubexpressionEliminator {
         // We need to collect the updates first, then apply them
         let mut updates = Vec::new();
         for (id, node) in graph.nodes() {
-            // Skip nodes that are going to be removed
-            if self.replacements.contains_key(&id) {
-                continue;
-            }
-
+            // Update ALL nodes, including those marked for removal
+            // This is critical: nodes marked for removal might still be referenced
+            // by other nodes, so we must update their inputs to canonical IDs first
             if let Node::Operation { op, inputs } = node {
                 let canonical_inputs: Vec<_> = inputs.iter().map(|&input| self.get_canonical_id(input)).collect();
 
