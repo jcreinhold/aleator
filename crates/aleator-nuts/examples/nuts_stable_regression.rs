@@ -94,7 +94,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Parameters: alpha, beta, log_sigma, and lambda[i] for each observation
     let n_params = 3 + n_data;
-    let adapter = NUTSAutodiffAdapter::new(model.clone(), n_params);
+    let adapter = NUTSAutodiffAdapter::new(model.clone(), n_params)?;
 
     // Configure NUTS
     let config = NutsConfig {

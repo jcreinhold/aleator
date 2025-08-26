@@ -71,7 +71,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     // Create NUTS adapter
-    let adapter = NUTSAutodiffAdapter::new(model, 1);
+    let adapter = NUTSAutodiffAdapter::new(model, 1)?;
 
     // Configure NUTS
     let config = NutsConfig {

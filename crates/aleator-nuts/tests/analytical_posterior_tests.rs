@@ -10,7 +10,7 @@
 
 use aleator_core::{ContextError, Program, auto, auto_indexed};
 use aleator_linalg::ParameterVector;
-use aleator_nuts::{NutsConfig, integration::NUTSAutodiffAdapter};
+use aleator_nuts::{NutsConfig, NutsSampler, integration::NUTSAutodiffAdapter};
 use approx::assert_relative_eq;
 
 /// Helper function to compute sample mean
@@ -142,7 +142,7 @@ fn test_gaussian_conjugate_posterior() {
         likelihood_std,
     };
 
-    let adapter = NUTSAutodiffAdapter::new(model, 1);
+    let adapter = NUTSAutodiffAdapter::new(model, 1).expect("Failed to create adapter");
     let config = NutsConfig::default()
         .with_warmup(2000)
         .with_samples(4000)
@@ -150,13 +150,14 @@ fn test_gaussian_conjugate_posterior() {
         .with_find_reasonable_step_size(true);
 
     let initial = ParameterVector::from_slice(&[0.0]);
+    let mut sampler = NutsSampler::new(1, config).expect("Failed to create sampler");
 
-    let results = adapter
-        .sample(initial, 2000, 4000, config)
+    let results = sampler
+        .run(initial, 2000, 4000, &adapter)
         .expect("NUTS sampling failed");
 
     // Extract samples
-    let samples: Vec<f64> = results.samples().iter().map(|v| v[0]).collect();
+    let samples: Vec<f64> = results.samples.iter().map(|v| v[0]).collect();
 
     // Verify posterior mean
     let empirical_mean = sample_mean(&samples);
@@ -255,7 +256,7 @@ fn test_beta_binomial_conjugate() {
         beta_prior,
     };
 
-    let adapter = NUTSAutodiffAdapter::new(model, 1);
+    let adapter = NUTSAutodiffAdapter::new(model, 1).expect("Failed to create adapter");
     let config = NutsConfig::default()
         .with_warmup(1000)
         .with_samples(4000)
@@ -263,13 +264,14 @@ fn test_beta_binomial_conjugate() {
         .with_find_reasonable_step_size(true);
 
     let initial = ParameterVector::from_slice(&[0.5]);
+    let mut sampler = NutsSampler::new(1, config).expect("Failed to create sampler");
 
-    let results = adapter
-        .sample(initial, 1000, 4000, config)
+    let results = sampler
+        .run(initial, 1000, 4000, &adapter)
         .expect("NUTS sampling failed");
 
     // Extract samples (automatically transformed to constrained space)
-    let samples: Vec<f64> = results.samples().iter().map(|v| v[0]).collect();
+    let samples: Vec<f64> = results.samples.iter().map(|v| v[0]).collect();
 
     // Verify posterior statistics (in constrained space)
     let empirical_mean = sample_mean(&samples);
@@ -381,16 +383,17 @@ fn test_multivariate_normal() {
         likelihood_cov,
     };
 
-    let adapter = NUTSAutodiffAdapter::new(model, dimension);
+    let adapter = NUTSAutodiffAdapter::new(model, dimension).expect("Failed to create adapter");
     let config = NutsConfig::default()
         .with_warmup(1000)
         .with_samples(4000)
         .with_seed(456);
 
     let initial = ParameterVector::zeros(dimension);
+    let mut sampler = NutsSampler::new(dimension, config).expect("Failed to create sampler");
 
-    let results = adapter
-        .sample(initial, 1000, 4000, config)
+    let results = sampler
+        .run(initial, 1000, 4000, &adapter)
         .expect("NUTS sampling failed");
 
     // Extract samples for each dimension
@@ -398,7 +401,7 @@ fn test_multivariate_normal() {
     let mut empirical_vars = vec![0.0; dimension];
 
     for d in 0..dimension {
-        let samples: Vec<f64> = results.samples().iter().map(|v| v[d]).collect();
+        let samples: Vec<f64> = results.samples.iter().map(|v| v[d]).collect();
         empirical_means[d] = sample_mean(&samples);
         empirical_vars[d] = sample_variance(&samples);
     }
@@ -476,7 +479,7 @@ fn test_gamma_poisson_conjugate() {
         beta_prior,
     };
 
-    let adapter = NUTSAutodiffAdapter::new(model, 1);
+    let adapter = NUTSAutodiffAdapter::new(model, 1).expect("Failed to create adapter");
     let config = NutsConfig::default()
         .with_warmup(1000)
         .with_samples(4000)
@@ -484,13 +487,14 @@ fn test_gamma_poisson_conjugate() {
         .with_find_reasonable_step_size(true);
 
     let initial = ParameterVector::from_slice(&[1.0]);
+    let mut sampler = NutsSampler::new(1, config).expect("Failed to create sampler");
 
-    let results = adapter
-        .sample(initial, 1000, 4000, config)
+    let results = sampler
+        .run(initial, 1000, 4000, &adapter)
         .expect("NUTS sampling failed");
 
     // Extract samples (automatically transformed to constrained space)
-    let samples: Vec<f64> = results.samples().iter().map(|v| v[0]).collect();
+    let samples: Vec<f64> = results.samples.iter().map(|v| v[0]).collect();
 
     // Verify posterior statistics (in constrained space)
     let empirical_mean = sample_mean(&samples);
@@ -570,7 +574,7 @@ fn test_hierarchical_model() {
         mu_mean,
     };
 
-    let adapter = NUTSAutodiffAdapter::new(model, 2); // 2 parameters: tau and mu
+    let adapter = NUTSAutodiffAdapter::new(model, 2).expect("Failed to create adapter"); // 2 parameters: tau and mu
     let config = NutsConfig::default()
         .with_warmup(2000)
         .with_samples(4000)
@@ -578,14 +582,15 @@ fn test_hierarchical_model() {
         .with_find_reasonable_step_size(true);
 
     let initial = ParameterVector::from_slice(&[1.0, 0.0]); // [tau, mu]
+    let mut sampler = NutsSampler::new(2, config).expect("Failed to create sampler");
 
-    let results = adapter
-        .sample(initial, 2000, 4000, config)
+    let results = sampler
+        .run(initial, 2000, 4000, &adapter)
         .expect("NUTS sampling failed");
 
     // Extract samples (automatically transformed to constrained space)
-    let tau_samples: Vec<f64> = results.samples().iter().map(|v| v[0]).collect();
-    let mu_samples: Vec<f64> = results.samples().iter().map(|v| v[1]).collect();
+    let tau_samples: Vec<f64> = results.samples.iter().map(|v| v[0]).collect();
+    let mu_samples: Vec<f64> = results.samples.iter().map(|v| v[1]).collect();
 
     let empirical_mu_mean = sample_mean(&mu_samples);
     let empirical_tau_mean = sample_mean(&tau_samples);
@@ -645,7 +650,7 @@ fn test_funnel_distribution() {
 
     let model = FunnelModel { dimension };
 
-    let adapter = NUTSAutodiffAdapter::new(model, dimension + 1); // y + x₁...x₉
+    let adapter = NUTSAutodiffAdapter::new(model, dimension + 1).expect("Failed to create adapter"); // y + x₁...x₉
 
     // Need careful tuning for funnel
     let config = NutsConfig::default()
@@ -656,13 +661,14 @@ fn test_funnel_distribution() {
         .with_find_reasonable_step_size(true);
 
     let initial = ParameterVector::zeros(dimension + 1);
+    let mut sampler = NutsSampler::new(dimension + 1, config).expect("Failed to create sampler");
 
-    let results = adapter
-        .sample(initial, 2000, 2000, config)
+    let results = sampler
+        .run(initial, 2000, 2000, &adapter)
         .expect("NUTS sampling failed");
 
     // Extract y samples (first parameter)
-    let y_samples: Vec<f64> = results.samples().iter().map(|v| v[0]).collect();
+    let y_samples: Vec<f64> = results.samples.iter().map(|v| v[0]).collect();
 
     // Y should be approximately N(0, 9)
     let y_mean = sample_mean(&y_samples);
@@ -676,7 +682,7 @@ fn test_funnel_distribution() {
     assert_relative_eq!(y_var, 9.0, epsilon = 7.5); // Funnel is challenging, allow more variance
 
     // Check that we didn't have too many divergences
-    let divergence_rate = results.diagnostics().n_divergent as f64 / results.num_samples() as f64;
+    let divergence_rate = results.diagnostics.n_divergent as f64 / results.samples.len() as f64;
     println!("Divergence rate: {:.2}%", divergence_rate * 100.0);
     assert!(divergence_rate < 0.2, "Too many divergences in funnel");
 }
@@ -696,20 +702,19 @@ fn test_effective_sample_size() {
         likelihood_std: 1.0,
     };
 
-    let adapter = NUTSAutodiffAdapter::new(model, 1);
+    let adapter = NUTSAutodiffAdapter::new(model, 1).expect("Failed to create adapter");
     let config = NutsConfig::default().with_warmup(500).with_samples(2000).with_seed(111);
 
     let initial = ParameterVector::from_slice(&[0.0]);
+    let mut sampler = NutsSampler::new(1, config).expect("Failed to create sampler");
 
-    let results = adapter
-        .sample(initial, 500, 2000, config)
-        .expect("NUTS sampling failed");
+    let results = sampler.run(initial, 500, 2000, &adapter).expect("NUTS sampling failed");
 
     // ESS should be reasonable (> 10% of samples)
     let min_ess = 200.0; // 10% of 2000
 
     // Simple ESS estimate based on autocorrelation
-    let samples: Vec<f64> = results.samples().iter().map(|v| v[0]).collect();
+    let samples: Vec<f64> = results.samples.iter().map(|v| v[0]).collect();
     let mean = sample_mean(&samples);
 
     // Lag-1 autocorrelation
@@ -739,27 +744,28 @@ fn test_chain_mixing() {
         likelihood_std: 1.0,
     };
 
-    let adapter = NUTSAutodiffAdapter::new(model, 1);
+    let adapter = NUTSAutodiffAdapter::new(model, 1).expect("Failed to create adapter");
     let config = NutsConfig::default()
         .with_warmup(1000)
         .with_samples(1000)
         .with_seed(222);
 
     let initial = ParameterVector::from_slice(&[0.0]);
+    let mut sampler = NutsSampler::new(1, config).expect("Failed to create sampler");
 
-    let results = adapter
-        .sample(initial, 1000, 1000, config)
+    let results = sampler
+        .run(initial, 1000, 1000, &adapter)
         .expect("NUTS sampling failed");
 
     // Check that step size adapted reasonably
-    assert!(results.diagnostics().mean_step_size > 0.01);
-    assert!(results.diagnostics().mean_step_size < 10.0);
+    assert!(results.diagnostics.mean_step_size > 0.01);
+    assert!(results.diagnostics.mean_step_size < 10.0);
 
     // Check acceptance rate
-    assert!(results.diagnostics().mean_accept_stat > 0.5);
-    assert!(results.diagnostics().mean_accept_stat < 0.95);
+    assert!(results.diagnostics.mean_accept_stat > 0.5);
+    assert!(results.diagnostics.mean_accept_stat < 0.95);
 
     // Check tree depth
-    assert!(results.diagnostics().mean_tree_depth > 1.0);
-    assert!(results.diagnostics().mean_tree_depth < 8.0);
+    assert!(results.diagnostics.mean_tree_depth > 1.0);
+    assert!(results.diagnostics.mean_tree_depth < 8.0);
 }

@@ -34,7 +34,7 @@ std = ["thiserror/std"]
 
 [[bench]]
 harness = false
-name = "bench_nuts_autodiff"
+name = "bench_nuts_core"
 
 [[bench]]
 harness = false

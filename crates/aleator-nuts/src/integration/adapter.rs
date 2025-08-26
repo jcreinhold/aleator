@@ -2,7 +2,7 @@
 //!
 //! This module provides a simple bridge between aleator-autodiff and the NUTS sampler.
 
-use aleator_autodiff::{GradientComputer, GradientContext};
+use aleator_autodiff::{CompilerConfig, GradientComputer, GradientContext};
 use aleator_core::Program;
 use aleator_linalg::ParameterVector;
 
@@ -73,20 +73,20 @@ impl<P: Program<GradientContext> + Clone + Send + Sync + 'static> NUTSAutodiffAd
     ///
     /// Returns error if the program cannot be compiled
     pub fn with_strategy(program: P, dimension: usize, strategy: AutodiffStrategy) -> Result<Self, NutsError> {
-        // Map strategy to simple boolean flag (deep interface)
-        let use_forward_mode = match strategy {
-            AutodiffStrategy::ForwardMode => true,
-            AutodiffStrategy::ReverseMode => false,
+        // Map strategy to CompilerConfig
+        let config = match strategy {
+            AutodiffStrategy::ForwardMode => CompilerConfig::forward(),
+            AutodiffStrategy::ReverseMode => CompilerConfig::balanced(),
         };
 
         tracing::info!(
-            "Creating gradient computer with {} mode for {} parameters",
-            if use_forward_mode { "forward" } else { "reverse" },
+            "Creating gradient computer with {:?} mode for {} parameters",
+            strategy,
             dimension
         );
 
-        // Use the new deep interface - no need to expose Graph or DifferentiationMode
-        let computer = GradientComputer::new_from_program_with_options(&program, dimension, use_forward_mode)
+        // Use the new unified interface with CompilerConfig
+        let computer = GradientComputer::new(&program, dimension, config)
             .map_err(|e| NutsError::AutodiffError(format!("Failed to create gradient computer: {e}")))?;
 
         let actual_dimension = computer.dimension();
@@ -170,14 +170,15 @@ where
 {
     fn clone(&self) -> Self {
         // We need to recreate the adapter since GradientComputer doesn't implement Clone
-        let use_forward_mode = match self.strategy {
-            AutodiffStrategy::ForwardMode => true,
-            AutodiffStrategy::ReverseMode => false,
+        let config = match self.strategy {
+            AutodiffStrategy::ForwardMode => CompilerConfig::forward(),
+            AutodiffStrategy::ReverseMode => CompilerConfig::balanced(),
         };
 
-        // Use the deep interface - simple and clean
-        let computer = GradientComputer::new_from_program_with_options(&self.program, self.dimension, use_forward_mode)
-            .expect("Failed to recreate gradient computer");
+        // Use the new unified interface with CompilerConfig
+        #[allow(clippy::expect_used)] // Can't bubble up errors in clone
+        let computer =
+            GradientComputer::new(&self.program, self.dimension, config).expect("Failed to recreate gradient computer");
 
         Self {
             program: self.program.clone(),
@@ -185,6 +186,36 @@ where
             dimension: self.dimension,
             strategy: self.strategy,
         }
+    }
+}
+
+impl<P> NUTSAutodiffAdapter<P>
+where
+    P: Program<GradientContext> + Clone + Send + Sync + 'static,
+{
+    /// Create a copy of this adapter, returning an error if the gradient computer cannot be recreated.
+    ///
+    /// This is a fallible version of clone since the underlying gradient computer creation can fail.
+    /// Use this method when you need to handle potential failures gracefully.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the gradient computer cannot be recreated, typically due to
+    /// compilation issues with the underlying probabilistic program.
+    pub fn try_clone(&self) -> Result<Self, aleator_autodiff::AutodiffError> {
+        let config = match self.strategy {
+            AutodiffStrategy::ForwardMode => CompilerConfig::forward(),
+            AutodiffStrategy::ReverseMode => CompilerConfig::balanced(),
+        };
+
+        let computer = GradientComputer::new(&self.program, self.dimension, config)?;
+
+        Ok(Self {
+            program: self.program.clone(),
+            computer,
+            dimension: self.dimension,
+            strategy: self.strategy,
+        })
     }
 }
 

@@ -89,7 +89,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Create autodiff adapter for NUTS
     // 10 parameters: mu, log_tau, and 8 school-specific theta values
-    let adapter = NUTSAutodiffAdapter::new(model, 10);
+    let adapter = NUTSAutodiffAdapter::new(model, 10)?;
 
     // Configure NUTS sampler for hierarchical model
     let config = NutsConfig {

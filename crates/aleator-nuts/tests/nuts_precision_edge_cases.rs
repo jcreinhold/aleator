@@ -7,13 +7,11 @@
 //! - Singular and near-singular mass matrices
 //! - Numerical precision limits
 
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    clippy::float_cmp
-)]
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::float_cmp)]
+#![allow(clippy::indexing_slicing)]
+#![allow(clippy::unwrap_used)]
 
 use aleator_autodiff::api::distributions::{normal, uniform};
 use aleator_autodiff::{GradientContext, api::TrackedValue};
@@ -104,7 +102,7 @@ fn test_high_dimensional_gaussian_scaling() {
         target_stds,
     };
 
-    let adapter = NUTSAutodiffAdapter::new(model, dimension);
+    let adapter = NUTSAutodiffAdapter::new(model, dimension).expect("Failed to create adapter");
 
     let config = NutsConfig::default();
     let mut sampler = NutsSampler::new(dimension, config).expect("Failed to create NUTS sampler");
@@ -217,7 +215,7 @@ fn test_extreme_parameter_scales() {
         small_scale_obs,
     };
 
-    let adapter = NUTSAutodiffAdapter::new(model, 2);
+    let adapter = NUTSAutodiffAdapter::new(model, 2).expect("Failed to create adapter");
 
     let config = NutsConfig::default();
     let mut sampler = NutsSampler::new(2, config).expect("Failed to create NUTS sampler");
@@ -327,7 +325,7 @@ fn test_ill_conditioned_posterior() {
 
     let model = IllConditionedModel { condition_ratio };
 
-    let adapter = NUTSAutodiffAdapter::new(model, 2);
+    let adapter = NUTSAutodiffAdapter::new(model, 2).expect("Failed to create adapter");
 
     let config = NutsConfig::default();
     let mut sampler = NutsSampler::new(2, config).expect("Failed to create NUTS sampler");
@@ -449,7 +447,7 @@ fn test_near_singular_mass_matrix() {
 
     let model = NearSingularModel { regularization };
 
-    let adapter = NUTSAutodiffAdapter::new(model, 3);
+    let adapter = NUTSAutodiffAdapter::new(model, 3).expect("Failed to create adapter");
 
     let config = NutsConfig::default();
     let mut sampler = NutsSampler::new(3, config).expect("Failed to create NUTS sampler");
@@ -563,7 +561,7 @@ fn test_numerical_precision_extremes() {
 
     let model = NumericalPrecisionModel;
 
-    let adapter = NUTSAutodiffAdapter::new(model, 2);
+    let adapter = NUTSAutodiffAdapter::new(model, 2).expect("Failed to create adapter");
 
     let config = NutsConfig::default();
     let mut sampler = NutsSampler::new(2, config).expect("Failed to create NUTS sampler");

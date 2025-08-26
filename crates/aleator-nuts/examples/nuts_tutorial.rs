@@ -82,7 +82,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Create autodiff adapter for NUTS
     // 3 parameters: [alpha, beta, log_sigma]
-    let adapter = NUTSAutodiffAdapter::new(model, 3);
+    let adapter = NUTSAutodiffAdapter::new(model, 3)?;
 
     // Configure NUTS sampler
     let config = NutsConfig {

@@ -139,7 +139,7 @@ impl Nuts {
         config.validate().map_err(NutsError::Configuration)?;
 
         // Determine dimension from the program
-        let (_, dimension) = record_program_with_dimension(program, 0)
+        let ((), dimension) = record_program_with_dimension(program, 0)
             .map_err(|e| NutsError::Configuration(format!("Failed to record program: {e}")))?;
 
         info!(
