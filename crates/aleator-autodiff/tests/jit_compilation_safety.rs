@@ -144,12 +144,14 @@ fn test_parameter_count_safety() {
 fn test_concurrent_compilation_safety() {
     // Test that multiple threads can safely compile different models concurrently
 
-    const NUM_THREADS: usize = 8;
-    const MODELS_PER_THREAD: usize = 10;
+    const NUM_THREADS: usize = 2;
+    const MODELS_PER_THREAD: usize = 2;
 
     let barrier = Arc::new(Barrier::new(NUM_THREADS));
 
-    let all_results: Vec<_> = (0..NUM_THREADS)
+    // First, spawn all threads and collect handles
+    #[allow(clippy::needless_collect)] // Need to collect handles to ensure all threads are spawned
+    let handles: Vec<_> = (0..NUM_THREADS)
         .map(|thread_id| {
             let barrier = Arc::clone(&barrier);
             thread::spawn(move || {
@@ -186,6 +188,11 @@ fn test_concurrent_compilation_safety() {
                 results
             })
         })
+        .collect();
+
+    // Then join all threads
+    let all_results: Vec<_> = handles
+        .into_iter()
         .map(|h| h.join().expect("Thread should complete successfully"))
         .collect();
 

@@ -357,6 +357,22 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
+        OpType::BernoulliLogPmf => {
+            let x = values[&inputs[0]];
+            let p = values[&inputs[1]];
+            let dx = derivatives[&inputs[0]];
+            let d_p = derivatives[&inputs[1]];
+
+            let value = distributions::discrete::Bernoulli::log_pdf(builder, x, p);
+            let (partial_x, partial_p) = distributions::discrete::Bernoulli::partials(builder, x, p);
+
+            // Total derivative via chain rule
+            let deriv_x = builder.ins().fmul(partial_x, dx);
+            let deriv_p = builder.ins().fmul(partial_p, d_p);
+            let deriv = builder.ins().fadd(deriv_x, deriv_p);
+
+            (value, deriv)
+        }
 
         // For other operations, we could add them as needed
         _ => {

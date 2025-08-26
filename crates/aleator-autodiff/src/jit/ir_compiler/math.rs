@@ -174,6 +174,16 @@ pub fn emit_log_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
 ///
 /// Exploits exp(x) = 2^(x/ln(2)) = 2^n * 2^f where n is integer, f is fraction.
 pub fn emit_exp_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
+    // Clamp input to prevent overflow
+    // exp(x) overflows to infinity for x > ~709.78
+    // We clamp to a safe value that still produces large but finite results
+    let max_input = builder.ins().f64const(700.0); // Safe maximum that prevents overflow
+    let min_input = builder.ins().f64const(-700.0); // Safe minimum that prevents underflow to 0
+
+    // Clamp x to [-700, 700] range
+    let x_clamped_max = builder.ins().fmin(x, max_input);
+    let x = builder.ins().fmax(x_clamped_max, min_input);
+
     // Constants
     #[allow(clippy::unreadable_literal)] // Mathematical constant 1/ln(2) precision needed
     let inv_ln2 = builder.ins().f64const(std::f64::consts::LOG2_E);
@@ -360,6 +370,159 @@ pub fn emit_cos_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
     let half_pi = builder.ins().f64const(std::f64::consts::PI / 2.0);
     let x_shifted = builder.ins().fadd(x, half_pi);
     emit_sin_approx(builder, x_shifted)
+}
+
+/// Emit tangent: tan(x) = sin(x) / cos(x).
+///
+/// # Design Rationale
+/// **Why ratio of sin/cos**: Direct from definition, leverages existing
+/// high-accuracy sin and cos implementations.
+pub fn emit_tan_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
+    let sin_x = emit_sin_approx(builder, x);
+    let cos_x = emit_cos_approx(builder, x);
+    builder.ins().fdiv(sin_x, cos_x)
+}
+
+/// Emit arctangent of y/x accounting for quadrant.
+///
+/// # Design Rationale
+/// **Why custom implementation**: atan2 requires handling all quadrants correctly
+/// and special cases for infinities and zeros. We use standard library approach
+/// with polynomial approximation for the core arctangent.
+pub fn emit_atan2_approx(builder: &mut FunctionBuilder, y: Value, x: Value) -> Value {
+    let zero = builder.ins().f64const(0.0);
+    let pi = builder.ins().f64const(std::f64::consts::PI);
+    let half_pi = builder.ins().f64const(std::f64::consts::FRAC_PI_2);
+    let neg_half_pi = builder.ins().f64const(-std::f64::consts::FRAC_PI_2);
+
+    // Check special cases
+    let x_is_zero = builder.ins().fcmp(FloatCC::Equal, x, zero);
+    let y_is_zero = builder.ins().fcmp(FloatCC::Equal, y, zero);
+    let x_is_neg = builder.ins().fcmp(FloatCC::LessThan, x, zero);
+    let y_is_pos = builder.ins().fcmp(FloatCC::GreaterThan, y, zero);
+    let y_is_neg = builder.ins().fcmp(FloatCC::LessThan, y, zero);
+
+    // Basic atan(y/x) for the first quadrant
+    let ratio = builder.ins().fdiv(y, x);
+    let basic_atan = emit_atan_approx(builder, ratio);
+
+    // Adjust for quadrants
+    // Q2: atan + π
+    let q2_result = builder.ins().fadd(basic_atan, pi);
+    // Q3: atan - π
+    let q3_result = builder.ins().fsub(basic_atan, pi);
+
+    // Select based on quadrant
+    let in_q2 = builder.ins().band(x_is_neg, y_is_pos);
+    let in_q3 = builder.ins().band(x_is_neg, y_is_neg);
+
+    let temp1 = builder.ins().select(in_q2, q2_result, basic_atan);
+    let temp2 = builder.ins().select(in_q3, q3_result, temp1);
+
+    // Handle x = 0 cases
+    let x_zero_y_pos_result = half_pi;
+    let x_zero_y_neg_result = neg_half_pi;
+    let x_zero_result = builder.ins().select(y_is_pos, x_zero_y_pos_result, x_zero_y_neg_result);
+
+    // Handle y = 0 cases
+    let y_zero_x_neg_result = pi;
+    let y_zero_result = builder.ins().select(x_is_neg, y_zero_x_neg_result, zero);
+
+    // Combine all cases
+    let result_with_x_zero = builder.ins().select(x_is_zero, x_zero_result, temp2);
+    builder.ins().select(y_is_zero, y_zero_result, result_with_x_zero)
+}
+
+/// Emit arctangent approximation using polynomial.
+///
+/// # Design Rationale
+/// **Why polynomial**: Fast convergent series for |x| ≤ 1,
+/// with reduction x -> 1/x for |x| > 1.
+fn emit_atan_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
+    let one = builder.ins().f64const(1.0);
+    let half_pi = builder.ins().f64const(std::f64::consts::FRAC_PI_2);
+    let neg_half_pi = builder.ins().f64const(-std::f64::consts::FRAC_PI_2);
+
+    // For |x| > 1, use atan(x) = π/2 - atan(1/x) (x > 0) or -π/2 - atan(1/x) (x < 0)
+    let abs_x = builder.ins().fabs(x);
+    let needs_reduction = builder.ins().fcmp(FloatCC::GreaterThan, abs_x, one);
+    let zero_const = builder.ins().f64const(0.0);
+    let x_is_negative = builder.ins().fcmp(FloatCC::LessThan, x, zero_const);
+
+    // Reduced value: 1/x for |x| > 1, x otherwise
+    let reciprocal = builder.ins().fdiv(one, x);
+    let working_x = builder.ins().select(needs_reduction, reciprocal, x);
+
+    // Polynomial approximation for atan(x) on [-1, 1]
+    // Using Padé approximant which is more accurate than Taylor series
+    let x2 = builder.ins().fmul(working_x, working_x);
+
+    // Coefficients for simplified series
+    let c1 = builder.ins().f64const(-0.333_333_333_333_333_3);
+    let c2 = builder.ins().f64const(0.2);
+    let c3 = builder.ins().f64const(-0.142_857_142_857_142_85);
+
+    let x3 = builder.ins().fmul(x2, working_x);
+    let x5 = builder.ins().fmul(x2, x3);
+    let x7 = builder.ins().fmul(x2, x5);
+
+    // atan(x) ≈ x - x³/3 + x⁵/5 - x⁷/7 for |x| ≤ 1
+    let term1 = builder.ins().fmul(c1, x3);
+    let term2 = builder.ins().fmul(c2, x5);
+    let term3 = builder.ins().fmul(c3, x7);
+
+    let sum1 = builder.ins().fadd(working_x, term1);
+    let sum2 = builder.ins().fadd(sum1, term2);
+    let atan_reduced = builder.ins().fadd(sum2, term3);
+
+    // Apply reduction formula if needed
+    let adjustment_pos = builder.ins().fsub(half_pi, atan_reduced);
+    let adjustment_neg = builder.ins().fsub(neg_half_pi, atan_reduced);
+    let adjustment = builder.ins().select(x_is_negative, adjustment_neg, adjustment_pos);
+
+    builder.ins().select(needs_reduction, adjustment, atan_reduced)
+}
+
+/// Emit hyperbolic sine: sinh(x) = (e^x - e^(-x)) / 2.
+///
+/// # Design Rationale
+/// **Why exponential form**: More numerically stable than series expansion,
+/// handles full range correctly with proper overflow handling.
+pub fn emit_sinh_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
+    let two = builder.ins().f64const(2.0);
+    let neg_x = builder.ins().fneg(x);
+    let exp_x = emit_exp_approx(builder, x);
+    let exp_neg_x = emit_exp_approx(builder, neg_x);
+    let diff = builder.ins().fsub(exp_x, exp_neg_x);
+    builder.ins().fdiv(diff, two)
+}
+
+/// Emit hyperbolic cosine: cosh(x) = (e^x + e^(-x)) / 2.
+///
+/// # Design Rationale
+/// **Why exponential form**: Direct computation from definition,
+/// always positive, handles overflow gracefully.
+pub fn emit_cosh_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
+    let two = builder.ins().f64const(2.0);
+    let neg_x = builder.ins().fneg(x);
+    let exp_x = emit_exp_approx(builder, x);
+    let exp_neg_x = emit_exp_approx(builder, neg_x);
+    let sum = builder.ins().fadd(exp_x, exp_neg_x);
+    builder.ins().fdiv(sum, two)
+}
+
+/// Emit hyperbolic tangent: tanh(x) = sinh(x) / cosh(x).
+///
+/// # Design Rationale
+/// **Why ratio form**: More stable than (e^2x - 1)/(e^2x + 1) for small x.
+pub fn emit_tanh_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
+    // For numerical stability, use (e^2x - 1)/(e^2x + 1) form
+    let two_x = builder.ins().fadd(x, x);
+    let exp_2x = emit_exp_approx(builder, two_x);
+    let one = builder.ins().f64const(1.0);
+    let numerator = builder.ins().fsub(exp_2x, one);
+    let denominator = builder.ins().fadd(exp_2x, one);
+    builder.ins().fdiv(numerator, denominator)
 }
 
 /// Emit high-accuracy log-gamma approximation using Stirling's formula.
@@ -881,14 +1044,6 @@ fn emit_evaluate_polynomial(builder: &mut FunctionBuilder, coeffs: &[f64], x: Va
         result = builder.ins().fadd(result, coeff_val);
     }
     result
-}
-
-/// Emit tangent approximation for reflection formula.
-/// Simple approximation: tan(x) ≈ x for small x, otherwise use sin(x)/cos(x).
-fn emit_tan_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
-    let sin_x = emit_sin_approx(builder, x);
-    let cos_x = emit_cos_approx(builder, x);
-    builder.ins().fdiv(sin_x, cos_x)
 }
 
 /// Emit numerically stable `log1p_exp` function: log(1 + exp(x)).

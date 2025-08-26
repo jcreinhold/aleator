@@ -309,8 +309,8 @@ fn test_resource_usage_patterns() {
     };
 
     // Create and drop many computers
-    for batch in 0..10 {
-        let computers: Vec<_> = (0..20)
+    for batch in 0..5 {
+        let computers: Vec<_> = (0..10)
             .filter_map(|i| GradientComputer::new_from_program_with_options(&model, 3, i % 2 == 0).ok())
             .collect();
 

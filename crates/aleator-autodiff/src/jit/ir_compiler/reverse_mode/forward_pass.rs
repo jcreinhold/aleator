@@ -69,8 +69,9 @@ use crate::jit::ir_compiler::distributions::discrete::{
 };
 use crate::jit::ir_compiler::distributions::{IRDistribution, ParameterInfo};
 use crate::jit::ir_compiler::math::{
-    emit_cos_approx, emit_digamma_approx, emit_exp_approx, emit_log_approx, emit_log_gamma_approx, emit_sigmoid_approx,
-    emit_sin_approx,
+    emit_atan2_approx, emit_cos_approx, emit_cosh_approx, emit_digamma_approx, emit_exp_approx, emit_log_approx,
+    emit_log_gamma_approx, emit_log1p, emit_sigmoid_approx, emit_sin_approx, emit_sinh_approx, emit_tan_approx,
+    emit_tanh_approx,
 };
 
 /// Emit IR for an operation node.
@@ -120,7 +121,6 @@ pub fn emit_operation(
         OpType::Neg => builder.ins().fneg(input_vals[0]),
         OpType::Exp => emit_exp_approx(builder, input_vals[0]),
         OpType::Log => {
-            eprintln!("[DEBUG] Processing Log operation in forward pass");
             // Check domain and use result if domain checking is enabled
             if let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
                 builder,
@@ -217,10 +217,7 @@ pub fn emit_operation(
             ) {
                 checked
             } else {
-                // ln(1 + x) - for now, use log(1 + x)
-                let one = builder.ins().f64const(1.0);
-                let one_plus_x = builder.ins().fadd(one, input_vals[0]);
-                emit_log_approx(builder, one_plus_x)
+                emit_log1p(builder, input_vals[0])
             }
         }
         OpType::Cbrt => {
@@ -252,19 +249,11 @@ pub fn emit_operation(
         OpType::Sigmoid => emit_sigmoid_approx(builder, input_vals[0]),
         OpType::Tan => {
             // tan(x) = sin(x) / cos(x)
-            let sin_x = emit_sin_approx(builder, input_vals[0]);
-            let cos_x = emit_cos_approx(builder, input_vals[0]);
-            builder.ins().fdiv(sin_x, cos_x)
+            emit_tan_approx(builder, input_vals[0])
         }
         OpType::Tanh => {
             // tanh(x) = (exp(2x) - 1) / (exp(2x) + 1)
-            let two = builder.ins().f64const(2.0);
-            let two_x = builder.ins().fmul(two, input_vals[0]);
-            let exp_2x = emit_exp_approx(builder, two_x);
-            let one = builder.ins().f64const(1.0);
-            let exp_2x_minus_1 = builder.ins().fsub(exp_2x, one);
-            let exp_2x_plus_1 = builder.ins().fadd(exp_2x, one);
-            builder.ins().fdiv(exp_2x_minus_1, exp_2x_plus_1)
+            emit_tanh_approx(builder, input_vals[0])
         }
         OpType::Digamma => emit_digamma_approx(builder, input_vals[0]),
 
@@ -295,10 +284,8 @@ pub fn emit_operation(
         OpType::Max => builder.ins().fmax(input_vals[0], input_vals[1]),
         OpType::Min => builder.ins().fmin(input_vals[0], input_vals[1]),
         OpType::Atan2 => {
-            // For now, approximate atan2 using a simple formula
-            // This is not accurate but serves as a placeholder
-            // TODO: Implement proper atan2 approximation
-            builder.ins().fdiv(input_vals[0], input_vals[1])
+            // Use proper atan2 implementation
+            emit_atan2_approx(builder, input_vals[0], input_vals[1])
         }
         OpType::Copysign => {
             // copysign(x, y) returns x with the sign of y
@@ -326,11 +313,19 @@ pub fn emit_operation(
             factor_value
         }
 
-        // Missing operations not yet implemented
-        OpType::Sinh | OpType::Cosh | OpType::Floor | OpType::Ceil | OpType::Round | OpType::Trunc | OpType::Fract => {
-            // For now, return the input unchanged as a placeholder
-            // TODO: Implement these operations
-            input_vals[0]
+        // Hyperbolic functions
+        OpType::Sinh => emit_sinh_approx(builder, input_vals[0]),
+        OpType::Cosh => emit_cosh_approx(builder, input_vals[0]),
+
+        // Rounding functions (these don't have derivatives except at discontinuities)
+        OpType::Floor => builder.ins().floor(input_vals[0]),
+        OpType::Ceil => builder.ins().ceil(input_vals[0]),
+        OpType::Round => builder.ins().nearest(input_vals[0]),
+        OpType::Trunc => builder.ins().trunc(input_vals[0]),
+        OpType::Fract => {
+            // fract(x) = x - floor(x)
+            let floor_x = builder.ins().floor(input_vals[0]);
+            builder.ins().fsub(input_vals[0], floor_x)
         }
 
         // Distribution log PDFs that contribute to total log probability

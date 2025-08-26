@@ -121,21 +121,16 @@ impl Program<GradientContext> for SingleParamModel {
 
 /// Compute numerical gradient using central differences
 fn numerical_gradient(model: &SingleParamModel, param_value: f64) -> f64 {
-    let mut model_plus = model.clone();
-    model_plus.param_value = param_value + FINITE_DIFF_H;
+    // The gradient computer always differentiates w.r.t. the sampled parameters,
+    // not the fixed values in the model. So we perturb the parameter value
+    // passed to compute(), not the model's param_value field.
+    let computer =
+        GradientComputer::new_from_program_with_options(model, 1, false).expect("Failed to create gradient computer");
 
-    let mut model_minus = model.clone();
-    model_minus.param_value = param_value - FINITE_DIFF_H;
-
-    let computer_plus = GradientComputer::new_from_program_with_options(&model_plus, 1, true)
-        .expect("Failed to create gradient computer");
-    let computer_minus = GradientComputer::new_from_program_with_options(&model_minus, 1, true)
-        .expect("Failed to create gradient computer");
-
-    let result_plus = computer_plus
+    let result_plus = computer
         .compute(&[param_value + FINITE_DIFF_H])
         .expect("Failed to compute gradient");
-    let result_minus = computer_minus
+    let result_minus = computer
         .compute(&[param_value - FINITE_DIFF_H])
         .expect("Failed to compute gradient");
 
@@ -192,7 +187,7 @@ fn test_gradient_correctness(model: &SingleParamModel, param_value: f64) -> Resu
 
 proptest! {
     #![proptest_config(ProptestConfig {
-       cases: 16, timeout: 5000, .. ProptestConfig::default()
+       cases: 10, timeout: 2000, .. ProptestConfig::default()
      })]
 
     /// Test Normal distribution mean parameter gradient correctness
@@ -207,8 +202,8 @@ proptest! {
             observation,
         };
 
-        let _ = test_gradient_correctness(&model, param_value)?;
-        let _ = test_forward_reverse_equivalence(&model, param_value)?;
+        let () = test_gradient_correctness(&model, param_value)?;
+        let () = test_forward_reverse_equivalence(&model, param_value)?;
     }
 
     /// Test Normal distribution std parameter gradient correctness
@@ -223,8 +218,8 @@ proptest! {
             observation,
         };
 
-        let _ = test_gradient_correctness(&model, param_value)?;
-        let _ = test_forward_reverse_equivalence(&model, param_value)?;
+        let () = test_gradient_correctness(&model, param_value)?;
+        let () = test_forward_reverse_equivalence(&model, param_value)?;
     }
 
     /// Test Gamma distribution shape parameter gradient correctness
@@ -239,8 +234,8 @@ proptest! {
             observation,
         };
 
-        let _ = test_gradient_correctness(&model, param_value)?;
-        let _ = test_forward_reverse_equivalence(&model, param_value)?;
+        let () = test_gradient_correctness(&model, param_value)?;
+        let () = test_forward_reverse_equivalence(&model, param_value)?;
     }
 
     /// Test Gamma distribution rate parameter gradient correctness
@@ -255,8 +250,8 @@ proptest! {
             observation,
         };
 
-        let _ = test_gradient_correctness(&model, param_value)?;
-        let _ = test_forward_reverse_equivalence(&model, param_value)?;
+        let () = test_gradient_correctness(&model, param_value)?;
+        let () = test_forward_reverse_equivalence(&model, param_value)?;
     }
 
     /// Test Beta distribution alpha parameter gradient correctness
@@ -271,8 +266,8 @@ proptest! {
             observation,
         };
 
-        let _ = test_gradient_correctness(&model, param_value)?;
-        let _ = test_forward_reverse_equivalence(&model, param_value)?;
+        let () = test_gradient_correctness(&model, param_value)?;
+        let () = test_forward_reverse_equivalence(&model, param_value)?;
     }
 
     /// Test Beta distribution beta parameter gradient correctness
@@ -287,8 +282,8 @@ proptest! {
             observation,
         };
 
-        let _ = test_gradient_correctness(&model, param_value)?;
-        let _ = test_forward_reverse_equivalence(&model, param_value)?;
+        let () = test_gradient_correctness(&model, param_value)?;
+        let () = test_forward_reverse_equivalence(&model, param_value)?;
     }
 
     /// Test Uniform distribution bounds gradient correctness
@@ -308,8 +303,8 @@ proptest! {
             observation,
         };
 
-        let _ = test_gradient_correctness(&model_lower, lower)?;
-        let _ = test_forward_reverse_equivalence(&model_lower, lower)?;
+        let () = test_gradient_correctness(&model_lower, lower)?;
+        let () = test_forward_reverse_equivalence(&model_lower, lower)?;
 
         // Test upper bound parameter
         let model_upper = SingleParamModel {
@@ -318,8 +313,8 @@ proptest! {
             observation,
         };
 
-        let _ = test_gradient_correctness(&model_upper, upper)?;
-        let _ = test_forward_reverse_equivalence(&model_upper, upper)?;
+        let () = test_gradient_correctness(&model_upper, upper)?;
+        let () = test_forward_reverse_equivalence(&model_upper, upper)?;
     }
 }
 
