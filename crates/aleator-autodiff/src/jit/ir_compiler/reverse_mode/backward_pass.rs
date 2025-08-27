@@ -91,6 +91,13 @@ pub fn emit_backward_pass(
                                     input_names.join(", ")
                                 )
                             }
+                            crate::infrastructure::ir::Node::RandomVariable {
+                                distribution,
+                                is_observed,
+                                ..
+                            } => {
+                                format!("{debug_name} RandomVariable({distribution:?}, observed={is_observed})")
+                            }
                         }
                     }
                     #[cfg(not(debug_assertions))]
@@ -102,6 +109,13 @@ pub fn emit_backward_pass(
                             crate::infrastructure::ir::Node::Constant(val) => format!("Constant({})", val),
                             crate::infrastructure::ir::Node::Operation { op, inputs } => {
                                 format!("Operation({:?}, inputs={:?})", op, inputs)
+                            }
+                            crate::infrastructure::ir::Node::RandomVariable {
+                                distribution,
+                                is_observed,
+                                ..
+                            } => {
+                                format!("RandomVariable({:?}, observed={})", distribution, is_observed)
                             }
                         }
                     }
@@ -199,6 +213,12 @@ pub fn emit_backward_pass(
                         &mut node_grads,
                         graph,
                     );
+                }
+
+                Node::RandomVariable { .. } => {
+                    // RandomVariable nodes should not appear during reverse mode compilation
+                    // They should have been converted to operations by optimization passes
+                    panic!("RandomVariable nodes should not appear during JIT compilation");
                 }
             }
         }

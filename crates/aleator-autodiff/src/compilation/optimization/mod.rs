@@ -1,14 +1,26 @@
-//! Graph optimization passes.
+//! Graph optimization framework.
 //!
-//! This module contains various optimization passes that can be applied
-//! to computation graphs to improve performance.
+//! This module provides a composable optimization system that transforms
+//! computation graphs to enable efficient inference.
+//!
+//! # Architecture
+//!
+//! The system uses a pass-based architecture where each optimization is a
+//! pure function that transforms graphs while preserving semantics.
 
+// Legacy modules (to be migrated or removed)
 pub mod conjugacy_db;
 pub mod cse;
 pub mod discrete_analysis;
 pub mod marginalization;
 
-// Integration tests are kept as unit tests to maintain deep module principle
+// New optimization passes
+pub mod passes;
+
+// New graph optimizer framework
+pub mod graph_optimizer;
+
+// Integration tests
 #[cfg(test)]
 mod marginalization_integration_tests;
 

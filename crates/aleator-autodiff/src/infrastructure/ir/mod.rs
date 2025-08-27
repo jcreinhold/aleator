@@ -12,6 +12,10 @@ use std::fmt;
 mod types;
 pub use types::{Constraint, NodeId, OpType};
 
+// Distribution types for random variables
+mod distribution;
+pub use distribution::Distribution;
+
 // Invariant checking module
 pub mod invariants;
 
@@ -34,6 +38,16 @@ pub enum Node {
         /// Input node IDs.
         inputs: Vec<NodeId>,
     },
+    /// A random variable with a probability distribution.
+    /// This represents a random variable, not a log-pdf computation.
+    RandomVariable {
+        /// The probability distribution of this variable.
+        distribution: Distribution,
+        /// Whether this variable is observed (has data).
+        is_observed: bool,
+        /// The observed value, if any.
+        observed_value: Option<f64>,
+    },
 }
 
 impl Node {
@@ -41,7 +55,17 @@ impl Node {
     pub fn inputs(&self) -> &[NodeId] {
         match self {
             Self::Operation { inputs, .. } => inputs,
+            Self::RandomVariable { .. } => &[], // RandomVariable inputs are handled via distribution.inputs()
             _ => &[],
+        }
+    }
+
+    /// Get all inputs including those from distributions.
+    pub fn all_inputs(&self) -> Vec<NodeId> {
+        match self {
+            Self::Operation { inputs, .. } => inputs.clone(),
+            Self::RandomVariable { distribution, .. } => distribution.inputs(),
+            _ => vec![],
         }
     }
 }
@@ -147,9 +171,15 @@ impl Graph {
         }
 
         // Add edges based on inputs
-        for &input_id in node.inputs() {
+        // Use all_inputs() to include distribution parameters for RandomVariable nodes
+        for input_id in node.all_inputs() {
             self.dependents.entry(input_id).or_default().push(id);
             self.dependencies.entry(id).or_default().push(input_id);
+        }
+
+        // Track observed nodes
+        if let Node::RandomVariable { is_observed: true, .. } = &node {
+            self.observed_nodes.insert(id);
         }
 
         self.nodes.insert(id, node);
@@ -203,6 +233,19 @@ impl Graph {
                 OpType::Cos => format!("cos_{}", id.0),
                 _ => format!("{:?}_{}", op, id.0).to_lowercase(),
             },
+            Node::RandomVariable {
+                distribution,
+                is_observed,
+                ..
+            } => {
+                let status = if *is_observed { "obs" } else { "latent" };
+                match distribution {
+                    crate::infrastructure::ir::Distribution::Normal { .. } => format!("normal_{}_{}", status, id.0),
+                    crate::infrastructure::ir::Distribution::Beta { .. } => format!("beta_{}_{}", status, id.0),
+                    crate::infrastructure::ir::Distribution::Gamma { .. } => format!("gamma_{}_{}", status, id.0),
+                    _ => format!("rv_{}_{}", status, id.0),
+                }
+            }
         }
     }
 
@@ -290,6 +333,11 @@ impl Graph {
     /// Check if a node exists.
     pub fn contains_node(&self, id: NodeId) -> bool {
         self.nodes.contains_key(&id)
+    }
+
+    /// Get the total number of nodes in the graph.
+    pub fn node_count(&self) -> usize {
+        self.nodes.len()
     }
 
     /// Get the number of parameters.
@@ -741,6 +789,32 @@ impl GraphBuilder {
     pub fn add_operation(&mut self, op: OpType, inputs: Vec<NodeId>) -> NodeId {
         let id = self.next_id();
         self.graph.add_node(id, Node::Operation { op, inputs });
+        id
+    }
+
+    /// Add a random variable node.
+    pub fn add_random_variable(
+        &mut self,
+        distribution: Distribution,
+        is_observed: bool,
+        observed_value: Option<f64>,
+    ) -> NodeId {
+        let id = self.next_id();
+        self.graph.add_node(
+            id,
+            Node::RandomVariable {
+                distribution,
+                is_observed,
+                observed_value,
+            },
+        );
+        id
+    }
+
+    /// Add any node directly.
+    pub fn add_node(&mut self, node: Node) -> NodeId {
+        let id = self.next_id();
+        self.graph.add_node(id, node);
         id
     }
 

@@ -171,6 +171,12 @@ impl CommonSubexpressionEliminator {
                     inputs: canonical_inputs,
                 }
             }
+            Node::RandomVariable { .. } => {
+                // RandomVariable nodes are not eligible for CSE
+                // They represent unique probabilistic entities
+                // Use a unique constant that changes each time to avoid CSE
+                Expression::Constant(std::ptr::addr_of!(node) as usize as u64)
+            }
         }
     }
 

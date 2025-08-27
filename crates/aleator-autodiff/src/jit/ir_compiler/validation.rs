@@ -36,6 +36,11 @@ pub fn validate_graph(graph: &Graph) -> Result<(), ValidationError> {
             Node::Operation { op, inputs } => {
                 validate_operation(op, inputs)?;
             }
+            Node::RandomVariable { .. } => {
+                // RandomVariable nodes are handled during optimization passes
+                // before JIT compilation, so they shouldn't appear here.
+                // This is a placeholder for the migration period.
+            }
         }
     }
 

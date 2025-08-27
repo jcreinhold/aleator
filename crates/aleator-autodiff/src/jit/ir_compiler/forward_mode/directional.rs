@@ -98,6 +98,11 @@ pub fn compute_directional_derivative(
                 values.insert(node_id, value);
                 derivatives.insert(node_id, derivative);
             }
+            Node::RandomVariable { .. } => {
+                // RandomVariable nodes should be converted to operations
+                // by optimization passes before reaching JIT compilation
+                panic!("RandomVariable nodes should not appear during JIT compilation");
+            }
         }
     }
 

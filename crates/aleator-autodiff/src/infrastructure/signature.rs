@@ -143,6 +143,23 @@ impl ModelSignature {
                             input.0.hash(&mut hasher);
                         }
                     }
+                    Node::RandomVariable {
+                        distribution,
+                        is_observed,
+                        ..
+                    } => {
+                        // Hash random variable
+                        "rv".hash(&mut hasher);
+                        is_observed.hash(&mut hasher);
+
+                        // Hash distribution type (simplified)
+                        match distribution {
+                            crate::infrastructure::ir::Distribution::Normal { .. } => "Normal".hash(&mut hasher),
+                            crate::infrastructure::ir::Distribution::Beta { .. } => "Beta".hash(&mut hasher),
+                            crate::infrastructure::ir::Distribution::Gamma { .. } => "Gamma".hash(&mut hasher),
+                            _ => "Other".hash(&mut hasher),
+                        }
+                    }
                 }
             }
         }

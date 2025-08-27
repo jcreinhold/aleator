@@ -50,7 +50,8 @@ impl GraphInvariants {
     /// Verify that all node references are valid.
     pub fn check_references(graph: &Graph) -> Result<(), String> {
         for (node_id, node) in graph.nodes() {
-            for &input_id in node.inputs() {
+            // Check all inputs including those from distributions
+            for input_id in node.all_inputs() {
                 if !graph.contains_node(input_id) {
                     return Err(format!("Node {node_id:?} references non-existent input {input_id:?}"));
                 }

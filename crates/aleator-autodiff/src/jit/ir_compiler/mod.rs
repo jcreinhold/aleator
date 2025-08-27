@@ -501,6 +501,11 @@ impl IrCraneliftCompiler {
                     // All intermediate values are needed for gradient computation via backpropagation
                     forward_computation_values.insert(node_id, value);
                 }
+                Some(Node::RandomVariable { .. }) => {
+                    // RandomVariable nodes should be converted to operations by optimization passes
+                    // before reaching JIT compilation. This is an error in the compilation pipeline.
+                    panic!("RandomVariable nodes should not appear during JIT compilation");
+                }
                 None => {}
             }
         }
