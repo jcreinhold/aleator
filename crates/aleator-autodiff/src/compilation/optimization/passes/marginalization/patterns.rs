@@ -6,7 +6,7 @@
 use fxhash::FxHashMap;
 use std::sync::OnceLock;
 
-use super::discrete_analysis::ConjugatePattern;
+use super::analyzer::ConjugatePattern;
 use crate::infrastructure::ir::{Node, NodeId, OpType};
 
 /// Database of conjugate patterns and their analytical marginalization rules.

@@ -197,6 +197,10 @@ pub enum OpType {
     /// Result of marginalizing x ~ Bernoulli(p) - returns log(1) = 0
     /// Used as placeholder for marginalized Bernoulli terms
     BernoulliMarginalLogProb,
+    /// Binomial enumeration-based marginalization: inputs = [n, p]
+    /// Result of marginalizing x ~ Binomial(n, p) via enumeration for small n
+    /// Computes log(sum_{x=0}^n P(x|n,p)) = log(1) = 0 since probabilities sum to 1
+    BinomialEnumerationMarginal,
 
     // Marginalized continuous distributions (analytical conjugate pairs)
     /// Student-t marginalized distribution log-pdf: inputs = [x, df, loc, `scale_squared`]
@@ -295,10 +299,11 @@ impl OpType {
             Self::ExponentialBatchLogPdf => 0, // Variable: [values..., rate]
 
             // Marginalized discrete distributions
-            Self::BetaBinomialLogPmf => 4,         // x, alpha, beta, n
-            Self::GammaPoissonMarginalLogPmf => 3, // x, alpha, beta
-            Self::BetaGeometricLogPmf => 3,        // x, alpha, beta
-            Self::BernoulliMarginalLogProb => 1,   // p
+            Self::BetaBinomialLogPmf => 4,          // x, alpha, beta, n
+            Self::GammaPoissonMarginalLogPmf => 3,  // x, alpha, beta
+            Self::BetaGeometricLogPmf => 3,         // x, alpha, beta
+            Self::BernoulliMarginalLogProb => 1,    // p
+            Self::BinomialEnumerationMarginal => 2, // n, p
 
             // Marginalized continuous distributions
             Self::StudentTMarginalLogPdf => 4, // x, df, loc, scale_squared

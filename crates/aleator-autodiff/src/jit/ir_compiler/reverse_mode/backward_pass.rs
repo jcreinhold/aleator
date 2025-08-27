@@ -1213,6 +1213,11 @@ fn propagate_operation_gradients(
             // No gradients to propagate for the marginalized variable
         }
 
+        OpType::BinomialEnumerationMarginal => {
+            // Binomial enumeration marginal - sums to 1, log is 0
+            // No gradients to propagate for enumeration-based marginalization
+        }
+
         OpType::StudentTMarginalLogPdf => {
             // Student-t gradients from InverseGamma-Normal marginalization
             // inputs: [x, alpha, mu, beta]

@@ -138,9 +138,17 @@ impl GraphOptimizer {
             tracing::error!("Graph invariants violated before optimization: {}", e);
         }
 
-        // Apply optimization passes in order
+        // Use the new pass-based optimization system
+        use super::optimization::graph_optimizer;
+        use super::optimization::passes::{
+            ConjugateCollapsePass, ConstantFoldingPass, DeadNodeEliminationPass, NormalChainCollapsePass,
+            SufficientStatisticsPass,
+        };
 
-        // Marginalization should happen early to simplify the graph
+        // Build passes based on configuration
+        let mut passes: Vec<Box<dyn super::optimization::passes::OptimizationPass>> = Vec::new();
+
+        // Marginalization and conjugate collapse should happen early
         if self.config.marginalize_discrete {
             stats.discrete_marginalized = self.marginalize_discrete_variables(graph);
             if stats.discrete_marginalized > 0 {
@@ -149,34 +157,55 @@ impl GraphOptimizer {
                     stats.discrete_marginalized
                 );
             }
+            passes.push(Box::new(ConjugateCollapsePass));
+            passes.push(Box::new(NormalChainCollapsePass));
+            passes.push(Box::new(SufficientStatisticsPass));
         }
 
         if self.config.constant_folding {
-            stats.constants_folded = self.fold_constants(graph);
-            if stats.constants_folded > 0 {
-                tracing::debug!("Constant folding: {} optimizations", stats.constants_folded);
-            }
+            passes.push(Box::new(ConstantFoldingPass));
         }
 
         if self.config.dead_code_elimination {
-            stats.dead_nodes_removed = self.eliminate_dead_code(graph);
-            if stats.dead_nodes_removed > 0 {
-                tracing::debug!("Dead code elimination: {} nodes removed", stats.dead_nodes_removed);
-            }
+            passes.push(Box::new(DeadNodeEliminationPass));
         }
 
+        // Use CSE from existing implementation
         if self.config.common_subexpression_elimination {
             stats.cse_merges = self.eliminate_common_subexpressions(graph);
             if stats.cse_merges > 0 {
                 tracing::debug!("CSE: {} merges", stats.cse_merges);
             }
+        }
 
-            // Check invariants after CSE
-            if let Err(e) = GraphInvariants::check_all(graph) {
-                tracing::error!("Graph invariants violated after CSE: {}", e);
+        // Apply the new pass-based optimizer if we have passes
+        if !passes.is_empty() {
+            let pass_optimizer = graph_optimizer::GraphOptimizer::with_passes(passes);
+            let original_count = graph.node_count();
+
+            // Count constants before optimization (for constant folding stats)
+            let constants_before = graph.nodes().filter(|(_, n)| matches!(n, Node::Constant(_))).count();
+
+            // The new optimizer returns a new graph, so we need to replace
+            let optimized = pass_optimizer.optimize(graph.clone());
+            *graph = optimized;
+
+            // Count constants after optimization
+            let constants_after = graph.nodes().filter(|(_, n)| matches!(n, Node::Constant(_))).count();
+
+            // If we have more constants now, operations were folded into constants
+            if constants_after > constants_before {
+                stats.constants_folded = constants_after - constants_before;
+            }
+
+            let new_count = graph.node_count();
+            if new_count < original_count {
+                stats.dead_nodes_removed = original_count - new_count;
+                tracing::debug!("Pass-based optimization: {} -> {} nodes", original_count, new_count);
             }
         }
 
+        // Keep existing algebraic and strength reduction for now
         if self.config.algebraic_simplification {
             stats.algebraic_simplifications = self.simplify_algebraic(graph);
             if stats.algebraic_simplifications > 0 {
@@ -201,38 +230,6 @@ impl GraphOptimizer {
         stats
     }
 
-    /// Fold constant expressions at compile time.
-    fn fold_constants(&self, graph: &mut Graph) -> usize {
-        let mut folded = 0;
-        let mut constant_values = FxHashMap::default();
-
-        // First pass: identify constant nodes
-        for (id, node) in graph.nodes() {
-            if let Node::Constant(value) = node {
-                constant_values.insert(id, *value);
-            }
-        }
-
-        // Second pass: fold operations with constant inputs
-        let mut replacements = Vec::new();
-        for (id, node) in graph.nodes() {
-            if let Node::Operation { op, inputs } = node
-                && let Some(value) = self.try_fold_operation(op, inputs, &constant_values)
-            {
-                replacements.push((id, value));
-                folded += 1;
-            }
-        }
-
-        // Apply replacements by updating nodes in place
-        for (id, value) in replacements {
-            // Update the node in place to preserve its ID
-            graph.update_node_in_place(id, Node::Constant(value));
-        }
-
-        folded
-    }
-
     /// Try to fold an operation with constant inputs.
     fn try_fold_operation(&self, op: &OpType, inputs: &[NodeId], constants: &FxHashMap<NodeId, f64>) -> Option<f64> {
         // Get input values if all are constants
@@ -255,57 +252,6 @@ impl GraphOptimizer {
             OpType::Cos if values.len() == 1 => Some(values[0].cos()),
             _ => None,
         }
-    }
-
-    /// Eliminate nodes that don't contribute to outputs.
-    fn eliminate_dead_code(&self, graph: &mut Graph) -> usize {
-        let required = graph.required_nodes();
-
-        // Collect nodes to remove
-        let nodes_to_remove: Vec<NodeId> = graph
-            .nodes()
-            .filter_map(|(id, _)| if required.contains(&id) { None } else { Some(id) })
-            .collect();
-
-        let removal_count = nodes_to_remove.len();
-
-        // Remove non-required nodes using the safe API
-        for id in nodes_to_remove {
-            graph.remove_node(id);
-        }
-
-        // Clean up pattern-specific nodes that no longer exist
-        // We need to temporarily extract the pattern to avoid borrow checker issues
-        let mut pattern_needs_update = false;
-        let mut terms_to_retain = Vec::new();
-
-        match &graph.pattern {
-            crate::infrastructure::ir::ComputationPattern::DirectOutput { output_node } => {
-                // If the output node was removed, this is an error
-                if !graph.contains_node(*output_node) {
-                    // For now, just leave it - it will be caught by validation
-                }
-            }
-            crate::infrastructure::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
-                // Collect terms that still exist
-                for term in log_pdf_terms {
-                    if graph.contains_node(*term) {
-                        terms_to_retain.push(*term);
-                    }
-                }
-                pattern_needs_update = terms_to_retain.len() != log_pdf_terms.len();
-            }
-        }
-
-        // Update pattern if needed
-        if pattern_needs_update
-            && let crate::infrastructure::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } =
-                &mut graph.pattern
-        {
-            *log_pdf_terms = terms_to_retain;
-        }
-
-        removal_count
     }
 
     /// Eliminate common subexpressions.
@@ -611,8 +557,7 @@ impl GraphOptimizer {
 
     /// Marginalize discrete variables analytically when possible.
     fn marginalize_discrete_variables(&self, graph: &mut Graph) -> usize {
-        use super::optimization::discrete_analysis::DiscreteVariableAnalyzer;
-        use super::optimization::marginalization::MarginalizationCompiler;
+        use super::optimization::passes::marginalization::{DiscreteVariableAnalyzer, MarginalizationCompiler};
 
         // Analyze the graph for discrete variables
         let mut analyzer = DiscreteVariableAnalyzer::new();

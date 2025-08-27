@@ -21,22 +21,24 @@ impl OptimizationPass for ConstantFoldingPass {
         3 // Run after major structural changes
     }
 
-    fn apply(&self, graph: &Graph) -> Option<Graph> {
-        let mut new_graph = graph.clone();
+    fn apply(&self, graph: &mut Graph) -> bool {
         let mut changed = false;
         let mut const_cache = FxHashMap::default();
 
-        // First pass: evaluate all constants
-        for (node_id, node) in graph.nodes() {
-            if let Some(value) = self.try_evaluate_node(&new_graph, node_id, node, &mut const_cache) {
+        // Collect nodes to process (avoid borrowing issues)
+        let nodes: Vec<_> = graph.nodes().map(|(id, n)| (id, n.clone())).collect();
+
+        // Evaluate all constants
+        for (node_id, node) in nodes {
+            if let Some(value) = self.try_evaluate_node(graph, node_id, &node, &mut const_cache) {
                 // Replace operation with constant
-                new_graph.update_node_in_place(node_id, Node::Constant(value));
+                graph.update_node_in_place(node_id, Node::Constant(value));
                 const_cache.insert(node_id, value);
                 changed = true;
             }
         }
 
-        if changed { Some(new_graph) } else { None }
+        changed
     }
 }
 
@@ -166,14 +168,15 @@ mod tests {
         let sum = builder.add_operation(OpType::Add, vec![a, b]);
         builder.mark_as_direct_output(sum);
 
-        let graph = builder.build().unwrap();
+        let mut graph = builder.build().unwrap();
 
         // Apply optimization
         let pass = ConstantFoldingPass;
-        let optimized = pass.apply(&graph).expect("Should fold constants");
+        let changed = pass.apply(&mut graph);
+        assert!(changed, "Should fold constants");
 
         // The sum node should now be a constant
-        match optimized.get_node(sum) {
+        match graph.get_node(sum) {
             Some(Node::Constant(v)) => {
                 assert_eq!(*v, 5.0, "2 + 3 should equal 5");
             }
@@ -193,14 +196,15 @@ mod tests {
         let product = builder.add_operation(OpType::Mul, vec![sum, c]);
         builder.mark_as_direct_output(product);
 
-        let graph = builder.build().unwrap();
+        let mut graph = builder.build().unwrap();
 
         // Apply optimization
         let pass = ConstantFoldingPass;
-        let optimized = pass.apply(&graph).expect("Should fold constants");
+        let changed = pass.apply(&mut graph);
+        assert!(changed, "Should fold constants");
 
         // Both operations should be folded
-        match optimized.get_node(product) {
+        match graph.get_node(product) {
             Some(Node::Constant(v)) => {
                 assert_eq!(*v, 20.0, "(2 + 3) * 4 should equal 20");
             }
@@ -220,14 +224,15 @@ mod tests {
         let final_sum = builder.add_operation(OpType::Add, vec![param, const_sum]);
         builder.mark_as_direct_output(final_sum);
 
-        let graph = builder.build().unwrap();
+        let mut graph = builder.build().unwrap();
 
         // Apply optimization
         let pass = ConstantFoldingPass;
-        let optimized = pass.apply(&graph).expect("Should fold constants");
+        let changed = pass.apply(&mut graph);
+        assert!(changed, "Should fold constants");
 
         // The const_sum should be folded but not the final sum
-        match optimized.get_node(const_sum) {
+        match graph.get_node(const_sum) {
             Some(Node::Constant(v)) => {
                 assert_eq!(*v, 5.0, "2 + 3 should be folded to 5");
             }
@@ -236,7 +241,7 @@ mod tests {
 
         // Final sum should still be an operation
         assert!(matches!(
-            optimized.get_node(final_sum),
+            graph.get_node(final_sum),
             Some(Node::Operation { op: OpType::Add, .. })
         ));
     }

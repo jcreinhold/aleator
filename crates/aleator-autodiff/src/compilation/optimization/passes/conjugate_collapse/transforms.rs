@@ -1,0 +1,359 @@
+//! Transformation functions for conjugate collapse.
+//!
+//! This module contains the actual transformation logic for updating
+//! parameters when collapsing conjugate prior-likelihood pairs.
+
+use crate::infrastructure::ir::{Distribution, Graph, Node, NodeId, OpType};
+
+/// Apply conjugate transformation to create analytical posterior.
+pub fn apply_conjugate_transform(graph: &mut Graph, prior_id: NodeId, likelihood_id: NodeId, observation: f64) -> bool {
+    let (prior_dist, likelihood_dist) = match (
+        graph.get_node(prior_id).cloned(),
+        graph.get_node(likelihood_id).cloned(),
+    ) {
+        (
+            Some(Node::RandomVariable {
+                distribution: prior, ..
+            }),
+            Some(Node::RandomVariable {
+                distribution: likelihood,
+                ..
+            }),
+        ) => (prior, likelihood),
+        _ => return false,
+    };
+
+    // Apply the appropriate conjugate formula
+    match (&prior_dist, &likelihood_dist) {
+        // Beta-Binomial conjugacy
+        (Distribution::Beta { alpha, beta }, Distribution::Binomial { n, .. }) => {
+            apply_beta_binomial_transform(graph, prior_id, likelihood_id, *alpha, *beta, *n, observation)
+        }
+
+        // Beta-Bernoulli conjugacy (special case of Beta-Binomial with n=1)
+        (Distribution::Beta { alpha, beta }, Distribution::Bernoulli { .. }) => {
+            apply_beta_bernoulli_transform(graph, prior_id, likelihood_id, *alpha, *beta, observation)
+        }
+
+        // Gamma-Poisson conjugacy
+        (Distribution::Gamma { shape, rate }, Distribution::Poisson { .. }) => {
+            apply_gamma_poisson_transform(graph, prior_id, likelihood_id, *shape, *rate, observation)
+        }
+
+        // Gamma-Exponential conjugacy
+        (Distribution::Gamma { shape, rate }, Distribution::Exponential { .. }) => {
+            apply_gamma_exponential_transform(graph, prior_id, likelihood_id, *shape, *rate, observation)
+        }
+
+        // Normal-Normal conjugacy (known variance case)
+        (
+            Distribution::Normal {
+                mean: prior_mean,
+                std: prior_std,
+            },
+            Distribution::Normal {
+                std: likelihood_std, ..
+            },
+        ) => apply_normal_normal_transform(
+            graph,
+            prior_id,
+            likelihood_id,
+            *prior_mean,
+            *prior_std,
+            *likelihood_std,
+            observation,
+        ),
+
+        _ => false, // Not a recognized conjugate pair
+    }
+}
+
+// Individual transformation functions
+
+fn apply_beta_binomial_transform(
+    graph: &mut Graph,
+    prior_id: NodeId,
+    likelihood_id: NodeId,
+    alpha: NodeId,
+    beta: NodeId,
+    n: NodeId,
+    x: f64,
+) -> bool {
+    // Posterior: Beta(α + x, β + n - x)
+    let x_const = add_constant(graph, x);
+    let new_alpha = add_nodes(graph, alpha, x_const);
+
+    let n_minus_x = {
+        if let Some(Node::Constant(n_val)) = graph.get_node(n) {
+            add_constant(graph, n_val - x)
+        } else {
+            // n is not constant, create subtraction node
+            let x_const = add_constant(graph, x);
+            subtract_nodes(graph, n, x_const)
+        }
+    };
+    let new_beta = add_nodes(graph, beta, n_minus_x);
+
+    // Replace prior with posterior
+    graph.update_node_in_place(
+        prior_id,
+        Node::RandomVariable {
+            distribution: Distribution::Beta {
+                alpha: new_alpha,
+                beta: new_beta,
+            },
+            is_observed: false,
+            observed_value: None,
+        },
+    );
+
+    // Remove likelihood node
+    graph.remove_node(likelihood_id);
+    true
+}
+
+fn apply_beta_bernoulli_transform(
+    graph: &mut Graph,
+    prior_id: NodeId,
+    likelihood_id: NodeId,
+    alpha: NodeId,
+    beta: NodeId,
+    x: f64,
+) -> bool {
+    // Posterior: Beta(α + x, β + 1 - x) where x ∈ {0, 1}
+    let new_alpha = if x > 0.5 {
+        // x = 1
+        add_constant_to_node(graph, alpha, 1.0)
+    } else {
+        // x = 0
+        alpha
+    };
+
+    let new_beta = if x > 0.5 {
+        // x = 1
+        beta
+    } else {
+        // x = 0
+        add_constant_to_node(graph, beta, 1.0)
+    };
+
+    graph.update_node_in_place(
+        prior_id,
+        Node::RandomVariable {
+            distribution: Distribution::Beta {
+                alpha: new_alpha,
+                beta: new_beta,
+            },
+            is_observed: false,
+            observed_value: None,
+        },
+    );
+
+    graph.remove_node(likelihood_id);
+    true
+}
+
+fn apply_gamma_poisson_transform(
+    graph: &mut Graph,
+    prior_id: NodeId,
+    likelihood_id: NodeId,
+    shape: NodeId,
+    rate: NodeId,
+    x: f64,
+) -> bool {
+    // Posterior: Gamma(α + x, β + 1)
+    let new_shape = add_constant_to_node(graph, shape, x);
+    let new_rate = add_constant_to_node(graph, rate, 1.0);
+
+    graph.update_node_in_place(
+        prior_id,
+        Node::RandomVariable {
+            distribution: Distribution::Gamma {
+                shape: new_shape,
+                rate: new_rate,
+            },
+            is_observed: false,
+            observed_value: None,
+        },
+    );
+
+    graph.remove_node(likelihood_id);
+    true
+}
+
+fn apply_gamma_exponential_transform(
+    graph: &mut Graph,
+    prior_id: NodeId,
+    likelihood_id: NodeId,
+    shape: NodeId,
+    rate: NodeId,
+    x: f64,
+) -> bool {
+    // Posterior: Gamma(α + 1, β + x)
+    let new_shape = add_constant_to_node(graph, shape, 1.0);
+    let new_rate = add_constant_to_node(graph, rate, x);
+
+    graph.update_node_in_place(
+        prior_id,
+        Node::RandomVariable {
+            distribution: Distribution::Gamma {
+                shape: new_shape,
+                rate: new_rate,
+            },
+            is_observed: false,
+            observed_value: None,
+        },
+    );
+
+    graph.remove_node(likelihood_id);
+    true
+}
+
+fn apply_normal_normal_transform(
+    graph: &mut Graph,
+    prior_id: NodeId,
+    likelihood_id: NodeId,
+    prior_mean: NodeId,
+    prior_std: NodeId,
+    likelihood_std: NodeId,
+    x: f64,
+) -> bool {
+    // Convert to precision parameterization
+    let prior_prec = reciprocal_squared(graph, prior_std);
+    let likelihood_prec = reciprocal_squared(graph, likelihood_std);
+
+    // Posterior precision: τ_post = τ_prior + τ_likelihood
+    let post_prec = add_nodes(graph, prior_prec, likelihood_prec);
+
+    // Posterior mean: μ_post = (τ_prior * μ_prior + τ_likelihood * x) / τ_post
+    let weighted_prior = multiply_nodes(graph, prior_prec, prior_mean);
+    let x_const = add_constant(graph, x);
+    let weighted_obs = multiply_nodes(graph, likelihood_prec, x_const);
+    let numerator = add_nodes(graph, weighted_prior, weighted_obs);
+    let post_mean = divide_nodes(graph, numerator, post_prec);
+
+    // Convert precision back to standard deviation
+    let post_std = sqrt_reciprocal(graph, post_prec);
+
+    graph.update_node_in_place(
+        prior_id,
+        Node::RandomVariable {
+            distribution: Distribution::Normal {
+                mean: post_mean,
+                std: post_std,
+            },
+            is_observed: false,
+            observed_value: None,
+        },
+    );
+
+    graph.remove_node(likelihood_id);
+    true
+}
+
+// Helper functions for graph manipulation
+
+pub fn add_constant(graph: &mut Graph, value: f64) -> NodeId {
+    let id = graph.next_node_id();
+    graph.add_node(id, Node::Constant(value));
+    id
+}
+
+pub fn add_constant_to_node(graph: &mut Graph, node: NodeId, value: f64) -> NodeId {
+    let const_id = add_constant(graph, value);
+    add_nodes(graph, node, const_id)
+}
+
+pub fn add_nodes(graph: &mut Graph, a: NodeId, b: NodeId) -> NodeId {
+    let id = graph.next_node_id();
+    graph.add_node(
+        id,
+        Node::Operation {
+            op: OpType::Add,
+            inputs: vec![a, b],
+        },
+    );
+    id
+}
+
+pub fn subtract_nodes(graph: &mut Graph, a: NodeId, b: NodeId) -> NodeId {
+    let id = graph.next_node_id();
+    graph.add_node(
+        id,
+        Node::Operation {
+            op: OpType::Sub,
+            inputs: vec![a, b],
+        },
+    );
+    id
+}
+
+pub fn multiply_nodes(graph: &mut Graph, a: NodeId, b: NodeId) -> NodeId {
+    let id = graph.next_node_id();
+    graph.add_node(
+        id,
+        Node::Operation {
+            op: OpType::Mul,
+            inputs: vec![a, b],
+        },
+    );
+    id
+}
+
+pub fn divide_nodes(graph: &mut Graph, a: NodeId, b: NodeId) -> NodeId {
+    let id = graph.next_node_id();
+    graph.add_node(
+        id,
+        Node::Operation {
+            op: OpType::Div,
+            inputs: vec![a, b],
+        },
+    );
+    id
+}
+
+pub fn reciprocal_squared(graph: &mut Graph, node: NodeId) -> NodeId {
+    // 1/x^2 = (1/x)^2
+    let inv = graph.next_node_id();
+    graph.add_node(
+        inv,
+        Node::Operation {
+            op: OpType::Inv,
+            inputs: vec![node],
+        },
+    );
+
+    let squared = graph.next_node_id();
+    graph.add_node(
+        squared,
+        Node::Operation {
+            op: OpType::Mul,
+            inputs: vec![inv, inv],
+        },
+    );
+
+    squared
+}
+
+pub fn sqrt_reciprocal(graph: &mut Graph, node: NodeId) -> NodeId {
+    // sqrt(1/x) = 1/sqrt(x) but we compute as sqrt(1/x) for stability
+    let inv = graph.next_node_id();
+    graph.add_node(
+        inv,
+        Node::Operation {
+            op: OpType::Inv,
+            inputs: vec![node],
+        },
+    );
+
+    let sqrt = graph.next_node_id();
+    graph.add_node(
+        sqrt,
+        Node::Operation {
+            op: OpType::Sqrt,
+            inputs: vec![inv],
+        },
+    );
+
+    sqrt
+}

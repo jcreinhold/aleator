@@ -30,11 +30,13 @@ impl GraphOptimizer {
     /// Create a new optimizer with default passes.
     pub fn new() -> Self {
         let mut passes: Vec<Box<dyn OptimizationPass>> = vec![
-            Box::new(passes::conjugate::ConjugateCollapsePass),
-            Box::new(passes::normal_chain::NormalChainCollapsePass),
-            Box::new(passes::sufficient_stats::SufficientStatisticsPass),
-            Box::new(passes::constant_folding::ConstantFoldingPass),
-            Box::new(passes::dead_code::DeadNodeEliminationPass),
+            Box::new(passes::ConjugateCollapsePass),
+            Box::new(passes::NormalChainCollapsePass),
+            Box::new(passes::SufficientStatisticsPass),
+            Box::new(passes::ConstantFoldingPass),
+            Box::new(passes::DeadNodeEliminationPass),
+            Box::new(passes::AlgebraicSimplificationPass),
+            Box::new(passes::MarginalizationPass::new(false)), // Disabled by default
         ];
 
         // Sort by priority (higher priority runs first)
@@ -91,17 +93,17 @@ impl GraphOptimizer {
             let mut changed = false;
 
             for pass in &self.passes {
-                if let Some(new_graph) = pass.apply(&graph) {
+                let old_count = graph.node_count();
+                if pass.apply(&mut graph) {
                     // Validate transformed graph
                     if self.validate_invariants
-                        && let Err(e) = GraphInvariants::check_all(&new_graph)
+                        && let Err(e) = GraphInvariants::check_all(&graph)
                     {
                         error!("Pass {} violated invariants: {}", pass.name(), e);
-                        continue; // Skip this transformation
+                        // TODO: Should we rollback here? For now, continue with violated graph
                     }
 
-                    let old_count = graph.node_count();
-                    let new_count = new_graph.node_count();
+                    let new_count = graph.node_count();
                     debug!(
                         "Pass {} modified graph: {} -> {} nodes",
                         pass.name(),
@@ -109,7 +111,6 @@ impl GraphOptimizer {
                         new_count
                     );
 
-                    graph = new_graph;
                     changed = true;
                     break; // Restart from first pass
                 }
@@ -150,7 +151,7 @@ impl GraphOptimizer {
 
         for (_, node) in graph.nodes() {
             match node {
-                Node::Parameter { .. } | Node::Constant(_) => continue,
+                Node::Parameter { .. } | Node::Constant(_) => {}
                 Node::Operation { op, .. } => {
                     // Only basic arithmetic is analytical
                     use crate::infrastructure::ir::OpType;

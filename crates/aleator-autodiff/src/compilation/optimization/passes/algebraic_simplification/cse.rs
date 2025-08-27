@@ -7,6 +7,7 @@ use fxhash::FxHashMap;
 use std::hash::Hash;
 use tracing::debug;
 
+use super::super::OptimizationPass;
 use crate::infrastructure::ir::{Graph, Node, NodeId, OpType};
 
 /// A canonical representation of an expression for CSE.
@@ -311,6 +312,26 @@ impl CommonSubexpressionEliminator {
 impl Default for CommonSubexpressionEliminator {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// Wrapper to expose CSE as an `OptimizationPass`.
+pub struct CommonSubexpressionElimination;
+
+impl CommonSubexpressionElimination {
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+impl OptimizationPass for CommonSubexpressionElimination {
+    fn name(&self) -> &'static str {
+        "common-subexpression-elimination"
+    }
+
+    fn apply(&self, graph: &mut Graph) -> bool {
+        let mut eliminator = CommonSubexpressionEliminator::new();
+        eliminator.optimize(graph)
     }
 }
 

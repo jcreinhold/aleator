@@ -26,21 +26,27 @@ impl OptimizationPass for NormalChainCollapsePass {
         8 // Run after conjugate collapse but before other passes
     }
 
-    fn apply(&self, graph: &Graph) -> Option<Graph> {
+    fn apply(&self, graph: &mut Graph) -> bool {
         // Find Normal distribution chains
         let chains = self.find_normal_chains(graph);
 
+        tracing::debug!(
+            "NormalChainCollapse: Found {} chains in graph with {} nodes",
+            chains.len(),
+            graph.node_count()
+        );
+
         if chains.is_empty() {
-            return None;
+            tracing::debug!("NormalChainCollapse: No chains found");
+            return false;
         }
 
         // Apply all chain collapses
-        let mut new_graph = graph.clone();
         for chain in chains {
-            self.collapse_chain(&mut new_graph, &chain);
+            self.collapse_chain(graph, &chain);
         }
 
-        Some(new_graph)
+        true
     }
 }
 
@@ -49,6 +55,11 @@ impl NormalChainCollapsePass {
     fn find_normal_chains(&self, graph: &Graph) -> Vec<Vec<NodeId>> {
         let mut chains = Vec::new();
         let mut visited = FxHashSet::default();
+
+        tracing::trace!(
+            "Starting to find normal chains in graph with {} nodes",
+            graph.node_count()
+        );
 
         // Start from each Normal random variable
         for (node_id, node) in graph.nodes() {
@@ -61,15 +72,20 @@ impl NormalChainCollapsePass {
                 ..
             } = node
             {
+                tracing::trace!("Found Normal distribution at node {:?}", node_id);
                 // Try to build a chain starting from this node
                 if let Some(chain) = self.build_chain_from(graph, node_id, &mut visited)
                     && chain.len() > 1
                 {
+                    tracing::debug!("Built chain of length {} starting from {:?}", chain.len(), node_id);
                     chains.push(chain);
+                } else {
+                    tracing::trace!("Could not build chain from {:?}", node_id);
                 }
             }
         }
 
+        tracing::debug!("Found {} total chains", chains.len());
         chains
     }
 
@@ -79,10 +95,18 @@ impl NormalChainCollapsePass {
         visited.insert(start);
 
         let mut current = start;
+        tracing::trace!("Building chain from {:?}", start);
 
         // Follow the chain forward
         loop {
-            let next = self.find_dependent_normal(graph, current)?;
+            let next_opt = self.find_dependent_normal(graph, current);
+            if let Some(next) = next_opt {
+                tracing::trace!("Found dependent normal {:?} for {:?}", next, current);
+            } else {
+                tracing::trace!("No dependent normal found for {:?}", current);
+                break;
+            }
+            let next = next_opt?;
 
             // Check if this forms a valid chain link
             if let Some(Node::RandomVariable {
@@ -134,40 +158,49 @@ impl NormalChainCollapsePass {
 
         // Get the first node's mean and accumulate variances
         let first_node = graph.get_node(chain[0]).cloned();
-        let (first_mean, total_variance) = match first_node {
+        let (first_mean, new_std) = match first_node {
             Some(Node::RandomVariable {
                 distribution: Distribution::Normal { mean, std },
                 ..
             }) => {
-                // Start with the first node's variance
-                let mut total_var = self.create_variance_node(graph, std);
+                // Try to compute variance at compile time if all stds are constants
+                if let Some(combined_std) = self.try_compute_combined_std_constant(graph, chain) {
+                    // All stds are constants, we can compute the combined std at compile time
+                    let std_node = graph.next_node_id();
+                    graph.add_node(std_node, Node::Constant(combined_std));
+                    (mean, std_node)
+                } else {
+                    // Need runtime computation
+                    // Start with the first node's variance
+                    let mut total_var = self.create_variance_node(graph, std);
 
-                // Add variances from the rest of the chain
-                for &node_id in &chain[1..] {
-                    if let Some(Node::RandomVariable {
-                        distribution: Distribution::Normal { std: chain_std, .. },
-                        ..
-                    }) = graph.get_node(node_id)
-                    {
-                        let chain_var = self.create_variance_node(graph, *chain_std);
-                        total_var = self.add_variances(graph, total_var, chain_var);
+                    // Add variances from the rest of the chain
+                    for &node_id in &chain[1..] {
+                        if let Some(Node::RandomVariable {
+                            distribution: Distribution::Normal { std: chain_std, .. },
+                            ..
+                        }) = graph.get_node(node_id)
+                        {
+                            let chain_var = self.create_variance_node(graph, *chain_std);
+                            total_var = self.add_variances(graph, total_var, chain_var);
+                        }
                     }
-                }
 
-                (mean, total_var)
+                    // Create new standard deviation from total variance
+                    let new_std = graph.next_node_id();
+                    graph.add_node(
+                        new_std,
+                        Node::Operation {
+                            op: OpType::Sqrt,
+                            inputs: vec![total_var],
+                        },
+                    );
+
+                    (mean, new_std)
+                }
             }
             _ => return,
         };
-
-        // Create new standard deviation from total variance
-        let new_std = graph.next_node_id();
-        graph.add_node(
-            new_std,
-            Node::Operation {
-                op: OpType::Sqrt,
-                inputs: vec![total_variance],
-            },
-        );
 
         // Get the last node's observation status
         let last_node = chain[chain.len() - 1];
@@ -206,6 +239,30 @@ impl NormalChainCollapsePass {
         }
     }
 
+    /// Try to compute the combined standard deviation at compile time.
+    /// Returns None if any std is not a constant.
+    fn try_compute_combined_std_constant(&self, graph: &Graph, chain: &[NodeId]) -> Option<f64> {
+        let mut total_variance = 0.0;
+
+        for &node_id in chain {
+            if let Some(Node::RandomVariable {
+                distribution: Distribution::Normal { std, .. },
+                ..
+            }) = graph.get_node(node_id)
+            {
+                // Check if std is a constant
+                if let Some(Node::Constant(std_val)) = graph.get_node(*std) {
+                    total_variance += std_val * std_val;
+                } else {
+                    // Not a constant, can't compute at compile time
+                    return None;
+                }
+            }
+        }
+
+        Some(total_variance.sqrt())
+    }
+
     /// Create a variance node from a standard deviation node (σ² = σ * σ).
     fn create_variance_node(&self, graph: &mut Graph, std: NodeId) -> NodeId {
         let var_id = graph.next_node_id();
@@ -238,8 +295,16 @@ mod tests {
     use super::*;
     use crate::infrastructure::ir::GraphBuilder;
 
+    fn init_tracing() {
+        let _ = tracing_subscriber::fmt()
+            .with_env_filter("aleator_autodiff=trace")
+            .with_test_writer()
+            .try_init();
+    }
+
     #[test]
     fn test_normal_chain_collapse() {
+        init_tracing();
         let mut builder = GraphBuilder::new();
 
         // Create chain: X ~ N(0, 1), Y ~ N(X, 2), Z ~ N(Y, 3)
@@ -262,16 +327,43 @@ mod tests {
 
         // Apply optimization
         let pass = NormalChainCollapsePass;
-        let optimized = pass.apply(&graph).expect("Should find chain");
 
-        // Should have collapsed to single Normal
-        // Original: 3 constants + 3 RVs = 6 nodes
-        // After: 3 constants + 2 variance ops + 1 add op + 1 sqrt op + 1 RV = 8 nodes
-        // But intermediate RVs are removed, so fewer than original
-        assert!(optimized.node_count() <= graph.node_count());
+        tracing::debug!("Original graph has {} nodes", graph.node_count());
+        #[cfg(debug_assertions)]
+        {
+            tracing::trace!("Original nodes:");
+            for (id, _node) in graph.nodes() {
+                tracing::trace!("  {}", graph.format_node_debug(id));
+            }
+        }
+
+        let initial_count = graph.node_count();
+        let mut graph = graph;
+        let applied = pass.apply(&mut graph);
+        assert!(applied, "Should find chain");
+        tracing::debug!("Optimized graph has {} nodes", graph.node_count());
+        #[cfg(debug_assertions)]
+        {
+            tracing::trace!("Optimized nodes:");
+            for (id, _node) in graph.nodes() {
+                tracing::trace!("  {}", graph.format_node_debug(id));
+            }
+        }
+
+        // With compile-time variance computation:
+        // Original: 3 std constants + 1 mean constant + 3 RVs = 7 nodes
+        // After: 3 original std constants (unused) + 1 mean constant + 1 combined std constant + 1 final RV = 6 nodes
+        // We remove 2 intermediate RVs and add 1 constant = net reduction of 1 node
+        assert!(
+            graph.node_count() < initial_count,
+            "Optimization should reduce nodes: {} -> {}",
+            initial_count,
+            graph.node_count()
+        );
+        assert!(graph.contains_node(z));
 
         // The final node should still be observed
-        match optimized.get_node(z) {
+        match graph.get_node(z) {
             Some(Node::RandomVariable {
                 distribution: Distribution::Normal { mean, .. },
                 is_observed: true,
@@ -287,6 +379,7 @@ mod tests {
 
     #[test]
     fn test_variance_addition() {
+        init_tracing();
         // Test that variances add correctly
         // N(0,1) -> N(·,2) -> N(·,3)
         // Total variance should be 1² + 2² + 3² = 1 + 4 + 9 = 14
@@ -308,26 +401,36 @@ mod tests {
         let graph = builder.build().unwrap();
 
         let pass = NormalChainCollapsePass;
-        let optimized = pass.apply(&graph).expect("Should find chain");
+        let mut graph = graph;
+        let applied = pass.apply(&mut graph);
+        assert!(applied, "Should find chain");
 
-        // Verify the graph structure includes variance computations
-        let mut has_mul_ops = false;
-        let mut has_add_ops = false;
-        let mut has_sqrt_op = false;
-
-        for (_, node) in optimized.nodes() {
-            if let Node::Operation { op, .. } = node {
-                match op {
-                    OpType::Mul => has_mul_ops = true,
-                    OpType::Add => has_add_ops = true,
-                    OpType::Sqrt => has_sqrt_op = true,
-                    _ => {}
+        // With constant standard deviations, the variance computation is done at compile time
+        // Check that we have a new constant with the combined std value
+        // Expected: sqrt(1² + 2² + 3²) = sqrt(14) ≈ 3.74
+        let mut found_combined_std = false;
+        for (_, node) in graph.nodes() {
+            if let Node::Constant(val) = node {
+                // Check if this is approximately sqrt(14)
+                if (*val - 3.741_657_386_773_941_3).abs() < 0.0001 {
+                    found_combined_std = true;
+                    break;
                 }
             }
         }
 
-        assert!(has_mul_ops, "Should have multiplication for variance");
-        assert!(has_add_ops, "Should have addition for variance sum");
-        assert!(has_sqrt_op, "Should have sqrt for final std");
+        assert!(found_combined_std, "Should have computed combined std as a constant");
+
+        // Should NOT have runtime variance computation operations since it's all constants
+        for (_, node) in graph.nodes() {
+            if let Node::Operation { op, .. } = node {
+                match op {
+                    OpType::Mul | OpType::Add | OpType::Sqrt => {
+                        panic!("Should not have runtime variance operations when stds are constants");
+                    }
+                    _ => {}
+                }
+            }
+        }
     }
 }

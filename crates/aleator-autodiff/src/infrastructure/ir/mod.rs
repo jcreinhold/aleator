@@ -55,8 +55,7 @@ impl Node {
     pub fn inputs(&self) -> &[NodeId] {
         match self {
             Self::Operation { inputs, .. } => inputs,
-            Self::RandomVariable { .. } => &[], // RandomVariable inputs are handled via distribution.inputs()
-            _ => &[],
+            Self::Constant { .. } | Self::Parameter { .. } | Self::RandomVariable { .. } => &[], // RandomVariable inputs are handled via distribution.inputs()
         }
     }
 
@@ -65,7 +64,7 @@ impl Node {
         match self {
             Self::Operation { inputs, .. } => inputs.clone(),
             Self::RandomVariable { distribution, .. } => distribution.inputs(),
-            _ => vec![],
+            Self::Constant { .. } | Self::Parameter { .. } => vec![],
         }
     }
 }

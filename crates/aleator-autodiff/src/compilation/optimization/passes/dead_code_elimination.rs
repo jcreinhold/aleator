@@ -23,35 +23,31 @@ impl OptimizationPass for DeadNodeEliminationPass {
         1 // Run late, after other optimizations
     }
 
-    fn apply(&self, graph: &Graph) -> Option<Graph> {
+    fn apply(&self, graph: &mut Graph) -> bool {
         // Find all live nodes
         let live_nodes = self.find_live_nodes(graph);
 
         // Check if any nodes are dead
         let total_nodes = graph.node_count();
         if live_nodes.len() >= total_nodes {
-            return None; // No dead nodes
+            return false; // No dead nodes
         }
 
-        // Create new graph with only live nodes
-        let mut new_graph = Graph::new();
+        // Collect dead nodes
+        let all_nodes: FxHashSet<_> = graph.nodes().map(|(id, _)| id).collect();
+        let dead_nodes: Vec<_> = all_nodes.difference(&live_nodes).copied().collect();
 
-        // Copy pattern
-        new_graph.pattern = graph.pattern.clone();
-
-        // Add all live nodes
-        for &node_id in &live_nodes {
-            if let Some(node) = graph.get_node(node_id) {
-                new_graph.add_node(node_id, node.clone());
-            }
+        // Remove dead nodes
+        for node_id in dead_nodes {
+            graph.remove_node(node_id);
         }
 
         // Update pattern to only include live output nodes
-        match &mut new_graph.pattern {
+        match &mut graph.pattern {
             ComputationPattern::DirectOutput { output_node } => {
                 if !live_nodes.contains(output_node) {
                     // This shouldn't happen, but handle gracefully
-                    new_graph.pattern = ComputationPattern::LogProbAccumulation {
+                    graph.pattern = ComputationPattern::LogProbAccumulation {
                         log_pdf_terms: Vec::new(),
                     };
                 }
@@ -61,7 +57,7 @@ impl OptimizationPass for DeadNodeEliminationPass {
             }
         }
 
-        Some(new_graph)
+        true
     }
 }
 
@@ -81,12 +77,9 @@ impl DeadNodeEliminationPass {
             }
         }
 
-        // Add all parameters (they're always live as they're our inputs)
-        for (node_id, node) in graph.nodes() {
-            if matches!(node, Node::Parameter { .. }) {
-                worklist.push(node_id);
-            }
-        }
+        // Note: Parameters are NOT automatically live - they must be used
+        // to be considered live. They'll be marked live if they're
+        // transitively reachable from outputs.
 
         // Add all observed random variables (they contribute to likelihood)
         for (node_id, node) in graph.nodes() {
@@ -134,20 +127,21 @@ mod tests {
         let live_mul = builder.add_operation(OpType::Mul, vec![p1, p1]);
         builder.mark_as_direct_output(live_mul);
 
-        let graph = builder.build().unwrap();
+        let mut graph = builder.build().unwrap();
         assert_eq!(graph.node_count(), 5); // 2 params + 3 ops
 
         // Apply optimization
         let pass = DeadNodeEliminationPass;
-        let optimized = pass.apply(&graph).expect("Should eliminate dead nodes");
+        let changed = pass.apply(&mut graph);
+        assert!(changed, "Should eliminate dead nodes");
 
         // Should only have p1 and live_mul (p2, dead_sum, dead_mul removed)
-        assert_eq!(optimized.node_count(), 2); // p1 + live_mul
-        assert!(optimized.contains_node(p1));
-        assert!(optimized.contains_node(live_mul));
-        assert!(!optimized.contains_node(p2));
-        assert!(!optimized.contains_node(dead_sum));
-        assert!(!optimized.contains_node(dead_mul));
+        assert_eq!(graph.node_count(), 2); // p1 + live_mul
+        assert!(graph.contains_node(p1));
+        assert!(graph.contains_node(live_mul));
+        assert!(!graph.contains_node(p2));
+        assert!(!graph.contains_node(dead_sum));
+        assert!(!graph.contains_node(dead_mul));
     }
 
     #[test]
@@ -165,15 +159,15 @@ mod tests {
         builder.mark_as_log_pdf_term(sum);
         builder.mark_as_log_pdf_term(product);
 
-        let graph = builder.build().unwrap();
+        let mut graph = builder.build().unwrap();
         let initial_count = graph.node_count();
 
         // Apply optimization
         let pass = DeadNodeEliminationPass;
-        let result = pass.apply(&graph);
+        let changed = pass.apply(&mut graph);
 
         // Should not remove anything (all nodes contribute to outputs)
-        assert!(result.is_none() || result.as_ref().unwrap().node_count() == initial_count);
+        assert!(!changed || graph.node_count() == initial_count);
     }
 
     #[test]
@@ -192,17 +186,18 @@ mod tests {
 
         builder.mark_as_log_pdf_term(obs);
 
-        let graph = builder.build().unwrap();
+        let mut graph = builder.build().unwrap();
 
         // Apply optimization
         let pass = DeadNodeEliminationPass;
-        let optimized = pass.apply(&graph).expect("Should eliminate dead nodes");
+        let changed = pass.apply(&mut graph);
+        assert!(changed, "Should eliminate dead nodes");
 
         // Should preserve observed RV and its dependencies
-        assert!(optimized.contains_node(mu));
-        assert!(optimized.contains_node(sigma));
-        assert!(optimized.contains_node(obs));
-        assert!(!optimized.contains_node(dead));
+        assert!(graph.contains_node(mu));
+        assert!(graph.contains_node(sigma));
+        assert!(graph.contains_node(obs));
+        assert!(!graph.contains_node(dead));
     }
 
     #[test]
@@ -222,21 +217,22 @@ mod tests {
 
         builder.mark_as_direct_output(op3);
 
-        let graph = builder.build().unwrap();
+        let mut graph = builder.build().unwrap();
 
         // Apply optimization
         let pass = DeadNodeEliminationPass;
-        let optimized = pass.apply(&graph).expect("Should eliminate dead nodes");
+        let changed = pass.apply(&mut graph);
+        assert!(changed, "Should eliminate dead nodes");
 
         // Should preserve the chain leading to output
-        assert!(optimized.contains_node(p1));
-        assert!(optimized.contains_node(c1));
-        assert!(optimized.contains_node(op1));
-        assert!(optimized.contains_node(op2));
-        assert!(optimized.contains_node(op3));
+        assert!(graph.contains_node(p1));
+        assert!(graph.contains_node(c1));
+        assert!(graph.contains_node(op1));
+        assert!(graph.contains_node(op2));
+        assert!(graph.contains_node(op3));
 
         // Should remove dead branch
-        assert!(!optimized.contains_node(p2));
-        assert!(!optimized.contains_node(dead));
+        assert!(!graph.contains_node(p2));
+        assert!(!graph.contains_node(dead));
     }
 }

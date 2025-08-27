@@ -271,6 +271,7 @@ fn hash_op_type(op: &OpType, hasher: &mut impl Hasher) {
         OpType::GammaPoissonMarginalLogPmf => "gamma_poisson_marginal_pmf".hash(hasher),
         OpType::BetaGeometricLogPmf => "beta_geometric_pmf".hash(hasher),
         OpType::BernoulliMarginalLogProb => "bernoulli_marginal_prob".hash(hasher),
+        OpType::BinomialEnumerationMarginal => "binomial_enumeration_marginal".hash(hasher),
 
         // Marginalized continuous distributions
         OpType::StudentTMarginalLogPdf => "student_t_marginal_pdf".hash(hasher),

@@ -874,6 +874,16 @@ pub fn emit_operation(
             result
         }
 
+        OpType::BinomialEnumerationMarginal => {
+            // Binomial enumeration-based marginalization
+            // When we enumerate over all possible values x ∈ {0, ..., n},
+            // the sum of probabilities equals 1, so log(sum) = log(1) = 0
+            // inputs: [n, p] but the result is always 0
+            let result = builder.ins().f64const(0.0);
+            *log_prob = builder.ins().fadd(*log_prob, result);
+            result
+        }
+
         OpType::StudentTMarginalLogPdf => {
             // Student-t distribution from InverseGamma-Normal marginalization
             // inputs: [x, alpha, mu, beta]

@@ -12,11 +12,9 @@ mod tests {
     #![allow(clippy::panic)]
     #![allow(clippy::unwrap_used)]
 
-    use super::super::discrete_analysis::{ConjugatePattern, MarginalizationComplexity};
-    use crate::compilation::optimization::{
-        conjugacy_db::ConjugacyDatabase, discrete_analysis::DiscreteVariableAnalyzer,
-        marginalization::MarginalizationCompiler,
-    };
+    use super::super::analyzer::{ConjugatePattern, DiscreteVariableAnalyzer, MarginalizationComplexity};
+    use super::super::patterns::ConjugacyDatabase;
+    use super::super::transforms::MarginalizationCompiler;
     use crate::infrastructure::ir::{Constraint, GraphBuilder, Node, NodeId, OpType};
 
     /// Test the Beta-Binomial conjugate pair marginalization.
@@ -403,9 +401,7 @@ mod tests {
 
             // Create minimal inputs for each distribution type
             let inputs = match op {
-                OpType::BernoulliLogPmf => vec![x, param],
-                OpType::PoissonLogPmf => vec![x, param],
-                OpType::GeometricLogPmf => vec![x, param],
+                OpType::BernoulliLogPmf | OpType::PoissonLogPmf | OpType::GeometricLogPmf => vec![x, param],
                 _ => vec![x, param, builder.add_parameter(2, Constraint::Positive)], // More params needed
             };
 

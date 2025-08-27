@@ -95,11 +95,11 @@ impl Distribution {
             Self::Exponential { rate } => vec![*rate],
             Self::Uniform { low, high } => vec![*low, *high],
             Self::Lognormal { mu, sigma } => vec![*mu, *sigma],
-            Self::Laplace { location, scale } => vec![*location, *scale],
-            Self::Cauchy { location, scale } => vec![*location, *scale],
+            Self::Laplace { location, scale }
+            | Self::Cauchy { location, scale }
+            | Self::Logistic { location, scale } => vec![*location, *scale],
             Self::HalfCauchy { scale } => vec![*scale],
             Self::InverseGamma { shape, scale } => vec![*shape, *scale],
-            Self::Logistic { location, scale } => vec![*location, *scale],
             Self::Weibull { shape, scale } => vec![*shape, *scale],
             Self::FDistribution { df1, df2 } => vec![*df1, *df2],
             Self::ChiSquare { df } => vec![*df],

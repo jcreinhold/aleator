@@ -1,37 +1,53 @@
 //! Graph optimization passes.
 //!
-//! Each pass is a pure function that transforms graphs while
-//! preserving probabilistic semantics.
+//! Each pass is self-contained in its own module with all related logic.
+//! The directory structure makes it screamingly obvious where to find things:
+//! - `marginalization/` - I marginalize discrete variables
+//! - `conjugate_collapse/` - I collapse conjugate prior-posterior pairs  
+//! - `sufficient_statistics/` - I compress IID observations
+//! - `algebraic_simplification/` - I simplify algebraic expressions
 
 use crate::infrastructure::ir::Graph;
 
-pub mod conjugate;
-pub mod constant_folding;
-pub mod dead_code;
-pub mod normal_chain;
-pub mod sufficient_stats;
+// Self-contained optimization modules
+pub mod algebraic_simplification;
+pub mod conjugate_collapse;
+pub mod marginalization;
+pub mod sufficient_statistics;
+
+// Simple single-file passes
+pub mod constant_folding_pass;
+pub mod dead_code_elimination;
+pub mod normal_chain_collapse;
+
+// Re-export all passes for convenience
+pub use algebraic_simplification::AlgebraicSimplificationPass;
+pub use conjugate_collapse::ConjugateCollapsePass;
+pub use constant_folding_pass::ConstantFoldingPass;
+pub use dead_code_elimination::DeadNodeEliminationPass;
+pub use marginalization::MarginalizationPass;
+pub use normal_chain_collapse::NormalChainCollapsePass;
+pub use sufficient_statistics::SufficientStatisticsPass;
 
 /// A graph optimization pass.
 ///
-/// This is a deep module - the complexity of graph transformation
-/// is hidden behind this simple interface.
+/// This is a deep module - complex transformation logic is hidden
+/// behind this minimal interface.
+///
+/// Design rationale: We chose mutable transformation over functional
+/// purity because optimization passes typically make localized changes
+/// to large graphs. Cloning thousands of nodes to modify five would
+/// create unnecessary allocation pressure during fixed-point iteration.
 pub trait OptimizationPass: Send + Sync {
     /// Unique name for debugging and logging.
     fn name(&self) -> &'static str;
 
-    /// Apply the transformation, returning a transformed graph.
-    /// Returns None if no transformation was applicable.
+    /// Apply transformations to the graph in-place.
     ///
-    /// The implementation should:
-    /// 1. Analyze the graph to find applicable patterns
-    /// 2. If found, create a new transformed graph
-    /// 3. Otherwise return None
-    ///
-    /// Invariants are checked by the orchestrator after each pass.
-    fn apply(&self, graph: &Graph) -> Option<Graph>;
+    /// Returns true if any changes were made.
+    fn apply(&self, graph: &mut Graph) -> bool;
 
     /// Priority for pass ordering (higher = earlier).
-    /// Default is 0.
     fn priority(&self) -> i32 {
         0
     }

@@ -7,21 +7,21 @@
 //!
 //! The system uses a pass-based architecture where each optimization is a
 //! pure function that transforms graphs while preserving semantics.
+//!
+//! # Organization
+//!
+//! All optimization passes are self-contained in `passes/` subdirectory.
+//! Each complex optimization has its own module directory with all related
+//! logic co-located. The path IS the documentation:
+//! - `passes/marginalization/` - I marginalize discrete variables
+//! - `passes/conjugate_collapse/` - I collapse conjugate prior-posterior pairs
+//! - `passes/sufficient_statistics/` - I compress IID observations
 
-// Legacy modules (to be migrated or removed)
-pub mod conjugacy_db;
-pub mod cse;
-pub mod discrete_analysis;
-pub mod marginalization;
-
-// New optimization passes
+// Optimization passes (self-contained modules)
 pub mod passes;
 
-// New graph optimizer framework
+// Graph optimizer framework
 pub mod graph_optimizer;
 
-// Integration tests
-#[cfg(test)]
-mod marginalization_integration_tests;
-
-pub use cse::CommonSubexpressionEliminator;
+// Re-export main types for convenience
+pub use passes::algebraic_simplification::cse::CommonSubexpressionEliminator;
