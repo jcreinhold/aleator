@@ -7,58 +7,12 @@ use fxhash::FxHasher;
 use std::hash::{Hash, Hasher};
 
 use crate::api::config::OptLevel;
+use crate::distributions::DistributionKind;
 use crate::infrastructure::ir::{Constraint, Graph, Node, OpType};
 
-/// Type of probability distribution in the model.
-#[derive(Debug, Clone, Hash, Eq, PartialEq)]
-pub enum DistributionType {
-    /// Normal distribution with mean and std parameters.
-    Normal,
-    /// Gamma distribution with shape and rate parameters.
-    Gamma,
-    /// Beta distribution with alpha and beta parameters.
-    Beta,
-    /// Bernoulli distribution with probability parameter.
-    Bernoulli,
-    /// Uniform distribution with low and high parameters.
-    Uniform,
-    /// Categorical distribution with probability vector.
-    Categorical { num_categories: usize },
-    /// Exponential distribution with rate parameter.
-    Exponential,
-    /// Lognormal distribution with mu and sigma parameters.
-    Lognormal,
-    /// Laplace distribution with location and scale parameters.
-    Laplace,
-    /// Cauchy distribution with location and scale parameters.
-    Cauchy,
-    /// Student's T distribution with nu, location, and scale parameters.
-    StudentT,
-    /// Inverse Gamma distribution with shape and scale parameters.
-    InverseGamma,
-    /// Half Cauchy distribution with scale parameter.
-    HalfCauchy,
-    /// Chi-Squared distribution with degrees of freedom parameter.
-    ChiSquare,
-    /// Logistic distribution with location and scale parameters.
-    Logistic,
-    /// Weibull distribution with shape and scale parameters.
-    Weibull,
-    /// F distribution with df1 and df2 parameters.
-    FDistribution,
-    /// Binomial distribution with n and p parameters.
-    Binomial,
-    /// Poisson distribution with rate parameter.
-    Poisson,
-    /// Multinomial distribution with count and probability parameters.
-    Multinomial,
-    /// Geometric distribution with p parameter.
-    Geometric,
-    /// Discrete Uniform distribution with low and high parameters.
-    DiscreteUniform,
-    /// Negative Binomial distribution with r and p parameters.
-    NegativeBinomial,
-}
+// Note: DistributionType enum has been removed and replaced with DistributionKind
+// from the unified distribution system. This ensures a single source of truth
+// for all distribution types across the codebase.
 
 /// A unique signature identifying a model's structure.
 ///
@@ -79,7 +33,8 @@ pub struct ModelSignature {
     /// Parameter constraints in order.
     pub constraints: Vec<Constraint>,
     /// Distribution types used in the model.
-    pub distributions: Vec<DistributionType>,
+    /// Now using `DistributionKind` from the unified system.
+    pub distributions: Vec<DistributionKind>,
     /// Optimization level used for compilation.
     pub opt_level: OptLevel,
     /// Number of parameters.
@@ -144,7 +99,7 @@ impl ModelSignature {
                         }
                     }
                     Node::RandomVariable {
-                        distribution,
+                        distribution_kind,
                         is_observed,
                         ..
                     } => {
@@ -152,13 +107,9 @@ impl ModelSignature {
                         "rv".hash(&mut hasher);
                         is_observed.hash(&mut hasher);
 
-                        // Hash distribution type (simplified)
-                        match distribution {
-                            crate::infrastructure::ir::Distribution::Normal { .. } => "Normal".hash(&mut hasher),
-                            crate::infrastructure::ir::Distribution::Beta { .. } => "Beta".hash(&mut hasher),
-                            crate::infrastructure::ir::Distribution::Gamma { .. } => "Gamma".hash(&mut hasher),
-                            _ => "Other".hash(&mut hasher),
-                        }
+                        // Hash distribution type using discriminant
+                        // This ensures we hash only the type, not the parameters
+                        std::mem::discriminant(distribution_kind).hash(&mut hasher);
                     }
                 }
             }
@@ -281,32 +232,33 @@ fn hash_op_type(op: &OpType, hasher: &mut impl Hasher) {
     }
 }
 
-/// Convert an operation type to a distribution type if applicable.
-fn op_to_distribution(op: &OpType) -> Option<DistributionType> {
+/// Convert an operation type to a distribution kind if applicable.
+/// This maps log-pdf/pmf operations to their distribution families.
+fn op_to_distribution(op: &OpType) -> Option<DistributionKind> {
     match op {
-        OpType::NormalLogPdf => Some(DistributionType::Normal),
-        OpType::GammaLogPdf => Some(DistributionType::Gamma),
-        OpType::BetaLogPdf => Some(DistributionType::Beta),
-        OpType::BernoulliLogPmf => Some(DistributionType::Bernoulli),
-        OpType::UniformLogPdf => Some(DistributionType::Uniform),
-        OpType::ExponentialLogPdf => Some(DistributionType::Exponential),
-        OpType::LognormalLogPdf => Some(DistributionType::Lognormal),
-        OpType::LaplaceLogPdf => Some(DistributionType::Laplace),
-        OpType::CauchyLogPdf => Some(DistributionType::Cauchy),
-        OpType::StudentTLogPdf => Some(DistributionType::StudentT),
-        OpType::InverseGammaLogPdf => Some(DistributionType::InverseGamma),
-        OpType::HalfCauchyLogPdf => Some(DistributionType::HalfCauchy),
-        OpType::ChiSquareLogPdf => Some(DistributionType::ChiSquare),
-        OpType::LogisticLogPdf => Some(DistributionType::Logistic),
-        OpType::WeibullLogPdf => Some(DistributionType::Weibull),
-        OpType::FDistributionLogPdf => Some(DistributionType::FDistribution),
-        OpType::CategoricalLogPmf => Some(DistributionType::Categorical { num_categories: 0 }), // TODO: Extract from input
-        OpType::BinomialLogPmf => Some(DistributionType::Binomial),
-        OpType::GeometricLogPmf => Some(DistributionType::Geometric),
-        OpType::DiscreteUniformLogPmf => Some(DistributionType::DiscreteUniform),
-        OpType::NegativeBinomialLogPmf => Some(DistributionType::NegativeBinomial),
-        OpType::PoissonLogPmf => Some(DistributionType::Poisson),
-        OpType::MultinomialLogPmf => Some(DistributionType::Multinomial),
+        OpType::NormalLogPdf => Some(DistributionKind::Normal),
+        OpType::GammaLogPdf => Some(DistributionKind::Gamma),
+        OpType::BetaLogPdf => Some(DistributionKind::Beta),
+        OpType::BernoulliLogPmf => Some(DistributionKind::Bernoulli),
+        OpType::UniformLogPdf => Some(DistributionKind::Uniform),
+        OpType::ExponentialLogPdf => Some(DistributionKind::Exponential),
+        OpType::LognormalLogPdf => Some(DistributionKind::Lognormal),
+        OpType::LaplaceLogPdf => Some(DistributionKind::Laplace),
+        OpType::CauchyLogPdf => Some(DistributionKind::Cauchy),
+        OpType::StudentTLogPdf => Some(DistributionKind::StudentT),
+        OpType::InverseGammaLogPdf => Some(DistributionKind::InverseGamma),
+        OpType::HalfCauchyLogPdf => Some(DistributionKind::HalfCauchy),
+        OpType::ChiSquareLogPdf => Some(DistributionKind::ChiSquare),
+        OpType::LogisticLogPdf => Some(DistributionKind::Logistic),
+        OpType::WeibullLogPdf => Some(DistributionKind::Weibull),
+        OpType::FDistributionLogPdf => Some(DistributionKind::FDistribution),
+        OpType::CategoricalLogPmf => Some(DistributionKind::Categorical),
+        OpType::BinomialLogPmf => Some(DistributionKind::Binomial),
+        OpType::GeometricLogPmf => Some(DistributionKind::Geometric),
+        OpType::DiscreteUniformLogPmf => Some(DistributionKind::DiscreteUniform),
+        OpType::NegativeBinomialLogPmf => Some(DistributionKind::NegativeBinomial),
+        OpType::PoissonLogPmf => Some(DistributionKind::Poisson),
+        OpType::MultinomialLogPmf => Some(DistributionKind::Multinomial),
         _ => None,
     }
 }

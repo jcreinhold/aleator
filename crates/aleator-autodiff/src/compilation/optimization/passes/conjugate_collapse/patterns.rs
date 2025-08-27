@@ -5,7 +5,8 @@
 
 use super::super::OptimizationPass;
 use super::transforms::apply_conjugate_transform;
-use crate::infrastructure::ir::{Distribution, Graph, Node, NodeId};
+use crate::distributions::DistributionKind;
+use crate::infrastructure::ir::{Graph, Node, NodeId};
 
 /// Optimization pass that collapses conjugate prior-likelihood pairs.
 ///
@@ -52,14 +53,15 @@ impl ConjugateCollapsePass {
         // Look for observed random variables
         for (node_id, node) in graph.nodes() {
             if let Node::RandomVariable {
-                distribution,
+                distribution_kind,
+                parameters,
                 is_observed: true,
                 observed_value: Some(obs),
                 ..
             } = node
             {
                 // Check if this likelihood has a conjugate prior
-                if let Some(prior_id) = self.find_conjugate_prior(graph, node_id, distribution) {
+                if let Some(prior_id) = self.find_conjugate_prior(graph, node_id, *distribution_kind, parameters) {
                     pairs.push((prior_id, node_id, *obs));
                 }
             }
@@ -73,36 +75,25 @@ impl ConjugateCollapsePass {
         &self,
         graph: &Graph,
         likelihood_id: NodeId,
-        likelihood_dist: &Distribution,
+        likelihood_kind: DistributionKind,
+        parameters: &[NodeId],
     ) -> Option<NodeId> {
-        match likelihood_dist {
+        match likelihood_kind {
             // Binomial with parameter p should have Beta prior on p
-            Distribution::Binomial { p, .. } => self.find_beta_prior(graph, *p),
+            DistributionKind::Binomial if parameters.len() >= 2 => {
+                self.find_beta_prior(graph, parameters[1]) // p is second param
+            }
             // Poisson with rate λ should have Gamma prior on λ
-            Distribution::Poisson { rate } => self.find_gamma_prior(graph, *rate),
+            DistributionKind::Poisson if !parameters.is_empty() => self.find_gamma_prior(graph, parameters[0]),
             // Bernoulli with parameter p should have Beta prior on p
-            Distribution::Bernoulli { p } => self.find_beta_prior(graph, *p),
+            DistributionKind::Bernoulli if !parameters.is_empty() => self.find_beta_prior(graph, parameters[0]),
             // Normal with mean μ (known variance) should have Normal prior on μ
-            Distribution::Normal { mean, .. } => self.find_normal_prior(graph, *mean),
+            DistributionKind::Normal if !parameters.is_empty() => {
+                self.find_normal_prior(graph, parameters[0]) // mean is first param
+            }
             // Exponential with rate λ should have Gamma prior on λ
-            Distribution::Exponential { rate } => self.find_gamma_prior(graph, *rate),
-            Distribution::Beta { .. }
-            | Distribution::Categorical { .. }
-            | Distribution::Cauchy { .. }
-            | Distribution::ChiSquare { .. }
-            | Distribution::DiscreteUniform { .. }
-            | Distribution::FDistribution { .. }
-            | Distribution::Gamma { .. }
-            | Distribution::Geometric { .. }
-            | Distribution::HalfCauchy { .. }
-            | Distribution::InverseGamma { .. }
-            | Distribution::Laplace { .. }
-            | Distribution::Logistic { .. }
-            | Distribution::Lognormal { .. }
-            | Distribution::NegativeBinomial { .. }
-            | Distribution::StudentT { .. }
-            | Distribution::Uniform { .. }
-            | Distribution::Weibull { .. } => None,
+            DistributionKind::Exponential if !parameters.is_empty() => self.find_gamma_prior(graph, parameters[0]),
+            _ => None, // No conjugate prior known/implemented
         }
     }
 
@@ -110,7 +101,7 @@ impl ConjugateCollapsePass {
     fn find_beta_prior(&self, graph: &Graph, param_id: NodeId) -> Option<NodeId> {
         // The parameter should be a random variable itself
         if let Some(Node::RandomVariable {
-            distribution: Distribution::Beta { .. },
+            distribution_kind: DistributionKind::Beta,
             ..
         }) = graph.get_node(param_id)
         {
@@ -122,7 +113,7 @@ impl ConjugateCollapsePass {
     /// Check if the given node is a Gamma distribution.
     fn find_gamma_prior(&self, graph: &Graph, param_id: NodeId) -> Option<NodeId> {
         if let Some(Node::RandomVariable {
-            distribution: Distribution::Gamma { .. },
+            distribution_kind: DistributionKind::Gamma,
             ..
         }) = graph.get_node(param_id)
         {
@@ -134,7 +125,7 @@ impl ConjugateCollapsePass {
     /// Check if the given node is a Normal distribution.
     fn find_normal_prior(&self, graph: &Graph, param_id: NodeId) -> Option<NodeId> {
         if let Some(Node::RandomVariable {
-            distribution: Distribution::Normal { .. },
+            distribution_kind: DistributionKind::Normal,
             ..
         }) = graph.get_node(param_id)
         {
@@ -171,7 +162,8 @@ mod tests {
         let alpha = builder.add_constant(2.0);
         let beta = builder.add_constant(3.0);
         let prior = builder.add_node(Node::RandomVariable {
-            distribution: Distribution::Beta { alpha, beta },
+            distribution_kind: DistributionKind::Beta,
+            parameters: vec![alpha, beta],
             is_observed: false,
             observed_value: None,
         });
@@ -179,7 +171,8 @@ mod tests {
         // Likelihood: Binomial(10, p) observed as 7
         let n = builder.add_constant(10.0);
         let likelihood = builder.add_node(Node::RandomVariable {
-            distribution: Distribution::Binomial { n, p: prior },
+            distribution_kind: DistributionKind::Binomial,
+            parameters: vec![n, prior], // n, p
             is_observed: true,
             observed_value: Some(7.0),
         });
@@ -197,7 +190,7 @@ mod tests {
         // Beta(2 + 7, 3 + 10 - 7) = Beta(9, 6)
         match graph.get_node(prior) {
             Some(Node::RandomVariable {
-                distribution: Distribution::Beta { .. },
+                distribution_kind: DistributionKind::Beta,
                 ..
             }) => {
                 // Success - prior was replaced with posterior (same distribution type)
@@ -217,14 +210,16 @@ mod tests {
         let shape = builder.add_constant(3.0);
         let rate = builder.add_constant(2.0);
         let prior = builder.add_node(Node::RandomVariable {
-            distribution: Distribution::Gamma { shape, rate },
+            distribution_kind: DistributionKind::Gamma,
+            parameters: vec![shape, rate],
             is_observed: false,
             observed_value: None,
         });
 
         // Likelihood: Poisson(λ) observed as 5
         let likelihood = builder.add_node(Node::RandomVariable {
-            distribution: Distribution::Poisson { rate: prior },
+            distribution_kind: DistributionKind::Poisson,
+            parameters: vec![prior], // rate
             is_observed: true,
             observed_value: Some(5.0),
         });
@@ -242,7 +237,7 @@ mod tests {
         // Gamma(3 + 5, 2 + 1) = Gamma(8, 3)
         match graph.get_node(prior) {
             Some(Node::RandomVariable {
-                distribution: Distribution::Gamma { .. },
+                distribution_kind: DistributionKind::Gamma,
                 ..
             }) => {
                 // Success - prior was replaced with posterior (same distribution type)

@@ -6,6 +6,7 @@
 use cranelift::prelude::*;
 use fxhash::FxHashMap;
 
+use crate::distributions::ChiSquareFamily;
 use crate::infrastructure::ir::NodeId;
 use crate::jit::ir_compiler::distributions::{DistributionPartials, IRDistribution, emit_log_approx};
 use crate::jit::ir_compiler::math::{emit_digamma_approx, emit_log_gamma_approx};
@@ -71,6 +72,8 @@ impl ChiSquare {
 }
 
 impl IRDistribution for ChiSquare {
+    type Family = ChiSquareFamily;
+
     fn emit_log_prob(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> Value {
         debug_assert_eq!(params.len(), 1, "ChiSquare requires [df]");
         Self::log_pdf(builder, x, params[0])

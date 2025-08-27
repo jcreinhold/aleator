@@ -21,6 +21,7 @@
 use cranelift::prelude::*;
 use fxhash::FxHashMap;
 
+use crate::distributions::DistributionFamily;
 use crate::infrastructure::ir::NodeId;
 
 pub mod continuous;
@@ -39,7 +40,19 @@ pub struct DistributionPartials {
 ///
 /// This trait provides a complete interface for distribution operations
 /// in the JIT compiler, supporting both forward and reverse mode autodiff.
+///
+/// # Type Safety Through Families
+///
+/// The `Family` associated type must match the corresponding `ValueDistribution`
+/// implementation. This ensures API and JIT layers reference the same
+/// distribution types, preventing mismatches at compile time.
 pub trait IRDistribution {
+    /// The distribution family this JIT implementation belongs to.
+    ///
+    /// Must be the same family as the corresponding `ValueDistribution`.
+    /// For example, both API Normal and JIT Normal use `NormalFamily`.
+    type Family: DistributionFamily;
+
     /// Compute log probability.
     ///
     /// Computes log p(x | parameters) for any value x.

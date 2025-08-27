@@ -6,6 +6,7 @@
 use cranelift::prelude::*;
 use fxhash::FxHashMap;
 
+use crate::distributions::WeibullFamily;
 use crate::infrastructure::ir::NodeId;
 use crate::jit::ir_compiler::distributions::{DistributionPartials, IRDistribution, emit_log_approx};
 use crate::jit::ir_compiler::math::emit_exp_approx;
@@ -77,6 +78,8 @@ impl Weibull {
 }
 
 impl IRDistribution for Weibull {
+    type Family = WeibullFamily;
+
     fn emit_log_prob(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> Value {
         debug_assert_eq!(params.len(), 2, "Weibull requires [shape, scale]");
         Self::log_pdf(builder, x, params[0], params[1])

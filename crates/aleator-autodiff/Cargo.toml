@@ -28,14 +28,12 @@ cranelift-native = { version = "0.123" }
 # Fast utilities
 fastrand = { workspace = true }
 fxhash = { workspace = true }
-num_cpus = "1.16"
 thiserror = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 
 [dev-dependencies]
 approx = { workspace = true }
-criterion = { workspace = true }
 proptest = { workspace = true }
 
 [features]

@@ -6,6 +6,7 @@
 use cranelift::prelude::*;
 use fxhash::FxHashMap;
 
+use crate::distributions::MultinomialFamily;
 use crate::infrastructure::ir::NodeId;
 use crate::jit::ir_compiler::distributions::{DistributionPartials, IRDistribution, emit_log_approx};
 use crate::jit::ir_compiler::math::emit_log_gamma_approx;
@@ -74,6 +75,8 @@ impl Multinomial {
 }
 
 impl IRDistribution for Multinomial {
+    type Family = MultinomialFamily;
+
     fn emit_log_prob(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> Value {
         // Simplified: treat x as a single count and params as [n, p1, p2, ...]
         if params.len() >= 2 {

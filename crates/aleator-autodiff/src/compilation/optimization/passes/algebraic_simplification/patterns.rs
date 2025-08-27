@@ -61,42 +61,13 @@ fn replace_node_uses(graph: &mut Graph, old_node: NodeId, new_node: NodeId) {
                     }
                 }
             }
-            Node::RandomVariable { distribution, .. } => {
+            Node::RandomVariable { parameters, .. } => {
                 // Update distribution parameters if they reference old_node
-                use crate::infrastructure::ir::Distribution;
-                let updated_dist = match distribution {
-                    Distribution::Normal { mean, std } => Distribution::Normal {
-                        mean: if *mean == old_node { new_node } else { *mean },
-                        std: if *std == old_node { new_node } else { *std },
-                    },
-                    Distribution::Beta { alpha, beta } => Distribution::Beta {
-                        alpha: if *alpha == old_node { new_node } else { *alpha },
-                        beta: if *beta == old_node { new_node } else { *beta },
-                    },
-                    Distribution::Gamma { shape, rate } => Distribution::Gamma {
-                        shape: if *shape == old_node { new_node } else { *shape },
-                        rate: if *rate == old_node { new_node } else { *rate },
-                    },
-                    Distribution::Exponential { rate } => Distribution::Exponential {
-                        rate: if *rate == old_node { new_node } else { *rate },
-                    },
-                    Distribution::Uniform { low, high } => Distribution::Uniform {
-                        low: if *low == old_node { new_node } else { *low },
-                        high: if *high == old_node { new_node } else { *high },
-                    },
-                    Distribution::Poisson { rate } => Distribution::Poisson {
-                        rate: if *rate == old_node { new_node } else { *rate },
-                    },
-                    Distribution::Bernoulli { p } => Distribution::Bernoulli {
-                        p: if *p == old_node { new_node } else { *p },
-                    },
-                    Distribution::Binomial { n, p } => Distribution::Binomial {
-                        n: if *n == old_node { new_node } else { *n },
-                        p: if *p == old_node { new_node } else { *p },
-                    },
-                    _ => distribution.clone(),
-                };
-                *distribution = updated_dist;
+                for param in parameters.iter_mut() {
+                    if *param == old_node {
+                        *param = new_node;
+                    }
+                }
             }
             _ => {}
         }

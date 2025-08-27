@@ -6,6 +6,7 @@
 use cranelift::prelude::*;
 use fxhash::FxHashMap;
 
+use crate::distributions::InverseGammaFamily;
 use crate::infrastructure::ir::NodeId;
 use crate::jit::ir_compiler::distributions::{DistributionPartials, IRDistribution, emit_log_approx};
 use crate::jit::ir_compiler::math::{emit_digamma_approx, emit_log_gamma_approx};
@@ -69,6 +70,8 @@ impl InverseGamma {
 }
 
 impl IRDistribution for InverseGamma {
+    type Family = InverseGammaFamily;
+
     fn emit_log_prob(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> Value {
         debug_assert_eq!(params.len(), 2, "InverseGamma requires [shape, scale]");
         Self::log_pdf(builder, x, params[0], params[1])

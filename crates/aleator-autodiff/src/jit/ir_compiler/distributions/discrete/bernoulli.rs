@@ -6,6 +6,7 @@
 use cranelift::prelude::*;
 use fxhash::FxHashMap;
 
+use crate::distributions::BernoulliFamily;
 use crate::infrastructure::ir::NodeId;
 use crate::jit::ir_compiler::distributions::{DistributionPartials, IRDistribution, emit_log_approx};
 use crate::jit::ir_compiler::reverse_mode::accumulate::{accumulate_gradient, emit_chain_rule_product};
@@ -53,6 +54,8 @@ impl Bernoulli {
 }
 
 impl IRDistribution for Bernoulli {
+    type Family = BernoulliFamily;
+
     fn emit_log_prob(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> Value {
         debug_assert_eq!(params.len(), 1, "Bernoulli requires [p]");
         Self::log_pdf(builder, x, params[0])

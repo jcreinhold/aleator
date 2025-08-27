@@ -92,11 +92,11 @@ pub fn emit_backward_pass(
                                 )
                             }
                             crate::infrastructure::ir::Node::RandomVariable {
-                                distribution,
+                                distribution_kind,
                                 is_observed,
                                 ..
                             } => {
-                                format!("{debug_name} RandomVariable({distribution:?}, observed={is_observed})")
+                                format!("{debug_name} RandomVariable({distribution_kind:?}, observed={is_observed})")
                             }
                         }
                     }
@@ -111,11 +111,11 @@ pub fn emit_backward_pass(
                                 format!("Operation({:?}, inputs={:?})", op, inputs)
                             }
                             crate::infrastructure::ir::Node::RandomVariable {
-                                distribution,
+                                distribution_kind,
                                 is_observed,
                                 ..
                             } => {
-                                format!("RandomVariable({:?}, observed={})", distribution, is_observed)
+                                format!("RandomVariable({:?}, observed={})", distribution_kind, is_observed)
                             }
                         }
                     }

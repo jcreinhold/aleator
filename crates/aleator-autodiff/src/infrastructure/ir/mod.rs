@@ -4,6 +4,7 @@
 //! by different differentiation slices, promoting consistency while
 //! allowing each slice to optimize for its specific needs.
 
+use crate::distributions::DistributionKind;
 use fxhash::{FxHashMap, FxHashSet};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -11,10 +12,6 @@ use std::fmt;
 // Core types module
 mod types;
 pub use types::{Constraint, NodeId, OpType};
-
-// Distribution types for random variables
-mod distribution;
-pub use distribution::Distribution;
 
 // Invariant checking module
 pub mod invariants;
@@ -40,9 +37,17 @@ pub enum Node {
     },
     /// A random variable with a probability distribution.
     /// This represents a random variable, not a log-pdf computation.
+    ///
+    /// Using the unified distribution system, we store the distribution kind
+    /// and its parameters as node IDs. This eliminates the need for a separate
+    /// Distribution enum and ensures consistency across all layers.
     RandomVariable {
-        /// The probability distribution of this variable.
-        distribution: Distribution,
+        /// Which distribution family this random variable follows.
+        distribution_kind: DistributionKind,
+        /// Parameters of the distribution as node IDs.
+        /// The number and meaning of parameters depends on `distribution_kind`.
+        /// For example, Normal has [mean, std], Beta has [alpha, beta].
+        parameters: Vec<NodeId>,
         /// Whether this variable is observed (has data).
         is_observed: bool,
         /// The observed value, if any.
@@ -63,7 +68,7 @@ impl Node {
     pub fn all_inputs(&self) -> Vec<NodeId> {
         match self {
             Self::Operation { inputs, .. } => inputs.clone(),
-            Self::RandomVariable { distribution, .. } => distribution.inputs(),
+            Self::RandomVariable { parameters, .. } => parameters.clone(),
             Self::Constant { .. } | Self::Parameter { .. } => vec![],
         }
     }
@@ -233,15 +238,15 @@ impl Graph {
                 _ => format!("{:?}_{}", op, id.0).to_lowercase(),
             },
             Node::RandomVariable {
-                distribution,
+                distribution_kind,
                 is_observed,
                 ..
             } => {
                 let status = if *is_observed { "obs" } else { "latent" };
-                match distribution {
-                    crate::infrastructure::ir::Distribution::Normal { .. } => format!("normal_{}_{}", status, id.0),
-                    crate::infrastructure::ir::Distribution::Beta { .. } => format!("beta_{}_{}", status, id.0),
-                    crate::infrastructure::ir::Distribution::Gamma { .. } => format!("gamma_{}_{}", status, id.0),
+                match distribution_kind {
+                    DistributionKind::Normal => format!("normal_{}_{}", status, id.0),
+                    DistributionKind::Beta => format!("beta_{}_{}", status, id.0),
+                    DistributionKind::Gamma => format!("gamma_{}_{}", status, id.0),
                     _ => format!("rv_{}_{}", status, id.0),
                 }
             }
@@ -791,18 +796,37 @@ impl GraphBuilder {
         id
     }
 
-    /// Add a random variable node.
+    /// Add a random variable node using the unified distribution system.
+    ///
+    /// # Parameters
+    /// - `distribution_kind`: Which distribution family this variable follows
+    /// - `parameters`: Node IDs for the distribution's parameters (e.g., [mean, std] for Normal)
+    /// - `is_observed`: Whether this variable has observed data
+    /// - `observed_value`: The observed value if any
     pub fn add_random_variable(
         &mut self,
-        distribution: Distribution,
+        distribution_kind: DistributionKind,
+        parameters: Vec<NodeId>,
         is_observed: bool,
         observed_value: Option<f64>,
     ) -> NodeId {
+        // Validate parameter count matches distribution expectations
+        let expected_count = distribution_kind.param_count();
+        // 0 means variable parameter count (e.g., Categorical)
+        assert!(
+            !(expected_count != 0 && parameters.len() != expected_count),
+            "Distribution {:?} expects {} parameters, got {}",
+            distribution_kind,
+            expected_count,
+            parameters.len()
+        );
+
         let id = self.next_id();
         self.graph.add_node(
             id,
             Node::RandomVariable {
-                distribution,
+                distribution_kind,
+                parameters,
                 is_observed,
                 observed_value,
             },

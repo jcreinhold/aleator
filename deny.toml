@@ -67,6 +67,7 @@ deny = [
 # Certain crates/versions that will be skipped when doing duplicate detection
 skip = [
   "bitflags",
+  "gimli",
   "itertools",
   "regex-automata",
   "regex-syntax",

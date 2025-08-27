@@ -3,66 +3,102 @@
 //! This module contains the actual transformation logic for updating
 //! parameters when collapsing conjugate prior-likelihood pairs.
 
-use crate::infrastructure::ir::{Distribution, Graph, Node, NodeId, OpType};
+use crate::distributions::DistributionKind;
+use crate::infrastructure::ir::{Graph, Node, NodeId, OpType};
 
 /// Apply conjugate transformation to create analytical posterior.
 pub fn apply_conjugate_transform(graph: &mut Graph, prior_id: NodeId, likelihood_id: NodeId, observation: f64) -> bool {
-    let (prior_dist, likelihood_dist) = match (
+    // Extract distribution kinds and parameters from both nodes
+    let (prior_kind, prior_params, likelihood_kind, likelihood_params) = match (
         graph.get_node(prior_id).cloned(),
         graph.get_node(likelihood_id).cloned(),
     ) {
         (
             Some(Node::RandomVariable {
-                distribution: prior, ..
-            }),
-            Some(Node::RandomVariable {
-                distribution: likelihood,
+                distribution_kind: prior_kind,
+                parameters: prior_params,
                 ..
             }),
-        ) => (prior, likelihood),
+            Some(Node::RandomVariable {
+                distribution_kind: likelihood_kind,
+                parameters: likelihood_params,
+                ..
+            }),
+        ) => (prior_kind, prior_params, likelihood_kind, likelihood_params),
         _ => return false,
     };
 
-    // Apply the appropriate conjugate formula
-    match (&prior_dist, &likelihood_dist) {
+    // Apply the appropriate conjugate formula based on distribution kinds
+    match (prior_kind, likelihood_kind) {
         // Beta-Binomial conjugacy
-        (Distribution::Beta { alpha, beta }, Distribution::Binomial { n, .. }) => {
-            apply_beta_binomial_transform(graph, prior_id, likelihood_id, *alpha, *beta, *n, observation)
+        // Beta(alpha, beta) prior with Binomial(n, p) likelihood
+        (DistributionKind::Beta, DistributionKind::Binomial) => {
+            if prior_params.len() >= 2 && likelihood_params.len() >= 2 {
+                let alpha = prior_params[0];
+                let beta = prior_params[1];
+                let n = likelihood_params[0]; // n is first param in Binomial
+                apply_beta_binomial_transform(graph, prior_id, likelihood_id, alpha, beta, n, observation)
+            } else {
+                false
+            }
         }
 
         // Beta-Bernoulli conjugacy (special case of Beta-Binomial with n=1)
-        (Distribution::Beta { alpha, beta }, Distribution::Bernoulli { .. }) => {
-            apply_beta_bernoulli_transform(graph, prior_id, likelihood_id, *alpha, *beta, observation)
+        // Beta(alpha, beta) prior with Bernoulli(p) likelihood
+        (DistributionKind::Beta, DistributionKind::Bernoulli) => {
+            if prior_params.len() >= 2 {
+                let alpha = prior_params[0];
+                let beta = prior_params[1];
+                apply_beta_bernoulli_transform(graph, prior_id, likelihood_id, alpha, beta, observation)
+            } else {
+                false
+            }
         }
 
         // Gamma-Poisson conjugacy
-        (Distribution::Gamma { shape, rate }, Distribution::Poisson { .. }) => {
-            apply_gamma_poisson_transform(graph, prior_id, likelihood_id, *shape, *rate, observation)
+        // Gamma(shape, rate) prior with Poisson(lambda) likelihood
+        (DistributionKind::Gamma, DistributionKind::Poisson) => {
+            if prior_params.len() >= 2 {
+                let shape = prior_params[0];
+                let rate = prior_params[1];
+                apply_gamma_poisson_transform(graph, prior_id, likelihood_id, shape, rate, observation)
+            } else {
+                false
+            }
         }
 
         // Gamma-Exponential conjugacy
-        (Distribution::Gamma { shape, rate }, Distribution::Exponential { .. }) => {
-            apply_gamma_exponential_transform(graph, prior_id, likelihood_id, *shape, *rate, observation)
+        // Gamma(shape, rate) prior with Exponential(rate) likelihood
+        (DistributionKind::Gamma, DistributionKind::Exponential) => {
+            if prior_params.len() >= 2 {
+                let shape = prior_params[0];
+                let rate = prior_params[1];
+                apply_gamma_exponential_transform(graph, prior_id, likelihood_id, shape, rate, observation)
+            } else {
+                false
+            }
         }
 
         // Normal-Normal conjugacy (known variance case)
-        (
-            Distribution::Normal {
-                mean: prior_mean,
-                std: prior_std,
-            },
-            Distribution::Normal {
-                std: likelihood_std, ..
-            },
-        ) => apply_normal_normal_transform(
-            graph,
-            prior_id,
-            likelihood_id,
-            *prior_mean,
-            *prior_std,
-            *likelihood_std,
-            observation,
-        ),
+        // Normal(mean, std) prior with Normal(mean, std) likelihood
+        (DistributionKind::Normal, DistributionKind::Normal) => {
+            if prior_params.len() >= 2 && likelihood_params.len() >= 2 {
+                let prior_mean = prior_params[0];
+                let prior_std = prior_params[1];
+                let likelihood_std = likelihood_params[1]; // std is second param in Normal
+                apply_normal_normal_transform(
+                    graph,
+                    prior_id,
+                    likelihood_id,
+                    prior_mean,
+                    prior_std,
+                    likelihood_std,
+                    observation,
+                )
+            } else {
+                false
+            }
+        }
 
         _ => false, // Not a recognized conjugate pair
     }
@@ -98,10 +134,8 @@ fn apply_beta_binomial_transform(
     graph.update_node_in_place(
         prior_id,
         Node::RandomVariable {
-            distribution: Distribution::Beta {
-                alpha: new_alpha,
-                beta: new_beta,
-            },
+            distribution_kind: DistributionKind::Beta,
+            parameters: vec![new_alpha, new_beta],
             is_observed: false,
             observed_value: None,
         },
@@ -140,10 +174,8 @@ fn apply_beta_bernoulli_transform(
     graph.update_node_in_place(
         prior_id,
         Node::RandomVariable {
-            distribution: Distribution::Beta {
-                alpha: new_alpha,
-                beta: new_beta,
-            },
+            distribution_kind: DistributionKind::Beta,
+            parameters: vec![new_alpha, new_beta],
             is_observed: false,
             observed_value: None,
         },
@@ -168,10 +200,8 @@ fn apply_gamma_poisson_transform(
     graph.update_node_in_place(
         prior_id,
         Node::RandomVariable {
-            distribution: Distribution::Gamma {
-                shape: new_shape,
-                rate: new_rate,
-            },
+            distribution_kind: DistributionKind::Gamma,
+            parameters: vec![new_shape, new_rate],
             is_observed: false,
             observed_value: None,
         },
@@ -196,10 +226,8 @@ fn apply_gamma_exponential_transform(
     graph.update_node_in_place(
         prior_id,
         Node::RandomVariable {
-            distribution: Distribution::Gamma {
-                shape: new_shape,
-                rate: new_rate,
-            },
+            distribution_kind: DistributionKind::Gamma,
+            parameters: vec![new_shape, new_rate],
             is_observed: false,
             observed_value: None,
         },
@@ -238,10 +266,8 @@ fn apply_normal_normal_transform(
     graph.update_node_in_place(
         prior_id,
         Node::RandomVariable {
-            distribution: Distribution::Normal {
-                mean: post_mean,
-                std: post_std,
-            },
+            distribution_kind: DistributionKind::Normal,
+            parameters: vec![post_mean, post_std],
             is_observed: false,
             observed_value: None,
         },

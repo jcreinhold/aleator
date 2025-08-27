@@ -114,54 +114,77 @@ pub enum OpType {
     Abs,
 
     // Continuous distribution log-pdfs
+    /// Exponential family: η = [α-1, β-1], T(x) = [log(x), log(1-x)]
     /// Beta distribution log-pdf: inputs = [x, alpha, beta]
     BetaLogPdf,
+    /// Not exponential family (heavy tails, no finite moments)
     /// Cauchy distribution log-pdf: inputs = [x, location, scale]
     CauchyLogPdf,
+    /// Exponential family: η = ν/2-1, T(x) = log(x)
     /// Chi-Squared distribution log-pdf: inputs = [x, df]
     ChiSquareLogPdf,
+    /// Exponential family: η = -λ, T(x) = x
     /// Exponential distribution log-pdf: inputs = [x, rate]
     ExponentialLogPdf,
+    /// Not exponential family (complex form)
     /// F distribution log-pdf: inputs = [x, df1, df2]
     FDistributionLogPdf,
+    /// Exponential family: η = [α-1, -β], T(x) = [log(x), x]
     /// Gamma distribution log-pdf: inputs = [x, shape, rate]
     GammaLogPdf,
+    /// Not exponential family (heavy tails, no finite moments)
     /// Half Cauchy distribution log-pdf: inputs = [x, scale]
     HalfCauchyLogPdf,
+    /// Not exponential family (not in standard form)
     /// Inverse Gamma distribution log-pdf: inputs = [x, shape, scale]
     InverseGammaLogPdf,
+    /// Exponential family: η = [1/b, -μ/b], T(x) = [sgn(x-μ), |x-μ|]
     /// Laplace distribution log-pdf: inputs = [x, location, scale]
     LaplaceLogPdf,
+    /// Not exponential family (standard parameterization doesn't fit cleanly)
     /// Logistic distribution log-pdf: inputs = [x, location, scale]
     LogisticLogPdf,
+    /// Not exponential family (x appears in exponent and coefficient)
     /// Lognormal distribution log-pdf: inputs = [x, mu, sigma]
     LognormalLogPdf,
+    /// Exponential family: η = [μ/σ², -1/(2σ²)], T(x) = [x, x²]
     /// Normal distribution log-pdf: inputs = [x, mean, std]
     NormalLogPdf,
+    /// Not exponential family (heavy tails, complex form)
     /// Student's T distribution log-pdf: inputs = [x, df, location, scale]
     StudentTLogPdf,
+    /// Not exponential family (support depends on parameters)
     /// Uniform distribution log-pdf: inputs = [x, low, high]
     UniformLogPdf,
+    /// Not exponential family (shape parameter in exponent and coefficient)
     /// Weibull distribution log-pdf: inputs = [x, shape, scale]
     WeibullLogPdf,
 
     // Discrete distribution log-pmfs
+    /// Exponential family: η = log(p/(1-p)), T(x) = x
     /// Bernoulli distribution log-pmf: inputs = [x, p]
     BernoulliLogPmf,
+    /// Exponential family: η = log(p/(1-p)), T(x) = x
     /// Binomial distribution log-pmf: inputs = [x, n, p]
     BinomialLogPmf,
+    /// Exponential family: η = [log(p₁/pₖ), ..., log(pₖ₋₁/pₖ)], T(x) = [I(x=1), ..., I(x=K-1)]
     /// Categorical distribution log-pmf: inputs = [x, p1, p2, ...]
     CategoricalLogPmf,
+    /// Not exponential family (support depends on parameters)
     /// Discrete Uniform distribution log-pmf: inputs = [x, low, high]
     DiscreteUniformLogPmf,
+    /// Exponential family: η = log(1-p), T(x) = x
     /// Geometric distribution log-pmf: inputs = [x, p]
     GeometricLogPmf,
+    /// Exponential family: η = [log(p₁/pₖ), ..., log(pₖ₋₁/pₖ)], T(x) = [x₁, ..., xₖ₋₁]
     /// Multinomial distribution log-pmf: inputs = [x1, x2, ..., n, p1, p2, ...]
     /// Note: simplified for now; full multinomial needs vector handling
     #[allow(dead_code)] // Needs additional data structures for vector handling
     MultinomialLogPmf,
+    /// Exponential family: η = [log(1-p), r·log(p)], T(x) = [x, 1]
     /// Negative Binomial distribution log-pmf: inputs = [x, r, p]
     NegativeBinomialLogPmf,
+    /// Exponential family: η = log(λ), T(x) = x
     /// Poisson distribution log-pmf: inputs = [x, lambda]
     PoissonLogPmf,
 

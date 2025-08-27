@@ -189,7 +189,8 @@ impl Default for GraphOptimizer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::infrastructure::ir::{Constraint, Distribution, GraphBuilder};
+    use crate::distributions::DistributionKind;
+    use crate::infrastructure::ir::{Constraint, GraphBuilder};
 
     #[test]
     fn test_optimizer_preserves_valid_graph() {
@@ -232,7 +233,8 @@ mod tests {
         let mean = builder.add_constant(0.0);
         let std = builder.add_constant(1.0);
         let rv = builder.add_random_variable(
-            Distribution::Normal { mean, std },
+            DistributionKind::Normal,
+            vec![mean, std],
             true, // observed
             Some(2.5),
         );

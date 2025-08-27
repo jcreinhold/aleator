@@ -3,7 +3,8 @@
 //! This module contains the actual compression logic for transforming
 //! groups of IID observations into sufficient statistics.
 
-use crate::infrastructure::ir::{ComputationPattern, Distribution, Graph, Node, NodeId, OpType};
+use crate::distributions::DistributionKind;
+use crate::infrastructure::ir::{ComputationPattern, Graph, Node, NodeId, OpType};
 use fxhash::FxHashSet;
 
 /// Compress Normal observations using sample mean.
@@ -38,10 +39,8 @@ pub fn compress_normal_observations(graph: &mut Graph, params: &[NodeId], observ
     graph.add_node(
         summary_id,
         Node::RandomVariable {
-            distribution: Distribution::Normal {
-                mean: mean_param,
-                std: new_std,
-            },
+            distribution_kind: DistributionKind::Normal,
+            parameters: vec![mean_param, new_std],
             is_observed: true,
             observed_value: Some(sample_mean),
         },
@@ -71,10 +70,8 @@ pub fn compress_exponential_observations(graph: &mut Graph, params: &[NodeId], o
     graph.add_node(
         summary_id,
         Node::RandomVariable {
-            distribution: Distribution::Gamma {
-                shape: n_id,
-                rate: rate_param,
-            },
+            distribution_kind: DistributionKind::Gamma,
+            parameters: vec![n_id, rate_param],
             is_observed: true,
             observed_value: Some(sum),
         },
@@ -112,7 +109,8 @@ pub fn compress_poisson_observations(graph: &mut Graph, params: &[NodeId], obser
     graph.add_node(
         summary_id,
         Node::RandomVariable {
-            distribution: Distribution::Poisson { rate: n_rate },
+            distribution_kind: DistributionKind::Poisson,
+            parameters: vec![n_rate],
             is_observed: true,
             observed_value: Some(sum),
         },
@@ -162,7 +160,8 @@ pub fn compress_bernoulli_observations(graph: &mut Graph, params: &[NodeId], obs
     graph.add_node(
         summary_id,
         Node::RandomVariable {
-            distribution: Distribution::Binomial { n: n_id, p: p_param },
+            distribution_kind: DistributionKind::Binomial,
+            parameters: vec![n_id, p_param],
             is_observed: true,
             observed_value: Some(sum),
         },
@@ -203,7 +202,8 @@ pub fn compress_binomial_observations(graph: &mut Graph, params: &[NodeId], obse
     graph.add_node(
         summary_id,
         Node::RandomVariable {
-            distribution: Distribution::Binomial { n: total_n, p: p_param },
+            distribution_kind: DistributionKind::Binomial,
+            parameters: vec![total_n, p_param],
             is_observed: true,
             observed_value: Some(sum),
         },

@@ -6,6 +6,7 @@
 use cranelift::prelude::*;
 use fxhash::FxHashMap;
 
+use crate::distributions::StudentTFamily;
 use crate::infrastructure::ir::NodeId;
 use crate::jit::ir_compiler::distributions::{DistributionPartials, IRDistribution, emit_log_approx};
 use crate::jit::ir_compiler::math::{emit_digamma_approx, emit_log_gamma_approx};
@@ -112,6 +113,8 @@ impl StudentT {
 }
 
 impl IRDistribution for StudentT {
+    type Family = StudentTFamily;
+
     fn emit_log_prob(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> Value {
         debug_assert!(
             params.len() == 1 || params.len() == 3,

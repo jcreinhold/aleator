@@ -13,6 +13,7 @@
 //! - **Zero overhead**: In execution mode, operations compile to simple f64 math
 
 use crate::api::values::TrackedValue;
+use crate::distributions::{DistributionFamily, DistributionKind};
 use fastrand::Rng;
 
 pub mod continuous;
@@ -43,7 +44,23 @@ pub use discrete::{
 ///
 /// This trait mirrors `aleator_core::Distribution` but operates on Value types
 /// for automatic differentiation support.
+///
+/// # Type Safety Through Families
+///
+/// The `Family` associated type creates a compile-time connection to the
+/// unified distribution type system. This ensures that:
+/// - API and JIT layers reference the same distribution families
+/// - New distributions must be added to the central `DistributionKind` enum
+/// - The compiler enforces consistency across all layers
 pub trait ValueDistribution: Send + Sync {
+    /// The distribution family this implementation belongs to.
+    ///
+    /// This creates the type-safe connection to `IRDistribution`.
+    /// When you implement `ValueDistribution` for a type like `Normal`,
+    /// you must specify its family (e.g., `NormalFamily`), which
+    /// ensures it corresponds to the same distribution in the JIT layer.
+    type Family: DistributionFamily;
+
     /// Sample a value from this distribution.
     ///
     /// In execution mode, this returns an immediate value.
@@ -62,6 +79,15 @@ pub trait ValueDistribution: Send + Sync {
     /// Returns information about the distribution type and its parameters
     /// as Values. This is used during recording mode to build the computation graph.
     fn dist_info(&self) -> DistInfo;
+
+    /// Get the distribution kind for pattern matching and serialization.
+    ///
+    /// This allows us to go from a trait object to a matchable enum value.
+    /// It's automatically derived from the Family associated type, ensuring
+    /// consistency between the type and its kind.
+    fn kind(&self) -> DistributionKind {
+        Self::Family::KIND
+    }
 }
 
 /// Distribution information for graph building.

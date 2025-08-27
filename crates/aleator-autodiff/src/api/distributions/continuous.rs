@@ -2,6 +2,11 @@
 
 use super::{DistInfo, ValueDistribution};
 use crate::api::values::TrackedValue;
+use crate::distributions::{
+    BetaFamily, CauchyFamily, ChiSquareFamily, ExponentialFamily, FDistributionFamily, GammaFamily, HalfCauchyFamily,
+    InverseGammaFamily, LaplaceFamily, LogisticFamily, LognormalFamily, NormalFamily, StudentTFamily, UniformFamily,
+    WeibullFamily,
+};
 use fastrand::Rng;
 use std::f64::consts::PI;
 
@@ -28,6 +33,10 @@ impl Normal {
 }
 
 impl ValueDistribution for Normal {
+    /// Normal distribution belongs to the `NormalFamily`.
+    /// This ensures type-safe correspondence with `IRDistribution` for Normal.
+    type Family = NormalFamily;
+
     fn sample(&self, rng: &mut Rng) -> TrackedValue {
         // For sampling, we need concrete f64 values
         // This is typically only called in execution mode
@@ -105,6 +114,8 @@ impl Gamma {
 }
 
 impl ValueDistribution for Gamma {
+    type Family = GammaFamily;
+
     fn sample(&self, rng: &mut Rng) -> TrackedValue {
         // Extract f64 values for sampling
         let shape = self.shape.as_f64();
@@ -179,6 +190,8 @@ impl Beta {
 }
 
 impl ValueDistribution for Beta {
+    type Family = BetaFamily;
+
     fn sample(&self, rng: &mut Rng) -> TrackedValue {
         let alpha = self.alpha.as_f64();
         let beta_param = self.beta.as_f64();
@@ -264,6 +277,8 @@ impl Uniform {
 }
 
 impl ValueDistribution for Uniform {
+    type Family = UniformFamily;
+
     fn sample(&self, rng: &mut Rng) -> TrackedValue {
         let min = self.min.as_f64();
         let max = self.max.as_f64();
@@ -324,6 +339,8 @@ impl InverseGamma {
 }
 
 impl ValueDistribution for InverseGamma {
+    type Family = InverseGammaFamily;
+
     fn sample(&self, rng: &mut Rng) -> TrackedValue {
         let shape = self.shape.as_f64();
         let rate = self.rate.as_f64();
@@ -366,6 +383,8 @@ impl HalfCauchy {
 }
 
 impl ValueDistribution for HalfCauchy {
+    type Family = HalfCauchyFamily;
+
     fn sample(&self, rng: &mut Rng) -> TrackedValue {
         let scale = self.scale.as_f64();
 
@@ -406,6 +425,8 @@ impl ChiSquare {
 }
 
 impl ValueDistribution for ChiSquare {
+    type Family = ChiSquareFamily;
+
     fn sample(&self, rng: &mut Rng) -> TrackedValue {
         let df = self.df.as_f64();
 
@@ -447,6 +468,8 @@ impl StudentT {
 }
 
 impl ValueDistribution for StudentT {
+    type Family = StudentTFamily;
+
     fn sample(&self, rng: &mut Rng) -> TrackedValue {
         let df = self.df.as_f64();
 
@@ -521,6 +544,8 @@ impl Lognormal {
 }
 
 impl ValueDistribution for Lognormal {
+    type Family = LognormalFamily;
+
     fn sample(&self, rng: &mut Rng) -> TrackedValue {
         let mu = self.mu.as_f64();
         let sigma = self.sigma.as_f64();
@@ -592,6 +617,8 @@ impl Laplace {
 }
 
 impl ValueDistribution for Laplace {
+    type Family = LaplaceFamily;
+
     fn sample(&self, rng: &mut Rng) -> TrackedValue {
         let location = self.location.as_f64();
         let scale = self.scale.as_f64();
@@ -651,6 +678,8 @@ impl Cauchy {
 }
 
 impl ValueDistribution for Cauchy {
+    type Family = CauchyFamily;
+
     fn sample(&self, rng: &mut Rng) -> TrackedValue {
         let location = self.location.as_f64();
         let scale = self.scale.as_f64();
@@ -712,6 +741,8 @@ impl Logistic {
 }
 
 impl ValueDistribution for Logistic {
+    type Family = LogisticFamily;
+
     fn sample(&self, rng: &mut Rng) -> TrackedValue {
         let location = self.location.as_f64();
         let scale = self.scale.as_f64();
@@ -773,6 +804,8 @@ impl Weibull {
 }
 
 impl ValueDistribution for Weibull {
+    type Family = WeibullFamily;
+
     fn sample(&self, rng: &mut Rng) -> TrackedValue {
         let shape = self.shape.as_f64();
         let scale = self.scale.as_f64();
@@ -819,6 +852,8 @@ impl FDistribution {
 }
 
 impl ValueDistribution for FDistribution {
+    type Family = FDistributionFamily;
+
     fn sample(&self, rng: &mut Rng) -> TrackedValue {
         let df1 = self.df1.as_f64();
         let df2 = self.df2.as_f64();
@@ -864,6 +899,8 @@ impl Exponential {
 }
 
 impl ValueDistribution for Exponential {
+    type Family = ExponentialFamily;
+
     fn sample(&self, rng: &mut Rng) -> TrackedValue {
         let rate = self.rate.as_f64();
 

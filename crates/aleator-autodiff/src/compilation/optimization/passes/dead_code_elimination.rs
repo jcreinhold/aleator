@@ -109,7 +109,8 @@ impl DeadNodeEliminationPass {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::infrastructure::ir::{Constraint, Distribution, GraphBuilder, OpType};
+    use crate::distributions::DistributionKind;
+    use crate::infrastructure::ir::{Constraint, GraphBuilder, OpType};
 
     #[test]
     fn test_dead_node_elimination() {
@@ -179,7 +180,7 @@ mod tests {
         let sigma = builder.add_constant(1.0);
 
         // This is observed and should be preserved
-        let obs = builder.add_random_variable(Distribution::Normal { mean: mu, std: sigma }, true, Some(2.5));
+        let obs = builder.add_random_variable(DistributionKind::Normal, vec![mu, sigma], true, Some(2.5));
 
         // Dead computation
         let dead = builder.add_operation(OpType::Mul, vec![mu, mu]);

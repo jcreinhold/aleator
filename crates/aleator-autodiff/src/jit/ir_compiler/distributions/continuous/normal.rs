@@ -10,6 +10,7 @@
 use cranelift::prelude::*;
 use fxhash::FxHashMap;
 
+use crate::distributions::NormalFamily;
 use crate::infrastructure::ir::NodeId;
 use crate::jit::ir_compiler::distributions::{DistributionPartials, IRDistribution, emit_log_approx};
 use crate::jit::ir_compiler::reverse_mode::accumulate::{accumulate_gradient, emit_chain_rule_product};
@@ -66,6 +67,10 @@ impl Normal {
 }
 
 impl IRDistribution for Normal {
+    /// Normal distribution in JIT layer uses the same `NormalFamily` as API layer.
+    /// This ensures type-safe correspondence between layers.
+    type Family = NormalFamily;
+
     fn emit_log_prob(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> Value {
         debug_assert_eq!(params.len(), 2, "Normal requires [mean, std]");
         Self::log_pdf(builder, x, params[0], params[1])

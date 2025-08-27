@@ -5,7 +5,8 @@
 
 use super::super::OptimizationPass;
 use super::compressor;
-use crate::infrastructure::ir::{Distribution, Graph, Node, NodeId};
+use crate::distributions::DistributionKind;
+use crate::infrastructure::ir::{Graph, Node, NodeId};
 use fxhash::FxHashMap;
 
 /// Optimization pass that replaces IID observations with sufficient statistics.
@@ -123,14 +124,15 @@ impl SufficientStatsPass {
         // Look for observed random variables
         for (node_id, node) in graph.nodes() {
             if let Node::RandomVariable {
-                distribution,
+                distribution_kind,
+                parameters,
                 is_observed: true,
                 observed_value: Some(value),
                 ..
             } = node
             {
-                // Extract distribution parameters
-                if let Some(params) = self.extract_distribution_params(distribution) {
+                // Extract distribution parameters using the new unified system
+                if let Some(params) = self.extract_distribution_params(*distribution_kind, parameters) {
                     groups.entry(params).or_default().push((node_id, *value));
                 }
             }
@@ -140,46 +142,34 @@ impl SufficientStatsPass {
     }
 
     /// Extract parameters from a distribution for grouping.
-    fn extract_distribution_params(&self, dist: &Distribution) -> Option<DistributionParams> {
-        match dist {
-            Distribution::Normal { mean, std } => Some(DistributionParams {
-                distribution_type: "normal",
-                param_nodes: vec![*mean, *std],
-            }),
-            Distribution::Exponential { rate } => Some(DistributionParams {
-                distribution_type: "exponential",
-                param_nodes: vec![*rate],
-            }),
-            Distribution::Poisson { rate } => Some(DistributionParams {
-                distribution_type: "poisson",
-                param_nodes: vec![*rate],
-            }),
-            Distribution::Gamma { shape, rate } => Some(DistributionParams {
-                distribution_type: "gamma",
-                param_nodes: vec![*shape, *rate],
-            }),
-            Distribution::Beta { alpha, beta } => Some(DistributionParams {
-                distribution_type: "beta",
-                param_nodes: vec![*alpha, *beta],
-            }),
-            Distribution::Bernoulli { p } => Some(DistributionParams {
-                distribution_type: "bernoulli",
-                param_nodes: vec![*p],
-            }),
-            Distribution::Binomial { n, p } => Some(DistributionParams {
-                distribution_type: "binomial",
-                param_nodes: vec![*n, *p],
-            }),
-            Distribution::Uniform { low, high } => Some(DistributionParams {
-                distribution_type: "uniform",
-                param_nodes: vec![*low, *high],
-            }),
+    /// Uses the unified `DistributionKind` system instead of the old Distribution enum.
+    fn extract_distribution_params(
+        &self,
+        dist_kind: DistributionKind,
+        param_nodes: &[NodeId],
+    ) -> Option<DistributionParams> {
+        // Map DistributionKind to string name for compatibility
+        // This could be refactored later to use DistributionKind directly
+        let distribution_type = match dist_kind {
+            DistributionKind::Normal => "normal",
+            DistributionKind::Exponential => "exponential",
+            DistributionKind::Poisson => "poisson",
+            DistributionKind::Gamma => "gamma",
+            DistributionKind::Beta => "beta",
+            DistributionKind::Bernoulli => "bernoulli",
+            DistributionKind::Binomial => "binomial",
+            DistributionKind::Uniform => "uniform",
             _ => {
                 // Log unsupported distributions for visibility
                 tracing::trace!("Distribution type not supported for sufficient statistics compression");
-                None
+                return None;
             }
-        }
+        };
+
+        Some(DistributionParams {
+            distribution_type,
+            param_nodes: param_nodes.to_vec(),
+        })
     }
 
     /// Compress observations to sufficient statistics.
@@ -211,6 +201,7 @@ impl SufficientStatsPass {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::distributions::DistributionKind;
     use crate::infrastructure::ir::{Constraint, GraphBuilder};
 
     #[test]
@@ -227,7 +218,7 @@ mod tests {
 
         let mut obs_nodes = Vec::new();
         for &value in &observations {
-            let obs = builder.add_random_variable(Distribution::Normal { mean: mu, std: sigma }, true, Some(value));
+            let obs = builder.add_random_variable(DistributionKind::Normal, vec![mu, sigma], true, Some(value));
             builder.mark_as_log_pdf_term(obs);
             obs_nodes.push(obs);
         }
@@ -264,7 +255,7 @@ mod tests {
 
         let mut obs_nodes = Vec::new();
         for &value in &observations {
-            let obs = builder.add_random_variable(Distribution::Poisson { rate }, true, Some(value));
+            let obs = builder.add_random_variable(DistributionKind::Poisson, vec![rate], true, Some(value));
             builder.mark_as_log_pdf_term(obs);
             obs_nodes.push(obs);
         }

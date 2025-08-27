@@ -2,6 +2,10 @@
 
 use super::{DistInfo, ValueDistribution};
 use crate::api::values::TrackedValue;
+use crate::distributions::{
+    BernoulliFamily, BinomialFamily, CategoricalFamily, DiscreteUniformFamily, GeometricFamily, NegativeBinomialFamily,
+    PoissonFamily,
+};
 use aleator_core::Distribution;
 use aleator_core::math::log_gamma;
 use fastrand::Rng;
@@ -23,6 +27,8 @@ impl Bernoulli {
 }
 
 impl ValueDistribution for Bernoulli {
+    type Family = BernoulliFamily;
+
     fn sample(&self, rng: &mut Rng) -> TrackedValue {
         let p = self.p.as_f64();
         let sample = if rng.f64() < p { 1.0 } else { 0.0 };
@@ -119,6 +125,8 @@ impl Categorical {
 }
 
 impl ValueDistribution for Categorical {
+    type Family = CategoricalFamily;
+
     fn sample(&self, rng: &mut Rng) -> TrackedValue {
         let u = rng.f64();
 
@@ -225,6 +233,8 @@ impl Binomial {
 }
 
 impl ValueDistribution for Binomial {
+    type Family = BinomialFamily;
+
     fn sample(&self, rng: &mut Rng) -> TrackedValue {
         let n = self.n.as_f64() as u32;
         let p = self.p.as_f64();
@@ -302,6 +312,8 @@ impl Geometric {
 }
 
 impl ValueDistribution for Geometric {
+    type Family = GeometricFamily;
+
     fn sample(&self, rng: &mut Rng) -> TrackedValue {
         let p = self.p.as_f64();
 
@@ -363,6 +375,8 @@ impl DiscreteUniform {
 }
 
 impl ValueDistribution for DiscreteUniform {
+    type Family = DiscreteUniformFamily;
+
     fn sample(&self, rng: &mut Rng) -> TrackedValue {
         let min = self.min.as_f64() as i32;
         let max = self.max.as_f64() as i32;
@@ -426,6 +440,8 @@ impl NegativeBinomial {
 }
 
 impl ValueDistribution for NegativeBinomial {
+    type Family = NegativeBinomialFamily;
+
     fn sample(&self, rng: &mut Rng) -> TrackedValue {
         let r = self.r.as_f64();
         let p = self.p.as_f64();
@@ -516,6 +532,8 @@ impl Poisson {
 }
 
 impl ValueDistribution for Poisson {
+    type Family = PoissonFamily;
+
     fn sample(&self, rng: &mut Rng) -> TrackedValue {
         let lambda = self.lambda.as_f64();
 
