@@ -632,6 +632,9 @@ impl GradientContext {
         // Create constant node for observed value
         let x_node = builder.add_constant(value);
 
+        // IMPORTANT: Mark this value as observed data to prevent marginalization
+        builder.mark_as_observed(x_node);
+
         // Create log-pdf operation using the new OpType variants
         let logpdf_op = match dist_type {
             "Normal" => OpType::NormalLogPdf,
@@ -943,8 +946,15 @@ impl GradientContext {
                             })
                             .collect();
 
-                        // Add values as constants
-                        let value_nodes: Vec<NodeId> = values.iter().map(|&v| builder.add_constant(v)).collect();
+                        // Add values as constants and mark them as observed
+                        let value_nodes: Vec<NodeId> = values
+                            .iter()
+                            .map(|&v| {
+                                let node = builder.add_constant(v);
+                                builder.mark_as_observed(node);
+                                node
+                            })
+                            .collect();
 
                         // Create batch observation operation
                         let dist_type = info.type_name;
@@ -984,7 +994,14 @@ impl GradientContext {
                                 })
                                 .collect();
 
-                            let value_nodes: Vec<NodeId> = values.iter().map(|&v| builder.add_constant(v)).collect();
+                            let value_nodes: Vec<NodeId> = values
+                                .iter()
+                                .map(|&v| {
+                                    let node = builder.add_constant(v);
+                                    builder.mark_as_observed(node);
+                                    node
+                                })
+                                .collect();
 
                             let dist_type = info.type_name;
                             let batch_op = match dist_type {

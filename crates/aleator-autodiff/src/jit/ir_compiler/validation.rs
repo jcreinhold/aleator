@@ -101,48 +101,57 @@ fn validate_operation(op: &OpType, inputs: &[crate::infrastructure::ir::NodeId])
 /// Check if an operation is supported by the JIT compiler.
 fn is_supported_operation(op: &OpType) -> bool {
     use OpType::{
-        Abs, Add, BernoulliLogPmf, BetaBatchLogPdf, BetaLogPdf, BinomialLogPmf, CategoricalLogPmf, CauchyLogPdf, Cos,
-        Div, Exp, ExponentialBatchLogPdf, ExponentialLogPdf, GammaBatchLogPdf, GammaLogPdf, GeometricLogPmf,
-        HalfCauchyLogPdf, Inv, InverseGammaLogPdf, LaplaceLogPdf, Log, LogisticLogPdf, LognormalLogPdf, Max, Min, Mul,
-        MulAdd, Neg, NegativeBinomialLogPmf, NormalBatchLogPdf, NormalLogPdf, PoissonLogPmf, Pow, Sin, Sqrt,
-        StudentTLogPdf, Sub, Tan, UniformBatchLogPdf, UniformLogPdf,
+        Abs, Add, Atan2, BernoulliLogPmf, BernoulliMarginalLogProb, BetaBatchLogPdf, BetaBinomialLogPmf,
+        BetaGeometricLogPmf, BetaLogPdf, BinomialLogPmf, CategoricalLogPmf, CauchyLogPdf, ChiSquareLogPdf, Copysign,
+        Cos, DiscreteUniformLogPmf, Div, Exp, ExponentialBatchLogPdf, ExponentialLogPdf, FDistributionLogPdf, Factor,
+        GammaBatchLogPdf, GammaLogPdf, GammaPoissonMarginalLogPmf, GeometricLogPmf, HalfCauchyLogPdf, Inv,
+        InverseGammaLogPdf, LaplaceLogPdf, Log, LogGamma, LogisticLogPdf, LognormalLogPdf, Max, Min, Mul, MulAdd,
+        MultinomialLogPmf, Neg, NegativeBinomialLogPmf, NormalBatchLogPdf, NormalLogPdf, PoissonLogPmf, Pow, Sin, Sqrt,
+        StudentTLogPdf, StudentTMarginalLogPdf, Sub, Tan, UniformBatchLogPdf, UniformLogPdf, WeibullLogPdf,
     };
 
     #[allow(clippy::match_same_arms)]
     match op {
         // Unary operations
-        Neg | Exp | Log | Sqrt | Inv | Sin | Cos | Tan | Abs => true,
+        Neg | Exp | Log | Sqrt | Inv | Sin | Cos | Tan | Abs | LogGamma => true,
 
         // Binary operations
-        Add | Sub | Mul | Div | Pow | Max | Min => true,
+        Add | Sub | Mul | Div | Pow | Max | Min | Atan2 | Copysign => true,
 
         // Ternary operations
         MulAdd => true,
 
-        // Distribution operations
-        NormalLogPdf
-        | BetaLogPdf
-        | GammaLogPdf
-        | UniformLogPdf
-        | ExponentialLogPdf
-        | InverseGammaLogPdf
-        | HalfCauchyLogPdf
-        | LaplaceLogPdf
-        | CauchyLogPdf
-        | StudentTLogPdf
-        | LogisticLogPdf
-        | LognormalLogPdf
-        | BernoulliLogPmf
+        // Continuous distribution operations
+        NormalLogPdf | BetaLogPdf | GammaLogPdf | UniformLogPdf | ExponentialLogPdf | InverseGammaLogPdf
+        | HalfCauchyLogPdf | LaplaceLogPdf | CauchyLogPdf | StudentTLogPdf | LogisticLogPdf | LognormalLogPdf
+        | ChiSquareLogPdf | FDistributionLogPdf | WeibullLogPdf => true,
+
+        // Discrete distribution operations
+        BernoulliLogPmf
         | BinomialLogPmf
         | CategoricalLogPmf
+        | DiscreteUniformLogPmf
         | GeometricLogPmf
         | NegativeBinomialLogPmf
         | PoissonLogPmf => true,
 
+        // Marginalized distribution operations
+        BetaBinomialLogPmf
+        | GammaPoissonMarginalLogPmf
+        | BetaGeometricLogPmf
+        | BernoulliMarginalLogProb
+        | StudentTMarginalLogPdf => true,
+
         // Batch distribution operations
         NormalBatchLogPdf | BetaBatchLogPdf | GammaBatchLogPdf | UniformBatchLogPdf | ExponentialBatchLogPdf => true,
 
-        // Currently unsupported operations
+        // Special operations
+        Factor => true,
+
+        // Currently unsupported operations (require vector support)
+        MultinomialLogPmf => false,
+
+        // Catch-all for any new operations not explicitly handled
         _ => false,
     }
 }

@@ -31,11 +31,12 @@ pub use continuous::{
 };
 
 // Re-export discrete distribution types
-pub use discrete::{Bernoulli, Binomial, Categorical, DiscreteUniform, Geometric, NegativeBinomial};
+pub use discrete::{Bernoulli, Binomial, Categorical, DiscreteUniform, Geometric, NegativeBinomial, Poisson};
 
 // Re-export discrete distribution factory functions
 pub use discrete::{
-    bernoulli, binomial, categorical, discrete_uniform, fair_coin, geometric, negative_binomial, uniform_categorical,
+    bernoulli, binomial, categorical, discrete_uniform, fair_coin, geometric, negative_binomial, poisson,
+    uniform_categorical,
 };
 
 /// Trait for distributions that work with Value types.

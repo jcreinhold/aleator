@@ -435,16 +435,15 @@ impl Program<aleator_autodiff::GradientContext> for GammaPoissonModel {
     type Output = ();
 
     fn run(&self, ctx: &mut aleator_autodiff::GradientContext) -> Result<(), ContextError> {
-        use aleator_autodiff::api::distributions::{gamma, normal};
+        use aleator_autodiff::api::distributions::{gamma, poisson};
 
         // Prior: λ ~ Gamma(α, β)
         let lambda = ctx.sample("lambda", &gamma(self.alpha_prior, self.beta_prior))?;
 
-        // Likelihood: approximate Poisson with Normal for continuous autodiff
-        // Poisson(λ) ≈ N(λ, √λ) - this breaks exact conjugacy but should be close
-        let std = lambda.sqrt();
+        // Likelihood: x₁, ..., xₙ ~ Poisson(λ)
+        // The marginalization will handle the Gamma-Poisson conjugacy
         for (i, &obs) in self.observations.iter().enumerate() {
-            ctx.observe(format!("obs_{i}"), &normal(lambda, std), f64::from(obs))?;
+            ctx.observe(format!("obs_{i}"), &poisson(lambda), f64::from(obs))?;
         }
 
         Ok(())

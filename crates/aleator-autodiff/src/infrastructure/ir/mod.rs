@@ -96,6 +96,8 @@ pub struct Graph {
     num_parameters: usize,
     /// Next available node ID (monotonically increasing).
     next_id: usize,
+    /// Nodes that represent observed data (not to be marginalized).
+    observed_nodes: FxHashSet<NodeId>,
 
     /// Debug names for nodes (only in debug builds for development convenience)
     #[cfg(debug_assertions)]
@@ -118,6 +120,7 @@ impl Graph {
             pattern: ComputationPattern::default(),
             num_parameters: 0,
             next_id: 0,
+            observed_nodes: FxHashSet::default(),
             #[cfg(debug_assertions)]
             debug_names: FxHashMap::default(),
             #[allow(deprecated)]
@@ -266,6 +269,17 @@ impl Graph {
         if !self.outputs.contains(&id) {
             self.outputs.push(id);
         }
+    }
+
+    /// Mark a node as observed data.
+    /// Observed data should not be marginalized during optimization.
+    pub fn mark_observed(&mut self, id: NodeId) {
+        self.observed_nodes.insert(id);
+    }
+
+    /// Check if a node is marked as observed data.
+    pub fn is_observed(&self, id: NodeId) -> bool {
+        self.observed_nodes.contains(&id)
     }
 
     /// Get a node by ID.
@@ -741,6 +755,12 @@ impl GraphBuilder {
     /// Use this for probabilistic models where multiple log PDFs are summed.
     pub fn mark_as_log_pdf_term(&mut self, id: NodeId) {
         self.graph.add_log_pdf_term(id);
+    }
+
+    /// Mark a node as observed data.
+    /// Observed data should not be marginalized during optimization.
+    pub fn mark_as_observed(&mut self, id: NodeId) {
+        self.graph.mark_observed(id);
     }
 
     /// Build the final graph.

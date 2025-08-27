@@ -499,6 +499,83 @@ pub fn negative_binomial(r: impl Into<TrackedValue>, p: impl Into<TrackedValue>)
     NegativeBinomial::new(r, p)
 }
 
+/// Poisson distribution with rate parameter λ.
+///
+/// The Poisson distribution models the number of events occurring in a fixed interval.
+#[derive(Clone, Debug)]
+pub struct Poisson {
+    /// Rate parameter (λ > 0)
+    pub lambda: TrackedValue,
+}
+
+impl Poisson {
+    /// Create a new Poisson distribution.
+    pub fn new(lambda: impl Into<TrackedValue>) -> Self {
+        Self { lambda: lambda.into() }
+    }
+}
+
+impl ValueDistribution for Poisson {
+    fn sample(&self, rng: &mut Rng) -> TrackedValue {
+        let lambda = self.lambda.as_f64();
+
+        // Simple Poisson sampling using inverse transform method
+        let mut k = 0.0;
+        let mut p = 1.0;
+        let l = (-lambda).exp();
+
+        loop {
+            p *= rng.f64();
+            if p <= l {
+                break;
+            }
+            k += 1.0;
+        }
+
+        TrackedValue::immediate(k)
+    }
+
+    fn log_prob(&self, value: TrackedValue) -> TrackedValue {
+        if value.is_immediate() && self.lambda.is_immediate() {
+            // Immediate computation
+            let k = value.as_f64();
+            let lambda = self.lambda.as_f64();
+
+            // Check for invalid values
+            if k < 0.0 || k.floor() != k || lambda <= 0.0 {
+                return TrackedValue::immediate(f64::NEG_INFINITY);
+            }
+
+            // log P(X = k) = k * log(λ) - λ - log(k!)
+            let log_factorial_k = log_gamma(k + 1.0);
+            let log_prob = k.mul_add(lambda.ln(), -lambda) - log_factorial_k;
+
+            TrackedValue::immediate(log_prob)
+        } else {
+            // Graph-based computation
+            // log P(X = k) = k * log(λ) - λ - log(k!)
+            let log_lambda = self.lambda.ln();
+            let k_log_lambda = value * log_lambda;
+
+            // For factorial, we use log_gamma(k + 1)
+            let k_plus_one = value + TrackedValue::immediate(1.0);
+            let log_factorial_k = k_plus_one.log_gamma();
+
+            // Combine terms: k * log(λ) - λ - log(k!)
+            k_log_lambda - self.lambda - log_factorial_k
+        }
+    }
+
+    fn dist_info(&self) -> DistInfo {
+        DistInfo::new("Poisson", vec![self.lambda])
+    }
+}
+
+/// Factory function for creating a Poisson distribution.
+pub fn poisson(lambda: impl Into<TrackedValue>) -> Poisson {
+    Poisson::new(lambda)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

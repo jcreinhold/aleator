@@ -120,7 +120,7 @@ impl MarginalizationCompiler {
 
     /// Determine if an opportunity should be marginalized.
     fn should_marginalize(&self, opportunity: &MarginalizationOpportunity) -> bool {
-        match opportunity.complexity {
+        let should_marginalize = match opportunity.complexity {
             MarginalizationComplexity::Trivial => true,
             MarginalizationComplexity::Moderate => opportunity.pattern.is_some(),
             MarginalizationComplexity::Expensive => {
@@ -128,7 +128,24 @@ impl MarginalizationCompiler {
                 opportunity.pattern.is_some()
             }
             MarginalizationComplexity::Intractable => false,
+        };
+
+        if should_marginalize {
+            tracing::debug!(
+                "Will marginalize node {:?} with complexity {:?} and pattern {:?}",
+                opportunity.discrete_node,
+                opportunity.complexity,
+                opportunity.pattern
+            );
+        } else {
+            tracing::debug!(
+                "Skipping marginalization of node {:?} with complexity {:?}",
+                opportunity.discrete_node,
+                opportunity.complexity
+            );
         }
+
+        should_marginalize
     }
 
     /// Transform a marginalization opportunity into a new node.
