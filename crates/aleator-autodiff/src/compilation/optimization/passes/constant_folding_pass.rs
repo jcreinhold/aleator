@@ -3,7 +3,7 @@
 //! This pass evaluates operations with constant inputs at compile time.
 
 use super::OptimizationPass;
-use crate::infrastructure::ir::{Expr, Graph, MathOp, Node, NodeId, OpType};
+use crate::infrastructure::ir::{Expr, Graph, NodeId};
 use fxhash::FxHashMap;
 
 /// Optimization pass that evaluates constant expressions at compile time.
@@ -26,13 +26,13 @@ impl OptimizationPass for ConstantFoldingPass {
         let mut const_cache = FxHashMap::default();
 
         // Collect nodes to process (avoid borrowing issues)
-        let nodes: Vec<_> = graph.nodes().map(|(id, n)| (id, n.clone())).collect();
+        let node_ids: Vec<_> = graph.nodes().map(|(id, _)| id).collect();
 
         // Evaluate all constants
-        for (node_id, node) in nodes {
-            if let Some(value) = self.try_evaluate_node(graph, node_id, &node, &mut const_cache) {
+        for node_id in node_ids {
+            if let Some(value) = self.try_evaluate_node(graph, node_id, &mut const_cache) {
                 // Replace operation with constant
-                graph.update_node_in_place(node_id, Node::Constant(value));
+                graph.update_expr_in_place(node_id, Expr::Constant(value), vec![]);
                 const_cache.insert(node_id, value);
                 changed = true;
             }
@@ -48,7 +48,6 @@ impl ConstantFoldingPass {
         &self,
         graph: &Graph,
         node_id: NodeId,
-        node: &Node,
         const_cache: &mut FxHashMap<NodeId, f64>,
     ) -> Option<f64> {
         // Check cache first
@@ -56,12 +55,16 @@ impl ConstantFoldingPass {
             return Some(value);
         }
 
-        match node {
-            Node::Constant(v) => {
+        let expr = graph.get_expr(node_id)?;
+
+        match expr {
+            Expr::Constant(v) => {
                 const_cache.insert(node_id, *v);
                 Some(*v)
             }
-            Node::Computation { expression, inputs } => {
+            _ => {
+                let inputs = graph.get_inputs(node_id);
+
                 // Try to evaluate all inputs as constants
                 let const_inputs: Option<Vec<f64>> = inputs
                     .iter()
@@ -69,14 +72,13 @@ impl ConstantFoldingPass {
                     .collect();
 
                 if let Some(values) = const_inputs {
-                    let result = self.evaluate_expression(expression, &values)?;
+                    let result = self.evaluate_expression(expr, &values)?;
                     const_cache.insert(node_id, result);
                     Some(result)
                 } else {
                     None
                 }
             }
-            _ => None,
         }
     }
 
@@ -91,67 +93,58 @@ impl ConstantFoldingPass {
             return Some(value);
         }
 
-        if let Some(node) = graph.get_node(node_id) {
-            self.try_evaluate_node(graph, node_id, node, const_cache)
-        } else {
-            None
-        }
+        self.try_evaluate_node(graph, node_id, const_cache)
     }
 
     /// Evaluate an expression with constant inputs.
-    fn evaluate_expression(&self, computation: &Expr, inputs: &[f64]) -> Option<f64> {
-        // Only evaluate math operations
-        let Expr::Math(math_op) = computation else {
-            return None;
-        };
-
-        match (math_op, inputs) {
+    fn evaluate_expression(&self, expr: &Expr, inputs: &[f64]) -> Option<f64> {
+        match (expr, inputs) {
             // Unary operations
-            (MathOp::Neg, &[x]) => Some(-x),
-            (MathOp::Abs, &[x]) => Some(x.abs()),
-            (MathOp::Exp, &[x]) => Some(x.exp()),
-            (MathOp::Exp2, &[x]) => Some(x.exp2()),
-            (MathOp::ExpM1, &[x]) => Some(x.exp_m1()),
-            (MathOp::Log, &[x]) if x > 0.0 => Some(x.ln()),
-            (MathOp::Log2, &[x]) if x > 0.0 => Some(x.log2()),
-            (MathOp::Log10, &[x]) if x > 0.0 => Some(x.log10()),
-            (MathOp::Ln1p, &[x]) if x > -1.0 => Some(x.ln_1p()),
-            (MathOp::Sqrt, &[x]) if x >= 0.0 => Some(x.sqrt()),
-            (MathOp::Cbrt, &[x]) => Some(x.cbrt()),
-            (MathOp::Inv, &[x]) if x != 0.0 => Some(1.0 / x),
-            (MathOp::Signum, &[x]) => Some(if x > 0.0 {
+            (Expr::Neg, &[x]) => Some(-x),
+            (Expr::Abs, &[x]) => Some(x.abs()),
+            (Expr::Exp, &[x]) => Some(x.exp()),
+            (Expr::Exp2, &[x]) => Some(x.exp2()),
+            (Expr::ExpM1, &[x]) => Some(x.exp_m1()),
+            (Expr::Log, &[x]) if x > 0.0 => Some(x.ln()),
+            (Expr::Log2, &[x]) if x > 0.0 => Some(x.log2()),
+            (Expr::Log10, &[x]) if x > 0.0 => Some(x.log10()),
+            (Expr::Ln1p, &[x]) if x > -1.0 => Some(x.ln_1p()),
+            (Expr::Sqrt, &[x]) if x >= 0.0 => Some(x.sqrt()),
+            (Expr::Cbrt, &[x]) => Some(x.cbrt()),
+            (Expr::Inv, &[x]) if x != 0.0 => Some(1.0 / x),
+            (Expr::Signum, &[x]) => Some(if x > 0.0 {
                 1.0
             } else if x < 0.0 {
                 -1.0
             } else {
                 0.0
             }),
-            (MathOp::Sin, &[x]) => Some(x.sin()),
-            (MathOp::Cos, &[x]) => Some(x.cos()),
-            (MathOp::Tan, &[x]) => Some(x.tan()),
-            (MathOp::Sinh, &[x]) => Some(x.sinh()),
-            (MathOp::Cosh, &[x]) => Some(x.cosh()),
-            (MathOp::Tanh, &[x]) => Some(x.tanh()),
-            (MathOp::Floor, &[x]) => Some(x.floor()),
-            (MathOp::Ceil, &[x]) => Some(x.ceil()),
-            (MathOp::Round, &[x]) => Some(x.round()),
-            (MathOp::Trunc, &[x]) => Some(x.trunc()),
-            (MathOp::Fract, &[x]) => Some(x.fract()),
-            (MathOp::Sigmoid, &[x]) => Some(1.0 / (1.0 + (-x).exp())),
+            (Expr::Sin, &[x]) => Some(x.sin()),
+            (Expr::Cos, &[x]) => Some(x.cos()),
+            (Expr::Tan, &[x]) => Some(x.tan()),
+            (Expr::Sinh, &[x]) => Some(x.sinh()),
+            (Expr::Cosh, &[x]) => Some(x.cosh()),
+            (Expr::Tanh, &[x]) => Some(x.tanh()),
+            (Expr::Floor, &[x]) => Some(x.floor()),
+            (Expr::Ceil, &[x]) => Some(x.ceil()),
+            (Expr::Round, &[x]) => Some(x.round()),
+            (Expr::Trunc, &[x]) => Some(x.trunc()),
+            (Expr::Fract, &[x]) => Some(x.fract()),
+            (Expr::Sigmoid, &[x]) => Some(1.0 / (1.0 + (-x).exp())),
 
             // Binary operations
-            (MathOp::Add, &[x, y]) => Some(x + y),
-            (MathOp::Sub, &[x, y]) => Some(x - y),
-            (MathOp::Mul, &[x, y]) => Some(x * y),
-            (MathOp::Div, &[x, y]) if y != 0.0 => Some(x / y),
-            (MathOp::Pow, &[x, y]) => Some(x.powf(y)),
-            (MathOp::Max, &[x, y]) => Some(x.max(y)),
-            (MathOp::Min, &[x, y]) => Some(x.min(y)),
-            (MathOp::Atan2, &[y, x]) => Some(y.atan2(x)),
-            (MathOp::Copysign, &[x, y]) => Some(x.copysign(y)),
+            (Expr::Add, &[x, y]) => Some(x + y),
+            (Expr::Sub, &[x, y]) => Some(x - y),
+            (Expr::Mul, &[x, y]) => Some(x * y),
+            (Expr::Div, &[x, y]) if y != 0.0 => Some(x / y),
+            (Expr::Pow, &[x, y]) => Some(x.powf(y)),
+            (Expr::Max, &[x, y]) => Some(x.max(y)),
+            (Expr::Min, &[x, y]) => Some(x.min(y)),
+            (Expr::Atan2, &[y, x]) => Some(y.atan2(x)),
+            (Expr::Copysign, &[x, y]) => Some(x.copysign(y)),
 
             // Ternary operations
-            (MathOp::MulAdd, &[x, y, z]) => Some(x.mul_add(y, z)),
+            (Expr::MulAdd, &[x, y, z]) => Some(x.mul_add(y, z)),
 
             _ => None, // Can't evaluate or invalid inputs
         }
@@ -170,7 +163,7 @@ mod tests {
         // Create 2 + 3
         let a = builder.add_constant(2.0);
         let b = builder.add_constant(3.0);
-        let sum = builder.add_expression(OpType::Add, vec![a, b]);
+        let sum = builder.add_expression(Expr::Add, vec![a, b]);
         builder.mark_as_direct_output(sum);
 
         let mut graph = builder.build().unwrap();
@@ -182,7 +175,7 @@ mod tests {
 
         // The sum node should now be a constant
         match graph.get_node(sum) {
-            Some(Node::Constant(v)) => {
+            Some(Expr::Constant(v)) => {
                 assert_eq!(*v, 5.0, "2 + 3 should equal 5");
             }
             _ => panic!("Sum should be folded to constant"),
@@ -196,9 +189,9 @@ mod tests {
         // Create (2 + 3) * 4
         let a = builder.add_constant(2.0);
         let b = builder.add_constant(3.0);
-        let sum = builder.add_expression(OpType::Add, vec![a, b]);
+        let sum = builder.add_expression(Expr::Add, vec![a, b]);
         let c = builder.add_constant(4.0);
-        let product = builder.add_expression(OpType::Mul, vec![sum, c]);
+        let product = builder.add_expression(Expr::Mul, vec![sum, c]);
         builder.mark_as_direct_output(product);
 
         let mut graph = builder.build().unwrap();
@@ -210,7 +203,7 @@ mod tests {
 
         // Both operations should be folded
         match graph.get_node(product) {
-            Some(Node::Constant(v)) => {
+            Some(Expr::Constant(v)) => {
                 assert_eq!(*v, 20.0, "(2 + 3) * 4 should equal 20");
             }
             _ => panic!("Product should be folded to constant"),
@@ -225,8 +218,8 @@ mod tests {
         let param = builder.add_parameter(0, crate::infrastructure::ir::Constraint::Unconstrained);
         let a = builder.add_constant(2.0);
         let b = builder.add_constant(3.0);
-        let const_sum = builder.add_expression(OpType::Add, vec![a, b]);
-        let final_sum = builder.add_expression(OpType::Add, vec![param, const_sum]);
+        let const_sum = builder.add_expression(Expr::Add, vec![a, b]);
+        let final_sum = builder.add_expression(Expr::Add, vec![param, const_sum]);
         builder.mark_as_direct_output(final_sum);
 
         let mut graph = builder.build().unwrap();
@@ -237,20 +230,14 @@ mod tests {
         assert!(changed, "Should fold constants");
 
         // The const_sum should be folded but not the final sum
-        match graph.get_node(const_sum) {
-            Some(Node::Constant(v)) => {
+        match graph.get_expr(const_sum) {
+            Some(Expr::Constant(v)) => {
                 assert_eq!(*v, 5.0, "2 + 3 should be folded to 5");
             }
             _ => panic!("Constant sum should be folded"),
         }
 
         // Final sum should still be an operation
-        assert!(matches!(
-            graph.get_node(final_sum),
-            Some(Node::Computation {
-                expression: Expr::Math(MathOp::Add),
-                ..
-            })
-        ));
+        assert!(matches!(graph.get_expr(final_sum), Some(Expr::Add)));
     }
 }

@@ -21,7 +21,7 @@ use aleator_core::{ContextError, IntoAddress, Program};
 use super::distributions::ValueDistribution;
 use super::errors::AutodiffError;
 use super::values::{TrackedValue, TrackedValueImpl};
-use crate::infrastructure::ir::{Constraint, NodeId, OpType};
+use crate::infrastructure::ir::{Constraint, Expr, NodeId};
 use crate::infrastructure::ir::{Graph, GraphBuilder};
 
 /// Execution mode for the gradient context.
@@ -322,7 +322,7 @@ impl GradientContext {
                         TrackedValueImpl::Immediate(v) => builder.add_constant(v),
                         TrackedValueImpl::Node(id) => id,
                     };
-                    let result = builder.add_expression(OpType::Mul, vec![left_id, right_id]);
+                    let result = builder.add_expression(Expr::Mul, vec![left_id, right_id]);
                     Ok(TrackedValue::node(result))
                 } else {
                     Err(AutodiffError::Trace("No graph builder in recording mode".to_string()))
@@ -353,7 +353,7 @@ impl GradientContext {
                         TrackedValueImpl::Immediate(v) => builder.add_constant(v),
                         TrackedValueImpl::Node(id) => id,
                     };
-                    let result = builder.add_expression(OpType::Add, vec![left_id, right_id]);
+                    let result = builder.add_expression(Expr::Add, vec![left_id, right_id]);
                     Ok(TrackedValue::node(result))
                 } else {
                     Err(AutodiffError::Trace("No graph builder in recording mode".to_string()))
@@ -410,11 +410,11 @@ impl GradientContext {
                     // Create log-pdf operation using the new OpType variants
                     let dist_type = info.type_name;
                     let logpdf_op = match dist_type {
-                        "Normal" => OpType::NormalLogPdf,
-                        "Gamma" => OpType::GammaLogPdf,
-                        "Beta" => OpType::BetaLogPdf,
-                        "Uniform" => OpType::UniformLogPdf,
-                        "Exponential" => OpType::ExponentialLogPdf,
+                        "Normal" => Expr::NormalLogPdf,
+                        "Gamma" => Expr::GammaLogPdf,
+                        "Beta" => Expr::BetaLogPdf,
+                        "Uniform" => Expr::UniformLogPdf,
+                        "Exponential" => Expr::ExponentialLogPdf,
                         _ => {
                             return Err(AutodiffError::Trace(format!("Unknown distribution type: {dist_type}")));
                         }
@@ -555,25 +555,25 @@ impl GradientContext {
 
         // Create log-pdf operation using the new OpType variants
         let logpdf_op = match dist_type {
-            "Normal" => OpType::NormalLogPdf,
-            "Gamma" => OpType::GammaLogPdf,
-            "Beta" => OpType::BetaLogPdf,
-            "Uniform" => OpType::UniformLogPdf,
-            "Exponential" => OpType::ExponentialLogPdf,
-            "InverseGamma" => OpType::InverseGammaLogPdf,
-            "HalfCauchy" => OpType::HalfCauchyLogPdf,
-            "Laplace" => OpType::LaplaceLogPdf,
-            "Cauchy" => OpType::CauchyLogPdf,
-            "StudentT" => OpType::StudentTLogPdf,
-            "Logistic" => OpType::LogisticLogPdf,
-            "Lognormal" => OpType::LognormalLogPdf,
-            "Bernoulli" => OpType::BernoulliLogPmf,
-            "Binomial" => OpType::BinomialLogPmf,
-            "Categorical" => OpType::CategoricalLogPmf,
-            "DiscreteUniform" => OpType::DiscreteUniformLogPmf,
-            "Geometric" => OpType::GeometricLogPmf,
-            "NegativeBinomial" => OpType::NegativeBinomialLogPmf,
-            "Poisson" => OpType::PoissonLogPmf,
+            "Normal" => Expr::NormalLogPdf,
+            "Gamma" => Expr::GammaLogPdf,
+            "Beta" => Expr::BetaLogPdf,
+            "Uniform" => Expr::UniformLogPdf,
+            "Exponential" => Expr::ExponentialLogPdf,
+            "InverseGamma" => Expr::InverseGammaLogPdf,
+            "HalfCauchy" => Expr::HalfCauchyLogPdf,
+            "Laplace" => Expr::LaplaceLogPdf,
+            "Cauchy" => Expr::CauchyLogPdf,
+            "StudentT" => Expr::StudentTLogPdf,
+            "Logistic" => Expr::LogisticLogPdf,
+            "Lognormal" => Expr::LognormalLogPdf,
+            "Bernoulli" => Expr::BernoulliLogPmf,
+            "Binomial" => Expr::BinomialLogPmf,
+            "Categorical" => Expr::CategoricalLogPmf,
+            "DiscreteUniform" => Expr::DiscreteUniformLogPmf,
+            "Geometric" => Expr::GeometricLogPmf,
+            "NegativeBinomial" => Expr::NegativeBinomialLogPmf,
+            "Poisson" => Expr::PoissonLogPmf,
             _ => {
                 return Err(ContextError::Custom(format!(
                     "Unsupported distribution type: {dist_type}"
@@ -592,7 +592,7 @@ impl GradientContext {
                 let half = builder.add_constant(0.5);
                 inputs.push(half);
             }
-            _ if inputs.len() == 1 && logpdf_op == OpType::NormalLogPdf => {
+            _ if inputs.len() == 1 && logpdf_op == Expr::NormalLogPdf => {
                 // Default Normal prior with mean=0, std=1
                 let mean = builder.add_constant(0.0);
                 let std = builder.add_constant(1.0);
@@ -635,27 +635,27 @@ impl GradientContext {
         // IMPORTANT: Mark this value as observed data to prevent marginalization
         builder.mark_as_observed(x_node);
 
-        // Create log-pdf operation using the new OpType variants
+        // Create log-pdf operation using the new Expr variants
         let logpdf_op = match dist_type {
-            "Normal" => OpType::NormalLogPdf,
-            "Gamma" => OpType::GammaLogPdf,
-            "Beta" => OpType::BetaLogPdf,
-            "Uniform" => OpType::UniformLogPdf,
-            "Exponential" => OpType::ExponentialLogPdf,
-            "InverseGamma" => OpType::InverseGammaLogPdf,
-            "HalfCauchy" => OpType::HalfCauchyLogPdf,
-            "Laplace" => OpType::LaplaceLogPdf,
-            "Cauchy" => OpType::CauchyLogPdf,
-            "StudentT" => OpType::StudentTLogPdf,
-            "Logistic" => OpType::LogisticLogPdf,
-            "Lognormal" => OpType::LognormalLogPdf,
-            "Bernoulli" => OpType::BernoulliLogPmf,
-            "Binomial" => OpType::BinomialLogPmf,
-            "Categorical" => OpType::CategoricalLogPmf,
-            "DiscreteUniform" => OpType::DiscreteUniformLogPmf,
-            "Geometric" => OpType::GeometricLogPmf,
-            "NegativeBinomial" => OpType::NegativeBinomialLogPmf,
-            "Poisson" => OpType::PoissonLogPmf,
+            "Normal" => Expr::NormalLogPdf,
+            "Gamma" => Expr::GammaLogPdf,
+            "Beta" => Expr::BetaLogPdf,
+            "Uniform" => Expr::UniformLogPdf,
+            "Exponential" => Expr::ExponentialLogPdf,
+            "InverseGamma" => Expr::InverseGammaLogPdf,
+            "HalfCauchy" => Expr::HalfCauchyLogPdf,
+            "Laplace" => Expr::LaplaceLogPdf,
+            "Cauchy" => Expr::CauchyLogPdf,
+            "StudentT" => Expr::StudentTLogPdf,
+            "Logistic" => Expr::LogisticLogPdf,
+            "Lognormal" => Expr::LognormalLogPdf,
+            "Bernoulli" => Expr::BernoulliLogPmf,
+            "Binomial" => Expr::BinomialLogPmf,
+            "Categorical" => Expr::CategoricalLogPmf,
+            "DiscreteUniform" => Expr::DiscreteUniformLogPmf,
+            "Geometric" => Expr::GeometricLogPmf,
+            "NegativeBinomial" => Expr::NegativeBinomialLogPmf,
+            "Poisson" => Expr::PoissonLogPmf,
             _ => {
                 return Err(ContextError::Custom(format!(
                     "Unsupported distribution type: {dist_type}"
@@ -959,11 +959,11 @@ impl GradientContext {
                         // Create batch observation operation
                         let dist_type = info.type_name;
                         let batch_op = match dist_type {
-                            "Normal" => OpType::NormalBatchLogPdf,
-                            "Gamma" => OpType::GammaBatchLogPdf,
-                            "Beta" => OpType::BetaBatchLogPdf,
-                            "Uniform" => OpType::UniformBatchLogPdf,
-                            "Exponential" => OpType::ExponentialBatchLogPdf,
+                            "Normal" => Expr::NormalBatchLogPdf,
+                            "Gamma" => Expr::GammaBatchLogPdf,
+                            "Beta" => Expr::BetaBatchLogPdf,
+                            "Uniform" => Expr::UniformBatchLogPdf,
+                            "Exponential" => Expr::ExponentialBatchLogPdf,
                             _ => {
                                 return Err(ContextError::InvalidState(format!(
                                     "Batch observations not supported for distribution: {dist_type}"
@@ -1005,11 +1005,11 @@ impl GradientContext {
 
                             let dist_type = info.type_name;
                             let batch_op = match dist_type {
-                                "Normal" => OpType::NormalBatchLogPdf,
-                                "Gamma" => OpType::GammaBatchLogPdf,
-                                "Beta" => OpType::BetaBatchLogPdf,
-                                "Uniform" => OpType::UniformBatchLogPdf,
-                                "Exponential" => OpType::ExponentialBatchLogPdf,
+                                "Normal" => Expr::NormalBatchLogPdf,
+                                "Gamma" => Expr::GammaBatchLogPdf,
+                                "Beta" => Expr::BetaBatchLogPdf,
+                                "Uniform" => Expr::UniformBatchLogPdf,
+                                "Exponential" => Expr::ExponentialBatchLogPdf,
                                 _ => {
                                     return Err(ContextError::InvalidState(format!(
                                         "Batch observations not supported for distribution: {dist_type}"
@@ -1082,12 +1082,12 @@ impl GradientContext {
                             // For immediate values, add as a constant contribution
                             // This will be included in the total log prob during graph evaluation
                             let const_node = builder.add_constant(val);
-                            builder.add_expression(OpType::Factor, vec![const_node]);
+                            builder.add_expression(Expr::Factor, vec![const_node]);
                         }
                         TrackedValueImpl::Node(id) => {
                             // For computed values, add the factor operation
                             // This preserves the gradient flow through the computation
-                            builder.add_expression(OpType::Factor, vec![id]);
+                            builder.add_expression(Expr::Factor, vec![id]);
                         }
                     }
                     Ok(())

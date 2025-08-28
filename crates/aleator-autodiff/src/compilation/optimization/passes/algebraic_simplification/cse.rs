@@ -8,7 +8,7 @@ use std::hash::Hash;
 use tracing::debug;
 
 use super::super::OptimizationPass;
-use crate::infrastructure::ir::{Expr, Graph, Node, NodeId, OpType};
+use crate::infrastructure::ir::{Expr, Graph, NodeId};
 
 /// A canonical representation of an expression for CSE.
 #[derive(Debug, Clone, Hash, Eq, PartialEq)]
@@ -16,7 +16,8 @@ enum Expression {
     /// A constant value (using bit representation for exact equality)
     Constant(u64),
     /// An operation with canonicalized inputs
-    Operation { op: OpType, inputs: Vec<NodeId> },
+    /// We store the string representation of the expression for hashing
+    Operation { expr_str: String, inputs: Vec<NodeId> },
     /// A parameter reference
     Parameter(usize),
 }
@@ -77,8 +78,8 @@ impl CommonSubexpressionEliminator {
         // Check if this node is directly used by any distribution operation
         if let Some(dependents) = graph.get_dependents(node_id) {
             for &dep_id in dependents {
-                if let Some(Node::Computation { expression, .. }) = graph.get_node(dep_id)
-                    && Self::is_distribution_operation(expression)
+                if let Some(expr) = graph.get_expr(dep_id)
+                    && Self::is_distribution_operation(expr)
                 {
                     return true;
                 }
@@ -99,12 +100,10 @@ impl CommonSubexpressionEliminator {
         };
 
         for node_id in order {
-            if let Some(node) = graph.get_node(node_id) {
+            if let Some(expr) = graph.get_expr(node_id) {
                 // Skip distribution operations - they represent distinct observations
                 // even if they have the same inputs (e.g., multiple samples from same distribution)
-                if let Node::Computation { expression, .. } = node
-                    && Self::is_distribution_operation(expression)
-                {
+                if Self::is_distribution_operation(expr) {
                     continue;
                 }
 
@@ -115,10 +114,10 @@ impl CommonSubexpressionEliminator {
                     continue;
                 }
 
-                let expr = self.node_to_expression(node);
+                let canonical_expr = self.node_to_expression(node_id, graph, expr);
 
                 // Check if we've seen this expression before
-                if let Some(&existing_id) = self.expression_map.get(&expr) {
+                if let Some(&existing_id) = self.expression_map.get(&canonical_expr) {
                     // Found a duplicate!
                     if existing_id != node_id {
                         #[cfg(debug_assertions)]
@@ -140,51 +139,46 @@ impl CommonSubexpressionEliminator {
                     }
                 } else {
                     // First occurrence of this expression
-                    self.expression_map.insert(expr, node_id);
+                    self.expression_map.insert(canonical_expr, node_id);
                 }
             }
         }
     }
 
     /// Convert a node to its canonical expression representation.
-    fn node_to_expression(&self, node: &Node) -> Expression {
-        match node {
-            Node::Parameter { index, .. } => Expression::Parameter(*index),
-            Node::Constant(value) => {
+    fn node_to_expression(&self, node_id: NodeId, graph: &Graph, expr: &Expr) -> Expression {
+        match expr {
+            Expr::Parameter { index, .. } => Expression::Parameter(*index),
+            Expr::Constant(value) => {
                 // Use bit representation for exact floating-point equality
                 Expression::Constant(value.to_bits())
             }
-            Node::Computation { expression, inputs } => {
-                // For CSE, we need to handle the computation as an expression
-                // Convert computation to OpType for backward compatibility with expression hashing
-                if let Some(op) = expression.to_op_type() {
-                    // Canonicalize inputs by following replacements
-                    let canonical_inputs: Vec<NodeId> = inputs.iter().map(|&id| self.get_canonical_id(id)).collect();
-
-                    // For commutative operations, sort inputs for canonical form
-                    let canonical_inputs = if Self::is_commutative(&op) {
-                        let mut sorted = canonical_inputs;
-                        sorted.sort_by_key(|id| id.0);
-                        sorted
-                    } else {
-                        canonical_inputs
-                    };
-
-                    Expression::Operation {
-                        op,
-                        inputs: canonical_inputs,
-                    }
-                } else {
-                    // For computations that don't map to OpType (shouldn't happen in practice),
-                    // create a unique expression to prevent CSE
-                    Expression::Constant(std::ptr::addr_of!(node) as usize as u64)
-                }
-            }
-            Node::RandomVariable { .. } => {
+            Expr::RandomVariable { .. } => {
                 // RandomVariable nodes are not eligible for CSE
                 // They represent unique probabilistic entities
                 // Use a unique constant that changes each time to avoid CSE
-                Expression::Constant(std::ptr::addr_of!(node) as usize as u64)
+                Expression::Constant(node_id.0 as u64)
+            }
+            _ => {
+                // All other expressions are operations
+                let inputs = graph.get_inputs(node_id);
+
+                // Canonicalize inputs by following replacements
+                let canonical_inputs: Vec<NodeId> = inputs.iter().map(|&id| self.get_canonical_id(id)).collect();
+
+                // For commutative operations, sort inputs for canonical form
+                let canonical_inputs = if Self::is_commutative(expr) {
+                    let mut sorted = canonical_inputs;
+                    sorted.sort_by_key(|id| id.0);
+                    sorted
+                } else {
+                    canonical_inputs
+                };
+
+                Expression::Operation {
+                    expr_str: format!("{:?}", expr),
+                    inputs: canonical_inputs,
+                }
             }
         }
     }
@@ -193,7 +187,7 @@ impl CommonSubexpressionEliminator {
     fn get_canonical_id(&self, id: NodeId) -> NodeId {
         // Follow the chain of replacements to find the ultimate canonical node
         let mut current = id;
-        let mut visited = std::collections::HashSet::new();
+        let mut visited = fxhash::FxHashSet::default();
 
         while let Some(&replacement) = self.replacements.get(&current) {
             // Detect cycles in replacement chain (shouldn't happen but let's be safe)
@@ -208,35 +202,28 @@ impl CommonSubexpressionEliminator {
     }
 
     /// Check if an operation is commutative.
-    fn is_commutative(op: &OpType) -> bool {
-        matches!(op, OpType::Add | OpType::Mul | OpType::Max | OpType::Min)
+    fn is_commutative(expr: &Expr) -> bool {
+        matches!(expr, Expr::Add | Expr::Mul | Expr::Max | Expr::Min)
     }
 
     /// Check if an operation is a distribution operation (log PDF/PMF).
     /// These represent distinct observations and shouldn't be merged by CSE.
     fn is_distribution_operation(computation: &Expr) -> bool {
-        use crate::infrastructure::ir::Expr;
-        matches!(computation, Expr::LogDensity { .. } | Expr::BatchLogDensity { .. })
-    }
-
-    /// Check if an operation is a distribution operation (log PDF/PMF) for OpType.
-    /// Legacy method for compatibility.
-    fn is_distribution_operation_legacy(op: &OpType) -> bool {
         matches!(
-            op,
-            OpType::NormalLogPdf
-                | OpType::BetaLogPdf
-                | OpType::GammaLogPdf
-                | OpType::UniformLogPdf
-                | OpType::ExponentialLogPdf
-                | OpType::BernoulliLogPmf
-                | OpType::BinomialLogPmf
-                | OpType::CategoricalLogPmf
-                | OpType::NormalBatchLogPdf
-                | OpType::BetaBatchLogPdf
-                | OpType::GammaBatchLogPdf
-                | OpType::UniformBatchLogPdf
-                | OpType::ExponentialBatchLogPdf
+            computation,
+            Expr::NormalLogPdf
+                | Expr::BetaLogPdf
+                | Expr::GammaLogPdf
+                | Expr::UniformLogPdf
+                | Expr::ExponentialLogPdf
+                | Expr::BernoulliLogPmf
+                | Expr::BinomialLogPmf
+                | Expr::CategoricalLogPmf
+                | Expr::NormalBatchLogPdf
+                | Expr::BetaBatchLogPdf
+                | Expr::GammaBatchLogPdf
+                | Expr::UniformBatchLogPdf
+                | Expr::ExponentialBatchLogPdf
         )
     }
 
@@ -245,36 +232,34 @@ impl CommonSubexpressionEliminator {
         // First, update all operation inputs to use canonical nodes
         // We need to collect the updates first, then apply them
         let mut updates = Vec::new();
-        for (id, node) in graph.nodes() {
+        for (id, _) in graph.nodes().collect::<Vec<_>>() {
             // Update ALL nodes, including those marked for removal
             // This is critical: nodes marked for removal might still be referenced
             // by other nodes, so we must update their inputs to canonical IDs first
-            if let Node::Computation { computation, inputs } = node {
+            let inputs = graph.get_inputs(id);
+            if !inputs.is_empty() {
                 let canonical_inputs: Vec<_> = inputs.iter().map(|&input| self.get_canonical_id(input)).collect();
 
                 // Only update if inputs changed
-                if canonical_inputs != *inputs {
-                    updates.push((
-                        id,
-                        Node::Computation {
-                            computation: computation.clone(),
-                            inputs: canonical_inputs,
-                        },
-                    ));
+                if canonical_inputs != inputs {
+                    updates.push((id, canonical_inputs));
                 }
             }
         }
 
-        // Apply updates using the new update_node_in_place method
-        for (id, new_node) in updates {
-            graph.update_node_in_place(id, new_node);
+        // Apply updates by recreating nodes with new inputs
+        for (id, new_inputs) in updates {
+            if let Some(expr) = graph.get_expr(id).cloned() {
+                // Update the expression with new inputs
+                graph.update_expr_in_place(id, expr, new_inputs);
+            }
         }
 
         // Validate that we haven't created any broken references before removing nodes
         #[cfg(debug_assertions)]
         {
-            for (id, node) in graph.nodes() {
-                for &input_id in node.inputs() {
+            for (id, _) in graph.nodes() {
+                for &input_id in graph.get_inputs(id) {
                     // Check if this input is going to be removed
                     if self.replacements.contains_key(&input_id) {
                         let canonical_id = self.get_canonical_id(input_id);
@@ -364,13 +349,13 @@ mod tests {
         let one = builder.add_constant(1.0);
 
         // First x + 1
-        let expr1 = builder.add_expression(OpType::Add, vec![x, one]);
+        let expr1 = builder.add_expression(Expr::Add, vec![x, one]);
 
         // Second x + 1 (duplicate)
-        let expr2 = builder.add_expression(OpType::Add, vec![x, one]);
+        let expr2 = builder.add_expression(Expr::Add, vec![x, one]);
 
         // Add them together
-        let _y = builder.add_expression(OpType::Add, vec![expr1, expr2]);
+        let _y = builder.add_expression(Expr::Add, vec![expr1, expr2]);
 
         let mut graph = builder.build().unwrap();
         let initial_nodes = graph.nodes().count();
@@ -393,12 +378,12 @@ mod tests {
         let b = builder.add_parameter(1, Constraint::Unconstrained);
 
         // a + b
-        let expr1 = builder.add_expression(OpType::Add, vec![a, b]);
+        let expr1 = builder.add_expression(Expr::Add, vec![a, b]);
 
         // b + a (should be recognized as duplicate due to commutativity)
-        let expr2 = builder.add_expression(OpType::Add, vec![b, a]);
+        let expr2 = builder.add_expression(Expr::Add, vec![b, a]);
 
-        let _y = builder.add_expression(OpType::Add, vec![expr1, expr2]);
+        let _y = builder.add_expression(Expr::Add, vec![expr1, expr2]);
 
         let mut graph = builder.build().unwrap();
 
@@ -418,9 +403,9 @@ mod tests {
         let x = builder.add_parameter(0, Constraint::Unconstrained);
         let one = builder.add_constant(1.0);
 
-        let x_plus_1 = builder.add_expression(OpType::Add, vec![x, one]);
-        let x_minus_1 = builder.add_expression(OpType::Sub, vec![x, one]);
-        let _y = builder.add_expression(OpType::Mul, vec![x_plus_1, x_minus_1]);
+        let x_plus_1 = builder.add_expression(Expr::Add, vec![x, one]);
+        let x_minus_1 = builder.add_expression(Expr::Sub, vec![x, one]);
+        let _y = builder.add_expression(Expr::Mul, vec![x_plus_1, x_minus_1]);
 
         let mut graph = builder.build().unwrap();
         let initial_nodes = graph.nodes().count();

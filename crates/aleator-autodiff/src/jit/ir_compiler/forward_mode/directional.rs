@@ -18,7 +18,7 @@ use tracing::{debug, trace};
 use super::super::distributions;
 use super::super::math::{emit_cos_approx, emit_exp_approx, emit_log_approx, emit_sin_approx};
 use super::constraints::apply_constraints_forward;
-use crate::infrastructure::ir::{Expr, Graph, Node, NodeId, OpType};
+use crate::infrastructure::ir::{Expr, Graph, NodeId};
 use crate::jit::native_bridge::NativeFunctionIds;
 
 /// Compute a single directional derivative for the given seed.
@@ -76,42 +76,36 @@ pub fn compute_directional_derivative(
 
     // Step 3: Process nodes in topological order
     for &node_id in ordered_nodes {
-        match graph.get_node(node_id).unwrap() {
-            Node::Parameter { .. } => {
+        let expr = graph.get_expr(node_id).unwrap();
+        match expr {
+            Expr::Parameter { .. } => {
                 // Already handled above
             }
-            Node::Constant(val) => {
+            Expr::Constant(val) => {
                 values.insert(node_id, builder.ins().f64const(*val));
                 derivatives.insert(node_id, builder.ins().f64const(0.0));
             }
-            Node::Computation { expression, inputs } => {
-                #[cfg(debug_assertions)]
-                {
-                    let debug_name = graph.format_node_debug(node_id);
-                    trace!(
-                        "Computing forward mode for {} with expression {:?}",
-                        debug_name, expression
-                    );
-                }
-                #[cfg(not(debug_assertions))]
-                trace!("Computing forward mode for node {:?} with op {:?}", node_id, op);
-
-                let (value, derivative) = emit_operation_forward(
-                    builder,
-                    expression,
-                    inputs,
-                    &values,
-                    &derivatives,
-                    module,
-                    native_functions,
-                );
-                values.insert(node_id, value);
-                derivatives.insert(node_id, derivative);
-            }
-            Node::RandomVariable { .. } => {
+            Expr::RandomVariable { .. } => {
                 // RandomVariable nodes should be converted to operations
                 // by optimization passes before reaching JIT compilation
                 panic!("RandomVariable nodes should not appear during JIT compilation");
+            }
+            _ => {
+                // All other expressions are operations
+                let inputs = graph.get_inputs(node_id);
+
+                #[cfg(debug_assertions)]
+                {
+                    let debug_name = graph.format_node_debug(node_id);
+                    trace!("Computing forward mode for {} with expression {:?}", debug_name, expr);
+                }
+                #[cfg(not(debug_assertions))]
+                trace!("Computing forward mode for node {:?} with expr {:?}", node_id, expr);
+
+                let (value, derivative) =
+                    emit_operation_forward(builder, expr, &inputs, &values, &derivatives, module, native_functions);
+                values.insert(node_id, value);
+                derivatives.insert(node_id, derivative);
             }
         }
     }
@@ -167,7 +161,7 @@ fn emit_operation_forward(
     _native_functions: Option<&NativeFunctionIds>,
 ) -> (Value, Value) {
     match expr {
-        OpType::Add => {
+        Expr::Add => {
             let x = values[&inputs[0]];
             let y = values[&inputs[1]];
             let dx = derivatives[&inputs[0]];
@@ -175,7 +169,7 @@ fn emit_operation_forward(
 
             (builder.ins().fadd(x, y), builder.ins().fadd(dx, dy))
         }
-        OpType::Sub => {
+        Expr::Sub => {
             let x = values[&inputs[0]];
             let y = values[&inputs[1]];
             let dx = derivatives[&inputs[0]];
@@ -186,7 +180,7 @@ fn emit_operation_forward(
 
             (builder.ins().fsub(x, y), builder.ins().fsub(dx, dy))
         }
-        OpType::Mul => {
+        Expr::Mul => {
             let x = values[&inputs[0]];
             let y = values[&inputs[1]];
             let dx = derivatives[&inputs[0]];
@@ -200,7 +194,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::Div => {
+        Expr::Div => {
             let x = values[&inputs[0]];
             let y = values[&inputs[1]];
             let dx = derivatives[&inputs[0]];
@@ -216,13 +210,13 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::Neg => {
+        Expr::Neg => {
             let x = values[&inputs[0]];
             let dx = derivatives[&inputs[0]];
 
             (builder.ins().fneg(x), builder.ins().fneg(dx))
         }
-        OpType::Exp => {
+        Expr::Exp => {
             let x = values[&inputs[0]];
             let dx = derivatives[&inputs[0]];
 
@@ -232,7 +226,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::Log => {
+        Expr::Log => {
             let x = values[&inputs[0]];
             let dx = derivatives[&inputs[0]];
 
@@ -242,7 +236,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::Sqrt => {
+        Expr::Sqrt => {
             let x = values[&inputs[0]];
             let dx = derivatives[&inputs[0]];
 
@@ -254,7 +248,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::Sin => {
+        Expr::Sin => {
             let x = values[&inputs[0]];
             let dx = derivatives[&inputs[0]];
 
@@ -265,7 +259,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::Cos => {
+        Expr::Cos => {
             let x = values[&inputs[0]];
             let dx = derivatives[&inputs[0]];
 
@@ -277,7 +271,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::Pow => {
+        Expr::Pow => {
             let x = values[&inputs[0]];
             let y = values[&inputs[1]];
             let dx = derivatives[&inputs[0]];
@@ -297,7 +291,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::Max => {
+        Expr::Max => {
             let x = values[&inputs[0]];
             let y = values[&inputs[1]];
             let dx = derivatives[&inputs[0]];
@@ -313,7 +307,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::Min => {
+        Expr::Min => {
             let x = values[&inputs[0]];
             let y = values[&inputs[1]];
             let dx = derivatives[&inputs[0]];
@@ -328,7 +322,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::Atan2 => {
+        Expr::Atan2 => {
             let y = values[&inputs[0]]; // Note: atan2(y, x) convention
             let x = values[&inputs[1]];
             let dy = derivatives[&inputs[0]];
@@ -360,7 +354,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::Copysign => {
+        Expr::Copysign => {
             let x = values[&inputs[0]];
             let y = values[&inputs[1]];
             let dx = derivatives[&inputs[0]];
@@ -384,7 +378,7 @@ fn emit_operation_forward(
         }
 
         // Ternary operations
-        OpType::MulAdd => {
+        Expr::MulAdd => {
             // MulAdd(a, b, c) = a * b + c (fused multiply-add)
             let a = values[&inputs[0]];
             let b = values[&inputs[1]];
@@ -407,7 +401,7 @@ fn emit_operation_forward(
         }
 
         // Additional unary math operations
-        OpType::Inv => {
+        Expr::Inv => {
             let x = values[&inputs[0]];
             let dx = derivatives[&inputs[0]];
 
@@ -422,7 +416,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::Abs => {
+        Expr::Abs => {
             let x = values[&inputs[0]];
             let dx = derivatives[&inputs[0]];
 
@@ -444,7 +438,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::LogGamma => {
+        Expr::LogGamma => {
             let x = values[&inputs[0]];
             let dx = derivatives[&inputs[0]];
 
@@ -460,7 +454,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::Sigmoid => {
+        Expr::Sigmoid => {
             let x = values[&inputs[0]];
             let dx = derivatives[&inputs[0]];
 
@@ -477,7 +471,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::Digamma => {
+        Expr::Digamma => {
             let x = values[&inputs[0]];
             let dx = derivatives[&inputs[0]];
 
@@ -492,7 +486,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::Tan => {
+        Expr::Tan => {
             let x = values[&inputs[0]];
             let dx = derivatives[&inputs[0]];
 
@@ -510,7 +504,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::Tanh => {
+        Expr::Tanh => {
             let x = values[&inputs[0]];
             let dx = derivatives[&inputs[0]];
 
@@ -527,7 +521,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::Exp2 => {
+        Expr::Exp2 => {
             let x = values[&inputs[0]];
             let dx = derivatives[&inputs[0]];
 
@@ -542,7 +536,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::ExpM1 => {
+        Expr::ExpM1 => {
             let x = values[&inputs[0]];
             let dx = derivatives[&inputs[0]];
 
@@ -558,7 +552,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::Log2 => {
+        Expr::Log2 => {
             let x = values[&inputs[0]];
             let dx = derivatives[&inputs[0]];
 
@@ -573,7 +567,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::Log10 => {
+        Expr::Log10 => {
             let x = values[&inputs[0]];
             let dx = derivatives[&inputs[0]];
 
@@ -588,7 +582,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::Ln1p => {
+        Expr::Ln1p => {
             let x = values[&inputs[0]];
             let dx = derivatives[&inputs[0]];
 
@@ -604,7 +598,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::Cbrt => {
+        Expr::Cbrt => {
             let x = values[&inputs[0]];
             let dx = derivatives[&inputs[0]];
 
@@ -635,7 +629,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::Signum => {
+        Expr::Signum => {
             let x = values[&inputs[0]];
 
             // Value: sign(x) = { -1 if x < 0, 0 if x = 0, 1 if x > 0 }
@@ -655,7 +649,7 @@ fn emit_operation_forward(
         }
 
         // Distribution operations
-        OpType::NormalLogPdf => {
+        Expr::NormalLogPdf => {
             let x = values[&inputs[0]];
             let mean = values[&inputs[1]];
             let std = values[&inputs[2]];
@@ -678,7 +672,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::ExponentialLogPdf => {
+        Expr::ExponentialLogPdf => {
             let x = values[&inputs[0]];
             let rate = values[&inputs[1]];
             let dx = derivatives[&inputs[0]];
@@ -693,7 +687,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::GammaLogPdf => {
+        Expr::GammaLogPdf => {
             let x = values[&inputs[0]];
             let shape = values[&inputs[1]];
             let rate = values[&inputs[2]];
@@ -713,7 +707,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::BetaLogPdf => {
+        Expr::BetaLogPdf => {
             let x = values[&inputs[0]];
             let alpha = values[&inputs[1]];
             let beta = values[&inputs[2]];
@@ -733,7 +727,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::UniformLogPdf => {
+        Expr::UniformLogPdf => {
             let x = values[&inputs[0]];
             let low = values[&inputs[1]];
             let high = values[&inputs[2]];
@@ -753,7 +747,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::BernoulliLogPmf => {
+        Expr::BernoulliLogPmf => {
             let x = values[&inputs[0]];
             let p = values[&inputs[1]];
             let dx = derivatives[&inputs[0]];
@@ -771,7 +765,7 @@ fn emit_operation_forward(
         }
 
         // Additional continuous distributions
-        OpType::CauchyLogPdf => {
+        Expr::CauchyLogPdf => {
             let x = values[&inputs[0]];
             let location = values[&inputs[1]];
             let scale = values[&inputs[2]];
@@ -791,7 +785,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::ChiSquareLogPdf => {
+        Expr::ChiSquareLogPdf => {
             let x = values[&inputs[0]];
             let df = values[&inputs[1]];
             let dx = derivatives[&inputs[0]];
@@ -806,7 +800,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::FDistributionLogPdf => {
+        Expr::FDistributionLogPdf => {
             let x = values[&inputs[0]];
             let d1 = values[&inputs[1]];
             let d2 = values[&inputs[2]];
@@ -826,7 +820,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::HalfCauchyLogPdf => {
+        Expr::HalfCauchyLogPdf => {
             let x = values[&inputs[0]];
             let scale = values[&inputs[1]];
             let dx = derivatives[&inputs[0]];
@@ -841,7 +835,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::InverseGammaLogPdf => {
+        Expr::InverseGammaLogPdf => {
             let x = values[&inputs[0]];
             let shape = values[&inputs[1]];
             let scale = values[&inputs[2]];
@@ -861,7 +855,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::LaplaceLogPdf => {
+        Expr::LaplaceLogPdf => {
             let x = values[&inputs[0]];
             let location = values[&inputs[1]];
             let scale = values[&inputs[2]];
@@ -881,7 +875,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::LogisticLogPdf => {
+        Expr::LogisticLogPdf => {
             let x = values[&inputs[0]];
             let location = values[&inputs[1]];
             let scale = values[&inputs[2]];
@@ -901,7 +895,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::LognormalLogPdf => {
+        Expr::LognormalLogPdf => {
             let x = values[&inputs[0]];
             let mu = values[&inputs[1]];
             let sigma = values[&inputs[2]];
@@ -921,7 +915,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::StudentTLogPdf => {
+        Expr::StudentTLogPdf => {
             let x = values[&inputs[0]];
             let df = values[&inputs[1]];
             let location = values[&inputs[2]];
@@ -945,7 +939,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::WeibullLogPdf => {
+        Expr::WeibullLogPdf => {
             let x = values[&inputs[0]];
             let shape = values[&inputs[1]];
             let scale = values[&inputs[2]];
@@ -967,7 +961,7 @@ fn emit_operation_forward(
         }
 
         // Discrete distributions
-        OpType::BinomialLogPmf => {
+        Expr::BinomialLogPmf => {
             let k = values[&inputs[0]];
             let n = values[&inputs[1]];
             let p = values[&inputs[2]];
@@ -986,7 +980,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::CategoricalLogPmf => {
+        Expr::CategoricalLogPmf => {
             // Categorical has variable number of probability inputs
             if inputs.len() < 2 {
                 (builder.ins().f64const(f64::NEG_INFINITY), builder.ins().f64const(0.0))
@@ -1011,7 +1005,7 @@ fn emit_operation_forward(
                 (value, deriv)
             }
         }
-        OpType::DiscreteUniformLogPmf => {
+        Expr::DiscreteUniformLogPmf => {
             let x = values[&inputs[0]];
             let low = values[&inputs[1]];
             let high = values[&inputs[2]];
@@ -1031,7 +1025,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::GeometricLogPmf => {
+        Expr::GeometricLogPmf => {
             let k = values[&inputs[0]];
             let p = values[&inputs[1]];
             let dk = derivatives[&inputs[0]];
@@ -1046,7 +1040,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::MultinomialLogPmf => {
+        Expr::MultinomialLogPmf => {
             // Multinomial has variable number of count and probability inputs
             // inputs: [k1, k2, ..., kn, n, p1, p2, ..., pn]
             if inputs.len() < 3 || inputs.len() % 2 == 0 {
@@ -1076,7 +1070,7 @@ fn emit_operation_forward(
                 (value, deriv)
             }
         }
-        OpType::NegativeBinomialLogPmf => {
+        Expr::NegativeBinomialLogPmf => {
             let k = values[&inputs[0]];
             let r = values[&inputs[1]];
             let p = values[&inputs[2]];
@@ -1096,7 +1090,7 @@ fn emit_operation_forward(
 
             (value, deriv)
         }
-        OpType::PoissonLogPmf => {
+        Expr::PoissonLogPmf => {
             let k = values[&inputs[0]];
             let lambda = values[&inputs[1]];
             let dk = derivatives[&inputs[0]];
@@ -1113,7 +1107,7 @@ fn emit_operation_forward(
         }
 
         // Batch operations using sufficient statistics
-        OpType::NormalBatchLogPdf => {
+        Expr::NormalBatchLogPdf => {
             // inputs: [x1, x2, ..., xn, mean, std]
             // Batch log PDF = -n/2 * log(2π) - n * log(σ) - 1/(2σ²) * Σ(xi - μ)²
             if inputs.len() < 3 {
@@ -1211,7 +1205,7 @@ fn emit_operation_forward(
                 (value, deriv)
             }
         }
-        OpType::GammaBatchLogPdf => {
+        Expr::GammaBatchLogPdf => {
             // inputs: [x1, x2, ..., xn, shape, rate]
             // Batch log PDF = n*(α*log(β) - log(Γ(α))) + (α-1)*Σlog(xi) - β*Σxi
             if inputs.len() < 3 {
@@ -1293,7 +1287,7 @@ fn emit_operation_forward(
                 (value, deriv)
             }
         }
-        OpType::BetaBatchLogPdf => {
+        Expr::BetaBatchLogPdf => {
             // inputs: [x1, x2, ..., xn, alpha, beta]
             // Batch log PDF = n*log(B(α,β)) + (α-1)*Σlog(xi) + (β-1)*Σlog(1-xi)
             if inputs.len() < 3 {
@@ -1382,7 +1376,7 @@ fn emit_operation_forward(
                 (value, deriv)
             }
         }
-        OpType::UniformBatchLogPdf => {
+        Expr::UniformBatchLogPdf => {
             // inputs: [x1, x2, ..., xn, low, high]
             // Batch log PDF = -n * log(high - low) if all xi in [low, high], else -∞
             if inputs.len() < 3 {
@@ -1419,7 +1413,7 @@ fn emit_operation_forward(
                 (value, deriv)
             }
         }
-        OpType::ExponentialBatchLogPdf => {
+        Expr::ExponentialBatchLogPdf => {
             // inputs: [x1, x2, ..., xn, rate]
             // Batch log PDF = n*log(λ) - λ*Σxi
             if inputs.len() < 2 {

@@ -5,7 +5,7 @@
 //! at branch points, which we handle using subgradients.
 
 use super::TrackedValue;
-use crate::infrastructure::ir::OpType;
+use crate::infrastructure::ir::Expr;
 
 impl TrackedValue {
     /// Maximum of two values: max(self, other)
@@ -14,7 +14,7 @@ impl TrackedValue {
     /// Uses subgradient: gradient flows to the larger input.
     /// ∂/∂x[max(x, y)] = 1 if x > y, 0 if x < y, undefined at x = y
     pub fn max(self, other: Self) -> Self {
-        self.binary_op(other, &OpType::Max)
+        self.binary_op(other, &Expr::Max)
     }
 
     /// Minimum of two values: min(self, other)
@@ -23,7 +23,7 @@ impl TrackedValue {
     /// Uses subgradient: gradient flows to the smaller input.
     /// ∂/∂x[min(x, y)] = 1 if x < y, 0 if x > y, undefined at x = y
     pub fn min(self, other: Self) -> Self {
-        self.binary_op(other, &OpType::Min)
+        self.binary_op(other, &Expr::Min)
     }
 
     /// Clamp value to range: clamp(self, min, max)

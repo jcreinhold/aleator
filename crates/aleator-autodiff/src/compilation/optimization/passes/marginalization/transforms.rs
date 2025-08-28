@@ -9,7 +9,7 @@ use tracing::{debug, info};
 use super::analyzer::{
     ConjugatePattern, DiscreteVariableAnalyzer, MarginalizationComplexity, MarginalizationOpportunity,
 };
-use crate::infrastructure::ir::{DistributionKind, Expr, Graph, MarginalOp, Node, NodeId, OpType};
+use crate::infrastructure::ir::{Expr, Graph, NodeId};
 
 /// Performs marginalization transformations on computation graphs.
 ///
@@ -87,9 +87,14 @@ impl MarginalizationCompiler {
 
         for opportunity in sorted_opportunities {
             if self.should_marginalize(opportunity) {
-                if let Some(marginalized_node) = self.transform_opportunity(opportunity, graph) {
+                if let Some((marginalized_expr, marginalized_inputs)) = self.transform_opportunity(opportunity, graph) {
                     // Replace the discrete node with the marginalized version
-                    self.replace_discrete_node(opportunity.discrete_node, marginalized_node, graph);
+                    self.replace_discrete_node(
+                        opportunity.discrete_node,
+                        marginalized_expr,
+                        marginalized_inputs,
+                        graph,
+                    );
                     any_transformed = true;
                     self.transformation_stats.transformed_nodes += 1;
 
@@ -150,15 +155,21 @@ impl MarginalizationCompiler {
     }
 
     /// Transform a marginalization opportunity into a new node.
-    fn transform_opportunity(&mut self, opportunity: &MarginalizationOpportunity, graph: &Graph) -> Option<Node> {
+    fn transform_opportunity(
+        &mut self,
+        opportunity: &MarginalizationOpportunity,
+        graph: &Graph,
+    ) -> Option<(Expr, Vec<NodeId>)> {
         if let Some(pattern) = &opportunity.pattern {
             // Check cache first
             let cache_key = self.create_cache_key(pattern, opportunity, graph);
-            if let Some(&cached_node_id) = self.transformation_cache.get(&cache_key)
-                && let Some(cached_node) = graph.get_node(cached_node_id)
-            {
-                self.transformation_stats.cached_transformations += 1;
-                return Some(cached_node.clone());
+            if let Some(&cached_node_id) = self.transformation_cache.get(&cache_key) {
+                // Return the cached result by extracting expr and inputs
+                if let Some(cached_expr) = graph.get_expr(cached_node_id) {
+                    let cached_inputs = graph.get_inputs(cached_node_id);
+                    self.transformation_stats.cached_transformations += 1;
+                    return Some((cached_expr.clone(), cached_inputs.to_vec()));
+                }
             }
 
             // Perform analytical marginalization based on pattern
@@ -191,48 +202,33 @@ impl MarginalizationCompiler {
     /// Marginalize Beta-Binomial conjugate pair analytically.
     ///
     /// Beta(α, β) + Binomial(n, p) → BetaBinomial(α, β, n)
-    fn marginalize_beta_binomial(&mut self, beta_node: NodeId, binomial_node: NodeId, graph: &Graph) -> Option<Node> {
-        let beta = graph.get_node(beta_node)?;
-        let binomial = graph.get_node(binomial_node)?;
+    fn marginalize_beta_binomial(
+        &mut self,
+        beta_node: NodeId,
+        binomial_node: NodeId,
+        graph: &Graph,
+    ) -> Option<(Expr, Vec<NodeId>)> {
+        let beta_expr = graph.get_expr(beta_node)?;
+        let binomial_expr = graph.get_expr(binomial_node)?;
 
-        if let (
-            Node::Computation {
-                computation:
-                    Expr::LogDensity {
-                        kind: DistributionKind::Beta,
-                        ..
-                    },
-                inputs: beta_inputs,
-            },
-            Node::Computation {
-                computation:
-                    Expr::LogDensity {
-                        kind: DistributionKind::Binomial,
-                        ..
-                    },
-                inputs: binomial_inputs,
-            },
-        ) = (beta, binomial)
-            && beta_inputs.len() >= 3
-            && binomial_inputs.len() >= 3
-        {
-            // Beta(p | α, β) inputs: [p, α, β]
-            // Binomial(x | n, p) inputs: [x, n, p]
+        // Check if we have the right distribution types
+        if matches!(beta_expr, Expr::BetaLogPdf) && matches!(binomial_expr, Expr::BinomialLogPmf) {
+            let beta_inputs = graph.get_inputs(beta_node);
+            let binomial_inputs = graph.get_inputs(binomial_node);
 
-            let x = binomial_inputs[0];
-            let n = binomial_inputs[1];
-            let alpha = beta_inputs[1];
-            let beta_param = beta_inputs[2];
+            if beta_inputs.len() >= 3 && binomial_inputs.len() >= 3 {
+                // Beta(x | α, β) inputs: [x, α, β]
+                // Binomial(x | n, p) inputs: [x, n, p]
 
-            // Create BetaBinomial(x | α, β, n) marginalized distribution
-            // This is a custom operation that computes the marginalized log probability
-            let marginalized = Node::Computation {
-                computation: Expr::Marginalized(MarginalOp::BetaBinomial),
-                inputs: vec![x, alpha, beta_param, n],
-            };
+                let x = binomial_inputs[0];
+                let n = binomial_inputs[1];
+                let alpha = beta_inputs[1];
+                let beta_param = beta_inputs[2];
 
-            self.transformation_stats.beta_binomial_transforms += 1;
-            return Some(marginalized);
+                // Create BetaBinomial(x | α, β, n) marginalized distribution
+                self.transformation_stats.beta_binomial_transforms += 1;
+                return Some((Expr::BetaBinomialLogPmf, vec![x, alpha, beta_param, n]));
+            }
         }
 
         None
@@ -241,48 +237,32 @@ impl MarginalizationCompiler {
     /// Marginalize Gamma-Poisson conjugate pair analytically.
     ///
     /// Gamma(α, β) + Poisson(λ) → NegativeBinomial(α, β)
-    fn marginalize_gamma_poisson(&mut self, gamma_node: NodeId, poisson_node: NodeId, graph: &Graph) -> Option<Node> {
-        let gamma = graph.get_node(gamma_node)?;
-        let poisson = graph.get_node(poisson_node)?;
+    fn marginalize_gamma_poisson(
+        &mut self,
+        gamma_node: NodeId,
+        poisson_node: NodeId,
+        graph: &Graph,
+    ) -> Option<(Expr, Vec<NodeId>)> {
+        let gamma_expr = graph.get_expr(gamma_node)?;
+        let poisson_expr = graph.get_expr(poisson_node)?;
 
-        if let (
-            Node::Computation {
-                computation:
-                    Expr::LogDensity {
-                        kind: DistributionKind::Gamma,
-                        ..
-                    },
-                inputs: gamma_inputs,
-            },
-            Node::Computation {
-                computation:
-                    Expr::LogDensity {
-                        kind: DistributionKind::Poisson,
-                        ..
-                    },
-                inputs: poisson_inputs,
-            },
-        ) = (gamma, poisson)
-            && gamma_inputs.len() >= 3
-            && poisson_inputs.len() >= 2
-        {
-            // Gamma(λ | α, β) inputs: [λ, α, β]
-            // Poisson(x | λ) inputs: [x, λ]
+        // Check if we have the right distribution types
+        if matches!(gamma_expr, Expr::GammaLogPdf) && matches!(poisson_expr, Expr::PoissonLogPmf) {
+            let gamma_inputs = graph.get_inputs(gamma_node);
+            let poisson_inputs = graph.get_inputs(poisson_node);
 
-            let x = poisson_inputs[0];
-            let alpha = gamma_inputs[1];
-            let beta_param = gamma_inputs[2];
+            if gamma_inputs.len() >= 3 && poisson_inputs.len() >= 2 {
+                // Gamma(λ | α, β) inputs: [λ, α, β]
+                // Poisson(x | λ) inputs: [x, λ]
 
-            // Create marginalized distribution: NegativeBinomial(x | α, β)
-            // Note: This is the correct marginalization - Gamma-Poisson conjugacy
-            // results in a Negative Binomial distribution
-            let marginalized = Node::Computation {
-                computation: Expr::Marginalized(MarginalOp::GammaPoisson),
-                inputs: vec![x, alpha, beta_param],
-            };
+                let x = poisson_inputs[0];
+                let alpha = gamma_inputs[1];
+                let beta_param = gamma_inputs[2];
 
-            self.transformation_stats.gamma_poisson_transforms += 1;
-            return Some(marginalized);
+                // Create marginalized distribution: GammaPoissonMarginal(x | α, β)
+                self.transformation_stats.gamma_poisson_transforms += 1;
+                return Some((Expr::GammaPoissonMarginalLogPmf, vec![x, alpha, beta_param]));
+            }
         }
 
         None
@@ -291,43 +271,29 @@ impl MarginalizationCompiler {
     /// Marginalize Beta-Geometric conjugate pair analytically.
     ///
     /// Beta(α, β) + Geometric(p) → BetaGeometric(α, β)
-    fn marginalize_beta_geometric(&mut self, beta_node: NodeId, geometric_node: NodeId, graph: &Graph) -> Option<Node> {
-        let beta = graph.get_node(beta_node)?;
-        let geometric = graph.get_node(geometric_node)?;
+    fn marginalize_beta_geometric(
+        &mut self,
+        beta_node: NodeId,
+        geometric_node: NodeId,
+        graph: &Graph,
+    ) -> Option<(Expr, Vec<NodeId>)> {
+        let beta_expr = graph.get_expr(beta_node)?;
+        let geometric_expr = graph.get_expr(geometric_node)?;
 
-        if let (
-            Node::Computation {
-                computation:
-                    Expr::LogDensity {
-                        kind: DistributionKind::Beta,
-                        ..
-                    },
-                inputs: beta_inputs,
-            },
-            Node::Computation {
-                computation:
-                    Expr::LogDensity {
-                        kind: DistributionKind::Geometric,
-                        ..
-                    },
-                inputs: geometric_inputs,
-            },
-        ) = (beta, geometric)
-            && beta_inputs.len() >= 3
-            && geometric_inputs.len() >= 2
-        {
-            let x = geometric_inputs[0];
-            let alpha = beta_inputs[1];
-            let beta_param = beta_inputs[2];
+        // Check if we have the right distribution types
+        if matches!(beta_expr, Expr::BetaLogPdf) && matches!(geometric_expr, Expr::GeometricLogPmf) {
+            let beta_inputs = graph.get_inputs(beta_node);
+            let geometric_inputs = graph.get_inputs(geometric_node);
 
-            // Create marginalized distribution
-            let marginalized = Node::Computation {
-                computation: Expr::Marginalized(MarginalOp::BetaGeometric),
-                inputs: vec![x, alpha, beta_param],
-            };
+            if beta_inputs.len() >= 3 && geometric_inputs.len() >= 2 {
+                let x = geometric_inputs[0];
+                let alpha = beta_inputs[1];
+                let beta_param = beta_inputs[2];
 
-            self.transformation_stats.beta_geometric_transforms += 1;
-            return Some(marginalized);
+                // Create marginalized distribution
+                self.transformation_stats.beta_geometric_transforms += 1;
+                return Some((Expr::BetaGeometricLogPmf, vec![x, alpha, beta_param]));
+            }
         }
 
         None
@@ -341,39 +307,27 @@ impl MarginalizationCompiler {
         inverse_gamma_node: NodeId,
         normal_node: NodeId,
         graph: &Graph,
-    ) -> Option<Node> {
-        let inverse_gamma = graph.get_node(inverse_gamma_node)?;
-        let normal = graph.get_node(normal_node)?;
+    ) -> Option<(Expr, Vec<NodeId>)> {
+        let inverse_gamma_expr = graph.get_expr(inverse_gamma_node)?;
+        let normal_expr = graph.get_expr(normal_node)?;
 
-        if let (
-            Node::Computation {
-                op: OpType::InverseGammaLogPdf,
-                inputs: ig_inputs,
-            },
-            Node::Computation {
-                op: OpType::NormalLogPdf,
-                inputs: normal_inputs,
-            },
-        ) = (inverse_gamma, normal)
-            && ig_inputs.len() >= 3
-            && normal_inputs.len() >= 3
-        {
-            // InverseGamma: [σ², α, β]
-            // Normal: [x, μ, σ] where σ = sqrt(σ²)
-            let x = normal_inputs[0];
-            let mu = normal_inputs[1];
-            let alpha = ig_inputs[1];
-            let beta = ig_inputs[2];
+        // Check if we have the right distribution types
+        if matches!(inverse_gamma_expr, Expr::InverseGammaLogPdf) && matches!(normal_expr, Expr::NormalLogPdf) {
+            let ig_inputs = graph.get_inputs(inverse_gamma_node);
+            let normal_inputs = graph.get_inputs(normal_node);
 
-            // Create marginalized Student-t distribution
-            // StudentT(x, α, μ, β) where the JIT compiler will compute df=2α and scale=√(β/α)
-            let marginalized = Node::Computation {
-                op: OpType::StudentTMarginalLogPdf,
-                inputs: vec![x, alpha, mu, beta],
-            };
+            if ig_inputs.len() >= 3 && normal_inputs.len() >= 3 {
+                // InverseGamma: [σ², α, β]
+                // Normal: [x, μ, σ] where σ = sqrt(σ²)
+                let x = normal_inputs[0];
+                let mu = normal_inputs[1];
+                let alpha = ig_inputs[1];
+                let beta = ig_inputs[2];
 
-            self.transformation_stats.transformed_nodes += 1;
-            return Some(marginalized);
+                // Create marginalized Student-t distribution
+                self.transformation_stats.transformed_nodes += 1;
+                return Some((Expr::StudentTMarginalLogPdf, vec![x, alpha, mu, beta]));
+            }
         }
 
         None
@@ -385,62 +339,46 @@ impl MarginalizationCompiler {
     /// - Bernoulli: sum over {0, 1}
     /// - Small Binomial (n ≤ 10): sum over {0, ..., n}
     /// - Small Categorical (k ≤ 5): sum over {1, ..., k}
-    fn try_generic_marginalization(&self, opportunity: &MarginalizationOpportunity, graph: &Graph) -> Option<Node> {
+    fn try_generic_marginalization(
+        &self,
+        opportunity: &MarginalizationOpportunity,
+        graph: &Graph,
+    ) -> Option<(Expr, Vec<NodeId>)> {
         match opportunity.complexity {
             MarginalizationComplexity::Trivial => {
                 // For trivial cases, we can enumerate the support
-                let discrete_node = graph.get_node(opportunity.discrete_node)?;
+                let discrete_expr = graph.get_expr(opportunity.discrete_node)?;
+                let inputs = graph.get_inputs(opportunity.discrete_node);
 
-                match discrete_node {
-                    Node::Computation {
-                        op: OpType::BernoulliLogPmf,
-                        inputs,
-                    } if inputs.len() >= 2 => {
+                match discrete_expr {
+                    Expr::BernoulliLogPmf if inputs.len() >= 2 => {
                         // For Bernoulli marginalization: sum over x ∈ {0, 1}
                         // Create a marginalized Bernoulli node
-                        let marginalized = Node::Computation {
-                            op: OpType::BernoulliMarginalLogProb,
-                            inputs: vec![inputs[1]], // Just the p parameter
-                        };
-                        Some(marginalized)
+                        Some((Expr::BernoulliMarginalLogProb, vec![inputs[1]]))
                     }
 
-                    Node::Computation {
-                        op: OpType::BinomialLogPmf,
-                        inputs,
-                    } if inputs.len() >= 3 => {
+                    Expr::BinomialLogPmf if inputs.len() >= 3 => {
                         // Check if n is small enough for enumeration
-                        if let Some(Node::Constant(n)) = graph.get_node(inputs[1])
+                        if let Some(Expr::Constant(n)) = graph.get_expr(inputs[1])
                             && *n <= 10.0
                             && n.fract() == 0.0
                         // Ensure n is an integer
                         {
                             // For small n, we can enumerate: sum_{x=0}^n P(x|n,p)
-                            // This requires creating a custom enumeration node
                             debug!("Creating enumeration-based marginalization for Binomial with n={}", n);
 
                             // Create an enumeration node that computes the marginal
-                            let marginalized = Node::Computation {
-                                op: OpType::BinomialEnumerationMarginal,
-                                inputs: vec![inputs[1], inputs[2]], // n, p
-                            };
-                            Some(marginalized)
+                            Some((Expr::BinomialEnumerationMarginal, vec![inputs[1], inputs[2]]))
                         } else {
                             None
                         }
                     }
 
-                    Node::Computation {
-                        op: OpType::CategoricalLogPmf,
-                        inputs,
-                    } if inputs.len() >= 2 => {
+                    Expr::CategoricalLogPmf if inputs.len() >= 2 => {
                         // For small categorical, enumerate over support
-                        // Check the size of the probability vector
-                        if let Some(probs_node) = graph.get_node(inputs[1]) {
-                            // For now, only handle small categorical (≤ 5 categories)
-                            // This would require inspecting the vector size
-                            debug!("Categorical marginalization not yet implemented");
-                        }
+                        // For now, only handle small categorical (≤ 5 categories)
+                        // This would require inspecting the vector size
+                        debug!("Categorical marginalization not yet implemented");
                         None
                     }
 
@@ -452,9 +390,15 @@ impl MarginalizationCompiler {
     }
 
     /// Replace a discrete node with its marginalized version in the graph.
-    fn replace_discrete_node(&self, discrete_node: NodeId, marginalized_node: Node, graph: &mut Graph) {
+    fn replace_discrete_node(
+        &self,
+        discrete_node: NodeId,
+        marginalized_expr: Expr,
+        marginalized_inputs: Vec<NodeId>,
+        graph: &mut Graph,
+    ) {
         // Use the graph's replace_nodes method to handle all bookkeeping
-        graph.replace_nodes(&[discrete_node], marginalized_node);
+        graph.replace_nodes(&[discrete_node], marginalized_expr, marginalized_inputs);
     }
 
     /// Create a cache key for a transformation.
@@ -475,22 +419,21 @@ impl MarginalizationCompiler {
 
     /// Create a hash of the parameters involved in the transformation.
     fn hash_parameters(&self, opportunity: &MarginalizationOpportunity, graph: &Graph) -> u64 {
-        use std::collections::hash_map::DefaultHasher;
+        use fxhash::FxHasher;
         use std::hash::{Hash, Hasher};
 
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = FxHasher::default();
 
         // Hash the discrete node and its inputs
         opportunity.discrete_node.hash(&mut hasher);
 
-        if let Some(node) = graph.get_node(opportunity.discrete_node) {
-            for &input_id in node.inputs() {
-                input_id.hash(&mut hasher);
+        let inputs = graph.get_inputs(opportunity.discrete_node);
+        for &input_id in inputs.iter() {
+            input_id.hash(&mut hasher);
 
-                // Also hash constant values for more precise caching
-                if let Some(Node::Constant(value)) = graph.get_node(input_id) {
-                    value.to_bits().hash(&mut hasher);
-                }
+            // Also hash constant values for more precise caching
+            if let Some(Expr::Constant(value)) = graph.get_expr(input_id) {
+                value.to_bits().hash(&mut hasher);
             }
         }
 
@@ -504,21 +447,17 @@ impl Default for MarginalizationCompiler {
     }
 }
 
-// We need to extend OpType with marginalized distribution operations
-impl OpType {
-    /// Check if this is a marginalized distribution operation.
-    /// Future use: Prevent double-marginalization in optimization passes.
-    #[allow(dead_code)]
-    pub fn is_marginalized_distribution(&self) -> bool {
-        matches!(
-            self,
-            Self::BetaBinomialLogPmf
-                | Self::GammaPoissonMarginalLogPmf
-                | Self::BetaGeometricLogPmf
-                | Self::BernoulliMarginalLogProb
-                | Self::BinomialEnumerationMarginal
-        )
-    }
+// Helper function to check if an Expr is a marginalized distribution operation
+#[allow(dead_code)]
+pub fn is_marginalized_distribution(expr: &Expr) -> bool {
+    matches!(
+        expr,
+        Expr::BetaBinomialLogPmf
+            | Expr::GammaPoissonMarginalLogPmf
+            | Expr::BetaGeometricLogPmf
+            | Expr::BernoulliMarginalLogProb
+            | Expr::BinomialEnumerationMarginal
+    )
 }
 
 #[cfg(test)]
@@ -534,13 +473,13 @@ mod tests {
         let p = builder.add_parameter(0, Constraint::UnitInterval);
         let alpha = builder.add_constant(2.0);
         let beta_param = builder.add_constant(3.0);
-        let beta_dist = builder.add_expression(OpType::BetaLogPdf, vec![p, alpha, beta_param]);
+        let beta_dist = builder.add_expression(Expr::BetaLogPdf, vec![p, alpha, beta_param]);
         builder.mark_as_log_pdf_term(beta_dist);
 
         // Create Binomial(10, p) likelihood
         let x = builder.add_parameter(1, Constraint::Unconstrained);
         let n = builder.add_constant(10.0);
-        let binomial = builder.add_expression(OpType::BinomialLogPmf, vec![x, n, p]);
+        let binomial = builder.add_expression(Expr::BinomialLogPmf, vec![x, n, p]);
         builder.mark_as_log_pdf_term(binomial);
 
         let mut graph = builder.build().unwrap();
@@ -568,12 +507,12 @@ mod tests {
         let lambda = builder.add_parameter(0, Constraint::Positive);
         let alpha = builder.add_constant(2.0);
         let beta_param = builder.add_constant(0.5);
-        let gamma_dist = builder.add_expression(OpType::GammaLogPdf, vec![lambda, alpha, beta_param]);
+        let gamma_dist = builder.add_expression(Expr::GammaLogPdf, vec![lambda, alpha, beta_param]);
         builder.mark_as_log_pdf_term(gamma_dist);
 
         // Create Poisson(lambda) likelihood
         let x = builder.add_parameter(1, Constraint::Unconstrained);
-        let poisson = builder.add_expression(OpType::PoissonLogPmf, vec![x, lambda]);
+        let poisson = builder.add_expression(Expr::PoissonLogPmf, vec![x, lambda]);
         builder.mark_as_log_pdf_term(poisson);
 
         let mut graph = builder.build().unwrap();
@@ -601,16 +540,16 @@ mod tests {
         let p = builder.add_parameter(0, Constraint::UnitInterval);
         let alpha = builder.add_constant(2.0);
         let beta_param = builder.add_constant(3.0);
-        let beta_dist = builder.add_expression(OpType::BetaLogPdf, vec![p, alpha, beta_param]);
+        let beta_dist = builder.add_expression(Expr::BetaLogPdf, vec![p, alpha, beta_param]);
         builder.mark_as_log_pdf_term(beta_dist);
 
         let x1 = builder.add_parameter(1, Constraint::Unconstrained);
         let n = builder.add_constant(10.0);
-        let binomial1 = builder.add_expression(OpType::BinomialLogPmf, vec![x1, n, p]);
+        let binomial1 = builder.add_expression(Expr::BinomialLogPmf, vec![x1, n, p]);
         builder.mark_as_log_pdf_term(binomial1);
 
         let x2 = builder.add_parameter(2, Constraint::Unconstrained);
-        let binomial2 = builder.add_expression(OpType::BinomialLogPmf, vec![x2, n, p]);
+        let binomial2 = builder.add_expression(Expr::BinomialLogPmf, vec![x2, n, p]);
         builder.mark_as_log_pdf_term(binomial2);
 
         let mut graph = builder.build().unwrap();

@@ -27,7 +27,7 @@
 //! let y = x.sin(None).cos(None); // Creates Sin and Cos graph nodes
 //! ```
 
-use crate::infrastructure::ir::{NodeId, OpType};
+use crate::infrastructure::ir::{Expr, NodeId};
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
 // Mathematical operation modules
@@ -108,7 +108,7 @@ impl TrackedValue {
     /// This is the operation that clippy automatically optimizes expressions to.
     /// Provides better accuracy and performance than separate multiply and add operations.
     pub fn mul_add(self, a: Self, b: Self) -> Self {
-        self.ternary_op(a, b, &OpType::MulAdd)
+        self.ternary_op(a, b, &Expr::MulAdd)
     }
 
     // === Mathematical Functions ===
@@ -121,7 +121,7 @@ impl TrackedValue {
     /// # Gradient
     /// ∂/∂x[2^x] = 2^x × ln(2)
     pub fn exp2(self) -> Self {
-        self.unary_op(&OpType::Exp2)
+        self.unary_op(&Expr::Exp2)
     }
 
     /// Exponential minus 1: exp(x) - 1
@@ -132,7 +132,7 @@ impl TrackedValue {
     /// # Gradient
     /// ∂/∂x[exp(x) - 1] = exp(x)
     pub fn exp_m1(self) -> Self {
-        self.unary_op(&OpType::ExpM1)
+        self.unary_op(&Expr::ExpM1)
     }
 
     /// Base-2 logarithm: log₂(x)
@@ -146,7 +146,7 @@ impl TrackedValue {
     /// # Domain
     /// Defined for x > 0. Returns NaN for x ≤ 0.
     pub fn log2(self) -> Self {
-        self.unary_op(&OpType::Log2)
+        self.unary_op(&Expr::Log2)
     }
 
     /// Base-10 logarithm: log₁₀(x)
@@ -160,7 +160,7 @@ impl TrackedValue {
     /// # Domain
     /// Defined for x > 0. Returns NaN for x ≤ 0.
     pub fn log10(self) -> Self {
-        self.unary_op(&OpType::Log10)
+        self.unary_op(&Expr::Log10)
     }
 
     /// Natural logarithm of 1 plus x: ln(1 + x)
@@ -174,7 +174,7 @@ impl TrackedValue {
     /// # Domain
     /// Defined for x > -1. Returns NaN for x ≤ -1.
     pub fn ln_1p(self) -> Self {
-        self.unary_op(&OpType::Ln1p)
+        self.unary_op(&Expr::Ln1p)
     }
 
     /// Cube root: ∛x
@@ -184,7 +184,7 @@ impl TrackedValue {
     /// # Gradient
     /// ∂/∂x[∛x] = 1 / (3 × ∛(x²))
     pub fn cbrt(self) -> Self {
-        self.unary_op(&OpType::Cbrt)
+        self.unary_op(&Expr::Cbrt)
     }
 
     /// Hyperbolic sine: sinh(x)
@@ -195,7 +195,7 @@ impl TrackedValue {
     /// # Gradient
     /// ∂/∂x[sinh(x)] = cosh(x)
     pub fn sinh(self) -> Self {
-        self.unary_op(&OpType::Sinh)
+        self.unary_op(&Expr::Sinh)
     }
 
     /// Hyperbolic cosine: cosh(x)
@@ -206,7 +206,7 @@ impl TrackedValue {
     /// # Gradient
     /// ∂/∂x[cosh(x)] = sinh(x)
     pub fn cosh(self) -> Self {
-        self.unary_op(&OpType::Cosh)
+        self.unary_op(&Expr::Cosh)
     }
 
     /// Hyperbolic tangent: tanh(x)
@@ -217,7 +217,7 @@ impl TrackedValue {
     /// # Gradient
     /// ∂/∂x[tanh(x)] = 1 - tanh²(x)
     pub fn tanh(self) -> Self {
-        self.unary_op(&OpType::Tanh)
+        self.unary_op(&Expr::Tanh)
     }
 
     /// Floor function: ⌊x⌋
@@ -228,7 +228,7 @@ impl TrackedValue {
     /// Zero everywhere except at integer points (undefined).
     /// Treated as zero for automatic differentiation.
     pub fn floor(self) -> Self {
-        self.unary_op(&OpType::Floor)
+        self.unary_op(&Expr::Floor)
     }
 
     /// Ceiling function: ⌈x⌉
@@ -239,7 +239,7 @@ impl TrackedValue {
     /// Zero everywhere except at integer points (undefined).
     /// Treated as zero for automatic differentiation.
     pub fn ceil(self) -> Self {
-        self.unary_op(&OpType::Ceil)
+        self.unary_op(&Expr::Ceil)
     }
 
     /// Round to nearest integer: round(x)
@@ -250,7 +250,7 @@ impl TrackedValue {
     /// Zero everywhere except at half-integer points (undefined).
     /// Treated as zero for automatic differentiation.
     pub fn round(self) -> Self {
-        self.unary_op(&OpType::Round)
+        self.unary_op(&Expr::Round)
     }
 
     /// Truncate towards zero: trunc(x)
@@ -261,7 +261,7 @@ impl TrackedValue {
     /// Zero everywhere except at integer points (undefined).
     /// Treated as zero for automatic differentiation.
     pub fn trunc(self) -> Self {
-        self.unary_op(&OpType::Trunc)
+        self.unary_op(&Expr::Trunc)
     }
 
     /// Fractional part: fract(x)
@@ -272,7 +272,7 @@ impl TrackedValue {
     /// 1.0 everywhere except at integer points (undefined).
     /// Treated as 1.0 for automatic differentiation.
     pub fn fract(self) -> Self {
-        self.unary_op(&OpType::Fract)
+        self.unary_op(&Expr::Fract)
     }
 
     /// Sigmoid function: 1 / (1 + exp(-x))
@@ -283,7 +283,7 @@ impl TrackedValue {
     /// # Gradient
     /// ∂/∂x[sigmoid(x)] = sigmoid(x) × (1 - sigmoid(x))
     pub fn sigmoid(self) -> Self {
-        self.unary_op(&OpType::Sigmoid)
+        self.unary_op(&Expr::Sigmoid)
     }
 
     /// Digamma function: ψ(x) = d/dx[ln(Γ(x))]
@@ -297,7 +297,7 @@ impl TrackedValue {
     /// # Domain
     /// Defined for x > 0. Returns NaN for x ≤ 0.
     pub fn digamma(self) -> Self {
-        self.unary_op(&OpType::Digamma)
+        self.unary_op(&Expr::Digamma)
     }
 
     /// Two-argument arctangent: atan2(y, x)
@@ -309,7 +309,7 @@ impl TrackedValue {
     /// ∂/∂y[atan2(y, x)] = x / (x² + y²)
     /// ∂/∂x[atan2(y, x)] = -y / (x² + y²)
     pub fn atan2(self, x: Self) -> Self {
-        self.binary_op(x, &OpType::Atan2)
+        self.binary_op(x, &Expr::Atan2)
     }
 
     /// Copy sign: copysign(magnitude, sign)
@@ -320,18 +320,18 @@ impl TrackedValue {
     /// ∂/∂magnitude[copysign(magnitude, sign)] = sign(sign)
     /// ∂/∂sign[copysign(magnitude, sign)] = 0
     pub fn copysign(self, sign: Self) -> Self {
-        self.binary_op(sign, &OpType::Copysign)
+        self.binary_op(sign, &Expr::Copysign)
     }
 
     /// Apply a unary operation to this value.
     ///
     /// In execution mode, this applies the operation directly to the f64 value.
     /// In recording mode, this creates a new graph node with the operation.
-    pub(crate) fn unary_op(self, op: &OpType) -> Self {
+    pub(crate) fn unary_op(self, expr: &Expr) -> Self {
         match self.0 {
             TrackedValueImpl::Immediate(val) => {
                 // Execute operation directly on f64 value
-                let result = apply_unary_immediate(op, val);
+                let result = apply_unary_immediate(expr, val);
                 Self(TrackedValueImpl::Immediate(result))
             }
             TrackedValueImpl::Node(input_node) => {
@@ -340,7 +340,7 @@ impl TrackedValue {
                 THREAD_LOCAL_BUILDER.with(|tl| {
                     let mut tl_guard = tl.borrow_mut();
                     if let Some(ref mut builder) = tl_guard.as_mut() {
-                        let result_node = builder.add_expression(op.clone(), vec![input_node]);
+                        let result_node = builder.add_expression(expr.clone(), vec![input_node]);
                         Self(TrackedValueImpl::Node(result_node))
                     } else {
                         panic!("GraphBuilder required for recording mode - ensure you're inside record_program()")
@@ -353,11 +353,11 @@ impl TrackedValue {
     /// Apply a binary operation to two values.
     ///
     /// Handles mixed operations (Value + f64, f64 + Value) by converting to Value first.
-    pub(crate) fn binary_op(self, other: Self, op: &OpType) -> Self {
+    pub(crate) fn binary_op(self, other: Self, expr: &Expr) -> Self {
         match (self.0, other.0) {
             (TrackedValueImpl::Immediate(a), TrackedValueImpl::Immediate(b)) => {
                 // Execute operation directly on f64 values
-                let result = apply_binary_immediate(op, a, b);
+                let result = apply_binary_immediate(expr, a, b);
                 Self(TrackedValueImpl::Immediate(result))
             }
             (TrackedValueImpl::Node(a), TrackedValueImpl::Node(b)) => {
@@ -366,7 +366,7 @@ impl TrackedValue {
                 THREAD_LOCAL_BUILDER.with(|tl| {
                     let mut tl_guard = tl.borrow_mut();
                     if let Some(ref mut builder) = tl_guard.as_mut() {
-                        let result_node = builder.add_expression(op.clone(), vec![a, b]);
+                        let result_node = builder.add_expression(expr.clone(), vec![a, b]);
                         Self(TrackedValueImpl::Node(result_node))
                     } else {
                         panic!("GraphBuilder required for recording mode - ensure you're inside record_program()")
@@ -380,7 +380,7 @@ impl TrackedValue {
                     let mut tl_guard = tl.borrow_mut();
                     if let Some(ref mut builder) = tl_guard.as_mut() {
                         let const_node = builder.add_constant(val);
-                        let result_node = builder.add_expression(op.clone(), vec![const_node, node]);
+                        let result_node = builder.add_expression(expr.clone(), vec![const_node, node]);
                         Self(TrackedValueImpl::Node(result_node))
                     } else {
                         panic!("GraphBuilder required for mixed operations")
@@ -394,7 +394,7 @@ impl TrackedValue {
                     let mut tl_guard = tl.borrow_mut();
                     if let Some(ref mut builder) = tl_guard.as_mut() {
                         let const_node = builder.add_constant(val);
-                        let result_node = builder.add_expression(op.clone(), vec![node, const_node]);
+                        let result_node = builder.add_expression(expr.clone(), vec![node, const_node]);
                         Self(TrackedValueImpl::Node(result_node))
                     } else {
                         panic!("GraphBuilder required for mixed operations")
@@ -405,11 +405,11 @@ impl TrackedValue {
     }
 
     /// Apply a ternary operation to three values.
-    pub(crate) fn ternary_op(self, second: Self, third: Self, op: &OpType) -> Self {
+    pub(crate) fn ternary_op(self, second: Self, third: Self, expr: &Expr) -> Self {
         match (self.0, second.0, third.0) {
             (TrackedValueImpl::Immediate(a), TrackedValueImpl::Immediate(b), TrackedValueImpl::Immediate(c)) => {
                 // Execute operation directly on f64 values
-                let result = apply_ternary_immediate(op, a, b, c);
+                let result = apply_ternary_immediate(expr, a, b, c);
                 Self(TrackedValueImpl::Immediate(result))
             }
             (TrackedValueImpl::Node(a), TrackedValueImpl::Node(b), TrackedValueImpl::Node(c)) => {
@@ -418,7 +418,7 @@ impl TrackedValue {
                 THREAD_LOCAL_BUILDER.with(|tl| {
                     let mut tl_guard = tl.borrow_mut();
                     if let Some(ref mut builder) = tl_guard.as_mut() {
-                        let result_node = builder.add_expression(op.clone(), vec![a, b, c]);
+                        let result_node = builder.add_expression(expr.clone(), vec![a, b, c]);
                         Self(TrackedValueImpl::Node(result_node))
                     } else {
                         panic!("GraphBuilder required for recording mode - ensure you're inside record_program()")
@@ -436,7 +436,7 @@ impl Add for TrackedValue {
     type Output = Self;
 
     fn add(self, other: Self) -> Self {
-        self.binary_op(other, &OpType::Add)
+        self.binary_op(other, &Expr::Add)
     }
 }
 
@@ -444,7 +444,7 @@ impl Sub for TrackedValue {
     type Output = Self;
 
     fn sub(self, other: Self) -> Self {
-        self.binary_op(other, &OpType::Sub)
+        self.binary_op(other, &Expr::Sub)
     }
 }
 
@@ -452,7 +452,7 @@ impl Mul for TrackedValue {
     type Output = Self;
 
     fn mul(self, other: Self) -> Self {
-        self.binary_op(other, &OpType::Mul)
+        self.binary_op(other, &Expr::Mul)
     }
 }
 
@@ -460,7 +460,7 @@ impl Div for TrackedValue {
     type Output = Self;
 
     fn div(self, other: Self) -> Self {
-        self.binary_op(other, &OpType::Div)
+        self.binary_op(other, &Expr::Div)
     }
 }
 
@@ -468,7 +468,7 @@ impl Neg for TrackedValue {
     type Output = Self;
 
     fn neg(self) -> Self {
-        self.unary_op(&OpType::Neg)
+        self.unary_op(&Expr::Neg)
     }
 }
 
@@ -539,47 +539,47 @@ impl Div<TrackedValue> for f64 {
 }
 
 /// Apply a unary operation to an immediate f64 value.
-fn apply_unary_immediate(op: &OpType, val: f64) -> f64 {
+fn apply_unary_immediate(op: &Expr, val: f64) -> f64 {
     match op {
-        OpType::Neg => -val,
-        OpType::Exp => val.exp(),
-        OpType::Exp2 => val.exp2(),
-        OpType::ExpM1 => val.exp_m1(),
-        OpType::Log => val.ln(),
-        OpType::Log2 => val.log2(),
-        OpType::Log10 => val.log10(),
-        OpType::Ln1p => val.ln_1p(),
-        OpType::Sqrt => val.sqrt(),
-        OpType::Cbrt => val.cbrt(),
-        OpType::Inv => 1.0 / val,
-        OpType::Signum => val.signum(),
-        OpType::Sin => val.sin(),
-        OpType::Cos => val.cos(),
-        OpType::Tan => val.tan(),
-        OpType::LogGamma => aleator_core::math::log_gamma(val),
-        OpType::Abs => val.abs(),
+        Expr::Neg => -val,
+        Expr::Exp => val.exp(),
+        Expr::Exp2 => val.exp2(),
+        Expr::ExpM1 => val.exp_m1(),
+        Expr::Log => val.ln(),
+        Expr::Log2 => val.log2(),
+        Expr::Log10 => val.log10(),
+        Expr::Ln1p => val.ln_1p(),
+        Expr::Sqrt => val.sqrt(),
+        Expr::Cbrt => val.cbrt(),
+        Expr::Inv => 1.0 / val,
+        Expr::Signum => val.signum(),
+        Expr::Sin => val.sin(),
+        Expr::Cos => val.cos(),
+        Expr::Tan => val.tan(),
+        Expr::LogGamma => aleator_core::math::log_gamma(val),
+        Expr::Abs => val.abs(),
         _ => panic!("Unsupported unary operation: {op:?}"),
     }
 }
 
 /// Apply a binary operation to immediate f64 values.
-fn apply_binary_immediate(op: &OpType, a: f64, b: f64) -> f64 {
+fn apply_binary_immediate(op: &Expr, a: f64, b: f64) -> f64 {
     match op {
-        OpType::Add => a + b,
-        OpType::Sub => a - b,
-        OpType::Mul => a * b,
-        OpType::Div => a / b,
-        OpType::Pow => a.powf(b),
-        OpType::Max => a.max(b),
-        OpType::Min => a.min(b),
+        Expr::Add => a + b,
+        Expr::Sub => a - b,
+        Expr::Mul => a * b,
+        Expr::Div => a / b,
+        Expr::Pow => a.powf(b),
+        Expr::Max => a.max(b),
+        Expr::Min => a.min(b),
         _ => panic!("Unsupported binary operation: {op:?}"),
     }
 }
 
 /// Apply a ternary operation to immediate f64 values.
-fn apply_ternary_immediate(op: &OpType, a: f64, b: f64, c: f64) -> f64 {
+fn apply_ternary_immediate(op: &Expr, a: f64, b: f64, c: f64) -> f64 {
     match op {
-        OpType::MulAdd => a.mul_add(b, c), // a * b + c
+        Expr::MulAdd => a.mul_add(b, c), // a * b + c
         _ => panic!("Unsupported ternary operation: {op:?}"),
     }
 }
@@ -614,10 +614,10 @@ mod tests {
     fn test_immediate_math_functions() {
         let x = TrackedValue::immediate(2.0);
 
-        let exp_x = x.unary_op(&OpType::Exp);
+        let exp_x = x.unary_op(&Expr::Exp);
         assert!((exp_x.into_immediate() - 2.0_f64.exp()).abs() < 1e-10);
 
-        let sqrt_x = x.unary_op(&OpType::Sqrt);
+        let sqrt_x = x.unary_op(&Expr::Sqrt);
         assert!((sqrt_x.into_immediate() - 2.0_f64.sqrt()).abs() < 1e-10);
     }
 

@@ -3,7 +3,7 @@
 //! This module provides validation for operations during JIT compilation
 //! to catch errors early and provide better error messages.
 
-use crate::infrastructure::ir::{Expr, Graph, Node, OpType};
+use crate::infrastructure::ir::{Expr, Graph, NodeId};
 use thiserror::Error;
 use tracing::{debug, warn};
 
@@ -12,11 +12,11 @@ use tracing::{debug, warn};
 pub enum ValidationError {
     /// Invalid number of inputs for an operation
     #[error("Operation {op:?} expects {expected} inputs but got {actual}")]
-    InvalidInputCount { op: OpType, expected: usize, actual: usize },
+    InvalidInputCount { op: Expr, expected: usize, actual: usize },
 
     /// Invalid operation type
     #[error("Unknown or unsupported operation type: {op:?}")]
-    UnsupportedOperation { op: OpType },
+    UnsupportedOperation { op: Expr },
 }
 
 /// Validate a computation graph before JIT compilation.
@@ -26,20 +26,21 @@ pub enum ValidationError {
 /// - All operations are supported by the JIT compiler
 /// - The graph structure is valid
 pub fn validate_graph(graph: &Graph) -> Result<(), ValidationError> {
-    debug!("Validating graph with {} nodes", graph.nodes().count());
+    debug!("Validating graph with {} nodes", graph.node_count());
 
-    for (_id, node) in graph.nodes() {
-        match node {
-            Node::Parameter { .. } | Node::Constant(_) => {
+    for (node_id, expr) in graph.nodes() {
+        match expr {
+            Expr::Parameter { .. } | Expr::Constant(_) => {
                 // These are always valid
             }
-            Node::Computation { expression, inputs } => {
-                validate_operation(expression, inputs)?;
-            }
-            Node::RandomVariable { .. } => {
+            Expr::RandomVariable { .. } => {
                 // RandomVariable nodes are handled during optimization passes
                 // before JIT compilation, so they shouldn't appear here.
                 // This is a placeholder for the migration period.
+            }
+            _ => {
+                let inputs = graph.get_inputs(node_id);
+                validate_operation(expr, inputs)?;
             }
         }
     }
@@ -49,45 +50,45 @@ pub fn validate_graph(graph: &Graph) -> Result<(), ValidationError> {
 }
 
 /// Validate a single operation.
-fn validate_operation(expr: &Expr, inputs: &[crate::infrastructure::ir::NodeId]) -> Result<(), ValidationError> {
+fn validate_operation(expr: &Expr, inputs: &[NodeId]) -> Result<(), ValidationError> {
     // Batch operations have variable number of inputs
     let is_batch_op = matches!(
         expr,
-        OpType::NormalBatchLogPdf
-            | OpType::GammaBatchLogPdf
-            | OpType::BetaBatchLogPdf
-            | OpType::UniformBatchLogPdf
-            | OpType::ExponentialBatchLogPdf
+        Expr::NormalBatchLogPdf
+            | Expr::GammaBatchLogPdf
+            | Expr::BetaBatchLogPdf
+            | Expr::UniformBatchLogPdf
+            | Expr::ExponentialBatchLogPdf
     );
 
     if is_batch_op {
         // Batch operations need at least 2-3 inputs (parameters + at least one value)
         #[allow(clippy::match_same_arms)]
         let min_inputs = match expr {
-            OpType::NormalBatchLogPdf => 3,      // [values..., mean, std]
-            OpType::GammaBatchLogPdf => 3,       // [values..., shape, rate]
-            OpType::BetaBatchLogPdf => 3,        // [values..., alpha, beta]
-            OpType::UniformBatchLogPdf => 3,     // [values..., low, high]
-            OpType::ExponentialBatchLogPdf => 2, // [values..., rate]
+            Expr::NormalBatchLogPdf => 3,      // [values..., mean, std]
+            Expr::GammaBatchLogPdf => 3,       // [values..., shape, rate]
+            Expr::BetaBatchLogPdf => 3,        // [values..., alpha, beta]
+            Expr::UniformBatchLogPdf => 3,     // [values..., low, high]
+            Expr::ExponentialBatchLogPdf => 2, // [values..., rate]
             #[allow(clippy::unreachable)] // is_batch_op check above guarantees this is one of the batch ops
             _ => unreachable!("Already checked is_batch_op"),
         };
 
         if inputs.len() < min_inputs {
             return Err(ValidationError::InvalidInputCount {
-                op: op.clone(),
+                op: expr.clone(),
                 expected: min_inputs,
                 actual: inputs.len(),
             });
         }
     } else {
         // Regular operations have fixed input counts
-        let expected_inputs = op.num_inputs();
+        let expected_inputs = expr.expected_inputs();
         let actual_inputs = inputs.len();
 
-        if expected_inputs != actual_inputs {
+        if expected_inputs != actual_inputs && expected_inputs != 0 {
             return Err(ValidationError::InvalidInputCount {
-                op: op.clone(),
+                op: expr.clone(),
                 expected: expected_inputs,
                 actual: actual_inputs,
             });
@@ -104,19 +105,11 @@ fn validate_operation(expr: &Expr, inputs: &[crate::infrastructure::ir::NodeId])
 }
 
 /// Check if an operation is supported by the JIT compiler.
-fn is_supported_operation(op: &OpType) -> bool {
-    use OpType::{
-        Abs, Add, Atan2, BernoulliLogPmf, BernoulliMarginalLogProb, BetaBatchLogPdf, BetaBinomialLogPmf,
-        BetaGeometricLogPmf, BetaLogPdf, BinomialLogPmf, CategoricalLogPmf, CauchyLogPdf, ChiSquareLogPdf, Copysign,
-        Cos, DiscreteUniformLogPmf, Div, Exp, ExponentialBatchLogPdf, ExponentialLogPdf, FDistributionLogPdf, Factor,
-        GammaBatchLogPdf, GammaLogPdf, GammaPoissonMarginalLogPmf, GeometricLogPmf, HalfCauchyLogPdf, Inv,
-        InverseGammaLogPdf, LaplaceLogPdf, Log, LogGamma, LogisticLogPdf, LognormalLogPdf, Max, Min, Mul, MulAdd,
-        MultinomialLogPmf, Neg, NegativeBinomialLogPmf, NormalBatchLogPdf, NormalLogPdf, PoissonLogPmf, Pow, Sin, Sqrt,
-        StudentTLogPdf, StudentTMarginalLogPdf, Sub, Tan, UniformBatchLogPdf, UniformLogPdf, WeibullLogPdf,
-    };
+fn is_supported_operation(expr: &Expr) -> bool {
+    use Expr::*;
 
     #[allow(clippy::match_same_arms)]
-    match op {
+    match expr {
         // Unary operations
         Neg | Exp | Log | Sqrt | Inv | Sin | Cos | Tan | Abs | LogGamma => true,
 
@@ -172,9 +165,9 @@ mod tests {
 
         // Create a simple graph: y = exp(x) + 1
         let x = builder.add_parameter(0, crate::infrastructure::ir::Constraint::Unconstrained);
-        let exp_x = builder.add_expression(OpType::Exp, vec![x]);
+        let exp_x = builder.add_expression(Expr::Exp, vec![x]);
         let one = builder.add_constant(1.0);
-        let _y = builder.add_expression(OpType::Add, vec![exp_x, one]);
+        let _y = builder.add_expression(Expr::Add, vec![exp_x, one]);
 
         let graph = builder.build().unwrap();
 
@@ -194,11 +187,11 @@ mod tests {
         let _graph = builder.build().unwrap();
 
         // For this test, we'll validate a single operation directly
-        let result = validate_operation(&Expr::Math(crate::infrastructure::ir::MathOp::Add), &[NodeId(0)]);
+        let result = validate_operation(&Expr::Add, &[NodeId(0)]);
         assert!(result.is_err());
 
         if let Err(ValidationError::InvalidInputCount { op, expected, actual }) = result {
-            assert_eq!(op, OpType::Add);
+            assert_eq!(op, Expr::Add);
             assert_eq!(expected, 2);
             assert_eq!(actual, 1);
         } else {

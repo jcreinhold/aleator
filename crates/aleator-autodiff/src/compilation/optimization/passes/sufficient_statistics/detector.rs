@@ -124,7 +124,7 @@ impl SufficientStatsPass {
         // Look for observed random variables
         for (node_id, node) in graph.nodes() {
             if let Node::RandomVariable {
-                distribution_kind,
+                distribution,
                 parameters,
                 is_observed: true,
                 observed_value: Some(value),
@@ -132,7 +132,7 @@ impl SufficientStatsPass {
             } = node
             {
                 // Extract distribution parameters using the new unified system
-                if let Some(params) = self.extract_distribution_params(*distribution_kind, parameters) {
+                if let Some(params) = self.extract_distribution_params(*distribution, parameters) {
                     groups.entry(params).or_default().push((node_id, *value));
                 }
             }

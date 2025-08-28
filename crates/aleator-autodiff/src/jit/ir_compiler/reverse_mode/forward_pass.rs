@@ -59,7 +59,7 @@ fn compute_gamma_sufficient_stats(
     (sum_x, sum_log_x)
 }
 
-use crate::infrastructure::ir::{Expr, Graph, NodeId, OpType};
+use crate::infrastructure::ir::{Expr, Graph, NodeId};
 use crate::jit::ir_compiler::distributions::continuous::{
     Beta, Cauchy, ChiSquare, Exponential, FDistribution, Gamma, HalfCauchy, InverseGamma, Laplace, Logistic, Lognormal,
     Normal, StudentT, Uniform, Weibull,
@@ -118,69 +118,75 @@ pub fn emit_operation(
 
     match expr {
         // Unary operations
-        OpType::Neg => builder.ins().fneg(input_vals[0]),
-        OpType::Exp => emit_exp_approx(builder, input_vals[0]),
-        OpType::Log => {
+        Expr::Neg => builder.ins().fneg(input_vals[0]),
+        Expr::Exp => emit_exp_approx(builder, input_vals[0]),
+        Expr::Log => {
             // Check domain and use result if domain checking is enabled
-            if let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
-                builder,
-                expr,
-                &input_vals,
-                check_domains,
-                error_record_func,
-            ) {
+            if let Some(op_type) = expr.to_op_type()
+                && let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
+                    builder,
+                    &op_type,
+                    &input_vals,
+                    check_domains,
+                    error_record_func,
+                )
+            {
                 checked
             } else {
                 emit_log_approx(builder, input_vals[0])
             }
         }
-        OpType::Sqrt => {
+        Expr::Sqrt => {
             // Check domain and use result if domain checking is enabled
-            if let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
-                builder,
-                expr,
-                &input_vals,
-                check_domains,
-                error_record_func,
-            ) {
+            if let Some(op_type) = expr.to_op_type()
+                && let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
+                    builder,
+                    &op_type,
+                    &input_vals,
+                    check_domains,
+                    error_record_func,
+                )
+            {
                 checked
             } else {
                 builder.ins().sqrt(input_vals[0])
             }
         }
-        OpType::Inv => {
+        Expr::Inv => {
             let one = builder.ins().f64const(1.0);
             builder.ins().fdiv(one, input_vals[0])
         }
-        OpType::Sin => emit_sin_approx(builder, input_vals[0]),
-        OpType::Cos => emit_cos_approx(builder, input_vals[0]),
-        OpType::LogGamma => emit_log_gamma_approx(builder, input_vals[0]),
-        OpType::Abs => {
+        Expr::Sin => emit_sin_approx(builder, input_vals[0]),
+        Expr::Cos => emit_cos_approx(builder, input_vals[0]),
+        Expr::LogGamma => emit_log_gamma_approx(builder, input_vals[0]),
+        Expr::Abs => {
             // Absolute value: max(x, -x)
             let neg_x = builder.ins().fneg(input_vals[0]);
             builder.ins().fmax(input_vals[0], neg_x)
         }
-        OpType::Exp2 => {
+        Expr::Exp2 => {
             // 2^x = exp(x * ln(2))
             let ln2 = builder.ins().f64const(2.0_f64.ln());
             let x_ln2 = builder.ins().fmul(input_vals[0], ln2);
             emit_exp_approx(builder, x_ln2)
         }
-        OpType::ExpM1 => {
+        Expr::ExpM1 => {
             // exp(x) - 1 - for now, just use exp(x) - 1
             let exp_x = emit_exp_approx(builder, input_vals[0]);
             let one = builder.ins().f64const(1.0);
             builder.ins().fsub(exp_x, one)
         }
-        OpType::Log2 => {
+        Expr::Log2 => {
             // Check domain and use result if domain checking is enabled
-            if let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
-                builder,
-                expr,
-                &input_vals,
-                check_domains,
-                error_record_func,
-            ) {
+            if let Some(op_type) = expr.to_op_type()
+                && let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
+                    builder,
+                    &op_type,
+                    &input_vals,
+                    check_domains,
+                    error_record_func,
+                )
+            {
                 checked
             } else {
                 // log₂(x) = log(x) / log(2)
@@ -189,15 +195,17 @@ pub fn emit_operation(
                 builder.ins().fdiv(log_x, log2)
             }
         }
-        OpType::Log10 => {
+        Expr::Log10 => {
             // Check domain and use result if domain checking is enabled
-            if let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
-                builder,
-                expr,
-                &input_vals,
-                check_domains,
-                error_record_func,
-            ) {
+            if let Some(op_type) = expr.to_op_type()
+                && let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
+                    builder,
+                    &op_type,
+                    &input_vals,
+                    check_domains,
+                    error_record_func,
+                )
+            {
                 checked
             } else {
                 // log₁₀(x) = log(x) / log(10)
@@ -206,21 +214,23 @@ pub fn emit_operation(
                 builder.ins().fdiv(log_x, log10)
             }
         }
-        OpType::Ln1p => {
+        Expr::Ln1p => {
             // Check domain and use result if domain checking is enabled
-            if let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
-                builder,
-                expr,
-                &input_vals,
-                check_domains,
-                error_record_func,
-            ) {
+            if let Some(op_type) = expr.to_op_type()
+                && let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
+                    builder,
+                    &op_type,
+                    &input_vals,
+                    check_domains,
+                    error_record_func,
+                )
+            {
                 checked
             } else {
                 emit_log1p(builder, input_vals[0])
             }
         }
-        OpType::Cbrt => {
+        Expr::Cbrt => {
             // x^(1/3) = sign(x) * |x|^(1/3)
             // For now, use pow(abs(x), 1/3) * sign(x)
             let neg_x = builder.ins().fneg(input_vals[0]);
@@ -236,7 +246,7 @@ pub fn emit_operation(
             let neg_result = builder.ins().fneg(pow_result);
             builder.ins().select(is_neg, neg_result, pow_result)
         }
-        OpType::Signum => {
+        Expr::Signum => {
             // sign(x) = x > 0 ? 1 : (x < 0 ? -1 : 0)
             let zero = builder.ins().f64const(0.0);
             let one = builder.ins().f64const(1.0);
@@ -246,48 +256,50 @@ pub fn emit_operation(
             let pos_result = builder.ins().select(is_pos, one, zero);
             builder.ins().select(is_neg, neg_one, pos_result)
         }
-        OpType::Sigmoid => emit_sigmoid_approx(builder, input_vals[0]),
-        OpType::Tan => {
+        Expr::Sigmoid => emit_sigmoid_approx(builder, input_vals[0]),
+        Expr::Tan => {
             // tan(x) = sin(x) / cos(x)
             emit_tan_approx(builder, input_vals[0])
         }
-        OpType::Tanh => {
+        Expr::Tanh => {
             // tanh(x) = (exp(2x) - 1) / (exp(2x) + 1)
             emit_tanh_approx(builder, input_vals[0])
         }
-        OpType::Digamma => emit_digamma_approx(builder, input_vals[0]),
+        Expr::Digamma => emit_digamma_approx(builder, input_vals[0]),
 
         // Binary operations
-        OpType::Add => builder.ins().fadd(input_vals[0], input_vals[1]),
-        OpType::Sub => builder.ins().fsub(input_vals[0], input_vals[1]),
-        OpType::Mul => builder.ins().fmul(input_vals[0], input_vals[1]),
-        OpType::Div => {
+        Expr::Add => builder.ins().fadd(input_vals[0], input_vals[1]),
+        Expr::Sub => builder.ins().fsub(input_vals[0], input_vals[1]),
+        Expr::Mul => builder.ins().fmul(input_vals[0], input_vals[1]),
+        Expr::Div => {
             // Check domain and use result if domain checking is enabled
-            if let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
-                builder,
-                expr,
-                &input_vals,
-                check_domains,
-                error_record_func,
-            ) {
+            if let Some(op_type) = expr.to_op_type()
+                && let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
+                    builder,
+                    &op_type,
+                    &input_vals,
+                    check_domains,
+                    error_record_func,
+                )
+            {
                 checked
             } else {
                 builder.ins().fdiv(input_vals[0], input_vals[1])
             }
         }
-        OpType::Pow => {
+        Expr::Pow => {
             // x^y = exp(y * log(x))
             let log_x = emit_log_approx(builder, input_vals[0]);
             let y_log_x = builder.ins().fmul(input_vals[1], log_x);
             emit_exp_approx(builder, y_log_x)
         }
-        OpType::Max => builder.ins().fmax(input_vals[0], input_vals[1]),
-        OpType::Min => builder.ins().fmin(input_vals[0], input_vals[1]),
-        OpType::Atan2 => {
+        Expr::Max => builder.ins().fmax(input_vals[0], input_vals[1]),
+        Expr::Min => builder.ins().fmin(input_vals[0], input_vals[1]),
+        Expr::Atan2 => {
             // Use proper atan2 implementation
             emit_atan2_approx(builder, input_vals[0], input_vals[1])
         }
-        OpType::Copysign => {
+        Expr::Copysign => {
             // copysign(x, y) returns x with the sign of y
             let abs_x = {
                 let neg_x = builder.ins().fneg(input_vals[0]);
@@ -300,29 +312,29 @@ pub fn emit_operation(
         }
 
         // Ternary operations
-        OpType::MulAdd => {
+        Expr::MulAdd => {
             // x * y + z
             let xy = builder.ins().fmul(input_vals[0], input_vals[1]);
             builder.ins().fadd(xy, input_vals[2])
         }
 
         // Factor is just adding to log probability
-        OpType::Factor => {
+        Expr::Factor => {
             let factor_value = input_vals[0];
             *log_prob = builder.ins().fadd(*log_prob, factor_value);
             factor_value
         }
 
         // Hyperbolic functions
-        OpType::Sinh => emit_sinh_approx(builder, input_vals[0]),
-        OpType::Cosh => emit_cosh_approx(builder, input_vals[0]),
+        Expr::Sinh => emit_sinh_approx(builder, input_vals[0]),
+        Expr::Cosh => emit_cosh_approx(builder, input_vals[0]),
 
         // Rounding functions (these don't have derivatives except at discontinuities)
-        OpType::Floor => builder.ins().floor(input_vals[0]),
-        OpType::Ceil => builder.ins().ceil(input_vals[0]),
-        OpType::Round => builder.ins().nearest(input_vals[0]),
-        OpType::Trunc => builder.ins().trunc(input_vals[0]),
-        OpType::Fract => {
+        Expr::Floor => builder.ins().floor(input_vals[0]),
+        Expr::Ceil => builder.ins().ceil(input_vals[0]),
+        Expr::Round => builder.ins().nearest(input_vals[0]),
+        Expr::Trunc => builder.ins().trunc(input_vals[0]),
+        Expr::Fract => {
             // fract(x) = x - floor(x)
             let floor_x = builder.ins().floor(input_vals[0]);
             builder.ins().fsub(input_vals[0], floor_x)
@@ -331,105 +343,105 @@ pub fn emit_operation(
         // Distribution log PDFs that contribute to total log probability
         // The x value is now input_vals[0], parameters are input_vals[1..]
         // Continuous distribution log PDFs
-        OpType::BetaLogPdf => {
+        Expr::BetaLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
             let log_pdf = Beta::emit_log_prob(builder, x, params);
             *log_prob = builder.ins().fadd(*log_prob, log_pdf);
             log_pdf
         }
-        OpType::CauchyLogPdf => {
+        Expr::CauchyLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
             let log_pdf = Cauchy::emit_log_prob(builder, x, params);
             *log_prob = builder.ins().fadd(*log_prob, log_pdf);
             log_pdf
         }
-        OpType::ChiSquareLogPdf => {
+        Expr::ChiSquareLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
             let log_pdf = ChiSquare::emit_log_prob(builder, x, params);
             *log_prob = builder.ins().fadd(*log_prob, log_pdf);
             log_pdf
         }
-        OpType::ExponentialLogPdf => {
+        Expr::ExponentialLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
             let log_pdf = Exponential::emit_log_prob(builder, x, params);
             *log_prob = builder.ins().fadd(*log_prob, log_pdf);
             log_pdf
         }
-        OpType::FDistributionLogPdf => {
+        Expr::FDistributionLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
             let log_pdf = FDistribution::emit_log_prob(builder, x, params);
             *log_prob = builder.ins().fadd(*log_prob, log_pdf);
             log_pdf
         }
-        OpType::GammaLogPdf => {
+        Expr::GammaLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
             let log_pdf = Gamma::emit_log_prob(builder, x, params);
             *log_prob = builder.ins().fadd(*log_prob, log_pdf);
             log_pdf
         }
-        OpType::HalfCauchyLogPdf => {
+        Expr::HalfCauchyLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
             let log_pdf = HalfCauchy::emit_log_prob(builder, x, params);
             *log_prob = builder.ins().fadd(*log_prob, log_pdf);
             log_pdf
         }
-        OpType::InverseGammaLogPdf => {
+        Expr::InverseGammaLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
             let log_pdf = InverseGamma::emit_log_prob(builder, x, params);
             *log_prob = builder.ins().fadd(*log_prob, log_pdf);
             log_pdf
         }
-        OpType::LaplaceLogPdf => {
+        Expr::LaplaceLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
             let log_pdf = Laplace::emit_log_prob(builder, x, params);
             *log_prob = builder.ins().fadd(*log_prob, log_pdf);
             log_pdf
         }
-        OpType::LogisticLogPdf => {
+        Expr::LogisticLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
             let log_pdf = Logistic::emit_log_prob(builder, x, params);
             *log_prob = builder.ins().fadd(*log_prob, log_pdf);
             log_pdf
         }
-        OpType::LognormalLogPdf => {
+        Expr::LognormalLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
             let log_pdf = Lognormal::emit_log_prob(builder, x, params);
             *log_prob = builder.ins().fadd(*log_prob, log_pdf);
             log_pdf
         }
-        OpType::NormalLogPdf => {
+        Expr::NormalLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
             let log_pdf = Normal::emit_log_prob(builder, x, params);
             *log_prob = builder.ins().fadd(*log_prob, log_pdf);
             log_pdf
         }
-        OpType::StudentTLogPdf => {
+        Expr::StudentTLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
             let log_pdf = StudentT::emit_log_prob(builder, x, params);
             *log_prob = builder.ins().fadd(*log_prob, log_pdf);
             log_pdf
         }
-        OpType::UniformLogPdf => {
+        Expr::UniformLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
             let log_pdf = Uniform::emit_log_prob(builder, x, params);
             *log_prob = builder.ins().fadd(*log_prob, log_pdf);
             log_pdf
         }
-        OpType::WeibullLogPdf => {
+        Expr::WeibullLogPdf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
             let log_pdf = Weibull::emit_log_prob(builder, x, params);
@@ -438,56 +450,56 @@ pub fn emit_operation(
         }
 
         // Discrete distribution log PMFs
-        OpType::BernoulliLogPmf => {
+        Expr::BernoulliLogPmf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
             let log_pmf = Bernoulli::emit_log_prob(builder, x, params);
             *log_prob = builder.ins().fadd(*log_prob, log_pmf);
             log_pmf
         }
-        OpType::BinomialLogPmf => {
+        Expr::BinomialLogPmf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
             let log_pmf = Binomial::emit_log_prob(builder, x, params);
             *log_prob = builder.ins().fadd(*log_prob, log_pmf);
             log_pmf
         }
-        OpType::CategoricalLogPmf => {
+        Expr::CategoricalLogPmf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
             let log_pmf = Categorical::emit_log_prob(builder, x, params);
             *log_prob = builder.ins().fadd(*log_prob, log_pmf);
             log_pmf
         }
-        OpType::DiscreteUniformLogPmf => {
+        Expr::DiscreteUniformLogPmf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
             let log_pmf = DiscreteUniform::emit_log_prob(builder, x, params);
             *log_prob = builder.ins().fadd(*log_prob, log_pmf);
             log_pmf
         }
-        OpType::GeometricLogPmf => {
+        Expr::GeometricLogPmf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
             let log_pmf = Geometric::emit_log_prob(builder, x, params);
             *log_prob = builder.ins().fadd(*log_prob, log_pmf);
             log_pmf
         }
-        OpType::MultinomialLogPmf => {
+        Expr::MultinomialLogPmf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
             let log_pmf = Multinomial::emit_log_prob(builder, x, params);
             *log_prob = builder.ins().fadd(*log_prob, log_pmf);
             log_pmf
         }
-        OpType::NegativeBinomialLogPmf => {
+        Expr::NegativeBinomialLogPmf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
             let log_pmf = NegativeBinomial::emit_log_prob(builder, x, params);
             *log_prob = builder.ins().fadd(*log_prob, log_pmf);
             log_pmf
         }
-        OpType::PoissonLogPmf => {
+        Expr::PoissonLogPmf => {
             let x = input_vals[0];
             let params = &input_vals[1..];
             let log_pmf = Poisson::emit_log_prob(builder, x, params);
@@ -496,7 +508,7 @@ pub fn emit_operation(
         }
 
         // Batch operations using sufficient statistics for O(1) computation
-        OpType::NormalBatchLogPdf => {
+        Expr::NormalBatchLogPdf => {
             // inputs: [x1, x2, ..., xn, mean, std]
             // Batch log PDF = -n/2 * log(2π) - n * log(σ) - 1/(2σ²) * Σ(xi - μ)²
             //               = -n/2 * log(2π) - n * log(σ) - 1/(2σ²) * (Σxi² - 2μΣxi + nμ²)
@@ -550,7 +562,7 @@ pub fn emit_operation(
             }
         }
 
-        OpType::ExponentialBatchLogPdf => {
+        Expr::ExponentialBatchLogPdf => {
             // inputs: [x1, x2, ..., xn, rate]
             // Batch log PDF = n * log(λ) - λ * Σxi
 
@@ -580,7 +592,7 @@ pub fn emit_operation(
             }
         }
 
-        OpType::GammaBatchLogPdf => {
+        Expr::GammaBatchLogPdf => {
             // inputs: [x1, x2, ..., xn, shape, rate]
             // Batch log PDF = n*(α*log(β) - log(Γ(α))) + (α-1)*Σlog(xi) - β*Σxi
 
@@ -619,7 +631,7 @@ pub fn emit_operation(
             }
         }
 
-        OpType::BetaBatchLogPdf => {
+        Expr::BetaBatchLogPdf => {
             // inputs: [x1, x2, ..., xn, alpha, beta]
             // Batch log PDF = n*(log(B(α,β))) + (α-1)*Σlog(xi) + (β-1)*Σlog(1-xi)
             // where B(α,β) = Γ(α)Γ(β)/Γ(α+β)
@@ -677,7 +689,7 @@ pub fn emit_operation(
             }
         }
 
-        OpType::UniformBatchLogPdf => {
+        Expr::UniformBatchLogPdf => {
             // inputs: [x1, x2, ..., xn, min, max]
             // Batch log PDF = -n * log(max - min) if all xi in [min, max], else -∞
 
@@ -704,7 +716,7 @@ pub fn emit_operation(
         }
 
         // Marginalized discrete distributions
-        OpType::BetaBinomialLogPmf => {
+        Expr::BetaBinomialLogPmf => {
             // Beta-Binomial: P(x | α, β, n) = C(n,x) * B(x+α, n-x+β) / B(α,β)
             // Log PMF: log C(n,x) + log B(x+α, n-x+β) - log B(α,β)
             // where log B(a,b) = log Γ(a) + log Γ(b) - log Γ(a+b)
@@ -768,7 +780,7 @@ pub fn emit_operation(
             result
         }
 
-        OpType::GammaPoissonMarginalLogPmf => {
+        Expr::GammaPoissonMarginalLogPmf => {
             // Gamma-Poisson marginal is Negative Binomial(r=α, p=β/(1+β))
             // Log PMF: log Γ(x+α) - log Γ(α) - log x! + α log(β/(1+β)) + x log(1/(1+β))
             trace!("GammaPoisson with {} inputs", inputs.len());
@@ -815,7 +827,7 @@ pub fn emit_operation(
             result
         }
 
-        OpType::BetaGeometricLogPmf => {
+        Expr::BetaGeometricLogPmf => {
             // Beta-Geometric: P(x | α, β) = B(x+α-1, β+1) / B(α, β)
             // Log PMF: log B(x+α-1, β+1) - log B(α, β)
             trace!("BetaGeometric with {} inputs", inputs.len());
@@ -864,7 +876,7 @@ pub fn emit_operation(
             result
         }
 
-        OpType::BernoulliMarginalLogProb => {
+        Expr::BernoulliMarginalLogProb => {
             // Marginalized Bernoulli: When we marginalize out a Bernoulli variable,
             // the result is log(p^x * (1-p)^(1-x)) integrated over x ∈ {0,1}
             // This equals log(p + (1-p)) = log(1) = 0
@@ -874,7 +886,7 @@ pub fn emit_operation(
             result
         }
 
-        OpType::BinomialEnumerationMarginal => {
+        Expr::BinomialEnumerationMarginal => {
             // Binomial enumeration-based marginalization
             // When we enumerate over all possible values x ∈ {0, ..., n},
             // the sum of probabilities equals 1, so log(sum) = log(1) = 0
@@ -884,7 +896,7 @@ pub fn emit_operation(
             result
         }
 
-        OpType::StudentTMarginalLogPdf => {
+        Expr::StudentTMarginalLogPdf => {
             // Student-t distribution from InverseGamma-Normal marginalization
             // inputs: [x, alpha, mu, beta]
             // Computes StudentT(x | df=2α, loc=μ, scale=√(β/α))
@@ -959,6 +971,33 @@ pub fn emit_operation(
 
             *log_prob = builder.ins().fadd(*log_prob, result);
             result
+        }
+        
+        // Leaf nodes and special cases
+        Expr::Constant(val) => {
+            // Constants are already loaded as values
+            builder.ins().f64const(*val)
+        }
+        Expr::Parameter { .. } => {
+            // Parameters should already be in input_vals
+            if !input_vals.is_empty() {
+                input_vals[0]
+            } else {
+                // This shouldn't happen in a well-formed graph
+                builder.ins().f64const(0.0)
+            }
+        }
+        Expr::RandomVariable { .. } => {
+            // Random variables are handled separately in the graph compilation
+            // This shouldn't be reached in forward pass evaluation
+            builder.ins().f64const(0.0)
+        }
+        
+        // Catch-all for any unhandled expressions
+        _ => {
+            // For any unhandled operation, return zero
+            // This should be expanded as new operations are added
+            builder.ins().f64const(0.0)
         }
     }
 }

@@ -4,7 +4,7 @@
 //! groups of IID observations into sufficient statistics.
 
 use crate::infrastructure::distributions::DistributionKind;
-use crate::infrastructure::ir::{ComputationPattern, Expr, Graph, MathOp, Node, NodeId, OpType};
+use crate::infrastructure::ir::{ComputationPattern, Expr, Graph, NodeId};
 use fxhash::FxHashSet;
 
 /// Compress Normal observations using sample mean.
@@ -23,27 +23,22 @@ pub fn compress_normal_observations(graph: &mut Graph, params: &[NodeId], observ
 
     // Create new std for sample mean: σ/√n
     let sqrt_n_id = graph.next_node_id();
-    graph.add_node(sqrt_n_id, Node::Constant(n.sqrt()));
+    graph.add_expr(sqrt_n_id, Expr::Constant(n.sqrt()), vec![]);
 
     let new_std = graph.next_node_id();
-    graph.add_node(
-        new_std,
-        Node::Computation {
-            expression: Expr::Math(MathOp::Div),
-            inputs: vec![std_param, sqrt_n_id],
-        },
-    );
+    graph.add_expr(new_std, Expr::Div, vec![std_param, sqrt_n_id]);
 
     // Create single observation of sample mean
     let summary_id = graph.next_node_id();
-    graph.add_node(
+    graph.add_expr(
         summary_id,
-        Node::RandomVariable {
-            distribution_kind: DistributionKind::Normal,
+        Expr::RandomVariable {
+            distribution: DistributionKind::Normal,
             parameters: vec![mean_param, new_std],
             is_observed: true,
             observed_value: Some(sample_mean),
         },
+        vec![],
     );
 
     // Remove original observations and update pattern
@@ -63,18 +58,19 @@ pub fn compress_exponential_observations(graph: &mut Graph, params: &[NodeId], o
     let sum: f64 = observations.iter().map(|(_, v)| v).sum();
 
     let n_id = graph.next_node_id();
-    graph.add_node(n_id, Node::Constant(n));
+    graph.add_expr(n_id, Expr::Constant(n), vec![]);
 
     // Create Gamma observation
     let summary_id = graph.next_node_id();
-    graph.add_node(
+    graph.add_expr(
         summary_id,
-        Node::RandomVariable {
-            distribution_kind: DistributionKind::Gamma,
+        Expr::RandomVariable {
+            distribution: DistributionKind::Gamma,
             parameters: vec![n_id, rate_param],
             is_observed: true,
             observed_value: Some(sum),
         },
+        vec![],
     );
 
     replace_observations_with_summary(graph, observations, summary_id);
@@ -93,27 +89,22 @@ pub fn compress_poisson_observations(graph: &mut Graph, params: &[NodeId], obser
     let sum: f64 = observations.iter().map(|(_, v)| v).sum();
 
     let n_id = graph.next_node_id();
-    graph.add_node(n_id, Node::Constant(n));
+    graph.add_expr(n_id, Expr::Constant(n), vec![]);
 
     let n_rate = graph.next_node_id();
-    graph.add_node(
-        n_rate,
-        Node::Computation {
-            expression: Expr::Math(MathOp::Mul),
-            inputs: vec![n_id, rate_param],
-        },
-    );
+    graph.add_expr(n_rate, Expr::Mul, vec![n_id, rate_param]);
 
     // Create summary Poisson observation
     let summary_id = graph.next_node_id();
-    graph.add_node(
+    graph.add_expr(
         summary_id,
-        Node::RandomVariable {
-            distribution_kind: DistributionKind::Poisson,
+        Expr::RandomVariable {
+            distribution: DistributionKind::Poisson,
             parameters: vec![n_rate],
             is_observed: true,
             observed_value: Some(sum),
         },
+        vec![],
     );
 
     replace_observations_with_summary(graph, observations, summary_id);
@@ -153,18 +144,19 @@ pub fn compress_bernoulli_observations(graph: &mut Graph, params: &[NodeId], obs
     let sum: f64 = observations.iter().map(|(_, v)| v).sum();
 
     let n_id = graph.next_node_id();
-    graph.add_node(n_id, Node::Constant(n));
+    graph.add_expr(n_id, Expr::Constant(n), vec![]);
 
     // Create Binomial observation for the sum
     let summary_id = graph.next_node_id();
-    graph.add_node(
+    graph.add_expr(
         summary_id,
-        Node::RandomVariable {
-            distribution_kind: DistributionKind::Binomial,
+        Expr::RandomVariable {
+            distribution: DistributionKind::Binomial,
             parameters: vec![n_id, p_param],
             is_observed: true,
             observed_value: Some(sum),
         },
+        vec![],
     );
 
     replace_observations_with_summary(graph, observations, summary_id);
@@ -186,27 +178,22 @@ pub fn compress_binomial_observations(graph: &mut Graph, params: &[NodeId], obse
 
     // Create k*n
     let k_id = graph.next_node_id();
-    graph.add_node(k_id, Node::Constant(k));
+    graph.add_expr(k_id, Expr::Constant(k), vec![]);
 
     let total_n = graph.next_node_id();
-    graph.add_node(
-        total_n,
-        Node::Computation {
-            expression: Expr::Math(MathOp::Mul),
-            inputs: vec![n_param, k_id],
-        },
-    );
+    graph.add_expr(total_n, Expr::Mul, vec![n_param, k_id]);
 
     // Create Binomial observation for the sum
     let summary_id = graph.next_node_id();
-    graph.add_node(
+    graph.add_expr(
         summary_id,
-        Node::RandomVariable {
-            distribution_kind: DistributionKind::Binomial,
+        Expr::RandomVariable {
+            distribution: DistributionKind::Binomial,
             parameters: vec![total_n, p_param],
             is_observed: true,
             observed_value: Some(sum),
         },
+        vec![],
     );
 
     replace_observations_with_summary(graph, observations, summary_id);

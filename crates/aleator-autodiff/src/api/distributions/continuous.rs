@@ -7,6 +7,7 @@ use crate::infrastructure::distributions::{
     InverseGammaFamily, LaplaceFamily, LogisticFamily, LognormalFamily, NormalFamily, StudentTFamily, UniformFamily,
     WeibullFamily,
 };
+use crate::infrastructure::ir::Expr;
 use fastrand::Rng;
 use std::f64::consts::PI;
 
@@ -353,9 +354,8 @@ impl ValueDistribution for InverseGamma {
     fn log_prob(&self, value: TrackedValue) -> TrackedValue {
         // Use JIT-compiled inverse-gamma log-pdf operation: inputs = [x, shape, scale]
         // Note: Our API uses rate parameter, but JIT expects scale where scale = 1/rate
-        use crate::infrastructure::ir::OpType;
         let scale = TrackedValue::immediate(1.0) / self.rate;
-        value.ternary_op(self.shape, scale, &OpType::InverseGammaLogPdf)
+        value.ternary_op(self.shape, scale, &Expr::InverseGammaLogPdf)
     }
 
     fn dist_info(&self) -> DistInfo {
@@ -396,8 +396,7 @@ impl ValueDistribution for HalfCauchy {
 
     fn log_prob(&self, value: TrackedValue) -> TrackedValue {
         // Use JIT-compiled half-cauchy log-pdf operation: inputs = [x, scale]
-        use crate::infrastructure::ir::OpType;
-        value.binary_op(self.scale, &OpType::HalfCauchyLogPdf)
+        value.binary_op(self.scale, &Expr::HalfCauchyLogPdf)
     }
 
     fn dist_info(&self) -> DistInfo {
@@ -439,8 +438,7 @@ impl ValueDistribution for ChiSquare {
 
     fn log_prob(&self, value: TrackedValue) -> TrackedValue {
         // Use JIT-compiled chi-square log-pdf operation: inputs = [x, df]
-        use crate::infrastructure::ir::OpType;
-        value.binary_op(self.df, &OpType::ChiSquareLogPdf)
+        value.binary_op(self.df, &Expr::ChiSquareLogPdf)
     }
 
     fn dist_info(&self) -> DistInfo {
@@ -818,8 +816,7 @@ impl ValueDistribution for Weibull {
 
     fn log_prob(&self, value: TrackedValue) -> TrackedValue {
         // Use JIT-compiled weibull log-pdf operation: inputs = [x, shape, scale]
-        use crate::infrastructure::ir::OpType;
-        value.ternary_op(self.shape, self.scale, &OpType::WeibullLogPdf)
+        value.ternary_op(self.shape, self.scale, &Expr::WeibullLogPdf)
     }
 
     fn dist_info(&self) -> DistInfo {
@@ -868,8 +865,7 @@ impl ValueDistribution for FDistribution {
 
     fn log_prob(&self, value: TrackedValue) -> TrackedValue {
         // Use JIT-compiled f-distribution log-pdf operation: inputs = [x, df1, df2]
-        use crate::infrastructure::ir::OpType;
-        value.ternary_op(self.df1, self.df2, &OpType::FDistributionLogPdf)
+        value.ternary_op(self.df1, self.df2, &Expr::FDistributionLogPdf)
     }
 
     fn dist_info(&self) -> DistInfo {

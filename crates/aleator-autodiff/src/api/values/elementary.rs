@@ -13,7 +13,7 @@
 //! - **Correctness**: All gradients validated against finite differences
 
 use super::TrackedValue;
-use crate::infrastructure::ir::OpType;
+use crate::infrastructure::ir::Expr;
 
 impl TrackedValue {
     /// Natural exponential function: eˣ
@@ -24,7 +24,7 @@ impl TrackedValue {
     /// # Gradient
     /// ∂/∂x[exp(x)] = exp(x)
     pub fn exp(self) -> Self {
-        self.unary_op(&OpType::Exp)
+        self.unary_op(&Expr::Exp)
     }
 
     /// Natural logarithm: ln(x)
@@ -38,7 +38,7 @@ impl TrackedValue {
     /// # Domain
     /// Defined for x > 0. Returns NaN for x ≤ 0.
     pub fn ln(self) -> Self {
-        self.unary_op(&OpType::Log)
+        self.unary_op(&Expr::Log)
     }
 
     /// Alias for `ln` for compatibility
@@ -54,7 +54,7 @@ impl TrackedValue {
     /// # Domain
     /// Defined for x ≥ 0. Returns NaN for x < 0.
     pub fn sqrt(self) -> Self {
-        self.unary_op(&OpType::Sqrt)
+        self.unary_op(&Expr::Sqrt)
     }
 
     /// Absolute value: |x|
@@ -62,7 +62,7 @@ impl TrackedValue {
     /// # Gradient
     /// ∂/∂x[|x|] = sign(x) for x ≠ 0, undefined at x = 0
     pub fn abs(self) -> Self {
-        self.unary_op(&OpType::Abs)
+        self.unary_op(&Expr::Abs)
     }
 
     /// Reciprocal: 1/x
@@ -72,7 +72,7 @@ impl TrackedValue {
     /// # Gradient
     /// ∂/∂x[1/x] = -1/x²
     pub fn recip(self) -> Self {
-        self.unary_op(&OpType::Inv)
+        self.unary_op(&Expr::Inv)
     }
 
     /// Power function: x^y
@@ -81,7 +81,7 @@ impl TrackedValue {
     /// ∂/∂x[x^y] = y × x^(y-1)
     /// ∂/∂y[x^y] = x^y × ln(x)
     pub fn powf(self, exponent: Self) -> Self {
-        self.binary_op(exponent, &OpType::Pow)
+        self.binary_op(exponent, &Expr::Pow)
     }
 
     /// Integer power: x^n
@@ -90,7 +90,7 @@ impl TrackedValue {
     /// For common cases like x², x³, compiler optimizes to multiplication.
     pub fn powi(self, n: i32) -> Self {
         let exp_value = Self::immediate(f64::from(n));
-        self.binary_op(exp_value, &OpType::Pow)
+        self.binary_op(exp_value, &Expr::Pow)
     }
 
     /// Sign function: -1, 0, or 1
@@ -98,7 +98,7 @@ impl TrackedValue {
     /// Returns -1.0 for x < 0, 0.0 for x == 0, 1.0 for x > 0.
     /// Gradient is zero everywhere except at x = 0 where it's undefined.
     pub fn signum(self) -> Self {
-        self.unary_op(&OpType::Signum)
+        self.unary_op(&Expr::Signum)
     }
 
     /// Log gamma function: ln(Γ(x))
@@ -125,7 +125,7 @@ impl TrackedValue {
     /// # Accuracy
     /// Accurate to ~15 decimal places for all positive inputs.
     pub fn log_gamma(self) -> Self {
-        self.unary_op(&OpType::LogGamma)
+        self.unary_op(&Expr::LogGamma)
     }
 }
 

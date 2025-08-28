@@ -5,7 +5,7 @@
 
 use super::OptimizationPass;
 use crate::infrastructure::distributions::DistributionKind;
-use crate::infrastructure::ir::{Expr, Graph, MathOp, Node, NodeId};
+use crate::infrastructure::ir::{Expr, Graph, NodeId};
 use fxhash::FxHashSet;
 
 /// Optimization pass that collapses chains of Normal distributions.
@@ -63,15 +63,15 @@ impl NormalChainCollapsePass {
         );
 
         // Start from each Normal random variable
-        for (node_id, node) in graph.nodes() {
+        for (node_id, _) in graph.nodes() {
             if visited.contains(&node_id) {
                 continue;
             }
 
-            if let Node::RandomVariable {
-                distribution_kind: DistributionKind::Normal,
+            if let Some(Expr::RandomVariable {
+                distribution: DistributionKind::Normal,
                 ..
-            } = node
+            }) = graph.get_expr(node_id)
             {
                 tracing::trace!("Found Normal distribution at node {:?}", node_id);
                 // Try to build a chain starting from this node
@@ -110,11 +110,11 @@ impl NormalChainCollapsePass {
             let next = next_opt?;
 
             // Check if this forms a valid chain link
-            if let Some(Node::RandomVariable {
-                distribution_kind: DistributionKind::Normal,
+            if let Some(Expr::RandomVariable {
+                distribution: DistributionKind::Normal,
                 parameters,
                 ..
-            }) = graph.get_node(next)
+            }) = graph.get_expr(next)
             {
                 // The mean should be the previous node in the chain (first parameter)
                 if parameters.is_empty() || parameters[0] != current {
@@ -139,12 +139,12 @@ impl NormalChainCollapsePass {
     /// Find a Normal distribution that depends on the given node as its mean.
     fn find_dependent_normal(&self, graph: &Graph, node: NodeId) -> Option<NodeId> {
         // Look through all nodes to find one that uses this as its mean
-        for (candidate_id, candidate) in graph.nodes() {
-            if let Node::RandomVariable {
-                distribution_kind: DistributionKind::Normal,
+        for (candidate_id, _) in graph.nodes() {
+            if let Some(Expr::RandomVariable {
+                distribution: DistributionKind::Normal,
                 parameters,
                 ..
-            } = candidate
+            }) = graph.get_expr(candidate_id)
             {
                 // Check if the mean parameter (first param) is the node we're looking for
                 if !parameters.is_empty() && parameters[0] == node {
@@ -162,10 +162,10 @@ impl NormalChainCollapsePass {
         }
 
         // Get the first node's mean and accumulate variances
-        let first_node = graph.get_node(chain[0]).cloned();
+        let first_node = graph.get_expr(chain[0]).cloned();
         let (first_mean, new_std) = match first_node {
-            Some(Node::RandomVariable {
-                distribution_kind: DistributionKind::Normal,
+            Some(Expr::RandomVariable {
+                distribution: DistributionKind::Normal,
                 parameters,
                 ..
             }) if parameters.len() >= 2 => {
@@ -176,7 +176,7 @@ impl NormalChainCollapsePass {
                 if let Some(combined_std) = self.try_compute_combined_std_constant(graph, chain) {
                     // All stds are constants, we can compute the combined std at compile time
                     let std_node = graph.next_node_id();
-                    graph.add_node(std_node, Node::Constant(combined_std));
+                    graph.add_expr(std_node, Expr::Constant(combined_std), vec![]);
                     (mean, std_node)
                 } else {
                     // Need runtime computation
@@ -185,11 +185,11 @@ impl NormalChainCollapsePass {
 
                     // Add variances from the rest of the chain
                     for &node_id in &chain[1..] {
-                        if let Some(Node::RandomVariable {
-                            distribution_kind: DistributionKind::Normal,
+                        if let Some(Expr::RandomVariable {
+                            distribution: DistributionKind::Normal,
                             parameters: chain_params,
                             ..
-                        }) = graph.get_node(node_id)
+                        }) = graph.get_expr(node_id)
                             && chain_params.len() >= 2
                         {
                             let chain_std = chain_params[1];
@@ -200,13 +200,7 @@ impl NormalChainCollapsePass {
 
                     // Create new standard deviation from total variance
                     let new_std = graph.next_node_id();
-                    graph.add_node(
-                        new_std,
-                        Node::Computation {
-                            expression: Expr::Math(crate::infrastructure::ir::MathOp::Sqrt),
-                            inputs: vec![total_var],
-                        },
-                    );
+                    graph.add_expr(new_std, Expr::Sqrt, vec![total_var]);
 
                     (mean, new_std)
                 }
@@ -216,23 +210,24 @@ impl NormalChainCollapsePass {
 
         // Get the last node in the chain
         let last = chain[chain.len() - 1];
-        let last_node = graph.get_node(last).cloned();
+        let last_node = graph.get_expr(last).cloned();
 
         // Update the last node with the combined distribution
-        if let Some(Node::RandomVariable {
+        if let Some(Expr::RandomVariable {
             is_observed,
             observed_value,
             ..
         }) = last_node
         {
-            graph.update_node_in_place(
+            graph.update_expr_in_place(
                 last,
-                Node::RandomVariable {
-                    distribution_kind: DistributionKind::Normal,
+                Expr::RandomVariable {
+                    distribution: DistributionKind::Normal,
                     parameters: vec![first_mean, new_std],
                     is_observed,
                     observed_value,
                 },
+                vec![], // RandomVariable stores its own parameters
             );
 
             tracing::debug!(
@@ -254,16 +249,16 @@ impl NormalChainCollapsePass {
         let mut total_variance = 0.0;
 
         for &node_id in chain {
-            if let Some(Node::RandomVariable {
-                distribution_kind: DistributionKind::Normal,
+            if let Some(Expr::RandomVariable {
+                distribution: DistributionKind::Normal,
                 parameters,
                 ..
-            }) = graph.get_node(node_id)
+            }) = graph.get_expr(node_id)
                 && parameters.len() >= 2
             {
                 let std_param = parameters[1];
                 // Check if std is a constant
-                if let Some(Node::Constant(std_val)) = graph.get_node(std_param) {
+                if let Some(Expr::Constant(std_val)) = graph.get_expr(std_param) {
                     total_variance += std_val * std_val;
                 } else {
                     // Not a constant, can't compute at compile time
@@ -278,26 +273,14 @@ impl NormalChainCollapsePass {
     /// Create a node representing the variance (σ²) from a standard deviation.
     fn create_variance_node(&self, graph: &mut Graph, std: NodeId) -> NodeId {
         let var_id = graph.next_node_id();
-        graph.add_node(
-            var_id,
-            Node::Computation {
-                expression: Expr::Math(MathOp::Mul),
-                inputs: vec![std, std],
-            },
-        );
+        graph.add_expr(var_id, Expr::Mul, vec![std, std]);
         var_id
     }
 
     /// Add two variance nodes.
     fn add_variances(&self, graph: &mut Graph, var1: NodeId, var2: NodeId) -> NodeId {
         let sum_id = graph.next_node_id();
-        graph.add_node(
-            sum_id,
-            Node::Computation {
-                expression: Expr::Math(MathOp::Add),
-                inputs: vec![var1, var2],
-            },
-        );
+        graph.add_expr(sum_id, Expr::Add, vec![var1, var2]);
         sum_id
     }
 }
@@ -305,7 +288,7 @@ impl NormalChainCollapsePass {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::infrastructure::ir::{Constraint, Expr, GraphBuilder, MathOp, Node};
+    use crate::infrastructure::ir::{Constraint, Expr, GraphBuilder};
 
     #[test]
     fn test_normal_chain_collapse() {
@@ -314,24 +297,24 @@ mod tests {
         // Create a chain: X ~ N(0, 1), Y ~ N(X, 2), Z ~ N(Y, 3)
         let mean0 = builder.add_constant(0.0);
         let std1 = builder.add_constant(1.0);
-        let x = builder.add_node(Node::RandomVariable {
-            distribution_kind: DistributionKind::Normal,
+        let x = builder.add_node(Expr::RandomVariable {
+            distribution: DistributionKind::Normal,
             parameters: vec![mean0, std1],
             is_observed: false,
             observed_value: None,
         });
 
         let std2 = builder.add_constant(2.0);
-        let y = builder.add_node(Node::RandomVariable {
-            distribution_kind: DistributionKind::Normal,
+        let y = builder.add_node(Expr::RandomVariable {
+            distribution: DistributionKind::Normal,
             parameters: vec![x, std2],
             is_observed: false,
             observed_value: None,
         });
 
         let std3 = builder.add_constant(3.0);
-        let z = builder.add_node(Node::RandomVariable {
-            distribution_kind: DistributionKind::Normal,
+        let z = builder.add_node(Expr::RandomVariable {
+            distribution: DistributionKind::Normal,
             parameters: vec![y, std3],
             is_observed: true,
             observed_value: Some(5.0),
@@ -356,9 +339,9 @@ mod tests {
         assert!(graph.contains_node(z));
 
         // The final node should still be observed
-        match graph.get_node(z) {
-            Some(Node::RandomVariable {
-                distribution_kind: DistributionKind::Normal,
+        match graph.get_expr(z) {
+            Some(Expr::RandomVariable {
+                distribution: DistributionKind::Normal,
                 parameters,
                 is_observed: true,
                 observed_value: Some(5.0),
@@ -386,24 +369,24 @@ mod tests {
         // Create a chain where stds are not constants
         let mean0 = builder.add_constant(0.0);
         let std1 = builder.add_parameter(0, Constraint::Positive);
-        let x = builder.add_node(Node::RandomVariable {
-            distribution_kind: DistributionKind::Normal,
+        let x = builder.add_node(Expr::RandomVariable {
+            distribution: DistributionKind::Normal,
             parameters: vec![mean0, std1],
             is_observed: false,
             observed_value: None,
         });
 
         let std2 = builder.add_parameter(1, Constraint::Positive);
-        let y = builder.add_node(Node::RandomVariable {
-            distribution_kind: DistributionKind::Normal,
+        let y = builder.add_node(Expr::RandomVariable {
+            distribution: DistributionKind::Normal,
             parameters: vec![x, std2],
             is_observed: false,
             observed_value: None,
         });
 
         let std3 = builder.add_parameter(2, Constraint::Positive);
-        let z = builder.add_node(Node::RandomVariable {
-            distribution_kind: DistributionKind::Normal,
+        let z = builder.add_node(Expr::RandomVariable {
+            distribution: DistributionKind::Normal,
             parameters: vec![y, std3],
             is_observed: true,
             observed_value: Some(1.0),
@@ -421,9 +404,9 @@ mod tests {
         assert!(graph.contains_node(z));
 
         // The final node should have runtime computation of combined std
-        match graph.get_node(z) {
-            Some(Node::RandomVariable {
-                distribution_kind: DistributionKind::Normal,
+        match graph.get_expr(z) {
+            Some(Expr::RandomVariable {
+                distribution: DistributionKind::Normal,
                 parameters,
                 is_observed: true,
                 ..
@@ -431,11 +414,8 @@ mod tests {
                 assert_eq!(parameters[0], mean0);
                 // The std should be a computation node, not a constant
                 assert!(parameters.len() >= 2);
-                match graph.get_node(parameters[1]) {
-                    Some(Node::Computation {
-                        expression: Expr::Math(MathOp::Sqrt),
-                        ..
-                    }) => {
+                match graph.get_expr(parameters[1]) {
+                    Some(Expr::Sqrt) => {
                         // Good - runtime computation of std
                     }
                     _ => panic!("Should have runtime computation for combined std"),

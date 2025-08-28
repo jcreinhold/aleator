@@ -92,11 +92,10 @@ impl DeadNodeEliminationPass {
         while let Some(node_id) = worklist.pop() {
             if live.insert(node_id) {
                 // First time seeing this node, add its inputs to worklist
-                if let Some(node) = graph.get_node(node_id) {
-                    for input_id in node.all_inputs() {
-                        if !live.contains(&input_id) {
-                            worklist.push(input_id);
-                        }
+                let inputs = graph.get_inputs(node_id);
+                for input_id in inputs.iter() {
+                    if !live.contains(input_id) {
+                        worklist.push(*input_id);
                     }
                 }
             }
@@ -110,7 +109,7 @@ impl DeadNodeEliminationPass {
 mod tests {
     use super::*;
     use crate::infrastructure::distributions::DistributionKind;
-    use crate::infrastructure::ir::{Constraint, GraphBuilder, OpType};
+    use crate::infrastructure::ir::{Constraint, Expr, GraphBuilder};
 
     #[test]
     fn test_dead_node_elimination() {
@@ -121,11 +120,11 @@ mod tests {
         let p2 = builder.add_parameter(1, Constraint::Unconstrained);
 
         // This will be dead
-        let dead_sum = builder.add_expression(OpType::Add, vec![p1, p2]);
-        let dead_mul = builder.add_expression(OpType::Mul, vec![dead_sum, p1]);
+        let dead_sum = builder.add_expression(Expr::Add, vec![p1, p2]);
+        let dead_mul = builder.add_expression(Expr::Mul, vec![dead_sum, p1]);
 
         // This will be live
-        let live_mul = builder.add_expression(OpType::Mul, vec![p1, p1]);
+        let live_mul = builder.add_expression(Expr::Mul, vec![p1, p1]);
         builder.mark_as_direct_output(live_mul);
 
         let mut graph = builder.build().unwrap();
@@ -183,7 +182,7 @@ mod tests {
         let obs = builder.add_random_variable(DistributionKind::Normal, vec![mu, sigma], true, Some(2.5));
 
         // Dead computation
-        let dead = builder.add_expression(OpType::Mul, vec![mu, mu]);
+        let dead = builder.add_expression(Expr::Mul, vec![mu, mu]);
 
         builder.mark_as_log_pdf_term(obs);
 
@@ -208,13 +207,13 @@ mod tests {
         // Create a chain of dependencies
         let p1 = builder.add_parameter(0, Constraint::Unconstrained);
         let c1 = builder.add_constant(2.0);
-        let op1 = builder.add_expression(OpType::Add, vec![p1, c1]);
-        let op2 = builder.add_expression(OpType::Mul, vec![op1, c1]);
-        let op3 = builder.add_expression(OpType::Neg, vec![op2]);
+        let op1 = builder.add_expression(Expr::Add, vec![p1, c1]);
+        let op2 = builder.add_expression(Expr::Mul, vec![op1, c1]);
+        let op3 = builder.add_expression(Expr::Neg, vec![op2]);
 
         // Dead branch
         let p2 = builder.add_parameter(1, Constraint::Unconstrained);
-        let dead = builder.add_expression(OpType::Mul, vec![p2, p2]);
+        let dead = builder.add_expression(Expr::Mul, vec![p2, p2]);
 
         builder.mark_as_direct_output(op3);
 

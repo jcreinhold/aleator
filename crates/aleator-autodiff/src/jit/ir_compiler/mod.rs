@@ -44,7 +44,7 @@ use self::distributions::ParameterInfo;
 use crate::api::config::CompilerConfig;
 use crate::jit::native_bridge::{NativeFunctionIds, NativeFunctionRegistry};
 // StackSlotPool removed - Cranelift manages its own stack slots
-use crate::infrastructure::ir::{Constraint, Graph, Node, NodeId};
+use crate::infrastructure::ir::{Constraint, Expr, Graph, NodeId};
 
 use self::analysis::{ParameterPlan, analyze_parameters, simd_threshold};
 use self::forward_mode::emit_forward_mode_full_gradient;
@@ -473,40 +473,42 @@ impl IrCraneliftCompiler {
         // PHASE 2: Process constants and operations in topological order
         for &node_id in &order {
             #[allow(clippy::match_same_arms)]
-            match graph.get_node(node_id) {
-                Some(Node::Parameter { .. }) => {
-                    // Already processed in phase 1
+            if let Some(expr) = graph.get_expr(node_id) {
+                match expr {
+                    Expr::Parameter { .. } => {
+                        // Already processed in phase 1
+                    }
+                    Expr::Constant(val) => {
+                        trace!("Adding constant: {}", val);
+                        let value = builder.ins().f64const(*val);
+                        forward_computation_values.insert(node_id, value);
+                    }
+                    Expr::RandomVariable { .. } => {
+                        // RandomVariable nodes should be converted to operations by optimization passes
+                        // before reaching JIT compilation. This is an error in the compilation pipeline.
+                        panic!("RandomVariable nodes should not appear during JIT compilation");
+                    }
+                    _ => {
+                        let inputs = graph.get_inputs(node_id);
+                        trace!("Processing operation: {:?} with inputs {:?}", expr, inputs);
+                        let value = emit_operation(
+                            graph,
+                            &mut builder,
+                            expr,
+                            inputs,
+                            &forward_computation_values,
+                            &constrained_values,
+                            &param_info,
+                            &mut log_prob,
+                            self.check_domains,
+                            error_record_func,
+                        );
+                        // ALWAYS store computed values for chain rule correctness
+                        // This is required by the mathematics of automatic differentiation
+                        // All intermediate values are needed for gradient computation via backpropagation
+                        forward_computation_values.insert(node_id, value);
+                    }
                 }
-                Some(Node::Constant(val)) => {
-                    trace!("Adding constant: {}", val);
-                    let value = builder.ins().f64const(*val);
-                    forward_computation_values.insert(node_id, value);
-                }
-                Some(Node::Computation { expression, inputs }) => {
-                    trace!("Processing operation: {:?} with inputs {:?}", expression, inputs);
-                    let value = emit_operation(
-                        graph,
-                        &mut builder,
-                        expression,
-                        inputs,
-                        &forward_computation_values,
-                        &constrained_values,
-                        &param_info,
-                        &mut log_prob,
-                        self.check_domains,
-                        error_record_func,
-                    );
-                    // ALWAYS store computed values for chain rule correctness
-                    // This is required by the mathematics of automatic differentiation
-                    // All intermediate values are needed for gradient computation via backpropagation
-                    forward_computation_values.insert(node_id, value);
-                }
-                Some(Node::RandomVariable { .. }) => {
-                    // RandomVariable nodes should be converted to operations by optimization passes
-                    // before reaching JIT compilation. This is an error in the compilation pipeline.
-                    panic!("RandomVariable nodes should not appear during JIT compilation");
-                }
-                None => {}
             }
         }
 

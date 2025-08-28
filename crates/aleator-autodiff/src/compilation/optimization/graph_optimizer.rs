@@ -3,6 +3,7 @@
 //! This module coordinates multiple optimization passes to transform
 //! computation graphs into more efficient forms.
 
+use crate::infrastructure::ir::Expr;
 use crate::infrastructure::ir::{Graph, invariants::GraphInvariants};
 use tracing::{debug, error, info};
 
@@ -147,36 +148,18 @@ impl GraphOptimizer {
     /// - Posterior distributions
     /// - Simple arithmetic operations
     pub fn is_analytical(&self, graph: &Graph) -> bool {
-        use crate::infrastructure::ir::Node;
-
         for (_, node) in graph.nodes() {
             match node {
-                Node::Parameter { .. } | Node::Constant(_) => {}
-                Node::Computation { expression, .. } => {
-                    // Only basic arithmetic is analytical
-                    use crate::infrastructure::ir::{Expr, MathOp};
-                    match expression {
-                        Expr::Math(math_op) => match math_op {
-                            MathOp::Add
-                            | MathOp::Sub
-                            | MathOp::Mul
-                            | MathOp::Div
-                            | MathOp::Neg
-                            | MathOp::Inv
-                            | MathOp::Sqrt => continue,
-                            _ => return false,
-                        },
-                        // Non-math operations are not analytical
-                        _ => return false,
-                    }
-                }
-                Node::RandomVariable { is_observed, .. } => {
+                Expr::Parameter { .. } | Expr::Constant(_) => {}
+                Expr::Add | Expr::Sub | Expr::Mul | Expr::Div | Expr::Neg | Expr::Inv | Expr::Sqrt => continue,
+                Expr::RandomVariable { is_observed, .. } => {
                     // Observed random variables are not analytical (they contribute to likelihood)
                     if *is_observed {
                         return false;
                     }
                     // Unobserved random variables can be analytical after optimization
                 }
+                _ => return false,
             }
         }
 
@@ -202,7 +185,7 @@ mod tests {
 
         // Simple graph: param -> op -> output
         let p = builder.add_parameter(0, Constraint::Unconstrained);
-        let squared = builder.add_expression(crate::infrastructure::ir::OpType::Mul, vec![p, p]);
+        let squared = builder.add_expression(Expr::Mul, vec![p, p]);
         builder.mark_as_log_pdf_term(squared);
 
         let graph = builder.build().unwrap();
@@ -220,7 +203,7 @@ mod tests {
         // Analytical graph: just parameters and arithmetic
         let p1 = builder.add_parameter(0, Constraint::Unconstrained);
         let p2 = builder.add_parameter(1, Constraint::Unconstrained);
-        let sum = builder.add_expression(crate::infrastructure::ir::OpType::Add, vec![p1, p2]);
+        let sum = builder.add_expression(Expr::Add, vec![p1, p2]);
         builder.mark_as_direct_output(sum);
 
         let graph = builder.build().unwrap();

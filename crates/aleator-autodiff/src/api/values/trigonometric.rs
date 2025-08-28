@@ -5,7 +5,7 @@
 //! stability and provide correct gradients.
 
 use super::TrackedValue;
-use crate::infrastructure::ir::OpType;
+use crate::infrastructure::ir::Expr;
 
 impl TrackedValue {
     /// Sine function: sin(x)
@@ -13,7 +13,7 @@ impl TrackedValue {
     /// # Gradient
     /// ∂/∂x[sin(x)] = cos(x)
     pub fn sin(self) -> Self {
-        self.unary_op(&OpType::Sin)
+        self.unary_op(&Expr::Sin)
     }
 
     /// Cosine function: cos(x)
@@ -21,7 +21,7 @@ impl TrackedValue {
     /// # Gradient
     /// ∂/∂x[cos(x)] = -sin(x)
     pub fn cos(self) -> Self {
-        self.unary_op(&OpType::Cos)
+        self.unary_op(&Expr::Cos)
     }
 
     /// Tangent function: tan(x)
@@ -31,7 +31,7 @@ impl TrackedValue {
     /// # Gradient
     /// ∂/∂x[tan(x)] = sec²(x) = 1 / cos²(x)
     pub fn tan(self) -> Self {
-        self.unary_op(&OpType::Tan)
+        self.unary_op(&Expr::Tan)
     }
 }
 

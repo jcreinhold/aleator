@@ -33,8 +33,8 @@ pub struct ModelSignature {
     /// Parameter constraints in order.
     pub constraints: Vec<Constraint>,
     /// Distribution types used in the model.
-    /// Now using `DistributionKind` from the unified system.
-    pub distributions: Vec<DistributionKind>,
+    /// Stored as strings for debugging and metadata purposes.
+    pub distributions: Vec<String>,
     /// Optimization level used for compilation.
     pub opt_level: OptLevel,
     /// Number of parameters.
@@ -66,7 +66,7 @@ impl ModelSignature {
                 node_id.0.hash(&mut hasher);
 
                 match node {
-                    Node::Parameter { index, constraint } => {
+                    Expr::Parameter { index, constraint } => {
                         // Track parameter constraints
                         if *index >= constraints.len() {
                             constraints.resize(index + 1, Constraint::Unconstrained);
@@ -78,45 +78,49 @@ impl ModelSignature {
                         index.hash(&mut hasher);
                         constraint.hash(&mut hasher);
                     }
-                    Node::Constant(value) => {
+                    Expr::Constant(value) => {
                         // Hash constant values
                         "const".hash(&mut hasher);
                         value.to_bits().hash(&mut hasher);
                     }
-                    Node::Computation { expression, inputs } => {
-                        // Hash operation type
-                        "op".hash(&mut hasher);
-                        // Convert computation to OpType for hashing
-                        if let Some(op) = expression.to_op_type() {
-                            hash_op_type(&op, &mut hasher);
-
-                            // Track distributions
-                            if let Some(dist_type) = op_to_distribution(&op) {
-                                distributions.push(dist_type);
-                            }
-                        } else {
-                            // Hash computation directly if it doesn't map to OpType
-                            "computation".hash(&mut hasher);
-                            std::mem::discriminant(expression).hash(&mut hasher);
-                        }
-
-                        // Hash input connections
-                        for input in inputs {
-                            input.0.hash(&mut hasher);
-                        }
-                    }
-                    Node::RandomVariable {
-                        distribution_kind,
-                        is_observed,
+                    Expr::RandomVariable {
+                        distribution,
+                        parameters,
                         ..
                     } => {
                         // Hash random variable
                         "rv".hash(&mut hasher);
-                        is_observed.hash(&mut hasher);
+                        std::mem::discriminant(distribution).hash(&mut hasher);
 
-                        // Hash distribution type using discriminant
-                        // This ensures we hash only the type, not the parameters
-                        std::mem::discriminant(distribution_kind).hash(&mut hasher);
+                        // Track distributions
+                        distributions.push(format!("{:?}", distribution));
+
+                        // Hash parameters
+                        for param in parameters {
+                            param.0.hash(&mut hasher);
+                        }
+                    }
+                    expr => {
+                        // Hash operation type
+                        "op".hash(&mut hasher);
+
+                        // Hash the expression discriminant
+                        std::mem::discriminant(expr).hash(&mut hasher);
+
+                        // Track distribution operations
+                        if expr.is_log_prob() {
+                            distributions.push(format!("{:?}", expr));
+                        }
+
+                        // Hash input connections
+                        let inputs = graph.get_inputs(node_id);
+                        let mut sorted_inputs = inputs.to_vec();
+                        if expr.is_commutative() {
+                            sorted_inputs.sort_unstable_by_key(|id| id.0);
+                        }
+                        for input in sorted_inputs {
+                            input.0.hash(&mut hasher);
+                        }
                     }
                 }
             }

@@ -53,7 +53,7 @@ impl ConjugateCollapsePass {
         // Look for observed random variables
         for (node_id, node) in graph.nodes() {
             if let Node::RandomVariable {
-                distribution_kind,
+                distribution,
                 parameters,
                 is_observed: true,
                 observed_value: Some(obs),
@@ -61,7 +61,7 @@ impl ConjugateCollapsePass {
             } = node
             {
                 // Check if this likelihood has a conjugate prior
-                if let Some(prior_id) = self.find_conjugate_prior(graph, node_id, *distribution_kind, parameters) {
+                if let Some(prior_id) = self.find_conjugate_prior(graph, node_id, *distribution, parameters) {
                     pairs.push((prior_id, node_id, *obs));
                 }
             }
@@ -101,7 +101,7 @@ impl ConjugateCollapsePass {
     fn find_beta_prior(&self, graph: &Graph, param_id: NodeId) -> Option<NodeId> {
         // The parameter should be a random variable itself
         if let Some(Node::RandomVariable {
-            distribution_kind: DistributionKind::Beta,
+            distribution: DistributionKind::Beta,
             ..
         }) = graph.get_node(param_id)
         {
@@ -113,7 +113,7 @@ impl ConjugateCollapsePass {
     /// Check if the given node is a Gamma distribution.
     fn find_gamma_prior(&self, graph: &Graph, param_id: NodeId) -> Option<NodeId> {
         if let Some(Node::RandomVariable {
-            distribution_kind: DistributionKind::Gamma,
+            distribution: DistributionKind::Gamma,
             ..
         }) = graph.get_node(param_id)
         {
@@ -125,7 +125,7 @@ impl ConjugateCollapsePass {
     /// Check if the given node is a Normal distribution.
     fn find_normal_prior(&self, graph: &Graph, param_id: NodeId) -> Option<NodeId> {
         if let Some(Node::RandomVariable {
-            distribution_kind: DistributionKind::Normal,
+            distribution: DistributionKind::Normal,
             ..
         }) = graph.get_node(param_id)
         {
@@ -162,7 +162,7 @@ mod tests {
         let alpha = builder.add_constant(2.0);
         let beta = builder.add_constant(3.0);
         let prior = builder.add_node(Node::RandomVariable {
-            distribution_kind: DistributionKind::Beta,
+            distribution: DistributionKind::Beta,
             parameters: vec![alpha, beta],
             is_observed: false,
             observed_value: None,
@@ -171,7 +171,7 @@ mod tests {
         // Likelihood: Binomial(10, p) observed as 7
         let n = builder.add_constant(10.0);
         let likelihood = builder.add_node(Node::RandomVariable {
-            distribution_kind: DistributionKind::Binomial,
+            distribution: DistributionKind::Binomial,
             parameters: vec![n, prior], // n, p
             is_observed: true,
             observed_value: Some(7.0),
@@ -190,7 +190,7 @@ mod tests {
         // Beta(2 + 7, 3 + 10 - 7) = Beta(9, 6)
         match graph.get_node(prior) {
             Some(Node::RandomVariable {
-                distribution_kind: DistributionKind::Beta,
+                distribution: DistributionKind::Beta,
                 ..
             }) => {
                 // Success - prior was replaced with posterior (same distribution type)
@@ -210,7 +210,7 @@ mod tests {
         let shape = builder.add_constant(3.0);
         let rate = builder.add_constant(2.0);
         let prior = builder.add_node(Node::RandomVariable {
-            distribution_kind: DistributionKind::Gamma,
+            distribution: DistributionKind::Gamma,
             parameters: vec![shape, rate],
             is_observed: false,
             observed_value: None,
@@ -218,7 +218,7 @@ mod tests {
 
         // Likelihood: Poisson(λ) observed as 5
         let likelihood = builder.add_node(Node::RandomVariable {
-            distribution_kind: DistributionKind::Poisson,
+            distribution: DistributionKind::Poisson,
             parameters: vec![prior], // rate
             is_observed: true,
             observed_value: Some(5.0),
@@ -237,7 +237,7 @@ mod tests {
         // Gamma(3 + 5, 2 + 1) = Gamma(8, 3)
         match graph.get_node(prior) {
             Some(Node::RandomVariable {
-                distribution_kind: DistributionKind::Gamma,
+                distribution: DistributionKind::Gamma,
                 ..
             }) => {
                 // Success - prior was replaced with posterior (same distribution type)
