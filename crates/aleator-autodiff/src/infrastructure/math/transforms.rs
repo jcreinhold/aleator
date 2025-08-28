@@ -188,6 +188,7 @@ pub fn sigmoid_with_jacobian_batch(inputs: &[f64], values: &mut [f64], jacobians
 ///
 /// Panics if the array lengths don't match.
 #[inline]
+#[allow(dead_code)] // May be dead in builds with SIMD
 pub fn sigmoid_batch_scalar(inputs: &[f64], outputs: &mut [f64]) {
     assert_eq!(inputs.len(), outputs.len());
 
@@ -209,6 +210,7 @@ pub fn sigmoid_batch_scalar(inputs: &[f64], outputs: &mut [f64]) {
 ///
 /// Panics if the array lengths don't match.
 #[inline]
+#[allow(dead_code)] // May be dead in builds with SIMD
 pub fn exp_batch_scalar(inputs: &[f64], outputs: &mut [f64]) {
     assert_eq!(inputs.len(), outputs.len());
 

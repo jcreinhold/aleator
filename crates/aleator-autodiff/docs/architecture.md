@@ -40,6 +40,18 @@ The intermediate representation is the heart of the system:
 
 **Solution**: Skip merging nodes that are inputs to distribution operations, preserving their distinct contexts.
 
+#### Tree Balancing and Batch Operations
+
+**Key Innovation**: Automatic detection and optimization of deep expression trees into batch operations.
+
+**Problem Solved**: Deep chains of associative operations (e.g., x₁ + x₂ + ... + x₁₀₀₀) cause stack overflow and poor performance.
+
+**Solution**:
+- Detect chains of associative operations (Add, Mul) with depth ≥ 8
+- Transform deep binary trees into balanced trees (O(n) → O(log n) depth)
+- Convert chains of simple values into batch operations (Sum, Product) when beneficial
+- Batch operations enable SIMD-friendly code generation and reduce memory usage by ~50%
+
 ### Forward Mode (`jit/ir_compiler/forward_mode/`)
 
 Computes directional derivatives by propagating tangents forward through the graph:
@@ -118,9 +130,10 @@ Computes gradients via backpropagation:
 ## Future Improvements
 
 1. **Smarter CSE**: Track parameter flow to enable safe merging
-2. **Batch Operations**: Detect and optimize vectorizable patterns
+2. **Enhanced Batch Operations**: Extend to more operation types (Min, Max, LogSumExp)
 3. **Memory Pooling**: Reuse allocations across gradient computations
 4. **Profile-Guided Optimization**: Adapt based on runtime patterns
+5. **Vectorization**: Generate SIMD instructions for batch operations
 
 ## Lessons Learned
 

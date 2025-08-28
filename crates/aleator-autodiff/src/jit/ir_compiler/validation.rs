@@ -60,6 +60,8 @@ fn validate_operation(expr: &Expr, inputs: &[ExprId]) -> Result<(), ValidationEr
             | Expr::BetaBatchLogPdf
             | Expr::UniformBatchLogPdf
             | Expr::ExponentialBatchLogPdf
+            | Expr::Sum
+            | Expr::Product
     );
 
     if is_batch_op {
@@ -71,6 +73,7 @@ fn validate_operation(expr: &Expr, inputs: &[ExprId]) -> Result<(), ValidationEr
             Expr::BetaBatchLogPdf => 3,        // [values..., alpha, beta]
             Expr::UniformBatchLogPdf => 3,     // [values..., low, high]
             Expr::ExponentialBatchLogPdf => 2, // [values..., rate]
+            Expr::Sum | Expr::Product => 2,    // At least 2 operands
             #[allow(clippy::unreachable)] // is_batch_op check above guarantees this is one of the batch ops
             _ => unreachable!("Already checked is_batch_op"),
         };
@@ -113,8 +116,9 @@ fn is_supported_operation(expr: &Expr) -> bool {
         Cos, DiscreteUniformLogPmf, Div, Exp, ExponentialBatchLogPdf, ExponentialLogPdf, FDistributionLogPdf, Factor,
         GammaBatchLogPdf, GammaLogPdf, GammaPoissonMarginalLogPmf, GeometricLogPmf, HalfCauchyLogPdf, Inv,
         InverseGammaLogPdf, LaplaceLogPdf, Log, LogGamma, LogisticLogPdf, LognormalLogPdf, Max, Min, Mul, MulAdd,
-        MultinomialLogPmf, Neg, NegativeBinomialLogPmf, NormalBatchLogPdf, NormalLogPdf, PoissonLogPmf, Pow, Sin, Sqrt,
-        StudentTLogPdf, StudentTMarginalLogPdf, Sub, Tan, UniformBatchLogPdf, UniformLogPdf, WeibullLogPdf,
+        MultinomialLogPmf, Neg, NegativeBinomialLogPmf, NormalBatchLogPdf, NormalLogPdf, PoissonLogPmf, Pow, Product,
+        Sin, Sqrt, StudentTLogPdf, StudentTMarginalLogPdf, Sub, Sum, Tan, UniformBatchLogPdf, UniformLogPdf,
+        WeibullLogPdf,
     };
 
     #[allow(clippy::match_same_arms)]
@@ -127,6 +131,9 @@ fn is_supported_operation(expr: &Expr) -> bool {
 
         // Ternary operations
         MulAdd => true,
+
+        // Batch operations (variable arity)
+        Sum | Product => true,
 
         // Continuous distribution operations
         NormalLogPdf | BetaLogPdf | GammaLogPdf | UniformLogPdf | ExponentialLogPdf | InverseGammaLogPdf

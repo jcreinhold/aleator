@@ -19,6 +19,7 @@ pub mod sufficient_statistics;
 pub mod constant_folding_pass;
 pub mod dead_code_elimination;
 pub mod normal_chain_collapse;
+pub mod tree_balancing;
 
 // Re-export all passes for convenience
 pub use algebraic_simplification::AlgebraicSimplificationPass;
@@ -28,6 +29,7 @@ pub use dead_code_elimination::DeadNodeEliminationPass;
 pub use marginalization::MarginalizationPass;
 pub use normal_chain_collapse::NormalChainCollapsePass;
 pub use sufficient_statistics::SufficientStatisticsPass;
+pub use tree_balancing::TreeBalancingPass;
 
 /// A graph optimization pass.
 ///

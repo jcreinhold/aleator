@@ -35,6 +35,7 @@ impl GraphOptimizer {
     /// Create a new optimizer with default passes.
     pub fn new() -> Self {
         let mut passes: Vec<Box<dyn OptimizationPass>> = vec![
+            Box::new(passes::TreeBalancingPass), // Run early to prevent stack overflow
             Box::new(passes::ConjugateCollapsePass),
             Box::new(passes::NormalChainCollapsePass),
             Box::new(passes::SufficientStatisticsPass),

@@ -30,7 +30,6 @@ fastrand = { workspace = true }
 fxhash = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
-tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 
 [dev-dependencies]
 approx = { workspace = true }

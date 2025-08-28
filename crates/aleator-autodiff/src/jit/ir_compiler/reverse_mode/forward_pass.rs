@@ -87,6 +87,7 @@ use crate::jit::ir_compiler::math::{
 /// 2. The compiler can optimize the entire match as a jump table
 /// 3. It's easier to ensure consistency across all operations
 #[allow(clippy::too_many_lines)]
+#[allow(clippy::cognitive_complexity)]
 pub fn emit_operation(
     _graph: &Graph,
     builder: &mut FunctionBuilder,
@@ -304,6 +305,32 @@ pub fn emit_operation(
             // x * y + z
             let xy = builder.ins().fmul(input_vals[0], input_vals[1]);
             builder.ins().fadd(xy, input_vals[2])
+        }
+
+        // Batch operations (variable arity)
+        Expr::Sum => {
+            // Sum all inputs
+            if input_vals.is_empty() {
+                builder.ins().f64const(0.0)
+            } else {
+                let mut sum = input_vals[0];
+                for &val in &input_vals[1..] {
+                    sum = builder.ins().fadd(sum, val);
+                }
+                sum
+            }
+        }
+        Expr::Product => {
+            // Product of all inputs
+            if input_vals.is_empty() {
+                builder.ins().f64const(1.0)
+            } else {
+                let mut product = input_vals[0];
+                for &val in &input_vals[1..] {
+                    product = builder.ins().fmul(product, val);
+                }
+                product
+            }
         }
 
         // Factor is just adding to log probability

@@ -433,6 +433,8 @@ impl Graph {
     ///
     /// Returns nodes in an order where dependencies come before dependents.
     ///
+    /// This uses iterative traversal to avoid stack overflow with deep graphs.
+    ///
     /// # Errors
     /// Returns error if the graph contains cycles.
     pub fn topological_order(&self) -> Result<Vec<ExprId>, GraphError> {
@@ -440,38 +442,51 @@ impl Graph {
         let mut order = Vec::new();
         let mut temp_mark = FxHashSet::default();
 
-        fn visit(
-            node: ExprId,
-            graph: &Graph,
-            visited: &mut FxHashSet<ExprId>,
-            temp_mark: &mut FxHashSet<ExprId>,
-            order: &mut Vec<ExprId>,
-        ) -> Result<(), GraphError> {
-            if visited.contains(&node) {
-                return Ok(());
-            }
-            if temp_mark.contains(&node) {
-                return Err(GraphError::CyclicDependency);
-            }
-
-            temp_mark.insert(node);
-
-            if let Some(deps) = graph.dependencies.get(&node) {
-                for &dep in deps {
-                    visit(dep, graph, visited, temp_mark, order)?;
-                }
-            }
-
-            temp_mark.remove(&node);
-            visited.insert(node);
-            order.push(node);
-
-            Ok(())
+        // Use explicit stack instead of recursion to handle deep graphs
+        enum Action {
+            Visit(ExprId),
+            Process(ExprId),
         }
+
+        let mut stack = Vec::new();
 
         // Visit all expressions
         for &node_id in self.expressions.keys() {
-            visit(node_id, self, &mut visited, &mut temp_mark, &mut order)?;
+            if visited.contains(&node_id) {
+                continue;
+            }
+
+            stack.push(Action::Visit(node_id));
+
+            while let Some(action) = stack.pop() {
+                match action {
+                    Action::Visit(node) => {
+                        if visited.contains(&node) {
+                            continue;
+                        }
+                        if temp_mark.contains(&node) {
+                            return Err(GraphError::CyclicDependency);
+                        }
+
+                        temp_mark.insert(node);
+                        stack.push(Action::Process(node));
+
+                        // Push dependencies for visiting (in reverse order for correct processing)
+                        if let Some(deps) = self.dependencies.get(&node) {
+                            for &dep in deps.iter().rev() {
+                                if !visited.contains(&dep) {
+                                    stack.push(Action::Visit(dep));
+                                }
+                            }
+                        }
+                    }
+                    Action::Process(node) => {
+                        temp_mark.remove(&node);
+                        visited.insert(node);
+                        order.push(node);
+                    }
+                }
+            }
         }
 
         Ok(order)
@@ -1096,5 +1111,46 @@ mod tests {
         // Next ID should be after the highest seen
         let id4 = graph.next_node_id();
         assert_eq!(id4, ExprId(11));
+    }
+
+    #[test]
+    fn test_large_model_no_stack_overflow() {
+        // Test with a large model that would previously cause stack overflow
+        let size = 1500; // Large enough to trigger stack overflow with recursive traversal
+
+        let mut builder = GraphBuilder::new();
+
+        // Create many parameters
+        let params: Vec<_> = (0..size)
+            .map(|i| {
+                builder.add_expression(
+                    Expr::Parameter {
+                        index: i,
+                        constraint: Constraint::Unconstrained,
+                    },
+                    vec![],
+                )
+            })
+            .collect();
+
+        // Create a deep left-associative sum (worst case for stack depth)
+        let mut sum = params[0];
+        for &param in &params[1..] {
+            sum = builder.add_expression(Expr::Add, vec![sum, param]);
+        }
+
+        builder.mark_as_log_pdf_term(sum);
+
+        // Build the graph - should not stack overflow
+        let graph = builder.build().expect("Failed to build graph");
+
+        // Verify topological order works (was recursive, now iterative)
+        let topo_result = std::panic::catch_unwind(|| graph.topological_order());
+
+        assert!(topo_result.is_ok(), "Stack overflow in topological_order");
+        let order = topo_result.unwrap().expect("Failed to compute topological order");
+
+        // Verify the order is correct (all params should come before their sums)
+        assert_eq!(order.len(), graph.node_count());
     }
 }

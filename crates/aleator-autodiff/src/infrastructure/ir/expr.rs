@@ -126,6 +126,14 @@ pub enum Expr {
     /// Fused multiply-add: x * y + z
     MulAdd,
 
+    // ===== Batch Mathematical Operations (Variable Arity) =====
+    /// Sum of multiple values: x₁ + x₂ + ... + xₙ
+    /// Inputs: [x₁, x₂, ..., xₙ] (minimum 2)
+    Sum,
+    /// Product of multiple values: x₁ * x₂ * ... * xₙ\
+    /// Inputs: [x₁, x₂, ..., xₙ] (minimum 2)
+    Product,
+
     // ===== Continuous Distribution Log-PDFs =====
     /// Normal distribution: inputs = [x, mean, std]
     NormalLogPdf,
@@ -236,8 +244,9 @@ impl Expr {
             Fract, GammaBatchLogPdf, GammaLogPdf, GammaPoissonMarginalLogPmf, GeometricLogPmf, HalfCauchyLogPdf, Inv,
             InverseGammaLogPdf, LaplaceLogPdf, Ln1p, Log, Log2, Log10, LogGamma, LogisticLogPdf, LognormalLogPdf, Max,
             Min, Mul, MulAdd, MultinomialLogPmf, Neg, NegativeBinomialLogPmf, NormalBatchLogPdf, NormalLogPdf,
-            Parameter, PoissonLogPmf, Pow, RandomVariable, Round, Sigmoid, Signum, Sin, Sinh, Sqrt, StudentTLogPdf,
-            StudentTMarginalLogPdf, Sub, Tan, Tanh, Trunc, UniformBatchLogPdf, UniformLogPdf, WeibullLogPdf,
+            Parameter, PoissonLogPmf, Pow, Product, RandomVariable, Round, Sigmoid, Signum, Sin, Sinh, Sqrt,
+            StudentTLogPdf, StudentTMarginalLogPdf, Sub, Sum, Tan, Tanh, Trunc, UniformBatchLogPdf, UniformLogPdf,
+            WeibullLogPdf,
         };
         match self {
             // Leaf nodes
@@ -267,6 +276,7 @@ impl Expr {
 
             // Batch operations (variable arity)
             NormalBatchLogPdf | GammaBatchLogPdf | BetaBatchLogPdf | UniformBatchLogPdf | ExponentialBatchLogPdf => 0,
+            Sum | Product => 0, // Variable arity (minimum 2)
 
             // Marginalized distributions
             BetaBinomialLogPmf => 4,
@@ -293,14 +303,20 @@ impl Expr {
         !matches!(self, Self::RandomVariable { .. })
     }
 
-    /// Check if this is a commutative binary operation.
+    /// Check if this is a commutative operation.
     pub fn is_commutative(&self) -> bool {
-        matches!(self, Self::Add | Self::Mul | Self::Max | Self::Min)
+        matches!(
+            self,
+            Self::Add | Self::Mul | Self::Max | Self::Min | Self::Sum | Self::Product
+        )
     }
 
     /// Check if this is an associative operation.
     pub fn is_associative(&self) -> bool {
-        matches!(self, Self::Add | Self::Mul | Self::Max | Self::Min)
+        matches!(
+            self,
+            Self::Add | Self::Mul | Self::Max | Self::Min | Self::Sum | Self::Product
+        )
     }
 
     /// Check if this is a distribution log-density/mass operation.
@@ -457,6 +473,10 @@ mod tests {
                 // Special
                 Factor => "factor",
                 RandomVariable { .. } => "random_variable",
+
+                // Batch operations
+                Sum => "sum",
+                Product => "product",
                 // NO WILDCARD! Compiler enforces exhaustiveness.
             }
         }

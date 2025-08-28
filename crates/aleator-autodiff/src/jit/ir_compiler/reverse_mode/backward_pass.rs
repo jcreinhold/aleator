@@ -646,6 +646,50 @@ fn propagate_operation_gradients(
             accumulate_gradient_with_debug(node_grads, inputs[2], grad, builder, graph);
         }
 
+        // Batch operations
+        Expr::Sum => {
+            // d/dxᵢ (x₁ + x₂ + ... + xₙ) = 1 for all i
+            // The gradient flows equally to all inputs
+            for &input_id in inputs {
+                accumulate_gradient_with_debug(node_grads, input_id, grad, builder, graph);
+            }
+        }
+        Expr::Product => {
+            // d/dxᵢ (x₁ * x₂ * ... * xₙ) = (x₁ * x₂ * ... * xₙ) / xᵢ
+            // = Product / xᵢ
+            // We need to avoid division by zero, so we compute it differently:
+            // For each input, multiply all other inputs together
+
+            if inputs.is_empty() {
+                // No inputs, no gradients to propagate
+                return;
+            }
+
+            // The output value is the product of all inputs
+            let product = *node_values.get(&node_id).expect("Product output must exist");
+
+            for (i, &input_id) in inputs.iter().enumerate() {
+                // For numerical stability, avoid division by very small numbers
+                let xi = input_vals[i];
+                let epsilon = builder.ins().f64const(1e-30);
+                let abs_xi = {
+                    let neg_xi = builder.ins().fneg(xi);
+                    builder.ins().fmax(xi, neg_xi)
+                };
+
+                // Check if xi is too small to safely divide
+                let is_small = builder.ins().fcmp(FloatCC::LessThan, abs_xi, epsilon);
+
+                // If xi is not small, compute product/xi, otherwise use 0
+                let zero = builder.ins().f64const(0.0);
+                let quotient = builder.ins().fdiv(product, xi);
+                let grad_i_val = builder.ins().select(is_small, zero, quotient);
+                let grad_i = builder.ins().fmul(grad, grad_i_val);
+
+                accumulate_gradient_with_debug(node_grads, input_id, grad_i, builder, graph);
+            }
+        }
+
         Expr::Factor => {
             // Factor is an identity operation for gradients
             // Gradient passes through unchanged to the input

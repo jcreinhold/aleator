@@ -247,6 +247,10 @@ fn hash_expr(expr: &Expr, hasher: &mut impl Hasher) {
 
         // Special operations
         Expr::Factor => "factor".hash(hasher),
+
+        // Batch operations
+        Expr::Sum => "sum".hash(hasher),
+        Expr::Product => "product".hash(hasher),
     }
 }
 

@@ -185,6 +185,74 @@ let total_grad = prior_grad + likelihood_grad;  // Vector addition
 - Applies chain rule correctly through autodiff
 - Integrates constraint transformations seamlessly
 
+## Batch Operations and Scalability
+
+### The Problem: Stack Overflow with Large Models
+
+Probabilistic models with many parameters (1000+) can create deep expression trees:
+
+```rust
+// 1000 parameters summed creates a tree of depth 999
+let sum = p₁ + p₂ + p₃ + ... + p₁₀₀₀;
+// Represented as: (((...((p₁ + p₂) + p₃) + ...) + p₉₉₉) + p₁₀₀₀)
+```
+
+This causes:
+
+1. **Stack overflow** during graph traversal (recursive algorithms hit stack limits)
+2. **Poor cache locality** (deep trees spread across memory)
+3. **Inefficient code generation** (many individual add instructions)
+
+### The Solution: Batch Operations
+
+The autodiff system automatically detects and optimizes these patterns:
+
+#### Tree Balancing
+
+Transform deep chains into balanced trees:
+
+```
+Before: ((((a + b) + c) + d) + e)  // Depth: 4
+After:  ((a + b) + (c + (d + e)))   // Depth: 3 (balanced)
+```
+
+#### Batch Operations
+
+When all operands are simple values (constants/parameters), use variadic operations:
+
+```rust
+// Instead of binary tree:
+Add(Add(Add(p₁, p₂), p₃), p₄)
+
+// Use batch operation:
+Sum([p₁, p₂, p₃, p₄])
+```
+
+Benefits:
+
+- **O(1) depth** instead of O(n)
+- **50% memory reduction** (no intermediate nodes)
+- **SIMD-friendly** code generation
+- **Cache-efficient** traversal
+
+### Gradient Computation for Batch Operations
+
+#### Sum Operation
+
+```
+f(x₁, ..., xₙ) = Σxᵢ
+∂f/∂xᵢ = 1 for all i
+```
+
+#### Product Operation
+
+```
+f(x₁, ..., xₙ) = Πxᵢ
+∂f/∂xᵢ = Πⱼ≠ᵢ xⱼ = f / xᵢ
+```
+
+The JIT compiler generates efficient code for these batch gradients, avoiding redundant computation.
+
 ## NUTS Integration Example
 
 Here's how the autodiff system integrates with NUTS:

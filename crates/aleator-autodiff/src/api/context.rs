@@ -108,7 +108,7 @@ pub struct GradientContext {
 
 impl GradientContext {
     /// Create a new gradient context with a specific seed for deterministic sampling.
-    pub fn with_seed_for_type<P: 'static>(seed: Option<u64>) -> Self {
+    pub fn with_seed<P: 'static>(seed: Option<u64>) -> Self {
         let rng = if let Some(seed) = seed {
             RefCell::new(fastrand::Rng::with_seed(seed))
         } else {
