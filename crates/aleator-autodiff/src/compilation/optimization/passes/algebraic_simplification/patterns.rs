@@ -2,6 +2,7 @@
 //!
 //! This module defines common algebraic patterns like x+0→x, x*1→x, etc.
 
+use super::rewriter::apply_rewrite;
 use crate::infrastructure::ir::{Expr, ExprId, Graph};
 use fxhash::FxHashMap;
 
@@ -31,10 +32,10 @@ pub fn simplify_patterns(graph: &mut Graph) -> bool {
         }
     }
 
-    // Second pass: apply replacements
+    // Second pass: apply replacements using the rewriter
     for (old_node, new_node) in replacements {
-        // Replace all uses of old_node with new_node
-        replace_node_uses(graph, old_node, new_node);
+        // Use apply_rewrite instead of custom replacement logic
+        apply_rewrite(graph, old_node, new_node);
         changed = true;
     }
 
@@ -43,78 +44,6 @@ pub fn simplify_patterns(graph: &mut Graph) -> bool {
     }
 
     changed
-}
-
-/// Replace all uses of `old_node` with `new_node` in the graph.
-fn replace_node_uses(graph: &mut Graph, old_node: ExprId, new_node: ExprId) {
-    // Collect nodes that use old_node
-    let nodes_to_update: Vec<_> = graph
-        .nodes()
-        .filter_map(|(id, expr)| {
-            let inputs = graph.get_inputs(id);
-
-            // Check regular inputs
-            if inputs.contains(&old_node) {
-                return Some(id);
-            }
-
-            // Check RandomVariable parameters
-            if let Expr::RandomVariable { parameters, .. } = expr
-                && parameters.contains(&old_node)
-            {
-                return Some(id);
-            }
-
-            None
-        })
-        .collect();
-
-    // Update each node
-    for node_id in nodes_to_update {
-        let expr = graph.get_expr(node_id).cloned();
-        if let Some(expr) = expr {
-            let mut new_inputs = graph.get_inputs(node_id).to_vec();
-
-            // Update regular inputs
-            for input in &mut new_inputs {
-                if *input == old_node {
-                    *input = new_node;
-                }
-            }
-
-            // Handle RandomVariable parameters specially
-            let new_expr = if let Expr::RandomVariable {
-                distribution,
-                mut parameters,
-                is_observed,
-                observed_value,
-            } = expr
-            {
-                for param in &mut parameters {
-                    if *param == old_node {
-                        *param = new_node;
-                    }
-                }
-                Expr::RandomVariable {
-                    distribution,
-                    parameters,
-                    is_observed,
-                    observed_value,
-                }
-            } else {
-                expr
-            };
-
-            graph.update_expr_in_place(node_id, new_expr, new_inputs);
-        }
-    }
-
-    // Remove the old node if it's no longer needed
-    // Check if the node is still referenced by checking required_nodes
-    let required = graph.required_nodes();
-    if !required.contains(&old_node) {
-        graph.remove_node(old_node);
-    }
 }
 
 /// Try to simplify a single computation.
