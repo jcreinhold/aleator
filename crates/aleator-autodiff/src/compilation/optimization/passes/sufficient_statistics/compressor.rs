@@ -4,11 +4,11 @@
 //! groups of IID observations into sufficient statistics.
 
 use crate::infrastructure::distributions::DistributionKind;
-use crate::infrastructure::ir::{ComputationPattern, Expr, Graph, NodeId};
+use crate::infrastructure::ir::{ComputationPattern, Expr, ExprId, Graph};
 use fxhash::FxHashSet;
 
 /// Compress Normal observations using sample mean.
-pub fn compress_normal_observations(graph: &mut Graph, params: &[NodeId], observations: &[(NodeId, f64)]) {
+pub fn compress_normal_observations(graph: &mut Graph, params: &[ExprId], observations: &[(ExprId, f64)]) {
     if params.len() != 2 {
         return;
     }
@@ -46,7 +46,7 @@ pub fn compress_normal_observations(graph: &mut Graph, params: &[NodeId], observ
 }
 
 /// Compress Exponential observations using sum.
-pub fn compress_exponential_observations(graph: &mut Graph, params: &[NodeId], observations: &[(NodeId, f64)]) {
+pub fn compress_exponential_observations(graph: &mut Graph, params: &[ExprId], observations: &[(ExprId, f64)]) {
     if params.len() != 1 {
         return;
     }
@@ -77,7 +77,7 @@ pub fn compress_exponential_observations(graph: &mut Graph, params: &[NodeId], o
 }
 
 /// Compress Poisson observations using sum.
-pub fn compress_poisson_observations(graph: &mut Graph, params: &[NodeId], observations: &[(NodeId, f64)]) {
+pub fn compress_poisson_observations(graph: &mut Graph, params: &[ExprId], observations: &[(ExprId, f64)]) {
     if params.len() != 1 {
         return;
     }
@@ -111,7 +111,7 @@ pub fn compress_poisson_observations(graph: &mut Graph, params: &[NodeId], obser
 }
 
 /// Compress Gamma observations (placeholder for future implementation).
-pub fn compress_gamma_observations(_graph: &mut Graph, params: &[NodeId], _observations: &[(NodeId, f64)]) {
+pub fn compress_gamma_observations(_graph: &mut Graph, params: &[ExprId], _observations: &[(ExprId, f64)]) {
     if params.len() != 2 {}
 
     // For Gamma, sufficient statistics are (n, Σxᵢ, Σlog(xᵢ))
@@ -120,7 +120,7 @@ pub fn compress_gamma_observations(_graph: &mut Graph, params: &[NodeId], _obser
 }
 
 /// Compress Beta observations (placeholder for future implementation).
-pub fn compress_beta_observations(_graph: &mut Graph, params: &[NodeId], _observations: &[(NodeId, f64)]) {
+pub fn compress_beta_observations(_graph: &mut Graph, params: &[ExprId], _observations: &[(ExprId, f64)]) {
     if params.len() != 2 {
         return;
     }
@@ -132,7 +132,7 @@ pub fn compress_beta_observations(_graph: &mut Graph, params: &[NodeId], _observ
 }
 
 /// Compress Bernoulli observations using sum (count of successes).
-pub fn compress_bernoulli_observations(graph: &mut Graph, params: &[NodeId], observations: &[(NodeId, f64)]) {
+pub fn compress_bernoulli_observations(graph: &mut Graph, params: &[ExprId], observations: &[(ExprId, f64)]) {
     if params.len() != 1 {
         return;
     }
@@ -163,7 +163,7 @@ pub fn compress_bernoulli_observations(graph: &mut Graph, params: &[NodeId], obs
 }
 
 /// Compress Binomial observations using sum.
-pub fn compress_binomial_observations(graph: &mut Graph, params: &[NodeId], observations: &[(NodeId, f64)]) {
+pub fn compress_binomial_observations(graph: &mut Graph, params: &[ExprId], observations: &[(ExprId, f64)]) {
     if params.len() != 2 {
         return;
     }
@@ -200,7 +200,7 @@ pub fn compress_binomial_observations(graph: &mut Graph, params: &[NodeId], obse
 }
 
 /// Compress Uniform observations using min and max.
-pub fn compress_uniform_observations(graph: &mut Graph, params: &[NodeId], observations: &[(NodeId, f64)]) {
+pub fn compress_uniform_observations(_graph: &mut Graph, params: &[ExprId], observations: &[(ExprId, f64)]) {
     if params.len() != 2 {
         return;
     }
@@ -219,7 +219,7 @@ pub fn compress_uniform_observations(graph: &mut Graph, params: &[NodeId], obser
 }
 
 /// Replace original observations with the summary statistic.
-fn replace_observations_with_summary(graph: &mut Graph, observations: &[(NodeId, f64)], summary_id: NodeId) {
+fn replace_observations_with_summary(graph: &mut Graph, observations: &[(ExprId, f64)], summary_id: ExprId) {
     // Collect observation IDs
     let obs_ids: FxHashSet<_> = observations.iter().map(|(id, _)| *id).collect();
 

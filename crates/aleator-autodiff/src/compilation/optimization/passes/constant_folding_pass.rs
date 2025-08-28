@@ -3,7 +3,7 @@
 //! This pass evaluates operations with constant inputs at compile time.
 
 use super::OptimizationPass;
-use crate::infrastructure::ir::{Expr, Graph, NodeId};
+use crate::infrastructure::ir::{Expr, ExprId, Graph};
 use fxhash::FxHashMap;
 
 /// Optimization pass that evaluates constant expressions at compile time.
@@ -47,8 +47,8 @@ impl ConstantFoldingPass {
     fn try_evaluate_node(
         &self,
         graph: &Graph,
-        node_id: NodeId,
-        const_cache: &mut FxHashMap<NodeId, f64>,
+        node_id: ExprId,
+        const_cache: &mut FxHashMap<ExprId, f64>,
     ) -> Option<f64> {
         // Check cache first
         if let Some(&value) = const_cache.get(&node_id) {
@@ -86,8 +86,8 @@ impl ConstantFoldingPass {
     fn get_constant_value(
         &self,
         graph: &Graph,
-        node_id: NodeId,
-        const_cache: &mut FxHashMap<NodeId, f64>,
+        node_id: ExprId,
+        const_cache: &mut FxHashMap<ExprId, f64>,
     ) -> Option<f64> {
         if let Some(&value) = const_cache.get(&node_id) {
             return Some(value);
@@ -154,15 +154,15 @@ impl ConstantFoldingPass {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::infrastructure::ir::GraphBuilder;
+    use crate::infrastructure::ir::{Constraint, GraphBuilder};
 
     #[test]
     fn test_simple_constant_folding() {
         let mut builder = GraphBuilder::new();
 
         // Create 2 + 3
-        let a = builder.add_constant(2.0);
-        let b = builder.add_constant(3.0);
+        let a = builder.add_expression(Expr::Constant(2.0), vec![]);
+        let b = builder.add_expression(Expr::Constant(3.0), vec![]);
         let sum = builder.add_expression(Expr::Add, vec![a, b]);
         builder.mark_as_direct_output(sum);
 
@@ -187,10 +187,10 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Create (2 + 3) * 4
-        let a = builder.add_constant(2.0);
-        let b = builder.add_constant(3.0);
+        let a = builder.add_expression(Expr::Constant(2.0), vec![]);
+        let b = builder.add_expression(Expr::Constant(3.0), vec![]);
         let sum = builder.add_expression(Expr::Add, vec![a, b]);
-        let c = builder.add_constant(4.0);
+        let c = builder.add_expression(Expr::Constant(4.0), vec![]);
         let product = builder.add_expression(Expr::Mul, vec![sum, c]);
         builder.mark_as_direct_output(product);
 
@@ -215,9 +215,15 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Create param + (2 + 3)
-        let param = builder.add_parameter(0, crate::infrastructure::ir::Constraint::Unconstrained);
-        let a = builder.add_constant(2.0);
-        let b = builder.add_constant(3.0);
+        let param = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let a = builder.add_expression(Expr::Constant(2.0), vec![]);
+        let b = builder.add_expression(Expr::Constant(3.0), vec![]);
         let const_sum = builder.add_expression(Expr::Add, vec![a, b]);
         let final_sum = builder.add_expression(Expr::Add, vec![param, const_sum]);
         builder.mark_as_direct_output(final_sum);

@@ -52,7 +52,7 @@ impl GraphInvariants {
         for (node_id, _node) in graph.nodes() {
             // Check all inputs including those from distributions
             let inputs = graph.get_inputs(node_id);
-            for input_id in inputs.iter() {
+            for input_id in inputs {
                 if !graph.contains_node(*input_id) {
                     return Err(format!("Node {node_id:?} references non-existent input {input_id:?}"));
                 }
@@ -103,13 +103,25 @@ impl GraphInvariants {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::infrastructure::ir::{Constraint, Expr, GraphBuilder, Node};
+    use crate::infrastructure::ir::{Constraint, Expr, GraphBuilder};
 
     #[test]
     fn test_valid_graph_passes_invariants() {
         let mut builder = GraphBuilder::new();
-        let x = builder.add_parameter(0, Constraint::Unconstrained);
-        let y = builder.add_parameter(1, Constraint::Unconstrained);
+        let x = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let y = builder.add_expression(
+            Expr::Parameter {
+                index: 1,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
         let sum = builder.add_expression(Expr::Add, vec![x, y]);
         builder.mark_as_direct_output(sum);
 
@@ -122,7 +134,7 @@ mod tests {
         let mut graph = Graph::new();
         // Add parameter with index 1 but not 0
         graph.add_expr(
-            crate::infrastructure::ir::NodeId(0),
+            crate::infrastructure::ir::ExprId(0),
             Expr::Parameter {
                 index: 1,
                 constraint: Constraint::Unconstrained,

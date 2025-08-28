@@ -134,7 +134,7 @@ mod tests {
     use approx::assert_relative_eq;
 
     use super::*;
-    use crate::infrastructure::ir::NodeId;
+    use crate::infrastructure::ir::ExprId;
 
     #[test]
     fn test_exp_immediate() {
@@ -208,8 +208,8 @@ mod tests {
     #[test]
     fn test_node_operations() {
         // Test that node operations don't panic (actual graph building tested elsewhere)
-        let x = TrackedValue::node(NodeId(0));
-        let y = TrackedValue::node(NodeId(1));
+        let x = TrackedValue::expr(ExprId(0));
+        let y = TrackedValue::expr(ExprId(1));
 
         // These should not panic, though they'll fail without a builder
         // In real usage, the builder would be provided by the context

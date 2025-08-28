@@ -9,7 +9,7 @@ use cranelift::prelude::*;
 use fxhash::FxHashMap;
 
 use super::accumulate::accumulate_gradient_with_debug;
-use crate::infrastructure::ir::{Constraint, Expr, Graph, NodeId};
+use crate::infrastructure::ir::{Constraint, Expr, ExprId, Graph};
 use crate::jit::ir_compiler::distributions::IRDistribution;
 use crate::jit::ir_compiler::distributions::continuous::{
     Beta, Cauchy, ChiSquare, Exponential, FDistribution, Gamma, HalfCauchy, InverseGamma, Laplace, Logistic, Lognormal,
@@ -41,13 +41,13 @@ use crate::jit::ir_compiler::math::{
 pub fn emit_backward_pass(
     builder: &mut FunctionBuilder,
     graph: &Graph,
-    order: &[NodeId],
-    node_values: &FxHashMap<NodeId, Value>,
-    constrained_values: &FxHashMap<NodeId, Value>,
+    order: &[ExprId],
+    node_values: &FxHashMap<ExprId, Value>,
+    constrained_values: &FxHashMap<ExprId, Value>,
     param_transforms: &FxHashMap<usize, Constraint>,
     grads_ptr: Value,
 ) {
-    let mut node_grads: FxHashMap<NodeId, Value> = FxHashMap::default();
+    let mut node_grads: FxHashMap<ExprId, Value> = FxHashMap::default();
 
     // Seed gradients based on computation pattern
     // This is CRITICAL for correct gradient computation
@@ -114,11 +114,11 @@ pub fn emit_backward_pass(
                             crate::infrastructure::ir::Expr::Parameter { index, constraint } => {
                                 format!("Parameter(index={}, constraint={:?})", index, constraint)
                             }
-                            crate::infrastructure::ir::Node::Constant(val) => format!("Constant({})", val),
-                            crate::infrastructure::ir::Node::Computation { op, inputs } => {
+                            crate::infrastructure::ir::Expr::Constant(val) => format!("Constant({})", val),
+                            crate::infrastructure::ir::Expr::Computation { op, inputs } => {
                                 format!("Operation({:?}, inputs={:?})", op, inputs)
                             }
-                            crate::infrastructure::ir::Node::RandomVariable {
+                            crate::infrastructure::ir::Expr::RandomVariable {
                                 distribution,
                                 is_observed,
                                 ..
@@ -213,13 +213,13 @@ pub fn emit_backward_pass(
 
                     // Get input values for operations that need them
                     let input_vals: Vec<Value> =
-                        get_input_values(&inputs, expr, node_values, constrained_values, param_transforms);
+                        get_input_values(inputs, expr, node_values, constrained_values, param_transforms);
 
                     // Propagate gradients based on operation type
                     propagate_operation_gradients(
                         builder,
                         expr,
-                        &inputs,
+                        inputs,
                         &input_vals,
                         grad,
                         node_id,
@@ -243,8 +243,8 @@ fn compute_parameter_gradient(
     builder: &mut FunctionBuilder,
     grad: Value,
     constraint: Constraint,
-    node_id: NodeId,
-    constrained_values: &FxHashMap<NodeId, Value>,
+    node_id: ExprId,
+    constrained_values: &FxHashMap<ExprId, Value>,
     include_jacobian: bool,
 ) -> Value {
     match constraint {
@@ -292,10 +292,10 @@ fn compute_parameter_gradient(
 
 /// Get input values for gradient computation.
 fn get_input_values(
-    inputs: &[NodeId],
+    inputs: &[ExprId],
     expr: &Expr,
-    node_values: &FxHashMap<NodeId, Value>,
-    constrained_values: &FxHashMap<NodeId, Value>,
+    node_values: &FxHashMap<ExprId, Value>,
+    constrained_values: &FxHashMap<ExprId, Value>,
     param_transforms: &FxHashMap<usize, Constraint>,
 ) -> Vec<Value> {
     inputs
@@ -326,12 +326,12 @@ fn get_input_values(
 fn propagate_operation_gradients(
     builder: &mut FunctionBuilder,
     expr: &Expr,
-    inputs: &[NodeId],
+    inputs: &[ExprId],
     input_vals: &[Value],
     grad: Value,
-    node_id: NodeId,
-    node_values: &FxHashMap<NodeId, Value>,
-    node_grads: &mut FxHashMap<NodeId, Value>,
+    node_id: ExprId,
+    node_values: &FxHashMap<ExprId, Value>,
+    node_grads: &mut FxHashMap<ExprId, Value>,
     graph: &Graph,
 ) {
     #[allow(clippy::match_same_arms)]
@@ -1331,10 +1331,6 @@ fn propagate_operation_gradients(
             // Constants, parameters, and random variables don't contribute gradients
             // during backpropagation (they're leaf nodes or handled separately)
         }
-        _ => {
-            // For any other unhandled operations, we skip gradient computation
-            // This should be expanded as new operations are added
-        }
     }
 }
 
@@ -1375,9 +1371,8 @@ mod tests {
 
         // For development debugging: record and optimize the graph to understand the structure
         let unoptimized_graph = record_program_to_graph(&model).expect("Failed to record graph");
-        let mut optimized_graph = unoptimized_graph;
         let optimizer = crate::compilation::optimization::graph_optimizer::GraphOptimizer::new();
-        let _stats = optimizer.optimize(&mut optimized_graph);
+        let _optimized_graph = optimizer.optimize(unoptimized_graph);
 
         // Test at mu=0 where the issue occurs
         let params = vec![0.0f64];

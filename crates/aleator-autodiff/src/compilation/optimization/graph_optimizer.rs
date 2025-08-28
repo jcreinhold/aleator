@@ -3,6 +3,10 @@
 //! This module coordinates multiple optimization passes to transform
 //! computation graphs into more efficient forms.
 
+// Allow dead code for methods that will be used once optimization pipeline is complete
+#![allow(dead_code)]
+#![allow(clippy::match_same_arms)]
+
 use crate::infrastructure::ir::Expr;
 use crate::infrastructure::ir::{Graph, invariants::GraphInvariants};
 use tracing::{debug, error, info};
@@ -151,7 +155,7 @@ impl GraphOptimizer {
         for (_, node) in graph.nodes() {
             match node {
                 Expr::Parameter { .. } | Expr::Constant(_) => {}
-                Expr::Add | Expr::Sub | Expr::Mul | Expr::Div | Expr::Neg | Expr::Inv | Expr::Sqrt => continue,
+                Expr::Add | Expr::Sub | Expr::Mul | Expr::Div | Expr::Neg | Expr::Inv | Expr::Sqrt => {}
                 Expr::RandomVariable { is_observed, .. } => {
                     // Observed random variables are not analytical (they contribute to likelihood)
                     if *is_observed {
@@ -184,7 +188,13 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Simple graph: param -> op -> output
-        let p = builder.add_parameter(0, Constraint::Unconstrained);
+        let p = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
         let squared = builder.add_expression(Expr::Mul, vec![p, p]);
         builder.mark_as_log_pdf_term(squared);
 
@@ -201,8 +211,20 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Analytical graph: just parameters and arithmetic
-        let p1 = builder.add_parameter(0, Constraint::Unconstrained);
-        let p2 = builder.add_parameter(1, Constraint::Unconstrained);
+        let p1 = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let p2 = builder.add_expression(
+            Expr::Parameter {
+                index: 1,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
         let sum = builder.add_expression(Expr::Add, vec![p1, p2]);
         builder.mark_as_direct_output(sum);
 
@@ -217,13 +239,16 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Non-analytical: contains distributions
-        let mean = builder.add_constant(0.0);
-        let std = builder.add_constant(1.0);
-        let rv = builder.add_random_variable(
-            DistributionKind::Normal,
-            vec![mean, std],
-            true, // observed
-            Some(2.5),
+        let mean = builder.add_expression(Expr::Constant(0.0), vec![]);
+        let std = builder.add_expression(Expr::Constant(1.0), vec![]);
+        let rv = builder.add_expression(
+            Expr::RandomVariable {
+                distribution: DistributionKind::Normal,
+                parameters: vec![mean, std],
+                is_observed: true,
+                observed_value: Some(2.5),
+            },
+            vec![],
         );
         builder.mark_as_log_pdf_term(rv);
 

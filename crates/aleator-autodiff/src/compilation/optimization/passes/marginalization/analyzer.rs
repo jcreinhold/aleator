@@ -3,10 +3,13 @@
 //! This module identifies discrete variables in computation graphs and analyzes
 //! opportunities for analytical marginalization to enable proper HMC/NUTS sampling.
 
+// Allow dead code while marginalization features are still being developed
+#![allow(dead_code)]
+
 use fxhash::{FxHashMap, FxHashSet};
 use tracing::debug;
 
-use crate::infrastructure::ir::{Expr, Graph, NodeId};
+use crate::infrastructure::ir::{Expr, ExprId, Graph};
 
 /// Identifies discrete variables and analyzes marginalization opportunities.
 ///
@@ -15,11 +18,11 @@ use crate::infrastructure::ir::{Expr, Graph, NodeId};
 /// support size, computational complexity, and conjugacy patterns.
 pub struct DiscreteVariableAnalyzer {
     /// Nodes representing discrete variables or discrete distributions
-    discrete_nodes: FxHashSet<NodeId>,
+    discrete_nodes: FxHashSet<ExprId>,
     /// Identified opportunities for analytical marginalization
     marginalization_opportunities: Vec<MarginalizationOpportunity>,
     /// Dependencies between variables (discrete -> continuous)
-    variable_dependencies: FxHashMap<NodeId, Vec<NodeId>>,
+    variable_dependencies: FxHashMap<ExprId, Vec<ExprId>>,
     /// Statistics for reporting
     analysis_stats: AnalysisStats,
 }
@@ -28,7 +31,7 @@ pub struct DiscreteVariableAnalyzer {
 #[derive(Debug, Clone)]
 pub struct MarginalizationOpportunity {
     /// The discrete distribution node to marginalize
-    pub discrete_node: NodeId,
+    pub discrete_node: ExprId,
     /// Size of discrete support (None if infinite/very large)
     pub support_size: Option<usize>,
     /// Computational complexity of marginalization
@@ -36,7 +39,7 @@ pub struct MarginalizationOpportunity {
     /// Nodes affected by this marginalization.
     /// Future use: Track dependencies for optimization ordering and debugging.
     #[allow(dead_code)]
-    pub affected_nodes: Vec<NodeId>,
+    pub affected_nodes: Vec<ExprId>,
     /// Pattern type for conjugacy matching
     pub pattern: Option<ConjugatePattern>,
 }
@@ -58,20 +61,20 @@ pub enum MarginalizationComplexity {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ConjugatePattern {
     /// Beta prior with Binomial likelihood
-    BetaBinomial { beta_node: NodeId, binomial_node: NodeId },
+    BetaBinomial { beta_node: ExprId, binomial_node: ExprId },
     /// Gamma prior with Poisson likelihood
-    GammaPoisson { gamma_node: NodeId, poisson_node: NodeId },
+    GammaPoisson { gamma_node: ExprId, poisson_node: ExprId },
     /// Dirichlet prior with Categorical likelihood
     DirichletCategorical {
-        dirichlet_node: NodeId,
-        categorical_node: NodeId,
+        dirichlet_node: ExprId,
+        categorical_node: ExprId,
     },
     /// Beta prior with Geometric likelihood
-    BetaGeometric { beta_node: NodeId, geometric_node: NodeId },
+    BetaGeometric { beta_node: ExprId, geometric_node: ExprId },
     /// `InverseGamma` prior with Normal likelihood (variance parameterization)
     InverseGammaNormal {
-        inverse_gamma_node: NodeId,
-        normal_node: NodeId,
+        inverse_gamma_node: ExprId,
+        normal_node: ExprId,
     },
 }
 
@@ -145,12 +148,12 @@ impl DiscreteVariableAnalyzer {
     /// Get the set of discrete nodes.
     /// Future use: Debugging marginalization passes and understanding graph structure.
     #[allow(dead_code)]
-    pub fn discrete_nodes(&self) -> &FxHashSet<NodeId> {
+    pub fn discrete_nodes(&self) -> &FxHashSet<ExprId> {
         &self.discrete_nodes
     }
 
     /// Get variable dependencies (discrete -> continuous).
-    pub fn variable_dependencies(&self) -> &FxHashMap<NodeId, Vec<NodeId>> {
+    pub fn variable_dependencies(&self) -> &FxHashMap<ExprId, Vec<ExprId>> {
         &self.variable_dependencies
     }
 
@@ -215,23 +218,23 @@ impl DiscreteVariableAnalyzer {
 
         // Also check continuous distributions for conjugate patterns (e.g., InverseGamma-Normal)
         for (node_id, expr) in graph.nodes() {
-            if matches!(expr, Expr::NormalLogPdf) {
-                if let Some(pattern) = self.find_conjugate_pattern(node_id, graph) {
-                    debug!(
-                        "Found continuous conjugate pattern: {:?} for node {:?}",
-                        pattern, node_id
-                    );
-                    // Create an opportunity for continuous marginalization
-                    let opportunity = MarginalizationOpportunity {
-                        discrete_node: node_id, // Using the Normal node as the "marginalized" node
-                        complexity: MarginalizationComplexity::Moderate,
-                        support_size: None,
-                        affected_nodes: vec![],
-                        pattern: Some(pattern.clone()),
-                    };
-                    self.marginalization_opportunities.push(opportunity);
-                    self.analysis_stats.conjugate_patterns += 1;
-                }
+            if matches!(expr, Expr::NormalLogPdf)
+                && let Some(pattern) = self.find_conjugate_pattern(node_id, graph)
+            {
+                debug!(
+                    "Found continuous conjugate pattern: {:?} for node {:?}",
+                    pattern, node_id
+                );
+                // Create an opportunity for continuous marginalization
+                let opportunity = MarginalizationOpportunity {
+                    discrete_node: node_id, // Using the Normal node as the "marginalized" node
+                    complexity: MarginalizationComplexity::Moderate,
+                    support_size: None,
+                    affected_nodes: vec![],
+                    pattern: Some(pattern.clone()),
+                };
+                self.marginalization_opportunities.push(opportunity);
+                self.analysis_stats.conjugate_patterns += 1;
             }
         }
 
@@ -250,7 +253,7 @@ impl DiscreteVariableAnalyzer {
     /// Create a marginalization opportunity for a discrete node.
     fn create_marginalization_opportunity(
         &mut self,
-        discrete_node: NodeId,
+        discrete_node: ExprId,
         graph: &Graph,
     ) -> Option<MarginalizationOpportunity> {
         let expr = graph.get_expr(discrete_node)?;
@@ -297,7 +300,7 @@ impl DiscreteVariableAnalyzer {
     fn analyze_discrete_distribution(
         &self,
         expr: &Expr,
-        inputs: &[NodeId],
+        inputs: &[ExprId],
         graph: &Graph,
     ) -> (Option<usize>, MarginalizationComplexity) {
         match expr {
@@ -383,7 +386,7 @@ impl DiscreteVariableAnalyzer {
     }
 
     /// Find nodes that would be affected by marginalizing a discrete variable.
-    fn find_affected_nodes(&self, discrete_node: NodeId, graph: &Graph) -> Vec<NodeId> {
+    fn find_affected_nodes(&self, discrete_node: ExprId, graph: &Graph) -> Vec<ExprId> {
         let mut affected = Vec::new();
         let mut visited = FxHashSet::default();
         let mut to_visit = vec![discrete_node];
@@ -405,7 +408,7 @@ impl DiscreteVariableAnalyzer {
     }
 
     /// Find continuous variables that this discrete variable depends on.
-    fn find_continuous_dependencies(&self, discrete_node: NodeId, graph: &Graph) -> Vec<NodeId> {
+    fn find_continuous_dependencies(&self, discrete_node: ExprId, graph: &Graph) -> Vec<ExprId> {
         let mut continuous_deps = Vec::new();
 
         let inputs = graph.get_inputs(discrete_node);
@@ -421,7 +424,7 @@ impl DiscreteVariableAnalyzer {
     }
 
     /// Try to find a conjugate pattern for a distribution.
-    fn find_conjugate_pattern(&self, node_id: NodeId, graph: &Graph) -> Option<ConjugatePattern> {
+    fn find_conjugate_pattern(&self, node_id: ExprId, graph: &Graph) -> Option<ConjugatePattern> {
         let expr = graph.get_expr(node_id)?;
         let inputs = graph.get_inputs(node_id);
 
@@ -488,7 +491,7 @@ impl DiscreteVariableAnalyzer {
                 if inputs.len() >= 3 {
                     let std_param = inputs[2]; // normal(x, mean, std)
                     // Check if std comes from a sqrt operation
-                    if let Some(Expr::Sqrt) = graph.get_expr(std_param) {
+                    if matches!(graph.get_expr(std_param), Some(Expr::Sqrt)) {
                         let sqrt_inputs = graph.get_inputs(std_param);
                         if !sqrt_inputs.is_empty() {
                             let variance_param = sqrt_inputs[0];
@@ -547,29 +550,29 @@ impl DiscreteVariableAnalyzer {
     }
 
     /// Look for a Beta distribution node that generates the given parameter.
-    fn find_beta_prior(&self, param_node: NodeId, graph: &Graph) -> Option<NodeId> {
+    fn find_beta_prior(&self, param_node: ExprId, graph: &Graph) -> Option<ExprId> {
         // Traverse backwards to find if this parameter comes from a Beta distribution
-        self.find_distribution_source(param_node, Expr::BetaLogPdf, graph)
+        self.find_distribution_source(param_node, &Expr::BetaLogPdf, graph)
     }
 
     /// Look for a Gamma distribution node that generates the given parameter.
-    fn find_gamma_prior(&self, param_node: NodeId, graph: &Graph) -> Option<NodeId> {
+    fn find_gamma_prior(&self, param_node: ExprId, graph: &Graph) -> Option<ExprId> {
         // Traverse backwards to find if this parameter comes from a Gamma distribution
-        self.find_distribution_source(param_node, Expr::GammaLogPdf, graph)
+        self.find_distribution_source(param_node, &Expr::GammaLogPdf, graph)
     }
 
     /// Look for an `InverseGamma` distribution node that generates the given parameter.
-    fn find_inverse_gamma_prior(&self, param_node: NodeId, graph: &Graph) -> Option<NodeId> {
+    fn find_inverse_gamma_prior(&self, param_node: ExprId, graph: &Graph) -> Option<ExprId> {
         // Traverse backwards to find if this parameter comes from an InverseGamma distribution
-        self.find_distribution_source(param_node, Expr::InverseGammaLogPdf, graph)
+        self.find_distribution_source(param_node, &Expr::InverseGammaLogPdf, graph)
     }
 
     /// Find the source distribution for a parameter by traversing backwards.
-    fn find_distribution_source(&self, param_node: NodeId, target_expr: Expr, graph: &Graph) -> Option<NodeId> {
+    fn find_distribution_source(&self, param_node: ExprId, target_expr: &Expr, graph: &Graph) -> Option<ExprId> {
         // Look for distributions where param_node is the first input (the sampled variable)
         // This represents p ~ Distribution(params)
         for (node_id, expr) in graph.nodes() {
-            if *expr == target_expr {
+            if expr == target_expr {
                 let inputs = graph.get_inputs(node_id);
                 if !inputs.is_empty() && inputs[0] == param_node {
                     return Some(node_id);
@@ -580,43 +583,46 @@ impl DiscreteVariableAnalyzer {
     }
 
     /// Estimate support size for Binomial distribution.
-    fn estimate_binomial_support_size(&self, inputs: &[NodeId], graph: &Graph) -> Option<usize> {
+    fn estimate_binomial_support_size(&self, inputs: &[ExprId], graph: &Graph) -> Option<usize> {
         if inputs.len() >= 2 {
             // Try to extract n parameter (second input: binomial(x, n, p))
-            if let Some(Expr::Constant(n)) = graph.get_expr(inputs[1]) {
-                if *n >= 0.0 && n.fract() == 0.0 {
-                    return Some(*n as usize + 1);
-                }
+            if let Some(Expr::Constant(n)) = graph.get_expr(inputs[1])
+                && *n >= 0.0
+                && n.fract() == 0.0
+            {
+                return Some(*n as usize + 1);
             }
         }
         None
     }
 
     /// Estimate support size for Categorical distribution.
-    fn estimate_categorical_support_size(&self, inputs: &[NodeId], _graph: &Graph) -> Option<usize> {
+    fn estimate_categorical_support_size(&self, inputs: &[ExprId], _graph: &Graph) -> Option<usize> {
         // Categorical has variable number of probability parameters
         // inputs[0] is x, rest are probabilities
         if inputs.len() > 1 { Some(inputs.len() - 1) } else { None }
     }
 
     /// Estimate support size for `DiscreteUniform` distribution.
-    fn estimate_discrete_uniform_support_size(&self, inputs: &[NodeId], graph: &Graph) -> Option<usize> {
+    fn estimate_discrete_uniform_support_size(&self, inputs: &[ExprId], graph: &Graph) -> Option<usize> {
         if inputs.len() >= 3 {
             // Try to extract low and high parameters: discrete_uniform(x, low, high)
             let low_expr = graph.get_expr(inputs[1]);
             let high_expr = graph.get_expr(inputs[2]);
 
-            if let (Some(Expr::Constant(low)), Some(Expr::Constant(high))) = (low_expr, high_expr) {
-                if low.fract() == 0.0 && high.fract() == 0.0 && *high >= *low {
-                    return Some((*high as i32 - *low as i32 + 1) as usize);
-                }
+            if let (Some(Expr::Constant(low)), Some(Expr::Constant(high))) = (low_expr, high_expr)
+                && low.fract() == 0.0
+                && high.fract() == 0.0
+                && *high >= *low
+            {
+                return Some((*high as i32 - *low as i32 + 1) as usize);
             }
         }
         None
     }
 
     /// Check if a node should be marginalized based on observation status.
-    fn should_marginalize_node(&self, node_id: NodeId, graph: &Graph) -> bool {
+    fn should_marginalize_node(&self, node_id: ExprId, graph: &Graph) -> bool {
         // Don't marginalize observed data
         if graph.is_observed(node_id) {
             tracing::debug!("Node {:?} is observed data, skipping marginalization", node_id);
@@ -670,8 +676,20 @@ mod tests {
     fn test_identifies_bernoulli_as_trivial() {
         let mut builder = GraphBuilder::new();
 
-        let x = builder.add_parameter(0, Constraint::Unconstrained);
-        let p = builder.add_parameter(1, Constraint::UnitInterval);
+        let x = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let p = builder.add_expression(
+            Expr::Parameter {
+                index: 1,
+                constraint: Constraint::UnitInterval,
+            },
+            vec![],
+        );
         let bernoulli = builder.add_expression(Expr::BernoulliLogPmf, vec![x, p]);
         builder.mark_as_log_pdf_term(bernoulli);
 
@@ -692,14 +710,20 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Prior: λ ~ Gamma(2, 1)
-        let lambda = builder.add_parameter(0, Constraint::Positive);
-        let alpha = builder.add_constant(2.0);
-        let beta = builder.add_constant(1.0);
+        let lambda = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Positive,
+            },
+            vec![],
+        );
+        let alpha = builder.add_expression(Expr::Constant(2.0), vec![]);
+        let beta = builder.add_expression(Expr::Constant(1.0), vec![]);
         let gamma_pdf = builder.add_expression(Expr::GammaLogPdf, vec![lambda, alpha, beta]);
         builder.mark_as_log_pdf_term(gamma_pdf);
 
         // Observed data: x ~ Poisson(λ)
-        let observed_value = builder.add_constant(5.0);
+        let observed_value = builder.add_expression(Expr::Constant(5.0), vec![]);
         builder.mark_as_observed(observed_value); // Mark as observed!
         let poisson_pmf = builder.add_expression(Expr::PoissonLogPmf, vec![observed_value, lambda]);
         builder.mark_as_log_pdf_term(poisson_pmf);
@@ -719,14 +743,26 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Prior: λ ~ Gamma(2, 1)
-        let lambda = builder.add_parameter(0, Constraint::Positive);
-        let alpha = builder.add_constant(2.0);
-        let beta = builder.add_constant(1.0);
+        let lambda = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Positive,
+            },
+            vec![],
+        );
+        let alpha = builder.add_expression(Expr::Constant(2.0), vec![]);
+        let beta = builder.add_expression(Expr::Constant(1.0), vec![]);
         let gamma_pdf = builder.add_expression(Expr::GammaLogPdf, vec![lambda, alpha, beta]);
         builder.mark_as_log_pdf_term(gamma_pdf);
 
         // Latent variable: z ~ Poisson(λ)
-        let z = builder.add_parameter(1, Constraint::Unconstrained); // Latent, not observed
+        let z = builder.add_expression(
+            Expr::Parameter {
+                index: 1,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        ); // Latent, not observed
         let poisson_pmf = builder.add_expression(Expr::PoissonLogPmf, vec![z, lambda]);
         builder.mark_as_log_pdf_term(poisson_pmf);
 
@@ -743,9 +779,21 @@ mod tests {
     fn test_identifies_binomial_complexity_by_size() {
         // Test small binomial (n=5)
         let mut builder = GraphBuilder::new();
-        let x = builder.add_parameter(0, Constraint::Unconstrained);
-        let n = builder.add_constant(5.0);
-        let p = builder.add_parameter(1, Constraint::UnitInterval);
+        let x = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let n = builder.add_expression(Expr::Constant(5.0), vec![]);
+        let p = builder.add_expression(
+            Expr::Parameter {
+                index: 1,
+                constraint: Constraint::UnitInterval,
+            },
+            vec![],
+        );
         let binomial = builder.add_expression(Expr::BinomialLogPmf, vec![x, n, p]);
         builder.mark_as_log_pdf_term(binomial);
 
@@ -764,15 +812,27 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Create Beta(2, 3) prior
-        let alpha = builder.add_constant(2.0);
-        let beta_param = builder.add_constant(3.0);
-        let p = builder.add_parameter(0, Constraint::UnitInterval);
+        let alpha = builder.add_expression(Expr::Constant(2.0), vec![]);
+        let beta_param = builder.add_expression(Expr::Constant(3.0), vec![]);
+        let p = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::UnitInterval,
+            },
+            vec![],
+        );
         let beta_dist = builder.add_expression(Expr::BetaLogPdf, vec![p, alpha, beta_param]);
         builder.mark_as_log_pdf_term(beta_dist);
 
         // Create Binomial likelihood
-        let x = builder.add_parameter(1, Constraint::Unconstrained);
-        let n = builder.add_constant(10.0);
+        let x = builder.add_expression(
+            Expr::Parameter {
+                index: 1,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let n = builder.add_expression(Expr::Constant(10.0), vec![]);
         let binomial = builder.add_expression(Expr::BinomialLogPmf, vec![x, n, p]);
         builder.mark_as_log_pdf_term(binomial);
 
@@ -800,8 +860,20 @@ mod tests {
     fn test_finds_variable_dependencies() {
         let mut builder = GraphBuilder::new();
 
-        let x = builder.add_parameter(0, Constraint::Unconstrained);
-        let lambda = builder.add_parameter(1, Constraint::Positive);
+        let x = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let lambda = builder.add_expression(
+            Expr::Parameter {
+                index: 1,
+                constraint: Constraint::Positive,
+            },
+            vec![],
+        );
         let poisson = builder.add_expression(Expr::PoissonLogPmf, vec![x, lambda]);
         builder.mark_as_log_pdf_term(poisson);
 

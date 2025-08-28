@@ -3,13 +3,16 @@
 //! This module transforms computation graphs by replacing discrete log-PMF nodes
 //! with their analytically marginalized equivalents, enabling proper HMC/NUTS sampling.
 
+// Allow dead code while marginalization features are still being developed
+#![allow(dead_code)]
+
 use fxhash::FxHashMap;
 use tracing::{debug, info};
 
 use super::analyzer::{
     ConjugatePattern, DiscreteVariableAnalyzer, MarginalizationComplexity, MarginalizationOpportunity,
 };
-use crate::infrastructure::ir::{Expr, Graph, NodeId};
+use crate::infrastructure::ir::{Expr, ExprId, Graph};
 
 /// Performs marginalization transformations on computation graphs.
 ///
@@ -18,7 +21,7 @@ use crate::infrastructure::ir::{Expr, Graph, NodeId};
 /// marginalized equivalents where analytically tractable.
 pub struct MarginalizationCompiler {
     /// Cache for transformed expressions to avoid recomputation
-    transformation_cache: FxHashMap<MarginalizationPattern, NodeId>,
+    transformation_cache: FxHashMap<MarginalizationPattern, ExprId>,
     /// Statistics for reporting
     transformation_stats: TransformationStats,
 }
@@ -159,7 +162,7 @@ impl MarginalizationCompiler {
         &mut self,
         opportunity: &MarginalizationOpportunity,
         graph: &Graph,
-    ) -> Option<(Expr, Vec<NodeId>)> {
+    ) -> Option<(Expr, Vec<ExprId>)> {
         if let Some(pattern) = &opportunity.pattern {
             // Check cache first
             let cache_key = self.create_cache_key(pattern, opportunity, graph);
@@ -204,10 +207,10 @@ impl MarginalizationCompiler {
     /// Beta(α, β) + Binomial(n, p) → BetaBinomial(α, β, n)
     fn marginalize_beta_binomial(
         &mut self,
-        beta_node: NodeId,
-        binomial_node: NodeId,
+        beta_node: ExprId,
+        binomial_node: ExprId,
         graph: &Graph,
-    ) -> Option<(Expr, Vec<NodeId>)> {
+    ) -> Option<(Expr, Vec<ExprId>)> {
         let beta_expr = graph.get_expr(beta_node)?;
         let binomial_expr = graph.get_expr(binomial_node)?;
 
@@ -239,10 +242,10 @@ impl MarginalizationCompiler {
     /// Gamma(α, β) + Poisson(λ) → NegativeBinomial(α, β)
     fn marginalize_gamma_poisson(
         &mut self,
-        gamma_node: NodeId,
-        poisson_node: NodeId,
+        gamma_node: ExprId,
+        poisson_node: ExprId,
         graph: &Graph,
-    ) -> Option<(Expr, Vec<NodeId>)> {
+    ) -> Option<(Expr, Vec<ExprId>)> {
         let gamma_expr = graph.get_expr(gamma_node)?;
         let poisson_expr = graph.get_expr(poisson_node)?;
 
@@ -273,10 +276,10 @@ impl MarginalizationCompiler {
     /// Beta(α, β) + Geometric(p) → BetaGeometric(α, β)
     fn marginalize_beta_geometric(
         &mut self,
-        beta_node: NodeId,
-        geometric_node: NodeId,
+        beta_node: ExprId,
+        geometric_node: ExprId,
         graph: &Graph,
-    ) -> Option<(Expr, Vec<NodeId>)> {
+    ) -> Option<(Expr, Vec<ExprId>)> {
         let beta_expr = graph.get_expr(beta_node)?;
         let geometric_expr = graph.get_expr(geometric_node)?;
 
@@ -304,10 +307,10 @@ impl MarginalizationCompiler {
     /// InverseGamma(α, β) + Normal(μ, σ²) → StudentT(df=2α, loc=μ, scale=√(β/α))
     fn marginalize_inverse_gamma_normal(
         &mut self,
-        inverse_gamma_node: NodeId,
-        normal_node: NodeId,
+        inverse_gamma_node: ExprId,
+        normal_node: ExprId,
         graph: &Graph,
-    ) -> Option<(Expr, Vec<NodeId>)> {
+    ) -> Option<(Expr, Vec<ExprId>)> {
         let inverse_gamma_expr = graph.get_expr(inverse_gamma_node)?;
         let normal_expr = graph.get_expr(normal_node)?;
 
@@ -343,7 +346,7 @@ impl MarginalizationCompiler {
         &self,
         opportunity: &MarginalizationOpportunity,
         graph: &Graph,
-    ) -> Option<(Expr, Vec<NodeId>)> {
+    ) -> Option<(Expr, Vec<ExprId>)> {
         match opportunity.complexity {
             MarginalizationComplexity::Trivial => {
                 // For trivial cases, we can enumerate the support
@@ -392,9 +395,9 @@ impl MarginalizationCompiler {
     /// Replace a discrete node with its marginalized version in the graph.
     fn replace_discrete_node(
         &self,
-        discrete_node: NodeId,
+        discrete_node: ExprId,
         marginalized_expr: Expr,
-        marginalized_inputs: Vec<NodeId>,
+        marginalized_inputs: Vec<ExprId>,
         graph: &mut Graph,
     ) {
         // Use the graph's replace_nodes method to handle all bookkeeping
@@ -428,7 +431,7 @@ impl MarginalizationCompiler {
         opportunity.discrete_node.hash(&mut hasher);
 
         let inputs = graph.get_inputs(opportunity.discrete_node);
-        for &input_id in inputs.iter() {
+        for &input_id in inputs {
             input_id.hash(&mut hasher);
 
             // Also hash constant values for more precise caching
@@ -470,15 +473,27 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Create Beta(2, 3) prior
-        let p = builder.add_parameter(0, Constraint::UnitInterval);
-        let alpha = builder.add_constant(2.0);
-        let beta_param = builder.add_constant(3.0);
+        let p = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::UnitInterval,
+            },
+            vec![],
+        );
+        let alpha = builder.add_expression(Expr::Constant(2.0), vec![]);
+        let beta_param = builder.add_expression(Expr::Constant(3.0), vec![]);
         let beta_dist = builder.add_expression(Expr::BetaLogPdf, vec![p, alpha, beta_param]);
         builder.mark_as_log_pdf_term(beta_dist);
 
         // Create Binomial(10, p) likelihood
-        let x = builder.add_parameter(1, Constraint::Unconstrained);
-        let n = builder.add_constant(10.0);
+        let x = builder.add_expression(
+            Expr::Parameter {
+                index: 1,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let n = builder.add_expression(Expr::Constant(10.0), vec![]);
         let binomial = builder.add_expression(Expr::BinomialLogPmf, vec![x, n, p]);
         builder.mark_as_log_pdf_term(binomial);
 
@@ -504,14 +519,26 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Create Gamma(2, 0.5) prior
-        let lambda = builder.add_parameter(0, Constraint::Positive);
-        let alpha = builder.add_constant(2.0);
-        let beta_param = builder.add_constant(0.5);
+        let lambda = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Positive,
+            },
+            vec![],
+        );
+        let alpha = builder.add_expression(Expr::Constant(2.0), vec![]);
+        let beta_param = builder.add_expression(Expr::Constant(0.5), vec![]);
         let gamma_dist = builder.add_expression(Expr::GammaLogPdf, vec![lambda, alpha, beta_param]);
         builder.mark_as_log_pdf_term(gamma_dist);
 
         // Create Poisson(lambda) likelihood
-        let x = builder.add_parameter(1, Constraint::Unconstrained);
+        let x = builder.add_expression(
+            Expr::Parameter {
+                index: 1,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
         let poisson = builder.add_expression(Expr::PoissonLogPmf, vec![x, lambda]);
         builder.mark_as_log_pdf_term(poisson);
 
@@ -537,18 +564,36 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Create identical transformations
-        let p = builder.add_parameter(0, Constraint::UnitInterval);
-        let alpha = builder.add_constant(2.0);
-        let beta_param = builder.add_constant(3.0);
+        let p = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::UnitInterval,
+            },
+            vec![],
+        );
+        let alpha = builder.add_expression(Expr::Constant(2.0), vec![]);
+        let beta_param = builder.add_expression(Expr::Constant(3.0), vec![]);
         let beta_dist = builder.add_expression(Expr::BetaLogPdf, vec![p, alpha, beta_param]);
         builder.mark_as_log_pdf_term(beta_dist);
 
-        let x1 = builder.add_parameter(1, Constraint::Unconstrained);
-        let n = builder.add_constant(10.0);
+        let x1 = builder.add_expression(
+            Expr::Parameter {
+                index: 1,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let n = builder.add_expression(Expr::Constant(10.0), vec![]);
         let binomial1 = builder.add_expression(Expr::BinomialLogPmf, vec![x1, n, p]);
         builder.mark_as_log_pdf_term(binomial1);
 
-        let x2 = builder.add_parameter(2, Constraint::Unconstrained);
+        let x2 = builder.add_expression(
+            Expr::Parameter {
+                index: 2,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
         let binomial2 = builder.add_expression(Expr::BinomialLogPmf, vec![x2, n, p]);
         builder.mark_as_log_pdf_term(binomial2);
 

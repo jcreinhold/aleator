@@ -7,7 +7,7 @@ use cranelift::prelude::*;
 use fxhash::FxHashMap;
 
 use crate::infrastructure::distributions::NegativeBinomialFamily;
-use crate::infrastructure::ir::NodeId;
+use crate::infrastructure::ir::ExprId;
 use crate::jit::ir_compiler::distributions::{DistributionPartials, IRDistribution, emit_log_approx};
 use crate::jit::ir_compiler::math::{emit_digamma_approx, emit_log_gamma_approx};
 use crate::jit::ir_compiler::reverse_mode::accumulate::{accumulate_gradient, emit_chain_rule_product};
@@ -95,10 +95,10 @@ impl IRDistribution for NegativeBinomial {
         builder: &mut FunctionBuilder,
         grad: Value,
         x: Value,
-        x_id: Option<NodeId>,
+        x_id: Option<ExprId>,
         params: &[Value],
-        param_ids: &[NodeId],
-        node_grads: &mut FxHashMap<NodeId, Value>,
+        param_ids: &[ExprId],
+        node_grads: &mut FxHashMap<ExprId, Value>,
     ) {
         debug_assert_eq!(params.len(), 2, "NegativeBinomial requires [r, p]");
 

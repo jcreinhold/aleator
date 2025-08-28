@@ -5,7 +5,11 @@
 //! eliminated the artificial distinction between nodes and expressions -
 //! every node IS an expression that evaluates to a value.
 
-use super::{Constraint, NodeId};
+// Allow dead code for expression methods that will be used in optimization passes
+#![allow(dead_code)]
+#![allow(clippy::match_same_arms)]
+
+use super::{Constraint, ExprId};
 use crate::infrastructure::distributions::DistributionKind;
 
 /// A computation graph expression.
@@ -195,7 +199,7 @@ pub enum Expr {
     BernoulliMarginalLogProb,
     /// Binomial enumeration: inputs = [n, p]
     BinomialEnumerationMarginal,
-    /// Student-t from marginalized Normal: inputs = [x, df, loc, scale_squared]
+    /// Student-t from marginalized Normal: inputs = [x, df, loc, `scale_squared`]
     StudentTMarginalLogPdf,
 
     // ===== Special Operations =====
@@ -208,8 +212,8 @@ pub enum Expr {
     RandomVariable {
         /// Distribution family.
         distribution: DistributionKind,
-        /// Distribution parameters as node IDs.
-        parameters: Vec<NodeId>,
+        /// Distribution parameters as expression IDs.
+        parameters: Vec<ExprId>,
         /// Whether this variable has observed data.
         is_observed: bool,
         /// The observed value, if any.
@@ -224,7 +228,17 @@ impl Expr {
     /// Returns the expected arity for operations.
     /// Returns 0 for batch operations (variable arity).
     pub fn expected_inputs(&self) -> usize {
-        use Expr::*;
+        use Expr::{
+            Abs, Add, Atan2, BernoulliLogPmf, BernoulliMarginalLogProb, BetaBatchLogPdf, BetaBinomialLogPmf,
+            BetaGeometricLogPmf, BetaLogPdf, BinomialEnumerationMarginal, BinomialLogPmf, CategoricalLogPmf,
+            CauchyLogPdf, Cbrt, Ceil, ChiSquareLogPdf, Constant, Copysign, Cos, Cosh, Digamma, DiscreteUniformLogPmf,
+            Div, Exp, Exp2, ExpM1, ExponentialBatchLogPdf, ExponentialLogPdf, FDistributionLogPdf, Factor, Floor,
+            Fract, GammaBatchLogPdf, GammaLogPdf, GammaPoissonMarginalLogPmf, GeometricLogPmf, HalfCauchyLogPdf, Inv,
+            InverseGammaLogPdf, LaplaceLogPdf, Ln1p, Log, Log2, Log10, LogGamma, LogisticLogPdf, LognormalLogPdf, Max,
+            Min, Mul, MulAdd, MultinomialLogPmf, Neg, NegativeBinomialLogPmf, NormalBatchLogPdf, NormalLogPdf,
+            Parameter, PoissonLogPmf, Pow, RandomVariable, Round, Sigmoid, Signum, Sin, Sinh, Sqrt, StudentTLogPdf,
+            StudentTMarginalLogPdf, Sub, Tan, Tanh, Trunc, UniformBatchLogPdf, UniformLogPdf, WeibullLogPdf,
+        };
         match self {
             // Leaf nodes
             Constant(_) | Parameter { .. } => 0,
@@ -271,27 +285,35 @@ impl Expr {
 
     /// Check if this is a leaf expression (no inputs).
     pub fn is_leaf(&self) -> bool {
-        matches!(self, Expr::Constant(_) | Expr::Parameter { .. })
+        matches!(self, Self::Constant(_) | Self::Parameter { .. })
     }
 
     /// Check if this is a deterministic operation.
     pub fn is_deterministic(&self) -> bool {
-        !matches!(self, Expr::RandomVariable { .. })
+        !matches!(self, Self::RandomVariable { .. })
     }
 
     /// Check if this is a commutative binary operation.
     pub fn is_commutative(&self) -> bool {
-        matches!(self, Expr::Add | Expr::Mul | Expr::Max | Expr::Min)
+        matches!(self, Self::Add | Self::Mul | Self::Max | Self::Min)
     }
 
     /// Check if this is an associative operation.
     pub fn is_associative(&self) -> bool {
-        matches!(self, Expr::Add | Expr::Mul | Expr::Max | Expr::Min)
+        matches!(self, Self::Add | Self::Mul | Self::Max | Self::Min)
     }
 
     /// Check if this is a distribution log-density/mass operation.
     pub fn is_log_prob(&self) -> bool {
-        use Expr::*;
+        use Expr::{
+            BernoulliLogPmf, BernoulliMarginalLogProb, BetaBatchLogPdf, BetaBinomialLogPmf, BetaGeometricLogPmf,
+            BetaLogPdf, BinomialEnumerationMarginal, BinomialLogPmf, CategoricalLogPmf, CauchyLogPdf, ChiSquareLogPdf,
+            DiscreteUniformLogPmf, ExponentialBatchLogPdf, ExponentialLogPdf, FDistributionLogPdf, GammaBatchLogPdf,
+            GammaLogPdf, GammaPoissonMarginalLogPmf, GeometricLogPmf, HalfCauchyLogPdf, InverseGammaLogPdf,
+            LaplaceLogPdf, LogisticLogPdf, LognormalLogPdf, MultinomialLogPmf, NegativeBinomialLogPmf,
+            NormalBatchLogPdf, NormalLogPdf, PoissonLogPmf, StudentTLogPdf, StudentTMarginalLogPdf, UniformBatchLogPdf,
+            UniformLogPdf, WeibullLogPdf,
+        };
         matches!(
             self,
             NormalLogPdf
@@ -329,82 +351,6 @@ impl Expr {
                 | BinomialEnumerationMarginal
                 | StudentTMarginalLogPdf
         )
-    }
-
-    /// Convert Expr to OpType for backward compatibility with domain checks.
-    /// Returns None for expressions that don't have a direct OpType mapping.
-    pub fn to_op_type(&self) -> Option<super::OpType> {
-        use super::OpType;
-        use Expr::*;
-
-        Some(match self {
-            // Unary operations
-            Neg => OpType::Neg,
-            Exp => OpType::Exp,
-            Log => OpType::Log,
-            Sqrt => OpType::Sqrt,
-            Inv => OpType::Inv,
-            Exp2 => OpType::Exp2,
-            ExpM1 => OpType::ExpM1,
-            Log2 => OpType::Log2,
-            Log10 => OpType::Log10,
-            Ln1p => OpType::Ln1p,
-            Cbrt => OpType::Cbrt,
-            Signum => OpType::Signum,
-            Sin => OpType::Sin,
-            Cos => OpType::Cos,
-            Tan => OpType::Tan,
-            Sinh => OpType::Sinh,
-            Cosh => OpType::Cosh,
-            Tanh => OpType::Tanh,
-            Floor => OpType::Floor,
-            Ceil => OpType::Ceil,
-            Round => OpType::Round,
-            Trunc => OpType::Trunc,
-            Fract => OpType::Fract,
-            LogGamma => OpType::LogGamma,
-            Sigmoid => OpType::Sigmoid,
-            Digamma => OpType::Digamma,
-            Abs => OpType::Abs,
-
-            // Binary operations
-            Add => OpType::Add,
-            Sub => OpType::Sub,
-            Mul => OpType::Mul,
-            Div => OpType::Div,
-            Pow => OpType::Pow,
-            Max => OpType::Max,
-            Min => OpType::Min,
-            Atan2 => OpType::Atan2,
-            Copysign => OpType::Copysign,
-
-            // Ternary operations
-            MulAdd => OpType::MulAdd,
-
-            // Distribution operations
-            NormalLogPdf => OpType::NormalLogPdf,
-            GammaLogPdf => OpType::GammaLogPdf,
-            BetaLogPdf => OpType::BetaLogPdf,
-            ExponentialLogPdf => OpType::ExponentialLogPdf,
-            UniformLogPdf => OpType::UniformLogPdf,
-            StudentTLogPdf => OpType::StudentTLogPdf,
-            LognormalLogPdf => OpType::LognormalLogPdf,
-            LaplaceLogPdf => OpType::LaplaceLogPdf,
-            CauchyLogPdf => OpType::CauchyLogPdf,
-            HalfCauchyLogPdf => OpType::HalfCauchyLogPdf,
-            ChiSquareLogPdf => OpType::ChiSquareLogPdf,
-            InverseGammaLogPdf => OpType::InverseGammaLogPdf,
-            LogisticLogPdf => OpType::LogisticLogPdf,
-            WeibullLogPdf => OpType::WeibullLogPdf,
-            BernoulliLogPmf => OpType::BernoulliLogPmf,
-            BinomialLogPmf => OpType::BinomialLogPmf,
-            PoissonLogPmf => OpType::PoissonLogPmf,
-            GeometricLogPmf => OpType::GeometricLogPmf,
-            CategoricalLogPmf => OpType::CategoricalLogPmf,
-
-            // No direct mapping for these
-            _ => return None,
-        })
     }
 }
 

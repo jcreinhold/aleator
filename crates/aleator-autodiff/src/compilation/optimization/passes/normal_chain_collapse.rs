@@ -5,7 +5,7 @@
 
 use super::OptimizationPass;
 use crate::infrastructure::distributions::DistributionKind;
-use crate::infrastructure::ir::{Expr, Graph, NodeId};
+use crate::infrastructure::ir::{Expr, ExprId, Graph};
 use fxhash::FxHashSet;
 
 /// Optimization pass that collapses chains of Normal distributions.
@@ -53,7 +53,7 @@ impl OptimizationPass for NormalChainCollapsePass {
 
 impl NormalChainCollapsePass {
     /// Find all chains of Normal distributions in the graph.
-    fn find_normal_chains(&self, graph: &Graph) -> Vec<Vec<NodeId>> {
+    fn find_normal_chains(&self, graph: &Graph) -> Vec<Vec<ExprId>> {
         let mut chains = Vec::new();
         let mut visited = FxHashSet::default();
 
@@ -91,7 +91,7 @@ impl NormalChainCollapsePass {
     }
 
     /// Build a chain starting from the given Normal node.
-    fn build_chain_from(&self, graph: &Graph, start: NodeId, visited: &mut FxHashSet<NodeId>) -> Option<Vec<NodeId>> {
+    fn build_chain_from(&self, graph: &Graph, start: ExprId, visited: &mut FxHashSet<ExprId>) -> Option<Vec<ExprId>> {
         let mut chain = vec![start];
         visited.insert(start);
 
@@ -137,7 +137,7 @@ impl NormalChainCollapsePass {
     }
 
     /// Find a Normal distribution that depends on the given node as its mean.
-    fn find_dependent_normal(&self, graph: &Graph, node: NodeId) -> Option<NodeId> {
+    fn find_dependent_normal(&self, graph: &Graph, node: ExprId) -> Option<ExprId> {
         // Look through all nodes to find one that uses this as its mean
         for (candidate_id, _) in graph.nodes() {
             if let Some(Expr::RandomVariable {
@@ -156,7 +156,7 @@ impl NormalChainCollapsePass {
     }
 
     /// Collapse a chain of Normal distributions.
-    fn collapse_chain(&self, graph: &mut Graph, chain: &[NodeId]) {
+    fn collapse_chain(&self, graph: &mut Graph, chain: &[ExprId]) {
         if chain.len() < 2 {
             return;
         }
@@ -245,7 +245,7 @@ impl NormalChainCollapsePass {
 
     /// Try to compute the combined standard deviation at compile time.
     /// Returns None if any std is not a constant.
-    fn try_compute_combined_std_constant(&self, graph: &Graph, chain: &[NodeId]) -> Option<f64> {
+    fn try_compute_combined_std_constant(&self, graph: &Graph, chain: &[ExprId]) -> Option<f64> {
         let mut total_variance = 0.0;
 
         for &node_id in chain {
@@ -271,14 +271,14 @@ impl NormalChainCollapsePass {
     }
 
     /// Create a node representing the variance (σ²) from a standard deviation.
-    fn create_variance_node(&self, graph: &mut Graph, std: NodeId) -> NodeId {
+    fn create_variance_node(&self, graph: &mut Graph, std: ExprId) -> ExprId {
         let var_id = graph.next_node_id();
         graph.add_expr(var_id, Expr::Mul, vec![std, std]);
         var_id
     }
 
     /// Add two variance nodes.
-    fn add_variances(&self, graph: &mut Graph, var1: NodeId, var2: NodeId) -> NodeId {
+    fn add_variances(&self, graph: &mut Graph, var1: ExprId, var2: ExprId) -> ExprId {
         let sum_id = graph.next_node_id();
         graph.add_expr(sum_id, Expr::Add, vec![var1, var2]);
         sum_id
@@ -295,30 +295,39 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Create a chain: X ~ N(0, 1), Y ~ N(X, 2), Z ~ N(Y, 3)
-        let mean0 = builder.add_constant(0.0);
-        let std1 = builder.add_constant(1.0);
-        let x = builder.add_node(Expr::RandomVariable {
-            distribution: DistributionKind::Normal,
-            parameters: vec![mean0, std1],
-            is_observed: false,
-            observed_value: None,
-        });
+        let mean0 = builder.add_expression(Expr::Constant(0.0), vec![]);
+        let std1 = builder.add_expression(Expr::Constant(1.0), vec![]);
+        let x = builder.add_expression(
+            Expr::RandomVariable {
+                distribution: DistributionKind::Normal,
+                parameters: vec![mean0, std1],
+                is_observed: false,
+                observed_value: None,
+            },
+            vec![mean0, std1],
+        );
 
-        let std2 = builder.add_constant(2.0);
-        let y = builder.add_node(Expr::RandomVariable {
-            distribution: DistributionKind::Normal,
-            parameters: vec![x, std2],
-            is_observed: false,
-            observed_value: None,
-        });
+        let std2 = builder.add_expression(Expr::Constant(2.0), vec![]);
+        let y = builder.add_expression(
+            Expr::RandomVariable {
+                distribution: DistributionKind::Normal,
+                parameters: vec![x, std2],
+                is_observed: false,
+                observed_value: None,
+            },
+            vec![x, std2],
+        );
 
-        let std3 = builder.add_constant(3.0);
-        let z = builder.add_node(Expr::RandomVariable {
-            distribution: DistributionKind::Normal,
-            parameters: vec![y, std3],
-            is_observed: true,
-            observed_value: Some(5.0),
-        });
+        let std3 = builder.add_expression(Expr::Constant(3.0), vec![]);
+        let z = builder.add_expression(
+            Expr::RandomVariable {
+                distribution: DistributionKind::Normal,
+                parameters: vec![y, std3],
+                is_observed: true,
+                observed_value: Some(5.0),
+            },
+            vec![y, std3],
+        );
 
         builder.mark_as_log_pdf_term(z);
         let graph = builder.build().unwrap();
@@ -367,30 +376,57 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Create a chain where stds are not constants
-        let mean0 = builder.add_constant(0.0);
-        let std1 = builder.add_parameter(0, Constraint::Positive);
-        let x = builder.add_node(Expr::RandomVariable {
-            distribution: DistributionKind::Normal,
-            parameters: vec![mean0, std1],
-            is_observed: false,
-            observed_value: None,
-        });
+        let mean0 = builder.add_expression(Expr::Constant(0.0), vec![]);
+        let std1 = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Positive,
+            },
+            vec![],
+        );
+        let x = builder.add_expression(
+            Expr::RandomVariable {
+                distribution: DistributionKind::Normal,
+                parameters: vec![mean0, std1],
+                is_observed: false,
+                observed_value: None,
+            },
+            vec![mean0, std1],
+        );
 
-        let std2 = builder.add_parameter(1, Constraint::Positive);
-        let y = builder.add_node(Expr::RandomVariable {
-            distribution: DistributionKind::Normal,
-            parameters: vec![x, std2],
-            is_observed: false,
-            observed_value: None,
-        });
+        let std2 = builder.add_expression(
+            Expr::Parameter {
+                index: 1,
+                constraint: Constraint::Positive,
+            },
+            vec![],
+        );
+        let y = builder.add_expression(
+            Expr::RandomVariable {
+                distribution: DistributionKind::Normal,
+                parameters: vec![x, std2],
+                is_observed: false,
+                observed_value: None,
+            },
+            vec![x, std2],
+        );
 
-        let std3 = builder.add_parameter(2, Constraint::Positive);
-        let z = builder.add_node(Expr::RandomVariable {
-            distribution: DistributionKind::Normal,
-            parameters: vec![y, std3],
-            is_observed: true,
-            observed_value: Some(1.0),
-        });
+        let std3 = builder.add_expression(
+            Expr::Parameter {
+                index: 2,
+                constraint: Constraint::Positive,
+            },
+            vec![],
+        );
+        let z = builder.add_expression(
+            Expr::RandomVariable {
+                distribution: DistributionKind::Normal,
+                parameters: vec![y, std3],
+                is_observed: true,
+                observed_value: Some(1.0),
+            },
+            vec![y, std3],
+        );
 
         builder.mark_as_log_pdf_term(z);
         let graph = builder.build().unwrap();

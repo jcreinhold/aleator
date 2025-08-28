@@ -3,12 +3,15 @@
 //! This module provides the `ModelSignature` type that uniquely identifies
 //! a model's structure for compilation purposes.
 
+// Allow dead code for helper functions used in signature computation
+#![allow(dead_code)]
+
 use fxhash::FxHasher;
 use std::hash::{Hash, Hasher};
 
 use crate::api::config::OptLevel;
 use crate::infrastructure::distributions::DistributionKind;
-use crate::infrastructure::ir::{Constraint, Expr, Graph, Node, OpType};
+use crate::infrastructure::ir::{Constraint, Expr, Graph};
 
 // Note: DistributionType enum has been removed and replaced with DistributionKind
 // from the unified distribution system. This ensures a single source of truth
@@ -93,7 +96,7 @@ impl ModelSignature {
                         std::mem::discriminant(distribution).hash(&mut hasher);
 
                         // Track distributions
-                        distributions.push(format!("{:?}", distribution));
+                        distributions.push(format!("{distribution:?}"));
 
                         // Hash parameters
                         for param in parameters {
@@ -109,7 +112,7 @@ impl ModelSignature {
 
                         // Track distribution operations
                         if expr.is_log_prob() {
-                            distributions.push(format!("{:?}", expr));
+                            distributions.push(format!("{expr:?}"));
                         }
 
                         // Hash input connections
@@ -149,127 +152,131 @@ impl ModelSignature {
 }
 
 /// Hash an operation type for signature computation.
-fn hash_op_type(op: &OpType, hasher: &mut impl Hasher) {
-    match op {
+fn hash_expr(expr: &Expr, hasher: &mut impl Hasher) {
+    match expr {
+        Expr::Constant(_) => "constant".hash(hasher),
+        Expr::Parameter { .. } => "parameter".hash(hasher),
+        Expr::RandomVariable { .. } => "random_variable".hash(hasher),
+
         // Unary operations
-        OpType::Neg => "neg".hash(hasher),
-        OpType::Exp => "exp".hash(hasher),
-        OpType::Log => "log".hash(hasher),
-        OpType::Sqrt => "sqrt".hash(hasher),
-        OpType::Inv => "inv".hash(hasher),
-        OpType::Sigmoid => "sigmoid".hash(hasher),
-        OpType::Sin => "sin".hash(hasher),
-        OpType::Cos => "cos".hash(hasher),
-        OpType::Tan => "tan".hash(hasher),
-        OpType::Sinh => "sinh".hash(hasher),
-        OpType::Cosh => "cosh".hash(hasher),
-        OpType::Tanh => "tanh".hash(hasher),
-        OpType::LogGamma => "loggamma".hash(hasher),
-        OpType::Digamma => "digamma".hash(hasher),
-        OpType::Abs => "abs".hash(hasher),
-        OpType::Signum => "signum".hash(hasher),
-        OpType::Floor => "floor".hash(hasher),
-        OpType::Ceil => "ceil".hash(hasher),
-        OpType::Round => "round".hash(hasher),
-        OpType::Trunc => "trunc".hash(hasher),
-        OpType::Fract => "fract".hash(hasher),
-        OpType::Exp2 => "exp2".hash(hasher),
-        OpType::ExpM1 => "expm1".hash(hasher),
-        OpType::Log2 => "log2".hash(hasher),
-        OpType::Log10 => "log10".hash(hasher),
-        OpType::Ln1p => "ln1p".hash(hasher),
-        OpType::Cbrt => "cbrt".hash(hasher),
+        Expr::Neg => "neg".hash(hasher),
+        Expr::Exp => "exp".hash(hasher),
+        Expr::Log => "log".hash(hasher),
+        Expr::Sqrt => "sqrt".hash(hasher),
+        Expr::Inv => "inv".hash(hasher),
+        Expr::Sigmoid => "sigmoid".hash(hasher),
+        Expr::Sin => "sin".hash(hasher),
+        Expr::Cos => "cos".hash(hasher),
+        Expr::Tan => "tan".hash(hasher),
+        Expr::Sinh => "sinh".hash(hasher),
+        Expr::Cosh => "cosh".hash(hasher),
+        Expr::Tanh => "tanh".hash(hasher),
+        Expr::LogGamma => "loggamma".hash(hasher),
+        Expr::Digamma => "digamma".hash(hasher),
+        Expr::Abs => "abs".hash(hasher),
+        Expr::Signum => "signum".hash(hasher),
+        Expr::Floor => "floor".hash(hasher),
+        Expr::Ceil => "ceil".hash(hasher),
+        Expr::Round => "round".hash(hasher),
+        Expr::Trunc => "trunc".hash(hasher),
+        Expr::Fract => "fract".hash(hasher),
+        Expr::Exp2 => "exp2".hash(hasher),
+        Expr::ExpM1 => "expm1".hash(hasher),
+        Expr::Log2 => "log2".hash(hasher),
+        Expr::Log10 => "log10".hash(hasher),
+        Expr::Ln1p => "ln1p".hash(hasher),
+        Expr::Cbrt => "cbrt".hash(hasher),
 
         // Binary operations
-        OpType::Add => "add".hash(hasher),
-        OpType::Sub => "sub".hash(hasher),
-        OpType::Mul => "mul".hash(hasher),
-        OpType::Div => "div".hash(hasher),
-        OpType::Pow => "pow".hash(hasher),
-        OpType::Max => "max".hash(hasher),
-        OpType::Min => "min".hash(hasher),
-        OpType::Atan2 => "atan2".hash(hasher),
-        OpType::Copysign => "copysign".hash(hasher),
+        Expr::Add => "add".hash(hasher),
+        Expr::Sub => "sub".hash(hasher),
+        Expr::Mul => "mul".hash(hasher),
+        Expr::Div => "div".hash(hasher),
+        Expr::Pow => "pow".hash(hasher),
+        Expr::Max => "max".hash(hasher),
+        Expr::Min => "min".hash(hasher),
+        Expr::Atan2 => "atan2".hash(hasher),
+        Expr::Copysign => "copysign".hash(hasher),
 
         // Ternary operations
-        OpType::MulAdd => "muladd".hash(hasher),
+        Expr::MulAdd => "muladd".hash(hasher),
 
         // Continuous distribution operations
-        OpType::NormalLogPdf => "normal_pdf".hash(hasher),
-        OpType::GammaLogPdf => "gamma_pdf".hash(hasher),
-        OpType::BetaLogPdf => "beta_pdf".hash(hasher),
-        OpType::UniformLogPdf => "uniform_pdf".hash(hasher),
-        OpType::ExponentialLogPdf => "exponential_pdf".hash(hasher),
-        OpType::LognormalLogPdf => "lognormal_pdf".hash(hasher),
-        OpType::LaplaceLogPdf => "laplace_pdf".hash(hasher),
-        OpType::CauchyLogPdf => "cauchy_pdf".hash(hasher),
-        OpType::StudentTLogPdf => "studentt_pdf".hash(hasher),
-        OpType::InverseGammaLogPdf => "inverse_gamma_pdf".hash(hasher),
-        OpType::HalfCauchyLogPdf => "half_cauchy_pdf".hash(hasher),
-        OpType::ChiSquareLogPdf => "chi_square_pdf".hash(hasher),
-        OpType::LogisticLogPdf => "logistic_pdf".hash(hasher),
-        OpType::WeibullLogPdf => "weibull_pdf".hash(hasher),
-        OpType::FDistributionLogPdf => "f_distribution_pdf".hash(hasher),
+        Expr::NormalLogPdf => "normal_pdf".hash(hasher),
+        Expr::GammaLogPdf => "gamma_pdf".hash(hasher),
+        Expr::BetaLogPdf => "beta_pdf".hash(hasher),
+        Expr::UniformLogPdf => "uniform_pdf".hash(hasher),
+        Expr::ExponentialLogPdf => "exponential_pdf".hash(hasher),
+        Expr::LognormalLogPdf => "lognormal_pdf".hash(hasher),
+        Expr::LaplaceLogPdf => "laplace_pdf".hash(hasher),
+        Expr::CauchyLogPdf => "cauchy_pdf".hash(hasher),
+        Expr::StudentTLogPdf => "studentt_pdf".hash(hasher),
+        Expr::InverseGammaLogPdf => "inverse_gamma_pdf".hash(hasher),
+        Expr::HalfCauchyLogPdf => "half_cauchy_pdf".hash(hasher),
+        Expr::ChiSquareLogPdf => "chi_square_pdf".hash(hasher),
+        Expr::LogisticLogPdf => "logistic_pdf".hash(hasher),
+        Expr::WeibullLogPdf => "weibull_pdf".hash(hasher),
+        Expr::FDistributionLogPdf => "f_distribution_pdf".hash(hasher),
 
         // Discrete distribution operations
-        OpType::BernoulliLogPmf => "bernoulli_pmf".hash(hasher),
-        OpType::BinomialLogPmf => "binomial_pmf".hash(hasher),
-        OpType::CategoricalLogPmf => "categorical_pmf".hash(hasher),
-        OpType::DiscreteUniformLogPmf => "discrete_uniform_pmf".hash(hasher),
-        OpType::GeometricLogPmf => "geometric_pmf".hash(hasher),
-        OpType::NegativeBinomialLogPmf => "negative_binomial_pmf".hash(hasher),
-        OpType::PoissonLogPmf => "poisson_pmf".hash(hasher),
-        OpType::MultinomialLogPmf => "multinomial_pmf".hash(hasher),
+        Expr::BernoulliLogPmf => "bernoulli_pmf".hash(hasher),
+        Expr::BinomialLogPmf => "binomial_pmf".hash(hasher),
+        Expr::CategoricalLogPmf => "categorical_pmf".hash(hasher),
+        Expr::DiscreteUniformLogPmf => "discrete_uniform_pmf".hash(hasher),
+        Expr::GeometricLogPmf => "geometric_pmf".hash(hasher),
+        Expr::NegativeBinomialLogPmf => "negative_binomial_pmf".hash(hasher),
+        Expr::PoissonLogPmf => "poisson_pmf".hash(hasher),
+        Expr::MultinomialLogPmf => "multinomial_pmf".hash(hasher),
 
         // Batch operations
-        OpType::NormalBatchLogPdf => "normal_batch_pdf".hash(hasher),
-        OpType::GammaBatchLogPdf => "gamma_batch_pdf".hash(hasher),
-        OpType::BetaBatchLogPdf => "beta_batch_pdf".hash(hasher),
-        OpType::UniformBatchLogPdf => "uniform_batch_pdf".hash(hasher),
-        OpType::ExponentialBatchLogPdf => "exponential_batch_pdf".hash(hasher),
+        Expr::NormalBatchLogPdf => "normal_batch_pdf".hash(hasher),
+        Expr::GammaBatchLogPdf => "gamma_batch_pdf".hash(hasher),
+        Expr::BetaBatchLogPdf => "beta_batch_pdf".hash(hasher),
+        Expr::UniformBatchLogPdf => "uniform_batch_pdf".hash(hasher),
+        Expr::ExponentialBatchLogPdf => "exponential_batch_pdf".hash(hasher),
 
         // Marginalized discrete distributions
-        OpType::BetaBinomialLogPmf => "beta_binomial_pmf".hash(hasher),
-        OpType::GammaPoissonMarginalLogPmf => "gamma_poisson_marginal_pmf".hash(hasher),
-        OpType::BetaGeometricLogPmf => "beta_geometric_pmf".hash(hasher),
-        OpType::BernoulliMarginalLogProb => "bernoulli_marginal_prob".hash(hasher),
-        OpType::BinomialEnumerationMarginal => "binomial_enumeration_marginal".hash(hasher),
+        Expr::BetaBinomialLogPmf => "beta_binomial_pmf".hash(hasher),
+        Expr::GammaPoissonMarginalLogPmf => "gamma_poisson_marginal_pmf".hash(hasher),
+        Expr::BetaGeometricLogPmf => "beta_geometric_pmf".hash(hasher),
+        Expr::BernoulliMarginalLogProb => "bernoulli_marginal_prob".hash(hasher),
+        Expr::BinomialEnumerationMarginal => "binomial_enumeration_marginal".hash(hasher),
 
         // Marginalized continuous distributions
-        OpType::StudentTMarginalLogPdf => "student_t_marginal_pdf".hash(hasher),
+        Expr::StudentTMarginalLogPdf => "student_t_marginal_pdf".hash(hasher),
 
         // Special operations
-        OpType::Factor => "factor".hash(hasher),
+        Expr::Factor => "factor".hash(hasher),
     }
 }
 
 /// Convert an operation type to a distribution kind if applicable.
 /// This maps log-pdf/pmf operations to their distribution families.
-fn op_to_distribution(op: &OpType) -> Option<DistributionKind> {
+fn op_to_distribution(op: &Expr) -> Option<DistributionKind> {
     match op {
-        OpType::NormalLogPdf => Some(DistributionKind::Normal),
-        OpType::GammaLogPdf => Some(DistributionKind::Gamma),
-        OpType::BetaLogPdf => Some(DistributionKind::Beta),
-        OpType::BernoulliLogPmf => Some(DistributionKind::Bernoulli),
-        OpType::UniformLogPdf => Some(DistributionKind::Uniform),
-        OpType::ExponentialLogPdf => Some(DistributionKind::Exponential),
-        OpType::LognormalLogPdf => Some(DistributionKind::Lognormal),
-        OpType::LaplaceLogPdf => Some(DistributionKind::Laplace),
-        OpType::CauchyLogPdf => Some(DistributionKind::Cauchy),
-        OpType::StudentTLogPdf => Some(DistributionKind::StudentT),
-        OpType::InverseGammaLogPdf => Some(DistributionKind::InverseGamma),
-        OpType::HalfCauchyLogPdf => Some(DistributionKind::HalfCauchy),
-        OpType::ChiSquareLogPdf => Some(DistributionKind::ChiSquare),
-        OpType::LogisticLogPdf => Some(DistributionKind::Logistic),
-        OpType::WeibullLogPdf => Some(DistributionKind::Weibull),
-        OpType::FDistributionLogPdf => Some(DistributionKind::FDistribution),
-        OpType::CategoricalLogPmf => Some(DistributionKind::Categorical),
-        OpType::BinomialLogPmf => Some(DistributionKind::Binomial),
-        OpType::GeometricLogPmf => Some(DistributionKind::Geometric),
-        OpType::DiscreteUniformLogPmf => Some(DistributionKind::DiscreteUniform),
-        OpType::NegativeBinomialLogPmf => Some(DistributionKind::NegativeBinomial),
-        OpType::PoissonLogPmf => Some(DistributionKind::Poisson),
-        OpType::MultinomialLogPmf => Some(DistributionKind::Multinomial),
+        Expr::NormalLogPdf => Some(DistributionKind::Normal),
+        Expr::GammaLogPdf => Some(DistributionKind::Gamma),
+        Expr::BetaLogPdf => Some(DistributionKind::Beta),
+        Expr::BernoulliLogPmf => Some(DistributionKind::Bernoulli),
+        Expr::UniformLogPdf => Some(DistributionKind::Uniform),
+        Expr::ExponentialLogPdf => Some(DistributionKind::Exponential),
+        Expr::LognormalLogPdf => Some(DistributionKind::Lognormal),
+        Expr::LaplaceLogPdf => Some(DistributionKind::Laplace),
+        Expr::CauchyLogPdf => Some(DistributionKind::Cauchy),
+        Expr::StudentTLogPdf => Some(DistributionKind::StudentT),
+        Expr::InverseGammaLogPdf => Some(DistributionKind::InverseGamma),
+        Expr::HalfCauchyLogPdf => Some(DistributionKind::HalfCauchy),
+        Expr::ChiSquareLogPdf => Some(DistributionKind::ChiSquare),
+        Expr::LogisticLogPdf => Some(DistributionKind::Logistic),
+        Expr::WeibullLogPdf => Some(DistributionKind::Weibull),
+        Expr::FDistributionLogPdf => Some(DistributionKind::FDistribution),
+        Expr::CategoricalLogPmf => Some(DistributionKind::Categorical),
+        Expr::BinomialLogPmf => Some(DistributionKind::Binomial),
+        Expr::GeometricLogPmf => Some(DistributionKind::Geometric),
+        Expr::DiscreteUniformLogPmf => Some(DistributionKind::DiscreteUniform),
+        Expr::NegativeBinomialLogPmf => Some(DistributionKind::NegativeBinomial),
+        Expr::PoissonLogPmf => Some(DistributionKind::Poisson),
+        Expr::MultinomialLogPmf => Some(DistributionKind::Multinomial),
         _ => None,
     }
 }
@@ -310,9 +317,15 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Build a simple graph: y = x * 2
-        let x = builder.add_parameter(0, Constraint::Positive);
-        let c = builder.add_constant(2.0);
-        let y = builder.add_expression(OpType::Mul, vec![x, c]);
+        let x = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Positive,
+            },
+            vec![],
+        );
+        let c = builder.add_expression(Expr::Constant(2.0), vec![]);
+        let y = builder.add_expression(Expr::Mul, vec![x, c]);
         builder.mark_as_direct_output(y);
 
         let graph = builder.build().unwrap();
@@ -327,16 +340,28 @@ mod tests {
     #[test]
     fn test_signature_equality() {
         let mut builder1 = GraphBuilder::new();
-        let x1 = builder1.add_parameter(0, Constraint::Unconstrained);
-        let c1 = builder1.add_constant(2.0);
-        let y1 = builder1.add_expression(OpType::Add, vec![x1, c1]);
+        let x1 = builder1.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let c1 = builder1.add_expression(Expr::Constant(2.0), vec![]);
+        let y1 = builder1.add_expression(Expr::Add, vec![x1, c1]);
         builder1.mark_as_direct_output(y1);
         let graph1 = builder1.build().unwrap();
 
         let mut builder2 = GraphBuilder::new();
-        let x2 = builder2.add_parameter(0, Constraint::Unconstrained);
-        let c2 = builder2.add_constant(2.0);
-        let y2 = builder2.add_expression(OpType::Add, vec![x2, c2]);
+        let x2 = builder2.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let c2 = builder2.add_expression(Expr::Constant(2.0), vec![]);
+        let y2 = builder2.add_expression(Expr::Add, vec![x2, c2]);
         builder2.mark_as_direct_output(y2);
         let graph2 = builder2.build().unwrap();
 
@@ -349,16 +374,28 @@ mod tests {
     #[test]
     fn test_signature_inequality() {
         let mut builder1 = GraphBuilder::new();
-        let x1 = builder1.add_parameter(0, Constraint::Unconstrained);
-        let c1 = builder1.add_constant(2.0);
-        let y1 = builder1.add_expression(OpType::Add, vec![x1, c1]);
+        let x1 = builder1.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let c1 = builder1.add_expression(Expr::Constant(2.0), vec![]);
+        let y1 = builder1.add_expression(Expr::Add, vec![x1, c1]);
         builder1.mark_as_direct_output(y1);
         let graph1 = builder1.build().unwrap();
 
         let mut builder2 = GraphBuilder::new();
-        let x2 = builder2.add_parameter(0, Constraint::Unconstrained);
-        let c2 = builder2.add_constant(2.0);
-        let y2 = builder2.add_expression(OpType::Mul, vec![x2, c2]); // Different operation
+        let x2 = builder2.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let c2 = builder2.add_expression(Expr::Constant(2.0), vec![]);
+        let y2 = builder2.add_expression(Expr::Mul, vec![x2, c2]); // Different operation
         builder2.mark_as_direct_output(y2);
         let graph2 = builder2.build().unwrap();
 

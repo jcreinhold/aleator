@@ -3,10 +3,14 @@
 //! This pass detects conjugate prior-likelihood pairs and replaces them
 //! with analytical posterior distributions.
 
+// Allow dead code - conjugate collapse optimization is still being integrated
+// These patterns will be activated once the marginalization infrastructure is complete
+#![allow(dead_code)]
+
 use super::super::OptimizationPass;
 use super::transforms::apply_conjugate_transform;
 use crate::infrastructure::distributions::DistributionKind;
-use crate::infrastructure::ir::{Graph, Node, NodeId};
+use crate::infrastructure::ir::{Expr, ExprId, Graph};
 
 /// Optimization pass that collapses conjugate prior-likelihood pairs.
 ///
@@ -47,12 +51,12 @@ impl OptimizationPass for ConjugateCollapsePass {
 
 impl ConjugateCollapsePass {
     /// Find all conjugate prior-likelihood pairs in the graph.
-    fn find_conjugate_pairs(&self, graph: &Graph) -> Vec<(NodeId, NodeId, f64)> {
+    fn find_conjugate_pairs(&self, graph: &Graph) -> Vec<(ExprId, ExprId, f64)> {
         let mut pairs = Vec::new();
 
         // Look for observed random variables
         for (node_id, node) in graph.nodes() {
-            if let Node::RandomVariable {
+            if let Expr::RandomVariable {
                 distribution,
                 parameters,
                 is_observed: true,
@@ -74,10 +78,11 @@ impl ConjugateCollapsePass {
     fn find_conjugate_prior(
         &self,
         graph: &Graph,
-        likelihood_id: NodeId,
+        _likelihood_id: ExprId,
         likelihood_kind: DistributionKind,
-        parameters: &[NodeId],
-    ) -> Option<NodeId> {
+        parameters: &[ExprId],
+    ) -> Option<ExprId> {
+        #[allow(clippy::match_same_arms)]
         match likelihood_kind {
             // Binomial with parameter p should have Beta prior on p
             DistributionKind::Binomial if parameters.len() >= 2 => {
@@ -98,12 +103,12 @@ impl ConjugateCollapsePass {
     }
 
     /// Check if the given node is a Beta distribution.
-    fn find_beta_prior(&self, graph: &Graph, param_id: NodeId) -> Option<NodeId> {
+    fn find_beta_prior(&self, graph: &Graph, param_id: ExprId) -> Option<ExprId> {
         // The parameter should be a random variable itself
-        if let Some(Node::RandomVariable {
+        if let Some(Expr::RandomVariable {
             distribution: DistributionKind::Beta,
             ..
-        }) = graph.get_node(param_id)
+        }) = graph.get_expr(param_id)
         {
             return Some(param_id);
         }
@@ -111,11 +116,11 @@ impl ConjugateCollapsePass {
     }
 
     /// Check if the given node is a Gamma distribution.
-    fn find_gamma_prior(&self, graph: &Graph, param_id: NodeId) -> Option<NodeId> {
-        if let Some(Node::RandomVariable {
+    fn find_gamma_prior(&self, graph: &Graph, param_id: ExprId) -> Option<ExprId> {
+        if let Some(Expr::RandomVariable {
             distribution: DistributionKind::Gamma,
             ..
-        }) = graph.get_node(param_id)
+        }) = graph.get_expr(param_id)
         {
             return Some(param_id);
         }
@@ -123,11 +128,11 @@ impl ConjugateCollapsePass {
     }
 
     /// Check if the given node is a Normal distribution.
-    fn find_normal_prior(&self, graph: &Graph, param_id: NodeId) -> Option<NodeId> {
-        if let Some(Node::RandomVariable {
+    fn find_normal_prior(&self, graph: &Graph, param_id: ExprId) -> Option<ExprId> {
+        if let Some(Expr::RandomVariable {
             distribution: DistributionKind::Normal,
             ..
-        }) = graph.get_node(param_id)
+        }) = graph.get_expr(param_id)
         {
             return Some(param_id);
         }
@@ -135,7 +140,7 @@ impl ConjugateCollapsePass {
     }
 
     /// Apply conjugate relationship to create posterior.
-    fn apply_conjugacy(&self, graph: &mut Graph, prior_id: NodeId, likelihood_id: NodeId, obs: f64) {
+    fn apply_conjugacy(&self, graph: &mut Graph, prior_id: ExprId, likelihood_id: ExprId, obs: f64) {
         apply_conjugate_transform(graph, prior_id, likelihood_id, obs);
     }
 }
@@ -159,23 +164,29 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Prior: Beta(2, 3)
-        let alpha = builder.add_constant(2.0);
-        let beta = builder.add_constant(3.0);
-        let prior = builder.add_node(Node::RandomVariable {
-            distribution: DistributionKind::Beta,
-            parameters: vec![alpha, beta],
-            is_observed: false,
-            observed_value: None,
-        });
+        let alpha = builder.add_expression(Expr::Constant(2.0), vec![]);
+        let beta = builder.add_expression(Expr::Constant(3.0), vec![]);
+        let prior = builder.add_expression(
+            Expr::RandomVariable {
+                distribution: DistributionKind::Beta,
+                parameters: vec![alpha, beta],
+                is_observed: false,
+                observed_value: None,
+            },
+            vec![alpha, beta],
+        );
 
         // Likelihood: Binomial(10, p) observed as 7
-        let n = builder.add_constant(10.0);
-        let likelihood = builder.add_node(Node::RandomVariable {
-            distribution: DistributionKind::Binomial,
-            parameters: vec![n, prior], // n, p
-            is_observed: true,
-            observed_value: Some(7.0),
-        });
+        let n = builder.add_expression(Expr::Constant(10.0), vec![]);
+        let likelihood = builder.add_expression(
+            Expr::RandomVariable {
+                distribution: DistributionKind::Binomial,
+                parameters: vec![n, prior], // n, p
+                is_observed: true,
+                observed_value: Some(7.0),
+            },
+            vec![],
+        );
 
         builder.mark_as_log_pdf_term(likelihood);
         let graph = builder.build().unwrap();
@@ -188,8 +199,8 @@ mod tests {
 
         // Check that prior was replaced with posterior
         // Beta(2 + 7, 3 + 10 - 7) = Beta(9, 6)
-        match graph.get_node(prior) {
-            Some(Node::RandomVariable {
+        match graph.get_expr(prior) {
+            Some(Expr::RandomVariable {
                 distribution: DistributionKind::Beta,
                 ..
             }) => {
@@ -207,22 +218,28 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Prior: Gamma(3, 2)
-        let shape = builder.add_constant(3.0);
-        let rate = builder.add_constant(2.0);
-        let prior = builder.add_node(Node::RandomVariable {
-            distribution: DistributionKind::Gamma,
-            parameters: vec![shape, rate],
-            is_observed: false,
-            observed_value: None,
-        });
+        let shape = builder.add_expression(Expr::Constant(3.0), vec![]);
+        let rate = builder.add_expression(Expr::Constant(2.0), vec![]);
+        let prior = builder.add_expression(
+            Expr::RandomVariable {
+                distribution: DistributionKind::Gamma,
+                parameters: vec![shape, rate],
+                is_observed: false,
+                observed_value: None,
+            },
+            vec![shape, rate],
+        );
 
         // Likelihood: Poisson(λ) observed as 5
-        let likelihood = builder.add_node(Node::RandomVariable {
-            distribution: DistributionKind::Poisson,
-            parameters: vec![prior], // rate
-            is_observed: true,
-            observed_value: Some(5.0),
-        });
+        let likelihood = builder.add_expression(
+            Expr::RandomVariable {
+                distribution: DistributionKind::Poisson,
+                parameters: vec![prior], // rate
+                is_observed: true,
+                observed_value: Some(5.0),
+            },
+            vec![prior],
+        );
 
         builder.mark_as_log_pdf_term(likelihood);
         let graph = builder.build().unwrap();
@@ -235,8 +252,8 @@ mod tests {
 
         // Check that prior was replaced with posterior
         // Gamma(3 + 5, 2 + 1) = Gamma(8, 3)
-        match graph.get_node(prior) {
-            Some(Node::RandomVariable {
+        match graph.get_expr(prior) {
+            Some(Expr::RandomVariable {
                 distribution: DistributionKind::Gamma,
                 ..
             }) => {

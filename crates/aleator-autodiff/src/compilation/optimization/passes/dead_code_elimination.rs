@@ -3,7 +3,7 @@
 //! This pass removes nodes that don't contribute to the computation result.
 
 use super::OptimizationPass;
-use crate::infrastructure::ir::{ComputationPattern, Graph, Node, NodeId};
+use crate::infrastructure::ir::{ComputationPattern, Expr, ExprId, Graph};
 use fxhash::FxHashSet;
 
 /// Optimization pass that removes unreachable nodes from the graph.
@@ -63,7 +63,7 @@ impl OptimizationPass for DeadNodeEliminationPass {
 
 impl DeadNodeEliminationPass {
     /// Find all live nodes in the graph.
-    fn find_live_nodes(&self, graph: &Graph) -> FxHashSet<NodeId> {
+    fn find_live_nodes(&self, graph: &Graph) -> FxHashSet<ExprId> {
         let mut live = FxHashSet::default();
         let mut worklist = Vec::new();
 
@@ -83,7 +83,7 @@ impl DeadNodeEliminationPass {
 
         // Add all observed random variables (they contribute to likelihood)
         for (node_id, node) in graph.nodes() {
-            if matches!(node, Node::RandomVariable { is_observed: true, .. }) {
+            if matches!(node, Expr::RandomVariable { is_observed: true, .. }) {
                 worklist.push(node_id);
             }
         }
@@ -93,7 +93,7 @@ impl DeadNodeEliminationPass {
             if live.insert(node_id) {
                 // First time seeing this node, add its inputs to worklist
                 let inputs = graph.get_inputs(node_id);
-                for input_id in inputs.iter() {
+                for input_id in inputs {
                     if !live.contains(input_id) {
                         worklist.push(*input_id);
                     }
@@ -116,8 +116,20 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Create a graph with dead nodes
-        let p1 = builder.add_parameter(0, Constraint::Unconstrained);
-        let p2 = builder.add_parameter(1, Constraint::Unconstrained);
+        let p1 = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let p2 = builder.add_expression(
+            Expr::Parameter {
+                index: 1,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
 
         // This will be dead
         let dead_sum = builder.add_expression(Expr::Add, vec![p1, p2]);
@@ -149,11 +161,23 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Create a graph with multiple outputs
-        let p1 = builder.add_parameter(0, Constraint::Unconstrained);
-        let p2 = builder.add_parameter(1, Constraint::Unconstrained);
+        let p1 = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let p2 = builder.add_expression(
+            Expr::Parameter {
+                index: 1,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
 
-        let sum = builder.add_expression(OpType::Add, vec![p1, p2]);
-        let product = builder.add_expression(OpType::Mul, vec![p1, p2]);
+        let sum = builder.add_expression(Expr::Add, vec![p1, p2]);
+        let product = builder.add_expression(Expr::Mul, vec![p1, p2]);
 
         // Both are outputs
         builder.mark_as_log_pdf_term(sum);
@@ -175,11 +199,25 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Create a graph with observed random variable
-        let mu = builder.add_parameter(0, Constraint::Unconstrained);
-        let sigma = builder.add_constant(1.0);
+        let mu = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let sigma = builder.add_expression(Expr::Constant(1.0), vec![]);
 
         // This is observed and should be preserved
-        let obs = builder.add_random_variable(DistributionKind::Normal, vec![mu, sigma], true, Some(2.5));
+        let obs = builder.add_expression(
+            Expr::RandomVariable {
+                distribution: DistributionKind::Normal,
+                parameters: vec![mu, sigma],
+                is_observed: true,
+                observed_value: Some(2.5),
+            },
+            vec![mu, sigma],
+        );
 
         // Dead computation
         let dead = builder.add_expression(Expr::Mul, vec![mu, mu]);
@@ -205,14 +243,26 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Create a chain of dependencies
-        let p1 = builder.add_parameter(0, Constraint::Unconstrained);
-        let c1 = builder.add_constant(2.0);
+        let p1 = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let c1 = builder.add_expression(Expr::Constant(2.0), vec![]);
         let op1 = builder.add_expression(Expr::Add, vec![p1, c1]);
         let op2 = builder.add_expression(Expr::Mul, vec![op1, c1]);
         let op3 = builder.add_expression(Expr::Neg, vec![op2]);
 
         // Dead branch
-        let p2 = builder.add_parameter(1, Constraint::Unconstrained);
+        let p2 = builder.add_expression(
+            Expr::Parameter {
+                index: 1,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
         let dead = builder.add_expression(Expr::Mul, vec![p2, p2]);
 
         builder.mark_as_direct_output(op3);

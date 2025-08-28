@@ -3,7 +3,7 @@
 //! This module provides validation for operations during JIT compilation
 //! to catch errors early and provide better error messages.
 
-use crate::infrastructure::ir::{Expr, Graph, NodeId};
+use crate::infrastructure::ir::{Expr, ExprId, Graph};
 use thiserror::Error;
 use tracing::{debug, warn};
 
@@ -29,6 +29,7 @@ pub fn validate_graph(graph: &Graph) -> Result<(), ValidationError> {
     debug!("Validating graph with {} nodes", graph.node_count());
 
     for (node_id, expr) in graph.nodes() {
+        #[allow(clippy::match_same_arms)]
         match expr {
             Expr::Parameter { .. } | Expr::Constant(_) => {
                 // These are always valid
@@ -50,7 +51,7 @@ pub fn validate_graph(graph: &Graph) -> Result<(), ValidationError> {
 }
 
 /// Validate a single operation.
-fn validate_operation(expr: &Expr, inputs: &[NodeId]) -> Result<(), ValidationError> {
+fn validate_operation(expr: &Expr, inputs: &[ExprId]) -> Result<(), ValidationError> {
     // Batch operations have variable number of inputs
     let is_batch_op = matches!(
         expr,
@@ -106,7 +107,15 @@ fn validate_operation(expr: &Expr, inputs: &[NodeId]) -> Result<(), ValidationEr
 
 /// Check if an operation is supported by the JIT compiler.
 fn is_supported_operation(expr: &Expr) -> bool {
-    use Expr::*;
+    use Expr::{
+        Abs, Add, Atan2, BernoulliLogPmf, BernoulliMarginalLogProb, BetaBatchLogPdf, BetaBinomialLogPmf,
+        BetaGeometricLogPmf, BetaLogPdf, BinomialLogPmf, CategoricalLogPmf, CauchyLogPdf, ChiSquareLogPdf, Copysign,
+        Cos, DiscreteUniformLogPmf, Div, Exp, ExponentialBatchLogPdf, ExponentialLogPdf, FDistributionLogPdf, Factor,
+        GammaBatchLogPdf, GammaLogPdf, GammaPoissonMarginalLogPmf, GeometricLogPmf, HalfCauchyLogPdf, Inv,
+        InverseGammaLogPdf, LaplaceLogPdf, Log, LogGamma, LogisticLogPdf, LognormalLogPdf, Max, Min, Mul, MulAdd,
+        MultinomialLogPmf, Neg, NegativeBinomialLogPmf, NormalBatchLogPdf, NormalLogPdf, PoissonLogPmf, Pow, Sin, Sqrt,
+        StudentTLogPdf, StudentTMarginalLogPdf, Sub, Tan, UniformBatchLogPdf, UniformLogPdf, WeibullLogPdf,
+    };
 
     #[allow(clippy::match_same_arms)]
     match expr {
@@ -157,16 +166,22 @@ fn is_supported_operation(expr: &Expr) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::infrastructure::ir::{GraphBuilder, NodeId};
+    use crate::infrastructure::ir::{Constraint, ExprId, GraphBuilder};
 
     #[test]
     fn test_validate_simple_graph() {
         let mut builder = GraphBuilder::new();
 
         // Create a simple graph: y = exp(x) + 1
-        let x = builder.add_parameter(0, crate::infrastructure::ir::Constraint::Unconstrained);
+        let x = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
         let exp_x = builder.add_expression(Expr::Exp, vec![x]);
-        let one = builder.add_constant(1.0);
+        let one = builder.add_expression(Expr::Constant(1.0), vec![]);
         let _y = builder.add_expression(Expr::Add, vec![exp_x, one]);
 
         let graph = builder.build().unwrap();
@@ -180,14 +195,20 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Try to create Add with only one input (invalid)
-        let _ = builder.add_parameter(0, crate::infrastructure::ir::Constraint::Unconstrained);
+        let _ = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
 
         // Manually create an invalid operation
         // Note: In practice, the builder should prevent this
         let _graph = builder.build().unwrap();
 
         // For this test, we'll validate a single operation directly
-        let result = validate_operation(&Expr::Add, &[NodeId(0)]);
+        let result = validate_operation(&Expr::Add, &[ExprId(0)]);
         assert!(result.is_err());
 
         if let Err(ValidationError::InvalidInputCount { op, expected, actual }) = result {

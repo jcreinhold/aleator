@@ -3,11 +3,14 @@
 //! This module provides pre-computed analytical marginalizations for common
 //! conjugate prior-likelihood pairs in probabilistic programming.
 
+// Allow dead code while marginalization features are still being developed
+#![allow(dead_code)]
+
 use fxhash::FxHashMap;
 use std::sync::OnceLock;
 
 use super::analyzer::ConjugatePattern;
-use crate::infrastructure::ir::{Expr, NodeId};
+use crate::infrastructure::ir::{Expr, ExprId};
 
 /// Database of conjugate patterns and their analytical marginalization rules.
 pub struct ConjugacyDatabase {
@@ -50,16 +53,16 @@ pub struct MarginalizationRule {
 
 /// Transformation function type for creating marginalized distributions.
 /// Returns the expression and its inputs.
-pub type MarginalizationTransform = fn(&MarginalizationContext) -> Option<(Expr, Vec<NodeId>)>;
+pub type MarginalizationTransform = fn(&MarginalizationContext) -> Option<(Expr, Vec<ExprId>)>;
 
 /// Context passed to marginalization transformation functions.
 pub struct MarginalizationContext {
     /// Parameters from the prior distribution
-    pub prior_params: Vec<NodeId>,
+    pub prior_params: Vec<ExprId>,
     /// Parameters from the likelihood distribution
-    pub likelihood_params: Vec<NodeId>,
+    pub likelihood_params: Vec<ExprId>,
     /// The observation variable
-    pub observation: NodeId,
+    pub observation: ExprId,
 }
 
 /// Numerical stability classification for marginalization rules.
@@ -197,7 +200,7 @@ impl ConjugacyDatabase {
 /// Mathematical formula:
 /// P(x | α, β, n) = C(n,x) * B(x+α, n-x+β) / B(α,β)
 /// where B(a,b) is the Beta function and C(n,x) is the binomial coefficient.
-fn create_beta_binomial_marginalization(ctx: &MarginalizationContext) -> Option<(Expr, Vec<NodeId>)> {
+fn create_beta_binomial_marginalization(ctx: &MarginalizationContext) -> Option<(Expr, Vec<ExprId>)> {
     if ctx.prior_params.len() >= 2 && ctx.likelihood_params.len() >= 2 {
         // prior_params: [α, β] from Beta(α, β)
         // likelihood_params: [n, p] from Binomial(x | n, p)
@@ -221,7 +224,7 @@ fn create_beta_binomial_marginalization(ctx: &MarginalizationContext) -> Option<
 /// results in x ~ NegativeBinomial(r=α, p=β/(1+β))
 ///
 /// P(x | α, β) = Γ(x+α) / (Γ(α) * x!) * (β/(1+β))^α * (1/(1+β))^x
-fn create_gamma_poisson_marginalization(ctx: &MarginalizationContext) -> Option<(Expr, Vec<NodeId>)> {
+fn create_gamma_poisson_marginalization(ctx: &MarginalizationContext) -> Option<(Expr, Vec<ExprId>)> {
     if ctx.prior_params.len() >= 2 && !ctx.likelihood_params.is_empty() {
         // prior_params: [α, β] from Gamma(α, β)
         // observation: x from Poisson(x | λ)
@@ -243,7 +246,7 @@ fn create_gamma_poisson_marginalization(ctx: &MarginalizationContext) -> Option<
 /// results in x ~ BetaGeometric(α, β)
 ///
 /// P(x | α, β) = B(x+α-1, β+1) / B(α, β) * (x-1)! / Γ(x+α+β)
-fn create_beta_geometric_marginalization(ctx: &MarginalizationContext) -> Option<(Expr, Vec<NodeId>)> {
+fn create_beta_geometric_marginalization(ctx: &MarginalizationContext) -> Option<(Expr, Vec<ExprId>)> {
     if ctx.prior_params.len() >= 2 && !ctx.likelihood_params.is_empty() {
         // prior_params: [α, β] from Beta(α, β)
         // observation: x from Geometric(x | p)
@@ -263,7 +266,7 @@ fn create_beta_geometric_marginalization(ctx: &MarginalizationContext) -> Option
 /// Mathematical formula:
 /// The marginalization of σ² ~ InverseGamma(α, β) and x | σ² ~ Normal(μ, σ²)
 /// results in x ~ StudentT(df=2α, loc=μ, scale=√(β/α))
-fn create_inverse_gamma_normal_marginalization(ctx: &MarginalizationContext) -> Option<(Expr, Vec<NodeId>)> {
+fn create_inverse_gamma_normal_marginalization(ctx: &MarginalizationContext) -> Option<(Expr, Vec<ExprId>)> {
     if ctx.prior_params.len() >= 2 && !ctx.likelihood_params.is_empty() {
         // prior_params: [α, β] from InverseGamma(α, β)
         // likelihood_params: [μ] from Normal(x | μ, σ²)
@@ -289,10 +292,10 @@ fn create_inverse_gamma_normal_marginalization(ctx: &MarginalizationContext) -> 
 /// TODO: Update this function to work with the unified Expr type
 pub fn create_marginalization_context(
     pattern: &ConjugatePattern,
-    prior_expr: &Expr,
-    prior_inputs: &[NodeId],
-    likelihood_expr: &Expr,
-    likelihood_inputs: &[NodeId],
+    _prior_expr: &Expr,
+    prior_inputs: &[ExprId],
+    _likelihood_expr: &Expr,
+    likelihood_inputs: &[ExprId],
 ) -> Option<MarginalizationContext> {
     match pattern {
         ConjugatePattern::BetaBinomial { .. } => {
@@ -379,8 +382,8 @@ mod tests {
         let db = ConjugacyDatabase::instance();
 
         let pattern = ConjugatePattern::BetaBinomial {
-            beta_node: NodeId(0),
-            binomial_node: NodeId(1),
+            beta_node: ExprId(0),
+            binomial_node: ExprId(1),
         };
 
         let rule = db.get_rule(&pattern);
@@ -398,8 +401,8 @@ mod tests {
         let db = ConjugacyDatabase::instance();
 
         let pattern = ConjugatePattern::GammaPoisson {
-            gamma_node: NodeId(0),
-            poisson_node: NodeId(1),
+            gamma_node: ExprId(0),
+            poisson_node: ExprId(1),
         };
 
         assert_eq!(db.get_cost(&pattern), Some(15));
@@ -424,8 +427,8 @@ mod tests {
 
         // DirichletCategorical is not fully implemented yet
         let pattern = ConjugatePattern::DirichletCategorical {
-            dirichlet_node: NodeId(0),
-            categorical_node: NodeId(1),
+            dirichlet_node: ExprId(0),
+            categorical_node: ExprId(1),
         };
 
         // Should return None since it's not in the database yet
@@ -434,7 +437,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore] // TODO: Update test to work with unified Expr type
+    #[ignore = "TODO: Update test to work with unified Expr type"]
     fn test_marginalization_context_creation() {
         // Test needs to be rewritten with the unified Expr type
         /*

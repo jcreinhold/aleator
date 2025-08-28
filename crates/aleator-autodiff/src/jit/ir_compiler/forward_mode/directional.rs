@@ -18,7 +18,7 @@ use tracing::{debug, trace};
 use super::super::distributions;
 use super::super::math::{emit_cos_approx, emit_exp_approx, emit_log_approx, emit_sin_approx};
 use super::constraints::apply_constraints_forward;
-use crate::infrastructure::ir::{Expr, Graph, NodeId};
+use crate::infrastructure::ir::{Expr, ExprId, Graph};
 use crate::jit::native_bridge::NativeFunctionIds;
 
 /// Compute a single directional derivative for the given seed.
@@ -34,7 +34,7 @@ pub fn compute_directional_derivative(
     graph: &Graph,
     params_ptr: Value,
     seed_idx: usize,
-    ordered_nodes: &[NodeId],
+    ordered_nodes: &[ExprId],
     module: &mut impl Module,
     native_functions: Option<&NativeFunctionIds>,
 ) -> (Value, Value) {
@@ -103,7 +103,7 @@ pub fn compute_directional_derivative(
                 trace!("Computing forward mode for node {:?} with expr {:?}", node_id, expr);
 
                 let (value, derivative) =
-                    emit_operation_forward(builder, expr, &inputs, &values, &derivatives, module, native_functions);
+                    emit_operation_forward(builder, expr, inputs, &values, &derivatives, module, native_functions);
                 values.insert(node_id, value);
                 derivatives.insert(node_id, derivative);
             }
@@ -154,9 +154,9 @@ pub fn compute_directional_derivative(
 fn emit_operation_forward(
     builder: &mut FunctionBuilder,
     expr: &Expr,
-    inputs: &[NodeId],
-    values: &FxHashMap<NodeId, Value>,
-    derivatives: &FxHashMap<NodeId, Value>,
+    inputs: &[ExprId],
+    values: &FxHashMap<ExprId, Value>,
+    derivatives: &FxHashMap<ExprId, Value>,
     _module: &mut impl Module,
     _native_functions: Option<&NativeFunctionIds>,
 ) -> (Value, Value) {

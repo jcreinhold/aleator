@@ -4,28 +4,28 @@
 //! parameters when collapsing conjugate prior-likelihood pairs.
 
 use crate::infrastructure::distributions::DistributionKind;
-use crate::infrastructure::ir::{Expr, Graph, Node, NodeId};
+use crate::infrastructure::ir::{Expr, ExprId, Graph};
 
 /// Apply conjugate transformation to create analytical posterior.
-pub fn apply_conjugate_transform(graph: &mut Graph, prior_id: NodeId, likelihood_id: NodeId, observation: f64) -> bool {
+pub fn apply_conjugate_transform(graph: &mut Graph, prior_id: ExprId, likelihood_id: ExprId, observation: f64) -> bool {
     // Extract distribution kinds and parameters from both nodes
-    let (prior_kind, prior_params, likelihood_kind, likelihood_params) = match (
+    let (
+        Some(Expr::RandomVariable {
+            distribution: prior_kind,
+            parameters: prior_params,
+            ..
+        }),
+        Some(Expr::RandomVariable {
+            distribution: likelihood_kind,
+            parameters: likelihood_params,
+            ..
+        }),
+    ) = (
         graph.get_node(prior_id).cloned(),
         graph.get_node(likelihood_id).cloned(),
-    ) {
-        (
-            Some(Node::RandomVariable {
-                distribution: prior_kind,
-                parameters: prior_params,
-                ..
-            }),
-            Some(Node::RandomVariable {
-                distribution: likelihood_kind,
-                parameters: likelihood_params,
-                ..
-            }),
-        ) => (prior_kind, prior_params, likelihood_kind, likelihood_params),
-        _ => return false,
+    )
+    else {
+        return false;
     };
 
     // Apply the appropriate conjugate formula based on distribution kinds
@@ -108,11 +108,11 @@ pub fn apply_conjugate_transform(graph: &mut Graph, prior_id: NodeId, likelihood
 
 fn apply_beta_binomial_transform(
     graph: &mut Graph,
-    prior_id: NodeId,
-    likelihood_id: NodeId,
-    alpha: NodeId,
-    beta: NodeId,
-    n: NodeId,
+    prior_id: ExprId,
+    likelihood_id: ExprId,
+    alpha: ExprId,
+    beta: ExprId,
+    n: ExprId,
     x: f64,
 ) -> bool {
     // Posterior: Beta(α + x, β + n - x)
@@ -120,7 +120,7 @@ fn apply_beta_binomial_transform(
     let new_alpha = add_nodes(graph, alpha, x_const);
 
     let n_minus_x = {
-        if let Some(Node::Constant(n_val)) = graph.get_node(n) {
+        if let Some(Expr::Constant(n_val)) = graph.get_node(n) {
             add_constant(graph, n_val - x)
         } else {
             // n is not constant, create subtraction node
@@ -133,7 +133,7 @@ fn apply_beta_binomial_transform(
     // Replace prior with posterior
     graph.update_node_in_place(
         prior_id,
-        Node::RandomVariable {
+        Expr::RandomVariable {
             distribution: DistributionKind::Beta,
             parameters: vec![new_alpha, new_beta],
             is_observed: false,
@@ -148,10 +148,10 @@ fn apply_beta_binomial_transform(
 
 fn apply_beta_bernoulli_transform(
     graph: &mut Graph,
-    prior_id: NodeId,
-    likelihood_id: NodeId,
-    alpha: NodeId,
-    beta: NodeId,
+    prior_id: ExprId,
+    likelihood_id: ExprId,
+    alpha: ExprId,
+    beta: ExprId,
     x: f64,
 ) -> bool {
     // Posterior: Beta(α + x, β + 1 - x) where x ∈ {0, 1}
@@ -173,7 +173,7 @@ fn apply_beta_bernoulli_transform(
 
     graph.update_node_in_place(
         prior_id,
-        Node::RandomVariable {
+        Expr::RandomVariable {
             distribution: DistributionKind::Beta,
             parameters: vec![new_alpha, new_beta],
             is_observed: false,
@@ -187,10 +187,10 @@ fn apply_beta_bernoulli_transform(
 
 fn apply_gamma_poisson_transform(
     graph: &mut Graph,
-    prior_id: NodeId,
-    likelihood_id: NodeId,
-    shape: NodeId,
-    rate: NodeId,
+    prior_id: ExprId,
+    likelihood_id: ExprId,
+    shape: ExprId,
+    rate: ExprId,
     x: f64,
 ) -> bool {
     // Posterior: Gamma(α + x, β + 1)
@@ -199,7 +199,7 @@ fn apply_gamma_poisson_transform(
 
     graph.update_node_in_place(
         prior_id,
-        Node::RandomVariable {
+        Expr::RandomVariable {
             distribution: DistributionKind::Gamma,
             parameters: vec![new_shape, new_rate],
             is_observed: false,
@@ -213,10 +213,10 @@ fn apply_gamma_poisson_transform(
 
 fn apply_gamma_exponential_transform(
     graph: &mut Graph,
-    prior_id: NodeId,
-    likelihood_id: NodeId,
-    shape: NodeId,
-    rate: NodeId,
+    prior_id: ExprId,
+    likelihood_id: ExprId,
+    shape: ExprId,
+    rate: ExprId,
     x: f64,
 ) -> bool {
     // Posterior: Gamma(α + 1, β + x)
@@ -225,7 +225,7 @@ fn apply_gamma_exponential_transform(
 
     graph.update_node_in_place(
         prior_id,
-        Node::RandomVariable {
+        Expr::RandomVariable {
             distribution: DistributionKind::Gamma,
             parameters: vec![new_shape, new_rate],
             is_observed: false,
@@ -239,11 +239,11 @@ fn apply_gamma_exponential_transform(
 
 fn apply_normal_normal_transform(
     graph: &mut Graph,
-    prior_id: NodeId,
-    likelihood_id: NodeId,
-    prior_mean: NodeId,
-    prior_std: NodeId,
-    likelihood_std: NodeId,
+    prior_id: ExprId,
+    likelihood_id: ExprId,
+    prior_mean: ExprId,
+    prior_std: ExprId,
+    likelihood_std: ExprId,
     x: f64,
 ) -> bool {
     // Convert to precision parameterization
@@ -265,7 +265,7 @@ fn apply_normal_normal_transform(
 
     graph.update_node_in_place(
         prior_id,
-        Node::RandomVariable {
+        Expr::RandomVariable {
             distribution: DistributionKind::Normal,
             parameters: vec![post_mean, post_std],
             is_observed: false,
@@ -279,42 +279,42 @@ fn apply_normal_normal_transform(
 
 // Helper functions for graph manipulation
 
-pub fn add_constant(graph: &mut Graph, value: f64) -> NodeId {
+pub fn add_constant(graph: &mut Graph, value: f64) -> ExprId {
     let id = graph.next_node_id();
     graph.add_expr(id, Expr::Constant(value), vec![]);
     id
 }
 
-pub fn add_constant_to_node(graph: &mut Graph, node: NodeId, value: f64) -> NodeId {
+pub fn add_constant_to_node(graph: &mut Graph, node: ExprId, value: f64) -> ExprId {
     let const_id = add_constant(graph, value);
     add_nodes(graph, node, const_id)
 }
 
-pub fn add_nodes(graph: &mut Graph, a: NodeId, b: NodeId) -> NodeId {
+pub fn add_nodes(graph: &mut Graph, a: ExprId, b: ExprId) -> ExprId {
     let id = graph.next_node_id();
     graph.add_expr(id, Expr::Add, vec![a, b]);
     id
 }
 
-pub fn subtract_nodes(graph: &mut Graph, a: NodeId, b: NodeId) -> NodeId {
+pub fn subtract_nodes(graph: &mut Graph, a: ExprId, b: ExprId) -> ExprId {
     let id = graph.next_node_id();
     graph.add_expr(id, Expr::Sub, vec![a, b]);
     id
 }
 
-pub fn multiply_nodes(graph: &mut Graph, a: NodeId, b: NodeId) -> NodeId {
+pub fn multiply_nodes(graph: &mut Graph, a: ExprId, b: ExprId) -> ExprId {
     let id = graph.next_node_id();
     graph.add_expr(id, Expr::Mul, vec![a, b]);
     id
 }
 
-pub fn divide_nodes(graph: &mut Graph, a: NodeId, b: NodeId) -> NodeId {
+pub fn divide_nodes(graph: &mut Graph, a: ExprId, b: ExprId) -> ExprId {
     let id = graph.next_node_id();
     graph.add_expr(id, Expr::Div, vec![a, b]);
     id
 }
 
-pub fn reciprocal_squared(graph: &mut Graph, node: NodeId) -> NodeId {
+pub fn reciprocal_squared(graph: &mut Graph, node: ExprId) -> ExprId {
     // 1/x^2 = (1/x)^2
     let inv = graph.next_node_id();
     graph.add_expr(inv, Expr::Inv, vec![node]);
@@ -325,7 +325,7 @@ pub fn reciprocal_squared(graph: &mut Graph, node: NodeId) -> NodeId {
     squared
 }
 
-pub fn sqrt_reciprocal(graph: &mut Graph, node: NodeId) -> NodeId {
+pub fn sqrt_reciprocal(graph: &mut Graph, node: ExprId) -> ExprId {
     // sqrt(1/x) = 1/sqrt(x) but we compute as sqrt(1/x) for stability
     let inv = graph.next_node_id();
     graph.add_expr(inv, Expr::Inv, vec![node]);

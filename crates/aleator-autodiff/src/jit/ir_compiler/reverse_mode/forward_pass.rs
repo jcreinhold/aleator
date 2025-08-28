@@ -12,8 +12,8 @@ use tracing::trace;
 /// Compute sum and sum of squares for sufficient statistics.
 fn compute_sufficient_stats(
     builder: &mut FunctionBuilder,
-    indices: &[NodeId],
-    values: &FxHashMap<NodeId, Value>,
+    indices: &[ExprId],
+    values: &FxHashMap<ExprId, Value>,
 ) -> (Value, Value) {
     let mut sum_x = builder.ins().f64const(0.0);
     let mut sum_x2 = builder.ins().f64const(0.0);
@@ -29,7 +29,7 @@ fn compute_sufficient_stats(
 }
 
 /// Compute sum of values.
-fn compute_sum(builder: &mut FunctionBuilder, indices: &[NodeId], values: &FxHashMap<NodeId, Value>) -> Value {
+fn compute_sum(builder: &mut FunctionBuilder, indices: &[ExprId], values: &FxHashMap<ExprId, Value>) -> Value {
     let mut sum = builder.ins().f64const(0.0);
 
     for &idx in indices {
@@ -43,8 +43,8 @@ fn compute_sum(builder: &mut FunctionBuilder, indices: &[NodeId], values: &FxHas
 /// Compute sum and sum of logarithms for Gamma sufficient statistics.
 fn compute_gamma_sufficient_stats(
     builder: &mut FunctionBuilder,
-    indices: &[NodeId],
-    values: &FxHashMap<NodeId, Value>,
+    indices: &[ExprId],
+    values: &FxHashMap<ExprId, Value>,
 ) -> (Value, Value) {
     let mut sum_x = builder.ins().f64const(0.0);
     let mut sum_log_x = builder.ins().f64const(0.0);
@@ -59,7 +59,7 @@ fn compute_gamma_sufficient_stats(
     (sum_x, sum_log_x)
 }
 
-use crate::infrastructure::ir::{Expr, Graph, NodeId};
+use crate::infrastructure::ir::{Expr, ExprId, Graph};
 use crate::jit::ir_compiler::distributions::continuous::{
     Beta, Cauchy, ChiSquare, Exponential, FDistribution, Gamma, HalfCauchy, InverseGamma, Laplace, Logistic, Lognormal,
     Normal, StudentT, Uniform, Weibull,
@@ -91,9 +91,9 @@ pub fn emit_operation(
     _graph: &Graph,
     builder: &mut FunctionBuilder,
     expr: &Expr,
-    inputs: &[NodeId],
-    node_values: &FxHashMap<NodeId, Value>,
-    _constrained_values: &FxHashMap<NodeId, Value>,
+    inputs: &[ExprId],
+    node_values: &FxHashMap<ExprId, Value>,
+    _constrained_values: &FxHashMap<ExprId, Value>,
     _param_info: &ParameterInfo,
     log_prob: &mut Value,
     check_domains: bool,
@@ -122,15 +122,13 @@ pub fn emit_operation(
         Expr::Exp => emit_exp_approx(builder, input_vals[0]),
         Expr::Log => {
             // Check domain and use result if domain checking is enabled
-            if let Some(op_type) = expr.to_op_type()
-                && let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
-                    builder,
-                    &op_type,
-                    &input_vals,
-                    check_domains,
-                    error_record_func,
-                )
-            {
+            if let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
+                builder,
+                expr,
+                &input_vals,
+                check_domains,
+                error_record_func,
+            ) {
                 checked
             } else {
                 emit_log_approx(builder, input_vals[0])
@@ -138,15 +136,13 @@ pub fn emit_operation(
         }
         Expr::Sqrt => {
             // Check domain and use result if domain checking is enabled
-            if let Some(op_type) = expr.to_op_type()
-                && let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
-                    builder,
-                    &op_type,
-                    &input_vals,
-                    check_domains,
-                    error_record_func,
-                )
-            {
+            if let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
+                builder,
+                expr,
+                &input_vals,
+                check_domains,
+                error_record_func,
+            ) {
                 checked
             } else {
                 builder.ins().sqrt(input_vals[0])
@@ -178,15 +174,13 @@ pub fn emit_operation(
         }
         Expr::Log2 => {
             // Check domain and use result if domain checking is enabled
-            if let Some(op_type) = expr.to_op_type()
-                && let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
-                    builder,
-                    &op_type,
-                    &input_vals,
-                    check_domains,
-                    error_record_func,
-                )
-            {
+            if let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
+                builder,
+                expr,
+                &input_vals,
+                check_domains,
+                error_record_func,
+            ) {
                 checked
             } else {
                 // log₂(x) = log(x) / log(2)
@@ -197,15 +191,13 @@ pub fn emit_operation(
         }
         Expr::Log10 => {
             // Check domain and use result if domain checking is enabled
-            if let Some(op_type) = expr.to_op_type()
-                && let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
-                    builder,
-                    &op_type,
-                    &input_vals,
-                    check_domains,
-                    error_record_func,
-                )
-            {
+            if let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
+                builder,
+                expr,
+                &input_vals,
+                check_domains,
+                error_record_func,
+            ) {
                 checked
             } else {
                 // log₁₀(x) = log(x) / log(10)
@@ -216,15 +208,13 @@ pub fn emit_operation(
         }
         Expr::Ln1p => {
             // Check domain and use result if domain checking is enabled
-            if let Some(op_type) = expr.to_op_type()
-                && let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
-                    builder,
-                    &op_type,
-                    &input_vals,
-                    check_domains,
-                    error_record_func,
-                )
-            {
+            if let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
+                builder,
+                expr,
+                &input_vals,
+                check_domains,
+                error_record_func,
+            ) {
                 checked
             } else {
                 emit_log1p(builder, input_vals[0])
@@ -273,15 +263,13 @@ pub fn emit_operation(
         Expr::Mul => builder.ins().fmul(input_vals[0], input_vals[1]),
         Expr::Div => {
             // Check domain and use result if domain checking is enabled
-            if let Some(op_type) = expr.to_op_type()
-                && let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
-                    builder,
-                    &op_type,
-                    &input_vals,
-                    check_domains,
-                    error_record_func,
-                )
-            {
+            if let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
+                builder,
+                expr,
+                &input_vals,
+                check_domains,
+                error_record_func,
+            ) {
                 checked
             } else {
                 builder.ins().fdiv(input_vals[0], input_vals[1])
@@ -972,7 +960,7 @@ pub fn emit_operation(
             *log_prob = builder.ins().fadd(*log_prob, result);
             result
         }
-        
+
         // Leaf nodes and special cases
         Expr::Constant(val) => {
             // Constants are already loaded as values
@@ -980,23 +968,16 @@ pub fn emit_operation(
         }
         Expr::Parameter { .. } => {
             // Parameters should already be in input_vals
-            if !input_vals.is_empty() {
-                input_vals[0]
-            } else {
+            if input_vals.is_empty() {
                 // This shouldn't happen in a well-formed graph
                 builder.ins().f64const(0.0)
+            } else {
+                input_vals[0]
             }
         }
         Expr::RandomVariable { .. } => {
             // Random variables are handled separately in the graph compilation
             // This shouldn't be reached in forward pass evaluation
-            builder.ins().f64const(0.0)
-        }
-        
-        // Catch-all for any unhandled expressions
-        _ => {
-            // For any unhandled operation, return zero
-            // This should be expanded as new operations are added
             builder.ins().f64const(0.0)
         }
     }

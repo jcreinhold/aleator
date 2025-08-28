@@ -124,8 +124,20 @@ mod tests {
 
     fn create_test_graph() -> Graph {
         let mut builder = GraphBuilder::new();
-        let x = builder.add_parameter(0, crate::infrastructure::ir::Constraint::Unconstrained);
-        let y = builder.add_parameter(1, crate::infrastructure::ir::Constraint::Unconstrained);
+        let x = builder.add_expression(
+            crate::infrastructure::ir::Expr::Parameter {
+                index: 0,
+                constraint: crate::infrastructure::ir::Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let y = builder.add_expression(
+            crate::infrastructure::ir::Expr::Parameter {
+                index: 1,
+                constraint: crate::infrastructure::ir::Constraint::Unconstrained,
+            },
+            vec![],
+        );
         let sum = builder.add_expression(crate::infrastructure::ir::Expr::Add, vec![x, y]);
         builder.mark_as_direct_output(sum);
         builder.build().unwrap()

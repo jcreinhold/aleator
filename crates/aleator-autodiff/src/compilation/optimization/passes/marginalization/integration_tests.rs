@@ -15,7 +15,7 @@ mod tests {
     use super::super::analyzer::{ConjugatePattern, DiscreteVariableAnalyzer, MarginalizationComplexity};
     use super::super::patterns::ConjugacyDatabase;
     use super::super::transforms::MarginalizationCompiler;
-    use crate::infrastructure::ir::{Constraint, Expr, GraphBuilder, NodeId};
+    use crate::infrastructure::ir::{Constraint, Expr, ExprId, GraphBuilder};
 
     /// Test the Beta-Binomial conjugate pair marginalization.
     ///
@@ -35,14 +35,26 @@ mod tests {
         // Create model graph: p ~ Beta(2, 3), x ~ Binomial(10, p)
         let mut builder = GraphBuilder::new();
 
-        let p = builder.add_parameter(0, Constraint::UnitInterval);
-        let alpha_node = builder.add_constant(alpha);
-        let beta_node = builder.add_constant(beta);
+        let p = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::UnitInterval,
+            },
+            vec![],
+        );
+        let alpha_node = builder.add_expression(Expr::Constant(alpha), vec![]);
+        let beta_node = builder.add_expression(Expr::Constant(beta), vec![]);
         let beta_dist = builder.add_expression(Expr::BetaLogPdf, vec![p, alpha_node, beta_node]);
         builder.mark_as_log_pdf_term(beta_dist);
 
-        let x = builder.add_parameter(1, Constraint::Unconstrained);
-        let n_node = builder.add_constant(n);
+        let x = builder.add_expression(
+            Expr::Parameter {
+                index: 1,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let n_node = builder.add_expression(Expr::Constant(n), vec![]);
         let binomial = builder.add_expression(Expr::BinomialLogPmf, vec![x, n_node, p]);
         builder.mark_as_log_pdf_term(binomial);
 
@@ -90,13 +102,25 @@ mod tests {
         // Create model graph: λ ~ Gamma(2, 0.5), x ~ Poisson(λ)
         let mut builder = GraphBuilder::new();
 
-        let lambda = builder.add_parameter(0, Constraint::Positive);
-        let alpha_node = builder.add_constant(alpha);
-        let beta_node = builder.add_constant(beta);
+        let lambda = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Positive,
+            },
+            vec![],
+        );
+        let alpha_node = builder.add_expression(Expr::Constant(alpha), vec![]);
+        let beta_node = builder.add_expression(Expr::Constant(beta), vec![]);
         let gamma_dist = builder.add_expression(Expr::GammaLogPdf, vec![lambda, alpha_node, beta_node]);
         builder.mark_as_log_pdf_term(gamma_dist);
 
-        let x = builder.add_parameter(1, Constraint::Unconstrained);
+        let x = builder.add_expression(
+            Expr::Parameter {
+                index: 1,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
         let poisson = builder.add_expression(Expr::PoissonLogPmf, vec![x, lambda]);
         builder.mark_as_log_pdf_term(poisson);
 
@@ -135,26 +159,50 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // First Beta-Binomial pair
-        let p1 = builder.add_parameter(0, Constraint::UnitInterval);
-        let alpha1 = builder.add_constant(1.0);
-        let beta1 = builder.add_constant(1.0);
+        let p1 = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::UnitInterval,
+            },
+            vec![],
+        );
+        let alpha1 = builder.add_expression(Expr::Constant(1.0), vec![]);
+        let beta1 = builder.add_expression(Expr::Constant(1.0), vec![]);
         let beta_dist1 = builder.add_expression(Expr::BetaLogPdf, vec![p1, alpha1, beta1]);
         builder.mark_as_log_pdf_term(beta_dist1);
 
-        let x1 = builder.add_parameter(1, Constraint::Unconstrained);
-        let n1 = builder.add_constant(5.0);
+        let x1 = builder.add_expression(
+            Expr::Parameter {
+                index: 1,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let n1 = builder.add_expression(Expr::Constant(5.0), vec![]);
         let binomial1 = builder.add_expression(Expr::BinomialLogPmf, vec![x1, n1, p1]);
         builder.mark_as_log_pdf_term(binomial1);
 
         // Second Beta-Binomial pair
-        let p2 = builder.add_parameter(2, Constraint::UnitInterval);
-        let alpha2 = builder.add_constant(2.0);
-        let beta2 = builder.add_constant(2.0);
+        let p2 = builder.add_expression(
+            Expr::Parameter {
+                index: 2,
+                constraint: Constraint::UnitInterval,
+            },
+            vec![],
+        );
+        let alpha2 = builder.add_expression(Expr::Constant(2.0), vec![]);
+        let beta2 = builder.add_expression(Expr::Constant(2.0), vec![]);
         let beta_dist2 = builder.add_expression(Expr::BetaLogPdf, vec![p2, alpha2, beta2]);
         builder.mark_as_log_pdf_term(beta_dist2);
 
-        let x2 = builder.add_parameter(3, Constraint::Unconstrained);
-        let n2 = builder.add_constant(8.0);
+        let x2 = builder.add_expression(
+            Expr::Parameter {
+                index: 3,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let n2 = builder.add_expression(Expr::Constant(8.0), vec![]);
         let binomial2 = builder.add_expression(Expr::BinomialLogPmf, vec![x2, n2, p2]);
         builder.mark_as_log_pdf_term(binomial2);
 
@@ -189,13 +237,13 @@ mod tests {
 
         // Test all supported patterns exist
         let beta_binomial_pattern = ConjugatePattern::BetaBinomial {
-            beta_node: NodeId(0),
-            binomial_node: NodeId(1),
+            beta_node: ExprId(0),
+            binomial_node: ExprId(1),
         };
 
         let gamma_poisson_pattern = ConjugatePattern::GammaPoisson {
-            gamma_node: NodeId(0),
-            poisson_node: NodeId(1),
+            gamma_node: ExprId(0),
+            poisson_node: ExprId(1),
         };
 
         // These should return Some since the patterns are in the database
@@ -227,14 +275,26 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Create Normal prior with Binomial likelihood (not conjugate)
-        let p = builder.add_parameter(0, Constraint::UnitInterval);
-        let mean = builder.add_constant(0.5);
-        let std = builder.add_constant(0.1);
+        let p = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::UnitInterval,
+            },
+            vec![],
+        );
+        let mean = builder.add_expression(Expr::Constant(0.5), vec![]);
+        let std = builder.add_expression(Expr::Constant(0.1), vec![]);
         let normal_dist = builder.add_expression(Expr::NormalLogPdf, vec![p, mean, std]);
         builder.mark_as_log_pdf_term(normal_dist);
 
-        let x = builder.add_parameter(1, Constraint::Unconstrained);
-        let n = builder.add_constant(10.0);
+        let x = builder.add_expression(
+            Expr::Parameter {
+                index: 1,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let n = builder.add_expression(Expr::Constant(10.0), vec![]);
         let binomial = builder.add_expression(Expr::BinomialLogPmf, vec![x, n, p]);
         builder.mark_as_log_pdf_term(binomial);
 
@@ -270,8 +330,20 @@ mod tests {
 
         // Test Bernoulli (should be Trivial)
         let mut builder = GraphBuilder::new();
-        let x = builder.add_parameter(0, Constraint::Unconstrained);
-        let p = builder.add_parameter(1, Constraint::UnitInterval);
+        let x = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let p = builder.add_expression(
+            Expr::Parameter {
+                index: 1,
+                constraint: Constraint::UnitInterval,
+            },
+            vec![],
+        );
         let bernoulli = builder.add_expression(Expr::BernoulliLogPmf, vec![x, p]);
         builder.mark_as_log_pdf_term(bernoulli);
         let graph = builder.build().unwrap();
@@ -283,9 +355,21 @@ mod tests {
 
         // Test small Binomial (should be Trivial)
         let mut builder = GraphBuilder::new();
-        let x = builder.add_parameter(0, Constraint::Unconstrained);
-        let n = builder.add_constant(5.0); // Small n
-        let p = builder.add_parameter(1, Constraint::UnitInterval);
+        let x = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let n = builder.add_expression(Expr::Constant(5.0), vec![]); // Small n
+        let p = builder.add_expression(
+            Expr::Parameter {
+                index: 1,
+                constraint: Constraint::UnitInterval,
+            },
+            vec![],
+        );
         let binomial = builder.add_expression(Expr::BinomialLogPmf, vec![x, n, p]);
         builder.mark_as_log_pdf_term(binomial);
         let graph = builder.build().unwrap();
@@ -297,9 +381,21 @@ mod tests {
 
         // Test large Binomial (should be Expensive or Intractable)
         let mut builder = GraphBuilder::new();
-        let x = builder.add_parameter(0, Constraint::Unconstrained);
-        let n = builder.add_constant(1000.0); // Large n
-        let p = builder.add_parameter(1, Constraint::UnitInterval);
+        let x = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let n = builder.add_expression(Expr::Constant(1000.0), vec![]); // Large n
+        let p = builder.add_expression(
+            Expr::Parameter {
+                index: 1,
+                constraint: Constraint::UnitInterval,
+            },
+            vec![],
+        );
         let binomial = builder.add_expression(Expr::BinomialLogPmf, vec![x, n, p]);
         builder.mark_as_log_pdf_term(binomial);
         let graph = builder.build().unwrap();
@@ -322,14 +418,26 @@ mod tests {
 
         let mut builder = GraphBuilder::new();
 
-        let p = builder.add_parameter(0, Constraint::UnitInterval);
-        let alpha = builder.add_constant(2.0);
-        let beta_param = builder.add_constant(3.0);
+        let p = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::UnitInterval,
+            },
+            vec![],
+        );
+        let alpha = builder.add_expression(Expr::Constant(2.0), vec![]);
+        let beta_param = builder.add_expression(Expr::Constant(3.0), vec![]);
         let beta_dist = builder.add_expression(Expr::BetaLogPdf, vec![p, alpha, beta_param]);
         builder.mark_as_log_pdf_term(beta_dist);
 
-        let x = builder.add_parameter(1, Constraint::Unconstrained);
-        let n = builder.add_constant(10.0);
+        let x = builder.add_expression(
+            Expr::Parameter {
+                index: 1,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let n = builder.add_expression(Expr::Constant(10.0), vec![]);
         let binomial = builder.add_expression(Expr::BinomialLogPmf, vec![x, n, p]);
         builder.mark_as_log_pdf_term(binomial);
 
@@ -374,13 +482,35 @@ mod tests {
 
         for op in &discrete_ops {
             let mut builder = GraphBuilder::new();
-            let x = builder.add_parameter(0, Constraint::Unconstrained);
-            let param = builder.add_parameter(1, Constraint::Positive);
+            let x = builder.add_expression(
+                Expr::Parameter {
+                    index: 0,
+                    constraint: Constraint::Unconstrained,
+                },
+                vec![],
+            );
+            let param = builder.add_expression(
+                Expr::Parameter {
+                    index: 1,
+                    constraint: Constraint::Positive,
+                },
+                vec![],
+            );
 
             // Create minimal inputs for each distribution type
             let inputs = match op {
                 Expr::BernoulliLogPmf | Expr::PoissonLogPmf | Expr::GeometricLogPmf => vec![x, param],
-                _ => vec![x, param, builder.add_parameter(2, Constraint::Positive)], // More params needed
+                _ => vec![
+                    x,
+                    param,
+                    builder.add_expression(
+                        Expr::Parameter {
+                            index: 2,
+                            constraint: Constraint::Positive,
+                        },
+                        vec![],
+                    ),
+                ], // More params needed
             };
 
             let discrete_node = builder.add_expression(op.clone(), inputs);

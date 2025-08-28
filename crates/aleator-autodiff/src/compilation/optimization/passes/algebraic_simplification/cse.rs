@@ -8,7 +8,7 @@ use std::hash::Hash;
 use tracing::debug;
 
 use super::super::OptimizationPass;
-use crate::infrastructure::ir::{Expr, Graph, NodeId};
+use crate::infrastructure::ir::{Expr, ExprId, Graph};
 
 /// A canonical representation of an expression for CSE.
 #[derive(Debug, Clone, Hash, Eq, PartialEq)]
@@ -17,7 +17,7 @@ enum Expression {
     Constant(u64),
     /// An operation with canonicalized inputs
     /// We store the string representation of the expression for hashing
-    Operation { expr_str: String, inputs: Vec<NodeId> },
+    Operation { expr_str: String, inputs: Vec<ExprId> },
     /// A parameter reference
     Parameter(usize),
 }
@@ -28,9 +28,9 @@ enum Expression {
 /// with references to the first occurrence, reducing redundant work.
 pub struct CommonSubexpressionEliminator {
     /// Map from expressions to their first occurrence node
-    expression_map: FxHashMap<Expression, NodeId>,
+    expression_map: FxHashMap<Expression, ExprId>,
     /// Map from nodes to their replacement (if eliminated)
-    replacements: FxHashMap<NodeId, NodeId>,
+    replacements: FxHashMap<ExprId, ExprId>,
     /// Statistics for reporting
     eliminated_count: usize,
 }
@@ -74,7 +74,7 @@ impl CommonSubexpressionEliminator {
 
     /// Check if a node is used as input to distribution operations.
     /// Such nodes shouldn't be merged as they serve different distribution contexts.
-    fn is_distribution_input(&self, node_id: NodeId, graph: &Graph) -> bool {
+    fn is_distribution_input(&self, node_id: ExprId, graph: &Graph) -> bool {
         // Check if this node is directly used by any distribution operation
         if let Some(dependents) = graph.get_dependents(node_id) {
             for &dep_id in dependents {
@@ -146,7 +146,7 @@ impl CommonSubexpressionEliminator {
     }
 
     /// Convert a node to its canonical expression representation.
-    fn node_to_expression(&self, node_id: NodeId, graph: &Graph, expr: &Expr) -> Expression {
+    fn node_to_expression(&self, node_id: ExprId, graph: &Graph, expr: &Expr) -> Expression {
         match expr {
             Expr::Parameter { index, .. } => Expression::Parameter(*index),
             Expr::Constant(value) => {
@@ -164,7 +164,7 @@ impl CommonSubexpressionEliminator {
                 let inputs = graph.get_inputs(node_id);
 
                 // Canonicalize inputs by following replacements
-                let canonical_inputs: Vec<NodeId> = inputs.iter().map(|&id| self.get_canonical_id(id)).collect();
+                let canonical_inputs: Vec<ExprId> = inputs.iter().map(|&id| self.get_canonical_id(id)).collect();
 
                 // For commutative operations, sort inputs for canonical form
                 let canonical_inputs = if Self::is_commutative(expr) {
@@ -176,7 +176,7 @@ impl CommonSubexpressionEliminator {
                 };
 
                 Expression::Operation {
-                    expr_str: format!("{:?}", expr),
+                    expr_str: format!("{expr:?}"),
                     inputs: canonical_inputs,
                 }
             }
@@ -184,7 +184,7 @@ impl CommonSubexpressionEliminator {
     }
 
     /// Get the canonical ID for a node (following replacement chain).
-    fn get_canonical_id(&self, id: NodeId) -> NodeId {
+    fn get_canonical_id(&self, id: ExprId) -> ExprId {
         // Follow the chain of replacements to find the ultimate canonical node
         let mut current = id;
         let mut visited = fxhash::FxHashSet::default();
@@ -232,7 +232,8 @@ impl CommonSubexpressionEliminator {
         // First, update all operation inputs to use canonical nodes
         // We need to collect the updates first, then apply them
         let mut updates = Vec::new();
-        for (id, _) in graph.nodes().collect::<Vec<_>>() {
+        let node_ids: Vec<_> = graph.nodes().map(|(id, _)| id).collect();
+        for id in node_ids {
             // Update ALL nodes, including those marked for removal
             // This is critical: nodes marked for removal might still be referenced
             // by other nodes, so we must update their inputs to canonical IDs first
@@ -345,8 +346,14 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Create: y = (x + 1) + (x + 1)
-        let x = builder.add_parameter(0, Constraint::Unconstrained);
-        let one = builder.add_constant(1.0);
+        let x = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let one = builder.add_expression(Expr::Constant(1.0), vec![]);
 
         // First x + 1
         let expr1 = builder.add_expression(Expr::Add, vec![x, one]);
@@ -374,8 +381,20 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Create: y = (a + b) + (b + a)
-        let a = builder.add_parameter(0, Constraint::Unconstrained);
-        let b = builder.add_parameter(1, Constraint::Unconstrained);
+        let a = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let b = builder.add_expression(
+            Expr::Parameter {
+                index: 1,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
 
         // a + b
         let expr1 = builder.add_expression(Expr::Add, vec![a, b]);
@@ -399,9 +418,15 @@ mod tests {
     fn test_cse_no_duplicates() {
         let mut builder = GraphBuilder::new();
 
-        // Create: y = (x + 1) * (x - 1)
-        let x = builder.add_parameter(0, Constraint::Unconstrained);
-        let one = builder.add_constant(1.0);
+        // Create: y = (x + 1) + (x + 1)
+        let x = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let one = builder.add_expression(Expr::Constant(1.0), vec![]);
 
         let x_plus_1 = builder.add_expression(Expr::Add, vec![x, one]);
         let x_minus_1 = builder.add_expression(Expr::Sub, vec![x, one]);

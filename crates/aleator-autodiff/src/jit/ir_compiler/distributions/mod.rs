@@ -22,7 +22,7 @@ use cranelift::prelude::*;
 use fxhash::FxHashMap;
 
 use crate::infrastructure::distributions::DistributionFamily;
-use crate::infrastructure::ir::NodeId;
+use crate::infrastructure::ir::ExprId;
 
 pub mod continuous;
 pub mod discrete;
@@ -72,10 +72,10 @@ pub trait IRDistribution {
         builder: &mut FunctionBuilder,
         grad: Value,
         x: Value,
-        x_id: Option<NodeId>,
+        x_id: Option<ExprId>,
         params: &[Value],
-        param_ids: &[NodeId],
-        node_grads: &mut FxHashMap<NodeId, Value>,
+        param_ids: &[ExprId],
+        node_grads: &mut FxHashMap<ExprId, Value>,
     );
 }
 
@@ -94,7 +94,7 @@ pub fn emit_log_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
 #[derive(Debug, Clone)]
 pub struct ParameterInfo {
     /// Maps `NodeId` to parameter index for parameters
-    pub param_indices: FxHashMap<NodeId, usize>,
+    pub param_indices: FxHashMap<ExprId, usize>,
     /// Maps `NodeId` to constraint for parameters
-    pub constraints: FxHashMap<NodeId, crate::infrastructure::ir::Constraint>,
+    pub constraints: FxHashMap<ExprId, crate::infrastructure::ir::Constraint>,
 }

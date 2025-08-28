@@ -44,7 +44,7 @@ use self::distributions::ParameterInfo;
 use crate::api::config::CompilerConfig;
 use crate::jit::native_bridge::{NativeFunctionIds, NativeFunctionRegistry};
 // StackSlotPool removed - Cranelift manages its own stack slots
-use crate::infrastructure::ir::{Constraint, Expr, Graph, NodeId};
+use crate::infrastructure::ir::{Constraint, Expr, ExprId, Graph};
 
 use self::analysis::{ParameterPlan, analyze_parameters, simd_threshold};
 use self::forward_mode::emit_forward_mode_full_gradient;
@@ -249,7 +249,7 @@ impl IrCraneliftCompiler {
         builder: &mut FunctionBuilder,
         plan: &ParameterPlan,
         params_ptr: Value,
-    ) -> (FxHashMap<NodeId, Value>, FxHashMap<NodeId, Value>, Value) {
+    ) -> (FxHashMap<ExprId, Value>, FxHashMap<ExprId, Value>, Value) {
         let mut unconstrained_values = FxHashMap::default();
         let mut constrained_values = FxHashMap::default();
         let mut total_log_jacobian = builder.ins().f64const(0.0);

@@ -21,7 +21,7 @@ use aleator_core::{ContextError, IntoAddress, Program};
 use super::distributions::ValueDistribution;
 use super::errors::AutodiffError;
 use super::values::{TrackedValue, TrackedValueImpl};
-use crate::infrastructure::ir::{Constraint, Expr, NodeId};
+use crate::infrastructure::ir::{Constraint, Expr, ExprId};
 use crate::infrastructure::ir::{Graph, GraphBuilder};
 
 /// Execution mode for the gradient context.
@@ -103,7 +103,7 @@ pub struct GradientContext {
     graph_builder: RefCell<Option<GraphBuilder>>,
 
     /// Map from parameter index to `NodeId` (only used in recording mode).
-    param_nodes: FxHashMap<usize, NodeId>,
+    param_nodes: FxHashMap<usize, ExprId>,
 }
 
 impl GradientContext {
@@ -274,9 +274,15 @@ impl GradientContext {
             ExecutionMode::Recording => {
                 let mut guard = self.graph_builder.borrow_mut();
                 if let Some(ref mut builder) = guard.as_mut() {
-                    let node_id = builder.add_parameter(index, Constraint::Unconstrained);
+                    let node_id = builder.add_expression(
+                        Expr::Parameter {
+                            index,
+                            constraint: Constraint::Unconstrained,
+                        },
+                        vec![],
+                    );
                     self.param_nodes.insert(index, node_id);
-                    Ok(TrackedValue::node(node_id))
+                    Ok(TrackedValue::expr(node_id))
                 } else {
                     Err(AutodiffError::Trace("No graph builder in recording mode".to_string()))
                 }
@@ -291,8 +297,8 @@ impl GradientContext {
             ExecutionMode::Recording => {
                 let mut guard = self.graph_builder.borrow_mut();
                 if let Some(ref mut builder) = guard.as_mut() {
-                    let node_id = builder.add_constant(value);
-                    TrackedValue::node(node_id)
+                    let node_id = builder.add_expression(Expr::Constant(value), vec![]);
+                    TrackedValue::expr(node_id)
                 } else {
                     TrackedValue::immediate(value)
                 }
@@ -315,15 +321,15 @@ impl GradientContext {
                 let mut guard = self.graph_builder.borrow_mut();
                 if let Some(ref mut builder) = guard.as_mut() {
                     let left_id = match left.0 {
-                        TrackedValueImpl::Immediate(v) => builder.add_constant(v),
-                        TrackedValueImpl::Node(id) => id,
+                        TrackedValueImpl::Immediate(v) => builder.add_expression(Expr::Constant(v), vec![]),
+                        TrackedValueImpl::Expr(id) => id,
                     };
                     let right_id = match right.0 {
-                        TrackedValueImpl::Immediate(v) => builder.add_constant(v),
-                        TrackedValueImpl::Node(id) => id,
+                        TrackedValueImpl::Immediate(v) => builder.add_expression(Expr::Constant(v), vec![]),
+                        TrackedValueImpl::Expr(id) => id,
                     };
                     let result = builder.add_expression(Expr::Mul, vec![left_id, right_id]);
-                    Ok(TrackedValue::node(result))
+                    Ok(TrackedValue::expr(result))
                 } else {
                     Err(AutodiffError::Trace("No graph builder in recording mode".to_string()))
                 }
@@ -346,15 +352,15 @@ impl GradientContext {
                 let mut guard = self.graph_builder.borrow_mut();
                 if let Some(ref mut builder) = guard.as_mut() {
                     let left_id = match left.0 {
-                        TrackedValueImpl::Immediate(v) => builder.add_constant(v),
-                        TrackedValueImpl::Node(id) => id,
+                        TrackedValueImpl::Immediate(v) => builder.add_expression(Expr::Constant(v), vec![]),
+                        TrackedValueImpl::Expr(id) => id,
                     };
                     let right_id = match right.0 {
-                        TrackedValueImpl::Immediate(v) => builder.add_constant(v),
-                        TrackedValueImpl::Node(id) => id,
+                        TrackedValueImpl::Immediate(v) => builder.add_expression(Expr::Constant(v), vec![]),
+                        TrackedValueImpl::Expr(id) => id,
                     };
                     let result = builder.add_expression(Expr::Add, vec![left_id, right_id]);
-                    Ok(TrackedValue::node(result))
+                    Ok(TrackedValue::expr(result))
                 } else {
                     Err(AutodiffError::Trace("No graph builder in recording mode".to_string()))
                 }
@@ -390,8 +396,8 @@ impl GradientContext {
                 if let Some(ref mut builder) = guard.as_mut() {
                     // Get the value node
                     let value_id = match value.0 {
-                        TrackedValueImpl::Immediate(v) => builder.add_constant(v),
-                        TrackedValueImpl::Node(id) => id,
+                        TrackedValueImpl::Immediate(v) => builder.add_expression(Expr::Constant(v), vec![]),
+                        TrackedValueImpl::Expr(id) => id,
                     };
 
                     // Get distribution parameters
@@ -399,11 +405,11 @@ impl GradientContext {
                     let params = &info.params;
 
                     // Convert parameters to nodes
-                    let param_nodes: Vec<NodeId> = params
+                    let param_nodes: Vec<ExprId> = params
                         .iter()
                         .map(|p| match p.0 {
-                            TrackedValueImpl::Immediate(val) => builder.add_constant(val),
-                            TrackedValueImpl::Node(id) => id,
+                            TrackedValueImpl::Immediate(val) => builder.add_expression(Expr::Constant(val), vec![]),
+                            TrackedValueImpl::Expr(id) => id,
                         })
                         .collect();
 
@@ -500,7 +506,7 @@ impl GradientContext {
     /// Helper method to handle sampling logic with a `GraphBuilder`.
     fn sample_with_builder<D>(
         param_counter: &mut usize,
-        param_nodes: &mut FxHashMap<usize, NodeId>,
+        param_nodes: &mut FxHashMap<usize, ExprId>,
         builder: &mut GraphBuilder,
         distribution: &D,
     ) -> Result<TrackedValue, ContextError>
@@ -539,17 +545,23 @@ impl GradientContext {
         };
 
         // Create parameter node (no prior stored - priors become explicit operations)
-        let param_node_id = builder.add_parameter(*param_counter, constraint);
+        let param_node_id = builder.add_expression(
+            Expr::Parameter {
+                index: *param_counter,
+                constraint,
+            },
+            vec![],
+        );
         param_nodes.insert(*param_counter, param_node_id);
 
         // Create prior operation nodes
         // For all parameters, we need to compute their log probability under their distribution
         // Convert Value parameters to nodes or constants
-        let param_nodes: Vec<NodeId> = params
+        let param_nodes: Vec<ExprId> = params
             .iter()
             .map(|p| match p.0 {
-                TrackedValueImpl::Immediate(val) => builder.add_constant(val),
-                TrackedValueImpl::Node(id) => id,
+                TrackedValueImpl::Immediate(val) => builder.add_expression(Expr::Constant(val), vec![]),
+                TrackedValueImpl::Expr(id) => id,
             })
             .collect();
 
@@ -589,13 +601,13 @@ impl GradientContext {
         match dist_type {
             "Bernoulli" if inputs.len() == 1 => {
                 // For Bernoulli sample, add a uniform prior on [0, 1]
-                let half = builder.add_constant(0.5);
+                let half = builder.add_expression(Expr::Constant(0.5), vec![]);
                 inputs.push(half);
             }
             _ if inputs.len() == 1 && logpdf_op == Expr::NormalLogPdf => {
                 // Default Normal prior with mean=0, std=1
-                let mean = builder.add_constant(0.0);
-                let std = builder.add_constant(1.0);
+                let mean = builder.add_expression(Expr::Constant(0.0), vec![]);
+                let std = builder.add_expression(Expr::Constant(1.0), vec![]);
                 inputs = vec![param_node_id, mean, std];
             }
             _ => {}
@@ -607,7 +619,7 @@ impl GradientContext {
         *param_counter += 1;
 
         // Return the Value wrapping the node
-        Ok(TrackedValue::node(param_node_id))
+        Ok(TrackedValue::expr(param_node_id))
     }
 
     /// Helper method to handle observation logic with a `GraphBuilder`.
@@ -621,16 +633,16 @@ impl GradientContext {
         let params = &info.params;
 
         // Convert Value parameters to nodes or constants
-        let inputs: Vec<NodeId> = params
+        let inputs: Vec<ExprId> = params
             .iter()
             .map(|param| match param.0 {
-                TrackedValueImpl::Immediate(val) => builder.add_constant(val),
-                TrackedValueImpl::Node(id) => id,
+                TrackedValueImpl::Immediate(val) => builder.add_expression(Expr::Constant(val), vec![]),
+                TrackedValueImpl::Expr(id) => id,
             })
             .collect();
 
         // Create constant node for observed value
-        let x_node = builder.add_constant(value);
+        let x_node = builder.add_expression(Expr::Constant(value), vec![]);
 
         // IMPORTANT: Mark this value as observed data to prevent marginalization
         builder.mark_as_observed(x_node);
@@ -937,20 +949,20 @@ impl GradientContext {
                     if let Some(ref mut builder) = tl_guard.as_mut() {
                         // Get distribution parameters as nodes
                         let info = distribution.dist_info();
-                        let param_nodes: Vec<NodeId> = info
+                        let param_nodes: Vec<ExprId> = info
                             .params
                             .iter()
                             .map(|p| match p.0 {
-                                TrackedValueImpl::Immediate(val) => builder.add_constant(val),
-                                TrackedValueImpl::Node(id) => id,
+                                TrackedValueImpl::Immediate(val) => builder.add_expression(Expr::Constant(val), vec![]),
+                                TrackedValueImpl::Expr(id) => id,
                             })
                             .collect();
 
                         // Add values as constants and mark them as observed
-                        let value_nodes: Vec<NodeId> = values
+                        let value_nodes: Vec<ExprId> = values
                             .iter()
                             .map(|&v| {
-                                let node = builder.add_constant(v);
+                                let node = builder.add_expression(Expr::Constant(v), vec![]);
                                 builder.mark_as_observed(node);
                                 node
                             })
@@ -985,19 +997,21 @@ impl GradientContext {
                         if let Some(ref mut builder) = guard.as_mut() {
                             // Same logic as above but with context builder
                             let info = distribution.dist_info();
-                            let param_nodes: Vec<NodeId> = info
+                            let param_nodes: Vec<ExprId> = info
                                 .params
                                 .iter()
                                 .map(|p| match p.0 {
-                                    TrackedValueImpl::Immediate(val) => builder.add_constant(val),
-                                    TrackedValueImpl::Node(id) => id,
+                                    TrackedValueImpl::Immediate(val) => {
+                                        builder.add_expression(Expr::Constant(val), vec![])
+                                    }
+                                    TrackedValueImpl::Expr(id) => id,
                                 })
                                 .collect();
 
-                            let value_nodes: Vec<NodeId> = values
+                            let value_nodes: Vec<ExprId> = values
                                 .iter()
                                 .map(|&v| {
-                                    let node = builder.add_constant(v);
+                                    let node = builder.add_expression(Expr::Constant(v), vec![]);
                                     builder.mark_as_observed(node);
                                     node
                                 })
@@ -1081,10 +1095,10 @@ impl GradientContext {
                         TrackedValueImpl::Immediate(val) => {
                             // For immediate values, add as a constant contribution
                             // This will be included in the total log prob during graph evaluation
-                            let const_node = builder.add_constant(val);
+                            let const_node = builder.add_expression(Expr::Constant(val), vec![]);
                             builder.add_expression(Expr::Factor, vec![const_node]);
                         }
-                        TrackedValueImpl::Node(id) => {
+                        TrackedValueImpl::Expr(id) => {
                             // For computed values, add the factor operation
                             // This preserves the gradient flow through the computation
                             builder.add_expression(Expr::Factor, vec![id]);

@@ -24,4 +24,4 @@ pub mod passes;
 pub mod graph_optimizer;
 
 // Re-export main types for convenience
-pub use passes::algebraic_simplification::cse::CommonSubexpressionEliminator;
+// pub use passes::algebraic_simplification::cse::CommonSubexpressionEliminator;

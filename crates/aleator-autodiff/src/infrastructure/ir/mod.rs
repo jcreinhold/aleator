@@ -11,7 +11,7 @@ use std::fmt;
 
 // Core types module
 mod types;
-pub use types::{Constraint, NodeId, OpType};
+pub use types::{Constraint, ExprId};
 
 // Unified expression type
 mod expr;
@@ -23,9 +23,6 @@ pub use expr::Expr;
 // Invariant checking module
 pub mod invariants;
 
-// Temporary type alias for migration
-pub type Node = Expr;
-
 /// Describes the computation pattern of the graph.
 /// This determines how gradients flow during backpropagation.
 #[derive(Debug, Clone)]
@@ -35,14 +32,14 @@ pub enum ComputationPattern {
     #[allow(dead_code)] // Reserved for future direct computation features
     DirectOutput {
         /// The node that produces the final output.
-        output_node: NodeId,
+        output_node: ExprId,
     },
     /// Log probability accumulation for probabilistic models.
     /// Multiple log PDFs are accumulated into an implicit total.
     LogProbAccumulation {
         /// Nodes that compute log PDFs to be summed.
         /// These are NOT independent outputs - they contribute to a single accumulated value.
-        log_pdf_terms: Vec<NodeId>,
+        log_pdf_terms: Vec<ExprId>,
     },
 }
 
@@ -62,16 +59,16 @@ impl Default for ComputationPattern {
 #[derive(Debug, Clone)]
 pub struct Graph {
     /// All expressions in the graph.
-    expressions: FxHashMap<NodeId, Expr>,
+    expressions: FxHashMap<ExprId, Expr>,
     /// Inputs for each expression (separate for clarity and performance).
-    inputs: FxHashMap<NodeId, Vec<NodeId>>,
+    inputs: FxHashMap<ExprId, Vec<ExprId>>,
     /// Explicit parameter registry: index -> `NodeId`.
     /// Using `BTreeMap` for deterministic iteration and O(log n) lookups.
-    parameter_registry: BTreeMap<usize, NodeId>,
+    parameter_registry: BTreeMap<usize, ExprId>,
     /// Edges from nodes to their dependents.
-    dependents: FxHashMap<NodeId, Vec<NodeId>>,
+    dependents: FxHashMap<ExprId, Vec<ExprId>>,
     /// Edges from nodes to their dependencies.
-    dependencies: FxHashMap<NodeId, Vec<NodeId>>,
+    dependencies: FxHashMap<ExprId, Vec<ExprId>>,
     /// The computation pattern determining gradient flow.
     pub pattern: ComputationPattern,
     /// Total number of parameters.
@@ -79,15 +76,15 @@ pub struct Graph {
     /// Next available node ID (monotonically increasing).
     next_id: usize,
     /// Nodes that represent observed data (not to be marginalized).
-    observed_nodes: FxHashSet<NodeId>,
+    observed_nodes: FxHashSet<ExprId>,
 
     /// Debug names for nodes (only in debug builds for development convenience)
     #[cfg(debug_assertions)]
-    debug_names: FxHashMap<NodeId, String>,
+    debug_names: FxHashMap<ExprId, String>,
 
     // Temporary compatibility field - will be removed once migration is complete
     #[deprecated(note = "Use pattern field instead")]
-    pub outputs: Vec<NodeId>,
+    pub outputs: Vec<ExprId>,
 }
 
 #[allow(dead_code)] // These methods provide a complete Graph API for future use
@@ -112,7 +109,7 @@ impl Graph {
     }
 
     /// Add an expression to the graph with its inputs.
-    pub fn add_expr(&mut self, id: NodeId, expr: Expr, inputs: Vec<NodeId>) {
+    pub fn add_expr(&mut self, id: ExprId, expr: Expr, inputs: Vec<ExprId>) {
         // Update parameter count and registry
         if let Expr::Parameter { index, .. } = &expr {
             self.num_parameters = self.num_parameters.max(index + 1);
@@ -159,7 +156,7 @@ impl Graph {
 
     /// Generate a meaningful debug name for an expression (debug builds only).
     #[cfg(debug_assertions)]
-    fn generate_debug_name(&self, expr: &Expr, id: NodeId) -> String {
+    fn generate_debug_name(&self, expr: &Expr, id: ExprId) -> String {
         match expr {
             Expr::Parameter { index, constraint } => match constraint {
                 Constraint::Unconstrained => format!("param_{index}"),
@@ -209,7 +206,7 @@ impl Graph {
 
     /// Get debug name for a node (debug builds only), fallback to `NodeId` format.
     #[cfg(debug_assertions)]
-    fn get_debug_name(&self, id: NodeId) -> String {
+    fn get_debug_name(&self, id: ExprId) -> String {
         self.debug_names
             .get(&id)
             .cloned()
@@ -218,19 +215,19 @@ impl Graph {
 
     /// Set a custom debug name for a node (debug builds only).
     #[cfg(debug_assertions)]
-    pub fn set_debug_name(&mut self, id: NodeId, name: String) {
+    pub fn set_debug_name(&mut self, id: ExprId, name: String) {
         self.debug_names.insert(id, name);
     }
 
     /// Get the debug name for a node (debug builds only).
     #[cfg(debug_assertions)]
-    pub fn debug_name(&self, id: NodeId) -> Option<&str> {
+    pub fn debug_name(&self, id: ExprId) -> Option<&str> {
         self.debug_names.get(&id).map(std::string::String::as_str)
     }
 
     /// Get a formatted debug representation of a `NodeId` with its name (debug builds only).
     #[cfg(debug_assertions)]
-    pub fn format_node_debug(&self, id: NodeId) -> String {
+    pub fn format_node_debug(&self, id: ExprId) -> String {
         if let Some(name) = self.debug_name(id) {
             format!("{}[{}]", name, id.0)
         } else {
@@ -241,7 +238,7 @@ impl Graph {
     /// Mark a node as the direct output of the computation.
     /// Use this for mathematical functions that return a specific value.
     #[allow(dead_code)] // Reserved for future direct computation features
-    pub fn mark_as_direct_output(&mut self, id: NodeId) {
+    pub fn mark_as_direct_output(&mut self, id: ExprId) {
         self.pattern = ComputationPattern::DirectOutput { output_node: id };
         #[allow(deprecated)]
         {
@@ -251,7 +248,7 @@ impl Graph {
 
     /// Add a log PDF term for accumulation.
     /// Use this for probabilistic models where multiple log PDFs are summed.
-    pub fn add_log_pdf_term(&mut self, id: NodeId) {
+    pub fn add_log_pdf_term(&mut self, id: ExprId) {
         match &mut self.pattern {
             ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
                 if !log_pdf_terms.contains(&id) {
@@ -274,32 +271,32 @@ impl Graph {
 
     /// Mark a node as observed data.
     /// Observed data should not be marginalized during optimization.
-    pub fn mark_observed(&mut self, id: NodeId) {
+    pub fn mark_observed(&mut self, id: ExprId) {
         self.observed_nodes.insert(id);
     }
 
     /// Check if a node is marked as observed data.
-    pub fn is_observed(&self, id: NodeId) -> bool {
+    pub fn is_observed(&self, id: ExprId) -> bool {
         self.observed_nodes.contains(&id)
     }
 
     /// Get an expression by ID.
-    pub fn get_expr(&self, id: NodeId) -> Option<&Expr> {
+    pub fn get_expr(&self, id: ExprId) -> Option<&Expr> {
         self.expressions.get(&id)
     }
 
     /// Get the inputs for an expression.
-    pub fn get_inputs(&self, id: NodeId) -> &[NodeId] {
-        self.inputs.get(&id).map(Vec::as_slice).unwrap_or(&[])
+    pub fn get_inputs(&self, id: ExprId) -> &[ExprId] {
+        self.inputs.get(&id).map_or(&[], Vec::as_slice)
     }
 
     /// Compatibility method for migration.
-    pub fn get_node(&self, id: NodeId) -> Option<&Node> {
+    pub fn get_node(&self, id: ExprId) -> Option<&Expr> {
         self.get_expr(id)
     }
 
     /// Check if an expression exists.
-    pub fn contains_node(&self, id: NodeId) -> bool {
+    pub fn contains_node(&self, id: ExprId) -> bool {
         self.expressions.contains_key(&id)
     }
 
@@ -314,41 +311,41 @@ impl Graph {
     }
 
     /// Iterate over all expressions.
-    pub fn nodes(&self) -> impl Iterator<Item = (NodeId, &Expr)> + '_ {
+    pub fn nodes(&self) -> impl Iterator<Item = (ExprId, &Expr)> + '_ {
         self.expressions.iter().map(|(&id, expr)| (id, expr))
     }
 
     /// Get the dependencies of a node.
-    pub fn get_dependencies(&self, id: NodeId) -> Option<&[NodeId]> {
+    pub fn get_dependencies(&self, id: ExprId) -> Option<&[ExprId]> {
         self.dependencies.get(&id).map(std::vec::Vec::as_slice)
     }
 
     /// Get the dependents of a node.
-    pub fn get_dependents(&self, id: NodeId) -> Option<&[NodeId]> {
+    pub fn get_dependents(&self, id: ExprId) -> Option<&[ExprId]> {
         self.dependents.get(&id).map(std::vec::Vec::as_slice)
     }
 
     /// Get all expressions (for compatibility during migration).
     #[deprecated(note = "Use nodes() iterator instead")]
-    pub fn all_nodes(&self) -> &FxHashMap<NodeId, Expr> {
+    pub fn all_nodes(&self) -> &FxHashMap<ExprId, Expr> {
         &self.expressions
     }
 
     /// Get dependencies map (for compatibility during migration).
     #[deprecated(note = "Use get_dependencies() instead")]
-    pub fn dependencies_map(&self) -> &FxHashMap<NodeId, Vec<NodeId>> {
+    pub fn dependencies_map(&self) -> &FxHashMap<ExprId, Vec<ExprId>> {
         &self.dependencies
     }
 
     /// Get dependents map (for compatibility during migration).
     #[deprecated(note = "Use get_dependents() instead")]
-    pub fn dependents_map(&self) -> &FxHashMap<NodeId, Vec<NodeId>> {
+    pub fn dependents_map(&self) -> &FxHashMap<ExprId, Vec<ExprId>> {
         &self.dependents
     }
 
     /// Get the next available node ID.
-    pub fn next_node_id(&mut self) -> NodeId {
-        let id = NodeId(self.next_id);
+    pub fn next_node_id(&mut self) -> ExprId {
+        let id = ExprId(self.next_id);
         self.next_id += 1;
         id
     }
@@ -360,7 +357,7 @@ impl Graph {
     /// - The inputs map
     /// - Dependencies and dependents maps
     /// - Other expressions' dependency/dependent lists
-    pub fn remove_node(&mut self, id: NodeId) {
+    pub fn remove_node(&mut self, id: ExprId) {
         // Get the expression's inputs before removing it
         let expr_inputs = self.inputs.get(&id).cloned();
 
@@ -412,7 +409,7 @@ impl Graph {
     }
 
     /// Get all parameter expressions, sorted by parameter index for deterministic iteration.
-    pub fn parameters(&self) -> Vec<(NodeId, usize, Constraint)> {
+    pub fn parameters(&self) -> Vec<(ExprId, usize, Constraint)> {
         // Use the parameter registry for O(n) iteration in sorted order
         self.parameter_registry
             .iter()
@@ -428,7 +425,7 @@ impl Graph {
     }
 
     /// Get parameter node by index directly.
-    pub fn get_parameter_node(&self, index: usize) -> Option<NodeId> {
+    pub fn get_parameter_node(&self, index: usize) -> Option<ExprId> {
         self.parameter_registry.get(&index).copied()
     }
 
@@ -438,17 +435,17 @@ impl Graph {
     ///
     /// # Errors
     /// Returns error if the graph contains cycles.
-    pub fn topological_order(&self) -> Result<Vec<NodeId>, GraphError> {
+    pub fn topological_order(&self) -> Result<Vec<ExprId>, GraphError> {
         let mut visited = FxHashSet::default();
         let mut order = Vec::new();
         let mut temp_mark = FxHashSet::default();
 
         fn visit(
-            node: NodeId,
+            node: ExprId,
             graph: &Graph,
-            visited: &mut FxHashSet<NodeId>,
-            temp_mark: &mut FxHashSet<NodeId>,
-            order: &mut Vec<NodeId>,
+            visited: &mut FxHashSet<ExprId>,
+            temp_mark: &mut FxHashSet<ExprId>,
+            order: &mut Vec<ExprId>,
         ) -> Result<(), GraphError> {
             if visited.contains(&node) {
                 return Ok(());
@@ -481,7 +478,7 @@ impl Graph {
     }
 
     /// Get nodes required to compute the outputs.
-    pub fn required_nodes(&self) -> FxHashSet<NodeId> {
+    pub fn required_nodes(&self) -> FxHashSet<ExprId> {
         let mut required = FxHashSet::default();
 
         // Get starting nodes based on computation pattern
@@ -505,7 +502,7 @@ impl Graph {
     ///
     /// This is useful for optimization passes that need to update expressions
     /// without creating new nodes.
-    pub fn update_expr_in_place(&mut self, id: NodeId, new_expr: Expr, new_inputs: Vec<NodeId>) {
+    pub fn update_expr_in_place(&mut self, id: ExprId, new_expr: Expr, new_inputs: Vec<ExprId>) {
         if let Some(existing) = self.expressions.get_mut(&id) {
             // Update dependencies based on the new inputs
             if let Some(old_deps) = self.dependencies.remove(&id) {
@@ -521,21 +518,21 @@ impl Graph {
             *existing = new_expr;
 
             // Update inputs
-            if !new_inputs.is_empty() {
+            if new_inputs.is_empty() {
+                self.inputs.remove(&id);
+            } else {
                 self.inputs.insert(id, new_inputs.clone());
                 self.dependencies.insert(id, new_inputs.clone());
                 // Add this expression to new dependencies' dependents
                 for dep in new_inputs {
                     self.dependents.entry(dep).or_default().push(id);
                 }
-            } else {
-                self.inputs.remove(&id);
             }
         }
     }
 
     /// Compatibility method for migration.
-    pub fn update_node_in_place(&mut self, id: NodeId, new_expr: Expr) {
+    pub fn update_node_in_place(&mut self, id: ExprId, new_expr: Expr) {
         let inputs = if let Expr::RandomVariable { ref parameters, .. } = new_expr {
             parameters.clone()
         } else {
@@ -551,7 +548,7 @@ impl Graph {
     /// - Removing old expressions from the graph
     /// - Updating pattern references
     /// - Maintaining dependency/dependent consistency
-    pub fn replace_nodes(&mut self, old_ids: &[NodeId], new_expr: Expr, new_inputs: Vec<NodeId>) -> NodeId {
+    pub fn replace_nodes(&mut self, old_ids: &[ExprId], new_expr: Expr, new_inputs: Vec<ExprId>) -> ExprId {
         let new_id = self.next_node_id();
 
         // Add the new expression
@@ -583,9 +580,9 @@ impl Graph {
     ///
     /// The merger function receives the expressions to merge and produces a new expression.
     /// This is useful for optimizations that need to inspect expressions before merging.
-    pub fn merge_nodes<F>(&mut self, ids: &[NodeId], merger: F) -> Result<NodeId, GraphError>
+    pub fn merge_nodes<F>(&mut self, ids: &[ExprId], merger: F) -> Result<ExprId, GraphError>
     where
-        F: FnOnce(Vec<&Expr>) -> (Expr, Vec<NodeId>),
+        F: FnOnce(Vec<&Expr>) -> (Expr, Vec<ExprId>),
     {
         // Collect expressions to merge
         let exprs_to_merge: Result<Vec<_>, _> = ids
@@ -618,7 +615,7 @@ impl Graph {
         self.topological_order()?;
 
         // Check that all referenced expressions exist
-        for (id, _expr) in &self.expressions {
+        for id in self.expressions.keys() {
             for &input_id in self.get_inputs(*id) {
                 if !self.expressions.contains_key(&input_id) {
                     #[cfg(debug_assertions)]
@@ -679,15 +676,15 @@ pub enum GraphError {
     /// Referenced node doesn't exist.
     /// In debug builds, includes debug names if available.
     #[cfg(debug_assertions)]
-    MissingNode(NodeId, NodeId, Option<String>, Option<String>), // (from_id, to_id, from_name, to_name)
+    MissingNode(ExprId, ExprId, Option<String>, Option<String>), // (from_id, to_id, from_name, to_name)
     #[cfg(not(debug_assertions))]
-    MissingNode(NodeId, NodeId),
+    MissingNode(ExprId, ExprId),
     /// Output node doesn't exist.
     /// In debug builds, includes debug name if available.
     #[cfg(debug_assertions)]
-    MissingOutput(NodeId, Option<String>), // (id, debug_name)
+    MissingOutput(ExprId, Option<String>), // (id, debug_name)
     #[cfg(not(debug_assertions))]
-    MissingOutput(NodeId),
+    MissingOutput(ExprId),
     /// Invalid operation.
     #[allow(dead_code)] // Reserved for future validation features
     InvalidOperation(String),
@@ -747,99 +744,35 @@ impl GraphBuilder {
     }
 
     /// Get the next available node ID.
-    pub fn next_id(&mut self) -> NodeId {
-        let id = NodeId(self.next_id);
+    pub fn next_id(&mut self) -> ExprId {
+        let id = ExprId(self.next_id);
         self.next_id += 1;
         id
     }
 
-    /// Add a parameter expression.
-    pub fn add_parameter(&mut self, index: usize, constraint: Constraint) -> NodeId {
+    /// Add an expression node. (For backward compatibility. `add_expression` is preferred.)
+    pub fn add_expression(&mut self, expr: Expr, inputs: Vec<ExprId>) -> ExprId {
         let id = self.next_id();
-        self.graph.add_expr(id, Expr::Parameter { index, constraint }, vec![]);
-        id
-    }
-
-    /// Add a constant expression.
-    pub fn add_constant(&mut self, value: f64) -> NodeId {
-        let id = self.next_id();
-        self.graph.add_expr(id, Expr::Constant(value), vec![]);
-        id
-    }
-
-    /// Add an expression node.
-    pub fn add_expression(&mut self, expr: Expr, inputs: Vec<NodeId>) -> NodeId {
-        let id = self.next_id();
-        self.graph.add_expr(id, expr, inputs);
-        id
-    }
-
-    /// Add a random variable node using the unified distribution system.
-    ///
-    /// # Parameters
-    /// - `distribution`: Which distribution family this variable follows
-    /// - `parameters`: Node IDs for the distribution's parameters (e.g., [mean, std] for Normal)
-    /// - `is_observed`: Whether this variable has observed data
-    /// - `observed_value`: The observed value if any
-    pub fn add_random_variable(
-        &mut self,
-        distribution: DistributionKind,
-        parameters: Vec<NodeId>,
-        is_observed: bool,
-        observed_value: Option<f64>,
-    ) -> NodeId {
-        // Validate parameter count matches distribution expectations
-        let expected_count = distribution.param_count();
-        // 0 means variable parameter count (e.g., Categorical)
-        assert!(
-            !(expected_count != 0 && parameters.len() != expected_count),
-            "Distribution {:?} expects {} parameters, got {}",
-            distribution,
-            expected_count,
-            parameters.len()
-        );
-
-        let id = self.next_id();
-        self.graph.add_expr(
-            id,
-            Expr::RandomVariable {
-                distribution: distribution,
-                parameters: parameters.clone(),
-                is_observed,
-                observed_value,
-            },
-            parameters,
-        );
-        id
-    }
-
-    /// Add any expression directly.
-    pub fn add_node(&mut self, expr: Expr) -> NodeId {
-        let id = self.next_id();
-        let inputs = match &expr {
-            Expr::RandomVariable { parameters, .. } => parameters.clone(),
-            _ => vec![],
-        };
         self.graph.add_expr(id, expr, inputs);
         id
     }
 
     /// Mark a node as the direct output of the computation.
     /// Use this for mathematical functions that return a specific value.
-    #[allow(dead_code)] // Reserved for future direct computation features
-    pub fn mark_as_direct_output(&mut self, id: NodeId) {
+    #[cfg(test)] // Currently only used for testing
+    pub fn mark_as_direct_output(&mut self, id: ExprId) {
         self.graph.mark_as_direct_output(id);
     }
 
     /// Mark a node as a log PDF term for accumulation.
     /// Use this for probabilistic models where multiple log PDFs are summed.
-    pub fn mark_as_log_pdf_term(&mut self, id: NodeId) {
+    pub fn mark_as_log_pdf_term(&mut self, id: ExprId) {
         self.graph.add_log_pdf_term(id);
     }
 
     /// Mark a node as observed data.
     /// Observed data should not be marginalized during optimization.
-    pub fn mark_as_observed(&mut self, id: NodeId) {
+    pub fn mark_as_observed(&mut self, id: ExprId) {
         self.graph.mark_observed(id);
     }
 
@@ -874,8 +807,14 @@ mod tests {
     fn test_graph_construction() {
         let mut builder = GraphBuilder::new();
 
-        let x = builder.add_parameter(0, Constraint::Unconstrained);
-        let c = builder.add_constant(2.0);
+        let x = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let c = builder.add_expression(Expr::Constant(2.0), vec![]);
         let y = builder.add_expression(Expr::Mul, vec![x, c]);
         builder.mark_as_direct_output(y);
 
@@ -888,8 +827,20 @@ mod tests {
     fn test_topological_order() {
         let mut builder = GraphBuilder::new();
 
-        let a = builder.add_parameter(0, Constraint::Unconstrained);
-        let b = builder.add_parameter(1, Constraint::Unconstrained);
+        let a = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let b = builder.add_expression(
+            Expr::Parameter {
+                index: 1,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
         let c = builder.add_expression(Expr::Add, vec![a, b]);
         let d = builder.add_expression(Expr::Mul, vec![c, a]);
         builder.mark_as_direct_output(d);
@@ -912,8 +863,20 @@ mod tests {
     fn test_required_nodes() {
         let mut builder = GraphBuilder::new();
 
-        let used = builder.add_parameter(0, Constraint::Unconstrained);
-        let unused = builder.add_parameter(1, Constraint::Unconstrained);
+        let used = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let unused = builder.add_expression(
+            Expr::Parameter {
+                index: 1,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
         let output = builder.add_expression(Expr::Exp, vec![used]);
         builder.mark_as_direct_output(output);
 
@@ -930,9 +893,9 @@ mod tests {
         let mut graph = Graph::new();
 
         // Create a simple graph: c = a + b
-        let a = NodeId(0);
-        let b = NodeId(1);
-        let c = NodeId(2);
+        let a = ExprId(0);
+        let b = ExprId(1);
+        let c = ExprId(2);
 
         graph.add_expr(
             a,
@@ -980,9 +943,9 @@ mod tests {
         let mut graph = Graph::new();
 
         // Create nodes
-        let a = NodeId(0);
-        let b = NodeId(1);
-        let c = NodeId(2);
+        let a = ExprId(0);
+        let b = ExprId(1);
+        let c = ExprId(2);
 
         graph.add_expr(a, Expr::Constant(1.0), vec![]);
         graph.add_expr(b, Expr::Constant(2.0), vec![]);
@@ -1013,9 +976,9 @@ mod tests {
         let mut graph = Graph::new();
 
         // Create constant nodes
-        let a = NodeId(0);
-        let b = NodeId(1);
-        let c = NodeId(2);
+        let a = ExprId(0);
+        let b = ExprId(1);
+        let c = ExprId(2);
 
         graph.add_expr(a, Expr::Constant(1.0), vec![]);
         graph.add_expr(b, Expr::Constant(2.0), vec![]);
@@ -1054,9 +1017,9 @@ mod tests {
         let mut graph = Graph::new();
 
         // Create an operation that references a non-existent node
-        let a = NodeId(0);
-        let b = NodeId(1); // This won't be added
-        let c = NodeId(2);
+        let a = ExprId(0);
+        let b = ExprId(1); // This won't be added
+        let c = ExprId(2);
 
         graph.add_expr(
             a,
@@ -1094,10 +1057,10 @@ mod tests {
         let mut graph = Graph::new();
 
         // Add some nodes
-        graph.add_expr(NodeId(0), Expr::Constant(1.0), vec![]);
-        graph.add_expr(NodeId(1), Expr::Constant(2.0), vec![]);
+        graph.add_expr(ExprId(0), Expr::Constant(1.0), vec![]);
+        graph.add_expr(ExprId(1), Expr::Constant(2.0), vec![]);
         graph.add_expr(
-            NodeId(2),
+            ExprId(2),
             Expr::Parameter {
                 index: 0,
                 constraint: Constraint::Unconstrained,
@@ -1123,15 +1086,15 @@ mod tests {
         let id2 = graph.next_node_id();
         let id3 = graph.next_node_id();
 
-        assert_eq!(id1, NodeId(0));
-        assert_eq!(id2, NodeId(1));
-        assert_eq!(id3, NodeId(2));
+        assert_eq!(id1, ExprId(0));
+        assert_eq!(id2, ExprId(1));
+        assert_eq!(id3, ExprId(2));
 
         // Add nodes with higher IDs manually
-        graph.add_expr(NodeId(10), Expr::Constant(1.0), vec![]);
+        graph.add_expr(ExprId(10), Expr::Constant(1.0), vec![]);
 
         // Next ID should be after the highest seen
         let id4 = graph.next_node_id();
-        assert_eq!(id4, NodeId(11));
+        assert_eq!(id4, ExprId(11));
     }
 }

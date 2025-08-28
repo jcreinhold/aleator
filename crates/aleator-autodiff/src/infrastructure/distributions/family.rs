@@ -1,4 +1,8 @@
 //! Unified distribution type system that connects all layers.
+
+// Allow dead code while distribution unification is being completed
+// These types will be used once the API and JIT layers are fully integrated
+#![allow(dead_code)]
 //!
 //! # Problem We're Solving
 //!
@@ -51,7 +55,7 @@ pub trait DistributionFamily: sealed::Sealed + Send + Sync + 'static {
     /// Human-readable parameter names for debugging and documentation.
     /// Must match `PARAM_COUNT` in length.
     ///
-    /// Example: Normal has ["mean", "std"]
+    /// Example: Normal has [mean, std]
     const PARAM_NAMES: &'static [&'static str];
 
     /// Number of parameters this distribution requires.

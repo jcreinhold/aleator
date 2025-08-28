@@ -6,7 +6,7 @@
 use super::super::OptimizationPass;
 use super::compressor;
 use crate::infrastructure::distributions::DistributionKind;
-use crate::infrastructure::ir::{Graph, Node, NodeId};
+use crate::infrastructure::ir::{Expr, ExprId, Graph};
 use fxhash::FxHashMap;
 
 /// Optimization pass that replaces IID observations with sufficient statistics.
@@ -29,6 +29,7 @@ impl OptimizationPass for SufficientStatsPass {
         5 // Run after structural optimizations
     }
 
+    #[allow(clippy::match_same_arms)] // Arms have different semantic meanings despite same values
     fn apply(&self, graph: &mut Graph) -> bool {
         // Find groups of IID observations
         let iid_groups = self.find_iid_groups(graph);
@@ -87,13 +88,13 @@ impl OptimizationPass for SufficientStatsPass {
                 dist_type
             );
 
-            self.compress_to_sufficient_stats(graph, param_info, &observations);
+            self.compress_to_sufficient_stats(graph, &param_info, &observations);
 
             // Each compression typically creates 1-3 new nodes
             nodes_after += match dist_type {
                 "normal" => 3,                  // sqrt_n, new_std, summary
                 "exponential" | "poisson" => 2, // n, summary
-                _ => 2,
+                _ => 2,                         // default: n, summary
             };
         }
 
@@ -113,17 +114,17 @@ impl OptimizationPass for SufficientStatsPass {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct DistributionParams {
     distribution_type: &'static str,
-    param_nodes: Vec<NodeId>,
+    param_nodes: Vec<ExprId>,
 }
 
 impl SufficientStatsPass {
     /// Find groups of IID observations from the same distribution.
-    fn find_iid_groups(&self, graph: &Graph) -> Vec<(DistributionParams, Vec<(NodeId, f64)>)> {
-        let mut groups: FxHashMap<DistributionParams, Vec<(NodeId, f64)>> = FxHashMap::default();
+    fn find_iid_groups(&self, graph: &Graph) -> Vec<(DistributionParams, Vec<(ExprId, f64)>)> {
+        let mut groups: FxHashMap<DistributionParams, Vec<(ExprId, f64)>> = FxHashMap::default();
 
         // Look for observed random variables
         for (node_id, node) in graph.nodes() {
-            if let Node::RandomVariable {
+            if let Expr::RandomVariable {
                 distribution,
                 parameters,
                 is_observed: true,
@@ -146,7 +147,7 @@ impl SufficientStatsPass {
     fn extract_distribution_params(
         &self,
         dist_kind: DistributionKind,
-        param_nodes: &[NodeId],
+        param_nodes: &[ExprId],
     ) -> Option<DistributionParams> {
         // Map DistributionKind to string name for compatibility
         // This could be refactored later to use DistributionKind directly
@@ -176,8 +177,8 @@ impl SufficientStatsPass {
     fn compress_to_sufficient_stats(
         &self,
         graph: &mut Graph,
-        params: DistributionParams,
-        observations: &[(NodeId, f64)],
+        params: &DistributionParams,
+        observations: &[(ExprId, f64)],
     ) {
         match params.distribution_type {
             "normal" => compressor::compress_normal_observations(graph, &params.param_nodes, observations),
@@ -209,8 +210,14 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Create parameter and 20 IID Normal observations
-        let mu = builder.add_parameter(0, Constraint::Unconstrained);
-        let sigma = builder.add_constant(1.0);
+        let mu = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Unconstrained,
+            },
+            vec![],
+        );
+        let sigma = builder.add_expression(Expr::Constant(1.0), vec![]);
 
         let observations = vec![
             1.2, 0.8, 1.5, 0.9, 1.1, 1.3, 0.7, 1.4, 1.0, 1.2, 0.9, 1.1, 1.3, 0.8, 1.2, 1.0, 1.4, 0.9, 1.1, 1.2,
@@ -218,7 +225,15 @@ mod tests {
 
         let mut obs_nodes = Vec::new();
         for &value in &observations {
-            let obs = builder.add_random_variable(DistributionKind::Normal, vec![mu, sigma], true, Some(value));
+            let obs = builder.add_expression(
+                Expr::RandomVariable {
+                    distribution: DistributionKind::Normal,
+                    parameters: vec![mu, sigma],
+                    is_observed: true,
+                    observed_value: Some(value),
+                },
+                vec![mu, sigma],
+            );
             builder.mark_as_log_pdf_term(obs);
             obs_nodes.push(obs);
         }
@@ -247,7 +262,13 @@ mod tests {
         let mut builder = GraphBuilder::new();
 
         // Create parameter and 15 IID Poisson observations
-        let rate = builder.add_parameter(0, Constraint::Positive);
+        let rate = builder.add_expression(
+            Expr::Parameter {
+                index: 0,
+                constraint: Constraint::Positive,
+            },
+            vec![],
+        );
 
         let observations = vec![
             2.0, 3.0, 1.0, 4.0, 2.0, 3.0, 2.0, 1.0, 3.0, 2.0, 4.0, 1.0, 2.0, 3.0, 2.0,
@@ -255,7 +276,15 @@ mod tests {
 
         let mut obs_nodes = Vec::new();
         for &value in &observations {
-            let obs = builder.add_random_variable(DistributionKind::Poisson, vec![rate], true, Some(value));
+            let obs = builder.add_expression(
+                Expr::RandomVariable {
+                    distribution: DistributionKind::Poisson,
+                    parameters: vec![rate],
+                    is_observed: true,
+                    observed_value: Some(value),
+                },
+                vec![rate],
+            );
             builder.mark_as_log_pdf_term(obs);
             obs_nodes.push(obs);
         }

@@ -10,7 +10,7 @@ use fxhash::FxHashMap;
 use std::collections::BTreeMap;
 use tracing::debug;
 
-use crate::infrastructure::ir::{Constraint, Graph, NodeId};
+use crate::infrastructure::ir::{Constraint, ExprId, Graph};
 use crate::jit::native_bridge::NativeFunctionIds;
 // TODO: Use these safety helpers when we can emit runtime checks in Cranelift IR
 #[allow(unused_imports)]
@@ -26,7 +26,7 @@ pub struct ParameterRun {
     /// Number of consecutive parameters
     pub count: usize,
     /// `NodeIds` for value mapping (in parameter index order)
-    pub node_ids: Vec<NodeId>,
+    pub node_ids: Vec<ExprId>,
 }
 
 /// Compile-time plan for processing parameters efficiently.
@@ -43,7 +43,7 @@ pub struct ParameterPlan {
 /// This allows us to use SIMD batch processing for runs that are large enough.
 pub fn analyze_parameters(graph: &Graph) -> ParameterPlan {
     // Use BTreeMap to automatically sort by parameter index
-    let mut params_by_idx: BTreeMap<usize, (NodeId, Constraint)> = BTreeMap::new();
+    let mut params_by_idx: BTreeMap<usize, (ExprId, Constraint)> = BTreeMap::new();
 
     // Extract all parameter nodes using the new iterator
     for (node_id, idx, constraint) in graph.parameters() {
@@ -123,8 +123,8 @@ pub fn process_parameter_run_simd<M: Module>(
     builder: &mut FunctionBuilder,
     run: &ParameterRun,
     params_ptr: Value,
-    unconstrained_values: &mut FxHashMap<NodeId, Value>,
-    constrained_values: &mut FxHashMap<NodeId, Value>,
+    unconstrained_values: &mut FxHashMap<ExprId, Value>,
+    constrained_values: &mut FxHashMap<ExprId, Value>,
     total_log_jacobian: &mut Value,
     module: &mut M,
     native_functions: &NativeFunctionIds,

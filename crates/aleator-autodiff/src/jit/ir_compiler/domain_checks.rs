@@ -13,7 +13,7 @@
 use cranelift::prelude::*;
 use cranelift_codegen::ir::FuncRef;
 
-use crate::infrastructure::ir::OpType;
+use crate::infrastructure::ir::Expr;
 
 /// Emit a domain check for a mathematical operation if needed.
 ///
@@ -21,7 +21,7 @@ use crate::infrastructure::ir::OpType;
 /// When enabled, this will record errors to the debug context.
 pub fn emit_domain_check(
     builder: &mut FunctionBuilder,
-    op: &OpType,
+    expr: &Expr,
     inputs: &[Value],
     check_domains: bool,
     error_record_func: Option<FuncRef>,
@@ -34,10 +34,10 @@ pub fn emit_domain_check(
 
     // Simplified implementation: Just check and record errors,
     // but don't alter control flow
-    match op {
-        OpType::Log | OpType::Log2 | OpType::Log10 | OpType::Ln1p => {
+    match expr {
+        Expr::Log | Expr::Log2 | Expr::Log10 | Expr::Ln1p => {
             let input = inputs[0];
-            let threshold = if matches!(op, OpType::Ln1p) {
+            let threshold = if matches!(expr, Expr::Ln1p) {
                 builder.ins().f64const(-1.0)
             } else {
                 builder.ins().f64const(0.0)
@@ -55,14 +55,14 @@ pub fn emit_domain_check(
 
             // Convert boolean to integer for conditional execution
             let error_kind = builder.ins().iconst(types::I32, 0); // LogOfNonPositive
-            let op_type_code = builder.ins().iconst(types::I32, op_type_to_code(op));
+            let op_type_code = builder.ins().iconst(types::I32, expr_to_code(expr));
 
             // TODO: Proper conditional execution would require control flow
             // For now, we always call but the function can check internally
             builder.ins().call(error_func, &[error_kind, op_type_code, input]);
         }
 
-        OpType::Sqrt => {
+        Expr::Sqrt => {
             let input = inputs[0];
             let zero = builder.ins().f64const(0.0);
             let is_valid = builder.ins().fcmp(FloatCC::GreaterThanOrEqual, input, zero);
@@ -73,13 +73,13 @@ pub fn emit_domain_check(
             let _is_invalid = builder.ins().icmp(IntCC::Equal, is_valid_int, zero_int);
 
             let error_kind = builder.ins().iconst(types::I32, 2); // SqrtOfNegative
-            let op_type_code = builder.ins().iconst(types::I32, op_type_to_code(op));
+            let op_type_code = builder.ins().iconst(types::I32, expr_to_code(expr));
 
             // TODO: Conditional execution
             builder.ins().call(error_func, &[error_kind, op_type_code, input]);
         }
 
-        OpType::Div => {
+        Expr::Div => {
             let divisor = inputs[1];
             let zero = builder.ins().f64const(0.0);
             let is_nonzero = builder.ins().fcmp(FloatCC::NotEqual, divisor, zero);
@@ -89,7 +89,7 @@ pub fn emit_domain_check(
             let _is_zero = builder.ins().icmp(IntCC::Equal, is_nonzero_int, zero_int);
 
             let error_kind = builder.ins().iconst(types::I32, 1); // DivisionByZero
-            let op_type_code = builder.ins().iconst(types::I32, op_type_to_code(op));
+            let op_type_code = builder.ins().iconst(types::I32, expr_to_code(expr));
 
             // TODO: Conditional execution
             builder.ins().call(error_func, &[error_kind, op_type_code, divisor]);
@@ -102,14 +102,14 @@ pub fn emit_domain_check(
 }
 
 /// Convert `OpType` to a numeric code for error recording.
-fn op_type_to_code(op: &OpType) -> i64 {
+fn expr_to_code(op: &Expr) -> i64 {
     match op {
-        OpType::Log => 1,
-        OpType::Log2 => 2,
-        OpType::Log10 => 3,
-        OpType::Ln1p => 4,
-        OpType::Sqrt => 5,
-        OpType::Div => 6,
+        Expr::Log => 1,
+        Expr::Log2 => 2,
+        Expr::Log10 => 3,
+        Expr::Ln1p => 4,
+        Expr::Sqrt => 5,
+        Expr::Div => 6,
         _ => 0,
     }
 }

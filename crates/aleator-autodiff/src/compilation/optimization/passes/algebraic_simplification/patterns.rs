@@ -2,7 +2,7 @@
 //!
 //! This module defines common algebraic patterns like x+0→x, x*1→x, etc.
 
-use crate::infrastructure::ir::{Expr, Graph, NodeId};
+use crate::infrastructure::ir::{Expr, ExprId, Graph};
 use fxhash::FxHashMap;
 
 /// Apply all algebraic simplification patterns to the graph.
@@ -23,7 +23,7 @@ pub fn simplify_patterns(graph: &mut Graph) -> bool {
         }
 
         let inputs = graph.get_inputs(node_id);
-        if let Some(simplified) = simplify_computation(graph, &expr, &inputs)
+        if let Some(simplified) = simplify_computation(graph, &expr, inputs)
             && simplified != node_id
         {
             replacements.insert(node_id, simplified);
@@ -46,7 +46,7 @@ pub fn simplify_patterns(graph: &mut Graph) -> bool {
 }
 
 /// Replace all uses of `old_node` with `new_node` in the graph.
-fn replace_node_uses(graph: &mut Graph, old_node: NodeId, new_node: NodeId) {
+fn replace_node_uses(graph: &mut Graph, old_node: ExprId, new_node: ExprId) {
     // Collect nodes that use old_node
     let nodes_to_update: Vec<_> = graph
         .nodes()
@@ -59,10 +59,10 @@ fn replace_node_uses(graph: &mut Graph, old_node: NodeId, new_node: NodeId) {
             }
 
             // Check RandomVariable parameters
-            if let Expr::RandomVariable { parameters, .. } = expr {
-                if parameters.contains(&old_node) {
-                    return Some(id);
-                }
+            if let Expr::RandomVariable { parameters, .. } = expr
+                && parameters.contains(&old_node)
+            {
+                return Some(id);
             }
 
             None
@@ -76,7 +76,7 @@ fn replace_node_uses(graph: &mut Graph, old_node: NodeId, new_node: NodeId) {
             let mut new_inputs = graph.get_inputs(node_id).to_vec();
 
             // Update regular inputs
-            for input in new_inputs.iter_mut() {
+            for input in &mut new_inputs {
                 if *input == old_node {
                     *input = new_node;
                 }
@@ -90,7 +90,7 @@ fn replace_node_uses(graph: &mut Graph, old_node: NodeId, new_node: NodeId) {
                 observed_value,
             } = expr
             {
-                for param in parameters.iter_mut() {
+                for param in &mut parameters {
                     if *param == old_node {
                         *param = new_node;
                     }
@@ -118,7 +118,7 @@ fn replace_node_uses(graph: &mut Graph, old_node: NodeId, new_node: NodeId) {
 }
 
 /// Try to simplify a single computation.
-fn simplify_computation(graph: &Graph, expr: &Expr, inputs: &[NodeId]) -> Option<NodeId> {
+fn simplify_computation(graph: &Graph, expr: &Expr, inputs: &[ExprId]) -> Option<ExprId> {
     // Pattern match on specific operations we can simplify
     match expr {
         Expr::Add => simplify_addition(graph, inputs),
@@ -135,7 +135,7 @@ fn simplify_computation(graph: &Graph, expr: &Expr, inputs: &[NodeId]) -> Option
 }
 
 /// Simplify addition: x+0→x, 0+x→x
-fn simplify_addition(graph: &Graph, inputs: &[NodeId]) -> Option<NodeId> {
+fn simplify_addition(graph: &Graph, inputs: &[ExprId]) -> Option<ExprId> {
     if inputs.len() != 2 {
         return None;
     }
@@ -154,7 +154,7 @@ fn simplify_addition(graph: &Graph, inputs: &[NodeId]) -> Option<NodeId> {
 }
 
 /// Simplify multiplication: x*1→x, 1*x→x, x*0→0, 0*x→0
-fn simplify_multiplication(graph: &Graph, inputs: &[NodeId]) -> Option<NodeId> {
+fn simplify_multiplication(graph: &Graph, inputs: &[ExprId]) -> Option<ExprId> {
     if inputs.len() != 2 {
         return None;
     }
@@ -181,7 +181,7 @@ fn simplify_multiplication(graph: &Graph, inputs: &[NodeId]) -> Option<NodeId> {
 }
 
 /// Simplify subtraction: x-0→x, x-x→0, 0-x→-x
-fn simplify_subtraction(graph: &Graph, inputs: &[NodeId]) -> Option<NodeId> {
+fn simplify_subtraction(graph: &Graph, inputs: &[ExprId]) -> Option<ExprId> {
     if inputs.len() != 2 {
         return None;
     }
@@ -209,7 +209,7 @@ fn simplify_subtraction(graph: &Graph, inputs: &[NodeId]) -> Option<NodeId> {
 }
 
 /// Simplify division: x/1→x, 0/x→0, x/x→1
-fn simplify_division(graph: &Graph, inputs: &[NodeId]) -> Option<NodeId> {
+fn simplify_division(graph: &Graph, inputs: &[ExprId]) -> Option<ExprId> {
     if inputs.len() != 2 {
         return None;
     }
@@ -236,7 +236,7 @@ fn simplify_division(graph: &Graph, inputs: &[NodeId]) -> Option<NodeId> {
 }
 
 /// Simplify power: x^0→1, x^1→x, 1^x→1, 0^x→0 (for x>0)
-fn simplify_power(graph: &Graph, inputs: &[NodeId]) -> Option<NodeId> {
+fn simplify_power(graph: &Graph, inputs: &[ExprId]) -> Option<ExprId> {
     if inputs.len() != 2 {
         return None;
     }
@@ -263,7 +263,7 @@ fn simplify_power(graph: &Graph, inputs: &[NodeId]) -> Option<NodeId> {
 }
 
 /// Simplify logarithm: log(1)→0, log(exp(x))→x
-fn simplify_logarithm(graph: &Graph, inputs: &[NodeId]) -> Option<NodeId> {
+fn simplify_logarithm(graph: &Graph, inputs: &[ExprId]) -> Option<ExprId> {
     if inputs.len() != 1 {
         return None;
     }
@@ -271,7 +271,7 @@ fn simplify_logarithm(graph: &Graph, inputs: &[NodeId]) -> Option<NodeId> {
     let arg = inputs[0];
 
     // log(exp(x)) → x
-    if let Some(Expr::Exp) = graph.get_expr(arg) {
+    if matches!(graph.get_expr(arg), Some(Expr::Exp)) {
         let inputs = graph.get_inputs(arg);
         if inputs.len() == 1 {
             return Some(inputs[0]);
@@ -283,7 +283,7 @@ fn simplify_logarithm(graph: &Graph, inputs: &[NodeId]) -> Option<NodeId> {
 }
 
 /// Simplify exponential: exp(0)→1, exp(log(x))→x
-fn simplify_exponential(graph: &Graph, inputs: &[NodeId]) -> Option<NodeId> {
+fn simplify_exponential(graph: &Graph, inputs: &[ExprId]) -> Option<ExprId> {
     if inputs.len() != 1 {
         return None;
     }
@@ -291,7 +291,7 @@ fn simplify_exponential(graph: &Graph, inputs: &[NodeId]) -> Option<NodeId> {
     let arg = inputs[0];
 
     // exp(log(x)) → x
-    if let Some(Expr::Log) = graph.get_expr(arg) {
+    if matches!(graph.get_expr(arg), Some(Expr::Log)) {
         let inputs = graph.get_inputs(arg);
         if inputs.len() == 1 {
             return Some(inputs[0]);
@@ -303,7 +303,7 @@ fn simplify_exponential(graph: &Graph, inputs: &[NodeId]) -> Option<NodeId> {
 }
 
 /// Simplify negation: -(-x)→x, -(0)→0
-fn simplify_negation(graph: &Graph, inputs: &[NodeId]) -> Option<NodeId> {
+fn simplify_negation(graph: &Graph, inputs: &[ExprId]) -> Option<ExprId> {
     if inputs.len() != 1 {
         return None;
     }
@@ -316,7 +316,7 @@ fn simplify_negation(graph: &Graph, inputs: &[NodeId]) -> Option<NodeId> {
     }
 
     // -(-x) → x
-    if let Some(Expr::Neg) = graph.get_expr(arg) {
+    if matches!(graph.get_expr(arg), Some(Expr::Neg)) {
         let inputs = graph.get_inputs(arg);
         if inputs.len() == 1 {
             return Some(inputs[0]);
@@ -327,7 +327,7 @@ fn simplify_negation(graph: &Graph, inputs: &[NodeId]) -> Option<NodeId> {
 }
 
 /// Simplify sqrt: sqrt(x^2)→|x| (approximately x for positive x), sqrt(0)→0, sqrt(1)→1
-fn simplify_sqrt(graph: &Graph, inputs: &[NodeId]) -> Option<NodeId> {
+fn simplify_sqrt(graph: &Graph, inputs: &[ExprId]) -> Option<ExprId> {
     if inputs.len() != 1 {
         return None;
     }
@@ -345,7 +345,7 @@ fn simplify_sqrt(graph: &Graph, inputs: &[NodeId]) -> Option<NodeId> {
     }
 
     // sqrt(x^2) → |x| (we assume x is positive in many contexts)
-    if let Some(Expr::Mul) = graph.get_expr(arg) {
+    if matches!(graph.get_expr(arg), Some(Expr::Mul)) {
         let inputs = graph.get_inputs(arg);
         if inputs.len() == 2 && inputs[0] == inputs[1] {
             // This is x*x = x^2
@@ -359,10 +359,10 @@ fn simplify_sqrt(graph: &Graph, inputs: &[NodeId]) -> Option<NodeId> {
 
 // Helper functions
 
-fn is_zero(graph: &Graph, node: NodeId) -> bool {
+fn is_zero(graph: &Graph, node: ExprId) -> bool {
     matches!(graph.get_expr(node), Some(Expr::Constant(v)) if *v == 0.0)
 }
 
-fn is_one(graph: &Graph, node: NodeId) -> bool {
+fn is_one(graph: &Graph, node: ExprId) -> bool {
     matches!(graph.get_expr(node), Some(Expr::Constant(v)) if *v == 1.0)
 }

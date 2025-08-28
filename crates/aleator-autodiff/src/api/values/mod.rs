@@ -27,12 +27,11 @@
 //! let y = x.sin(None).cos(None); // Creates Sin and Cos graph nodes
 //! ```
 
-use crate::infrastructure::ir::{Expr, NodeId};
+use crate::infrastructure::ir::{Expr, ExprId};
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
 // Mathematical operation modules
 pub mod elementary;
-// pooled module removed - custom memory pools eliminated
 pub mod selection;
 pub mod trigonometric;
 
@@ -49,7 +48,7 @@ pub(crate) enum TrackedValueImpl {
     /// Execution mode: direct f64 value with zero overhead
     Immediate(f64),
     /// Recording mode: reference to a node in the computation graph
-    Node(NodeId),
+    Expr(ExprId),
 }
 
 impl TrackedValue {
@@ -58,9 +57,9 @@ impl TrackedValue {
         Self(TrackedValueImpl::Immediate(value))
     }
 
-    /// Create a new node value (recording mode).
-    pub(crate) fn node(id: NodeId) -> Self {
-        Self(TrackedValueImpl::Node(id))
+    /// Create a new expression value (recording mode).
+    pub(crate) fn expr(id: ExprId) -> Self {
+        Self(TrackedValueImpl::Expr(id))
     }
 
     /// Get the value as f64 for `SampleValue` trait.
@@ -73,7 +72,7 @@ impl TrackedValue {
     pub fn as_f64(&self) -> f64 {
         match self.0 {
             TrackedValueImpl::Immediate(val) => val,
-            TrackedValueImpl::Node(_) => panic!(
+            TrackedValueImpl::Expr(_) => panic!(
                 "Cannot convert graph node to f64 during recording mode - use into_immediate() or check is_immediate() first"
             ),
         }
@@ -87,7 +86,7 @@ impl TrackedValue {
     pub fn into_immediate(self) -> f64 {
         match self.0 {
             TrackedValueImpl::Immediate(val) => val,
-            TrackedValueImpl::Node(_) => {
+            TrackedValueImpl::Expr(_) => {
                 panic!("Cannot extract immediate value from node value - check is_immediate() first")
             }
         }
@@ -100,7 +99,7 @@ impl TrackedValue {
 
     /// Check if this value is in recording mode.
     pub fn is_node(&self) -> bool {
-        matches!(self.0, TrackedValueImpl::Node(_))
+        matches!(self.0, TrackedValueImpl::Expr(_))
     }
 
     /// Fused multiply-add: self * a + b
@@ -334,14 +333,14 @@ impl TrackedValue {
                 let result = apply_unary_immediate(expr, val);
                 Self(TrackedValueImpl::Immediate(result))
             }
-            TrackedValueImpl::Node(input_node) => {
+            TrackedValueImpl::Expr(input_node) => {
                 // Use safe thread-local builder access
                 use crate::api::context::THREAD_LOCAL_BUILDER;
                 THREAD_LOCAL_BUILDER.with(|tl| {
                     let mut tl_guard = tl.borrow_mut();
                     if let Some(ref mut builder) = tl_guard.as_mut() {
                         let result_node = builder.add_expression(expr.clone(), vec![input_node]);
-                        Self(TrackedValueImpl::Node(result_node))
+                        Self(TrackedValueImpl::Expr(result_node))
                     } else {
                         panic!("GraphBuilder required for recording mode - ensure you're inside record_program()")
                     }
@@ -360,42 +359,42 @@ impl TrackedValue {
                 let result = apply_binary_immediate(expr, a, b);
                 Self(TrackedValueImpl::Immediate(result))
             }
-            (TrackedValueImpl::Node(a), TrackedValueImpl::Node(b)) => {
+            (TrackedValueImpl::Expr(a), TrackedValueImpl::Expr(b)) => {
                 // Use safe thread-local builder access
                 use crate::api::context::THREAD_LOCAL_BUILDER;
                 THREAD_LOCAL_BUILDER.with(|tl| {
                     let mut tl_guard = tl.borrow_mut();
                     if let Some(ref mut builder) = tl_guard.as_mut() {
                         let result_node = builder.add_expression(expr.clone(), vec![a, b]);
-                        Self(TrackedValueImpl::Node(result_node))
+                        Self(TrackedValueImpl::Expr(result_node))
                     } else {
                         panic!("GraphBuilder required for recording mode - ensure you're inside record_program()")
                     }
                 })
             }
-            (TrackedValueImpl::Immediate(val), TrackedValueImpl::Node(node)) => {
+            (TrackedValueImpl::Immediate(val), TrackedValueImpl::Expr(node)) => {
                 // Use safe thread-local builder access
                 use crate::api::context::THREAD_LOCAL_BUILDER;
                 THREAD_LOCAL_BUILDER.with(|tl| {
                     let mut tl_guard = tl.borrow_mut();
                     if let Some(ref mut builder) = tl_guard.as_mut() {
-                        let const_node = builder.add_constant(val);
+                        let const_node = builder.add_expression(Expr::Constant(val), vec![]);
                         let result_node = builder.add_expression(expr.clone(), vec![const_node, node]);
-                        Self(TrackedValueImpl::Node(result_node))
+                        Self(TrackedValueImpl::Expr(result_node))
                     } else {
                         panic!("GraphBuilder required for mixed operations")
                     }
                 })
             }
-            (TrackedValueImpl::Node(node), TrackedValueImpl::Immediate(val)) => {
+            (TrackedValueImpl::Expr(node), TrackedValueImpl::Immediate(val)) => {
                 // Use safe thread-local builder access
                 use crate::api::context::THREAD_LOCAL_BUILDER;
                 THREAD_LOCAL_BUILDER.with(|tl| {
                     let mut tl_guard = tl.borrow_mut();
                     if let Some(ref mut builder) = tl_guard.as_mut() {
-                        let const_node = builder.add_constant(val);
+                        let const_node = builder.add_expression(Expr::Constant(val), vec![]);
                         let result_node = builder.add_expression(expr.clone(), vec![node, const_node]);
-                        Self(TrackedValueImpl::Node(result_node))
+                        Self(TrackedValueImpl::Expr(result_node))
                     } else {
                         panic!("GraphBuilder required for mixed operations")
                     }
@@ -412,14 +411,14 @@ impl TrackedValue {
                 let result = apply_ternary_immediate(expr, a, b, c);
                 Self(TrackedValueImpl::Immediate(result))
             }
-            (TrackedValueImpl::Node(a), TrackedValueImpl::Node(b), TrackedValueImpl::Node(c)) => {
+            (TrackedValueImpl::Expr(a), TrackedValueImpl::Expr(b), TrackedValueImpl::Expr(c)) => {
                 // Use safe thread-local builder access
                 use crate::api::context::THREAD_LOCAL_BUILDER;
                 THREAD_LOCAL_BUILDER.with(|tl| {
                     let mut tl_guard = tl.borrow_mut();
                     if let Some(ref mut builder) = tl_guard.as_mut() {
                         let result_node = builder.add_expression(expr.clone(), vec![a, b, c]);
-                        Self(TrackedValueImpl::Node(result_node))
+                        Self(TrackedValueImpl::Expr(result_node))
                     } else {
                         panic!("GraphBuilder required for recording mode - ensure you're inside record_program()")
                     }
@@ -624,7 +623,7 @@ mod tests {
     #[test]
     fn test_value_type_checks() {
         let immediate = TrackedValue::immediate(42.0);
-        let node = TrackedValue::node(NodeId(0));
+        let node = TrackedValue::expr(ExprId(0));
 
         assert!(immediate.is_immediate());
         assert!(!immediate.is_node());

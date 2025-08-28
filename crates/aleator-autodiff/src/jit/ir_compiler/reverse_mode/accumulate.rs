@@ -9,12 +9,12 @@
 use cranelift::prelude::*;
 use fxhash::FxHashMap;
 
-use crate::infrastructure::ir::NodeId;
+use crate::infrastructure::ir::ExprId;
 
 /// Internal implementation with debug support.
 fn accumulate_gradient_impl(
-    node_grads: &mut FxHashMap<NodeId, Value>,
-    node_id: NodeId,
+    node_grads: &mut FxHashMap<ExprId, Value>,
+    node_id: ExprId,
     grad_contrib: Value,
     builder: &mut FunctionBuilder,
     #[cfg(debug_assertions)] graph: &crate::infrastructure::ir::Graph,
@@ -59,8 +59,8 @@ fn accumulate_gradient_impl(
 ///
 /// This function accumulates the (∂L/∂yᵢ × ∂yᵢ/∂x) terms.
 pub fn accumulate_gradient(
-    node_grads: &mut FxHashMap<NodeId, Value>,
-    node_id: NodeId,
+    node_grads: &mut FxHashMap<ExprId, Value>,
+    node_id: ExprId,
     grad_contrib: Value,
     builder: &mut FunctionBuilder,
 ) {
@@ -76,8 +76,8 @@ pub fn accumulate_gradient(
 
 /// Accumulate gradient with debug naming support (used in `backward_pass.rs`).
 pub(super) fn accumulate_gradient_with_debug(
-    node_grads: &mut FxHashMap<NodeId, Value>,
-    node_id: NodeId,
+    node_grads: &mut FxHashMap<ExprId, Value>,
+    node_id: ExprId,
     grad_contrib: Value,
     builder: &mut FunctionBuilder,
     graph: &crate::infrastructure::ir::Graph,

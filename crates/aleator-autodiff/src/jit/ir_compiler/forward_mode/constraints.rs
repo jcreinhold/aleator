@@ -14,7 +14,7 @@ use cranelift::prelude::*;
 use fxhash::FxHashMap;
 
 use super::super::transforms::emit_constraint_transform_ir;
-use crate::infrastructure::ir::{Constraint, NodeId};
+use crate::infrastructure::ir::{Constraint, ExprId};
 
 /// Apply constraint transformations and compute their derivatives.
 ///
@@ -28,10 +28,10 @@ use crate::infrastructure::ir::{Constraint, NodeId};
 /// A tuple of (`constrained_values`, `constraint_derivatives`, `total_log_jacobian`)
 pub fn apply_constraints_forward(
     builder: &mut FunctionBuilder,
-    parameters: &[(NodeId, usize, Constraint)],
-    unconstrained_values: &FxHashMap<NodeId, Value>,
-    unconstrained_derivatives: &FxHashMap<NodeId, Value>,
-) -> (FxHashMap<NodeId, Value>, FxHashMap<NodeId, Value>, Value, Value) {
+    parameters: &[(ExprId, usize, Constraint)],
+    unconstrained_values: &FxHashMap<ExprId, Value>,
+    unconstrained_derivatives: &FxHashMap<ExprId, Value>,
+) -> (FxHashMap<ExprId, Value>, FxHashMap<ExprId, Value>, Value, Value) {
     let mut constrained_values = FxHashMap::default();
     let mut constrained_derivatives = FxHashMap::default();
     let mut total_log_jacobian = builder.ins().f64const(0.0);
