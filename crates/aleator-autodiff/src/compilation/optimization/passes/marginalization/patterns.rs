@@ -289,7 +289,9 @@ fn create_inverse_gamma_normal_marginalization(ctx: &MarginalizationContext) -> 
 }
 
 /// Helper function to extract parameters from a conjugate pattern and create marginalization context.
-/// TODO: Update this function to work with the unified Expr type
+///
+/// This function extracts the relevant parameters from the prior and likelihood distributions
+/// to create a context for marginalization transformations.
 pub fn create_marginalization_context(
     pattern: &ConjugatePattern,
     _prior_expr: &Expr,
@@ -301,16 +303,12 @@ pub fn create_marginalization_context(
         ConjugatePattern::BetaBinomial { .. } => {
             // Extract parameters from prior_inputs and likelihood_inputs
             if prior_inputs.len() >= 3 && likelihood_inputs.len() >= 3 {
-                if prior_inputs.len() >= 3 && likelihood_inputs.len() >= 3 {
-                    // Beta: [p, α, β], Binomial: [x, n, p]
-                    Some(MarginalizationContext {
-                        prior_params: vec![prior_inputs[1], prior_inputs[2]], // α, β
-                        likelihood_params: vec![likelihood_inputs[1]],        // n
-                        observation: likelihood_inputs[0],                    // x
-                    })
-                } else {
-                    None
-                }
+                // Beta: [p, α, β], Binomial: [x, n, p]
+                Some(MarginalizationContext {
+                    prior_params: vec![prior_inputs[1], prior_inputs[2]], // α, β
+                    likelihood_params: vec![likelihood_inputs[1]],        // n
+                    observation: likelihood_inputs[0],                    // x
+                })
             } else {
                 None
             }

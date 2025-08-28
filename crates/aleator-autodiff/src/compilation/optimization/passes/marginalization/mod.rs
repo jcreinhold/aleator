@@ -5,6 +5,7 @@
 
 mod analyzer;
 mod integration_tests;
+mod marginalization_tests;
 mod patterns;
 mod transforms;
 
