@@ -72,7 +72,6 @@
 
 // Internal modules - not exposed to users
 mod compilation;
-mod distributions; // Unified distribution type system
 mod execution;
 mod infrastructure;
 mod jit;

@@ -2,7 +2,7 @@
 //!
 //! This module defines common algebraic patterns like x+0→x, x*1→x, etc.
 
-use crate::infrastructure::ir::{Graph, Node, NodeId, OpType};
+use crate::infrastructure::ir::{Expr, Graph, MathOp, Node, NodeId, OpType};
 use fxhash::FxHashMap;
 
 /// Apply all algebraic simplification patterns to the graph.
@@ -14,12 +14,18 @@ pub fn simplify_patterns(graph: &mut Graph) -> bool {
     let nodes: Vec<_> = graph.nodes().map(|(id, n)| (id, n.clone())).collect();
 
     for (node_id, node) in nodes {
-        if let Node::Operation { op, inputs } = &node
-            && let Some(simplified) = simplify_operation(graph, op.clone(), inputs)
-            && simplified != node_id
-        {
-            replacements.insert(node_id, simplified);
-            tracing::trace!("Simplifying {:?} operation at {:?} to {:?}", op, node_id, simplified);
+        if let Node::Computation { expression, inputs } = &node {
+            if let Some(simplified) = simplify_computation(graph, expression, inputs)
+                && simplified != node_id
+            {
+                replacements.insert(node_id, simplified);
+                tracing::trace!(
+                    "Simplifying {:?} operation at {:?} to {:?}",
+                    expression,
+                    node_id,
+                    simplified
+                );
+            }
         }
     }
 
@@ -54,7 +60,7 @@ fn replace_node_uses(graph: &mut Graph, old_node: NodeId, new_node: NodeId) {
     // Update each node
     for (node_id, mut node) in nodes_to_update {
         match &mut node {
-            Node::Operation { inputs, .. } => {
+            Node::Computation { inputs, .. } => {
                 for input in inputs.iter_mut() {
                     if *input == old_node {
                         *input = new_node;
@@ -82,18 +88,23 @@ fn replace_node_uses(graph: &mut Graph, old_node: NodeId, new_node: NodeId) {
     }
 }
 
-/// Try to simplify a single operation.
-fn simplify_operation(graph: &Graph, op: OpType, inputs: &[NodeId]) -> Option<NodeId> {
-    match op {
-        OpType::Add => simplify_addition(graph, inputs),
-        OpType::Mul => simplify_multiplication(graph, inputs),
-        OpType::Sub => simplify_subtraction(graph, inputs),
-        OpType::Div => simplify_division(graph, inputs),
-        OpType::Pow => simplify_power(graph, inputs),
-        OpType::Log => simplify_logarithm(graph, inputs),
-        OpType::Exp => simplify_exponential(graph, inputs),
-        OpType::Neg => simplify_negation(graph, inputs),
-        OpType::Sqrt => simplify_sqrt(graph, inputs),
+/// Try to simplify a single computation.
+fn simplify_computation(graph: &Graph, computation: &Expr, inputs: &[NodeId]) -> Option<NodeId> {
+    // Only simplify math operations
+    let Expr::Math(math_op) = computation else {
+        return None;
+    };
+
+    match math_op {
+        MathOp::Add => simplify_addition(graph, inputs),
+        MathOp::Mul => simplify_multiplication(graph, inputs),
+        MathOp::Sub => simplify_subtraction(graph, inputs),
+        MathOp::Div => simplify_division(graph, inputs),
+        MathOp::Pow => simplify_power(graph, inputs),
+        MathOp::Log => simplify_logarithm(graph, inputs),
+        MathOp::Exp => simplify_exponential(graph, inputs),
+        MathOp::Neg => simplify_negation(graph, inputs),
+        MathOp::Sqrt => simplify_sqrt(graph, inputs),
         _ => None,
     }
 }
@@ -235,8 +246,8 @@ fn simplify_logarithm(graph: &Graph, inputs: &[NodeId]) -> Option<NodeId> {
     let arg = inputs[0];
 
     // log(exp(x)) → x
-    if let Some(Node::Operation {
-        op: OpType::Exp,
+    if let Some(Node::Computation {
+        expression: Expr::Math(MathOp::Exp),
         inputs,
     }) = graph.get_node(arg)
         && inputs.len() == 1
@@ -257,8 +268,8 @@ fn simplify_exponential(graph: &Graph, inputs: &[NodeId]) -> Option<NodeId> {
     let arg = inputs[0];
 
     // exp(log(x)) → x
-    if let Some(Node::Operation {
-        op: OpType::Log,
+    if let Some(Node::Computation {
+        expression: Expr::Math(MathOp::Log),
         inputs,
     }) = graph.get_node(arg)
         && inputs.len() == 1
@@ -284,8 +295,8 @@ fn simplify_negation(graph: &Graph, inputs: &[NodeId]) -> Option<NodeId> {
     }
 
     // -(-x) → x
-    if let Some(Node::Operation {
-        op: OpType::Neg,
+    if let Some(Node::Computation {
+        expression: Expr::Math(MathOp::Neg),
         inputs,
     }) = graph.get_node(arg)
         && inputs.len() == 1
@@ -315,8 +326,8 @@ fn simplify_sqrt(graph: &Graph, inputs: &[NodeId]) -> Option<NodeId> {
     }
 
     // sqrt(x^2) → |x| (we assume x is positive in many contexts)
-    if let Some(Node::Operation {
-        op: OpType::Mul,
+    if let Some(Node::Computation {
+        expression: Expr::Math(MathOp::Mul),
         inputs,
     }) = graph.get_node(arg)
         && inputs.len() == 2

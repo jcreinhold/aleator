@@ -18,7 +18,7 @@ use tracing::{debug, trace};
 use super::super::distributions;
 use super::super::math::{emit_cos_approx, emit_exp_approx, emit_log_approx, emit_sin_approx};
 use super::constraints::apply_constraints_forward;
-use crate::infrastructure::ir::{Graph, Node, NodeId, OpType};
+use crate::infrastructure::ir::{Expr, Graph, Node, NodeId, OpType};
 use crate::jit::native_bridge::NativeFunctionIds;
 
 /// Compute a single directional derivative for the given seed.
@@ -84,17 +84,27 @@ pub fn compute_directional_derivative(
                 values.insert(node_id, builder.ins().f64const(*val));
                 derivatives.insert(node_id, builder.ins().f64const(0.0));
             }
-            Node::Operation { op, inputs } => {
+            Node::Computation { expression, inputs } => {
                 #[cfg(debug_assertions)]
                 {
                     let debug_name = graph.format_node_debug(node_id);
-                    trace!("Computing forward mode for {} with op {:?}", debug_name, op);
+                    trace!(
+                        "Computing forward mode for {} with expression {:?}",
+                        debug_name, expression
+                    );
                 }
                 #[cfg(not(debug_assertions))]
                 trace!("Computing forward mode for node {:?} with op {:?}", node_id, op);
 
-                let (value, derivative) =
-                    emit_operation_forward(builder, op, inputs, &values, &derivatives, module, native_functions);
+                let (value, derivative) = emit_operation_forward(
+                    builder,
+                    expression,
+                    inputs,
+                    &values,
+                    &derivatives,
+                    module,
+                    native_functions,
+                );
                 values.insert(node_id, value);
                 derivatives.insert(node_id, derivative);
             }
@@ -149,14 +159,14 @@ pub fn compute_directional_derivative(
 /// Emit code for a single operation in forward mode.
 fn emit_operation_forward(
     builder: &mut FunctionBuilder,
-    op: &OpType,
+    expr: &Expr,
     inputs: &[NodeId],
     values: &FxHashMap<NodeId, Value>,
     derivatives: &FxHashMap<NodeId, Value>,
     _module: &mut impl Module,
     _native_functions: Option<&NativeFunctionIds>,
 ) -> (Value, Value) {
-    match op {
+    match expr {
         OpType::Add => {
             let x = values[&inputs[0]];
             let y = values[&inputs[1]];

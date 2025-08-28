@@ -126,7 +126,7 @@ mod tests {
         let mut builder = GraphBuilder::new();
         let x = builder.add_parameter(0, crate::infrastructure::ir::Constraint::Unconstrained);
         let y = builder.add_parameter(1, crate::infrastructure::ir::Constraint::Unconstrained);
-        let sum = builder.add_operation(crate::infrastructure::ir::OpType::Add, vec![x, y]);
+        let sum = builder.add_expression(crate::infrastructure::ir::OpType::Add, vec![x, y]);
         builder.mark_as_direct_output(sum);
         builder.build().unwrap()
     }

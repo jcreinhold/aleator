@@ -6,7 +6,7 @@
 use cranelift::prelude::*;
 use fxhash::FxHashMap;
 
-use crate::distributions::MultinomialFamily;
+use crate::infrastructure::distributions::MultinomialFamily;
 use crate::infrastructure::ir::NodeId;
 use crate::jit::ir_compiler::distributions::{DistributionPartials, IRDistribution, emit_log_approx};
 use crate::jit::ir_compiler::math::emit_log_gamma_approx;

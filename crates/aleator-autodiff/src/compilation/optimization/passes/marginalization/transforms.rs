@@ -9,7 +9,7 @@ use tracing::{debug, info};
 use super::analyzer::{
     ConjugatePattern, DiscreteVariableAnalyzer, MarginalizationComplexity, MarginalizationOpportunity,
 };
-use crate::infrastructure::ir::{Graph, Node, NodeId, OpType};
+use crate::infrastructure::ir::{DistributionKind, Expr, Graph, MarginalOp, Node, NodeId, OpType};
 
 /// Performs marginalization transformations on computation graphs.
 ///
@@ -196,12 +196,20 @@ impl MarginalizationCompiler {
         let binomial = graph.get_node(binomial_node)?;
 
         if let (
-            Node::Operation {
-                op: OpType::BetaLogPdf,
+            Node::Computation {
+                computation:
+                    Expr::LogDensity {
+                        kind: DistributionKind::Beta,
+                        ..
+                    },
                 inputs: beta_inputs,
             },
-            Node::Operation {
-                op: OpType::BinomialLogPmf,
+            Node::Computation {
+                computation:
+                    Expr::LogDensity {
+                        kind: DistributionKind::Binomial,
+                        ..
+                    },
                 inputs: binomial_inputs,
             },
         ) = (beta, binomial)
@@ -218,8 +226,8 @@ impl MarginalizationCompiler {
 
             // Create BetaBinomial(x | α, β, n) marginalized distribution
             // This is a custom operation that computes the marginalized log probability
-            let marginalized = Node::Operation {
-                op: OpType::BetaBinomialLogPmf,
+            let marginalized = Node::Computation {
+                computation: Expr::Marginalized(MarginalOp::BetaBinomial),
                 inputs: vec![x, alpha, beta_param, n],
             };
 
@@ -238,12 +246,20 @@ impl MarginalizationCompiler {
         let poisson = graph.get_node(poisson_node)?;
 
         if let (
-            Node::Operation {
-                op: OpType::GammaLogPdf,
+            Node::Computation {
+                computation:
+                    Expr::LogDensity {
+                        kind: DistributionKind::Gamma,
+                        ..
+                    },
                 inputs: gamma_inputs,
             },
-            Node::Operation {
-                op: OpType::PoissonLogPmf,
+            Node::Computation {
+                computation:
+                    Expr::LogDensity {
+                        kind: DistributionKind::Poisson,
+                        ..
+                    },
                 inputs: poisson_inputs,
             },
         ) = (gamma, poisson)
@@ -260,8 +276,8 @@ impl MarginalizationCompiler {
             // Create marginalized distribution: NegativeBinomial(x | α, β)
             // Note: This is the correct marginalization - Gamma-Poisson conjugacy
             // results in a Negative Binomial distribution
-            let marginalized = Node::Operation {
-                op: OpType::GammaPoissonMarginalLogPmf,
+            let marginalized = Node::Computation {
+                computation: Expr::Marginalized(MarginalOp::GammaPoisson),
                 inputs: vec![x, alpha, beta_param],
             };
 
@@ -280,12 +296,20 @@ impl MarginalizationCompiler {
         let geometric = graph.get_node(geometric_node)?;
 
         if let (
-            Node::Operation {
-                op: OpType::BetaLogPdf,
+            Node::Computation {
+                computation:
+                    Expr::LogDensity {
+                        kind: DistributionKind::Beta,
+                        ..
+                    },
                 inputs: beta_inputs,
             },
-            Node::Operation {
-                op: OpType::GeometricLogPmf,
+            Node::Computation {
+                computation:
+                    Expr::LogDensity {
+                        kind: DistributionKind::Geometric,
+                        ..
+                    },
                 inputs: geometric_inputs,
             },
         ) = (beta, geometric)
@@ -297,8 +321,8 @@ impl MarginalizationCompiler {
             let beta_param = beta_inputs[2];
 
             // Create marginalized distribution
-            let marginalized = Node::Operation {
-                op: OpType::BetaGeometricLogPmf,
+            let marginalized = Node::Computation {
+                computation: Expr::Marginalized(MarginalOp::BetaGeometric),
                 inputs: vec![x, alpha, beta_param],
             };
 
@@ -322,11 +346,11 @@ impl MarginalizationCompiler {
         let normal = graph.get_node(normal_node)?;
 
         if let (
-            Node::Operation {
+            Node::Computation {
                 op: OpType::InverseGammaLogPdf,
                 inputs: ig_inputs,
             },
-            Node::Operation {
+            Node::Computation {
                 op: OpType::NormalLogPdf,
                 inputs: normal_inputs,
             },
@@ -343,7 +367,7 @@ impl MarginalizationCompiler {
 
             // Create marginalized Student-t distribution
             // StudentT(x, α, μ, β) where the JIT compiler will compute df=2α and scale=√(β/α)
-            let marginalized = Node::Operation {
+            let marginalized = Node::Computation {
                 op: OpType::StudentTMarginalLogPdf,
                 inputs: vec![x, alpha, mu, beta],
             };
@@ -368,20 +392,20 @@ impl MarginalizationCompiler {
                 let discrete_node = graph.get_node(opportunity.discrete_node)?;
 
                 match discrete_node {
-                    Node::Operation {
+                    Node::Computation {
                         op: OpType::BernoulliLogPmf,
                         inputs,
                     } if inputs.len() >= 2 => {
                         // For Bernoulli marginalization: sum over x ∈ {0, 1}
                         // Create a marginalized Bernoulli node
-                        let marginalized = Node::Operation {
+                        let marginalized = Node::Computation {
                             op: OpType::BernoulliMarginalLogProb,
                             inputs: vec![inputs[1]], // Just the p parameter
                         };
                         Some(marginalized)
                     }
 
-                    Node::Operation {
+                    Node::Computation {
                         op: OpType::BinomialLogPmf,
                         inputs,
                     } if inputs.len() >= 3 => {
@@ -396,7 +420,7 @@ impl MarginalizationCompiler {
                             debug!("Creating enumeration-based marginalization for Binomial with n={}", n);
 
                             // Create an enumeration node that computes the marginal
-                            let marginalized = Node::Operation {
+                            let marginalized = Node::Computation {
                                 op: OpType::BinomialEnumerationMarginal,
                                 inputs: vec![inputs[1], inputs[2]], // n, p
                             };
@@ -406,7 +430,7 @@ impl MarginalizationCompiler {
                         }
                     }
 
-                    Node::Operation {
+                    Node::Computation {
                         op: OpType::CategoricalLogPmf,
                         inputs,
                     } if inputs.len() >= 2 => {
@@ -510,13 +534,13 @@ mod tests {
         let p = builder.add_parameter(0, Constraint::UnitInterval);
         let alpha = builder.add_constant(2.0);
         let beta_param = builder.add_constant(3.0);
-        let beta_dist = builder.add_operation(OpType::BetaLogPdf, vec![p, alpha, beta_param]);
+        let beta_dist = builder.add_expression(OpType::BetaLogPdf, vec![p, alpha, beta_param]);
         builder.mark_as_log_pdf_term(beta_dist);
 
         // Create Binomial(10, p) likelihood
         let x = builder.add_parameter(1, Constraint::Unconstrained);
         let n = builder.add_constant(10.0);
-        let binomial = builder.add_operation(OpType::BinomialLogPmf, vec![x, n, p]);
+        let binomial = builder.add_expression(OpType::BinomialLogPmf, vec![x, n, p]);
         builder.mark_as_log_pdf_term(binomial);
 
         let mut graph = builder.build().unwrap();
@@ -544,12 +568,12 @@ mod tests {
         let lambda = builder.add_parameter(0, Constraint::Positive);
         let alpha = builder.add_constant(2.0);
         let beta_param = builder.add_constant(0.5);
-        let gamma_dist = builder.add_operation(OpType::GammaLogPdf, vec![lambda, alpha, beta_param]);
+        let gamma_dist = builder.add_expression(OpType::GammaLogPdf, vec![lambda, alpha, beta_param]);
         builder.mark_as_log_pdf_term(gamma_dist);
 
         // Create Poisson(lambda) likelihood
         let x = builder.add_parameter(1, Constraint::Unconstrained);
-        let poisson = builder.add_operation(OpType::PoissonLogPmf, vec![x, lambda]);
+        let poisson = builder.add_expression(OpType::PoissonLogPmf, vec![x, lambda]);
         builder.mark_as_log_pdf_term(poisson);
 
         let mut graph = builder.build().unwrap();
@@ -577,16 +601,16 @@ mod tests {
         let p = builder.add_parameter(0, Constraint::UnitInterval);
         let alpha = builder.add_constant(2.0);
         let beta_param = builder.add_constant(3.0);
-        let beta_dist = builder.add_operation(OpType::BetaLogPdf, vec![p, alpha, beta_param]);
+        let beta_dist = builder.add_expression(OpType::BetaLogPdf, vec![p, alpha, beta_param]);
         builder.mark_as_log_pdf_term(beta_dist);
 
         let x1 = builder.add_parameter(1, Constraint::Unconstrained);
         let n = builder.add_constant(10.0);
-        let binomial1 = builder.add_operation(OpType::BinomialLogPmf, vec![x1, n, p]);
+        let binomial1 = builder.add_expression(OpType::BinomialLogPmf, vec![x1, n, p]);
         builder.mark_as_log_pdf_term(binomial1);
 
         let x2 = builder.add_parameter(2, Constraint::Unconstrained);
-        let binomial2 = builder.add_operation(OpType::BinomialLogPmf, vec![x2, n, p]);
+        let binomial2 = builder.add_expression(OpType::BinomialLogPmf, vec![x2, n, p]);
         builder.mark_as_log_pdf_term(binomial2);
 
         let mut graph = builder.build().unwrap();

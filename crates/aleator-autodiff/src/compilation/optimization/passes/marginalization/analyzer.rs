@@ -3,10 +3,14 @@
 //! This module identifies discrete variables in computation graphs and analyzes
 //! opportunities for analytical marginalization to enable proper HMC/NUTS sampling.
 
+use cranelift_codegen::gimli::write::Expression;
 use fxhash::{FxHashMap, FxHashSet};
 use tracing::debug;
 
-use crate::infrastructure::ir::{Graph, Node, NodeId, OpType};
+use crate::infrastructure::{
+    distributions::{BernoulliFamily, BinomialFamily, NormalFamily},
+    ir::{Expr, Graph, Node, NodeId},
+};
 
 /// Identifies discrete variables and analyzes marginalization opportunities.
 ///
@@ -172,10 +176,10 @@ impl DiscreteVariableAnalyzer {
     /// First pass: identify nodes that represent discrete distributions.
     fn identify_discrete_nodes(&mut self, graph: &Graph) {
         for (node_id, node) in graph.nodes() {
-            if let Node::Operation { op, .. } = node
-                && Self::is_discrete_distribution_op(op)
+            if let Node::Computation { computation, .. } = node
+                && Self::is_discrete_distribution_op(computation)
             {
-                debug!("Found discrete distribution node: {:?} ({:?})", node_id, op);
+                debug!("Found discrete distribution node: {:?} ({:?})", node_id, computation);
                 self.discrete_nodes.insert(node_id);
                 self.analysis_stats.discrete_nodes += 1;
             }
@@ -217,8 +221,8 @@ impl DiscreteVariableAnalyzer {
 
         // Also check continuous distributions for conjugate patterns (e.g., InverseGamma-Normal)
         for (node_id, node) in graph.nodes() {
-            if let Node::Operation {
-                op: OpType::NormalLogPdf,
+            if let Node::Computation {
+                expression: Expr::LogDensity { kind: NormalFamily, .. },
                 ..
             } = node
                 && let Some(pattern) = self.find_conjugate_pattern(node_id, graph)
@@ -260,7 +264,7 @@ impl DiscreteVariableAnalyzer {
     ) -> Option<MarginalizationOpportunity> {
         let node = graph.get_node(discrete_node)?;
 
-        if let Node::Operation { op, inputs } = node {
+        if let Node::Computation { expression, inputs } = node {
             // Check if any inputs are observed data - if so, don't marginalize
             for &input_id in inputs {
                 if graph.is_observed(input_id) {
@@ -279,7 +283,14 @@ impl DiscreteVariableAnalyzer {
                 return None;
             }
 
-            let (support_size, complexity) = self.analyze_discrete_distribution(op, inputs, graph);
+            // Convert computation to OpType for legacy analysis
+            let (support_size, complexity) = match expression.to_op_type() {
+                Some(op) => self.analyze_discrete_distribution(&op, inputs, graph),
+                None => {
+                    // Can't analyze non-OpType computations
+                    return None;
+                }
+            };
             let affected_nodes = self.find_affected_nodes(discrete_node, graph);
 
             // Track dependencies
@@ -303,17 +314,21 @@ impl DiscreteVariableAnalyzer {
     /// Analyze the complexity of marginalizing a discrete distribution.
     fn analyze_discrete_distribution(
         &self,
-        op: &OpType,
+        expr: &Expression,
         inputs: &[NodeId],
         graph: &Graph,
     ) -> (Option<usize>, MarginalizationComplexity) {
-        match op {
-            OpType::BernoulliLogPmf => {
+        match expr {
+            Expr::LogDensity {
+                kind: BernoulliFamily, ..
+            } => {
                 // Bernoulli: support size = 2, always trivial to marginalize
                 (Some(2), MarginalizationComplexity::Trivial)
             }
 
-            OpType::BinomialLogPmf => {
+            Expr::LogDensity {
+                kind: BinomialFamily, ..
+            } => {
                 // Binomial: support size = n+1, complexity depends on n
                 if let Some(support_size) = self.estimate_binomial_support_size(inputs, graph) {
                     let complexity = if support_size <= 10 {
@@ -430,126 +445,130 @@ impl DiscreteVariableAnalyzer {
 
     /// Try to find a conjugate pattern for a distribution.
     fn find_conjugate_pattern(&self, node_id: NodeId, graph: &Graph) -> Option<ConjugatePattern> {
-        if let Some(Node::Operation { op, inputs }) = graph.get_node(node_id) {
-            match op {
-                OpType::BinomialLogPmf => {
-                    // Check if the observation (first input) is observed data
-                    if !inputs.is_empty() && graph.is_observed(inputs[0]) {
-                        tracing::debug!(
-                            "Binomial node {:?} has observed data {:?}, not creating conjugate pattern",
-                            node_id,
-                            inputs[0]
-                        );
-                        return None;
-                    }
-
-                    // Look for Beta prior on the probability parameter
-                    if inputs.len() >= 3 {
-                        let p_param = inputs[2]; // binomial(x, n, p)
-                        if let Some(beta_node) = self.find_beta_prior(p_param, graph) {
-                            return Some(ConjugatePattern::BetaBinomial {
-                                beta_node,
-                                binomial_node: node_id,
-                            });
+        if let Some(Node::Computation { computation, inputs }) = graph.get_node(node_id) {
+            // Convert computation back to OpType for pattern matching
+            if let Some(op) = computation.to_op_type() {
+                match op {
+                    OpType::BinomialLogPmf => {
+                        // Check if the observation (first input) is observed data
+                        if !inputs.is_empty() && graph.is_observed(inputs[0]) {
+                            tracing::debug!(
+                                "Binomial node {:?} has observed data {:?}, not creating conjugate pattern",
+                                node_id,
+                                inputs[0]
+                            );
+                            return None;
                         }
-                    }
-                }
 
-                OpType::PoissonLogPmf => {
-                    // Check if the observation (first input) is observed data
-                    if !inputs.is_empty() && graph.is_observed(inputs[0]) {
-                        tracing::debug!(
-                            "Poisson node {:?} has observed data {:?}, not creating conjugate pattern",
-                            node_id,
-                            inputs[0]
-                        );
-                        return None;
-                    }
-
-                    // Look for Gamma prior on the lambda parameter
-                    if inputs.len() >= 2 {
-                        let lambda_param = inputs[1]; // poisson(x, lambda)
-                        if let Some(gamma_node) = self.find_gamma_prior(lambda_param, graph) {
-                            return Some(ConjugatePattern::GammaPoisson {
-                                gamma_node,
-                                poisson_node: node_id,
-                            });
-                        }
-                    }
-                }
-
-                OpType::NormalLogPdf => {
-                    // Check if the observation (first input) is observed data
-                    if !inputs.is_empty() && graph.is_observed(inputs[0]) {
-                        tracing::debug!(
-                            "Normal node {:?} has observed data {:?}, not creating InverseGamma-Normal conjugate pattern",
-                            node_id,
-                            inputs[0]
-                        );
-                        return None;
-                    }
-
-                    // Look for InverseGamma prior on the variance parameter
-                    // Normal(x, mean, std) where std = sqrt(variance)
-                    if inputs.len() >= 3 {
-                        let std_param = inputs[2]; // normal(x, mean, std)
-                        // Check if std comes from a sqrt operation
-                        if let Some(Node::Operation {
-                            op: OpType::Sqrt,
-                            inputs: sqrt_inputs,
-                        }) = graph.get_node(std_param)
-                            && !sqrt_inputs.is_empty()
-                        {
-                            let variance_param = sqrt_inputs[0];
-                            if let Some(inverse_gamma_node) = self.find_inverse_gamma_prior(variance_param, graph) {
-                                return Some(ConjugatePattern::InverseGammaNormal {
-                                    inverse_gamma_node,
-                                    normal_node: node_id,
+                        // Look for Beta prior on the probability parameter
+                        if inputs.len() >= 3 {
+                            let p_param = inputs[2]; // binomial(x, n, p)
+                            if let Some(beta_node) = self.find_beta_prior(p_param, graph) {
+                                return Some(ConjugatePattern::BetaBinomial {
+                                    beta_node,
+                                    binomial_node: node_id,
                                 });
                             }
                         }
                     }
-                }
 
-                OpType::CategoricalLogPmf => {
-                    // Check if the observation is observed data
-                    if !inputs.is_empty() && graph.is_observed(inputs[0]) {
-                        tracing::debug!(
-                            "Categorical node {:?} has observed data, not creating conjugate pattern",
-                            node_id
-                        );
-                        return None;
-                    }
+                    OpType::PoissonLogPmf => {
+                        // Check if the observation (first input) is observed data
+                        if !inputs.is_empty() && graph.is_observed(inputs[0]) {
+                            tracing::debug!(
+                                "Poisson node {:?} has observed data {:?}, not creating conjugate pattern",
+                                node_id,
+                                inputs[0]
+                            );
+                            return None;
+                        }
 
-                    // Look for Dirichlet prior on probability vector
-                    // This is more complex as it involves vector parameters
-                    // For now, skip this pattern
-                }
-
-                OpType::GeometricLogPmf => {
-                    // Check if the observation is observed data
-                    if !inputs.is_empty() && graph.is_observed(inputs[0]) {
-                        tracing::debug!(
-                            "Geometric node {:?} has observed data, not creating conjugate pattern",
-                            node_id
-                        );
-                        return None;
-                    }
-
-                    // Look for Beta prior on the probability parameter
-                    if inputs.len() >= 2 {
-                        let p_param = inputs[1]; // geometric(x, p)
-                        if let Some(beta_node) = self.find_beta_prior(p_param, graph) {
-                            return Some(ConjugatePattern::BetaGeometric {
-                                beta_node,
-                                geometric_node: node_id,
-                            });
+                        // Look for Gamma prior on the lambda parameter
+                        if inputs.len() >= 2 {
+                            let lambda_param = inputs[1]; // poisson(x, lambda)
+                            if let Some(gamma_node) = self.find_gamma_prior(lambda_param, graph) {
+                                return Some(ConjugatePattern::GammaPoisson {
+                                    gamma_node,
+                                    poisson_node: node_id,
+                                });
+                            }
                         }
                     }
-                }
 
-                _ => {}
-            }
+                    OpType::NormalLogPdf => {
+                        // Check if the observation (first input) is observed data
+                        if !inputs.is_empty() && graph.is_observed(inputs[0]) {
+                            tracing::debug!(
+                                "Normal node {:?} has observed data {:?}, not creating InverseGamma-Normal conjugate pattern",
+                                node_id,
+                                inputs[0]
+                            );
+                            return None;
+                        }
+
+                        // Look for InverseGamma prior on the variance parameter
+                        // Normal(x, mean, std) where std = sqrt(variance)
+                        if inputs.len() >= 3 {
+                            let std_param = inputs[2]; // normal(x, mean, std)
+                            // Check if std comes from a sqrt operation
+                            if let Some(Node::Computation {
+                                computation:
+                                    crate::infrastructure::ir::Expr::Math(crate::infrastructure::ir::MathOp::Sqrt),
+                                inputs: sqrt_inputs,
+                            }) = graph.get_node(std_param)
+                                && !sqrt_inputs.is_empty()
+                            {
+                                let variance_param = sqrt_inputs[0];
+                                if let Some(inverse_gamma_node) = self.find_inverse_gamma_prior(variance_param, graph) {
+                                    return Some(ConjugatePattern::InverseGammaNormal {
+                                        inverse_gamma_node,
+                                        normal_node: node_id,
+                                    });
+                                }
+                            }
+                        }
+                    }
+
+                    OpType::CategoricalLogPmf => {
+                        // Check if the observation is observed data
+                        if !inputs.is_empty() && graph.is_observed(inputs[0]) {
+                            tracing::debug!(
+                                "Categorical node {:?} has observed data, not creating conjugate pattern",
+                                node_id
+                            );
+                            return None;
+                        }
+
+                        // Look for Dirichlet prior on probability vector
+                        // This is more complex as it involves vector parameters
+                        // For now, skip this pattern
+                    }
+
+                    OpType::GeometricLogPmf => {
+                        // Check if the observation is observed data
+                        if !inputs.is_empty() && graph.is_observed(inputs[0]) {
+                            tracing::debug!(
+                                "Geometric node {:?} has observed data, not creating conjugate pattern",
+                                node_id
+                            );
+                            return None;
+                        }
+
+                        // Look for Beta prior on the probability parameter
+                        if inputs.len() >= 2 {
+                            let p_param = inputs[1]; // geometric(x, p)
+                            if let Some(beta_node) = self.find_beta_prior(p_param, graph) {
+                                return Some(ConjugatePattern::BetaGeometric {
+                                    beta_node,
+                                    geometric_node: node_id,
+                                });
+                            }
+                        }
+                    }
+
+                    _ => {}
+                }
+            } // Close the if let Some(op) block
         }
 
         None
@@ -578,8 +597,8 @@ impl DiscreteVariableAnalyzer {
         // Look for distributions where param_node is the first input (the sampled variable)
         // This represents p ~ Distribution(params)
         for (node_id, node) in graph.nodes() {
-            if let Node::Operation { op, inputs } = node
-                && op == target_op
+            if let Node::Computation { computation, inputs } = node
+                && computation.to_op_type() == Some(target_op.clone())
                 && !inputs.is_empty()
                 && inputs[0] == param_node
             {
@@ -637,7 +656,7 @@ impl DiscreteVariableAnalyzer {
         }
 
         // Don't marginalize if it's the first input (observation) to a distribution
-        if let Some(Node::Operation { inputs, .. }) = graph.get_node(node_id) {
+        if let Some(Node::Computation { inputs, .. }) = graph.get_node(node_id) {
             for &input_id in inputs {
                 if graph.is_observed(input_id) {
                     tracing::debug!(
@@ -653,18 +672,38 @@ impl DiscreteVariableAnalyzer {
         true
     }
 
-    /// Check if an operation represents a discrete distribution.
-    fn is_discrete_distribution_op(op: &OpType) -> bool {
+    /// Check if a computation represents a discrete distribution.
+    fn is_discrete_distribution_op(computation: &crate::infrastructure::ir::Expr) -> bool {
+        use crate::infrastructure::distributions::DistributionKind;
+        use crate::infrastructure::ir::Expr;
+
         matches!(
-            op,
-            OpType::BernoulliLogPmf
-                | OpType::BinomialLogPmf
-                | OpType::CategoricalLogPmf
-                | OpType::DiscreteUniformLogPmf
-                | OpType::GeometricLogPmf
-                | OpType::NegativeBinomialLogPmf
-                | OpType::PoissonLogPmf
-                | OpType::MultinomialLogPmf
+            computation,
+            Expr::LogDensity {
+                kind: DistributionKind::Bernoulli,
+                ..
+            } | Expr::LogDensity {
+                kind: DistributionKind::Binomial,
+                ..
+            } | Expr::LogDensity {
+                kind: DistributionKind::Categorical,
+                ..
+            } | Expr::LogDensity {
+                kind: DistributionKind::DiscreteUniform,
+                ..
+            } | Expr::LogDensity {
+                kind: DistributionKind::Geometric,
+                ..
+            } | Expr::LogDensity {
+                kind: DistributionKind::NegativeBinomial,
+                ..
+            } | Expr::LogDensity {
+                kind: DistributionKind::Poisson,
+                ..
+            } | Expr::LogDensity {
+                kind: DistributionKind::Multinomial,
+                ..
+            }
         )
     }
 }
@@ -686,7 +725,7 @@ mod tests {
 
         let x = builder.add_parameter(0, Constraint::Unconstrained);
         let p = builder.add_parameter(1, Constraint::UnitInterval);
-        let bernoulli = builder.add_operation(OpType::BernoulliLogPmf, vec![x, p]);
+        let bernoulli = builder.add_expression(OpType::BernoulliLogPmf, vec![x, p]);
         builder.mark_as_log_pdf_term(bernoulli);
 
         let graph = builder.build().unwrap();
@@ -709,13 +748,13 @@ mod tests {
         let lambda = builder.add_parameter(0, Constraint::Positive);
         let alpha = builder.add_constant(2.0);
         let beta = builder.add_constant(1.0);
-        let gamma_pdf = builder.add_operation(OpType::GammaLogPdf, vec![lambda, alpha, beta]);
+        let gamma_pdf = builder.add_expression(OpType::GammaLogPdf, vec![lambda, alpha, beta]);
         builder.mark_as_log_pdf_term(gamma_pdf);
 
         // Observed data: x ~ Poisson(λ)
         let observed_value = builder.add_constant(5.0);
         builder.mark_as_observed(observed_value); // Mark as observed!
-        let poisson_pmf = builder.add_operation(OpType::PoissonLogPmf, vec![observed_value, lambda]);
+        let poisson_pmf = builder.add_expression(OpType::PoissonLogPmf, vec![observed_value, lambda]);
         builder.mark_as_log_pdf_term(poisson_pmf);
 
         let graph = builder.build().unwrap();
@@ -736,12 +775,12 @@ mod tests {
         let lambda = builder.add_parameter(0, Constraint::Positive);
         let alpha = builder.add_constant(2.0);
         let beta = builder.add_constant(1.0);
-        let gamma_pdf = builder.add_operation(OpType::GammaLogPdf, vec![lambda, alpha, beta]);
+        let gamma_pdf = builder.add_expression(OpType::GammaLogPdf, vec![lambda, alpha, beta]);
         builder.mark_as_log_pdf_term(gamma_pdf);
 
         // Latent variable: z ~ Poisson(λ)
         let z = builder.add_parameter(1, Constraint::Unconstrained); // Latent, not observed
-        let poisson_pmf = builder.add_operation(OpType::PoissonLogPmf, vec![z, lambda]);
+        let poisson_pmf = builder.add_expression(OpType::PoissonLogPmf, vec![z, lambda]);
         builder.mark_as_log_pdf_term(poisson_pmf);
 
         let graph = builder.build().unwrap();
@@ -760,7 +799,7 @@ mod tests {
         let x = builder.add_parameter(0, Constraint::Unconstrained);
         let n = builder.add_constant(5.0);
         let p = builder.add_parameter(1, Constraint::UnitInterval);
-        let binomial = builder.add_operation(OpType::BinomialLogPmf, vec![x, n, p]);
+        let binomial = builder.add_expression(OpType::BinomialLogPmf, vec![x, n, p]);
         builder.mark_as_log_pdf_term(binomial);
 
         let graph = builder.build().unwrap();
@@ -781,13 +820,13 @@ mod tests {
         let alpha = builder.add_constant(2.0);
         let beta_param = builder.add_constant(3.0);
         let p = builder.add_parameter(0, Constraint::UnitInterval);
-        let beta_dist = builder.add_operation(OpType::BetaLogPdf, vec![p, alpha, beta_param]);
+        let beta_dist = builder.add_expression(OpType::BetaLogPdf, vec![p, alpha, beta_param]);
         builder.mark_as_log_pdf_term(beta_dist);
 
         // Create Binomial likelihood
         let x = builder.add_parameter(1, Constraint::Unconstrained);
         let n = builder.add_constant(10.0);
-        let binomial = builder.add_operation(OpType::BinomialLogPmf, vec![x, n, p]);
+        let binomial = builder.add_expression(OpType::BinomialLogPmf, vec![x, n, p]);
         builder.mark_as_log_pdf_term(binomial);
 
         let graph = builder.build().unwrap();
@@ -816,7 +855,7 @@ mod tests {
 
         let x = builder.add_parameter(0, Constraint::Unconstrained);
         let lambda = builder.add_parameter(1, Constraint::Positive);
-        let poisson = builder.add_operation(OpType::PoissonLogPmf, vec![x, lambda]);
+        let poisson = builder.add_expression(OpType::PoissonLogPmf, vec![x, lambda]);
         builder.mark_as_log_pdf_term(poisson);
 
         let graph = builder.build().unwrap();

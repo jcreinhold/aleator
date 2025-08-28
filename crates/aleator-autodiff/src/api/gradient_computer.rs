@@ -4,8 +4,8 @@
 //! of probabilistic programs using automatic differentiation.
 
 use super::{AutodiffError, CompilerConfig, ComputationResult, GradientContext};
-use crate::compilation::optimizer::OptimizerConfig;
-use crate::compilation::{CompilationGraph, GraphOptimizer};
+use crate::compilation::CompilationGraph;
+use crate::compilation::optimization::graph_optimizer::GraphOptimizer;
 use crate::infrastructure::ir::Graph;
 use crate::infrastructure::signature::ModelSignature;
 use aleator_core::Program;

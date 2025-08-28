@@ -6,7 +6,7 @@
 use cranelift::prelude::*;
 use fxhash::FxHashMap;
 
-use crate::distributions::CauchyFamily;
+use crate::infrastructure::distributions::CauchyFamily;
 use crate::infrastructure::ir::NodeId;
 use crate::jit::ir_compiler::distributions::{DistributionPartials, IRDistribution, emit_log_approx};
 use crate::jit::ir_compiler::reverse_mode::accumulate::{accumulate_gradient, emit_chain_rule_product};

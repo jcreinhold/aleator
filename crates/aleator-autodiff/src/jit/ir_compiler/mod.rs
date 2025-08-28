@@ -482,12 +482,12 @@ impl IrCraneliftCompiler {
                     let value = builder.ins().f64const(*val);
                     forward_computation_values.insert(node_id, value);
                 }
-                Some(Node::Operation { op, inputs }) => {
-                    trace!("Processing operation: {:?} with inputs {:?}", op, inputs);
+                Some(Node::Computation { expression, inputs }) => {
+                    trace!("Processing operation: {:?} with inputs {:?}", expression, inputs);
                     let value = emit_operation(
                         graph,
                         &mut builder,
-                        op,
+                        expression,
                         inputs,
                         &forward_computation_values,
                         &constrained_values,

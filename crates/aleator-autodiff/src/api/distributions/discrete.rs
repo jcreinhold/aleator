@@ -2,7 +2,7 @@
 
 use super::{DistInfo, ValueDistribution};
 use crate::api::values::TrackedValue;
-use crate::distributions::{
+use crate::infrastructure::distributions::{
     BernoulliFamily, BinomialFamily, CategoricalFamily, DiscreteUniformFamily, GeometricFamily, NegativeBinomialFamily,
     PoissonFamily,
 };

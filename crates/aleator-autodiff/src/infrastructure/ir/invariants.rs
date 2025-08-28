@@ -109,7 +109,7 @@ mod tests {
         let mut builder = GraphBuilder::new();
         let x = builder.add_parameter(0, Constraint::Unconstrained);
         let y = builder.add_parameter(1, Constraint::Unconstrained);
-        let sum = builder.add_operation(OpType::Add, vec![x, y]);
+        let sum = builder.add_expression(OpType::Add, vec![x, y]);
         builder.mark_as_direct_output(sum);
 
         let graph = builder.build().unwrap();

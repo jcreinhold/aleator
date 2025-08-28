@@ -13,7 +13,7 @@
 //! - **Zero overhead**: In execution mode, operations compile to simple f64 math
 
 use crate::api::values::TrackedValue;
-use crate::distributions::{DistributionFamily, DistributionKind};
+use crate::infrastructure::distributions::{DistributionFamily, DistributionKind};
 use fastrand::Rng;
 
 pub mod continuous;

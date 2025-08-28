@@ -7,8 +7,8 @@ use fxhash::FxHasher;
 use std::hash::{Hash, Hasher};
 
 use crate::api::config::OptLevel;
-use crate::distributions::DistributionKind;
-use crate::infrastructure::ir::{Constraint, Graph, Node, OpType};
+use crate::infrastructure::distributions::DistributionKind;
+use crate::infrastructure::ir::{Constraint, Expr, Graph, Node, OpType};
 
 // Note: DistributionType enum has been removed and replaced with DistributionKind
 // from the unified distribution system. This ensures a single source of truth
@@ -83,14 +83,21 @@ impl ModelSignature {
                         "const".hash(&mut hasher);
                         value.to_bits().hash(&mut hasher);
                     }
-                    Node::Operation { op, inputs } => {
+                    Node::Computation { expression, inputs } => {
                         // Hash operation type
                         "op".hash(&mut hasher);
-                        hash_op_type(op, &mut hasher);
+                        // Convert computation to OpType for hashing
+                        if let Some(op) = expression.to_op_type() {
+                            hash_op_type(&op, &mut hasher);
 
-                        // Track distributions
-                        if let Some(dist_type) = op_to_distribution(op) {
-                            distributions.push(dist_type);
+                            // Track distributions
+                            if let Some(dist_type) = op_to_distribution(&op) {
+                                distributions.push(dist_type);
+                            }
+                        } else {
+                            // Hash computation directly if it doesn't map to OpType
+                            "computation".hash(&mut hasher);
+                            std::mem::discriminant(expression).hash(&mut hasher);
                         }
 
                         // Hash input connections
@@ -301,7 +308,7 @@ mod tests {
         // Build a simple graph: y = x * 2
         let x = builder.add_parameter(0, Constraint::Positive);
         let c = builder.add_constant(2.0);
-        let y = builder.add_operation(OpType::Mul, vec![x, c]);
+        let y = builder.add_expression(OpType::Mul, vec![x, c]);
         builder.mark_as_direct_output(y);
 
         let graph = builder.build().unwrap();
@@ -318,14 +325,14 @@ mod tests {
         let mut builder1 = GraphBuilder::new();
         let x1 = builder1.add_parameter(0, Constraint::Unconstrained);
         let c1 = builder1.add_constant(2.0);
-        let y1 = builder1.add_operation(OpType::Add, vec![x1, c1]);
+        let y1 = builder1.add_expression(OpType::Add, vec![x1, c1]);
         builder1.mark_as_direct_output(y1);
         let graph1 = builder1.build().unwrap();
 
         let mut builder2 = GraphBuilder::new();
         let x2 = builder2.add_parameter(0, Constraint::Unconstrained);
         let c2 = builder2.add_constant(2.0);
-        let y2 = builder2.add_operation(OpType::Add, vec![x2, c2]);
+        let y2 = builder2.add_expression(OpType::Add, vec![x2, c2]);
         builder2.mark_as_direct_output(y2);
         let graph2 = builder2.build().unwrap();
 
@@ -340,14 +347,14 @@ mod tests {
         let mut builder1 = GraphBuilder::new();
         let x1 = builder1.add_parameter(0, Constraint::Unconstrained);
         let c1 = builder1.add_constant(2.0);
-        let y1 = builder1.add_operation(OpType::Add, vec![x1, c1]);
+        let y1 = builder1.add_expression(OpType::Add, vec![x1, c1]);
         builder1.mark_as_direct_output(y1);
         let graph1 = builder1.build().unwrap();
 
         let mut builder2 = GraphBuilder::new();
         let x2 = builder2.add_parameter(0, Constraint::Unconstrained);
         let c2 = builder2.add_constant(2.0);
-        let y2 = builder2.add_operation(OpType::Mul, vec![x2, c2]); // Different operation
+        let y2 = builder2.add_expression(OpType::Mul, vec![x2, c2]); // Different operation
         builder2.mark_as_direct_output(y2);
         let graph2 = builder2.build().unwrap();
 

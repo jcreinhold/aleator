@@ -3,8 +3,8 @@
 //! This module contains the actual compression logic for transforming
 //! groups of IID observations into sufficient statistics.
 
-use crate::distributions::DistributionKind;
-use crate::infrastructure::ir::{ComputationPattern, Graph, Node, NodeId, OpType};
+use crate::infrastructure::distributions::DistributionKind;
+use crate::infrastructure::ir::{ComputationPattern, Expr, Graph, MathOp, Node, NodeId, OpType};
 use fxhash::FxHashSet;
 
 /// Compress Normal observations using sample mean.
@@ -28,8 +28,8 @@ pub fn compress_normal_observations(graph: &mut Graph, params: &[NodeId], observ
     let new_std = graph.next_node_id();
     graph.add_node(
         new_std,
-        Node::Operation {
-            op: OpType::Div,
+        Node::Computation {
+            expression: Expr::Math(MathOp::Div),
             inputs: vec![std_param, sqrt_n_id],
         },
     );
@@ -98,8 +98,8 @@ pub fn compress_poisson_observations(graph: &mut Graph, params: &[NodeId], obser
     let n_rate = graph.next_node_id();
     graph.add_node(
         n_rate,
-        Node::Operation {
-            op: OpType::Mul,
+        Node::Computation {
+            expression: Expr::Math(MathOp::Mul),
             inputs: vec![n_id, rate_param],
         },
     );
@@ -191,8 +191,8 @@ pub fn compress_binomial_observations(graph: &mut Graph, params: &[NodeId], obse
     let total_n = graph.next_node_id();
     graph.add_node(
         total_n,
-        Node::Operation {
-            op: OpType::Mul,
+        Node::Computation {
+            expression: Expr::Math(MathOp::Mul),
             inputs: vec![n_param, k_id],
         },
     );

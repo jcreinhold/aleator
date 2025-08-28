@@ -5,7 +5,7 @@
 
 use super::super::OptimizationPass;
 use super::transforms::apply_conjugate_transform;
-use crate::distributions::DistributionKind;
+use crate::infrastructure::distributions::DistributionKind;
 use crate::infrastructure::ir::{Graph, Node, NodeId};
 
 /// Optimization pass that collapses conjugate prior-likelihood pairs.

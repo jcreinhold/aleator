@@ -59,7 +59,7 @@ fn compute_gamma_sufficient_stats(
     (sum_x, sum_log_x)
 }
 
-use crate::infrastructure::ir::{Graph, NodeId, OpType};
+use crate::infrastructure::ir::{Expr, Graph, NodeId, OpType};
 use crate::jit::ir_compiler::distributions::continuous::{
     Beta, Cauchy, ChiSquare, Exponential, FDistribution, Gamma, HalfCauchy, InverseGamma, Laplace, Logistic, Lognormal,
     Normal, StudentT, Uniform, Weibull,
@@ -90,7 +90,7 @@ use crate::jit::ir_compiler::math::{
 pub fn emit_operation(
     _graph: &Graph,
     builder: &mut FunctionBuilder,
-    op: &OpType,
+    expr: &Expr,
     inputs: &[NodeId],
     node_values: &FxHashMap<NodeId, Value>,
     _constrained_values: &FxHashMap<NodeId, Value>,
@@ -99,7 +99,7 @@ pub fn emit_operation(
     check_domains: bool,
     error_record_func: Option<FuncRef>,
 ) -> Value {
-    trace!("emit_operation called for {:?} with inputs {:?}", op, inputs);
+    trace!("emit_operation called for {:?} with inputs {:?}", expr, inputs);
 
     // Get input values
     let input_vals: Vec<Value> = inputs
@@ -108,7 +108,7 @@ pub fn emit_operation(
             node_values.get(&id).copied().unwrap_or_else(|| {
                 panic!(
                     "Processing op {:?}: Input node {:?} must be computed before use. Available nodes: {:?}",
-                    op,
+                    expr,
                     id,
                     node_values.keys().collect::<Vec<_>>()
                 )
@@ -116,7 +116,7 @@ pub fn emit_operation(
         })
         .collect();
 
-    match op {
+    match expr {
         // Unary operations
         OpType::Neg => builder.ins().fneg(input_vals[0]),
         OpType::Exp => emit_exp_approx(builder, input_vals[0]),
@@ -124,7 +124,7 @@ pub fn emit_operation(
             // Check domain and use result if domain checking is enabled
             if let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
                 builder,
-                op,
+                expr,
                 &input_vals,
                 check_domains,
                 error_record_func,
@@ -138,7 +138,7 @@ pub fn emit_operation(
             // Check domain and use result if domain checking is enabled
             if let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
                 builder,
-                op,
+                expr,
                 &input_vals,
                 check_domains,
                 error_record_func,
@@ -176,7 +176,7 @@ pub fn emit_operation(
             // Check domain and use result if domain checking is enabled
             if let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
                 builder,
-                op,
+                expr,
                 &input_vals,
                 check_domains,
                 error_record_func,
@@ -193,7 +193,7 @@ pub fn emit_operation(
             // Check domain and use result if domain checking is enabled
             if let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
                 builder,
-                op,
+                expr,
                 &input_vals,
                 check_domains,
                 error_record_func,
@@ -210,7 +210,7 @@ pub fn emit_operation(
             // Check domain and use result if domain checking is enabled
             if let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
                 builder,
-                op,
+                expr,
                 &input_vals,
                 check_domains,
                 error_record_func,
@@ -265,7 +265,7 @@ pub fn emit_operation(
             // Check domain and use result if domain checking is enabled
             if let Some(checked) = crate::jit::ir_compiler::domain_checks::emit_domain_check(
                 builder,
-                op,
+                expr,
                 &input_vals,
                 check_domains,
                 error_record_func,

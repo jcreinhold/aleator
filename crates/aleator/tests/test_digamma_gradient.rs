@@ -29,7 +29,7 @@ fn test_digamma_gradient_correctness() {
         // Build computation graph for direct digamma(x) function
         let mut builder = GraphBuilder::new();
         let x_node = builder.add_parameter(0, Constraint::Unconstrained);
-        let digamma_x = builder.add_operation(OpType::Digamma, vec![x_node]);
+        let digamma_x = builder.add_expression(OpType::Digamma, vec![x_node]);
 
         // Set as direct function output (no probability wrapper)
         builder.mark_as_direct_output(digamma_x);
@@ -100,8 +100,8 @@ fn test_digamma_chain_rule() {
     // Build computation graph for digamma(x²)
     let mut builder = GraphBuilder::new();
     let x_node = builder.add_parameter(0, Constraint::Unconstrained);
-    let x_squared = builder.add_operation(OpType::Mul, vec![x_node, x_node]);
-    let digamma_x_squared = builder.add_operation(OpType::Digamma, vec![x_squared]);
+    let x_squared = builder.add_expression(OpType::Mul, vec![x_node, x_node]);
+    let digamma_x_squared = builder.add_expression(OpType::Digamma, vec![x_squared]);
 
     builder.mark_as_direct_output(digamma_x_squared);
 

@@ -2,7 +2,7 @@
 
 use super::{DistInfo, ValueDistribution};
 use crate::api::values::TrackedValue;
-use crate::distributions::{
+use crate::infrastructure::distributions::{
     BetaFamily, CauchyFamily, ChiSquareFamily, ExponentialFamily, FDistributionFamily, GammaFamily, HalfCauchyFamily,
     InverseGammaFamily, LaplaceFamily, LogisticFamily, LognormalFamily, NormalFamily, StudentTFamily, UniformFamily,
     WeibullFamily,

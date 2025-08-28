@@ -5,7 +5,7 @@
 
 use super::super::OptimizationPass;
 use super::compressor;
-use crate::distributions::DistributionKind;
+use crate::infrastructure::distributions::DistributionKind;
 use crate::infrastructure::ir::{Graph, Node, NodeId};
 use fxhash::FxHashMap;
 
@@ -201,7 +201,7 @@ impl SufficientStatsPass {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::distributions::DistributionKind;
+    use crate::infrastructure::distributions::DistributionKind;
     use crate::infrastructure::ir::{Constraint, GraphBuilder};
 
     #[test]

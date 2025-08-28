@@ -322,7 +322,7 @@ impl GradientContext {
                         TrackedValueImpl::Immediate(v) => builder.add_constant(v),
                         TrackedValueImpl::Node(id) => id,
                     };
-                    let result = builder.add_operation(OpType::Mul, vec![left_id, right_id]);
+                    let result = builder.add_expression(OpType::Mul, vec![left_id, right_id]);
                     Ok(TrackedValue::node(result))
                 } else {
                     Err(AutodiffError::Trace("No graph builder in recording mode".to_string()))
@@ -353,7 +353,7 @@ impl GradientContext {
                         TrackedValueImpl::Immediate(v) => builder.add_constant(v),
                         TrackedValueImpl::Node(id) => id,
                     };
-                    let result = builder.add_operation(OpType::Add, vec![left_id, right_id]);
+                    let result = builder.add_expression(OpType::Add, vec![left_id, right_id]);
                     Ok(TrackedValue::node(result))
                 } else {
                     Err(AutodiffError::Trace("No graph builder in recording mode".to_string()))
@@ -424,7 +424,7 @@ impl GradientContext {
                     let mut inputs = vec![value_id];
                     inputs.extend(param_nodes);
 
-                    let log_prob = builder.add_operation(logpdf_op, inputs);
+                    let log_prob = builder.add_expression(logpdf_op, inputs);
                     builder.mark_as_log_pdf_term(log_prob);
                     Ok(())
                 } else {
@@ -601,7 +601,7 @@ impl GradientContext {
             _ => {}
         }
 
-        let log_pdf = builder.add_operation(logpdf_op, inputs);
+        let log_pdf = builder.add_expression(logpdf_op, inputs);
         builder.mark_as_log_pdf_term(log_pdf);
 
         *param_counter += 1;
@@ -667,7 +667,7 @@ impl GradientContext {
         let mut op_inputs = vec![x_node];
         op_inputs.extend(inputs);
 
-        let log_pdf = builder.add_operation(logpdf_op, op_inputs);
+        let log_pdf = builder.add_expression(logpdf_op, op_inputs);
         builder.mark_as_log_pdf_term(log_pdf);
         Ok(())
     }
@@ -975,7 +975,7 @@ impl GradientContext {
                         let mut inputs = value_nodes;
                         inputs.extend(param_nodes);
 
-                        let batch_log_prob = builder.add_operation(batch_op, inputs);
+                        let batch_log_prob = builder.add_expression(batch_op, inputs);
                         builder.mark_as_log_pdf_term(batch_log_prob);
 
                         Ok(())
@@ -1020,7 +1020,7 @@ impl GradientContext {
                             let mut inputs = value_nodes;
                             inputs.extend(param_nodes);
 
-                            let batch_log_prob = builder.add_operation(batch_op, inputs);
+                            let batch_log_prob = builder.add_expression(batch_op, inputs);
                             builder.mark_as_log_pdf_term(batch_log_prob);
 
                             Ok(())
@@ -1082,12 +1082,12 @@ impl GradientContext {
                             // For immediate values, add as a constant contribution
                             // This will be included in the total log prob during graph evaluation
                             let const_node = builder.add_constant(val);
-                            builder.add_operation(OpType::Factor, vec![const_node]);
+                            builder.add_expression(OpType::Factor, vec![const_node]);
                         }
                         TrackedValueImpl::Node(id) => {
                             // For computed values, add the factor operation
                             // This preserves the gradient flow through the computation
-                            builder.add_operation(OpType::Factor, vec![id]);
+                            builder.add_expression(OpType::Factor, vec![id]);
                         }
                     }
                     Ok(())

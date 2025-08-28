@@ -152,17 +152,21 @@ impl GraphOptimizer {
         for (_, node) in graph.nodes() {
             match node {
                 Node::Parameter { .. } | Node::Constant(_) => {}
-                Node::Operation { op, .. } => {
+                Node::Computation { expression, .. } => {
                     // Only basic arithmetic is analytical
-                    use crate::infrastructure::ir::OpType;
-                    match op {
-                        OpType::Add
-                        | OpType::Sub
-                        | OpType::Mul
-                        | OpType::Div
-                        | OpType::Neg
-                        | OpType::Inv
-                        | OpType::Sqrt => continue,
+                    use crate::infrastructure::ir::{Expr, MathOp};
+                    match expression {
+                        Expr::Math(math_op) => match math_op {
+                            MathOp::Add
+                            | MathOp::Sub
+                            | MathOp::Mul
+                            | MathOp::Div
+                            | MathOp::Neg
+                            | MathOp::Inv
+                            | MathOp::Sqrt => continue,
+                            _ => return false,
+                        },
+                        // Non-math operations are not analytical
                         _ => return false,
                     }
                 }
@@ -189,7 +193,7 @@ impl Default for GraphOptimizer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::distributions::DistributionKind;
+    use crate::infrastructure::distributions::DistributionKind;
     use crate::infrastructure::ir::{Constraint, GraphBuilder};
 
     #[test]
@@ -198,7 +202,7 @@ mod tests {
 
         // Simple graph: param -> op -> output
         let p = builder.add_parameter(0, Constraint::Unconstrained);
-        let squared = builder.add_operation(crate::infrastructure::ir::OpType::Mul, vec![p, p]);
+        let squared = builder.add_expression(crate::infrastructure::ir::OpType::Mul, vec![p, p]);
         builder.mark_as_log_pdf_term(squared);
 
         let graph = builder.build().unwrap();
@@ -216,7 +220,7 @@ mod tests {
         // Analytical graph: just parameters and arithmetic
         let p1 = builder.add_parameter(0, Constraint::Unconstrained);
         let p2 = builder.add_parameter(1, Constraint::Unconstrained);
-        let sum = builder.add_operation(crate::infrastructure::ir::OpType::Add, vec![p1, p2]);
+        let sum = builder.add_expression(crate::infrastructure::ir::OpType::Add, vec![p1, p2]);
         builder.mark_as_direct_output(sum);
 
         let graph = builder.build().unwrap();

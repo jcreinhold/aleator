@@ -3,7 +3,7 @@
 //! This module provides validation for operations during JIT compilation
 //! to catch errors early and provide better error messages.
 
-use crate::infrastructure::ir::{Graph, Node, OpType};
+use crate::infrastructure::ir::{Expr, Graph, Node, OpType};
 use thiserror::Error;
 use tracing::{debug, warn};
 
@@ -33,8 +33,8 @@ pub fn validate_graph(graph: &Graph) -> Result<(), ValidationError> {
             Node::Parameter { .. } | Node::Constant(_) => {
                 // These are always valid
             }
-            Node::Operation { op, inputs } => {
-                validate_operation(op, inputs)?;
+            Node::Computation { expression, inputs } => {
+                validate_operation(expression, inputs)?;
             }
             Node::RandomVariable { .. } => {
                 // RandomVariable nodes are handled during optimization passes
@@ -49,10 +49,10 @@ pub fn validate_graph(graph: &Graph) -> Result<(), ValidationError> {
 }
 
 /// Validate a single operation.
-fn validate_operation(op: &OpType, inputs: &[crate::infrastructure::ir::NodeId]) -> Result<(), ValidationError> {
+fn validate_operation(expr: &Expr, inputs: &[crate::infrastructure::ir::NodeId]) -> Result<(), ValidationError> {
     // Batch operations have variable number of inputs
     let is_batch_op = matches!(
-        op,
+        expr,
         OpType::NormalBatchLogPdf
             | OpType::GammaBatchLogPdf
             | OpType::BetaBatchLogPdf
@@ -63,7 +63,7 @@ fn validate_operation(op: &OpType, inputs: &[crate::infrastructure::ir::NodeId])
     if is_batch_op {
         // Batch operations need at least 2-3 inputs (parameters + at least one value)
         #[allow(clippy::match_same_arms)]
-        let min_inputs = match op {
+        let min_inputs = match expr {
             OpType::NormalBatchLogPdf => 3,      // [values..., mean, std]
             OpType::GammaBatchLogPdf => 3,       // [values..., shape, rate]
             OpType::BetaBatchLogPdf => 3,        // [values..., alpha, beta]
@@ -95,9 +95,9 @@ fn validate_operation(op: &OpType, inputs: &[crate::infrastructure::ir::NodeId])
     }
 
     // Check if this is a supported operation
-    if !is_supported_operation(op) {
-        warn!("Unsupported operation type: {:?}", op);
-        return Err(ValidationError::UnsupportedOperation { op: op.clone() });
+    if !is_supported_operation(expr) {
+        warn!("Unsupported operation type: {:?}", expr);
+        return Err(ValidationError::UnsupportedOperation { op: expr.clone() });
     }
 
     Ok(())
@@ -172,9 +172,9 @@ mod tests {
 
         // Create a simple graph: y = exp(x) + 1
         let x = builder.add_parameter(0, crate::infrastructure::ir::Constraint::Unconstrained);
-        let exp_x = builder.add_operation(OpType::Exp, vec![x]);
+        let exp_x = builder.add_expression(OpType::Exp, vec![x]);
         let one = builder.add_constant(1.0);
-        let _y = builder.add_operation(OpType::Add, vec![exp_x, one]);
+        let _y = builder.add_expression(OpType::Add, vec![exp_x, one]);
 
         let graph = builder.build().unwrap();
 
@@ -194,7 +194,7 @@ mod tests {
         let _graph = builder.build().unwrap();
 
         // For this test, we'll validate a single operation directly
-        let result = validate_operation(&OpType::Add, &[NodeId(0)]);
+        let result = validate_operation(&Expr::Math(crate::infrastructure::ir::MathOp::Add), &[NodeId(0)]);
         assert!(result.is_err());
 
         if let Err(ValidationError::InvalidInputCount { op, expected, actual }) = result {

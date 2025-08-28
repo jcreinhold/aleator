@@ -3,8 +3,8 @@
 //! This module contains the actual transformation logic for updating
 //! parameters when collapsing conjugate prior-likelihood pairs.
 
-use crate::distributions::DistributionKind;
-use crate::infrastructure::ir::{Graph, Node, NodeId, OpType};
+use crate::infrastructure::distributions::DistributionKind;
+use crate::infrastructure::ir::{Expr, Graph, MathOp, Node, NodeId};
 
 /// Apply conjugate transformation to create analytical posterior.
 pub fn apply_conjugate_transform(graph: &mut Graph, prior_id: NodeId, likelihood_id: NodeId, observation: f64) -> bool {
@@ -294,8 +294,8 @@ pub fn add_nodes(graph: &mut Graph, a: NodeId, b: NodeId) -> NodeId {
     let id = graph.next_node_id();
     graph.add_node(
         id,
-        Node::Operation {
-            op: OpType::Add,
+        Node::Computation {
+            expression: Expr::Math(MathOp::Add),
             inputs: vec![a, b],
         },
     );
@@ -306,8 +306,8 @@ pub fn subtract_nodes(graph: &mut Graph, a: NodeId, b: NodeId) -> NodeId {
     let id = graph.next_node_id();
     graph.add_node(
         id,
-        Node::Operation {
-            op: OpType::Sub,
+        Node::Computation {
+            expression: Expr::Math(MathOp::Sub),
             inputs: vec![a, b],
         },
     );
@@ -318,8 +318,8 @@ pub fn multiply_nodes(graph: &mut Graph, a: NodeId, b: NodeId) -> NodeId {
     let id = graph.next_node_id();
     graph.add_node(
         id,
-        Node::Operation {
-            op: OpType::Mul,
+        Node::Computation {
+            expression: Expr::Math(MathOp::Mul),
             inputs: vec![a, b],
         },
     );
@@ -330,8 +330,8 @@ pub fn divide_nodes(graph: &mut Graph, a: NodeId, b: NodeId) -> NodeId {
     let id = graph.next_node_id();
     graph.add_node(
         id,
-        Node::Operation {
-            op: OpType::Div,
+        Node::Computation {
+            expression: Expr::Math(MathOp::Div),
             inputs: vec![a, b],
         },
     );
@@ -343,8 +343,8 @@ pub fn reciprocal_squared(graph: &mut Graph, node: NodeId) -> NodeId {
     let inv = graph.next_node_id();
     graph.add_node(
         inv,
-        Node::Operation {
-            op: OpType::Inv,
+        Node::Computation {
+            expression: Expr::Math(MathOp::Inv),
             inputs: vec![node],
         },
     );
@@ -352,8 +352,8 @@ pub fn reciprocal_squared(graph: &mut Graph, node: NodeId) -> NodeId {
     let squared = graph.next_node_id();
     graph.add_node(
         squared,
-        Node::Operation {
-            op: OpType::Mul,
+        Node::Computation {
+            expression: Expr::Math(MathOp::Mul),
             inputs: vec![inv, inv],
         },
     );
@@ -366,8 +366,8 @@ pub fn sqrt_reciprocal(graph: &mut Graph, node: NodeId) -> NodeId {
     let inv = graph.next_node_id();
     graph.add_node(
         inv,
-        Node::Operation {
-            op: OpType::Inv,
+        Node::Computation {
+            expression: Expr::Math(MathOp::Inv),
             inputs: vec![node],
         },
     );
@@ -375,8 +375,8 @@ pub fn sqrt_reciprocal(graph: &mut Graph, node: NodeId) -> NodeId {
     let sqrt = graph.next_node_id();
     graph.add_node(
         sqrt,
-        Node::Operation {
-            op: OpType::Sqrt,
+        Node::Computation {
+            expression: Expr::Math(MathOp::Sqrt),
             inputs: vec![inv],
         },
     );

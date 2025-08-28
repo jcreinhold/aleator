@@ -21,7 +21,7 @@
 use cranelift::prelude::*;
 use fxhash::FxHashMap;
 
-use crate::distributions::DistributionFamily;
+use crate::infrastructure::distributions::DistributionFamily;
 use crate::infrastructure::ir::NodeId;
 
 pub mod continuous;

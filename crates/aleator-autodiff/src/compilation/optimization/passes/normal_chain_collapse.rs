@@ -4,8 +4,8 @@
 //! using the convolution property.
 
 use super::OptimizationPass;
-use crate::distributions::DistributionKind;
-use crate::infrastructure::ir::{Graph, Node, NodeId, OpType};
+use crate::infrastructure::distributions::DistributionKind;
+use crate::infrastructure::ir::{Expr, Graph, MathOp, Node, NodeId};
 use fxhash::FxHashSet;
 
 /// Optimization pass that collapses chains of Normal distributions.
@@ -202,8 +202,8 @@ impl NormalChainCollapsePass {
                     let new_std = graph.next_node_id();
                     graph.add_node(
                         new_std,
-                        Node::Operation {
-                            op: OpType::Sqrt,
+                        Node::Computation {
+                            expression: Expr::Math(crate::infrastructure::ir::MathOp::Sqrt),
                             inputs: vec![total_var],
                         },
                     );
@@ -280,8 +280,8 @@ impl NormalChainCollapsePass {
         let var_id = graph.next_node_id();
         graph.add_node(
             var_id,
-            Node::Operation {
-                op: OpType::Mul,
+            Node::Computation {
+                expression: Expr::Math(MathOp::Mul),
                 inputs: vec![std, std],
             },
         );
@@ -293,8 +293,8 @@ impl NormalChainCollapsePass {
         let sum_id = graph.next_node_id();
         graph.add_node(
             sum_id,
-            Node::Operation {
-                op: OpType::Add,
+            Node::Computation {
+                expression: Expr::Math(MathOp::Add),
                 inputs: vec![var1, var2],
             },
         );
@@ -305,7 +305,7 @@ impl NormalChainCollapsePass {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::infrastructure::ir::{Constraint, GraphBuilder};
+    use crate::infrastructure::ir::{Constraint, Expr, GraphBuilder, MathOp, Node};
 
     #[test]
     fn test_normal_chain_collapse() {
@@ -432,7 +432,10 @@ mod tests {
                 // The std should be a computation node, not a constant
                 assert!(parameters.len() >= 2);
                 match graph.get_node(parameters[1]) {
-                    Some(Node::Operation { op: OpType::Sqrt, .. }) => {
+                    Some(Node::Computation {
+                        expression: Expr::Math(MathOp::Sqrt),
+                        ..
+                    }) => {
                         // Good - runtime computation of std
                     }
                     _ => panic!("Should have runtime computation for combined std"),

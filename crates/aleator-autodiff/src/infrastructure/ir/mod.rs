@@ -4,7 +4,7 @@
 //! by different differentiation slices, promoting consistency while
 //! allowing each slice to optimize for its specific needs.
 
-use crate::distributions::DistributionKind;
+use crate::infrastructure::distributions::DistributionKind;
 use fxhash::{FxHashMap, FxHashSet};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -12,6 +12,10 @@ use std::fmt;
 // Core types module
 mod types;
 pub use types::{Constraint, NodeId, OpType};
+
+// Hierarchical computation types
+mod expressions;
+pub use expressions::{Expr, MarginalOp, MathOp};
 
 // Invariant checking module
 pub mod invariants;
@@ -28,10 +32,11 @@ pub enum Node {
     },
     /// A constant value.
     Constant(f64),
-    /// An operation node.
-    Operation {
-        /// The operation type.
-        op: OpType,
+    /// A computation node.
+    /// Uses the hierarchical Computation type for better exhaustiveness checking.
+    Computation {
+        /// The computation to perform.
+        expression: Expr,
         /// Input node IDs.
         inputs: Vec<NodeId>,
     },
@@ -59,7 +64,7 @@ impl Node {
     /// Get the inputs of this node (empty for parameters and constants).
     pub fn inputs(&self) -> &[NodeId] {
         match self {
-            Self::Operation { inputs, .. } => inputs,
+            Self::Computation { inputs, .. } => inputs,
             Self::Constant { .. } | Self::Parameter { .. } | Self::RandomVariable { .. } => &[], // RandomVariable inputs are handled via distribution.inputs()
         }
     }
@@ -67,7 +72,7 @@ impl Node {
     /// Get all inputs including those from distributions.
     pub fn all_inputs(&self) -> Vec<NodeId> {
         match self {
-            Self::Operation { inputs, .. } => inputs.clone(),
+            Self::Computation { inputs, .. } => inputs.clone(),
             Self::RandomVariable { parameters, .. } => parameters.clone(),
             Self::Constant { .. } | Self::Parameter { .. } => vec![],
         }
@@ -205,37 +210,26 @@ impl Graph {
                     format!("const_{value:.3}")
                 }
             }
-            Node::Operation { op, inputs } => match op {
-                OpType::NormalLogPdf => {
-                    if inputs.len() == 3 {
-                        let x_name = self.get_debug_name(inputs[0]);
-                        let mean_name = self.get_debug_name(inputs[1]);
-                        let std_name = self.get_debug_name(inputs[2]);
-                        format!("normal_pdf({x_name}, {mean_name}, {std_name})")
-                    } else {
-                        format!("normal_pdf_{}", id.0)
+            Node::Computation { expression, .. } => match expression {
+                Expr::Math(math_op) => {
+                    use MathOp::*;
+                    match math_op {
+                        Add => format!("add_{}", id.0),
+                        Sub => format!("sub_{}", id.0),
+                        Mul => format!("mul_{}", id.0),
+                        Div => format!("div_{}", id.0),
+                        Neg => format!("neg_{}", id.0),
+                        Exp => format!("exp_{}", id.0),
+                        Log => format!("log_{}", id.0),
+                        Sin => format!("sin_{}", id.0),
+                        Cos => format!("cos_{}", id.0),
+                        _ => format!("{:?}_{}", math_op, id.0).to_lowercase(),
                     }
                 }
-                OpType::GammaLogPdf => {
-                    if inputs.len() == 3 {
-                        let x_name = self.get_debug_name(inputs[0]);
-                        let shape_name = self.get_debug_name(inputs[1]);
-                        let rate_name = self.get_debug_name(inputs[2]);
-                        format!("gamma_pdf({x_name}, {shape_name}, {rate_name})")
-                    } else {
-                        format!("gamma_pdf_{}", id.0)
-                    }
-                }
-                OpType::Add => format!("add_{}", id.0),
-                OpType::Sub => format!("sub_{}", id.0),
-                OpType::Mul => format!("mul_{}", id.0),
-                OpType::Div => format!("div_{}", id.0),
-                OpType::Neg => format!("neg_{}", id.0),
-                OpType::Exp => format!("exp_{}", id.0),
-                OpType::Log => format!("log_{}", id.0),
-                OpType::Sin => format!("sin_{}", id.0),
-                OpType::Cos => format!("cos_{}", id.0),
-                _ => format!("{:?}_{}", op, id.0).to_lowercase(),
+                Expr::LogDensity { kind, .. } => format!("{:?}_pdf_{}", kind, id.0).to_lowercase(),
+                Expr::BatchLogDensity { kind, .. } => format!("{:?}_batch_{}", kind, id.0).to_lowercase(),
+                Expr::Marginalized(marginal_op) => format!("{:?}_marginal_{}", marginal_op, id.0).to_lowercase(),
+                Expr::Factor(_) => format!("factor_{}", id.0),
             },
             Node::RandomVariable {
                 distribution_kind,
@@ -790,9 +784,11 @@ impl GraphBuilder {
     }
 
     /// Add an operation node.
-    pub fn add_operation(&mut self, op: OpType, inputs: Vec<NodeId>) -> NodeId {
+    /// Uses the old OpType for compatibility but converts to Computation internally.
+    pub fn add_expression(&mut self, op: OpType, inputs: Vec<NodeId>) -> NodeId {
         let id = self.next_id();
-        self.graph.add_node(id, Node::Operation { op, inputs });
+        let expression = Expr::from_op_type(op, &inputs);
+        self.graph.add_node(id, Node::Computation { expression, inputs });
         id
     }
 
@@ -893,7 +889,7 @@ mod tests {
 
         let x = builder.add_parameter(0, Constraint::Unconstrained);
         let c = builder.add_constant(2.0);
-        let y = builder.add_operation(OpType::Mul, vec![x, c]);
+        let y = builder.add_expression(OpType::Mul, vec![x, c]);
         builder.mark_as_direct_output(y);
 
         let graph = builder.build().unwrap();
@@ -907,8 +903,8 @@ mod tests {
 
         let a = builder.add_parameter(0, Constraint::Unconstrained);
         let b = builder.add_parameter(1, Constraint::Unconstrained);
-        let c = builder.add_operation(OpType::Add, vec![a, b]);
-        let d = builder.add_operation(OpType::Mul, vec![c, a]);
+        let c = builder.add_expression(OpType::Add, vec![a, b]);
+        let d = builder.add_expression(OpType::Mul, vec![c, a]);
         builder.mark_as_direct_output(d);
 
         let graph = builder.build().unwrap();
@@ -931,7 +927,7 @@ mod tests {
 
         let used = builder.add_parameter(0, Constraint::Unconstrained);
         let unused = builder.add_parameter(1, Constraint::Unconstrained);
-        let output = builder.add_operation(OpType::Exp, vec![used]);
+        let output = builder.add_expression(OpType::Exp, vec![used]);
         builder.mark_as_direct_output(output);
 
         let graph = builder.build().unwrap();
@@ -967,8 +963,8 @@ mod tests {
         );
         graph.add_node(
             c,
-            Node::Operation {
-                op: OpType::Add,
+            Node::Computation {
+                expression: Expr::Math(MathOp::Add),
                 inputs: vec![a, b],
             },
         );
@@ -1009,8 +1005,8 @@ mod tests {
         graph.add_node(b, Node::Constant(2.0));
         graph.add_node(
             c,
-            Node::Operation {
-                op: OpType::Add,
+            Node::Computation {
+                expression: Expr::Math(MathOp::Add),
                 inputs: vec![a, b],
             },
         );
@@ -1095,8 +1091,8 @@ mod tests {
         // Deliberately not adding b
         graph.add_node(
             c,
-            Node::Operation {
-                op: OpType::Add,
+            Node::Computation {
+                expression: Expr::Math(MathOp::Add),
                 inputs: vec![a, b],
             },
         );

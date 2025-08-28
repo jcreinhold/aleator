@@ -9,7 +9,7 @@ use cranelift::prelude::*;
 use fxhash::FxHashMap;
 
 use super::accumulate::accumulate_gradient_with_debug;
-use crate::infrastructure::ir::{Constraint, Graph, Node, NodeId, OpType};
+use crate::infrastructure::ir::{Constraint, Expr, Graph, Node, NodeId, OpType};
 use crate::jit::ir_compiler::distributions::IRDistribution;
 use crate::jit::ir_compiler::distributions::continuous::{
     Beta, Cauchy, ChiSquare, Exponential, FDistribution, Gamma, HalfCauchy, InverseGamma, Laplace, Logistic, Lognormal,
@@ -81,13 +81,13 @@ pub fn emit_backward_pass(
                             crate::infrastructure::ir::Node::Constant(val) => {
                                 format!("{debug_name} Constant({val})")
                             }
-                            crate::infrastructure::ir::Node::Operation { op, inputs } => {
+                            crate::infrastructure::ir::Node::Computation { computation, inputs } => {
                                 let input_names: Vec<String> =
                                     inputs.iter().map(|&id| graph.format_node_debug(id)).collect();
                                 format!(
                                     "{} Operation({:?}, inputs=[{}])",
                                     debug_name,
-                                    op,
+                                    computation,
                                     input_names.join(", ")
                                 )
                             }
@@ -107,7 +107,7 @@ pub fn emit_backward_pass(
                                 format!("Parameter(index={}, constraint={:?})", index, constraint)
                             }
                             crate::infrastructure::ir::Node::Constant(val) => format!("Constant({})", val),
-                            crate::infrastructure::ir::Node::Operation { op, inputs } => {
+                            crate::infrastructure::ir::Node::Computation { op, inputs } => {
                                 format!("Operation({:?}, inputs={:?})", op, inputs)
                             }
                             crate::infrastructure::ir::Node::RandomVariable {
@@ -196,10 +196,10 @@ pub fn emit_backward_pass(
                     // Constants have no gradient to propagate
                 }
 
-                Node::Operation { op, inputs } => {
+                Node::Computation { expression, inputs } => {
                     // Get input values for operations that need them
                     let input_vals: Vec<Value> =
-                        get_input_values(inputs, op, node_values, constrained_values, param_transforms);
+                        get_input_values(inputs, expression, node_values, constrained_values, param_transforms);
 
                     // Propagate gradients based on operation type
                     propagate_operation_gradients(
@@ -285,7 +285,7 @@ fn compute_parameter_gradient(
 /// Get input values for gradient computation.
 fn get_input_values(
     inputs: &[NodeId],
-    op: &OpType,
+    expr: &Expr,
     node_values: &FxHashMap<NodeId, Value>,
     constrained_values: &FxHashMap<NodeId, Value>,
     param_transforms: &FxHashMap<usize, Constraint>,
@@ -295,7 +295,7 @@ fn get_input_values(
         .map(|&id| {
             // For sample operations, use the same value selection as forward pass
             if matches!(
-                op,
+                expr,
                 OpType::GammaLogPdf | OpType::BetaLogPdf | OpType::NormalLogPdf | OpType::UniformLogPdf
             ) {
                 // Use constrained values for parameters, regular for others

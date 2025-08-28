@@ -340,7 +340,7 @@ impl TrackedValue {
                 THREAD_LOCAL_BUILDER.with(|tl| {
                     let mut tl_guard = tl.borrow_mut();
                     if let Some(ref mut builder) = tl_guard.as_mut() {
-                        let result_node = builder.add_operation(op.clone(), vec![input_node]);
+                        let result_node = builder.add_expression(op.clone(), vec![input_node]);
                         Self(TrackedValueImpl::Node(result_node))
                     } else {
                         panic!("GraphBuilder required for recording mode - ensure you're inside record_program()")
@@ -366,7 +366,7 @@ impl TrackedValue {
                 THREAD_LOCAL_BUILDER.with(|tl| {
                     let mut tl_guard = tl.borrow_mut();
                     if let Some(ref mut builder) = tl_guard.as_mut() {
-                        let result_node = builder.add_operation(op.clone(), vec![a, b]);
+                        let result_node = builder.add_expression(op.clone(), vec![a, b]);
                         Self(TrackedValueImpl::Node(result_node))
                     } else {
                         panic!("GraphBuilder required for recording mode - ensure you're inside record_program()")
@@ -380,7 +380,7 @@ impl TrackedValue {
                     let mut tl_guard = tl.borrow_mut();
                     if let Some(ref mut builder) = tl_guard.as_mut() {
                         let const_node = builder.add_constant(val);
-                        let result_node = builder.add_operation(op.clone(), vec![const_node, node]);
+                        let result_node = builder.add_expression(op.clone(), vec![const_node, node]);
                         Self(TrackedValueImpl::Node(result_node))
                     } else {
                         panic!("GraphBuilder required for mixed operations")
@@ -394,7 +394,7 @@ impl TrackedValue {
                     let mut tl_guard = tl.borrow_mut();
                     if let Some(ref mut builder) = tl_guard.as_mut() {
                         let const_node = builder.add_constant(val);
-                        let result_node = builder.add_operation(op.clone(), vec![node, const_node]);
+                        let result_node = builder.add_expression(op.clone(), vec![node, const_node]);
                         Self(TrackedValueImpl::Node(result_node))
                     } else {
                         panic!("GraphBuilder required for mixed operations")
@@ -418,7 +418,7 @@ impl TrackedValue {
                 THREAD_LOCAL_BUILDER.with(|tl| {
                     let mut tl_guard = tl.borrow_mut();
                     if let Some(ref mut builder) = tl_guard.as_mut() {
-                        let result_node = builder.add_operation(op.clone(), vec![a, b, c]);
+                        let result_node = builder.add_expression(op.clone(), vec![a, b, c]);
                         Self(TrackedValueImpl::Node(result_node))
                     } else {
                         panic!("GraphBuilder required for recording mode - ensure you're inside record_program()")

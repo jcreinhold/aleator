@@ -7,7 +7,7 @@ use fxhash::FxHashMap;
 use std::sync::OnceLock;
 
 use super::analyzer::ConjugatePattern;
-use crate::infrastructure::ir::{Node, NodeId, OpType};
+use crate::infrastructure::ir::{DistributionKind, Expr, MarginalOp, Node, NodeId, OpType};
 
 /// Database of conjugate patterns and their analytical marginalization rules.
 pub struct ConjugacyDatabase {
@@ -207,8 +207,8 @@ fn create_beta_binomial_marginalization(ctx: &MarginalizationContext) -> Option<
         let n = ctx.likelihood_params[0];
         let x = ctx.observation;
 
-        Some(Node::Operation {
-            op: OpType::BetaBinomialLogPmf,
+        Some(Node::Computation {
+            computation: Expr::Marginalized(MarginalOp::BetaBinomial),
             inputs: vec![x, alpha, beta, n],
         })
     } else {
@@ -232,8 +232,8 @@ fn create_gamma_poisson_marginalization(ctx: &MarginalizationContext) -> Option<
         let beta = ctx.prior_params[1];
         let x = ctx.observation;
 
-        Some(Node::Operation {
-            op: OpType::GammaPoissonMarginalLogPmf,
+        Some(Node::Computation {
+            computation: Expr::Marginalized(MarginalOp::GammaPoisson),
             inputs: vec![x, alpha, beta],
         })
     } else {
@@ -257,8 +257,8 @@ fn create_beta_geometric_marginalization(ctx: &MarginalizationContext) -> Option
         let beta = ctx.prior_params[1];
         let x = ctx.observation;
 
-        Some(Node::Operation {
-            op: OpType::BetaGeometricLogPmf,
+        Some(Node::Computation {
+            computation: Expr::Marginalized(MarginalOp::BetaGeometric),
             inputs: vec![x, alpha, beta],
         })
     } else {
@@ -284,8 +284,8 @@ fn create_inverse_gamma_normal_marginalization(ctx: &MarginalizationContext) -> 
 
         // Student-t parameters: df = 2α, loc = μ, scale² = β/α
         // Note: We pass the parameters directly - the JIT compiler will handle the computation
-        Some(Node::Operation {
-            op: OpType::StudentTMarginalLogPdf,
+        Some(Node::Computation {
+            computation: Expr::Marginalized(MarginalOp::StudentT),
             inputs: vec![x, alpha, mu, beta], // x, α (for df=2α), μ, β (for scale²=β/α)
         })
     } else {
@@ -302,10 +302,10 @@ pub fn create_marginalization_context(
     match pattern {
         ConjugatePattern::BetaBinomial { .. } => {
             if let (
-                Node::Operation {
+                Node::Computation {
                     inputs: prior_inputs, ..
                 },
-                Node::Operation {
+                Node::Computation {
                     inputs: likelihood_inputs,
                     ..
                 },
@@ -328,10 +328,10 @@ pub fn create_marginalization_context(
 
         ConjugatePattern::GammaPoisson { .. } => {
             if let (
-                Node::Operation {
+                Node::Computation {
                     inputs: prior_inputs, ..
                 },
-                Node::Operation {
+                Node::Computation {
                     inputs: likelihood_inputs,
                     ..
                 },
@@ -354,10 +354,10 @@ pub fn create_marginalization_context(
 
         ConjugatePattern::BetaGeometric { .. } => {
             if let (
-                Node::Operation {
+                Node::Computation {
                     inputs: prior_inputs, ..
                 },
-                Node::Operation {
+                Node::Computation {
                     inputs: likelihood_inputs,
                     ..
                 },
@@ -385,10 +385,10 @@ pub fn create_marginalization_context(
 
         ConjugatePattern::InverseGammaNormal { .. } => {
             if let (
-                Node::Operation {
+                Node::Computation {
                     inputs: prior_inputs, ..
                 },
-                Node::Operation {
+                Node::Computation {
                     inputs: likelihood_inputs,
                     ..
                 },
@@ -495,13 +495,21 @@ mod tests {
             binomial_node: NodeId(1),
         };
 
-        let beta_node = Node::Operation {
-            op: OpType::BetaLogPdf,
+        let beta_node = Node::Computation {
+            computation: Expr::LogDensity {
+                kind: DistributionKind::Beta,
+                value: NodeId(10),
+                params: vec![NodeId(2), NodeId(3)], // α, β
+            },
             inputs: vec![NodeId(10), NodeId(2), NodeId(3)], // p, α, β
         };
 
-        let binomial_node = Node::Operation {
-            op: OpType::BinomialLogPmf,
+        let binomial_node = Node::Computation {
+            computation: Expr::LogDensity {
+                kind: DistributionKind::Binomial,
+                value: NodeId(0),
+                params: vec![NodeId(4), NodeId(10)], // n, p
+            },
             inputs: vec![NodeId(0), NodeId(4), NodeId(10)], // x, n, p
         };
 

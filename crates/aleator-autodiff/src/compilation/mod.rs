@@ -5,8 +5,5 @@
 
 pub mod graph;
 pub mod optimization;
-pub mod optimizer;
-pub mod role_analyzer;
 
 pub use graph::CompilationGraph;
-pub use optimizer::GraphOptimizer;

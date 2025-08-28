@@ -4,6 +4,7 @@
 //! debugging utilities, configuration, and shared data structures.
 
 pub mod debug;
+pub mod distributions;
 pub mod ir;
 pub mod math;
 pub mod signature;
