@@ -175,10 +175,10 @@ Example benchmark structure:
 fn bench_specific_feature(c: &mut Criterion) {
     let mut group = c.benchmark_group("feature_name");
     group.sample_size(appropriate_size);
-    
+
     // Clear, well-documented test cases
     // ...
-    
+
     group.finish();
 }
 ```

@@ -117,13 +117,13 @@ NUTS builds a binary tree of states, doubling the trajectory until a stopping cr
 
 ```rust
 pub struct TreeInfo {
-    pub depth: usize,              // Current tree depth
-    pub weight: f64,                // Cumulative weight for sampling
-    pub turning: bool,              // U-turn detected
-    pub diverging: bool,            // Numerical divergence
-    pub accept_sum: f64,            // Sum of acceptance probabilities
-    pub num_proposals: usize,       // Number of valid proposals
-    // ... trajectory endpoints and state
+    pub depth: usize,    // Current tree depth
+    pub weight: f64,     // Cumulative weight for sampling
+    pub turning: bool,   // U-turn detected
+    pub diverging: bool, // Numerical divergence
+    pub accept_sum: f64, // Sum of acceptance probabilities
+    pub num_proposals: usize, // Number of valid proposals
+                         // ... trajectory endpoints and state
 }
 ```
 

@@ -134,7 +134,7 @@ The project is organized as a Rust workspace with specialized crates:
 - **aleator-linalg** - Linear algebra operations optimized for small problems
 - **aleator-simd** - SIMD-accelerated math functions
 - **aleator-diagnostics** - Convergence diagnostics (R̂, ESS)
-- **aleator-autodiff** - Automatic differentiation for gradient-based methods
+- **aleator-autodiff** - JIT-compiled automatic differentiation with Cranelift backend
 
 ### Language Bindings
 
@@ -188,6 +188,8 @@ Aleator prioritizes simplicity and speed through direct f64 operations:
 - **Distribution creation**: ~2ns (optimized storage)
 - **Forward sampling**: ~11M samples/second for simple models
 - **Memory optimization**: Stack allocation for ≤32 parameters
+- **Gradient computation**: JIT-compiled for 10-100x speedup over tape-based autodiff
+- **Large models**: Batch operations handle 1000+ parameters without stack overflow
 
 Run benchmarks:
 

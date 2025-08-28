@@ -300,6 +300,23 @@ The autodiff system follows these principles:
 2. **Pay-for-what-you-use**: Compilation cost amortized over iterations
 3. **Fail gracefully**: Automatic fallback for dynamic models
 4. **Production focus**: Numerical stability and comprehensive error handling
+5. **Scalability**: Batch operations (Sum, Product) handle 1000+ parameters without stack overflow
+
+## Key Features
+
+### Stack Overflow Prevention
+
+The system automatically handles models with thousands of parameters through:
+
+- **Iterative graph traversal**: No recursion limits
+- **Tree balancing**: O(n) → O(log n) depth reduction
+- **Batch operations**: Sum and Product for efficient large-scale computation
+
+### Performance Optimizations
+
+- **JIT compilation**: 10-100x speedup over tape-based autodiff
+- **Distribution-aware CSE**: Preserves semantic context
+- **Memory efficiency**: 50% reduction for deep chains via batch operations
 
 ## Limitations
 

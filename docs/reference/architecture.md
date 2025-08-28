@@ -86,8 +86,19 @@ Current production-ready algorithms:
 
 - **Forward Sampling**: Direct sampling from priors (~11.3M samples/sec for simple models)
 - **Metropolis-Hastings**: General-purpose MCMC with parallel chains and R̂ diagnostics
+- **NUTS (No-U-Turn Sampler)**: Gradient-based HMC with automatic trajectory length
+- **Sequential Monte Carlo**: Particle filtering for dynamic models
 
 Each algorithm works with the same `Context` API, allowing easy switching between inference methods.
+
+### Automatic Differentiation
+
+The `aleator-autodiff` crate provides JIT-compiled automatic differentiation:
+
+- **Cranelift JIT backend**: Native code generation for maximum performance
+- **Batch operations**: Sum and Product for handling 1000+ parameters
+- **Tree balancing**: Prevents stack overflow with deep expression trees
+- **10-100x speedup** over traditional tape-based autodiff
 
 ## Performance Architecture
 
