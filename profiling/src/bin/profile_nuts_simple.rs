@@ -12,8 +12,8 @@ use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::distributions::normal;
 use aleator::autodiff::api::values::TrackedValue;
 use aleator::linalg::ParameterVector;
-use aleator::nuts::LogProbabilityModel;
 use aleator::nuts::NUTSAutodiffAdapter;
+use aleator::nuts::{LogProbabilityModel, dynamics::ModelEvaluation};
 use aleator::{auto, auto_indexed};
 use aleator_core::{ContextError, Program};
 use aleator_profiling::common;
@@ -143,19 +143,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Create adapters
     println!("Creating adapters (compilation happens on first use)...");
-    let adapter_1d = NUTSAutodiffAdapter::new(SingleGaussian, 1);
-    let adapter_2d = NUTSAutodiffAdapter::new(TwoGaussian, 2);
-    let adapter_3d = NUTSAutodiffAdapter::new(CorrelatedGaussian, 3);
-    let adapter_5d = NUTSAutodiffAdapter::new(FiveGaussian, 5);
-    let adapter_10d = NUTSAutodiffAdapter::new(TenGaussian, 10);
+    let adapter_1d = NUTSAutodiffAdapter::new(SingleGaussian, 1)?;
+    let adapter_2d = NUTSAutodiffAdapter::new(TwoGaussian, 2)?;
+    let adapter_3d = NUTSAutodiffAdapter::new(CorrelatedGaussian, 3)?;
+    let adapter_5d = NUTSAutodiffAdapter::new(FiveGaussian, 5)?;
+    let adapter_10d = NUTSAutodiffAdapter::new(TenGaussian, 10)?;
 
     // Warmup phase (triggers JIT compilation)
     println!("Warming up (JIT compilation happens here)...");
     let start_compile = Instant::now();
     for _ in 0..warmup {
-        let _ = adapter_1d.log_prob_and_gradient(&ParameterVector::from_slice(&[0.5]));
-        let _ = adapter_2d.log_prob_and_gradient(&ParameterVector::from_slice(&[0.5, -0.5]));
-        let _ = adapter_3d.log_prob_and_gradient(&ParameterVector::from_slice(&[0.5, -0.5, 0.2]));
+        let _ = adapter_1d.evaluate(&ParameterVector::from_slice(&[0.5]));
+        let _ = adapter_2d.evaluate(&ParameterVector::from_slice(&[0.5, -0.5]));
+        let _ = adapter_3d.evaluate(&ParameterVector::from_slice(&[0.5, -0.5, 0.2]));
     }
     let compile_time = start_compile.elapsed();
     println!("  Warmup + compilation time: {:.2}ms\n", compile_time.as_millis());
@@ -172,7 +172,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for i in 0..iterations {
         let x = 0.1f64.mul_add((f64::from(i) / 1000.0).sin(), 0.5);
         let point = ParameterVector::from_slice(&[x]);
-        let (log_prob, grad) = adapter_1d.log_prob_and_gradient(&point)?;
+        let ModelEvaluation {
+            log_prob,
+            gradient: grad,
+            constrained_params: _,
+        } = adapter_1d.evaluate(&point)?;
         std::hint::black_box((log_prob, grad));
     }
     let time_1d = start_1d.elapsed();
@@ -189,7 +193,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let x = 0.1f64.mul_add((f64::from(i) / 1000.0).sin(), 0.5);
         let y = 0.1f64.mul_add((f64::from(i) / 1000.0).cos(), -0.5);
         let point = ParameterVector::from_slice(&[x, y]);
-        let (log_prob, grad) = adapter_2d.log_prob_and_gradient(&point)?;
+        let ModelEvaluation {
+            log_prob,
+            gradient: grad,
+            constrained_params: _,
+        } = adapter_2d.evaluate(&point)?;
         std::hint::black_box((log_prob, grad));
     }
     let time_2d = start_2d.elapsed();
@@ -207,7 +215,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let y = 0.1f64.mul_add((f64::from(i) / 1000.0).cos(), -0.5);
         let z = 0.05f64.mul_add((f64::from(i) / 500.0).sin(), 0.2);
         let point = ParameterVector::from_slice(&[x, y, z]);
-        let (log_prob, grad) = adapter_3d.log_prob_and_gradient(&point)?;
+        let ModelEvaluation {
+            log_prob,
+            gradient: grad,
+            constrained_params: _,
+        } = adapter_3d.evaluate(&point)?;
         std::hint::black_box((log_prob, grad));
     }
     let time_3d = start_3d.elapsed();
@@ -226,7 +238,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         params[0] = 0.1f64.mul_add((f64::from(i) / 1000.0).sin(), 0.5);
         params[1] = 0.1f64.mul_add((f64::from(i) / 1000.0).cos(), -0.5);
         let point = ParameterVector::from_slice(&params);
-        let (log_prob, grad) = adapter_5d.log_prob_and_gradient(&point)?;
+        let ModelEvaluation {
+            log_prob,
+            gradient: grad,
+            constrained_params: _,
+        } = adapter_5d.evaluate(&point)?;
         std::hint::black_box((log_prob, grad));
     }
     let time_5d = start_5d.elapsed();
@@ -244,7 +260,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut params = vec![0.0; 10];
         params[0] = 0.1f64.mul_add((f64::from(i) / 1000.0).sin(), 0.5);
         let point = ParameterVector::from_slice(&params);
-        let (log_prob, grad) = adapter_10d.log_prob_and_gradient(&point)?;
+        let ModelEvaluation {
+            log_prob,
+            gradient: grad,
+            constrained_params: _,
+        } = adapter_10d.evaluate(&point)?;
         std::hint::black_box((log_prob, grad));
     }
     let time_10d = start_10d.elapsed();

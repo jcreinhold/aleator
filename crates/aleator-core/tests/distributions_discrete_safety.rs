@@ -6,12 +6,13 @@
 //! - Edge case testing for boundary conditions
 //! - Property-based testing with fixed seeds
 
-#![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_lossless,
-    clippy::indexing_slicing
-)]
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::cast_possible_truncation)]
+#![allow(clippy::cast_sign_loss)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+#![allow(clippy::panic)]
+#![allow(clippy::unwrap_used)]
 
 use aleator_core::distributions::{Distribution, bernoulli, categorical};
 use aleator_core::test_utils::{STANDARD_TEST_SEEDS, test_rng, with_seeds};
@@ -174,8 +175,8 @@ proptest! {
             .map(|_| dist.sample(&mut rng))
             .sum();
 
-        let observed_p = successes / n_samples as f64;
-        let expected_se = ((p * (1.0 - p)) / n_samples as f64).sqrt();
+        let observed_p = successes / f64::from(n_samples);
+        let expected_se = ((p * (1.0 - p)) / f64::from(n_samples)).sqrt();
 
         // 4 standard errors for 99.99% confidence
         assert!(

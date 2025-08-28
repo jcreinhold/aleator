@@ -3,7 +3,11 @@
 //! Tests the `HalfCauchy` distribution as a heavy-tailed prior for scale
 //! parameters in hierarchical Bayesian models.
 
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
+#![allow(clippy::panic)]
+#![allow(clippy::unwrap_used)]
 
 use aleator_core::{
     ContextError,

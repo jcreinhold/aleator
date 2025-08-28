@@ -3,6 +3,12 @@
 //! This test suite verifies that all newly implemented distributions
 //! work correctly with the MCMC inference engine.
 
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+#![allow(clippy::panic)]
+#![allow(clippy::unwrap_used)]
+
 use aleator_core::{
     ContextError,
     distributions::{

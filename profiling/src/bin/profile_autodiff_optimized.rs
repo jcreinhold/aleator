@@ -22,6 +22,7 @@ use aleator::autodiff::api::values::TrackedValue;
 use aleator::linalg::ParameterVector;
 use aleator::nuts::LogProbabilityModel;
 use aleator::nuts::NUTSAutodiffAdapter;
+use aleator::nuts::dynamics::ModelEvaluation;
 use aleator_core::{ContextError, Program};
 use aleator_profiling::common;
 use pprof::protos::Message;
@@ -99,14 +100,18 @@ fn profile_compilation_overhead() -> Result<(), Box<dyn std::error::Error>> {
     {
         let model = models::MinimalModel;
         let start = Instant::now();
-        let adapter = NUTSAutodiffAdapter::new(model, 1);
+        let adapter = NUTSAutodiffAdapter::new(model, 1)?;
         let compile_time = start.elapsed();
 
         // Measure execution time
         let params = ParameterVector::from_slice(&[0.5]);
         let start = Instant::now();
         for _ in 0..1000 {
-            let (log_prob, grad) = adapter.log_prob_and_gradient(&params)?;
+            let ModelEvaluation {
+                log_prob,
+                gradient: grad,
+                constrained_params: _,
+            } = adapter.evaluate(&params)?;
             std::hint::black_box((log_prob, grad));
         }
         let exec_time = start.elapsed() / 1000;
@@ -123,14 +128,18 @@ fn profile_compilation_overhead() -> Result<(), Box<dyn std::error::Error>> {
     {
         let model = models::MediumModel;
         let start = Instant::now();
-        let adapter = NUTSAutodiffAdapter::new(model, 10);
+        let adapter = NUTSAutodiffAdapter::new(model, 10)?;
         let compile_time = start.elapsed();
 
         // Measure execution time
         let params = ParameterVector::from_slice(&[0.5; 10]);
         let start = Instant::now();
         for _ in 0..1000 {
-            let (log_prob, grad) = adapter.log_prob_and_gradient(&params)?;
+            let ModelEvaluation {
+                log_prob,
+                gradient: grad,
+                constrained_params: _,
+            } = adapter.evaluate(&params)?;
             std::hint::black_box((log_prob, grad));
         }
         let exec_time = start.elapsed() / 1000;
@@ -147,14 +156,18 @@ fn profile_compilation_overhead() -> Result<(), Box<dyn std::error::Error>> {
     {
         let model = models::TransformHeavyModel;
         let start = Instant::now();
-        let adapter = NUTSAutodiffAdapter::new(model, 3);
+        let adapter = NUTSAutodiffAdapter::new(model, 3)?;
         let compile_time = start.elapsed();
 
         // Measure execution time
         let params = ParameterVector::from_slice(&[0.5, 0.5, 0.5]);
         let start = Instant::now();
         for _ in 0..1000 {
-            let (log_prob, grad) = adapter.log_prob_and_gradient(&params)?;
+            let ModelEvaluation {
+                log_prob,
+                gradient: grad,
+                constrained_params: _,
+            } = adapter.evaluate(&params)?;
             std::hint::black_box((log_prob, grad));
         }
         let exec_time = start.elapsed() / 1000;
@@ -176,7 +189,7 @@ fn profile_gradient_computation() -> Result<(), Box<dyn std::error::Error>> {
 
     // Use the medium model for profiling
     let model = models::MediumModel;
-    let adapter = NUTSAutodiffAdapter::new(model, 10);
+    let adapter = NUTSAutodiffAdapter::new(model, 10)?;
 
     println!("Profiling gradient computation (100k iterations)...");
 
@@ -190,8 +203,11 @@ fn profile_gradient_computation() -> Result<(), Box<dyn std::error::Error>> {
         let mut varied_params = vec![0.5; 10];
         varied_params[0] = 0.1f64.mul_add((f64::from(i) / 10000.0).sin(), 0.5);
         let params = ParameterVector::from_slice(&varied_params);
-
-        let (log_prob, grads) = adapter.log_prob_and_gradient(&params)?;
+        let ModelEvaluation {
+            log_prob,
+            gradient: grads,
+            constrained_params: _,
+        } = adapter.evaluate(&params)?;
         std::hint::black_box((log_prob, grads));
     }
 
@@ -227,14 +243,18 @@ fn profile_transform_overhead() -> Result<(), Box<dyn std::error::Error>> {
     let minimal = models::MinimalModel;
     let transform_heavy = models::TransformHeavyModel;
 
-    let minimal_adapter = NUTSAutodiffAdapter::new(minimal, 1);
-    let transform_adapter = NUTSAutodiffAdapter::new(transform_heavy, 3);
+    let minimal_adapter = NUTSAutodiffAdapter::new(minimal, 1)?;
+    let transform_adapter = NUTSAutodiffAdapter::new(transform_heavy, 3)?;
 
     // Measure minimal model
     let params_minimal = ParameterVector::from_slice(&[0.5]);
     let start = Instant::now();
     for _ in 0..10_000 {
-        let (log_prob, grad) = minimal_adapter.log_prob_and_gradient(&params_minimal)?;
+        let ModelEvaluation {
+            log_prob,
+            gradient: grad,
+            constrained_params: _,
+        } = minimal_adapter.evaluate(&params_minimal)?;
         std::hint::black_box((log_prob, grad));
     }
     let minimal_time = start.elapsed() / 10_000;
@@ -243,7 +263,11 @@ fn profile_transform_overhead() -> Result<(), Box<dyn std::error::Error>> {
     let params_transform = ParameterVector::from_slice(&[0.5, 0.5, 0.5]);
     let start = Instant::now();
     for _ in 0..10_000 {
-        let (log_prob, grad) = transform_adapter.log_prob_and_gradient(&params_transform)?;
+        let ModelEvaluation {
+            log_prob,
+            gradient: grad,
+            constrained_params: _,
+        } = transform_adapter.evaluate(&params_transform)?;
         std::hint::black_box((log_prob, grad));
     }
     let transform_time = start.elapsed() / 10_000;

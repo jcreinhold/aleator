@@ -1,6 +1,10 @@
 //! Integration tests for auto-addressing feature.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+#![allow(clippy::panic)]
+#![allow(clippy::unwrap_used)]
 
 use aleator_core::{ContextError, IntoAddress, auto, bernoulli, beta, normal};
 use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};

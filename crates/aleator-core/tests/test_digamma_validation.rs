@@ -7,9 +7,11 @@
 //! 4. High-precision reference values computed using Boost Math
 //! 5. Mathematical identities and properties
 
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
+#![allow(clippy::panic)]
+#![allow(clippy::unwrap_used)]
 
 use aleator_core::math::digamma;
 use approx::assert_relative_eq;

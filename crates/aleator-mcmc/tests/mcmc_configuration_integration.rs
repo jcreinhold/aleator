@@ -6,7 +6,11 @@
 //! - Initialization methods
 //! - Parallel chain execution
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+#![allow(clippy::panic)]
+#![allow(clippy::unwrap_used)]
 
 use aleator_core::distributions::{bernoulli, beta, gamma, normal, uniform};
 use aleator_mcmc::{InitMethod, MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};

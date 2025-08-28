@@ -6,9 +6,11 @@
 //! 3. Recurrence relations and mathematical identities
 //! 4. High-precision reference values from computational mathematics
 
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
+#![allow(clippy::panic)]
+#![allow(clippy::unwrap_used)]
 
 use aleator_core::math::trigamma;
 use approx::assert_relative_eq;

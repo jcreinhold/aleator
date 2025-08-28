@@ -136,6 +136,7 @@ pub trait MhBenchmarkModel: Send + Sync {
     fn dimension(&self) -> usize;
 
     /// Create the MH program closure
+    #[allow(clippy::type_complexity)]
     fn create_closure(&self) -> Box<dyn Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync>;
 
     /// Intelligent step size based on model characteristics
@@ -168,7 +169,7 @@ impl BenchmarkRunner {
 
         // Create autodiff adapter
         let program = model.create_program();
-        let adapter = NUTSAutodiffAdapter::new(program, dimension);
+        let adapter = NUTSAutodiffAdapter::new(program, dimension)?;
 
         // Configure NUTS with optimal settings
         let mut nuts_config = NutsConfig {

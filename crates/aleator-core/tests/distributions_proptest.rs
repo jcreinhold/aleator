@@ -5,7 +5,11 @@
 //! - Deterministic RNGs within property tests
 //! - Mathematical properties and invariants testing
 
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
+#![allow(clippy::panic)]
+#![allow(clippy::unwrap_used)]
 
 use aleator_core::distributions::{Distribution, bernoulli, beta, gamma, normal, uniform};
 use aleator_core::test_utils::test_rng;

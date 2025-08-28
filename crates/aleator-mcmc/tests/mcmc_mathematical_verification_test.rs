@@ -5,7 +5,11 @@
 //! includes the exact mathematical derivation to verify MCMC convergence
 //! to the correct posterior distribution.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+#![allow(clippy::panic)]
+#![allow(clippy::unwrap_used)]
 
 use aleator_core::Distribution;
 use aleator_core::distributions::{bernoulli, beta, normal};

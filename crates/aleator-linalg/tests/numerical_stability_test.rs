@@ -2,8 +2,11 @@
 //!
 //! Tests edge cases, ill-conditioned matrices, and numerical precision.
 
-#![allow(clippy::pedantic)]
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
+#![allow(clippy::panic)]
+#![allow(clippy::unwrap_used)]
 
 use aleator_linalg::{CovarianceMatrix, ops};
 use approx::assert_relative_eq;
@@ -49,7 +52,7 @@ fn test_cholesky_condition_numbers() {
         let v = vec![1.0; n];
 
         let result = cov.solve(&v);
-        assert!(result.is_ok(), "Failed for condition number {}", kappa);
+        assert!(result.is_ok(), "Failed for condition number {kappa}");
 
         // Verify solution accuracy
         if let Ok(solution) = result {

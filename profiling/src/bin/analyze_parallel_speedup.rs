@@ -7,6 +7,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use aleator::linalg::ParameterVector;
+use aleator::nuts::dynamics::ModelEvaluation;
 use aleator::nuts::{LogProbabilityModel, NutsConfig, NutsError, NutsSampler, ParallelNutsConfig, run_parallel_nuts};
 use std::sync::Arc;
 use std::time::Instant;
@@ -20,7 +21,7 @@ unsafe impl Send for TestModel {}
 unsafe impl Sync for TestModel {}
 
 impl LogProbabilityModel for TestModel {
-    fn log_prob_and_gradient(&self, position: &ParameterVector) -> Result<(f64, ParameterVector), NutsError> {
+    fn evaluate(&self, position: &ParameterVector) -> Result<ModelEvaluation, NutsError> {
         let mut log_prob = 0.0;
         let mut gradient = Vec::with_capacity(self.dimension);
 
@@ -30,7 +31,11 @@ impl LogProbabilityModel for TestModel {
             gradient.push(-x);
         }
 
-        Ok((log_prob, ParameterVector::from_slice(&gradient)))
+        Ok(ModelEvaluation {
+            log_prob,
+            gradient: ParameterVector::from_slice(&gradient),
+            constrained_params: ParameterVector::from_slice(&[0.0; 0]),
+        })
     }
 
     fn dimension(&self) -> usize {

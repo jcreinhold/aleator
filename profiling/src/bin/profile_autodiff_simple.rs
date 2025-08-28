@@ -11,8 +11,7 @@ use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::distributions::normal;
 use aleator::autodiff::api::values::TrackedValue;
 use aleator::linalg::ParameterVector;
-use aleator::nuts::LogProbabilityModel;
-use aleator::nuts::NUTSAutodiffAdapter;
+use aleator::nuts::{LogProbabilityModel, NUTSAutodiffAdapter};
 use aleator_core::{ContextError, Program};
 use aleator_profiling::common;
 use pprof::protos::Message;
@@ -42,19 +41,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("=========================================");
 
     // Create adapter
-    let adapter = NUTSAutodiffAdapter::new(SimpleQuadraticProgram, 2);
+    let adapter = NUTSAutodiffAdapter::new(SimpleQuadraticProgram, 2)?;
     let test_params = ParameterVector::from_slice(&[1.0, 1.0]);
 
     // Warmup and compilation
     println!("Warming up and compiling...");
     let compile_start = Instant::now();
-    let _ = adapter.log_prob_and_gradient(&test_params)?;
+    let _ = adapter.evaluate(&test_params)?;
     let compile_time = compile_start.elapsed();
     println!("Compilation took: {:.1}µs", compile_time.as_micros());
 
     // Additional warmup
     for _ in 0..1000 {
-        let _ = adapter.log_prob_and_gradient(&test_params);
+        let _ = adapter.evaluate(&test_params);
     }
 
     // Create results directory
@@ -72,7 +71,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let x = 0.01f64.mul_add((f64::from(i) / 1000.0).sin(), 1.0);
         let y = 0.01f64.mul_add((f64::from(i) / 1000.0).cos(), 1.0);
         let params = ParameterVector::from_slice(&[x, y]);
-        let result = adapter.log_prob_and_gradient(&params)?;
+        let result = adapter.evaluate(&params)?;
         std::hint::black_box(result);
     }
 

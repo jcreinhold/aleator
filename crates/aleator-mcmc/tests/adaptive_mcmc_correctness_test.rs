@@ -6,7 +6,11 @@
 //! 3. Handles various posterior geometries correctly
 //! 4. Maintains theoretical guarantees
 
-#![allow(clippy::unwrap_used, clippy::indexing_slicing)]
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+#![allow(clippy::panic)]
+#![allow(clippy::unwrap_used)]
 
 use aleator_core::{
     IntoAddress, auto, auto_indexed,

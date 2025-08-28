@@ -3,7 +3,11 @@
 //! This test suite verifies the mathematical correctness and numerical stability
 //! of the `HalfCauchy` distribution implementation.
 
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
+#![allow(clippy::panic)]
+#![allow(clippy::unwrap_used)]
 
 use aleator_core::{
     distributions::{Distribution, half_cauchy},

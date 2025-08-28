@@ -1,5 +1,11 @@
 //! Test to verify Small variant uses packed format and Large uses SIMD
 
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+#![allow(clippy::panic)]
+#![allow(clippy::unwrap_used)]
+
 use aleator_linalg::{CovarianceMatrix, workspace::Workspace};
 
 #[test]

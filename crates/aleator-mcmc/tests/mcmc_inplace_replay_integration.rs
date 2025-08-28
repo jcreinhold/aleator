@@ -4,7 +4,11 @@
 //! mathematically identical results to the clone-based approach while
 //! providing significant performance improvements.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+#![allow(clippy::panic)]
+#![allow(clippy::unwrap_used)]
 
 use aleator_core::IntoAddress;
 use aleator_core::distributions::{bernoulli, beta, normal};

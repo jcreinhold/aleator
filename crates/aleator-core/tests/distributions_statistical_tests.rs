@@ -24,13 +24,16 @@
 //! - Adaptive tolerances based on sample size
 //! - Statistical power analysis ensures adequate sample sizes
 
-#![allow(clippy::doc_markdown)]
-#![allow(clippy::suboptimal_flops)]
+#![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::cast_possible_truncation)]
 #![allow(clippy::cast_sign_loss)]
 #![allow(clippy::cast_precision_loss)]
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
-#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::doc_markdown)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+#![allow(clippy::panic)]
+#![allow(clippy::suboptimal_flops)]
+#![allow(clippy::unwrap_used)]
 
 use aleator_core::{
     distributions::{Distribution, beta, gamma, normal, uniform},

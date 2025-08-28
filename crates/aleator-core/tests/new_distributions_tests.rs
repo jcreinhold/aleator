@@ -1,3 +1,9 @@
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+#![allow(clippy::panic)]
+#![allow(clippy::unwrap_used)]
+
 use aleator_core::distributions::{
     Distribution, binomial, cauchy, chi_square, discrete_uniform, f_distribution, geometric, laplace, logistic,
     lognormal, negative_binomial, student_t, weibull,

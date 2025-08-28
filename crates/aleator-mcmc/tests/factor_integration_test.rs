@@ -1,6 +1,10 @@
 //! Integration tests for factor functionality in MCMC.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+#![allow(clippy::panic)]
+#![allow(clippy::unwrap_used)]
 
 use aleator_core::{ContextError, auto};
 use aleator_mcmc::MCMCContext;
