@@ -41,7 +41,7 @@ fn test_beta_constrained_samples() {
     let adapter = NUTSAutodiffAdapter::new(model, 1).expect("Failed to create adapter");
 
     // Create NUTS sampler
-    let mut sampler = NutsSampler::new(1, NutsConfig::default()).expect("Failed to create sampler");
+    let mut sampler = NutsSampler::new(1, NutsConfig::default().with_seed(0)).expect("Failed to create sampler");
 
     // Run sampling with a small number of samples
     let initial = ParameterVector::zeros(1);
@@ -98,7 +98,7 @@ fn test_gamma_constrained_samples() {
     let adapter = NUTSAutodiffAdapter::new(model, 1).expect("Failed to create adapter");
 
     // Create NUTS sampler
-    let mut sampler = NutsSampler::new(1, NutsConfig::default()).expect("Failed to create sampler");
+    let mut sampler = NutsSampler::new(1, NutsConfig::default().with_seed(1)).expect("Failed to create sampler");
 
     // Run sampling
     let initial = ParameterVector::zeros(1);

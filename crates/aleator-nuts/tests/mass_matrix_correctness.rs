@@ -77,7 +77,7 @@ fn test_matrix_vector_consistency() {
 
 #[test]
 fn test_momentum_sampling_properties() {
-    let mut rng = Rng::new();
+    let mut rng = Rng::with_seed(0);
     let mut mass_matrix = CovarianceMatrix::identity(2);
 
     // Sample many momentum vectors

@@ -17,8 +17,7 @@ struct TestModel {
     dimension: usize,
 }
 
-unsafe impl Send for TestModel {}
-unsafe impl Sync for TestModel {}
+// TestModel is automatically Send and Sync because usize is Send and Sync.
 
 impl LogProbabilityModel for TestModel {
     fn evaluate(&self, position: &ParameterVector) -> Result<ModelEvaluation, NutsError> {

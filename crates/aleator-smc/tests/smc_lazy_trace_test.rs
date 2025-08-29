@@ -23,14 +23,14 @@ fn dynamic_model(ctx: &mut SMCContext, _obs: f64, prev_state: Option<&f64>, time
 
 #[test]
 fn test_lazy_trace_basic() {
-    let mut ctx1 = SMCContext::new();
+    let mut ctx1 = SMCContext::with_seed(0);
 
     // Run model at time 0
     let state0 = dynamic_model(&mut ctx1, 0.0, None, 0).expect("time 0 should work");
     let trace0 = ctx1.clone_trace();
 
     // Try to replay trace at time 1 without lazy support - should sample fresh value
-    let mut ctx2 = SMCContext::new();
+    let mut ctx2 = SMCContext::with_seed(1);
     ctx2.set_replay_trace(trace0);
     let state1 =
         dynamic_model(&mut ctx2, 0.0, Some(&state0), 1).expect("time 1 should work with dynamic address support");
@@ -46,14 +46,14 @@ fn test_lazy_trace_with_generator() {
     generator.add_time_point(1, 2.5, -1.0);
     generator.add_time_point(2, 3.5, -1.5);
 
-    let mut ctx = SMCContext::new();
+    let mut ctx = SMCContext::with_seed(2);
 
     // Run at time 0
     let state0 = dynamic_model(&mut ctx, 0.0, None, 0).expect("time 0 should work");
     let trace0 = ctx.clone_trace();
 
     // Set up replay with generator
-    let mut ctx2 = SMCContext::new();
+    let mut ctx2 = SMCContext::with_seed(3);
     ctx2.set_replay_trace_with_generator(trace0, Box::new(generator));
 
     // Run at time 1 - should get value from generator

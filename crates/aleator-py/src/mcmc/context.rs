@@ -28,7 +28,12 @@ enum ContextStorage {
     Borrowed(UnsafeCell<NonNull<RustContext>>),
 }
 
-// Safety: We ensure thread safety through PyO3's GIL or explicit synchronization
+// SAFETY: Manual Send/Sync implementation is required because:
+// 1. The Borrowed variant contains UnsafeCell and NonNull which are !Send and !Sync
+// 2. Thread safety is guaranteed by Python's Global Interpreter Lock (GIL)
+// 3. The Owned variant uses Arc<Mutex<>> which is already Send+Sync
+// 4. The Borrowed variant is only used within Python callback contexts where the GIL is held
+// 5. We never access the raw pointer from multiple threads simultaneously
 unsafe impl Send for ContextStorage {}
 unsafe impl Sync for ContextStorage {}
 

@@ -104,7 +104,7 @@ fn test_high_dimensional_gaussian_scaling() {
 
     let adapter = NUTSAutodiffAdapter::new(model, dimension).expect("Failed to create adapter");
 
-    let config = NutsConfig::default();
+    let config = NutsConfig::default().with_seed(0);
     let mut sampler = NutsSampler::new(dimension, config).expect("Failed to create NUTS sampler");
 
     let initial_position = ParameterVector::zeros(dimension);
@@ -217,7 +217,7 @@ fn test_extreme_parameter_scales() {
 
     let adapter = NUTSAutodiffAdapter::new(model, 2).expect("Failed to create adapter");
 
-    let config = NutsConfig::default();
+    let config = NutsConfig::default().with_seed(1);
     let mut sampler = NutsSampler::new(2, config).expect("Failed to create NUTS sampler");
 
     let initial_position = ParameterVector::from_slice(&[1000.0, -6.0]); // Start near expected values
@@ -327,7 +327,7 @@ fn test_ill_conditioned_posterior() {
 
     let adapter = NUTSAutodiffAdapter::new(model, 2).expect("Failed to create adapter");
 
-    let config = NutsConfig::default();
+    let config = NutsConfig::default().with_seed(2);
     let mut sampler = NutsSampler::new(2, config).expect("Failed to create NUTS sampler");
 
     let initial_position = ParameterVector::from_slice(&[0.0, 0.0]);
@@ -449,7 +449,7 @@ fn test_near_singular_mass_matrix() {
 
     let adapter = NUTSAutodiffAdapter::new(model, 3).expect("Failed to create adapter");
 
-    let config = NutsConfig::default();
+    let config = NutsConfig::default().with_seed(3);
     let mut sampler = NutsSampler::new(3, config).expect("Failed to create NUTS sampler");
 
     let initial_position = ParameterVector::from_slice(&[0.0, 0.0, 0.0]);
@@ -563,7 +563,7 @@ fn test_numerical_precision_extremes() {
 
     let adapter = NUTSAutodiffAdapter::new(model, 2).expect("Failed to create adapter");
 
-    let config = NutsConfig::default();
+    let config = NutsConfig::default().with_seed(4);
     let mut sampler = NutsSampler::new(2, config).expect("Failed to create NUTS sampler");
 
     let initial_position = ParameterVector::from_slice(&[-10.0, 0.0]);

@@ -44,7 +44,8 @@ fn test_nuts_with_new_autodiff() {
     // Create NUTS sampler
     let config = NutsConfig::default()
         .with_warmup(200) // Must be at least 150
-        .with_samples(200);
+        .with_samples(200)
+        .with_seed(0);
 
     let mut sampler = NutsSampler::new(1, config).expect("Failed to create sampler");
 

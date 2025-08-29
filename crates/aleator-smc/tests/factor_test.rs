@@ -43,8 +43,8 @@ fn test_factor_rejects_non_finite() {
 fn test_factor_vs_observation_weight_contribution() {
     use aleator_core::distributions::normal;
 
-    let mut ctx1 = SMCContext::new();
-    let mut ctx2 = SMCContext::new();
+    let mut ctx1 = SMCContext::with_seed(0);
+    let mut ctx2 = SMCContext::with_seed(1);
 
     // Context 1: Use observe
     let x1 = ctx1.sample(auto(), &normal(0.0, 1.0)).unwrap();
@@ -90,7 +90,7 @@ fn test_factor_in_smc_model() {
         Ok(x)
     };
 
-    let mut ctx = SMCContext::new();
+    let mut ctx = SMCContext::with_seed(2);
     let result = model(&mut ctx);
     assert!(result.is_ok());
 
@@ -109,7 +109,7 @@ fn test_factor_in_smc_model() {
 
 #[test]
 fn test_factor_reset_observation_likelihood() {
-    let mut ctx = SMCContext::new();
+    let mut ctx = SMCContext::with_seed(3);
 
     // Add factors
     ctx.factor(auto(), -1.0).unwrap();
@@ -127,7 +127,7 @@ fn test_factor_reset_observation_likelihood() {
 
 #[test]
 fn test_factor_clear() {
-    let mut ctx = SMCContext::new();
+    let mut ctx = SMCContext::with_seed(4);
 
     // Add factors
     ctx.factor(auto(), -1.0).unwrap();
@@ -147,7 +147,7 @@ fn test_factor_mathematical_correctness() {
     use aleator_core::auto_indexed;
 
     // Test that factor correctly represents P(model) *= exp(factor)
-    let mut ctx = SMCContext::new();
+    let mut ctx = SMCContext::with_seed(5);
 
     // Add multiple factors with different addresses
     let factors = [-0.5, -1.0, -0.25];
