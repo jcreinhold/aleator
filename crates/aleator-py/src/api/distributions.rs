@@ -19,7 +19,7 @@ use crate::core::symbolic::PySymbolicValue;
 /// Returns either a concrete distribution (for MCMC/SMC) or a lazy distribution
 /// (for NUTS) depending on parameter types.
 #[pyfunction]
-#[pyo3(signature = (mean, std))]
+#[pyo3(signature = (mean, std), text_signature = "(mean: float, std: float) -> Normal")]
 pub fn normal(py: Python<'_>, mean: &Bound<'_, PyAny>, std: &Bound<'_, PyAny>) -> PyResult<PyObject> {
     // Check if either parameter is a SymbolicValue (NUTS mode)
     let mean_is_symbolic = mean.extract::<PySymbolicValue>().is_ok();
@@ -40,28 +40,28 @@ pub fn normal(py: Python<'_>, mean: &Bound<'_, PyAny>, std: &Bound<'_, PyAny>) -
 
 /// Create a Beta distribution
 #[pyfunction]
-#[pyo3(signature = (alpha, beta))]
+#[pyo3(signature = (alpha, beta), text_signature = "(alpha: float, beta: float) -> Beta")]
 pub fn beta(py: Python<'_>, alpha: f64, beta: f64) -> PyResult<Py<dist_impl::PyBeta>> {
     Py::new(py, dist_impl::PyBeta::new_instance(alpha, beta)?)
 }
 
 /// Create a Uniform distribution
 #[pyfunction]
-#[pyo3(signature = (low, high))]
+#[pyo3(signature = (low, high), text_signature = "(low: float, high: float) -> Uniform")]
 pub fn uniform(py: Python<'_>, low: f64, high: f64) -> PyResult<Py<dist_impl::PyUniform>> {
     Py::new(py, dist_impl::PyUniform::new_instance(low, high)?)
 }
 
 /// Create a Gamma distribution
 #[pyfunction]
-#[pyo3(signature = (shape, rate))]
+#[pyo3(signature = (shape, rate), text_signature = "(shape: float, rate: float) -> Gamma")]
 pub fn gamma(py: Python<'_>, shape: f64, rate: f64) -> PyResult<Py<dist_impl::PyGamma>> {
     Py::new(py, dist_impl::PyGamma::new_instance(shape, rate)?)
 }
 
 /// Create a Bernoulli distribution
 #[pyfunction]
-#[pyo3(signature = (p,))]
+#[pyo3(signature = (p,), text_signature = "(p: float) -> Bernoulli")]
 pub fn bernoulli(py: Python<'_>, p: &Bound<'_, PyAny>) -> PyResult<PyObject> {
     // Check if parameter is a SymbolicValue (NUTS mode)
     let p_is_symbolic = p.extract::<PySymbolicValue>().is_ok();
@@ -80,7 +80,7 @@ pub fn bernoulli(py: Python<'_>, p: &Bound<'_, PyAny>) -> PyResult<PyObject> {
 
 /// Create a Categorical distribution
 #[pyfunction]
-#[pyo3(signature = (probs,))]
+#[pyo3(signature = (probs,), text_signature = "(probs: list[float]) -> Categorical")]
 pub fn categorical(py: Python<'_>, probs: Vec<f64>) -> PyResult<Py<dist_impl::PyCategorical>> {
     Py::new(py, dist_impl::PyCategorical::new_instance(probs)?)
 }

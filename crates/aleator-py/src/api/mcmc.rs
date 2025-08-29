@@ -20,7 +20,7 @@ use crate::algorithms::metropolis_hastings::{PyMCMCConfig, PyMCMCResult, PyMetro
 /// - Algorithm selection is automatic by default but can be overridden
 /// - The function returns a simple result object with just samples and diagnostics
 #[pyfunction]
-#[pyo3(signature = (model, *, samples=1000, chains=4, warmup=None, thin=1, seed=None, algorithm="auto", step_size=0.1, adaptive=None))]
+#[pyo3(signature = (model, *, samples=1000, chains=4, warmup=None, thin=1, seed=None, algorithm="auto", step_size=0.1, adaptive=None), text_signature = "(model: Callable[[Callable, Callable], float], *, samples: int = 1000, chains: int = 4, warmup: int | None = None, thin: int = 1, seed: int | None = None, algorithm: str = 'auto', step_size: float = 0.1, adaptive: bool | None = None) -> MCMCResult")]
 pub fn mcmc(
     py: Python<'_>,
     model: PyObject,

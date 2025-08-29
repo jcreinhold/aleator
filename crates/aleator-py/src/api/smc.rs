@@ -20,7 +20,7 @@ use crate::algorithms::smc::{PyResamplingMethod, PySMC, PySMCConfig, PySMCResult
 /// - Resampling method is a string for simplicity (not an enum)
 /// - Returns particles and weights for flexibility
 #[pyfunction]
-#[pyo3(signature = (program, observations, *, particles=1000, resampling="systematic", ess_threshold=0.5, seed=None))]
+#[pyo3(signature = (program, observations, *, particles=1000, resampling="systematic", ess_threshold=0.5, seed=None), text_signature = "(program: Callable[[Callable, Callable, float, float | None, int], float], observations: list[float], *, particles: int = 1000, resampling: str = 'systematic', ess_threshold: float = 0.5, seed: int | None = None) -> SMCResult")]
 pub fn smc(
     py: Python<'_>,
     program: PyObject,

@@ -16,6 +16,8 @@ from scipy import stats
 
 import aleator
 
+type Float = np.floating | float
+
 
 # ============================================================================
 # Random Seed Management
@@ -208,9 +210,9 @@ class StatisticalValidator:
         if chain_id:
             self._ess_cache[chain_id] = ess
 
-        return ess
+        return float(ess)
 
-    def compute_rhat(self, chains: list[np.ndarray]) -> float:
+    def compute_rhat(self, chains: list[np.ndarray]) -> Float:
         """Compute R-hat (potential scale reduction factor) convergence diagnostic.
 
         Args:
@@ -224,14 +226,14 @@ class StatisticalValidator:
             return 1.0
 
         # Convert to numpy array: (n_chains, n_samples)
-        chains = [np.asarray(chain).flatten() for chain in chains]
-        n_samples = min(len(chain) for chain in chains)
+        flattened_chains = [np.asarray(chain).flatten() for chain in chains]
+        n_samples = min(len(chain) for chain in flattened_chains)
 
         # Truncate chains to same length
-        chains = np.array([chain[:n_samples] for chain in chains])
+        truncated_chains = np.array([chain[:n_samples] for chain in flattened_chains])
 
         # Between-chain variance
-        chain_means = np.mean(chains, axis=1)
+        chain_means = np.mean(truncated_chains, axis=1)
         between_var = n_samples * np.var(chain_means, ddof=1)
 
         # Within-chain variance
@@ -353,8 +355,8 @@ def performance_monitor(memory_profiler):
     class PerformanceMonitor:
         def __init__(self, memory_profiler):
             self.memory_profiler = memory_profiler
-            self.start_time = None
-            self.end_time = None
+            self.start_time: float
+            self.end_time: float
 
         def start(self):
             """Start performance monitoring."""

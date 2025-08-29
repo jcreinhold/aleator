@@ -9,6 +9,10 @@ pub struct PyNUTSResults {
     #[pyo3(get)]
     pub samples: Vec<Vec<f64>>,
 
+    /// Samples organized by chain
+    #[pyo3(get)]
+    pub chains: Vec<Vec<Vec<f64>>>,
+
     /// Number of divergent transitions
     #[pyo3(get)]
     pub num_divergent: usize,
@@ -20,6 +24,14 @@ pub struct PyNUTSResults {
     /// Average tree depth
     #[pyo3(get)]
     pub mean_tree_depth: f64,
+
+    /// R-hat convergence diagnostic (when multiple chains)
+    #[pyo3(get)]
+    pub r_hat: Option<Vec<f64>>,
+
+    /// Effective sample size (when multiple chains)
+    #[pyo3(get)]
+    pub ess: Option<Vec<f64>>,
 }
 
 #[pymethods]
@@ -60,8 +72,15 @@ impl PyNUTSResults {
     }
 
     fn __repr__(&self) -> String {
+        let chains_info = if self.chains.len() > 1 {
+            format!("chains={}, ", self.chains.len())
+        } else {
+            String::new()
+        };
+
         format!(
-            "NUTSResults(samples={}, divergent={}, accept_prob={:.3})",
+            "NUTSResults({}samples={}, divergent={}, accept_prob={:.3})",
+            chains_info,
             self.samples.len(),
             self.num_divergent,
             self.mean_accept_prob

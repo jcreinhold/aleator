@@ -28,30 +28,32 @@ def benchmark_beta_binomial():
     print(f"Data: {n_successes} successes out of {n_trials} trials")
     print(f"True posterior: Beta({n_successes + 1}, {n_trials - n_successes + 1})")
 
-    # Aleator implementation
+    # Aleator implementation with new unified callback interface
     print("\n--- Aleator Implementation ---")
 
-    def aleator_model(ctx):
+    def aleator_model(sample, observe):
+        """Beta-Binomial model using unified callback interface."""
         # Prior: Beta(1, 1) = Uniform(0, 1)
-        theta = ctx.sample("theta", aleator.beta(1.0, 1.0))
+        theta = sample("theta", aleator.beta(1.0, 1.0))
 
         # Likelihood: Bernoulli observations
         for i, obs in enumerate(data):
-            ctx.observe(f"obs_{i}", aleator.bernoulli(theta), obs)
+            observe(f"obs_{i}", aleator.bernoulli(theta), obs)
 
         return theta
 
-    # Run MCMC
+    # Run MCMC with explicit parameters
     start_time = time.time()
-    mh = aleator.MetropolisHastings(step_size=0.1)
-    config = aleator.MCMCConfig(chains=4, warmup=1000, samples=2000, seed=42)
-    result = mh.sample(aleator_model, config)
+    result = aleator.mcmc(
+        aleator_model, samples=2000, chains=4, warmup=1000, step_size=0.1, seed=42, algorithm="metropolis"
+    )
     aleator_time = time.time() - start_time
 
     print(f"Time: {aleator_time:.2f}s")
     print(f"Mean: {result.mean():.4f}")
     print(f"Std: {result.std():.4f}")
-    print(f"HDI 95%: [{result.hdi(0.95)[0]:.4f}, {result.hdi(0.95)[1]:.4f}]")
+    hdi_low, hdi_high = result.hdi(0.95)
+    print(f"HDI 95%: [{hdi_low:.4f}, {hdi_high:.4f}]")
     print(f"Diagnostics: R-hat={result.diagnostics.r_hat:.3f}, ESS={result.diagnostics.ess:.0f}")
     print(f"Acceptance rate: {result.diagnostics.acceptance_rate:.3f}")
 
@@ -117,30 +119,30 @@ def benchmark_normal_model():
     print(f"Data: {len(data)} observations")
     print(f"Sample mean: {data.mean():.4f}, Sample std: {data.std():.4f}")
 
-    # Aleator implementation
+    # Aleator implementation with new unified callback interface
     print("\n--- Aleator Implementation ---")
 
-    def aleator_normal_model(ctx):
+    def aleator_normal_model(sample, observe):
+        """Define a normal model."""
         # Prior on mean: Normal(0, 10)
-        mu = ctx.sample("mu", aleator.normal(0.0, 10.0))
+        mu = sample("mu", aleator.normal(0.0, 10.0))
 
         # Likelihood: Normal observations with known std
         for i, obs in enumerate(data):
-            ctx.observe(f"obs_{i}", aleator.normal(mu, true_std), obs)
+            observe(f"obs_{i}", aleator.normal(mu, true_std), obs)
 
         return mu
 
-    # Run MCMC
+    # Run MCMC with explicit parameters
     start_time = time.time()
-    mh = aleator.MetropolisHastings(step_size=0.5)
-    config = aleator.MCMCConfig(chains=4, warmup=1000, samples=2000, seed=42)
-    result = mh.sample(aleator_normal_model, config)
+    result = aleator.mcmc(aleator_normal_model, samples=2000, chains=4, warmup=1000, step_size=0.5, seed=42)
     aleator_time = time.time() - start_time
 
     print(f"Time: {aleator_time:.2f}s")
     print(f"Posterior mean: {result.mean():.4f}")
     print(f"Posterior std: {result.std():.4f}")
-    print(f"HDI 95%: [{result.hdi(0.95)[0]:.4f}, {result.hdi(0.95)[1]:.4f}]")
+    hdi_low, hdi_high = result.hdi(0.95)
+    print(f"HDI 95%: [{hdi_low:.4f}, {hdi_high:.4f}]")
     print(f"Diagnostics: R-hat={result.diagnostics.r_hat:.3f}, ESS={result.diagnostics.ess:.0f}")
 
     # Analytical posterior (conjugate prior)
@@ -192,53 +194,66 @@ def benchmark_hierarchical_model():
     print(f"True global mean: {global_mean}")
     print(f"True group means: {group_means}")
 
-    # Aleator implementation (simplified - single group for now)
-    print("\n--- Aleator Implementation (Single Group) ---")
+    # Aleator implementation with NUTS for hierarchical model
+    print("\n--- Aleator Implementation (Full Hierarchical) ---")
 
-    # For demonstration, we'll just estimate one group mean
-    group_id = 0
-    group_data = data[group_id]
+    def aleator_hierarchical_model(sample, observe):
+        """Full hierarchical model using unified callback interface."""
+        # Hyperpriors
+        mu_global = sample("mu_global", aleator.normal(0.0, 10.0))
+        sigma_global = sample("sigma_global", aleator.gamma(2.0, 2.0))
 
-    def aleator_hierarchical_model(ctx):
-        # Hyperprior on group mean
-        group_mean = ctx.sample("group_mean", aleator.normal(5.0, 3.0))
+        # Group-level parameters
+        group_mus = []
+        for j in range(n_groups):
+            mu_j = sample(f"mu_{j}", aleator.normal(mu_global, sigma_global))
+            group_mus.append(mu_j)
 
-        # Likelihood for group observations
-        for i, obs in enumerate(group_data):
-            ctx.observe(f"obs_{i}", aleator.normal(group_mean, within_group_std), obs)
+            # Observations for this group
+            for i, obs in enumerate(data[j]):
+                observe(f"obs_{j}_{i}", aleator.normal(mu_j, within_group_std), obs)
 
-        return group_mean
+        return mu_global  # Return global mean
 
-    # Run MCMC
+    # Run NUTS for hierarchical model with multiple chains
     start_time = time.time()
-    mh = aleator.MetropolisHastings(step_size=0.3)
-    config = aleator.MCMCConfig(chains=2, warmup=500, samples=1000, seed=42)
-    result = mh.sample(aleator_hierarchical_model, config)
+    result = aleator.nuts(
+        aleator_hierarchical_model,
+        samples=250,  # Reduced samples per chain
+        chains=4,  # But run 4 chains for better convergence diagnostics
+        warmup=500,
+        seed=42,
+        target_accept=0.8,
+    )
     aleator_time = time.time() - start_time
 
     print(f"Time: {aleator_time:.2f}s")
-    print(f"Estimated group {group_id} mean: {result.mean():.4f}")
-    print(f"True group {group_id} mean: {group_means[group_id]:.4f}")
-    print(f"Diagnostics: R-hat={result.diagnostics.r_hat:.3f}, ESS={result.diagnostics.ess:.0f}")
+    print(f"Chains: {len(result.chains)}")
+    print(f"Total samples: {len(result.samples)}")
 
-    # Full hierarchical model pseudo-code
-    print("\n--- Full Hierarchical Model (pseudo-code) ---")
+    # NUTS returns list of lists, extract first parameter (mu_global)
+    if result.samples and result.samples[0]:
+        mu_global_samples = [s[0] for s in result.samples if s]
+        estimated_mean = sum(mu_global_samples) / len(mu_global_samples)
+        print(f"Estimated global mean: {estimated_mean:.4f}")
+    else:
+        print("No samples available")
+
+    print(f"True global mean: {global_mean:.4f}")
+    print(f"Divergences: {result.num_divergent}")
+    print(f"Mean tree depth: {result.mean_tree_depth:.1f}")
+
+    # Show convergence diagnostics when using multiple chains
+    if result.r_hat and len(result.r_hat) > 0:
+        print(f"R-hat (mu_global): {result.r_hat[0]:.4f}")
+    if result.ess and len(result.ess) > 0:
+        print(f"ESS (mu_global): {result.ess[0]:.1f}")
+
+    # Comparison with PyMC
+    print("\n--- PyMC Implementation (pseudo-code) ---")
     print("""
-# Aleator (future with plate notation)
-def hierarchical_model(ctx):
-    # Hyperpriors
-    mu_global = ctx.sample("mu_global", normal(0, 10))
-    sigma_global = ctx.sample("sigma_global", gamma(2, 2))
+import pymc as pm
 
-    # Group-level parameters
-    for j in range(n_groups):
-        mu_j = ctx.sample(f"mu_{j}", normal(mu_global, sigma_global))
-
-        # Observations
-        for i in range(n_obs_per_group):
-            ctx.observe(f"obs_{j}_{i}", normal(mu_j, 1.0), data[j][i])
-
-# PyMC equivalent
 with pm.Model() as model:
     # Hyperpriors
     mu_global = pm.Normal('mu_global', mu=0, sigma=10)
@@ -248,10 +263,50 @@ with pm.Model() as model:
     mu = pm.Normal('mu', mu=mu_global, sigma=sigma_global, shape=n_groups)
 
     # Observations
-    obs = pm.Normal('obs', mu=mu[group_idx], sigma=1.0, observed=data_flat)
+    for j in range(n_groups):
+        obs = pm.Normal(f'obs_{j}', mu=mu[j], sigma=1.0, observed=data[j])
+
+    # Sample with NUTS
+    trace = pm.sample(1000, tune=500, chains=4, random_seed=42)
     """)
 
     return result
+
+
+def benchmark_with_auto_algorithm():
+    """Demonstrate auto algorithm selection."""
+    print("\n" + "=" * 60)
+    print("Auto Algorithm Selection Example")
+    print("=" * 60)
+
+    # Simple model that works well with both Metropolis and NUTS
+    def simple_model(sample, observe):
+        """Test auto selection with normal model."""
+        mu = sample("mu", aleator.normal(0.0, 10.0))
+        sigma = sample("sigma", aleator.gamma(2.0, 2.0))
+
+        # Generate some fake observations
+        for i in range(10):
+            observe(f"y_{i}", aleator.normal(mu, sigma), float(i))
+
+        return mu
+
+    # Run with auto algorithm selection
+    print("Running with algorithm='auto'...")
+    start_time = time.time()
+    result = aleator.mcmc(
+        simple_model,
+        samples=1000,
+        chains=2,
+        algorithm="auto",  # Let Aleator choose the best algorithm
+        seed=42,
+    )
+    auto_time = time.time() - start_time
+
+    print(f"Time: {auto_time:.2f}s")
+    print(f"Mean: {result.mean():.4f}")
+    print(f"R-hat: {result.diagnostics.r_hat:.3f}")
+    print(f"ESS: {result.diagnostics.ess:.0f}")
 
 
 def plot_results(result, title="Posterior Distribution"):
@@ -269,11 +324,13 @@ def plot_results(result, title="Posterior Distribution"):
     # Posterior histogram
     ax2.set_title(title)
     ax2.hist(result.samples, bins=50, density=True, alpha=0.7, edgecolor="black")
-    ax2.axvline(result.mean(), color="red", linestyle="--", label=f"Mean: {result.mean():.3f}")
+    mean = result.mean() if hasattr(result, "mean") else np.asarray(result.means()).mean()
+    ax2.axvline(mean, color="red", linestyle="--", label=f"Mean: {mean:.3f}")
 
     # Add HDI
-    hdi_low, hdi_high = result.hdi(0.95)
-    ax2.axvspan(hdi_low, hdi_high, alpha=0.2, color="red", label="95% HDI")
+    if hasattr(result, "hdi"):
+        hdi_low, hdi_high = result.hdi(0.95)
+        ax2.axvspan(hdi_low, hdi_high, alpha=0.2, color="red", label="95% HDI")
 
     ax2.set_xlabel("Value")
     ax2.set_ylabel("Density")
@@ -287,11 +344,13 @@ def main():
     """Run all benchmarks."""
     print("Aleator MCMC Benchmarking Examples")
     print("==================================")
+    print("\nUsing the new unified callback interface with explicit parameters!")
 
     # Run benchmarks
     beta_result = benchmark_beta_binomial()
     normal_result = benchmark_normal_model()
-    benchmark_hierarchical_model()
+    hierarchical_result = benchmark_hierarchical_model()
+    benchmark_with_auto_algorithm()
 
     # Summary
     print("\n" + "=" * 60)
@@ -299,17 +358,19 @@ def main():
     print("=" * 60)
     print("All benchmarks completed successfully!")
     print("\nKey observations:")
-    print("1. Aleator provides a clean, Rust-powered API for MCMC")
-    print("2. Performance is competitive with other PPLs")
-    print("3. The Context-based API is similar to Pyro's design")
-    print("4. Type safety and error handling benefit from Rust")
+    print("1. Aleator provides a clean, unified callback interface")
+    print("2. Explicit parameters make the API discoverable")
+    print("3. MCMC and NUTS use the same model definition")
+    print("4. Performance is competitive with other PPLs")
+    print("5. Type safety and error handling benefit from Rust")
 
     # Plot results (optional)
     try:
         plot_results(beta_result, "Beta-Binomial Posterior")
         plot_results(normal_result, "Normal Model Posterior")
+        plot_results(hierarchical_result, "Hierarchical Model Posterior")
         print("\nPlots generated successfully!")
-        # plt.show()  # Uncomment to display plots
+        plt.show()
     except ImportError:
         print("\nMatplotlib not available for plotting")
 

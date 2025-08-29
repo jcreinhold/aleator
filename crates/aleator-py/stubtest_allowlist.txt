@@ -1,0 +1,12 @@
+# Type-checking only constructs that don't exist at runtime
+# These are intentionally stub-only for better IDE support
+
+# Type aliases for better type hints (inside if TYPE_CHECKING)
+aleator.Distribution
+aleator.AnyDistribution
+aleator.SampleFunction
+aleator.ObserveFunction
+aleator.MCMCModel
+aleator.SMCModel
+aleator.AlgorithmType
+aleator.ResamplingType

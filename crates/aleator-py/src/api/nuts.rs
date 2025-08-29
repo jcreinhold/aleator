@@ -25,11 +25,12 @@ use crate::internal::lazy_program::{LazyProgram, PyLazyProgram};
 /// - Recording phase: captures model structure via callbacks
 /// - Execution phase: JIT compiles and runs native gradients
 #[pyfunction]
-#[pyo3(signature = (model, *, samples=1000, warmup=500, seed=None, initial=None, target_accept=0.8, max_depth=10, diagonal_mass=true))]
+#[pyo3(signature = (model, *, samples=1000, chains=1, warmup=500, seed=None, initial=None, target_accept=0.8, max_depth=10, diagonal_mass=true), text_signature = "(model: Callable[[Callable, Callable], float], *, samples: int = 1000, chains: int = 1, warmup: int = 500, seed: int | None = None, initial: list[float] | None = None, target_accept: float = 0.8, max_depth: int = 10, diagonal_mass: bool = True) -> NUTSResults")]
 pub fn nuts(
     py: Python<'_>,
     model: PyObject,
     samples: usize,
+    chains: usize,
     warmup: usize,
     seed: Option<u64>,
     initial: Option<Vec<f64>>,
@@ -43,6 +44,7 @@ pub fn nuts(
         py,
         lazy_program,
         samples,
+        chains,
         warmup,
         seed,
         initial,
@@ -73,6 +75,7 @@ fn execute_nuts_with_program(
     py: Python<'_>,
     lazy_program: LazyProgram,
     samples: usize,
+    chains: usize,
     warmup: usize,
     seed: Option<u64>,
     initial: Option<Vec<f64>>,
@@ -94,6 +97,6 @@ fn execute_nuts_with_program(
     let py_lazy_program = PyLazyProgram::from(lazy_program);
     let sampler = PyNUTS::new_from_lazy_program(&py_lazy_program, config)?;
 
-    // Run sampling
-    sampler.sample(py, warmup, samples, initial)
+    // Run sampling (with chains if specified)
+    sampler.sample_chains(py, warmup, samples, chains, initial)
 }

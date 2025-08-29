@@ -11,18 +11,26 @@ Mathematical foundation follows Gelman et al. "Bayesian Data Analysis" (2013)
 and Vehtari et al. "Rank-normalization, folding, and localization" (2021).
 """
 
+from typing import TYPE_CHECKING, Any
+
 import numpy as np
 import pytest
 from scipy import stats
 
 import aleator as al
 
+if TYPE_CHECKING:
+    from scipy.stats._distn_infrastructure import rv_frozen
+
+    type Float = np.floating | float
+    type Distribution = rv_frozen | None
+
 # =============================================================================
 # Statistical Utilities with Mathematical Rigor
 # =============================================================================
 
 
-def effective_sample_size(samples: np.ndarray, max_lag: int = 50) -> float:
+def effective_sample_size(samples: np.ndarray, max_lag: int = 50) -> Float:
     """Calculate effective sample size using Geyer's initial monotone sequence estimator.
 
     ESS = n / (1 + 2 * Σ_k ρ_k) where ρ_k is autocorrelation at lag k.
@@ -65,7 +73,7 @@ def effective_sample_size(samples: np.ndarray, max_lag: int = 50) -> float:
     return max(1, min(n, ess))  # ESS can't exceed n
 
 
-def monte_carlo_standard_error(samples: np.ndarray) -> float:
+def monte_carlo_standard_error(samples: np.ndarray) -> Float:
     """Calculate Monte Carlo standard error for mean estimator.
 
     SE_MC = σ / √(ESS) where ESS is effective sample size.
@@ -83,7 +91,7 @@ def monte_carlo_standard_error(samples: np.ndarray) -> float:
     return np.std(samples, ddof=1) / np.sqrt(ess)
 
 
-def geweke_diagnostic(samples: np.ndarray, first_frac: float = 0.1, last_frac: float = 0.5) -> tuple[float, bool]:
+def geweke_diagnostic(samples: np.ndarray, first_frac: float = 0.1, last_frac: float = 0.5) -> tuple[Float, bool]:
     """Geweke convergence diagnostic comparing chain segments.
 
     Tests stationarity by comparing means of first and last chain segments.
@@ -187,7 +195,12 @@ def minimum_ess_for_tolerance(posterior_std: float, tolerance: float, confidence
 class StatisticalVerifier:
     """Framework for rigorous statistical verification of MCMC results."""
 
-    def __init__(self, analytical_mean: float, analytical_std: float, distribution: stats.rv_continuous | None = None):
+    def __init__(
+        self,
+        analytical_mean: Float,
+        analytical_std: Float,
+        distribution: Distribution | None = None,
+    ):
         """Initialize verifier with analytical results.
 
         Args:
@@ -200,7 +213,9 @@ class StatisticalVerifier:
         self.analytical_std = analytical_std
         self.distribution = distribution
 
-    def verify_samples(self, samples: np.ndarray, confidence: float = 0.999, min_ess_ratio: float = 0.1) -> dict:
+    def verify_samples(
+        self, samples: np.ndarray, confidence: float = 0.999, min_ess_ratio: float = 0.1
+    ) -> dict[str, Any]:
         """Comprehensive verification of MCMC samples.
 
         Performs multiple statistical tests:
