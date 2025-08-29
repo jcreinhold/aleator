@@ -3,9 +3,9 @@
 //! This module provides the main Sequential Monte Carlo algorithm with
 //! support for various resampling strategies and adaptive resampling.
 
-use crate::smc::config::PySMCConfig;
-use crate::smc::functions::{create_observe_function, create_sample_function};
-use crate::smc::result::PySMCResult;
+use crate::algorithms::smc::config::PySMCConfig;
+use crate::algorithms::smc::functions::{create_observe_function, create_sample_function};
+use crate::algorithms::smc::result::PySMCResult;
 use aleator::ContextError;
 use aleator::smc::SMC as RustSMC;
 use pyo3::exceptions::{PyRuntimeError, PyValueError};

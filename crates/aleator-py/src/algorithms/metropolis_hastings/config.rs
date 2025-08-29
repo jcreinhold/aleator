@@ -1,6 +1,6 @@
 //! MCMC configuration types for Python bindings
 
-use crate::init_method::{PyFromPrior, PyFromValue, PyJittered};
+use crate::internal::init_method::{PyFromPrior, PyFromValue, PyJittered};
 use aleator::metropolis_hastings::{InitMethod, MCMCConfig as RustConfig};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;

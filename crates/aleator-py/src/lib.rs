@@ -1,98 +1,115 @@
 //! Python bindings for Aleator probabilistic programming library
 //!
-//! This module provides optimized Python bindings for scalar-first probabilistic programming.
-//! All operations work directly with f64 values for optimal performance.
+//! This module provides a minimal, deep API for probabilistic programming.
+//! Only essential functions are exposed to users - all implementation details are hidden.
+//!
+//! # Design Rationale
+//!
+//! We expose only 10 public functions: 3 samplers, 6 distributions, 1 scope function.
+//! This keeps the API surface minimal while providing full power to users.
 
-// Allow some clippy warnings that are common in PyO3 code
 #![allow(clippy::unused_self)] // PyO3 methods require self even if unused
 #![allow(clippy::missing_const_for_fn)] // PyO3 methods can't be const
-#![allow(clippy::wildcard_imports)] // Common in tests
-#![allow(clippy::float_cmp)] // Exact comparisons are fine in tests
-#![allow(clippy::approx_constant)] // Fine in tests
-#![allow(clippy::unnecessary_literal_bound)] // PyO3 lifetime requirements
 
-mod context;
-mod distributions;
-mod error;
-mod execution_strategy;
-mod init_method;
-mod lazy_program;
-mod mcmc;
-mod memory_pool;
-mod nuts;
-mod smc;
-mod trace;
+// Module structure follows vertical slices
+mod algorithms;
+mod api;
+mod core;
+mod internal;
 
 use pyo3::prelude::*;
-use pyo3::wrap_pyfunction;
 
-/// Aleator Python module
+/// Aleator Python module - exposes only the deep API
 #[pymodule]
 fn _aleator(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    // Initialize tracing subscriber if RUST_LOG is set
+    // Initialize tracing if RUST_LOG is set
     use std::sync::Once;
     static INIT: Once = Once::new();
     INIT.call_once(|| {
         if std::env::var("RUST_LOG").is_ok() {
             tracing_subscriber::fmt().init();
-            tracing::info!("Tracing subscriber initialized from aleator-py");
+            tracing::info!("Aleator-py initialized");
         }
     });
-    // Context types
-    m.add_class::<context::PyContext>()?;
-    m.add_function(wrap_pyfunction!(context::scope, m)?)?;
 
-    // Trace types
-    m.add_class::<trace::PyTraceSite>()?;
-    m.add_class::<trace::PyExecutionTrace>()?;
+    // ==========================================================
+    // PUBLIC API - Only 10 functions exposed
+    // ==========================================================
 
-    // Distribution types
-    m.add_class::<distributions::PyNormal>()?;
-    m.add_class::<distributions::PyBeta>()?;
-    m.add_class::<distributions::PyUniform>()?;
-    m.add_class::<distributions::PyGamma>()?;
-    m.add_class::<distributions::PyBernoulli>()?;
-    m.add_class::<distributions::PyCategorical>()?;
+    // Distribution factories (6)
+    m.add_function(wrap_pyfunction!(api::distributions::normal, m)?)?;
+    m.add_function(wrap_pyfunction!(api::distributions::beta, m)?)?;
+    m.add_function(wrap_pyfunction!(api::distributions::uniform, m)?)?;
+    m.add_function(wrap_pyfunction!(api::distributions::gamma, m)?)?;
+    m.add_function(wrap_pyfunction!(api::distributions::bernoulli, m)?)?;
+    m.add_function(wrap_pyfunction!(api::distributions::categorical, m)?)?;
 
-    // Distribution factory functions
-    m.add_function(wrap_pyfunction!(distributions::normal, m)?)?;
-    m.add_function(wrap_pyfunction!(distributions::beta, m)?)?;
-    m.add_function(wrap_pyfunction!(distributions::uniform, m)?)?;
-    m.add_function(wrap_pyfunction!(distributions::gamma, m)?)?;
-    m.add_function(wrap_pyfunction!(distributions::bernoulli, m)?)?;
-    m.add_function(wrap_pyfunction!(distributions::categorical, m)?)?;
+    // Sampling functions (3)
+    m.add_function(wrap_pyfunction!(api::mcmc::mcmc, m)?)?;
+    m.add_function(wrap_pyfunction!(api::nuts::nuts, m)?)?;
+    m.add_function(wrap_pyfunction!(api::smc::smc, m)?)?;
 
-    // MCMC types
-    m.add_class::<mcmc::PyMetropolisHastings>()?;
-    m.add_class::<mcmc::PyMCMCConfig>()?;
-    m.add_class::<mcmc::PyMCMCResult>()?;
-    m.add_class::<mcmc::PyChainDiagnostics>()?;
-    // Note: PySampleFunction and PyObserveFunction are created internally,
-    // not exposed directly to users
+    // Scope helper (1)
+    m.add_function(wrap_pyfunction!(core::context::scope, m)?)?;
 
-    // SMC types
-    m.add_class::<smc::PySMC>()?;
-    m.add_class::<smc::PySMCConfig>()?;
-    m.add_class::<smc::PySMCResult>()?;
-    m.add_class::<smc::PyResamplingMethod>()?;
-    // Note: PySMCContext would also use callback functions if SMC is updated
+    // ==========================================================
+    // INTERNAL CLASSES - Not directly exposed, but needed for functionality
+    // ==========================================================
 
-    // Init method types and factory functions
-    m.add_class::<init_method::PyInitMethod>()?;
-    m.add_class::<init_method::PyFromPrior>()?;
-    m.add_class::<init_method::PyFromValue>()?;
-    m.add_class::<init_method::PyJittered>()?;
-    m.add_function(wrap_pyfunction!(init_method::from_prior, m)?)?;
-    m.add_function(wrap_pyfunction!(init_method::from_value, m)?)?;
-    m.add_function(wrap_pyfunction!(init_method::jittered, m)?)?;
+    // These are returned by the API functions but not directly constructible
 
-    // NUTS module
-    m.add_class::<nuts::PyNUTS>()?;
-    m.add_class::<nuts::PyNUTSConfig>()?;
-    m.add_class::<nuts::PyNUTSResults>()?;
+    // Core types (used by returned objects)
+    m.add_class::<core::context::PyContext>()?;
+    m.add_class::<core::trace::PyTraceSite>()?;
+    m.add_class::<core::trace::PyExecutionTrace>()?;
 
-    // Lazy program support
-    m.add_class::<lazy_program::PyLazyProgram>()?;
+    // Distribution classes (returned by factories)
+    m.add_class::<core::distributions::PyNormal>()?;
+    m.add_class::<core::distributions::PyBeta>()?;
+    m.add_class::<core::distributions::PyUniform>()?;
+    m.add_class::<core::distributions::PyGamma>()?;
+    m.add_class::<core::distributions::PyBernoulli>()?;
+    m.add_class::<core::distributions::PyCategorical>()?;
+
+    // Result types (returned by samplers)
+    m.add_class::<algorithms::metropolis_hastings::PyMCMCResult>()?;
+    m.add_class::<algorithms::metropolis_hastings::PyChainDiagnostics>()?;
+    m.add_class::<algorithms::nuts::PyNUTSResults>()?;
+    m.add_class::<algorithms::smc::PySMCResult>()?;
+
+    // Configuration types (used internally)
+    m.add_class::<algorithms::metropolis_hastings::PyMCMCConfig>()?;
+    m.add_class::<algorithms::nuts::PyNUTSConfig>()?;
+    m.add_class::<algorithms::smc::PySMCConfig>()?;
+    m.add_class::<algorithms::smc::PyResamplingMethod>()?;
+
+    // Sampler types (used internally)
+    m.add_class::<algorithms::metropolis_hastings::PyMetropolisHastings>()?;
+    m.add_class::<algorithms::nuts::PyNUTS>()?;
+    m.add_class::<algorithms::smc::PySMC>()?;
+
+    // Lazy program support (for NUTS)
+    m.add_class::<internal::lazy_program::PyLazyProgram>()?;
+
+    // Symbolic value support (for NUTS unified interface)
+    m.add_class::<core::symbolic::PySymbolicValue>()?;
+
+    // Lazy distribution classes (for NUTS recording)
+    m.add_class::<core::lazy_distributions::PyLazyNormal>()?;
+    m.add_class::<core::lazy_distributions::PyLazyBeta>()?;
+    m.add_class::<core::lazy_distributions::PyLazyUniform>()?;
+    m.add_class::<core::lazy_distributions::PyLazyGamma>()?;
+    m.add_class::<core::lazy_distributions::PyLazyBernoulli>()?;
+    m.add_class::<core::lazy_distributions::PyLazyCategorical>()?;
+
+    // Init methods (used internally)
+    m.add_class::<internal::init_method::PyInitMethod>()?;
+    m.add_class::<internal::init_method::PyFromPrior>()?;
+    m.add_class::<internal::init_method::PyFromValue>()?;
+    m.add_class::<internal::init_method::PyJittered>()?;
+    m.add_function(wrap_pyfunction!(internal::init_method::from_prior, m)?)?;
+    m.add_function(wrap_pyfunction!(internal::init_method::from_value, m)?)?;
+    m.add_function(wrap_pyfunction!(internal::init_method::jittered, m)?)?;
 
     Ok(())
 }

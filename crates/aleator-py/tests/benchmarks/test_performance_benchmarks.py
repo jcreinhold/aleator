@@ -12,7 +12,6 @@ import aleator
 class TestPerformanceBenchmarks:
     """Performance benchmarks for NUTS and other samplers."""
 
-    @pytest.mark.skip(reason="NUTS API not yet available through Python bindings")
     def test_nuts_jit_compilation_speedup(self):
         """Test that JIT compilation provides significant speedup."""
 
@@ -29,16 +28,16 @@ class TestPerformanceBenchmarks:
 
             return mu
 
-        nuts = aleator.NUTS(model, num_params=10)  # mu, tau, and 8 theta parameters
+        nuts = aleator.nuts(model, seed=0)  # mu, tau, and 8 theta parameters
 
         # First run - includes JIT compilation
         start = time.time()
-        results1 = nuts.sample(warmup=100, samples=200)
+        results1 = nuts.sample(warmup=100, samples=200, seed=1)
         first_time = time.time() - start
 
         # Second run - uses compiled code
         start = time.time()
-        results2 = nuts.sample(warmup=100, samples=200)
+        results2 = nuts.sample(warmup=100, samples=200, seed=2)
         second_time = time.time() - start
 
         # Verify JIT provides speedup
@@ -60,11 +59,11 @@ class TestPerformanceBenchmarks:
             observe("y", aleator.normal(x, 1.0), 2.0)
             return x
 
-        sampler = aleator.MetropolisHastings(step_size=0.5)
-        config = aleator.MCMCConfig(chains=1, warmup=50, samples=num_samples, seed=42)
+        # Using new mcmc API
+        # Config moved to mcmc kwargs: chains=1, warmup=50, samples=num_samples, seed=42
 
         start = time.time()
-        result = sampler.sample(simple_model, config)
+        result = aleator.mcmc(simple_model, chains=1, warmup=50, samples=num_samples, seed=42)
         elapsed = time.time() - start
 
         # Verify performance is reasonable
@@ -85,11 +84,11 @@ class TestPerformanceBenchmarks:
                 params.append(p)
             return params[0]
 
-        sampler = aleator.MetropolisHastings(step_size=0.1)
-        config = aleator.MCMCConfig(chains=2, warmup=100, samples=500, seed=42)
+        # Using new mcmc API
+        # Config moved to mcmc kwargs: chains=2, warmup=100, samples=500, seed=42
 
         memory_profiler.start()
-        result = sampler.sample(model, config)
+        result = aleator.mcmc(model, chains=2, warmup=100, samples=500, seed=42)
         peak_memory_mb = memory_profiler.get_peak_memory()
         memory_profiler.stop()
 

@@ -9,7 +9,6 @@ import numpy as np
 import pytest
 
 import aleator
-from aleator import Bernoulli, Beta, Categorical, Gamma, Normal, Uniform
 
 
 class TestDistributionCreation:
@@ -19,66 +18,66 @@ class TestDistributionCreation:
     def test_normal_distribution_creation(self):
         """Test Normal distribution creation."""
         # Valid parameters
-        dist = Normal(0.0, 1.0)
+        dist = aleator.normal(0.0, 1.0)
         assert dist is not None
 
-        dist = Normal(-5.0, 10.0)
+        dist = aleator.normal(-5.0, 10.0)
         assert dist is not None
 
         # Edge case: very small stddev
-        dist = Normal(0.0, 1e-10)
+        dist = aleator.normal(0.0, 1e-10)
         assert dist is not None
 
     @pytest.mark.unit
     def test_beta_distribution_creation(self):
         """Test Beta distribution creation."""
         # Valid parameters
-        dist = Beta(1.0, 1.0)  # Uniform
+        dist = aleator.beta(1.0, 1.0)  # Uniform
         assert dist is not None
 
-        dist = Beta(2.0, 5.0)  # Skewed
+        dist = aleator.beta(2.0, 5.0)  # Skewed
         assert dist is not None
 
-        dist = Beta(0.5, 0.5)  # U-shaped
+        dist = aleator.beta(0.5, 0.5)  # U-shaped
         assert dist is not None
 
     @pytest.mark.unit
     def test_gamma_distribution_creation(self):
         """Test Gamma distribution creation."""
         # Valid parameters
-        dist = Gamma(1.0, 1.0)  # Exponential
+        dist = aleator.gamma(1.0, 1.0)  # Exponential
         assert dist is not None
 
-        dist = Gamma(2.0, 3.0)
+        dist = aleator.gamma(2.0, 3.0)
         assert dist is not None
 
     @pytest.mark.unit
     def test_uniform_distribution_creation(self):
         """Test Uniform distribution creation."""
         # Valid parameters
-        dist = Uniform(0.0, 1.0)  # Standard uniform
+        dist = aleator.uniform(0.0, 1.0)  # Standard uniform
         assert dist is not None
 
-        dist = Uniform(-10.0, 10.0)
+        dist = aleator.uniform(-10.0, 10.0)
         assert dist is not None
 
-        dist = Uniform(5.0, 5.1)  # Narrow range
+        dist = aleator.uniform(5.0, 5.1)  # Narrow range
         assert dist is not None
 
     @pytest.mark.unit
     def test_bernoulli_distribution_creation(self):
         """Test Bernoulli distribution creation."""
         # Valid parameters
-        dist = Bernoulli(0.5)  # Fair coin
+        dist = aleator.bernoulli(0.5)  # Fair coin
         assert dist is not None
 
-        dist = Bernoulli(0.0)  # Always 0
+        dist = aleator.bernoulli(0.0)  # Always 0
         assert dist is not None
 
-        dist = Bernoulli(1.0)  # Always 1
+        dist = aleator.bernoulli(1.0)  # Always 1
         assert dist is not None
 
-        dist = Bernoulli(0.7)  # Biased
+        dist = aleator.bernoulli(0.7)  # Biased
         assert dist is not None
 
     @pytest.mark.unit
@@ -86,12 +85,12 @@ class TestDistributionCreation:
         """Test Categorical distribution creation."""
         # Valid parameters
         probs = [0.2, 0.3, 0.5]
-        dist = Categorical(probs)
+        dist = aleator.categorical(probs)
         assert dist is not None
 
         # Uniform categorical
         probs = [0.25, 0.25, 0.25, 0.25]
-        dist = Categorical(probs)
+        dist = aleator.categorical(probs)
         assert dist is not None
 
 
@@ -111,9 +110,9 @@ class TestDistributionSampling:
             x = sample("x", dist)
             return x
 
-        sampler = aleator.MetropolisHastings(step_size=0.5)
-        config = aleator.MCMCConfig(chains=1, warmup=10, samples=20, seed=42)
-        result = sampler.sample(model, config)
+        # Using new mcmc API
+        # Config moved to mcmc kwargs: chains=1, warmup=10, samples=20, seed=42
+        result = aleator.mcmc(model, chains=1, warmup=10, samples=20, seed=42)
 
         assert len(result.samples) == 20
         assert np.all(np.isfinite(result.samples))
@@ -127,9 +126,9 @@ class TestDistributionSampling:
             x = sample("x", dist)
             return x
 
-        sampler = aleator.MetropolisHastings(step_size=0.1)
-        config = aleator.MCMCConfig(chains=1, warmup=10, samples=20, seed=42)
-        result = sampler.sample(model, config)
+        # Using new mcmc API
+        # Config moved to mcmc kwargs: chains=1, warmup=10, samples=20, seed=42
+        result = aleator.mcmc(model, chains=1, warmup=10, samples=20, seed=42)
 
         assert len(result.samples) == 20
         # Beta samples should be in [0, 1]
@@ -144,9 +143,9 @@ class TestDistributionSampling:
             x = sample("x", dist)
             return x
 
-        sampler = aleator.MetropolisHastings(step_size=0.5)
-        config = aleator.MCMCConfig(chains=1, warmup=10, samples=20, seed=42)
-        result = sampler.sample(model, config)
+        # Using new mcmc API
+        # Config moved to mcmc kwargs: chains=1, warmup=10, samples=20, seed=42
+        result = aleator.mcmc(model, chains=1, warmup=10, samples=20, seed=42)
 
         assert len(result.samples) == 20
         # Gamma samples should be positive
@@ -161,53 +160,53 @@ class TestDistributionProperties:
         """Test that invalid parameters raise appropriate errors."""
         # Normal with negative stddev should fail
         with pytest.raises((ValueError, TypeError)):
-            Normal(0.0, -1.0)
+            aleator.normal(0.0, -1.0)
 
         # Beta with non-positive parameters should fail
         with pytest.raises((ValueError, TypeError)):
-            Beta(0.0, 1.0)
+            aleator.beta(0.0, 1.0)
 
         with pytest.raises((ValueError, TypeError)):
-            Beta(1.0, -1.0)
+            aleator.beta(1.0, -1.0)
 
         # Gamma with non-positive parameters should fail
         with pytest.raises((ValueError, TypeError)):
-            Gamma(-1.0, 1.0)
+            aleator.gamma(-1.0, 1.0)
 
         # Uniform with invalid bounds should fail
         with pytest.raises((ValueError, TypeError)):
-            Uniform(1.0, 0.0)  # lower > upper
+            aleator.uniform(1.0, 0.0)  # lower > upper
 
     @pytest.mark.unit
     def test_bernoulli_probability_bounds(self):
         """Test that Bernoulli probability is properly bounded."""
         # Valid probabilities
-        Bernoulli(0.0)
-        Bernoulli(0.5)
-        Bernoulli(1.0)
+        aleator.bernoulli(0.0)
+        aleator.bernoulli(0.5)
+        aleator.bernoulli(1.0)
 
         # Invalid probabilities should fail
         with pytest.raises((ValueError, TypeError)):
-            Bernoulli(-0.1)
+            aleator.bernoulli(-0.1)
 
         with pytest.raises((ValueError, TypeError)):
-            Bernoulli(1.1)
+            aleator.bernoulli(1.1)
 
     @pytest.mark.unit
     def test_categorical_probability_normalization(self):
         """Test that Categorical probabilities are handled correctly."""
         # Should work with normalized probabilities
-        Categorical([0.2, 0.3, 0.5])
+        aleator.categorical([0.2, 0.3, 0.5])
 
         # Should work with unnormalized weights (assuming normalization happens)
         # This depends on implementation
         with suppress(ValueError, TypeError):
-            Categorical([2, 3, 5])  # Should normalize to [0.2, 0.3, 0.5]
+            aleator.categorical([2, 3, 5])  # Should normalize to [0.2, 0.3, 0.5]
 
         # Empty probabilities should fail
         with pytest.raises((ValueError, TypeError, IndexError)):
-            Categorical([])
+            aleator.categorical([])
 
         # Negative probabilities should fail
         with pytest.raises((ValueError, TypeError)):
-            Categorical([0.5, -0.5, 1.0])
+            aleator.categorical([0.5, -0.5, 1.0])

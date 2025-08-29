@@ -2,7 +2,8 @@
 
 use super::config::PyNUTSConfig;
 use super::result::PyNUTSResults;
-use crate::error::nuts_error_to_pyerr;
+use crate::core::error::nuts_error_to_pyerr;
+use crate::internal::lazy_program;
 use aleator::linalg::ParameterVector;
 use aleator::nuts::NUTSAutodiffAdapter;
 use aleator::nuts::{NutsConfig, NutsSampler};
@@ -16,9 +17,27 @@ pub struct PyNUTS {
     /// Number of parameters
     num_params: usize,
     /// Lazy program for execution
-    program: crate::lazy_program::LazyProgram,
+    program: lazy_program::LazyProgram,
     /// Configuration
     config: PyNUTSConfig,
+}
+
+impl PyNUTS {
+    /// Create from `LazyProgram` for internal use
+    pub fn new_from_lazy_program(lazy_program: &lazy_program::PyLazyProgram, config: PyNUTSConfig) -> PyResult<Self> {
+        let program = lazy_program.get_program();
+        let num_params = program.num_params();
+
+        if num_params == 0 {
+            return Err(PyValueError::new_err("Model has no parameters to sample"));
+        }
+
+        Ok(Self {
+            num_params,
+            program,
+            config,
+        })
+    }
 }
 
 #[pymethods]
@@ -32,9 +51,9 @@ impl PyNUTS {
     /// Create a NUTS sampler from a lazy program.
     #[classmethod]
     #[pyo3(signature = (lazy_program, config=None))]
-    fn from_lazy_program(
+    pub fn from_lazy_program(
         _cls: &Bound<'_, PyType>,
-        lazy_program: &crate::lazy_program::PyLazyProgram,
+        lazy_program: &lazy_program::PyLazyProgram,
         config: Option<PyNUTSConfig>,
     ) -> PyResult<Self> {
         let config = config.unwrap_or(PyNUTSConfig {
@@ -43,6 +62,7 @@ impl PyNUTS {
             step_size: None,
             adapt_steps: 1000,
             diagonal_mass: true,
+            seed: None,
         });
 
         let program = lazy_program.get_program();
@@ -61,7 +81,7 @@ impl PyNUTS {
 
     /// Run NUTS sampling.
     #[pyo3(signature = (warmup, samples, initial=None))]
-    fn sample(
+    pub fn sample(
         &self,
         py: Python<'_>,
         warmup: usize,
@@ -72,6 +92,7 @@ impl PyNUTS {
         let nuts_config = NutsConfig {
             target_accept_prob: self.config.target_accept_prob,
             max_tree_depth: self.config.max_tree_depth,
+            seed: self.config.seed,
             ..Default::default()
         };
 

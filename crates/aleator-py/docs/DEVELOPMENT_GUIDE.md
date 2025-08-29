@@ -49,28 +49,28 @@ sampler/
 
 Note: No `context.rs` files - contexts stay in Rust, only functions are exposed.
 
-### NUTS Exception
+### NUTS Unified Interface
 
-NUTS requires gradient computation and uses a different pattern:
+NUTS now uses the same callback interface as MCMC, with internal recording for gradient computation:
 
 ```python
-# NUTS uses RecordingContext for lazy programs
-from aleator.recording_context import RecordingContext
-from aleator.lazy_distributions import Normal, Gamma
-
-def nuts_model(ctx):
-    mu = ctx.sample("mu", Normal(0, 10))      # Returns Symbolic
-    sigma = ctx.sample("sigma", Gamma(2, 2))  # Returns Symbolic
-    ctx.observe("y", Normal(mu, sigma), data)
+# NUTS uses same callback interface as MCMC
+def model(sample, observe):
+    mu = sample("mu", aleator.normal(0, 10))
+    sigma = sample("sigma", aleator.gamma(2, 2))
+    observe("y", aleator.normal(mu, sigma), data)
     return mu
 
-# Build computational graph
-recording_ctx = RecordingContext()
-nuts_model(recording_ctx)
-
-# Convert to lazy program for autodiff
-lazy_program = aleator.LazyProgram.from_json(recording_ctx.to_json())
+# NUTS internally records operations for gradients
+result = aleator.nuts(
+    model,
+    samples=1000,
+    warmup=500,
+    seed=42
+)
 ```
+
+**Internal Implementation**: NUTS creates special recording callbacks that capture the computational graph during the first model execution, then JIT-compiles for efficient gradient computation.
 
 ## PyO3 Configuration
 
@@ -195,17 +195,19 @@ def test_callback_model():
 
 ```python
 def test_nuts_model():
-    def model(ctx):  # Uses RecordingContext
-        mu = ctx.sample("mu", Normal(0, 10))
-        ctx.observe("y", Normal(mu, 1), 2.5)
+    def model(sample, observe):  # Uses unified callback interface
+        mu = sample("mu", aleator.normal(0, 10))
+        observe("y", aleator.normal(mu, 1), 2.5)
         return mu
 
-    recording_ctx = RecordingContext()
-    model(recording_ctx)
-
-    lazy_program = aleator.LazyProgram.from_json(recording_ctx.to_json())
-    nuts = aleator.NUTS.from_lazy_program(lazy_program)
-    results = nuts.sample(warmup=10, samples=10)
+    # NUTS internally handles recording
+    results = aleator.nuts(
+        model,
+        samples=10,
+        warmup=10,
+        seed=42
+    )
+    assert len(results.samples) == 10
 ```
 
 ### Common Tasks
@@ -367,28 +369,32 @@ def model(ctx):
     ctx.observe("y", aleator.normal(mu, 1), data)
 ```
 
-#### New Pattern (MCMC/SMC)
+#### Unified Pattern (All Algorithms)
 
 ```python
+# MCMC and NUTS use the same interface
 def model(sample, observe):
     mu = sample("mu", aleator.normal(0, 10))
     observe("y", aleator.normal(mu, 1), data)
-```
+    return mu  # Return single value
 
-#### NUTS Pattern (Different)
-
-```python
-def model(ctx):  # RecordingContext for lazy programs
-    mu = ctx.sample("mu", Normal(0, 10))  # Lazy distributions
-    ctx.observe("y", Normal(mu, 1), data)
+# SMC has additional parameters
+def smc_model(sample, observe, observation, prev_state, index):
+    if prev_state is None:
+        state = sample("x_0", aleator.normal(0, 1))
+    else:
+        state = sample(f"x_{index}", aleator.normal(prev_state, 0.1))
+    observe(f"y_{index}", aleator.normal(state, 0.5), observation)
+    return state
 ```
 
 ### Key Changes
 
-1. **Model Signature**: `(sample, observe)` instead of `(ctx)`
-2. **No Context Objects**: Functions are passed, not objects
-3. **NUTS Exception**: Still uses context pattern for gradients
-4. **SMC Models**: Additional parameters `(sample, observe, obs, prev, idx)`
+1. **Unified Interface**: All algorithms use `(sample, observe)` callbacks
+2. **No Context Objects**: Functions are passed, not objects  
+3. **Transparent NUTS**: Recording happens internally for gradients
+4. **SMC Extension**: Additional parameters `(sample, observe, obs, prev, idx)`
+5. **Explicit Parameters**: All functions use explicit keyword arguments
 
 ## Best Practices
 

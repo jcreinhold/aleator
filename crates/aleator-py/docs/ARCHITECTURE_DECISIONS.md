@@ -48,38 +48,51 @@ def model(sample, observe):
 
 **Trade-offs**:
 
-- NUTS requires different pattern (lazy programs) for gradient computation
+- NUTS internally handles recording for gradient computation (transparent to users)
 - Context methods still available for direct usage when needed
 - Slightly different API from some other PPLs
 
-### 2. NUTS Uses Lazy Programs (Not Callbacks)
+### 2. NUTS Internal Recording for Gradients
 
-**Decision**: NUTS uses RecordingContext and lazy programs instead of callback functions.
+**Decision**: NUTS uses the same callback interface as MCMC but internally records operations for gradient computation.
 
 **Why**:
 
 - **Gradient Requirement**: NUTS needs gradients, not just log probability values
 - **Computational Graph**: Autodiff requires building a graph of operations
-- **Symbolic Execution**: RecordingContext returns symbolic values that track operations
+- **Unified Interface**: Users write models once, same pattern for all algorithms
 - **JIT Compilation**: Graph sent to Rust for Cranelift JIT-compiled autodiff
 
 **Implementation Pattern**:
 
 ```python
-# NUTS models use RecordingContext
-def nuts_model(ctx):
-    mu = ctx.sample("mu", Normal(0, 10))      # Returns Symbolic object
-    sigma = ctx.sample("sigma", Gamma(2, 2))  # Returns Symbolic object
-    ctx.observe("y", Normal(mu, sigma), data) # Records operation graph
+# NUTS uses same callback interface as MCMC
+def model(sample, observe):
+    mu = sample("mu", aleator.normal(0, 10))
+    sigma = sample("sigma", aleator.gamma(2, 2))
+    observe("y", aleator.normal(mu, sigma), data)
     return mu
 
-# Build computational graph once
-recording_ctx = RecordingContext()
-nuts_model(recording_ctx)
+# Internally, NUTS records operations during first call
+result = aleator.nuts(
+    model,           # Same interface as MCMC
+    samples=1000,
+    warmup=500
+)
+```
 
-# Convert to lazy program for autodiff
-lazy_program = aleator.LazyProgram.from_json(recording_ctx.to_json())
-nuts = aleator.NUTS.from_lazy_program(lazy_program)
+**Internal Recording Process**:
+
+```rust
+// NUTS internally creates recording callbacks
+let sample_fn = create_nuts_sample_function(py, &raw mut recording_ctx)?;
+let observe_fn = create_nuts_observe_function(py, &raw mut recording_ctx)?;
+
+// Execute model with recording callbacks
+model.call1(py, (sample_fn, observe_fn))?;
+
+// Convert recorded operations to LazyProgram for JIT
+let lazy_program = recording_ctx.into_lazy_program();
 ```
 
 **Alternative Considered**: Using Python autodiff (JAX/PyTorch), but avoided heavy dependencies.

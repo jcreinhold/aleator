@@ -19,8 +19,8 @@ use aleator::autodiff::api::values::TrackedValue;
 use aleator_core::ContextError;
 use fxhash::FxHashMap;
 
-use crate::lazy_program::{DistSpec, Operation, ValueSpec};
-use crate::memory_pool::{EfficientResolver, ParameterStorage};
+use crate::internal::lazy_program::{DistSpec, Operation, ValueSpec};
+use crate::internal::memory_pool::{EfficientResolver, ParameterStorage};
 
 /// Pre-compiled operation for fast execution.
 ///
@@ -29,6 +29,7 @@ use crate::memory_pool::{EfficientResolver, ParameterStorage};
 /// 2. Better cache locality
 /// 3. Compiler can optimize across variants
 #[derive(Debug, Clone)]
+#[allow(dead_code)] // Unused variants are kept for future expansion
 enum CompiledOp {
     /// Sample with pre-resolved distribution type
     SampleNormal {
@@ -86,6 +87,11 @@ enum CompiledOp {
         df_spec: ValueSpec,
         loc_spec: ValueSpec,
         scale_spec: ValueSpec,
+        param_idx: usize,
+    },
+    SampleCategorical {
+        name: String,
+        probs_specs: Vec<ValueSpec>,
         param_idx: usize,
     },
 
@@ -148,6 +154,11 @@ enum CompiledOp {
         df_spec: ValueSpec,
         loc_spec: ValueSpec,
         scale_spec: ValueSpec,
+        value: f64,
+    },
+    ObserveCategorical {
+        name: String,
+        probs_specs: Vec<ValueSpec>,
         value: f64,
     },
 
@@ -248,6 +259,11 @@ impl ExecutionStrategy {
                     scale_spec: scale.clone(),
                     param_idx: *param_idx,
                 },
+                DistSpec::Categorical { probs } => CompiledOp::SampleCategorical {
+                    name: name.clone(),
+                    probs_specs: probs.clone(),
+                    param_idx: *param_idx,
+                },
             },
             Operation::Observe {
                 name,
@@ -311,6 +327,11 @@ impl ExecutionStrategy {
                     scale_spec: scale.clone(),
                     value: *value,
                 },
+                DistSpec::Categorical { probs } => CompiledOp::ObserveCategorical {
+                    name: name.clone(),
+                    probs_specs: probs.clone(),
+                    value: *value,
+                },
             },
         }
     }
@@ -321,6 +342,7 @@ impl ExecutionStrategy {
     /// 1. It's called only once per NUTS adaptation
     /// 2. Graph building overhead dominates anyway
     /// 3. Complexity isn't worth the marginal gain
+    #[allow(clippy::cognitive_complexity)]
     pub fn execute_recording(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
         let mut params = FxHashMap::default();
 
@@ -544,6 +566,16 @@ impl ExecutionStrategy {
                     // Value is unconstrained from sample statement
                     params.insert(*param_idx, value);
                 }
+                CompiledOp::SampleCategorical {
+                    name: _,
+                    probs_specs: _,
+                    param_idx: _,
+                } => {
+                    // TODO: Categorical distribution not yet supported in autodiff mode
+                    return Err(ContextError::Custom(
+                        "Categorical distribution not yet supported in autodiff mode".to_string(),
+                    ));
+                }
 
                 // New distribution observers
                 CompiledOp::ObserveExponential { name, rate_spec, value } => {
@@ -609,6 +641,16 @@ impl ExecutionStrategy {
                     let std_value = (*value - loc.as_f64()) / scale.as_f64();
                     ctx.observe(name, &student_t(df), std_value)?;
                 }
+                CompiledOp::ObserveCategorical {
+                    name: _,
+                    probs_specs: _,
+                    value: _,
+                } => {
+                    // TODO: Categorical observation not yet supported in autodiff mode
+                    return Err(ContextError::Custom(
+                        "Categorical observation not yet supported in autodiff mode".to_string(),
+                    ));
+                }
 
                 CompiledOp::Unsupported => {
                     return Err(ContextError::Custom(
@@ -628,6 +670,7 @@ impl ExecutionStrategy {
     /// 2. Better CPU branch prediction
     /// 3. Compiler can vectorize across operations
     #[inline]
+    #[allow(clippy::cognitive_complexity)]
     pub fn execute_evaluation(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
         // Use memory-efficient storage instead of HashMap
         let mut params = ParameterStorage::new(self.num_params);
@@ -955,6 +998,16 @@ impl ExecutionStrategy {
                     // Value is unconstrained from sample statement
                     params.insert(*param_idx, value.as_f64());
                 }
+                CompiledOp::SampleCategorical {
+                    name: _,
+                    probs_specs: _,
+                    param_idx: _,
+                } => {
+                    // TODO: Categorical distribution not yet supported in evaluation mode
+                    return Err(ContextError::Custom(
+                        "Categorical distribution not yet supported in evaluation mode".to_string(),
+                    ));
+                }
 
                 // New distribution observers (evaluation mode)
                 CompiledOp::ObserveExponential { name, rate_spec, value } => {
@@ -1045,6 +1098,16 @@ impl ExecutionStrategy {
                     // Transform observed value to standard StudentT
                     let std_value = (*value - loc) / scale;
                     ctx.observe(name, &student_t(df), std_value)?;
+                }
+                CompiledOp::ObserveCategorical {
+                    name: _,
+                    probs_specs: _,
+                    value: _,
+                } => {
+                    // TODO: Categorical observation not yet supported in evaluation mode
+                    return Err(ContextError::Custom(
+                        "Categorical observation not yet supported in evaluation mode".to_string(),
+                    ));
                 }
 
                 CompiledOp::Unsupported => {

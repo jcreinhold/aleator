@@ -8,7 +8,6 @@ import numpy as np
 import pytest
 
 import aleator
-from aleator import Bernoulli, Beta, Gamma, Normal
 
 
 class TestCompleteWorkflows:
@@ -27,24 +26,24 @@ class TestCompleteWorkflows:
 
         def ab_test_model(sample, observe):
             # Prior beliefs about conversion rates
-            theta_a = sample("theta_a", Beta(1.0, 1.0))  # Uniform prior
-            theta_b = sample("theta_b", Beta(1.0, 1.0))  # Uniform prior
+            theta_a = sample("theta_a", aleator.beta(1.0, 1.0))  # Uniform prior
+            theta_b = sample("theta_b", aleator.beta(1.0, 1.0))  # Uniform prior
 
             # Observe data
             for i, conv in enumerate(conversions_a):
-                observe(f"conv_a_{i}", Bernoulli(theta_a), conv)
+                observe(f"conv_a_{i}", aleator.bernoulli(theta_a), conv)
 
             for i, conv in enumerate(conversions_b):
-                observe(f"conv_b_{i}", Bernoulli(theta_b), conv)
+                observe(f"conv_b_{i}", aleator.bernoulli(theta_b), conv)
 
             # Return difference for decision making
             return theta_a - theta_b
 
         # Run inference
-        sampler = aleator.MetropolisHastings(step_size=0.1)
-        config = aleator.MCMCConfig(chains=2, warmup=500, samples=2000, seed=42)
+        # Using new mcmc API
+        # Config moved to mcmc kwargs: chains=2, warmup=500, samples=2000, seed=42
 
-        result = sampler.sample(ab_test_model, config)
+        result = aleator.mcmc(ab_test_model, chains=2, warmup=500, samples=2000, seed=42)
 
         # Analysis
         difference = result.samples
@@ -83,23 +82,23 @@ class TestCompleteWorkflows:
 
         def calibration_model(sample, observe):
             # Calibration parameters
-            offset = sample("offset", Normal(0.0, 1.0))
-            scale = sample("scale", Normal(1.0, 0.5))
-            noise = sample("noise", Gamma(2.0, 2.0))
+            offset = sample("offset", aleator.normal(0.0, 1.0))
+            scale = sample("scale", aleator.normal(1.0, 0.5))
+            noise = sample("noise", aleator.gamma(2.0, 2.0))
 
             # Model sensor readings
             for i, (true_val, reading) in enumerate(zip(true_values, sensor_readings, strict=False)):
                 calibrated = true_val * scale + offset
-                observe(f"reading_{i}", Normal(calibrated, noise), reading)
+                observe(f"reading_{i}", aleator.normal(calibrated, noise), reading)
 
             # Return a single value (could be any of the parameters or a derived value)
             return offset
 
         # Run calibration
-        sampler = aleator.MetropolisHastings(step_size=0.2)
-        config = aleator.MCMCConfig(chains=2, warmup=300, samples=1000, seed=42)
+        # Using new mcmc API
+        # Config moved to mcmc kwargs: chains=2, warmup=300, samples=1000, seed=42
 
-        result = sampler.sample(calibration_model, config)
+        result = aleator.mcmc(calibration_model, chains=2, warmup=300, samples=1000, seed=42)
 
         # Extract calibration parameters
         # Note: result.samples contains the first returned value
@@ -129,30 +128,30 @@ class TestCompleteWorkflows:
 
         def hierarchical_model(sample, observe):
             # Global hyperparameters
-            global_mean = sample("global_mean", Normal(75.0, 10.0))
-            global_variance = sample("global_variance", Gamma(2.0, 0.1))
+            global_mean = sample("global_mean", aleator.normal(75.0, 10.0))
+            global_variance = sample("global_variance", aleator.gamma(2.0, 0.1))
 
             # School-specific effects
             school_means = {}
             for school_id, scores in school_data.items():
-                school_mean = sample(f"mean_{school_id}", Normal(global_mean, global_variance))
+                school_mean = sample(f"mean_{school_id}", aleator.normal(global_mean, global_variance))
                 school_means[school_id] = school_mean
 
                 # Student scores
                 for i, score in enumerate(scores):
                     observe(
                         f"score_{school_id}_{i}",
-                        Normal(school_mean, 5.0),  # Within-school variance
+                        aleator.normal(school_mean, 5.0),  # Within-school variance
                         float(score),
                     )
 
             return global_mean
 
         # Run hierarchical inference
-        sampler = aleator.MetropolisHastings(step_size=0.3)
-        config = aleator.MCMCConfig(chains=2, warmup=500, samples=1500, seed=42)
+        # Using new mcmc API
+        # Config moved to mcmc kwargs: chains=2, warmup=500, samples=1500, seed=42
 
-        result = sampler.sample(hierarchical_model, config)
+        result = aleator.mcmc(hierarchical_model, chains=2, warmup=500, samples=1500, seed=42)
 
         # Analyze global mean
         global_mean_samples = result.samples
@@ -180,19 +179,19 @@ class TestWorkflowRobustness:
         data_with_missing = [1.0, 2.0, None, 4.0, None, 6.0]
 
         def model_with_missing(sample, observe):
-            mu = sample("mu", Normal(3.0, 2.0))
-            sigma = sample("sigma", Gamma(2.0, 2.0))
+            mu = sample("mu", aleator.normal(3.0, 2.0))
+            sigma = sample("sigma", aleator.gamma(2.0, 2.0))
 
             for i, value in enumerate(data_with_missing):
                 if value is not None:
-                    observe(f"obs_{i}", Normal(mu, sigma), value)
+                    observe(f"obs_{i}", aleator.normal(mu, sigma), value)
 
             return mu
 
-        sampler = aleator.MetropolisHastings(step_size=0.3)
-        config = aleator.MCMCConfig(chains=1, warmup=100, samples=500, seed=42)
+        # Using new mcmc API
+        # Config moved to mcmc kwargs: chains=1, warmup=100, samples=500, seed=42
 
-        result = sampler.sample(model_with_missing, config)
+        result = aleator.mcmc(model_with_missing, chains=1, warmup=100, samples=500, seed=42)
 
         # Should handle missing data gracefully
         assert len(result.samples) == 500
@@ -208,27 +207,27 @@ class TestWorkflowRobustness:
 
         # Model 1: Simple normal
         def model1(sample, observe):
-            mu = sample("mu", Normal(0.0, 10.0))
+            mu = sample("mu", aleator.normal(0.0, 10.0))
             for i, y in enumerate(data):
-                observe(f"y_{i}", Normal(mu, 1.0), y)
+                observe(f"y_{i}", aleator.normal(mu, 1.0), y)
             return mu
 
         # Model 2: Normal with unknown variance
         def model2(sample, observe):
-            mu = sample("mu", Normal(0.0, 10.0))
-            sigma = sample("sigma", Gamma(2.0, 2.0))
+            mu = sample("mu", aleator.normal(0.0, 10.0))
+            sigma = sample("sigma", aleator.gamma(2.0, 2.0))
             for i, y in enumerate(data):
-                observe(f"y_{i}", Normal(mu, sigma), y)
+                observe(f"y_{i}", aleator.normal(mu, sigma), y)
             return mu
 
         # Use adaptive sampler for better mixing with multiple parameters
-        sampler1 = aleator.MetropolisHastings(step_size=0.5)
-        sampler2 = aleator.MetropolisHastings.adaptive()  # Auto-tuned for 2D
-        config = aleator.MCMCConfig(chains=1, warmup=500, samples=1000, seed=42)
+        # Using new mcmc API
+        # Using new mcmc API with adaptive sampling  # Auto-tuned for 2D
+        # Config moved to mcmc kwargs: chains=1, warmup=500, samples=1000, seed=42
 
         # Fit both models
-        result1 = sampler1.sample(model1, config)
-        result2 = sampler2.sample(model2, config)
+        result1 = aleator.mcmc(model1, chains=1, warmup=500, samples=1000, seed=42)
+        result2 = aleator.mcmc(model2, chains=1, warmup=500, samples=1000, seed=42, algorithm="auto")
 
         # Both should work
         assert len(result1.samples) == 1000

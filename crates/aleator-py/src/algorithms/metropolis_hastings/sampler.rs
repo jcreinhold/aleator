@@ -6,10 +6,10 @@
 //! - **Performance**: Zero-copy where possible, minimal Python/Rust boundary crossings
 //! - **Safety**: Proper context lifetime management prevents use-after-free
 
-use crate::error::inference_error_to_pyerr;
-use crate::mcmc::config::PyMCMCConfig;
-use crate::mcmc::functions::{create_observe_function, create_sample_function};
-use crate::mcmc::result::PyMCMCResult;
+use crate::algorithms::metropolis_hastings::config::PyMCMCConfig;
+use crate::algorithms::metropolis_hastings::functions::{create_observe_function, create_sample_function};
+use crate::algorithms::metropolis_hastings::result::PyMCMCResult;
+use crate::core::error::inference_error_to_pyerr;
 use aleator::ContextError;
 use aleator::metropolis_hastings::{MCMCContext as RustContext, MCMCSampler, MetropolisHastings as RustMH};
 use pyo3::exceptions::PyValueError;

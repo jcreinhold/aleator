@@ -1,6 +1,6 @@
 //! MCMC result types
 
-use crate::mcmc::diagnostics::PyChainDiagnostics;
+use crate::algorithms::metropolis_hastings::diagnostics::PyChainDiagnostics;
 use aleator::metropolis_hastings::MCMCResult as RustMCMCResult;
 use aleator::metropolis_hastings::api::result::ParameterSamples;
 use numpy::{IntoPyArray, PyArray1};

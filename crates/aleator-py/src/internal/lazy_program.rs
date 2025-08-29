@@ -14,7 +14,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::execution_strategy::ExecutionStrategy;
+use crate::internal::execution_strategy::ExecutionStrategy;
 
 /// Specification for a value (constant, parameter, or operation).
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -143,6 +143,9 @@ pub enum DistSpec {
     Bernoulli {
         p: ValueSpec,
     },
+    Categorical {
+        probs: Vec<ValueSpec>,
+    },
 }
 
 /// Operation in the lazy program.
@@ -223,6 +226,7 @@ impl Program<GradientContext> for LazyProgram {
 
 /// Python wrapper for lazy program.
 #[pyclass(name = "LazyProgram")]
+#[derive(Clone)]
 pub struct PyLazyProgram {
     program: LazyProgram,
 }
@@ -231,7 +235,7 @@ pub struct PyLazyProgram {
 impl PyLazyProgram {
     /// Create a lazy program from JSON specification.
     #[staticmethod]
-    fn from_json(json_str: &str) -> PyResult<Self> {
+    pub fn from_json(json_str: &str) -> PyResult<Self> {
         // Parse the JSON
         let spec: serde_json::Value =
             serde_json::from_str(json_str).map_err(|e| PyValueError::new_err(format!("Invalid JSON: {e}")))?;
@@ -278,5 +282,11 @@ impl PyLazyProgram {
     /// This is a Rust-only method, not exposed to Python.
     pub(crate) fn get_program(&self) -> LazyProgram {
         self.program.clone()
+    }
+}
+
+impl From<LazyProgram> for PyLazyProgram {
+    fn from(program: LazyProgram) -> Self {
+        Self { program }
     }
 }

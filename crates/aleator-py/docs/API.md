@@ -2,18 +2,18 @@
 
 ## Overview
 
-The Aleator Python bindings provide high-performance probabilistic programming with a scalar-first design. The API uses callback functions to avoid PyO3 ownership issues while maintaining zero-copy performance.
+The Aleator Python bindings provide high-performance probabilistic programming with a scalar-first design. The API uses a unified callback interface across all inference algorithms with explicit parameters for better discoverability and type safety.
 
-## Core Design: Callback Functions
+## Core Design: Unified Callback Interface
 
-Instead of passing context objects between Python and Rust, models receive callback functions that close over the Rust context:
+All inference algorithms use the same callback pattern where models receive `sample` and `observe` functions:
 
 ```python
-# MCMC models receive sample and observe functions
+# Standard model for MCMC and NUTS
 def model(sample, observe):
     mu = sample("mu", aleator.normal(0, 10))
     observe("y", aleator.normal(mu, 1), data)
-    return mu
+    return mu  # Return single value for MCMC/NUTS
 
 # SMC models receive additional parameters for sequential processing
 def smc_model(sample, observe, observation, prev_state, index):
@@ -69,9 +69,9 @@ log_p = dist.log_prob(value)
 - `bernoulli(p)` - Binary outcomes
 - `categorical(probs)` - Categorical distribution
 
-## MCMC API
+## Inference API
 
-### Metropolis-Hastings with Callbacks
+### MCMC with Explicit Parameters
 
 ```python
 # Define model using callback functions
@@ -86,255 +86,301 @@ def coin_flip_model(sample, observe):
 
     return bias
 
-# Configure MCMC
-config = aleator.MCMCConfig(
-    chains=4,        # Parallel chains
-    warmup=1000,     # Burn-in samples
-    samples=5000,    # Samples per chain
-    seed=42,         # For reproducibility
-    thin=1,          # Keep every nth sample
+# Run MCMC with explicit parameters
+result = aleator.mcmc(
+    coin_flip_model,
+    samples=5000,        # Samples per chain
+    chains=4,            # Number of parallel chains
+    warmup=1000,         # Warmup iterations (defaults to samples)
+    thin=1,              # Thinning interval
+    seed=42,             # Random seed for reproducibility
+    algorithm="auto",    # "auto", "metropolis", or "nuts"
+    step_size=0.1,       # Step size for Metropolis-Hastings
+    adaptive=True        # Enable adaptive proposals
 )
 
-# Create sampler
-sampler = aleator.MetropolisHastings(step_size=0.1)
-
-# Run inference
-result = sampler.sample(coin_flip_model, config)
-
-# Analyze results
+# Access results
 print(f"Mean: {result.mean():.3f}")
 print(f"R-hat: {result.diagnostics.r_hat:.3f}")
 print(f"ESS: {result.diagnostics.ess:.0f}")
+print(f"Acceptance rate: {result.diagnostics.acceptance_rate:.2%}")
 ```
 
-### Adaptive Metropolis-Hastings
+### NUTS (No-U-Turn Sampler)
+
+NUTS uses the same callback interface as MCMC:
 
 ```python
-# Fixed step size
-sampler = aleator.MetropolisHastings(0.1)
+def hierarchical_model(sample, observe):
+    # Hyperpriors
+    mu_global = sample("mu_global", aleator.normal(0, 10))
+    sigma_global = sample("sigma_global", aleator.gamma(2, 2))
 
-# Adaptive multivariate proposals
-sampler = aleator.MetropolisHastings(0.1, adaptive=True)
+    # Group-level parameters
+    group_means = []
+    for i in range(3):
+        mu_i = sample(f"mu_{i}", aleator.normal(mu_global, sigma_global))
+        group_means.append(mu_i)
 
-# Fully automatic tuning
-sampler = aleator.MetropolisHastings.adaptive()
+    # Observations (assuming group_data is defined)
+    for i, mu in enumerate(group_means):
+        for j, y in enumerate(group_data[i]):
+            observe(f"y_{i}_{j}", aleator.normal(mu, 1), y)
+
+    return mu_global
+
+# Run NUTS with explicit parameters
+result = aleator.nuts(
+    hierarchical_model,
+    samples=1000,         # Number of samples
+    warmup=500,           # Warmup iterations
+    seed=42,              # Random seed
+    initial=None,         # Initial parameter values
+    target_accept=0.8,    # Target acceptance probability
+    max_depth=10,         # Maximum tree depth
+    diagonal_mass=True    # Use diagonal mass matrix
+)
+
+# Access NUTS-specific diagnostics
+print(f"Divergences: {result.diagnostics.divergences}")
+print(f"Max tree depth reached: {result.diagnostics.max_depth_reached}")
 ```
 
-## Sequential Monte Carlo (SMC)
+### Sequential Monte Carlo (SMC)
 
-SMC models receive additional parameters for sequential processing:
+SMC is designed for sequential/dynamic models:
 
 ```python
-def smc_model(sample, observe, observation, prev_state, index):
+def state_space_model(sample, observe, observation, prev_state, index):
     """SMC model with sequential structure.
 
     Args:
-        sample: Function to sample from distributions
-        observe: Function to observe data
+        sample: Sample from distributions
+        observe: Observe data with likelihood
         observation: Current observation value
         prev_state: Previous particle value (None for first step)
         index: Current time index
     """
-    # Initial state or transition
+    # State transition
     if prev_state is None:
-        state = sample("state", aleator.normal(0, 1))
+        state = sample("x_0", aleator.normal(0, 1))
     else:
-        state = sample("state", aleator.normal(prev_state, 0.1))
+        state = sample(f"x_{index}", aleator.normal(prev_state, 0.1))
 
     # Observation model
-    observe(f"obs_{index}", aleator.normal(state, 0.1), observation)
+    observe(f"y_{index}", aleator.normal(state, 0.5), observation)
 
     return state
 
-# Configure SMC
-config = aleator.SMCConfig(
-    num_particles=1000,
-    resampling_method=aleator.ResamplingMethod.SYSTEMATIC,
-    ess_threshold=0.5,
-    seed=42,
+# Run SMC with explicit parameters
+observations = [0.5, 0.8, 1.0, 1.2, 0.9]
+result = aleator.smc(
+    state_space_model,
+    observations,
+    particles=1000,           # Number of particles
+    resampling="systematic",  # Resampling method
+    ess_threshold=0.5,        # ESS threshold for resampling
+    seed=42                   # Random seed
 )
 
-# Run SMC
-observations = [0.5, 0.8, 1.0, 1.2]
-smc = aleator.SMC()
-result = smc.run(smc_model, observations, config)
-
-# Analyze results
-print(f"Final mean: {result.mean:.3f}")
-print(f"ESS: {result.ess:.0f}")
+# Access SMC results
+print(f"Particles: {len(result.particles)}")
+print(f"Weights: {len(result.weights)}")
+print(f"Weights sum: {sum(result.weights):.3f}")
 ```
 
-## NUTS (No-U-Turn Sampler)
+## Result Objects
 
-NUTS requires gradient computation and uses a different pattern with lazy programs:
+### MCMCResult
 
 ```python
-from aleator.recording_context import RecordingContext
-from aleator.lazy_distributions import Normal, Gamma
+result = aleator.mcmc(model, ...)
 
-# Define model with RecordingContext (not callbacks)
-def nuts_model(ctx):
-    mu = ctx.sample("mu", Normal(0, 10))
-    sigma = ctx.sample("sigma", Gamma(2, 2))
+# Attributes
+result.samples           # All samples (flattened)
+result.chains           # Per-chain samples
+result.diagnostics      # Diagnostics object
 
-    # Observations
-    data = [1.2, 1.8, 2.1, 1.5, 2.3]
-    ctx.observe("y", Normal(mu, sigma), data)
+# Methods
+result.mean()           # Posterior mean
+result.std()            # Posterior standard deviation
+result.quantiles([0.025, 0.975])  # Credible intervals
+
+# Diagnostics
+result.diagnostics.r_hat           # Gelman-Rubin statistic
+result.diagnostics.ess             # Effective sample size
+result.diagnostics.acceptance_rate # Acceptance rate
+```
+
+### NUTSResult
+
+```python
+result = aleator.nuts(model, ...)
+
+# Same as MCMCResult plus:
+result.diagnostics.divergences      # Number of divergent transitions
+result.diagnostics.max_depth_reached # Times max tree depth was hit
+result.diagnostics.step_sizes       # Step sizes used
+```
+
+### SMCResult
+
+```python
+result = aleator.smc(model, observations, ...)
+
+# Attributes
+result.particles        # Final particle values
+result.weights          # Final particle weights
+result.log_evidence     # Log marginal likelihood estimate
+result.ess              # Effective sample size
+```
+
+## Advanced Features
+
+### Model Factories
+
+For models that need to capture external data:
+
+```python
+def make_regression_model(x_data, y_data):
+    """Factory that creates a model with data closure."""
+    def model(sample, observe):
+        intercept = sample("intercept", aleator.normal(0, 10))
+        slope = sample("slope", aleator.normal(0, 10))
+        noise = sample("noise", aleator.gamma(2, 2))
+
+        for i, (x, y) in enumerate(zip(x_data, y_data)):
+            predicted = intercept + slope * x
+            observe(f"y_{i}", aleator.normal(predicted, noise), y)
+
+        return intercept
+
+    return model
+
+# Use the factory
+x_data = [1, 2, 3, 4, 5]
+y_data = [2.1, 3.9, 6.1, 7.8, 10.2]
+model = make_regression_model(x_data, y_data)
+
+result = aleator.mcmc(model, samples=5000, chains=4)
+```
+
+### Hierarchical Models
+
+```python
+def school_model(sample, observe):
+    """Eight schools hierarchical model."""
+    # Hyperpriors
+    mu = sample("mu", aleator.normal(0, 5))
+    tau = sample("tau", aleator.gamma(2, 2))
+
+    # School effects
+    school_effects = []
+    for i in range(8):
+        effect = sample(f"school_{i}", aleator.normal(mu, 1/tau**0.5))
+        school_effects.append(effect)
+
+    # Observations (assuming school_data is defined)
+    for i, (effect, data) in enumerate(zip(school_effects, school_data)):
+        for j, score in enumerate(data):
+            observe(f"score_{i}_{j}", aleator.normal(effect, 1), score)
 
     return mu
+```
 
-# Record model structure
-recording_ctx = RecordingContext()
-nuts_model(recording_ctx)
+### Parameter Constraints
 
-# Create lazy program for autodiff
-json_spec = recording_ctx.to_json()
-lazy_program = aleator.LazyProgram.from_json(json_spec)
+While Aleator handles transforms internally, you can implement constraints in your model:
 
-# Create NUTS sampler
-config = aleator.NUTSConfig(
-    target_accept_prob=0.8,
-    max_tree_depth=10,
-    diagonal_mass=True,
-)
-nuts = aleator.NUTS.from_lazy_program(lazy_program, config=config)
+```python
+def constrained_model(sample, observe):
+    # Positive parameter using Gamma
+    scale = sample("scale", aleator.gamma(2, 2))
 
-# Run sampling
-results = nuts.sample(
-    warmup=500,
-    samples=1000,
-    initial=[0.0, 1.0],  # Initial values for [mu, sigma]
+    # Parameter in [0, 1] using Beta
+    probability = sample("prob", aleator.beta(2, 2))
+
+    # Ordered parameters
+    raw1 = sample("raw1", aleator.normal(0, 1))
+    raw2 = sample("raw2", aleator.normal(0, 1))
+    ordered1 = min(raw1, raw2)
+    ordered2 = max(raw1, raw2)
+
+    # Use in likelihood
+    observe("y", aleator.normal(ordered1, scale), data)
+
+    return probability
+```
+
+## Performance Tips
+
+1. **Use explicit parameters**: All inference functions have explicit parameters for better IDE support
+2. **Set seeds**: Use the `seed` parameter for reproducible results
+3. **Monitor convergence**: Check R-hat < 1.01 and ESS > 100 per chain
+4. **Choose appropriate algorithms**:
+   - `algorithm="auto"` for automatic selection
+   - NUTS for continuous parameters
+   - Metropolis-Hastings for discrete or mixed
+   - SMC for sequential/dynamic models
+5. **Use vectorized operations** where possible in likelihood calculations
+
+## Error Handling
+
+All functions raise descriptive Python exceptions:
+
+```python
+try:
+    # Invalid distribution parameter
+    dist = aleator.normal(0, -1)  # Negative std
+except ValueError as e:
+    print(f"Error: {e}")
+
+try:
+    # Invalid MCMC configuration
+    result = aleator.mcmc(model, chains=0)  # Zero chains
+except ValueError as e:
+    print(f"Error: {e}")
+```
+
+## Complete Example
+
+```python
+import aleator
+import numpy as np
+
+# Generate synthetic data
+np.random.seed(42)
+true_slope = 2.5
+true_intercept = 1.0
+x = np.linspace(0, 10, 50)
+y = true_intercept + true_slope * x + np.random.normal(0, 0.5, 50)
+
+# Define model
+def regression_model(sample, observe):
+    # Priors
+    intercept = sample("intercept", aleator.normal(0, 10))
+    slope = sample("slope", aleator.normal(0, 10))
+    sigma = sample("sigma", aleator.gamma(2, 2))
+
+    # Likelihood
+    for i in range(len(x)):
+        mu = intercept + slope * x[i]
+        observe(f"y_{i}", aleator.normal(mu, sigma), y[i])
+
+    return slope  # Return parameter of interest
+
+# Run inference
+result = aleator.nuts(
+    regression_model,
+    samples=2000,
+    warmup=1000,
+    seed=42
 )
 
 # Analyze results
-print(f"Samples collected: {len(results.samples)}")
-print(f"Divergent transitions: {results.num_divergent}")
-print(f"Mean accept prob: {results.mean_accept_prob:.3f}")
-```
-
-## Context API (Direct Usage)
-
-For cases where you need direct context control:
-
-```python
-# Create context explicitly
-ctx = aleator.Context(seed=42)
-
-# Sample from a distribution
-value = ctx.sample("parameter_name", distribution)
-
-# Condition on observed data
-ctx.observe("observation_name", distribution, observed_value)
-
-# Get the execution trace
-trace = ctx.get_trace()
-log_prob = trace.total_log_prob
-
-# Hierarchical addressing
-with aleator.scope(ctx, "group_1"):
-    x1 = ctx.sample("x", aleator.normal(0.0, 1.0))
-
-with aleator.scope(ctx, "group_2"):
-    x2 = ctx.sample("x", aleator.normal(0.0, 1.0))
-```
-
-## Result Analysis
-
-### MCMC Results
-
-```python
-# Access samples
-all_samples = result.samples  # Flattened list of all samples
-chains = result.chains        # Samples organized by chain
-
-# Compute statistics
-mean = result.mean()
-std = result.std()
-
-# Convergence diagnostics
-diagnostics = result.diagnostics
-print(f"R-hat: {diagnostics.r_hat:.3f}")
-print(f"Bulk ESS: {diagnostics.bulk_ess:.0f}")
-print(f"Tail ESS: {diagnostics.tail_ess:.0f}")
-print(f"Acceptance rate: {diagnostics.acceptance_rate:.3f}")
-```
-
-### SMC Results
-
-```python
-# Access particle states
-final_particles = result.particles
-weights = result.weights
-
-# Statistics
-mean = result.mean
-std = result.std
-
-# Effective sample size
-ess = result.ess
-```
-
-## Common Patterns
-
-### Initialization Methods
-
-```python
-# Start from specific values
-init = aleator.FromValue([0.5, 1.0])
-
-# Start from prior distributions
-init = aleator.FromPrior()
-
-# Add jitter to initial values
-init = aleator.Jittered(scale=0.1)
-
-# Use in configuration
-config = aleator.MCMCConfig(
-    chains=4,
-    samples=5000,
-    init_method=init
-)
-```
-
-### Handling Missing Data
-
-```python
-def model_with_missing(sample, observe):
-    mu = sample("mu", aleator.normal(0, 10))
-    sigma = sample("sigma", aleator.gamma(2, 2))
-
-    data = [1.0, 2.0, None, 4.0, None, 6.0]
-    for i, value in enumerate(data):
-        if value is not None:
-            observe(f"obs_{i}", aleator.normal(mu, sigma), value)
-
-    return {"mu": mu, "sigma": sigma}
-```
-
-## Performance Characteristics
-
-1. **Callback Functions**: Zero-copy operation via function closures
-2. **Scalar-First Design**: Direct f64 operations throughout
-3. **Parallel Chains**: Linear scaling with CPU cores
-4. **Memory Efficiency**: No context allocation per sample
-5. **JIT Compilation**: NUTS uses Cranelift for native-speed gradients
-
-## Type Safety
-
-Full type hints are provided via `.pyi` stub files:
-
-```python
-from typing import Callable, Any
-
-# MCMC model signature
-MCMCModel = Callable[
-    [Callable[[str, Any], float], Callable[[str, Any, float], None]],
-    float | None
-]
-
-# SMC model signature
-SMCModel = Callable[
-    [Callable[[str, Any], float], Callable[[str, Any, float], None], float, float | None, int],
-    float
-]
+print(f"True slope: {true_slope:.2f}")
+print(f"Estimated slope: {result.mean():.2f} ± {result.std():.2f}")
+print(f"95% CI: [{result.quantiles([0.025])[0]:.2f}, {result.quantiles([0.975])[0]:.2f}]")
+print(f"R-hat: {result.diagnostics.r_hat:.3f}")
+print(f"ESS: {result.diagnostics.ess:.0f}")
 ```

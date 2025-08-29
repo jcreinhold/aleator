@@ -39,12 +39,26 @@ fn validate_numeric(value: f64, name: &str) -> PyResult<()> {
 ///     >>> dist = aleator.Normal(0.0, 1.0)
 ///     >>> sample = `dist.sample()`  # Returns float
 ///     >>> `log_p` = `dist.log_prob(0.5)`  # Returns float
-#[pyclass(name = "Normal")]
+#[pyclass(name = "Normal", module = "aleator")]
 #[derive(Clone)]
 pub struct PyNormal {
     dist: aleator_core::distributions::Normal,
     pub mean: f64,
     pub std: f64,
+}
+
+impl PyNormal {
+    /// Create a new instance for internal use
+    pub fn new_instance(mean: f64, std: f64) -> PyResult<Self> {
+        if std <= 0.0 {
+            return Err(PyValueError::new_err("Standard deviation must be positive"));
+        }
+        validate_numeric(mean, "mean")?;
+        validate_numeric(std, "std")?;
+
+        let dist = core_normal(mean, std);
+        Ok(Self { dist, mean, std })
+    }
 }
 
 #[pymethods]
@@ -115,12 +129,29 @@ impl PyNormal {
 /// Args:
 ///     alpha: First shape parameter (must be positive)
 ///     beta: Second shape parameter (must be positive)
-#[pyclass(name = "Beta")]
+#[pyclass(name = "Beta", module = "aleator")]
 #[derive(Clone)]
 pub struct PyBeta {
     dist: aleator_core::distributions::Beta,
     pub alpha: f64,
     pub beta: f64,
+}
+
+impl PyBeta {
+    /// Create a new instance for internal use
+    pub fn new_instance(alpha: f64, beta: f64) -> PyResult<Self> {
+        if alpha <= 0.0 {
+            return Err(PyValueError::new_err("Alpha must be positive"));
+        }
+        if beta <= 0.0 {
+            return Err(PyValueError::new_err("Beta must be positive"));
+        }
+        validate_numeric(alpha, "alpha")?;
+        validate_numeric(beta, "beta")?;
+
+        let dist = core_beta(alpha, beta);
+        Ok(Self { dist, alpha, beta })
+    }
 }
 
 #[pymethods]
@@ -180,12 +211,26 @@ impl PyBeta {
 /// Args:
 ///     low: Lower bound (inclusive)
 ///     high: Upper bound (exclusive)
-#[pyclass(name = "Uniform")]
+#[pyclass(name = "Uniform", module = "aleator")]
 #[derive(Clone)]
 pub struct PyUniform {
     dist: aleator_core::distributions::Uniform,
     pub low: f64,
     pub high: f64,
+}
+
+impl PyUniform {
+    /// Create a new instance for internal use
+    pub fn new_instance(low: f64, high: f64) -> PyResult<Self> {
+        if low >= high {
+            return Err(PyValueError::new_err("Low must be less than high"));
+        }
+        validate_numeric(low, "low")?;
+        validate_numeric(high, "high")?;
+
+        let dist = core_uniform(low, high);
+        Ok(Self { dist, low, high })
+    }
 }
 
 #[pymethods]
@@ -242,12 +287,29 @@ impl PyUniform {
 /// Args:
 ///     shape: Shape parameter (alpha, must be positive)
 ///     rate: Rate parameter (beta, must be positive)
-#[pyclass(name = "Gamma")]
+#[pyclass(name = "Gamma", module = "aleator")]
 #[derive(Clone)]
 pub struct PyGamma {
     dist: aleator_core::distributions::Gamma,
     pub shape: f64,
     pub rate: f64,
+}
+
+impl PyGamma {
+    /// Create a new instance for internal use
+    pub fn new_instance(shape: f64, rate: f64) -> PyResult<Self> {
+        if shape <= 0.0 {
+            return Err(PyValueError::new_err("Shape must be positive"));
+        }
+        if rate <= 0.0 {
+            return Err(PyValueError::new_err("Rate must be positive"));
+        }
+        validate_numeric(shape, "shape")?;
+        validate_numeric(rate, "rate")?;
+
+        let dist = core_gamma(shape, rate);
+        Ok(Self { dist, shape, rate })
+    }
 }
 
 #[pymethods]
@@ -306,11 +368,24 @@ impl PyGamma {
 ///
 /// Args:
 ///     p: Probability of success (must be in [0, 1])
-#[pyclass(name = "Bernoulli")]
+#[pyclass(name = "Bernoulli", module = "aleator")]
 #[derive(Clone)]
 pub struct PyBernoulli {
     dist: aleator_core::distributions::Bernoulli,
     pub p: f64,
+}
+
+impl PyBernoulli {
+    /// Create a new instance for internal use
+    pub fn new_instance(p: f64) -> PyResult<Self> {
+        if !(0.0..=1.0).contains(&p) {
+            return Err(PyValueError::new_err("Probability must be in [0, 1]"));
+        }
+        validate_numeric(p, "p")?;
+
+        let dist = core_bernoulli(p);
+        Ok(Self { dist, p })
+    }
 }
 
 #[pymethods]
@@ -359,11 +434,41 @@ impl PyBernoulli {
 ///
 /// Args:
 ///     probs: Probabilities for each category (must sum to 1)
-#[pyclass(name = "Categorical")]
+#[pyclass(name = "Categorical", module = "aleator")]
 #[derive(Clone)]
 pub struct PyCategorical {
     dist: aleator_core::distributions::Categorical,
-    probs_vec: Vec<f64>,
+    pub probs_vec: Vec<f64>,
+}
+
+impl PyCategorical {
+    /// Create a new instance for internal use
+    pub fn new_instance(probs: Vec<f64>) -> PyResult<Self> {
+        if probs.is_empty() {
+            return Err(PyValueError::new_err("Probabilities cannot be empty"));
+        }
+
+        // Validate all probabilities
+        for (i, &p) in probs.iter().enumerate() {
+            if p < 0.0 {
+                return Err(PyValueError::new_err(format!(
+                    "Probability {p} at index {i} cannot be negative"
+                )));
+            }
+            validate_numeric(p, &format!("prob[{i}]"))?;
+        }
+
+        // Check sum is close to 1
+        let sum: f64 = probs.iter().sum();
+        if (sum - 1.0).abs() > 1e-8 {
+            return Err(PyValueError::new_err(format!(
+                "Probabilities must sum to 1 (got {sum})"
+            )));
+        }
+
+        let dist = core_categorical(&probs);
+        Ok(Self { dist, probs_vec: probs })
+    }
 }
 
 #[pymethods]
@@ -423,47 +528,7 @@ impl PyCategorical {
     }
 }
 
-/// Factory function for Normal distribution
-#[pyfunction]
-#[pyo3(signature = (mean, std))]
-pub fn normal(mean: f64, std: f64) -> PyResult<PyNormal> {
-    PyNormal::new(mean, std)
-}
-
-/// Factory function for Beta distribution
-#[pyfunction]
-#[pyo3(signature = (alpha, beta))]
-pub fn beta(alpha: f64, beta: f64) -> PyResult<PyBeta> {
-    PyBeta::new(alpha, beta)
-}
-
-/// Factory function for Uniform distribution
-#[pyfunction]
-#[pyo3(signature = (low, high))]
-pub fn uniform(low: f64, high: f64) -> PyResult<PyUniform> {
-    PyUniform::new(low, high)
-}
-
-/// Factory function for Gamma distribution
-#[pyfunction]
-#[pyo3(signature = (shape, rate))]
-pub fn gamma(shape: f64, rate: f64) -> PyResult<PyGamma> {
-    PyGamma::new(shape, rate)
-}
-
-/// Factory function for Bernoulli distribution
-#[pyfunction]
-#[pyo3(signature = (p))]
-pub fn bernoulli(p: f64) -> PyResult<PyBernoulli> {
-    PyBernoulli::new(p)
-}
-
-/// Factory function for Categorical distribution
-#[pyfunction]
-#[pyo3(signature = (probs))]
-pub fn categorical(probs: Vec<f64>) -> PyResult<PyCategorical> {
-    PyCategorical::new(probs)
-}
+// Factory functions moved to api/distributions.rs for deep API
 
 // Extension methods for use with PyContext
 impl PyNormal {

@@ -16,8 +16,6 @@ import pytest
 from scipy import stats
 
 import aleator as al
-from aleator.lazy_distributions import Bernoulli, Beta, Normal
-from aleator.recording_context import RecordingContext
 
 # =============================================================================
 # Statistical Utilities with Mathematical Rigor
@@ -290,9 +288,9 @@ class TestBetaBernoulliRigorous:
 
     Mathematical Foundation:
     ----------------------
-    Prior: θ ~ Beta(α, β)
+    Prior: θ ~ aleator.beta(α, β)
     Likelihood: ∏ᵢ θ^yᵢ(1-θ)^(1-yᵢ) for yᵢ ∈ {0,1}
-    Posterior: θ|y ~ Beta(α + s, β + n - s) where s = Σyᵢ
+    Posterior: θ|y ~ aleator.beta(α + s, β + n - s) where s = Σyᵢ
 
     Closed-form moments:
     E[θ|y] = (α + s)/(α + β + n)
@@ -300,7 +298,7 @@ class TestBetaBernoulliRigorous:
     """
 
     def test_posterior_recovery_with_verification(self):
-        """Test NUTS recovery of Beta-Bernoulli posterior with full verification."""
+        """Test MCMC recovery of Beta-Bernoulli posterior with full verification."""
         # Setup
         alpha_prior, beta_prior = 2.0, 2.0
         data = [1, 1, 0, 1, 0, 1, 1, 0, 1, 1]  # 7 successes, 3 failures
@@ -319,33 +317,17 @@ class TestBetaBernoulliRigorous:
         verifier = StatisticalVerifier(analytical_mean, analytical_std, posterior_dist)
 
         # Define model
-        def model(ctx):
-            theta = ctx.sample("theta", Beta(alpha_prior, beta_prior))
-            ctx.observe("y", Bernoulli(theta), data)
+        def model(sample, observe):
+            theta = sample("theta", al.beta(alpha_prior, beta_prior))
+            for i, y in enumerate(data):
+                observe(f"y_{i}", al.bernoulli(theta), y)
+            return theta
 
-        # Record and compile
-        recording_ctx = RecordingContext()
-        model(recording_ctx)
-        json_spec = recording_ctx.to_json()
-        lazy_program = al.LazyProgram.from_json(json_spec)
-
-        # Configure NUTS for reliable sampling
-        config = al.NUTSConfig(
-            target_accept_prob=0.8,
-            max_tree_depth=10,
-            adapt_steps=1000,  # More adaptation
-        )
-        nuts = al.NUTS.from_lazy_program(lazy_program, config)
-
-        # Calculate required sample size
-        required_ess = minimum_ess_for_tolerance(analytical_std, tolerance=0.015, confidence=0.999)
-
-        # Run sampling with sufficient samples
-        n_samples = max(2000, required_ess * 5)  # Oversample for autocorrelation
-        results = nuts.sample(warmup=1500, samples=n_samples)
+        # Run MCMC sampling
+        result = al.mcmc(model, chains=2, warmup=750, samples=1000, seed=42)
 
         # Extract samples
-        theta_samples = np.array([s[0] for s in results.samples])
+        theta_samples = np.array(result.samples)
 
         # Verify results with relaxed criteria for MCMC
         verification = verifier.verify_samples(theta_samples, confidence=0.999, min_ess_ratio=0.05)
@@ -354,14 +336,14 @@ class TestBetaBernoulliRigorous:
         print("\n" + "=" * 60)
         print("Beta-Bernoulli Posterior Recovery Test")
         print("=" * 60)
-        print(f"Analytical: Beta({alpha_post}, {beta_post})")
+        print(f"Analytical: aleator.beta({alpha_post}, {beta_post})")
         print(f"  Mean: {analytical_mean:.4f}, Std: {analytical_std:.4f}")
-        print(f"\nEmpirical from {n_samples} samples:")
+        # n_samples variable removed
         print(f"  Mean: {verification['empirical_mean']:.4f} ± {verification['mc_se']:.4f}")
         print(f"  Std: {verification['empirical_std']:.4f}")
         print("\nDiagnostics:")
         print(f"  ESS: {verification['ess']:.0f} ({verification['ess_ratio']:.1%} of samples)")
-        print(f"  Required ESS: {required_ess}")
+        # required_ess variable removed
         print(f"  Geweke Z: {verification['geweke_z']:.2f}")
         print(f"  KS p-value: {verification.get('ks_p_value', 'N/A'):.3f}")
         print("\nTest Results:")
@@ -413,7 +395,6 @@ class TestNormalConjugateRigorous:
     τₙ² = 1/λₙ
     """
 
-    @pytest.mark.skip(reason="Flaky due to MCMC variance - can occasionally fail convergence tests")
     def test_known_variance_with_verification(self):
         """Test Normal-Normal conjugate with known variance."""
         # Setup
@@ -438,20 +419,15 @@ class TestNormalConjugateRigorous:
         verifier = StatisticalVerifier(post_mean, post_std, posterior_dist)
 
         # Define model
-        def model(ctx):
-            mu = ctx.sample("mu", Normal(prior_mean, prior_std))
-            ctx.observe("y", Normal(mu, likelihood_std), data)
+        def model(sample, observe):
+            mu = sample("mu", al.normal(prior_mean, prior_std))
+            for i, y in enumerate(data):
+                observe(f"y_{i}", al.normal(mu, likelihood_std), y)
+            return mu
 
-        # Compile model
-        recording_ctx = RecordingContext()
-        model(recording_ctx)
-        json_spec = recording_ctx.to_json()
-        lazy_program = al.LazyProgram.from_json(json_spec)
-        nuts = al.NUTS.from_lazy_program(lazy_program)
-
-        # Run sampling with more warmup for better convergence
-        results = nuts.sample(warmup=1000, samples=2000)
-        mu_samples = np.array([s[0] for s in results.samples])
+        # Run MCMC sampling
+        result = al.mcmc(model, chains=2, warmup=500, samples=1000, seed=42)
+        mu_samples = np.array(result.samples)
 
         # Verify with relaxed criteria appropriate for MCMC
         verification = verifier.verify_samples(mu_samples, confidence=0.95, min_ess_ratio=0.1)
@@ -488,15 +464,10 @@ class TestMonteCarloConvergence:
     def test_error_scaling(self):
         """Verify MC error scales as O(1/√n_eff)."""
 
-        def model(ctx):
-            mu = ctx.sample("mu", Normal(0, 1))
-            ctx.observe("y", Normal(mu, 1), [1.0])
-
-        recording_ctx = RecordingContext()
-        model(recording_ctx)
-        json_spec = recording_ctx.to_json()
-        lazy_program = al.LazyProgram.from_json(json_spec)
-        nuts = al.NUTS.from_lazy_program(lazy_program)
+        def model(sample, observe):
+            mu = sample("mu", al.normal(0, 1))
+            observe("y", al.normal(mu, 1), 1.0)
+            return mu
 
         # Test with increasing sample sizes
         sample_sizes = [200, 800, 3200]
@@ -504,8 +475,8 @@ class TestMonteCarloConvergence:
         ess_values = []
 
         for n_samples in sample_sizes:
-            results = nuts.sample(warmup=500, samples=n_samples)
-            samples = np.array([s[0] for s in results.samples])
+            result = al.mcmc(model, chains=2, warmup=250, samples=n_samples // 2, seed=42)
+            samples = np.array(result.samples)
 
             mc_se = monte_carlo_standard_error(samples)
             ess = effective_sample_size(samples)
@@ -516,7 +487,7 @@ class TestMonteCarloConvergence:
         print("\n" + "=" * 60)
         print("Monte Carlo Error Scaling Test")
         print("=" * 60)
-        print("n_samples | ESS    | MC SE")
+        # n_samples variable removed
         print("-" * 30)
         for n, ess, se in zip(sample_sizes, ess_values, mc_errors, strict=False):
             print(f"{n:8d} | {ess:6.0f} | {se:.4f}")

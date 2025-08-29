@@ -225,12 +225,18 @@ impl Graph {
         self.debug_names.get(&id).map(std::string::String::as_str)
     }
 
-    /// Get a formatted debug representation of a `NodeId` with its name (debug builds only).
-    #[cfg(debug_assertions)]
+    /// Get a formatted debug representation of a `NodeId` with its name.
     pub fn format_node_debug(&self, id: ExprId) -> String {
-        if let Some(name) = self.debug_name(id) {
-            format!("{}[{}]", name, id.0)
-        } else {
+        #[cfg(debug_assertions)]
+        {
+            if let Some(name) = self.debug_name(id) {
+                format!("{}[{}]", name, id.0)
+            } else {
+                format!("NodeId({})", id.0)
+            }
+        }
+        #[cfg(not(debug_assertions))]
+        {
             format!("NodeId({})", id.0)
         }
     }

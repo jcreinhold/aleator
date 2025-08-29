@@ -15,7 +15,6 @@ import pytest
 from scipy import stats
 
 import aleator
-from aleator import Bernoulli, Beta, Gamma, Normal
 
 
 # ============================================================================
@@ -72,9 +71,9 @@ def beta_bernoulli_model(beta_bernoulli_data):
     """Provide standard Beta-Bernoulli model for testing."""
 
     def model(sample, observe):
-        theta = sample("theta", Beta(2.0, 2.0))
+        theta = sample("theta", aleator.beta(2.0, 2.0))
         for i, obs in enumerate(beta_bernoulli_data):
-            observe(f"y_{i}", Bernoulli(theta), obs)
+            observe(f"y_{i}", aleator.bernoulli(theta), obs)
         return theta
 
     return model
@@ -85,7 +84,7 @@ def normal_model():
     """Provide Normal distribution model."""
 
     def model(sample, observe):
-        x = sample("x", Normal(0.0, 1.0))
+        x = sample("x", aleator.normal(0.0, 1.0))
         return x
 
     return model
@@ -98,10 +97,10 @@ def gamma_model(standard_test_datasets):
 
     def model(sample, observe):
         # Prior on rate parameter
-        rate = sample("rate", Gamma(2.0, 2.0))
+        rate = sample("rate", aleator.gamma(2.0, 2.0))
         # Observe data (using Normal as approximation for now)
         for i, obs in enumerate(gamma_data):
-            observe(f"obs_{i}", Normal(2.0 / rate, 1.0), obs)
+            observe(f"obs_{i}", aleator.normal(2.0 / rate, 1.0), obs)
         return rate
 
     return model
@@ -114,18 +113,18 @@ def hierarchical_model(standard_test_datasets):
 
     def model(sample, observe):
         # Hyperpriors
-        alpha = sample("alpha", Gamma(2.0, 2.0))
-        beta = sample("beta", Gamma(2.0, 2.0))
+        alpha = sample("alpha", aleator.gamma(2.0, 2.0))
+        beta = sample("beta", aleator.gamma(2.0, 2.0))
 
         # Group-level parameters
         thetas = []
         for g, group_data in enumerate(groups_data["group_data"]):
-            theta = sample(f"theta_{g}", Beta(alpha, beta))
+            theta = sample(f"theta_{g}", aleator.beta(alpha, beta))
             thetas.append(theta)
 
             # Observations
             for i, obs in enumerate(group_data):
-                observe(f"obs_{g}_{i}", Bernoulli(theta), obs)
+                observe(f"obs_{g}_{i}", aleator.bernoulli(theta), obs)
 
         return thetas
 
@@ -133,24 +132,24 @@ def hierarchical_model(standard_test_datasets):
 
 
 # ============================================================================
-# MCMC Configuration Fixtures
+# MCMC Configuration Fixtures (Now using kwargs dict approach)
 # ============================================================================
 @pytest.fixture
 def quick_mcmc_config():
     """Quick MCMC configuration for fast tests."""
-    return aleator.MCMCConfig(chains=1, warmup=200, samples=200, seed=42)
+    return {"chains": 1, "warmup": 200, "samples": 200, "seed": 42}
 
 
 @pytest.fixture
 def standard_mcmc_config():
     """Provide standard MCMC configuration for integration tests."""
-    return aleator.MCMCConfig(chains=2, warmup=500, samples=500, seed=42)
+    return {"chains": 2, "warmup": 500, "samples": 500, "seed": 42}
 
 
 @pytest.fixture
 def statistical_mcmc_config():
     """Rigorous MCMC configuration for statistical validation."""
-    return aleator.MCMCConfig(chains=4, warmup=1000, samples=1000, seed=42)
+    return {"chains": 4, "warmup": 1000, "samples": 1000, "seed": 42}
 
 
 # ============================================================================

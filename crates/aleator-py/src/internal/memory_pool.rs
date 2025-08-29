@@ -230,8 +230,8 @@ impl<'a> EfficientResolver<'a> {
     /// 2. Simple operations benefit from inlining
     /// 3. Enables further compiler optimizations
     #[inline(always)]
-    pub fn resolve_f64(&self, spec: &crate::lazy_program::ValueSpec) -> Result<f64, String> {
-        use crate::lazy_program::ValueSpec;
+    pub fn resolve_f64(&self, spec: &crate::internal::lazy_program::ValueSpec) -> Result<f64, String> {
+        use crate::internal::lazy_program::ValueSpec;
 
         match spec {
             ValueSpec::Constant { value } => Ok(*value),
@@ -290,6 +290,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::float_cmp)] // Test uses exact values for verification
     fn test_value_pool() {
         let mut pool = ValuePool::new(10);
 

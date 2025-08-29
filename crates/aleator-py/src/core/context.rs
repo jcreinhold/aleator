@@ -3,9 +3,9 @@
 //! This module provides a simplified context that works directly with f64 values
 //! for optimal performance in the scalar-first architecture.
 
-use crate::distributions::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormal, PyUniform};
-use crate::error::context_error_to_pyerr;
-use crate::trace::PyExecutionTrace;
+use crate::core::distributions::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormal, PyUniform};
+use crate::core::error::context_error_to_pyerr;
+use crate::core::trace::PyExecutionTrace;
 use aleator::metropolis_hastings::MCMCContext as RustContext;
 use aleator::metropolis_hastings::engine::trace::ExecutionTrace;
 use pyo3::exceptions::{PyRuntimeError, PyTypeError};
@@ -51,7 +51,7 @@ use std::sync::{Arc, Mutex};
 /// trace = ctx.get_trace()
 /// print(f"Log probability: {trace.total_log_prob}")
 /// ```
-#[pyclass(name = "Context")]
+#[pyclass(name = "Context", module = "aleator")]
 pub struct PyContext {
     context: Arc<Mutex<RustContext>>,
 }

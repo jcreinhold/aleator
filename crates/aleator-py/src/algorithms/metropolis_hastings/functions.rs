@@ -1,21 +1,21 @@
-//! Callback function creation for SMC sampling
+//! Callback function creation for MCMC sampling
 //!
-//! This module provides the same elegant solution as MCMC: instead of passing context objects
+//! This module provides the elegant solution: instead of passing context objects
 //! to Python, we pass functions that close over the context.
 
-use crate::distributions::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormal, PyUniform};
-use aleator::smc::SMCContext as RustContext;
+use crate::core::distributions::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormal, PyUniform};
+use aleator::metropolis_hastings::MCMCContext as RustContext;
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 
 /// Wrapper for sample function that can be called from Python
 #[pyclass(unsendable)]
-pub struct PySMCSampleFunction {
+pub struct PySampleFunction {
     ctx: *mut RustContext,
 }
 
 #[pymethods]
-impl PySMCSampleFunction {
+impl PySampleFunction {
     fn __call__(&self, name: &str, dist: &Bound<'_, PyAny>) -> PyResult<f64> {
         // SAFETY: We know ctx is valid for the callback duration
         let ctx = unsafe { &mut *self.ctx };
@@ -23,14 +23,19 @@ impl PySMCSampleFunction {
     }
 }
 
+/// Create a sample function that closes over the context
+pub fn create_sample_function(py: Python<'_>, ctx: *mut RustContext) -> PyResult<Py<PySampleFunction>> {
+    Py::new(py, PySampleFunction { ctx })
+}
+
 /// Wrapper for observe function that can be called from Python
 #[pyclass(unsendable)]
-pub struct PySMCObserveFunction {
+pub struct PyObserveFunction {
     ctx: *mut RustContext,
 }
 
 #[pymethods]
-impl PySMCObserveFunction {
+impl PyObserveFunction {
     fn __call__(&self, name: &str, dist: &Bound<'_, PyAny>, value: f64) -> PyResult<()> {
         // SAFETY: We know ctx is valid for the callback duration
         let ctx = unsafe { &mut *self.ctx };
@@ -38,20 +43,13 @@ impl PySMCObserveFunction {
     }
 }
 
-/// Create a sample function that closes over the context
-pub fn create_sample_function(py: Python<'_>, ctx: *mut RustContext) -> PyResult<Py<PySMCSampleFunction>> {
-    Py::new(py, PySMCSampleFunction { ctx })
-}
-
 /// Create an observe function that closes over the context
-pub fn create_observe_function(py: Python<'_>, ctx: *mut RustContext) -> PyResult<Py<PySMCObserveFunction>> {
-    Py::new(py, PySMCObserveFunction { ctx })
+pub fn create_observe_function(py: Python<'_>, ctx: *mut RustContext) -> PyResult<Py<PyObserveFunction>> {
+    Py::new(py, PyObserveFunction { ctx })
 }
 
 /// Helper to sample from a distribution using the context
 fn sample_from_distribution(ctx: &mut RustContext, name: &str, dist: &Bound<'_, PyAny>) -> PyResult<f64> {
-    use aleator::Context;
-
     // Extract the native distribution
     let native_dist = extract_native_distribution(dist)?;
 
@@ -70,8 +68,6 @@ fn sample_from_distribution(ctx: &mut RustContext, name: &str, dist: &Bound<'_, 
 
 /// Helper to observe a value using the context
 fn observe_distribution(ctx: &mut RustContext, name: &str, dist: &Bound<'_, PyAny>, value: f64) -> PyResult<()> {
-    use aleator::Context;
-
     // Extract the native distribution
     let native_dist = extract_native_distribution(dist)?;
 

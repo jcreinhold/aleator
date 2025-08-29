@@ -25,18 +25,23 @@ pub struct PyNUTSConfig {
     /// Use diagonal mass matrix (vs full)
     #[pyo3(get, set)]
     pub diagonal_mass: bool,
+
+    /// Random seed for reproducibility
+    #[pyo3(get, set)]
+    pub seed: Option<u64>,
 }
 
 #[pymethods]
 impl PyNUTSConfig {
     #[new]
-    #[pyo3(signature = (*, target_accept_prob=0.8, max_tree_depth=10, step_size=None, adapt_steps=1000, diagonal_mass=true))]
+    #[pyo3(signature = (*, target_accept_prob=0.8, max_tree_depth=10, step_size=None, adapt_steps=1000, diagonal_mass=true, seed=None))]
     fn new(
         target_accept_prob: f64,
         max_tree_depth: usize,
         step_size: Option<f64>,
         adapt_steps: usize,
         diagonal_mass: bool,
+        seed: Option<u64>,
     ) -> Self {
         Self {
             target_accept_prob,
@@ -44,6 +49,7 @@ impl PyNUTSConfig {
             step_size,
             adapt_steps,
             diagonal_mass,
+            seed,
         }
     }
 

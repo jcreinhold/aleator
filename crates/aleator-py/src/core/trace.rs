@@ -10,7 +10,7 @@ use pyo3::prelude::*;
 /// Python wrapper for trace site
 ///
 /// Provides direct access to trace site data with f64 values.
-#[pyclass(name = "TraceSite")]
+#[pyclass(name = "TraceSite", module = "aleator")]
 #[derive(Clone)]
 pub struct PyTraceSite {
     address: String,
@@ -75,7 +75,7 @@ impl PyTraceSite {
 /// Python wrapper for execution trace
 ///
 /// Provides access to all sample sites and their values.
-#[pyclass(name = "ExecutionTrace")]
+#[pyclass(name = "ExecutionTrace", module = "aleator")]
 #[derive(Clone)]
 pub struct PyExecutionTrace {
     total_log_prob: f64,
