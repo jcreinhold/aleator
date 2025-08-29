@@ -1,4 +1,4 @@
-//! Result types for inference algorithms.
+//! Result types for MCMC sampling.
 
 use aleator_core::{Address, IntoAddress};
 use aleator_diagnostics::ChainDiagnostics;
@@ -63,6 +63,8 @@ impl InferenceDiagnostics {
 }
 
 /// Metadata about a parameter in the model.
+///
+/// Internal type.
 #[derive(Debug, Clone)]
 pub struct ParameterMetadata {
     /// Distribution type (e.g., "Normal", "Beta", "Bernoulli").
@@ -76,6 +78,8 @@ pub struct ParameterMetadata {
 }
 
 /// Collection of samples for all parameters in the model.
+///
+/// Internal type - accessed through methods on `MCMCResult`.
 #[derive(Debug, Clone)]
 pub struct ParameterSamples {
     /// Map from parameter address to combined samples from all chains.
@@ -177,19 +181,45 @@ impl Default for ParameterSamples {
 }
 
 /// Result type for MCMC algorithms containing samples and diagnostics.
+/// Result from MCMC sampling.
+///
+/// Contains samples, chains, and convergence diagnostics.
+///
+/// # Example
+/// ```ignore
+/// let result = sampler.sample(&model)?;
+///
+/// // Access samples
+/// let samples = result.samples();
+///
+/// // Check convergence
+/// if result.has_converged() {
+///     println!("R-hat: {:.3}", result.r_hat());
+/// }
+/// ```
 #[derive(Debug, Clone)]
 pub struct MCMCResult<T> {
     /// Combined samples from all chains (post-warmup) for the primary parameter.
-    pub samples: Vec<T>,
+    pub(crate) samples: Vec<T>,
     /// Individual chain samples for diagnostics (primary parameter only).
-    pub chains: Vec<Vec<T>>,
+    pub(crate) chains: Vec<Vec<T>>,
     /// All parameter samples including the primary parameter and others.
-    pub parameter_samples: ParameterSamples,
+    pub(crate) parameter_samples: ParameterSamples,
     /// Convergence and efficiency diagnostics.
-    pub diagnostics: ChainDiagnostics,
+    pub(crate) diagnostics: ChainDiagnostics,
 }
 
 impl<T> MCMCResult<T> {
+    /// Returns all samples from all chains.
+    pub fn samples(&self) -> &[T] {
+        &self.samples
+    }
+
+    /// Returns samples organized by chain.
+    pub fn chains(&self) -> &[Vec<T>] {
+        &self.chains
+    }
+
     /// Returns the total number of samples.
     pub const fn len(&self) -> usize {
         self.samples.len()
@@ -274,5 +304,41 @@ impl MCMCResult<f64> {
     /// Get all parameter samples as a map.
     pub const fn all_parameter_samples(&self) -> &FxHashMap<Address, Vec<f64>> {
         &self.parameter_samples.samples
+    }
+
+    // Diagnostic accessors
+
+    /// Returns R-hat convergence diagnostic.
+    ///
+    /// Values near 1.0 indicate convergence.
+    pub const fn r_hat(&self) -> f64 {
+        self.diagnostics.r_hat
+    }
+
+    /// Returns effective sample size.
+    pub const fn ess(&self) -> f64 {
+        self.diagnostics.ess
+    }
+
+    /// Returns effective sample size per second.
+    pub const fn ess_per_second(&self) -> f64 {
+        self.diagnostics.ess_per_second
+    }
+
+    /// Returns acceptance rate.
+    pub const fn acceptance_rate(&self) -> f64 {
+        self.diagnostics.acceptance_rate
+    }
+
+    /// Returns number of divergences.
+    pub const fn divergences(&self) -> usize {
+        self.diagnostics.divergences
+    }
+
+    /// Checks if chains have converged.
+    ///
+    /// Returns true if R-hat < 1.01 and ESS > 100.
+    pub fn has_converged(&self) -> bool {
+        self.diagnostics.has_converged()
     }
 }

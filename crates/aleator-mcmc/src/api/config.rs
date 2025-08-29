@@ -1,27 +1,41 @@
-//! Configuration for Metropolis-Hastings MCMC algorithm.
+//! Configuration for MCMC sampling.
 
 use super::error::InferenceError;
+use crate::adaptation::config::{AdaptiveMode, RAMConfig};
+use crate::adaptation::step_size::AutoTuningConfig;
 
-/// Configuration for Metropolis-Hastings MCMC algorithm.
+/// Configuration for MCMC sampling.
 ///
-/// Provides fine-grained control over MCMC sampling behavior, including
-/// the number of chains, warmup iterations, and initialization methods.
+/// Controls sampling behavior including chains, iterations, and adaptation.
+/// Default settings work well for most problems.
+///
+/// # Example
+/// ```ignore
+/// // Simple usage with defaults
+/// let config = MCMCConfig::default();
+///
+/// // Common customization
+/// let config = MCMCConfig::new()
+///     .with_chains(4)
+///     .with_samples(10_000)
+///     .with_adaptive();  // Enable adaptive MCMC
+/// ```
 #[derive(Debug, Clone)]
 pub struct MCMCConfig {
-    /// Number of parallel chains to run.
-    pub chains: usize,
-    /// Number of warmup (burn-in) iterations per chain.
-    pub warmup: usize,
-    /// Number of sampling iterations per chain (after warmup).
-    pub samples: usize,
-    /// Thinning factor (keep every nth sample).
-    pub thin: usize,
-    /// Initialization method for chain starting values.
-    pub init_method: InitMethod,
-    /// Random seed for reproducible results.
-    pub seed: Option<u64>,
-    /// Whether to compute convergence diagnostics.
-    pub compute_diagnostics: bool,
+    // Core settings
+    pub(crate) chains: usize,
+    pub(crate) warmup: usize,
+    pub(crate) samples: usize,
+    pub(crate) thin: usize,
+    pub(crate) seed: Option<u64>,
+    pub(crate) compute_diagnostics: bool,
+
+    // Hidden complexity - initialization
+    pub(crate) init_method: InitMethod,
+
+    // Hidden complexity - adaptive modes
+    pub(crate) adaptive_mode: Option<AdaptiveMode>,
+    pub(crate) auto_tuning: Option<AutoTuningConfig>,
 }
 
 impl Default for MCMCConfig {
@@ -31,20 +45,31 @@ impl Default for MCMCConfig {
             warmup: 1000,
             samples: 1000,
             thin: 1,
-            init_method: InitMethod::FromPrior,
             seed: None,
             compute_diagnostics: true,
+            init_method: InitMethod::FromPrior,
+            adaptive_mode: None,
+            auto_tuning: None,
         }
     }
 }
 
 impl MCMCConfig {
-    /// Creates a new MCMC configuration with default values.
+    /// Creates a new MCMC configuration with sensible defaults.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Sets the number of chains.
+    // Simple builder methods for common settings
+
+    /// Sets the number of parallel chains.
+    #[must_use]
+    pub const fn with_chains(mut self, chains: usize) -> Self {
+        self.chains = chains;
+        self
+    }
+
+    // Provide old method names for compatibility
     #[must_use]
     pub const fn chains(mut self, chains: usize) -> Self {
         self.chains = chains;
@@ -53,43 +78,83 @@ impl MCMCConfig {
 
     /// Sets the number of warmup iterations.
     #[must_use]
+    pub const fn with_warmup(mut self, warmup: usize) -> Self {
+        self.warmup = warmup;
+        self
+    }
+
+    // Provide old method names for compatibility
+    #[must_use]
     pub const fn warmup(mut self, warmup: usize) -> Self {
         self.warmup = warmup;
         self
     }
 
-    /// Sets the number of samples.
+    /// Sets the number of samples to draw.
+    #[must_use]
+    pub const fn with_samples(mut self, samples: usize) -> Self {
+        self.samples = samples;
+        self
+    }
+
+    // Provide old method names for compatibility
     #[must_use]
     pub const fn samples(mut self, samples: usize) -> Self {
         self.samples = samples;
         self
     }
 
-    /// Sets the thinning factor.
+    /// Sets the thinning factor (keep every nth sample).
     #[must_use]
-    pub const fn thin(mut self, thin: usize) -> Self {
+    pub const fn with_thin(mut self, thin: usize) -> Self {
         self.thin = thin;
         self
     }
 
-    /// Sets the initialization method.
+    /// Sets a random seed for reproducibility.
     #[must_use]
-    pub const fn init_method(mut self, method: InitMethod) -> Self {
-        self.init_method = method;
+    pub const fn with_seed(mut self, seed: u64) -> Self {
+        self.seed = Some(seed);
         self
     }
 
-    /// Sets the random seed.
+    // Provide old method names for compatibility
     #[must_use]
     pub const fn seed(mut self, seed: Option<u64>) -> Self {
         self.seed = seed;
         self
     }
 
-    /// Disables convergence diagnostics computation.
+    // Convenience methods for common configurations
+
+    /// Enables adaptive MCMC with sensible defaults.
+    ///
+    /// Uses Robust Adaptive Metropolis (RAM) which automatically
+    /// learns the optimal proposal distribution during sampling.
     #[must_use]
-    pub const fn no_diagnostics(mut self) -> Self {
-        self.compute_diagnostics = false;
+    pub fn with_adaptive(mut self) -> Self {
+        self.adaptive_mode = Some(AdaptiveMode::RAM(Some(RAMConfig::default())));
+        self
+    }
+
+    /// Initializes chains from the prior distribution.
+    #[must_use]
+    pub fn init_from_prior(mut self) -> Self {
+        self.init_method = InitMethod::FromPrior;
+        self
+    }
+
+    /// Initializes all chains at the same fixed value.
+    #[must_use]
+    pub fn init_at_value(mut self, value: f64) -> Self {
+        self.init_method = InitMethod::Fixed(value);
+        self
+    }
+
+    /// Initializes chains dispersed around a center point.
+    #[must_use]
+    pub fn init_dispersed(mut self, center: f64, scale: f64) -> Self {
+        self.init_method = InitMethod::Dispersed { center, scale };
         self
     }
 
@@ -113,6 +178,8 @@ impl MCMCConfig {
 }
 
 /// Initialization method for MCMC chains.
+///
+/// Internal type - users should use builder methods on `MCMCConfig` instead.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum InitMethod {
     /// Sample initial values from the prior.

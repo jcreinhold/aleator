@@ -1,7 +1,7 @@
 //! Common traits and interfaces for MCMC algorithms.
 
 use super::{config::MCMCConfig, error::InferenceError, result::MCMCResult};
-use crate::engine::context::MCMCContext;
+use crate::sampling::context::MCMCContext;
 use aleator_core::ContextError;
 
 /// Trait for MCMC sampling algorithms.

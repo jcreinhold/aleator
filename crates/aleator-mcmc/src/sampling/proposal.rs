@@ -4,11 +4,11 @@
 //! including normal proposals, bounded proposals, and exact discrete sampling.
 
 use crate::api::error::{InferenceError, ParameterNotFoundError, ProgramExecutionError};
-use crate::engine::context::MCMCContext;
-use crate::engine::distributions::compact::CompactDistribution;
-use crate::engine::trace::ExecutionTrace;
-use crate::engine::types::ProposalDelta;
-use crate::engine::types::ScalarState;
+use crate::distributions::compact::CompactDistribution;
+use crate::parameters::trace::ExecutionTrace;
+use crate::parameters::types::ProposalDelta;
+use crate::parameters::types::ScalarState;
+use crate::sampling::context::MCMCContext;
 use aleator_core::{Address, ContextError};
 use tracing::{debug, trace};
 
@@ -20,11 +20,7 @@ use tracing::{debug, trace};
 /// - Bernoulli: {0, 1}
 /// - Categorical: {0, 1, ..., k-1}
 /// - Normal: (-∞, ∞)
-pub(crate) fn clamp_to_distribution_bounds(
-    value: f64,
-    distribution_type: &str,
-    distribution: &CompactDistribution,
-) -> f64 {
+pub fn clamp_to_distribution_bounds(value: f64, distribution_type: &str, distribution: &CompactDistribution) -> f64 {
     match distribution_type {
         "Beta" | "Uniform" => {
             // Beta and Uniform need values in [0, 1]
@@ -81,7 +77,7 @@ pub(crate) fn clamp_to_distribution_bounds(
 /// - Reduces memory allocation pressure
 /// - Improves cache locality
 /// - Expected speedup: 5-10x for typical models
-pub(crate) fn evaluate_at_parameter<F>(
+pub fn evaluate_at_parameter<F>(
     program: &F,
     parameter_value: f64,
     template_trace: &mut ExecutionTrace,
@@ -193,7 +189,7 @@ where
 /// pass it directly to avoid the redundant hash lookup.
 ///
 /// Expected performance improvement: 15-25% reduction in proposal evaluation time
-pub(crate) fn evaluate_at_parameter_with_delta<F>(
+pub fn evaluate_at_parameter_with_delta<F>(
     program: &F,
     parameter_value: f64,
     template_trace: &mut ExecutionTrace,

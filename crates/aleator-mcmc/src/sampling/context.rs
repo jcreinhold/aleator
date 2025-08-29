@@ -38,10 +38,10 @@
 //! - Leverage in-place replay for MCMC proposal evaluation
 
 // Import from sibling modules
-use super::distributions::compact::CompactDistribution;
-use super::parameter_store::ParameterStore;
-use super::trace::{AllocationStats, ExecutionTrace};
-use super::types::SampleSite;
+use crate::distributions::compact::CompactDistribution;
+use crate::parameters::storage::ParameterStore;
+use crate::parameters::trace::{AllocationStats, ExecutionTrace};
+use crate::parameters::types::SampleSite;
 use aleator_core::ContextError;
 
 // Now include the Context implementation directly in this module

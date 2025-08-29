@@ -26,13 +26,13 @@
 //!
 //! This preserves detailed balance and ensures convergence to the correct posterior.
 
-use super::chain::{initialize_all_parameters, run_random_scan_chain};
-use crate::adaptive::{AdaptiveMode, run_adaptive_chain};
+use crate::adaptation::{AdaptiveMode, run_adaptive_chain};
 use crate::api::config::MCMCConfig;
 use crate::api::error::{InferenceError, ParameterNotFoundError};
 use crate::api::result::{MCMCResult, ParameterMetadata, ParameterSamples};
 use crate::api::sampler::MCMCSampler;
-use crate::engine::context::MCMCContext;
+use crate::chains::single::{initialize_all_parameters, run_random_scan_chain};
+use crate::sampling::context::MCMCContext;
 use aleator_core::Address;
 use aleator_core::ContextError;
 use aleator_diagnostics::ChainDiagnostics;

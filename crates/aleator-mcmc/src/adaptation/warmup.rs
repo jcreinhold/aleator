@@ -4,13 +4,13 @@
 //! tunes all parameters for optimal performance without user intervention.
 
 use super::ram::RobustAdaptiveMetropolis;
-use crate::algorithm::auto_tuning::{AutoTuningConfig, StepSizeAdapter, find_optimal_step_size};
+use crate::adaptation::step_size::{AutoTuningConfig, StepSizeAdapter, find_optimal_step_size};
 use crate::api::config::MCMCConfig;
 use crate::api::error::{InferenceError, ProgramExecutionError};
-use crate::engine::context::MCMCContext;
-use crate::engine::distributions::compact::CompactDistribution;
-use crate::engine::distributions::transforms::{transform_from_unconstrained, transform_to_unconstrained};
-use crate::engine::trace::ExecutionTrace;
+use crate::distributions::compact::CompactDistribution;
+use crate::distributions::transforms::{transform_from_unconstrained, transform_to_unconstrained};
+use crate::parameters::trace::ExecutionTrace;
+use crate::sampling::context::MCMCContext;
 use aleator_core::distributions::{Distribution, uniform};
 use aleator_core::sampling::new_rng_seeded;
 use aleator_core::{Address, ContextError};

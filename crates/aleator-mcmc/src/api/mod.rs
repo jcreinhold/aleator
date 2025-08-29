@@ -1,10 +1,15 @@
-pub mod config;
-pub mod error;
-pub mod result;
-pub mod sampler;
+//! MCMC inference API.
+//!
+//! Provides Markov Chain Monte Carlo sampling with automatic tuning,
+//! parallel chains, and convergence diagnostics.
 
-// Re-export key types for cleaner imports
-pub use config::{InitMethod, MCMCConfig};
+pub(crate) mod config;
+pub(crate) mod error;
+pub(crate) mod result;
+pub(crate) mod sampler;
+
+// Public API - essential types for MCMC inference
+pub use config::MCMCConfig;
 pub use error::InferenceError;
-pub use result::{InferenceResult, MCMCResult, ParameterSamples};
+pub use result::MCMCResult;
 pub use sampler::MCMCSampler;

@@ -1,6 +1,6 @@
 //! Common types used across the context module.
 
-use crate::engine::distributions::compact::CompactDistribution;
+use crate::distributions::compact::CompactDistribution;
 use aleator_core::Address;
 
 /// A single sample site in the execution trace.

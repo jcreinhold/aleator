@@ -21,8 +21,8 @@
 //! Therefore, we store only what MCMC actually needs: parameter values and the total
 //! log probability. Observations contribute a pre-computed constant sum.
 
-use super::distributions::compact::CompactDistribution;
 use super::types::{ProposalDelta, SampleSite};
+use crate::distributions::compact::CompactDistribution;
 use aleator_core::Address;
 use aleator_core::ContextError;
 use fxhash::FxHashMap;

@@ -3,10 +3,10 @@
 //! This module provides automatic step size finding, dual averaging adaptation,
 //! and smart initialization to maximize MCMC efficiency without manual tuning.
 
-use crate::adaptive::{AdaptiveMode, run_adaptive_chain};
+use crate::adaptation::{AdaptiveMode, run_adaptive_chain};
 use crate::api::config::MCMCConfig;
 use crate::api::error::InferenceError;
-use crate::engine::context::MCMCContext;
+use crate::sampling::context::MCMCContext;
 use aleator_core::ContextError;
 use std::sync::atomic::AtomicUsize;
 use tracing::{debug, info, trace};
