@@ -524,6 +524,7 @@ impl IrCraneliftCompiler {
                     &constrained_values,
                     &param_transforms,
                     grads_ptr,
+                    self.check_domains,
                 );
             }
             DifferentiationMode::Forward => {

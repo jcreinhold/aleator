@@ -153,7 +153,8 @@ fn test_simple_normal_posterior_correctness() {
     let config = NutsConfig::default()
         .with_warmup(1000)
         .with_samples(2000)
-        .with_target_accept_prob(0.8);
+        .with_target_accept_prob(0.8)
+        .with_seed(0);
 
     let mut sampler = NutsSampler::new(1, config).expect("Failed to create sampler");
 
@@ -198,7 +199,8 @@ fn test_convergence_diagnostics() {
     let config = NutsConfig::default()
         .with_warmup(500)
         .with_samples(1000)
-        .with_target_accept_prob(0.8);
+        .with_target_accept_prob(0.8)
+        .with_seed(1);
 
     let mut sampler = NutsSampler::new(1, config).expect("Failed to create sampler");
 
@@ -252,7 +254,8 @@ fn test_adaptation_robustness() {
         let config = NutsConfig::default()
             .with_warmup(800)
             .with_samples(500)
-            .with_target_accept_prob(target_rate);
+            .with_target_accept_prob(target_rate)
+            .with_seed(2);
 
         let mut sampler = NutsSampler::new(1, config).expect("Failed to create sampler");
 
@@ -281,7 +284,8 @@ fn test_bivariate_correlation_detection() {
     let config = NutsConfig::default()
         .with_warmup(1000)
         .with_samples(2000)
-        .with_target_accept_prob(0.8);
+        .with_target_accept_prob(0.8)
+        .with_seed(3);
 
     let mut sampler = NutsSampler::new(2, config).expect("Failed to create sampler");
 
@@ -338,7 +342,8 @@ fn test_extreme_parameter_stability() {
     let config = NutsConfig::default()
         .with_warmup(1000)
         .with_samples(500)
-        .with_target_accept_prob(0.8);
+        .with_target_accept_prob(0.8)
+        .with_seed(4);
 
     let mut sampler = NutsSampler::new(1, config).expect("Failed to create sampler");
 

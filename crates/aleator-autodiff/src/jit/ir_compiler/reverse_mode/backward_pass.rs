@@ -6,6 +6,7 @@
 //! according to the chain rule.
 
 use cranelift::prelude::*;
+use cranelift_codegen::ir::condcodes::FloatCC;
 use fxhash::FxHashMap;
 
 use super::accumulate::accumulate_gradient_with_debug;
@@ -46,6 +47,7 @@ pub fn emit_backward_pass(
     constrained_values: &FxHashMap<ExprId, Value>,
     param_transforms: &FxHashMap<usize, Constraint>,
     grads_ptr: Value,
+    check_domains: bool,
 ) {
     let mut node_grads: FxHashMap<ExprId, Value> = FxHashMap::default();
 
@@ -226,6 +228,7 @@ pub fn emit_backward_pass(
                         node_values,
                         &mut node_grads,
                         graph,
+                        check_domains,
                     );
                 }
             }
@@ -333,6 +336,7 @@ fn propagate_operation_gradients(
     node_values: &FxHashMap<ExprId, Value>,
     node_grads: &mut FxHashMap<ExprId, Value>,
     graph: &Graph,
+    check_domains: bool,
 ) {
     #[allow(clippy::match_same_arms)]
     match expr {
@@ -351,19 +355,63 @@ fn propagate_operation_gradients(
         }
         Expr::Log => {
             // d/dx log(x) = 1/x
-            let one = builder.ins().f64const(1.0);
-            let inv_x = builder.ins().fdiv(one, input_vals[0]);
-            let grad_contrib = builder.ins().fmul(grad, inv_x);
+            // Domain: x > 0, gradient undefined for x <= 0
+            let grad_contrib = if check_domains {
+                // Check if x > 0 to ensure valid gradient
+                let zero = builder.ins().f64const(0.0);
+                let x = input_vals[0];
+                let is_valid = builder.ins().fcmp(FloatCC::GreaterThan, x, zero);
+
+                // Compute gradient: 1/x (only valid when x > 0)
+                let one = builder.ins().f64const(1.0);
+                let inv_x = builder.ins().fdiv(one, x);
+                let raw_grad = builder.ins().fmul(grad, inv_x);
+
+                // Return 0.0 gradient if domain violation (x <= 0)
+                let safe_grad = builder.ins().f64const(0.0);
+                builder.ins().select(is_valid, raw_grad, safe_grad)
+            } else {
+                // No domain checking - compute gradient directly
+                let one = builder.ins().f64const(1.0);
+                let inv_x = builder.ins().fdiv(one, input_vals[0]);
+                builder.ins().fmul(grad, inv_x)
+            };
             accumulate_gradient_with_debug(node_grads, inputs[0], grad_contrib, builder, graph);
         }
         Expr::Sqrt => {
             // d/dx sqrt(x) = 1/(2*sqrt(x))
-            let sqrt_x = builder.ins().sqrt(input_vals[0]);
-            let two = builder.ins().f64const(2.0);
-            let two_sqrt_x = builder.ins().fmul(two, sqrt_x);
-            let one = builder.ins().f64const(1.0);
-            let derivative = builder.ins().fdiv(one, two_sqrt_x);
-            let grad_contrib = builder.ins().fmul(grad, derivative);
+            // Domain: x >= 0, gradient undefined for x < 0 (and infinite at x = 0)
+            let grad_contrib = if check_domains {
+                // Check if x > 0 to ensure valid gradient
+                // Note: gradient is technically infinite at x=0, we'll return 0 there too
+                let zero = builder.ins().f64const(0.0);
+                let x = input_vals[0];
+                let is_valid = builder.ins().fcmp(FloatCC::GreaterThan, x, zero);
+
+                // Compute gradient: 1/(2*sqrt(x))
+                // Use the forward pass value if available to avoid recomputing sqrt
+                let sqrt_x = node_values
+                    .get(&node_id)
+                    .copied()
+                    .unwrap_or_else(|| builder.ins().sqrt(x));
+                let two = builder.ins().f64const(2.0);
+                let two_sqrt_x = builder.ins().fmul(two, sqrt_x);
+                let one = builder.ins().f64const(1.0);
+                let derivative = builder.ins().fdiv(one, two_sqrt_x);
+                let raw_grad = builder.ins().fmul(grad, derivative);
+
+                // Return 0.0 gradient if domain violation (x <= 0)
+                let safe_grad = builder.ins().f64const(0.0);
+                builder.ins().select(is_valid, raw_grad, safe_grad)
+            } else {
+                // No domain checking - compute gradient directly
+                let sqrt_x = builder.ins().sqrt(input_vals[0]);
+                let two = builder.ins().f64const(2.0);
+                let two_sqrt_x = builder.ins().fmul(two, sqrt_x);
+                let one = builder.ins().f64const(1.0);
+                let derivative = builder.ins().fdiv(one, two_sqrt_x);
+                builder.ins().fmul(grad, derivative)
+            };
             accumulate_gradient_with_debug(node_grads, inputs[0], grad_contrib, builder, graph);
         }
         Expr::Sigmoid => {
@@ -557,17 +605,46 @@ fn propagate_operation_gradients(
         }
         Expr::Div => {
             // d/dx (x / y) = 1/y, d/dy (x / y) = -x/y²
-            let one = builder.ins().f64const(1.0);
-            let inv_y = builder.ins().fdiv(one, input_vals[1]);
-            let grad_x = builder.ins().fmul(grad, inv_y);
+            // Domain: y != 0, gradients undefined for y = 0
+            if check_domains {
+                // Check if y != 0 to ensure valid gradients
+                let zero = builder.ins().f64const(0.0);
+                let y = input_vals[1];
+                let is_valid = builder.ins().fcmp(FloatCC::NotEqual, y, zero);
 
-            let x_div_y = builder.ins().fdiv(input_vals[0], input_vals[1]);
-            let neg_x_div_y = builder.ins().fneg(x_div_y);
-            let neg_x_div_y2 = builder.ins().fdiv(neg_x_div_y, input_vals[1]);
-            let grad_y = builder.ins().fmul(grad, neg_x_div_y2);
+                // Compute gradient w.r.t. x: 1/y
+                let one = builder.ins().f64const(1.0);
+                let inv_y = builder.ins().fdiv(one, y);
+                let raw_grad_x = builder.ins().fmul(grad, inv_y);
 
-            accumulate_gradient_with_debug(node_grads, inputs[0], grad_x, builder, graph);
-            accumulate_gradient_with_debug(node_grads, inputs[1], grad_y, builder, graph);
+                // Compute gradient w.r.t. y: -x/y²
+                let x = input_vals[0];
+                let x_div_y = builder.ins().fdiv(x, y);
+                let neg_x_div_y = builder.ins().fneg(x_div_y);
+                let neg_x_div_y2 = builder.ins().fdiv(neg_x_div_y, y);
+                let raw_grad_y = builder.ins().fmul(grad, neg_x_div_y2);
+
+                // Return 0.0 gradients if domain violation (y = 0)
+                let safe_grad = builder.ins().f64const(0.0);
+                let grad_x = builder.ins().select(is_valid, raw_grad_x, safe_grad);
+                let grad_y = builder.ins().select(is_valid, raw_grad_y, safe_grad);
+
+                accumulate_gradient_with_debug(node_grads, inputs[0], grad_x, builder, graph);
+                accumulate_gradient_with_debug(node_grads, inputs[1], grad_y, builder, graph);
+            } else {
+                // No domain checking - compute gradients directly
+                let one = builder.ins().f64const(1.0);
+                let inv_y = builder.ins().fdiv(one, input_vals[1]);
+                let grad_x = builder.ins().fmul(grad, inv_y);
+
+                let x_div_y = builder.ins().fdiv(input_vals[0], input_vals[1]);
+                let neg_x_div_y = builder.ins().fneg(x_div_y);
+                let neg_x_div_y2 = builder.ins().fdiv(neg_x_div_y, input_vals[1]);
+                let grad_y = builder.ins().fmul(grad, neg_x_div_y2);
+
+                accumulate_gradient_with_debug(node_grads, inputs[0], grad_x, builder, graph);
+                accumulate_gradient_with_debug(node_grads, inputs[1], grad_y, builder, graph);
+            }
         }
         Expr::Pow => {
             // d/dx x^y = y * x^(y-1)
