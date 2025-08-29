@@ -8,7 +8,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
 /// Python wrapper for MCMC results
-#[pyclass(name = "MCMCResult")]
+#[pyclass(name = "MCMCResult", module = "aleator")]
 pub struct PyMCMCResult {
     pub inner: RustMCMCResult<f64>,
 }

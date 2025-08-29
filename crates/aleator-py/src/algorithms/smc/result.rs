@@ -50,7 +50,7 @@ use pyo3::prelude::*;
 /// lower, upper = result.credible_interval(0.95)
 /// print(f"95% CI: [{lower:.3f}, {upper:.3f}]")
 /// ```
-#[pyclass(name = "SMCResult")]
+#[pyclass(name = "SMCResult", module = "aleator")]
 pub struct PySMCResult {
     particles: Vec<f64>,
     weights: Vec<f64>,

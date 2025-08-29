@@ -6,7 +6,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
 /// MCMC configuration
-#[pyclass(name = "MCMCConfig")]
+#[pyclass(name = "MCMCConfig", module = "aleator")]
 pub struct PyMCMCConfig {
     pub inner: RustConfig,
 }

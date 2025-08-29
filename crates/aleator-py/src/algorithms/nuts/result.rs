@@ -3,7 +3,7 @@
 use pyo3::prelude::*;
 
 /// NUTS sampling results.
-#[pyclass(name = "NUTSResults")]
+#[pyclass(name = "NUTSResults", module = "aleator")]
 pub struct PyNUTSResults {
     /// Samples as 2D array (iterations x parameters)
     #[pyo3(get)]

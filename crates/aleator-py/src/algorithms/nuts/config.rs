@@ -3,7 +3,7 @@
 use pyo3::prelude::*;
 
 /// NUTS sampler configuration.
-#[pyclass(name = "NUTSConfig")]
+#[pyclass(name = "NUTSConfig", module = "aleator")]
 #[derive(Clone)]
 pub struct PyNUTSConfig {
     /// Target acceptance probability for step size adaptation

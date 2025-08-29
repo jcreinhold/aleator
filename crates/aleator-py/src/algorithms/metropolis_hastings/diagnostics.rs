@@ -4,7 +4,7 @@ use aleator::inference::ChainDiagnostics as RustDiagnostics;
 use pyo3::prelude::*;
 
 /// Python wrapper for chain diagnostics
-#[pyclass(name = "ChainDiagnostics")]
+#[pyclass(name = "ChainDiagnostics", module = "aleator")]
 pub struct PyChainDiagnostics {
     pub inner: RustDiagnostics,
 }
