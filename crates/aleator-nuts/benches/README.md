@@ -18,19 +18,22 @@ Following the principles in `docs/contributing/code-standards.md`, these benchma
 **Purpose**: Measures fundamental NUTS sampling performance across model complexity levels.
 
 **Key Metrics**:
+
 - Samples per second for different model types
 - Memory allocation patterns during sampling
 - Scaling behavior with parameter dimension
 - Adaptation phase efficiency
 
 **Models Tested**:
+
 - `SimpleNormalModel`: Baseline single-parameter case
 - `LinearRegressionModel`: Moderate complexity with configurable dimensions
 - `HierarchicalModel`: High complexity multi-level structures
 
 **Performance Targets**:
+
 - Simple models: >1000 effective samples/second
-- Medium complexity: >100 effective samples/second  
+- Medium complexity: >100 effective samples/second
 - High dimensional: >10 effective samples/second
 
 ### `bench_nuts_parallel.rs` - Parallel Scaling Performance
@@ -38,17 +41,20 @@ Following the principles in `docs/contributing/code-standards.md`, these benchma
 **Purpose**: Validates parallel NUTS implementation efficiency and scaling behavior.
 
 **Key Metrics**:
+
 - Sequential vs parallel execution time
 - Scaling efficiency with number of chains
 - Performance variation with problem dimension
 - Configuration parameter optimization
 
 **Design Rationale**:
+
 - **Fair comparisons**: Both sequential and parallel versions perform identical total work
 - **Realistic workloads**: 200 warmup + 400 samples per chain for meaningful measurements
 - **Multiple test points**: 2, 4, and 8 chains to measure scaling behavior
 
 **Expected Results**:
+
 - 2-4x speedup for 4 parallel chains on typical multi-core systems
 - Better efficiency with higher dimensional models (more computation to parallelize)
 - Diminishing returns beyond available CPU cores
@@ -56,15 +62,17 @@ Following the principles in `docs/contributing/code-standards.md`, these benchma
 ## Running Benchmarks
 
 ### Quick Performance Check
+
 ```bash
 # Run core NUTS benchmarks (recommended for most users)
 cargo bench -p aleator-nuts --bench bench_nuts_core
 
-# Run parallel scaling benchmarks  
+# Run parallel scaling benchmarks
 cargo bench -p aleator-nuts --bench bench_nuts_parallel
 ```
 
 ### Comprehensive Benchmarking
+
 ```bash
 # Run all benchmarks with detailed output
 cargo bench -p aleator-nuts --benches
@@ -77,6 +85,7 @@ cargo bench -p aleator-nuts --benches -- --baseline main
 ```
 
 ### Continuous Integration
+
 ```bash
 # Fast smoke test for CI (reduced iterations)
 cargo bench -p aleator-nuts --benches -- --quick
@@ -88,21 +97,21 @@ cargo bench -p aleator-nuts --benches -- --quick
 
 Based on aleator's design goals and typical hardware:
 
-| **Model Type** | **Target Performance** | **Measurement** |
-|----------------|------------------------|----------------|
-| Simple Normal | >1000 samples/sec | Single parameter, no constraints |
-| Linear Regression (10D) | >100 samples/sec | Moderate complexity, realistic use case |
-| Hierarchical (50 params) | >10 samples/sec | Complex multi-level model |
+| **Model Type**           | **Target Performance** | **Measurement**                         |
+| ------------------------ | ---------------------- | --------------------------------------- |
+| Simple Normal            | >1000 samples/sec      | Single parameter, no constraints        |
+| Linear Regression (10D)  | >100 samples/sec       | Moderate complexity, realistic use case |
+| Hierarchical (50 params) | >10 samples/sec        | Complex multi-level model               |
 
 ### Parallel Efficiency
 
 Expected scaling for parallel chains:
 
-| **Chains** | **Expected Speedup** | **Efficiency** |
-|------------|---------------------|----------------|
-| 2 chains | 1.8-1.9x | 90-95% |
-| 4 chains | 3.2-3.6x | 80-90% |
-| 8 chains | 4.0-6.0x | 50-75% (depends on cores) |
+| **Chains** | **Expected Speedup** | **Efficiency**            |
+| ---------- | -------------------- | ------------------------- |
+| 2 chains   | 1.8-1.9x             | 90-95%                    |
+| 4 chains   | 3.2-3.6x             | 80-90%                    |
+| 8 chains   | 4.0-6.0x             | 50-75% (depends on cores) |
 
 ### Configuration Guidance
 
@@ -110,13 +119,13 @@ Benchmark results help choose optimal NUTS settings:
 
 - **`max_tree_depth`**: Balance between exploration and computation cost
   - Depth 5-6: Good default for most problems
-  - Depth 8-10: For complex, multi-modal distributions  
+  - Depth 8-10: For complex, multi-modal distributions
   - Depth >10: Rarely beneficial, high computational cost
 
 - **`step_size`**: Affects acceptance rate and per-iteration cost
   - 0.1-0.3: Typical range after adaptation
   - <0.05: May indicate poorly conditioned problem
-  - >0.5: Risk of poor exploration or divergences
+  - > 0.5: Risk of poor exploration or divergences
 
 ## Benchmark Implementation Details
 
@@ -139,6 +148,7 @@ Models are designed to stress different aspects of NUTS:
 ### Reproducibility Guarantees
 
 All benchmarks use:
+
 - Fixed model parameters and synthetic data
 - Deterministic initial conditions
 - Consistent NUTS configuration across runs
@@ -149,7 +159,7 @@ All benchmarks use:
 The benchmark suite is designed to detect performance regressions:
 
 - **Absolute thresholds**: Fail if performance drops below acceptable levels
-- **Relative comparisons**: Track changes against baseline measurements  
+- **Relative comparisons**: Track changes against baseline measurements
 - **Memory allocation**: Monitor for unexpected allocation patterns
 - **Scaling behavior**: Verify parallel efficiency remains within expected ranges
 
@@ -164,10 +174,11 @@ When adding benchmarks, follow these principles:
 5. **Consistent methodology**: Follow existing patterns for timing and measurement
 
 Example benchmark structure:
+
 ```rust
 /// Benchmark [specific functionality].
 ///
-/// # Design Rationale  
+/// # Design Rationale
 /// Explain why this benchmark is needed and what it measures.
 ///
 /// # Performance Expectations
@@ -186,19 +197,25 @@ fn bench_specific_feature(c: &mut Criterion) {
 ## Troubleshooting Common Issues
 
 ### Benchmark Timeouts
+
 If benchmarks run too slowly:
+
 - Reduce sample sizes for expensive operations
 - Use `group.sample_size(N)` with smaller N
 - Consider shorter warmup periods for complex models
 
 ### Inconsistent Results
+
 For unstable measurements:
+
 - Check system load during benchmarking
 - Verify models are deterministic
 - Increase `group.measurement_time()` for more stable results
 
 ### Memory Issues
+
 For high dimensional models:
+
 - Monitor system memory during execution
 - Consider reducing maximum dimensions tested
 - Use profiling tools to identify allocation hotspots
