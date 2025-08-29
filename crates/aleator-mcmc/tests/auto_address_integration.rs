@@ -11,7 +11,7 @@ use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 
 #[test]
 fn test_auto_with_context() {
-    let mut ctx = MCMCContext::new();
+    let mut ctx = MCMCContext::with_seed(0);
 
     // Sample using auto addresses
     let p1 = ctx.sample(auto(), &beta(2.0, 2.0)).unwrap();
@@ -31,7 +31,7 @@ fn test_auto_with_context() {
 
 #[test]
 fn test_auto_in_loops() {
-    let mut ctx = MCMCContext::new();
+    let mut ctx = MCMCContext::with_seed(1);
 
     // Use auto in a loop - each iteration gets same address
     for i in 0..5 {
@@ -48,8 +48,8 @@ fn test_auto_in_loops() {
 
 #[test]
 fn test_auto_vs_named_addresses() {
-    let mut ctx1 = MCMCContext::new();
-    let mut ctx2 = MCMCContext::new();
+    let mut ctx1 = MCMCContext::with_seed(2);
+    let mut ctx2 = MCMCContext::with_seed(3);
 
     // Model 1: Using auto addresses
     let p1 = ctx1.sample(auto(), &beta(2.0, 2.0)).unwrap();

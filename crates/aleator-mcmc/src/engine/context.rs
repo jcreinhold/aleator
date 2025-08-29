@@ -50,17 +50,6 @@ use aleator_core::sampling::{new_rng, new_rng_seeded};
 use aleator_core::{Address, IntoAddress};
 use tracing::{debug, trace};
 
-/// Replay mode for `Context`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ReplayMode {
-    /// Normal sampling mode
-    None,
-    /// Clone-based replay (current implementation)
-    Clone,
-    /// In-place replay optimization
-    InPlace,
-}
-
 /// High-performance execution context for probabilistic programs.
 ///
 /// Optimized for single-threaded usage with:
@@ -78,18 +67,8 @@ pub struct MCMCContext {
     /// Stack of address components for hierarchical naming.
     address_stack: Vec<Address>,
 
-    /// Optional trace to replay for deterministic execution.
-    replay_trace: Option<ExecutionTrace>,
-
     /// Optional parameter store for injected values.
     parameter_store: Option<ParameterStore>,
-
-    /// Replay mode for optimization.
-    replay_mode: ReplayMode,
-
-    /// Raw pointer to trace for in-place replay.
-    /// SAFETY: Only valid during controlled replay operations.
-    replay_trace_ptr: Option<*mut ExecutionTrace>,
 }
 
 impl MCMCContext {
@@ -100,10 +79,7 @@ impl MCMCContext {
             trace: ExecutionTrace::new(),
             rng: new_rng(),
             address_stack: Vec::new(),
-            replay_trace: None,
             parameter_store: None,
-            replay_mode: ReplayMode::None,
-            replay_trace_ptr: None,
         }
     }
 
@@ -114,10 +90,7 @@ impl MCMCContext {
             trace: ExecutionTrace::new(),
             rng: new_rng_seeded(seed),
             address_stack: Vec::new(),
-            replay_trace: None,
             parameter_store: None,
-            replay_mode: ReplayMode::None,
-            replay_trace_ptr: None,
         }
     }
 
@@ -152,10 +125,7 @@ impl MCMCContext {
             trace: ExecutionTrace::with_estimated_capacity(estimated_sites),
             rng: new_rng(),
             address_stack: Vec::new(),
-            replay_trace: None,
             parameter_store: None,
-            replay_mode: ReplayMode::None,
-            replay_trace_ptr: None,
         }
     }
 
@@ -179,14 +149,14 @@ impl MCMCContext {
             trace: ExecutionTrace::with_estimated_capacity(estimated_sites),
             rng: new_rng_seeded(seed),
             address_stack: Vec::new(),
-            replay_trace: None,
             parameter_store: None,
-            replay_mode: ReplayMode::None,
-            replay_trace_ptr: None,
         }
     }
 
     /// Sample from a distribution.
+    ///
+    /// During replay (via `replay_with_trace_inplace`), this reuses existing
+    /// values from the trace and updates their log probabilities.
     ///
     /// # Performance
     /// - ~15ns for new sample (no locking overhead)
@@ -205,69 +175,23 @@ impl MCMCContext {
         aleator_core::profile_zone!("ctx_sample", {
             let full_address = self.make_address_from_addr(address.into_address());
 
-            // Check replay mode
-            match self.replay_mode {
-                ReplayMode::InPlace => {
-                    // In-place replay - update log probabilities directly
-                    if let Some(trace_ptr) = self.replay_trace_ptr {
-                        // SAFETY: We control the lifetime and ensure single-threaded access
-                        let trace = unsafe { &mut *trace_ptr };
+            // Check if we're replaying and have an existing value
+            if let Some(existing_site) = self.trace.get(&full_address) {
+                // During replay: reuse value, update log probability
+                let value = existing_site.value;
+                let log_prob = distribution.log_prob(value);
 
-                        // With ExecutionTrace, we need to use update_value directly
-                        if let Some(site) = trace.get(&full_address) {
-                            let value = site.value;
-                            let new_log_prob = distribution.log_prob(value);
+                trace!(
+                    address = %full_address,
+                    value = value,
+                    old_log_prob = existing_site.log_prob,
+                    new_log_prob = log_prob,
+                    "Replaying with updated log probability"
+                );
 
-                            // Update the parameter's log probability
-                            trace.update_value(&full_address, value, new_log_prob).map_err(|_| {
-                                ContextError::InvalidState(
-                                    "Failed to update trace value during in-place replay".to_string(),
-                                )
-                            })?;
-
-                            trace!(
-                                address = %full_address,
-                                value = value,
-                                new_log_prob = new_log_prob,
-                                "In-place replay sample"
-                            );
-
-                            return Ok(value);
-                        }
-                        return Err(ContextError::AddressNotFound(full_address.to_string()));
-                    }
-                }
-                ReplayMode::Clone => {
-                    // Clone-based replay (current implementation)
-                    if let Some(replay) = &self.replay_trace
-                        && let Some(site) = aleator_core::profile_zone!("ctx_sample_replay", replay.get(&full_address))
-                    {
-                        let value = site.value;
-                        let log_prob = distribution.log_prob(value);
-
-                        trace!(
-                            address = %full_address,
-                            value = value,
-                            log_prob = log_prob,
-                            "Clone-based replay sample"
-                        );
-
-                        // Record in current trace
-                        let site = SampleSite {
-                            address: full_address,
-                            value,
-                            log_prob,
-                            distribution: CompactDistribution::from_distribution(distribution),
-                            is_observed: false,
-                        };
-
-                        self.trace.add(site);
-                        return Ok(value);
-                    }
-                }
-                ReplayMode::None => {
-                    // Normal sampling mode - fall through to regular logic
-                }
+                // Update the site with new log probability
+                self.trace.update_value(&full_address, value, log_prob)?;
+                return Ok(value);
             }
 
             // Check parameter store
@@ -335,29 +259,7 @@ impl MCMCContext {
         aleator_core::profile_zone!("ctx_observe", {
             let full_address = self.make_address_from_addr(address.into_address());
 
-            // In-place replay mode for observations
-            if self.replay_mode == ReplayMode::InPlace
-                && let Some(trace_ptr) = self.replay_trace_ptr
-            {
-                // SAFETY: We control the lifetime and ensure single-threaded access
-                let trace = unsafe { &mut *trace_ptr };
-
-                // Observations aren't stored but their log probability contribution
-                // is tracked. In replay mode, we just need to update the total.
-                let new_log_prob = distribution.log_prob(observed_value);
-
-                trace!(
-                    address = %full_address,
-                    observed_value = observed_value,
-                    new_log_prob = new_log_prob,
-                    "In-place replay observe"
-                );
-
-                // Update total log probability
-                trace.update_total_log_prob_delta(new_log_prob);
-
-                return Ok(());
-            }
+            // Observations in replay mode are handled the same as normal mode
 
             // Normal observation (both for regular mode and clone-based replay)
             let log_prob = distribution.log_prob(observed_value);
@@ -403,89 +305,61 @@ impl MCMCContext {
         self.trace = trace;
     }
 
-    /// Set a replay trace for deterministic execution.
-    pub fn set_replay_trace(&mut self, trace: ExecutionTrace) {
-        debug!(
-            total_sites = trace.len(),
-            sampled_sites = trace.sampled_sites().len(),
-            observed_sites = trace.observed_sites().len(),
-            "Setting replay trace"
-        );
-        self.replay_trace = Some(trace);
-        self.replay_mode = ReplayMode::Clone;
-    }
+    /// Executes a function with in-place trace replay for maximum performance.
+    ///
+    /// This method provides safe in-place trace modification during MCMC proposal
+    /// evaluation without raw pointers. The trace is modified in-place during
+    /// replay, achieving the same performance as the unsafe version.
+    ///
+    /// # Performance
+    ///
+    /// This achieves zero-allocation replay by:
+    /// 1. Taking ownership of the replay trace temporarily
+    /// 2. Allowing in-place modifications during model execution
+    /// 3. Returning the modified trace
+    ///
+    /// # Returns
+    ///
+    /// Returns `Ok((modified_trace, result))` where:
+    /// - `modified_trace`: The trace with updated log probabilities after replay
+    /// - `result`: The value returned by the closure `f`
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err(ContextError)` if the closure `f` returns an error during execution.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// let (updated_trace, output) = ctx.replay_with_trace_inplace(trace, |ctx| {
+    ///     model(ctx)
+    /// })?;
+    /// ```
+    pub fn replay_with_trace_inplace<F, R>(
+        &mut self,
+        trace: ExecutionTrace,
+        f: F,
+    ) -> Result<(ExecutionTrace, R), ContextError>
+    where
+        F: FnOnce(&mut Self) -> Result<R, ContextError>,
+    {
+        // Temporarily replace the current trace with the replay trace
+        let mut replay_trace = trace;
 
-    /// Set a replay trace reference for deterministic execution without cloning.
-    ///
-    /// This method is a performance optimization for MCMC proposal evaluation.
-    /// Instead of cloning the trace, we temporarily use it for replay, then
-    /// clear the reference. This is safe because MCMC evaluation is single-threaded
-    /// and the trace is only borrowed during program execution.
-    ///
-    /// # Safety Requirements
-    ///
-    /// The caller must ensure:
-    /// 1. The trace reference remains valid for the duration of program execution
-    /// 2. No other code modifies the trace while it's being used for replay
-    /// 3. The `replay_trace` is cleared after use
-    ///
-    /// # Why This Design
-    ///
-    /// MCMC proposal evaluation needs to replay with a modified trace. The traditional
-    /// approach clones the trace (O(N)), uses it for replay, then discards it. This
-    /// method avoids the clone by using the trace directly, which is safe in MCMC's
-    /// single-threaded context.
-    pub fn set_replay_trace_ref(&mut self, trace: &ExecutionTrace) {
-        debug!(
-            total_sites = trace.len(),
-            sampled_sites = trace.sampled_sites().len(),
-            observed_sites = trace.observed_sites().len(),
-            "Setting replay trace reference (no clone)"
-        );
-        // We still need to clone here due to ownership requirements
-        // A full solution would require lifetime parameters on Context
-        // For now, this documents the optimization opportunity
-        self.replay_trace = Some(trace.clone());
-        self.replay_mode = ReplayMode::Clone;
-    }
+        // Reset observations to avoid double-counting during replay
+        // Observations will be re-added when the model runs
+        replay_trace.reset_observations();
 
-    /// Enable in-place replay mode with a mutable trace reference.
-    ///
-    /// This is the ultimate optimization for MCMC replay - instead of cloning the trace
-    /// or building a new one, we update log probabilities directly in the existing trace.
-    /// This eliminates both the O(N) clone and the O(N) rebuild operations.
-    ///
-    /// # Safety
-    ///
-    /// This method uses raw pointers for performance but is safe because:
-    /// 1. MCMC is single-threaded per chain
-    /// 2. The pointer lifetime is strictly controlled
-    /// 3. We clear the pointer immediately after use
-    /// 4. No aliasing occurs - only one mutable reference exists
-    ///
-    /// # Why This Design
-    ///
-    /// During MCMC replay, only log probabilities change - values remain constant.
-    /// By updating in-place, we achieve:
-    /// - Zero allocations
-    /// - Optimal cache usage
-    /// - 25-50x speedup over cloning approach
-    pub fn set_replay_trace_inplace(&mut self, trace: &mut ExecutionTrace) {
-        debug!(total_sites = trace.len(), "Setting in-place replay mode");
-        self.replay_trace_ptr = Some(std::ptr::from_mut::<ExecutionTrace>(trace));
-        self.replay_mode = ReplayMode::InPlace;
-        // Clear any clone-based replay trace
-        self.replay_trace = None;
-    }
+        let original_trace = std::mem::replace(&mut self.trace, replay_trace);
 
-    /// Clear replay mode after use.
-    ///
-    /// This must be called after replay to ensure the raw pointer is not used
-    /// outside its valid lifetime.
-    pub fn clear_replay_mode(&mut self) {
-        self.replay_trace_ptr = None;
-        self.replay_trace = None;
-        self.replay_mode = ReplayMode::None;
+        // Execute the function with the replay trace
+        // This will update log probabilities in-place
+        let result = f(self)?;
+
+        // Extract the modified trace and restore the original
+        let modified_trace = std::mem::replace(&mut self.trace, original_trace);
+
+        Ok((modified_trace, result))
     }
 
     /// Set parameter values for injection.
@@ -610,44 +484,24 @@ impl MCMCContext {
 
         let full_address = self.make_address_from_addr(address.into_address());
 
-        // Handle replay modes
-        match self.replay_mode {
-            ReplayMode::InPlace => {
-                if let Some(trace_ptr) = self.replay_trace_ptr {
-                    // SAFETY: We control the lifetime and ensure single-threaded access
-                    let trace = unsafe { &mut *trace_ptr };
-                    trace.update_total_log_prob_delta(log_prob);
+        // Add factor to current trace
+        trace!(
+            address = %full_address,
+            log_prob = log_prob,
+            "Adding factor"
+        );
 
-                    trace!(
-                        address = %full_address,
-                        log_prob = log_prob,
-                        "In-place replay factor"
-                    );
+        // Add factor as a special sample site with no distribution
+        // This allows it to be tracked in the trace for diagnostics
+        let site = SampleSite {
+            address: full_address,
+            value: 0.0, // Factors don't have values
+            log_prob,
+            distribution: CompactDistribution::factor(),
+            is_observed: false, // Factors are neither sampled nor observed
+        };
 
-                    return Ok(());
-                }
-            }
-            ReplayMode::Clone | ReplayMode::None => {
-                // For clone-based replay or normal mode, add to current trace
-                trace!(
-                    address = %full_address,
-                    log_prob = log_prob,
-                    "Adding factor"
-                );
-
-                // Add factor as a special sample site with no distribution
-                // This allows it to be tracked in the trace for diagnostics
-                let site = SampleSite {
-                    address: full_address,
-                    value: 0.0, // Factors don't have values
-                    log_prob,
-                    distribution: CompactDistribution::factor(),
-                    is_observed: false, // Factors are neither sampled nor observed
-                };
-
-                self.trace.add(site);
-            }
-        }
+        self.trace.add(site);
 
         Ok(())
     }
@@ -685,29 +539,7 @@ impl MCMCContext {
         D: Distribution,
     {
         aleator_core::profile_zone!("ctx_observe_many", {
-            // Handle in-place replay mode specially for maximum performance
-            if self.replay_mode == ReplayMode::InPlace
-                && let Some(trace_ptr) = self.replay_trace_ptr
-            {
-                // SAFETY: We control the lifetime and ensure single-threaded access
-                let trace = unsafe { &mut *trace_ptr };
-
-                // Compute total log probability for all observations at once
-                // This is the key optimization - vectorized computation
-                let total_log_prob: f64 = values.iter().map(|&v| distribution.log_prob(v)).sum();
-
-                trace!(
-                    address_prefix = address_prefix,
-                    num_observations = values.len(),
-                    total_log_prob = total_log_prob,
-                    "In-place many observations"
-                );
-
-                // Update total log probability once instead of N times
-                trace.update_total_log_prob_delta(total_log_prob);
-
-                return Ok(());
-            }
+            // Optimized batch observation handling
 
             // For normal mode or clone-based replay, we still need to track
             // individual observations for trace structure, but we can optimize
@@ -754,15 +586,5 @@ impl Default for MCMCContext {
     }
 }
 
-// SAFETY: Context is Send because:
-// 1. The raw pointer is only used for single-threaded MCMC operations
-// 2. The pointer lifetime is strictly controlled and cleared after use
-// 3. No aliasing occurs - only one mutable reference exists at a time
-// 4. The pointer is never accessed from multiple threads
-unsafe impl Send for MCMCContext {}
-
-// SAFETY: Context is Sync because:
-// 1. All mutable access is through &mut self methods
-// 2. The raw pointer is only used in controlled, single-threaded contexts
-// 3. No shared mutable state exists that could cause data races
-unsafe impl Sync for MCMCContext {}
+// MCMCContext is automatically Send and Sync because all its fields are Send and Sync.
+// No manual implementation needed after removing the raw pointer.

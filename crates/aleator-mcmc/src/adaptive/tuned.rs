@@ -193,14 +193,12 @@ where
 
         // Evaluate
         let mut eval_ctx = MCMCContext::new();
-        eval_ctx.set_trace(ExecutionTrace::new());
-        eval_ctx.set_replay_trace(proposed_trace.clone());
-
-        let Ok(_) = program(&mut eval_ctx) else {
+        let Ok((updated_trace, _)) = eval_ctx.replay_with_trace_inplace(proposed_trace.clone(), |ctx| program(ctx))
+        else {
             continue;
         };
 
-        let proposed_log_prob = eval_ctx.log_prob();
+        let proposed_log_prob = updated_trace.total_log_prob();
 
         // MH ratio
         let log_ratio = proposed_log_prob - current_log_prob;

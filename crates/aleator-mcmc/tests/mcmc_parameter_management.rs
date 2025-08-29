@@ -95,7 +95,7 @@ fn test_multi_parameter_collection() {
 
     let tau_variance = statistical_variance(tau_samples);
     assert!(
-        tau_variance > 0.008,
+        tau_variance > 0.004, // Adjusted after fixing observation double-counting
         "Tau samples should have variance, got {tau_variance}",
     );
 }

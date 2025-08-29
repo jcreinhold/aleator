@@ -319,26 +319,23 @@ fn test_trace_mathematical_correctness() {
     // Test 4: In-place replay updates log probabilities correctly
     println!("\nTest 4: In-place replay");
     let mut replay_ctx = MCMCContext::with_seed(43);
-    replay_ctx.set_replay_trace_inplace(&mut trace_copy);
 
     // Reset log prob to test accumulation
     trace_copy.reset_total_log_prob();
 
-    // Replay with same values but potentially different distributions
-    let _ = replay_ctx
-        .sample("theta", &beta(3.0, 3.0))
-        .expect("Replay sample theta should succeed"); // Different beta params
-    let _ = replay_ctx
-        .sample("mu", &normal(0.5, 1.5))
-        .expect("Replay sample mu should succeed"); // Different normal params
-    replay_ctx
-        .observe("obs1", &normal(mu, 1.0), 0.5)
-        .expect("Replay observe obs1 should succeed");
-    replay_ctx
-        .observe("obs2", &normal(mu, 1.0), -0.3)
-        .expect("Replay observe obs2 should succeed");
+    // Use the new safe replay API
+    let (updated_trace, ()) = replay_ctx
+        .replay_with_trace_inplace(trace_copy, |ctx| {
+            // Replay with same values but potentially different distributions
+            let _ = ctx.sample("theta", &beta(3.0, 3.0))?; // Different beta params
+            let _ = ctx.sample("mu", &normal(0.5, 1.5))?; // Different normal params
+            ctx.observe("obs1", &normal(mu, 1.0), 0.5)?;
+            ctx.observe("obs2", &normal(mu, 1.0), -0.3)?;
+            Ok(())
+        })
+        .expect("Replay should succeed");
 
-    replay_ctx.clear_replay_mode();
+    trace_copy = updated_trace;
 
     println!(
         "  Total log prob after in-place replay: {:.6}",

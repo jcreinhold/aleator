@@ -21,7 +21,7 @@ use approx::assert_relative_eq;
 
 #[test]
 fn test_context_basic_sampling() {
-    let mut ctx = MCMCContext::new();
+    let mut ctx = MCMCContext::with_seed(0);
 
     // Sample from normal distribution
     let x = ctx.sample("x", &normal(0.0, 1.0)).unwrap();
@@ -34,7 +34,7 @@ fn test_context_basic_sampling() {
 
 #[test]
 fn test_context_with_observation() {
-    let mut ctx = MCMCContext::new();
+    let mut ctx = MCMCContext::with_seed(1);
 
     // Sample and observe
     let theta = ctx.sample("theta", &beta(2.0, 2.0)).unwrap();
@@ -109,7 +109,7 @@ fn test_mcmc_with_observation() {
 
 #[test]
 fn test_hierarchical_addresses() {
-    let mut ctx = MCMCContext::new();
+    let mut ctx = MCMCContext::with_seed(2);
 
     // Use hierarchical addresses
     ctx.enter_scope("group1");
@@ -180,18 +180,21 @@ fn test_observe_many_replay() {
     // Replay with different mu
     trace.update_value(&"mu".into_address(), 3.0, 0.0).unwrap(); // dummy log_prob
 
-    let mut replay_ctx = MCMCContext::new();
-    replay_ctx.set_replay_trace_inplace(&mut trace);
+    let mut replay_ctx = MCMCContext::with_seed(321);
 
-    // Re-run the model
-    let mu = replay_ctx.sample("mu", &normal(0.0, 10.0)).unwrap();
-    assert!((mu - 3.0).abs() < 1e-10);
-    replay_ctx.observe_many("obs", &normal(mu, 1.0), &data).unwrap();
-
-    replay_ctx.clear_replay_mode();
+    // Use the new safe replay API
+    let (updated_trace, ()) = replay_ctx
+        .replay_with_trace_inplace(trace, |ctx| {
+            // Re-run the model
+            let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
+            assert!((mu - 3.0).abs() < 1e-10);
+            ctx.observe_many("obs", &normal(mu, 1.0), &data)?;
+            Ok(())
+        })
+        .unwrap();
 
     // Check that log prob was updated
-    let new_log_prob = trace.total_log_prob();
+    let new_log_prob = updated_trace.total_log_prob();
     assert!(
         (initial_log_prob - new_log_prob).abs() > 0.1,
         "Log prob should have changed"
@@ -209,7 +212,7 @@ fn test_observe_many_performance() {
     let distribution = normal(50.0, 10.0);
 
     // Time individual observations
-    let mut ctx1 = MCMCContext::new();
+    let mut ctx1 = MCMCContext::with_seed(9);
     let start = Instant::now();
     for (i, &value) in data.iter().enumerate() {
         ctx1.observe(format!("obs_{i}"), &distribution, value).unwrap();
@@ -217,7 +220,7 @@ fn test_observe_many_performance() {
     let individual_time = start.elapsed();
 
     // Time many observations
-    let mut ctx2 = MCMCContext::new();
+    let mut ctx2 = MCMCContext::with_seed(8);
     let start = Instant::now();
     ctx2.observe_many("obs", &distribution, &data).unwrap();
     let many_time = start.elapsed();
@@ -237,7 +240,7 @@ fn test_observe_many_performance() {
 /// Test empty `observe_many`.
 #[test]
 fn test_empty_observe_many() {
-    let mut ctx = MCMCContext::new();
+    let mut ctx = MCMCContext::with_seed(7);
     let empty_data: Vec<f64> = vec![];
 
     // Should handle empty data gracefully

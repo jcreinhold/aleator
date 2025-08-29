@@ -569,6 +569,19 @@ impl ExecutionTrace {
     pub const fn reset_total_log_prob(&mut self) {
         self.total_log_prob = 0.0;
     }
+
+    /// Reset observation log probability sum to zero.
+    ///
+    /// Used during MCMC replay to avoid double-counting observations.
+    /// When replaying, observations will be re-added, so we need to
+    /// clear the accumulated sum from the previous run.
+    pub fn reset_observations(&mut self) {
+        self.observation_log_prob_sum = 0.0;
+        self.observed_count = 0;
+        // Also update total log prob to remove observation contributions
+        // Parameters are stored as (Address, value, log_prob, CompactDistribution)
+        self.total_log_prob = self.parameters.iter().map(|(_, _, log_prob, _)| *log_prob).sum();
+    }
 }
 
 impl Default for ExecutionTrace {

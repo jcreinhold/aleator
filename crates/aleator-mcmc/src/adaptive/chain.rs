@@ -196,10 +196,8 @@ where
 
         // Re-evaluate model with proposed parameters
         let mut eval_context = MCMCContext::with_seed(config.seed.unwrap_or(0).saturating_add(chain_id as u64));
-        eval_context.set_replay_trace(proposed_trace);
-        match program(&mut eval_context) {
-            Ok(proposed_value) => {
-                let proposed_trace = eval_context.trace().clone();
+        match eval_context.replay_with_trace_inplace(proposed_trace, |ctx| program(ctx)) {
+            Ok((proposed_trace, proposed_value)) => {
                 let proposed_log_prob = proposed_trace.total_log_prob();
 
                 // Metropolis-Hastings acceptance
@@ -236,11 +234,13 @@ where
                     } else {
                         // Re-evaluate current to get output
                         let mut ctx = MCMCContext::with_seed(config.seed.unwrap_or(0).saturating_add(chain_id as u64));
-                        ctx.set_replay_trace(current_trace.clone());
-                        program(&mut ctx).map_err(|e| ProgramExecutionError {
-                            context: "Failed to re-evaluate current state",
-                            source: Box::new(e),
-                        })?
+                        let (_, value) = ctx
+                            .replay_with_trace_inplace(current_trace.clone(), |ctx| program(ctx))
+                            .map_err(|e| ProgramExecutionError {
+                                context: "Failed to re-evaluate current state",
+                                source: Box::new(e),
+                            })?;
+                        value
                     };
 
                     output_samples.push(value);

@@ -578,15 +578,16 @@ where
 
             // Re-run program to compute correct log probabilities
             let mut replay_ctx = MCMCContext::with_seed(seed);
-            replay_ctx.set_replay_trace(modified_trace);
-            let new_output = program(&mut replay_ctx).map_err(|e| {
-                InferenceError::ProgramExecution(ProgramExecutionError {
-                    context: "Failed to re-run program with fixed initialization",
-                    source: Box::new(e),
-                })
-            })?;
+            let (updated_trace, new_output) = replay_ctx
+                .replay_with_trace_inplace(modified_trace, |ctx| program(ctx))
+                .map_err(|e| {
+                    InferenceError::ProgramExecution(ProgramExecutionError {
+                        context: "Failed to re-run program with fixed initialization",
+                        source: Box::new(e),
+                    })
+                })?;
 
-            (replay_ctx.trace().clone(), new_output)
+            (updated_trace, new_output)
         }
         InitMethod::Dispersed { center, scale } => {
             // Initialize with random dispersion around center
@@ -625,15 +626,16 @@ where
 
             // Re-run program to compute correct log probabilities
             let mut replay_ctx = MCMCContext::with_seed(seed);
-            replay_ctx.set_replay_trace(modified_trace);
-            let new_output = program(&mut replay_ctx).map_err(|e| {
-                InferenceError::ProgramExecution(ProgramExecutionError {
-                    context: "Failed to re-run program with dispersed initialization",
-                    source: Box::new(e),
-                })
-            })?;
+            let (updated_trace, new_output) = replay_ctx
+                .replay_with_trace_inplace(modified_trace, |ctx| program(ctx))
+                .map_err(|e| {
+                    InferenceError::ProgramExecution(ProgramExecutionError {
+                        context: "Failed to re-run program with dispersed initialization",
+                        source: Box::new(e),
+                    })
+                })?;
 
-            (replay_ctx.trace().clone(), new_output)
+            (updated_trace, new_output)
         }
     };
 

@@ -132,28 +132,27 @@ where
             "Updated parameter value and reset total (replay will recompute)"
         );
 
-        // Create replay context for in-place replay optimization
+        // Create replay context and run program with in-place trace modification
         let mut replay_ctx = aleator_core::profile_zone!("replay_ctx_create", MCMCContext::new());
 
-        // Enable in-place replay mode - NO CLONE!
-        aleator_core::profile_zone!("replay_set_trace", {
-            replay_ctx.set_replay_trace_inplace(template_trace);
-        });
+        // Take ownership of trace temporarily for safe in-place modification
+        let trace_for_replay = std::mem::take(template_trace);
 
-        // Run the program to recompute log probabilities IN-PLACE
         let replay_start = std::time::Instant::now();
-        let _output = aleator_core::profile_zone!("program_replay", {
-            program(&mut replay_ctx).map_err(|e| {
-                InferenceError::ProgramExecution(ProgramExecutionError {
-                    context: "Failed to run replay program",
-                    source: Box::new(e),
-                })
-            })?
+        let (modified_trace, _output) = aleator_core::profile_zone!("program_replay", {
+            replay_ctx
+                .replay_with_trace_inplace(trace_for_replay, |ctx| program(ctx))
+                .map_err(|e| {
+                    InferenceError::ProgramExecution(ProgramExecutionError {
+                        context: "Failed to run replay program",
+                        source: Box::new(e),
+                    })
+                })?
         });
         let replay_duration = replay_start.elapsed();
 
-        // Clear replay mode to ensure pointer safety
-        replay_ctx.clear_replay_mode();
+        // Put the modified trace back
+        *template_trace = modified_trace;
 
         // The total log probability has been updated in-place!
         let new_total_log_prob = template_trace.total_log_prob();
@@ -231,28 +230,27 @@ where
             "Updated parameter value and reset total (replay will recompute)"
         );
 
-        // Create replay context for in-place replay optimization
+        // Create replay context and run program with in-place trace modification
         let mut replay_ctx = aleator_core::profile_zone!("replay_ctx_create", MCMCContext::new());
 
-        // Enable in-place replay mode - NO CLONE!
-        aleator_core::profile_zone!("replay_set_trace", {
-            replay_ctx.set_replay_trace_inplace(template_trace);
-        });
+        // Take ownership of trace temporarily for safe in-place modification
+        let trace_for_replay = std::mem::take(template_trace);
 
-        // Run the program to recompute log probabilities IN-PLACE
         let replay_start = std::time::Instant::now();
-        let _output = aleator_core::profile_zone!("program_replay", {
-            program(&mut replay_ctx).map_err(|e| {
-                InferenceError::ProgramExecution(ProgramExecutionError {
-                    context: "Failed to run replay program",
-                    source: Box::new(e),
-                })
-            })?
+        let (modified_trace, _output) = aleator_core::profile_zone!("program_replay", {
+            replay_ctx
+                .replay_with_trace_inplace(trace_for_replay, |ctx| program(ctx))
+                .map_err(|e| {
+                    InferenceError::ProgramExecution(ProgramExecutionError {
+                        context: "Failed to run replay program",
+                        source: Box::new(e),
+                    })
+                })?
         });
         let replay_duration = replay_start.elapsed();
 
-        // Clear replay mode to ensure pointer safety
-        replay_ctx.clear_replay_mode();
+        // Put the modified trace back
+        *template_trace = modified_trace;
 
         // The total log probability has been updated in-place!
         let new_total_log_prob = template_trace.total_log_prob();

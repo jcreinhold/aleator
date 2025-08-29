@@ -66,6 +66,11 @@ fn test_adaptive_posterior_mean_convergence() {
 
     let (mean, var) = compute_stats(&result.samples);
 
+    eprintln!(
+        "Adaptive MCMC: acceptance_rate = {}, mean = {}, expected = {}",
+        result.diagnostics.acceptance_rate, mean, true_mean
+    );
+
     // Should converge to true posterior
     // Note: MCMC has inherent variance, so we allow 5% relative error for adaptive
     assert_relative_eq!(mean, true_mean, epsilon = 0.05);

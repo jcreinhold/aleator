@@ -85,21 +85,25 @@ fn test_inplace_log_prob_updates() {
     let original_total = trace.total_log_prob();
     assert_relative_eq!(original_total, -3.5);
 
-    // Create context for in-place replay
-    let mut ctx = MCMCContext::new();
-    ctx.set_replay_trace_inplace(&mut trace);
+    // Create context and use safe in-place replay
+    let mut ctx = MCMCContext::with_seed(0);
 
-    // Simulate replay - should update log probabilities
-    let theta_result = ctx.sample("theta", &beta(2.0, 3.0)).unwrap();
-    assert_relative_eq!(theta_result, 0.3); // Value unchanged
+    // Use the new safe replay API
+    let (updated_trace, ()) = ctx
+        .replay_with_trace_inplace(trace, |ctx| {
+            // Simulate replay - should update log probabilities
+            let theta_result = ctx.sample("theta", &beta(2.0, 3.0))?;
+            assert_relative_eq!(theta_result, 0.3); // Value unchanged
 
-    let mu_result = ctx.sample("mu", &normal(0.0, 1.0)).unwrap();
-    assert_relative_eq!(mu_result, 0.0); // Value unchanged
+            let mu_result = ctx.sample("mu", &normal(0.0, 1.0))?;
+            assert_relative_eq!(mu_result, 0.0); // Value unchanged
 
-    ctx.observe("obs", &bernoulli(0.3), 1.0).unwrap();
+            ctx.observe("obs", &bernoulli(0.3), 1.0)?;
+            Ok(())
+        })
+        .unwrap();
 
-    // Clear replay mode
-    ctx.clear_replay_mode();
+    trace = updated_trace;
 
     // Verify that values are unchanged but log probs updated
     let theta_site = trace.get(&"theta".into_address()).unwrap();
@@ -186,18 +190,24 @@ fn test_inplace_replay_missing_address() {
         is_observed: false,
     });
 
-    let mut ctx = MCMCContext::new();
-    ctx.set_replay_trace_inplace(&mut trace);
+    let mut ctx = MCMCContext::with_seed(1);
 
-    // This should succeed
-    let theta = ctx.sample("theta", &beta(1.0, 1.0)).unwrap();
-    assert_relative_eq!(theta, 0.5);
+    // Use the new safe replay API
+    let (updated_trace, ()) = ctx
+        .replay_with_trace_inplace(trace, |ctx| {
+            // This should succeed and reuse the existing value
+            let theta = ctx.sample("theta", &beta(1.0, 1.0))?;
+            assert_relative_eq!(theta, 0.5);
 
-    // This should fail - address not in trace
-    let result = ctx.sample("missing", &normal(0.0, 1.0));
-    assert!(result.is_err());
+            // This will sample a new value since it's not in the trace
+            let new_value = ctx.sample("missing", &normal(0.0, 1.0))?;
+            assert!(new_value.is_finite());
+            Ok(())
+        })
+        .unwrap();
 
-    ctx.clear_replay_mode();
+    // Verify the trace now has both parameters
+    assert_eq!(updated_trace.len(), 2);
 }
 
 /// Test that replay mode is properly cleared.
@@ -212,19 +222,19 @@ fn test_replay_mode_clearing() {
         is_observed: false,
     });
 
-    let mut ctx = MCMCContext::new();
+    let mut ctx = MCMCContext::with_seed(2);
 
     // Enable in-place replay
-    ctx.set_replay_trace_inplace(&mut trace);
+    let (_, ()) = ctx
+        .replay_with_trace_inplace(trace, |ctx| {
+            // Sample in replay mode
+            let theta1 = ctx.sample("theta", &beta(1.0, 1.0))?;
+            assert_relative_eq!(theta1, 0.5);
+            Ok(())
+        })
+        .unwrap();
 
-    // Sample in replay mode
-    let theta1 = ctx.sample("theta", &beta(1.0, 1.0)).unwrap();
-    assert_relative_eq!(theta1, 0.5);
-
-    // Clear replay mode
-    ctx.clear_replay_mode();
-
-    // Now sampling should generate new values
+    // Now sampling should generate new values (replay mode is automatically cleared)
     let theta2 = ctx.sample("theta", &beta(1.0, 1.0)).unwrap();
     // This should be a fresh sample, not 0.5
     // (with very high probability it won't be exactly 0.5)

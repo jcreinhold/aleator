@@ -12,7 +12,7 @@ use approx::assert_relative_eq;
 
 #[test]
 fn test_factor_adds_to_log_probability() {
-    let mut ctx = MCMCContext::new();
+    let mut ctx = MCMCContext::with_seed(0);
 
     // Initial log probability should be 0
     assert_relative_eq!(ctx.log_prob(), 0.0);
@@ -28,7 +28,7 @@ fn test_factor_adds_to_log_probability() {
 
 #[test]
 fn test_factor_rejects_non_finite() {
-    let mut ctx = MCMCContext::new();
+    let mut ctx = MCMCContext::with_seed(1);
 
     // NaN should be rejected
     let result = ctx.factor(auto(), f64::NAN);
@@ -61,7 +61,7 @@ fn test_factor_in_model() {
         Ok(mu)
     };
 
-    let mut ctx = MCMCContext::new();
+    let mut ctx = MCMCContext::with_seed(2);
     let result = model(&mut ctx);
     assert!(result.is_ok());
 

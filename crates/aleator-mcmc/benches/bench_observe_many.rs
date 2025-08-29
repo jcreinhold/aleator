@@ -51,24 +51,25 @@ fn bench_many_replay(c: &mut Criterion) {
         let mut ctx = MCMCContext::with_seed(42);
         let mu = ctx.sample("mu", &normal(0.0, 10.0)).unwrap();
         ctx.observe_many("obs", &normal(mu, 1.0), &data).unwrap();
-        let mut trace = ctx.clone_trace();
+        let trace = ctx.clone_trace();
 
         group.bench_with_input(BenchmarkId::new("in_place_replay", size), &size, |b, _| {
             b.iter(|| {
                 // Update parameter
-                trace.update_value(&"mu".into_address(), 3.0, 0.0).unwrap();
+                let mut modified_trace = trace.clone();
+                modified_trace.update_value(&"mu".into_address(), 3.0, 0.0).unwrap();
 
                 let mut replay_ctx = MCMCContext::new();
-                replay_ctx.set_replay_trace_inplace(&mut trace);
-
-                // Replay with many observations
-                let mu = replay_ctx.sample("mu", &normal(0.0, 10.0)).unwrap();
-                replay_ctx
-                    .observe_many("obs", &normal(mu, 1.0), black_box(&data))
+                let (updated_trace, ()) = replay_ctx
+                    .replay_with_trace_inplace(modified_trace, |ctx| {
+                        // Replay with many observations
+                        let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
+                        ctx.observe_many("obs", &normal(mu, 1.0), &data)?;
+                        Ok(())
+                    })
                     .unwrap();
 
-                replay_ctx.clear_replay_mode();
-                black_box(trace.total_log_prob())
+                black_box(updated_trace.total_log_prob())
             });
         });
     }
