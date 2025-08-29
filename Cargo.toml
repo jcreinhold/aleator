@@ -112,6 +112,19 @@ map_unwrap_or = "warn"    # Use map_or instead of map().unwrap_or()
 needless_collect = "warn" # Avoid unnecessary collect() calls
 
 [workspace.dependencies]
+aleator = { path = "crates/aleator" }
+aleator-autodiff = { path = "crates/aleator-autodiff" }
+aleator-core = { path = "crates/aleator-core" }
+aleator-derive = { path = "crates/aleator-derive" }
+aleator-diagnostics = { path = "crates/aleator-diagnostics" }
+aleator-forward = { path = "crates/aleator-forward" }
+aleator-linalg = { path = "crates/aleator-linalg" }
+aleator-mcmc = { path = "crates/aleator-mcmc" }
+aleator-nuts = { path = "crates/aleator-nuts" }
+aleator-py = { path = "crates/aleator-py" }
+aleator-simd = { path = "crates/aleator-simd" }
+aleator-smc = { path = "crates/aleator-smc" }
+
 # Core dependencies
 thiserror = "2.0"
 

@@ -14,10 +14,10 @@ version.workspace = true
 workspace = true
 
 [dependencies]
-aleator-autodiff = { path = "../aleator-autodiff", version = "0.1.0" }
-aleator-core = { path = "../aleator-core", version = "0.1.0" }
-aleator-diagnostics = { path = "../aleator-diagnostics", version = "0.1.0" }
-aleator-linalg = { path = "../aleator-linalg", version = "0.1.0" }
+aleator-autodiff = { workspace = true }
+aleator-core = { workspace = true }
+aleator-diagnostics = { workspace = true }
+aleator-linalg = { workspace = true }
 fastrand = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
