@@ -11,7 +11,7 @@ pub struct ExprId(pub usize);
 
 impl fmt::Display for ExprId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Node({})", self.0)
+        write!(f, "Expr({})", self.0)
     }
 }
 

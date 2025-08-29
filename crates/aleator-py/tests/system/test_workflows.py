@@ -25,17 +25,17 @@ class TestCompleteWorkflows:
         conversions_a = [1, 0, 1, 1, 0, 1, 0, 1, 1, 1]  # 7/10 = 70%
         conversions_b = [0, 0, 1, 0, 1, 0, 1, 0, 0, 1]  # 4/10 = 40%
 
-        def ab_test_model(ctx):
+        def ab_test_model(sample, observe):
             # Prior beliefs about conversion rates
-            theta_a = ctx.sample("theta_a", Beta(1.0, 1.0))  # Uniform prior
-            theta_b = ctx.sample("theta_b", Beta(1.0, 1.0))  # Uniform prior
+            theta_a = sample("theta_a", Beta(1.0, 1.0))  # Uniform prior
+            theta_b = sample("theta_b", Beta(1.0, 1.0))  # Uniform prior
 
             # Observe data
             for i, conv in enumerate(conversions_a):
-                ctx.observe(f"conv_a_{i}", Bernoulli(theta_a), conv)
+                observe(f"conv_a_{i}", Bernoulli(theta_a), conv)
 
             for i, conv in enumerate(conversions_b):
-                ctx.observe(f"conv_b_{i}", Bernoulli(theta_b), conv)
+                observe(f"conv_b_{i}", Bernoulli(theta_b), conv)
 
             # Return difference for decision making
             return theta_a - theta_b
@@ -81,16 +81,16 @@ class TestCompleteWorkflows:
         true_values = [1.0, 2.0, 3.0, 4.0, 5.0]
         sensor_readings = [1.1, 2.3, 2.8, 4.2, 4.9]  # Noisy readings
 
-        def calibration_model(ctx):
+        def calibration_model(sample, observe):
             # Calibration parameters
-            offset = ctx.sample("offset", Normal(0.0, 1.0))
-            scale = ctx.sample("scale", Normal(1.0, 0.5))
-            noise = ctx.sample("noise", Gamma(2.0, 2.0))
+            offset = sample("offset", Normal(0.0, 1.0))
+            scale = sample("scale", Normal(1.0, 0.5))
+            noise = sample("noise", Gamma(2.0, 2.0))
 
             # Model sensor readings
             for i, (true_val, reading) in enumerate(zip(true_values, sensor_readings, strict=False)):
                 calibrated = true_val * scale + offset
-                ctx.observe(f"reading_{i}", Normal(calibrated, noise), reading)
+                observe(f"reading_{i}", Normal(calibrated, noise), reading)
 
             # Return a single value (could be any of the parameters or a derived value)
             return offset
@@ -127,20 +127,20 @@ class TestCompleteWorkflows:
             "school_3": [70, 72, 68, 71, 69],  # Average ~70
         }
 
-        def hierarchical_model(ctx):
+        def hierarchical_model(sample, observe):
             # Global hyperparameters
-            global_mean = ctx.sample("global_mean", Normal(75.0, 10.0))
-            global_variance = ctx.sample("global_variance", Gamma(2.0, 0.1))
+            global_mean = sample("global_mean", Normal(75.0, 10.0))
+            global_variance = sample("global_variance", Gamma(2.0, 0.1))
 
             # School-specific effects
             school_means = {}
             for school_id, scores in school_data.items():
-                school_mean = ctx.sample(f"mean_{school_id}", Normal(global_mean, global_variance))
+                school_mean = sample(f"mean_{school_id}", Normal(global_mean, global_variance))
                 school_means[school_id] = school_mean
 
                 # Student scores
                 for i, score in enumerate(scores):
-                    ctx.observe(
+                    observe(
                         f"score_{school_id}_{i}",
                         Normal(school_mean, 5.0),  # Within-school variance
                         float(score),
@@ -179,13 +179,13 @@ class TestWorkflowRobustness:
         # Data with some missing values (using None or skipping)
         data_with_missing = [1.0, 2.0, None, 4.0, None, 6.0]
 
-        def model_with_missing(ctx):
-            mu = ctx.sample("mu", Normal(3.0, 2.0))
-            sigma = ctx.sample("sigma", Gamma(2.0, 2.0))
+        def model_with_missing(sample, observe):
+            mu = sample("mu", Normal(3.0, 2.0))
+            sigma = sample("sigma", Gamma(2.0, 2.0))
 
             for i, value in enumerate(data_with_missing):
                 if value is not None:
-                    ctx.observe(f"obs_{i}", Normal(mu, sigma), value)
+                    observe(f"obs_{i}", Normal(mu, sigma), value)
 
             return mu
 
@@ -207,18 +207,18 @@ class TestWorkflowRobustness:
         data = [2.1, 2.3, 2.0, 2.2, 2.4]
 
         # Model 1: Simple normal
-        def model1(ctx):
-            mu = ctx.sample("mu", Normal(0.0, 10.0))
+        def model1(sample, observe):
+            mu = sample("mu", Normal(0.0, 10.0))
             for i, y in enumerate(data):
-                ctx.observe(f"y_{i}", Normal(mu, 1.0), y)
+                observe(f"y_{i}", Normal(mu, 1.0), y)
             return mu
 
         # Model 2: Normal with unknown variance
-        def model2(ctx):
-            mu = ctx.sample("mu", Normal(0.0, 10.0))
-            sigma = ctx.sample("sigma", Gamma(2.0, 2.0))
+        def model2(sample, observe):
+            mu = sample("mu", Normal(0.0, 10.0))
+            sigma = sample("sigma", Gamma(2.0, 2.0))
             for i, y in enumerate(data):
-                ctx.observe(f"y_{i}", Normal(mu, sigma), y)
+                observe(f"y_{i}", Normal(mu, sigma), y)
             return mu
 
         # Use adaptive sampler for better mixing with multiple parameters

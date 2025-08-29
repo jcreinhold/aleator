@@ -170,10 +170,10 @@ class TestNormalNormalConjugate:
         mu_n = tau_n_sq * (mu0 / tau0**2 + n_data * y_bar / sigma**2)
 
         # Define model
-        def model(ctx):
-            mu = ctx.sample("mu", Normal(mu0, tau0))
+        def model(sample, observe):
+            mu = sample("mu", Normal(mu0, tau0))
             for i, y in enumerate(data):
-                ctx.observe(f"y_{i}", Normal(mu, sigma), y)
+                observe(f"y_{i}", Normal(mu, sigma), y)
             return mu
 
         # Run MCMC
@@ -222,13 +222,13 @@ class TestGammaPoissonConjugate:
         analytical_var = alpha_post / beta_post**2
 
         # Define model
-        def model(ctx):
+        def model(sample, observe):
             # Note: Using Gamma parameterization (shape, rate)
-            lambda_param = ctx.sample("lambda", Gamma(alpha_prior, beta_prior))
+            lambda_param = sample("lambda", Gamma(alpha_prior, beta_prior))
             for i, y in enumerate(data):
                 # Approximate Poisson with Normal for now
                 # TODO: Add Poisson distribution when available
-                ctx.observe(f"y_{i}", Normal(lambda_param, np.sqrt(lambda_param)), float(y))
+                observe(f"y_{i}", Normal(lambda_param, np.sqrt(lambda_param)), float(y))
             return lambda_param
 
         # Run MCMC

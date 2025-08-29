@@ -4,8 +4,8 @@
 //! including the Metropolis-Hastings algorithm with convergence diagnostics.
 
 pub mod config;
-pub mod context;
 pub mod diagnostics;
+pub mod functions;
 pub mod result;
 pub mod sampler;
 

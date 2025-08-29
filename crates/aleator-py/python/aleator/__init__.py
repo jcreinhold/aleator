@@ -46,7 +46,7 @@ from aleator._aleator import (
     Jittered,
     LazyProgram,
     MCMCConfig,
-    MCMCContext,
+    # MCMCContext,  # No longer needed with callback API
     MCMCResult,
     MetropolisHastings,
     Normal,
@@ -84,7 +84,7 @@ except Exception:
 __all__ = [
     # Contexts (from Rust)
     "Context",
-    "MCMCContext",
+    # "MCMCContext",  # No longer needed with callback API
     "scope",
     # Distributions (from Rust)
     "Normal",

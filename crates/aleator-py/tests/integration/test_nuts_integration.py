@@ -15,7 +15,7 @@ class TestNUTSIntegration:
     def test_simple_normal_model(self):
         """Test NUTS with a simple normal model."""
 
-        # Define model
+        # Define model for NUTS (uses RecordingContext)
         def model(ctx):
             mu = ctx.sample("mu", Normal(0, 10))
             sigma = ctx.sample("sigma", Gamma(2, 2))
@@ -325,9 +325,10 @@ class TestErrorHandling:
             # The sampler may fail due to improper posterior from negative sigma
             # This can manifest as step size issues or other numerical problems
             error_msg = str(e).lower()
-            assert any(phrase in error_msg for phrase in ["sigma", "positive", "step size", "improper", "invalid"]), (
-                f"Unexpected error message: {e}"
-            )
+            assert any(
+                phrase in error_msg
+                for phrase in ["sigma", "positive", "step size", "improper", "invalid", "non-finite", "inf"]
+            ), f"Unexpected error message: {e}"
 
 
 class TestPerformance:

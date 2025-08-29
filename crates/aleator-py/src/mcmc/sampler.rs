@@ -8,7 +8,7 @@
 
 use crate::error::inference_error_to_pyerr;
 use crate::mcmc::config::PyMCMCConfig;
-use crate::mcmc::context::PyMCMCContext;
+use crate::mcmc::functions::{create_observe_function, create_sample_function};
 use crate::mcmc::result::PyMCMCResult;
 use aleator::ContextError;
 use aleator::metropolis_hastings::{MCMCContext as RustContext, MCMCSampler, MetropolisHastings as RustMH};
@@ -128,17 +128,13 @@ impl PyMetropolisHastings {
                 |ctx: &mut RustContext| -> Result<f64, ContextError> {
                     // Only hold GIL during Python callback
                     Python::with_gil(|py| {
-                        // Safety: Create context with limited lifetime
-                        let py_ctx = PyMCMCContext::from_native_context(std::ptr::from_mut(ctx));
-                        let py_ctx_obj = Py::new(py, py_ctx)?;
+                        // Create function closures that capture the context pointer
+                        let sample_fn = create_sample_function(py, std::ptr::from_mut(ctx))?;
+                        let observe_fn = create_observe_function(py, std::ptr::from_mut(ctx))?;
 
-                        // Call model function
-                        let result = program.call1(py, (py_ctx_obj.clone_ref(py),))?;
+                        // Call model with functions instead of context object
+                        let result = program.call1(py, (sample_fn, observe_fn))?;
                         let value: f64 = result.extract(py)?;
-
-                        // Critical: Invalidate before scope exit
-                        py_ctx_obj.borrow_mut(py).invalidate();
-                        drop(py_ctx_obj);
 
                         Ok(value)
                     })

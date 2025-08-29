@@ -4,10 +4,10 @@
 //! support for various resampling strategies and adaptive resampling.
 
 use crate::smc::config::PySMCConfig;
-use crate::smc::context::PySMCContext;
+use crate::smc::functions::{create_observe_function, create_sample_function};
 use crate::smc::result::PySMCResult;
 use aleator::ContextError;
-use aleator::smc::{SMC as RustSMC, SMCContext as RustSMCContext};
+use aleator::smc::SMC as RustSMC;
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use std::sync::{Arc, Mutex};
@@ -117,48 +117,34 @@ impl PySMC {
         let smc_clone = (*smc).clone();
         drop(smc);
 
-        // Create a thread-safe wrapper for the Python program
-        let program_wrapper = Arc::new(program);
-
-        // Run SMC using the standard Rust implementation
+        // Run SMC using the callback function pattern
         let result = py.allow_threads(|| {
             smc_clone.run(
-                |ctx: &mut RustSMCContext,
+                |ctx: &mut aleator::smc::SMCContext,
                  obs: &f64,
                  prev_state: Option<&f64>,
                  idx: usize|
                  -> Result<f64, ContextError> {
-                    // Acquire GIL only when calling Python
                     Python::with_gil(|py| {
-                        // Create a temporary Python context wrapper
-                        let py_ctx = PySMCContext::from_native_context(std::ptr::from_mut(ctx));
+                        // Create function closures that capture the context pointer
+                        let sample_fn = create_sample_function(py, std::ptr::from_mut(ctx))?;
+                        let observe_fn = create_observe_function(py, std::ptr::from_mut(ctx))?;
 
-                        // Create Python object
-                        let py_ctx_ref = Py::new(py, py_ctx)?;
-
-                        // Call the Python program function with context, observation, previous state, and index
-                        let prev_state_py: PyObject = match prev_state {
-                            Some(state) => match (*state).into_pyobject(py) {
-                                Ok(py_obj) => py_obj.into(),
-                                Err(_) => py.None(),
-                            },
+                        // Convert prev_state to Python object
+                        let prev_state_py = match prev_state {
+                            Some(s) => (*s).into_pyobject(py).map_or_else(|_| py.None(), Into::into),
                             None => py.None(),
                         };
-                        let result = program_wrapper.call1(py, (py_ctx_ref.clone_ref(py), *obs, prev_state_py, idx))?;
+
+                        // Call model with functions and additional SMC parameters
+                        // For SMC, we pass: (sample, observe, observation, prev_state, index)
+                        let result = program.call1(py, (sample_fn, observe_fn, *obs, prev_state_py, idx))?;
                         let value: f64 = result.extract(py)?;
-
-                        // Invalidate the context to prevent use after this scope
-                        py_ctx_ref.borrow_mut(py).invalidate();
-
-                        // Explicitly drop the Python object while we still have the GIL
-                        drop(py_ctx_ref);
 
                         Ok(value)
                     })
                     .map_err(|e: PyErr| {
-                        Python::with_gil(|py| {
-                            e.print(py);
-                        });
+                        Python::with_gil(|py| e.print(py));
                         ContextError::Custom("Python program execution failed".to_string())
                     })
                 },

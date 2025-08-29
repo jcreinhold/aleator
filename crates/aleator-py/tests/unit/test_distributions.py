@@ -107,8 +107,8 @@ class TestDistributionSampling:
         assert dist is not None
 
         # Through context
-        def model(ctx):
-            x = ctx.sample("x", dist)
+        def model(sample, observe):
+            x = sample("x", dist)
             return x
 
         sampler = aleator.MetropolisHastings(step_size=0.5)
@@ -123,8 +123,8 @@ class TestDistributionSampling:
         """Test sampling from Beta distribution."""
         dist = aleator.beta(2.0, 2.0)
 
-        def model(ctx):
-            x = ctx.sample("x", dist)
+        def model(sample, observe):
+            x = sample("x", dist)
             return x
 
         sampler = aleator.MetropolisHastings(step_size=0.1)
@@ -140,8 +140,8 @@ class TestDistributionSampling:
         """Test sampling from Gamma distribution."""
         dist = aleator.gamma(2.0, 1.0)
 
-        def model(ctx):
-            x = ctx.sample("x", dist)
+        def model(sample, observe):
+            x = sample("x", dist)
             return x
 
         sampler = aleator.MetropolisHastings(step_size=0.5)

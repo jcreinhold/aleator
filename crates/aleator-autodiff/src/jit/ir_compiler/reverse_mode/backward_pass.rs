@@ -10,7 +10,7 @@ use cranelift_codegen::ir::condcodes::FloatCC;
 use fxhash::FxHashMap;
 
 use super::accumulate::accumulate_gradient_with_debug;
-use crate::infrastructure::ir::{Constraint, Expr, ExprId, Graph};
+use crate::infrastructure::ir::{ComputationPattern, Constraint, Expr, ExprId, Graph};
 use crate::jit::ir_compiler::distributions::IRDistribution;
 use crate::jit::ir_compiler::distributions::continuous::{
     Beta, Cauchy, ChiSquare, Exponential, FDistribution, Gamma, HalfCauchy, InverseGamma, Laplace, Logistic, Lognormal,
@@ -54,7 +54,7 @@ pub fn emit_backward_pass(
     // Seed gradients based on computation pattern
     // This is CRITICAL for correct gradient computation
     match &graph.pattern {
-        crate::infrastructure::ir::ComputationPattern::DirectOutput { output_node } => {
+        ComputationPattern::DirectOutput { output_node } => {
             // For direct outputs, seed the output node with 1.0
             #[cfg(debug_assertions)]
             {
@@ -65,7 +65,7 @@ pub fn emit_backward_pass(
             tracing::debug!("Seeding DirectOutput node {:?} with 1.0", output_node);
             node_grads.insert(*output_node, builder.ins().f64const(1.0));
         }
-        crate::infrastructure::ir::ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
+        ComputationPattern::LogProbAccumulation { log_pdf_terms } => {
             // CORRECT IMPLEMENTATION: For LogProbAccumulation, we model the implicit sum operation.
             // The pattern log_prob = sum(log_pdf_terms) means each term contributes with coefficient 1.0.
             // In reverse mode: d(log_prob)/d(log_pdf_i) = 1.0 for each term.
@@ -73,60 +73,38 @@ pub fn emit_backward_pass(
             tracing::debug!("Seeding {} log probability terms", log_pdf_terms.len());
             for (i, &term_id) in log_pdf_terms.iter().enumerate() {
                 let node_description = graph.get_node(term_id).map_or("MISSING".to_string(), |node| {
-                    #[cfg(debug_assertions)]
-                    {
-                        let debug_name = graph.format_node_debug(term_id);
-                        match node {
-                            crate::infrastructure::ir::Expr::Parameter { index, constraint } => {
-                                format!("{debug_name} Parameter(index={index}, constraint={constraint:?})")
-                            }
-                            crate::infrastructure::ir::Expr::Constant(val) => {
-                                format!("{debug_name} Constant({val})")
-                            }
-                            crate::infrastructure::ir::Expr::RandomVariable {
-                                distribution,
-                                parameters,
-                                ..
-                            } => {
-                                let input_names: Vec<String> =
-                                    parameters.iter().map(|&id| graph.format_node_debug(id)).collect();
-                                format!(
-                                    "{} RandomVariable({:?}, params=[{}])",
-                                    debug_name,
-                                    distribution,
-                                    input_names.join(", ")
-                                )
-                            }
-                            expr => {
-                                let inputs = graph.get_inputs(term_id);
-                                let input_names: Vec<String> =
-                                    inputs.iter().map(|&id| graph.format_node_debug(id)).collect();
-                                format!(
-                                    "{} Operation({:?}, inputs=[{}])",
-                                    debug_name,
-                                    expr,
-                                    input_names.join(", ")
-                                )
-                            }
+                    let debug_name = graph.format_node_debug(term_id);
+                    match node {
+                        Expr::Parameter { index, constraint } => {
+                            format!("{debug_name} Parameter(index={index}, constraint={constraint:?})")
                         }
-                    }
-                    #[cfg(not(debug_assertions))]
-                    {
-                        match node {
-                            crate::infrastructure::ir::Expr::Parameter { index, constraint } => {
-                                format!("Parameter(index={}, constraint={:?})", index, constraint)
-                            }
-                            crate::infrastructure::ir::Expr::Constant(val) => format!("Constant({})", val),
-                            crate::infrastructure::ir::Expr::Computation { op, inputs } => {
-                                format!("Operation({:?}, inputs={:?})", op, inputs)
-                            }
-                            crate::infrastructure::ir::Expr::RandomVariable {
+                        Expr::Constant(val) => {
+                            format!("{debug_name} Constant({val})")
+                        }
+                        Expr::RandomVariable {
+                            distribution,
+                            parameters,
+                            ..
+                        } => {
+                            let input_names: Vec<String> =
+                                parameters.iter().map(|&id| graph.format_node_debug(id)).collect();
+                            format!(
+                                "{} RandomVariable({:?}, params=[{}])",
+                                debug_name,
                                 distribution,
-                                is_observed,
-                                ..
-                            } => {
-                                format!("RandomVariable({:?}, observed={})", distribution, is_observed)
-                            }
+                                input_names.join(", ")
+                            )
+                        }
+                        expr => {
+                            let inputs = graph.get_inputs(term_id);
+                            let input_names: Vec<String> =
+                                inputs.iter().map(|&id| graph.format_node_debug(id)).collect();
+                            format!(
+                                "{} Operation({:?}, inputs=[{}])",
+                                debug_name,
+                                expr,
+                                input_names.join(", ")
+                            )
                         }
                     }
                 });

@@ -67,14 +67,15 @@ fn _aleator(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<mcmc::PyMCMCConfig>()?;
     m.add_class::<mcmc::PyMCMCResult>()?;
     m.add_class::<mcmc::PyChainDiagnostics>()?;
-    m.add_class::<mcmc::context::PyMCMCContext>()?;
+    // Note: PySampleFunction and PyObserveFunction are created internally,
+    // not exposed directly to users
 
     // SMC types
     m.add_class::<smc::PySMC>()?;
     m.add_class::<smc::PySMCConfig>()?;
     m.add_class::<smc::PySMCResult>()?;
     m.add_class::<smc::PyResamplingMethod>()?;
-    m.add_class::<smc::PySMCContext>()?;
+    // Note: PySMCContext would also use callback functions if SMC is updated
 
     // Init method types and factory functions
     m.add_class::<init_method::PyInitMethod>()?;

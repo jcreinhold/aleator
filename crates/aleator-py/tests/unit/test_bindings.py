@@ -277,8 +277,8 @@ class TestMCMCOperations:
     def test_simple_mcmc_sampling(self):
         """Test basic MCMC sampling."""
 
-        def simple_model(ctx):
-            x = ctx.sample("x", aleator.normal(0.0, 1.0))
+        def simple_model(sample, observe):
+            x = sample("x", aleator.normal(0.0, 1.0))
             return x
 
         sampler = aleator.MetropolisHastings(step_size=0.1)

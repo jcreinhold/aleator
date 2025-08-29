@@ -135,12 +135,12 @@ def test_mcmc_basic():
     """Test basic MCMC functionality."""
 
     # Simple model
-    def model(ctx):
-        theta = ctx.sample("theta", aleator.beta(2.0, 2.0))
+    def model(sample, observe):
+        theta = sample("theta", aleator.beta(2.0, 2.0))
         # Observe some coin flips
         for i in range(10):
             obs = 1.0 if i < 7 else 0.0
-            ctx.observe(f"flip_{i}", aleator.bernoulli(theta), obs)
+            observe(f"flip_{i}", aleator.bernoulli(theta), obs)
         return theta
 
     # Run MCMC
@@ -165,12 +165,12 @@ def test_smc_basic():
     """Test basic SMC functionality."""
 
     # Model that processes observations sequentially
-    def model(ctx, obs, prev_state, idx):
+    def model(sample, observe, obs, prev_state, idx):
         # Prior on first step or use previous theta
-        theta = ctx.sample("theta", aleator.beta(1.0, 1.0)) if prev_state is None else prev_state
+        theta = sample("theta", aleator.beta(1.0, 1.0)) if prev_state is None else prev_state
 
         # Observe current data point
-        ctx.observe(f"obs_{idx}", aleator.bernoulli(theta), obs)
+        observe(f"obs_{idx}", aleator.bernoulli(theta), obs)
 
         return theta
 

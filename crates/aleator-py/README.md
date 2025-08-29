@@ -2,14 +2,19 @@
 
 Python bindings for the Aleator probabilistic programming library, providing high-performance statistical computing through Rust.
 
+## Design Philosophy
+
+This package provides deep modules with simple interfaces that hide powerful functionality. We chose a callback function approach over object passing to avoid PyO3 ownership complexities, resulting in a clean API that matches user expectations from PyMC3/Stan.
+
 ## What This Package Provides
 
 Direct access to Aleator's fast probabilistic programming capabilities from Python:
 
 - Probability distributions with sampling and log probability
-- Context-based model specification
-- Metropolis-Hastings MCMC with parallel chains
+- Callback-based model specification (no context passing)
+- Metropolis-Hastings MCMC with parallel chains and adaptive proposals
 - Sequential Monte Carlo for dynamic models
+- No-U-Turn Sampler (NUTS) via lazy programs and autodiff
 - Convergence diagnostics (R̂, ESS)
 
 ## Installation
@@ -31,24 +36,24 @@ uv run maturin develop --release
 import aleator
 
 
-# Define a simple model
-def coin_model(ctx):
+# Define a model using callback functions
+def coin_model(sample, observe):
     # Prior: uniform belief about bias
-    bias = ctx.sample("bias", aleator.beta(1.0, 1.0))
-
+    bias = sample("bias", aleator.beta(1.0, 1.0))
+    
     # Observed data: 7 heads, 3 tails
     flips = [1, 1, 0, 1, 1, 0, 1, 1, 0, 1]
-
+    
     # Likelihood
     for i, flip in enumerate(flips):
-        ctx.observe(f"flip_{i}", aleator.bernoulli(bias), float(flip))
-
+        observe(f"flip_{i}", aleator.bernoulli(bias), float(flip))
+    
     return bias
 
 
 # Run MCMC inference
+sampler = aleator.MetropolisHastings(0.1)
 config = aleator.MCMCConfig(chains=4, warmup=1000, samples=2000)
-sampler = aleator.MetropolisHastings(step_size=0.1)
 result = sampler.sample(coin_model, config)
 
 # Analyze results
@@ -75,143 +80,162 @@ bernoulli = aleator.bernoulli(p=0.7)
 categorical = aleator.categorical(probs=[0.2, 0.5, 0.3])
 
 # Sample and evaluate
-value = normal.sample()
+value = normal.sample(seed=42)
 log_p = normal.log_prob(value)
 ```
 
-### Context API
+### Model Specification
 
-Build probabilistic models using the context:
+Models receive `sample` and `observe` callback functions instead of context objects:
 
 ```python
-def regression_model(ctx, x_data, y_data):
+def regression_model(sample, observe, x_data, y_data):
     # Priors
-    intercept = ctx.sample("intercept", aleator.normal(0, 10))
-    slope = ctx.sample("slope", aleator.normal(0, 10))
-    noise = ctx.sample("noise", aleator.gamma(2, 2))
-
+    intercept = sample("intercept", aleator.normal(0, 10))
+    slope = sample("slope", aleator.normal(0, 10))
+    noise = sample("noise", aleator.gamma(2, 2))
+    
     # Likelihood
     for i, (x, y) in enumerate(zip(x_data, y_data)):
         predicted = intercept + slope * x
-        ctx.observe(f"y_{i}", aleator.normal(predicted, noise), y)
-
+        observe(f"y_{i}", aleator.normal(predicted, noise), y)
+    
     return {"intercept": intercept, "slope": slope}
 ```
 
+**Design Rationale**: We pass functions instead of context objects to avoid PyO3's ownership restrictions. This pattern enables zero-copy operation and prevents segfaults from retained references.
+
 ### MCMC Inference
 
-Run Metropolis-Hastings with automatic diagnostics:
+#### Metropolis-Hastings
 
 ```python
+# Fixed step size
+sampler = aleator.MetropolisHastings(0.1)
+
+# Adaptive multivariate proposals
+sampler = aleator.MetropolisHastings(0.1, adaptive=True)
+
+# Fully automatic tuning
+sampler = aleator.MetropolisHastings.adaptive()
+
 # Configuration
 config = aleator.MCMCConfig(
-    chains=4,  # Parallel chains
-    warmup=1000,  # Warmup iterations
-    samples=5000,  # Post-warmup samples
-    seed=42,  # Reproducibility
-    thin=1,  # Keep every sample
+    chains=4,           # Parallel chains
+    warmup=1000,        # Warmup iterations
+    samples=5000,       # Post-warmup samples
+    seed=42,            # Reproducibility
+    thin=1,             # Keep every sample
 )
-
-# Create sampler
-sampler = aleator.MetropolisHastings(step_size=0.1)
 
 # Run inference
 result = sampler.sample(model, config)
 
-# Access samples
-samples = result.samples  # List of parameter values
-chains = result.chains  # Samples organized by chain
-
-# Convergence diagnostics
-print(f"R-hat: {result.diagnostics.r_hat:.3f}")
-print(f"Bulk ESS: {result.diagnostics.bulk_ess:.0f}")
-print(f"Tail ESS: {result.diagnostics.tail_ess:.0f}")
-print(f"Accept rate: {result.diagnostics.acceptance_rate:.3f}")
+# Access results
+samples = result.samples     # Flattened samples
+chains = result.chains       # Per-chain samples
+diagnostics = result.diagnostics
 ```
 
 ### Sequential Monte Carlo
 
-For time series and state-space models:
+SMC models receive additional parameters for sequential processing:
 
 ```python
-def initial_model(ctx):
-    return ctx.sample("x0", aleator.normal(0, 1))
-
-
-def transition_model(ctx, prev_state, t):
-    noise = ctx.sample(f"noise_{t}", aleator.normal(0, 0.1))
-    return prev_state + noise
-
-
-def observation_model(ctx, state, obs, t):
-    ctx.observe(f"obs_{t}", aleator.normal(state, 0.5), obs)
-
+def smc_model(sample, observe, observation, prev_state, index):
+    """SMC model with sequential structure.
+    
+    Args:
+        sample: Function to sample from distributions
+        observe: Function to observe data
+        observation: Current observation value
+        prev_state: Previous particle value (None for first step)
+        index: Current time index
+    """
+    # Initial state or transition
+    if prev_state is None:
+        state = sample("state", aleator.normal(0, 1))
+    else:
+        state = sample("state", aleator.normal(prev_state, 0.1))
+    
+    # Observation model
+    observe(f"obs_{index}", aleator.normal(state, 0.1), observation)
+    
+    return state
 
 # Run SMC
-config = aleator.SMCConfig(particles=1000, seed=42)
-smc = aleator.SMC(initial_model, transition_model, observation_model)
-result = smc.run(observations, config)
+observations = [0.5, 0.8, 1.0, 1.2]
+config = aleator.SMCConfig(num_particles=1000, seed=42)
+smc = aleator.SMC()
+result = smc.run(smc_model, observations, config)
 
-# Analyze filtered states
-for t, state in enumerate(result.states):
-    print(f"Time {t}: mean={state.mean():.3f}, std={state.std():.3f}")
+print(f"Final mean: {result.mean:.3f}")
+print(f"ESS: {result.ess:.0f}")
 ```
+
+### No-U-Turn Sampler (NUTS)
+
+NUTS uses a different pattern with lazy programs for automatic differentiation:
+
+```python
+# Use recording context for model definition
+def nuts_model(ctx):
+    # This uses RecordingContext, not callback functions
+    mu = ctx.sample("mu", aleator.normal(0, 10))
+    sigma = ctx.sample("sigma", aleator.gamma(2, 2))
+    
+    # Observations
+    for i, y in enumerate(data):
+        ctx.observe(f"y_{i}", aleator.normal(mu, sigma), y)
+    
+    return mu
+
+# Create NUTS sampler
+nuts = aleator.NUTS()
+config = aleator.NUTSConfig(
+    warmup=500,
+    samples=1000,
+    max_tree_depth=10,
+    target_accept=0.8,
+)
+
+# Run with lazy program
+result = nuts.sample(nuts_model, config)
+```
+
+**Design Note**: NUTS requires gradient computation, so it uses lazy programs with symbolic values rather than direct callback functions.
 
 ## Advanced Features
 
-### Hierarchical Models
+### Hierarchical Models with Context
 
-Use scoped contexts for hierarchical structure:
+For models that need explicit context management:
 
 ```python
-def hierarchical_model(ctx):
-    # Global parameters
-    global_mean = ctx.sample("global_mean", aleator.normal(0, 10))
-    global_std = ctx.sample("global_std", aleator.gamma(2, 2))
+# Create context explicitly
+ctx = aleator.Context()
 
-    groups = []
-    for g in range(3):
-        with aleator.scope(ctx, f"group_{g}"):
-            # Group-level parameters
-            group_mean = ctx.sample("mean", aleator.normal(global_mean, global_std))
+# Use context methods directly
+mu = ctx.sample("mu", aleator.normal(0, 10))
+ctx.observe("y", aleator.normal(mu, 1), 2.5)
 
-            # Observations within group
-            for i in range(10):
-                ctx.observe(f"obs_{i}", aleator.normal(group_mean, 1), data[g][i])
-
-            groups.append(group_mean)
-
-    return groups
+# Hierarchical scoping
+with aleator.scope(ctx, "group_1"):
+    group_mean = ctx.sample("mean", aleator.normal(0, 1))
 ```
 
-### Custom Step Sizes
+### Adaptive Sampling
 
-Per-parameter step size tuning:
-
-```python
-sampler = aleator.MetropolisHastings(
-    step_size=0.1, parameter_step_sizes={"mu": 0.5, "sigma": 0.05, "theta": 0.2}
-)
-```
-
-### Diagnostic Plots
-
-Visualize convergence (requires matplotlib):
+The adaptive Metropolis-Hastings sampler automatically tunes:
 
 ```python
-import matplotlib.pyplot as plt
+# Create adaptive sampler
+sampler = aleator.MetropolisHastings.adaptive()
 
-# Trace plots
-result.plot_traces()
-plt.show()
-
-# Autocorrelation
-result.plot_autocorrelation()
-plt.show()
-
-# Parameter distributions
-result.plot_distributions()
-plt.show()
+# It will:
+# 1. Run pilot chains to find optimal step size
+# 2. Enable multivariate proposals (RAM algorithm)
+# 3. Adapt during warmup using Robbins-Monro
 ```
 
 ## Performance Characteristics
@@ -220,85 +244,23 @@ The Python bindings maintain Rust's performance advantages:
 
 - **Distribution sampling**: ~10ns per sample
 - **MCMC iterations**: 100K-1M per second for simple models
-- **Memory efficiency**: Zero-copy parameter passing
+- **Memory efficiency**: Zero-copy parameter passing via callbacks
 - **Parallel chains**: Linear scaling with CPU cores
 
-The scalar-first design means:
+The callback design eliminates:
+- Context object allocation overhead
+- PyO3 ownership transfer costs
+- Python/Rust boundary crossings for each operation
 
-- No tensor overhead
-- Direct f64 operations
-- Minimal allocations
-- Cache-friendly access patterns
+## Why Callback Functions?
 
-## API Differences from Rust
+We chose callback functions over passing context objects for several reasons:
 
-The Python API differs slightly from Rust for ergonomics:
-
-1. **Factory functions** instead of constructors:
-
-   ```python
-   # Python
-   dist = aleator.normal(0, 1)
-
-   # Rust
-   let dist = normal(0.0, 1.0);
-   ```
-
-2. **Dictionary returns** for multiple values:
-
-   ```python
-   # Python model returns dict
-   return {"mu": mu, "sigma": sigma}
-   ```
-
-3. **Automatic type conversion**:
-   ```python
-   # Python handles int/float conversion
-   ctx.observe("x", dist, 5)  # int automatically converted
-   ```
-
-## Troubleshooting
-
-### ImportError on Apple Silicon
-
-If you see architecture mismatch errors:
-
-```bash
-# Ensure using ARM Python
-python -c "import platform; print(platform.machine())"  # Should show arm64
-
-# Reinstall with correct architecture
-pip uninstall aleator
-pip install aleator --no-binary :all:
-```
-
-### Low Acceptance Rate
-
-If MCMC acceptance rate is too low:
-
-```python
-# Decrease step size
-sampler.step_size *= 0.5
-
-# Or use adaptive tuning
-for _ in range(10):
-    result = sampler.sample(model, config)
-    if result.diagnostics.acceptance_rate < 0.2:
-        sampler.step_size *= 0.8
-    elif result.diagnostics.acceptance_rate > 0.6:
-        sampler.step_size *= 1.2
-```
-
-### Memory Usage
-
-For large models, use thinning:
-
-```python
-config = aleator.MCMCConfig(
-    samples=100_000,
-    thin=10,  # Keep every 10th sample
-)
-```
+1. **PyO3 Ownership**: PyO3 requires Send+Sync for objects passed between Python and Rust, which contexts don't satisfy
+2. **Zero-Copy**: Functions closing over pointers avoid copying context data
+3. **Safety**: Context lifetime is guaranteed within callback scope
+4. **Performance**: Eliminates allocation and ownership transfer overhead
+5. **Simplicity**: Clean separation between Rust ownership and Python usage
 
 ## Development
 
@@ -315,10 +277,11 @@ uv run maturin develop
 uv run pytest
 
 # Type checking
-uv run mypy aleator_py
+uv run mypy python
 
-# Format code
+# Format and lint
 uv run ruff format .
+uv run ruff check --fix
 ```
 
 ## See Also

@@ -16,16 +16,16 @@ class TestPerformanceBenchmarks:
     def test_nuts_jit_compilation_speedup(self):
         """Test that JIT compilation provides significant speedup."""
 
-        def model(ctx):
+        def model(sample, observe):
             # Simple hierarchical model
-            mu = ctx.sample("mu", aleator.normal(0.0, 10.0))
-            tau = ctx.sample("tau", aleator.gamma(2.0, 2.0))
+            mu = sample("mu", aleator.normal(0.0, 10.0))
+            tau = sample("tau", aleator.gamma(2.0, 2.0))
 
             # Multiple observations
             data = [1.2, 2.3, 1.8, 2.1, 1.9, 2.0, 2.2, 1.7]
             for i, y in enumerate(data):
-                theta_i = ctx.sample(f"theta_{i}", aleator.normal(mu, tau))
-                ctx.observe(f"y_{i}", aleator.normal(theta_i, 1.0), y)
+                theta_i = sample(f"theta_{i}", aleator.normal(mu, tau))
+                observe(f"y_{i}", aleator.normal(theta_i, 1.0), y)
 
             return mu
 
@@ -55,9 +55,9 @@ class TestPerformanceBenchmarks:
     def test_mcmc_scaling(self, num_samples):
         """Test MCMC performance scaling with number of samples."""
 
-        def simple_model(ctx):
-            x = ctx.sample("x", aleator.normal(0.0, 1.0))
-            ctx.observe("y", aleator.normal(x, 1.0), 2.0)
+        def simple_model(sample, observe):
+            x = sample("x", aleator.normal(0.0, 1.0))
+            observe("y", aleator.normal(x, 1.0), 2.0)
             return x
 
         sampler = aleator.MetropolisHastings(step_size=0.5)
@@ -77,11 +77,11 @@ class TestPerformanceBenchmarks:
     def test_memory_usage(self, memory_profiler):
         """Test memory usage stays reasonable during sampling."""
 
-        def model(ctx):
+        def model(sample, observe):
             # Model with many parameters
             params = []
             for i in range(20):
-                p = ctx.sample(f"param_{i}", aleator.normal(0.0, 1.0))
+                p = sample(f"param_{i}", aleator.normal(0.0, 1.0))
                 params.append(p)
             return params[0]
 

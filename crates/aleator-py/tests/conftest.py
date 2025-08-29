@@ -71,10 +71,10 @@ def beta_bernoulli_data(standard_test_datasets):
 def beta_bernoulli_model(beta_bernoulli_data):
     """Provide standard Beta-Bernoulli model for testing."""
 
-    def model(ctx):
-        theta = ctx.sample("theta", Beta(2.0, 2.0))
+    def model(sample, observe):
+        theta = sample("theta", Beta(2.0, 2.0))
         for i, obs in enumerate(beta_bernoulli_data):
-            ctx.observe(f"y_{i}", Bernoulli(theta), obs)
+            observe(f"y_{i}", Bernoulli(theta), obs)
         return theta
 
     return model
@@ -84,8 +84,8 @@ def beta_bernoulli_model(beta_bernoulli_data):
 def normal_model():
     """Provide Normal distribution model."""
 
-    def model(ctx):
-        x = ctx.sample("x", Normal(0.0, 1.0))
+    def model(sample, observe):
+        x = sample("x", Normal(0.0, 1.0))
         return x
 
     return model
@@ -96,12 +96,12 @@ def gamma_model(standard_test_datasets):
     """Gamma model with observations."""
     gamma_data = standard_test_datasets["gamma_data"]
 
-    def model(ctx):
+    def model(sample, observe):
         # Prior on rate parameter
-        rate = ctx.sample("rate", Gamma(2.0, 2.0))
+        rate = sample("rate", Gamma(2.0, 2.0))
         # Observe data (using Normal as approximation for now)
         for i, obs in enumerate(gamma_data):
-            ctx.observe(f"obs_{i}", Normal(2.0 / rate, 1.0), obs)
+            observe(f"obs_{i}", Normal(2.0 / rate, 1.0), obs)
         return rate
 
     return model
@@ -112,20 +112,20 @@ def hierarchical_model(standard_test_datasets):
     """Hierarchical model for testing complex scenarios."""
     groups_data = standard_test_datasets["hierarchical_groups"]
 
-    def model(ctx):
+    def model(sample, observe):
         # Hyperpriors
-        alpha = ctx.sample("alpha", Gamma(2.0, 2.0))
-        beta = ctx.sample("beta", Gamma(2.0, 2.0))
+        alpha = sample("alpha", Gamma(2.0, 2.0))
+        beta = sample("beta", Gamma(2.0, 2.0))
 
         # Group-level parameters
         thetas = []
         for g, group_data in enumerate(groups_data["group_data"]):
-            theta = ctx.sample(f"theta_{g}", Beta(alpha, beta))
+            theta = sample(f"theta_{g}", Beta(alpha, beta))
             thetas.append(theta)
 
             # Observations
             for i, obs in enumerate(group_data):
-                ctx.observe(f"obs_{g}_{i}", Bernoulli(theta), obs)
+                observe(f"obs_{g}_{i}", Bernoulli(theta), obs)
 
         return thetas
 

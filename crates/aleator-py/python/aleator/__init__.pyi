@@ -6,7 +6,7 @@ Sequential Monte Carlo (SMC) and Markov Chain Monte Carlo (MCMC) algorithms.
 """
 
 from collections.abc import Callable
-from typing import Any, Protocol, final
+from typing import Any, final
 
 import numpy as np
 from numpy.typing import NDArray
@@ -32,7 +32,6 @@ __all__: list[str] = [
     "Jittered",
     "LazyProgram",
     "MCMCConfig",
-    "MCMCContext",
     "MCMCResult",
     "MetropolisHastings",
     "NUTS",
@@ -154,18 +153,8 @@ class Context:
     def exit_scope(self) -> None:
         """Exit the current scope."""
 
-@final
-class MCMCContext:
-    """MCMC-specific context (used within MCMC sampling)."""
-
-    # This is typically not constructed directly by users
-    def sample(self, name: str, distribution: Any) -> float: ...
-    def observe(self, name: str, distribution: Any, value: float) -> None: ...
-    def enter_scope(self, name: str) -> None: ...
-    def exit_scope(self) -> None: ...
-
-# Note: SMCContext is created internally and passed to SMC program callbacks
-# but is not directly constructible or importable by users
+# Note: MCMCContext and SMCContext removed - models now receive callback functions
+# See MetropolisHastings.sample() and SMC.run() for callback signatures
 
 # Distribution types
 @final
@@ -543,7 +532,11 @@ class MetropolisHastings:
     def is_adaptive(self) -> bool:
         """Whether adaptive mode is enabled."""
 
-    def sample(self, program: Callable[[MCMCContext], float], config: MCMCConfig) -> MCMCResult:
+    def sample(
+        self,
+        program: Callable[[Callable[[str, Any], float], Callable[[str, Any, float], None]], float],
+        config: MCMCConfig,
+    ) -> MCMCResult:
         """Run MCMC sampling.
 
         The sampler will:
@@ -672,7 +665,9 @@ class SMC:
     def __init__(self, *args: Any, **kwargs: Any) -> None: ...
     def run(
         self,
-        program: Callable[[Any, float, float | None, int], float],
+        program: Callable[
+            [Callable[[str, Any], float], Callable[[str, Any, float], None], float, float | None, int], float
+        ],
         observations: list[float],
         config: SMCConfig,
     ) -> SMCResult:

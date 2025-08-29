@@ -47,9 +47,9 @@ class TestMetropolisHastings:
     def test_custom_step_sizes(self):
         """Test different step sizes affect acceptance rate."""
 
-        def model(ctx):
-            x = ctx.sample("x", Normal(0.0, 1.0))
-            ctx.observe("y", Normal(x, 1.0), 2.0)
+        def model(sample, observe):
+            x = sample("x", Normal(0.0, 1.0))
+            observe("y", Normal(x, 1.0), 2.0)
             return x
 
         config = aleator.MCMCConfig(chains=1, warmup=100, samples=200, seed=42)
@@ -75,18 +75,18 @@ class TestMetropolisHastings:
     def test_hierarchical_model_sampling(self):
         """Test sampling from hierarchical model."""
 
-        def hierarchical_model(ctx):
+        def hierarchical_model(sample, observe):
             # Hyperprior
-            mu = ctx.sample("mu", Normal(0.0, 10.0))
-            tau = ctx.sample("tau", Gamma(2.0, 2.0))
+            mu = sample("mu", Normal(0.0, 10.0))
+            tau = sample("tau", Gamma(2.0, 2.0))
 
             # Group-level parameters
-            theta1 = ctx.sample("theta1", Normal(mu, tau))
-            theta2 = ctx.sample("theta2", Normal(mu, tau))
+            theta1 = sample("theta1", Normal(mu, tau))
+            theta2 = sample("theta2", Normal(mu, tau))
 
             # Observations
-            ctx.observe("y1", Normal(theta1, 1.0), 1.5)
-            ctx.observe("y2", Normal(theta2, 1.0), 2.5)
+            observe("y1", Normal(theta1, 1.0), 1.5)
+            observe("y2", Normal(theta2, 1.0), 2.5)
 
             return mu
 
@@ -154,8 +154,8 @@ class TestSamplerDiagnostics:
     def test_acceptance_rate_tracking(self):
         """Test that acceptance rate is tracked."""
 
-        def model(ctx):
-            x = ctx.sample("x", Normal(0.0, 1.0))
+        def model(sample, observe):
+            x = sample("x", Normal(0.0, 1.0))
             return x
 
         sampler = aleator.MetropolisHastings(step_size=0.5)
@@ -181,8 +181,8 @@ class TestSamplerErrorHandling:
         """Test handling of invalid models."""
 
         # Model that doesn't return anything (should return a float)
-        def invalid_model(ctx):
-            ctx.sample("x", aleator.Normal(0, 1))
+        def invalid_model(sample, observe):
+            sample("x", aleator.Normal(0, 1))
 
         sampler = aleator.MetropolisHastings(step_size=0.5)
         config = aleator.MCMCConfig(chains=1, warmup=10, samples=10, seed=42)
@@ -198,10 +198,10 @@ class TestSamplerErrorHandling:
     def test_numerical_overflow_handling(self):
         """Test handling of numerical overflow."""
 
-        def overflow_model(ctx):
-            x = ctx.sample("x", Normal(0.0, 1e10))
+        def overflow_model(sample, observe):
+            x = sample("x", Normal(0.0, 1e10))
             # This could cause overflow
-            ctx.observe("y", Normal(x, 1e-10), 0.0)
+            observe("y", Normal(x, 1e-10), 0.0)
             return x
 
         sampler = aleator.MetropolisHastings(step_size=0.1)
