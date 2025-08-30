@@ -38,10 +38,10 @@ fn test_lognormal_mcmc_inference() {
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 
     // Verify we got samples
-    assert_eq!(result.samples.len(), 500); // 2 chains × 250 samples
+    assert_eq!(result.samples().len(), 500); // 2 chains × 250 samples
 
     // All samples should be positive (lognormal property)
-    for &sample in &result.samples {
+    for &sample in result.samples() {
         assert!(sample > 0.0, "Lognormal samples must be positive");
     }
 }
@@ -66,10 +66,10 @@ fn test_student_t_mcmc_inference() {
 
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 
-    assert_eq!(result.samples.len(), 500); // 2 chains × 250 samples
+    assert_eq!(result.samples().len(), 500); // 2 chains × 250 samples
 
     // Student's t should be robust to the outlier
-    let mean: f64 = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
+    let mean: f64 = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
     assert!(mean.abs() < 3.0, "Should be robust to outlier: mean={mean}");
 }
 
@@ -91,7 +91,7 @@ fn test_laplace_mcmc_inference() {
 
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 
-    assert_eq!(result.samples.len(), 500); // 2 chains × 250 samples
+    assert_eq!(result.samples().len(), 500); // 2 chains × 250 samples
 }
 
 /// Test Discrete Uniform distribution in MCMC
@@ -113,10 +113,10 @@ fn test_discrete_uniform_mcmc_inference() {
 
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 
-    assert_eq!(result.samples.len(), 500); // 2 chains × 250 samples
+    assert_eq!(result.samples().len(), 500); // 2 chains × 250 samples
 
     // All samples should be integers in [0, 4]
-    for &sample in &result.samples {
+    for &sample in result.samples() {
         assert!((0.0..=4.0).contains(&sample));
         assert!((sample - sample.round()).abs() < 1e-10, "Should be integer");
     }
@@ -140,10 +140,10 @@ fn test_binomial_mcmc_inference() {
 
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 
-    assert_eq!(result.samples.len(), 500); // 2 chains × 250 samples
+    assert_eq!(result.samples().len(), 500); // 2 chains × 250 samples
 
     // Posterior should be concentrated around 0.7
-    let mean: f64 = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
+    let mean: f64 = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
     assert!((mean - 0.7).abs() < 0.15, "Posterior mean should be near 0.7");
 }
 
@@ -165,10 +165,10 @@ fn test_negative_binomial_mcmc_inference() {
 
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 
-    assert_eq!(result.samples.len(), 500); // 2 chains × 250 samples
+    assert_eq!(result.samples().len(), 500); // 2 chains × 250 samples
 
     // All r values should be positive
-    for &sample in &result.samples {
+    for &sample in result.samples() {
         assert!(sample > 0.0, "Negative binomial r must be positive");
     }
 }
@@ -204,7 +204,7 @@ fn test_hierarchical_with_new_distributions() {
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 
     // Verify we got the expected number of samples
-    assert_eq!(result.samples.len(), 1000); // 2 chains × 500 samples
+    assert_eq!(result.samples().len(), 1000); // 2 chains × 500 samples
 
     // The hierarchical structure is captured in the trace internally
     // The returned samples are from the last effect
@@ -249,5 +249,5 @@ fn test_custom_proposal_distributions() {
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 
     // Just verify we got samples
-    assert_eq!(result.samples.len(), 100); // 2 chains × 50 samples
+    assert_eq!(result.samples().len(), 100); // 2 chains × 50 samples
 }

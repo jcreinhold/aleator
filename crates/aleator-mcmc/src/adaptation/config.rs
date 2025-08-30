@@ -161,6 +161,7 @@ impl RAMConfigBuilder {
 /// This enum allows users to choose between different adaptive strategies
 /// or disable adaptation entirely.
 #[derive(Debug, Clone)]
+#[allow(clippy::upper_case_acronyms)] // RAM is a well-known algorithm name (Robust Adaptive Metropolis)
 pub enum AdaptiveMode {
     /// No adaptation - fixed proposal distribution.
     None,

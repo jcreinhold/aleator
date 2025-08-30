@@ -180,6 +180,7 @@ pub fn transform_from_unconstrained(value: f64, dist: &CompactDistribution) -> f
 /// Compute the log Jacobian adjustment for the transformation.
 ///
 /// This is needed for correct acceptance ratios when proposing in transformed space.
+#[allow(dead_code)] // May be needed for transformed space proposals
 pub fn log_jacobian_adjustment(original: f64, _transformed: f64, dist: &CompactDistribution) -> f64 {
     match dist.tag() {
         DistributionTag::Beta => {

@@ -29,7 +29,7 @@ fn test_uniform_reflection_bounds() {
     let result = mcmc.sample(model, config).unwrap();
 
     // All samples should be within [2, 5]
-    for &sample in &result.samples {
+    for &sample in result.samples() {
         assert!((2.0..=5.0).contains(&sample), "Sample {sample} is out of bounds [2, 5]");
     }
 
@@ -116,7 +116,7 @@ fn test_uniform_narrow_bounds() {
     let result = mcmc.sample(model, config).unwrap();
 
     // All samples should be within the narrow bounds
-    for &sample in &result.samples {
+    for &sample in result.samples() {
         assert!(
             (0.49..=0.51).contains(&sample),
             "Sample {sample} is out of narrow bounds [0.49, 0.51]"

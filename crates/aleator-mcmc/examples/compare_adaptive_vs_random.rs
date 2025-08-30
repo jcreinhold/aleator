@@ -35,15 +35,12 @@ fn main() {
 
     println!("Random Scan Results:");
     println!("  Time: {:.2}s", time_random.as_secs_f64());
-    println!("  ESS: {:.1}", result_random.diagnostics.ess);
-    println!(
-        "  ESS/sec: {:.1}",
-        result_random.diagnostics.ess / time_random.as_secs_f64()
-    );
-    println!("  R-hat: {:.4}", result_random.diagnostics.r_hat);
+    println!("  ESS: {:.1}", result_random.ess());
+    println!("  ESS/sec: {:.1}", result_random.ess() / time_random.as_secs_f64());
+    println!("  R-hat: {:.4}", result_random.r_hat());
     println!(
         "  Mean acceptance rate: {:.1}%\n",
-        result_random.diagnostics.acceptance_rate * 100.0
+        result_random.acceptance_rate() * 100.0
     );
 
     // Run Adaptive
@@ -57,21 +54,18 @@ fn main() {
 
     println!("Adaptive Results:");
     println!("  Time: {:.2}s", time_adaptive.as_secs_f64());
-    println!("  ESS: {:.1}", result_adaptive.diagnostics.ess);
-    println!(
-        "  ESS/sec: {:.1}",
-        result_adaptive.diagnostics.ess / time_adaptive.as_secs_f64()
-    );
-    println!("  R-hat: {:.4}", result_adaptive.diagnostics.r_hat);
+    println!("  ESS: {:.1}", result_adaptive.ess());
+    println!("  ESS/sec: {:.1}", result_adaptive.ess() / time_adaptive.as_secs_f64());
+    println!("  R-hat: {:.4}", result_adaptive.r_hat());
     println!(
         "  Mean acceptance rate: {:.1}%\n",
-        result_adaptive.diagnostics.acceptance_rate * 100.0
+        result_adaptive.acceptance_rate() * 100.0
     );
 
     // Compare
-    let ess_improvement = result_adaptive.diagnostics.ess / result_random.diagnostics.ess;
-    let efficiency_improvement = (result_adaptive.diagnostics.ess / time_adaptive.as_secs_f64())
-        / (result_random.diagnostics.ess / time_random.as_secs_f64());
+    let ess_improvement = result_adaptive.ess() / result_random.ess();
+    let efficiency_improvement =
+        (result_adaptive.ess() / time_adaptive.as_secs_f64()) / (result_random.ess() / time_random.as_secs_f64());
 
     println!("Comparison:");
     println!("  ESS improvement: {ess_improvement:.1}x");

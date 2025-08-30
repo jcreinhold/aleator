@@ -35,6 +35,7 @@ pub struct MCMCConfig {
 
     // Hidden complexity - adaptive modes
     pub(crate) adaptive_mode: Option<AdaptiveMode>,
+    #[allow(dead_code)] // Reserved for future auto-tuning features
     pub(crate) auto_tuning: Option<AutoTuningConfig>,
 }
 

@@ -8,7 +8,8 @@ pub mod context;
 pub mod metropolis;
 pub mod proposal;
 
-// Public export for API
+// Public exports for API
+pub use context::MCMCContext;
 pub use metropolis::MetropolisHastings;
 
 // Internal exports

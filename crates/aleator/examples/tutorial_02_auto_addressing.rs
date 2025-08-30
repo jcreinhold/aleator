@@ -110,11 +110,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let elapsed = start.elapsed();
 
         // Compute posterior mean
-        let posterior_mean = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
+        let posterior_mean = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
 
         println!("   Posterior mean: {posterior_mean:.3}");
-        println!("   R-hat: {:.3}", result.diagnostics.r_hat);
-        println!("   ESS: {:.0}", result.diagnostics.ess);
+        println!("   R-hat: {:.3}", result.r_hat());
+        println!("   ESS: {:.0}", result.ess());
         println!("   Inference time: {:.2}ms", elapsed.as_millis());
         println!("   Samples/sec: {:.0}", 10000.0 / elapsed.as_secs_f64());
     }

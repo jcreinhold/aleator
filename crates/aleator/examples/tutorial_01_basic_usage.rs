@@ -101,16 +101,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Analyze results
     println!("Inference results:");
-    println!("  Samples collected: {}", result.samples.len());
-    println!("  Acceptance rate: {:.1}%", result.diagnostics.acceptance_rate * 100.0);
-    println!("  R-hat: {:.3}", result.diagnostics.r_hat);
-    println!("  ESS: {:.0}", result.diagnostics.ess);
+    println!("  Samples collected: {}", result.samples().len());
+    println!("  Acceptance rate: {:.1}%", result.acceptance_rate() * 100.0);
+    println!("  R-hat: {:.3}", result.r_hat());
+    println!("  ESS: {:.0}", result.ess());
 
     // Compute posterior statistics
-    let posterior_mean = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
+    let posterior_mean = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
     let posterior_std = {
-        let variance =
-            result.samples.iter().map(|x| (x - posterior_mean).powi(2)).sum::<f64>() / result.samples.len() as f64;
+        let variance = result
+            .samples()
+            .iter()
+            .map(|x| (x - posterior_mean).powi(2))
+            .sum::<f64>()
+            / result.samples().len() as f64;
         variance.sqrt()
     };
 
@@ -152,7 +156,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             for (flip_idx, outcome) in flips.iter().enumerate() {
                 ctx.observe(
-                    format!("coin_{coin_id}_flip_{flip_idx}"),
+                    (format!("coin_{coin_id}_flip"), flip_idx),
                     &bernoulli(coin_bias),
                     *outcome,
                 )?;
@@ -168,7 +172,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Running hierarchical MCMC...");
     let hierarchical_result = mcmc.sample(hierarchical_coin_model, config)?;
 
-    let hier_mean = hierarchical_result.samples.iter().sum::<f64>() / hierarchical_result.samples.len() as f64;
+    let hier_mean = hierarchical_result.samples().iter().sum::<f64>() / hierarchical_result.samples().len() as f64;
 
     println!("Hierarchical model results:");
     println!("  Population mean estimate: {hier_mean:.3}");

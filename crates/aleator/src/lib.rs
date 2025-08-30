@@ -61,8 +61,7 @@ pub mod inference {
     };
     pub use crate::forward_sampling::{ForwardSampling, ForwardSamplingConfig, ForwardSamplingContext};
     pub use crate::metropolis_hastings::{
-        AdaptiveMode, InferenceError, InferenceResult, InitMethod, MCMCConfig, MCMCContext, MCMCResult, MCMCSampler,
-        MetropolisHastings, RAMConfig,
+        InferenceError, MCMCConfig, MCMCContext, MCMCResult, MCMCSampler, MetropolisHastings,
     };
     pub use crate::nuts::{NUTSAutodiffAdapter, NutsConfig, NutsSampler, NutsSamplingResults};
     pub use crate::smc::{ResamplingMethod, SMC, SMCConfig, SMCContext, SMCResult};

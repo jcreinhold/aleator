@@ -23,7 +23,7 @@ fn main() {
         // Group-level parameters (correlated through hyperparameters)
         let mut group_means = Vec::new();
         for i in 0..8 {
-            let mu_i = ctx.sample(format!("mu_group_{i}"), &normal(mu_global, 1.0 / tau_global.sqrt()))?;
+            let mu_i = ctx.sample(("mu_group", i), &normal(mu_global, 1.0 / tau_global.sqrt()))?;
             group_means.push(mu_i);
         }
 
@@ -31,9 +31,9 @@ fn main() {
         for (i, &mu) in group_means.iter().enumerate() {
             for j in 0..5 {
                 ctx.observe(
-                    format!("obs_{i}_{j}"),
+                    (format!("obs_{i}"), j),
                     &normal(mu, 1.0),
-                    0.02f64.mul_add(f64::from(j), 0.1f64.mul_add(i as f64, 1.0)),
+                    0.02f64.mul_add(j as f64, 0.1f64.mul_add(i as f64, 1.0)),
                 )?;
             }
         }
@@ -62,26 +62,20 @@ fn main() {
 
     println!("Random Scan MH:");
     println!("  Time: {:.2}s", time_rs.as_secs_f64());
-    println!("  ESS: {:.1}", result_rs.diagnostics.ess);
-    println!("  ESS/sec: {:.1}", result_rs.diagnostics.ess / time_rs.as_secs_f64());
-    println!("  Acceptance: {:.1}%", result_rs.diagnostics.acceptance_rate * 100.0);
+    println!("  ESS: {:.1}", result_rs.ess());
+    println!("  ESS/sec: {:.1}", result_rs.ess() / time_rs.as_secs_f64());
+    println!("  Acceptance: {:.1}%", result_rs.acceptance_rate() * 100.0);
 
     println!("\nAdaptive MH (RAM):");
     println!("  Time: {:.2}s", time_adaptive.as_secs_f64());
-    println!("  ESS: {:.1}", result_adaptive.diagnostics.ess);
-    println!(
-        "  ESS/sec: {:.1}",
-        result_adaptive.diagnostics.ess / time_adaptive.as_secs_f64()
-    );
-    println!(
-        "  Acceptance: {:.1}%",
-        result_adaptive.diagnostics.acceptance_rate * 100.0
-    );
+    println!("  ESS: {:.1}", result_adaptive.ess());
+    println!("  ESS/sec: {:.1}", result_adaptive.ess() / time_adaptive.as_secs_f64());
+    println!("  Acceptance: {:.1}%", result_adaptive.acceptance_rate() * 100.0);
 
     let speedup = time_rs.as_secs_f64() / time_adaptive.as_secs_f64();
-    let ess_improvement = result_adaptive.diagnostics.ess / result_rs.diagnostics.ess;
-    let efficiency_gain = (result_adaptive.diagnostics.ess / time_adaptive.as_secs_f64())
-        / (result_rs.diagnostics.ess / time_rs.as_secs_f64());
+    let ess_improvement = result_adaptive.ess() / result_rs.ess();
+    let efficiency_gain =
+        (result_adaptive.ess() / time_adaptive.as_secs_f64()) / (result_rs.ess() / time_rs.as_secs_f64());
 
     println!("\n🎉 Performance Gains:");
     println!("  Speed: {speedup:.1}x faster");

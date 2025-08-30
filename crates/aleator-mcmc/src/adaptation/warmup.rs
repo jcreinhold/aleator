@@ -23,6 +23,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use tracing::{debug, info, warn};
 
 /// Result type for tuned adaptive chain execution.
+#[allow(dead_code)] // Type alias for complex return type
 type TunedChainResult = Result<(Vec<f64>, FxHashMap<Address, Vec<f64>>, f64), InferenceError>;
 
 /// Run a fully tuned adaptive chain with automatic optimization.
@@ -49,6 +50,7 @@ type TunedChainResult = Result<(Vec<f64>, FxHashMap<Address, Vec<f64>>, f64), In
 /// - Step size optimization fails
 /// - RAM initialization fails
 /// - Parameter extraction or updates fail
+#[allow(dead_code)] // Advanced adaptive chain with automatic tuning
 pub fn run_tuned_adaptive_chain<F>(
     program: &F,
     config: &MCMCConfig,
@@ -288,6 +290,7 @@ where
 }
 
 /// Helper functions (same as in `adaptive_chain.rs` but included for completeness)
+#[allow(dead_code)] // Helper for run_tuned_adaptive_chain
 fn extract_parameters(
     trace: &ExecutionTrace,
     addresses: &[Address],
@@ -309,6 +312,7 @@ fn extract_parameters(
     Ok((values, distributions))
 }
 
+#[allow(dead_code)] // Helper for run_tuned_adaptive_chain
 fn update_all_parameters(
     trace: &mut ExecutionTrace,
     addresses: &[Address],

@@ -69,12 +69,10 @@ fn linear_regression_many() -> Result<(), Box<dyn std::error::Error>> {
 
     // Extract parameter estimates
     let slope_samples = result
-        .parameter_samples
-        .get_samples_static("slope")
+        .get_parameter_samples_static("slope")
         .ok_or("No slope samples found")?;
     let intercept_samples = result
-        .parameter_samples
-        .get_samples_static("intercept")
+        .get_parameter_samples_static("intercept")
         .ok_or("No intercept samples found")?;
 
     let slope_mean = slope_samples.iter().sum::<f64>() / slope_samples.len() as f64;
@@ -83,7 +81,7 @@ fn linear_regression_many() -> Result<(), Box<dyn std::error::Error>> {
     println!("Posterior estimates:");
     println!("  Slope: {slope_mean:.2} (true: {true_slope:.2})");
     println!("  Intercept: {intercept_mean:.2} (true: {true_intercept:.2})");
-    println!("  R̂: {:.3}", result.diagnostics.r_hat);
+    println!("  R̂: {:.3}", result.r_hat());
 
     Ok(())
 }
@@ -144,12 +142,10 @@ fn hierarchical_model_many() -> Result<(), Box<dyn std::error::Error>> {
 
     // Extract estimates
     let global_mean_samples = result
-        .parameter_samples
-        .get_samples_static("global_mean")
+        .get_parameter_samples_static("global_mean")
         .ok_or("No global_mean samples found")?;
     let global_std_samples = result
-        .parameter_samples
-        .get_samples_static("global_std")
+        .get_parameter_samples_static("global_std")
         .ok_or("No global_std samples found")?;
 
     let global_mean_est = global_mean_samples.iter().sum::<f64>() / global_mean_samples.len() as f64;
@@ -158,15 +154,14 @@ fn hierarchical_model_many() -> Result<(), Box<dyn std::error::Error>> {
     println!("Posterior estimates:");
     println!("  Global mean: {global_mean_est:.2} (true: {true_global_mean:.2})");
     println!("  Global std: {global_std_est:.2} (true: {true_global_std:.2})");
-    println!("  R̂: {:.3}", result.diagnostics.r_hat);
+    println!("  R̂: {:.3}", result.r_hat());
 
     // Show group means
     println!("\nGroup mean estimates:");
     for (i, group_mean) in group_means.iter().enumerate().take(n_groups) {
         let addr = format!("group_{i}_mean").into_address();
         let group_samples = result
-            .parameter_samples
-            .get_samples_by_address(&addr)
+            .get_parameter_samples_by_address(&addr)
             .ok_or("No group samples found")?;
         let group_mean_est = group_samples.iter().sum::<f64>() / group_samples.len() as f64;
         println!("  Group {i}: {group_mean_est:.2} (true: {group_mean:.2})");

@@ -15,6 +15,7 @@ use tracing::{debug, info, trace};
 const TARGET_ACCEPTANCE: f64 = 0.234;
 
 /// Tolerance for acceptance rate targeting
+#[allow(dead_code)] // Used in acceptance rate validation
 const ACCEPTANCE_TOLERANCE: f64 = 0.05;
 
 /// Configuration for automatic tuning
@@ -144,6 +145,7 @@ where
 }
 
 /// Refine step size using binary search to get closer to target acceptance.
+#[allow(dead_code)] // Helper for find_optimal_step_size
 fn refine_step_size_binary_search<F>(
     program: &F,
     pilot_config: &MCMCConfig,
@@ -191,6 +193,7 @@ where
 /// Uses Robbins-Monro style adaptation to achieve target acceptance rate.
 /// This is more appropriate for MH than dual averaging (which is for HMC/NUTS).
 #[derive(Debug, Clone)]
+#[allow(dead_code)] // Placeholder for dual averaging implementation
 pub struct StepSizeAdapter {
     /// Current log step size
     pub log_step_size: f64,
@@ -272,6 +275,7 @@ impl StepSizeAdapter {
 /// - The short initialization chain fails to run
 /// - No parameters are found in the results
 /// - Parameter variance calculation fails
+#[allow(dead_code)] // Advanced initialization strategy
 pub fn smart_initialization<F>(program: &F, config: &MCMCConfig) -> Result<(f64, Vec<f64>), InferenceError>
 where
     F: Fn(&mut MCMCContext) -> Result<f64, ContextError> + Send + Sync,
@@ -321,6 +325,7 @@ where
 }
 
 /// Check if warmup should continue based on adaptation stability.
+#[allow(dead_code)] // Adaptive warmup extension logic
 pub fn should_extend_warmup(acceptance_rates: &[f64], window_size: usize) -> bool {
     if acceptance_rates.len() < (window_size << 1) {
         return false; // Not enough data

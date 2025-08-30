@@ -44,7 +44,7 @@ fn test_mcmc_convergence_diagnostics() {
     let result = mcmc.sample(beta_bernoulli_model(0.7), config).unwrap();
 
     // Verify we got the expected number of samples
-    let actual_samples = result.samples.len();
+    let actual_samples = result.samples().len();
     info!("Completed with {} samples", actual_samples);
 
     assert_eq!(
@@ -55,13 +55,13 @@ fn test_mcmc_convergence_diagnostics() {
 
     // Verify convergence was achieved
     assert!(
-        result.diagnostics.r_hat < 1.1,
+        result.r_hat() < 1.1,
         "R-hat should indicate convergence: {}",
-        result.diagnostics.r_hat
+        result.r_hat()
     );
 
     // Check that we got reasonable parameter estimates
-    let mean_theta = result.samples.iter().sum::<f64>() / actual_samples as f64;
+    let mean_theta = result.samples().iter().sum::<f64>() / actual_samples as f64;
     debug!("Mean theta estimate: {}", mean_theta);
 
     // With Beta(2,2) prior and 7/10 successes, posterior should be around 0.64
@@ -82,7 +82,7 @@ fn test_mcmc_fixed_sampling() {
 
     // Should have exactly the requested number of samples per chain
     assert_eq!(
-        result.samples.len(),
+        result.samples().len(),
         200 * 2, // 2 chains × 200 samples each
         "Should have exactly 400 samples (2 chains × 200)"
     );
@@ -98,7 +98,7 @@ fn test_mcmc_convergence_quality() {
     info!("Running MCMC with longer warmup for better convergence");
     let result = mcmc.sample(beta_bernoulli_model(0.7), config).unwrap();
 
-    let actual_samples = result.samples.len();
+    let actual_samples = result.samples().len();
     info!("Completed with {} samples", actual_samples);
 
     // Should have exactly the requested samples
@@ -109,11 +109,7 @@ fn test_mcmc_convergence_quality() {
     );
 
     // With longer warmup, should achieve good convergence
-    assert!(
-        result.diagnostics.r_hat < 1.05,
-        "Should achieve R-hat < 1.05: {}",
-        result.diagnostics.r_hat
-    );
+    assert!(result.r_hat() < 1.05, "Should achieve R-hat < 1.05: {}", result.r_hat());
 }
 
 // ==============================================================================
@@ -141,14 +137,14 @@ fn test_two_parameter_mcmc() {
     let result = mcmc.sample(model, config).unwrap();
 
     // Check we got the right number of samples
-    assert_eq!(result.samples.len(), 1000);
+    assert_eq!(result.samples().len(), 1000);
 
     // Mean should be close to 1.0 (the observed value)
-    let mean = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
+    let mean = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
     assert!((mean - 1.0).abs() < 0.2, "Mean should be close to 1.0, got {mean}");
 
     // Should have reasonable acceptance rate (not 0 or 100%)
-    let acceptance_rate = result.diagnostics.acceptance_rate;
+    let acceptance_rate = result.acceptance_rate();
     assert!(acceptance_rate > 0.1, "Acceptance rate too low: {acceptance_rate}");
     assert!(acceptance_rate < 0.9, "Acceptance rate too high: {acceptance_rate}");
 }
@@ -178,10 +174,10 @@ fn test_three_parameter_hierarchical_model() {
     let result = mcmc.sample(model, config).unwrap();
 
     // Check we got samples from both chains
-    assert_eq!(result.samples.len(), 4000); // 2 chains × 2000 samples
+    assert_eq!(result.samples().len(), 4000); // 2 chains × 2000 samples
 
     // Mean should be pulled toward observations (2.0, 2.5) but shrunk toward prior (0)
     // The actual posterior mean depends on the relative precisions
-    let mean = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
+    let mean = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
     assert!((mean - 2.25).abs() < 0.7, "Mean should be close to 2.25, got {mean}");
 }

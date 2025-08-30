@@ -152,21 +152,21 @@ fn bench_model_variety(c: &mut Criterion) {
     group.bench_function("beta_bernoulli", |b| {
         b.iter(|| {
             let result = mcmc.sample(beta_bernoulli_model, config.clone()).unwrap();
-            black_box(result.samples.len())
+            black_box(result.samples().len())
         });
     });
 
     group.bench_function("linear_regression", |b| {
         b.iter(|| {
             let result = mcmc.sample(linear_regression_model, config.clone()).unwrap();
-            black_box(result.samples.len())
+            black_box(result.samples().len())
         });
     });
 
     group.bench_function("hierarchical", |b| {
         b.iter(|| {
             let result = mcmc.sample(hierarchical_model, config.clone()).unwrap();
-            black_box(result.samples.len())
+            black_box(result.samples().len())
         });
     });
 
@@ -191,7 +191,7 @@ fn bench_parameter_scaling(c: &mut Criterion) {
         group.bench_with_input(BenchmarkId::new("params", n_params), &n_params, |b, &n| {
             b.iter(|| {
                 let result = mcmc.sample(make_parameter_scaling_model(n), config.clone()).unwrap();
-                black_box(result.samples.len())
+                black_box(result.samples().len())
             });
         });
     }
@@ -217,7 +217,7 @@ fn bench_observation_scaling(c: &mut Criterion) {
         group.bench_with_input(BenchmarkId::new("obs", n_obs), &n_obs, |b, &n| {
             b.iter(|| {
                 let result = mcmc.sample(make_observation_scaling_model(n), config.clone()).unwrap();
-                black_box(result.samples.len())
+                black_box(result.samples().len())
             });
         });
     }
@@ -259,7 +259,7 @@ fn bench_large_scale_integration(c: &mut Criterion) {
             };
 
             let result = mcmc.sample(model, config.clone()).unwrap();
-            black_box(result.samples.len())
+            black_box(result.samples().len())
         });
     });
 

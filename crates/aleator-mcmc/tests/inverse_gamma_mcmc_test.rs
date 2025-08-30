@@ -40,15 +40,15 @@ fn test_inverse_gamma_variance_estimation() {
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 
     // Check we got the right number of samples
-    assert_eq!(result.samples.len(), 2000); // 2 chains × 1000 samples
+    assert_eq!(result.samples().len(), 2000); // 2 chains × 1000 samples
 
     // All variance samples should be positive
-    for &sample in &result.samples {
+    for &sample in result.samples() {
         assert!(sample > 0.0, "Variance must be positive");
     }
 
     // The posterior mean should be close to the true variance
-    let posterior_mean = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
+    let posterior_mean = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
 
     // Calculate empirical variance of the data
     let data = [0.5, -0.8, 1.2, -0.3, 0.7, -0.9, 0.4, -0.1];
@@ -89,22 +89,22 @@ fn test_inverse_gamma_hierarchical_model() {
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 
     // Check basic properties
-    assert_eq!(result.samples.len(), 1000); // 2 chains × 500 samples
+    assert_eq!(result.samples().len(), 1000); // 2 chains × 500 samples
 
     // All variance samples should be positive
-    for &sample in &result.samples {
+    for &sample in result.samples() {
         assert!(sample > 0.0, "Variance must be positive");
     }
 
     // Check convergence
     assert!(
-        result.diagnostics.r_hat < 1.2,
+        result.r_hat() < 1.2,
         "R-hat {} indicates poor convergence",
-        result.diagnostics.r_hat
+        result.r_hat()
     );
 
     // Check that posterior mean is reasonable
-    let posterior_mean = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
+    let posterior_mean = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
     assert!(
         posterior_mean > 0.1 && posterior_mean < 2.0,
         "Posterior mean {posterior_mean} should be reasonable"
@@ -136,7 +136,7 @@ fn test_inverse_gamma_parameterizations() {
 
     // With strong likelihood at 0, posterior should concentrate near 0
     let posterior_median = {
-        let mut sorted = result.samples;
+        let mut sorted = result.samples().to_vec();
         sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
         sorted[sorted.len() / 2]
     };
@@ -168,7 +168,7 @@ fn test_inverse_gamma_mcmc_stability() {
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 
     // All samples should be positive and finite
-    for &sample in &result.samples {
+    for &sample in result.samples() {
         assert!(
             sample > 0.0 && sample.is_finite(),
             "Sample {sample} must be positive and finite"
@@ -176,6 +176,6 @@ fn test_inverse_gamma_mcmc_stability() {
     }
 
     // With strong prior, samples should be concentrated near 1
-    let mean = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
+    let mean = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
     assert!((mean - 1.0).abs() < 0.2, "Mean {mean} should be close to 1");
 }

@@ -86,15 +86,15 @@ fn test_auto_with_mcmc() {
     let result = mcmc.sample(model, config).unwrap();
 
     // Check results
-    assert_eq!(result.chains.len(), 2); // 2 chains
-    assert_eq!(result.chains.first().expect("First chain should exist").len(), 500); // 500 samples per chain
-    assert_eq!(result.samples.len(), 1000); // Combined samples from both chains
+    assert_eq!(result.chains().len(), 2); // 2 chains
+    assert_eq!(result.chains().first().expect("First chain should exist").len(), 500); // 500 samples per chain
+    assert_eq!(result.samples().len(), 1000); // Combined samples from both chains
     assert!(
-        result.diagnostics.r_hat < 1.5,
+        result.r_hat() < 1.5,
         "R-hat should indicate convergence (R-hat: {})",
-        result.diagnostics.r_hat
+        result.r_hat()
     );
-    assert!(result.diagnostics.ess > 0.0, "ESS should be positive");
+    assert!(result.ess() > 0.0, "ESS should be positive");
 }
 
 #[test]

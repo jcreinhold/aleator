@@ -351,6 +351,7 @@ impl ExecutionTrace {
     ///
     /// Returns empty vector as observations are not stored, only their
     /// log probability contribution.
+    #[allow(clippy::unused_self)] // Consistent API with other trace types
     pub const fn observed_sites(&self) -> Vec<SampleSite> {
         Vec::new() // Observations not stored in this implementation
     }

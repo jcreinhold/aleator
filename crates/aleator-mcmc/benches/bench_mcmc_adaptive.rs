@@ -170,7 +170,7 @@ fn bench_adaptive_comparison(c: &mut Criterion) {
         group.bench_with_input(BenchmarkId::new("standard", test_case.name), &test_case, |b, tc| {
             b.iter(|| {
                 let result = standard_mcmc.sample(tc.model, base_config.clone()).unwrap();
-                black_box(result.samples.len())
+                black_box(result.samples().len())
             });
         });
 
@@ -179,7 +179,7 @@ fn bench_adaptive_comparison(c: &mut Criterion) {
         group.bench_with_input(BenchmarkId::new("adaptive", test_case.name), &test_case, |b, tc| {
             b.iter(|| {
                 let result = adaptive_mcmc.sample(tc.model, base_config.clone()).unwrap();
-                black_box(result.samples.len())
+                black_box(result.samples().len())
             });
         });
 
@@ -191,7 +191,7 @@ fn bench_adaptive_comparison(c: &mut Criterion) {
             |b, tc| {
                 b.iter(|| {
                     let result = tuned_mcmc.sample(tc.model, base_config.clone()).unwrap();
-                    black_box(result.samples.len())
+                    black_box(result.samples().len())
                 });
             },
         );
@@ -237,7 +237,7 @@ fn bench_adaptive_scaling(c: &mut Criterion) {
         group.bench_with_input(BenchmarkId::new("standard", n_params), &n_params, |b, _| {
             b.iter(|| {
                 let result = standard_mcmc.sample(model, config.clone()).unwrap();
-                black_box(result.samples.len())
+                black_box(result.samples().len())
             });
         });
 
@@ -246,7 +246,7 @@ fn bench_adaptive_scaling(c: &mut Criterion) {
         group.bench_with_input(BenchmarkId::new("adaptive", n_params), &n_params, |b, _| {
             b.iter(|| {
                 let result = adaptive_mcmc.sample(model, config.clone()).unwrap();
-                black_box(result.samples.len())
+                black_box(result.samples().len())
             });
         });
 
@@ -255,7 +255,7 @@ fn bench_adaptive_scaling(c: &mut Criterion) {
         group.bench_with_input(BenchmarkId::new("tuned_adaptive", n_params), &n_params, |b, _| {
             b.iter(|| {
                 let result = tuned_mcmc.sample(model, config.clone()).unwrap();
-                black_box(result.samples.len())
+                black_box(result.samples().len())
             });
         });
     }
@@ -281,7 +281,7 @@ fn bench_warmup_efficiency(c: &mut Criterion) {
         group.bench_with_input(BenchmarkId::new("standard", warmup), &warmup, |b, _| {
             b.iter(|| {
                 let result = standard_mcmc.sample(model, config.clone()).unwrap();
-                black_box(result.diagnostics.ess)
+                black_box(result.ess())
             });
         });
 
@@ -290,7 +290,7 @@ fn bench_warmup_efficiency(c: &mut Criterion) {
         group.bench_with_input(BenchmarkId::new("adaptive", warmup), &warmup, |b, _| {
             b.iter(|| {
                 let result = adaptive_mcmc.sample(model, config.clone()).unwrap();
-                black_box(result.diagnostics.ess)
+                black_box(result.ess())
             });
         });
 
@@ -299,7 +299,7 @@ fn bench_warmup_efficiency(c: &mut Criterion) {
         group.bench_with_input(BenchmarkId::new("tuned_adaptive", warmup), &warmup, |b, _| {
             b.iter(|| {
                 let result = tuned_mcmc.sample(model, config.clone()).unwrap();
-                black_box(result.diagnostics.ess)
+                black_box(result.ess())
             });
         });
     }

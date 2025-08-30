@@ -16,7 +16,7 @@ use aleator_core::{
     IntoAddress, auto, auto_indexed,
     distributions::{bernoulli, beta, gamma, normal, uniform},
 };
-use aleator_mcmc::{AdaptiveMode, MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings, RAMConfig};
+use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use approx::assert_relative_eq;
 
 /// Helper to compute mean and variance of samples
@@ -64,11 +64,13 @@ fn test_adaptive_posterior_mean_convergence() {
         )
         .unwrap();
 
-    let (mean, var) = compute_stats(&result.samples);
+    let (mean, var) = compute_stats(result.samples());
 
     eprintln!(
         "Adaptive MCMC: acceptance_rate = {}, mean = {}, expected = {}",
-        result.diagnostics.acceptance_rate, mean, true_mean
+        result.acceptance_rate(),
+        mean,
+        true_mean
     );
 
     // Should converge to true posterior
@@ -77,11 +79,7 @@ fn test_adaptive_posterior_mean_convergence() {
     assert_relative_eq!(var, true_var, epsilon = 0.05);
 
     // Should have good convergence
-    assert!(
-        result.diagnostics.r_hat < 1.01,
-        "R-hat = {} > 1.01",
-        result.diagnostics.r_hat
-    );
+    assert!(result.r_hat() < 1.01, "R-hat = {} > 1.01", result.r_hat());
 }
 
 /// Test 2: Verify ESS improvement for correlated posterior
@@ -128,40 +126,28 @@ fn test_adaptive_ess_improvement_correlated() {
     let sampler_rs = MetropolisHastings::new(0.1).unwrap().with_adaptive(false);
     let result_rs = sampler_rs.sample(model, config.clone()).unwrap();
 
-    // Run Adaptive with optimal config for correlated problems
-    let ram_config = RAMConfig::builder()
-        .target_acceptance(0.44) // Higher for correlated
-        .gamma(0.6) // More aggressive
-        .build()
-        .unwrap();
-
-    let sampler_adaptive = MetropolisHastings::new(0.1)
-        .unwrap()
-        .with_adaptive_mode(AdaptiveMode::RAM(Some(ram_config)));
+    // Run Adaptive MCMC (uses default RAM configuration)
+    let sampler_adaptive = MetropolisHastings::new(0.1).unwrap().with_adaptive(true);
     let result_adaptive = sampler_adaptive.sample(model, config).unwrap();
 
     // Both should converge (allow slightly worse for random scan)
+    assert!(result_rs.r_hat() < 1.1, "Random scan R-hat = {}", result_rs.r_hat());
     assert!(
-        result_rs.diagnostics.r_hat < 1.1,
-        "Random scan R-hat = {}",
-        result_rs.diagnostics.r_hat
-    );
-    assert!(
-        result_adaptive.diagnostics.r_hat < 1.05,
+        result_adaptive.r_hat() < 1.05,
         "Adaptive R-hat = {}",
-        result_adaptive.diagnostics.r_hat
+        result_adaptive.r_hat()
     );
 
     // Adaptive should have better ESS
-    let ess_ratio = result_adaptive.diagnostics.ess / result_rs.diagnostics.ess;
+    let ess_ratio = result_adaptive.ess() / result_rs.ess();
     println!("3D Correlated - ESS Ratio (RAM/RS): {ess_ratio:.1}x");
 
     assert!(
         ess_ratio > 1.5,
         "ESS improvement only {:.1}x (adaptive: {:.1}, random: {:.1}), expected >1.5x for 3D model",
         ess_ratio,
-        result_adaptive.diagnostics.ess,
-        result_rs.diagnostics.ess
+        result_adaptive.ess(),
+        result_rs.ess()
     );
 }
 
@@ -191,18 +177,19 @@ fn test_adaptive_mixed_distributions() {
         .unwrap();
 
     // Check convergence
-    assert!(result.diagnostics.r_hat < 1.05);
+    assert!(result.r_hat() < 1.05);
 
     // Check all parameters were sampled
-    assert!(result.parameter_samples.samples.contains_key(&"prob".into_address()));
-    assert!(result.parameter_samples.samples.contains_key(&"rate".into_address()));
-    assert!(result.parameter_samples.samples.contains_key(&"mean".into_address()));
+    let all_samples = result.all_parameter_samples();
+    assert!(all_samples.contains_key(&"prob".into_address()));
+    assert!(all_samples.contains_key(&"rate".into_address()));
+    assert!(all_samples.contains_key(&"mean".into_address()));
 
     // Verify bounded parameters stay in bounds
-    let prob_samples = &result.parameter_samples.samples[&"prob".into_address()];
+    let prob_samples = result.get_parameter_samples_static("prob").unwrap();
     assert!(prob_samples.iter().all(|&p| p > 0.0 && p < 1.0));
 
-    let rate_samples = &result.parameter_samples.samples[&"rate".into_address()];
+    let rate_samples = result.get_parameter_samples_static("rate").unwrap();
     assert!(rate_samples.iter().all(|&r| r > 0.0));
 }
 
@@ -234,17 +221,17 @@ fn test_adaptive_adaptation_quality() {
 
     // Longer warmup should give better ESS or better acceptance rate
     // Note: ESS requires multiple chains, so we also check acceptance rate
-    let ess_improved = result_long.diagnostics.ess > result_short.diagnostics.ess * 1.1;
-    let acceptance_improved = (result_long.diagnostics.acceptance_rate - 0.234).abs()
-        < (result_short.diagnostics.acceptance_rate - 0.234).abs();
+    let ess_improved = result_long.ess() > result_short.ess() * 1.1;
+    let acceptance_improved =
+        (result_long.acceptance_rate() - 0.234).abs() < (result_short.acceptance_rate() - 0.234).abs();
 
     assert!(
         ess_improved || acceptance_improved,
         "Adaptation didn't improve: short ESS={:.1}, long ESS={:.1}, short acc={:.3}, long acc={:.3}",
-        result_short.diagnostics.ess,
-        result_long.diagnostics.ess,
-        result_short.diagnostics.acceptance_rate,
-        result_long.diagnostics.acceptance_rate
+        result_short.ess(),
+        result_long.ess(),
+        result_short.acceptance_rate(),
+        result_long.acceptance_rate()
     );
 }
 
@@ -285,17 +272,13 @@ fn test_adaptive_high_dimensional() {
         .unwrap();
 
     // Should still converge in high dimensions (allow slightly relaxed criteria)
-    assert!(
-        result.diagnostics.r_hat < 1.15,
-        "Failed to converge: R-hat = {}",
-        result.diagnostics.r_hat
-    );
+    assert!(result.r_hat() < 1.15, "Failed to converge: R-hat = {}", result.r_hat());
 
     // Should maintain some ESS (lower threshold for high dimensions)
     assert!(
-        result.diagnostics.ess > 10.0,
+        result.ess() > 10.0,
         "ESS too low in high dimensions: {:.1}",
-        result.diagnostics.ess
+        result.ess()
     );
 }
 
@@ -325,11 +308,11 @@ fn test_adaptive_numerical_stability() {
         .unwrap();
 
     // Should handle extreme scales
-    assert!(result.diagnostics.r_hat < 1.1);
+    assert!(result.r_hat() < 1.1);
 
     // Check parameters are at right scales
-    let small_samples = &result.parameter_samples.samples[&"small".into_address()];
-    let large_samples = &result.parameter_samples.samples[&"large".into_address()];
+    let small_samples = result.get_parameter_samples_static("small").unwrap();
+    let large_samples = result.get_parameter_samples_static("large").unwrap();
 
     let (_, small_var) = compute_stats(small_samples);
     let (_, large_var) = compute_stats(large_samples);
@@ -359,9 +342,9 @@ fn test_adaptive_acceptance_rate() {
 
     // Acceptance rate should be near optimal (0.234 ± 0.1)
     assert!(
-        (result.diagnostics.acceptance_rate - 0.234).abs() < 0.1,
+        (result.acceptance_rate() - 0.234).abs() < 0.1,
         "Acceptance rate {:.3} far from optimal 0.234",
-        result.diagnostics.acceptance_rate
+        result.acceptance_rate()
     );
 }
 
@@ -381,8 +364,8 @@ fn test_adaptive_reproducibility() {
     let result2 = sampler.sample(model, config).unwrap();
 
     // Results should be identical
-    assert_eq!(result1.samples.len(), result2.samples.len());
-    for (s1, s2) in result1.samples.iter().zip(result2.samples.iter()) {
+    assert_eq!(result1.samples().len(), result2.samples().len());
+    for (s1, s2) in result1.samples().iter().zip(result2.samples().iter()) {
         assert_relative_eq!(s1, s2, epsilon = 1e-10);
     }
 }

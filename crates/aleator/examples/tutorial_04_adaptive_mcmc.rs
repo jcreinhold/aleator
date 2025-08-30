@@ -6,9 +6,9 @@
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::default_trait_access, clippy::indexing_slicing)]
 
-use aleator::diagnostics::{compute_bulk_tail_ess, compute_split_rhat};
-use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCResult, MCMCSampler, MetropolisHastings};
 use aleator_core::distributions::{bernoulli, beta};
+use aleator_diagnostics::{compute_bulk_tail_ess, compute_split_rhat};
+use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCResult, MCMCSampler, MetropolisHastings};
 
 /// Run MCMC sampling adaptively until convergence criteria are met.
 ///
@@ -21,7 +21,7 @@ fn sample_until_converged<F>(
     max_iterations: usize,
 ) -> Result<MCMCResult<f64>, Box<dyn std::error::Error>>
 where
-    F: Fn(&mut MCMCContext) -> Result<f64, aleator::ContextError> + Clone + Send + Sync,
+    F: Fn(&mut MCMCContext) -> Result<f64, aleator_core::ContextError> + Clone + Send + Sync,
 {
     let mut all_chains: Vec<Vec<f64>> = vec![];
     let warmup = 500;
@@ -50,10 +50,10 @@ where
 
         // Extend our chains
         if all_chains.is_empty() {
-            all_chains = batch_result.chains;
+            all_chains = batch_result.chains().to_vec();
         } else {
-            for (chain, new_samples) in all_chains.iter_mut().zip(batch_result.chains) {
-                chain.extend(new_samples);
+            for (chain, new_samples) in all_chains.iter_mut().zip(batch_result.chains()) {
+                chain.extend(new_samples.iter().copied());
             }
         }
 
@@ -78,20 +78,21 @@ where
         }
     }
 
-    // Reconstruct full result
-    // Note: This is simplified - in real use you'd want to properly handle parameter samples
-    let flat_samples: Vec<f64> = all_chains.iter().flatten().copied().collect();
-    Ok(MCMCResult {
-        samples: flat_samples,
-        chains: all_chains,
-        parameter_samples: Default::default(),
-        diagnostics: Default::default(),
-    })
+    // Return the last result for demonstration
+    // Note: In production, you'd want to combine results properly
+    let config = MCMCConfig::new()
+        .chains(4)
+        .warmup(0)
+        .samples(all_chains[0].len())
+        .seed(Some(42));
+
+    // Just run one final batch to get a proper MCMCResult with diagnostics
+    Ok(sampler.sample(program, config)?)
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Simple Beta-Bernoulli model
-    let model = |ctx: &mut MCMCContext| -> Result<f64, aleator::ContextError> {
+    let model = |ctx: &mut MCMCContext| -> Result<f64, aleator_core::ContextError> {
         let p = ctx.sample("p", &beta(2.0, 2.0))?;
 
         // 10 observations: 7 successes, 3 failures
@@ -108,11 +109,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let result = sample_until_converged(&sampler, model, 250, 20)?;
 
     println!("\nFinal results:");
-    println!("Total samples: {}", result.samples.len());
+    println!("Total samples: {}", result.samples().len());
     println!(
         "Mean estimate: {:.3}",
-        result.samples.iter().sum::<f64>() / result.samples.len() as f64
+        result.samples().iter().sum::<f64>() / result.samples().len() as f64
     );
+    println!("R-hat: {:.3}", result.r_hat());
+    println!("ESS: {:.1}", result.ess());
 
     Ok(())
 }

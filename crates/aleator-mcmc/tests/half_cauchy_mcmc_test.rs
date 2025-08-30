@@ -39,15 +39,15 @@ fn test_half_cauchy_scale_estimation() {
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 
     // Check we got the right number of samples
-    assert_eq!(result.samples.len(), 2000); // 2 chains × 1000 samples
+    assert_eq!(result.samples().len(), 2000); // 2 chains × 1000 samples
 
     // All std_dev samples should be positive
-    for &sample in &result.samples {
+    for &sample in result.samples() {
         assert!(sample > 0.0, "Standard deviation must be positive");
     }
 
     // The posterior should concentrate around the empirical std dev
-    let posterior_mean = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
+    let posterior_mean = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
 
     // Calculate empirical standard deviation of the data
     let data = [1.5, -2.8, 3.2, -1.3, 2.7, -3.9, 1.4, -0.8];
@@ -87,22 +87,22 @@ fn test_half_cauchy_hierarchical_model() {
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 
     // Check basic properties
-    assert_eq!(result.samples.len(), 1000); // 2 chains × 500 samples
+    assert_eq!(result.samples().len(), 1000); // 2 chains × 500 samples
 
     // All samples should be positive
-    for &sample in &result.samples {
+    for &sample in result.samples() {
         assert!(sample > 0.0, "Standard deviation must be positive");
     }
 
     // Check convergence
     assert!(
-        result.diagnostics.r_hat < 1.2,
+        result.r_hat() < 1.2,
         "R-hat {} indicates poor convergence",
-        result.diagnostics.r_hat
+        result.r_hat()
     );
 
     // Check that posterior is reasonable
-    let posterior_mean = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
+    let posterior_mean = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
     assert!(
         posterior_mean > 0.5 && posterior_mean < 5.0,
         "Posterior mean {posterior_mean} should be reasonable"
@@ -133,7 +133,7 @@ fn test_half_cauchy_robustness() {
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 
     // HalfCauchy prior should allow for larger scale values to accommodate the outlier
-    let posterior_mean = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
+    let posterior_mean = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
 
     // With the outlier, the scale should be pulled higher
     assert!(
@@ -142,7 +142,7 @@ fn test_half_cauchy_robustness() {
     );
 
     // Check for heavy tail behavior - some samples should be quite large
-    let max_sample = result.samples.iter().fold(0.0f64, |a, &b| a.max(b));
+    let max_sample = result.samples().iter().fold(0.0f64, |a, &b| a.max(b));
     assert!(max_sample > 5.0, "Max sample {max_sample} shows heavy-tail behavior");
 }
 
@@ -166,7 +166,7 @@ fn test_half_cauchy_mcmc_stability() {
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 
     // All samples should be positive and finite
-    for &sample in &result.samples {
+    for &sample in result.samples() {
         assert!(
             sample > 0.0 && sample.is_finite(),
             "Sample {sample} must be positive and finite"
@@ -174,7 +174,7 @@ fn test_half_cauchy_mcmc_stability() {
     }
 
     // Samples should be concentrated near small values
-    let mean = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
+    let mean = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
     assert!(mean < 1.0, "Mean {mean} should be small with small-scale prior");
 }
 
@@ -209,12 +209,12 @@ fn test_half_cauchy_complex_hierarchy() {
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 
     // All samples should be positive
-    for &sample in &result.samples {
+    for &sample in result.samples() {
         assert!(sample > 0.0, "Standard deviation must be positive");
     }
 
     // Check that parameter has reasonable posterior
-    let posterior_mean = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
+    let posterior_mean = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
 
     assert!(
         posterior_mean > 0.5 && posterior_mean < 3.0,
@@ -223,8 +223,8 @@ fn test_half_cauchy_complex_hierarchy() {
 
     // Check convergence
     assert!(
-        result.diagnostics.r_hat < 1.2,
+        result.r_hat() < 1.2,
         "R-hat {} indicates poor convergence",
-        result.diagnostics.r_hat
+        result.r_hat()
     );
 }

@@ -111,10 +111,10 @@ fn test_gamma_exponential_conjugate() {
 
     println!("Gamma-Exponential Results:");
     println!("  Data sum: {data_sum:.2}");
-    assert_close(mean(&result.samples), true_mean, 0.1, "Mean");
-    assert_close(variance(&result.samples), true_var, 0.1, "Variance");
-    println!("  R-hat: {:.4}", result.diagnostics.r_hat);
-    println!("  ESS: {:.0}", result.diagnostics.ess);
+    assert_close(mean(result.samples()), true_mean, 0.1, "Mean");
+    assert_close(variance(result.samples()), true_var, 0.1, "Variance");
+    println!("  R-hat: {:.4}", result.r_hat());
+    println!("  ESS: {:.0}", result.ess());
 }
 
 /// Test 2: Normal-Normal with Known Variance (Multiple Observations)
@@ -160,8 +160,8 @@ fn test_normal_normal_multiple_observations() {
 
     println!("Normal-Normal Results:");
     println!("  Data mean: {data_mean:.4}");
-    assert_close(mean(&result.samples), posterior_mean, 0.02, "Mean");
-    assert_close(variance(&result.samples), posterior_variance, 0.02, "Variance");
+    assert_close(mean(result.samples()), posterior_mean, 0.02, "Mean");
+    assert_close(variance(result.samples()), posterior_variance, 0.02, "Variance");
 }
 
 /// Test 3: Beta-Binomial Conjugate (Large Sample)
@@ -207,8 +207,8 @@ fn test_beta_binomial_large_sample() {
     let true_var = (alpha * beta_param) / denominator;
 
     println!("Beta-Binomial Results:");
-    assert_close(mean(&result.samples), true_mean, 0.005, "Mean");
-    assert_close(variance(&result.samples), true_var, 0.0005, "Variance");
+    assert_close(mean(result.samples()), true_mean, 0.005, "Mean");
+    assert_close(variance(result.samples()), true_var, 0.0005, "Variance");
 }
 
 // ============================================================================
@@ -254,15 +254,15 @@ fn test_near_boundary_beta() {
     let true_var = (alpha * beta_param) / denominator;
 
     println!("Near-Boundary Beta Results:");
-    assert_close(mean(&result.samples), true_mean, 0.01, "Mean");
-    assert_close(variance(&result.samples), true_var, 0.002, "Variance");
+    assert_close(mean(result.samples()), true_mean, 0.01, "Mean");
+    assert_close(variance(result.samples()), true_var, 0.002, "Variance");
 
     // Check that we handle values near 1 correctly
-    let near_one = result.samples.iter().filter(|&&x| x > 0.95).count();
+    let near_one = result.samples().iter().filter(|&&x| x > 0.95).count();
     println!(
         "  Samples > 0.95: {} ({:.1}%)",
         near_one,
-        100.0 * near_one as f64 / result.samples.len() as f64
+        100.0 * near_one as f64 / result.samples().len() as f64
     );
 }
 
@@ -310,8 +310,8 @@ fn test_exponential_exponential_conjugate() {
 
     println!("Exponential-Exponential Results:");
     println!("  Data sum: {data_sum:.2}");
-    assert_close(mean(&result.samples), true_mean, 0.05, "Mean");
-    assert_close(variance(&result.samples), true_var, 0.05, "Variance");
+    assert_close(mean(result.samples()), true_mean, 0.05, "Mean");
+    assert_close(variance(result.samples()), true_var, 0.05, "Variance");
 }
 
 // ============================================================================
@@ -352,15 +352,11 @@ fn test_independent_multiparameter() {
     // Posterior mean: (0×1 + 1.5×4)/5 = 6/5 = 1.2
 
     println!("Multi-Parameter Results (theta1):");
-    assert_close(mean(&result.samples), 1.2, 0.05, "Theta1 Mean");
-    assert_close(variance(&result.samples), 0.2, 0.05, "Theta1 Variance");
+    assert_close(mean(result.samples()), 1.2, 0.05, "Theta1 Mean");
+    assert_close(variance(result.samples()), 0.2, 0.05, "Theta1 Variance");
 
     // Verify all parameters are being updated via parameter_samples
-    if let Some(theta2_samples) = result
-        .parameter_samples
-        .samples
-        .get(&aleator_core::IntoAddress::into_address("theta2"))
-    {
+    if let Some(theta2_samples) = result.get_parameter_samples_static("theta2") {
         // For theta2: Prior N(5,4), Obs N(theta2, 1) = 4.0
         // Posterior precision: 1/4 + 1/1 = 0.25 + 1 = 1.25
         // Posterior variance: 1/1.25 = 0.8
@@ -403,13 +399,13 @@ fn test_correlated_parameters() {
     // implies beta ≈ 1.5
 
     println!("Correlated Parameters Results:");
-    println!("  Alpha mean: {:.3}", mean(&result.samples));
-    println!("  Alpha std: {:.3}", std_dev(&result.samples));
+    println!("  Alpha mean: {:.3}", mean(result.samples()));
+    println!("  Alpha std: {:.3}", std_dev(result.samples()));
 
     // Alpha should be pulled toward 0.5 by its individual observation
     // but also constrained by alpha + beta ≈ 2
     assert!(
-        mean(&result.samples) > 0.3 && mean(&result.samples) < 0.8,
+        mean(result.samples()) > 0.3 && mean(result.samples()) < 0.8,
         "Alpha should be between 0.3 and 0.8"
     );
 }
@@ -449,8 +445,8 @@ fn test_simple_hierarchical() {
     let result = mcmc.sample(model, config).unwrap();
 
     println!("Hierarchical Model Results:");
-    println!("  Global mean estimate: {:.3}", mean(&result.samples));
-    println!("  Global mean std: {:.3}", std_dev(&result.samples));
+    println!("  Global mean estimate: {:.3}", mean(result.samples()));
+    println!("  Global mean std: {:.3}", std_dev(result.samples()));
 
     // The global mean should be pulled toward the average of all observations
     let all_obs = [1.2, 1.5, 0.8, 0.6];
@@ -458,7 +454,7 @@ fn test_simple_hierarchical() {
 
     // With hierarchical structure, mu should be near the overall mean
     assert!(
-        (mean(&result.samples) - obs_mean).abs() < 0.5,
+        (mean(result.samples()) - obs_mean).abs() < 0.5,
         "Global mean should be near {obs_mean:.2}"
     );
 }
@@ -491,8 +487,8 @@ fn test_wide_prior_narrow_likelihood() {
 
     // With such narrow likelihood, posterior should be very close to observation
     println!("Wide Prior Results:");
-    assert_close(mean(&result.samples), 5.0, 0.01, "Mean");
-    assert!(std_dev(&result.samples) < 0.02, "Should have very narrow posterior");
+    assert_close(mean(result.samples()), 5.0, 0.01, "Mean");
+    assert!(std_dev(result.samples()) < 0.02, "Should have very narrow posterior");
 }
 
 /// Test 10: Mixture Component Identification
@@ -530,13 +526,13 @@ fn test_mixture_component() {
     println!("Mixture Component Results:");
     println!(
         "  Mixture weight p: {:.3} ± {:.3}",
-        mean(&result.samples),
-        std_dev(&result.samples)
+        mean(result.samples()),
+        std_dev(result.samples())
     );
 
     // With balanced observations from each component, p should be near 0.5
     assert!(
-        (mean(&result.samples) - 0.5).abs() < 0.15,
+        (mean(result.samples()) - 0.5).abs() < 0.15,
         "Mixture weight should be near 0.5 for balanced components"
     );
 }
@@ -570,17 +566,17 @@ fn test_rhat_diagnostic() {
     let result = mcmc.sample(model, config).unwrap();
 
     println!("R-hat Diagnostic Results:");
-    println!("  R-hat: {:.4}", result.diagnostics.r_hat);
-    println!("  ESS: {:.0}", result.diagnostics.ess);
-    println!("  Mean: {:.3}", mean(&result.samples));
+    println!("  R-hat: {:.4}", result.r_hat());
+    println!("  ESS: {:.0}", result.ess());
+    println!("  Mean: {:.3}", mean(result.samples()));
 
     // Well-converged chains should have R-hat < 1.1
-    assert!(result.diagnostics.r_hat < 1.1, "R-hat should indicate convergence");
+    assert!(result.r_hat() < 1.1, "R-hat should indicate convergence");
 
     // ESS should be reasonable fraction of total samples
     let total_samples = 4 * 1000; // chains * samples
     assert!(
-        result.diagnostics.ess > f64::from(total_samples) * 0.1,
+        result.ess() > f64::from(total_samples) * 0.1,
         "ESS should be at least 10% of total samples"
     );
 }
@@ -607,12 +603,12 @@ fn test_acceptance_rate_scaling() {
         let config = MCMCConfig::new().chains(1).warmup(500).samples(1000).seed(Some(808));
 
         let result = mcmc.sample(model, config.clone()).unwrap();
-        acceptance_rates.push(result.diagnostics.acceptance_rate);
+        acceptance_rates.push(result.acceptance_rate());
 
         println!(
             "  Step size {:.2}: acceptance rate {:.2}%",
             step_size,
-            result.diagnostics.acceptance_rate * 100.0
+            result.acceptance_rate() * 100.0
         );
     }
 

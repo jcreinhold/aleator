@@ -83,7 +83,7 @@ fn bench_continuous_baseline(c: &mut Criterion) {
             let config = MCMCConfig::new().chains(1).warmup(100).samples(500).seed(Some(42));
 
             let result = mcmc.sample(model, config).unwrap();
-            black_box(result.samples.len())
+            black_box(result.samples().len())
         });
     });
 
@@ -129,7 +129,7 @@ fn bench_bernoulli_exact_vs_proposal(c: &mut Criterion) {
             let config = MCMCConfig::new().chains(2).warmup(200).samples(1000).seed(Some(42));
 
             let result = mcmc.sample(exact_model, config).unwrap();
-            black_box((result.samples.len(), result.diagnostics.r_hat))
+            black_box((result.samples().len(), result.r_hat()))
         });
     });
 
@@ -139,7 +139,7 @@ fn bench_bernoulli_exact_vs_proposal(c: &mut Criterion) {
             let config = MCMCConfig::new().chains(2).warmup(200).samples(1000).seed(Some(42));
 
             let result = mcmc.sample(proposal_model, config).unwrap();
-            black_box((result.samples.len(), result.diagnostics.r_hat))
+            black_box((result.samples().len(), result.r_hat()))
         });
     });
 
@@ -179,7 +179,7 @@ fn bench_mixed_model(c: &mut Criterion) {
             let config = MCMCConfig::new().chains(2).warmup(200).samples(800).seed(Some(42));
 
             let result = mcmc.sample(model, config).unwrap();
-            black_box((result.samples.len(), result.diagnostics.r_hat, result.diagnostics.ess))
+            black_box((result.samples().len(), result.r_hat(), result.ess()))
         });
     });
 

@@ -52,7 +52,7 @@ fn test_normal_normal_conjugate() {
     let result = mcmc.sample(model, config).unwrap();
 
     // Verify posterior mean
-    let empirical_mean = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
+    let empirical_mean = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
     let true_mean = 2.4;
     assert!(
         (empirical_mean - true_mean).abs() < 0.2,
@@ -61,11 +61,11 @@ fn test_normal_normal_conjugate() {
 
     // Verify posterior variance
     let empirical_var = result
-        .samples
+        .samples()
         .iter()
         .map(|&x| (x - empirical_mean).powi(2))
         .sum::<f64>()
-        / result.samples.len() as f64;
+        / result.samples().len() as f64;
     let true_var = 0.8;
 
     // Allow more tolerance for variance due to MCMC autocorrelation
@@ -111,16 +111,16 @@ fn test_beta_bernoulli_conjugate() {
     let result = mcmc.sample(model, config).unwrap();
 
     // Verify posterior mean
-    let empirical_mean = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
+    let empirical_mean = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
     let true_mean = 0.625;
 
     // Debug output
     println!("Beta-Bernoulli test diagnostics:");
     println!("  Empirical mean: {empirical_mean:.6}");
     println!("  True mean: {true_mean:.6}");
-    println!("  R-hat: {:.4}", result.diagnostics.r_hat);
-    println!("  ESS: {:.0}", result.diagnostics.ess);
-    println!("  Acceptance rate: {:.2}%", result.diagnostics.acceptance_rate * 100.0);
+    println!("  R-hat: {:.4}", result.r_hat());
+    println!("  ESS: {:.0}", result.ess());
+    println!("  Acceptance rate: {:.2}%", result.acceptance_rate() * 100.0);
 
     assert!(
         (empirical_mean - true_mean).abs() < 0.05,
@@ -129,11 +129,11 @@ fn test_beta_bernoulli_conjugate() {
 
     // Verify posterior variance
     let empirical_var = result
-        .samples
+        .samples()
         .iter()
         .map(|&x| (x - empirical_mean).powi(2))
         .sum::<f64>()
-        / result.samples.len() as f64;
+        / result.samples().len() as f64;
     let true_var = 0.0260;
 
     // Beta distribution has low autocorrelation in MCMC
@@ -188,7 +188,7 @@ fn test_multiparameter_independent_normals() {
     let result = mcmc.sample(model, config).unwrap();
 
     // Verify theta1 posterior (this is what gets returned)
-    let empirical_mean = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
+    let empirical_mean = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
     let true_mean = 0.8;
     assert!(
         (empirical_mean - true_mean).abs() < 0.05,
@@ -224,10 +224,10 @@ fn test_parameter_update_verification() {
     let result = mcmc.sample(model, config).unwrap();
 
     // Verify we got samples
-    assert_eq!(result.samples.len(), 2000);
+    assert_eq!(result.samples().len(), 2000);
 
     // Verify reasonable acceptance rate (not too high or low)
-    let acceptance_rate = result.diagnostics.acceptance_rate;
+    let acceptance_rate = result.acceptance_rate();
     assert!(
         acceptance_rate > 0.1 && acceptance_rate < 0.7,
         "Overall acceptance rate should be reasonable: {acceptance_rate}"

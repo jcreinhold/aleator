@@ -6,6 +6,7 @@ use fxhash::FxHashMap;
 
 /// Result of inference containing samples and metadata.
 #[derive(Debug, Clone)]
+#[allow(dead_code)] // Legacy result type, replaced by MCMCResult
 pub struct InferenceResult<T> {
     /// Collected samples from the program.
     pub samples: Vec<T>,
@@ -34,6 +35,7 @@ impl<T> InferenceResult<T> {
 
 /// Diagnostics information for inference algorithms.
 #[derive(Debug, Clone, Default)]
+#[allow(dead_code)] // Legacy diagnostics type, replaced by ChainDiagnostics
 pub struct InferenceDiagnostics {
     /// Acceptance rate for MCMC algorithms.
     pub acceptance_rate: Option<f64>,

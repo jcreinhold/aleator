@@ -13,7 +13,7 @@
 #![allow(clippy::unwrap_used)]
 
 use aleator_core::distributions::{bernoulli, beta, gamma, normal, uniform};
-use aleator_mcmc::{InitMethod, MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
+use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use std::time::Instant;
 
 // ==============================================================================
@@ -55,7 +55,7 @@ fn test_adaptation_stops_at_50_percent_warmup() {
     // 1. "Dual averaging adaptation progress" messages stop at 400 (last one before 500)
     // 2. "Finalized step size after adaptation period (50% of warmup)" at iteration 499
 
-    assert!(!result.samples.is_empty());
+    assert!(!result.samples().is_empty());
 }
 
 /// Test that step sizes remain stable after adaptation stops.
@@ -81,15 +81,11 @@ fn test_step_sizes_stable_after_adaptation() {
     let result = mcmc.sample(model, config).unwrap();
 
     // Verify we got samples
-    assert_eq!(result.samples.len(), 200 * 2); // 200 samples × 2 chains
+    assert_eq!(result.samples().len(), 200 * 2); // 200 samples × 2 chains
 
     // Check that we got reasonable mixing (R-hat < 1.2 is acceptable for this test)
     // The point is to verify adaptation stops, not perfect convergence
-    assert!(
-        result.diagnostics.r_hat < 1.2,
-        "R-hat should be reasonable: {}",
-        result.diagnostics.r_hat
-    );
+    assert!(result.r_hat() < 1.2, "R-hat should be reasonable: {}", result.r_hat());
 }
 
 /// Test edge case: very short warmup period.
@@ -110,7 +106,7 @@ fn test_short_warmup_adaptation() {
 
     // Should still work correctly even with very short adaptation
     let result = mcmc.sample(model, config).unwrap();
-    assert_eq!(result.samples.len(), 50);
+    assert_eq!(result.samples().len(), 50);
 }
 
 /// Test that adaptation schedule works correctly with multiple parameters.
@@ -142,11 +138,7 @@ fn test_adaptation_schedule_multiparameter() {
 
     // With proper adaptation schedule, should achieve reasonable mixing
     // (R-hat < 1.5 is acceptable for this challenging multiparameter model)
-    assert!(
-        result.diagnostics.r_hat < 1.5,
-        "R-hat should be reasonable: {}",
-        result.diagnostics.r_hat
-    );
+    assert!(result.r_hat() < 1.5, "R-hat should be reasonable: {}", result.r_hat());
 }
 
 // ==============================================================================
@@ -228,18 +220,15 @@ fn test_chain_randomization() {
 
     // Check R-hat indicates convergence
     println!("\nConvergence diagnostics:");
-    println!("  R-hat: {:.4}", result.diagnostics.r_hat);
-    println!("  ESS: {:.0}", result.diagnostics.ess);
-    println!(
-        "  Mean acceptance rate: {:.2}%",
-        result.diagnostics.acceptance_rate * 100.0
-    );
+    println!("  R-hat: {:.4}", result.r_hat());
+    println!("  ESS: {:.0}", result.ess());
+    println!("  Mean acceptance rate: {:.2}%", result.acceptance_rate() * 100.0);
 
     // Allow slightly higher R-hat for this test since we're mainly testing randomization
     assert!(
-        result.diagnostics.r_hat < 1.5,
+        result.r_hat() < 1.5,
         "Chains did not converge (R-hat = {})",
-        result.diagnostics.r_hat
+        result.r_hat()
     );
 }
 
@@ -309,7 +298,7 @@ fn test_from_prior_initialization() {
         .chains(4)
         .warmup(100)
         .samples(100)
-        .init_method(InitMethod::FromPrior)
+        .init_from_prior()
         .seed(Some(12345));
 
     let result = mcmc.sample(model, config).unwrap();
@@ -342,7 +331,7 @@ fn test_fixed_initialization() {
         .chains(2)
         .warmup(50)
         .samples(50)
-        .init_method(InitMethod::Fixed(fixed_value))
+        .init_at_value(fixed_value)
         .seed(Some(42));
 
     let result = mcmc.sample(model, config).unwrap();
@@ -375,7 +364,7 @@ fn test_dispersed_initialization() {
         .chains(4)
         .warmup(100)
         .samples(100)
-        .init_method(InitMethod::Dispersed { center, scale })
+        .init_dispersed(center, scale)
         .seed(Some(9999));
 
     let result = mcmc.sample(model, config).unwrap();
@@ -405,7 +394,7 @@ fn test_initialization_respects_bounds() {
         .chains(2)
         .warmup(50)
         .samples(100)
-        .init_method(InitMethod::Fixed(2.0)) // Out of bounds for Beta/Uniform
+        .init_at_value(2.0) // Out of bounds for Beta/Uniform
         .seed(Some(777));
 
     let result = mcmc.sample(model, config).unwrap();
@@ -442,7 +431,7 @@ fn test_positive_distribution_initialization() {
         .chains(2)
         .warmup(50)
         .samples(100)
-        .init_method(InitMethod::Fixed(-1.0)) // Negative value for Gamma
+        .init_at_value(-1.0) // Negative value for Gamma
         .seed(Some(888));
 
     let result = mcmc.sample(model, config).unwrap();
@@ -472,10 +461,7 @@ fn test_dispersed_initialization_variations() {
         .chains(4)
         .warmup(200)
         .samples(200)
-        .init_method(InitMethod::Dispersed {
-            center: -10.0,
-            scale: 3.0,
-        })
+        .init_dispersed(-10.0, 3.0)
         .seed(Some(555));
 
     let result = mcmc.sample(model, config).unwrap();
@@ -517,14 +503,14 @@ fn test_parallel_chains_different_seeds() {
     let result = mcmc.sample(model, config).unwrap();
 
     // Verify we got the right number of total samples
-    assert_eq!(result.samples.len(), 400); // 4 chains × 100 samples
+    assert_eq!(result.samples().len(), 400); // 4 chains × 100 samples
 
     // Extract per-chain results
-    assert_eq!(result.chains.len(), 4);
+    assert_eq!(result.chains().len(), 4);
 
     // Verify chains are different (they should have different means due to different seeds)
     let chain_means: Vec<f64> = result
-        .chains
+        .chains()
         .iter()
         .map(|chain| chain.iter().sum::<f64>() / chain.len() as f64)
         .collect();
@@ -539,7 +525,7 @@ fn test_parallel_chains_different_seeds() {
     );
 
     // Verify diagnostics were computed
-    assert!(result.diagnostics.r_hat > 0.0);
+    assert!(result.r_hat() > 0.0);
 }
 
 /// Test performance improvement from parallel chains.
@@ -614,13 +600,13 @@ fn test_parallel_chains_correctness() {
 
     // Verify convergence
     assert!(
-        result.diagnostics.r_hat < 1.1,
+        result.r_hat() < 1.1,
         "R-hat should indicate convergence: {}",
-        result.diagnostics.r_hat
+        result.r_hat()
     );
 
     // Verify posterior mean (should be close to 9/14 ≈ 0.643)
-    let mean = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
+    let mean = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
     assert!(
         (mean - 0.643).abs() < 0.05,
         "Posterior mean should be close to 0.643, got {mean}"
@@ -643,9 +629,9 @@ fn test_parallel_chains_progress() {
     let result = mcmc.sample(model, config).unwrap();
 
     // Just verify it completes successfully
-    assert_eq!(result.samples.len(), 4000);
+    assert_eq!(result.samples().len(), 4000);
     println!(
         "Completed with acceptance rate: {:.1}%",
-        result.diagnostics.acceptance_rate * 100.0
+        result.acceptance_rate() * 100.0
     );
 }

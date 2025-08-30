@@ -45,13 +45,13 @@ fn test_bernoulli_exact_sampling() {
 
     // With 10 successes and Beta(1,1) prior, posterior is Beta(11, 1)
     // E[z] = E[E[z|p]] = E[p] = 11/12 ≈ 0.917
-    let mean_z = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
+    let mean_z = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
     println!("Mean z: {}, Expected: {}", mean_z, 11.0 / 12.0);
     println!(
         "First 20 samples: {:?}",
-        result.samples.iter().take(20).collect::<Vec<_>>()
+        result.samples().iter().take(20).collect::<Vec<_>>()
     );
-    println!("Acceptance rate: {}", result.diagnostics.acceptance_rate);
+    println!("Acceptance rate: {}", result.acceptance_rate());
 
     // The test might be too sensitive - with strong evidence z should be mostly 1
     assert!(mean_z > 0.85); // Just check it's high
@@ -60,9 +60,9 @@ fn test_bernoulli_exact_sampling() {
     // With fixed step sizes, acceptance rates may differ from theoretical optima
     // The key requirement is that the algorithm produces correct samples, not specific acceptance rates
     assert!(
-        result.diagnostics.acceptance_rate > 0.3,
+        result.acceptance_rate() > 0.3,
         "Acceptance rate {:.2}% is too low - chain may not be mixing",
-        result.diagnostics.acceptance_rate * 100.0
+        result.acceptance_rate() * 100.0
     );
     // Remove upper bound check - high acceptance rates are fine with fixed step sizes
 }
@@ -105,7 +105,7 @@ fn test_categorical_exact_sampling() {
     // Data point 0.5 is closest to component 1 (mean=0)
     // So most samples should be z=1
     let mode = result
-        .samples
+        .samples()
         .iter()
         .map(|&x| x as usize)
         .fold(vec![0; 3], |mut acc, z| {
@@ -135,18 +135,15 @@ fn test_categorical_fallback_to_proposals() {
 
     let result = mcmc.sample(program, config).unwrap();
 
-    eprintln!(
-        "Categorical test: acceptance_rate = {}",
-        result.diagnostics.acceptance_rate
-    );
+    eprintln!("Categorical test: acceptance_rate = {}", result.acceptance_rate());
 
     // With uniform proposals over 20 categories, acceptance rate should be ~1/20 = 0.05
     // It will be higher due to adaptation, but should be well below the 95%+ of exact sampling
     // After fixing observation double-counting, acceptance is slightly higher but still reasonable
     assert!(
-        result.diagnostics.acceptance_rate < 0.6,
+        result.acceptance_rate() < 0.6,
         "Acceptance rate {} should be < 0.6",
-        result.diagnostics.acceptance_rate
+        result.acceptance_rate()
     );
 }
 
@@ -177,7 +174,7 @@ fn test_mixed_discrete_continuous() {
 
     // With observation y=2.0 and prior P(indicator=1)=0.7,
     // posterior should favor indicator=1 (positive mu), but this is a challenging inference problem
-    let mean_indicator = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
+    let mean_indicator = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
     println!("Mean indicator: {mean_indicator}, Expected: > 0.7");
     // Relax expectation for this complex model
     assert!(mean_indicator > 0.5, "Mean indicator should be above prior mean of 0.5");
@@ -202,20 +199,20 @@ fn test_collapsed_sampling_properties() {
     let result = mcmc.sample(program, config).unwrap();
 
     // Expected value for Bernoulli(0.7) is 0.7
-    let mean_x = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
+    let mean_x = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
     println!("Mean x: {mean_x}, Expected: 0.7");
     println!(
         "First 20 samples: {:?}",
-        result.samples.iter().take(20).collect::<Vec<_>>()
+        result.samples().iter().take(20).collect::<Vec<_>>()
     );
-    println!("Acceptance rate: {}", result.diagnostics.acceptance_rate);
+    println!("Acceptance rate: {}", result.acceptance_rate());
     assert_relative_eq!(mean_x, 0.7, epsilon = 0.02);
 
     // For exact sampling of Bernoulli, acceptance rate should be 100%
     assert!(
-        result.diagnostics.acceptance_rate > 0.99,
+        result.acceptance_rate() > 0.99,
         "Acceptance rate {} is too low for exact sampling",
-        result.diagnostics.acceptance_rate
+        result.acceptance_rate()
     );
 }
 
@@ -249,22 +246,18 @@ fn test_exact_sampling_joint_distribution() {
 
     // With observed count=2 out of 3, posterior for alpha should be around 2/3
     // Allow more tolerance for this complex hierarchical model
-    let mean_alpha = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
+    let mean_alpha = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
     println!("Mean alpha: {}, Expected: {}", mean_alpha, 2.0 / 3.0);
-    println!("R-hat: {}", result.diagnostics.r_hat);
-    println!("ESS: {}", result.diagnostics.ess);
+    println!("R-hat: {}", result.r_hat());
+    println!("ESS: {}", result.ess());
     assert_relative_eq!(mean_alpha, 2.0 / 3.0, epsilon = 0.25);
 
     // Check convergence - may need more samples for this complex model
-    assert!(
-        result.diagnostics.r_hat < 1.2,
-        "R-hat {} is too high",
-        result.diagnostics.r_hat
-    );
+    assert!(result.r_hat() < 1.2, "R-hat {} is too high", result.r_hat());
     // Relax ESS requirement for this complex hierarchical model
     assert!(
-        result.diagnostics.ess > 100.0,
+        result.ess() > 100.0,
         "ESS {} is too low - chain may not be mixing well",
-        result.diagnostics.ess
+        result.ess()
     );
 }

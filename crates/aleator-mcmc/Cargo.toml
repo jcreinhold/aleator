@@ -39,10 +39,6 @@ name = "bench_addressing"
 
 [[bench]]
 harness = false
-name = "bench_mcmc_unified"
-
-[[bench]]
-harness = false
 name = "bench_mcmc_integration"
 
 [[bench]]
@@ -59,11 +55,11 @@ name = "bench_collapsed_sampling"
 
 [[bench]]
 harness = false
-name = "bench_discrete_support_optimization"
+name = "bench_mcmc_adaptive"
 
 [[bench]]
 harness = false
-name = "bench_mcmc_adaptive"
+name = "bench_core_primitives"
 
 # machete doesn't understand that tracy will be directly called when the macros are expanded.
 [package.metadata.cargo-machete]

@@ -77,11 +77,11 @@ fn test_mcmc_basic() {
         .unwrap();
 
     // Check we got the right number of samples (2 chains × 200 samples each)
-    assert_eq!(result.samples.len(), 400);
+    assert_eq!(result.samples().len(), 400);
 
     // Check diagnostics
-    assert!(result.diagnostics.r_hat > 0.0);
-    assert!(result.diagnostics.ess > 0.0);
+    assert!(result.r_hat() > 0.0);
+    assert!(result.ess() > 0.0);
 }
 
 #[test]
@@ -103,7 +103,7 @@ fn test_mcmc_with_observation() {
 
     // With prior N(0, 2) and observation N(theta, 1) = 2,
     // the posterior should be approximately N(1.6, sqrt(0.8))
-    let mean = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
+    let mean = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
     assert_relative_eq!(mean, 1.6, epsilon = 0.15);
 }
 

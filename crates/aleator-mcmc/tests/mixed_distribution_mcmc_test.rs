@@ -33,20 +33,20 @@ fn test_mixed_bernoulli_normal_model() {
 
     let result = mcmc.sample(model, config).unwrap();
 
-    println!("Got {} samples", result.samples.len());
-    println!("Acceptance rate: {:.1}%", result.diagnostics.acceptance_rate * 100.0);
+    println!("Got {} samples", result.samples().len());
+    println!("Acceptance rate: {:.1}%", result.acceptance_rate() * 100.0);
 
     // Check we got the right number of samples
-    assert_eq!(result.samples.len(), 5000);
+    assert_eq!(result.samples().len(), 5000);
 
     // Mean should be close to 1.0 since observations point to positive regime
-    let mean = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
+    let mean = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
     assert!(mean > 0.8, "Should mostly sample is_positive=1, got mean {mean}");
 
     // Mixed discrete/continuous models are challenging for simple MH
     // The Bernoulli flip causes large jumps in the conditional Normal mean (-5 to +5)
     // which leads to low acceptance rates. This is expected behavior.
-    let acceptance_rate = result.diagnostics.acceptance_rate;
+    let acceptance_rate = result.acceptance_rate();
     assert!(acceptance_rate > 0.01, "Acceptance rate too low: {acceptance_rate}");
     assert!(acceptance_rate < 0.95, "Acceptance rate too high: {acceptance_rate}");
 }

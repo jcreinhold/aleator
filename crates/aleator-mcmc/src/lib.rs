@@ -43,7 +43,10 @@ mod sampling;
 
 // Public API - minimal surface area for maximum functionality
 pub use api::{InferenceError, MCMCConfig, MCMCResult, MCMCSampler};
-pub use sampling::MetropolisHastings;
+pub use sampling::{MCMCContext, MetropolisHastings};
+
+// Re-export types referenced by public methods
+pub use api::result::ParameterMetadata;
 
 // Re-export core types for convenience
 pub use aleator_core::{Address, ContextError, IntoAddress, Program, auto};
@@ -54,7 +57,7 @@ pub use aleator_core::{Address, ContextError, IntoAddress, Program, auto};
 /// use aleator_mcmc::prelude::*;
 /// ```
 pub mod prelude {
-    pub use crate::{InferenceError, MCMCConfig, MCMCResult, MetropolisHastings};
+    pub use crate::{InferenceError, MCMCConfig, MCMCContext, MCMCResult, MetropolisHastings};
     pub use aleator_core::{Program, auto};
 }
 

@@ -30,6 +30,7 @@ use tracing::{debug, instrument, trace};
 /// Why separate from RAM? This implements standard adaptive MH with
 /// Welford's algorithm for stable covariance updates.
 #[derive(Debug, Clone)]
+#[allow(dead_code)] // Placeholder for future multivariate adaptive implementation
 pub struct MultivariateProposal {
     /// Dimension of parameter space
     dim: usize,
@@ -209,6 +210,7 @@ impl MultivariateProposal {
     }
 
     /// Get the optimal acceptance rate target.
+    #[allow(clippy::unused_self)] // Consistent API even if not using self
     pub const fn target_acceptance_rate(&self) -> f64 {
         0.234 // Optimal for Gaussian targets
     }

@@ -5,15 +5,14 @@
 //!
 //! 1. **Address System**: Static vs indexed vs dynamic address creation
 //! 2. **Distribution Sampling**: Raw sampling performance without MCMC overhead
-//! 3. **Trace Operations**: `ExecutionTrace` fundamental operations
+//! 3. **Context Operations**: `MCMCContext` fundamental operations
 //! 4. **Memory Allocation**: Allocation patterns and capacity utilization
 
 #![allow(clippy::expect_used)]
 
-use aleator_core::IntoAddress;
 use aleator_core::distributions::{Distribution, bernoulli, beta, categorical, gamma, normal, uniform};
 use aleator_core::sampling::new_rng_seeded;
-use aleator_mcmc::{ExecutionTrace, MCMCContext};
+use aleator_mcmc::MCMCContext;
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 use std::time::Duration;
@@ -93,81 +92,9 @@ fn bench_distribution_sampling(c: &mut Criterion) {
     group.finish();
 }
 
-// ============================================================================
-// Trace Operation Benchmarks
-// ============================================================================
-
-/// Benchmark `ExecutionTrace` fundamental operations.
-///
-/// The `ExecutionTrace` is the core data structure for MCMC, so its
-/// performance characteristics directly impact sampling speed.
-fn bench_trace_operations(c: &mut Criterion) {
-    let mut group = c.benchmark_group("trace_operations");
-    group.measurement_time(Duration::from_secs(15));
-    group.sample_size(50);
-
-    // Trace creation and parameter addition
-    group.bench_function("trace_parameter_addition", |b| {
-        b.iter(|| {
-            let mut trace = ExecutionTrace::new();
-
-            // Add parameters up to inline capacity
-            for i in 0..black_box(20) {
-                let mut ctx = MCMCContext::new();
-                ctx.set_trace(trace);
-                let _ = ctx.sample(("param", i), &normal(0.0, 1.0));
-                trace = ctx.clone_trace();
-            }
-
-            black_box(trace.len())
-        });
-    });
-
-    // Parameter lookup (hot path during MCMC)
-    group.bench_function("trace_parameter_lookup", |b| {
-        // Setup: create trace with parameters
-        let mut setup_ctx = MCMCContext::new();
-        for i in 0..30 {
-            let _ = setup_ctx.sample(("param", i), &normal(0.0, 1.0));
-        }
-        let trace = setup_ctx.clone_trace();
-
-        b.iter(|| {
-            // Lookup parameters across the inline/indexed boundary
-            for i in 0..black_box(30) {
-                let addr = ("param", i).into_address();
-                let site = trace.get(&addr);
-                black_box(site);
-            }
-        });
-    });
-
-    // Parameter update (critical MCMC hot path)
-    group.bench_function("trace_parameter_update", |b| {
-        // Setup: create trace with parameters
-        let mut setup_ctx = MCMCContext::new();
-        for i in 0..20 {
-            let _ = setup_ctx.sample(("param", i), &normal(0.0, 1.0));
-        }
-
-        b.iter(|| {
-            let mut trace = setup_ctx.clone_trace();
-
-            // Update parameters (simulating MCMC proposals)
-            for i in 0..black_box(20) {
-                let addr = ("param", i).into_address();
-                trace
-                    .update_value(&addr, f64::from(i), -0.5)
-                    .expect("Update value should succeed in benchmark");
-                black_box(&trace);
-            }
-
-            black_box(trace.total_log_prob())
-        });
-    });
-
-    group.finish();
-}
+// Note: Trace operation benchmarks have been removed as ExecutionTrace is now
+// an internal implementation detail following the deep modules architecture.
+// Performance of trace operations is tested indirectly through MCMC benchmarks.
 
 // ============================================================================
 // Memory Allocation Benchmarks
@@ -267,7 +194,6 @@ fn bench_rng_baseline(c: &mut Criterion) {
 criterion_group!(
     core_primitive_benches,
     bench_distribution_sampling,
-    bench_trace_operations,
     bench_memory_allocation,
     bench_rng_baseline
 );
