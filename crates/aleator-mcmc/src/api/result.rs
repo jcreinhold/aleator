@@ -4,66 +4,6 @@ use aleator_core::{Address, IntoAddress};
 use aleator_diagnostics::ChainDiagnostics;
 use fxhash::FxHashMap;
 
-/// Result of inference containing samples and metadata.
-#[derive(Debug, Clone)]
-#[allow(dead_code)] // Legacy result type, replaced by MCMCResult
-pub struct InferenceResult<T> {
-    /// Collected samples from the program.
-    pub samples: Vec<T>,
-
-    /// Elapsed time in seconds.
-    pub elapsed_secs: f64,
-
-    /// Number of effective samples.
-    pub effective_samples: usize,
-
-    /// Algorithm-specific diagnostics.
-    pub diagnostics: InferenceDiagnostics,
-}
-
-impl<T> InferenceResult<T> {
-    /// Returns the number of samples.
-    pub const fn len(&self) -> usize {
-        self.samples.len()
-    }
-
-    /// Returns whether the result is empty.
-    pub const fn is_empty(&self) -> bool {
-        self.samples.is_empty()
-    }
-}
-
-/// Diagnostics information for inference algorithms.
-#[derive(Debug, Clone, Default)]
-#[allow(dead_code)] // Legacy diagnostics type, replaced by ChainDiagnostics
-pub struct InferenceDiagnostics {
-    /// Acceptance rate for MCMC algorithms.
-    pub acceptance_rate: Option<f64>,
-
-    /// Mean log probability of samples.
-    pub mean_log_prob: Option<f64>,
-
-    /// Algorithm-specific warnings.
-    pub warnings: Vec<String>,
-}
-
-impl InferenceDiagnostics {
-    /// Creates empty diagnostics.
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Adds a warning message.
-    pub fn add_warning(&mut self, warning: impl Into<String>) {
-        self.warnings.push(warning.into());
-    }
-
-    /// Returns whether there are any warnings.
-    pub const fn has_warnings(&self) -> bool {
-        !self.warnings.is_empty()
-    }
-}
-
 /// Metadata about a parameter in the model.
 ///
 /// Internal type.

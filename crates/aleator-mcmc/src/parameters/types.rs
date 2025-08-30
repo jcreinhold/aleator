@@ -61,6 +61,7 @@ pub struct ProposalDelta {
 #[derive(Debug, Clone)]
 pub struct ScalarState {
     /// Parameter value
+    #[allow(dead_code)] // Stored for potential future use in diagnostics
     pub value: f64,
     /// Log probability density
     pub log_prob: f64,

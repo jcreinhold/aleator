@@ -207,7 +207,7 @@ impl MetropolisHastings {
     /// # }
     /// ```
     #[must_use]
-    pub(crate) const fn with_adaptive_mode(mut self, mode: AdaptiveMode) -> Self {
+    pub const fn with_adaptive_mode(mut self, mode: AdaptiveMode) -> Self {
         self.adaptive_mode = mode;
         self
     }

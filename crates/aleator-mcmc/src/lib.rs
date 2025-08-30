@@ -46,6 +46,7 @@ pub use api::{InferenceError, MCMCConfig, MCMCResult, MCMCSampler};
 pub use sampling::{MCMCContext, MetropolisHastings};
 
 // Re-export types referenced by public methods
+pub use adaptation::{AdaptiveMode, RAMConfig, RAMConfigBuilder};
 pub use api::result::ParameterMetadata;
 
 // Re-export core types for convenience

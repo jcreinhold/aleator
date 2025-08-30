@@ -5,11 +5,10 @@
 
 pub mod chain;
 pub mod config;
-pub mod covariance;
 pub mod ram;
 pub mod step_size;
 pub mod warmup;
 
 // Internal exports
 pub use chain::run_adaptive_chain;
-pub use config::AdaptiveMode;
+pub use config::{AdaptiveMode, RAMConfig, RAMConfigBuilder};

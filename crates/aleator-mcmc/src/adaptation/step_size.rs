@@ -1,7 +1,7 @@
 //! Automatic tuning for adaptive MCMC.
 //!
-//! This module provides automatic step size finding, dual averaging adaptation,
-//! and smart initialization to maximize MCMC efficiency without manual tuning.
+//! This module provides automatic step size finding and smart initialization
+//! to maximize MCMC efficiency without manual tuning.
 
 use crate::adaptation::{AdaptiveMode, run_adaptive_chain};
 use crate::api::config::MCMCConfig;
@@ -29,14 +29,8 @@ pub struct AutoTuningConfig {
     pub max_step_size: f64,
     /// Number of step sizes to try in initial grid search
     pub n_step_sizes: usize,
-    /// Whether to use dual averaging
-    pub use_dual_averaging: bool,
-    /// Dual averaging target acceptance rate
+    /// Target acceptance rate for step size tuning
     pub target_acceptance: f64,
-    /// Dual averaging shrinkage parameter
-    pub shrinkage_target: f64,
-    /// Dual averaging relaxation exponent
-    pub relaxation_exponent: f64,
 }
 
 impl Default for AutoTuningConfig {
@@ -46,10 +40,7 @@ impl Default for AutoTuningConfig {
             min_step_size: 1e-4,
             max_step_size: 10.0,
             n_step_sizes: 5,
-            use_dual_averaging: true,
             target_acceptance: TARGET_ACCEPTANCE,
-            shrinkage_target: 0.05,    // From Hoffman & Gelman 2014
-            relaxation_exponent: 0.75, // From Hoffman & Gelman 2014
         }
     }
 }
@@ -193,25 +184,18 @@ where
 /// Uses Robbins-Monro style adaptation to achieve target acceptance rate.
 /// This is more appropriate for MH than dual averaging (which is for HMC/NUTS).
 #[derive(Debug, Clone)]
-#[allow(dead_code)] // Placeholder for dual averaging implementation
 pub struct StepSizeAdapter {
     /// Current log step size
     pub log_step_size: f64,
     /// Smoothed log step size
     pub log_step_size_bar: f64,
-    /// Accumulated acceptance probabilities
-    pub h_bar: f64,
     /// Iteration counter
     pub iteration: usize,
-    /// Shrinkage target (log step size to shrink towards)
-    pub mu: f64,
     /// Target acceptance rate
     pub delta: f64,
-    /// Relaxation exponent
+    /// Relaxation exponent for learning rate decay
     pub gamma: f64,
-    /// Stability parameter
-    pub kappa: f64,
-    /// Adaptation start iteration
+    /// Adaptation start iteration (for learning rate schedule)
     pub t0: f64,
 }
 
@@ -222,13 +206,10 @@ impl StepSizeAdapter {
         Self {
             log_step_size,
             log_step_size_bar: log_step_size,
-            h_bar: 0.0,
             iteration: 0,
-            mu: log_step_size, // Center around initial
             delta: config.target_acceptance,
             gamma: 0.66, // Robbins-Monro convergence rate
-            kappa: 0.75,
-            t0: 10.0, // Stabilization parameter
+            t0: 10.0,    // Stabilization parameter
         }
     }
 

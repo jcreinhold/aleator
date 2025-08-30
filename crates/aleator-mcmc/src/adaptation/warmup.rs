@@ -30,7 +30,7 @@ type TunedChainResult = Result<(Vec<f64>, FxHashMap<Address, Vec<f64>>, f64), In
 ///
 /// This enhanced version includes:
 /// - Automatic step size tuning
-/// - Dual averaging for continuous adaptation
+/// - Robbins-Monro for continuous step size adaptation
 /// - Extended warmup if needed
 /// - Better initial covariance estimates
 ///
@@ -107,7 +107,7 @@ where
     // Step 3: Initialize RAM with smarter defaults
     let mut ram = RobustAdaptiveMetropolis::new(dim, base_step, None)?;
 
-    // Step 4: Dual averaging for step size
+    // Step 4: Robbins-Monro step size adaptation
     let mut step_adapter = StepSizeAdapter::new(base_step, &tuning_config);
 
     // Storage
@@ -168,7 +168,7 @@ where
         // Extract current values
         let (mut current_values, distributions) = extract_parameters(&current_trace, &parameter_addresses)?;
 
-        // Get current step size from dual averaging
+        // Get current step size from step adapter
         let current_step_size = if i < actual_warmup {
             step_adapter.step_size()
         } else {
