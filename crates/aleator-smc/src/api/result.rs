@@ -3,8 +3,8 @@
 //! Provides rich diagnostic information about SMC runs including
 //! particle states, weights, marginal likelihood, and performance metrics.
 
-use crate::engine::particle::Particle;
-use crate::resampling::AncestorTracker;
+use crate::particles::set::Particle;
+use crate::resampling::tracker::AncestorTracker;
 use fxhash::FxHashSet;
 
 /// Result of SMC inference

@@ -5,7 +5,7 @@
 //! from prior probabilities. This separation is essential for correct SMC
 //! weight calculations.
 
-use super::trace::{SMCTrace, TraceArena, TraceGenerator};
+use crate::particles::storage::{SMCTrace, TraceArena, TraceGenerator};
 use aleator_core::{Context, ContextError, Distribution, IntoAddress, new_rng_seeded};
 use fastrand::Rng;
 use std::sync::Arc;

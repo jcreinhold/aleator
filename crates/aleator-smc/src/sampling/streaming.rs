@@ -5,17 +5,17 @@
 
 use super::batch::SMC;
 use crate::api::error::SMCError;
-use crate::engine::context::SMCContext;
+use crate::sampling::context::SMCContext;
 use crate::{
     api::config::SMCConfig,
     api::result::{SMCResult, SMCStep},
-    engine::particle::ParticleSet,
-    engine::weights::{effective_sample_size, normalize_log_weights, should_resample},
-    resampling::AncestorTracker,
+    particles::set::ParticleSet,
+    particles::weights::{effective_sample_size, normalize_log_weights, should_resample},
+    resampling::tracker::AncestorTracker,
 };
 use aleator_core::ContextError;
 use aleator_core::sampling::new_rng_seeded;
-use tracing::{info, trace, warn};
+use tracing::{info, trace};
 
 /// Streaming SMC interface for online inference
 ///
@@ -148,10 +148,8 @@ impl<T: Clone> StreamingSMC<T> {
             );
 
             // Track ancestry if enabled
-            if let Some(ref mut tracker) = self.ancestry
-                && let Err(e) = tracker.record_resampling(&indices)
-            {
-                warn!("Failed to record ancestry: {}", e);
+            if let Some(ref mut tracker) = self.ancestry {
+                tracker.record_resampling(&indices);
             }
 
             // Resample particles

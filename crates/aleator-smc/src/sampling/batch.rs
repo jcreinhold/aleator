@@ -4,13 +4,13 @@
 //! orchestrating particle evolution, weight updates, and resampling.
 
 use crate::api::error::SMCError;
-use crate::engine::context::SMCContext;
+use crate::sampling::context::SMCContext;
 use crate::{
     api::config::SMCConfig,
     api::result::SMCResult,
-    engine::particle::{Particle, ParticleSet},
-    engine::weights::{effective_sample_size, normalize_log_weights, should_resample},
-    resampling::AncestorTracker,
+    particles::set::{Particle, ParticleSet},
+    particles::weights::{effective_sample_size, normalize_log_weights, should_resample},
+    resampling::tracker::AncestorTracker,
 };
 use aleator_core::ContextError;
 use aleator_core::sampling::new_rng_seeded;
@@ -200,10 +200,8 @@ impl SMC {
                 );
 
                 // Track ancestry
-                if let Some(ref mut tracker) = ancestry
-                    && let Err(e) = tracker.record_resampling(&indices)
-                {
-                    warn!("Failed to record ancestry: {}", e);
+                if let Some(ref mut tracker) = ancestry {
+                    tracker.record_resampling(&indices);
                 }
 
                 // Resample particles
@@ -457,67 +455,70 @@ impl SMC {
             let n_particles = traces.len();
             let chunk_size = n_particles.div_ceil(num_threads);
 
-            let results = thread::scope(|s| -> Result<Vec<(crate::engine::trace::SMCTrace, f64, T)>, SMCError> {
-                let handles: Vec<_> = (0..num_threads)
-                    .map(|thread_id| {
-                        let start = thread_id.saturating_mul(chunk_size);
-                        let end = start.saturating_add(chunk_size).min(n_particles);
+            let results = thread::scope(
+                |s| -> Result<Vec<(crate::particles::storage::SMCTrace, f64, T)>, SMCError> {
+                    let handles: Vec<_> = (0..num_threads)
+                        .map(|thread_id| {
+                            let start = thread_id.saturating_mul(chunk_size);
+                            let end = start.saturating_add(chunk_size).min(n_particles);
 
-                        // Clone data for this thread
-                        let thread_traces = traces
-                            .get(start..end)
-                            .map(<[crate::engine::trace::SMCTrace]>::to_vec)
-                            .unwrap_or_default();
-                        let thread_values = values.get(start..end).map(<[T]>::to_vec).unwrap_or_default();
-                        let thread_log_weights = log_weights.get(start..end).map(<[f64]>::to_vec).unwrap_or_default();
-                        let program_ref = &program;
-                        let observation_ref = observation;
+                            // Clone data for this thread
+                            let thread_traces = traces
+                                .get(start..end)
+                                .map(<[crate::particles::storage::SMCTrace]>::to_vec)
+                                .unwrap_or_default();
+                            let thread_values = values.get(start..end).map(<[T]>::to_vec).unwrap_or_default();
+                            let thread_log_weights =
+                                log_weights.get(start..end).map(<[f64]>::to_vec).unwrap_or_default();
+                            let program_ref = &program;
+                            let observation_ref = observation;
 
-                        s.spawn(move || {
-                            let mut thread_results = Vec::with_capacity(end.saturating_sub(start));
+                            s.spawn(move || {
+                                let mut thread_results = Vec::with_capacity(end.saturating_sub(start));
 
-                            for ((trace, old_value), old_weight) in thread_traces
-                                .into_iter()
-                                .zip(thread_values.into_iter())
-                                .zip(thread_log_weights.into_iter())
-                            {
-                                // Create SMCContext with replay trace
-                                let mut ctx = SMCContext::new();
-                                ctx.set_replay_trace(trace);
+                                for ((trace, old_value), old_weight) in thread_traces
+                                    .into_iter()
+                                    .zip(thread_values.into_iter())
+                                    .zip(thread_log_weights.into_iter())
+                                {
+                                    // Create SMCContext with replay trace
+                                    let mut ctx = SMCContext::new();
+                                    ctx.set_replay_trace(trace);
 
-                                // Reset observation likelihood to track only new observation
-                                ctx.reset_observation_likelihood();
+                                    // Reset observation likelihood to track only new observation
+                                    ctx.reset_observation_likelihood();
 
-                                match program_ref(&mut ctx, observation_ref, Some(&old_value), time) {
-                                    Ok(new_value) => {
-                                        // Get observation likelihood for this step
-                                        let obs_log_lik = ctx.observation_log_likelihood();
-                                        let new_log_weight = old_weight + obs_log_lik;
+                                    match program_ref(&mut ctx, observation_ref, Some(&old_value), time) {
+                                        Ok(new_value) => {
+                                            // Get observation likelihood for this step
+                                            let obs_log_lik = ctx.observation_log_likelihood();
+                                            let new_log_weight = old_weight + obs_log_lik;
 
-                                        thread_results.push((ctx.clone_trace(), new_log_weight, new_value));
-                                    }
-                                    Err(e) => {
-                                        warn!("Particle failed to advance: {}", e);
-                                        thread_results.push((ctx.clone_trace(), f64::NEG_INFINITY, old_value));
+                                            thread_results.push((ctx.clone_trace(), new_log_weight, new_value));
+                                        }
+                                        Err(e) => {
+                                            warn!("Particle failed to advance: {}", e);
+                                            thread_results.push((ctx.clone_trace(), f64::NEG_INFINITY, old_value));
+                                        }
                                     }
                                 }
-                            }
 
-                            thread_results
+                                thread_results
+                            })
                         })
-                    })
-                    .collect();
+                        .collect();
 
-                // Collect results from all threads
-                let mut all_results = Vec::with_capacity(n_particles);
-                for handle in handles {
-                    match handle.join() {
-                        Ok(thread_results) => all_results.extend(thread_results),
-                        Err(_) => return Err(SMCError::Algorithm("Worker thread panicked".into())),
+                    // Collect results from all threads
+                    let mut all_results = Vec::with_capacity(n_particles);
+                    for handle in handles {
+                        match handle.join() {
+                            Ok(thread_results) => all_results.extend(thread_results),
+                            Err(_) => return Err(SMCError::Algorithm("Worker thread panicked".into())),
+                        }
                     }
-                }
-                Ok(all_results)
-            })?;
+                    Ok(all_results)
+                },
+            )?;
 
             // Update particles
             particles.clear();

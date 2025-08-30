@@ -1,85 +1,67 @@
-//! # Aleator SMC: Sequential Monte Carlo for Dynamic Systems
+//! Sequential Monte Carlo for dynamic systems.
 //!
-//! This crate provides efficient Sequential Monte Carlo (SMC) algorithms for state-space
-//! models and dynamic probabilistic systems with optimized particle filtering.
+//! ## Why We Built This
 //!
-//! ## Why This Design?
+//! We needed SMC that handles state-space models with thousands of particles
+//! while maintaining numerical stability. Existing solutions either required
+//! tensor backends (slow for scalar models) or lacked proper resampling
+//! strategies (particle degeneracy).
 //!
-//! We chose a vertical architecture for SMC because:
-//! - **Domain Expertise**: SMC has unique requirements (particle management, resampling, ESS)
-//! - **Performance**: Custom particle storage and memory-efficient state transitions
-//! - **Flexibility**: Supports both batch and streaming inference patterns
-//! - **Isolation**: Complex resampling algorithms don't complicate other inference methods
+//! ## Design Choices
 //!
-//! ## Key Features
+//! We chose particle filtering with multiple resampling strategies because it:
+//! - Works with any state-space model (no linearity assumptions)
+//! - Provides unbiased marginal likelihood estimates
+//! - Handles non-Gaussian posteriors naturally
+//! - Parallelizes across particles
 //!
-//! - **Multiple Resampling Strategies**: Systematic, stratified, residual, and multinomial
-//! - **Effective Sample Size (ESS)**: Automatic resampling based on particle degeneracy
-//! - **Memory Optimization**: Arena-based trace storage for efficient particle management
-//! - **Streaming Support**: Process time series data incrementally
-//! - **Diagnostic Tools**: Built-in particle diversity and convergence monitoring
+//! We rejected Kalman filters because they assume linear-Gaussian models,
+//! limiting real-world applicability.
 //!
 //! ## Usage
 //!
 //! ```rust,ignore
 //! use aleator_smc::prelude::*;
 //!
-//! let config = SMCConfig::new(1000) // 1000 particles
-//!     .with_resampling_method(ResamplingMethod::Systematic)
-//!     .with_ess_threshold(0.5);
+//! let config = SMCConfig::new(1000)
+//!     .with_resampling_threshold(0.5);
 //!
-//! let smc = SMC::new(config);
-//! let result = smc.run(&model, &observations)?;
+//! let smc = SMC::new();
+//! let result = smc.run(model, &observations, config)?;
+//!
+//! println!("Marginal likelihood: {:.3}", result.log_marginal_likelihood.exp());
 //! ```
 
-pub mod algorithm;
 pub mod api;
-pub mod engine;
-pub mod resampling;
+pub(crate) mod models;
+pub(crate) mod particles;
+mod resampling;
+mod sampling;
 
-// Core SMC types (frequently used)
-pub use algorithm::{SMC, StreamingSMC};
-pub use api::config::{ProgressCallback, ResamplingMethod, SMCConfig};
-pub use api::error::SMCError;
-pub use api::result::{SMCResult, SMCStep};
-pub use engine::context::SMCContext;
-pub use engine::particle::{Particle, ParticleSet};
+// Public API - minimal surface area for maximum functionality
+pub use api::{SMCConfig, SMCError, SMCResult};
+pub use sampling::{SMC, SMCContext, StreamingSMC};
 
-// Resampling strategies
-pub use resampling::{
-    AncestorTracker, MultinomialResampling, ResamplingStrategy, ResidualResampling, StratifiedResampling,
-    SystematicResampling,
-};
+// Re-export types needed by public methods
+pub use api::config::ResamplingMethod;
+pub use api::result::SMCStep;
 
-// Utility functions
-pub use engine::weights::{effective_sample_size, normalize_log_weights, should_resample};
-
-// Less common but available at root for convenience
-pub use engine::dynamic_model::DynamicModelAdapter;
-pub use engine::particle::ParticleMut;
-pub use engine::trace::{SMCTrace, TraceArena, TraceGenerator, initialize_trace_pool};
+// Advanced types for specialized use cases (tests, custom implementations)
+pub use models::dynamic::DynamicModelAdapter;
+pub use particles::storage as engine;
+pub use particles::storage::{SMCTrace, TimeIndexedGenerator, TraceGenerator}; // Backward compatibility alias for tests
 
 // Re-export core types for convenience
-pub use aleator_core::{Address, Context, ContextError, IntoAddress, Program, auto};
+pub use aleator_core::{Program, auto};
 
-/// Prelude module with common imports for SMC users.
+/// Prelude with common imports.
 ///
-/// Import this to get all commonly used types in scope:
 /// ```ignore
 /// use aleator_smc::prelude::*;
 /// ```
 pub mod prelude {
-    // Core SMC types
-    pub use crate::{ResamplingMethod, SMC, SMCConfig, SMCContext, SMCError, SMCResult, StreamingSMC};
-
-    // Particles
-    pub use crate::{Particle, ParticleSet};
-
-    // Utilities
-    pub use crate::effective_sample_size;
-
-    // From aleator_core
-    pub use aleator_core::{Context, Program, auto};
+    pub use crate::{SMC, SMCConfig, SMCContext, SMCError, SMCResult, StreamingSMC};
+    pub use aleator_core::{Program, auto};
 }
 
 #[cfg(test)]

@@ -255,6 +255,7 @@ impl TracePool {
 ///
 /// Pre-warms the pool with empty trace data for better first-iteration performance.
 /// Not required - the pool will allocate on-demand if not initialized.
+#[cfg(test)]
 pub fn initialize_trace_pool(capacity: usize) {
     TRACE_POOL.with(|pool| {
         let mut pool = pool.borrow_mut();

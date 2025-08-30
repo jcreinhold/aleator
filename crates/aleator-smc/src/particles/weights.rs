@@ -189,7 +189,8 @@ pub fn should_resample(log_weights: &[f64], threshold: f64) -> bool {
 /// Computes log(Σᵢ exp(xᵢ)) using the log-sum-exp trick.
 /// This is a building block for weight operations.
 #[inline]
-pub fn log_sum_exp(values: &[f64]) -> f64 {
+#[cfg(test)]
+fn log_sum_exp(values: &[f64]) -> f64 {
     if values.is_empty() {
         return f64::NEG_INFINITY;
     }
@@ -213,7 +214,8 @@ pub fn log_sum_exp(values: &[f64]) -> f64 {
 /// Assumes weights are already normalized.
 #[inline]
 #[must_use]
-pub fn weighted_mean(values: &[f64], log_weights: &[f64]) -> f64 {
+#[cfg(test)]
+fn weighted_mean(values: &[f64], log_weights: &[f64]) -> f64 {
     debug_assert_eq!(
         values.len(),
         log_weights.len(),
@@ -228,7 +230,8 @@ pub fn weighted_mean(values: &[f64], log_weights: &[f64]) -> f64 {
 /// Assumes weights are already normalized.
 #[inline]
 #[must_use]
-pub fn weighted_variance(values: &[f64], log_weights: &[f64], mean: f64) -> f64 {
+#[cfg(test)]
+fn weighted_variance(values: &[f64], log_weights: &[f64], mean: f64) -> f64 {
     debug_assert_eq!(
         values.len(),
         log_weights.len(),
