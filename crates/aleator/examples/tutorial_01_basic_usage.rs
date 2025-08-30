@@ -90,10 +90,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Configure the MCMC run
     let config = MCMCConfig::new()
-        .chains(1) // number of parallel chains
-        .warmup(500) // burn-in samples
-        .samples(1000) // samples to keep
-        .seed(Some(42)); // for reproducibility
+        .with_chains(1) // number of parallel chains
+        .with_warmup(500) // burn-in samples
+        .with_samples(1000) // samples to keep
+        .with_seed(Some(42)); // for reproducibility
 
     // Run inference
     println!("Running MCMC...");

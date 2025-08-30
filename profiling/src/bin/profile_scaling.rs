@@ -33,13 +33,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let n_params = 100u32;
     let obs_per_param = 10u32;
 
-    let config = MCMCConfig::new().chains(1).warmup(500).samples(2000);
+    let config = MCMCConfig::new().with_chains(1).with_warmup(500).with_samples(2000);
 
     println!("Model structure:");
     println!("- {n_params} parameters");
     println!("- {obs_per_param} observations per parameter");
     let total_vars = n_params + n_params * obs_per_param;
-    let total_iters = config.get_warmup() + config.get_samples();
+    let total_iters = config.warmup + config.samples;
     println!("- {total_vars} total variables in trace");
     println!("- {total_iters} MCMC iterations\n");
 

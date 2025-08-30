@@ -32,7 +32,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
 
         let mcmc = MetropolisHastings::new(0.1).unwrap();
-        let config = MCMCConfig::new().chains(1).warmup(50).samples(100).seed(Some(42));
+        let config = MCMCConfig::new()
+            .with_chains(1)
+            .with_warmup(50)
+            .with_samples(100)
+            .with_seed(Some(42));
         let _ = mcmc.sample(model, config);
     }
 
@@ -67,13 +71,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         let mcmc = MetropolisHastings::new(0.1).unwrap();
         let config = MCMCConfig::new()
-            .chains(2)
-            .warmup(200)
-            .samples(1000)
-            .seed(Some(42 + iter));
+            .with_chains(2)
+            .with_warmup(200)
+            .with_samples(1000)
+            .with_seed(Some(42 + iter));
 
         let result = mcmc.sample(model, config).unwrap();
-        std::hint::black_box(result.samples.len());
+        std::hint::black_box(result.samples().len());
     }
 
     // Generate report

@@ -90,12 +90,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // - Longer warmup for covariance adaptation
     // - Moderate sample count to see adaptation benefits
     let config = MCMCConfig::new()
-        .chains(2) // Single chain for clean profiling
-        .warmup(2000) // Extended warmup for RAM adaptation
-        .samples(8000); // Sufficient samples to see benefits
+        .with_chains(2) // Single chain for clean profiling
+        .with_warmup(2000) // Extended warmup for RAM adaptation
+        .with_samples(8000); // Sufficient samples to see benefits
 
-    let warmup = config.get_warmup();
-    let samples = config.get_samples();
+    let warmup = config.warmup;
+    let samples = config.samples;
     let total_iterations = warmup + samples;
 
     println!("Configuration:");
@@ -167,28 +167,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     writeln!(
         &mut summary_file,
         "- Final acceptance rate: {:.1}%",
-        result.diagnostics.acceptance_rate * 100.0
+        result.diagnostics().acceptance_rate * 100.0
     )?;
     writeln!(
         &mut summary_file,
         "- R-hat convergence: {:.4}",
-        result.diagnostics.r_hat
+        result.diagnostics().r_hat
     )?;
     writeln!(
         &mut summary_file,
         "- Effective sample size: {:.1}",
-        result.diagnostics.ess
+        result.diagnostics().ess
     )?;
     writeln!(
         &mut summary_file,
         "- ESS per second: {:.1}",
-        result.diagnostics.ess_per_second
+        result.diagnostics().ess_per_second
     )?;
     writeln!(&mut summary_file)?;
     writeln!(&mut summary_file, "Sample Statistics:")?;
-    if !result.samples.is_empty() {
-        let mean = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
-        let variance = result.samples.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / result.samples.len() as f64;
+    if !result.samples().is_empty() {
+        let mean = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
+        let variance = result.samples().iter().map(|x| (x - mean).powi(2)).sum::<f64>() / result.samples().len() as f64;
         writeln!(&mut summary_file, "- Posterior mean: {mean:.4}")?;
         writeln!(&mut summary_file, "- Posterior std: {:.4}", variance.sqrt())?;
     }

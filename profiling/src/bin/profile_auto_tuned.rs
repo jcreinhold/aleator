@@ -106,10 +106,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Moderate configuration - auto-tuning will extend warmup if needed
     let config = MCMCConfig::new()
-        .chains(1) // Single chain for profiling clarity
-        .warmup(1500) // Base warmup - may be extended automatically
-        .samples(6000) // Sufficient samples to see convergence
-        .seed(Some(12345)); // Reproducible results
+        .with_chains(1) // Single chain for profiling clarity
+        .with_warmup(1500) // Base warmup - may be extended automatically
+        .with_samples(6000) // Sufficient samples to see convergence
+        .with_seed(Some(12345)); // Reproducible results
 
     let total_iterations = config.warmup + config.samples;
 
@@ -196,27 +196,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     writeln!(
         &mut analysis_file,
         "- Final acceptance rate: {:.1}%",
-        result.diagnostics.acceptance_rate * 100.0
+        result.diagnostics().acceptance_rate * 100.0
     )?;
     writeln!(
         &mut analysis_file,
         "- R-hat convergence: {:.4}",
-        result.diagnostics.r_hat
+        result.diagnostics().r_hat
     )?;
     writeln!(
         &mut analysis_file,
         "- Effective sample size: {:.1}",
-        result.diagnostics.ess
+        result.diagnostics().ess
     )?;
     writeln!(
         &mut analysis_file,
         "- ESS per second: {:.1}",
-        result.diagnostics.ess_per_second
+        result.diagnostics().ess_per_second
     )?;
     writeln!(&mut analysis_file)?;
 
     // Computational efficiency analysis
-    let ess_per_total_time = result.diagnostics.ess / elapsed.as_secs_f64();
+    let ess_per_total_time = result.diagnostics().ess / elapsed.as_secs_f64();
     writeln!(&mut analysis_file, "Automation Efficiency:")?;
     writeln!(
         &mut analysis_file,
@@ -233,22 +233,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     writeln!(&mut analysis_file)?;
 
     // Sample quality analysis
-    if !result.samples.is_empty() {
-        let mean = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
+    if !result.samples().is_empty() {
+        let mean = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
         let variance =
-            result.samples.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (result.samples.len() - 1) as f64;
-        let min_val = result.samples.iter().fold(f64::INFINITY, |a, &b| a.min(b));
-        let max_val = result.samples.iter().fold(f64::NEG_INFINITY, |a, &b| a.max(b));
+            result.samples().iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (result.samples().len() - 1) as f64;
+        let min_val = result.samples().iter().fold(f64::INFINITY, |a, &b| a.min(b));
+        let max_val = result.samples().iter().fold(f64::NEG_INFINITY, |a, &b| a.max(b));
 
         writeln!(&mut analysis_file, "Posterior Sample Quality:")?;
-        writeln!(&mut analysis_file, "- Sample count: {}", result.samples.len())?;
+        writeln!(&mut analysis_file, "- Sample count: {}", result.samples().len())?;
         writeln!(&mut analysis_file, "- Posterior mean: {mean:.4}")?;
         writeln!(&mut analysis_file, "- Posterior std: {:.4}", variance.sqrt())?;
         writeln!(&mut analysis_file, "- Sample range: [{min_val:.3}, {max_val:.3}]")?;
         writeln!(
             &mut analysis_file,
             "- ESS ratio: {:.3}",
-            result.diagnostics.ess / result.samples.len() as f64
+            result.diagnostics().ess / result.samples().len() as f64
         )?;
     }
 

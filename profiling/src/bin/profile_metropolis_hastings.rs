@@ -81,10 +81,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Optimized configuration for standard MH profiling
     let config = MCMCConfig::new()
-        .chains(1) // Single chain for clean profiling
-        .warmup(1500) // Adequate warmup for convergence
-        .samples(8000) // Good sample size for stable diagnostics
-        .seed(Some(42)); // Reproducible results
+        .with_chains(1) // Single chain for clean profiling
+        .with_warmup(1500) // Adequate warmup for convergence
+        .with_samples(8000) // Good sample size for stable diagnostics
+        .with_seed(Some(42)); // Reproducible results
 
     println!("Configuration:");
     println!("- Model: Hierarchical with {} groups, {} obs/group", 8, 15);
@@ -165,39 +165,39 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     writeln!(
         &mut analysis_file,
         "- Final acceptance rate: {:.1}%",
-        result.diagnostics.acceptance_rate * 100.0
+        result.diagnostics().acceptance_rate * 100.0
     )?;
     writeln!(
         &mut analysis_file,
         "- R-hat convergence: {:.4}",
-        result.diagnostics.r_hat
+        result.diagnostics().r_hat
     )?;
     writeln!(
         &mut analysis_file,
         "- Effective sample size: {:.1}",
-        result.diagnostics.ess
+        result.diagnostics().ess
     )?;
     writeln!(
         &mut analysis_file,
         "- ESS per second: {:.1}",
-        result.diagnostics.ess_per_second
+        result.diagnostics().ess_per_second
     )?;
     writeln!(&mut analysis_file)?;
 
     // Sample quality analysis
-    if !result.samples.is_empty() {
-        let mean = result.samples.iter().sum::<f64>() / result.samples.len() as f64;
+    if !result.samples().is_empty() {
+        let mean = result.samples().iter().sum::<f64>() / result.samples().len() as f64;
         let variance =
-            result.samples.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (result.samples.len() - 1) as f64;
+            result.samples().iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (result.samples().len() - 1) as f64;
 
         writeln!(&mut analysis_file, "Posterior Sample Quality:")?;
-        writeln!(&mut analysis_file, "- Sample count: {}", result.samples.len())?;
+        writeln!(&mut analysis_file, "- Sample count: {}", result.samples().len())?;
         writeln!(&mut analysis_file, "- Posterior mean: {mean:.4}")?;
         writeln!(&mut analysis_file, "- Posterior std: {:.4}", variance.sqrt())?;
         writeln!(
             &mut analysis_file,
             "- ESS ratio: {:.3}",
-            result.diagnostics.ess / result.samples.len() as f64
+            result.diagnostics().ess / result.samples().len() as f64
         )?;
     }
 
@@ -229,8 +229,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!("\nBaseline performance metrics:");
     println!("- {iterations_per_sec:.1} iterations/sec");
-    println!("- {:.1}% acceptance rate", result.diagnostics.acceptance_rate * 100.0);
-    println!("- {:.1} ESS/sec", result.diagnostics.ess_per_second);
+    println!("- {:.1}% acceptance rate", result.diagnostics().acceptance_rate * 100.0);
+    println!("- {:.1} ESS/sec", result.diagnostics().ess_per_second);
     println!("\nUse this as baseline for comparing adaptive variants!");
 
     Ok(())

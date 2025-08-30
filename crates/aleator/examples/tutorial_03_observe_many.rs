@@ -58,7 +58,11 @@ fn linear_regression_many() -> Result<(), Box<dyn std::error::Error>> {
 
     // Run MCMC inference
     let mcmc = MetropolisHastings::new(0.1)?;
-    let config = MCMCConfig::new().chains(2).warmup(500).samples(1000).seed(Some(42));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(500)
+        .with_samples(1000)
+        .with_seed(Some(42));
 
     println!("Running MCMC inference...");
     let start = std::time::Instant::now();
@@ -131,7 +135,11 @@ fn hierarchical_model_many() -> Result<(), Box<dyn std::error::Error>> {
 
     // Run MCMC
     let mcmc = MetropolisHastings::new(0.5)?;
-    let config = MCMCConfig::new().chains(2).warmup(1000).samples(2000).seed(Some(456));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(1000)
+        .with_samples(2000)
+        .with_seed(Some(456));
 
     println!("\nRunning hierarchical MCMC inference...");
     let start = std::time::Instant::now();

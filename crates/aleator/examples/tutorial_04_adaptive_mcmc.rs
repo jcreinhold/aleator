@@ -29,10 +29,10 @@ where
     // Start with warmup batch
     println!("Running warmup batch...");
     let warmup_config = MCMCConfig::new()
-        .chains(4)
-        .warmup(warmup)
-        .samples(0) // Just warmup, no samples
-        .seed(Some(42));
+        .with_chains(4)
+        .with_warmup(warmup)
+        .with_samples(0) // Just warmup, no samples
+        .with_seed(Some(42));
 
     let _warmup_result = sampler.sample(program.clone(), warmup_config)?;
 
@@ -41,10 +41,10 @@ where
         println!("Running batch {batch_num}...");
 
         let config = MCMCConfig::new()
-            .chains(4)
-            .warmup(0) // Already warmed up
-            .samples(batch_size)
-            .seed(Some(42 + batch_num as u64));
+            .with_chains(4)
+            .with_warmup(0) // Already warmed up
+            .with_samples(batch_size)
+            .with_seed(Some(42 + batch_num as u64));
 
         let batch_result = sampler.sample(program.clone(), config)?;
 
@@ -81,10 +81,10 @@ where
     // Return the last result for demonstration
     // Note: In production, you'd want to combine results properly
     let config = MCMCConfig::new()
-        .chains(4)
-        .warmup(0)
-        .samples(all_chains[0].len())
-        .seed(Some(42));
+        .with_chains(4)
+        .with_warmup(0)
+        .with_samples(all_chains[0].len())
+        .with_seed(Some(42));
 
     // Just run one final batch to get a proper MCMCResult with diagnostics
     Ok(sampler.sample(program, config)?)

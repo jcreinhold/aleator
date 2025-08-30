@@ -103,7 +103,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         // Run MCMC inference
         let mcmc = MetropolisHastings::new(0.1)?;
-        let config = MCMCConfig::new().chains(2).warmup(1000).samples(5000).seed(Some(42));
+        let config = MCMCConfig::new()
+            .with_chains(2)
+            .with_warmup(1000)
+            .with_samples(5000)
+            .with_seed(Some(42));
 
         let start = Instant::now();
         let result = mcmc.sample(model, config)?;

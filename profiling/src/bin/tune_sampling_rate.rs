@@ -33,10 +33,10 @@ fn run_workload(iterations: u32) {
 
     let mcmc = MetropolisHastings::new(0.5).unwrap();
     let config = MCMCConfig::new()
-        .chains(1)
-        .warmup(100)
-        .samples(iterations as usize)
-        .seed(Some(42));
+        .with_chains(1)
+        .with_warmup(100)
+        .with_samples(iterations as usize)
+        .with_seed(Some(42));
 
     let _ = mcmc.sample(model, config);
 }

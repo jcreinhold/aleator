@@ -22,19 +22,22 @@ use crate::adaptation::step_size::AutoTuningConfig;
 /// ```
 #[derive(Debug, Clone)]
 pub struct MCMCConfig {
-    // Core settings
-    pub(crate) chains: usize,
-    pub(crate) warmup: usize,
-    pub(crate) samples: usize,
-    pub(crate) thin: usize,
-    pub(crate) seed: Option<u64>,
-    pub(crate) compute_diagnostics: bool,
-
-    // Hidden complexity - initialization
-    pub(crate) init_method: InitMethod,
-
-    // Hidden complexity - adaptive modes
-    pub(crate) adaptive_mode: Option<AdaptiveMode>,
+    /// Number of parallel chains to run.
+    pub chains: usize,
+    /// Number of warmup iterations per chain.
+    pub warmup: usize,
+    /// Number of samples to draw per chain (after warmup).
+    pub samples: usize,
+    /// Thinning factor (keep every nth sample).
+    pub thin: usize,
+    /// Random seed for reproducibility.
+    pub seed: Option<u64>,
+    /// Whether to compute convergence diagnostics.
+    pub compute_diagnostics: bool,
+    /// Method for initializing chain starting values.
+    pub init_method: InitMethod,
+    /// Adaptive sampling mode (if any).
+    pub adaptive_mode: Option<AdaptiveMode>,
     #[allow(dead_code)] // Reserved for future auto-tuning features
     pub(crate) auto_tuning: Option<AutoTuningConfig>,
 }
@@ -98,22 +101,6 @@ impl MCMCConfig {
         self
     }
 
-    /// Sets the initialization method.
-    #[must_use]
-    pub const fn init_method(mut self, method: InitMethod) -> Self {
-        self.init_method = method;
-        self
-    }
-
-    /// Sets whether to compute diagnostics.
-    #[must_use]
-    pub const fn compute_diagnostics(mut self, compute: bool) -> Self {
-        self.compute_diagnostics = compute;
-        self
-    }
-
-    // Convenience methods for common configurations
-
     /// Enables adaptive MCMC with sensible defaults.
     ///
     /// Uses Robust Adaptive Metropolis (RAM) which automatically
@@ -161,33 +148,6 @@ impl MCMCConfig {
             return Err(InferenceError::Configuration("thin must be > 0".into()));
         }
         Ok(())
-    }
-
-    // Getter methods for field access
-
-    /// Returns the number of chains.
-    pub const fn get_chains(&self) -> usize {
-        self.chains
-    }
-
-    /// Returns the number of warmup iterations.
-    pub const fn get_warmup(&self) -> usize {
-        self.warmup
-    }
-
-    /// Returns the number of samples per chain.
-    pub const fn get_samples(&self) -> usize {
-        self.samples
-    }
-
-    /// Returns the thinning interval.
-    pub const fn get_thin(&self) -> usize {
-        self.thin
-    }
-
-    /// Returns the seed if set.
-    pub const fn get_seed(&self) -> Option<u64> {
-        self.seed
     }
 }
 

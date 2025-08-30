@@ -268,14 +268,14 @@ impl BenchmarkRunner {
         let step_size = self.config.mh_step_size.unwrap_or_else(|| model.step_size());
 
         // Configure MH
-        let config = MCMCConfig::new()
-            .chains(self.config.chains)
-            .warmup(self.config.warmup)
-            .samples(self.config.samples)
-            .thin(1)
-            .seed(self.config.seed)
-            .init_method(InitMethod::FromPrior)
-            .compute_diagnostics(true);
+        let mut config = MCMCConfig::new()
+            .with_chains(self.config.chains)
+            .with_warmup(self.config.warmup)
+            .with_samples(self.config.samples)
+            .with_thin(1)
+            .with_seed(self.config.seed);
+        config.init_method = InitMethod::FromPrior;
+        config.compute_diagnostics = true;
 
         // Create and run sampler
         let sampler = MetropolisHastings::new(step_size)?;

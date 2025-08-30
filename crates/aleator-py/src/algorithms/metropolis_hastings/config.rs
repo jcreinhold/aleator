@@ -41,18 +41,18 @@ impl PyMCMCConfig {
         }
         if let Some(method) = init_method {
             if method.is_instance_of::<PyFromPrior>() {
-                config = config.init_method(InitMethod::FromPrior);
+                config.init_method = InitMethod::FromPrior;
             } else if let Ok(from_value) = method.extract::<PyRef<PyFromValue>>() {
                 // Convert FromValue to Fixed (using first value if available)
                 if let Some(&first_val) = from_value.values.first() {
-                    config = config.init_method(InitMethod::Fixed(first_val));
+                    config.init_method = InitMethod::Fixed(first_val);
                 }
             } else if let Ok(jittered) = method.extract::<PyRef<PyJittered>>() {
                 // Convert Jittered to Dispersed
-                config = config.init_method(InitMethod::Dispersed {
+                config.init_method = InitMethod::Dispersed {
                     center: 0.0,
                     scale: jittered.scale,
-                });
+                };
             } else {
                 return Err(PyValueError::new_err("Invalid init method"));
             }
@@ -93,18 +93,18 @@ impl PyMCMCConfig {
     /// Set initialization method
     pub fn init_method<'py>(mut slf: PyRefMut<'py, Self>, method: &Bound<'_, PyAny>) -> PyResult<PyRefMut<'py, Self>> {
         if method.is_instance_of::<PyFromPrior>() {
-            slf.inner = slf.inner.clone().init_method(InitMethod::FromPrior);
+            slf.inner.init_method = InitMethod::FromPrior;
         } else if let Ok(from_value) = method.extract::<PyRef<PyFromValue>>() {
             // Convert FromValue to Fixed (using first value if available)
             if let Some(&first_val) = from_value.values.first() {
-                slf.inner = slf.inner.clone().init_method(InitMethod::Fixed(first_val));
+                slf.inner.init_method = InitMethod::Fixed(first_val);
             }
         } else if let Ok(jittered) = method.extract::<PyRef<PyJittered>>() {
             // Convert Jittered to Dispersed
-            slf.inner = slf.inner.clone().init_method(InitMethod::Dispersed {
+            slf.inner.init_method = InitMethod::Dispersed {
                 center: 0.0,
                 scale: jittered.scale,
-            });
+            };
         } else {
             return Err(PyValueError::new_err("Invalid init method"));
         }
@@ -121,37 +121,33 @@ impl PyMCMCConfig {
 
     #[getter]
     const fn chains(&self) -> usize {
-        self.inner.get_chains()
+        self.inner.chains
     }
 
     #[getter]
     const fn warmup(&self) -> usize {
-        self.inner.get_warmup()
+        self.inner.warmup
     }
 
     #[getter]
     const fn samples(&self) -> usize {
-        self.inner.get_samples()
+        self.inner.samples
     }
 
     #[getter]
     const fn thin(&self) -> usize {
-        self.inner.get_thin()
+        self.inner.thin
     }
 
     #[getter]
     const fn seed(&self) -> Option<u64> {
-        self.inner.get_seed()
+        self.inner.seed
     }
 
     fn __repr__(&self) -> String {
         format!(
             "MCMCConfig(chains={}, warmup={}, samples={}, thin={}, seed={:?})",
-            self.inner.get_chains(),
-            self.inner.get_warmup(),
-            self.inner.get_samples(),
-            self.inner.get_thin(),
-            self.inner.get_seed()
+            self.inner.chains, self.inner.warmup, self.inner.samples, self.inner.thin, self.inner.seed
         )
     }
 }

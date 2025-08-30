@@ -269,14 +269,14 @@ fn bench_numerical_stability(c: &mut Criterion) {
             b.iter(|| {
                 // We need to create the closure directly here since we have a trait object
                 let closure = model.create_closure();
-                let config = aleator_mcmc::MCMCConfig::new()
-                    .chains(runner.config.chains)
-                    .warmup(runner.config.warmup)
-                    .samples(runner.config.samples)
-                    .thin(1)
-                    .seed(runner.config.seed)
-                    .init_method(aleator_mcmc::InitMethod::FromPrior)
-                    .compute_diagnostics(true);
+                let mut config = aleator_mcmc::MCMCConfig::new()
+                    .with_chains(runner.config.chains)
+                    .with_warmup(runner.config.warmup)
+                    .with_samples(runner.config.samples)
+                    .with_thin(1)
+                    .with_seed(runner.config.seed);
+                config.init_method = aleator_mcmc::InitMethod::FromPrior;
+                config.compute_diagnostics = true;
                 let sampler = aleator_mcmc::MetropolisHastings::new(
                     runner.config.mh_step_size.unwrap_or_else(|| model.step_size()),
                 )
@@ -284,11 +284,11 @@ fn bench_numerical_stability(c: &mut Criterion) {
                 let results = sampler.sample(closure.as_ref(), config).expect("MH failed");
 
                 // Extract samples and build diagnostics
-                let param_addresses = results.parameter_samples.parameter_addresses();
+                let param_addresses = results.parameter_samples().parameter_addresses();
                 let mut all_chains = Vec::new();
                 if !param_addresses.is_empty() {
                     for addr in &param_addresses {
-                        if let Some(chains) = results.parameter_samples.get_chain_samples_by_address(addr) {
+                        if let Some(chains) = results.parameter_samples().get_chain_samples_by_address(addr) {
                             all_chains = chains.to_vec();
                             break;
                         }

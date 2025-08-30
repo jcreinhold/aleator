@@ -116,17 +116,17 @@ fn benchmark_variant(
 
     let wall_clock_time = elapsed.as_secs_f64();
     let iterations_per_second = total_iterations as f64 / wall_clock_time;
-    let ess_per_wall_clock_second = result.diagnostics.ess / wall_clock_time;
+    let ess_per_wall_clock_second = result.diagnostics().ess / wall_clock_time;
 
     // Calculate sample statistics
-    let sample_mean = if result.samples.is_empty() {
+    let sample_mean = if result.samples().is_empty() {
         0.0
     } else {
-        result.samples.iter().sum::<f64>() / result.samples.len() as f64
+        result.samples().iter().sum::<f64>() / result.samples().len() as f64
     };
 
-    let sample_variance = if result.samples.len() > 1 {
-        result.samples.iter().map(|x| (x - sample_mean).powi(2)).sum::<f64>() / (result.samples.len() - 1) as f64
+    let sample_variance = if result.samples().len() > 1 {
+        result.samples().iter().map(|x| (x - sample_mean).powi(2)).sum::<f64>() / (result.samples().len() - 1) as f64
     } else {
         0.0
     };
@@ -145,10 +145,10 @@ fn benchmark_variant(
         wall_clock_time,
         total_iterations,
         iterations_per_second,
-        acceptance_rate: result.diagnostics.acceptance_rate,
-        r_hat: result.diagnostics.r_hat,
-        ess: result.diagnostics.ess,
-        ess_per_second: result.diagnostics.ess_per_second,
+        acceptance_rate: result.diagnostics().acceptance_rate,
+        r_hat: result.diagnostics().r_hat,
+        ess: result.diagnostics().ess,
+        ess_per_second: result.diagnostics().ess_per_second,
         ess_per_wall_clock_second,
         sample_mean,
         sample_std: sample_variance.sqrt(),
@@ -163,10 +163,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Standardized configuration for fair comparison
     let config = MCMCConfig::new()
-        .chains(1) // Single chain for clean profiling
-        .warmup(1000) // Sufficient for adaptation
-        .samples(4000) // Good sample size for ESS estimates
-        .seed(Some(42)); // Reproducible comparisons
+        .with_chains(1) // Single chain for clean profiling
+        .with_warmup(1000) // Sufficient for adaptation
+        .with_samples(4000) // Good sample size for ESS estimates
+        .with_seed(Some(42)); // Reproducible comparisons
 
     println!("Comparison Configuration:");
     println!("- Model: Hierarchical with {} groups, {} obs/group", 6, 8);
