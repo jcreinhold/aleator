@@ -1,0 +1,35 @@
+[package]
+authors.workspace = true
+categories = ["mathematics", "science", "simulation"]
+description = "Probability distributions and sampling utilities for Aleator"
+documentation = "https://docs.rs/aleator-distributions"
+edition.workspace = true
+keywords = ["distributions", "probability", "rng", "sampling", "statistics"]
+license.workspace = true
+name = "aleator-distributions"
+repository.workspace = true
+version.workspace = true
+
+[dependencies]
+aleator-math = { workspace = true }
+aleator-tracy = { workspace = true, optional = true }
+aleator-traits = { workspace = true }
+fastrand = { workspace = true }
+thiserror = { workspace = true }
+
+[features]
+default = ["std"]
+profiling = ["dep:aleator-tracy"]
+std = ["aleator-traits/std"]
+
+[dev-dependencies]
+approx = { workspace = true }
+criterion = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true
+
+[[bench]]
+harness = false
+name = "distributions_bench"
