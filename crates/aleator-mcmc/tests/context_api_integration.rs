@@ -64,7 +64,11 @@ fn test_infer_helper() {
 #[test]
 fn test_mcmc_basic() {
     let mcmc = MetropolisHastings::new(0.1).unwrap();
-    let config = MCMCConfig::new().chains(2).warmup(100).samples(200).seed(Some(42));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(100)
+        .with_samples(200)
+        .with_seed(Some(42));
 
     let result = mcmc
         .sample(
@@ -87,7 +91,11 @@ fn test_mcmc_basic() {
 #[test]
 fn test_mcmc_with_observation() {
     let mcmc = MetropolisHastings::new(0.5).unwrap();
-    let config = MCMCConfig::new().chains(2).warmup(1000).samples(2000).seed(Some(12345));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(1000)
+        .with_samples(2000)
+        .with_seed(Some(12345));
 
     // Simple Normal-Normal conjugate model
     let result = mcmc

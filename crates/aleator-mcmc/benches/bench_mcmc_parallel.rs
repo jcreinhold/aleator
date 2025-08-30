@@ -40,7 +40,11 @@ fn bench_parallel_chains(c: &mut Criterion) {
     for chains in [1, 2, 4, 8] {
         group.bench_with_input(BenchmarkId::from_parameter(chains), &chains, |b, &chains| {
             b.iter(|| {
-                let config = MCMCConfig::new().chains(chains).warmup(100).samples(200).seed(Some(42));
+                let config = MCMCConfig::new()
+                    .with_chains(chains)
+                    .with_warmup(100)
+                    .with_samples(200)
+                    .with_seed(Some(42));
 
                 let result = mcmc.sample(hierarchical_model, config).unwrap();
                 std::hint::black_box(result)

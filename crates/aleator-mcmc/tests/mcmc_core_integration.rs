@@ -38,7 +38,11 @@ fn test_mcmc_convergence_diagnostics() {
     let mcmc = MetropolisHastings::new(0.3).unwrap();
 
     // Configure MCMC with multiple chains for convergence testing
-    let config = MCMCConfig::new().chains(4).warmup(100).samples(1000).seed(Some(42));
+    let config = MCMCConfig::new()
+        .with_chains(4)
+        .with_warmup(100)
+        .with_samples(1000)
+        .with_seed(Some(42));
 
     info!("Running MCMC sampling");
     let result = mcmc.sample(beta_bernoulli_model(0.7), config).unwrap();
@@ -76,7 +80,11 @@ fn test_mcmc_fixed_sampling() {
     let mcmc = MetropolisHastings::new(0.3).unwrap();
 
     // Configure without early stopping
-    let config = MCMCConfig::new().chains(2).warmup(50).samples(200).seed(Some(123));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(50)
+        .with_samples(200)
+        .with_seed(Some(123));
 
     let result = mcmc.sample(beta_bernoulli_model(0.7), config).unwrap();
 
@@ -93,7 +101,11 @@ fn test_mcmc_convergence_quality() {
     let mcmc = MetropolisHastings::new(0.3).unwrap();
 
     // Use longer runs to ensure good convergence
-    let config = MCMCConfig::new().chains(4).warmup(500).samples(1000).seed(Some(789));
+    let config = MCMCConfig::new()
+        .with_chains(4)
+        .with_warmup(500)
+        .with_samples(1000)
+        .with_seed(Some(789));
 
     info!("Running MCMC with longer warmup for better convergence");
     let result = mcmc.sample(beta_bernoulli_model(0.7), config).unwrap();
@@ -132,7 +144,11 @@ fn test_two_parameter_mcmc() {
     };
 
     let mcmc = MetropolisHastings::new(0.5).unwrap();
-    let config = MCMCConfig::new().chains(1).warmup(500).samples(1000).seed(Some(12345));
+    let config = MCMCConfig::new()
+        .with_chains(1)
+        .with_warmup(500)
+        .with_samples(1000)
+        .with_seed(Some(12345));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -169,7 +185,11 @@ fn test_three_parameter_hierarchical_model() {
     };
 
     let mcmc = MetropolisHastings::new(0.3).unwrap();
-    let config = MCMCConfig::new().chains(2).warmup(1000).samples(2000).seed(Some(42));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(1000)
+        .with_samples(2000)
+        .with_seed(Some(42));
 
     let result = mcmc.sample(model, config).unwrap();
 

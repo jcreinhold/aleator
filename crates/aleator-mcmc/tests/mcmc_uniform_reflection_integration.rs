@@ -24,7 +24,11 @@ fn test_uniform_reflection_bounds() {
     };
 
     let mcmc = MetropolisHastings::new(0.5).unwrap();
-    let config = MCMCConfig::new().chains(2).warmup(500).samples(1000).seed(Some(42));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(500)
+        .with_samples(1000)
+        .with_seed(Some(42));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -56,7 +60,11 @@ fn test_uniform_reflection_detailed_balance() {
     };
 
     let mcmc = MetropolisHastings::new(0.3).unwrap();
-    let config = MCMCConfig::new().chains(4).warmup(1000).samples(2000).seed(Some(12345));
+    let config = MCMCConfig::new()
+        .with_chains(4)
+        .with_warmup(1000)
+        .with_samples(2000)
+        .with_seed(Some(12345));
 
     let result = mcmc.sample(model, config).unwrap();
     let samples = result.get_parameter_samples("u").unwrap();
@@ -111,7 +119,11 @@ fn test_uniform_narrow_bounds() {
     };
 
     let mcmc = MetropolisHastings::new(0.1).unwrap();
-    let config = MCMCConfig::new().chains(1).warmup(200).samples(500).seed(Some(999));
+    let config = MCMCConfig::new()
+        .with_chains(1)
+        .with_warmup(200)
+        .with_samples(500)
+        .with_seed(Some(999));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -148,7 +160,11 @@ fn test_multiple_uniform_parameters() {
     };
 
     let mcmc = MetropolisHastings::new(0.2).unwrap();
-    let config = MCMCConfig::new().chains(2).warmup(500).samples(1000).seed(Some(7777));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(500)
+        .with_samples(1000)
+        .with_seed(Some(7777));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -183,7 +199,11 @@ fn test_uniform_at_boundaries() {
     };
 
     let mcmc = MetropolisHastings::new(0.1).unwrap();
-    let config = MCMCConfig::new().chains(2).warmup(500).samples(1000).seed(Some(555));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(500)
+        .with_samples(1000)
+        .with_seed(Some(555));
 
     let result = mcmc.sample(model, config).unwrap();
 

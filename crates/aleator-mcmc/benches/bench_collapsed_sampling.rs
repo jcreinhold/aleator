@@ -80,7 +80,11 @@ fn bench_continuous_baseline(c: &mut Criterion) {
     group.bench_function("continuous_only", |b| {
         b.iter(|| {
             let mcmc = MetropolisHastings::new(0.1).unwrap();
-            let config = MCMCConfig::new().chains(1).warmup(100).samples(500).seed(Some(42));
+            let config = MCMCConfig::new()
+                .with_chains(1)
+                .with_warmup(100)
+                .with_samples(500)
+                .with_seed(Some(42));
 
             let result = mcmc.sample(model, config).unwrap();
             black_box(result.samples().len())
@@ -126,7 +130,11 @@ fn bench_bernoulli_exact_vs_proposal(c: &mut Criterion) {
     group.bench_function("exact_sampling", |b| {
         b.iter(|| {
             let mcmc = MetropolisHastings::new(0.1).unwrap();
-            let config = MCMCConfig::new().chains(2).warmup(200).samples(1000).seed(Some(42));
+            let config = MCMCConfig::new()
+                .with_chains(2)
+                .with_warmup(200)
+                .with_samples(1000)
+                .with_seed(Some(42));
 
             let result = mcmc.sample(exact_model, config).unwrap();
             black_box((result.samples().len(), result.r_hat()))
@@ -136,7 +144,11 @@ fn bench_bernoulli_exact_vs_proposal(c: &mut Criterion) {
     group.bench_function("proposal_sampling", |b| {
         b.iter(|| {
             let mcmc = MetropolisHastings::new(0.1).unwrap();
-            let config = MCMCConfig::new().chains(2).warmup(200).samples(1000).seed(Some(42));
+            let config = MCMCConfig::new()
+                .with_chains(2)
+                .with_warmup(200)
+                .with_samples(1000)
+                .with_seed(Some(42));
 
             let result = mcmc.sample(proposal_model, config).unwrap();
             black_box((result.samples().len(), result.r_hat()))
@@ -176,7 +188,11 @@ fn bench_mixed_model(c: &mut Criterion) {
     group.bench_function("continuous_discrete_mix", |b| {
         b.iter(|| {
             let mcmc = MetropolisHastings::new(0.1).unwrap();
-            let config = MCMCConfig::new().chains(2).warmup(200).samples(800).seed(Some(42));
+            let config = MCMCConfig::new()
+                .with_chains(2)
+                .with_warmup(200)
+                .with_samples(800)
+                .with_seed(Some(42));
 
             let result = mcmc.sample(model, config).unwrap();
             black_box((result.samples().len(), result.r_hat(), result.ess()))

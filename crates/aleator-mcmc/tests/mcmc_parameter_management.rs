@@ -39,7 +39,11 @@ fn test_multi_parameter_collection() {
 
     // Run with single chain for simplicity
     // Need more warmup for dual averaging to adapt properly
-    let config = MCMCConfig::new().chains(1).warmup(500).samples(500).seed(Some(42));
+    let config = MCMCConfig::new()
+        .with_chains(1)
+        .with_warmup(500)
+        .with_samples(500)
+        .with_seed(Some(42));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -112,7 +116,11 @@ fn test_multi_chain_parameter_collection() {
     let mcmc = MetropolisHastings::new(0.1).unwrap();
 
     // Run with multiple chains
-    let config = MCMCConfig::new().chains(3).warmup(50).samples(100).seed(Some(123));
+    let config = MCMCConfig::new()
+        .with_chains(3)
+        .with_warmup(50)
+        .with_samples(100)
+        .with_seed(Some(123));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -163,7 +171,11 @@ fn test_indexed_parameter_collection() {
 
     let mcmc = MetropolisHastings::new(0.5).unwrap();
 
-    let config = MCMCConfig::new().chains(1).warmup(50).samples(100).seed(Some(456));
+    let config = MCMCConfig::new()
+        .with_chains(1)
+        .with_warmup(50)
+        .with_samples(100)
+        .with_seed(Some(456));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -199,7 +211,11 @@ fn test_many_parameter_collection() {
 
     let mcmc = MetropolisHastings::new(0.5).unwrap();
 
-    let config = MCMCConfig::new().chains(2).warmup(100).samples(500).seed(Some(789));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(100)
+        .with_samples(500)
+        .with_seed(Some(789));
 
     let start = Instant::now();
     let result = mcmc.sample(model, config).unwrap();

@@ -45,7 +45,11 @@ fn test_adaptive_posterior_mean_convergence() {
     let true_var = (post_alpha * post_beta) / (denom * denom * (denom + 1.0));
 
     let sampler = MetropolisHastings::new(0.1).unwrap().with_adaptive(true);
-    let config = MCMCConfig::new().chains(4).warmup(5000).samples(10000).seed(Some(42));
+    let config = MCMCConfig::new()
+        .with_chains(4)
+        .with_warmup(5000)
+        .with_samples(10000)
+        .with_seed(Some(42));
 
     let result = sampler
         .sample(
@@ -120,7 +124,11 @@ fn test_adaptive_ess_improvement_correlated() {
         Ok(params[0])
     };
 
-    let config = MCMCConfig::new().chains(2).warmup(1000).samples(1000).seed(Some(123));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(1000)
+        .with_samples(1000)
+        .with_seed(Some(123));
 
     // Run Random Scan
     let sampler_rs = MetropolisHastings::new(0.1).unwrap().with_adaptive(false);
@@ -156,7 +164,11 @@ fn test_adaptive_ess_improvement_correlated() {
 fn test_adaptive_mixed_distributions() {
     let sampler = MetropolisHastings::new(0.1).unwrap().with_adaptive(true);
 
-    let config = MCMCConfig::new().chains(2).warmup(1000).samples(2000).seed(Some(456));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(1000)
+        .with_samples(2000)
+        .with_seed(Some(456));
 
     let result = sampler
         .sample(
@@ -209,13 +221,21 @@ fn test_adaptive_adaptation_quality() {
     };
 
     // Run with minimal warmup
-    let config_short = MCMCConfig::new().chains(2).warmup(100).samples(500).seed(Some(789));
+    let config_short = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(100)
+        .with_samples(500)
+        .with_seed(Some(789));
 
     let sampler = MetropolisHastings::new(0.1).unwrap().with_adaptive(true);
     let result_short = sampler.sample(model, config_short).unwrap();
 
     // Run with proper warmup
-    let config_long = MCMCConfig::new().chains(2).warmup(1000).samples(500).seed(Some(789));
+    let config_long = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(1000)
+        .with_samples(500)
+        .with_seed(Some(789));
 
     let result_long = sampler.sample(model, config_long).unwrap();
 
@@ -243,7 +263,11 @@ fn test_adaptive_high_dimensional() {
     let dim = 10;
 
     let sampler = MetropolisHastings::new(0.2).unwrap().with_adaptive(true);
-    let config = MCMCConfig::new().chains(2).warmup(3000).samples(1500).seed(Some(999));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(3000)
+        .with_samples(1500)
+        .with_seed(Some(999));
 
     let result = sampler
         .sample(
@@ -288,7 +312,11 @@ fn test_adaptive_numerical_stability() {
     // Model with extreme scales
     let sampler = MetropolisHastings::new(0.1).unwrap().with_adaptive(true);
 
-    let config = MCMCConfig::new().chains(2).warmup(1000).samples(1000).seed(Some(111));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(1000)
+        .with_samples(1000)
+        .with_seed(Some(111));
 
     let result = sampler
         .sample(
@@ -336,7 +364,11 @@ fn test_adaptive_acceptance_rate() {
     };
 
     let sampler = MetropolisHastings::new(0.5).unwrap().with_adaptive(true);
-    let config = MCMCConfig::new().chains(1).warmup(2000).samples(3000).seed(Some(222));
+    let config = MCMCConfig::new()
+        .with_chains(1)
+        .with_warmup(2000)
+        .with_samples(3000)
+        .with_seed(Some(222));
 
     let result = sampler.sample(model, config).unwrap();
 
@@ -358,7 +390,11 @@ fn test_adaptive_reproducibility() {
     };
 
     let sampler = MetropolisHastings::new(0.1).unwrap().with_adaptive(true);
-    let config = MCMCConfig::new().chains(1).warmup(100).samples(100).seed(Some(333));
+    let config = MCMCConfig::new()
+        .with_chains(1)
+        .with_warmup(100)
+        .with_samples(100)
+        .with_seed(Some(333));
 
     let result1 = sampler.sample(model, config.clone()).unwrap();
     let result2 = sampler.sample(model, config).unwrap();

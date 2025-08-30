@@ -70,13 +70,6 @@ impl MCMCConfig {
         self
     }
 
-    // Provide old method names for compatibility
-    #[must_use]
-    pub const fn chains(mut self, chains: usize) -> Self {
-        self.chains = chains;
-        self
-    }
-
     /// Sets the number of warmup iterations.
     #[must_use]
     pub const fn with_warmup(mut self, warmup: usize) -> Self {
@@ -84,23 +77,9 @@ impl MCMCConfig {
         self
     }
 
-    // Provide old method names for compatibility
-    #[must_use]
-    pub const fn warmup(mut self, warmup: usize) -> Self {
-        self.warmup = warmup;
-        self
-    }
-
     /// Sets the number of samples to draw.
     #[must_use]
     pub const fn with_samples(mut self, samples: usize) -> Self {
-        self.samples = samples;
-        self
-    }
-
-    // Provide old method names for compatibility
-    #[must_use]
-    pub const fn samples(mut self, samples: usize) -> Self {
         self.samples = samples;
         self
     }
@@ -114,15 +93,22 @@ impl MCMCConfig {
 
     /// Sets a random seed for reproducibility.
     #[must_use]
-    pub const fn with_seed(mut self, seed: u64) -> Self {
-        self.seed = Some(seed);
+    pub const fn with_seed(mut self, seed: Option<u64>) -> Self {
+        self.seed = seed;
         self
     }
 
-    // Provide old method names for compatibility
+    /// Sets the initialization method.
     #[must_use]
-    pub const fn seed(mut self, seed: Option<u64>) -> Self {
-        self.seed = seed;
+    pub const fn init_method(mut self, method: InitMethod) -> Self {
+        self.init_method = method;
+        self
+    }
+
+    /// Sets whether to compute diagnostics.
+    #[must_use]
+    pub const fn compute_diagnostics(mut self, compute: bool) -> Self {
+        self.compute_diagnostics = compute;
         self
     }
 
@@ -175,6 +161,33 @@ impl MCMCConfig {
             return Err(InferenceError::Configuration("thin must be > 0".into()));
         }
         Ok(())
+    }
+
+    // Getter methods for field access
+
+    /// Returns the number of chains.
+    pub const fn get_chains(&self) -> usize {
+        self.chains
+    }
+
+    /// Returns the number of warmup iterations.
+    pub const fn get_warmup(&self) -> usize {
+        self.warmup
+    }
+
+    /// Returns the number of samples per chain.
+    pub const fn get_samples(&self) -> usize {
+        self.samples
+    }
+
+    /// Returns the thinning interval.
+    pub const fn get_thin(&self) -> usize {
+        self.thin
+    }
+
+    /// Returns the seed if set.
+    pub const fn get_seed(&self) -> Option<u64> {
+        self.seed
     }
 }
 

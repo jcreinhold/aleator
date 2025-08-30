@@ -69,10 +69,10 @@ where
 
     // Create pilot config with short runs
     let pilot_config = MCMCConfig::new()
-        .chains(1)
-        .warmup(0)
-        .samples(tuning_config.pilot_iterations)
-        .seed(config.seed);
+        .with_chains(1)
+        .with_warmup(0)
+        .with_samples(tuning_config.pilot_iterations)
+        .with_seed(config.seed);
 
     // Generate log-spaced step sizes to try
     let log_min = tuning_config.min_step_size.ln();
@@ -264,7 +264,11 @@ where
     info!("Running smart initialization");
 
     // Run very short chain to estimate scales
-    let init_config = MCMCConfig::new().chains(1).warmup(0).samples(50).seed(config.seed);
+    let init_config = MCMCConfig::new()
+        .with_chains(1)
+        .with_warmup(0)
+        .with_samples(50)
+        .with_seed(config.seed);
 
     let adaptive_mode = AdaptiveMode::RAM(None); // Use default RAM for auto-tuning
     let (_samples, param_samples, _) = run_adaptive_chain(

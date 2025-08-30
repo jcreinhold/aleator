@@ -39,7 +39,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("- {n_params} parameters");
     println!("- {obs_per_param} observations per parameter");
     let total_vars = n_params + n_params * obs_per_param;
-    let total_iters = config.warmup + config.samples;
+    let total_iters = config.get_warmup() + config.get_samples();
     println!("- {total_vars} total variables in trace");
     println!("- {total_iters} MCMC iterations\n");
 

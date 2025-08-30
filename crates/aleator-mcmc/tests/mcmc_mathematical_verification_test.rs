@@ -47,7 +47,11 @@ fn test_normal_normal_conjugate() {
     };
 
     let mcmc = MetropolisHastings::new(0.5).unwrap();
-    let config = MCMCConfig::new().chains(2).warmup(1000).samples(2000).seed(Some(42));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(1000)
+        .with_samples(2000)
+        .with_seed(Some(42));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -106,7 +110,11 @@ fn test_beta_bernoulli_conjugate() {
     };
 
     let mcmc = MetropolisHastings::new(0.1).unwrap();
-    let config = MCMCConfig::new().chains(2).warmup(2000).samples(5000).seed(Some(12345));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(2000)
+        .with_samples(5000)
+        .with_seed(Some(12345));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -183,7 +191,11 @@ fn test_multiparameter_independent_normals() {
     };
 
     let mcmc = MetropolisHastings::new(0.3).unwrap();
-    let config = MCMCConfig::new().chains(2).warmup(1500).samples(3000).seed(Some(999));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(1500)
+        .with_samples(3000)
+        .with_seed(Some(999));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -219,7 +231,11 @@ fn test_parameter_update_verification() {
     };
 
     let mcmc = MetropolisHastings::new(0.5).unwrap();
-    let config = MCMCConfig::new().chains(1).warmup(1000).samples(2000).seed(Some(123));
+    let config = MCMCConfig::new()
+        .with_chains(1)
+        .with_warmup(1000)
+        .with_samples(2000)
+        .with_seed(Some(123));
 
     let result = mcmc.sample(model, config).unwrap();
 

@@ -2,7 +2,6 @@
 
 use crate::algorithms::metropolis_hastings::diagnostics::PyChainDiagnostics;
 use aleator::metropolis_hastings::MCMCResult as RustMCMCResult;
-use aleator::metropolis_hastings::api::result::ParameterSamples;
 use numpy::{IntoPyArray, PyArray1};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -13,53 +12,29 @@ pub struct PyMCMCResult {
     pub inner: RustMCMCResult<f64>,
 }
 
-impl PyMCMCResult {
-    /// Convert from `MCMCResult<Vec<f64>>` to `PyMCMCResult`
-    /// This flattens the vector samples into scalar samples
-    pub fn from_mcmc_result(result: RustMCMCResult<Vec<f64>>) -> Self {
-        // For HMC, we get Vec<f64> for each sample (multiple parameters)
-        // For now, we'll just take the first parameter
-        // In a full implementation, we'd handle multiple parameters properly
-        let samples: Vec<f64> = result.samples.iter().filter_map(|v| v.first().copied()).collect();
-
-        let chains: Vec<Vec<f64>> = result
-            .chains
-            .iter()
-            .map(|chain| chain.iter().filter_map(|v| v.first().copied()).collect())
-            .collect();
-
-        let inner = RustMCMCResult {
-            samples,
-            chains,
-            parameter_samples: ParameterSamples::new(), // TODO: Properly convert parameter samples from Vec<f64> result
-            diagnostics: result.diagnostics,
-        };
-
-        Self { inner }
-    }
-}
+// Note: PyMCMCResult is created directly with MCMCResult<f64> from the sampler
 
 #[pymethods]
 impl PyMCMCResult {
     /// Get all samples as numpy array
     #[getter]
     pub fn samples<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
-        self.inner.samples.clone().into_pyarray(py)
+        self.inner.samples().to_vec().into_pyarray(py)
     }
 
     /// Get samples for a specific chain
     pub fn chain_samples<'py>(&self, py: Python<'py>, chain_id: usize) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        if chain_id >= self.inner.chains.len() {
+        if chain_id >= self.inner.chains().len() {
             return Err(PyValueError::new_err(format!(
                 "Chain {} not found (have {} chains)",
                 chain_id,
-                self.inner.chains.len()
+                self.inner.chains().len()
             )));
         }
 
         let samples = self
             .inner
-            .chains
+            .chains()
             .get(chain_id)
             .ok_or_else(|| PyValueError::new_err(format!("Samples for chain {chain_id} not found")))?;
 
@@ -70,7 +45,7 @@ impl PyMCMCResult {
     #[getter]
     fn diagnostics(&self) -> PyChainDiagnostics {
         PyChainDiagnostics {
-            inner: self.inner.diagnostics.clone(),
+            inner: self.inner.diagnostics().clone(),
         }
     }
 
@@ -78,13 +53,13 @@ impl PyMCMCResult {
     #[getter]
     fn acceptance_rate(&self) -> Option<f64> {
         // The acceptance rate is stored in diagnostics
-        Some(self.inner.diagnostics.acceptance_rate)
+        Some(self.inner.diagnostics().acceptance_rate)
     }
 
     /// Get all chains
     #[getter]
     fn chains(&self) -> Vec<Vec<f64>> {
-        self.inner.chains.clone()
+        self.inner.chains().to_vec()
     }
 
     /// Get parameter samples as dictionary
@@ -93,7 +68,7 @@ impl PyMCMCResult {
         Python::with_gil(|py| {
             let dict = pyo3::types::PyDict::new(py);
             // Access the samples field which is a FxHashMap
-            for (addr, samples) in &self.inner.parameter_samples.samples {
+            for (addr, samples) in &self.inner.parameter_samples().samples {
                 let py_samples = samples.clone().into_pyarray(py);
                 dict.set_item(addr.to_string(), py_samples)?;
             }
@@ -103,43 +78,43 @@ impl PyMCMCResult {
 
     /// Overall mean across all chains
     pub fn mean(&self) -> f64 {
-        if self.inner.samples.is_empty() {
+        if self.inner.samples().is_empty() {
             0.0
         } else {
-            let n = self.inner.samples.len();
+            let n = self.inner.samples().len();
             #[allow(clippy::cast_precision_loss)]
             let divisor = n as f64;
-            self.inner.samples.iter().sum::<f64>() / divisor
+            self.inner.samples().iter().sum::<f64>() / divisor
         }
     }
 
     /// Overall standard deviation
     pub fn std(&self) -> f64 {
-        let n = self.inner.samples.len();
+        let n = self.inner.samples().len();
         if n < 2 {
             0.0
         } else {
             let mean = self.mean();
             #[allow(clippy::cast_precision_loss)]
             let divisor = (n.saturating_sub(1)) as f64;
-            let variance = self.inner.samples.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / divisor;
+            let variance = self.inner.samples().iter().map(|x| (x - mean).powi(2)).sum::<f64>() / divisor;
             variance.sqrt()
         }
     }
 
     /// R-hat convergence diagnostic (requires multiple chains)
-    pub const fn r_hat(&self) -> f64 {
-        self.inner.diagnostics.r_hat
+    pub fn r_hat(&self) -> f64 {
+        self.inner.diagnostics().r_hat
     }
 
     /// Effective sample size
-    pub const fn effective_sample_size(&self) -> f64 {
-        self.inner.diagnostics.ess
+    pub fn effective_sample_size(&self) -> f64 {
+        self.inner.diagnostics().ess
     }
 
     /// Number of chains
-    pub const fn num_chains(&self) -> usize {
-        self.inner.chains.len()
+    pub fn num_chains(&self) -> usize {
+        self.inner.chains().len()
     }
 
     /// Compute quantiles
@@ -147,7 +122,7 @@ impl PyMCMCResult {
     #[allow(clippy::cast_sign_loss)]
     #[allow(clippy::cast_precision_loss)]
     pub fn quantiles(&self, probs: Vec<f64>) -> PyResult<Vec<f64>> {
-        let mut sorted_samples = self.inner.samples.clone();
+        let mut sorted_samples = self.inner.samples().to_vec();
         sorted_samples.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
 
         let n = sorted_samples.len();
@@ -183,7 +158,7 @@ impl PyMCMCResult {
             )));
         }
 
-        let mut sorted_samples = self.inner.samples.clone();
+        let mut sorted_samples = self.inner.samples().to_vec();
         sorted_samples.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
 
         let n = sorted_samples.len();
@@ -225,15 +200,15 @@ impl PyMCMCResult {
     }
 
     /// Get total number of samples across all chains
-    const fn __len__(&self) -> usize {
-        self.inner.samples.len()
+    fn __len__(&self) -> usize {
+        self.inner.samples().len()
     }
 
     fn __repr__(&self) -> String {
         format!(
             "MCMCResult(chains={}, samples={}, mean={:.4}, std={:.4})",
-            self.inner.chains.len(),
-            self.inner.samples.len(),
+            self.inner.chains().len(),
+            self.inner.samples().len(),
             self.mean(),
             self.std()
         )

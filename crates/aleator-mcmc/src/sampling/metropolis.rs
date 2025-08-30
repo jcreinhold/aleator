@@ -26,20 +26,18 @@
 //!
 //! This preserves detailed balance and ensures convergence to the correct posterior.
 
-use crate::adaptation::{AdaptiveMode, run_adaptive_chain};
+use crate::adaptation::AdaptiveMode;
 use crate::api::config::MCMCConfig;
 use crate::api::error::{InferenceError, ParameterNotFoundError};
 use crate::api::result::{MCMCResult, ParameterMetadata, ParameterSamples};
 use crate::api::sampler::MCMCSampler;
+use crate::chains::parallel::run_parallel_chains;
 use crate::chains::single::{initialize_all_parameters, run_random_scan_chain};
 use crate::sampling::context::MCMCContext;
 use aleator_core::Address;
 use aleator_core::ContextError;
 use aleator_diagnostics::ChainDiagnostics;
 use fxhash::FxHashMap;
-use std::sync::Arc;
-use std::sync::atomic::AtomicUsize;
-use std::thread;
 use std::time::Instant;
 use tracing::{debug, info, instrument, warn};
 
@@ -91,7 +89,7 @@ use tracing::{debug, info, instrument, warn};
 /// }, config)?;
 ///
 /// println!("Posterior mean: {:.3}",
-///     result.samples.iter().sum::<f64>() / result.samples.len() as f64);
+///     result.samples().iter().sum::<f64>() / result.samples().len() as f64);
 /// # Ok(())
 /// # }
 /// ```
@@ -260,104 +258,10 @@ impl MCMCSampler for MetropolisHastings {
 
             info!("Using step size: {:.6} for adaptive MCMC", optimal_step_size);
 
-            if config.chains == 1 {
-                vec![run_adaptive_chain(
-                    &program,
-                    &config,
-                    optimal_step_size,
-                    0,
-                    None,
-                    &self.adaptive_mode,
-                )?]
-            } else {
-                // Run adaptive chains in parallel
-                let progress = Arc::new(AtomicUsize::new(0));
-                let base_step_size = optimal_step_size;
-
-                thread::scope(|s| -> Result<Vec<_>, InferenceError> {
-                    let mut handles = Vec::with_capacity(config.chains);
-
-                    for chain_id in 0..config.chains {
-                        let config_clone = config.clone();
-                        let progress_clone = Arc::clone(&progress);
-                        let program_ref = &program;
-
-                        let adaptive_mode = self.adaptive_mode.clone();
-                        let handle = s.spawn(move || {
-                            run_adaptive_chain(
-                                program_ref,
-                                &config_clone,
-                                base_step_size,
-                                chain_id,
-                                Some(&progress_clone),
-                                &adaptive_mode,
-                            )
-                        });
-                        handles.push(handle);
-                    }
-
-                    // Collect results
-                    let mut results = Vec::with_capacity(config.chains);
-                    for (i, handle) in handles.into_iter().enumerate() {
-                        match handle.join() {
-                            Ok(result) => results.push(result?),
-                            Err(_) => {
-                                return Err(InferenceError::Algorithm(
-                                    format!("Chain {i} panicked during adaptive sampling").into(),
-                                ));
-                            }
-                        }
-                    }
-
-                    Ok(results)
-                })?
-            }
+            run_parallel_chains(&program, &config, optimal_step_size, Some(&self.adaptive_mode))?
         } else {
             // Use classic random scan
-            if config.chains == 1 {
-                vec![run_random_scan_chain(&program, &config, self.step_size, 0, None)?]
-            } else {
-                // Run chains in parallel using scoped threads
-                let progress = Arc::new(AtomicUsize::new(0));
-                let base_step_size = self.step_size; // Capture for use in closures
-
-                // Use scoped threads to allow borrowing
-                thread::scope(|s| -> Result<Vec<_>, InferenceError> {
-                    let mut handles = Vec::with_capacity(config.chains);
-
-                    // Spawn threads for each chain
-                    for chain_id in 0..config.chains {
-                        let config_clone = config.clone();
-                        let progress_clone = Arc::clone(&progress);
-                        let program_ref = &program;
-
-                        let handle = s.spawn(move || {
-                            run_random_scan_chain(
-                                program_ref,
-                                &config_clone,
-                                base_step_size,
-                                chain_id,
-                                Some(&progress_clone),
-                            )
-                        });
-
-                        handles.push(handle);
-                    }
-
-                    // Collect results from all threads
-                    let mut results = Vec::with_capacity(config.chains);
-                    for handle in handles {
-                        match handle.join() {
-                            Ok(result) => results.push(result?),
-                            Err(_) => {
-                                return Err(InferenceError::ThreadError);
-                            }
-                        }
-                    }
-
-                    Ok(results)
-                })?
-            }
+            run_parallel_chains(&program, &config, self.step_size, None)?
         };
 
         // Extract samples, parameter samples, and acceptance rates

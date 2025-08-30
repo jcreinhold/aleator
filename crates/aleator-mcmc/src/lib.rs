@@ -42,12 +42,13 @@ mod parameters;
 mod sampling;
 
 // Public API - minimal surface area for maximum functionality
+pub use api::config::InitMethod;
 pub use api::{InferenceError, MCMCConfig, MCMCResult, MCMCSampler};
 pub use sampling::{MCMCContext, MetropolisHastings};
 
 // Re-export types referenced by public methods
 pub use adaptation::{AdaptiveMode, RAMConfig, RAMConfigBuilder};
-pub use api::result::ParameterMetadata;
+pub use api::result::{ParameterMetadata, ParameterSamples};
 
 // Re-export core types for convenience
 pub use aleator_core::{Address, ContextError, IntoAddress, Program, auto};

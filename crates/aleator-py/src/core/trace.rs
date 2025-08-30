@@ -3,7 +3,7 @@
 //! This module provides simplified trace representations for Python bindings.
 //! All traces use native backend with direct f64 values for optimal performance.
 
-use aleator::metropolis_hastings::engine::trace::ExecutionTrace as RustTrace;
+// use aleator::metropolis_hastings::engine::trace::ExecutionTrace as RustTrace;  // Now private in deep modules refactoring
 use fxhash::FxHashMap;
 use pyo3::prelude::*;
 
@@ -162,23 +162,24 @@ impl PyExecutionTrace {
     }
 }
 
-impl PyExecutionTrace {
-    /// Create from a native backend trace
-    pub fn from_native_trace(trace: &RustTrace) -> Self {
-        let total_log_prob = trace.total_log_prob();
-        let mut sites = FxHashMap::default();
-
-        for site in trace.sites() {
-            let py_site = PyTraceSite {
-                address: site.address.to_string(),
-                is_observed: site.is_observed,
-                value: site.value,
-                log_prob: site.log_prob,
-                distribution_name: site.distribution.type_name().to_string(),
-            };
-            sites.insert(site.address.to_string(), py_site);
-        }
-
-        Self { total_log_prob, sites }
-    }
-}
+// Temporarily disabled - ExecutionTrace is now private in deep modules refactoring
+// impl PyExecutionTrace {
+//     /// Create from a native backend trace
+//     pub fn from_native_trace(trace: &RustTrace) -> Self {
+//         let total_log_prob = trace.total_log_prob();
+//         let mut sites = FxHashMap::default();
+//
+//         for site in trace.sites() {
+//             let py_site = PyTraceSite {
+//                 address: site.address.to_string(),
+//                 is_observed: site.is_observed,
+//                 value: site.value,
+//                 log_prob: site.log_prob,
+//                 distribution_name: site.distribution.type_name().to_string(),
+//             };
+//             sites.insert(site.address.to_string(), py_site);
+//         }
+//
+//         Self { total_log_prob, sites }
+//     }
+// }

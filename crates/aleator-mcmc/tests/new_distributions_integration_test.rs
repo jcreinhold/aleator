@@ -33,7 +33,11 @@ fn test_lognormal_mcmc_inference() {
     };
 
     let mcmc = MetropolisHastings::new(0.3).unwrap();
-    let config = MCMCConfig::new().chains(2).warmup(100).samples(250).seed(Some(42));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(100)
+        .with_samples(250)
+        .with_seed(Some(42));
 
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 
@@ -62,7 +66,11 @@ fn test_student_t_mcmc_inference() {
     };
 
     let mcmc = MetropolisHastings::new(0.3).unwrap();
-    let config = MCMCConfig::new().chains(2).warmup(100).samples(250).seed(Some(43));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(100)
+        .with_samples(250)
+        .with_seed(Some(43));
 
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 
@@ -87,7 +95,11 @@ fn test_laplace_mcmc_inference() {
     };
 
     let mcmc = MetropolisHastings::new(0.3).unwrap();
-    let config = MCMCConfig::new().chains(2).warmup(100).samples(250).seed(Some(44));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(100)
+        .with_samples(250)
+        .with_seed(Some(44));
 
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 
@@ -109,7 +121,11 @@ fn test_discrete_uniform_mcmc_inference() {
     };
 
     let mcmc = MetropolisHastings::new(0.3).unwrap();
-    let config = MCMCConfig::new().chains(2).warmup(100).samples(250).seed(Some(45));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(100)
+        .with_samples(250)
+        .with_seed(Some(45));
 
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 
@@ -136,7 +152,11 @@ fn test_binomial_mcmc_inference() {
     };
 
     let mcmc = MetropolisHastings::new(0.3).unwrap();
-    let config = MCMCConfig::new().chains(2).warmup(100).samples(250).seed(Some(46));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(100)
+        .with_samples(250)
+        .with_seed(Some(46));
 
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 
@@ -161,7 +181,11 @@ fn test_negative_binomial_mcmc_inference() {
     };
 
     let mcmc = MetropolisHastings::new(0.3).unwrap();
-    let config = MCMCConfig::new().chains(2).warmup(100).samples(250).seed(Some(47));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(100)
+        .with_samples(250)
+        .with_seed(Some(47));
 
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 
@@ -199,7 +223,11 @@ fn test_hierarchical_with_new_distributions() {
     };
 
     let mcmc = MetropolisHastings::new(0.3).unwrap();
-    let config = MCMCConfig::new().chains(2).warmup(200).samples(500).seed(Some(48));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(200)
+        .with_samples(500)
+        .with_seed(Some(48));
 
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 
@@ -241,10 +269,10 @@ fn test_custom_proposal_distributions() {
 
     let mcmc = MetropolisHastings::new(0.3).unwrap();
     let config = MCMCConfig::new()
-        .chains(2)
-        .warmup(100)
-        .samples(50) // Fewer samples since these are harder to sample
-        .seed(Some(49));
+        .with_chains(2)
+        .with_warmup(100)
+        .with_samples(50) // Fewer samples since these are harder to sample
+        .with_seed(Some(49));
 
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 

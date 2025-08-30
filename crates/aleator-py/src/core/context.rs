@@ -5,9 +5,9 @@
 
 use crate::core::distributions::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormal, PyUniform};
 use crate::core::error::context_error_to_pyerr;
-use crate::core::trace::PyExecutionTrace;
+// use crate::core::trace::PyExecutionTrace;  // Temporarily disabled - ExecutionTrace is now private
 use aleator::metropolis_hastings::MCMCContext as RustContext;
-use aleator::metropolis_hastings::engine::trace::ExecutionTrace;
+// use aleator::metropolis_hastings::engine::trace::ExecutionTrace;  // Now private in deep modules refactoring
 use pyo3::exceptions::{PyRuntimeError, PyTypeError};
 use pyo3::prelude::*;
 use std::sync::{Arc, Mutex};
@@ -191,23 +191,24 @@ impl PyContext {
         Ok(())
     }
 
-    /// Get the current execution trace
-    ///
-    /// Returns:
-    ///     `ExecutionTrace`: Contains all recorded samples and observations
-    ///
-    /// Examples:
-    ///     >>> trace = `ctx.get_trace()`
-    ///     >>> `print(trace.total_log_prob)`
-    fn get_trace(&self) -> PyResult<PyExecutionTrace> {
-        let trace = self
-            .context
-            .lock()
-            .map_err(|_| PyRuntimeError::new_err("Context lock poisoned"))?
-            .trace()
-            .clone();
-        Ok(PyExecutionTrace::from_native_trace(&trace))
-    }
+    // Temporarily disabled - ExecutionTrace is now private in deep modules refactoring
+    // /// Get the current execution trace
+    // ///
+    // /// Returns:
+    // ///     `ExecutionTrace`: Contains all recorded samples and observations
+    // ///
+    // /// Examples:
+    // ///     >>> trace = `ctx.get_trace()`
+    // ///     >>> `print(trace.total_log_prob)`
+    // fn get_trace(&self) -> PyResult<PyExecutionTrace> {
+    //     let trace = self
+    //         .context
+    //         .lock()
+    //         .map_err(|_| PyRuntimeError::new_err("Context lock poisoned"))?
+    //         .trace()
+    //         .clone();
+    //     Ok(PyExecutionTrace::from_native_trace(&trace))
+    // }
 
     /// Reset the execution trace
     ///
@@ -224,16 +225,8 @@ impl PyContext {
     }
 
     fn __repr__(&self) -> String {
-        let trace = self
-            .context
-            .lock()
-            .ok()
-            .map_or_else(ExecutionTrace::default, |ctx| ctx.trace().clone());
-        format!(
-            "Context(samples={}, observations={})",
-            trace.sites().iter().filter(|s| !s.is_observed).count(),
-            trace.sites().iter().filter(|s| s.is_observed).count()
-        )
+        // Simplified repr since ExecutionTrace is now private
+        "Context()".to_string()
     }
 }
 

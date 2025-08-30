@@ -39,7 +39,11 @@ fn test_bernoulli_exact_sampling() {
     };
 
     let mcmc = MetropolisHastings::new(0.1).unwrap();
-    let config = MCMCConfig::new().chains(1).warmup(1000).samples(5000).seed(Some(42));
+    let config = MCMCConfig::new()
+        .with_chains(1)
+        .with_warmup(1000)
+        .with_samples(5000)
+        .with_seed(Some(42));
 
     let result = mcmc.sample(program, config).unwrap();
 
@@ -98,7 +102,11 @@ fn test_categorical_exact_sampling() {
     };
 
     let mcmc = MetropolisHastings::new(0.5).unwrap();
-    let config = MCMCConfig::new().chains(2).warmup(500).samples(2000).seed(Some(123));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(500)
+        .with_samples(2000)
+        .with_seed(Some(123));
 
     let result = mcmc.sample(program, config).unwrap();
 
@@ -131,7 +139,11 @@ fn test_categorical_fallback_to_proposals() {
     };
 
     let mcmc = MetropolisHastings::new(0.5).unwrap();
-    let config = MCMCConfig::new().chains(1).warmup(100).samples(1000).seed(Some(456));
+    let config = MCMCConfig::new()
+        .with_chains(1)
+        .with_warmup(100)
+        .with_samples(1000)
+        .with_seed(Some(456));
 
     let result = mcmc.sample(program, config).unwrap();
 
@@ -168,7 +180,11 @@ fn test_mixed_discrete_continuous() {
     };
 
     let mcmc = MetropolisHastings::new(0.5).unwrap();
-    let config = MCMCConfig::new().chains(2).warmup(1000).samples(3000).seed(Some(789));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(1000)
+        .with_samples(3000)
+        .with_seed(Some(789));
 
     let result = mcmc.sample(program, config).unwrap();
 
@@ -194,7 +210,11 @@ fn test_collapsed_sampling_properties() {
     };
 
     let mcmc = MetropolisHastings::new(0.5).unwrap();
-    let config = MCMCConfig::new().chains(1).warmup(500).samples(5000).seed(Some(999));
+    let config = MCMCConfig::new()
+        .with_chains(1)
+        .with_warmup(500)
+        .with_samples(5000)
+        .with_seed(Some(999));
 
     let result = mcmc.sample(program, config).unwrap();
 
@@ -240,7 +260,11 @@ fn test_exact_sampling_joint_distribution() {
     };
 
     let mcmc = MetropolisHastings::new(0.3).unwrap();
-    let config = MCMCConfig::new().chains(2).warmup(5000).samples(10000).seed(Some(1234));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(5000)
+        .with_samples(10000)
+        .with_seed(Some(1234));
 
     let result = mcmc.sample(program, config).unwrap();
 

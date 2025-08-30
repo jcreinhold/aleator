@@ -171,6 +171,16 @@ impl<T> MCMCResult<T> {
     pub const fn is_empty(&self) -> bool {
         self.samples.is_empty()
     }
+
+    /// Returns a reference to the diagnostics.
+    pub fn diagnostics(&self) -> &ChainDiagnostics {
+        &self.diagnostics
+    }
+
+    /// Returns a reference to the parameter samples.
+    pub fn parameter_samples(&self) -> &ParameterSamples {
+        &self.parameter_samples
+    }
 }
 
 impl MCMCResult<f64> {

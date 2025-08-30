@@ -94,8 +94,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .warmup(2000) // Extended warmup for RAM adaptation
         .samples(8000); // Sufficient samples to see benefits
 
-    let warmup = config.warmup;
-    let samples = config.samples;
+    let warmup = config.get_warmup();
+    let samples = config.get_samples();
     let total_iterations = warmup + samples;
 
     println!("Configuration:");

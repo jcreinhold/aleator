@@ -101,7 +101,11 @@ fn test_gamma_exponential_conjugate() {
     };
 
     let mcmc = MetropolisHastings::new(0.3).unwrap();
-    let config = MCMCConfig::new().chains(4).warmup(2000).samples(5000).seed(Some(42));
+    let config = MCMCConfig::new()
+        .with_chains(4)
+        .with_warmup(2000)
+        .with_samples(5000)
+        .with_seed(Some(42));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -147,7 +151,11 @@ fn test_normal_normal_multiple_observations() {
     };
 
     let mcmc = MetropolisHastings::new(0.4).unwrap();
-    let config = MCMCConfig::new().chains(4).warmup(1500).samples(3000).seed(Some(123));
+    let config = MCMCConfig::new()
+        .with_chains(4)
+        .with_warmup(1500)
+        .with_samples(3000)
+        .with_seed(Some(123));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -195,7 +203,11 @@ fn test_beta_binomial_large_sample() {
     };
 
     let mcmc = MetropolisHastings::new(0.05).unwrap();
-    let config = MCMCConfig::new().chains(4).warmup(2000).samples(4000).seed(Some(789));
+    let config = MCMCConfig::new()
+        .with_chains(4)
+        .with_warmup(2000)
+        .with_samples(4000)
+        .with_seed(Some(789));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -242,7 +254,11 @@ fn test_near_boundary_beta() {
     };
 
     let mcmc = MetropolisHastings::new(0.02).unwrap();
-    let config = MCMCConfig::new().chains(4).warmup(3000).samples(5000).seed(Some(456));
+    let config = MCMCConfig::new()
+        .with_chains(4)
+        .with_warmup(3000)
+        .with_samples(5000)
+        .with_seed(Some(456));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -298,7 +314,11 @@ fn test_exponential_exponential_conjugate() {
     };
 
     let mcmc = MetropolisHastings::new(0.3).unwrap();
-    let config = MCMCConfig::new().chains(4).warmup(2000).samples(4000).seed(Some(101));
+    let config = MCMCConfig::new()
+        .with_chains(4)
+        .with_warmup(2000)
+        .with_samples(4000)
+        .with_seed(Some(101));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -342,7 +362,11 @@ fn test_independent_multiparameter() {
     };
 
     let mcmc = MetropolisHastings::new(0.5).unwrap();
-    let config = MCMCConfig::new().chains(4).warmup(2000).samples(4000).seed(Some(202));
+    let config = MCMCConfig::new()
+        .with_chains(4)
+        .with_warmup(2000)
+        .with_samples(4000)
+        .with_seed(Some(202));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -391,7 +415,11 @@ fn test_correlated_parameters() {
     };
 
     let mcmc = MetropolisHastings::new(0.3).unwrap();
-    let config = MCMCConfig::new().chains(4).warmup(3000).samples(5000).seed(Some(303));
+    let config = MCMCConfig::new()
+        .with_chains(4)
+        .with_warmup(3000)
+        .with_samples(5000)
+        .with_seed(Some(303));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -440,7 +468,11 @@ fn test_simple_hierarchical() {
     };
 
     let mcmc = MetropolisHastings::new(0.5).unwrap();
-    let config = MCMCConfig::new().chains(4).warmup(3000).samples(5000).seed(Some(404));
+    let config = MCMCConfig::new()
+        .with_chains(4)
+        .with_warmup(3000)
+        .with_samples(5000)
+        .with_seed(Some(404));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -481,7 +513,11 @@ fn test_wide_prior_narrow_likelihood() {
     };
 
     let mcmc = MetropolisHastings::new(0.01).unwrap();
-    let config = MCMCConfig::new().chains(4).warmup(2000).samples(3000).seed(Some(505));
+    let config = MCMCConfig::new()
+        .with_chains(4)
+        .with_warmup(2000)
+        .with_samples(3000)
+        .with_seed(Some(505));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -519,7 +555,11 @@ fn test_mixture_component() {
     };
 
     let mcmc = MetropolisHastings::new(0.1).unwrap();
-    let config = MCMCConfig::new().chains(4).warmup(3000).samples(5000).seed(Some(606));
+    let config = MCMCConfig::new()
+        .with_chains(4)
+        .with_warmup(3000)
+        .with_samples(5000)
+        .with_seed(Some(606));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -557,11 +597,11 @@ fn test_rhat_diagnostic() {
     // Run with multiple chains to test R-hat
     let mcmc = MetropolisHastings::new(0.5).unwrap();
     let config = MCMCConfig::new()
-        .chains(4)
-        .warmup(1000) // Increased warmup for better convergence
-        .samples(1000)
+        .with_chains(4)
+        .with_warmup(1000) // Increased warmup for better convergence
+        .with_samples(1000)
         // compute_diagnostics is true by default
-        .seed(Some(707));
+        .with_seed(Some(707));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -600,7 +640,11 @@ fn test_acceptance_rate_scaling() {
 
     for &step_size in &step_sizes {
         let mcmc = MetropolisHastings::new(step_size).unwrap();
-        let config = MCMCConfig::new().chains(1).warmup(500).samples(1000).seed(Some(808));
+        let config = MCMCConfig::new()
+            .with_chains(1)
+            .with_warmup(500)
+            .with_samples(1000)
+            .with_seed(Some(808));
 
         let result = mcmc.sample(model, config.clone()).unwrap();
         acceptance_rates.push(result.acceptance_rate());

@@ -268,15 +268,14 @@ impl BenchmarkRunner {
         let step_size = self.config.mh_step_size.unwrap_or_else(|| model.step_size());
 
         // Configure MH
-        let config = MCMCConfig {
-            chains: self.config.chains,
-            warmup: self.config.warmup,
-            samples: self.config.samples,
-            thin: 1,
-            seed: self.config.seed,
-            init_method: InitMethod::FromPrior,
-            compute_diagnostics: true,
-        };
+        let config = MCMCConfig::new()
+            .chains(self.config.chains)
+            .warmup(self.config.warmup)
+            .samples(self.config.samples)
+            .thin(1)
+            .seed(self.config.seed)
+            .init_method(InitMethod::FromPrior)
+            .compute_diagnostics(true);
 
         // Create and run sampler
         let sampler = MetropolisHastings::new(step_size)?;
@@ -287,14 +286,14 @@ impl BenchmarkRunner {
 
         // Extract samples from the parameter_samples
         // First get all parameter addresses
-        let param_addresses = results.parameter_samples.parameter_addresses();
+        let param_addresses = results.parameter_samples().parameter_addresses();
 
         // For benchmarks, we use the chains structure from parameter_samples
         let mut all_chains = Vec::new();
         if !param_addresses.is_empty() {
             // Get the per-chain samples for all parameters
             let first_param_chains = results
-                .parameter_samples
+                .parameter_samples()
                 .get_chain_samples_by_address(param_addresses[0]);
             if let Some(chains) = first_param_chains {
                 let n_chains = chains.len();
@@ -306,7 +305,7 @@ impl BenchmarkRunner {
                     for sample_idx in 0..n_samples {
                         let mut sample = Vec::new();
                         for addr in &param_addresses {
-                            if let Some(param_chains) = results.parameter_samples.get_chain_samples_by_address(addr) {
+                            if let Some(param_chains) = results.parameter_samples().get_chain_samples_by_address(addr) {
                                 sample.push(param_chains[chain_idx][sample_idx]);
                             }
                         }
@@ -318,7 +317,7 @@ impl BenchmarkRunner {
         }
 
         // Use the diagnostics directly from the result
-        let diagnostics = results.diagnostics;
+        let diagnostics = results.diagnostics().clone();
 
         // Flatten samples for storage
         let flat_samples: Vec<Vec<f64>> = all_chains.clone().into_iter().flatten().collect();

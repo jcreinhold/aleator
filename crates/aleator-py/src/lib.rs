@@ -60,8 +60,9 @@ fn _aleator(m: &Bound<'_, PyModule>) -> PyResult<()> {
 
     // Core types (used by returned objects)
     m.add_class::<core::context::PyContext>()?;
-    m.add_class::<core::trace::PyTraceSite>()?;
-    m.add_class::<core::trace::PyExecutionTrace>()?;
+    // Temporarily disabled - ExecutionTrace is now private in deep modules refactoring
+    // m.add_class::<core::trace::PyTraceSite>()?;
+    // m.add_class::<core::trace::PyExecutionTrace>()?;
 
     // Distribution classes (returned by factories)
     m.add_class::<core::distributions::PyNormal>()?;

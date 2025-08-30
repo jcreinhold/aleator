@@ -134,7 +134,11 @@ fn bench_adaptive_comparison(c: &mut Criterion) {
     group.sample_size(20);
 
     // Test configurations
-    let base_config = MCMCConfig::new().chains(1).warmup(500).samples(1000).seed(Some(42));
+    let base_config = MCMCConfig::new()
+        .with_chains(1)
+        .with_warmup(500)
+        .with_samples(1000)
+        .with_seed(Some(42));
 
     struct TestCase {
         name: &'static str,
@@ -206,7 +210,11 @@ fn bench_adaptive_scaling(c: &mut Criterion) {
     group.measurement_time(Duration::from_secs(20));
     group.sample_size(15);
 
-    let config = MCMCConfig::new().chains(1).warmup(200).samples(500).seed(Some(42));
+    let config = MCMCConfig::new()
+        .with_chains(1)
+        .with_warmup(200)
+        .with_samples(500)
+        .with_seed(Some(42));
 
     // Test different parameter counts
     for n_params in [5, 10, 20, 30, 40] {
@@ -271,7 +279,11 @@ fn bench_warmup_efficiency(c: &mut Criterion) {
 
     // Test different warmup lengths
     for warmup in [100, 250, 500, 1000] {
-        let config = MCMCConfig::new().chains(1).warmup(warmup).samples(500).seed(Some(42));
+        let config = MCMCConfig::new()
+            .with_chains(1)
+            .with_warmup(warmup)
+            .with_samples(500)
+            .with_seed(Some(42));
 
         // Use correlated model where adaptation matters
         let model = correlated_bivariate_model;

@@ -29,7 +29,11 @@ fn test_mixed_bernoulli_normal_model() {
     };
 
     let mcmc = MetropolisHastings::new(0.3).unwrap(); // Smaller step size
-    let config = MCMCConfig::new().chains(1).warmup(2000).samples(5000).seed(Some(42));
+    let config = MCMCConfig::new()
+        .with_chains(1)
+        .with_warmup(2000)
+        .with_samples(5000)
+        .with_seed(Some(42));
 
     let result = mcmc.sample(model, config).unwrap();
 

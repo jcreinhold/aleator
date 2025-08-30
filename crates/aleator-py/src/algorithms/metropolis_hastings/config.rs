@@ -25,19 +25,19 @@ impl PyMCMCConfig {
     ) -> PyResult<Self> {
         let mut config = RustConfig::default();
         if let Some(c) = chains {
-            config = config.chains(c);
+            config = config.with_chains(c);
         }
         if let Some(w) = warmup {
-            config = config.warmup(w);
+            config = config.with_warmup(w);
         }
         if let Some(s) = samples {
-            config = config.samples(s);
+            config = config.with_samples(s);
         }
         if let Some(t) = thin {
-            config = config.thin(t);
+            config = config.with_thin(t);
         }
         if let Some(seed_val) = seed {
-            config = config.seed(Some(seed_val));
+            config = config.with_seed(Some(seed_val));
         }
         if let Some(method) = init_method {
             if method.is_instance_of::<PyFromPrior>() {
@@ -62,31 +62,31 @@ impl PyMCMCConfig {
 
     /// Set number of chains
     pub fn set_chains(mut slf: PyRefMut<'_, Self>, chains: usize) -> PyRefMut<'_, Self> {
-        slf.inner = slf.inner.clone().chains(chains);
+        slf.inner = slf.inner.clone().with_chains(chains);
         slf
     }
 
     /// Set warmup iterations
     pub fn set_warmup(mut slf: PyRefMut<'_, Self>, warmup: usize) -> PyRefMut<'_, Self> {
-        slf.inner = slf.inner.clone().warmup(warmup);
+        slf.inner = slf.inner.clone().with_warmup(warmup);
         slf
     }
 
     /// Set number of samples
     pub fn set_samples(mut slf: PyRefMut<'_, Self>, samples: usize) -> PyRefMut<'_, Self> {
-        slf.inner = slf.inner.clone().samples(samples);
+        slf.inner = slf.inner.clone().with_samples(samples);
         slf
     }
 
     /// Set thinning interval
     pub fn set_thin(mut slf: PyRefMut<'_, Self>, thin: usize) -> PyRefMut<'_, Self> {
-        slf.inner = slf.inner.clone().thin(thin);
+        slf.inner = slf.inner.clone().with_thin(thin);
         slf
     }
 
     /// Set random seed
     pub fn set_seed(mut slf: PyRefMut<'_, Self>, seed: u64) -> PyRefMut<'_, Self> {
-        slf.inner = slf.inner.clone().seed(Some(seed));
+        slf.inner = slf.inner.clone().with_seed(Some(seed));
         slf
     }
 
@@ -121,33 +121,37 @@ impl PyMCMCConfig {
 
     #[getter]
     const fn chains(&self) -> usize {
-        self.inner.chains
+        self.inner.get_chains()
     }
 
     #[getter]
     const fn warmup(&self) -> usize {
-        self.inner.warmup
+        self.inner.get_warmup()
     }
 
     #[getter]
     const fn samples(&self) -> usize {
-        self.inner.samples
+        self.inner.get_samples()
     }
 
     #[getter]
     const fn thin(&self) -> usize {
-        self.inner.thin
+        self.inner.get_thin()
     }
 
     #[getter]
     const fn seed(&self) -> Option<u64> {
-        self.inner.seed
+        self.inner.get_seed()
     }
 
     fn __repr__(&self) -> String {
         format!(
             "MCMCConfig(chains={}, warmup={}, samples={}, thin={}, seed={:?})",
-            self.inner.chains, self.inner.warmup, self.inner.samples, self.inner.thin, self.inner.seed
+            self.inner.get_chains(),
+            self.inner.get_warmup(),
+            self.inner.get_samples(),
+            self.inner.get_thin(),
+            self.inner.get_seed()
         )
     }
 }

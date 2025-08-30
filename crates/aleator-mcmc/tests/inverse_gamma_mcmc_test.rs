@@ -35,7 +35,11 @@ fn test_inverse_gamma_variance_estimation() {
     };
 
     let mcmc = MetropolisHastings::new(0.3).unwrap();
-    let config = MCMCConfig::new().chains(2).warmup(500).samples(1000).seed(Some(42));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(500)
+        .with_samples(1000)
+        .with_seed(Some(42));
 
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 
@@ -84,7 +88,11 @@ fn test_inverse_gamma_hierarchical_model() {
     };
 
     let mcmc = MetropolisHastings::new(0.3).unwrap();
-    let config = MCMCConfig::new().chains(2).warmup(300).samples(500).seed(Some(123));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(300)
+        .with_samples(500)
+        .with_seed(Some(123));
 
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 
@@ -130,7 +138,11 @@ fn test_inverse_gamma_parameterizations() {
     };
 
     let mcmc = MetropolisHastings::new(0.2).unwrap();
-    let config = MCMCConfig::new().chains(2).warmup(200).samples(500).seed(Some(456));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(200)
+        .with_samples(500)
+        .with_seed(Some(456));
 
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 
@@ -163,7 +175,11 @@ fn test_inverse_gamma_mcmc_stability() {
     };
 
     let mcmc = MetropolisHastings::new(0.05).unwrap(); // Small step size for concentrated prior
-    let config = MCMCConfig::new().chains(2).warmup(100).samples(200).seed(Some(789));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(100)
+        .with_samples(200)
+        .with_seed(Some(789));
 
     let result = mcmc.sample(model, config).expect("MCMC should succeed");
 

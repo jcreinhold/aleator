@@ -269,15 +269,14 @@ fn bench_numerical_stability(c: &mut Criterion) {
             b.iter(|| {
                 // We need to create the closure directly here since we have a trait object
                 let closure = model.create_closure();
-                let config = aleator_mcmc::MCMCConfig {
-                    chains: runner.config.chains,
-                    warmup: runner.config.warmup,
-                    samples: runner.config.samples,
-                    thin: 1,
-                    seed: runner.config.seed,
-                    init_method: aleator_mcmc::InitMethod::FromPrior,
-                    compute_diagnostics: true,
-                };
+                let config = aleator_mcmc::MCMCConfig::new()
+                    .chains(runner.config.chains)
+                    .warmup(runner.config.warmup)
+                    .samples(runner.config.samples)
+                    .thin(1)
+                    .seed(runner.config.seed)
+                    .init_method(aleator_mcmc::InitMethod::FromPrior)
+                    .compute_diagnostics(true);
                 let sampler = aleator_mcmc::MetropolisHastings::new(
                     runner.config.mh_step_size.unwrap_or_else(|| model.step_size()),
                 )

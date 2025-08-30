@@ -81,7 +81,11 @@ fn test_auto_with_mcmc() {
 
     // Run MCMC
     let mcmc = MetropolisHastings::new(0.1).unwrap();
-    let config = MCMCConfig::new().chains(2).warmup(100).samples(500).seed(Some(42));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(100)
+        .with_samples(500)
+        .with_seed(Some(42));
 
     let result = mcmc.sample(model, config).unwrap();
 

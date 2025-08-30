@@ -147,7 +147,11 @@ fn bench_model_variety(c: &mut Criterion) {
     group.sample_size(20);
 
     let mcmc = MetropolisHastings::new(0.5).unwrap();
-    let config = MCMCConfig::new().chains(1).warmup(100).samples(300).seed(Some(42));
+    let config = MCMCConfig::new()
+        .with_chains(1)
+        .with_warmup(100)
+        .with_samples(300)
+        .with_seed(Some(42));
 
     group.bench_function("beta_bernoulli", |b| {
         b.iter(|| {
@@ -186,7 +190,11 @@ fn bench_parameter_scaling(c: &mut Criterion) {
 
     // Test critical parameter counts around inline capacity boundary
     for n_params in [5, 16, 32, 48, 64] {
-        let config = MCMCConfig::new().chains(1).warmup(50).samples(200).seed(Some(42));
+        let config = MCMCConfig::new()
+            .with_chains(1)
+            .with_warmup(50)
+            .with_samples(200)
+            .with_seed(Some(42));
 
         group.bench_with_input(BenchmarkId::new("params", n_params), &n_params, |b, &n| {
             b.iter(|| {
@@ -212,7 +220,11 @@ fn bench_observation_scaling(c: &mut Criterion) {
 
     // Test observation counts that would be problematic with naive storage
     for n_obs in [100, 500, 2000, 5000] {
-        let config = MCMCConfig::new().chains(1).warmup(50).samples(200).seed(Some(42));
+        let config = MCMCConfig::new()
+            .with_chains(1)
+            .with_warmup(50)
+            .with_samples(200)
+            .with_seed(Some(42));
 
         group.bench_with_input(BenchmarkId::new("obs", n_obs), &n_obs, |b, &n| {
             b.iter(|| {
@@ -235,7 +247,11 @@ fn bench_large_scale_integration(c: &mut Criterion) {
     group.sample_size(10);
 
     let mcmc = MetropolisHastings::new(0.3).unwrap();
-    let config = MCMCConfig::new().chains(1).warmup(100).samples(300).seed(Some(42));
+    let config = MCMCConfig::new()
+        .with_chains(1)
+        .with_warmup(100)
+        .with_samples(300)
+        .with_seed(Some(42));
 
     // Model with moderate complexity: 25 parameters, 1000 observations
     group.bench_function("moderate_complexity", |b| {

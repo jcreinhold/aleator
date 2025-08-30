@@ -42,10 +42,10 @@ fn test_adaptation_stops_at_50_percent_warmup() {
 
     let mcmc = MetropolisHastings::new(1.0).unwrap();
     let config = MCMCConfig::new()
-        .chains(1)
-        .warmup(1000) // 1000 warmup iterations
-        .samples(100)
-        .seed(Some(42));
+        .with_chains(1)
+        .with_warmup(1000) // 1000 warmup iterations
+        .with_samples(100)
+        .with_seed(Some(42));
 
     // Run MCMC - adaptation should stop at iteration 500 (50% of 1000)
     let result = mcmc.sample(model, config).unwrap();
@@ -73,10 +73,10 @@ fn test_step_sizes_stable_after_adaptation() {
 
     let mcmc = MetropolisHastings::new(0.5).unwrap();
     let config = MCMCConfig::new()
-        .chains(2)
-        .warmup(400) // Adaptation stops at 200
-        .samples(200)
-        .seed(Some(12345));
+        .with_chains(2)
+        .with_warmup(400) // Adaptation stops at 200
+        .with_samples(200)
+        .with_seed(Some(12345));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -99,10 +99,10 @@ fn test_short_warmup_adaptation() {
 
     let mcmc = MetropolisHastings::new(0.1).unwrap();
     let config = MCMCConfig::new()
-        .chains(1)
-        .warmup(10) // Only 10 warmup iterations, adaptation stops at 5
-        .samples(50)
-        .seed(Some(999));
+        .with_chains(1)
+        .with_warmup(10) // Only 10 warmup iterations, adaptation stops at 5
+        .with_samples(50)
+        .with_seed(Some(999));
 
     // Should still work correctly even with very short adaptation
     let result = mcmc.sample(model, config).unwrap();
@@ -127,7 +127,11 @@ fn test_adaptation_schedule_multiparameter() {
     };
 
     let mcmc = MetropolisHastings::new(0.1).unwrap();
-    let config = MCMCConfig::new().chains(2).warmup(1000).samples(1000).seed(Some(777));
+    let config = MCMCConfig::new()
+        .with_chains(2)
+        .with_warmup(1000)
+        .with_samples(1000)
+        .with_seed(Some(777));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -161,10 +165,10 @@ fn test_chain_randomization() {
     // Run with multiple chains to verify independent randomization
     // With concentrated prior, standard warmup should suffice
     let config = MCMCConfig::new()
-        .chains(4)
-        .warmup(1000) // Standard warmup with concentrated prior
-        .samples(1000) // More samples for better R-hat
-        .seed(Some(42));
+        .with_chains(4)
+        .with_warmup(1000) // Standard warmup with concentrated prior
+        .with_samples(1000) // More samples for better R-hat
+        .with_seed(Some(42));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -246,7 +250,11 @@ fn test_seed_determinism() {
     let mcmc = MetropolisHastings::new(0.5).unwrap();
 
     // Run twice with same seed - using single chain for determinism
-    let config = MCMCConfig::new().chains(1).warmup(50).samples(100).seed(Some(12345));
+    let config = MCMCConfig::new()
+        .with_chains(1)
+        .with_warmup(50)
+        .with_samples(100)
+        .with_seed(Some(12345));
 
     let result1 = mcmc.sample(model, config.clone()).unwrap();
 
@@ -295,11 +303,11 @@ fn test_from_prior_initialization() {
 
     let mcmc = MetropolisHastings::new(0.1).unwrap();
     let config = MCMCConfig::new()
-        .chains(4)
-        .warmup(100)
-        .samples(100)
+        .with_chains(4)
+        .with_warmup(100)
+        .with_samples(100)
         .init_from_prior()
-        .seed(Some(12345));
+        .with_seed(Some(12345));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -328,11 +336,11 @@ fn test_fixed_initialization() {
 
     let mcmc = MetropolisHastings::new(0.1).unwrap();
     let config = MCMCConfig::new()
-        .chains(2)
-        .warmup(50)
-        .samples(50)
+        .with_chains(2)
+        .with_warmup(50)
+        .with_samples(50)
         .init_at_value(fixed_value)
-        .seed(Some(42));
+        .with_seed(Some(42));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -361,11 +369,11 @@ fn test_dispersed_initialization() {
 
     let mcmc = MetropolisHastings::new(0.5).unwrap();
     let config = MCMCConfig::new()
-        .chains(4)
-        .warmup(100)
-        .samples(100)
+        .with_chains(4)
+        .with_warmup(100)
+        .with_samples(100)
         .init_dispersed(center, scale)
-        .seed(Some(9999));
+        .with_seed(Some(9999));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -391,11 +399,11 @@ fn test_initialization_respects_bounds() {
     // Test with fixed value outside [0,1]
     let mcmc = MetropolisHastings::new(0.1).unwrap();
     let config = MCMCConfig::new()
-        .chains(2)
-        .warmup(50)
-        .samples(100)
+        .with_chains(2)
+        .with_warmup(50)
+        .with_samples(100)
         .init_at_value(2.0) // Out of bounds for Beta/Uniform
-        .seed(Some(777));
+        .with_seed(Some(777));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -428,11 +436,11 @@ fn test_positive_distribution_initialization() {
     // Test with negative fixed value (should be clamped to positive)
     let mcmc = MetropolisHastings::new(0.3).unwrap();
     let config = MCMCConfig::new()
-        .chains(2)
-        .warmup(50)
-        .samples(100)
+        .with_chains(2)
+        .with_warmup(50)
+        .with_samples(100)
         .init_at_value(-1.0) // Negative value for Gamma
-        .seed(Some(888));
+        .with_seed(Some(888));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -458,11 +466,11 @@ fn test_dispersed_initialization_variations() {
     // Test with center far from true value
     let mcmc = MetropolisHastings::new(0.5).unwrap();
     let config = MCMCConfig::new()
-        .chains(4)
-        .warmup(200)
-        .samples(200)
+        .with_chains(4)
+        .with_warmup(200)
+        .with_samples(200)
         .init_dispersed(-10.0, 3.0)
-        .seed(Some(555));
+        .with_seed(Some(555));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -498,7 +506,11 @@ fn test_parallel_chains_different_seeds() {
     let mcmc = MetropolisHastings::new(0.5).unwrap();
 
     // Run with 4 chains
-    let config = MCMCConfig::new().chains(4).warmup(100).samples(100).seed(Some(42));
+    let config = MCMCConfig::new()
+        .with_chains(4)
+        .with_warmup(100)
+        .with_samples(100)
+        .with_seed(Some(42));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -548,14 +560,22 @@ fn test_parallel_chains_speedup() {
     let mcmc = MetropolisHastings::new(0.3).unwrap();
 
     // First, time single chain
-    let config_single = MCMCConfig::new().chains(1).warmup(200).samples(400).seed(Some(123));
+    let config_single = MCMCConfig::new()
+        .with_chains(1)
+        .with_warmup(200)
+        .with_samples(400)
+        .with_seed(Some(123));
 
     let start = Instant::now();
     let _result_single = mcmc.sample(model, config_single).unwrap();
     let time_single = start.elapsed();
 
     // Then, time 4 parallel chains (same total work)
-    let config_parallel = MCMCConfig::new().chains(4).warmup(50).samples(100).seed(Some(123));
+    let config_parallel = MCMCConfig::new()
+        .with_chains(4)
+        .with_warmup(50)
+        .with_samples(100)
+        .with_seed(Some(123));
 
     let start = Instant::now();
     let _result_parallel = mcmc.sample(model, config_parallel).unwrap();
@@ -594,7 +614,11 @@ fn test_parallel_chains_correctness() {
     let mcmc = MetropolisHastings::new(0.1).unwrap();
 
     // Run with multiple chains - more samples for better convergence
-    let config = MCMCConfig::new().chains(3).warmup(2000).samples(3000).seed(Some(456));
+    let config = MCMCConfig::new()
+        .with_chains(3)
+        .with_warmup(2000)
+        .with_samples(3000)
+        .with_seed(Some(456));
 
     let result = mcmc.sample(model, config).unwrap();
 
@@ -624,7 +648,11 @@ fn test_parallel_chains_progress() {
     let mcmc = MetropolisHastings::new(0.5).unwrap();
 
     // Run with multiple chains and enough iterations to see progress
-    let config = MCMCConfig::new().chains(4).warmup(500).samples(1000).seed(Some(789));
+    let config = MCMCConfig::new()
+        .with_chains(4)
+        .with_warmup(500)
+        .with_samples(1000)
+        .with_seed(Some(789));
 
     let result = mcmc.sample(model, config).unwrap();
 
