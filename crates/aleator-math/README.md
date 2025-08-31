@@ -236,14 +236,12 @@ let result = cov.solve(&b)?; // Returns error if singular
 ### In Distribution Implementations
 
 ```rust
-use aleator_math::{log_gamma, log_beta};
+use aleator_math::{log_beta, log_gamma};
 
 impl Beta {
     fn log_prob(&self, x: f64) -> f64 {
         let norm = log_beta(self.alpha, self.beta);
-        (self.alpha - 1.0) * x.ln()
-            + (self.beta - 1.0) * (1.0 - x).ln()
-            - norm
+        (self.alpha - 1.0) * x.ln() + (self.beta - 1.0) * (1.0 - x).ln() - norm
     }
 }
 ```

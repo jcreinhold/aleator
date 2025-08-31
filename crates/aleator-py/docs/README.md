@@ -59,6 +59,7 @@ def model(sample, observe):
     observe("y", aleator.normal(mu, 1), data)
     return mu  # Return single value
 
+
 # SMC models receive additional parameters
 def smc_model(sample, observe, observation, prev_state, index):
     if prev_state is None:
@@ -76,9 +77,9 @@ All inference functions use explicit parameters for better discoverability:
 ```python
 result = aleator.mcmc(
     model,
-    samples=1000,      # Explicit parameter
-    chains=4,          # No **kwargs needed
-    seed=42            # Clear what's accepted
+    samples=1000,  # Explicit parameter
+    chains=4,  # No **kwargs needed
+    seed=42,  # Clear what's accepted
 )
 ```
 

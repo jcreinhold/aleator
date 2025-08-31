@@ -71,7 +71,12 @@ pub trait Context {
         D: Distribution;
 
     // Observe data (condition on a value)
-    fn observe<A, D>(&mut self, address: A, distribution: &D, value: f64) -> Result<(), ContextError>
+    fn observe<A, D>(
+        &mut self,
+        address: A,
+        distribution: &D,
+        value: f64,
+    ) -> Result<(), ContextError>
     where
         A: IntoAddress,
         D: Distribution;

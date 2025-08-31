@@ -135,9 +135,7 @@ Critical sections in inference:
 impl MCMCSampler {
     fn step(&mut self) -> Sample {
         // Proposal generation
-        let proposal = profile_zone!("generate_proposal", {
-            self.propose_next()
-        });
+        let proposal = profile_zone!("generate_proposal", { self.propose_next() });
 
         // Metropolis-Hastings ratio
         let ratio = profile_zone!("compute_ratio", {
@@ -293,7 +291,7 @@ These constraints enable Tracy's low overhead.
 
 ```toml
 [profile.dev]
-opt-level = 2  # Optimize dependencies for better profiling
+opt-level = 2 # Optimize dependencies for better profiling
 
 [features]
 tracy = ["dep:tracy-client"]
@@ -303,8 +301,8 @@ tracy = ["dep:tracy-client"]
 
 ```toml
 [profile.release-profile]
+debug = true         # Keep debug info for tracy
 inherits = "release"
-debug = true  # Keep debug info for tracy
 ```
 
 Build: `cargo build --profile release-profile --features tracy`

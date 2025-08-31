@@ -73,11 +73,12 @@ def model(sample, observe):
     observe("y", aleator.normal(mu, sigma), data)
     return mu
 
+
 # Internally, NUTS records operations during first call
 result = aleator.nuts(
-    model,           # Same interface as MCMC
+    model,  # Same interface as MCMC
     samples=1000,
-    warmup=500
+    warmup=500,
 )
 ```
 
@@ -237,7 +238,7 @@ impl PySampleFunction {
 ```python
 # Clear, actionable errors
 aleator.normal(0.0, -1.0)  # ValueError: Standard deviation must be positive
-aleator.beta(-1.0, 2.0)    # ValueError: Alpha must be positive
+aleator.beta(-1.0, 2.0)  # ValueError: Alpha must be positive
 ```
 
 ### 10. Type Hints via Protocols
@@ -256,8 +257,10 @@ aleator.beta(-1.0, 2.0)    # ValueError: Alpha must be positive
 class SampleFunction(Protocol):
     def __call__(self, name: str, distribution: Any) -> float: ...
 
+
 class ObserveFunction(Protocol):
     def __call__(self, name: str, distribution: Any, value: float) -> None: ...
+
 
 MCMCModel = Callable[[SampleFunction, ObserveFunction], float | None]
 ```

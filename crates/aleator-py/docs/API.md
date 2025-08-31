@@ -15,6 +15,7 @@ def model(sample, observe):
     observe("y", aleator.normal(mu, 1), data)
     return mu  # Return single value for MCMC/NUTS
 
+
 # SMC models receive additional parameters for sequential processing
 def smc_model(sample, observe, observation, prev_state, index):
     if prev_state is None:
@@ -86,17 +87,18 @@ def coin_flip_model(sample, observe):
 
     return bias
 
+
 # Run MCMC with explicit parameters
 result = aleator.mcmc(
     coin_flip_model,
-    samples=5000,        # Samples per chain
-    chains=4,            # Number of parallel chains
-    warmup=1000,         # Warmup iterations (defaults to samples)
-    thin=1,              # Thinning interval
-    seed=42,             # Random seed for reproducibility
-    algorithm="auto",    # "auto", "metropolis", or "nuts"
-    step_size=0.1,       # Step size for Metropolis-Hastings
-    adaptive=True        # Enable adaptive proposals
+    samples=5000,  # Samples per chain
+    chains=4,  # Number of parallel chains
+    warmup=1000,  # Warmup iterations (defaults to samples)
+    thin=1,  # Thinning interval
+    seed=42,  # Random seed for reproducibility
+    algorithm="auto",  # "auto", "metropolis", or "nuts"
+    step_size=0.1,  # Step size for Metropolis-Hastings
+    adaptive=True,  # Enable adaptive proposals
 )
 
 # Access results
@@ -129,16 +131,17 @@ def hierarchical_model(sample, observe):
 
     return mu_global
 
+
 # Run NUTS with explicit parameters
 result = aleator.nuts(
     hierarchical_model,
-    samples=1000,         # Number of samples
-    warmup=500,           # Warmup iterations
-    seed=42,              # Random seed
-    initial=None,         # Initial parameter values
-    target_accept=0.8,    # Target acceptance probability
-    max_depth=10,         # Maximum tree depth
-    diagonal_mass=True    # Use diagonal mass matrix
+    samples=1000,  # Number of samples
+    warmup=500,  # Warmup iterations
+    seed=42,  # Random seed
+    initial=None,  # Initial parameter values
+    target_accept=0.8,  # Target acceptance probability
+    max_depth=10,  # Maximum tree depth
+    diagonal_mass=True,  # Use diagonal mass matrix
 )
 
 # Access NUTS-specific diagnostics
@@ -172,15 +175,16 @@ def state_space_model(sample, observe, observation, prev_state, index):
 
     return state
 
+
 # Run SMC with explicit parameters
 observations = [0.5, 0.8, 1.0, 1.2, 0.9]
 result = aleator.smc(
     state_space_model,
     observations,
-    particles=1000,           # Number of particles
+    particles=1000,  # Number of particles
     resampling="systematic",  # Resampling method
-    ess_threshold=0.5,        # ESS threshold for resampling
-    seed=42                   # Random seed
+    ess_threshold=0.5,  # ESS threshold for resampling
+    seed=42,  # Random seed
 )
 
 # Access SMC results
@@ -197,19 +201,19 @@ print(f"Weights sum: {sum(result.weights):.3f}")
 result = aleator.mcmc(model, ...)
 
 # Attributes
-result.samples           # All samples (flattened)
-result.chains           # Per-chain samples
-result.diagnostics      # Diagnostics object
+result.samples  # All samples (flattened)
+result.chains  # Per-chain samples
+result.diagnostics  # Diagnostics object
 
 # Methods
-result.mean()           # Posterior mean
-result.std()            # Posterior standard deviation
+result.mean()  # Posterior mean
+result.std()  # Posterior standard deviation
 result.quantiles([0.025, 0.975])  # Credible intervals
 
 # Diagnostics
-result.diagnostics.r_hat           # Gelman-Rubin statistic
-result.diagnostics.ess             # Effective sample size
-result.diagnostics.acceptance_rate # Acceptance rate
+result.diagnostics.r_hat  # Gelman-Rubin statistic
+result.diagnostics.ess  # Effective sample size
+result.diagnostics.acceptance_rate  # Acceptance rate
 ```
 
 ### NUTSResult
@@ -218,9 +222,9 @@ result.diagnostics.acceptance_rate # Acceptance rate
 result = aleator.nuts(model, ...)
 
 # Same as MCMCResult plus:
-result.diagnostics.divergences      # Number of divergent transitions
-result.diagnostics.max_depth_reached # Times max tree depth was hit
-result.diagnostics.step_sizes       # Step sizes used
+result.diagnostics.divergences  # Number of divergent transitions
+result.diagnostics.max_depth_reached  # Times max tree depth was hit
+result.diagnostics.step_sizes  # Step sizes used
 ```
 
 ### SMCResult
@@ -229,10 +233,10 @@ result.diagnostics.step_sizes       # Step sizes used
 result = aleator.smc(model, observations, ...)
 
 # Attributes
-result.particles        # Final particle values
-result.weights          # Final particle weights
-result.log_evidence     # Log marginal likelihood estimate
-result.ess              # Effective sample size
+result.particles  # Final particle values
+result.weights  # Final particle weights
+result.log_evidence  # Log marginal likelihood estimate
+result.ess  # Effective sample size
 ```
 
 ## Advanced Features
@@ -244,6 +248,7 @@ For models that need to capture external data:
 ```python
 def make_regression_model(x_data, y_data):
     """Factory that creates a model with data closure."""
+
     def model(sample, observe):
         intercept = sample("intercept", aleator.normal(0, 10))
         slope = sample("slope", aleator.normal(0, 10))
@@ -256,6 +261,7 @@ def make_regression_model(x_data, y_data):
         return intercept
 
     return model
+
 
 # Use the factory
 x_data = [1, 2, 3, 4, 5]
@@ -277,7 +283,7 @@ def school_model(sample, observe):
     # School effects
     school_effects = []
     for i in range(8):
-        effect = sample(f"school_{i}", aleator.normal(mu, 1/tau**0.5))
+        effect = sample(f"school_{i}", aleator.normal(mu, 1 / tau**0.5))
         school_effects.append(effect)
 
     # Observations (assuming school_data is defined)
@@ -355,6 +361,7 @@ true_intercept = 1.0
 x = np.linspace(0, 10, 50)
 y = true_intercept + true_slope * x + np.random.normal(0, 0.5, 50)
 
+
 # Define model
 def regression_model(sample, observe):
     # Priors
@@ -369,18 +376,16 @@ def regression_model(sample, observe):
 
     return slope  # Return parameter of interest
 
+
 # Run inference
-result = aleator.nuts(
-    regression_model,
-    samples=2000,
-    warmup=1000,
-    seed=42
-)
+result = aleator.nuts(regression_model, samples=2000, warmup=1000, seed=42)
 
 # Analyze results
 print(f"True slope: {true_slope:.2f}")
 print(f"Estimated slope: {result.mean():.2f} ± {result.std():.2f}")
-print(f"95% CI: [{result.quantiles([0.025])[0]:.2f}, {result.quantiles([0.975])[0]:.2f}]")
+print(
+    f"95% CI: [{result.quantiles([0.025])[0]:.2f}, {result.quantiles([0.975])[0]:.2f}]"
+)
 print(f"R-hat: {result.diagnostics.r_hat:.3f}")
 print(f"ESS: {result.diagnostics.ess:.0f}")
 ```

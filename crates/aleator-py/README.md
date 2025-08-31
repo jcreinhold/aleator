@@ -36,6 +36,7 @@ uv run maturin develop --release
 ```python
 import aleator
 
+
 # Define a model using the unified callback interface
 def coin_model(sample, observe):
     # Prior: uniform belief about bias
@@ -50,14 +51,9 @@ def coin_model(sample, observe):
 
     return bias  # Return single value for MCMC
 
+
 # Run MCMC inference with explicit parameters
-result = aleator.mcmc(
-    coin_model,
-    samples=2000,
-    chains=4,
-    warmup=1000,
-    seed=42
-)
+result = aleator.mcmc(coin_model, samples=2000, chains=4, warmup=1000, seed=42)
 
 # Analyze results
 print(f"Posterior mean: {result.mean():.3f}")
@@ -116,20 +112,20 @@ def regression_model(sample, observe):
 # Run MCMC with explicit parameters (no **kwargs!)
 result = aleator.mcmc(
     model,
-    samples=5000,        # Samples per chain
-    chains=4,            # Number of parallel chains
-    warmup=1000,         # Warmup iterations (defaults to samples)
-    thin=1,              # Thinning interval
-    seed=42,             # Random seed for reproducibility
-    algorithm="auto",    # "auto", "metropolis", or "nuts"
-    step_size=0.1,       # Step size for Metropolis-Hastings
-    adaptive=True        # Enable adaptive proposals
+    samples=5000,  # Samples per chain
+    chains=4,  # Number of parallel chains
+    warmup=1000,  # Warmup iterations (defaults to samples)
+    thin=1,  # Thinning interval
+    seed=42,  # Random seed for reproducibility
+    algorithm="auto",  # "auto", "metropolis", or "nuts"
+    step_size=0.1,  # Step size for Metropolis-Hastings
+    adaptive=True,  # Enable adaptive proposals
 )
 
 # Access results
-samples = result.samples         # All samples (flattened)
-chains = result.chains           # Per-chain samples
-diagnostics = result.diagnostics # R-hat, ESS, acceptance rate
+samples = result.samples  # All samples (flattened)
+chains = result.chains  # Per-chain samples
+diagnostics = result.diagnostics  # R-hat, ESS, acceptance rate
 ```
 
 ### No-U-Turn Sampler (NUTS)
@@ -155,16 +151,17 @@ def hierarchical_model(sample, observe):
 
     return mu_global
 
+
 # Run NUTS with explicit parameters
 result = aleator.nuts(
     hierarchical_model,
-    samples=1000,         # Number of samples
-    warmup=500,           # Warmup iterations
-    seed=42,              # Random seed
-    initial=None,         # Initial parameter values
-    target_accept=0.8,    # Target acceptance probability
-    max_depth=10,         # Maximum tree depth
-    diagonal_mass=True    # Use diagonal mass matrix
+    samples=1000,  # Number of samples
+    warmup=500,  # Warmup iterations
+    seed=42,  # Random seed
+    initial=None,  # Initial parameter values
+    target_accept=0.8,  # Target acceptance probability
+    max_depth=10,  # Maximum tree depth
+    diagonal_mass=True,  # Use diagonal mass matrix
 )
 
 print(f"Posterior mean: {result.mean():.3f}")
@@ -197,15 +194,16 @@ def state_space_model(sample, observe, observation, prev_state, index):
 
     return state
 
+
 # Run SMC with explicit parameters
 observations = [0.5, 0.8, 1.0, 1.2, 0.9]
 result = aleator.smc(
     state_space_model,
     observations,
-    particles=1000,           # Number of particles
+    particles=1000,  # Number of particles
     resampling="systematic",  # "systematic", "multinomial", "stratified", or "residual"
-    ess_threshold=0.5,        # ESS threshold for resampling
-    seed=42                   # Random seed
+    ess_threshold=0.5,  # ESS threshold for resampling
+    seed=42,  # Random seed
 )
 
 print(f"Final particles: {len(result.particles)}")
@@ -225,7 +223,7 @@ print(f"ESS (effective samples): {diagnostics.ess:.0f}")
 print(f"Acceptance rate: {diagnostics.acceptance_rate:.2%}")
 
 # NUTS-specific diagnostics
-if hasattr(diagnostics, 'divergences'):
+if hasattr(diagnostics, "divergences"):
     print(f"Divergences: {diagnostics.divergences}")
     print(f"Max tree depth hit: {diagnostics.max_depth_reached}")
 ```
@@ -244,8 +242,7 @@ def hierarchical_model(sample, observe):
     group_effects = {}
     for group_id in range(n_groups):
         group_effects[group_id] = sample(
-            f"group_{group_id}",
-            aleator.normal(mu_global, 1/tau_global**0.5)
+            f"group_{group_id}", aleator.normal(mu_global, 1 / tau_global**0.5)
         )
 
     # Individual observations
@@ -268,8 +265,10 @@ for model in models:
 
 # Compare convergence
 for i, result in enumerate(results):
-    print(f"Model {i+1}: R-hat={result.diagnostics.r_hat:.3f}, "
-          f"ESS={result.diagnostics.ess:.0f}")
+    print(
+        f"Model {i + 1}: R-hat={result.diagnostics.r_hat:.3f}, "
+        f"ESS={result.diagnostics.ess:.0f}"
+    )
 ```
 
 ## Performance Tips

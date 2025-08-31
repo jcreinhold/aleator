@@ -61,13 +61,9 @@ def model(sample, observe):
     observe("y", aleator.normal(mu, sigma), data)
     return mu
 
+
 # NUTS internally records operations for gradients
-result = aleator.nuts(
-    model,
-    samples=1000,
-    warmup=500,
-    seed=42
-)
+result = aleator.nuts(model, samples=1000, warmup=500, seed=42)
 ```
 
 **Internal Implementation**: NUTS creates special recording callbacks that capture the computational graph during the first model execution, then JIT-compiles for efficient gradient computation.
@@ -95,22 +91,22 @@ Our configuration uses a three-part approach:
 
 ```toml
 [lib]
-crate-type = ["cdylib", "rlib"]  # cdylib for Python, rlib for tests
+crate-type = ["cdylib", "rlib"] # cdylib for Python, rlib for tests
 name = "aleator_py"
 
 [dependencies]
 pyo3 = { version = "0.25", features = ["abi3-py313", "auto-initialize"] }
 
 [features]
-default = ["std"]                             # NOT extension-module!
-extension-module = ["pyo3/extension-module"]  # Only for builds
+default = ["std"]                            # NOT extension-module!
+extension-module = ["pyo3/extension-module"] # Only for builds
 ```
 
 #### pyproject.toml
 
 ```toml
 [tool.maturin]
-features = ["extension-module"]  # Maturin enables this for builds
+features = ["extension-module"] # Maturin enables this for builds
 ```
 
 ## Development Workflow
@@ -137,7 +133,7 @@ When implementing new callback functions:
 ```rust
 #[pyclass(name = "SampleFunction")]
 pub struct PySampleFunction {
-    ctx: *mut RustContext,  // Raw pointer to context
+    ctx: *mut RustContext, // Raw pointer to context
 }
 ```
 
@@ -159,7 +155,7 @@ impl PySampleFunction {
 ```rust
 pub fn create_sample_function(
     py: Python<'_>,
-    ctx: *mut RustContext
+    ctx: *mut RustContext,
 ) -> PyResult<Py<PySampleFunction>> {
     Py::new(py, PySampleFunction { ctx })
 }
@@ -201,12 +197,7 @@ def test_nuts_model():
         return mu
 
     # NUTS internally handles recording
-    results = aleator.nuts(
-        model,
-        samples=10,
-        warmup=10,
-        seed=42
-    )
+    results = aleator.nuts(model, samples=10, warmup=10, seed=42)
     assert len(results.samples) == 10
 ```
 
@@ -377,6 +368,7 @@ def model(sample, observe):
     mu = sample("mu", aleator.normal(0, 10))
     observe("y", aleator.normal(mu, 1), data)
     return mu  # Return single value
+
 
 # SMC has additional parameters
 def smc_model(sample, observe, observation, prev_state, index):
