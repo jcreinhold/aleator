@@ -303,7 +303,3 @@ for i, result in enumerate(results):
 - `uniform(low, high)` - Uniform distribution
 - `bernoulli(p)` - Bernoulli distribution
 - `categorical(probs)` - Categorical distribution
-
-## License
-
-MIT

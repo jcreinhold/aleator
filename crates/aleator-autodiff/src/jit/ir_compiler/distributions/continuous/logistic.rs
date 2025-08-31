@@ -17,7 +17,7 @@ pub struct Logistic;
 impl Logistic {
     /// Compute log probability for Logistic distribution.
     /// Log PDF: -(x - μ)/s - log(s) - 2*log(1 + exp(-(x - μ)/s))
-    pub fn log_pdf(builder: &mut FunctionBuilder, x: Value, location: Value, scale: Value) -> Value {
+    pub fn log_pdf(builder: &mut FunctionBuilder<'_>, x: Value, location: Value, scale: Value) -> Value {
         let diff = builder.ins().fsub(x, location);
         let normalized = builder.ins().fdiv(diff, scale);
         let neg_normalized = builder.ins().fneg(normalized);
@@ -40,7 +40,12 @@ impl Logistic {
     /// Compute all partial derivatives for Logistic distribution.
     ///
     /// Returns (∂`log_pdf/∂x`, ∂`log_pdf/∂location`, ∂`log_pdf/∂scale`)
-    pub fn partials(builder: &mut FunctionBuilder, x: Value, location: Value, scale: Value) -> (Value, Value, Value) {
+    pub fn partials(
+        builder: &mut FunctionBuilder<'_>,
+        x: Value,
+        location: Value,
+        scale: Value,
+    ) -> (Value, Value, Value) {
         let diff = builder.ins().fsub(x, location);
         let normalized = builder.ins().fdiv(diff, scale);
 
@@ -79,12 +84,12 @@ impl Logistic {
 impl IRDistribution for Logistic {
     type Family = LogisticFamily;
 
-    fn emit_log_prob(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> Value {
+    fn emit_log_prob(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> Value {
         debug_assert_eq!(params.len(), 2, "Logistic requires [location, scale]");
         Self::log_pdf(builder, x, params[0], params[1])
     }
 
-    fn compute_partials(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> DistributionPartials {
+    fn compute_partials(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> DistributionPartials {
         debug_assert_eq!(params.len(), 2, "Logistic requires [location, scale]");
         let (dx, d_location, d_scale) = Self::partials(builder, x, params[0], params[1]);
         DistributionPartials {
@@ -94,7 +99,7 @@ impl IRDistribution for Logistic {
     }
 
     fn emit_grad(
-        builder: &mut FunctionBuilder,
+        builder: &mut FunctionBuilder<'_>,
         grad: Value,
         x: Value,
         x_id: Option<ExprId>,

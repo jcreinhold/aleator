@@ -645,12 +645,12 @@ fn test_performance_characteristics() {
 
     // Ziggurat should be fast
     let start = Instant::now();
-    let _: Vec<_> = (0..n).map(|_| randn()).collect();
+    let _normal_samples: Vec<_> = (0..n).map(|_| randn()).collect();
     let ziggurat_time = start.elapsed();
 
     // Uniform should be fastest
     let start = Instant::now();
-    let _: Vec<_> = (0..n).map(|_| uniform(0.0, 1.0)).collect();
+    let _uniform_samples: Vec<_> = (0..n).map(|_| uniform(0.0, 1.0)).collect();
     let uniform_time = start.elapsed();
 
     // Ziggurat should be at most 2x slower than uniform

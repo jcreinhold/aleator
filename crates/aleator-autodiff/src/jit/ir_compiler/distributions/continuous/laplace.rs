@@ -16,7 +16,7 @@ pub struct Laplace;
 impl Laplace {
     /// Compute log probability for Laplace distribution.
     /// Log PDF: -log(2b) - |x - μ| / b
-    pub fn log_pdf(builder: &mut FunctionBuilder, x: Value, location: Value, scale: Value) -> Value {
+    pub fn log_pdf(builder: &mut FunctionBuilder<'_>, x: Value, location: Value, scale: Value) -> Value {
         // -log(2b) - |x - μ| / b
         let two = builder.ins().f64const(2.0);
         let two_b = builder.ins().fmul(two, scale);
@@ -34,7 +34,12 @@ impl Laplace {
     /// Compute all partial derivatives for Laplace distribution.
     ///
     /// Returns (∂`log_pdf/∂x`, ∂`log_pdf/∂location`, ∂`log_pdf/∂scale`)
-    pub fn partials(builder: &mut FunctionBuilder, x: Value, location: Value, scale: Value) -> (Value, Value, Value) {
+    pub fn partials(
+        builder: &mut FunctionBuilder<'_>,
+        x: Value,
+        location: Value,
+        scale: Value,
+    ) -> (Value, Value, Value) {
         let diff = builder.ins().fsub(x, location);
 
         // Sign of (x - μ)
@@ -65,12 +70,12 @@ impl Laplace {
 impl IRDistribution for Laplace {
     type Family = LaplaceFamily;
 
-    fn emit_log_prob(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> Value {
+    fn emit_log_prob(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> Value {
         debug_assert_eq!(params.len(), 2, "Laplace requires [location, scale]");
         Self::log_pdf(builder, x, params[0], params[1])
     }
 
-    fn compute_partials(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> DistributionPartials {
+    fn compute_partials(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> DistributionPartials {
         debug_assert_eq!(params.len(), 2, "Laplace requires [location, scale]");
         let (dx, d_location, d_scale) = Self::partials(builder, x, params[0], params[1]);
         DistributionPartials {
@@ -80,7 +85,7 @@ impl IRDistribution for Laplace {
     }
 
     fn emit_grad(
-        builder: &mut FunctionBuilder,
+        builder: &mut FunctionBuilder<'_>,
         grad: Value,
         x: Value,
         x_id: Option<ExprId>,

@@ -11,7 +11,7 @@ use tracing::trace;
 
 /// Compute sum and sum of squares for sufficient statistics.
 fn compute_sufficient_stats(
-    builder: &mut FunctionBuilder,
+    builder: &mut FunctionBuilder<'_>,
     indices: &[ExprId],
     values: &FxHashMap<ExprId, Value>,
 ) -> (Value, Value) {
@@ -29,7 +29,7 @@ fn compute_sufficient_stats(
 }
 
 /// Compute sum of values.
-fn compute_sum(builder: &mut FunctionBuilder, indices: &[ExprId], values: &FxHashMap<ExprId, Value>) -> Value {
+fn compute_sum(builder: &mut FunctionBuilder<'_>, indices: &[ExprId], values: &FxHashMap<ExprId, Value>) -> Value {
     let mut sum = builder.ins().f64const(0.0);
 
     for &idx in indices {
@@ -42,7 +42,7 @@ fn compute_sum(builder: &mut FunctionBuilder, indices: &[ExprId], values: &FxHas
 
 /// Compute sum and sum of logarithms for Gamma sufficient statistics.
 fn compute_gamma_sufficient_stats(
-    builder: &mut FunctionBuilder,
+    builder: &mut FunctionBuilder<'_>,
     indices: &[ExprId],
     values: &FxHashMap<ExprId, Value>,
 ) -> (Value, Value) {
@@ -90,7 +90,7 @@ use crate::jit::ir_compiler::math::{
 #[allow(clippy::cognitive_complexity)]
 pub fn emit_operation(
     _graph: &Graph,
-    builder: &mut FunctionBuilder,
+    builder: &mut FunctionBuilder<'_>,
     expr: &Expr,
     inputs: &[ExprId],
     node_values: &FxHashMap<ExprId, Value>,

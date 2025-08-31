@@ -47,13 +47,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Warmup and compilation
     println!("Warming up and compiling...");
     let compile_start = Instant::now();
-    let _ = adapter.evaluate(&test_params)?;
+    drop(adapter.evaluate(&test_params)?);
     let compile_time = compile_start.elapsed();
     println!("Compilation took: {:.1}µs", compile_time.as_micros());
 
     // Additional warmup
     for _ in 0..1000 {
-        let _ = adapter.evaluate(&test_params);
+        drop(adapter.evaluate(&test_params));
     }
 
     // Create results directory

@@ -18,7 +18,7 @@ impl ChiSquare {
     /// Compute log probability for Chi-square distribution.
     /// Chi-square is a special case of Gamma(k/2, 1/2)
     /// Log PDF: (k/2 - 1)*log(x) - x/2 - k/2*log(2) - log(Γ(k/2))
-    pub fn log_pdf(builder: &mut FunctionBuilder, x: Value, df: Value) -> Value {
+    pub fn log_pdf(builder: &mut FunctionBuilder<'_>, x: Value, df: Value) -> Value {
         let half = builder.ins().f64const(0.5);
         let shape = builder.ins().fmul(df, half); // k/2
         let rate = half; // 1/2
@@ -47,7 +47,7 @@ impl ChiSquare {
     /// Compute all partial derivatives for Chi-square distribution.
     ///
     /// Returns (∂`log_pdf/∂x`, ∂`log_pdf/∂df`)
-    pub fn partials(builder: &mut FunctionBuilder, x: Value, df: Value) -> (Value, Value) {
+    pub fn partials(builder: &mut FunctionBuilder<'_>, x: Value, df: Value) -> (Value, Value) {
         let half = builder.ins().f64const(0.5);
         let one = builder.ins().f64const(1.0);
         let k_over_2 = builder.ins().fmul(df, half);
@@ -74,12 +74,12 @@ impl ChiSquare {
 impl IRDistribution for ChiSquare {
     type Family = ChiSquareFamily;
 
-    fn emit_log_prob(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> Value {
+    fn emit_log_prob(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> Value {
         debug_assert_eq!(params.len(), 1, "ChiSquare requires [df]");
         Self::log_pdf(builder, x, params[0])
     }
 
-    fn compute_partials(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> DistributionPartials {
+    fn compute_partials(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> DistributionPartials {
         debug_assert_eq!(params.len(), 1, "ChiSquare requires [df]");
         let (dx, d_df) = Self::partials(builder, x, params[0]);
         DistributionPartials {
@@ -89,7 +89,7 @@ impl IRDistribution for ChiSquare {
     }
 
     fn emit_grad(
-        builder: &mut FunctionBuilder,
+        builder: &mut FunctionBuilder<'_>,
         grad: Value,
         x: Value,
         x_id: Option<ExprId>,

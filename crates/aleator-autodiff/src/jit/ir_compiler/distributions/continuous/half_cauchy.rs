@@ -16,7 +16,7 @@ pub struct HalfCauchy;
 impl HalfCauchy {
     /// Compute log probability for Half-Cauchy distribution.
     /// Log PDF: log(2) - log(π) - log(s) - log(1 + (x/s)²) for x ≥ 0
-    pub fn log_pdf(builder: &mut FunctionBuilder, x: Value, scale: Value) -> Value {
+    pub fn log_pdf(builder: &mut FunctionBuilder<'_>, x: Value, scale: Value) -> Value {
         // log(2) - log(π) - log(s) - log(1 + (x/s)²)
         let two = builder.ins().f64const(2.0);
         let log_2 = emit_log_approx(builder, two);
@@ -43,7 +43,7 @@ impl HalfCauchy {
     /// Compute all partial derivatives for Half-Cauchy distribution.
     ///
     /// Returns (∂`log_pdf/∂x`, ∂`log_pdf/∂scale`)
-    pub fn partials(builder: &mut FunctionBuilder, x: Value, scale: Value) -> (Value, Value) {
+    pub fn partials(builder: &mut FunctionBuilder<'_>, x: Value, scale: Value) -> (Value, Value) {
         let normalized = builder.ins().fdiv(x, scale);
         let normalized_sq = builder.ins().fmul(normalized, normalized);
         let one = builder.ins().f64const(1.0);
@@ -73,12 +73,12 @@ impl HalfCauchy {
 impl IRDistribution for HalfCauchy {
     type Family = HalfCauchyFamily;
 
-    fn emit_log_prob(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> Value {
+    fn emit_log_prob(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> Value {
         debug_assert_eq!(params.len(), 1, "HalfCauchy requires [scale]");
         Self::log_pdf(builder, x, params[0])
     }
 
-    fn compute_partials(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> DistributionPartials {
+    fn compute_partials(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> DistributionPartials {
         debug_assert_eq!(params.len(), 1, "HalfCauchy requires [scale]");
         let (dx, d_scale) = Self::partials(builder, x, params[0]);
         DistributionPartials {
@@ -88,7 +88,7 @@ impl IRDistribution for HalfCauchy {
     }
 
     fn emit_grad(
-        builder: &mut FunctionBuilder,
+        builder: &mut FunctionBuilder<'_>,
         grad: Value,
         x: Value,
         x_id: Option<ExprId>,

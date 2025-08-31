@@ -1,6 +1,9 @@
 [package]
 authors.workspace = true
+categories = ["profiling"]
+description = "A profiling crate for Aleator"
 edition.workspace = true
+keywords = ["profiling"]
 license.workspace = true
 name = "aleator-profiling"
 publish = false

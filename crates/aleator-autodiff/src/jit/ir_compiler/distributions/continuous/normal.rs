@@ -20,7 +20,7 @@ pub struct Normal;
 impl Normal {
     /// Compute log probability for Normal distribution.
     /// Log PDF: -0.5*log(2π) - log(σ) - 0.5*((x-μ)/σ)²
-    pub fn log_pdf(builder: &mut FunctionBuilder, x: Value, mean: Value, std: Value) -> Value {
+    pub fn log_pdf(builder: &mut FunctionBuilder<'_>, x: Value, mean: Value, std: Value) -> Value {
         // -0.5 * log(2π) - log(σ) - 0.5 * ((x - μ) / σ)²
         let two_pi = builder.ins().f64const(2.0 * std::f64::consts::PI);
         let log_2pi = emit_log_approx(builder, two_pi);
@@ -43,7 +43,7 @@ impl Normal {
     /// Compute all partial derivatives for Normal distribution.
     ///
     /// Returns (∂`log_pdf/∂x`, ∂`log_pdf/∂mean`, ∂`log_pdf/∂std`)
-    pub fn partials(builder: &mut FunctionBuilder, x: Value, mean: Value, std: Value) -> (Value, Value, Value) {
+    pub fn partials(builder: &mut FunctionBuilder<'_>, x: Value, mean: Value, std: Value) -> (Value, Value, Value) {
         let diff = builder.ins().fsub(x, mean);
         let std_sq = builder.ins().fmul(std, std);
 
@@ -71,12 +71,12 @@ impl IRDistribution for Normal {
     /// This ensures type-safe correspondence between layers.
     type Family = NormalFamily;
 
-    fn emit_log_prob(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> Value {
+    fn emit_log_prob(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> Value {
         debug_assert_eq!(params.len(), 2, "Normal requires [mean, std]");
         Self::log_pdf(builder, x, params[0], params[1])
     }
 
-    fn compute_partials(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> DistributionPartials {
+    fn compute_partials(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> DistributionPartials {
         debug_assert_eq!(params.len(), 2, "Normal requires [mean, std]");
         let (dx, d_mean, d_std) = Self::partials(builder, x, params[0], params[1]);
         DistributionPartials {
@@ -86,7 +86,7 @@ impl IRDistribution for Normal {
     }
 
     fn emit_grad(
-        builder: &mut FunctionBuilder,
+        builder: &mut FunctionBuilder<'_>,
         grad: Value,
         x: Value,
         x_id: Option<ExprId>,

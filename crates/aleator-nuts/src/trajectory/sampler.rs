@@ -365,7 +365,7 @@ impl NutsSampler {
             debug!("Found reasonable step size: {:.6}", reasonable_step_size);
 
             // Update integrator with the found step size
-            let _ = self.integrator.set_step_size(reasonable_step_size);
+            drop(self.integrator.set_step_size(reasonable_step_size));
 
             // Reset dual averaging with the new step size
             self.dual_averaging = DualAveraging::new(
@@ -463,7 +463,7 @@ impl NutsSampler {
             }
 
             // Don't cap step size - let dual averaging find the optimal value
-            let _ = self.integrator.set_step_size(current_step_size);
+            drop(self.integrator.set_step_size(current_step_size));
             sample_info.step_size = current_step_size;
 
             debug!(
@@ -478,7 +478,7 @@ impl NutsSampler {
             // Stan uses 10x the average step size for next window initialization
             if should_advance {
                 let new_initial_step_size = 10.0 * avg_step_size;
-                let _ = self.integrator.set_step_size(new_initial_step_size);
+                drop(self.integrator.set_step_size(new_initial_step_size));
                 self.dual_averaging.reset(new_initial_step_size)?;
             }
         }

@@ -3,6 +3,8 @@
 //! This module provides the same elegant solution as MCMC: instead of passing context objects
 //! to Python, we pass functions that close over the context.
 
+#![allow(unsafe_code)] // Allow unsafe operations for callbacks (see docs/ARCHITECTURE_DECISIONS.md)
+
 use crate::core::distributions::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormal, PyUniform};
 use aleator::smc::SMCContext as RustContext;
 use pyo3::exceptions::PyTypeError;
@@ -101,27 +103,27 @@ enum NativeDistribution {
 /// Extract native distribution from Python object
 fn extract_native_distribution(distribution: &Bound<'_, PyAny>) -> PyResult<NativeDistribution> {
     // Try to extract each distribution type
-    if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
+    if let Ok(dist) = distribution.extract::<PyRef<'_, PyNormal>>() {
         return Ok(NativeDistribution::Normal(*dist.native_dist()));
     }
 
-    if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
+    if let Ok(dist) = distribution.extract::<PyRef<'_, PyUniform>>() {
         return Ok(NativeDistribution::Uniform(*dist.native_dist()));
     }
 
-    if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
+    if let Ok(dist) = distribution.extract::<PyRef<'_, PyBeta>>() {
         return Ok(NativeDistribution::Beta(*dist.native_dist()));
     }
 
-    if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
+    if let Ok(dist) = distribution.extract::<PyRef<'_, PyGamma>>() {
         return Ok(NativeDistribution::Gamma(*dist.native_dist()));
     }
 
-    if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
+    if let Ok(dist) = distribution.extract::<PyRef<'_, PyBernoulli>>() {
         return Ok(NativeDistribution::Bernoulli(*dist.native_dist()));
     }
 
-    if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
+    if let Ok(dist) = distribution.extract::<PyRef<'_, PyCategorical>>() {
         return Ok(NativeDistribution::Categorical(dist.native_dist().clone()));
     }
 

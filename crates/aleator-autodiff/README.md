@@ -328,5 +328,5 @@ The system automatically handles models with thousands of parameters through:
 ## See Also
 
 - [aleator-nuts](../aleator-nuts) - NUTS sampler using this autodiff
-- [aleator-core](../aleator-core) - Core distribution types
+- [aleator-distributions](../aleator-distributions) - Core distribution types
 - [Cranelift](https://github.com/bytecodealliance/wasmtime/tree/main/cranelift) - JIT compiler backend

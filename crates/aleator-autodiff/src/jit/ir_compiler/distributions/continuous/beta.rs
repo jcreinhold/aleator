@@ -17,7 +17,7 @@ pub struct Beta;
 impl Beta {
     /// Compute log probability for Beta distribution.
     /// Log PDF: (α-1)*log(x) + (β-1)*log(1-x) - log(B(α,β))
-    pub fn log_pdf(builder: &mut FunctionBuilder, x: Value, alpha: Value, beta: Value) -> Value {
+    pub fn log_pdf(builder: &mut FunctionBuilder<'_>, x: Value, alpha: Value, beta: Value) -> Value {
         let one = builder.ins().f64const(1.0);
         let epsilon = builder.ins().f64const(1e-10);
 
@@ -54,7 +54,7 @@ impl Beta {
     /// Compute all partial derivatives for Beta distribution.
     ///
     /// Returns (∂`log_pdf/∂x`, ∂`log_pdf/∂alpha`, ∂`log_pdf/∂beta`)
-    pub fn partials(builder: &mut FunctionBuilder, x: Value, alpha: Value, beta: Value) -> (Value, Value, Value) {
+    pub fn partials(builder: &mut FunctionBuilder<'_>, x: Value, alpha: Value, beta: Value) -> (Value, Value, Value) {
         let one = builder.ins().f64const(1.0);
         let epsilon = builder.ins().f64const(1e-10);
 
@@ -92,14 +92,14 @@ impl Beta {
 impl IRDistribution for Beta {
     type Family = BetaFamily;
 
-    fn emit_log_prob(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> Value {
+    fn emit_log_prob(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> Value {
         debug_assert_eq!(params.len(), 2, "Beta requires [alpha, beta]");
         let alpha = params[0];
         let beta = params[1];
         Self::log_pdf(builder, x, alpha, beta)
     }
 
-    fn compute_partials(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> DistributionPartials {
+    fn compute_partials(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> DistributionPartials {
         debug_assert_eq!(params.len(), 2, "Beta requires [alpha, beta]");
         let alpha = params[0];
         let beta = params[1];
@@ -113,7 +113,7 @@ impl IRDistribution for Beta {
     }
 
     fn emit_grad(
-        builder: &mut FunctionBuilder,
+        builder: &mut FunctionBuilder<'_>,
         grad: Value,
         x: Value,
         x_id: Option<ExprId>,

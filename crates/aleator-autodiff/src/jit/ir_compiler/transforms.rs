@@ -19,7 +19,7 @@ use crate::jit::native_bridge::NativeFunctionIds;
 /// Returns (`constrained_value`, `log_jacobian`) where the `log_jacobian`
 /// is the log of the absolute value of the Jacobian determinant.
 pub fn emit_constraint_transform<M: Module>(
-    builder: &mut FunctionBuilder,
+    builder: &mut FunctionBuilder<'_>,
     constraint: Constraint,
     unconstrained: Value,
     module: &mut M,
@@ -97,7 +97,7 @@ pub fn emit_constraint_transform<M: Module>(
 /// This is the fallback when native functions are not available,
 /// and useful for debugging the transform logic.
 pub fn emit_constraint_transform_ir(
-    builder: &mut FunctionBuilder,
+    builder: &mut FunctionBuilder<'_>,
     constraint: Constraint,
     unconstrained: Value,
 ) -> (Value, Value) {

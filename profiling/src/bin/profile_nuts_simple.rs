@@ -153,9 +153,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Warming up (JIT compilation happens here)...");
     let start_compile = Instant::now();
     for _ in 0..warmup {
-        let _ = adapter_1d.evaluate(&ParameterVector::from_slice(&[0.5]));
-        let _ = adapter_2d.evaluate(&ParameterVector::from_slice(&[0.5, -0.5]));
-        let _ = adapter_3d.evaluate(&ParameterVector::from_slice(&[0.5, -0.5, 0.2]));
+        drop(adapter_1d.evaluate(&ParameterVector::from_slice(&[0.5])));
+        drop(adapter_2d.evaluate(&ParameterVector::from_slice(&[0.5, -0.5])));
+        drop(adapter_3d.evaluate(&ParameterVector::from_slice(&[0.5, -0.5, 0.2])));
     }
     let compile_time = start_compile.elapsed();
     println!("  Warmup + compilation time: {:.2}ms\n", compile_time.as_millis());

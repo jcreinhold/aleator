@@ -17,7 +17,7 @@ pub struct InverseGamma;
 impl InverseGamma {
     /// Compute log probability for Inverse Gamma distribution.
     /// Log PDF: α*log(β) - log(Γ(α)) - (α+1)*log(x) - β/x
-    pub fn log_pdf(builder: &mut FunctionBuilder, x: Value, shape: Value, scale: Value) -> Value {
+    pub fn log_pdf(builder: &mut FunctionBuilder<'_>, x: Value, shape: Value, scale: Value) -> Value {
         // α*log(β) - log(Γ(α)) - (α+1)*log(x) - β/x
         let log_scale = emit_log_approx(builder, scale);
         let shape_log_scale = builder.ins().fmul(shape, log_scale);
@@ -42,7 +42,7 @@ impl InverseGamma {
     /// Compute all partial derivatives for Inverse Gamma distribution.
     ///
     /// Returns (∂`log_pdf/∂x`, ∂`log_pdf/∂shape`, ∂`log_pdf/∂scale`)
-    pub fn partials(builder: &mut FunctionBuilder, x: Value, shape: Value, scale: Value) -> (Value, Value, Value) {
+    pub fn partials(builder: &mut FunctionBuilder<'_>, x: Value, shape: Value, scale: Value) -> (Value, Value, Value) {
         let one = builder.ins().f64const(1.0);
         let shape_plus_1 = builder.ins().fadd(shape, one);
 
@@ -72,12 +72,12 @@ impl InverseGamma {
 impl IRDistribution for InverseGamma {
     type Family = InverseGammaFamily;
 
-    fn emit_log_prob(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> Value {
+    fn emit_log_prob(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> Value {
         debug_assert_eq!(params.len(), 2, "InverseGamma requires [shape, scale]");
         Self::log_pdf(builder, x, params[0], params[1])
     }
 
-    fn compute_partials(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> DistributionPartials {
+    fn compute_partials(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> DistributionPartials {
         debug_assert_eq!(params.len(), 2, "InverseGamma requires [shape, scale]");
         let (dx, d_shape, d_scale) = Self::partials(builder, x, params[0], params[1]);
         DistributionPartials {
@@ -87,7 +87,7 @@ impl IRDistribution for InverseGamma {
     }
 
     fn emit_grad(
-        builder: &mut FunctionBuilder,
+        builder: &mut FunctionBuilder<'_>,
         grad: Value,
         x: Value,
         x_id: Option<ExprId>,

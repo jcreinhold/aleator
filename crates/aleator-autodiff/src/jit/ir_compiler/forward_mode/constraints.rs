@@ -27,7 +27,7 @@ use crate::infrastructure::ir::{Constraint, ExprId};
 ///
 /// A tuple of (`constrained_values`, `constraint_derivatives`, `total_log_jacobian`)
 pub fn apply_constraints_forward(
-    builder: &mut FunctionBuilder,
+    builder: &mut FunctionBuilder<'_>,
     parameters: &[(ExprId, usize, Constraint)],
     unconstrained_values: &FxHashMap<ExprId, Value>,
     unconstrained_derivatives: &FxHashMap<ExprId, Value>,
@@ -107,7 +107,7 @@ pub fn apply_constraints_forward(
 ///
 /// This is used when we need just the derivative without the full transformation.
 #[allow(dead_code)] // Future optimization for forward mode gradients
-pub fn constraint_derivative(builder: &mut FunctionBuilder, unconstrained: Value, constraint: Constraint) -> Value {
+pub fn constraint_derivative(builder: &mut FunctionBuilder<'_>, unconstrained: Value, constraint: Constraint) -> Value {
     match constraint {
         Constraint::Unconstrained => {
             // d/du (u) = 1

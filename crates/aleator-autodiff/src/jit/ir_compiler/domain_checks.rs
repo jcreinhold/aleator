@@ -32,7 +32,7 @@ use crate::infrastructure::ir::Expr;
 /// This ensures computations can continue without crashing while still
 /// recording that an error occurred.
 pub fn emit_domain_check(
-    builder: &mut FunctionBuilder,
+    builder: &mut FunctionBuilder<'_>,
     expr: &Expr,
     inputs: &[Value],
     check_domains: bool,

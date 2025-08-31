@@ -42,12 +42,12 @@ impl PyMCMCConfig {
         if let Some(method) = init_method {
             if method.is_instance_of::<PyFromPrior>() {
                 config.init_method = InitMethod::FromPrior;
-            } else if let Ok(from_value) = method.extract::<PyRef<PyFromValue>>() {
+            } else if let Ok(from_value) = method.extract::<PyRef<'_, PyFromValue>>() {
                 // Convert FromValue to Fixed (using first value if available)
                 if let Some(&first_val) = from_value.values.first() {
                     config.init_method = InitMethod::Fixed(first_val);
                 }
-            } else if let Ok(jittered) = method.extract::<PyRef<PyJittered>>() {
+            } else if let Ok(jittered) = method.extract::<PyRef<'_, PyJittered>>() {
                 // Convert Jittered to Dispersed
                 config.init_method = InitMethod::Dispersed {
                     center: 0.0,
@@ -94,12 +94,12 @@ impl PyMCMCConfig {
     pub fn init_method<'py>(mut slf: PyRefMut<'py, Self>, method: &Bound<'_, PyAny>) -> PyResult<PyRefMut<'py, Self>> {
         if method.is_instance_of::<PyFromPrior>() {
             slf.inner.init_method = InitMethod::FromPrior;
-        } else if let Ok(from_value) = method.extract::<PyRef<PyFromValue>>() {
+        } else if let Ok(from_value) = method.extract::<PyRef<'_, PyFromValue>>() {
             // Convert FromValue to Fixed (using first value if available)
             if let Some(&first_val) = from_value.values.first() {
                 slf.inner.init_method = InitMethod::Fixed(first_val);
             }
-        } else if let Ok(jittered) = method.extract::<PyRef<PyJittered>>() {
+        } else if let Ok(jittered) = method.extract::<PyRef<'_, PyJittered>>() {
             // Convert Jittered to Dispersed
             slf.inner.init_method = InitMethod::Dispersed {
                 center: 0.0,

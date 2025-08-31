@@ -16,7 +16,7 @@ fn accumulate_gradient_impl(
     node_grads: &mut FxHashMap<ExprId, Value>,
     node_id: ExprId,
     grad_contrib: Value,
-    builder: &mut FunctionBuilder,
+    builder: &mut FunctionBuilder<'_>,
     #[cfg(debug_assertions)] graph: &crate::infrastructure::ir::Graph,
 ) {
     if node_grads.contains_key(&node_id) {
@@ -62,7 +62,7 @@ pub fn accumulate_gradient(
     node_grads: &mut FxHashMap<ExprId, Value>,
     node_id: ExprId,
     grad_contrib: Value,
-    builder: &mut FunctionBuilder,
+    builder: &mut FunctionBuilder<'_>,
 ) {
     // For backward compatibility, we don't have debug naming here
     if node_grads.contains_key(&node_id) {
@@ -79,7 +79,7 @@ pub(super) fn accumulate_gradient_with_debug(
     node_grads: &mut FxHashMap<ExprId, Value>,
     node_id: ExprId,
     grad_contrib: Value,
-    builder: &mut FunctionBuilder,
+    builder: &mut FunctionBuilder<'_>,
     graph: &crate::infrastructure::ir::Graph,
 ) {
     #[cfg(debug_assertions)]
@@ -102,6 +102,10 @@ pub(super) fn accumulate_gradient_with_debug(
 ///
 /// Computes: ∂L/∂x = ∂L/∂y × ∂y/∂x
 #[inline]
-pub fn emit_chain_rule_product(builder: &mut FunctionBuilder, incoming_grad: Value, local_derivative: Value) -> Value {
+pub fn emit_chain_rule_product(
+    builder: &mut FunctionBuilder<'_>,
+    incoming_grad: Value,
+    local_derivative: Value,
+) -> Value {
     builder.ins().fmul(incoming_grad, local_derivative)
 }

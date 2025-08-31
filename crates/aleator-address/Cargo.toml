@@ -1,6 +1,6 @@
 [package]
 authors.workspace = true
-categories = ["caching", "data-structures", "no-std"]
+categories = ["caching", "data-structures"]
 description = "Zero-allocation address system for Aleator probabilistic programming"
 documentation = "https://docs.rs/aleator-address"
 edition.workspace = true

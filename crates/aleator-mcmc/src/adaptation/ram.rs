@@ -101,7 +101,7 @@ impl RobustAdaptiveMetropolis {
     #[instrument(level = "trace", skip_all)]
     pub fn propose(
         &mut self,
-        current: &ParameterVectorView,
+        current: &ParameterVectorView<'_>,
         rng: &mut fastrand::Rng,
     ) -> Result<ParameterVector, InferenceError> {
         if current.dim() != self.dim {
@@ -139,7 +139,7 @@ impl RobustAdaptiveMetropolis {
     /// Implements the exact RAM algorithm from Vihola (2012) with full safety checks:
     /// `S_n` `S_n^T` = S_{n-1} (I + `η_n(α_n` - α*) `U_n` `U_n^T` / ||`U_n||^2`) S_{n-1}^T
     #[instrument(level = "trace", skip_all, fields(iteration = self.iteration, accepted))]
-    pub fn adapt(&mut self, _current: &ParameterVectorView, _proposed: &ParameterVectorView, accepted: bool) {
+    pub fn adapt(&mut self, _current: &ParameterVectorView<'_>, _proposed: &ParameterVectorView<'_>, accepted: bool) {
         self.iteration = self.iteration.saturating_add(1);
 
         // Adaptation rate decreases over time: η_n = n^{-γ}

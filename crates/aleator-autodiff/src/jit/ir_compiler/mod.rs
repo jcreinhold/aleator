@@ -246,7 +246,7 @@ impl IrCraneliftCompiler {
     /// Process all parameters efficiently based on the analysis plan.
     fn process_all_parameters(
         &mut self,
-        builder: &mut FunctionBuilder,
+        builder: &mut FunctionBuilder<'_>,
         plan: &ParameterPlan,
         params_ptr: Value,
     ) -> (FxHashMap<ExprId, Value>, FxHashMap<ExprId, Value>, Value) {

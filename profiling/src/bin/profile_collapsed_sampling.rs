@@ -37,7 +37,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .with_warmup(50)
             .with_samples(100)
             .with_seed(Some(42));
-        let _ = mcmc.sample(model, config);
+        drop(mcmc.sample(model, config));
     }
 
     println!("Starting profiling...");

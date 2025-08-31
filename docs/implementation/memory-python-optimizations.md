@@ -124,7 +124,7 @@ impl PooledGraphCompiler {
     /// Emit operations with pooled temporaries.
     fn emit_pooled_operation(
         &mut self,
-        builder: &mut FunctionBuilder,
+        builder: &mut FunctionBuilder<'_>,
         op: &OpType,
         inputs: &[Value],
     ) -> Value {

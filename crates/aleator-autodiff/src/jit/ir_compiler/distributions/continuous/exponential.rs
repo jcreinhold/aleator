@@ -16,7 +16,7 @@ pub struct Exponential;
 impl Exponential {
     /// Compute log probability for Exponential distribution.
     /// Log PDF: log(λ) - λ*x
-    pub fn log_pdf(builder: &mut FunctionBuilder, x: Value, rate: Value) -> Value {
+    pub fn log_pdf(builder: &mut FunctionBuilder<'_>, x: Value, rate: Value) -> Value {
         // log(λ) - λ*x
         let log_rate = emit_log_approx(builder, rate);
         let rate_times_x = builder.ins().fmul(rate, x);
@@ -27,7 +27,7 @@ impl Exponential {
     /// Compute all partial derivatives for Exponential distribution.
     ///
     /// Returns (∂`log_pdf/∂x`, ∂`log_pdf/∂rate`)
-    pub fn partials(builder: &mut FunctionBuilder, x: Value, rate: Value) -> (Value, Value) {
+    pub fn partials(builder: &mut FunctionBuilder<'_>, x: Value, rate: Value) -> (Value, Value) {
         // ∂log_pdf/∂x = -rate
         let dx = builder.ins().fneg(rate);
 
@@ -43,12 +43,12 @@ impl Exponential {
 impl IRDistribution for Exponential {
     type Family = ExponentialFamily;
 
-    fn emit_log_prob(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> Value {
+    fn emit_log_prob(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> Value {
         debug_assert_eq!(params.len(), 1, "Exponential requires [rate]");
         Self::log_pdf(builder, x, params[0])
     }
 
-    fn compute_partials(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> DistributionPartials {
+    fn compute_partials(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> DistributionPartials {
         debug_assert_eq!(params.len(), 1, "Exponential requires [rate]");
         let (dx, d_rate) = Self::partials(builder, x, params[0]);
         DistributionPartials {
@@ -58,7 +58,7 @@ impl IRDistribution for Exponential {
     }
 
     fn emit_grad(
-        builder: &mut FunctionBuilder,
+        builder: &mut FunctionBuilder<'_>,
         grad: Value,
         x: Value,
         x_id: Option<ExprId>,

@@ -1,6 +1,6 @@
 [package]
 authors.workspace = true
-categories = ["mathematics", "no-std::no-alloc", "science"]
+categories = ["mathematics", "science"]
 description = "Mathematical operations for Aleator including linear algebra and special functions"
 documentation = "https://docs.rs/aleator-math"
 edition.workspace = true

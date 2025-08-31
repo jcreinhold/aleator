@@ -120,7 +120,7 @@ fn bench_memory_allocation(c: &mut Criterion) {
 
                     // Fill to capacity
                     for i in 0..black_box(cap) {
-                        let _ = ctx.sample(("param", i), &normal(0.0, 1.0));
+                        let _sample = ctx.sample(("param", i), &normal(0.0, 1.0));
                     }
 
                     let stats = ctx.allocation_stats();
@@ -137,7 +137,7 @@ fn bench_memory_allocation(c: &mut Criterion) {
 
             // Add many parameters (causes reallocation)
             for i in 0..black_box(50) {
-                let _ = ctx.sample(("param", i), &normal(0.0, 1.0));
+                let _sample = ctx.sample(("param", i), &normal(0.0, 1.0));
             }
 
             let stats = ctx.allocation_stats();

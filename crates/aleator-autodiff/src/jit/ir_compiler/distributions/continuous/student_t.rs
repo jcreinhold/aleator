@@ -17,7 +17,7 @@ pub struct StudentT;
 impl StudentT {
     /// Compute log probability for Student's t-distribution.
     /// Log PDF: log(Γ((ν+1)/2)) - log(Γ(ν/2)) - 0.5*log(πν) - ((ν+1)/2)*log(1 + x²/ν)
-    pub fn log_pdf(builder: &mut FunctionBuilder, x: Value, df: Value, location: Value, scale: Value) -> Value {
+    pub fn log_pdf(builder: &mut FunctionBuilder<'_>, x: Value, df: Value, location: Value, scale: Value) -> Value {
         // Standardize the value
         let diff = builder.ins().fsub(x, location);
         let standardized = builder.ins().fdiv(diff, scale);
@@ -64,7 +64,7 @@ impl StudentT {
     ///
     /// Returns (∂`log_pdf/∂x`, ∂`log_pdf/∂df`, ∂`log_pdf/∂location`, ∂`log_pdf/∂scale`)
     pub fn partials(
-        builder: &mut FunctionBuilder,
+        builder: &mut FunctionBuilder<'_>,
         x: Value,
         df: Value,
         location: Value,
@@ -115,7 +115,7 @@ impl StudentT {
 impl IRDistribution for StudentT {
     type Family = StudentTFamily;
 
-    fn emit_log_prob(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> Value {
+    fn emit_log_prob(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> Value {
         debug_assert!(
             params.len() == 1 || params.len() == 3,
             "StudentT requires [df] or [df, location, scale]"
@@ -134,7 +134,7 @@ impl IRDistribution for StudentT {
         Self::log_pdf(builder, x, df, location, scale)
     }
 
-    fn compute_partials(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> DistributionPartials {
+    fn compute_partials(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> DistributionPartials {
         debug_assert!(
             params.len() == 1 || params.len() == 3,
             "StudentT requires [df] or [df, location, scale]"
@@ -162,7 +162,7 @@ impl IRDistribution for StudentT {
     }
 
     fn emit_grad(
-        builder: &mut FunctionBuilder,
+        builder: &mut FunctionBuilder<'_>,
         grad: Value,
         x: Value,
         x_id: Option<ExprId>,

@@ -1,6 +1,10 @@
 [package]
-authors = ["Aleator Team"]
+authors.workspace = true
+categories = ["benchmarks"]
+description = "Benchmark suite for Aleator probabilistic programming"
+documentation = "https://docs.rs/aleator"
 edition.workspace = true
+keywords = ["benchmarking", "performance"]
 license.workspace = true
 name = "aleator-benchmarks"
 repository.workspace = true
@@ -8,14 +12,14 @@ version.workspace = true
 
 [dependencies]
 # Core aleator crates
-aleator-address = { path = "../crates/aleator-address" }
-aleator-autodiff = { path = "../crates/aleator-autodiff" }
-aleator-diagnostics = { path = "../crates/aleator-diagnostics" }
-aleator-distributions = { path = "../crates/aleator-distributions" }
-aleator-math = { path = "../crates/aleator-math" }
-aleator-mcmc = { path = "../crates/aleator-mcmc" }
-aleator-model = { path = "../crates/aleator-model" }
-aleator-nuts = { path = "../crates/aleator-nuts" }
+aleator-address = { workspace = true }
+aleator-autodiff = { workspace = true }
+aleator-diagnostics = { workspace = true }
+aleator-distributions = { workspace = true }
+aleator-math = { workspace = true }
+aleator-mcmc = { workspace = true }
+aleator-model = { workspace = true }
+aleator-nuts = { workspace = true }
 
 # Utilities
 fastrand = { workspace = true }

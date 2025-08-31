@@ -40,7 +40,7 @@ use crate::jit::ir_compiler::math::{
 /// for forward-mode AD.
 #[allow(clippy::too_many_lines)]
 pub fn emit_backward_pass(
-    builder: &mut FunctionBuilder,
+    builder: &mut FunctionBuilder<'_>,
     graph: &Graph,
     order: &[ExprId],
     node_values: &FxHashMap<ExprId, Value>,
@@ -221,7 +221,7 @@ pub fn emit_backward_pass(
 ///   (used for log probability computation). If false, only applies chain rule
 ///   (used for direct output computation).
 fn compute_parameter_gradient(
-    builder: &mut FunctionBuilder,
+    builder: &mut FunctionBuilder<'_>,
     grad: Value,
     constraint: Constraint,
     node_id: ExprId,
@@ -305,7 +305,7 @@ fn get_input_values(
 /// Propagate gradients through an operation.
 #[allow(clippy::too_many_lines)]
 fn propagate_operation_gradients(
-    builder: &mut FunctionBuilder,
+    builder: &mut FunctionBuilder<'_>,
     expr: &Expr,
     inputs: &[ExprId],
     input_vals: &[Value],

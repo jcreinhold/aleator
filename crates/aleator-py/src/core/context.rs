@@ -95,22 +95,22 @@ impl PyContext {
             .map_err(|_| PyRuntimeError::new_err("Context lock poisoned"))?;
 
         // Try each distribution type
-        if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
+        if let Ok(dist) = distribution.extract::<PyRef<'_, PyNormal>>() {
             ctx.sample(name.to_string(), dist.native_dist())
                 .map_err(context_error_to_pyerr)
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
+        } else if let Ok(dist) = distribution.extract::<PyRef<'_, PyBeta>>() {
             ctx.sample(name.to_string(), dist.native_dist())
                 .map_err(context_error_to_pyerr)
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
+        } else if let Ok(dist) = distribution.extract::<PyRef<'_, PyUniform>>() {
             ctx.sample(name.to_string(), dist.native_dist())
                 .map_err(context_error_to_pyerr)
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
+        } else if let Ok(dist) = distribution.extract::<PyRef<'_, PyGamma>>() {
             ctx.sample(name.to_string(), dist.native_dist())
                 .map_err(context_error_to_pyerr)
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
+        } else if let Ok(dist) = distribution.extract::<PyRef<'_, PyBernoulli>>() {
             ctx.sample(name.to_string(), dist.native_dist())
                 .map_err(context_error_to_pyerr)
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
+        } else if let Ok(dist) = distribution.extract::<PyRef<'_, PyCategorical>>() {
             ctx.sample(name.to_string(), dist.native_dist())
                 .map_err(context_error_to_pyerr)
         } else {
@@ -137,22 +137,22 @@ impl PyContext {
             .map_err(|_| PyRuntimeError::new_err("Context lock poisoned"))?;
 
         // Try each distribution type
-        if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
+        if let Ok(dist) = distribution.extract::<PyRef<'_, PyNormal>>() {
             ctx.observe(name.to_string(), dist.native_dist(), value)
                 .map_err(context_error_to_pyerr)
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
+        } else if let Ok(dist) = distribution.extract::<PyRef<'_, PyBeta>>() {
             ctx.observe(name.to_string(), dist.native_dist(), value)
                 .map_err(context_error_to_pyerr)
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
+        } else if let Ok(dist) = distribution.extract::<PyRef<'_, PyUniform>>() {
             ctx.observe(name.to_string(), dist.native_dist(), value)
                 .map_err(context_error_to_pyerr)
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
+        } else if let Ok(dist) = distribution.extract::<PyRef<'_, PyGamma>>() {
             ctx.observe(name.to_string(), dist.native_dist(), value)
                 .map_err(context_error_to_pyerr)
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
+        } else if let Ok(dist) = distribution.extract::<PyRef<'_, PyBernoulli>>() {
             ctx.observe(name.to_string(), dist.native_dist(), value)
                 .map_err(context_error_to_pyerr)
-        } else if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
+        } else if let Ok(dist) = distribution.extract::<PyRef<'_, PyCategorical>>() {
             ctx.observe(name.to_string(), dist.native_dist(), value)
                 .map_err(context_error_to_pyerr)
         } else {

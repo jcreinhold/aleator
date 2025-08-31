@@ -33,7 +33,7 @@ impl Program<GradientContext> for SimpleNormalModel {
 #[test]
 fn test_nuts_with_new_autodiff() {
     // Initialize tracing if RUST_LOG is set
-    let _ = tracing_subscriber::fmt::try_init();
+    drop(tracing_subscriber::fmt::try_init());
 
     // Create a simple model
     let model = SimpleNormalModel { observed_value: 2.5 };

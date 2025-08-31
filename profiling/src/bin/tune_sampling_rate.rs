@@ -38,7 +38,7 @@ fn run_workload(iterations: u32) {
         .with_samples(iterations as usize)
         .with_seed(Some(42));
 
-    let _ = mcmc.sample(model, config);
+    drop(mcmc.sample(model, config));
 }
 
 /// Measure baseline performance without profiling

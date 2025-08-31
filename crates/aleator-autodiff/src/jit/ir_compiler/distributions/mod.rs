@@ -56,20 +56,20 @@ pub trait IRDistribution {
     /// Compute log probability.
     ///
     /// Computes log p(x | parameters) for any value x.
-    fn emit_log_prob(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> Value;
+    fn emit_log_prob(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> Value;
 
     /// Compute all partial derivatives.
     ///
     /// Returns partial derivatives of log p(x | params) with respect to
     /// x and all parameters. This enables both forward and reverse mode.
-    fn compute_partials(builder: &mut FunctionBuilder, x: Value, params: &[Value]) -> DistributionPartials;
+    fn compute_partials(builder: &mut FunctionBuilder<'_>, x: Value, params: &[Value]) -> DistributionPartials;
 
     /// Accumulate gradients for inputs that need them.
     ///
     /// Uses the partials to accumulate gradients for any subset of inputs.
     /// `x_id` is Some(id) if x needs gradient, None for observed constants.
     fn emit_grad(
-        builder: &mut FunctionBuilder,
+        builder: &mut FunctionBuilder<'_>,
         grad: Value,
         x: Value,
         x_id: Option<ExprId>,
@@ -82,7 +82,7 @@ pub trait IRDistribution {
 /// Helper for safe logarithm approximation.
 ///
 /// Clamps input to avoid numerical issues at boundaries.
-pub fn emit_log_approx(builder: &mut FunctionBuilder, x: Value) -> Value {
+pub fn emit_log_approx(builder: &mut FunctionBuilder<'_>, x: Value) -> Value {
     let epsilon = builder.ins().f64const(1e-10);
     let clamped = builder.ins().fmax(x, epsilon);
     crate::jit::ir_compiler::math::emit_log_approx(builder, clamped)

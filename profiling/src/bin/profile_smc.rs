@@ -54,7 +54,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Warming up...");
     let smc = SMC::new();
     for _ in 0..100 {
-        let _ = smc.run(program, &observations, &config)?;
+        drop(smc.run(program, &observations, &config)?);
     }
 
     println!("Starting profiling...");

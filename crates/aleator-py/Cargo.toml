@@ -35,9 +35,12 @@
 #   free-threaded Python builds (Python 3.13t)
 
 [package]
-authors = ["Aleator Team"]
+authors.workspace = true
+categories = ["probabilistic-programming", "python"]
 description = "Python bindings for Aleator probabilistic programming library"
+documentation = "https://docs.rs/aleator-py"
 edition.workspace = true
+keywords = ["math", "probabilistic", "probability", "python", "statistics"]
 license.workspace = true
 name = "aleator-py"
 repository.workspace = true

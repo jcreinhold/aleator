@@ -3,6 +3,8 @@
 //! These callbacks record operations during model execution,
 //! completely parallel to MCMC callbacks with zero coupling.
 
+#![allow(unsafe_code)] // Allow unsafe operations for callbacks (see docs/ARCHITECTURE_DECISIONS.md)
+
 use super::recording::NUTSRecordingContext;
 use crate::core::distributions::{PyBernoulli, PyBeta, PyCategorical, PyGamma, PyNormal, PyUniform};
 use crate::core::lazy_distributions::{
@@ -77,66 +79,66 @@ pub fn create_nuts_observe_function(
 /// Extract distribution specification for NUTS (parallel to MCMC extraction)
 fn extract_distribution_spec(distribution: &Bound<'_, PyAny>) -> PyResult<DistSpec> {
     // Try lazy distributions first (NUTS recording mode)
-    if let Ok(dist) = distribution.extract::<PyRef<PyLazyNormal>>() {
+    if let Ok(dist) = distribution.extract::<PyRef<'_, PyLazyNormal>>() {
         return Ok(dist.to_dist_spec());
     }
 
-    if let Ok(dist) = distribution.extract::<PyRef<PyLazyBernoulli>>() {
+    if let Ok(dist) = distribution.extract::<PyRef<'_, PyLazyBernoulli>>() {
         return Ok(dist.to_dist_spec());
     }
 
-    if let Ok(dist) = distribution.extract::<PyRef<PyLazyBeta>>() {
+    if let Ok(dist) = distribution.extract::<PyRef<'_, PyLazyBeta>>() {
         return Ok(dist.to_dist_spec());
     }
 
-    if let Ok(dist) = distribution.extract::<PyRef<PyLazyUniform>>() {
+    if let Ok(dist) = distribution.extract::<PyRef<'_, PyLazyUniform>>() {
         return Ok(dist.to_dist_spec());
     }
 
-    if let Ok(dist) = distribution.extract::<PyRef<PyLazyGamma>>() {
+    if let Ok(dist) = distribution.extract::<PyRef<'_, PyLazyGamma>>() {
         return Ok(dist.to_dist_spec());
     }
 
-    if let Ok(dist) = distribution.extract::<PyRef<PyLazyCategorical>>() {
+    if let Ok(dist) = distribution.extract::<PyRef<'_, PyLazyCategorical>>() {
         return Ok(dist.to_dist_spec());
     }
 
     // Try concrete distributions (MCMC/SMC mode)
-    if let Ok(dist) = distribution.extract::<PyRef<PyNormal>>() {
+    if let Ok(dist) = distribution.extract::<PyRef<'_, PyNormal>>() {
         return Ok(DistSpec::Normal {
             mu: ValueSpec::Constant { value: dist.mean },
             sigma: ValueSpec::Constant { value: dist.std },
         });
     }
 
-    if let Ok(dist) = distribution.extract::<PyRef<PyBeta>>() {
+    if let Ok(dist) = distribution.extract::<PyRef<'_, PyBeta>>() {
         return Ok(DistSpec::Beta {
             alpha: ValueSpec::Constant { value: dist.alpha },
             beta: ValueSpec::Constant { value: dist.beta },
         });
     }
 
-    if let Ok(dist) = distribution.extract::<PyRef<PyUniform>>() {
+    if let Ok(dist) = distribution.extract::<PyRef<'_, PyUniform>>() {
         return Ok(DistSpec::Uniform {
             low: ValueSpec::Constant { value: dist.low },
             high: ValueSpec::Constant { value: dist.high },
         });
     }
 
-    if let Ok(dist) = distribution.extract::<PyRef<PyGamma>>() {
+    if let Ok(dist) = distribution.extract::<PyRef<'_, PyGamma>>() {
         return Ok(DistSpec::Gamma {
             shape: ValueSpec::Constant { value: dist.shape },
             rate: ValueSpec::Constant { value: dist.rate },
         });
     }
 
-    if let Ok(dist) = distribution.extract::<PyRef<PyBernoulli>>() {
+    if let Ok(dist) = distribution.extract::<PyRef<'_, PyBernoulli>>() {
         return Ok(DistSpec::Bernoulli {
             p: ValueSpec::Constant { value: dist.p },
         });
     }
 
-    if let Ok(dist) = distribution.extract::<PyRef<PyCategorical>>() {
+    if let Ok(dist) = distribution.extract::<PyRef<'_, PyCategorical>>() {
         return Ok(DistSpec::Categorical {
             // Convert Vec<f64> to Vec<ValueSpec>
             probs: dist

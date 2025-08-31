@@ -13,6 +13,8 @@
 //! We trade flexibility (fixed size) for performance (single allocation).
 //! This is optimal for MCMC where the model structure never changes.
 
+#![allow(unsafe_code)] // Allow unsafe operations in SIMD module
+
 use aleator::autodiff::api::values::TrackedValue;
 use std::mem::MaybeUninit;
 

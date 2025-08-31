@@ -30,7 +30,7 @@ use crate::jit::native_bridge::NativeFunctionIds;
 /// 4. Propagates derivatives forward through the graph
 /// 5. Returns the log probability and its derivative
 pub fn compute_directional_derivative(
-    builder: &mut FunctionBuilder,
+    builder: &mut FunctionBuilder<'_>,
     graph: &Graph,
     params_ptr: Value,
     seed_idx: usize,
@@ -152,7 +152,7 @@ pub fn compute_directional_derivative(
 
 /// Emit code for a single operation in forward mode.
 fn emit_operation_forward(
-    builder: &mut FunctionBuilder,
+    builder: &mut FunctionBuilder<'_>,
     expr: &Expr,
     inputs: &[ExprId],
     values: &FxHashMap<ExprId, Value>,

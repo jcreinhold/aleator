@@ -15,14 +15,14 @@ fn main() {
 
         // Warm up
         for _ in 0..100 {
-            let _ = matrix.solve_with_workspace(&v, &mut workspace);
+            let _solution = matrix.solve_with_workspace(&v, &mut workspace);
         }
 
         // Measure
         let start = Instant::now();
         let iterations = 100_000;
         for _ in 0..iterations {
-            let _ = matrix.solve_with_workspace(&v, &mut workspace).unwrap();
+            let _solution = matrix.solve_with_workspace(&v, &mut workspace).unwrap();
         }
         let elapsed = start.elapsed();
 

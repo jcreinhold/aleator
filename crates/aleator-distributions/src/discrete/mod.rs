@@ -137,18 +137,18 @@ mod tests {
     #[test]
     #[should_panic(expected = "Weights cannot be empty")]
     fn test_categorical_empty() {
-        let _ = Categorical::new(&[]);
+        drop(Categorical::new(&[]));
     }
 
     #[test]
     #[should_panic(expected = "Weights must sum to positive value")]
     fn test_categorical_all_zero() {
-        let _ = Categorical::new(&[0.0, 0.0, 0.0]);
+        drop(Categorical::new(&[0.0, 0.0, 0.0]));
     }
 
     #[test]
     #[should_panic(expected = "Number of categories must be positive")]
     fn test_categorical_uniform_zero() {
-        let _ = Categorical::uniform(0);
+        drop(Categorical::uniform(0));
     }
 }
