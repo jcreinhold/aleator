@@ -5,8 +5,9 @@
 
 #![allow(clippy::unwrap_used, clippy::float_cmp, clippy::trivially_copy_pass_by_ref)]
 
-use aleator_core::distributions::{bernoulli, gamma, normal, uniform};
-use aleator_core::{Context, ContextError, Distribution, auto};
+use aleator_address::auto;
+use aleator_distributions::{Distribution, bernoulli, gamma, normal, uniform};
+use aleator_model::{Context, ContextError};
 use aleator_smc::{ResamplingMethod, SMC, SMCConfig, SMCContext};
 
 // ==============================================================================

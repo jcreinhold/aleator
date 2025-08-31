@@ -5,9 +5,9 @@
 
 #![allow(clippy::float_cmp)] // Exact float comparisons are intentional in tests
 
-use aleator_core::distributions::*;
-use aleator_core::sampling::new_rng;
 use aleator_derive::Model;
+use aleator_distributions::sampling::new_rng;
+use aleator_distributions::*;
 
 #[test]
 fn test_simple_model_generation() {
@@ -165,10 +165,10 @@ fn test_deterministic_sampling_with_seed() {
     }
 
     // Sample with same seed should give same results
-    let mut rng1 = aleator_core::sampling::new_rng_seeded(42);
+    let mut rng1 = aleator_distributions::sampling::new_rng_seeded(42);
     let model1 = DeterministicModel::sample(&mut rng1);
 
-    let mut rng2 = aleator_core::sampling::new_rng_seeded(42);
+    let mut rng2 = aleator_distributions::sampling::new_rng_seeded(42);
     let model2 = DeterministicModel::sample(&mut rng2);
 
     assert_eq!(model1.value, model2.value);

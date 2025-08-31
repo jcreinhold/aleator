@@ -9,7 +9,7 @@
 
 use aleator::metropolis_hastings::MCMCContext;
 use aleator::{auto, auto_indexed};
-use aleator_core::distributions::{bernoulli, beta};
+use aleator_distributions::{bernoulli, beta};
 use pprof::ProfilerGuardBuilder;
 use std::collections::HashSet;
 use std::fs::File;

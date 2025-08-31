@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-use aleator_core::distributions::normal;
+use aleator_distributions::normal;
 use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use std::time::Instant;
 

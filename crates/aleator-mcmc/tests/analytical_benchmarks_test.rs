@@ -17,7 +17,7 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_core::distributions::{bernoulli, beta, exponential, gamma, normal};
+use aleator_distributions::{bernoulli, beta, exponential, gamma, normal};
 use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 
 /// Helper function to compute sample mean

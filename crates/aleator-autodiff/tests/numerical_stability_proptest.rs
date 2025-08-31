@@ -32,7 +32,7 @@ use aleator_autodiff::{
     GradientContext,
     api::distributions::{beta, exponential, gamma, normal},
 };
-use aleator_core::{ContextError, Program};
+use aleator_model::{ContextError, Program};
 use proptest::prelude::*;
 
 /// Model for testing numerical stability with wide parameter ranges

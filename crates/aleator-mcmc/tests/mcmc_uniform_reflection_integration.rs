@@ -9,7 +9,7 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_core::distributions::uniform;
+use aleator_distributions::uniform;
 use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 
 /// Test that uniform reflection produces samples within bounds.

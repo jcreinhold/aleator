@@ -8,14 +8,14 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::unwrap_used)]
 
+use aleator::ParameterVector;
 use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::distributions::normal;
 use aleator::autodiff::api::values::TrackedValue;
-use aleator::linalg::ParameterVector;
 use aleator::nuts::NUTSAutodiffAdapter;
 use aleator::nuts::{LogProbabilityModel, dynamics::ModelEvaluation};
 use aleator::{auto, auto_indexed};
-use aleator_core::{ContextError, Program};
+use aleator_model::{ContextError, Program};
 use aleator_profiling::common;
 use pprof::protos::Message;
 use std::fs::File;

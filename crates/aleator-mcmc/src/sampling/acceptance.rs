@@ -9,7 +9,7 @@ use crate::parameters::parameter::ParameterInfo;
 use crate::parameters::trace::ExecutionTrace;
 use crate::sampling::context::MCMCContext;
 use crate::sampling::proposal::evaluate_at_parameter;
-use aleator_core::ContextError;
+use aleator_model::ContextError;
 use tracing::{debug, trace, warn};
 
 /// Sample from exact conditional distribution for discrete parameters.

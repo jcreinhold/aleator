@@ -20,7 +20,7 @@ use aleator_autodiff::{
         values::TrackedValue,
     },
 };
-use aleator_core::{ContextError, Program};
+use aleator_model::{ContextError, Program};
 use approx::assert_relative_eq;
 
 /// Model that creates many duplicate subexpressions.

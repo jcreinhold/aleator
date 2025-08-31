@@ -5,7 +5,7 @@
 
 use crate::error::NutsResult;
 use crate::trajectory::NutsSampleInfo;
-use aleator_linalg::ParameterVector;
+use aleator_math::ParameterVector;
 
 /// Comprehensive sampling diagnostics with automated quality checks.
 ///

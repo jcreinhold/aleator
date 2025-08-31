@@ -9,11 +9,9 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_core::{
-    ContextError,
-    distributions::{inverse_gamma, normal},
-};
+use aleator_distributions::{inverse_gamma, normal};
 use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
+use aleator_model::ContextError;
 
 /// Test `InverseGamma` as prior for variance estimation
 #[test]

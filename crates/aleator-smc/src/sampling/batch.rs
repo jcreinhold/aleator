@@ -12,8 +12,8 @@ use crate::{
     particles::weights::{effective_sample_size, normalize_log_weights, should_resample},
     resampling::tracker::AncestorTracker,
 };
-use aleator_core::ContextError;
-use aleator_core::sampling::new_rng_seeded;
+use aleator_distributions::sampling::new_rng_seeded;
+use aleator_model::ContextError;
 use std::thread;
 use std::time::Instant;
 use tracing::{info, trace, warn};

@@ -19,9 +19,10 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::unwrap_used)]
 
+use aleator_address::auto;
 use aleator_autodiff::{GradientContext, api::distributions::normal};
-use aleator_core::{ContextError, Program, auto};
-use aleator_linalg::ParameterVector;
+use aleator_math::ParameterVector;
+use aleator_model::{ContextError, Program};
 use aleator_nuts::{NUTSAutodiffAdapter, NutsConfig, NutsSampler};
 use approx::assert_relative_eq;
 

@@ -12,7 +12,7 @@
 
 use aleator_autodiff::api::distributions::{gamma, normal};
 use aleator_autodiff::{CompilerConfig, GradientComputer, GradientContext};
-use aleator_core::{ContextError, Program};
+use aleator_model::{ContextError, Program};
 use approx::assert_relative_eq;
 
 /// Simple model with independent observations - should batch safely.

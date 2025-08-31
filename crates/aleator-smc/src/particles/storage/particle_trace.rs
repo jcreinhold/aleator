@@ -94,7 +94,8 @@
 //! - Memory-bound workloads see 2-3x improvement
 
 use super::TraceGenerator;
-use aleator_core::{Address, ContextError};
+use aleator_address::Address;
+use aleator_model::ContextError;
 use fxhash::FxHashMap;
 use std::cell::RefCell;
 use std::sync::{Arc, Mutex};
@@ -405,7 +406,7 @@ impl SMCTrace {
         match &mut self.state {
             TraceState::Building { hot, cold } => {
                 if cold.address_index.contains_key(&address) {
-                    return Err(ContextError::AddressReuse(address));
+                    return Err(ContextError::InvalidAddress(format!("Address reuse: {address:?}")));
                 }
 
                 let idx = cold.sites.len();
@@ -430,9 +431,11 @@ impl SMCTrace {
                 // Delta mutex should never be poisoned since we control all access
                 // This is an internal data structure that's always accessed correctly
                 #[allow(clippy::mut_mutex_lock)] // We need lock() for shared Mutex<T> access
-                let mut d = delta.lock().map_err(|_| ContextError::AddressReuse(address))?;
+                let mut d = delta
+                    .lock()
+                    .map_err(|_| ContextError::InvalidAddress(format!("Address reuse: {address:?}")))?;
                 if d.new_index.contains_key(&address) {
-                    return Err(ContextError::AddressReuse(address));
+                    return Err(ContextError::InvalidAddress(format!("Address reuse: {address:?}")));
                 }
 
                 let idx = d.new_sites.len();
@@ -474,7 +477,7 @@ impl SMCTrace {
         match &mut self.state {
             TraceState::Building { hot, cold } => {
                 if cold.address_index.contains_key(&address) {
-                    return Err(ContextError::AddressReuse(address));
+                    return Err(ContextError::InvalidAddress(format!("Address reuse: {address:?}")));
                 }
 
                 let idx = cold.sites.len();
@@ -499,9 +502,11 @@ impl SMCTrace {
             TraceState::Cow { base: _, delta } => {
                 // Delta mutex should never be poisoned since we control all access
                 #[allow(clippy::mut_mutex_lock)] // We need lock() for shared Mutex<T> access
-                let mut d = delta.lock().map_err(|_| ContextError::AddressReuse(address))?;
+                let mut d = delta
+                    .lock()
+                    .map_err(|_| ContextError::InvalidAddress(format!("Address reuse: {address:?}")))?;
                 if d.new_index.contains_key(&address) {
-                    return Err(ContextError::AddressReuse(address));
+                    return Err(ContextError::InvalidAddress(format!("Address reuse: {address:?}")));
                 }
 
                 let idx = d.new_sites.len();
@@ -865,7 +870,7 @@ mod tests {
     #![allow(clippy::expect_used, clippy::unreachable)]
 
     use super::*;
-    use aleator_core::IntoAddress;
+    use aleator_address::IntoAddress;
 
     #[test]
     fn test_basic_operations() {

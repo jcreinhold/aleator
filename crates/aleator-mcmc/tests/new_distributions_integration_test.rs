@@ -9,14 +9,12 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_core::{
-    ContextError,
-    distributions::{
-        beta, binomial, cauchy, chi_square, discrete_uniform, f_distribution, gamma, geometric, laplace, logistic,
-        lognormal, negative_binomial, normal, student_t, weibull,
-    },
+use aleator_distributions::{
+    beta, binomial, cauchy, chi_square, discrete_uniform, f_distribution, gamma, geometric, laplace, logistic,
+    lognormal, negative_binomial, normal, student_t, weibull,
 };
 use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
+use aleator_model::ContextError;
 
 /// Test Lognormal distribution in MCMC
 #[test]

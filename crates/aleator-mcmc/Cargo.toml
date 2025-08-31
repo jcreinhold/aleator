@@ -14,9 +14,12 @@ version.workspace = true
 workspace = true
 
 [dependencies]
-aleator-core = { workspace = true }
+aleator-address = { workspace = true }
 aleator-diagnostics = { workspace = true }
-aleator-linalg = { workspace = true }
+aleator-distributions = { workspace = true }
+aleator-math = { workspace = true }
+aleator-model = { workspace = true }
+aleator-tracy = { workspace = true }
 fastrand = { workspace = true }
 fxhash = { workspace = true }
 smallvec = "1.15"
@@ -31,7 +34,7 @@ criterion = { workspace = true }
 [features]
 default = ["std"]
 std = ["thiserror/std"]
-tracy = ["aleator-core/tracy", "dep:tracy-client"]
+tracy = ["aleator-tracy/tracy", "dep:tracy-client"]
 
 [[bench]]
 harness = false

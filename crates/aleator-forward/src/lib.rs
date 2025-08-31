@@ -17,6 +17,3 @@ pub use config::ForwardSamplingConfig;
 pub use context::ForwardSamplingContext;
 pub use error::{ForwardSamplingError, ProgramExecutionError};
 pub use result::{ForwardSamplingDiagnostics, ForwardSamplingResult};
-
-// Re-export core types for convenience
-pub use aleator_core::{Address, Context, ContextError, IntoAddress, Program, auto};

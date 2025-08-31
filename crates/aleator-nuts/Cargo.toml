@@ -15,14 +15,15 @@ workspace = true
 
 [dependencies]
 aleator-autodiff = { workspace = true }
-aleator-core = { workspace = true }
 aleator-diagnostics = { workspace = true }
-aleator-linalg = { workspace = true }
+aleator-math = { workspace = true }
+aleator-model = { workspace = true }
 fastrand = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
+aleator-address = { workspace = true }
 approx = { workspace = true }
 criterion = { workspace = true }
 tracing-subscriber = { workspace = true }

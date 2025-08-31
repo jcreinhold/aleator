@@ -51,7 +51,8 @@ pub use adaptation::{AdaptiveMode, RAMConfig, RAMConfigBuilder};
 pub use api::result::{ParameterMetadata, ParameterSamples};
 
 // Re-export core types for convenience
-pub use aleator_core::{Address, ContextError, IntoAddress, Program, auto};
+pub use aleator_address::{Address, IntoAddress, auto};
+pub use aleator_model::{ContextError, Program};
 
 /// Prelude with common imports.
 ///
@@ -60,7 +61,8 @@ pub use aleator_core::{Address, ContextError, IntoAddress, Program, auto};
 /// ```
 pub mod prelude {
     pub use crate::{InferenceError, MCMCConfig, MCMCContext, MCMCResult, MetropolisHastings};
-    pub use aleator_core::{Program, auto};
+    pub use aleator_address::auto;
+    pub use aleator_model::Program;
 }
 
 #[cfg(test)]

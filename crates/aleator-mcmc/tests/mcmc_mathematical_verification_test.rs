@@ -11,8 +11,9 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_core::Distribution;
-use aleator_core::distributions::{bernoulli, beta, normal};
+use aleator_address::IntoAddress;
+use aleator_distributions::Distribution;
+use aleator_distributions::{bernoulli, beta, normal};
 use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 
 /// Verify Normal-Normal conjugate posterior.
@@ -262,8 +263,6 @@ fn test_parameter_update_verification() {
 /// 5. Memory efficiency
 #[test]
 fn test_trace_mathematical_correctness() {
-    use aleator_core::IntoAddress;
-
     println!("Testing mathematical correctness of trace implementation\n");
 
     // Test 1: Basic parameter and observation tracking

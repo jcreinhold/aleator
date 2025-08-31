@@ -3,7 +3,9 @@
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_core::{Context, ContextError, IntoAddress, auto_indexed, normal};
+use aleator_address::{IntoAddress, auto_indexed};
+use aleator_distributions::normal;
+use aleator_model::{Context, ContextError};
 use aleator_smc::{SMCContext, SMCTrace, TraceGenerator};
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
@@ -83,7 +85,7 @@ fn bench_lazy_generation(c: &mut Criterion) {
     struct BenchmarkGenerator;
 
     impl TraceGenerator for BenchmarkGenerator {
-        fn generate(&self, address: &aleator_core::Address) -> Option<(f64, f64)> {
+        fn generate(&self, address: &aleator_address::Address) -> Option<(f64, f64)> {
             // Simulate computation for generation
             if address.as_str().starts_with("dynamic_") {
                 Some((1.0, -0.5))

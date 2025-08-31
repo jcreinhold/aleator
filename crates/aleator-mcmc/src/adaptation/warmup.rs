@@ -11,13 +11,11 @@ use crate::distributions::compact::CompactDistribution;
 use crate::distributions::transforms::{transform_from_unconstrained, transform_to_unconstrained};
 use crate::parameters::trace::ExecutionTrace;
 use crate::sampling::context::MCMCContext;
-use aleator_core::distributions::{Distribution, uniform};
-use aleator_core::sampling::new_rng_seeded;
-use aleator_core::{Address, ContextError};
-use aleator_linalg::{
-    ops::{axpy, scale},
-    vector::{ParameterVector, ParameterVectorView},
-};
+use aleator_address::Address;
+use aleator_distributions::sampling::new_rng_seeded;
+use aleator_distributions::{Distribution, uniform};
+use aleator_math::{ParameterVector, ParameterVectorView};
+use aleator_model::ContextError;
 use fxhash::FxHashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tracing::{debug, info, warn};
@@ -178,11 +176,14 @@ where
         // Scale RAM proposal by current step size
         let scale_factor = current_step_size / base_step;
         let current_view = ParameterVectorView::new(&current_values);
-        let mut proposed_values = ram.propose(&current_view, &mut rng)?;
+        let proposed_from_ram = ram.propose(&current_view, &mut rng)?;
+        let mut proposed_vec = ParameterVector::from_slice(&proposed_from_ram);
 
         // Apply scaling: proposed = scale_factor * proposed + current
-        scale(scale_factor, &mut proposed_values);
-        axpy(1.0, &current_values, 1.0, &mut proposed_values);
+        proposed_vec.scale(scale_factor);
+        let current_vec = ParameterVector::from_slice(&current_values);
+        proposed_vec.add_assign(&current_vec);
+        let proposed_values = proposed_vec.as_slice().to_vec();
 
         // Update trace
         let mut proposed_trace = current_trace.clone();

@@ -9,7 +9,8 @@ use crate::parameters::trace::ExecutionTrace;
 use crate::parameters::types::ProposalDelta;
 use crate::parameters::types::ScalarState;
 use crate::sampling::context::MCMCContext;
-use aleator_core::{Address, ContextError};
+use aleator_address::Address;
+use aleator_model::ContextError;
 use tracing::{debug, trace};
 
 /// Clamp a value to the valid range for a distribution.
@@ -86,10 +87,10 @@ pub fn evaluate_at_parameter<F>(
 where
     F: Fn(&mut MCMCContext) -> Result<f64, ContextError>,
 {
-    aleator_core::profile_zone!("mcmc_eval", {
+    aleator_tracy::profile_zone!("mcmc_eval", {
         // Create delta for potential rollback - O(1) operation
         let delta_start = std::time::Instant::now();
-        let delta = aleator_core::profile_zone!("delta_create", {
+        let delta = aleator_tracy::profile_zone!("delta_create", {
             template_trace.create_proposal_delta(parameter_address).ok_or_else(|| {
                 InferenceError::ParameterNotFound(ParameterNotFoundError {
                     parameter: parameter_address.to_string(),
@@ -109,7 +110,7 @@ where
         // Update parameter value directly in trace
         // We use a dummy log_prob value since it will be recomputed during replay
         let apply_start = std::time::Instant::now();
-        aleator_core::profile_zone!("value_update", {
+        aleator_tracy::profile_zone!("value_update", {
             // Use the old log_prob temporarily - it will be updated during replay
             template_trace
                 .update_value(parameter_address, parameter_value, delta.old_log_prob)
@@ -129,13 +130,13 @@ where
         );
 
         // Create replay context and run program with in-place trace modification
-        let mut replay_ctx = aleator_core::profile_zone!("replay_ctx_create", MCMCContext::new());
+        let mut replay_ctx = aleator_tracy::profile_zone!("replay_ctx_create", MCMCContext::new());
 
         // Take ownership of trace temporarily for safe in-place modification
         let trace_for_replay = std::mem::take(template_trace);
 
         let replay_start = std::time::Instant::now();
-        let (modified_trace, _output) = aleator_core::profile_zone!("program_replay", {
+        let (modified_trace, _output) = aleator_tracy::profile_zone!("program_replay", {
             replay_ctx
                 .replay_with_trace_inplace(trace_for_replay, |ctx| program(ctx))
                 .map_err(|e| {
@@ -198,7 +199,7 @@ pub fn evaluate_at_parameter_with_delta<F>(
 where
     F: Fn(&mut MCMCContext) -> Result<f64, ContextError>,
 {
-    aleator_core::profile_zone!("mcmc_eval_optimized", {
+    aleator_tracy::profile_zone!("mcmc_eval_optimized", {
         trace!(
             parameter = %delta.address,
             "Using pre-computed delta (eliminated redundant hash lookup)"
@@ -207,7 +208,7 @@ where
         // Update parameter value directly in trace
         // We use a dummy log_prob value since it will be recomputed during replay
         let apply_start = std::time::Instant::now();
-        aleator_core::profile_zone!("value_update", {
+        aleator_tracy::profile_zone!("value_update", {
             // Use the old log_prob temporarily - it will be updated during replay
             template_trace
                 .update_value(&delta.address, parameter_value, delta.old_log_prob)
@@ -227,13 +228,13 @@ where
         );
 
         // Create replay context and run program with in-place trace modification
-        let mut replay_ctx = aleator_core::profile_zone!("replay_ctx_create", MCMCContext::new());
+        let mut replay_ctx = aleator_tracy::profile_zone!("replay_ctx_create", MCMCContext::new());
 
         // Take ownership of trace temporarily for safe in-place modification
         let trace_for_replay = std::mem::take(template_trace);
 
         let replay_start = std::time::Instant::now();
-        let (modified_trace, _output) = aleator_core::profile_zone!("program_replay", {
+        let (modified_trace, _output) = aleator_tracy::profile_zone!("program_replay", {
             replay_ctx
                 .replay_with_trace_inplace(trace_for_replay, |ctx| program(ctx))
                 .map_err(|e| {

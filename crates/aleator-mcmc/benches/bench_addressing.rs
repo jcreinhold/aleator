@@ -3,7 +3,8 @@
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use aleator_core::{IntoAddress, auto};
+use aleator_address::IntoAddress;
+use aleator_address::auto;
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 
@@ -86,7 +87,7 @@ fn bench_address_comparison(c: &mut Criterion) {
 }
 
 fn bench_mcmc_hot_path(c: &mut Criterion) {
-    use aleator_core::distributions::{bernoulli, beta};
+    use aleator_distributions::{bernoulli, beta};
     use aleator_mcmc::MCMCContext;
 
     let mut group = c.benchmark_group("mcmc_hot_path");
@@ -121,7 +122,7 @@ fn bench_mcmc_hot_path(c: &mut Criterion) {
 }
 
 fn bench_scaling(c: &mut Criterion) {
-    use aleator_core::distributions::normal;
+    use aleator_distributions::normal;
     use aleator_mcmc::MCMCContext;
 
     let mut group = c.benchmark_group("address_scaling");

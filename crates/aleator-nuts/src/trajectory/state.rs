@@ -289,7 +289,7 @@ pub const fn bitcount(n: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aleator_linalg::ParameterVector;
+    use aleator_math::ParameterVector;
     use approx::assert_relative_eq;
 
     #[test]

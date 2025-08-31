@@ -32,7 +32,7 @@ use aleator_autodiff::{
     GradientContext,
     api::distributions::{bernoulli, beta, gamma, normal},
 };
-use aleator_core::{ContextError, Program};
+use aleator_model::{ContextError, Program};
 use approx::assert_relative_eq;
 
 /// Bayesian linear regression model: y = α + βx + ε, ε ~ N(0,σ²)

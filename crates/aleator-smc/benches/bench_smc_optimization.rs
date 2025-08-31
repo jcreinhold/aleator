@@ -2,9 +2,9 @@
 
 #![allow(clippy::unwrap_used)]
 
-use aleator_core::Context;
-use aleator_core::auto_indexed;
-use aleator_core::normal;
+use aleator_address::auto_indexed;
+use aleator_distributions::normal;
+use aleator_model::Context;
 use aleator_smc::{SMC, SMCConfig, SMCContext};
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;

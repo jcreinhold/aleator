@@ -8,7 +8,7 @@
 
 use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use aleator::{auto, auto_indexed};
-use aleator_core::distributions::{bernoulli, beta, gamma, normal};
+use aleator_distributions::{bernoulli, beta, gamma, normal};
 use aleator_profiling::common;
 use pprof::protos::Message;
 use std::fs::File;

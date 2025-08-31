@@ -10,8 +10,8 @@
 
 #![allow(clippy::expect_used)]
 
-use aleator_core::distributions::{Distribution, bernoulli, beta, categorical, gamma, normal, uniform};
-use aleator_core::sampling::new_rng_seeded;
+use aleator_distributions::sampling::new_rng_seeded;
+use aleator_distributions::{Distribution, bernoulli, beta, categorical, gamma, normal, uniform};
 use aleator_mcmc::MCMCContext;
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;

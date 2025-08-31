@@ -7,8 +7,9 @@
 
 #![allow(clippy::unwrap_used, clippy::trivially_copy_pass_by_ref)]
 
-use aleator_core::distributions::{bernoulli, beta, normal};
-use aleator_core::{Context, ContextError, auto};
+use aleator_address::auto;
+use aleator_distributions::{bernoulli, beta, normal};
+use aleator_model::{Context, ContextError};
 use aleator_smc::{SMC, SMCConfig, SMCContext};
 
 // ==============================================================================

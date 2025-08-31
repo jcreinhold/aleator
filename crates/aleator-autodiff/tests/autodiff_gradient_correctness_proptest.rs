@@ -35,7 +35,7 @@ use aleator_autodiff::{
         values::TrackedValue,
     },
 };
-use aleator_core::{ContextError, Program};
+use aleator_model::{ContextError, Program};
 use proptest::prelude::*;
 
 const FINITE_DIFF_H: f64 = 1e-8;

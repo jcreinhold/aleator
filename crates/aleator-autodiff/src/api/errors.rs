@@ -25,9 +25,9 @@ pub enum AutodiffError {
     #[error("Memory error: {0}")]
     Memory(String),
 
-    /// Context error from core.
+    /// Context error from model.
     #[error(transparent)]
-    Context(#[from] aleator_core::ContextError),
+    Context(#[from] aleator_model::ContextError),
 
     /// Model structure is too dynamic for compilation.
     #[error("Model structure is too dynamic for compilation, falling back to tape-based")]

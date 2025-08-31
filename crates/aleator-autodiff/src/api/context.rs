@@ -16,7 +16,8 @@ thread_local! {
     pub(crate) static THREAD_LOCAL_BUILDER: RefCell<Option<GraphBuilder>> = const { RefCell::new(None) };
 }
 
-use aleator_core::{ContextError, IntoAddress, Program};
+use aleator_address::IntoAddress;
+use aleator_model::{ContextError, Program};
 
 use super::distributions::ValueDistribution;
 use super::errors::AutodiffError;
@@ -840,7 +841,7 @@ impl GradientContext {
 
                             // Batch likelihood: n[α*log(β) - log(Γ(α))] + (α-1)*Σlog(x) - β*Σx
                             let n = count as f64;
-                            let log_gamma_alpha = aleator_core::math::log_gamma(alpha);
+                            let log_gamma_alpha = aleator_math::log_gamma(alpha);
 
                             Ok(beta.mul_add(
                                 -sum,
@@ -869,9 +870,9 @@ impl GradientContext {
 
                             // Batch likelihood: n[log(Γ(α+β)) - log(Γ(α)) - log(Γ(β))] + (α-1)*Σlog(x) + (β-1)*Σlog(1-x)
                             let n = count as f64;
-                            let log_beta_fn = aleator_core::math::log_gamma(alpha + beta)
-                                - aleator_core::math::log_gamma(alpha)
-                                - aleator_core::math::log_gamma(beta);
+                            let log_beta_fn = aleator_math::log_gamma(alpha + beta)
+                                - aleator_math::log_gamma(alpha)
+                                - aleator_math::log_gamma(beta);
 
                             Ok((beta - 1.0).mul_add(
                                 sum_of_log_complements,

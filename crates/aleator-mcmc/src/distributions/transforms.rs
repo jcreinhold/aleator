@@ -231,7 +231,7 @@ pub fn log_jacobian_adjustment(original: f64, _transformed: f64, dist: &CompactD
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aleator_core::distributions::{beta, gamma};
+    use aleator_distributions::{beta, gamma};
 
     #[test]
     fn test_beta_transform_roundtrip() {

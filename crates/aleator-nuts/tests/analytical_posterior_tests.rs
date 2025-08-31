@@ -8,8 +8,9 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
-use aleator_core::{ContextError, Program, auto, auto_indexed};
-use aleator_linalg::ParameterVector;
+use aleator_address::{auto, auto_indexed};
+use aleator_math::ParameterVector;
+use aleator_model::{ContextError, Program};
 use aleator_nuts::{NutsConfig, NutsSampler, integration::NUTSAutodiffAdapter};
 use approx::assert_relative_eq;
 

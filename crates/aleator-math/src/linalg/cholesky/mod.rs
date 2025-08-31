@@ -16,9 +16,6 @@
 //! Covariance matrices are updated frequently in statistical algorithms. In-place
 //! decomposition reuses memory, avoiding allocation in the hot path.
 
-pub mod blocked;
-pub mod updates;
-
 use tracing::{instrument, trace, warn};
 
 /// Get packed index for lower triangular storage.
@@ -223,58 +220,6 @@ pub fn apply_lower_triangular(
             *elem = sum;
         }
     }
-}
-
-/// Solve lower triangular system: L * x = b for x.
-///
-/// Uses forward substitution. Used in some advanced statistical algorithms.
-///
-/// Why include? Might be needed for more sophisticated proposals.
-#[inline]
-pub fn solve_lower_triangular(
-    l: &[f64],     // Lower triangular matrix (row-major)
-    b: &[f64],     // Right-hand side
-    x: &mut [f64], // Solution vector
-    n: usize,
-) -> bool {
-    debug_assert_eq!(l.len(), n.saturating_mul(n), "Matrix size mismatch");
-    debug_assert_eq!(b.len(), n, "RHS vector size mismatch");
-    debug_assert_eq!(x.len(), n, "Solution vector size mismatch");
-
-    // Forward substitution: x[i] = (b[i] - sum_{j<i} L[i,j] * x[j]) / L[i,i]
-    for i in 0..n {
-        let Some(&bi) = b.get(i) else {
-            return false;
-        };
-        let mut sum = bi;
-
-        let row_start = i.saturating_mul(n);
-
-        // Subtract known components
-        for j in 0..i {
-            let l_idx = row_start.saturating_add(j);
-            if let (Some(&l_val), Some(&x_val)) = (l.get(l_idx), x.get(j)) {
-                sum -= l_val * x_val;
-            }
-        }
-
-        // Check for zero diagonal (singular matrix)
-        let diag_idx = row_start.saturating_add(i);
-        let Some(&lii) = l.get(diag_idx) else {
-            return false;
-        };
-
-        if lii.abs() < 1e-14 {
-            warn!(row = i, diagonal = lii, "Near-zero diagonal in forward substitution");
-            return false;
-        }
-
-        if let Some(elem) = x.get_mut(i) {
-            *elem = sum / lii;
-        }
-    }
-
-    true
 }
 
 /// Cholesky decomposition for packed lower triangular storage.
@@ -484,19 +429,5 @@ mod tests {
         // y = L * x = [[2, 0], [1, 3]] * [1, 2] = [2, 7]
         assert_relative_eq!(y[0], 2.0);
         assert_relative_eq!(y[1], 7.0);
-    }
-
-    #[test]
-    fn test_solve_lower_triangular() {
-        // L = [[2, 0], [1, 3]]
-        let l = vec![2.0, 0.0, 1.0, 3.0];
-        let b = vec![2.0, 7.0];
-        let mut x = vec![0.0; 2];
-
-        assert!(solve_lower_triangular(&l, &b, &mut x, 2));
-
-        // Should recover x = [1, 2]
-        assert_relative_eq!(x[0], 1.0, epsilon = 1e-10);
-        assert_relative_eq!(x[1], 2.0, epsilon = 1e-10);
     }
 }

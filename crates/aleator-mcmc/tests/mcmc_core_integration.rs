@@ -11,7 +11,7 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_core::distributions::{bernoulli, beta, normal};
+use aleator_distributions::{bernoulli, beta, normal};
 use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use tracing::{debug, info};
 
@@ -20,7 +20,7 @@ use tracing::{debug, info};
 // ==============================================================================
 
 /// Simple Beta-Bernoulli model for testing convergence.
-fn beta_bernoulli_model(_theta: f64) -> impl Fn(&mut MCMCContext) -> Result<f64, aleator_core::ContextError> {
+fn beta_bernoulli_model(_theta: f64) -> impl Fn(&mut MCMCContext) -> Result<f64, aleator_model::ContextError> {
     move |ctx: &mut MCMCContext| {
         let sampled_theta = ctx.sample("theta", &beta(2.0, 2.0))?;
 

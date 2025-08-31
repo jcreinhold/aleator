@@ -13,7 +13,7 @@
 use aleator_autodiff::api::distributions::normal;
 use aleator_autodiff::api::values::TrackedValue;
 use aleator_autodiff::{CompilerConfig, GradientComputer, GradientContext};
-use aleator_core::{ContextError, Program};
+use aleator_model::{ContextError, Program};
 
 /// Test model with various mathematical operations
 #[derive(Clone)]

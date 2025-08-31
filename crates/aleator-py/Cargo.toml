@@ -53,7 +53,10 @@ name = "aleator"
 [dependencies]
 # Disable SIMD on ARM64 to avoid illegal instruction errors
 aleator = { workspace = true }
-aleator-core = { workspace = true }
+aleator-distributions = { workspace = true }
+aleator-math = { workspace = true }
+aleator-model = { workspace = true }
+aleator-nuts = { workspace = true }
 numpy = "0.25"
 # PyO3 configuration:
 # - abi3-py313: Use Python stable ABI for forward compatibility

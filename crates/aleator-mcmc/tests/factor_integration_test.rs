@@ -6,8 +6,9 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_core::{ContextError, auto};
+use aleator_address::auto;
 use aleator_mcmc::MCMCContext;
+use aleator_model::ContextError;
 use approx::assert_relative_eq;
 
 #[test]
@@ -47,7 +48,7 @@ fn test_factor_rejects_non_finite() {
 fn test_factor_in_model() {
     // A simple model that uses factor for a custom likelihood
     let model = |ctx: &mut MCMCContext| -> Result<f64, ContextError> {
-        use aleator_core::distributions::normal;
+        use aleator_distributions::normal;
 
         // Sample a parameter
         let mu = ctx.sample(auto(), &normal(0.0, 1.0))?;

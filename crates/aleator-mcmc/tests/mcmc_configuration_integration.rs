@@ -12,7 +12,7 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_core::distributions::{bernoulli, beta, gamma, normal, uniform};
+use aleator_distributions::{bernoulli, beta, gamma, normal, uniform};
 use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use std::time::Instant;
 
@@ -239,7 +239,7 @@ fn test_chain_randomization() {
 #[test]
 fn test_seed_determinism() {
     // Clear intern pool for deterministic behavior
-    aleator_core::address::clear_intern_pool();
+    aleator_address::address::clear_intern_pool();
 
     let model = |ctx: &mut MCMCContext| -> Result<f64, _> {
         let theta = ctx.sample("theta", &normal(0.0, 1.0))?;
@@ -259,7 +259,7 @@ fn test_seed_determinism() {
     let result1 = mcmc.sample(model, config.clone()).unwrap();
 
     // Clear intern pool between runs to ensure identical starting state
-    aleator_core::address::clear_intern_pool();
+    aleator_address::address::clear_intern_pool();
 
     let result2 = mcmc.sample(model, config).unwrap();
 
@@ -271,7 +271,7 @@ fn test_seed_determinism() {
     println!("First 5 samples from run 2: {:?}", &theta2[..5.min(theta2.len())]);
 
     // Check intern stats
-    let stats = aleator_core::address::intern_stats();
+    let stats = aleator_address::address::intern_stats();
     println!(
         "\nIntern pool stats: {} interned, {} static",
         stats.total_interned, stats.total_static

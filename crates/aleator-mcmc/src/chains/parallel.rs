@@ -13,7 +13,7 @@ use crate::adaptation::{AdaptiveMode, run_adaptive_chain};
 use crate::api::config::MCMCConfig;
 use crate::api::error::InferenceError;
 use crate::chains::single::{ChainResult, run_random_scan_chain};
-use aleator_core::ContextError;
+use aleator_model::ContextError;
 use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
 use std::thread;

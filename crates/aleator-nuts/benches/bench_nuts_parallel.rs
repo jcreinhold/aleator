@@ -22,7 +22,7 @@
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use aleator_linalg::ParameterVector;
+use aleator_math::ParameterVector;
 use aleator_nuts::dynamics::ModelEvaluation;
 use aleator_nuts::{LogProbabilityModel, NutsConfig, NutsError, NutsSampler, ParallelNutsConfig, run_parallel_nuts};
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};

@@ -34,9 +34,9 @@ use crate::api::sampler::MCMCSampler;
 use crate::chains::parallel::run_parallel_chains;
 use crate::chains::single::{initialize_all_parameters, run_random_scan_chain};
 use crate::sampling::context::MCMCContext;
-use aleator_core::Address;
-use aleator_core::ContextError;
+use aleator_address::Address;
 use aleator_diagnostics::ChainDiagnostics;
+use aleator_model::ContextError;
 use fxhash::FxHashMap;
 use std::time::Instant;
 use tracing::{debug, info, instrument, warn};
@@ -73,7 +73,7 @@ use tracing::{debug, info, instrument, warn};
 ///
 /// ```rust
 /// use aleator_mcmc::{MetropolisHastings, MCMCSampler, MCMCContext, MCMCConfig};
-/// use aleator_core::distributions::{beta, bernoulli};
+/// use aleator_distributions::{beta, bernoulli};
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// // Adaptive mode for better efficiency

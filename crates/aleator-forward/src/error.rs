@@ -1,6 +1,6 @@
 //! Error types specific to forward sampling.
 
-use aleator_core::ContextError;
+use aleator_model::ContextError;
 use std::fmt;
 use thiserror::Error;
 

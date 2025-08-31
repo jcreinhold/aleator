@@ -6,7 +6,10 @@
 //! weight calculations.
 
 use crate::particles::storage::{SMCTrace, TraceArena, TraceGenerator};
-use aleator_core::{Context, ContextError, Distribution, IntoAddress, new_rng_seeded};
+use aleator_address::IntoAddress;
+use aleator_distributions::Distribution;
+use aleator_distributions::sampling::new_rng_seeded;
+use aleator_model::{Context, ContextError};
 use fastrand::Rng;
 use std::sync::Arc;
 
@@ -292,8 +295,8 @@ mod tests {
     #![allow(clippy::expect_used)]
 
     use super::*;
-    use aleator_core::auto;
-    use aleator_core::distributions::normal;
+    use aleator_address::auto;
+    use aleator_distributions::normal;
 
     #[test]
     fn test_observation_tracking() {

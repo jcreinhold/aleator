@@ -9,11 +9,9 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_core::{
-    ContextError,
-    distributions::{half_cauchy, normal},
-};
+use aleator_distributions::{half_cauchy, normal};
 use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
+use aleator_model::ContextError;
 
 /// Test `HalfCauchy` as prior for scale parameter estimation
 #[test]

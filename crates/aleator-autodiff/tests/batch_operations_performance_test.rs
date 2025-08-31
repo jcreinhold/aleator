@@ -10,7 +10,7 @@
 
 use aleator_autodiff::CompilerConfig;
 use aleator_autodiff::api::{GradientComputer, TrackedValue, distributions::uniform};
-use aleator_core::{ContextError, Program};
+use aleator_model::{ContextError, Program};
 use std::time::Instant;
 
 /// Model that creates a deep sum tree

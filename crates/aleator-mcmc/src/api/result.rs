@@ -1,6 +1,6 @@
 //! Result types for MCMC sampling.
 
-use aleator_core::{Address, IntoAddress};
+use aleator_address::{Address, IntoAddress};
 use aleator_diagnostics::ChainDiagnostics;
 use fxhash::FxHashMap;
 

@@ -90,12 +90,12 @@ fn observe_distribution(ctx: &mut RustContext, name: &str, dist: &Bound<'_, PyAn
 
 /// Enum to hold different distribution types
 enum NativeDistribution {
-    Normal(aleator_core::distributions::Normal),
-    Beta(aleator_core::distributions::Beta),
-    Uniform(aleator_core::distributions::Uniform),
-    Gamma(aleator_core::distributions::Gamma),
-    Bernoulli(aleator_core::distributions::Bernoulli),
-    Categorical(aleator_core::distributions::Categorical),
+    Normal(aleator::Normal),
+    Beta(aleator::Beta),
+    Uniform(aleator::Uniform),
+    Gamma(aleator::Gamma),
+    Bernoulli(aleator::Bernoulli),
+    Categorical(aleator::Categorical),
 }
 
 /// Extract native distribution from Python object

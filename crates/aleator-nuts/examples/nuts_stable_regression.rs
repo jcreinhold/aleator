@@ -9,8 +9,8 @@
 use aleator_autodiff::GradientContext;
 use aleator_autodiff::api::distributions::{gamma, normal};
 use aleator_autodiff::api::values::TrackedValue;
-use aleator_core::{ContextError, Program};
-use aleator_linalg::ParameterVector;
+use aleator_math::ParameterVector;
+use aleator_model::{ContextError, Program};
 use aleator_nuts::NUTSAutodiffAdapter;
 use aleator_nuts::{NutsConfig, NutsSampler};
 use tracing::info;

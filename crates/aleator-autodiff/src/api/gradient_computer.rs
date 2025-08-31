@@ -8,7 +8,7 @@ use crate::compilation::CompilationGraph;
 use crate::compilation::optimization::graph_optimizer::GraphOptimizer;
 use crate::infrastructure::ir::Graph;
 use crate::infrastructure::signature::ModelSignature;
-use aleator_core::Program;
+use aleator_model::Program;
 use std::sync::Arc;
 use tracing::{debug, info, instrument};
 
@@ -44,7 +44,7 @@ pub struct OptimizationSuggestions {
 ///
 /// ```rust,ignore
 /// use aleator_autodiff::{GradientComputer, GradientContext};
-/// use aleator_core::Program;
+/// use aleator_model::Program;
 ///
 /// struct MyModel;
 /// impl Program<GradientContext> for MyModel {
@@ -386,7 +386,7 @@ impl GradientComputer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aleator_core::{ContextError, Program};
+    use aleator_model::{ContextError, Program};
 
     // Simple test program
     struct TestModel;

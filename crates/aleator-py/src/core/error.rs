@@ -11,11 +11,11 @@ use pyo3::exceptions::{PyFloatingPointError, PyKeyError, PyRuntimeError, PyValue
 pub fn context_error_to_pyerr(err: ContextError) -> PyErr {
     let err_str = err.to_string();
     match err {
-        ContextError::AddressNotFound(_) | ContextError::AddressMissing(_) => PyKeyError::new_err(err_str),
-        ContextError::Distribution(_) | ContextError::InvalidAddress(_) | ContextError::AddressReuse(_) => {
+        ContextError::AddressNotFound(_) => PyKeyError::new_err(err_str),
+        ContextError::Distribution(_) | ContextError::InvalidAddress(_) | ContextError::NonFiniteValue(_) => {
             PyValueError::new_err(err_str)
         }
-        ContextError::InvalidState(_) | ContextError::TraceUpdateFailed(_) | ContextError::Custom(_) => {
+        ContextError::InvalidState(_) | ContextError::Custom(_) | ContextError::TraceUpdateFailed(_) => {
             PyRuntimeError::new_err(err_str)
         }
     }

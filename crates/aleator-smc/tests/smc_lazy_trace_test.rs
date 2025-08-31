@@ -2,7 +2,9 @@
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
-use aleator_core::{Address, Context, ContextError, IntoAddress, normal};
+use aleator_address::{Address, IntoAddress};
+use aleator_distributions::normal;
+use aleator_model::{Context, ContextError};
 use aleator_smc::{SMCContext, SMCTrace, TraceGenerator, engine::TimeIndexedGenerator};
 use std::sync::{Arc, Mutex};
 

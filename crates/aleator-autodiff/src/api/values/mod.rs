@@ -555,7 +555,7 @@ fn apply_unary_immediate(op: &Expr, val: f64) -> f64 {
         Expr::Sin => val.sin(),
         Expr::Cos => val.cos(),
         Expr::Tan => val.tan(),
-        Expr::LogGamma => aleator_core::math::log_gamma(val),
+        Expr::LogGamma => aleator_math::log_gamma(val),
         Expr::Abs => val.abs(),
         _ => panic!("Unsupported unary operation: {op:?}"),
     }

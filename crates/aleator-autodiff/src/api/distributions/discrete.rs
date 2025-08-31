@@ -6,8 +6,8 @@ use crate::infrastructure::distributions::{
     BernoulliFamily, BinomialFamily, CategoricalFamily, DiscreteUniformFamily, GeometricFamily, NegativeBinomialFamily,
     PoissonFamily,
 };
-use aleator_core::Distribution;
-use aleator_core::math::log_gamma;
+use aleator_distributions::Distribution;
+use aleator_math::log_gamma;
 use fastrand::Rng;
 
 /// Bernoulli distribution with Value parameter.
@@ -240,7 +240,7 @@ impl ValueDistribution for Binomial {
         let p = self.p.as_f64();
 
         // Use aleator-core's binomial sampling
-        let dist = aleator_core::distributions::binomial(n, p);
+        let dist = aleator_distributions::binomial(n, p);
         let sample = dist.sample(rng);
         TrackedValue::immediate(sample)
     }
@@ -449,7 +449,7 @@ impl ValueDistribution for NegativeBinomial {
         // Use Gamma-Poisson mixture
         let shape = r;
         let scale = (1.0 - p) / p;
-        let lambda = aleator_core::sampling::rng::gamma_with_rng(shape, scale, rng);
+        let lambda = aleator_distributions::sampling::gamma_with_rng(shape, scale, rng);
 
         // Sample from Poisson(lambda)
         let mut k = 0.0;

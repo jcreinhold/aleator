@@ -6,8 +6,8 @@
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::default_trait_access, clippy::indexing_slicing)]
 
-use aleator_core::distributions::{bernoulli, beta};
 use aleator_diagnostics::{compute_bulk_tail_ess, compute_split_rhat};
+use aleator_distributions::{bernoulli, beta};
 use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCResult, MCMCSampler, MetropolisHastings};
 
 /// Run MCMC sampling adaptively until convergence criteria are met.
@@ -21,7 +21,7 @@ fn sample_until_converged<F>(
     max_iterations: usize,
 ) -> Result<MCMCResult<f64>, Box<dyn std::error::Error>>
 where
-    F: Fn(&mut MCMCContext) -> Result<f64, aleator_core::ContextError> + Clone + Send + Sync,
+    F: Fn(&mut MCMCContext) -> Result<f64, aleator_model::ContextError> + Clone + Send + Sync,
 {
     let mut all_chains: Vec<Vec<f64>> = vec![];
     let warmup = 500;
@@ -92,7 +92,7 @@ where
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Simple Beta-Bernoulli model
-    let model = |ctx: &mut MCMCContext| -> Result<f64, aleator_core::ContextError> {
+    let model = |ctx: &mut MCMCContext| -> Result<f64, aleator_model::ContextError> {
         let p = ctx.sample("p", &beta(2.0, 2.0))?;
 
         // 10 observations: 7 successes, 3 failures

@@ -15,7 +15,7 @@
 
 use aleator::smc::{SMC, SMCConfig, SMCContext};
 use aleator::{Context, auto, auto_indexed};
-use aleator_core::distributions::normal;
+use aleator_distributions::normal;
 use aleator_profiling::common;
 use pprof::protos::Message;
 use std::fs::File;

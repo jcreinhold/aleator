@@ -3,12 +3,13 @@
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use aleator_core::distributions::{gamma, normal};
+use aleator_distributions::{gamma, normal};
 use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
+use aleator_model::ContextError;
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 
 /// Model with higher computational cost to overcome thread overhead
-fn hierarchical_model(ctx: &mut MCMCContext) -> Result<f64, aleator_core::ContextError> {
+fn hierarchical_model(ctx: &mut MCMCContext) -> Result<f64, ContextError> {
     // Hierarchical model with many parameters and observations
     let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
     let tau = ctx.sample("tau", &gamma(2.0, 2.0))?;

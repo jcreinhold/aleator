@@ -14,7 +14,9 @@ version.workspace = true
 workspace = true
 
 [dependencies]
-aleator-core = { path = "../aleator-core", version = "0.1.0" }
+aleator-address = { workspace = true }
+aleator-distributions = { workspace = true }
+aleator-model = { workspace = true }
 fastrand = { workspace = true }
 fxhash = { workspace = true }
 thiserror = { workspace = true }

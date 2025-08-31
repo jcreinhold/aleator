@@ -52,7 +52,8 @@ pub use particles::storage as engine;
 pub use particles::storage::{SMCTrace, TimeIndexedGenerator, TraceGenerator}; // Backward compatibility alias for tests
 
 // Re-export core types for convenience
-pub use aleator_core::{Program, auto};
+pub use aleator_address::auto;
+pub use aleator_model::Program;
 
 /// Prelude with common imports.
 ///
@@ -61,7 +62,8 @@ pub use aleator_core::{Program, auto};
 /// ```
 pub mod prelude {
     pub use crate::{SMC, SMCConfig, SMCContext, SMCError, SMCResult, StreamingSMC};
-    pub use aleator_core::{Program, auto};
+    pub use aleator_address::auto;
+    pub use aleator_model::Program;
 }
 
 #[cfg(test)]

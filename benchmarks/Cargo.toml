@@ -8,11 +8,13 @@ version.workspace = true
 
 [dependencies]
 # Core aleator crates
+aleator-address = { path = "../crates/aleator-address" }
 aleator-autodiff = { path = "../crates/aleator-autodiff" }
-aleator-core = { path = "../crates/aleator-core" }
 aleator-diagnostics = { path = "../crates/aleator-diagnostics" }
-aleator-linalg = { path = "../crates/aleator-linalg" }
+aleator-distributions = { path = "../crates/aleator-distributions" }
+aleator-math = { path = "../crates/aleator-math" }
 aleator-mcmc = { path = "../crates/aleator-mcmc" }
+aleator-model = { path = "../crates/aleator-model" }
 aleator-nuts = { path = "../crates/aleator-nuts" }
 
 # Utilities

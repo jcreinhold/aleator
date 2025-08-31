@@ -11,7 +11,8 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_core::{IntoAddress, bernoulli, beta, gamma, normal};
+use aleator_address::IntoAddress;
+use aleator_distributions::{bernoulli, beta, gamma, normal};
 use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use approx::assert_relative_eq;
 

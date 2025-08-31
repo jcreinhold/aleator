@@ -2,7 +2,7 @@
 
 use super::{config::MCMCConfig, error::InferenceError, result::MCMCResult};
 use crate::sampling::context::MCMCContext;
-use aleator_core::ContextError;
+use aleator_model::ContextError;
 
 /// Trait for MCMC sampling algorithms.
 ///

@@ -5,7 +5,7 @@
 
 use aleator::metropolis_hastings::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 use aleator::{IntoAddress, auto};
-use aleator_core::distributions::{bernoulli, beta, normal};
+use aleator_distributions::{bernoulli, beta, normal};
 use std::time::Instant;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

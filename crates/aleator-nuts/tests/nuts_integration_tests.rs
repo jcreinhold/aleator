@@ -16,7 +16,7 @@ struct SimpleNormalModel {
 impl Program<GradientContext> for SimpleNormalModel {
     type Output = ();
 
-    fn run(&self, context: &mut GradientContext) -> Result<Self::Output, aleator_core::ContextError> {
+    fn run(&self, context: &mut GradientContext) -> Result<Self::Output, aleator_model::ContextError> {
         use aleator_autodiff::api::Normal;
 
         // Sample a parameter from prior
@@ -50,7 +50,7 @@ fn test_nuts_with_new_autodiff() {
     let mut sampler = NutsSampler::new(1, config).expect("Failed to create sampler");
 
     // Initial position
-    let initial = aleator_linalg::ParameterVector::from_slice(&[0.0]);
+    let initial = aleator_math::ParameterVector::from_slice(&[0.0]);
 
     // Run sampling
     let result = sampler.run(initial, 200, 200, &adapter);

@@ -2,8 +2,9 @@
 
 #![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
 
-use aleator_core::auto_indexed;
-use aleator_core::{Context, ContextError, bernoulli, normal};
+use aleator_address::auto_indexed;
+use aleator_distributions::{bernoulli, normal};
+use aleator_model::{Context, ContextError};
 use aleator_smc::{DynamicModelAdapter, SMC, SMCConfig, SMCContext};
 
 /// Simplified race detection state
@@ -128,7 +129,7 @@ fn test_dynamic_race_detection_with_custom_generator() {
     struct RaceGenerator;
 
     impl aleator_smc::TraceGenerator for RaceGenerator {
-        fn generate(&self, address: &aleator_core::Address) -> Option<(f64, f64)> {
+        fn generate(&self, address: &aleator_address::Address) -> Option<(f64, f64)> {
             // For thread activation addresses, return high probability
             if address.as_str().contains("activate_") {
                 Some((1.0, 0.0)) // value=1.0 (activate), log_prob=0.0

@@ -8,7 +8,7 @@
 #![allow(clippy::cast_precision_loss)] // Safe casts in example code
 
 use aleator_autodiff::{CompilerConfig, GradientComputer, GradientContext};
-use aleator_core::{ContextError, Program};
+use aleator_model::{ContextError, Program};
 use std::time::Instant;
 
 /// A model with many observations that benefits from batch optimization.

@@ -2,8 +2,8 @@
 
 #![allow(clippy::unwrap_used)]
 
-use aleator_core::IntoAddress;
-use aleator_core::distributions::normal;
+use aleator_address::IntoAddress;
+use aleator_distributions::normal;
 use aleator_mcmc::MCMCContext;
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;

@@ -8,7 +8,7 @@
 
 use aleator::autodiff::GradientContext;
 use aleator::autodiff::api::values::TrackedValue;
-use aleator_core::{ContextError, Program};
+use aleator_model::{ContextError, Program};
 use fxhash::FxHashMap;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;

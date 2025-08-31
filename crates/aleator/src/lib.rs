@@ -12,11 +12,8 @@ pub use aleator_autodiff as autodiff;
 pub use aleator_diagnostics as diagnostics;
 // Re-export forward sampling from aleator-forward
 pub use aleator_forward as forward_sampling;
-// Re-export linear algebra from aleator-linalg
-pub use aleator_linalg as linalg;
-// Re-export SIMD optimizations from aleator-simd (only when feature enabled)
-#[cfg(feature = "simd")]
-pub use aleator_simd as simd;
+// Re-export linear algebra types from aleator-math
+pub use aleator_math::{CovarianceMatrix, LinalgError, ParameterVector};
 // Re-export SMC from aleator-smc
 pub use aleator_smc as smc;
 // Re-export MCMC from aleator-mcmc
@@ -24,28 +21,29 @@ pub use aleator_mcmc as metropolis_hastings;
 // Re-export NUTS from aleator-nuts
 pub use aleator_nuts as nuts;
 
-// Re-export profiling macros from aleator-core
+// Re-export profiling macros from aleator-tracy
 #[cfg(feature = "tracy")]
-pub use aleator_core::{profile_frame, profile_plot, profile_thread_name, profile_zone, profile_zone_if, zone_guard};
+pub use aleator_tracy::{profile_frame, profile_plot, profile_thread_name, profile_zone, profile_zone_if, zone_guard};
 
 // Re-export core functionality from aleator-core
-pub use aleator_core::distributions::{
+pub use aleator_distributions::{
     Bernoulli, Beta, Categorical, Distribution as CoreDistribution, DistributionError, DistributionInfo, Gamma, Normal,
     Uniform, bernoulli, beta, categorical, exponential, fair_coin, gamma, normal, standard_normal, standard_uniform,
     uniform, uniform_categorical,
 };
 
 // Re-export sampling utilities
-pub use aleator_core::sampling::{new_rng, new_rng_seeded};
+pub use aleator_distributions::sampling::{new_rng, new_rng_seeded};
 
 // Re-export derive macros when feature is enabled
 #[cfg(feature = "derive")]
 pub use aleator_derive::Model;
 
-// Core re-exports from aleator-core
-pub use aleator_core::{
-    Address, Context, ContextError, IntoAddress, Program, auto, auto_indexed, get_address_string, intern_string,
-};
+// Re-export model traits from aleator-model
+pub use aleator_model::{Context, ContextError, Program};
+
+// Re-export address system from aleator-address
+pub use aleator_address::{Address, IntoAddress, auto, auto_indexed, get_address_string, intern_string};
 
 // Maintain the Distribution alias for backward compatibility
 pub use CoreDistribution as Distribution;
@@ -67,7 +65,7 @@ pub mod inference {
     pub use crate::smc::{ResamplingMethod, SMC, SMCConfig, SMCContext, SMCResult};
 
     // Re-export core types
-    pub use aleator_core::{Context, Program};
+    pub use aleator_model::{Context, Program};
 
     /// Simple forward sampling inference.
     ///
@@ -170,7 +168,7 @@ mod tests {
         let dist = normal(0.0, 1.0);
         assert_eq!(
             std::any::type_name_of_val(&dist),
-            "aleator_core::distributions::continuous::Normal"
+            "aleator_distributions::continuous::normal::Normal"
         );
     }
 }

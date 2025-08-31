@@ -23,8 +23,8 @@
 
 use super::types::{ProposalDelta, SampleSite};
 use crate::distributions::compact::CompactDistribution;
-use aleator_core::Address;
-use aleator_core::ContextError;
+use aleator_address::Address;
+use aleator_model::ContextError;
 use fxhash::FxHashMap;
 use smallvec::SmallVec;
 use tracing::{debug, trace};
@@ -280,7 +280,7 @@ impl ExecutionTrace {
     /// Returns `ContextError::TraceUpdateFailed` if the parameter was not found.
     #[inline]
     pub fn update_value(&mut self, address: &Address, new_value: f64, new_log_prob: f64) -> Result<(), ContextError> {
-        aleator_core::profile_zone!("trace_update", {
+        aleator_tracy::profile_zone!("trace_update", {
             // Fast path: linear scan for first 32 (usually finds it)
             for (a, v, lp, _) in self.parameters.iter_mut().take(INLINE_PARAM_CAPACITY) {
                 if a == address {
@@ -381,7 +381,7 @@ impl ExecutionTrace {
     /// pre-proposal value, enabling efficient accept/reject decisions.
     #[inline]
     pub fn create_proposal_delta(&self, address: &Address) -> Option<ProposalDelta> {
-        aleator_core::profile_zone!("delta_create", {
+        aleator_tracy::profile_zone!("delta_create", {
             self.get_parameter(address).map(|(addr, value, log_prob, _)| {
                 trace!(
                     address = %addr,
@@ -499,7 +499,7 @@ impl ExecutionTrace {
         &self,
         address: &Address,
     ) -> Option<(SampleSite, CompactDistribution, ProposalDelta)> {
-        aleator_core::profile_zone!("get_mcmc_info", {
+        aleator_tracy::profile_zone!("get_mcmc_info", {
             self.get_parameter(address)
                 .map(|(addr, value, log_prob, compact_dist)| {
                     let site = SampleSite {
@@ -613,7 +613,7 @@ impl IntoIterator for &ExecutionTrace {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use aleator_core::IntoAddress;
+    use aleator_address::IntoAddress;
 
     fn make_site(address: &str, value: f64, log_prob: f64, is_observed: bool) -> SampleSite {
         SampleSite {

@@ -10,9 +10,9 @@
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use aleator_core::ContextError;
-use aleator_core::distributions::{Distribution, bernoulli, beta, gamma, normal};
+use aleator_distributions::{Distribution, bernoulli, beta, gamma, normal};
 use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
+use aleator_model::ContextError;
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 use std::time::Duration;

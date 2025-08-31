@@ -21,7 +21,7 @@
 
 #![allow(clippy::arithmetic_side_effects)]
 
-use aleator_core::distributions::{Distribution, normal, type_ids};
+use aleator_distributions::{Distribution, normal, type_ids};
 use tracing::trace;
 
 /// Compact representation of a distribution for MCMC proposals.
@@ -628,7 +628,7 @@ impl CompactDistribution {
                 // Use current value as rate for proposal
                 let rate = current.max(0.1);
 
-                aleator_core::sampling::rng::poisson(rate) as f64
+                aleator_distributions::sampling::rng::poisson(rate) as f64
             }
 
             DistributionTag::InverseGamma => {
@@ -828,7 +828,7 @@ mod layout_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aleator_core::sampling::new_rng_seeded;
+    use aleator_distributions::sampling::new_rng_seeded;
 
     #[test]
     fn test_normal_proposal() {

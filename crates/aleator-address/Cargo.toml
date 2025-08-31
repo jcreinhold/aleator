@@ -1,0 +1,31 @@
+[package]
+authors.workspace = true
+categories = ["caching", "data-structures", "no-std"]
+description = "Zero-allocation address system for Aleator probabilistic programming"
+documentation = "https://docs.rs/aleator-address"
+edition.workspace = true
+keywords = ["address", "caching", "interning", "zero-allocation"]
+license.workspace = true
+name = "aleator-address"
+repository.workspace = true
+version.workspace = true
+
+[dependencies]
+# Minimal dependencies - this is the foundation
+fxhash = { workspace = true, optional = true }
+tracing = { workspace = true, optional = true }
+
+[features]
+default = ["intern"]
+intern = ["dep:fxhash", "dep:tracing"]
+
+[dev-dependencies]
+criterion = { workspace = true }
+fastrand = { workspace = true }
+
+[[bench]]
+harness = false
+name = "address_interning"
+
+[lints]
+workspace = true

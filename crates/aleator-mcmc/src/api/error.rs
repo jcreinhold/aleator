@@ -1,7 +1,7 @@
 //! Error types for inference operations.
 
-use aleator_core::ContextError;
-use aleator_linalg::LinalgError;
+use aleator_math::LinalgError;
+use aleator_model::ContextError;
 use std::borrow::Cow;
 use std::fmt;
 use thiserror::Error;

@@ -6,7 +6,7 @@ use super::{
     ForwardSamplingConfig, ForwardSamplingContext, ForwardSamplingDiagnostics, ForwardSamplingError,
     ForwardSamplingResult, ProgramExecutionError,
 };
-use aleator_core::Program;
+use aleator_model::Program;
 use std::time::Instant;
 use tracing::{debug, info};
 

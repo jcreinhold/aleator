@@ -2,7 +2,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use aleator_core::{Context, ContextError, Distribution, auto};
+use aleator_address::auto;
+use aleator_distributions::Distribution;
+use aleator_model::{Context, ContextError};
 use aleator_smc::SMCContext;
 use approx::assert_relative_eq;
 
@@ -41,7 +43,7 @@ fn test_factor_rejects_non_finite() {
 
 #[test]
 fn test_factor_vs_observation_weight_contribution() {
-    use aleator_core::distributions::normal;
+    use aleator_distributions::normal;
 
     let mut ctx1 = SMCContext::with_seed(0);
     let mut ctx2 = SMCContext::with_seed(1);
@@ -64,7 +66,7 @@ fn test_factor_vs_observation_weight_contribution() {
 
 #[test]
 fn test_factor_in_smc_model() {
-    use aleator_core::distributions::{normal, uniform};
+    use aleator_distributions::{normal, uniform};
 
     // A model that uses factor for a custom likelihood
     let model = |ctx: &mut SMCContext| -> Result<f64, ContextError> {
@@ -144,7 +146,7 @@ fn test_factor_clear() {
 
 #[test]
 fn test_factor_mathematical_correctness() {
-    use aleator_core::auto_indexed;
+    use aleator_address::auto_indexed;
 
     // Test that factor correctly represents P(model) *= exp(factor)
     let mut ctx = SMCContext::with_seed(5);

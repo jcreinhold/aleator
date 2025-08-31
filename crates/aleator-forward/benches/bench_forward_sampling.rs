@@ -10,10 +10,11 @@
 //! 3. **Importance Sampling**: Weighted sampling for posterior approximation
 //! 4. **Throughput Analysis**: High-volume sampling performance
 
-use aleator_core::distributions::{Distribution, bernoulli, beta, gamma, normal};
-use aleator_core::sampling::new_rng_seeded;
-use aleator_core::{Context, ContextError};
-use aleator_forward::{ForwardSamplingContext, auto};
+use aleator_address::auto;
+use aleator_distributions::sampling::new_rng_seeded;
+use aleator_distributions::{Distribution, bernoulli, beta, gamma, normal};
+use aleator_forward::ForwardSamplingContext;
+use aleator_model::{Context, ContextError};
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 use std::time::Duration;

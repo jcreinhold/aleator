@@ -2,8 +2,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use aleator_core::{Context, ContextError, auto};
+use aleator_address::auto;
 use aleator_forward::ForwardSamplingContext;
+use aleator_model::{Context, ContextError};
 use approx::assert_relative_eq;
 
 #[test]
@@ -41,7 +42,7 @@ fn test_factor_rejects_non_finite() {
 
 #[test]
 fn test_factor_in_forward_model() {
-    use aleator_core::distributions::normal;
+    use aleator_distributions::normal;
 
     // A model that uses factor for a constraint
     let model = |ctx: &mut ForwardSamplingContext| -> Result<f64, ContextError> {

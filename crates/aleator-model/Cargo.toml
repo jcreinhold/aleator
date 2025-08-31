@@ -1,0 +1,23 @@
+[package]
+authors.workspace = true
+categories = ["mathematics", "no-std", "science"]
+description = "Model definition and execution traits for Aleator probabilistic programming"
+documentation = "https://docs.rs/aleator-model"
+edition.workspace = true
+keywords = ["context", "model", "probabilistic-programming", "traits"]
+license.workspace = true
+name = "aleator-model"
+repository.workspace = true
+version.workspace = true
+
+[dependencies]
+aleator-address = { workspace = true }
+aleator-distributions = { workspace = true }
+thiserror = { workspace = true }
+
+[features]
+default = ["std"]
+std = ["thiserror/std"]
+
+[lints]
+workspace = true

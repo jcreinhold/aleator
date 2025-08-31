@@ -6,7 +6,7 @@
 
 use crate::particles::storage::{SMCTrace, TraceGenerator};
 use crate::sampling::context::SMCContext;
-use aleator_core::ContextError;
+use aleator_model::ContextError;
 use std::marker::PhantomData;
 
 /// Adapter to make dynamic models work with SMC.
@@ -87,7 +87,7 @@ impl TimeEvolutionGenerator {
 }
 
 impl TraceGenerator for TimeEvolutionGenerator {
-    fn generate(&self, _address: &aleator_core::Address) -> Option<(f64, f64)> {
+    fn generate(&self, _address: &aleator_address::Address) -> Option<(f64, f64)> {
         // For now, return None - addresses will be sampled fresh
         // In a more sophisticated implementation, this could:
         // - Predict likely values based on time series patterns
@@ -106,8 +106,8 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use aleator_core::Context;
-    use aleator_core::distributions::normal;
+    use aleator_distributions::normal;
+    use aleator_model::Context;
 
     #[test]
     fn test_dynamic_model_adapter() {

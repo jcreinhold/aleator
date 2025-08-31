@@ -3,7 +3,9 @@
 //! This provides a minimal context that tracks log probability
 //! for forward sampling without the overhead of MCMC-specific features.
 
-use aleator_core::{Address, Context, ContextError, Distribution, IntoAddress, new_rng_seeded};
+use aleator_address::{Address, IntoAddress};
+use aleator_distributions::{Distribution, sampling::new_rng_seeded};
+use aleator_model::{Context, ContextError};
 use fxhash::FxHashMap;
 
 /// Simple context for forward sampling.

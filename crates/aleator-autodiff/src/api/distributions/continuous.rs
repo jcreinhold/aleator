@@ -46,7 +46,7 @@ impl ValueDistribution for Normal {
 
         // Use the same high-performance ziggurat algorithm as aleator-core
         // This is 3-4x faster than Box-Muller
-        let z = aleator_core::sampling::rng::ziggurat_normal(rng);
+        let z = aleator_distributions::sampling::ziggurat_normal(rng);
         TrackedValue::immediate(z.mul_add(std, mean))
     }
 
@@ -124,7 +124,7 @@ impl ValueDistribution for Gamma {
         let scale = 1.0 / rate; // aleator-core uses scale parameterization
 
         // Use the same high-performance algorithm as aleator-core
-        let sample = aleator_core::sampling::rng::gamma_with_rng(shape, scale, rng);
+        let sample = aleator_distributions::sampling::gamma_with_rng(shape, scale, rng);
         TrackedValue::immediate(sample)
     }
 
@@ -138,8 +138,8 @@ impl ValueDistribution for Gamma {
                 return TrackedValue::immediate(f64::NEG_INFINITY);
             }
 
-            let log_prob = rate.mul_add(-x, shape.mul_add(rate.ln(), (shape - 1.0) * x.ln()))
-                - aleator_core::math::log_gamma(shape);
+            let log_prob =
+                rate.mul_add(-x, shape.mul_add(rate.ln(), (shape - 1.0) * x.ln())) - aleator_math::log_gamma(shape);
 
             TrackedValue::immediate(log_prob)
         } else {
@@ -199,7 +199,7 @@ impl ValueDistribution for Beta {
 
         // Use the same high-performance algorithm as aleator-core
         // This includes optimizations for special cases and Cheng's BB algorithm
-        let sample = aleator_core::sampling::rng::beta_with_rng(alpha, beta_param, rng);
+        let sample = aleator_distributions::sampling::beta_with_rng(alpha, beta_param, rng);
         TrackedValue::immediate(sample)
     }
 
@@ -213,7 +213,7 @@ impl ValueDistribution for Beta {
                 return TrackedValue::immediate(f64::NEG_INFINITY);
             }
 
-            use aleator_core::math::log_beta;
+            use aleator_math::log_beta;
             let log_beta_val = log_beta(alpha, beta_param);
             let log_prob = (alpha - 1.0).mul_add(x.ln(), (beta_param - 1.0) * (1.0 - x).ln()) - log_beta_val;
 
@@ -347,7 +347,7 @@ impl ValueDistribution for InverseGamma {
         let rate = self.rate.as_f64();
 
         // Sample from InverseGamma via 1/Gamma relationship
-        let gamma_sample = aleator_core::sampling::rng::gamma_with_rng(shape, 1.0 / rate, rng);
+        let gamma_sample = aleator_distributions::sampling::gamma_with_rng(shape, 1.0 / rate, rng);
         TrackedValue::immediate(1.0 / gamma_sample)
     }
 
@@ -432,7 +432,7 @@ impl ValueDistribution for ChiSquare {
         // Chi-square(k) is Gamma(k/2, 1/2)
         let shape = df / 2.0;
         let scale = 2.0;
-        let sample = aleator_core::sampling::rng::gamma_with_rng(shape, scale, rng);
+        let sample = aleator_distributions::sampling::gamma_with_rng(shape, scale, rng);
         TrackedValue::immediate(sample)
     }
 
@@ -473,8 +473,8 @@ impl ValueDistribution for StudentT {
 
         // Sample using the standard method: Z / sqrt(Y/df)
         // where Z ~ N(0,1) and Y ~ ChiSquare(df)
-        let z = aleator_core::sampling::rng::ziggurat_normal(rng);
-        let y = aleator_core::sampling::rng::gamma_with_rng(df / 2.0, 2.0, rng);
+        let z = aleator_distributions::sampling::ziggurat_normal(rng);
+        let y = aleator_distributions::sampling::gamma_with_rng(df / 2.0, 2.0, rng);
         let sample = z / (y / df).sqrt();
 
         TrackedValue::immediate(sample)
@@ -489,7 +489,7 @@ impl ValueDistribution for StudentT {
                 -(x * x / df).ln_1p(),
                 0.5f64.mul_add(
                     -(df * PI).ln(),
-                    aleator_core::math::log_gamma(f64::midpoint(df, 1.0)) - aleator_core::math::log_gamma(df / 2.0),
+                    aleator_math::log_gamma(f64::midpoint(df, 1.0)) - aleator_math::log_gamma(df / 2.0),
                 ),
             );
 
@@ -549,7 +549,7 @@ impl ValueDistribution for Lognormal {
         let sigma = self.sigma.as_f64();
 
         // Sample from normal and exponentiate
-        let z = aleator_core::sampling::rng::ziggurat_normal(rng);
+        let z = aleator_distributions::sampling::ziggurat_normal(rng);
         let normal_sample = z.mul_add(sigma, mu);
         TrackedValue::immediate(normal_sample.exp())
     }
@@ -856,8 +856,8 @@ impl ValueDistribution for FDistribution {
         let df2 = self.df2.as_f64();
 
         // F(d1, d2) = (X1/d1) / (X2/d2) where X1 ~ ChiSquare(d1), X2 ~ ChiSquare(d2)
-        let x1 = aleator_core::sampling::rng::gamma_with_rng(df1 / 2.0, 2.0, rng);
-        let x2 = aleator_core::sampling::rng::gamma_with_rng(df2 / 2.0, 2.0, rng);
+        let x1 = aleator_distributions::sampling::gamma_with_rng(df1 / 2.0, 2.0, rng);
+        let x2 = aleator_distributions::sampling::gamma_with_rng(df2 / 2.0, 2.0, rng);
         let sample = (x1 / df1) / (x2 / df2);
 
         TrackedValue::immediate(sample)

@@ -4,15 +4,10 @@
 //! both the scale and shape of the proposal distribution during sampling.
 
 use super::config::RAMConfig;
+use super::ram_updates::ram_matrix_update;
 use crate::api::error::InferenceError;
-use aleator_core::{Distribution, distributions::normal};
-use aleator_linalg::{
-    cholesky::{apply_lower_triangular, apply_lower_triangular_packed},
-    cholesky_updates::ram_matrix_update,
-    matrix::{CovarianceMatrix, packed_index},
-    ops::axpy,
-    vector::{ParameterVector, ParameterVectorView},
-};
+use aleator_distributions::{Distribution, normal};
+use aleator_math::{CovarianceMatrix, ParameterVector, ParameterVectorView, packed_index};
 use tracing::{debug, instrument, trace};
 
 /// Robust Adaptive Metropolis (RAM) from Vihola (2012).
@@ -126,27 +121,15 @@ impl RobustAdaptiveMetropolis {
             }
         }
 
-        // Apply Cholesky factor
-        let mut proposed = ParameterVector::zeros(self.dim);
+        // Apply Cholesky factor to generate proposal
+        let transformed = self
+            .cholesky_factor
+            .apply_cholesky(self.temp_vector.as_slice())
+            .map_err(|e| InferenceError::Algorithm(format!("Failed to apply Cholesky factor: {e}").into()))?;
 
-        // Apply Cholesky factor correctly based on matrix type
-        match &mut self.cholesky_factor {
-            CovarianceMatrix::Small(_) => {
-                let Ok(cholesky) = self.cholesky_factor.cholesky_factor() else {
-                    return Err(InferenceError::Algorithm("Failed to get Cholesky factor".into()));
-                };
-                apply_lower_triangular_packed(cholesky, self.temp_vector.as_slice(), proposed.as_mut_slice(), self.dim);
-            }
-            CovarianceMatrix::Large(_) => {
-                let Ok(cholesky) = self.cholesky_factor.cholesky_factor() else {
-                    return Err(InferenceError::Algorithm("Failed to get Cholesky factor".into()));
-                };
-                apply_lower_triangular(cholesky, self.temp_vector.as_slice(), proposed.as_mut_slice(), self.dim);
-            }
-        }
-
-        // Add to current
-        axpy(1.0, current.as_slice(), 1.0, proposed.as_mut_slice());
+        // Create proposed vector by adding transformed noise to current position
+        let mut proposed = ParameterVector::from_slice(&transformed);
+        proposed.add_assign(&ParameterVector::from_slice(current.as_slice()));
 
         Ok(proposed)
     }

@@ -1,7 +1,7 @@
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_math::linalg::{matrix::CovarianceMatrix, workspace::Workspace};
+use aleator_math::{CovarianceMatrix, perf::Workspace};
 use std::time::Instant;
 
 fn main() {

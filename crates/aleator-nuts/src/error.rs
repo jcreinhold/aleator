@@ -5,7 +5,7 @@
 //! providing NUTS-specific error types for detailed diagnostics.
 
 use aleator_autodiff::AutodiffError;
-use aleator_linalg::LinalgError;
+use aleator_math::LinalgError;
 use thiserror::Error;
 
 /// Errors specific to NUTS sampling

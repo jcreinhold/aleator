@@ -2,17 +2,19 @@
 members = [
   "benchmarks",
   "crates/aleator",
+  "crates/aleator-address",
   "crates/aleator-autodiff",
-  "crates/aleator-core",
   "crates/aleator-derive",
   "crates/aleator-diagnostics",
+  "crates/aleator-distributions",
   "crates/aleator-forward",
-  "crates/aleator-linalg",
+  "crates/aleator-math",
   "crates/aleator-mcmc",
+  "crates/aleator-model",
   "crates/aleator-nuts",
   "crates/aleator-py",
-  "crates/aleator-simd",
   "crates/aleator-smc",
+  "crates/aleator-tracy",
   "profiling",
 ]
 resolver = "2"
@@ -113,17 +115,19 @@ needless_collect = "warn" # Avoid unnecessary collect() calls
 
 [workspace.dependencies]
 aleator = { path = "crates/aleator" }
+aleator-address = { path = "crates/aleator-address" }
 aleator-autodiff = { path = "crates/aleator-autodiff" }
-aleator-core = { path = "crates/aleator-core" }
 aleator-derive = { path = "crates/aleator-derive" }
 aleator-diagnostics = { path = "crates/aleator-diagnostics" }
+aleator-distributions = { path = "crates/aleator-distributions" }
 aleator-forward = { path = "crates/aleator-forward" }
-aleator-linalg = { path = "crates/aleator-linalg" }
+aleator-math = { path = "crates/aleator-math" }
 aleator-mcmc = { path = "crates/aleator-mcmc" }
+aleator-model = { path = "crates/aleator-model" }
 aleator-nuts = { path = "crates/aleator-nuts" }
 aleator-py = { path = "crates/aleator-py" }
-aleator-simd = { path = "crates/aleator-simd" }
 aleator-smc = { path = "crates/aleator-smc" }
+aleator-tracy = { path = "crates/aleator-tracy" }
 
 # Core dependencies
 thiserror = "2.0"

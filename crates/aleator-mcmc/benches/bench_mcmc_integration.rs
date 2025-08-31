@@ -11,9 +11,9 @@
 //! 3. **Real-World Scenarios**: Models representative of actual usage patterns
 //! 4. **Trace Efficiency**: Validates our separate worlds optimization
 
-use aleator_core::ContextError;
-use aleator_core::distributions::{bernoulli, beta, gamma, normal};
+use aleator_distributions::{bernoulli, beta, gamma, normal};
 use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
+use aleator_model::ContextError;
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 use std::time::Duration;

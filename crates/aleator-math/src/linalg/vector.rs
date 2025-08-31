@@ -214,6 +214,147 @@ impl ParameterVector {
     pub fn get_mut(&mut self, index: usize) -> Option<&mut f64> {
         self.as_mut_slice().get_mut(index)
     }
+
+    // ===== New idiomatic methods for linear algebra operations =====
+
+    /// Compute dot product with another vector.
+    ///
+    /// # Panics
+    /// Panics if vectors have different dimensions.
+    #[inline]
+    pub fn dot(&self, other: &Self) -> f64 {
+        debug_assert_eq!(self.dim(), other.dim(), "Vector dimension mismatch");
+
+        #[cfg(feature = "simd")]
+        {
+            crate::linalg::simd::dot_product_simd(self.as_slice(), other.as_slice())
+        }
+
+        #[cfg(not(feature = "simd"))]
+        {
+            self.as_slice()
+                .iter()
+                .zip(other.as_slice().iter())
+                .map(|(a, b)| a * b)
+                .sum()
+        }
+    }
+
+    /// Compute squared L2 norm (sum of squares).
+    ///
+    /// More efficient than `norm()` when you only need the squared value.
+    #[inline]
+    pub fn norm_squared(&self) -> f64 {
+        #[cfg(feature = "simd")]
+        {
+            crate::linalg::simd::sum_of_squares_simd(self.as_slice())
+        }
+
+        #[cfg(not(feature = "simd"))]
+        {
+            self.as_slice().iter().map(|x| x * x).sum()
+        }
+    }
+
+    /// Compute L2 norm.
+    #[inline]
+    pub fn norm(&self) -> f64 {
+        self.norm_squared().sqrt()
+    }
+
+    /// Scale vector in place by a scalar factor.
+    #[inline]
+    pub fn scale(&mut self, factor: f64) {
+        #[cfg(feature = "simd")]
+        {
+            crate::linalg::simd::scale_simd(factor, self.as_mut_slice());
+        }
+
+        #[cfg(not(feature = "simd"))]
+        {
+            for x in self.as_mut_slice() {
+                *x *= factor;
+            }
+        }
+    }
+
+    /// Create a scaled copy of this vector.
+    #[inline]
+    #[must_use]
+    pub fn scaled(&self, factor: f64) -> Self {
+        let mut result = self.clone();
+        result.scale(factor);
+        result
+    }
+
+    /// Compute `self = a * x + b * self`.
+    ///
+    /// This is the AXPY operation from BLAS, renamed to be more idiomatic.
+    /// Useful for gradient updates in optimization algorithms.
+    #[inline]
+    pub fn mul_add(&mut self, x: &Self, a: f64, b: f64) {
+        debug_assert_eq!(self.dim(), x.dim(), "Vector dimension mismatch");
+
+        #[cfg(feature = "simd")]
+        {
+            crate::linalg::simd::axpy_simd(a, x.as_slice(), b, self.as_mut_slice());
+        }
+
+        #[cfg(not(feature = "simd"))]
+        {
+            for (yi, xi) in self.as_mut_slice().iter_mut().zip(x.as_slice().iter()) {
+                *yi = a.mul_add(*xi, b * *yi);
+            }
+        }
+    }
+
+    /// Add another vector to this one in place.
+    #[inline]
+    pub fn add_assign(&mut self, other: &Self) {
+        self.mul_add(other, 1.0, 1.0);
+    }
+
+    /// Subtract another vector from this one in place.
+    #[inline]
+    pub fn sub_assign(&mut self, other: &Self) {
+        self.mul_add(other, -1.0, 1.0);
+    }
+
+    /// Check if vector contains any NaN or infinite values.
+    #[inline]
+    pub fn is_finite(&self) -> bool {
+        self.as_slice().iter().all(|x| x.is_finite())
+    }
+
+    /// Get iterator over elements.
+    #[inline]
+    pub fn iter(&self) -> std::slice::Iter<'_, f64> {
+        self.as_slice().iter()
+    }
+
+    /// Get mutable iterator over elements.
+    #[inline]
+    pub fn iter_mut(&mut self) -> std::slice::IterMut<'_, f64> {
+        self.as_mut_slice().iter_mut()
+    }
+}
+
+impl<'a> IntoIterator for &'a ParameterVector {
+    type Item = &'a f64;
+    type IntoIter = std::slice::Iter<'a, f64>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.as_slice().iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a mut ParameterVector {
+    type Item = &'a mut f64;
+    type IntoIter = std::slice::IterMut<'a, f64>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.as_mut_slice().iter_mut()
+    }
 }
 
 /// Immutable view of parameter vector data.

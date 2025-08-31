@@ -11,8 +11,8 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_core::IntoAddress;
-use aleator_core::distributions::{bernoulli, beta, gamma, normal};
+use aleator_address::IntoAddress;
+use aleator_distributions::{bernoulli, beta, gamma, normal};
 use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
 
 // ==============================================================================

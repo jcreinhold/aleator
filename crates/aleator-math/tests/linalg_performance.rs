@@ -1,4 +1,4 @@
-//! Test to verify Small variant uses packed format and Large uses SIMD
+//! Test to verify Small variant uses packed format and Large uses full format
 
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::expect_used)]
@@ -6,11 +6,11 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_math::linalg::{matrix::CovarianceMatrix, workspace::Workspace};
+use aleator_math::{CovarianceMatrix, perf::Workspace};
 
 #[test]
 fn test_variant_boundary() {
-    // Dimension 32 should use Small variant (packed format, no SIMD)
+    // Dimension 32 should use Small variant (packed format)
     let mut small_matrix = CovarianceMatrix::identity(32);
     let v_small = vec![1.0; 32];
     let mut workspace_small = Workspace::acquire(32);
@@ -21,17 +21,17 @@ fn test_variant_boundary() {
         .unwrap();
     assert_eq!(result_small.len(), 32);
 
-    // Dimension 33 should use Large variant (full format, with SIMD)
+    // Dimension 33 should use Large variant (full format)
     let mut large_matrix = CovarianceMatrix::identity(33);
     let v_large = vec![1.0; 33];
     let mut workspace_large = Workspace::acquire(33);
 
-    // This should use SIMD solve_triangular
+    // This should use full format solve
     let result_large = large_matrix
         .solve_with_workspace(&v_large, &mut workspace_large)
         .unwrap();
     assert_eq!(result_large.len(), 33);
 
     println!("✓ Small variant (≤32) uses packed format");
-    println!("✓ Large variant (>32) uses SIMD operations");
+    println!("✓ Large variant (>32) uses full format");
 }

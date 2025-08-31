@@ -12,8 +12,8 @@ use aleator_autodiff::{
         values::TrackedValue,
     },
 };
-use aleator_core::{ContextError, Program};
-use aleator_linalg::ParameterVector;
+use aleator_math::ParameterVector;
+use aleator_model::{ContextError, Program};
 use aleator_nuts::{NUTSAutodiffAdapter, NutsConfig, NutsSampler};
 
 /// Simple Beta model - parameter should be in [0,1]

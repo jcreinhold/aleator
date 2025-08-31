@@ -9,8 +9,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use aleator_core::distributions::{Distribution, DistributionInfo, bernoulli, beta, normal};
+use aleator_distributions::{Distribution, DistributionInfo, bernoulli, beta, normal};
 use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
+use aleator_model::ContextError;
 use criterion::{Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 use std::time::Duration;
@@ -66,7 +67,7 @@ fn bench_continuous_baseline(c: &mut Criterion) {
     group.measurement_time(Duration::from_secs(20));
     group.sample_size(30);
 
-    let model = |ctx: &mut MCMCContext| -> Result<f64, aleator_core::ContextError> {
+    let model = |ctx: &mut MCMCContext| -> Result<f64, ContextError> {
         let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
         let sigma = ctx.sample("sigma", &normal(1.0, 0.5))?;
 
@@ -101,7 +102,7 @@ fn bench_bernoulli_exact_vs_proposal(c: &mut Criterion) {
     group.sample_size(50);
 
     // Model with standard Bernoulli (uses exact sampling)
-    let exact_model = |ctx: &mut MCMCContext| -> Result<f64, aleator_core::ContextError> {
+    let exact_model = |ctx: &mut MCMCContext| -> Result<f64, ContextError> {
         let p = ctx.sample("p", &beta(2.0, 2.0))?;
 
         // Generate 20 observations
@@ -114,7 +115,7 @@ fn bench_bernoulli_exact_vs_proposal(c: &mut Criterion) {
     };
 
     // Model with proposal-only Bernoulli
-    let proposal_model = |ctx: &mut MCMCContext| -> Result<f64, aleator_core::ContextError> {
+    let proposal_model = |ctx: &mut MCMCContext| -> Result<f64, ContextError> {
         let p = ctx.sample("p", &beta(2.0, 2.0))?;
         let proposal_bernoulli = ProposalOnlyBernoulli::new(p);
 
@@ -164,7 +165,7 @@ fn bench_mixed_model(c: &mut Criterion) {
     group.measurement_time(Duration::from_secs(20));
     group.sample_size(30);
 
-    let model = |ctx: &mut MCMCContext| -> Result<f64, aleator_core::ContextError> {
+    let model = |ctx: &mut MCMCContext| -> Result<f64, ContextError> {
         // Continuous parameters
         let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
         let sigma = ctx.sample("sigma", &normal(1.0, 0.5))?;

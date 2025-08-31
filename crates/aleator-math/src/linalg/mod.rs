@@ -6,7 +6,6 @@
 //!
 //! - `vector`: Vector operations and parameter storage
 //! - `matrix`: Matrix operations and covariance storage
-//! - `ops`: Pure functions for linear algebra operations
 //! - `cholesky`: Cholesky decomposition for positive definite matrices
 //!
 //! When the `simd` feature is enabled, operations will automatically use
@@ -15,9 +14,8 @@
 pub mod cholesky;
 pub mod error;
 pub mod matrix;
-pub mod ops;
 pub mod vector;
-pub mod workspace;
+pub mod workspace; // TODO: Make internal after refactoring aleator-nuts
 
 #[cfg(feature = "simd")]
-pub mod simd;
+pub mod simd; // Make internal - optimization detail

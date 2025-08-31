@@ -20,9 +20,10 @@ use crate::distributions::transforms::{transform_from_unconstrained, transform_t
 use crate::parameters::trace::ExecutionTrace;
 use crate::parameters::types::ProposalDelta;
 use crate::sampling::context::MCMCContext;
-use aleator_core::sampling::new_rng_seeded;
-use aleator_core::{Address, ContextError};
-use aleator_linalg::vector::{ParameterVector, ParameterVectorView};
+use aleator_address::Address;
+use aleator_distributions::sampling::new_rng_seeded;
+use aleator_math::{ParameterVector, ParameterVectorView};
+use aleator_model::ContextError;
 use fxhash::FxHashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tracing::{debug, info, instrument, trace, warn};
@@ -297,7 +298,7 @@ where
 mod tests {
     #![allow(clippy::indexing_slicing, clippy::unwrap_used)]
     use super::*;
-    use aleator_core::distributions::normal;
+    use aleator_distributions::normal;
 
     #[test]
     fn test_parameter_extraction() {

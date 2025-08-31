@@ -5,7 +5,7 @@
 
 use crate::distributions::compact::CompactDistribution;
 use crate::parameters::types::SampleSite;
-use aleator_core::Address;
+use aleator_address::Address;
 use tracing::{debug, trace};
 
 /// Simple parameter state for Random Walk Metropolis-Hastings.

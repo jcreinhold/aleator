@@ -6,6 +6,7 @@
 pub mod chain;
 pub mod config;
 pub mod ram;
+mod ram_updates; // Internal module for RAM-specific matrix operations
 pub mod step_size;
 pub mod warmup;
 

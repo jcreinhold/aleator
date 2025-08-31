@@ -6,8 +6,10 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_core::{ContextError, IntoAddress, auto, bernoulli, beta, normal};
+use aleator_address::{IntoAddress, auto};
+use aleator_distributions::{bernoulli, beta, normal};
 use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
+use aleator_model::ContextError;
 
 #[test]
 fn test_auto_with_context() {

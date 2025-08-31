@@ -42,12 +42,12 @@ use crate::distributions::compact::CompactDistribution;
 use crate::parameters::storage::ParameterStore;
 use crate::parameters::trace::{AllocationStats, ExecutionTrace};
 use crate::parameters::types::SampleSite;
-use aleator_core::ContextError;
+use aleator_model::ContextError;
 
 // Now include the Context implementation directly in this module
-use aleator_core::distributions::Distribution;
-use aleator_core::sampling::{new_rng, new_rng_seeded};
-use aleator_core::{Address, IntoAddress};
+use aleator_address::{Address, IntoAddress};
+use aleator_distributions::Distribution;
+use aleator_distributions::sampling::{new_rng, new_rng_seeded};
 use tracing::{debug, trace};
 
 /// High-performance execution context for probabilistic programs.
@@ -172,7 +172,7 @@ impl MCMCContext {
         A: IntoAddress,
         D: Distribution,
     {
-        aleator_core::profile_zone!("ctx_sample", {
+        aleator_tracy::profile_zone!("ctx_sample", {
             let full_address = self.make_address_from_addr(address.into_address());
 
             // Check if we're replaying and have an existing value
@@ -220,7 +220,7 @@ impl MCMCContext {
             }
 
             // Sample new value
-            let value = aleator_core::profile_zone!("ctx_sample_fresh", distribution.sample(&mut self.rng));
+            let value = aleator_tracy::profile_zone!("ctx_sample_fresh", distribution.sample(&mut self.rng));
             let log_prob = distribution.log_prob(value);
 
             debug!(
@@ -256,7 +256,7 @@ impl MCMCContext {
         A: IntoAddress,
         D: Distribution,
     {
-        aleator_core::profile_zone!("ctx_observe", {
+        aleator_tracy::profile_zone!("ctx_observe", {
             let full_address = self.make_address_from_addr(address.into_address());
 
             // Observations in replay mode are handled the same as normal mode
@@ -429,7 +429,7 @@ impl MCMCContext {
             total_len = total_len.saturating_add(component.as_str().len()).saturating_add(1); // +1 for '/' separator
         }
 
-        aleator_core::profile_zone!("addr_build", {
+        aleator_tracy::profile_zone!("addr_build", {
             // Allocate exactly the right amount of space (no reallocation needed)
             let mut combined = String::with_capacity(total_len);
 
@@ -538,7 +538,7 @@ impl MCMCContext {
     where
         D: Distribution,
     {
-        aleator_core::profile_zone!("ctx_observe_many", {
+        aleator_tracy::profile_zone!("ctx_observe_many", {
             // Optimized batch observation handling
 
             // For normal mode or clone-based replay, we still need to track

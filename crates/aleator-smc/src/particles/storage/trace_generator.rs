@@ -3,7 +3,7 @@
 //! This module provides infrastructure for traces that can dynamically
 //! generate values for addresses not present at particle creation time.
 
-use aleator_core::Address;
+use aleator_address::Address;
 use fxhash::FxHashMap;
 use std::fmt::Debug;
 
@@ -114,7 +114,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use aleator_core::IntoAddress;
+    use aleator_address::IntoAddress;
 
     #[test]
     fn test_time_indexed_generator() {

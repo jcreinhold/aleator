@@ -14,8 +14,10 @@ version.workspace = true
 workspace = true
 
 [dependencies]
-aleator-core = { workspace = true }
-aleator-simd = { workspace = true, optional = true }
+aleator-address = { workspace = true }
+aleator-distributions = { workspace = true }
+aleator-math = { workspace = true }
+aleator-model = { workspace = true }
 
 # Heavy Cranelift dependencies (isolated to this crate for compilation performance)
 cranelift = { version = "0.123" }
@@ -37,5 +39,5 @@ proptest = { workspace = true }
 
 [features]
 default = ["std"]
-simd = ["dep:aleator-simd"]
+simd = ["aleator-math/simd"]
 std = ["thiserror/std"]

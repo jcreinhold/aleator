@@ -1438,7 +1438,7 @@ mod tests {
     use crate::api::context::record_program_to_graph;
     use crate::api::distributions::normal;
     use crate::{CompilerConfig, GradientComputer, GradientContext};
-    use aleator_core::{ContextError, Program};
+    use aleator_model::{ContextError, Program};
 
     /// Simple Gaussian model for debugging
     #[derive(Clone)]

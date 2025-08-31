@@ -3,8 +3,8 @@
 //! This module provides a simple bridge between aleator-autodiff and the NUTS sampler.
 
 use aleator_autodiff::{CompilerConfig, GradientComputer, GradientContext};
-use aleator_core::Program;
-use aleator_linalg::ParameterVector;
+use aleator_math::ParameterVector;
+use aleator_model::Program;
 
 use crate::{
     NutsError, NutsResult,

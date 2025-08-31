@@ -23,7 +23,7 @@
 //!
 //! ```rust,ignore
 //! use aleator_autodiff::{GradientContext, api::distributions::normal};
-//! use aleator_core::{ContextError, Program};
+//! use aleator_model::{ContextError, Program};
 //! use aleator_linalg::ParameterVector;
 //!
 //! // Define a probability model as a Program
@@ -140,7 +140,7 @@ pub use api::distributions::{
 #[cfg(test)]
 pub(crate) mod test_utils {
     use super::*;
-    use aleator_core::{ContextError, Program};
+    use aleator_model::{ContextError, Program};
 
     /// A simple test program for gradient verification.
     #[allow(dead_code)]

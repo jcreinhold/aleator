@@ -10,8 +10,9 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_core::{ContextError, bernoulli, beta, categorical, normal};
+use aleator_distributions::{bernoulli, beta, categorical, normal};
 use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
+use aleator_model::ContextError;
 use approx::assert_relative_eq;
 
 /// Test that Bernoulli parameters are sampled exactly.

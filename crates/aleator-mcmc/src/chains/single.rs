@@ -10,9 +10,10 @@ use crate::parameters::trace::ExecutionTrace;
 use crate::sampling::acceptance::sample_discrete_exact;
 use crate::sampling::context::MCMCContext;
 use crate::sampling::proposal::{clamp_to_distribution_bounds, evaluate_at_parameter_with_delta};
-use aleator_core::distributions::{Distribution, uniform};
-use aleator_core::sampling::new_rng_seeded;
-use aleator_core::{Address, ContextError};
+use aleator_address::Address;
+use aleator_distributions::sampling::new_rng_seeded;
+use aleator_distributions::{Distribution, uniform};
+use aleator_model::ContextError;
 use fxhash::FxHashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tracing::{debug, info, instrument, trace, warn};
@@ -161,7 +162,7 @@ where
     }
 
     for i in 0..total_iterations {
-        aleator_core::profile_zone!("mcmc_iter", {
+        aleator_tracy::profile_zone!("mcmc_iter", {
             // Store sample after warmup (current state, regardless of whether we update)
             // Apply thinning: only store every nth sample
             if i >= config.warmup {
@@ -414,7 +415,7 @@ where
             // No step size finalization needed - using fixed step sizes throughout
 
             // Mark frame boundary for tracy iteration timing
-            aleator_core::profile_frame!();
+            aleator_tracy::profile_frame!();
         }); // End mcmc_iter zone
     }
 
@@ -598,7 +599,7 @@ where
 
             // Create RNG for dispersed initialization
             let mut rng = new_rng_seeded(seed.wrapping_add(42)); // Different seed for dispersion
-            use aleator_core::distributions::normal;
+            use aleator_distributions::normal;
 
             // Update all parameter values with dispersed values
             for param_site in &all_params {

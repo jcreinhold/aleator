@@ -1,0 +1,21 @@
+[package]
+authors.workspace = true
+categories = ["development-tools::profiling"]
+description = "Optional performance profiling with Tracy integration for Aleator"
+documentation = "https://docs.rs/aleator-tracy"
+edition.workspace = true
+keywords = ["performance", "profiling", "tracing", "tracy"]
+license.workspace = true
+name = "aleator-tracy"
+repository.workspace = true
+version.workspace = true
+
+[dependencies]
+tracy-client = { workspace = true, optional = true }
+
+[features]
+default = []
+tracy = ["dep:tracy-client"]
+
+[lints]
+workspace = true
