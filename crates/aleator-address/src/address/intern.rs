@@ -15,11 +15,7 @@ pub enum AddressId {
     Simple(u32),
     /// Base string + numeric index (for loops)
     Indexed(u32, usize),
-    /// Two interned strings (for hierarchical addresses)
-    Hierarchical(u32, u32),
-    /// Auto-generated from source location (zero-cost)
-    Auto(u32),
-    /// Auto-generated from source location + runtime index (for time series)
+    /// Auto-generated from source location + runtime index (from `here()`)
     AutoIndexed(u32, usize),
 }
 
@@ -82,6 +78,7 @@ impl InternPool {
         id
     }
 
+    #[cfg(test)]
     /// Register a static address with a specific ID.
     /// Used for const addresses defined at compile time.
     fn register_static(&mut self, s: &str, id: AddressId) {
@@ -126,20 +123,9 @@ impl InternPool {
                     .get(base_id as usize)
                     .map(|base| format!("{base}[{index}]"))
             }
-            AddressId::Hierarchical(parent_id, child_id) => {
-                // Reconstruct hierarchical address string
-                let parent = self.id_to_string.get(parent_id as usize)?;
-                let child = self.id_to_string.get(child_id as usize)?;
-                Some(format!("{parent}/{child}"))
-            }
-            AddressId::Auto(hash) => {
-                // Auto addresses are displayed with their hash
-                // Debug info is handled in the Address Display impl
-                Some(format!("auto@{hash:08x}"))
-            }
             AddressId::AutoIndexed(hash, index) => {
                 // Auto addresses with index are displayed with hash and index
-                let addr_str = format!("auto@{hash:08x}[{index}]");
+                let addr_str = format!("here@{hash:08x}[{index}]");
                 trace!(
                     address = %addr_str,
                     hash = hash,
@@ -151,15 +137,16 @@ impl InternPool {
         }
     }
 
+    #[cfg(test)]
     /// Get statistics about the intern pool.
     fn stats(&self) -> InternStats {
         InternStats {
             total_interned: self.id_to_string.len(),
-            total_static: self.static_registry.len(),
             memory_bytes: self.estimate_memory(),
         }
     }
 
+    #[cfg(test)]
     /// Estimate memory usage.
     fn estimate_memory(&self) -> usize {
         let string_bytes: usize = self.id_to_string.iter().map(|s| s.len()).sum();
@@ -171,13 +158,12 @@ impl InternPool {
     }
 }
 
+#[cfg(test)]
 /// Statistics about the intern pool.
 #[derive(Debug, Clone)]
 pub struct InternStats {
     /// Total number of interned strings.
     pub total_interned: usize,
-    /// Total number of pre-registered static addresses.
-    pub total_static: usize,
     /// Estimated memory usage in bytes.
     pub memory_bytes: usize,
 }
@@ -195,6 +181,7 @@ pub fn intern_string(s: &str) -> AddressId {
     INTERN_POOL.with_borrow_mut(|pool| pool.intern(s))
 }
 
+#[cfg(test)]
 /// Register a static address with a specific ID.
 ///
 /// This is used to ensure const addresses defined at compile time
@@ -213,11 +200,13 @@ pub fn get_address_string(id: AddressId) -> Option<String> {
     INTERN_POOL.with_borrow(|pool| pool.get_string(id))
 }
 
+#[cfg(test)]
 /// Get statistics about the thread-local intern pool.
 pub fn intern_stats() -> InternStats {
     INTERN_POOL.with_borrow(InternPool::stats)
 }
 
+#[cfg(test)]
 /// Clear the thread-local intern pool.
 ///
 /// This function is primarily intended for testing scenarios where

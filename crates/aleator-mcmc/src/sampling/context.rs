@@ -45,16 +45,18 @@ use crate::parameters::types::SampleSite;
 use aleator_model::ContextError;
 
 // Now include the Context implementation directly in this module
-use aleator_address::{Address, IntoAddress};
+use aleator_address::{__internal_address_from_site, __internal_location_hash, Address};
 use aleator_distributions::Distribution;
 use aleator_distributions::sampling::{new_rng, new_rng_seeded};
+use fxhash::FxHashMap;
+use std::panic::Location;
 use tracing::{debug, trace};
 
 /// High-performance execution context for probabilistic programs.
 ///
 /// Optimized for single-threaded usage with:
 /// - Direct trace access (no synchronization overhead)
-/// - Pre-allocated address strings for common patterns
+/// - Automatic address generation via execution counters
 /// - Optimized for trace replay scenarios
 /// - Zero-allocation mode for repeated operations
 pub struct MCMCContext {
@@ -64,8 +66,9 @@ pub struct MCMCContext {
     /// Random number generator.
     rng: fastrand::Rng,
 
-    /// Stack of address components for hierarchical naming.
-    address_stack: Vec<Address>,
+    /// Execution counters for automatic addressing.
+    /// Maps call site hashes to execution counts.
+    execution_counts: FxHashMap<u32, usize>,
 
     /// Optional parameter store for injected values.
     parameter_store: Option<ParameterStore>,
@@ -78,7 +81,7 @@ impl MCMCContext {
         Self {
             trace: ExecutionTrace::new(),
             rng: new_rng(),
-            address_stack: Vec::new(),
+            execution_counts: FxHashMap::default(),
             parameter_store: None,
         }
     }
@@ -89,7 +92,7 @@ impl MCMCContext {
         Self {
             trace: ExecutionTrace::new(),
             rng: new_rng_seeded(seed),
-            address_stack: Vec::new(),
+            execution_counts: FxHashMap::default(),
             parameter_store: None,
         }
     }
@@ -124,7 +127,7 @@ impl MCMCContext {
         Self {
             trace: ExecutionTrace::with_estimated_capacity(estimated_sites),
             rng: new_rng(),
-            address_stack: Vec::new(),
+            execution_counts: FxHashMap::default(),
             parameter_store: None,
         }
     }
@@ -148,7 +151,7 @@ impl MCMCContext {
         Self {
             trace: ExecutionTrace::with_estimated_capacity(estimated_sites),
             rng: new_rng_seeded(seed),
-            address_stack: Vec::new(),
+            execution_counts: FxHashMap::default(),
             parameter_store: None,
         }
     }
@@ -169,11 +172,11 @@ impl MCMCContext {
     #[inline]
     pub fn sample<A, D>(&mut self, address: A, distribution: &D) -> Result<f64, ContextError>
     where
-        A: IntoAddress,
+        A: Into<Address>,
         D: Distribution,
     {
         aleator_tracy::profile_zone!("ctx_sample", {
-            let full_address = self.make_address_from_addr(address.into_address());
+            let full_address = self.make_address_from_addr(address.into());
 
             // Check if we're replaying and have an existing value
             if let Some(existing_site) = self.trace.get(&full_address) {
@@ -253,11 +256,11 @@ impl MCMCContext {
     #[inline]
     pub fn observe<A, D>(&mut self, address: A, distribution: &D, observed_value: f64) -> Result<(), ContextError>
     where
-        A: IntoAddress,
+        A: Into<Address>,
         D: Distribution,
     {
         aleator_tracy::profile_zone!("ctx_observe", {
-            let full_address = self.make_address_from_addr(address.into_address());
+            let full_address = self.make_address_from_addr(address.into());
 
             // Observations in replay mode are handled the same as normal mode
 
@@ -386,8 +389,8 @@ impl MCMCContext {
     }
 
     /// Enter a new address scope.
-    pub fn enter_scope<A: IntoAddress>(&mut self, address: A) {
-        self.address_stack.push(address.into_address());
+    pub fn enter_scope<A: Into<Address>>(&mut self, address: A) {
+        self.address_stack.push(address.into());
     }
 
     /// Exit the current address scope.
@@ -452,7 +455,7 @@ impl MCMCContext {
                 "Efficient path: built hierarchical address with pre-sized allocation"
             );
 
-            combined.into_address()
+            combined.into()
         })
     }
 
@@ -473,7 +476,7 @@ impl MCMCContext {
     #[inline]
     pub fn factor<A>(&mut self, address: A, log_prob: f64) -> Result<(), ContextError>
     where
-        A: IntoAddress,
+        A: Into<Address>,
     {
         // Validate input
         if !log_prob.is_finite() {
@@ -482,7 +485,7 @@ impl MCMCContext {
             )));
         }
 
-        let full_address = self.make_address_from_addr(address.into_address());
+        let full_address = self.make_address_from_addr(address.into());
 
         // Add factor to current trace
         trace!(
@@ -561,7 +564,7 @@ impl MCMCContext {
 
             // Add individual observations to trace
             for (i, (&value, &log_prob)) in values.iter().zip(&log_probs).enumerate() {
-                let address = format!("{address_prefix}_{i}").into_address();
+                let address = format!("{address_prefix}_{i}").into();
                 let full_address = self.make_address_from_addr(address);
 
                 let site = SampleSite {
@@ -588,3 +591,95 @@ impl Default for MCMCContext {
 
 // MCMCContext is automatically Send and Sync because all its fields are Send and Sync.
 // No manual implementation needed after removing the raw pointer.
+
+// Implementation of the new address-free Context trait
+impl aleator_model::Context for MCMCContext {
+    /// Sample from a distribution with automatic addressing.
+    ///
+    /// Uses the call site location and execution count to generate
+    /// a unique, deterministic address for this sample.
+    #[track_caller]
+    fn sample<D>(&mut self, distribution: &D) -> Result<f64, ContextError>
+    where
+        D: Distribution,
+    {
+        // Get unique site ID from compiler
+        let location = Location::caller();
+        let site_id = __internal_location_hash(location.file(), location.line(), location.column());
+
+        // Get and increment execution count for this site
+        let count = self.execution_counts.entry(site_id).or_insert(0);
+        *count += 1;
+
+        // Create internal address using the internal API
+        let address = __internal_address_from_site(site_id, *count);
+
+        // Use the existing sample implementation with the generated address
+        self.sample(address, distribution)
+    }
+
+    /// Observe a value with automatic addressing.
+    ///
+    /// Uses the call site location and execution count to generate
+    /// a unique, deterministic address for this observation.
+    #[track_caller]
+    fn observe<D>(&mut self, distribution: &D, value: f64) -> Result<(), ContextError>
+    where
+        D: Distribution,
+    {
+        // Get unique site ID from compiler
+        let location = Location::caller();
+        let site_id = __internal_location_hash(location.file(), location.line(), location.column());
+
+        // Get and increment execution count for this site
+        let count = self.execution_counts.entry(site_id).or_insert(0);
+        *count += 1;
+
+        // Create internal address using the internal API
+        let address = __internal_address_from_site(site_id, *count);
+
+        // Use the existing observe implementation with the generated address
+        self.observe(address, distribution, value)
+    }
+
+    /// Add a custom log probability factor.
+    ///
+    /// Factors don't need addresses since they're just additive
+    /// contributions to the total log probability.
+    #[track_caller]
+    fn factor(&mut self, log_prob: f64) -> Result<(), ContextError> {
+        // Validate log probability
+        if !log_prob.is_finite() {
+            return Err(ContextError::Custom(format!(
+                "Factor log probability must be finite, got: {}",
+                log_prob
+            )));
+        }
+
+        // Generate automatic address for this factor
+        let location = Location::caller();
+        let site_id = location_hash(location);
+
+        // Get and increment execution count for this site
+        let count = self.execution_counts.entry(site_id).or_insert(0);
+        *count += 1;
+
+        // Create internal address using AutoIndexed variant
+        let address = Address::from_id(AddressId::AutoIndexed(site_id, *count));
+
+        // Add factor as a special sample site
+        let site = SampleSite {
+            address,
+            value: 0.0, // Factors don't have values
+            log_prob,
+            distribution: CompactDistribution::factor(),
+            is_observed: false, // Factors are neither sampled nor observed
+        };
+
+        self.trace.add(site);
+
+        trace!(log_prob = log_prob, "Added custom factor");
+
+        Ok(())
+    }
+}

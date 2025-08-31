@@ -23,7 +23,6 @@ extern crate alloc;
 
 mod error;
 
-use aleator_address::IntoAddress;
 use aleator_distributions::Distribution;
 pub use error::ContextError;
 
@@ -75,60 +74,58 @@ where
 /// simple methods. This is the key abstraction that enables vertical
 /// slice architecture - algorithms share this interface but nothing else.
 ///
+/// # Automatic Addressing
+///
+/// The Context trait no longer requires manual addresses. Each implementation
+/// uses Rust's `#[track_caller]` attribute combined with execution counters
+/// to automatically generate unique, deterministic addresses for each sample
+/// and observe call. This eliminates the need for users to think about
+/// addressing while maintaining the determinism required for inference.
+///
 /// # Type Parameters
 ///
 /// The trait is not generic over the sample type - it always works with `f64`.
 /// This keeps the trait simple and avoids complex associated types. Algorithms
 /// that need to work with other types can wrap or transform values as needed.
-///
-/// # Note on Dependencies
-///
-/// This trait uses generic parameters for addresses and distributions to avoid
-/// coupling to specific implementations. Inference algorithms will typically
-/// require specific traits for these parameters.
 pub trait Context {
     /// Sample a value from a distribution.
     ///
-    /// This method generates a new sample from the given distribution and
-    /// records it at the specified address. How the sample is generated and
-    /// stored depends on the specific algorithm implementation.
+    /// This method generates a new sample from the given distribution.
+    /// The implementation automatically assigns a unique address based on
+    /// the call site and execution count, eliminating the need for manual
+    /// address specification.
     ///
     /// # Type Parameters
     ///
-    /// - `A`: Any type that can be converted to an address
     /// - `D`: Any type that represents a distribution
     ///
     /// # Errors
     ///
     /// Returns `ContextError` if:
     /// - The distribution parameters are invalid
-    /// - The address cannot be processed
     /// - The context is in an invalid state
-    fn sample<A, D>(&mut self, address: A, distribution: &D) -> Result<f64, ContextError>
+    fn sample<D>(&mut self, distribution: &D) -> Result<f64, ContextError>
     where
-        A: IntoAddress,
         D: Distribution;
 
     /// Observe a value from a distribution (condition on data).
     ///
     /// This method conditions the probabilistic program on observed data by
     /// computing the log probability of the value under the distribution.
-    /// How this affects inference depends on the specific algorithm.
+    /// The implementation automatically assigns a unique address based on
+    /// the call site and execution count.
     ///
     /// # Type Parameters
     ///
-    /// - `A`: Any type that can be converted to an address
     /// - `D`: Any type that represents a distribution
     ///
     /// # Errors
     ///
     /// Returns `ContextError` if:
     /// - The distribution cannot compute the log probability
-    /// - The address cannot be processed
     /// - The value is invalid for the distribution
-    fn observe<A, D>(&mut self, address: A, distribution: &D, value: f64) -> Result<(), ContextError>
+    fn observe<D>(&mut self, distribution: &D, value: f64) -> Result<(), ContextError>
     where
-        A: IntoAddress,
         D: Distribution;
 
     /// Add an arbitrary log probability contribution.
@@ -144,16 +141,10 @@ pub trait Context {
     /// contribute to the joint probability. In log space, these become
     /// additive contributions to the log probability.
     ///
-    /// # Type Parameters
-    ///
-    /// - `A`: Any type that can be converted to an address
-    ///
     /// # Errors
     ///
     /// Returns `ContextError` if:
     /// - The log probability is non-finite (NaN or infinite)
     /// - The context is in an invalid state
-    fn factor<A>(&mut self, address: A, log_prob: f64) -> Result<(), ContextError>
-    where
-        A: IntoAddress;
+    fn factor(&mut self, log_prob: f64) -> Result<(), ContextError>;
 }
