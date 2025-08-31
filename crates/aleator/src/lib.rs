@@ -39,6 +39,10 @@ pub use aleator_distributions::sampling::{new_rng, new_rng_seeded};
 #[cfg(feature = "derive")]
 pub use aleator_derive::Model;
 
+// Re-export macros when feature is enabled
+#[cfg(feature = "macros")]
+pub use aleator_macros::model;
+
 // Re-export model traits from aleator-model
 pub use aleator_model::{Context, ContextError, Program};
 

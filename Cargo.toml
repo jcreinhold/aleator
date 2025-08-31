@@ -8,6 +8,7 @@ members = [
   "crates/aleator-diagnostics",
   "crates/aleator-distributions",
   "crates/aleator-forward",
+  "crates/aleator-macros",
   "crates/aleator-math",
   "crates/aleator-mcmc",
   "crates/aleator-model",
@@ -126,6 +127,7 @@ aleator-derive = { path = "crates/aleator-derive" }
 aleator-diagnostics = { path = "crates/aleator-diagnostics" }
 aleator-distributions = { path = "crates/aleator-distributions" }
 aleator-forward = { path = "crates/aleator-forward" }
+aleator-macros = { path = "crates/aleator-macros" }
 aleator-math = { path = "crates/aleator-math" }
 aleator-mcmc = { path = "crates/aleator-mcmc" }
 aleator-model = { path = "crates/aleator-model" }

@@ -1,0 +1,26 @@
+[package]
+authors.workspace = true
+categories = ["development-tools::procedural-macro-helpers"]
+description = "Procedural macros for Aleator probabilistic programming"
+documentation = "https://docs.rs/aleator-macros"
+edition.workspace = true
+keywords = ["macros", "probabilistic-programming", "proc-macro"]
+license.workspace = true
+name = "aleator-macros"
+repository.workspace = true
+version.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+proc-macro = true
+
+[dependencies]
+proc-macro2 = "1.0"
+quote = "1.0"
+syn = { version = "2.0", features = ["full", "visit-mut"] }
+
+[dev-dependencies]
+aleator-distributions = { workspace = true }
+fastrand = { workspace = true }
