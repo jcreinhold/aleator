@@ -91,7 +91,32 @@ impl Gamma {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct GammaParams {
+    pub shape: f64,
+    pub rate: f64,
+}
+
+impl GammaParams {
+    pub fn try_new(shape: f64, rate: f64) -> Result<Self, DistributionError> {
+        if shape <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Shape must be positive, got {shape}"
+            )));
+        }
+        if rate <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Rate must be positive, got {rate}"
+            )));
+        }
+        Ok(Self { shape, rate })
+    }
+}
+
 impl Distribution for Gamma {
+    type Value = f64;
+    type Params = GammaParams;
+
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
         crate::sampling::gamma_with_rng(self.shape, self.scale(), rng)
@@ -110,8 +135,13 @@ impl Distribution for Gamma {
     }
 
     #[inline]
-    fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new("Gamma", [self.shape, self.rate, 0.0, 0.0], 2, Some(type_ids::GAMMA))
+    fn dist_info(&self) -> Result<DistributionInfo<Self::Params>, DistributionError> {
+        let parameters = GammaParams::try_new(self.shape, self.rate)?;
+        Ok(DistributionInfo {
+            type_name: "Gamma",
+            parameters,
+            type_id: Some(type_ids::GAMMA),
+        })
     }
 
     #[inline]

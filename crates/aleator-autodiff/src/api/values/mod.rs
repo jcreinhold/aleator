@@ -583,12 +583,19 @@ fn apply_ternary_immediate(op: &Expr, a: f64, b: f64, c: f64) -> f64 {
     }
 }
 
-// Conversion from f64 for mixed operations
-impl From<f64> for TrackedValue {
-    fn from(val: f64) -> Self {
-        Self(TrackedValueImpl::Immediate(val))
-    }
+macro_rules! impl_from_numeric {
+    ($($t:ty),*) => {
+        $(
+            impl From<$t> for TrackedValue {
+                fn from(val: $t) -> Self {
+                    Self(TrackedValueImpl::Immediate(val as f64))
+                }
+            }
+        )*
+    };
 }
+
+impl_from_numeric!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64);
 
 #[cfg(test)]
 mod tests {

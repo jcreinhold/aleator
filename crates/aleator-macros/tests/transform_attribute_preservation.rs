@@ -30,14 +30,14 @@ fn test_allow_attribute_is_preserved() {
         // User's allow attribute should be preserved through transformation
         #[allow(unused_variables)]
         let theta = ctx.sample(&normal(0.0, 1.0))?;
-        
+
         // This would normally warn about being unused
         let mu = ctx.sample(&normal(1.0, 1.0))?;
         let _ = mu; // Explicit use to avoid warning
-        
+
         Ok(())
     }
-    
+
     let mut ctx = MockContext;
     test_model(&mut ctx).unwrap();
 }
@@ -50,10 +50,10 @@ fn test_multiple_attributes_preserved() {
         #[allow(unused_variables)]
         #[allow(clippy::unnecessary_cast)]
         let param = ctx.sample(&normal(0.0 as f64, 1.0))?;
-        
+
         Ok(())
     }
-    
+
     let mut ctx = MockContext;
     test_model(&mut ctx).unwrap();
 }

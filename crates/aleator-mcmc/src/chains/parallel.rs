@@ -9,10 +9,10 @@
 //! The module hides all threading complexity behind a simple function interface,
 //! following the deep modules philosophy.
 
-use crate::adaptation::{AdaptiveMode, run_adaptive_chain};
 use crate::api::config::MCMCConfig;
-use crate::api::error::InferenceError;
+use crate::api::error::MCMCError;
 use crate::chains::single::{ChainResult, run_random_scan_chain};
+use crate::sampling::context::MCMCContext;
 use aleator_model::ContextError;
 use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
@@ -37,7 +37,6 @@ use tracing::info;
 /// * `program` - The probabilistic program to sample from
 /// * `config` - MCMC configuration including chain count
 /// * `step_size` - Base step size for proposals
-/// * `adaptive_mode` - Optional adaptive sampling configuration
 ///
 /// # Returns
 ///
@@ -52,18 +51,13 @@ use tracing::info;
 /// - Any chain fails during execution
 /// - A thread panics (caught and converted to error)
 /// - The program function returns an error
-pub fn run_parallel_chains<F>(
-    program: F,
-    config: &MCMCConfig,
-    step_size: f64,
-    adaptive_mode: Option<&AdaptiveMode>,
-) -> Result<Vec<ChainResult>, InferenceError>
+pub fn run_parallel_chains<F>(program: F, config: &MCMCConfig, step_size: f64) -> Result<Vec<ChainResult>, MCMCError>
 where
-    F: Fn(&mut crate::sampling::context::MCMCContext) -> Result<f64, ContextError> + Send + Sync,
+    F: Fn(&mut MCMCContext) -> Result<(), ContextError> + Send + Sync,
 {
     // Fast path: single chain doesn't need threading
     if config.chains == 1 {
-        return run_single_chain(&program, config, step_size, adaptive_mode);
+        return run_single_chain(&program, config, step_size);
     }
 
     // Create shared progress tracker
@@ -77,77 +71,21 @@ where
         "Starting parallel chain execution"
     );
 
-    // Choose between adaptive and random scan execution
-    if let Some(mode) = adaptive_mode {
-        spawn_adaptive_chains(&program, config, step_size, mode, &progress)
-    } else {
-        spawn_random_scan_chains(&program, config, step_size, &progress)
-    }
+    // Run random scan chains
+    spawn_random_scan_chains(&program, config, step_size, &progress)
 }
 
 /// Run a single chain without threading overhead.
 ///
 /// This avoids thread creation when only one chain is requested,
 /// which is common during development and testing.
-fn run_single_chain<F>(
-    program: &F,
-    config: &MCMCConfig,
-    step_size: f64,
-    adaptive_mode: Option<&AdaptiveMode>,
-) -> Result<Vec<ChainResult>, InferenceError>
+fn run_single_chain<F>(program: &F, config: &MCMCConfig, step_size: f64) -> Result<Vec<ChainResult>, MCMCError>
 where
-    F: Fn(&mut crate::sampling::context::MCMCContext) -> Result<f64, ContextError> + Send + Sync,
+    F: Fn(&mut MCMCContext) -> Result<(), ContextError> + Send + Sync,
 {
-    let result = if let Some(mode) = adaptive_mode {
-        run_adaptive_chain(program, config, step_size, 0, None, mode)?
-    } else {
-        run_random_scan_chain(program, config, step_size, 0, None)?
-    };
+    let result = run_random_scan_chain(program, config, step_size, 0, None)?;
 
     Ok(vec![result])
-}
-
-/// Spawn and manage adaptive chains in parallel.
-///
-/// We separate adaptive from random scan because they have different
-/// initialization requirements and progress patterns. This keeps each
-/// function focused on a single concern.
-fn spawn_adaptive_chains<F>(
-    program: &F,
-    config: &MCMCConfig,
-    step_size: f64,
-    adaptive_mode: &AdaptiveMode,
-    progress: &Arc<AtomicUsize>,
-) -> Result<Vec<ChainResult>, InferenceError>
-where
-    F: Fn(&mut crate::sampling::context::MCMCContext) -> Result<f64, ContextError> + Send + Sync,
-{
-    thread::scope(|scope| {
-        let mut handles = Vec::with_capacity(config.chains);
-
-        // Spawn a thread for each chain
-        for chain_id in 0..config.chains {
-            let config_clone = config.clone();
-            let progress_clone = Arc::clone(progress);
-            let adaptive_mode_clone = adaptive_mode.clone();
-
-            let handle = scope.spawn(move || {
-                run_adaptive_chain(
-                    program,
-                    &config_clone,
-                    step_size,
-                    chain_id,
-                    Some(&progress_clone),
-                    &adaptive_mode_clone,
-                )
-            });
-
-            handles.push(handle);
-        }
-
-        // Collect results from all threads
-        collect_chain_results(handles)
-    })
 }
 
 /// Spawn and manage random scan chains in parallel.
@@ -160,9 +98,9 @@ fn spawn_random_scan_chains<F>(
     config: &MCMCConfig,
     step_size: f64,
     progress: &Arc<AtomicUsize>,
-) -> Result<Vec<ChainResult>, InferenceError>
+) -> Result<Vec<ChainResult>, MCMCError>
 where
-    F: Fn(&mut crate::sampling::context::MCMCContext) -> Result<f64, ContextError> + Send + Sync,
+    F: Fn(&mut crate::sampling::context::MCMCContext) -> Result<(), ContextError> + Send + Sync,
 {
     thread::scope(|scope| {
         let mut handles = Vec::with_capacity(config.chains);
@@ -194,8 +132,8 @@ where
 /// We chose to fail fast on any error rather than partial results
 /// because MCMC diagnostics require all chains to be valid.
 fn collect_chain_results<T>(
-    handles: Vec<thread::ScopedJoinHandle<'_, Result<T, InferenceError>>>,
-) -> Result<Vec<T>, InferenceError> {
+    handles: Vec<thread::ScopedJoinHandle<'_, Result<T, MCMCError>>>,
+) -> Result<Vec<T>, MCMCError> {
     let mut results = Vec::with_capacity(handles.len());
 
     for (chain_id, handle) in handles.into_iter().enumerate() {
@@ -205,7 +143,7 @@ fn collect_chain_results<T>(
                 // Thread panicked - convert to error
                 // We don't have access to the panic payload here,
                 // so we provide a generic error message
-                return Err(InferenceError::Algorithm(
+                return Err(MCMCError::Algorithm(
                     format!("Chain {chain_id} panicked during execution").into(),
                 ));
             }

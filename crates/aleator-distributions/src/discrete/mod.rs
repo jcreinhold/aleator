@@ -5,12 +5,12 @@ pub mod discrete_uniform;
 pub mod geometric;
 pub mod negative_binomial;
 
-pub use bernoulli::Bernoulli;
-pub use binomial::Binomial;
-pub use categorical::Categorical;
-pub use discrete_uniform::DiscreteUniform;
-pub use geometric::Geometric;
-pub use negative_binomial::NegativeBinomial;
+pub use bernoulli::{Bernoulli, BernoulliParams};
+pub use binomial::{Binomial, BinomialParams};
+pub use categorical::{Categorical, CategoricalParams};
+pub use discrete_uniform::{DiscreteUniform, DiscreteUniformParams};
+pub use geometric::{Geometric, GeometricParams};
+pub use negative_binomial::{NegativeBinomial, NegativeBinomialParams};
 
 #[cfg(test)]
 mod tests {

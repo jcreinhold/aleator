@@ -12,7 +12,7 @@
 
 use aleator_distributions::sampling::new_rng_seeded;
 use aleator_distributions::{Distribution, bernoulli, beta, categorical, gamma, normal, uniform};
-use aleator_mcmc::MCMCContext;
+use aleator_mcmc::prelude::*;
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 use std::time::Duration;
@@ -119,8 +119,8 @@ fn bench_memory_allocation(c: &mut Criterion) {
                     let mut ctx = MCMCContext::with_capacity_hint(cap);
 
                     // Fill to capacity
-                    for i in 0..black_box(cap) {
-                        let _sample = ctx.sample(("param", i), &normal(0.0, 1.0));
+                    for _ in 0..black_box(cap) {
+                        let _sample = ctx.sample(&normal(0.0, 1.0));
                     }
 
                     let stats = ctx.allocation_stats();
@@ -136,8 +136,8 @@ fn bench_memory_allocation(c: &mut Criterion) {
             let mut ctx = MCMCContext::new();
 
             // Add many parameters (causes reallocation)
-            for i in 0..black_box(50) {
-                let _sample = ctx.sample(("param", i), &normal(0.0, 1.0));
+            for _ in 0..black_box(50) {
+                let _sample = ctx.sample(&normal(0.0, 1.0));
             }
 
             let stats = ctx.allocation_stats();

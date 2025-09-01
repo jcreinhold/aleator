@@ -67,7 +67,27 @@ impl Cauchy {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct CauchyParams {
+    pub location: f64,
+    pub scale: f64,
+}
+
+impl CauchyParams {
+    pub fn try_new(location: f64, scale: f64) -> Result<Self, DistributionError> {
+        if scale <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Scale must be positive, got {scale}"
+            )));
+        }
+        Ok(Self { location, scale })
+    }
+}
+
 impl Distribution for Cauchy {
+    type Value = f64;
+    type Params = CauchyParams;
+
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
         // Use inverse CDF method
@@ -85,8 +105,13 @@ impl Distribution for Cauchy {
     }
 
     #[inline]
-    fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new("Cauchy", [self.location, self.scale, 0.0, 0.0], 2, None)
+    fn dist_info(&self) -> Result<DistributionInfo<CauchyParams>, DistributionError> {
+        let parameters = CauchyParams::try_new(self.location, self.scale)?;
+        Ok(DistributionInfo {
+            type_name: "Cauchy",
+            parameters,
+            type_id: None,
+        })
     }
 
     #[inline]

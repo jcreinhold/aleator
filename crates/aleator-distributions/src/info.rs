@@ -40,54 +40,15 @@ pub mod type_ids {
 /// in MCMC hot paths. Uses stack-allocated arrays and static strings to
 /// eliminate all heap allocations.
 #[derive(Debug, Clone, Copy)] // Now Copy-able due to stack allocation
-pub struct DistributionInfo {
+pub struct DistributionInfo<P: Copy + Send + Sync> {
     /// Static type name for zero-allocation dispatch.
     /// Using &'static str eliminates String allocation overhead in hot paths.
     pub type_name: &'static str,
 
-    /// Fixed-size parameter array for stack-allocated storage.
-    /// Unused slots filled with 0.0 for deterministic behavior.
-    /// Array size of 4 covers all current distributions:
-    /// - Normal: [mean, std, _, _]
-    /// - Beta: [alpha, beta, _, _]
-    /// - Gamma: [shape, rate, _, _]
-    /// - Uniform: [min, max, _, _]
-    /// - Bernoulli: [p, _, _, _]
-    /// - Categorical: [count, _, _, _]
-    pub parameters: [f64; 4],
-
-    /// Number of valid parameters in the array.
-    /// Enables bounds checking and supports variable parameter counts.
-    pub param_count: u8,
+    /// Generic parameter storage.
+    pub parameters: P,
 
     /// Optional type ID for O(1) dispatch instead of string comparison.
     /// None means fallback to string comparison for backward compatibility.
     pub type_id: Option<u8>,
-}
-
-impl DistributionInfo {
-    /// Creates new distribution info with stack-allocated parameters.
-    ///
-    /// # Arguments
-    /// * `type_name` - Static string for the distribution type
-    /// * `parameters` - Parameter array (unused slots set to 0.0)
-    /// * `param_count` - Number of valid parameters
-    /// * `type_id` - Optional type ID for faster dispatch
-    #[inline]
-    pub const fn new(type_name: &'static str, parameters: [f64; 4], param_count: u8, type_id: Option<u8>) -> Self {
-        Self {
-            type_name,
-            parameters,
-            param_count,
-            type_id,
-        }
-    }
-
-    /// Gets the valid parameters as a slice.
-    ///
-    /// Returns only the first `param_count` elements of the parameter array.
-    #[inline]
-    pub fn params(&self) -> Option<&[f64]> {
-        self.parameters.get(..self.param_count as usize)
-    }
 }

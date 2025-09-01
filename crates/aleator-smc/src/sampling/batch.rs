@@ -12,8 +12,10 @@ use crate::{
     particles::weights::{effective_sample_size, normalize_log_weights, should_resample},
     resampling::tracker::AncestorTracker,
 };
+use aleator_address::Address;
 use aleator_distributions::sampling::new_rng_seeded;
 use aleator_model::ContextError;
+use fxhash::FxHashMap;
 use std::thread;
 use std::time::Instant;
 use tracing::{info, trace, warn};
@@ -310,6 +312,7 @@ impl SMC {
                                                 trace: ctx.clone_trace(),
                                                 log_weight: obs_log_lik,
                                                 value,
+                                                name_to_addresses: ctx.name_to_addresses().clone(),
                                             }));
                                         }
                                         Err(e) => {
@@ -392,6 +395,7 @@ impl SMC {
                             trace: ctx.clone_trace(),
                             log_weight: obs_log_lik,
                             value,
+                            name_to_addresses: ctx.name_to_addresses().clone(),
                         });
                     }
                     Err(e) => {
@@ -442,12 +446,14 @@ impl SMC {
             let mut traces = Vec::with_capacity(particles.len());
             let mut values = Vec::with_capacity(particles.len());
             let mut log_weights = Vec::with_capacity(particles.len());
+            let mut name_maps = Vec::with_capacity(particles.len());
 
             for i in 0..particles.len() {
                 if let Some(p) = particles.get(i) {
                     traces.push(p.trace);
                     values.push(p.value);
                     log_weights.push(p.log_weight);
+                    name_maps.push(p.name_to_addresses);
                 }
             }
 
@@ -456,7 +462,15 @@ impl SMC {
             let chunk_size = n_particles.div_ceil(num_threads);
 
             let results = thread::scope(
-                |s| -> Result<Vec<(crate::particles::storage::SMCTrace, f64, T)>, SMCError> {
+                |s| -> Result<
+                    Vec<(
+                        crate::particles::storage::SMCTrace,
+                        f64,
+                        T,
+                        FxHashMap<String, Vec<Address>>,
+                    )>,
+                    SMCError,
+                > {
                     let handles: Vec<_> = (0..num_threads)
                         .map(|thread_id| {
                             let start = thread_id.saturating_mul(chunk_size);
@@ -470,20 +484,25 @@ impl SMC {
                             let thread_values = values.get(start..end).map(<[T]>::to_vec).unwrap_or_default();
                             let thread_log_weights =
                                 log_weights.get(start..end).map(<[f64]>::to_vec).unwrap_or_default();
+                            let thread_name_maps = name_maps
+                                .get(start..end)
+                                .map(<[FxHashMap<String, Vec<Address>>]>::to_vec)
+                                .unwrap_or_default();
                             let program_ref = &program;
                             let observation_ref = observation;
 
                             s.spawn(move || {
                                 let mut thread_results = Vec::with_capacity(end.saturating_sub(start));
 
-                                for ((trace, old_value), old_weight) in thread_traces
+                                for (((trace, old_value), old_weight), name_map) in thread_traces
                                     .into_iter()
                                     .zip(thread_values.into_iter())
                                     .zip(thread_log_weights.into_iter())
+                                    .zip(thread_name_maps.into_iter())
                                 {
                                     // Create SMCContext with replay trace
                                     let mut ctx = SMCContext::new();
-                                    ctx.set_replay_trace(trace);
+                                    ctx.set_replay_trace_for_time(trace, time);
 
                                     // Reset observation likelihood to track only new observation
                                     ctx.reset_observation_likelihood();
@@ -494,11 +513,27 @@ impl SMC {
                                             let obs_log_lik = ctx.observation_log_likelihood();
                                             let new_log_weight = old_weight + obs_log_lik;
 
-                                            thread_results.push((ctx.clone_trace(), new_log_weight, new_value));
+                                            // Merge old name map with any new names from this step
+                                            let mut merged_names = name_map.clone();
+                                            for (name, addrs) in ctx.name_to_addresses() {
+                                                merged_names.entry(name.clone()).or_insert_with(Vec::new).extend(addrs);
+                                            }
+
+                                            thread_results.push((
+                                                ctx.clone_trace(),
+                                                new_log_weight,
+                                                new_value,
+                                                merged_names,
+                                            ));
                                         }
                                         Err(e) => {
                                             warn!("Particle failed to advance: {}", e);
-                                            thread_results.push((ctx.clone_trace(), f64::NEG_INFINITY, old_value));
+                                            thread_results.push((
+                                                ctx.clone_trace(),
+                                                f64::NEG_INFINITY,
+                                                old_value,
+                                                name_map,
+                                            ));
                                         }
                                     }
                                 }
@@ -522,11 +557,12 @@ impl SMC {
 
             // Update particles
             particles.clear();
-            for (trace, log_weight, value) in results {
+            for (trace, log_weight, value, name_to_addresses) in results {
                 particles.push(Particle {
                     trace,
                     log_weight,
                     value,
+                    name_to_addresses,
                 });
             }
         } else {
@@ -537,7 +573,7 @@ impl SMC {
                 if let Some(p) = particles.get(i) {
                     // Create SMCContext with replay trace
                     let mut ctx = SMCContext::new();
-                    ctx.set_replay_trace(p.trace.clone());
+                    ctx.set_replay_trace_for_time(p.trace.clone(), time);
                     ctx.reset_observation_likelihood();
 
                     match program(&mut ctx, observation, Some(&p.value), time) {
@@ -546,10 +582,17 @@ impl SMC {
                             let obs_log_lik = ctx.observation_log_likelihood();
                             let new_log_weight = p.log_weight + obs_log_lik;
 
+                            // Merge old name map with any new names from this step
+                            let mut merged_names = p.name_to_addresses.clone();
+                            for (name, addrs) in ctx.name_to_addresses() {
+                                merged_names.entry(name.clone()).or_insert_with(Vec::new).extend(addrs);
+                            }
+
                             new_particles.push(Particle {
                                 trace: ctx.clone_trace(),
                                 log_weight: new_log_weight,
                                 value: new_value,
+                                name_to_addresses: merged_names,
                             });
                         }
                         Err(e) => {
@@ -558,6 +601,7 @@ impl SMC {
                                 trace: p.trace.clone(),
                                 log_weight: f64::NEG_INFINITY,
                                 value: p.value.clone(),
+                                name_to_addresses: p.name_to_addresses.clone(),
                             });
                         }
                     }

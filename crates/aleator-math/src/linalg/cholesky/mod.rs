@@ -16,6 +16,11 @@
 //! Covariance matrices are updated frequently in statistical algorithms. In-place
 //! decomposition reuses memory, avoiding allocation in the hot path.
 
+mod rank1;
+pub use rank1::{
+    cholesky_rank1_downdate, cholesky_rank1_downdate_packed, cholesky_rank1_update, cholesky_rank1_update_packed,
+};
+
 use tracing::{instrument, trace, warn};
 
 /// Get packed index for lower triangular storage.

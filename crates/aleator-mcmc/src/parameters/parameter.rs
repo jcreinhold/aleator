@@ -3,7 +3,6 @@
 //! This module provides parameter state tracking and intelligent initialization
 //! for Random Scan Metropolis-Hastings and adaptive algorithms.
 
-use crate::distributions::compact::CompactDistribution;
 use crate::parameters::types::SampleSite;
 use aleator_address::Address;
 use tracing::{debug, trace};
@@ -59,8 +58,6 @@ impl ParameterState {
 pub struct ParameterInfo {
     /// Address of this parameter in the trace
     pub address: Address,
-    /// Compact distribution for proposals (24 bytes, cache-friendly)
-    pub distribution: CompactDistribution,
     /// Step size for proposals (fixed after intelligent initialization)
     pub step_size: f64,
     /// Number of accepted proposals (for diagnostics)
@@ -135,7 +132,6 @@ impl ParameterInfo {
 
         Self {
             address: site.address,
-            distribution: site.distribution,
             step_size,
             accepts: 0,
             proposals: 0,
@@ -169,12 +165,25 @@ impl ParameterInfo {
 
         let rate = self.acceptance_rate();
 
-        // Simple multiplicative rule: increase if too high, decrease if too low
-        if rate < self.state.target_accept {
-            self.step_size *= 0.95; // Decrease step size → higher acceptance
+        // More aggressive adaptation for better convergence
+        // Use larger adjustments when far from target, smaller when close
+        let distance_from_target = (rate - self.state.target_accept).abs();
+        let adjustment_rate = if distance_from_target > 0.2 {
+            // Far from target: aggressive 10% adjustments
+            if rate < self.state.target_accept {
+                0.9 // Decrease step size → higher acceptance
+            } else {
+                1.1 // Increase step size → lower acceptance
+            }
+        } else if distance_from_target > 0.1 {
+            // Moderate distance: 5% adjustments
+            if rate < self.state.target_accept { 0.95 } else { 1.05 }
         } else {
-            self.step_size *= 1.05; // Increase step size → lower acceptance
-        }
+            // Close to target: fine-tune with 2% adjustments
+            if rate < self.state.target_accept { 0.98 } else { 1.02 }
+        };
+
+        self.step_size *= adjustment_rate;
 
         // Conservative bounds to prevent extreme values
         self.step_size = self.step_size.clamp(

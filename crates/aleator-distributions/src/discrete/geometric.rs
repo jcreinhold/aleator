@@ -1,6 +1,6 @@
 #![allow(clippy::arithmetic_side_effects)]
 
-use crate::{Distribution, DistributionError, DistributionInfo};
+use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
 
 /// Geometric distribution.
 ///
@@ -70,7 +70,26 @@ impl Geometric {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct GeometricParams {
+    pub p: f64,
+}
+
+impl GeometricParams {
+    pub fn try_new(p: f64) -> Result<Self, DistributionError> {
+        if p <= 0.0 || p > 1.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Probability must be in (0, 1], got {p}"
+            )));
+        }
+        Ok(Self { p })
+    }
+}
+
 impl Distribution for Geometric {
+    type Value = f64;
+    type Params = GeometricParams;
+
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
         // Use inverse CDF method
@@ -92,8 +111,13 @@ impl Distribution for Geometric {
     }
 
     #[inline]
-    fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new("Geometric", [self.p, 0.0, 0.0, 0.0], 1, None)
+    fn dist_info(&self) -> Result<DistributionInfo<Self::Params>, DistributionError> {
+        let parameters = GeometricParams::try_new(self.p)?;
+        Ok(DistributionInfo {
+            type_name: "Geometric",
+            parameters,
+            type_id: Some(type_ids::GEOMETRIC),
+        })
     }
 
     #[inline]

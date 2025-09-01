@@ -1453,8 +1453,8 @@ mod tests {
         type Output = ();
 
         fn run(&self, ctx: &mut GradientContext) -> Result<(), ContextError> {
-            let mu = ctx.sample("mu", &normal(self.prior_mean, self.prior_std))?;
-            ctx.observe("obs", &normal(mu, self.obs_std), self.observation)?;
+            let mu = ctx.sample(&normal(self.prior_mean, self.prior_std))?;
+            ctx.observe(&normal(mu, self.obs_std), self.observation)?;
             Ok(())
         }
     }

@@ -386,7 +386,7 @@ impl GradientComputer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aleator_model::{ContextError, Program};
+    use aleator_model::{Context, ContextError, Program};
 
     // Simple test program
     struct TestModel;
@@ -398,7 +398,7 @@ mod tests {
             use crate::api::distributions::normal;
 
             // Simple model: x ~ Normal(0, 1)
-            let _x = ctx.sample("x", &normal(0.0, 1.0))?;
+            let _x = ctx.sample(&normal(0.0, 1.0))?;
             // Return a fixed value - the actual return value doesn't matter for gradient tests
             Ok(0.0)
         }

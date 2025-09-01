@@ -30,7 +30,7 @@ fn test_distribution_properties<D>(
     rng: &mut fastrand::Rng,
     seed: u64,
 ) where
-    D: Distribution,
+    D: Distribution<Value = f64>,
 {
     // Sample many values
     let n_samples = RECOMMENDED_SAMPLES_STATISTICAL;

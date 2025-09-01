@@ -112,7 +112,26 @@ impl Bernoulli {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct BernoulliParams {
+    pub p: f64,
+}
+
+impl BernoulliParams {
+    pub fn try_new(p: f64) -> Result<Self, DistributionError> {
+        if !(0.0..=1.0).contains(&p) {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Probability must be in [0, 1], got {p}"
+            )));
+        }
+        Ok(Self { p })
+    }
+}
+
 impl Distribution for Bernoulli {
+    type Value = f64;
+    type Params = BernoulliParams;
+
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
         // More efficient than generating a uniform and comparing
@@ -134,8 +153,13 @@ impl Distribution for Bernoulli {
     }
 
     #[inline]
-    fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new("Bernoulli", [self.p, 0.0, 0.0, 0.0], 1, Some(type_ids::BERNOULLI))
+    fn dist_info(&self) -> Result<DistributionInfo<Self::Params>, DistributionError> {
+        let parameters = BernoulliParams::try_new(self.p)?;
+        Ok(DistributionInfo {
+            type_name: "Bernoulli",
+            parameters,
+            type_id: Some(type_ids::BERNOULLI),
+        })
     }
 
     #[inline]

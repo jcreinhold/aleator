@@ -236,7 +236,7 @@ impl ExecutionTrace {
     /// This maintains compatibility with the existing API while internally
     /// using the optimized storage.
     #[inline]
-    pub fn get(&self, address: &Address) -> Option<SampleSite> {
+    pub(crate) fn get(&self, address: Address) -> Option<SampleSite> {
         self.get_parameter(address)
             .map(|(addr, value, log_prob, compact_dist)| SampleSite {
                 address: *addr,
@@ -253,17 +253,17 @@ impl ExecutionTrace {
     /// - First 32 parameters: O(1) linear scan (all in L1 cache)
     /// - Beyond 32: O(1) hash lookup then direct access
     #[inline]
-    fn get_parameter(&self, address: &Address) -> Option<&(Address, f64, f64, CompactDistribution)> {
+    fn get_parameter(&self, address: Address) -> Option<&(Address, f64, f64, CompactDistribution)> {
         // Fast path: linear scan for first 32 (likely to find it)
         for param in self.parameters.iter().take(INLINE_PARAM_CAPACITY) {
-            if &param.0 == address {
+            if param.0 == address {
                 return Some(param);
             }
         }
 
         // Slow path: use index for parameters beyond 32
         if let Some(ref index) = self.parameter_index
-            && let Some(&idx) = index.get(address)
+            && let Some(&idx) = index.get(&address)
         {
             return self.parameters.get(idx);
         }
@@ -279,11 +279,16 @@ impl ExecutionTrace {
     /// # Errors
     /// Returns `ContextError::TraceUpdateFailed` if the parameter was not found.
     #[inline]
-    pub fn update_value(&mut self, address: &Address, new_value: f64, new_log_prob: f64) -> Result<(), ContextError> {
+    pub(crate) fn update_value(
+        &mut self,
+        address: Address,
+        new_value: f64,
+        new_log_prob: f64,
+    ) -> Result<(), ContextError> {
         aleator_tracy::profile_zone!("trace_update", {
             // Fast path: linear scan for first 32 (usually finds it)
             for (a, v, lp, _) in self.parameters.iter_mut().take(INLINE_PARAM_CAPACITY) {
-                if a == address {
+                if a == &address {
                     self.total_log_prob += new_log_prob - *lp;
                     *v = new_value;
                     *lp = new_log_prob;
@@ -293,7 +298,7 @@ impl ExecutionTrace {
 
             // Slow path: use index for parameters beyond 32
             if let Some(ref index) = self.parameter_index
-                && let Some(&idx) = index.get(address)
+                && let Some(&idx) = index.get(&address)
             {
                 // Safe to index because idx comes from our own index map
                 if let Some((_, v, lp, _)) = self.parameters.get_mut(idx) {
@@ -380,7 +385,7 @@ impl ExecutionTrace {
     /// Captures the minimal state needed to restore a parameter to its
     /// pre-proposal value, enabling efficient accept/reject decisions.
     #[inline]
-    pub fn create_proposal_delta(&self, address: &Address) -> Option<ProposalDelta> {
+    pub(crate) fn create_proposal_delta(&self, address: Address) -> Option<ProposalDelta> {
         aleator_tracy::profile_zone!("delta_create", {
             self.get_parameter(address).map(|(addr, value, log_prob, _)| {
                 trace!(
@@ -416,7 +421,7 @@ impl ExecutionTrace {
         new_value: f64,
         new_log_prob: f64,
     ) -> Result<(), ContextError> {
-        self.update_value(&delta.address, new_value, new_log_prob)
+        self.update_value(delta.address, new_value, new_log_prob)
     }
 
     /// Rollback a proposal using saved delta.
@@ -428,7 +433,7 @@ impl ExecutionTrace {
     /// Returns `ContextError::TraceRollbackFailed` if the parameter was not found.
     #[inline]
     pub fn rollback_proposal(&mut self, delta: &ProposalDelta) -> Result<(), ContextError> {
-        self.update_value(&delta.address, delta.old_value, delta.old_log_prob)?;
+        self.update_value(delta.address, delta.old_value, delta.old_log_prob)?;
         // Restore exact total (handles floating-point errors)
         self.total_log_prob = delta.old_total_log_prob;
         Ok(())
@@ -453,15 +458,6 @@ impl ExecutionTrace {
     #[inline]
     pub fn update_total_log_prob_delta(&mut self, delta: f64) {
         self.total_log_prob += delta;
-    }
-
-    /// Get the compact distribution for a parameter.
-    ///
-    /// This enables mathematically optimal MCMC proposals with full
-    /// access to distribution parameters while maintaining cache efficiency.
-    #[inline]
-    pub fn get_compact_distribution(&self, address: &Address) -> Option<CompactDistribution> {
-        self.get_parameter(address).map(|(_, _, _, compact_dist)| *compact_dist)
     }
 
     /// Get complete parameter information in a single lookup.
@@ -497,7 +493,7 @@ impl ExecutionTrace {
     #[inline]
     pub fn get_parameter_mcmc_info(
         &self,
-        address: &Address,
+        address: Address,
     ) -> Option<(SampleSite, CompactDistribution, ProposalDelta)> {
         aleator_tracy::profile_zone!("get_mcmc_info", {
             self.get_parameter(address)
@@ -613,11 +609,11 @@ impl IntoIterator for &ExecutionTrace {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use aleator_address::IntoAddress;
+    use aleator_address::{Address, SiteType};
 
-    fn make_site(address: &str, value: f64, log_prob: f64, is_observed: bool) -> SampleSite {
+    fn make_site(address: Address, value: f64, log_prob: f64, is_observed: bool) -> SampleSite {
         SampleSite {
-            address: address.into_address(),
+            address,
             value,
             log_prob,
             distribution: CompactDistribution::normal(0.0, 1.0), // Default normal for tests
@@ -629,9 +625,11 @@ mod tests {
     fn test_parameter_storage() {
         let mut trace = ExecutionTrace::new();
 
-        // Add parameters
-        trace.add(make_site("theta", 0.5, -1.2, false));
-        trace.add(make_site("mu", 1.0, -2.0, false));
+        // Add parameters using encoded addresses
+        let theta_addr = Address::encode(SiteType::Sample, 1, 0); // Normal distribution type_id=1
+        let mu_addr = Address::encode(SiteType::Sample, 1, 1);
+        trace.add(make_site(theta_addr, 0.5, -1.2, false));
+        trace.add(make_site(mu_addr, 1.0, -2.0, false));
 
         // Check storage
         assert_eq!(trace.len(), 2);
@@ -639,7 +637,7 @@ mod tests {
         assert_eq!(trace.observed_count, 0);
 
         // Check retrieval
-        let theta = trace.get(&"theta".into_address()).unwrap();
+        let theta = trace.get(theta_addr).unwrap();
         assert!((theta.value - 0.5).abs() < f64::EPSILON);
         assert!((theta.log_prob + 1.2).abs() < f64::EPSILON);
     }
@@ -648,9 +646,11 @@ mod tests {
     fn test_observation_handling() {
         let mut trace = ExecutionTrace::new();
 
-        // Add observations
-        trace.add(make_site("obs1", 1.0, -0.5, true));
-        trace.add(make_site("obs2", 0.0, -0.9, true));
+        // Add observations using encoded addresses
+        let obs1_addr = Address::encode(SiteType::Observe, 1, 0);
+        let obs2_addr = Address::encode(SiteType::Observe, 1, 1);
+        trace.add(make_site(obs1_addr, 1.0, -0.5, true));
+        trace.add(make_site(obs2_addr, 0.0, -0.9, true));
 
         // Check they contribute to log prob but aren't stored
         assert_eq!(trace.observed_count, 2);
@@ -658,21 +658,22 @@ mod tests {
         assert!((trace.total_log_prob() + 1.4).abs() < f64::EPSILON);
 
         // Observations not retrievable
-        assert!(trace.get(&"obs1".into_address()).is_none());
+        assert!(trace.get(obs1_addr).is_none());
     }
 
     #[test]
     fn test_parameter_updates() {
         let mut trace = ExecutionTrace::new();
 
-        // Add parameter
-        trace.add(make_site("param", 1.0, -2.0, false));
+        // Add parameter using encoded address
+        let param_addr = Address::encode(SiteType::Sample, 1, 0);
+        trace.add(make_site(param_addr, 1.0, -2.0, false));
 
         // Update it
-        trace.update_value(&"param".into_address(), 2.0, -3.0).unwrap();
+        trace.update_value(param_addr, 2.0, -3.0).unwrap();
 
         // Check update
-        let param = trace.get(&"param".into_address()).unwrap();
+        let param = trace.get(param_addr).unwrap();
         assert!((param.value - 2.0).abs() < f64::EPSILON);
         assert!((param.log_prob + 3.0).abs() < f64::EPSILON);
         assert!((trace.total_log_prob() + 3.0).abs() < f64::EPSILON);
@@ -682,38 +683,124 @@ mod tests {
     fn test_inline_capacity_overflow() {
         let mut trace = ExecutionTrace::new();
 
-        // Add more than INLINE_PARAM_CAPACITY parameters
-        for i in 0..40 {
-            trace.add(make_site(&format!("param_{i}"), f64::from(i), -f64::from(i), false));
+        // Add more than INLINE_PARAM_CAPACITY parameters using encoded addresses
+        let mut addresses = Vec::new();
+        for i in 0usize..40 {
+            let addr = Address::encode(SiteType::Sample, 1, i);
+            addresses.push(addr);
+            trace.add(make_site(addr, i as f64, -(i as f64), false));
         }
 
         // Check index was built
         assert!(trace.parameter_index.is_some());
 
         // Check all parameters are retrievable
-        for i in 0..40 {
-            let param = trace.get(&format!("param_{i}").into_address()).unwrap();
-            assert!((param.value - f64::from(i)).abs() < f64::EPSILON);
+        for (i, address) in addresses.iter().enumerate().take(40) {
+            let param = trace.get(*address).unwrap();
+            assert!((param.value - (i as f64)).abs() < f64::EPSILON);
         }
     }
 
     #[test]
     fn test_proposal_delta() {
         let mut trace = ExecutionTrace::new();
-        trace.add(make_site("x", 1.0, -2.0, false));
+        let x_addr = Address::encode(SiteType::Sample, 1, 0);
+        trace.add(make_site(x_addr, 1.0, -2.0, false));
 
         // Create delta
-        let delta = trace.create_proposal_delta(&"x".into_address()).unwrap();
+        let delta = trace.create_proposal_delta(x_addr).unwrap();
         assert!((delta.old_value - 1.0).abs() < f64::EPSILON);
         assert!((delta.old_log_prob + 2.0).abs() < f64::EPSILON);
 
         // Apply proposal
         trace.apply_proposal(&delta, 2.0, -3.0).unwrap();
-        assert!((trace.get(&"x".into_address()).unwrap().value - 2.0).abs() < f64::EPSILON);
+        assert!((trace.get(x_addr).unwrap().value - 2.0).abs() < f64::EPSILON);
 
         // Rollback
         trace.rollback_proposal(&delta).unwrap();
-        assert!((trace.get(&"x".into_address()).unwrap().value - 1.0).abs() < f64::EPSILON);
+        assert!((trace.get(x_addr).unwrap().value - 1.0).abs() < f64::EPSILON);
         assert!((trace.total_log_prob() + 2.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn test_sites_retrieval_mimics_warmup() {
+        // This test mimics the warmup module's extract_parameters pattern
+        let mut trace = ExecutionTrace::new();
+
+        // Add a mix of parameters and observations
+        let param1_addr = Address::encode(SiteType::Sample, 1, 0);
+        let param2_addr = Address::encode(SiteType::Sample, 2, 0); // Beta type_id=2
+        let obs_addr = Address::encode(SiteType::Observe, 1, 0);
+
+        trace.add(make_site(param1_addr, 0.5, -1.0, false));
+        trace.add(make_site(param2_addr, 0.7, -1.5, false));
+        trace.add(make_site(obs_addr, 1.0, -0.5, true));
+
+        // Step 1: Get sites and filter for parameters (mimics warmup.rs:76-80)
+        let sites = trace.sites();
+        let parameter_addresses: Vec<Address> = sites
+            .into_iter()
+            .filter(|site| !site.is_observed)
+            .map(|site| site.address)
+            .collect();
+
+        assert_eq!(parameter_addresses.len(), 2, "Should have 2 parameters");
+
+        // Step 2: Try to retrieve each parameter (mimics warmup.rs:289-292)
+        for addr in &parameter_addresses {
+            let site = trace.get(*addr);
+            assert!(site.is_some(), "Parameter at address {addr:?} should be retrievable");
+        }
+    }
+
+    #[test]
+    fn test_clone_preserves_parameters() {
+        // Test that cloning a trace preserves parameter accessibility
+        let mut trace = ExecutionTrace::new();
+
+        let param_addr = Address::encode(SiteType::Sample, 1, 0);
+        trace.add(make_site(param_addr, 1.5, -2.5, false));
+
+        let cloned = trace.clone();
+
+        // Original should still have the parameter
+        assert!(trace.get(param_addr).is_some());
+
+        // Clone should also have the parameter
+        assert!(cloned.get(param_addr).is_some());
+
+        // Values should match
+        let orig_site = trace.get(param_addr).unwrap();
+        let cloned_site = cloned.get(param_addr).unwrap();
+        assert!((orig_site.value - cloned_site.value).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn test_mixed_parameter_observation_order() {
+        // Test interleaved parameters and observations
+        let mut trace = ExecutionTrace::new();
+
+        let param1 = Address::encode(SiteType::Sample, 1, 0);
+        let obs1 = Address::encode(SiteType::Observe, 1, 0);
+        let param2 = Address::encode(SiteType::Sample, 1, 1);
+        let obs2 = Address::encode(SiteType::Observe, 1, 1);
+
+        trace.add(make_site(param1, 0.5, -1.0, false));
+        trace.add(make_site(obs1, 1.0, -0.5, true));
+        trace.add(make_site(param2, 0.7, -1.5, false));
+        trace.add(make_site(obs2, 0.0, -0.3, true));
+
+        // Parameters should be retrievable
+        assert!(trace.get(param1).is_some());
+        assert!(trace.get(param2).is_some());
+
+        // Observations should not be retrievable
+        assert!(trace.get(obs1).is_none());
+        assert!(trace.get(obs2).is_none());
+
+        // sites() should only return parameters
+        let sites = trace.sites();
+        assert_eq!(sites.len(), 2);
+        assert!(sites.iter().all(|s| !s.is_observed));
     }
 }

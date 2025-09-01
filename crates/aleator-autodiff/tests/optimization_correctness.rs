@@ -23,8 +23,8 @@ impl Program<GradientContext> for MathModel {
     type Output = TrackedValue;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
-        let x = ctx.sample("x", &normal(0.0, 1.0))?;
-        let y = ctx.sample("y", &normal(0.0, 1.0))?;
+        let x = ctx.sample(&normal(0.0, 1.0))?;
+        let y = ctx.sample(&normal(0.0, 1.0))?;
 
         // Various operations
         let sum = x + y;
@@ -32,7 +32,7 @@ impl Program<GradientContext> for MathModel {
         let div = x / (y + TrackedValue::from(1.0)); // Avoid division by zero
 
         let result = sum + prod + div;
-        ctx.observe("obs", &normal(result, 1.0), 2.0)?;
+        ctx.observe(&normal(result, 1.0), 2.0)?;
 
         Ok(result)
     }
@@ -48,18 +48,18 @@ impl Program<GradientContext> for HierarchicalModel {
     type Output = TrackedValue;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
-        let mu_global = ctx.sample("mu_global", &normal(0.0, 1.0))?;
-        let log_tau = ctx.sample("log_tau", &normal(0.0, 1.0))?;
+        let mu_global = ctx.sample(&normal(0.0, 1.0))?;
+        let log_tau = ctx.sample(&normal(0.0, 1.0))?;
         let tau = log_tau.exp();
 
         let mut total_effect = TrackedValue::from(0.0);
 
         for i in 0..self.n_groups {
-            let group_effect = ctx.sample(("group", i), &normal(mu_global, TrackedValue::from(1.0) / tau))?;
+            let group_effect = ctx.sample(&normal(mu_global, TrackedValue::from(1.0) / tau))?;
             total_effect = total_effect + group_effect;
         }
 
-        ctx.observe("total_obs", &normal(total_effect, 1.0), 5.0)?;
+        ctx.observe(&normal(total_effect, 1.0), 5.0)?;
         Ok(total_effect)
     }
 }
@@ -72,18 +72,18 @@ impl Program<GradientContext> for SharedComputationModel {
     type Output = TrackedValue;
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
-        let a = ctx.sample("a", &normal(0.0, 1.0))?;
-        let b = ctx.sample("b", &normal(0.0, 1.0))?;
+        let a = ctx.sample(&normal(0.0, 1.0))?;
+        let b = ctx.sample(&normal(0.0, 1.0))?;
 
         // Shared computation: a + b appears multiple times
         let shared = a + b;
 
-        let x = ctx.sample("x", &normal(shared, 1.0))?;
-        let y = ctx.sample("y", &normal(shared, 1.0))?;
-        let z = ctx.sample("z", &normal(shared, 1.0))?;
+        let x = ctx.sample(&normal(shared, 1.0))?;
+        let y = ctx.sample(&normal(shared, 1.0))?;
+        let z = ctx.sample(&normal(shared, 1.0))?;
 
         let result = x + y + z;
-        ctx.observe("obs", &normal(result, 1.0), 3.0)?;
+        ctx.observe(&normal(result, 1.0), 3.0)?;
 
         Ok(result)
     }

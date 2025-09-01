@@ -3,12 +3,14 @@
 ## Definition
 
 A Statistical Expression Graph (SEG) is a directed acyclic graph where:
+
 - Each node is an expression that evaluates to a scalar value
 - Expressions include arithmetic operations, mathematical functions, and statistical operations
 - Statistical operations compute log densities, not samples
 - The graph represents both the computation and its derivative structure
 
 Formally: SEG = (E, D, P) where:
+
 - E: Set of expressions, E = E_det ∪ E_stat
   - E_det: Deterministic expressions (Add, Mul, Log, etc.)
   - E_stat: Statistical expressions (NormalLogPdf, RandomVariable, etc.)
@@ -18,21 +20,25 @@ Formally: SEG = (E, D, P) where:
 ## How SEG Differs from Related Concepts
 
 ### Stochastic Computation Graphs (Schulman et al., 2015)
+
 SCGs represent sampling operations. Their stochastic nodes sample values and require gradient estimators (REINFORCE, reparameterization).
 
 SEGs compute log densities. Our RandomVariable nodes declare distributions but don't sample. All gradients flow through standard automatic differentiation of log-pdf expressions.
 
 ### Factor Graphs
+
 Factor graphs represent factorizations of joint distributions. Nodes are random variables, edges are factors.
 
 SEGs mix deterministic computation with probability. `Add(x, y)` and `NormalLogPdf(z, x, y)` coexist. The graph computes log P(θ|data) and its gradient.
 
 ### Computation Graphs (TensorFlow, PyTorch)
+
 Computation graphs focus on tensor operations. Statistical operations are library functions, not first-class nodes.
 
 SEGs make statistical operations first-class expressions. The compiler recognizes and optimizes statistical patterns (conjugacy, marginalization).
 
 ### Probabilistic Program ASTs (Stan)
+
 Stan's AST represents program syntax. Optimization happens at the C++ level after code generation.
 
 SEGs support graph-level transformations. We identify conjugate pairs, marginalize discrete variables, and compress sufficient statistics before compilation.
@@ -47,7 +53,7 @@ enum Expr {
     Constant(f64),
     Parameter { index, constraint },
     Add, Mul, Log, // ...
-    
+
     // Statistical
     NormalLogPdf,        // log P(x|μ,σ)
     RandomVariable {     // Distribution declaration
@@ -61,6 +67,7 @@ enum Expr {
 ```
 
 The Graph structure maintains:
+
 - Expression storage (`expressions: FxHashMap<ExprId, Expr>`)
 - Input tracking (`inputs: FxHashMap<ExprId, Vec<ExprId>>`)
 - Dependency graphs (forward and backward)
@@ -114,6 +121,7 @@ LogProbAccumulation([e3, e4, e5, e6])
 ```
 
 The optimizer might:
+
 1. Compress x₁, x₂ to sufficient statistics (mean, variance)
 2. Identify conjugate structure if priors match
 3. Constant-fold any fixed parameters
@@ -124,11 +132,13 @@ The JIT compiler then generates code for log P(θ|data) and ∇log P(θ).
 ## Mathematical Properties
 
 SEGs preserve:
+
 - **Density correctness**: Transformations maintain log P(θ, data)
 - **Gradient correctness**: ∇log P flows through all operations
 - **Jacobian adjustments**: Parameter constraints include log|J| terms
 
 SEGs enable:
+
 - **Rao-Blackwellization**: Marginalize when possible
 - **Conjugate updates**: Recognize and exploit conjugacy
 - **Variance reduction**: Use sufficient statistics

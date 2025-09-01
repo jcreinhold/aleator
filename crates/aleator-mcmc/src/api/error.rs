@@ -8,7 +8,7 @@ use thiserror::Error;
 
 /// Error type for inference operations.
 #[derive(Debug, Error)]
-pub enum InferenceError {
+pub enum MCMCError {
     /// Context error during program execution.
     #[error("Context error: {0}")]
     Context(#[from] ContextError),
@@ -172,5 +172,236 @@ impl fmt::Display for ProgramExecutionError {
 impl std::error::Error for ProgramExecutionError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         Some(&*self.source)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::arithmetic_side_effects)]
+    #![allow(clippy::expect_used)]
+    #![allow(clippy::indexing_slicing)]
+    #![allow(clippy::panic)]
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    /// Test error display formatting
+    #[test]
+    fn test_error_display() {
+        // Test Configuration error
+        let err = MCMCError::Configuration("invalid chains".into());
+        assert!(err.to_string().contains("Invalid configuration"));
+        assert!(err.to_string().contains("invalid chains"));
+
+        // Test Algorithm error
+        let err = MCMCError::Algorithm("convergence failed".into());
+        assert!(err.to_string().contains("Inference error"));
+        assert!(err.to_string().contains("convergence failed"));
+
+        // Test NumericalInstability
+        let err = MCMCError::NumericalInstability("overflow detected");
+        assert!(err.to_string().contains("Numerical instability"));
+        assert!(err.to_string().contains("overflow detected"));
+
+        // Test InvalidStepSize
+        let err = MCMCError::InvalidStepSize(0.0);
+        assert!(err.to_string().contains("Invalid step size"));
+        assert!(err.to_string().contains('0'));
+        assert!(err.to_string().contains("must be positive"));
+
+        // Test InvalidChains
+        let err = MCMCError::InvalidChains(0);
+        assert!(err.to_string().contains("Invalid number of chains"));
+        assert!(err.to_string().contains('0'));
+
+        // Test InvalidSampleCount
+        let err = MCMCError::InvalidSampleCount;
+        assert!(err.to_string().contains("Invalid sample count"));
+
+        // Test InvalidThin
+        let err = MCMCError::InvalidThin(0);
+        assert!(err.to_string().contains("Invalid thin parameter"));
+        assert!(err.to_string().contains('0'));
+
+        // Test Diagnostics error
+        let err = MCMCError::Diagnostics("R-hat computation failed".into());
+        assert!(err.to_string().contains("Diagnostics error"));
+        assert!(err.to_string().contains("R-hat"));
+
+        // Test ThreadError
+        let err = MCMCError::ThreadError;
+        assert!(err.to_string().contains("Thread execution failed"));
+    }
+
+    /// Test `InvalidValueError`
+    #[test]
+    fn test_invalid_value_error() {
+        let err = InvalidValueError {
+            value: f64::NAN,
+            constraint: "must be finite",
+        };
+
+        let display = err.to_string();
+        assert!(display.contains("Invalid value"));
+        assert!(display.contains("NaN"));
+        assert!(display.contains("must be finite"));
+
+        // Test that it implements Error trait
+        let _: &dyn std::error::Error = &err;
+
+        // Test conversion to MCMCError
+        let mcmc_err = MCMCError::from(err);
+        assert!(matches!(mcmc_err, MCMCError::InvalidValue(_)));
+    }
+
+    /// Test `ChainMismatchError`
+    #[test]
+    fn test_chain_mismatch_error() {
+        let err = ChainMismatchError {
+            chain_index: 2,
+            chain_len: 50,
+            expected_len: 100,
+        };
+
+        let display = err.to_string();
+        assert!(display.contains("Chain 2"));
+        assert!(display.contains("different length"));
+        assert!(display.contains("50 vs 100"));
+
+        // Test that it implements Error trait
+        let _: &dyn std::error::Error = &err;
+
+        // Test conversion to MCMCError
+        let mcmc_err = MCMCError::from(err);
+        assert!(matches!(mcmc_err, MCMCError::ChainMismatch(_)));
+    }
+
+    /// Test `ParameterNotFoundError`
+    #[test]
+    fn test_parameter_not_found_error() {
+        let err = ParameterNotFoundError {
+            parameter: "theta".to_string(),
+            context: "in trace during proposal",
+        };
+
+        let display = err.to_string();
+        assert!(display.contains("Parameter theta"));
+        assert!(display.contains("not found"));
+        assert!(display.contains("in trace during proposal"));
+
+        // Test that it implements Error trait
+        let _: &dyn std::error::Error = &err;
+
+        // Test conversion to MCMCError
+        let mcmc_err = MCMCError::from(err);
+        assert!(matches!(mcmc_err, MCMCError::ParameterNotFound(_)));
+    }
+
+    /// Test `InvalidChainSampleError`
+    #[test]
+    fn test_invalid_chain_sample_error() {
+        let err = InvalidChainSampleError {
+            chain: 1,
+            sample: 42,
+            value: f64::INFINITY,
+        };
+
+        let display = err.to_string();
+        assert!(display.contains("Chain 1"));
+        assert!(display.contains("sample 42"));
+        assert!(display.contains("not finite"));
+        assert!(display.contains("inf"));
+
+        // Test that it implements Error trait
+        let _: &dyn std::error::Error = &err;
+
+        // Test conversion to MCMCError
+        let mcmc_err = MCMCError::from(err);
+        assert!(matches!(mcmc_err, MCMCError::InvalidChainSample(_)));
+    }
+
+    /// Test `ProgramExecutionError`
+    #[test]
+    fn test_program_execution_error() {
+        use std::error::Error;
+
+        // Create a source error
+        let source = ContextError::Custom("model failed".to_string());
+
+        let err = ProgramExecutionError {
+            context: "during warmup",
+            source: Box::new(source),
+        };
+
+        let display = err.to_string();
+        assert!(display.contains("during warmup"));
+        assert!(display.contains("model failed"));
+
+        // Test that source() method works via Error trait
+        let err_ref: &dyn Error = &err;
+        assert!(err_ref.source().is_some());
+
+        // Test that it implements Error trait
+        let _: &dyn std::error::Error = &err;
+
+        // Test conversion to MCMCError
+        let mcmc_err = MCMCError::from(err);
+        assert!(matches!(mcmc_err, MCMCError::ProgramExecution(_)));
+    }
+
+    /// Test `ContextError` conversion
+    #[test]
+    fn test_context_error_conversion() {
+        let ctx_err = ContextError::Custom("test error".to_string());
+        let mcmc_err = MCMCError::from(ctx_err);
+
+        assert!(matches!(mcmc_err, MCMCError::Context(_)));
+        assert!(mcmc_err.to_string().contains("Context error"));
+    }
+
+    /// Test `LinalgError` conversion
+    #[test]
+    fn test_linalg_error_conversion() {
+        let linalg_err = LinalgError::InvalidDimensions("dimension mismatch".into());
+        let mcmc_err = MCMCError::from(linalg_err);
+
+        assert!(matches!(mcmc_err, MCMCError::Linalg(_)));
+        assert!(mcmc_err.to_string().contains("Linear algebra error"));
+    }
+
+    /// Test error chaining with source
+    #[test]
+    fn test_error_chaining() {
+        let inner_err = ContextError::Custom("inner".to_string());
+        let prog_err = ProgramExecutionError {
+            context: "outer",
+            source: Box::new(inner_err),
+        };
+        let mcmc_err = MCMCError::from(prog_err);
+
+        // Check that we can access the chain
+        if let MCMCError::ProgramExecution(ref e) = mcmc_err {
+            assert_eq!(e.context, "outer");
+            assert!(e.source.to_string().contains("inner"));
+        } else {
+            panic!("Expected ProgramExecution variant");
+        }
+    }
+
+    /// Test Cow behavior for static vs owned strings
+    #[test]
+    fn test_cow_strings() {
+        // Static string
+        let err1 = MCMCError::Configuration("static error".into());
+        if let MCMCError::Configuration(cow) = err1 {
+            assert!(matches!(cow, Cow::Borrowed(_)));
+        }
+
+        // Owned string
+        let owned = format!("error {}", 42);
+        let err2 = MCMCError::Configuration(owned.into());
+        if let MCMCError::Configuration(cow) = err2 {
+            assert!(matches!(cow, Cow::Owned(_)));
+        }
     }
 }

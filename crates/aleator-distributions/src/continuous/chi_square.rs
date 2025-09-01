@@ -63,7 +63,31 @@ impl ChiSquare {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct ChiSquareParams {
+    pub df: u32,
+}
+
+impl ChiSquareParams {
+    /// Try to create a new chi-square distribution parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `df == 0`.
+    pub fn try_new(df: u32) -> Result<Self, DistributionError> {
+        if df == 0 {
+            return Err(DistributionError::InvalidParameter(
+                "Degrees of freedom must be positive".to_string(),
+            ));
+        }
+        Ok(Self { df })
+    }
+}
+
 impl Distribution for ChiSquare {
+    type Value = f64;
+    type Params = ChiSquareParams;
+
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
         self.gamma.sample(rng)
@@ -75,8 +99,13 @@ impl Distribution for ChiSquare {
     }
 
     #[inline]
-    fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new("ChiSquare", [f64::from(self.df), 0.0, 0.0, 0.0], 1, None)
+    fn dist_info(&self) -> Result<DistributionInfo<ChiSquareParams>, DistributionError> {
+        let parameters = ChiSquareParams { df: self.df };
+        Ok(DistributionInfo {
+            type_name: "ChiSquare",
+            parameters,
+            type_id: None,
+        })
     }
 
     #[inline]

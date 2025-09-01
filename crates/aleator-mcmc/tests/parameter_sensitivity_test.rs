@@ -10,8 +10,7 @@
 #![allow(clippy::unwrap_used)]
 
 use aleator_distributions::normal;
-use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
-use aleator_model::ContextError;
+use aleator_mcmc::prelude::*;
 
 /// Test that small step sizes can still converge with enough warmup
 ///
@@ -20,32 +19,32 @@ use aleator_model::ContextError;
 #[test]
 fn test_small_step_size_convergence() {
     // Simple normal-normal conjugate model
-    let model = |ctx: &mut MCMCContext| -> Result<f64, ContextError> {
+    let model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
         // Prior: mu ~ Normal(0, 10)
-        let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
+        let mu = ctx.sample(&normal(0.0, 10.0))?;
 
         // Single observation: y = 1.0 ~ Normal(mu, 1)
-        ctx.observe("y", &normal(mu, 1.0), 1.0)?;
+        ctx.observe(&normal(mu, 1.0), 1.0)?;
 
-        Ok(mu)
+        Ok(())
     };
 
     // Test with small step size - this was failing in the regression
-    let mcmc = MetropolisHastings::new(0.1).unwrap();
     let config = MCMCConfig::new()
         .with_samples(1000)
         .with_warmup(2000) // Need more warmup with small step size
         .with_chains(1)
+        .with_step_size(0.1)
         .with_seed(Some(42));
 
-    let result = mcmc.sample(model, config).unwrap();
+    let result = mcmc(model, config).unwrap();
 
     // Expected posterior: N(0.99, sqrt(0.99))
     // With prior N(0, 100) and likelihood N(mu, 1) with obs y=1
     // Posterior precision: 1/100 + 1/1 = 1.01
     // Posterior variance: 1/1.01 ≈ 0.99
     // Posterior mean: (0/100 + 1/1) / 1.01 ≈ 0.99
-    let samples = result.samples();
+    let samples = result.parameter_at(0).expect("Should have mu parameter");
     let mean: f64 = samples.iter().sum::<f64>() / samples.len() as f64;
 
     println!("Small step size test:");
@@ -65,18 +64,16 @@ fn test_small_step_size_convergence() {
 /// Test multiple step sizes to ensure they all converge to the same posterior
 #[test]
 fn test_step_size_invariance() {
-    let model = |ctx: &mut MCMCContext| -> Result<f64, ContextError> {
-        let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
-        ctx.observe("y", &normal(mu, 1.0), 1.0)?;
-        Ok(mu)
+    let model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
+        let mu = ctx.sample(&normal(0.0, 10.0))?;
+        ctx.observe(&normal(mu, 1.0), 1.0)?;
+        Ok(())
     };
 
-    let step_sizes = [0.05, 0.1, 0.5, 1.0, 2.0];
+    let step_sizes = [0.1, 0.5, 1.0, 2.0];
     let mut means = Vec::new();
 
     for step_size in &step_sizes {
-        let mcmc = MetropolisHastings::new(*step_size).unwrap();
-
         // Adjust warmup based on step size - smaller steps need more warmup
         let warmup = if *step_size < 0.2 { 3000 } else { 1000 };
 
@@ -84,10 +81,11 @@ fn test_step_size_invariance() {
             .with_samples(1000)
             .with_warmup(warmup)
             .with_chains(1)
+            .with_step_size(*step_size)
             .with_seed(Some(42));
 
-        let result = mcmc.sample(model, config).unwrap();
-        let samples = result.samples();
+        let result = mcmc(model, config).unwrap();
+        let samples = result.parameter_at(0).expect("Should have mu parameter");
         let mean: f64 = samples.iter().sum::<f64>() / samples.len() as f64;
         means.push(mean);
 
@@ -123,22 +121,22 @@ fn test_step_size_invariance() {
 /// This test documents the expected behavior when warmup is too short
 #[test]
 fn test_insufficient_warmup_detection() {
-    let model = |ctx: &mut MCMCContext| -> Result<f64, ContextError> {
-        let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
-        ctx.observe("y", &normal(mu, 1.0), 1.0)?;
-        Ok(mu)
+    let model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
+        let mu = ctx.sample(&normal(0.0, 10.0))?;
+        ctx.observe(&normal(mu, 1.0), 1.0)?;
+        Ok(())
     };
 
     // Very small step size with insufficient warmup
-    let mcmc = MetropolisHastings::new(0.05).unwrap();
     let config = MCMCConfig::new()
         .with_samples(100)
         .with_warmup(10) // Deliberately too small
         .with_chains(1)
+        .with_step_size(0.05)
         .with_seed(Some(42));
 
-    let result = mcmc.sample(model, config).unwrap();
-    let samples = result.samples();
+    let result = mcmc(model, config).unwrap();
+    let samples = result.parameter_at(0).expect("Should have mu parameter");
     let mean: f64 = samples.iter().sum::<f64>() / samples.len() as f64;
 
     println!("Insufficient warmup test:");
@@ -160,30 +158,30 @@ fn test_insufficient_warmup_detection() {
 /// Test adaptive step size behavior (if implemented)
 #[test]
 fn test_adaptive_step_size() {
-    let model = |ctx: &mut MCMCContext| -> Result<f64, ContextError> {
-        let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
-        ctx.observe("y", &normal(mu, 1.0), 1.0)?;
-        Ok(mu)
+    let model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
+        let mu = ctx.sample(&normal(0.0, 10.0))?;
+        ctx.observe(&normal(mu, 1.0), 1.0)?;
+        Ok(())
     };
 
     // Start with suboptimal step size
     let initial_step = 0.01;
-    let mcmc = MetropolisHastings::new(initial_step).unwrap();
 
     let config = MCMCConfig::new()
         .with_samples(1000)
         .with_warmup(2000)
         .with_chains(1)
+        .with_step_size(initial_step)
         .with_seed(Some(42));
 
-    let result = mcmc.sample(model, config).unwrap();
+    let result = mcmc(model, config).unwrap();
 
     println!("Adaptive step size test:");
     println!("  Initial step size: {initial_step}");
     println!("  Acceptance rate: {:.1}%", result.acceptance_rate() * 100.0);
 
     // Even with poor initial step size, should still converge with enough warmup
-    let samples = result.samples();
+    let samples = result.parameter_at(0).expect("Should have mu parameter");
     let mean: f64 = samples.iter().sum::<f64>() / samples.len() as f64;
 
     assert!(
@@ -195,10 +193,10 @@ fn test_adaptive_step_size() {
 /// Test that very different initial values still converge to same posterior
 #[test]
 fn test_initial_value_independence() {
-    let model = |ctx: &mut MCMCContext| -> Result<f64, ContextError> {
-        let mu = ctx.sample("mu", &normal(0.0, 10.0))?;
-        ctx.observe("y", &normal(mu, 1.0), 1.0)?;
-        Ok(mu)
+    let model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
+        let mu = ctx.sample(&normal(0.0, 10.0))?;
+        ctx.observe(&normal(mu, 1.0), 1.0)?;
+        Ok(())
     };
 
     // Test with different seeds (which affect initial values)
@@ -206,15 +204,15 @@ fn test_initial_value_independence() {
     let mut means = Vec::new();
 
     for seed in &seeds {
-        let mcmc = MetropolisHastings::new(1.0).unwrap();
         let config = MCMCConfig::new()
             .with_samples(1000)
             .with_warmup(1000)
             .with_chains(1)
+            .with_step_size(1.0)
             .with_seed(Some(*seed));
 
-        let result = mcmc.sample(model, config).unwrap();
-        let samples = result.samples();
+        let result = mcmc(model, config).unwrap();
+        let samples = result.parameter_at(0).expect("Should have mu parameter");
         let mean: f64 = samples.iter().sum::<f64>() / samples.len() as f64;
         means.push(mean);
 

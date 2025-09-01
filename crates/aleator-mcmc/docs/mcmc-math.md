@@ -138,10 +138,10 @@ User Model → MCMCContext → ExecutionTrace → MetropolisHastings
 1. **Model Definition** (`user code`)
 
    ```rust
-   |ctx: &mut MCMCContext| -> Result<f64, _> {
-       let theta = ctx.sample("theta", &beta(2.0, 2.0))?;
-       ctx.observe("obs", &bernoulli(theta), 1.0)?;
-       Ok(theta)
+   |ctx: &mut MCMCContext| -> Result<(), ContextError> {
+       let theta = ctx.sample(&beta(2.0, 2.0))?;
+       ctx.observe(&bernoulli(theta), 1.0)?;
+       Ok(())
    }
    ```
 

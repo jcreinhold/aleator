@@ -81,7 +81,32 @@ impl Beta {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct BetaParams {
+    pub alpha: f64,
+    pub beta: f64,
+}
+
+impl BetaParams {
+    pub fn try_new(alpha: f64, beta: f64) -> Result<Self, DistributionError> {
+        if alpha <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Alpha must be positive, got {alpha}"
+            )));
+        }
+        if beta <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Beta must be positive, got {beta}"
+            )));
+        }
+        Ok(Self { alpha, beta })
+    }
+}
+
 impl Distribution for Beta {
+    type Value = f64;
+    type Params = BetaParams;
+
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
         crate::sampling::beta_with_rng(self.alpha, self.beta, rng)
@@ -100,8 +125,13 @@ impl Distribution for Beta {
     }
 
     #[inline]
-    fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new("Beta", [self.alpha, self.beta, 0.0, 0.0], 2, Some(type_ids::BETA))
+    fn dist_info(&self) -> Result<DistributionInfo<Self::Params>, DistributionError> {
+        let parameters = BetaParams::try_new(self.alpha, self.beta)?;
+        Ok(DistributionInfo {
+            type_name: "Beta",
+            parameters,
+            type_id: Some(type_ids::BETA),
+        })
     }
 
     #[inline]

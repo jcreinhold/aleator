@@ -23,22 +23,32 @@ pub use values::TrackedValue;
 // Internal items (ExecutionMode, GradientEngine, ForwardModeAlgorithm, ReverseModeAlgorithm)
 // are not exposed - users interact only through GradientComputer
 
-// Re-export continuous distribution types
+// Re-export implemented distribution types
 pub use distributions::{
-    Beta, Cauchy, ChiSquare, Exponential, FDistribution, Gamma, HalfCauchy, InverseGamma, Laplace, Logistic, Lognormal,
-    Normal, StudentT, Uniform, Weibull,
+    Bernoulli,
+    Beta,
+    DiscreteUniform,
+    Exponential,
+    Gamma,
+    Normal,
+    Poisson, // discrete
+    Uniform, // continuous
 };
 
-// Re-export continuous distribution factory functions
+// Re-export implemented distribution factory functions
 pub use distributions::{
-    beta, cauchy, chi_square, exponential, f_distribution, gamma, half_cauchy, inverse_gamma, laplace, logistic,
-    lognormal, normal, student_t, uniform, weibull,
+    bernoulli,
+    beta,
+    discrete_uniform,
+    exponential,
+    flip,
+    gamma,
+    normal,
+    poisson, // discrete
+    uniform, // continuous
 };
 
-// Re-export discrete distribution types
-pub use distributions::{Bernoulli, Binomial, Categorical, DiscreteUniform, Geometric, NegativeBinomial};
-
-// Re-export discrete distribution factory functions
-pub use distributions::{
-    bernoulli, binomial, categorical, discrete_uniform, fair_coin, geometric, negative_binomial, uniform_categorical,
-};
+// TODO: Add remaining distributions as they are implemented
+// Continuous: Cauchy, ChiSquare, FDistribution, HalfCauchy, InverseGamma,
+//            Laplace, Logistic, Lognormal, StudentT, Weibull
+// Discrete: Binomial, Categorical, Geometric, NegativeBinomial

@@ -10,8 +10,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use aleator_distributions::{Distribution, DistributionInfo, bernoulli, beta, normal};
-use aleator_mcmc::{MCMCConfig, MCMCContext, MCMCSampler, MetropolisHastings};
-use aleator_model::ContextError;
+use aleator_mcmc::prelude::*;
 use criterion::{Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 use std::time::Duration;
@@ -67,28 +66,26 @@ fn bench_continuous_baseline(c: &mut Criterion) {
     group.measurement_time(Duration::from_secs(20));
     group.sample_size(30);
 
-    let model = |ctx: &mut MCMCContext| -> Result<f64, ContextError> {
-        let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
-        let sigma = ctx.sample("sigma", &normal(1.0, 0.5))?;
+    let model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
+        let mu = ctx.sample(&normal(0.0, 1.0))?;
+        let sigma = ctx.sample(&normal(1.0, 0.5))?;
 
-        for i in 0..10 {
-            ctx.observe(("obs", i), &normal(mu, sigma.abs()), 0.0)?;
+        for _ in 0..10 {
+            ctx.observe(&normal(mu, sigma.abs()), 0.0)?;
         }
 
-        Ok(mu)
+        Ok(())
     };
 
     group.bench_function("continuous_only", |b| {
         b.iter(|| {
-            let mcmc = MetropolisHastings::new(0.1).unwrap();
             let config = MCMCConfig::new()
                 .with_chains(1)
                 .with_warmup(100)
                 .with_samples(500)
                 .with_seed(Some(42));
 
-            let result = mcmc.sample(model, config).unwrap();
-            black_box(result.samples().len())
+            black_box(mcmc(model, config).unwrap());
         });
     });
 
@@ -102,57 +99,53 @@ fn bench_bernoulli_exact_vs_proposal(c: &mut Criterion) {
     group.sample_size(50);
 
     // Model with standard Bernoulli (uses exact sampling)
-    let exact_model = |ctx: &mut MCMCContext| -> Result<f64, ContextError> {
-        let p = ctx.sample("p", &beta(2.0, 2.0))?;
+    let exact_model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
+        let p = ctx.sample(&beta(2.0, 2.0))?;
 
         // Generate 20 observations
         for i in 0..20 {
             let obs_value = if i < 14 { 1.0 } else { 0.0 }; // 14 successes, 6 failures
-            ctx.observe(("obs", i), &bernoulli(p), obs_value)?;
+            ctx.observe(&bernoulli(p), obs_value)?;
         }
 
-        Ok(p)
+        Ok(())
     };
 
     // Model with proposal-only Bernoulli
-    let proposal_model = |ctx: &mut MCMCContext| -> Result<f64, ContextError> {
-        let p = ctx.sample("p", &beta(2.0, 2.0))?;
+    let proposal_model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
+        let p = ctx.sample(&beta(2.0, 2.0))?;
         let proposal_bernoulli = ProposalOnlyBernoulli::new(p);
 
         // Same observations
         for i in 0..20 {
             let obs_value = if i < 14 { 1.0 } else { 0.0 };
-            ctx.observe(("obs", i), &proposal_bernoulli, obs_value)?;
+            ctx.observe(&proposal_bernoulli, obs_value)?;
         }
 
-        Ok(p)
+        Ok(())
     };
 
     group.bench_function("exact_sampling", |b| {
         b.iter(|| {
-            let mcmc = MetropolisHastings::new(0.1).unwrap();
             let config = MCMCConfig::new()
                 .with_chains(2)
                 .with_warmup(200)
                 .with_samples(1000)
                 .with_seed(Some(42));
 
-            let result = mcmc.sample(exact_model, config).unwrap();
-            black_box((result.samples().len(), result.r_hat()))
+            black_box(mcmc(exact_model, config).unwrap());
         });
     });
 
     group.bench_function("proposal_sampling", |b| {
         b.iter(|| {
-            let mcmc = MetropolisHastings::new(0.1).unwrap();
             let config = MCMCConfig::new()
                 .with_chains(2)
                 .with_warmup(200)
                 .with_samples(1000)
                 .with_seed(Some(42));
 
-            let result = mcmc.sample(proposal_model, config).unwrap();
-            black_box((result.samples().len(), result.r_hat()))
+            black_box(mcmc(proposal_model, config).unwrap());
         });
     });
 
@@ -165,38 +158,36 @@ fn bench_mixed_model(c: &mut Criterion) {
     group.measurement_time(Duration::from_secs(20));
     group.sample_size(30);
 
-    let model = |ctx: &mut MCMCContext| -> Result<f64, ContextError> {
+    let model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
         // Continuous parameters
-        let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
-        let sigma = ctx.sample("sigma", &normal(1.0, 0.5))?;
+        let mu = ctx.sample(&normal(0.0, 1.0))?;
+        let sigma = ctx.sample(&normal(1.0, 0.5))?;
 
         // Discrete parameter
-        let success_prob = ctx.sample("success_prob", &beta(2.0, 2.0))?;
+        let success_prob = ctx.sample(&beta(2.0, 2.0))?;
 
         // Mixed observations
         for i in 0..10 {
             // Continuous observations
-            ctx.observe(("obs_cont", i), &normal(mu, sigma.abs()), 0.0)?;
+            ctx.observe(&normal(mu, sigma.abs()), 0.0)?;
 
             // Discrete observations
             let obs_value = if i < 7 { 1.0 } else { 0.0 };
-            ctx.observe(("obs_disc", i), &bernoulli(success_prob), obs_value)?;
+            ctx.observe(&bernoulli(success_prob), obs_value)?;
         }
 
-        Ok(success_prob)
+        Ok(())
     };
 
     group.bench_function("continuous_discrete_mix", |b| {
         b.iter(|| {
-            let mcmc = MetropolisHastings::new(0.1).unwrap();
             let config = MCMCConfig::new()
                 .with_chains(2)
                 .with_warmup(200)
                 .with_samples(800)
                 .with_seed(Some(42));
 
-            let result = mcmc.sample(model, config).unwrap();
-            black_box((result.samples().len(), result.r_hat(), result.ess()))
+            black_box(mcmc(model, config).unwrap());
         });
     });
 

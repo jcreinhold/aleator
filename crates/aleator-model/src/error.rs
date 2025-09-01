@@ -41,6 +41,10 @@ pub enum ContextError {
     /// Non-finite value encountered.
     #[cfg_attr(feature = "std", error("non-finite value: {0}"))]
     NonFiniteValue(&'static str),
+
+    /// Duplicate parameter name in model.
+    #[cfg_attr(feature = "std", error("duplicate parameter name: {0}"))]
+    DuplicateName(String),
 }
 
 impl ContextError {

@@ -3,6 +3,7 @@
 //! This module defines the fundamental traits that all probability distributions
 //! must implement. Using `fastrand::Rng` directly for performance.
 
+use crate::error::DistributionError;
 use crate::info::DistributionInfo;
 
 /// Base trait for all probability distributions.
@@ -10,21 +11,22 @@ use crate::info::DistributionInfo;
 /// This trait defines the minimal interface that all distributions must implement.
 /// It works directly with `fastrand::Rng` for maximum performance.
 pub trait Distribution: Send + Sync {
+    type Value;
+    type Params: Copy + Send + Sync;
+
     /// Sample a value from this distribution.
     ///
     /// Returns an f64 value directly with no tensor overhead.
-    fn sample(&self, rng: &mut fastrand::Rng) -> f64;
+    fn sample(&self, rng: &mut fastrand::Rng) -> Self::Value;
 
     /// Compute the log probability density/mass at the given value.
     ///
     /// For continuous distributions, this is log(PDF).
     /// For discrete distributions, this is log(PMF).
-    fn log_prob(&self, value: f64) -> f64;
+    fn log_prob(&self, value: Self::Value) -> Self::Value;
 
     /// Get information about this distribution for tracing and transforms.
-    ///
-    /// Returns a stack-allocated structure with zero heap allocation overhead.
-    fn dist_info(&self) -> DistributionInfo;
+    fn dist_info(&self) -> Result<DistributionInfo<Self::Params>, DistributionError>;
 
     /// Get the type name of this distribution.
     ///
@@ -35,7 +37,7 @@ pub trait Distribution: Send + Sync {
     ///
     /// Default implementation calls `sample` repeatedly.
     /// Distributions may override for better performance.
-    fn sample_n(&self, rng: &mut fastrand::Rng, n: usize) -> Vec<f64> {
+    fn sample_n(&self, rng: &mut fastrand::Rng, n: usize) -> Vec<Self::Value> {
         (0..n).map(|_| self.sample(rng)).collect()
     }
 }
@@ -48,7 +50,7 @@ pub trait DiscreteDistribution: Distribution {
     /// Returns all possible values this distribution can produce.
     ///
     /// Values should be returned in ascending order for consistency.
-    fn support(&self) -> Vec<f64>;
+    fn support(&self) -> Vec<Self::Value>;
 
     /// Returns the number of possible values.
     ///

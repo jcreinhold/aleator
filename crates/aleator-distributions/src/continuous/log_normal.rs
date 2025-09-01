@@ -1,7 +1,7 @@
 use std::f64::consts::TAU;
 
 use super::Normal;
-use crate::{Distribution, DistributionError, DistributionInfo};
+use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
 
 /// Lognormal distribution.
 ///
@@ -72,7 +72,27 @@ impl LogNormal {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct LogNormalParams {
+    pub mu: f64,
+    pub sigma: f64,
+}
+
+impl LogNormalParams {
+    pub fn try_new(mu: f64, sigma: f64) -> Result<Self, DistributionError> {
+        if sigma <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Sigma must be positive, got {sigma}"
+            )));
+        }
+        Ok(Self { mu, sigma })
+    }
+}
+
 impl Distribution for LogNormal {
+    type Value = f64;
+    type Params = LogNormalParams;
+
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
         // Sample from normal and exponentiate
@@ -90,8 +110,13 @@ impl Distribution for LogNormal {
     }
 
     #[inline]
-    fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new("Lognormal", [self.mu, self.sigma, 0.0, 0.0], 2, None)
+    fn dist_info(&self) -> Result<DistributionInfo<Self::Params>, DistributionError> {
+        let parameters = LogNormalParams::try_new(self.mu, self.sigma)?;
+        Ok(DistributionInfo {
+            type_name: "Lognormal",
+            parameters,
+            type_id: Some(type_ids::LOGNORMAL),
+        })
     }
 
     #[inline]

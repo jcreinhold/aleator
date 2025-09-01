@@ -1,4 +1,4 @@
-use crate::{Distribution, DistributionError, DistributionInfo};
+use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
 
 /// Negative Binomial distribution.
 ///
@@ -84,7 +84,32 @@ impl NegativeBinomial {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct NegativeBinomialParams {
+    pub r: f64,
+    pub p: f64,
+}
+
+impl NegativeBinomialParams {
+    pub fn try_new(r: f64, p: f64) -> Result<Self, DistributionError> {
+        if r <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Number of successes r must be positive, got {r}"
+            )));
+        }
+        if p <= 0.0 || p >= 1.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Probability must be in (0, 1), got {p}"
+            )));
+        }
+        Ok(Self { r, p })
+    }
+}
+
 impl Distribution for NegativeBinomial {
+    type Value = f64;
+    type Params = NegativeBinomialParams;
+
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
         // Use Gamma-Poisson mixture:
@@ -113,8 +138,13 @@ impl Distribution for NegativeBinomial {
     }
 
     #[inline]
-    fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new("NegativeBinomial", [self.r, self.p, 0.0, 0.0], 2, None)
+    fn dist_info(&self) -> Result<DistributionInfo<Self::Params>, DistributionError> {
+        let parameters = NegativeBinomialParams::try_new(self.r, self.p)?;
+        Ok(DistributionInfo {
+            type_name: "NegativeBinomial",
+            parameters,
+            type_id: Some(type_ids::NEGATIVE_BINOMIAL),
+        })
     }
 
     #[inline]

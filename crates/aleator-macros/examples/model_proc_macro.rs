@@ -23,7 +23,7 @@ impl Context {
         println!("Observing '{}' = {} from Normal({}, {})", name, value, dist.0, dist.1);
         Ok(())
     }
-    
+
     fn observe(&mut self, dist: &Normal, value: f64) -> Result<(), String> {
         println!("Observing (unnamed) = {} from Normal({}, {})", value, dist.0, dist.1);
         Ok(())
@@ -40,7 +40,7 @@ fn bayesian_regression(ctx: &mut Context) -> Result<(), String> {
 
     // Underscore-prefixed names are still captured (transformed to observe_named("_obs1", ...))
     let _obs1 = ctx.observe(&normal(slope * 2.0 + intercept, noise), 5.0)?;
-    
+
     // Single underscore is NOT transformed (stays as observe)
     let _ = ctx.observe(&normal(slope * 3.0 + intercept, noise), 7.0)?;
 

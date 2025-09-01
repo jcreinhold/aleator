@@ -37,6 +37,7 @@ mod linalg; // Now private - use re-exports or perf module for access
 pub mod special;
 
 // Re-export linear algebra types at crate root
+pub use linalg::cholesky_factor::{CholeskyFactor, CholeskyWorkspace};
 pub use linalg::error::LinalgError;
 pub use linalg::matrix::{CovarianceMatrix, packed_index};
 pub use linalg::vector::{ParameterVector, ParameterVectorView};

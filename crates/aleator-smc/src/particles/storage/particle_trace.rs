@@ -93,7 +93,6 @@
 //! - Predictable performance (no GC pressure)
 //! - Memory-bound workloads see 2-3x improvement
 
-use super::TraceGenerator;
 use aleator_address::Address;
 use aleator_model::ContextError;
 use fxhash::FxHashMap;
@@ -340,8 +339,6 @@ pub struct SMCTrace {
     state: TraceState,
     /// Shared arena for consolidation
     arena: Arc<TraceArena>,
-    /// Optional generator for dynamic models
-    generator: Option<Box<dyn TraceGenerator>>,
 }
 
 #[derive(Debug)]
@@ -369,7 +366,6 @@ impl SMCTrace {
                 cold: Box::new(cold),
             },
             arena: Arc::new(TraceArena::new()),
-            generator: None,
         }
     }
 
@@ -384,7 +380,6 @@ impl SMCTrace {
                 cold: Box::new(cold),
             },
             arena,
-            generator: None,
         }
     }
 
@@ -524,10 +519,30 @@ impl SMCTrace {
         Ok(())
     }
 
+    /// Get all addresses in order
+    pub fn addresses(&self) -> Vec<Address> {
+        match &self.state {
+            TraceState::Building { cold, .. } => cold.addresses.clone(),
+            TraceState::Consolidated(data) => {
+                let (_, cold) = data.as_ref();
+                cold.addresses.clone()
+            }
+            TraceState::Cow { base, delta } => {
+                let (_, cold) = base.as_ref();
+                let mut addrs = cold.addresses.clone();
+                if let Ok(d) = delta.lock() {
+                    addrs.extend(d.new_addresses.clone());
+                }
+                addrs
+            }
+        }
+    }
+
     /// Get value at address
     pub fn get(&self, address: &Address) -> Option<f64> {
         // First try to get from trace
-        let trace_value = match &self.state {
+
+        match &self.state {
             TraceState::Building { cold, .. } => cold
                 .address_index
                 .get(address)
@@ -556,17 +571,7 @@ impl SMCTrace {
                     .and_then(|&idx| cold.sites.get(idx))
                     .map(|site| site.value)
             }
-        };
-
-        // If not found and we have a generator, try that
-        if trace_value.is_none()
-            && let Some(generator) = &self.generator
-            && let Some((value, _log_prob)) = generator.generate(address)
-        {
-            return Some(value);
         }
-
-        trace_value
     }
 
     /// Get site data
@@ -792,7 +797,6 @@ impl SMCTrace {
         let result = Self {
             state: TraceState::Consolidated(consolidated),
             arena: Arc::clone(&self.arena),
-            generator: self.generator.as_ref().map(|g| g.clone_box()),
         };
 
         trace!(
@@ -824,11 +828,6 @@ impl SMCTrace {
             };
         }
     }
-
-    /// Set a generator for dynamic model support
-    pub fn set_generator(&mut self, generator: Box<dyn TraceGenerator>) {
-        self.generator = Some(generator);
-    }
 }
 
 impl Clone for SMCTrace {
@@ -843,7 +842,6 @@ impl Clone for SMCTrace {
                 Self {
                     state: TraceState::Consolidated(Arc::clone(data)),
                     arena: Arc::clone(&self.arena),
-                    generator: self.generator.as_ref().map(|g| g.clone_box()),
                 }
             }
             TraceState::Cow { .. } => {
@@ -870,7 +868,7 @@ mod tests {
     #![allow(clippy::expect_used, clippy::unreachable)]
 
     use super::*;
-    use aleator_address::IntoAddress;
+    use aleator_address::{Address, SiteType};
 
     #[test]
     fn test_basic_operations() {
@@ -878,15 +876,15 @@ mod tests {
 
         // Add sites
         trace
-            .add_sample("x".into_address(), 1.0, -1.0)
+            .add_sample(Address::from_raw(0), 1.0, -1.0)
             .expect("Should not have address collision in test");
         trace
-            .add_observation("y".into_address(), 2.0, -2.0)
+            .add_observation(Address::from_raw(1), 2.0, -2.0)
             .expect("Should not have address collision in test");
 
         // Check values
-        assert_eq!(trace.get(&"x".into_address()), Some(1.0));
-        assert_eq!(trace.get(&"y".into_address()), Some(2.0));
+        assert_eq!(trace.get(&Address::from_raw(0)), Some(1.0));
+        assert_eq!(trace.get(&Address::from_raw(1)), Some(2.0));
         assert!((trace.total_log_prob() - -3.0).abs() < f64::EPSILON);
         assert!((trace.observation_log_prob() - -2.0).abs() < f64::EPSILON);
     }
@@ -895,7 +893,7 @@ mod tests {
     fn test_consolidation_and_cloning() {
         let mut trace1 = SMCTrace::new();
         trace1
-            .add_sample("x".into_address(), 1.0, -1.0)
+            .add_sample(Address::from_raw(0), 1.0, -1.0)
             .expect("Should not have address collision in test");
 
         // Consolidate
@@ -915,7 +913,7 @@ mod tests {
     fn test_cow_modifications() {
         let mut trace1 = SMCTrace::new();
         trace1
-            .add_sample("x".into_address(), 1.0, -1.0)
+            .add_sample(Address::from_raw(1), 1.0, -1.0)
             .expect("Should not have address collision in test");
 
         let trace2 = trace1.consolidate();
@@ -923,14 +921,14 @@ mod tests {
 
         // Modify clone
         trace3
-            .add_sample("y".into_address(), 2.0, -2.0)
+            .add_sample(Address::from_raw(2), 2.0, -2.0)
             .expect("Should not have address collision in test");
 
         // Original unchanged
         assert_eq!(trace2.len(), 1);
         assert_eq!(trace3.len(), 2);
-        assert_eq!(trace2.get(&"y".into_address()), None);
-        assert_eq!(trace3.get(&"y".into_address()), Some(2.0));
+        assert_eq!(trace2.get(&Address::from_raw(2)), None);
+        assert_eq!(trace3.get(&Address::from_raw(2)), Some(2.0));
     }
 
     #[test]
@@ -951,9 +949,10 @@ mod tests {
         }
 
         // Operations should work regardless
+        let addr = Address::encode(SiteType::Sample, 0, 0);
         trace
-            .add_sample("x".into_address(), 1.0, -1.0)
+            .add_sample(addr, 1.0, -1.0)
             .expect("Should not have address collision in test");
-        assert_eq!(trace.get(&"x".into_address()), Some(1.0));
+        assert_eq!(trace.get(&addr), Some(1.0));
     }
 }

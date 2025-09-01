@@ -24,16 +24,16 @@ impl Program<GradientContext> for HierarchicalModel {
         use aleator_autodiff::{gamma, normal};
 
         // Global parameters
-        let global_mean = ctx.sample("global_mean", &normal(0.0, 1.0))?;
-        let global_variance = ctx.sample("global_variance", &gamma(1.0, 1.0))?;
+        let global_mean = ctx.sample(&normal(0.0, 1.0))?;
+        let global_variance = ctx.sample(&gamma(1.0, 1.0))?;
 
         // Group-level parameters and observations
-        for group in 0..self.num_groups {
-            let group_mean = ctx.sample(format!("group_mean_{group}"), &normal(global_mean, global_variance))?;
+        for _ in 0..self.num_groups {
+            let group_mean = ctx.sample(&normal(global_mean, global_variance))?;
 
             // Many observations within each group
-            for obs in 0..self.observations_per_group {
-                ctx.observe(format!("obs_{group}_{obs}"), &normal(group_mean, 1.0), 0.0)?;
+            for _ in 0..self.observations_per_group {
+                ctx.observe(&normal(group_mean, 1.0), 0.0)?;
             }
         }
 

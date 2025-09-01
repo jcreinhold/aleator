@@ -1,42 +1,46 @@
 //! Tests for factor functionality in forward sampling context.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+#![allow(clippy::panic)]
+#![allow(clippy::unwrap_used)]
 
-use aleator_address::auto;
-use aleator_forward::ForwardSamplingContext;
-use aleator_model::{Context, ContextError};
+use aleator_forward::prelude::*;
+// Need direct access to implementation for these internal tests
+use aleator_forward::ForwardContext;
 use approx::assert_relative_eq;
 
 #[test]
 fn test_factor_adds_to_log_prob() {
-    let mut ctx = ForwardSamplingContext::with_seed(0);
+    let mut ctx = ForwardContext::with_seed(0);
 
     // Initial log probability should be 0
     assert_relative_eq!(ctx.log_prob(), 0.0);
 
     // Add a factor contribution
-    ctx.factor(auto(), 2.5).unwrap();
+    ctx.factor(2.5).unwrap();
     assert_relative_eq!(ctx.log_prob(), 2.5);
 
     // Add another factor
-    ctx.factor(auto(), -1.0).unwrap();
+    ctx.factor(-1.0).unwrap();
     assert_relative_eq!(ctx.log_prob(), 1.5);
 }
 
 #[test]
 fn test_factor_rejects_non_finite() {
-    let mut ctx = ForwardSamplingContext::with_seed(1);
+    let mut ctx = ForwardContext::with_seed(1);
 
     // NaN should be rejected
-    let result = ctx.factor(auto(), f64::NAN);
+    let result = ctx.factor(f64::NAN);
     assert!(result.is_err());
 
     // Infinity should be rejected
-    let result = ctx.factor(auto(), f64::INFINITY);
+    let result = ctx.factor(f64::INFINITY);
     assert!(result.is_err());
 
     // Negative infinity should be rejected
-    let result = ctx.factor(auto(), f64::NEG_INFINITY);
+    let result = ctx.factor(f64::NEG_INFINITY);
     assert!(result.is_err());
 }
 
@@ -45,20 +49,20 @@ fn test_factor_in_forward_model() {
     use aleator_distributions::normal;
 
     // A model that uses factor for a constraint
-    let model = |ctx: &mut ForwardSamplingContext| -> Result<f64, ContextError> {
+    let model = |ctx: &mut ForwardContext| -> Result<f64, ContextError> {
         // Sample a parameter
-        let x = ctx.sample(auto(), &normal(0.0, 1.0))?;
+        let x = ctx.sample(&normal(0.0, 1.0))?;
 
         // Add a soft constraint: prefer x to be positive
         // This is like adding a potential exp(x) if x > 0
         if x > 0.0 {
-            ctx.factor(auto(), x)?;
+            ctx.factor(x)?;
         }
 
         Ok(x)
     };
 
-    let mut ctx = ForwardSamplingContext::with_seed(2);
+    let mut ctx = ForwardContext::with_seed(2);
     let result = model(&mut ctx);
     assert!(result.is_ok());
 
@@ -69,11 +73,11 @@ fn test_factor_in_forward_model() {
 
 #[test]
 fn test_factor_reset() {
-    let mut ctx = ForwardSamplingContext::with_seed(3);
+    let mut ctx = ForwardContext::with_seed(3);
 
     // Add some factors
-    ctx.factor(auto(), 1.0).unwrap();
-    ctx.factor(auto(), 2.0).unwrap();
+    ctx.factor(1.0).unwrap();
+    ctx.factor(2.0).unwrap();
     assert_relative_eq!(ctx.log_prob(), 3.0);
 
     // Reset the context
@@ -81,6 +85,6 @@ fn test_factor_reset() {
     assert_relative_eq!(ctx.log_prob(), 0.0);
 
     // Factor should work after reset
-    ctx.factor(auto(), 0.5).unwrap();
+    ctx.factor(0.5).unwrap();
     assert_relative_eq!(ctx.log_prob(), 0.5);
 }

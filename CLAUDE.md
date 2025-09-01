@@ -13,18 +13,22 @@ aleator/
 ├── benchmarks/       # Comprehensive benchmark suite
 ├── profiling/        # Performance profiling tools
 └── crates/
-    ├── aleator/              # Main user-facing crate
-    ├── aleator-autodiff/     # JIT-compiled automatic differentiation
-    ├── aleator-core/         # Core distributions & backend
-    ├── aleator-derive/       # Procedural macros
-    ├── aleator-diagnostics/  # Chain diagnostics (R̂, ESS)
-    ├── aleator-forward/      # Forward sampling implementation
-    ├── aleator-linalg/       # Linear algebra operations
-    ├── aleator-mcmc/         # Metropolis-Hastings MCMC
-    ├── aleator-nuts/         # No-U-Turn Sampler (NUTS)
-    ├── aleator-py/           # Python bindings via PyO3
-    ├── aleator-simd/         # SIMD optimizations
-    └── aleator-smc/          # Sequential Monte Carlo
+    ├── aleator/                # Main user-facing crate
+    ├── aleator-address/        # Address system for sample sites in traces
+    ├── aleator-autodiff/       # Automatic differentiation
+    ├── aleator-derive/         # Procedural macros
+    ├── aleator-diagnostics/    # Chain diagnostics (R̂, ESS)
+    ├── aleator-distributions/  # Distribution implementations
+    ├── aleator-forward/        # Forward sampling implementation
+    ├── aleator-macros/         # Metropolis-Hastings MCMC
+    ├── aleator-math/           # Mathematical functions and operations
+    ├── aleator-mcmc/           # Metropolis-Hastings MCMC
+    ├── aleator-model/          # Core traits and structs for context, program, etc.
+    ├── aleator-nuts/           # No-U-Turn Sampler (NUTS)
+    ├── aleator-py/             # Python bindings via PyO3
+    ├── aleator-ram/            # Robust Adaptive MCMC
+    ├── aleator-smc/            # Sequential Monte Carlo
+    └── aleator-tracy/          # Tracing instrumentation with `tracy`
 ```
 
 ### Key Design Principles
@@ -54,51 +58,43 @@ cargo bench
 # Build and test everything
 cargo test --workspace --all-targets --features "std"
 
-# Run specific test categories
+# Run specific test categories  
 cargo test --package aleator inference
-cargo test --package aleator-core distributions
+cargo test --package aleator-distributions distributions
+
+# Run single test
+cargo test --package aleator-mcmc test_name
+
+# Run tests with logging output
+RUST_LOG=aleator=debug cargo test --package aleator-mcmc test_name -- --nocapture
+
+# Run tests with backtrace on panic
+RUST_BACKTRACE=1 cargo test --package aleator test_name -- --nocapture
 ```
 
 ### Benchmarking
 
-The project includes a comprehensive benchmark suite organized by functionality:
+The project includes comprehensive benchmarks:
 
 ```bash
 # Quick validation benchmarks (5s measurement windows)
 cargo bench --bench bench_mcmc_quick
 
-# Comprehensive micro-benchmarks (30-60s measurement windows)
-cargo bench --bench bench_mcmc_micro
+# Full benchmark suite
+cargo bench --package aleator-benchmarks
 
-# Core library primitives
-cargo bench --bench bench_core_primitives
-
-# End-to-end MCMC integration tests
-cargo bench --bench bench_mcmc_integration
-
-# Parallel chain performance
-cargo bench --bench bench_mcmc_parallel
-
-# Forward sampling (non-MCMC)
-cargo bench --bench bench_forward_sampling
+# Run specific benchmark category
+cargo bench --bench bench_conjugate_models
+cargo bench --bench bench_standard_models
+cargo bench --bench bench_challenging_models
+cargo bench --bench bench_comparison_suite
 ```
-
-For detailed benchmark information, see `aleator/benches/README.md`.
 
 ### Python Bindings (aleator-py)
 
 ```bash
-# Install development dependencies (use uv for modern Python package management)
-uv add --dev maturin pytest mypy ruff
-
 # Development build
 uv run maturin develop
-
-# Release build
-uv run maturin develop --release
-
-# Build wheel
-uv run maturin build --release
 
 # Development workflow
 uv run ruff format .           # Format code
@@ -107,17 +103,88 @@ uv run mypy aleator_py/        # Type checking
 uv run pytest tests/          # Run tests
 ```
 
+### Profiling and Performance Analysis
+
+The project includes sophisticated profiling tools in the `profiling/` directory:
+
+```bash
+# Setup profiling (first time only)  
+./profiling/scripts/setup_profiling.sh
+
+# Profile all targets with optimized settings
+./profiling/scripts/profile.sh all
+
+# Profile specific target
+./profiling/scripts/profile.sh hot-path
+./profiling/scripts/profile.sh scaling
+./profiling/scripts/profile.sh distribution
+
+# Available targets: all, hot-path, scaling, distribution, mh, trace, quick
+
+# Build with Tracy profiling support (nanosecond precision)
+cargo build --features tracy --release
+
+# View results (flamegraphs generated in profiling_results/)
+go tool pprof -http=:8080 profiling_results/hot_path.pb
+```
+
+### Quality Assurance Tools
+
+```bash  
+# Security and license auditing
+cargo deny check          # Check licenses, advisories, and bans
+cargo audit              # Security vulnerability audit
+
+# Code quality
+cargo clippy --workspace --all-targets --features "std"
+cargo fmt --all         # Format all code
+typos                   # Check for spelling errors (see typos.toml)
+
+# Documentation
+cargo doc --workspace --open    # Build and open documentation
+
+# Build profiles
+cargo build --profile profiling    # Profiling build (optimized + debug symbols)
+cargo build --profile bench        # Benchmark build (maximum optimization)
+```
+
 ## Key Components
-
-### aleator-core
-
-- **distributions/**: All probability distributions with factory functions
-- **sampling.rs**: RNG utilities and sampling infrastructure
 
 ### aleator
 
 - Main user-facing crate that re-exports key functionality
 - Provides unified API for probabilistic programming
+
+### aleator-distributions
+
+- All probability distributions with factory functions
+- Distribution trait and implementations
+
+### aleator-math
+
+- Linear algebra operations (ParameterVector, matrices)
+- Mathematical utilities for inference algorithms
+
+### aleator-model
+
+- Model trait definition
+- Program execution interface for inference
+
+### aleator-address
+
+- Internal addressing system for deterministic execution tracking
+- `Address::encode(SiteType, type_id, index)` for compact representation
+- PRIVATE: Users never interact with addresses directly
+
+### aleator-tracy
+
+- Tracy profiler integration for performance analysis
+
+### aleator-macros
+
+- Procedural macros for named sample/observe sites
+- `#[model]` macro for automatic site naming
+- Simplifies model definition with compile-time address generation
 
 ### aleator-autodiff
 
@@ -129,7 +196,13 @@ uv run pytest tests/          # Run tests
 
 ### aleator-mcmc
 
-- Full Metropolis-Hastings implementation with diagnostics and parallel chains
+- **Metropolis-Hastings MCMC** with adaptive step size and parallel chains
+- **MCMCContext trait**: Models implement sample/observe methods without addresses
+- **Convergence diagnostics**: R̂, ESS, MCSE via aleator-diagnostics integration
+- **CompactDistribution**: Internal representation for efficient trace storage
+- **Jacobian adjustments**: Correctly handles constrained parameters (Beta, Gamma)
+- **Random scan mode**: Default sampler for discrete and continuous parameters
+- **Adaptive mode**: Optional multivariate normal proposals with covariance adaptation
 
 ### aleator-nuts
 
@@ -205,69 +278,6 @@ Pattern: `<engineering_use_case>.rs`
 - Follow Rust API guidelines
 - Keep abstractions simple (one role, one concept)
 
-## Automatic Differentiation (aleator-autodiff)
-
-### Current Implementation Status
-
-**Fully Implemented**: The aleator-autodiff crate provides JIT-compiled automatic differentiation with:
-
-- **Cranelift JIT backend** for native code generation
-- **Forward and reverse mode** differentiation
-- **Batch operations** (Sum, Product) for scalability to 1000+ parameters
-- **Tree balancing** optimization to prevent stack overflow
-- **Distribution-aware CSE** that preserves semantic context
-- **NUTS integration** via `NUTSAutodiffAdapter`
-
-#### Integration Points Identified
-
-1. **Model Execution Interface**
-   - Current: `Program<Context>` trait with `sample()` and `observe()` methods
-   - Addition: Extend context to support gradient computation alongside log probability
-   - Compatibility: Existing models continue to work unchanged
-
-2. **Mathematical Infrastructure**
-   - **Existing**: Custom `linalg` module with vector/matrix operations in `aleator/src/metropolis_hastings/linalg/`
-   - **Existing**: Jacobian adjustment infrastructure for transformations
-   - **Addition**: Autodiff module can leverage existing pure function design in `ops.rs`
-
-3. **Performance Requirements**
-   - **Target**: Match existing 11.3M samples/sec for forward sampling
-   - **Memory**: Leverage existing memory optimization patterns (arena allocation, 32-parameter inline capacity)
-   - **Integration**: Use existing benchmarking infrastructure for validation
-
-#### Discovered: HMC Foundation Already Exists
-
-- **Git History**: Partial HMC implementation was developed but blocked by lack of autodiff backend
-- **Documentation**: References to NUTS implementation waiting for autodiff
-- **Opportunity**: This autodiff implementation directly unblocks existing HMC work
-
-#### Code Quality Standards for Autodiff Module
-
-1. **Error Handling**: Use `thiserror` following existing `InferenceError` patterns
-2. **Testing**: Unit tests (`#[cfg(test)]`), integration tests (`tests/`), benchmarks (`benches/`)
-3. **Performance**: Criterion benchmarks, profiling integration, memory pool optimization
-4. **Documentation**: Google-style docstrings, comprehensive API docs, examples
-5. **Safety**: Follow existing clippy configuration, use saturating arithmetic, proper bounds checking
-
-#### Dependencies and Compatibility
-
-- **Current Deps**: `thiserror`, `tracing`, `fastrand`, `fxhash` - no conflicts with autodiff needs
-- **Scalar-First**: Perfect match - autodiff can work directly with f64 operations
-- **No External Math Libraries**: Clean slate for custom implementation
-
-### Key Features
-
-1. **Stack Overflow Prevention**: Iterative graph traversal and batch operations handle models with 1000+ parameters
-2. **Performance**: JIT compilation provides 10-100x speedup over tape-based autodiff
-3. **Memory Efficiency**: 50% reduction for deep chains via batch operations
-4. **Correctness**: Comprehensive gradient testing with numerical verification
-
-#### Performance Targets Based on Existing Patterns
-
-- **Gradient Computation**: Target <100ns per operation (based on existing distribution sampling benchmarks)
-- **Memory Usage**: Follow existing 32-parameter inline optimization patterns
-- **Zero Allocation**: Leverage existing memory pool patterns for repeated evaluations
-
 ## Important Conventions
 
 ### Rust Best Practices
@@ -289,42 +299,6 @@ Pattern: `<engineering_use_case>.rs`
 5. **Performance**: Use `IntoPyObject` trait, prefer `downcast()` over `extract()` when appropriate
 6. **Thread Safety**: Use `GILProtected` for thread-safe global state in free-threaded builds
 
-## Python Development Configuration
-
-### PyO3 + Maturin Setup
-
-For optimal Python 3.13 support, ensure proper configuration:
-
-```toml
-# In aleator-py/Cargo.toml
-[dependencies.pyo3]
-features = ["abi3-py313", "extension-module"]
-version = "0.25"                              # Minimum version with Python 3.13 support
-
-[lib]
-crate-type = ["cdylib"] # For Python extension modules
-name = "aleator_py"
-```
-
-### Python Project Configuration
-
-```toml
-# In aleator-py/pyproject.toml
-[build-system]
-build-backend = "maturin"
-requires = ["maturin>=1.0,<2.0"]
-
-[tool.maturin]
-features = ["pyo3/extension-module"]
-
-[tool.ruff]
-line-length = 88
-target-version = "py313"
-
-[tool.ruff.lint]
-select = ["B", "C4", "E", "F", "I", "UP", "W"]
-```
-
 ### Type Annotations Best Practices
 
 - Use modern Python 3.13+ type syntax: `list[str]`, `dict[str, int]`, `str | int | None`
@@ -332,49 +306,17 @@ select = ["B", "C4", "E", "F", "I", "UP", "W"]
 - Use Google-style docstrings with Args, Returns, and Raises sections
 - Leverage `TypedDict` for structured data and `type` statements for aliases
 
-### Development Workflow
-
-1. **Setup**: `uv init` and `uv add --dev maturin pytest mypy ruff`
-2. **Format**: `uv run ruff format .`
-3. **Lint**: `uv run ruff check .`
-4. **Type check**: `uv run mypy .`
-5. **Test**: `uv run pytest`
-6. **Build**: `uv run maturin develop`
-
-## Inference Implementation Status
-
-### Production Ready
-
-- **Metropolis-Hastings MCMC**: Parallel chains, R̂ diagnostics, adaptive step size
-- **Forward Sampling**: Prior sampling with ~11.3M samples/sec for simple models
-- **Sequential Monte Carlo (SMC)**: Particle filtering for dynamic models
-- **Python Bindings**: Full MCMC pipeline with diagnostics and parallel chains
-- **Benchmarking Suite**: Comprehensive performance testing with stable measurement protocols
-
-### Performance Achievements
-
-- **CompactDistribution Creation**: ~2ns (eliminated 27% execution time bottleneck)
-- **ExecutionTrace**: Separate worlds design - stores only parameters, not observations
-- **Address System**:
-  - **NEW: Auto addresses** via `auto()` function: <1ns (compile-time unique addresses)
-  - Static addresses ~1ns, indexed addresses optimized for loops
-  - 11x faster than static string interning, 32x faster than dynamic strings
-- **Memory**: 32-parameter inline capacity with arena-like allocation
-
 ## Gotchas
 
-1. **Address System**:
-   - **NEW: Auto addresses** via `auto()` function - compile-time unique addresses with zero runtime cost (<1ns)
-   - Static addresses for compile-time names (~1ns)
-   - Dynamic for runtime (~25ns)
-   - Use `auto()` for best performance, avoid `format!(...)` in sample statements
-   - Example: `ctx.sample(auto(), &dist)?` creates unique address per call site
-2. **Context Types**: Thread-safe `Context` from aleator-core used throughout
-3. **Distribution Storage**: Traces store type names and parameters as strings (limitation for serialization)
-4. **Python Bindings**: Full MCMC inference pipeline available, including diagnostics and parallel chains
-5. **PyO3 Signal Handling**: Use `py.check_signals()?` in long-running operations for proper Ctrl-C handling
-6. **PyO3 Extension Module Configuration**: The `extension-module` feature is NOT default to allow `cargo test` to work. See `aleator-py/docs/DEVELOPMENT_GUIDE.md` for the full explanation of this critical configuration choice.
-7. **Scalar-First Design**: All operations use f64 directly - custom autodiff via aleator-autodiff crate
+1. **Crate Structure**: aleator-core was split into aleator-address, aleator-distributions, aleator-math, aleator-model, and aleator-tracy
+2. **Context Types**: Thread-safe `Context` from aleator-model used throughout
+3. **Address System**: aleator-address is PRIVATE - users never interact with addresses directly
+4. **Distribution Storage**: Traces store type names and parameters as strings (limitation for serialization)
+5. **Python Bindings**: Full MCMC inference pipeline available, including diagnostics and parallel chains
+6. **PyO3 Signal Handling**: Use `py.check_signals()?` in long-running operations for proper Ctrl-C handling
+7. **PyO3 Extension Module Configuration**: The `extension-module` feature is NOT default to allow `cargo test` to work. See `aleator-py/docs/DEVELOPMENT_GUIDE.md` for the full explanation of this critical configuration choice.
+8. **Scalar-First Design**: All operations use f64 directly - custom autodiff via aleator-autodiff crate
+9. **Callback-Based Architecture**: Python bindings use callback functions instead of passing context objects between Python and Rust to solve fundamental PyO3 ownership issues while maintaining zero-copy performance
 
 ## Testing Inference Algorithms
 
@@ -384,3 +326,31 @@ When implementing new inference algorithms:
 2. Test with both simple and hierarchical models
 3. Verify log probability calculations
 4. Use property-based testing for correctness
+
+## Important Development Environment Notes
+
+### Logging and Debugging
+
+- **Never add print statements**. Always use tracing for logs. You'll need to use a tracing subscriber to see the logs.
+- Use environment variables to control logging: `RUST_LOG=aleator=debug`, `RUST_LOG=aleator_autodiff=trace`
+- For debugging specific components: `RUST_LOG=aleator_autodiff::jit::ir_compiler::reverse_mode=debug`
+
+### Python Bindings Critical Configuration
+
+- **`extension-module` feature**: NOT enabled by default in Cargo.toml to allow `cargo test` to work
+- **maturin automatically enables** `extension-module` when building wheels via `pyproject.toml` configuration
+- **Never use `--all-features`** when running Rust tests - it will cause linker errors
+- **Use `uv run maturin develop`** for development builds of Python bindings
+
+### Profiling Environment Requirements  
+
+- **First-time setup**: Run `./profiling/scripts/setup_profiling.sh` to optimize sampling rates
+- **Tracy profiling**: Requires separate Tracy GUI download for visualization
+- **Performance measurement**: Use `profiling` profile for optimized builds with debug symbols
+- **Flamegraph analysis**: Results saved in `profiling_results/` as SVG files
+
+# important-instruction-reminders
+Do what has been asked; nothing more, nothing less.
+NEVER create files unless they're absolutely necessary for achieving your goal.
+ALWAYS prefer editing an existing file to creating a new one.
+NEVER proactively create documentation files (*.md) or README files. Only create documentation files if explicitly requested by the User.

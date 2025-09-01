@@ -1,8 +1,4 @@
 //! Unified distribution type system that connects all layers.
-
-// Allow dead code while distribution unification is being completed
-// These types will be used once the API and JIT layers are fully integrated
-#![allow(dead_code)]
 //!
 //! # Problem We're Solving
 //!
@@ -17,414 +13,368 @@
 //! updating 4+ places with no compiler help to ensure consistency. Developers
 //! had to remember multiple parallel type systems for the same concept.
 //!
-//! # Solution: Associated Types + Sealed Traits
+//! # Solution: Macro-Generated Sealed Traits
 //!
-//! We use Rust's sealed trait pattern to create a closed set of distribution
-//! families. Each family has a unique KIND that can be pattern matched.
-//! The API and JIT layers reference the same family type through associated
-//! types, ensuring they stay in sync at the type system level.
+//! We use a declarative macro to generate both the sealed trait pattern and
+//! the exhaustive enum from a single source of truth. This eliminates the
+//! boilerplate while maintaining type safety and compiler-enforced consistency.
+//!
+//! The macro generates:
+//! - Sealed DistributionFamily trait implementations
+//! - DistributionKind enum with all variants
+//! - All metadata constants (parameter names, counts, etc.)
+//! - Utility methods for pattern matching and validation
 //!
 //! This design follows "Simple Made Easy" - we've untangled the complected
-//! distribution representations into one simple concept.
+//! distribution representations into one simple declarative specification.
 
 /// Sealed module prevents external implementations.
 /// This ensures we control all distribution types - no one can add
-/// distributions outside our codebase, maintaining consistency.
+/// distributions outside our codebase, maintaining consistency across layers.
 mod sealed {
     pub trait Sealed {}
 }
 
-/// A family of probability distributions with shared structure.
-///
-/// This trait is the **single source of truth** for what distributions
-/// exist in the system. If it's not here, it doesn't exist anywhere.
-///
-/// # Why a Trait Instead of an Enum?
-///
-/// We need both:
-/// - Type-safe connections (traits with associated types)
-/// - Pattern matching capability (enums)
-///
-/// This trait provides the type safety, while `DistributionKind` provides
-/// the pattern matching. Together they give us the best of both worlds.
-pub trait DistributionFamily: sealed::Sealed + Send + Sync + 'static {
-    /// Unique identifier used for pattern matching throughout the codebase.
-    /// This replaces the multiple enum representations we had before.
-    const KIND: DistributionKind;
-
-    /// Human-readable parameter names for debugging and documentation.
-    /// Must match `PARAM_COUNT` in length.
-    ///
-    /// Example: Normal has [mean, std]
-    const PARAM_NAMES: &'static [&'static str];
-
-    /// Number of parameters this distribution requires.
-    /// Used for validation at graph construction time.
-    ///
-    /// Example: Normal has 2 (mean and std)
-    const PARAM_COUNT: usize;
-
-    /// Whether this is a discrete distribution.
-    /// Affects optimization passes like marginalization and sufficient statistics.
-    const IS_DISCRETE: bool;
+/// Replace expression helper for efficient parameter counting at compile time.
+/// This is the recommended approach from the Rust macro community for counting
+/// repetitions without creating O(n) recursive expressions.
+macro_rules! replace_expr {
+    ($_t:tt $sub:expr) => {
+        $sub
+    };
 }
 
-/// Exhaustive enumeration of all distribution families.
+/// Macro that generates the entire distribution type system from a single declaration.
 ///
-/// This enum enables pattern matching while the trait provides
-/// the type-safe connection. When you add a distribution here,
-/// the compiler will force you to handle it everywhere - no more
-/// forgotten implementations!
+/// # Why a Macro?
 ///
-/// # Ordering
+/// The sealed trait pattern requires substantial boilerplate for each distribution:
+/// - Sealed trait impl
+/// - DistributionFamily impl with 4 associated constants
+/// - DistributionKind enum variant
+/// - Metadata consistency across all three
 ///
-/// Distributions are grouped by type (continuous then discrete) and
-/// ordered by frequency of use for better cache locality in match arms.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum DistributionKind {
-    // ===== Continuous Distributions (15 total) =====
-    // Common distributions first for better branch prediction
-    /// Normal (Gaussian) - most commonly used
-    Normal,
-    /// Gamma - common in Bayesian models
-    Gamma,
-    /// Beta - common for probabilities
-    Beta,
-    /// Exponential - common for rates/times
-    Exponential,
-    /// Uniform - common for priors
-    Uniform,
+/// A macro eliminates this boilerplate while maintaining the same type safety.
+/// It also acts as executable documentation - the macro invocation below shows
+/// every distribution that exists in the system at a glance.
+///
+/// # Design Rationale
+///
+/// We use a declarative syntax rather than procedural macro because:
+/// - The specification is data, not code - distributions are just metadata
+/// - Declarative macros are easier to understand and debug
+/// - The generated code is predictable and follows consistent patterns
+/// - No external dependencies required (proc macros need syn/quote)
+///
+/// # Key Design Decisions
+///
+/// ## Explicit Continuous/Discrete Separation
+/// Instead of optional `$(discrete)?` markers, we use explicit `continuous: [...]`
+/// and `discrete: [...]` sections. This eliminates the complex conditional array
+/// generation that can cause compilation errors when macro expansions result in
+/// empty elements with trailing commas (Rust issue #96787).
+///
+/// ## Array Length Parameter Counting
+/// We use `<[()]>::len(&[$(replace_expr!($param ())),*])` instead of recursive
+/// counting like `1 + 1 + ... + 0`. This creates O(1) compile-time complexity
+/// rather than O(n) and is the recommended approach from Rust macro best practices.
+///
+/// ## Simple Repetitions Over Nested Logic
+/// The macro avoids nested repetitions `$($(...))*` and complex helper macros
+/// in favor of straightforward, single-level repetitions that are easy to debug.
+macro_rules! define_distributions {
+    (
+        continuous: [ $( $cont_family:ident => $cont_kind:ident($($cont_param:literal),*) ),* $(,)? ],
+        discrete: [ $( $disc_family:ident => $disc_kind:ident($($disc_param:literal),*) ),* $(,)? ]
+    ) => {
+        // Generate the DistributionKind enum with clean separation
+        // This enum enables pattern matching while maintaining sync with the trait system
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum DistributionKind {
+            $(
+                #[doc = concat!("Distribution kind for ", stringify!($cont_kind))]
+                $cont_kind,
+            )*
+            $(
+                #[doc = concat!("Distribution kind for ", stringify!($disc_kind))]
+                $disc_kind,
+            )*
+        }
 
-    // Less common continuous distributions
-    /// Student's t-distribution
-    StudentT,
-    /// Log-normal distribution
-    Lognormal,
-    /// Laplace (double exponential)
-    Laplace,
-    /// Cauchy distribution
-    Cauchy,
-    /// Half-Cauchy (positive support)
-    HalfCauchy,
-    /// Chi-squared distribution
-    ChiSquare,
-    /// F-distribution
-    FDistribution,
-    /// Inverse Gamma
-    InverseGamma,
-    /// Logistic distribution
-    Logistic,
-    /// Weibull distribution
-    Weibull,
+        /// A family of probability distributions with shared structure.
+        ///
+        /// This trait is the **single source of truth** for what distributions
+        /// exist in the system. If it's not declared in the macro below, it doesn't
+        /// exist anywhere in the codebase.
+        ///
+        /// # Why a Trait Instead of Just an Enum?
+        ///
+        /// We need both capabilities:
+        /// - **Type-safe connections**: Traits with associated types let the API and JIT
+        ///   layers reference the same family type, ensuring they stay in sync at compile time
+        /// - **Pattern matching**: Enums enable exhaustive matching in match statements
+        ///
+        /// This trait provides the type safety, while `DistributionKind` provides
+        /// the pattern matching. The macro generates both from the same specification.
+        pub trait DistributionFamily: sealed::Sealed + Send + Sync + 'static {
+            /// Unique identifier used for pattern matching throughout the codebase.
+            /// This replaces the multiple enum representations we had before.
+            const KIND: DistributionKind;
 
-    // ===== Discrete Distributions (8 total) =====
-    // Common distributions first
-    /// Bernoulli - binary outcomes
-    Bernoulli,
-    /// Binomial - sum of Bernoullis
-    Binomial,
-    /// Poisson - count data
-    Poisson,
-    /// Categorical - discrete choices
-    Categorical,
+            /// Human-readable parameter names for debugging and documentation.
+            /// Length must match `PARAM_COUNT`.
+            const PARAM_NAMES: &'static [&'static str];
 
-    // Less common discrete distributions
-    /// Discrete uniform
-    DiscreteUniform,
-    /// Geometric - first success
-    Geometric,
-    /// Multinomial - generalized binomial
-    Multinomial,
-    /// Negative binomial
-    NegativeBinomial,
+            /// Number of parameters this distribution requires.
+            /// Used for validation at graph construction time.
+            const PARAM_COUNT: usize;
+
+            /// Whether this is a discrete distribution.
+            /// Affects optimization passes like marginalization and sufficient statistics.
+            const IS_DISCRETE: bool;
+        }
+
+        impl DistributionKind {
+            /// Check if this distribution is discrete - using simple match without helpers
+            /// Used by optimization passes that handle discrete/continuous differently.
+            pub const fn is_discrete(self) -> bool {
+                match self {
+                    $( Self::$cont_kind => false, )*
+                    $( Self::$disc_kind => true, )*
+                }
+            }
+
+            /// Get parameter count using efficient array length counting
+            /// Used for validation without needing the full family type.
+            pub const fn param_count(self) -> usize {
+                match self {
+                    $(
+                        Self::$cont_kind => <[()]>::len(&[$(replace_expr!($cont_param ())),*]),
+                    )*
+                    $(
+                        Self::$disc_kind => <[()]>::len(&[$(replace_expr!($disc_param ())),*]),
+                    )*
+                }
+            }
+
+            /// Get parameter names for this distribution.
+            /// Used for error messages and debugging.
+            pub const fn param_names(self) -> &'static [&'static str] {
+                match self {
+                    $( Self::$cont_kind => &[$($cont_param),*], )*
+                    $( Self::$disc_kind => &[$($disc_param),*], )*
+                }
+            }
+
+            /// Get all distribution kinds as a static array.
+            /// Useful for iteration and testing that all distributions are handled.
+            pub const fn all() -> &'static [Self] {
+                &[
+                    $( Self::$cont_kind, )*
+                    $( Self::$disc_kind, )*
+                ]
+            }
+
+            /// Get continuous distribution kinds - no complex conditional logic needed
+            pub const fn continuous() -> &'static [Self] {
+                &[ $( Self::$cont_kind, )* ]
+            }
+
+            /// Get discrete distribution kinds - clean separation
+            pub const fn discrete() -> &'static [Self] {
+                &[ $( Self::$disc_kind, )* ]
+            }
+        }
+
+        // Generate family implementations for continuous distributions
+        $(
+            #[doc = concat!("Distribution family for ", stringify!($cont_kind), " distribution.")]
+            pub struct $cont_family;
+
+            impl sealed::Sealed for $cont_family {}
+
+            impl DistributionFamily for $cont_family {
+                const KIND: DistributionKind = DistributionKind::$cont_kind;
+                const PARAM_NAMES: &'static [&'static str] = &[$($cont_param),*];
+                const PARAM_COUNT: usize = <[()]>::len(&[$(replace_expr!($cont_param ())),*]);
+                const IS_DISCRETE: bool = false;
+            }
+        )*
+
+        // Generate family implementations for discrete distributions
+        $(
+            #[doc = concat!("Distribution family for ", stringify!($disc_kind), " distribution.")]
+            pub struct $disc_family;
+
+            impl sealed::Sealed for $disc_family {}
+
+            impl DistributionFamily for $disc_family {
+                const KIND: DistributionKind = DistributionKind::$disc_kind;
+                const PARAM_NAMES: &'static [&'static str] = &[$($disc_param),*];
+                const PARAM_COUNT: usize = <[()]>::len(&[$(replace_expr!($disc_param ())),*]);
+                const IS_DISCRETE: bool = true;
+            }
+        )*
+    };
 }
 
-impl DistributionKind {
-    /// Check if this distribution is discrete.
-    /// Useful for optimization passes that handle discrete/continuous differently.
-    pub fn is_discrete(self) -> bool {
-        matches!(
-            self,
-            Self::Bernoulli
-                | Self::Binomial
-                | Self::Poisson
-                | Self::Categorical
-                | Self::DiscreteUniform
-                | Self::Geometric
-                | Self::Multinomial
-                | Self::NegativeBinomial
-        )
-    }
+// ============================================================================
+// SINGLE SOURCE OF TRUTH: ALL DISTRIBUTIONS DECLARED HERE
+// ============================================================================
 
-    /// Get the number of parameters this distribution expects.
-    /// Useful for validation without needing the full family type.
-    pub fn param_count(self) -> usize {
-        match self {
-            // Single parameter
-            Self::Exponential | Self::ChiSquare | Self::Bernoulli | Self::Poisson | Self::Geometric => 1,
+// This macro invocation is the **complete specification** of all distributions
+// in the system. Adding a distribution here automatically:
+// - Creates the DistributionFamily trait impl
+// - Adds the variant to DistributionKind enum
+// - Generates all required metadata
+// - Forces compiler errors in match statements until handled
+// - Updates all(), continuous(), and discrete() arrays automatically
+//
+// The explicit separation into continuous and discrete sections eliminates
+// complex conditional logic and ensures clean array generation without
+// empty elements or trailing comma issues.
+//
+// Distributions are ordered by frequency of use for better branch prediction
+// in hot code paths.
+define_distributions! {
+    continuous: [
+        // Most common continuous distributions first for cache locality
+        NormalFamily => Normal("mean", "std"),
+        GammaFamily => Gamma("shape", "rate"),
+        BetaFamily => Beta("alpha", "beta"),
+        ExponentialFamily => Exponential("rate"),
+        UniformFamily => Uniform("low", "high"),
 
-            // Two parameters
-            Self::Normal
-            | Self::Gamma
-            | Self::Beta
-            | Self::Uniform
-            | Self::Lognormal
-            | Self::Laplace
-            | Self::Cauchy
-            | Self::HalfCauchy
-            | Self::InverseGamma
-            | Self::Logistic
-            | Self::Weibull
-            | Self::FDistribution
-            | Self::Binomial
-            | Self::DiscreteUniform
-            | Self::NegativeBinomial => 2,
+        // Less common continuous distributions
+        StudentTFamily => StudentT("df", "location", "scale"),
+        LognormalFamily => Lognormal("mu", "sigma"),
+        LaplaceFamily => Laplace("location", "scale"),
+        CauchyFamily => Cauchy("location", "scale"),
+        HalfCauchyFamily => HalfCauchy("scale"),
+        ChiSquareFamily => ChiSquare("df"),
+        FDistributionFamily => FDistribution("df1", "df2"),
+        InverseGammaFamily => InverseGamma("shape", "scale"),
+        LogisticFamily => Logistic("location", "scale"),
+        WeibullFamily => Weibull("shape", "scale"),
+    ],
+    discrete: [
+        // Common discrete distributions
+        BernoulliFamily => Bernoulli("p"),
+        BinomialFamily => Binomial("n", "p"),
+        PoissonFamily => Poisson("rate"),
+        CategoricalFamily => Categorical("probs"),
 
-            // Three parameters
-            Self::StudentT => 3,
+        // Less common discrete distributions
+        DiscreteUniformFamily => DiscreteUniform("low", "high"),
+        GeometricFamily => Geometric("p"),
+        MultinomialFamily => Multinomial("n", "probs"),
+        NegativeBinomialFamily => NegativeBinomial("r", "p"),
+    ]
+}
 
-            // Variable parameters (requires special handling)
-            Self::Categorical | Self::Multinomial => 0, // 0 means variable
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_distribution_metadata_consistency() {
+        // Verify that all distributions have consistent metadata
+        for &kind in DistributionKind::all() {
+            let param_names = kind.param_names();
+            let param_count = kind.param_count();
+
+            // Parameter count should match parameter names length
+            // (except for variable-parameter distributions like Categorical)
+            if param_count > 0 {
+                assert_eq!(
+                    param_names.len(),
+                    param_count,
+                    "Inconsistent metadata for {:?}: expected {} params, got {} names",
+                    kind,
+                    param_count,
+                    param_names.len()
+                );
+            }
+
+            // Discrete classification should be consistent
+            assert_eq!(
+                kind.is_discrete(),
+                DistributionKind::discrete().contains(&kind),
+                "Inconsistent discrete classification for {:?}",
+                kind
+            );
         }
     }
-}
 
-// ============================================================================
-// CONTINUOUS DISTRIBUTION FAMILIES
-// ============================================================================
+    #[test]
+    fn test_family_trait_consistency() {
+        // Test a few key distributions to ensure Family trait matches DistributionKind
+        assert_eq!(NormalFamily::KIND, DistributionKind::Normal);
+        assert_eq!(NormalFamily::PARAM_COUNT, 2);
+        assert_eq!(NormalFamily::PARAM_NAMES, &["mean", "std"]);
+        assert!(!NormalFamily::IS_DISCRETE);
 
-/// Normal (Gaussian) distribution family.
-pub struct NormalFamily;
-impl sealed::Sealed for NormalFamily {}
-impl DistributionFamily for NormalFamily {
-    const KIND: DistributionKind = DistributionKind::Normal;
-    const PARAM_NAMES: &'static [&'static str] = &["mean", "std"];
-    const PARAM_COUNT: usize = 2;
-    const IS_DISCRETE: bool = false;
-}
+        assert_eq!(BernoulliFamily::KIND, DistributionKind::Bernoulli);
+        assert_eq!(BernoulliFamily::PARAM_COUNT, 1);
+        assert_eq!(BernoulliFamily::PARAM_NAMES, &["p"]);
+        assert!(BernoulliFamily::IS_DISCRETE);
+    }
 
-/// Gamma distribution family.
-pub struct GammaFamily;
-impl sealed::Sealed for GammaFamily {}
-impl DistributionFamily for GammaFamily {
-    const KIND: DistributionKind = DistributionKind::Gamma;
-    const PARAM_NAMES: &'static [&'static str] = &["shape", "rate"];
-    const PARAM_COUNT: usize = 2;
-    const IS_DISCRETE: bool = false;
-}
+    #[test]
+    fn test_generated_arrays() {
+        // Test that generated arrays contain the expected distributions
+        let all = DistributionKind::all();
+        let continuous = DistributionKind::continuous();
+        let discrete = DistributionKind::discrete();
 
-/// Beta distribution family.
-pub struct BetaFamily;
-impl sealed::Sealed for BetaFamily {}
-impl DistributionFamily for BetaFamily {
-    const KIND: DistributionKind = DistributionKind::Beta;
-    const PARAM_NAMES: &'static [&'static str] = &["alpha", "beta"];
-    const PARAM_COUNT: usize = 2;
-    const IS_DISCRETE: bool = false;
-}
+        // All arrays should contain only unique elements
+        assert_eq!(all.len(), 23); // Total number of distributions
 
-/// Exponential distribution family.
-pub struct ExponentialFamily;
-impl sealed::Sealed for ExponentialFamily {}
-impl DistributionFamily for ExponentialFamily {
-    const KIND: DistributionKind = DistributionKind::Exponential;
-    const PARAM_NAMES: &'static [&'static str] = &["rate"];
-    const PARAM_COUNT: usize = 1;
-    const IS_DISCRETE: bool = false;
-}
+        // Continuous + discrete should equal all
+        assert_eq!(continuous.len() + discrete.len(), all.len());
 
-/// Uniform distribution family.
-pub struct UniformFamily;
-impl sealed::Sealed for UniformFamily {}
-impl DistributionFamily for UniformFamily {
-    const KIND: DistributionKind = DistributionKind::Uniform;
-    const PARAM_NAMES: &'static [&'static str] = &["low", "high"];
-    const PARAM_COUNT: usize = 2;
-    const IS_DISCRETE: bool = false;
-}
+        // No overlap between continuous and discrete
+        for &cont in continuous {
+            assert!(!cont.is_discrete());
+            assert!(!discrete.contains(&cont));
+        }
 
-/// Student's t-distribution family.
-pub struct StudentTFamily;
-impl sealed::Sealed for StudentTFamily {}
-impl DistributionFamily for StudentTFamily {
-    const KIND: DistributionKind = DistributionKind::StudentT;
-    const PARAM_NAMES: &'static [&'static str] = &["df", "location", "scale"];
-    const PARAM_COUNT: usize = 3;
-    const IS_DISCRETE: bool = false;
-}
+        for &disc in discrete {
+            assert!(disc.is_discrete());
+            assert!(!continuous.contains(&disc));
+        }
+    }
 
-/// Log-normal distribution family.
-pub struct LognormalFamily;
-impl sealed::Sealed for LognormalFamily {}
-impl DistributionFamily for LognormalFamily {
-    const KIND: DistributionKind = DistributionKind::Lognormal;
-    const PARAM_NAMES: &'static [&'static str] = &["mu", "sigma"];
-    const PARAM_COUNT: usize = 2;
-    const IS_DISCRETE: bool = false;
-}
-
-/// Laplace distribution family.
-pub struct LaplaceFamily;
-impl sealed::Sealed for LaplaceFamily {}
-impl DistributionFamily for LaplaceFamily {
-    const KIND: DistributionKind = DistributionKind::Laplace;
-    const PARAM_NAMES: &'static [&'static str] = &["location", "scale"];
-    const PARAM_COUNT: usize = 2;
-    const IS_DISCRETE: bool = false;
-}
-
-/// Cauchy distribution family.
-pub struct CauchyFamily;
-impl sealed::Sealed for CauchyFamily {}
-impl DistributionFamily for CauchyFamily {
-    const KIND: DistributionKind = DistributionKind::Cauchy;
-    const PARAM_NAMES: &'static [&'static str] = &["location", "scale"];
-    const PARAM_COUNT: usize = 2;
-    const IS_DISCRETE: bool = false;
-}
-
-/// Half-Cauchy distribution family.
-pub struct HalfCauchyFamily;
-impl sealed::Sealed for HalfCauchyFamily {}
-impl DistributionFamily for HalfCauchyFamily {
-    const KIND: DistributionKind = DistributionKind::HalfCauchy;
-    const PARAM_NAMES: &'static [&'static str] = &["scale"];
-    const PARAM_COUNT: usize = 1; // Note: HalfCauchy only has scale parameter
-    const IS_DISCRETE: bool = false;
-}
-
-/// Chi-squared distribution family.
-pub struct ChiSquareFamily;
-impl sealed::Sealed for ChiSquareFamily {}
-impl DistributionFamily for ChiSquareFamily {
-    const KIND: DistributionKind = DistributionKind::ChiSquare;
-    const PARAM_NAMES: &'static [&'static str] = &["df"];
-    const PARAM_COUNT: usize = 1;
-    const IS_DISCRETE: bool = false;
-}
-
-/// F-distribution family.
-pub struct FDistributionFamily;
-impl sealed::Sealed for FDistributionFamily {}
-impl DistributionFamily for FDistributionFamily {
-    const KIND: DistributionKind = DistributionKind::FDistribution;
-    const PARAM_NAMES: &'static [&'static str] = &["df1", "df2"];
-    const PARAM_COUNT: usize = 2;
-    const IS_DISCRETE: bool = false;
-}
-
-/// Inverse Gamma distribution family.
-pub struct InverseGammaFamily;
-impl sealed::Sealed for InverseGammaFamily {}
-impl DistributionFamily for InverseGammaFamily {
-    const KIND: DistributionKind = DistributionKind::InverseGamma;
-    const PARAM_NAMES: &'static [&'static str] = &["shape", "scale"];
-    const PARAM_COUNT: usize = 2;
-    const IS_DISCRETE: bool = false;
-}
-
-/// Logistic distribution family.
-pub struct LogisticFamily;
-impl sealed::Sealed for LogisticFamily {}
-impl DistributionFamily for LogisticFamily {
-    const KIND: DistributionKind = DistributionKind::Logistic;
-    const PARAM_NAMES: &'static [&'static str] = &["location", "scale"];
-    const PARAM_COUNT: usize = 2;
-    const IS_DISCRETE: bool = false;
-}
-
-/// Weibull distribution family.
-pub struct WeibullFamily;
-impl sealed::Sealed for WeibullFamily {}
-impl DistributionFamily for WeibullFamily {
-    const KIND: DistributionKind = DistributionKind::Weibull;
-    const PARAM_NAMES: &'static [&'static str] = &["shape", "scale"];
-    const PARAM_COUNT: usize = 2;
-    const IS_DISCRETE: bool = false;
-}
-
-// ============================================================================
-// DISCRETE DISTRIBUTION FAMILIES
-// ============================================================================
-
-/// Bernoulli distribution family.
-pub struct BernoulliFamily;
-impl sealed::Sealed for BernoulliFamily {}
-impl DistributionFamily for BernoulliFamily {
-    const KIND: DistributionKind = DistributionKind::Bernoulli;
-    const PARAM_NAMES: &'static [&'static str] = &["p"];
-    const PARAM_COUNT: usize = 1;
-    const IS_DISCRETE: bool = true;
-}
-
-/// Binomial distribution family.
-pub struct BinomialFamily;
-impl sealed::Sealed for BinomialFamily {}
-impl DistributionFamily for BinomialFamily {
-    const KIND: DistributionKind = DistributionKind::Binomial;
-    const PARAM_NAMES: &'static [&'static str] = &["n", "p"];
-    const PARAM_COUNT: usize = 2;
-    const IS_DISCRETE: bool = true;
-}
-
-/// Poisson distribution family.
-pub struct PoissonFamily;
-impl sealed::Sealed for PoissonFamily {}
-impl DistributionFamily for PoissonFamily {
-    const KIND: DistributionKind = DistributionKind::Poisson;
-    const PARAM_NAMES: &'static [&'static str] = &["rate"];
-    const PARAM_COUNT: usize = 1;
-    const IS_DISCRETE: bool = true;
-}
-
-/// Categorical distribution family.
-/// Note: Has variable number of parameters (probabilities).
-pub struct CategoricalFamily;
-impl sealed::Sealed for CategoricalFamily {}
-impl DistributionFamily for CategoricalFamily {
-    const KIND: DistributionKind = DistributionKind::Categorical;
-    const PARAM_NAMES: &'static [&'static str] = &["probs"]; // Variable number
-    const PARAM_COUNT: usize = 0; // 0 indicates variable parameter count
-    const IS_DISCRETE: bool = true;
-}
-
-/// Discrete uniform distribution family.
-pub struct DiscreteUniformFamily;
-impl sealed::Sealed for DiscreteUniformFamily {}
-impl DistributionFamily for DiscreteUniformFamily {
-    const KIND: DistributionKind = DistributionKind::DiscreteUniform;
-    const PARAM_NAMES: &'static [&'static str] = &["low", "high"];
-    const PARAM_COUNT: usize = 2;
-    const IS_DISCRETE: bool = true;
-}
-
-/// Geometric distribution family.
-pub struct GeometricFamily;
-impl sealed::Sealed for GeometricFamily {}
-impl DistributionFamily for GeometricFamily {
-    const KIND: DistributionKind = DistributionKind::Geometric;
-    const PARAM_NAMES: &'static [&'static str] = &["p"];
-    const PARAM_COUNT: usize = 1;
-    const IS_DISCRETE: bool = true;
-}
-
-/// Multinomial distribution family.
-/// Note: Has variable number of parameters.
-pub struct MultinomialFamily;
-impl sealed::Sealed for MultinomialFamily {}
-impl DistributionFamily for MultinomialFamily {
-    const KIND: DistributionKind = DistributionKind::Multinomial;
-    const PARAM_NAMES: &'static [&'static str] = &["n", "probs"]; // Variable probs
-    const PARAM_COUNT: usize = 0; // 0 indicates variable parameter count
-    const IS_DISCRETE: bool = true;
-}
-
-/// Negative binomial distribution family.
-pub struct NegativeBinomialFamily;
-impl sealed::Sealed for NegativeBinomialFamily {}
-impl DistributionFamily for NegativeBinomialFamily {
-    const KIND: DistributionKind = DistributionKind::NegativeBinomial;
-    const PARAM_NAMES: &'static [&'static str] = &["r", "p"];
-    const PARAM_COUNT: usize = 2;
-    const IS_DISCRETE: bool = true;
+    #[test]
+    fn test_exhaustive_matching() {
+        // This test ensures that adding a new distribution will cause a compile error
+        // until it's handled in all match statements
+        for &kind in DistributionKind::all() {
+            let _description = match kind {
+                DistributionKind::Normal => "Gaussian distribution",
+                DistributionKind::Gamma => "Gamma distribution",
+                DistributionKind::Beta => "Beta distribution",
+                DistributionKind::Exponential => "Exponential distribution",
+                DistributionKind::Uniform => "Uniform distribution",
+                DistributionKind::StudentT => "Student's t-distribution",
+                DistributionKind::Lognormal => "Log-normal distribution",
+                DistributionKind::Laplace => "Laplace distribution",
+                DistributionKind::Cauchy => "Cauchy distribution",
+                DistributionKind::HalfCauchy => "Half-Cauchy distribution",
+                DistributionKind::ChiSquare => "Chi-squared distribution",
+                DistributionKind::FDistribution => "F-distribution",
+                DistributionKind::InverseGamma => "Inverse Gamma distribution",
+                DistributionKind::Logistic => "Logistic distribution",
+                DistributionKind::Weibull => "Weibull distribution",
+                DistributionKind::Bernoulli => "Bernoulli distribution",
+                DistributionKind::Binomial => "Binomial distribution",
+                DistributionKind::Poisson => "Poisson distribution",
+                DistributionKind::Categorical => "Categorical distribution",
+                DistributionKind::DiscreteUniform => "Discrete uniform distribution",
+                DistributionKind::Geometric => "Geometric distribution",
+                DistributionKind::Multinomial => "Multinomial distribution",
+                DistributionKind::NegativeBinomial => "Negative binomial distribution",
+            };
+        }
+    }
 }

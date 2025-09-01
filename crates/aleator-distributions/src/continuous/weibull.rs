@@ -1,4 +1,4 @@
-use crate::{Distribution, DistributionError, DistributionInfo};
+use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
 
 /// Weibull distribution.
 ///
@@ -71,7 +71,32 @@ impl Weibull {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct WeibullParams {
+    pub shape: f64,
+    pub scale: f64,
+}
+
+impl WeibullParams {
+    pub fn try_new(shape: f64, scale: f64) -> Result<Self, DistributionError> {
+        if shape <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Shape must be positive, got {shape}"
+            )));
+        }
+        if scale <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Scale must be positive, got {scale}"
+            )));
+        }
+        Ok(Self { shape, scale })
+    }
+}
+
 impl Distribution for Weibull {
+    type Value = f64;
+    type Params = WeibullParams;
+
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
         // Use inverse transform sampling
@@ -90,8 +115,13 @@ impl Distribution for Weibull {
     }
 
     #[inline]
-    fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new("Weibull", [self.shape, self.scale, 0.0, 0.0], 2, None)
+    fn dist_info(&self) -> Result<DistributionInfo<Self::Params>, DistributionError> {
+        let parameters = WeibullParams::try_new(self.shape, self.scale)?;
+        Ok(DistributionInfo {
+            type_name: "Weibull",
+            parameters,
+            type_id: Some(type_ids::WEIBULL),
+        })
     }
 
     #[inline]

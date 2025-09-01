@@ -1,180 +1,175 @@
 # aleator-address
 
-Zero-cost parameter addressing for probabilistic programs.
+Internal addressing system for deterministic execution tracking in Aleator probabilistic programs.
+
+## ⚠️ Internal Implementation Detail
+
+**This crate is an internal implementation detail of Aleator.** Users should never interact with addresses directly. All parameter access should be through names via the Context trait methods.
+
+From the main Aleator API perspective:
+
+- **Names**: Human-readable identifiers for result retrieval (`"mu"`, `"sigma"`)
+- **Addresses**: Internal deterministic execution tracking for MCMC replay
 
 ## What This Crate Provides
 
-This crate solves the problem of efficient parameter identification in probabilistic models. It provides compile-time unique addresses, string interning for dynamic addresses, and indexed addresses for loops - all with minimal overhead.
+This crate provides a context-owned addressing system that enables:
 
-## Quick Start
+- **Deterministic execution tracking**: Same addresses across model runs for MCMC replay
+- **Parallel execution**: No global state, each context owns its address counter
+- **Compact encoding**: Addresses pack (SiteType, DistributionTypeId, Index) in 64 bits
+- **Meaningful debugging**: Human-readable address format like `S:Normal:1`
 
-Add to your `Cargo.toml`:
+## Architecture
 
-```toml
-[dependencies]
-aleator-address = "0.1"
+### Address Structure
+
+Addresses encode execution order in a compact 64-bit format:
+
+```
+Layout: [SiteType:2 bits][DistributionTypeId:8 bits][Index:54 bits]
 ```
 
-Use compile-time unique addresses:
+- **SiteType**: Sample (S), Observe (O), or Factor (F)
+- **DistributionTypeId**: Identifies the distribution type (0=Normal, 1=Beta, etc.)
+- **Index**: Sequential counter per (SiteType, DistributionTypeId) combination
+
+### Example Address Generation
 
 ```rust
-use aleator_address::{auto, auto_indexed, Address};
+use aleator_address::{AddressCounter, SiteType};
 
-// Each call site gets a unique address
-let x = ctx.sample(auto(), &dist)?;  // Unique address
-let y = ctx.sample(auto(), &dist)?;  // Different address
+let mut counter = AddressCounter::new();
 
-// Loop with indexed addresses
-for i in 0..10 {
-    let z = ctx.sample(auto_indexed(i), &dist)?;  // auto@hash[0], auto@hash[1], ...
+// First Normal sample: S:Normal:1
+let addr1 = counter.next_address(SiteType::Sample, 0);
+
+// Second Normal sample: S:Normal:2
+let addr2 = counter.next_address(SiteType::Sample, 0);
+
+// First Beta sample: S:Beta:1 (different distribution type)
+let addr3 = counter.next_address(SiteType::Sample, 1);
+
+// First Normal observe: O:Normal:1 (different site type)
+let addr4 = counter.next_address(SiteType::Observe, 0);
+```
+
+## Key Types
+
+### `Address`
+
+Compact 64-bit representation of execution location:
+
+```rust
+pub struct Address(u64);
+
+impl Address {
+    pub fn encode(site: SiteType, type_id: u8, index: usize) -> Self;
+    pub fn decode(&self) -> (SiteType, u8, usize);
+    pub const fn raw(&self) -> u64;
+    pub const fn from_raw(raw: u64) -> Self;
 }
 
-// Named addresses (interned for efficiency)
-let param = ctx.sample("mu", &dist)?;
+// Human-readable display: "S:Normal:1", "O:Beta:5", "F:Custom:10"
+impl Display for Address { ... }
 ```
 
-## Address Types
+### `AddressCounter`
 
-### Auto Addresses
-
-The `auto()` function creates compile-time unique addresses based on the call site:
+Context-owned counter for deterministic address generation:
 
 ```rust
-// Different lines = different addresses
-let a = ctx.sample(auto(), &dist)?;  // Address: auto@hash1
-let b = ctx.sample(auto(), &dist)?;  // Address: auto@hash2
-
-// Same line in loop = same address each iteration
-for _ in 0..10 {
-    let x = ctx.sample(auto(), &dist)?;  // Always auto@hash3
+pub struct AddressCounter {
+    counts: FxHashMap<(SiteType, u8), usize>,
 }
-```
 
-### Auto-Indexed Addresses
-
-For loops that need unique addresses per iteration:
-
-```rust
-for i in 0..data.len() {
-    // Each iteration gets: auto@hash[0], auto@hash[1], ...
-    let param = ctx.sample(auto_indexed(i), &dist)?;
-}
-```
-
-### String Addresses
-
-Named parameters use string interning for efficiency:
-
-```rust
-// First use interns the string
-let mu = ctx.sample("mu", &dist)?;
-
-// Subsequent uses reuse the interned address (no allocation)
-for _ in 0..1000 {
-    let mu = ctx.sample("mu", &dist)?;
-}
-```
-
-## Performance
-
-Address creation benchmarks:
-
-- `auto()`: < 1ns (compile-time)
-- `auto_indexed(i)`: ~5ns (hash + index)
-- Static strings: ~1ns (pre-interned)
-- Dynamic strings: ~25ns (intern lookup)
-
-The interning system eliminates allocation overhead after first use, making string addresses suitable for hot paths.
-
-## How It Works
-
-### Compile-Time Uniqueness
-
-The `auto()` function uses `std::panic::Location` to generate unique hashes based on source location:
-
-```rust
-pub const fn auto() -> Address {
-    let loc = std::panic::Location::caller();
-    let hash = compile_time_hash(loc);
-    Address::from_auto(hash)
+impl AddressCounter {
+    pub fn new() -> Self;
+    pub fn with_capacity(expected_sites: usize) -> Self;
+    pub fn clear(&mut self);
+    pub fn next_address(&mut self, site: SiteType, type_id: u8) -> Address;
+    pub fn seed_from(&mut self, address: Address);
 }
 ```
 
-### String Interning
+### `SiteType`
 
-Dynamic addresses use a global intern pool with `FxHashMap` for fast lookups:
+Enum identifying the type of probabilistic programming site:
 
 ```rust
-// First use: intern and store
-intern_string("theta") -> AddressId(42)
-
-// Later uses: lookup only
-intern_string("theta") -> AddressId(42)  // Same ID
+#[repr(u8)]
+pub enum SiteType {
+    Sample = 0,   // Sample from a distribution
+    Observe = 1,  // Observe a value from a distribution
+    Factor = 2,   // Add a factor (log probability)
+}
 ```
 
-### Memory Management
+## Usage in Aleator
 
-The intern pool can be cleared when needed:
-
-```rust
-use aleator_address::{clear_intern_pool, intern_stats};
-
-// Check memory usage
-let stats = intern_stats();
-println!("Interned: {} strings", stats.interned_count);
-
-// Clear if needed (rarely necessary)
-clear_intern_pool();
-```
-
-## Design Decisions
-
-### Why Not Just Strings?
-
-String allocation in hot paths kills performance. Aleator models might sample thousands of parameters per second. Interning eliminates this overhead while keeping the simple string API.
-
-### Why Auto Addresses?
-
-Writing unique names for every parameter is tedious and error-prone. The `auto()` function provides uniqueness without the naming burden, perfect for intermediate computations.
-
-### Why Compile-Time Hashing?
-
-Runtime hashing would add overhead to every address creation. Compile-time hashing makes `auto()` essentially free - the hash is computed once at compile time.
-
-## Common Patterns
-
-### Hierarchical Models
+The addressing system is used internally by contexts:
 
 ```rust
-// Parent parameter
-let group_mean = ctx.sample(auto(), &normal(0.0, 10.0))?;
+// In MCMCContext implementation:
+impl Context for MCMCContext {
+    fn sample(&mut self, dist: &impl Distribution) -> Result<f64> {
+        let type_id = dist.distribution_type_id();
+        let address = self.address_counter.next_address(SiteType::Sample, type_id);
 
-// Child parameters with clear naming
-for i in 0..n_groups {
-    let mean = ctx.sample(auto_indexed(i), &normal(group_mean, 1.0))?;
-
-    for j in 0..n_obs {
-        ctx.observe(auto_indexed(i * n_obs + j), &normal(mean, 1.0), data[i][j])?;
+        // Use address for trace storage and replay...
+        // Users never see the address directly
     }
 }
 ```
 
-### State-Space Models
+## MCMC Replay Stability
+
+The addressing system ensures stable addresses across model executions:
 
 ```rust
-let mut state = initial_state;
+// Initial MCMC sampling
+let mut counter1 = AddressCounter::new();
+let addr1 = counter1.next_address(SiteType::Sample, 0); // S:Normal:1
+let addr2 = counter1.next_address(SiteType::Sample, 0); // S:Normal:2
 
-for t in 0..time_steps {
-    // Transition
-    state = ctx.sample(auto_indexed(t), &normal(0.99 * state, 0.1))?;
+// MCMC replay with fresh counter
+let mut counter2 = AddressCounter::new();
+let replay1 = counter2.next_address(SiteType::Sample, 0); // S:Normal:1 (same!)
+let replay2 = counter2.next_address(SiteType::Sample, 0); // S:Normal:2 (same!)
 
-    // Observation
-    ctx.observe(auto_indexed(t + 1000), &normal(state, 1.0), observations[t])?;
-}
+assert_eq!(addr1, replay1); // Addresses are stable
+assert_eq!(addr2, replay2);
 ```
+
+## Performance Characteristics
+
+- **Address generation**: ~5ns per address (hash map lookup)
+- **Address encoding/decoding**: ~1ns (bitwise operations)
+- **Memory usage**: 16 bytes per unique (SiteType, DistributionTypeId) pair
+- **Capacity**: 2^54 addresses per (SiteType, DistributionTypeId) combination
+
+## Design Rationale
+
+### Why Context-Owned Counters?
+
+- **Parallel execution**: No global state or synchronization
+- **Isolation**: Models can't interfere with each other
+- **Replay**: Fresh counters generate identical addresses
+
+### Why Encode Distribution Type?
+
+- **Debugging**: `S:Normal:1` vs `S:Beta:1` shows what's happening
+- **Type safety**: Prevents confusion between different distributions
+- **Partial replay**: Can replay from specific distribution types
+
+### Why 64-bit Encoding?
+
+- **Compact**: Fits in CPU registers and cache lines
+- **Fast**: Single integer comparisons and hashing
+- **Sufficient**: 2^54 addresses per combination is effectively unlimited
 
 ## See Also
 
-- [aleator-model](../aleator-model) - Uses addresses in the Context trait
-- [aleator-mcmc](../aleator-mcmc) - MCMC uses addresses for parameter tracking
-- [aleator-smc](../aleator-smc) - SMC uses auto-indexed for particles
+- [aleator-model](../aleator-model) - Context trait that uses addresses
+- [aleator-mcmc](../aleator-mcmc) - MCMC implementation using address system
+- [aleator-smc](../aleator-smc) - SMC implementation using address system

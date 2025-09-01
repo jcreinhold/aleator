@@ -8,7 +8,7 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::indexing_slicing)]
 
-use aleator_address::{auto, auto_indexed};
+// Address API is no longer needed - contexts handle addressing automatically
 use aleator_math::ParameterVector;
 use aleator_model::{ContextError, Program};
 use aleator_nuts::{NutsConfig, NutsSampler, integration::NUTSAutodiffAdapter};
@@ -104,11 +104,11 @@ impl Program<aleator_autodiff::GradientContext> for GaussianModel {
         use aleator_autodiff::api::distributions::normal;
 
         // Prior on mean
-        let mu = ctx.sample(auto(), &normal(self.prior_mean, self.prior_std))?;
+        let mu = ctx.sample(&normal(self.prior_mean, self.prior_std))?;
 
         // Likelihood
         for (i, &obs) in self.observations.iter().enumerate() {
-            ctx.observe(auto_indexed(i), &normal(mu, self.likelihood_std), obs)?;
+            ctx.observe(&normal(mu, self.likelihood_std), obs)?;
         }
 
         Ok(())

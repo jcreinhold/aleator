@@ -13,20 +13,20 @@ pub mod student_t;
 pub mod uniform;
 pub mod weibull;
 
-pub use beta::Beta;
-pub use cauchy::Cauchy;
-pub use chi_square::ChiSquare;
-pub use f_distribution::FDistribution;
-pub use gamma::Gamma;
-pub use half_cauchy::HalfCauchy;
-pub use inverse_gamma::InverseGamma;
-pub use laplace::Laplace;
-pub use log_normal::LogNormal;
-pub use logistic::Logistic;
-pub use normal::Normal;
-pub use student_t::StudentT;
-pub use uniform::Uniform;
-pub use weibull::Weibull;
+pub use beta::{Beta, BetaParams};
+pub use cauchy::{Cauchy, CauchyParams};
+pub use chi_square::{ChiSquare, ChiSquareParams};
+pub use f_distribution::{FDistribution, FDistributionParams};
+pub use gamma::{Gamma, GammaParams};
+pub use half_cauchy::{HalfCauchy, HalfCauchyParams};
+pub use inverse_gamma::{InverseGamma, InverseGammaParams};
+pub use laplace::{Laplace, LaplaceParams};
+pub use log_normal::{LogNormal, LogNormalParams};
+pub use logistic::{Logistic, LogisticParams};
+pub use normal::{Normal, NormalParams};
+pub use student_t::{StudentT, StudentTParams};
+pub use uniform::{Uniform, UniformParams};
+pub use weibull::{Weibull, WeibullParams};
 
 #[cfg(test)]
 #[allow(clippy::indexing_slicing)]

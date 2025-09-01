@@ -34,8 +34,8 @@
 //!     type Output = f64;
 //!
 //!     fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
-//!         let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
-//!         ctx.observe("x", &normal(mu.clone(), 1.0), 2.0)?;
+//!         let mu = ctx.sample(&normal(0.0, 1.0))?;
+//!         ctx.observe(&normal(mu.clone(), 1.0), 2.0)?;
 //!         Ok(mu.as_f64())
 //!     }
 //! }
@@ -103,15 +103,17 @@ pub use api::distributions::{
     HalfCauchy,
     InverseGamma,
     Laplace,
+    LogNormal,
     Logistic,
-    Lognormal,
     NegativeBinomial,
     Normal,
+    Poisson,
     StudentT,
     Uniform,
     Weibull,
-    // Factory functions
+    // Factory functions - discrete
     bernoulli,
+    // Factory functions - continuous
     beta,
     binomial,
     categorical,
@@ -120,7 +122,7 @@ pub use api::distributions::{
     discrete_uniform,
     exponential,
     f_distribution,
-    fair_coin,
+    flip,
     gamma,
     geometric,
     half_cauchy,
@@ -130,9 +132,9 @@ pub use api::distributions::{
     lognormal,
     negative_binomial,
     normal,
+    poisson,
     student_t,
     uniform,
-    uniform_categorical,
     weibull,
 };
 
@@ -140,7 +142,8 @@ pub use api::distributions::{
 #[cfg(test)]
 pub(crate) mod test_utils {
     use super::*;
-    use aleator_model::{ContextError, Program};
+    use crate::api::distributions::normal;
+    use aleator_model::{Context, ContextError, Program};
 
     /// A simple test program for gradient verification.
     #[allow(dead_code)]
@@ -152,9 +155,8 @@ pub(crate) mod test_utils {
         type Output = f64;
 
         fn run(&self, ctx: &mut GradientContext) -> Result<f64, ContextError> {
-            use crate::api::distributions::normal;
-            let x = ctx.sample("x", &normal(0.0, 1.0))?;
-            ctx.observe("y", &normal(x, 1.0), self.value)?;
+            let x = ctx.sample(&normal(0.0, 1.0))?;
+            ctx.observe(&normal(x, 1.0), self.value)?;
             Ok(x.as_f64())
         }
     }

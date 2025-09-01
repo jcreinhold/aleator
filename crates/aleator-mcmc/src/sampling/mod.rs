@@ -11,5 +11,3 @@ pub mod proposal;
 // Public exports for API
 pub use context::MCMCContext;
 pub use metropolis::MetropolisHastings;
-
-// Internal exports

@@ -19,7 +19,7 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_address::auto;
+// Address API is no longer needed - contexts handle addressing automatically
 use aleator_autodiff::{GradientContext, api::distributions::normal};
 use aleator_math::ParameterVector;
 use aleator_model::{ContextError, Program};
@@ -95,8 +95,8 @@ impl Program<GradientContext> for SimpleNormalModel {
     type Output = ();
 
     fn run(&self, ctx: &mut GradientContext) -> Result<Self::Output, ContextError> {
-        let mu = ctx.sample(auto(), &normal(self.prior_mean, self.prior_std))?;
-        ctx.observe(auto(), &normal(mu, self.obs_std), self.obs_value)?;
+        let mu = ctx.sample(&normal(self.prior_mean, self.prior_std))?;
+        ctx.observe(&normal(mu, self.obs_std), self.obs_value)?;
         Ok(())
     }
 }

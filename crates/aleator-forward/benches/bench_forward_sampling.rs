@@ -10,11 +10,9 @@
 //! 3. **Importance Sampling**: Weighted sampling for posterior approximation
 //! 4. **Throughput Analysis**: High-volume sampling performance
 
-use aleator_address::auto;
 use aleator_distributions::sampling::new_rng_seeded;
 use aleator_distributions::{Distribution, bernoulli, beta, gamma, normal};
-use aleator_forward::ForwardSamplingContext;
-use aleator_model::{Context, ContextError};
+use aleator_forward::prelude::*;
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 use std::time::Duration;
@@ -26,10 +24,10 @@ use std::time::Duration;
 /// Simple prior sampling model - no observations.
 ///
 /// Tests pure forward sampling performance without MCMC overhead.
-fn prior_sampling_model(ctx: &mut ForwardSamplingContext) -> Result<f64, ContextError> {
-    let theta = ctx.sample(auto(), &beta(2.0, 3.0))?;
-    let mu = ctx.sample(auto(), &normal(theta, 1.0))?;
-    let sigma = ctx.sample(auto(), &gamma(2.0, 1.0))?;
+fn prior_sampling_model(ctx: &mut ForwardContext) -> Result<f64, ContextError> {
+    let theta = ctx.sample(&beta(2.0, 3.0))?;
+    let mu = ctx.sample(&normal(theta, 1.0))?;
+    let sigma = ctx.sample(&gamma(2.0, 1.0))?;
 
     // No observations - just sample from prior
     Ok(sigma.mul_add(theta, mu))
@@ -38,22 +36,21 @@ fn prior_sampling_model(ctx: &mut ForwardSamplingContext) -> Result<f64, Context
 /// Multi-parameter prior sampling with dependencies.
 ///
 /// Tests forward sampling with parameter hierarchies.
-fn hierarchical_prior_model(ctx: &mut ForwardSamplingContext) -> Result<f64, ContextError> {
+fn hierarchical_prior_model(ctx: &mut ForwardContext) -> Result<f64, ContextError> {
     // Global hyperparameters
-    let mu_global = ctx.sample(auto(), &normal(0.0, 5.0))?;
-    let tau_global = ctx.sample(auto(), &gamma(2.0, 1.0))?;
+    let mu_global = ctx.sample(&normal(0.0, 5.0))?;
+    let tau_global = ctx.sample(&gamma(2.0, 1.0))?;
 
     let mut group_means = Vec::new();
 
     // Group-level parameters (8 groups)
-    for g in 0..8 {
-        let mu_g = ctx.sample(("mu_group", g), &normal(mu_global, tau_global))?;
+    for _ in 0..8 {
+        let mu_g = ctx.sample(&normal(mu_global, tau_global))?;
         group_means.push(mu_g);
 
         // Individual-level parameters (5 per group)
-        for i in 0..5 {
-            let addr = format!("individual_{g}_{i}");
-            let _individual = ctx.sample(addr, &normal(mu_g, 1.0))?;
+        for _ in 0..5 {
+            let _individual = ctx.sample(&normal(mu_g, 1.0))?;
         }
     }
 
@@ -63,15 +60,15 @@ fn hierarchical_prior_model(ctx: &mut ForwardSamplingContext) -> Result<f64, Con
 /// Conditional sampling model - some parameters fixed.
 ///
 /// Tests performance when some parameters are injected rather than sampled.
-fn conditional_sampling_model(ctx: &mut ForwardSamplingContext) -> Result<f64, ContextError> {
+fn conditional_sampling_model(ctx: &mut ForwardContext) -> Result<f64, ContextError> {
     // These would be set via parameter injection in real usage
-    let theta = ctx.sample(auto(), &beta(2.0, 2.0))?;
-    let sigma = ctx.sample(auto(), &gamma(1.0, 1.0))?;
+    let theta = ctx.sample(&beta(2.0, 2.0))?;
+    let sigma = ctx.sample(&gamma(1.0, 1.0))?;
 
     // Generate multiple dependent samples
     let mut sum = 0.0;
-    for i in 0..10 {
-        let value = ctx.sample(("value", i), &normal(theta, sigma))?;
+    for _ in 0..10 {
+        let value = ctx.sample(&normal(theta, sigma))?;
         sum += value;
     }
 
@@ -97,7 +94,7 @@ fn bench_prior_sampling(c: &mut Criterion) {
             let mut samples = Vec::new();
 
             for _ in 0..black_box(1000) {
-                let mut ctx = ForwardSamplingContext::with_seed(42);
+                let mut ctx = ForwardContext::with_seed(42);
                 let sample = prior_sampling_model(&mut ctx).unwrap();
                 samples.push(sample);
             }
@@ -112,7 +109,7 @@ fn bench_prior_sampling(c: &mut Criterion) {
             let mut samples = Vec::new();
 
             for _ in 0..black_box(200) {
-                let mut ctx = ForwardSamplingContext::with_seed(42);
+                let mut ctx = ForwardContext::with_seed(42);
                 let sample = hierarchical_prior_model(&mut ctx).unwrap();
                 samples.push(sample);
             }
@@ -142,14 +139,14 @@ fn bench_conditional_sampling(c: &mut Criterion) {
                     let mut samples = Vec::new();
 
                     for _ in 0..black_box(500) {
-                        let mut ctx = ForwardSamplingContext::with_seed(42);
+                        let mut ctx = ForwardContext::with_seed(42);
 
                         // Model with observations
-                        let theta = ctx.sample(auto(), &beta(2.0, 2.0)).unwrap();
+                        let theta = ctx.sample(&beta(2.0, 2.0)).unwrap();
 
                         // Add observations
-                        for i in 0..n_obs {
-                            ctx.observe(("obs", i), &bernoulli(theta), 1.0).unwrap();
+                        for _ in 0..n_obs {
+                            ctx.observe(&bernoulli(theta), 1.0).unwrap();
                         }
 
                         let sample = conditional_sampling_model(&mut ctx).unwrap();
@@ -188,7 +185,7 @@ fn bench_sampling_throughput(c: &mut Criterion) {
                     let mut total = 0.0;
 
                     for i in 0..n {
-                        let mut ctx = ForwardSamplingContext::with_seed(i as u64);
+                        let mut ctx = ForwardContext::with_seed(i as u64);
                         let sample = prior_sampling_model(&mut ctx).unwrap();
                         total += sample;
                     }
@@ -260,12 +257,12 @@ fn bench_forward_sampling_scaling(c: &mut Criterion) {
     for n_params in [5, 10, 25, 50] {
         group.bench_with_input(BenchmarkId::new("param_scaling", n_params), &n_params, |b, &n| {
             b.iter(|| {
-                let mut ctx = ForwardSamplingContext::with_seed(42);
+                let mut ctx = ForwardContext::with_seed(42);
                 let mut param_sum = 0.0;
 
                 // Sample many independent parameters
-                for i in 0..n {
-                    let param = ctx.sample(("param", i), &normal(0.0, 1.0)).unwrap();
+                for _ in 0..n {
+                    let param = ctx.sample(&normal(0.0, 1.0)).unwrap();
                     param_sum += param;
                 }
 

@@ -1,7 +1,7 @@
 //! Error conversion utilities for Python bindings
 
 use aleator::ContextError;
-use aleator::metropolis_hastings::InferenceError;
+use aleator::metropolis_hastings::MCMCError;
 use aleator::nuts::NutsError;
 use pyo3::PyErr;
 use pyo3::exceptions::{PyFloatingPointError, PyKeyError, PyRuntimeError, PyValueError};
@@ -21,26 +21,24 @@ pub fn context_error_to_pyerr(err: ContextError) -> PyErr {
     }
 }
 
-pub fn inference_error_to_pyerr(err: InferenceError) -> PyErr {
+pub fn inference_error_to_pyerr(err: MCMCError) -> PyErr {
     match err {
-        InferenceError::Context(e) => context_error_to_pyerr(e),
-        InferenceError::InvalidStepSize(s) => PyValueError::new_err(format!("Invalid step size: {s}")),
-        InferenceError::NumericalInstability(msg) => {
-            PyFloatingPointError::new_err(format!("Numerical instability: {msg}"))
-        }
-        InferenceError::Configuration(msg) => PyValueError::new_err(format!("Configuration error: {msg}")),
-        InferenceError::Algorithm(msg) => PyRuntimeError::new_err(format!("Algorithm error: {msg}")),
-        InferenceError::Diagnostics(msg) => PyRuntimeError::new_err(format!("Diagnostics error: {msg}")),
-        InferenceError::InvalidChains(n) => PyValueError::new_err(format!("Invalid number of chains: {n}")),
-        InferenceError::InvalidSampleCount => PyValueError::new_err("Invalid sample count"),
-        InferenceError::InvalidThin(n) => PyValueError::new_err(format!("Invalid thinning interval: {n}")),
-        InferenceError::ThreadError => PyRuntimeError::new_err("Thread execution failed"),
-        InferenceError::InvalidValue(e) => PyValueError::new_err(e.to_string()),
-        InferenceError::ChainMismatch(e) => PyValueError::new_err(e.to_string()),
-        InferenceError::ParameterNotFound(e) => PyKeyError::new_err(e.to_string()),
-        InferenceError::InvalidChainSample(e) => PyValueError::new_err(e.to_string()),
-        InferenceError::ProgramExecution(e) => PyRuntimeError::new_err(e.to_string()),
-        InferenceError::Linalg(e) => PyRuntimeError::new_err(format!("Linear algebra error: {e}")),
+        MCMCError::Context(e) => context_error_to_pyerr(e),
+        MCMCError::InvalidStepSize(s) => PyValueError::new_err(format!("Invalid step size: {s}")),
+        MCMCError::NumericalInstability(msg) => PyFloatingPointError::new_err(format!("Numerical instability: {msg}")),
+        MCMCError::Configuration(msg) => PyValueError::new_err(format!("Configuration error: {msg}")),
+        MCMCError::Algorithm(msg) => PyRuntimeError::new_err(format!("Algorithm error: {msg}")),
+        MCMCError::Diagnostics(msg) => PyRuntimeError::new_err(format!("Diagnostics error: {msg}")),
+        MCMCError::InvalidChains(n) => PyValueError::new_err(format!("Invalid number of chains: {n}")),
+        MCMCError::InvalidSampleCount => PyValueError::new_err("Invalid sample count"),
+        MCMCError::InvalidThin(n) => PyValueError::new_err(format!("Invalid thinning interval: {n}")),
+        MCMCError::ThreadError => PyRuntimeError::new_err("Thread execution failed"),
+        MCMCError::InvalidValue(e) => PyValueError::new_err(e.to_string()),
+        MCMCError::ChainMismatch(e) => PyValueError::new_err(e.to_string()),
+        MCMCError::ParameterNotFound(e) => PyKeyError::new_err(e.to_string()),
+        MCMCError::InvalidChainSample(e) => PyValueError::new_err(e.to_string()),
+        MCMCError::ProgramExecution(e) => PyRuntimeError::new_err(e.to_string()),
+        MCMCError::Linalg(e) => PyRuntimeError::new_err(format!("Linear algebra error: {e}")),
     }
 }
 

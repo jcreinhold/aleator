@@ -1,4 +1,4 @@
-use crate::{Distribution, DistributionError, DistributionInfo};
+use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
 use aleator_math::log_gamma;
 use core::f64::consts::PI;
 
@@ -66,7 +66,26 @@ impl StudentT {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct StudentTParams {
+    pub df: f64,
+}
+
+impl StudentTParams {
+    pub fn try_new(df: f64) -> Result<Self, DistributionError> {
+        if df <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Degrees of freedom must be positive, got {df}"
+            )));
+        }
+        Ok(Self { df })
+    }
+}
+
 impl Distribution for StudentT {
+    type Value = f64;
+    type Params = StudentTParams;
+
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
         // Sample using the Normal-Gamma mixture representation:
@@ -83,8 +102,13 @@ impl Distribution for StudentT {
     }
 
     #[inline]
-    fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new("StudentT", [self.df, 0.0, 0.0, 0.0], 1, None)
+    fn dist_info(&self) -> Result<DistributionInfo<Self::Params>, DistributionError> {
+        let parameters = StudentTParams::try_new(self.df)?;
+        Ok(DistributionInfo {
+            type_name: "StudentT",
+            parameters,
+            type_id: Some(type_ids::STUDENT_T),
+        })
     }
 
     #[inline]

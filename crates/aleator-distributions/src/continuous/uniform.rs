@@ -83,7 +83,27 @@ impl Uniform {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct UniformParams {
+    pub min: f64,
+    pub max: f64,
+}
+
+impl UniformParams {
+    pub fn try_new(min: f64, max: f64) -> Result<Self, DistributionError> {
+        if min >= max {
+            return Err(DistributionError::InvalidParameter(format!(
+                "min must be less than max, got [{min}, {max})"
+            )));
+        }
+        Ok(Self { min, max })
+    }
+}
+
 impl Distribution for Uniform {
+    type Value = f64;
+    type Params = UniformParams;
+
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
         // Direct transformation: min + width * U(0,1)
@@ -101,8 +121,13 @@ impl Distribution for Uniform {
     }
 
     #[inline]
-    fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new("Uniform", [self.min, self.max, 0.0, 0.0], 2, Some(type_ids::UNIFORM))
+    fn dist_info(&self) -> Result<DistributionInfo<Self::Params>, DistributionError> {
+        let parameters = UniformParams::try_new(self.min, self.max)?;
+        Ok(DistributionInfo {
+            type_name: "Uniform",
+            parameters,
+            type_id: Some(type_ids::UNIFORM),
+        })
     }
 
     #[inline]

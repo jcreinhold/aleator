@@ -151,7 +151,34 @@ impl Categorical {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct CategoricalParams {
+    pub num_categories: usize,
+}
+
+impl CategoricalParams {
+    pub fn try_new(weights: &[f64]) -> Result<Self, DistributionError> {
+        if weights.is_empty() {
+            return Err(DistributionError::InvalidParameter(
+                "Weights cannot be empty".to_string(),
+            ));
+        }
+        let sum: f64 = weights.iter().sum();
+        if sum <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Weights must sum to positive value, got {sum}"
+            )));
+        }
+        Ok(Self {
+            num_categories: weights.len(),
+        })
+    }
+}
+
 impl Distribution for Categorical {
+    type Value = f64;
+    type Params = CategoricalParams;
+
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
         let u = rng.f64();
@@ -184,15 +211,15 @@ impl Distribution for Categorical {
     }
 
     #[inline]
-    fn dist_info(&self) -> DistributionInfo {
-        // CRITICAL OPTIMIZATION: Store only count, not full probability vector
-        // This eliminates potentially large Vec cloning overhead for high-dimensional categorical
-        DistributionInfo::new(
-            "Categorical",
-            [self.probs.len() as f64, 0.0, 0.0, 0.0],
-            1,
-            Some(type_ids::CATEGORICAL),
-        )
+    fn dist_info(&self) -> Result<DistributionInfo<Self::Params>, DistributionError> {
+        let parameters = CategoricalParams {
+            num_categories: self.probs.len(),
+        };
+        Ok(DistributionInfo {
+            type_name: "Categorical",
+            parameters,
+            type_id: Some(type_ids::CATEGORICAL),
+        })
     }
 
     #[inline]

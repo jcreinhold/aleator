@@ -1,6 +1,6 @@
 #![allow(clippy::arithmetic_side_effects)]
 
-use crate::{Distribution, DistributionError, DistributionInfo};
+use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
 
 /// Discrete uniform distribution.
 ///
@@ -79,7 +79,27 @@ impl DiscreteUniform {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct DiscreteUniformParams {
+    pub min: i32,
+    pub max: i32,
+}
+
+impl DiscreteUniformParams {
+    pub fn try_new(min: i32, max: i32) -> Result<Self, DistributionError> {
+        if min > max {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Min must be <= max, got min={min}, max={max}"
+            )));
+        }
+        Ok(Self { min, max })
+    }
+}
+
 impl Distribution for DiscreteUniform {
+    type Value = f64;
+    type Params = DiscreteUniformParams;
+
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
         f64::from(self.min + rng.u32(0..self.n_values) as i32)
@@ -96,13 +116,13 @@ impl Distribution for DiscreteUniform {
     }
 
     #[inline]
-    fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new(
-            "DiscreteUniform",
-            [f64::from(self.min), f64::from(self.max), 0.0, 0.0],
-            2,
-            None,
-        )
+    fn dist_info(&self) -> Result<DistributionInfo<Self::Params>, DistributionError> {
+        let parameters = DiscreteUniformParams::try_new(self.min, self.max)?;
+        Ok(DistributionInfo {
+            type_name: "DiscreteUniform",
+            parameters,
+            type_id: Some(type_ids::DISCRETE_UNIFORM),
+        })
     }
 
     #[inline]

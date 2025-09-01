@@ -194,11 +194,10 @@ fn test_half_cauchy_inverse_transform() {
 #[test]
 fn test_half_cauchy_dist_info() {
     let hc = half_cauchy(3.7);
-    let info = hc.dist_info();
+    let info = hc.dist_info().unwrap();
 
     assert_eq!(info.type_name, "HalfCauchy");
-    assert_relative_eq!(info.parameters[0], 3.7);
-    assert_eq!(info.param_count, 1);
+    assert_relative_eq!(info.parameters.scale, 3.7);
     assert_eq!(hc.type_name(), "HalfCauchy");
 }
 

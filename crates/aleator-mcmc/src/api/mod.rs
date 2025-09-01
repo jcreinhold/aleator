@@ -5,11 +5,15 @@
 
 pub(crate) mod config;
 pub(crate) mod error;
+pub mod inference;
 pub(crate) mod result;
 pub(crate) mod sampler;
 
 // Public API - essential types for MCMC inference
-pub use config::MCMCConfig;
-pub use error::InferenceError;
+pub use config::{InitMethod, MCMCConfig};
+pub use error::MCMCError;
+pub use inference::mcmc;
 pub use result::MCMCResult;
-pub use sampler::MCMCSampler;
+
+// Context for model definition
+pub use super::sampling::MCMCContext;

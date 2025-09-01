@@ -1,4 +1,4 @@
-use crate::{Distribution, DistributionError, DistributionInfo};
+use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
 
 /// Half-Cauchy distribution.
 ///
@@ -99,7 +99,26 @@ impl HalfCauchy {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct HalfCauchyParams {
+    pub scale: f64,
+}
+
+impl HalfCauchyParams {
+    pub fn try_new(scale: f64) -> Result<Self, DistributionError> {
+        if scale <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Scale must be positive, got {scale}"
+            )));
+        }
+        Ok(Self { scale })
+    }
+}
+
 impl Distribution for HalfCauchy {
+    type Value = f64;
+    type Params = HalfCauchyParams;
+
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
         // Inverse transform method: F^(-1)(u) = scale * tan(π*u/2)
@@ -117,13 +136,13 @@ impl Distribution for HalfCauchy {
     }
 
     #[inline]
-    fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new(
-            "HalfCauchy",
-            [self.scale, 0.0, 0.0, 0.0],
-            1,
-            None, // We'll add the type ID later
-        )
+    fn dist_info(&self) -> Result<DistributionInfo<Self::Params>, DistributionError> {
+        let parameters = HalfCauchyParams::try_new(self.scale)?;
+        Ok(DistributionInfo {
+            type_name: "HalfCauchy",
+            parameters,
+            type_id: Some(type_ids::HALF_CAUCHY),
+        })
     }
 
     #[inline]

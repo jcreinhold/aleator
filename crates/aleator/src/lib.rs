@@ -47,52 +47,10 @@ pub use aleator_macros::model;
 pub use aleator_model::{Context, ContextError, Program};
 
 // Re-export address system from aleator-address
-pub use aleator_address::{Address, IntoAddress, auto, auto_indexed, get_address_string, intern_string};
+pub use aleator_address::{Address, here};
 
 // Maintain the Distribution alias for backward compatibility
 pub use CoreDistribution as Distribution;
-
-// High-level convenience API exports
-// Users can still use the familiar API while implementation is vertically sliced
-pub mod inference {
-    //! High-level inference API for backward compatibility and convenience.
-
-    // Re-export algorithm implementations
-    pub use crate::diagnostics::{
-        ChainDiagnostics, compute_bulk_tail_ess as compute_ess, compute_split_rhat as compute_rhat,
-    };
-    pub use crate::forward_sampling::{ForwardSampling, ForwardSamplingConfig, ForwardSamplingContext};
-    pub use crate::metropolis_hastings::{
-        InferenceError, MCMCConfig, MCMCContext, MCMCResult, MCMCSampler, MetropolisHastings,
-    };
-    pub use crate::nuts::{NUTSAutodiffAdapter, NutsConfig, NutsSampler, NutsSamplingResults};
-    pub use crate::smc::{ResamplingMethod, SMC, SMCConfig, SMCContext, SMCResult};
-
-    // Re-export core types
-    pub use aleator_model::{Context, Program};
-
-    /// Simple forward sampling inference.
-    ///
-    /// # Errors
-    ///
-    /// Returns `InferenceError` if the inference process fails,
-    /// such as when the program encounters an error during execution.
-    pub fn infer<P, C>(_program: P, _num_samples: usize) -> Result<Vec<P::Output>, InferenceError>
-    where
-        P: Program<C>,
-        C: Context + Default,
-        P::Output: Clone,
-    {
-        Err(InferenceError::Configuration(
-            "Convenience infer function is not yet implemented. Please use the inference API directly.".into(),
-        ))
-    }
-
-    /// Initialize tracing for debugging.
-    pub const fn init_tracing() {
-        // Implementation from original
-    }
-}
 
 /// Result type alias for aleator operations.
 pub type Result<T> = std::result::Result<T, Error>;
@@ -106,7 +64,7 @@ pub enum Error {
 
     /// Error in MCMC operations.
     #[error("MCMC error: {0}")]
-    MCMC(#[from] metropolis_hastings::InferenceError),
+    MCMC(#[from] metropolis_hastings::MCMCError),
 
     /// Error in forward sampling operations.
     #[error("Forward sampling error: {0}")]
@@ -145,7 +103,7 @@ pub mod prelude {
     };
 
     // Core types
-    pub use crate::{Address, Context, ContextError, Program, auto};
+    pub use crate::{Address, Context, ContextError, Program};
 
     // Sampling utilities
     pub use crate::{new_rng, new_rng_seeded};

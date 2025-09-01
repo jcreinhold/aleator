@@ -1,4 +1,4 @@
-use crate::{Distribution, DistributionError, DistributionInfo};
+use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
 use aleator_math::log_gamma;
 
 /// Inverse Gamma distribution.
@@ -112,7 +112,32 @@ impl InverseGamma {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct InverseGammaParams {
+    pub shape: f64,
+    pub rate: f64,
+}
+
+impl InverseGammaParams {
+    pub fn try_new(shape: f64, rate: f64) -> Result<Self, DistributionError> {
+        if shape <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Shape must be positive, got {shape}"
+            )));
+        }
+        if rate <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Rate must be positive, got {rate}"
+            )));
+        }
+        Ok(Self { shape, rate })
+    }
+}
+
 impl Distribution for InverseGamma {
+    type Value = f64;
+    type Params = InverseGammaParams;
+
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
         // Use the relationship: if X ~ Gamma(α, β), then 1/X ~ InverseGamma(α, β)
@@ -135,13 +160,13 @@ impl Distribution for InverseGamma {
     }
 
     #[inline]
-    fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new(
-            "InverseGamma",
-            [self.shape, self.rate, 0.0, 0.0],
-            2,
-            None, // We'll add the type ID later
-        )
+    fn dist_info(&self) -> Result<DistributionInfo<Self::Params>, DistributionError> {
+        let parameters = InverseGammaParams::try_new(self.shape, self.rate)?;
+        Ok(DistributionInfo {
+            type_name: "InverseGamma",
+            parameters,
+            type_id: Some(type_ids::INVERSE_GAMMA),
+        })
     }
 
     #[inline]

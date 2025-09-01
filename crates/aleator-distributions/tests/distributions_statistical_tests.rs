@@ -70,7 +70,7 @@ impl SimpleStats for Vec<f64> {
 /// Generate samples from a distribution with a seeded RNG
 fn generate_samples_seeded<D>(dist: &D, n: usize, rng: &mut fastrand::Rng) -> Vec<f64>
 where
-    D: Distribution,
+    D: Distribution<Value = f64>,
 {
     (0..n).map(|_| dist.sample(rng)).collect()
 }

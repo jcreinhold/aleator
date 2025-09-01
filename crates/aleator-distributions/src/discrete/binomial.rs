@@ -1,6 +1,6 @@
 #![allow(clippy::arithmetic_side_effects)]
 
-use crate::{Distribution, DistributionError, DistributionInfo};
+use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
 use aleator_math::log_gamma;
 
 /// Binomial distribution.
@@ -81,7 +81,27 @@ impl Binomial {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct BinomialParams {
+    pub n: u32,
+    pub p: f64,
+}
+
+impl BinomialParams {
+    pub fn try_new(n: u32, p: f64) -> Result<Self, DistributionError> {
+        if !(0.0..=1.0).contains(&p) {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Probability must be in [0, 1], got {p}"
+            )));
+        }
+        Ok(Self { n, p })
+    }
+}
+
 impl Distribution for Binomial {
+    type Value = f64;
+    type Params = BinomialParams;
+
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
         // For small n, use direct sampling
@@ -132,8 +152,13 @@ impl Distribution for Binomial {
     }
 
     #[inline]
-    fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new("Binomial", [f64::from(self.n), self.p, 0.0, 0.0], 2, None)
+    fn dist_info(&self) -> Result<DistributionInfo<Self::Params>, DistributionError> {
+        let parameters = BinomialParams::try_new(self.n, self.p)?;
+        Ok(DistributionInfo {
+            type_name: "Binomial",
+            parameters,
+            type_id: Some(type_ids::BINOMIAL),
+        })
     }
 
     #[inline]

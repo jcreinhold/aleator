@@ -303,8 +303,8 @@ mod tests {
         type Output = TrackedValue;
 
         fn run(&self, ctx: &mut GradientContext) -> Result<TrackedValue, ContextError> {
-            let mu = ctx.sample("mu", &normal(0.0, 1.0))?;
-            ctx.observe("x", &normal(mu, 1.0), 2.0)?;
+            let mu = ctx.sample(&normal(0.0, 1.0))?;
+            ctx.observe(&normal(mu, 1.0), 2.0)?;
             Ok(mu)
         }
     }

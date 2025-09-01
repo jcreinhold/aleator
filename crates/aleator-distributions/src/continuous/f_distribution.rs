@@ -1,5 +1,5 @@
 use super::ChiSquare;
-use crate::{Distribution, DistributionError, DistributionInfo};
+use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
 use aleator_math::log_gamma;
 
 /// F-distribution.
@@ -94,7 +94,32 @@ impl FDistribution {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct FDistributionParams {
+    pub df1: f64,
+    pub df2: f64,
+}
+
+impl FDistributionParams {
+    pub fn try_new(df1: f64, df2: f64) -> Result<Self, DistributionError> {
+        if df1 <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "df1 must be positive, got {df1}"
+            )));
+        }
+        if df2 <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "df2 must be positive, got {df2}"
+            )));
+        }
+        Ok(Self { df1, df2 })
+    }
+}
+
 impl Distribution for FDistribution {
+    type Value = f64;
+    type Params = FDistributionParams;
+
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
         // F ~ (chi2_1/df1) / (chi2_2/df2)
@@ -116,8 +141,13 @@ impl Distribution for FDistribution {
     }
 
     #[inline]
-    fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new("FDistribution", [self.df1, self.df2, 0.0, 0.0], 2, None)
+    fn dist_info(&self) -> Result<DistributionInfo<Self::Params>, DistributionError> {
+        let parameters = FDistributionParams::try_new(self.df1, self.df2)?;
+        Ok(DistributionInfo {
+            type_name: "FDistribution",
+            parameters,
+            type_id: Some(type_ids::F_DISTRIBUTION),
+        })
     }
 
     #[inline]

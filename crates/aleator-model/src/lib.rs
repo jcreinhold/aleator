@@ -16,11 +16,6 @@
 //! powerful functionality. The traits here are intentionally minimal, providing
 //! just enough structure for models and inference algorithms to interact.
 
-#![cfg_attr(not(feature = "std"), no_std)]
-
-#[cfg(not(feature = "std"))]
-extern crate alloc;
-
 mod error;
 
 use aleator_distributions::Distribution;
@@ -74,13 +69,13 @@ where
 /// simple methods. This is the key abstraction that enables vertical
 /// slice architecture - algorithms share this interface but nothing else.
 ///
-/// # Automatic Addressing
+/// # Named Parameters
 ///
-/// The Context trait no longer requires manual addresses. Each implementation
-/// uses Rust's `#[track_caller]` attribute combined with execution counters
-/// to automatically generate unique, deterministic addresses for each sample
-/// and observe call. This eliminates the need for users to think about
-/// addressing while maintaining the determinism required for inference.
+/// The Context trait provides both anonymous and named variants of sampling
+/// and observation methods. The named variants (`sample_named`, `observe_named`)
+/// are used by the `#[model]` macro to preserve parameter names from user code,
+/// enabling natural result access like `result.parameter("theta")`. The anonymous
+/// variants remain for backward compatibility and cases where names aren't needed.
 ///
 /// # Type Parameters
 ///
@@ -88,6 +83,8 @@ where
 /// This keeps the trait simple and avoids complex associated types. Algorithms
 /// that need to work with other types can wrap or transform values as needed.
 pub trait Context {
+    type Output;
+
     /// Sample a value from a distribution.
     ///
     /// This method generates a new sample from the given distribution.
@@ -104,7 +101,29 @@ pub trait Context {
     /// Returns `ContextError` if:
     /// - The distribution parameters are invalid
     /// - The context is in an invalid state
-    fn sample<D>(&mut self, distribution: &D) -> Result<f64, ContextError>
+    fn sample<D>(&mut self, distribution: &D) -> Result<Self::Output, ContextError>
+    where
+        D: Distribution;
+
+    /// Sample a value from a distribution with an explicit name.
+    ///
+    /// This method is used by the `#[model]` macro to preserve parameter names
+    /// from user code. The name enables retrieval of samples from inference results
+    /// using natural names like `result.parameter("theta")`.
+    ///
+    /// The name must be a string literal (&'static str) since the macro only
+    /// generates string literals. This prevents accidental dynamic allocations.
+    ///
+    /// # Type Parameters
+    ///
+    /// - `D`: Any type that represents a distribution
+    ///
+    /// # Errors
+    ///
+    /// Returns `ContextError` if:
+    /// - The distribution parameters are invalid
+    /// - The context is in an invalid state
+    fn sample_named<D>(&mut self, name: &'static str, distribution: &D) -> Result<Self::Output, ContextError>
     where
         D: Distribution;
 
@@ -125,6 +144,28 @@ pub trait Context {
     /// - The distribution cannot compute the log probability
     /// - The value is invalid for the distribution
     fn observe<D>(&mut self, distribution: &D, value: f64) -> Result<(), ContextError>
+    where
+        D: Distribution;
+
+    /// Observe a value from a distribution with an optional name.
+    ///
+    /// This method is used by the `#[model]` macro for named observations.
+    /// Names for observations are optional but can be useful for debugging
+    /// and model analysis.
+    ///
+    /// The name must be a string literal (&'static str) for consistency
+    /// with sample_named and to prevent allocations.
+    ///
+    /// # Type Parameters
+    ///
+    /// - `D`: Any type that represents a distribution
+    ///
+    /// # Errors
+    ///
+    /// Returns `ContextError` if:
+    /// - The distribution cannot compute the log probability
+    /// - The value is invalid for the distribution
+    fn observe_named<D>(&mut self, name: &'static str, distribution: &D, value: f64) -> Result<(), ContextError>
     where
         D: Distribution;
 

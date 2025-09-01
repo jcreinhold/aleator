@@ -85,7 +85,27 @@ impl Normal {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct NormalParams {
+    pub mean: f64,
+    pub std: f64,
+}
+
+impl NormalParams {
+    pub fn try_new(mean: f64, std: f64) -> Result<Self, DistributionError> {
+        if std <= 0.0 {
+            return Err(DistributionError::InvalidParameter(format!(
+                "Standard deviation must be positive, got {std}"
+            )));
+        }
+        Ok(Self { mean, std })
+    }
+}
+
 impl Distribution for Normal {
+    type Value = f64;
+    type Params = NormalParams;
+
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {
         // Use deterministic Ziggurat sampling with the provided RNG
@@ -103,8 +123,13 @@ impl Distribution for Normal {
     }
 
     #[inline]
-    fn dist_info(&self) -> DistributionInfo {
-        DistributionInfo::new("Normal", [self.mean, self.std, 0.0, 0.0], 2, Some(type_ids::NORMAL))
+    fn dist_info(&self) -> Result<DistributionInfo<Self::Params>, DistributionError> {
+        let parameters = NormalParams::try_new(self.mean, self.std)?;
+        Ok(DistributionInfo {
+            type_name: "Normal",
+            parameters,
+            type_id: Some(type_ids::NORMAL),
+        })
     }
 
     #[inline]

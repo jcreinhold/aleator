@@ -227,11 +227,10 @@ fn test_inverse_gamma_numerical_stability() {
 #[test]
 fn test_inverse_gamma_dist_info() {
     let ig = inverse_gamma(2.5, 3.7);
-    let info = ig.dist_info();
+    let info = ig.dist_info().unwrap();
 
     assert_eq!(info.type_name, "InverseGamma");
-    assert_relative_eq!(info.parameters[0], 2.5);
-    assert_relative_eq!(info.parameters[1], 3.7);
-    assert_eq!(info.param_count, 2);
+    assert_relative_eq!(info.parameters.rate, 2.5);
+    assert_relative_eq!(info.parameters.shape, 3.7);
     assert_eq!(ig.type_name(), "InverseGamma");
 }
