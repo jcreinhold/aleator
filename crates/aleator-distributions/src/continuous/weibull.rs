@@ -96,6 +96,7 @@ impl WeibullParams {
 impl Distribution for Weibull {
     type Value = f64;
     type Params = WeibullParams;
+    type LogProb = f64;
 
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {

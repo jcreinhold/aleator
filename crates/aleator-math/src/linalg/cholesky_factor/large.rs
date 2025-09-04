@@ -108,7 +108,7 @@ impl LargeCholeskyFactor {
         diag
     }
 
-    /// Compute log determinant of covariance: 2 * Σ log(L_ii).
+    /// Compute log determinant of covariance: 2 * Σ `log(L_ii)`.
     pub fn log_determinant(&self) -> f64 {
         let mut sum = 0.0;
         for i in 0..self.dim {

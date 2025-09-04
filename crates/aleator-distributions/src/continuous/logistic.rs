@@ -86,6 +86,7 @@ impl LogisticParams {
 impl Distribution for Logistic {
     type Value = f64;
     type Params = LogisticParams;
+    type LogProb = f64;
 
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {

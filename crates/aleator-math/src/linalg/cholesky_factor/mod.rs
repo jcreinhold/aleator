@@ -6,7 +6,7 @@
 //!
 //! # Design Rationale
 //!
-//! Why not use CovarianceMatrix? The RAM algorithm never needs the covariance matrix
+//! Why not use `CovarianceMatrix`? The RAM algorithm never needs the covariance matrix
 //! itself, only its Cholesky factor for:
 //! - Generating proposals: θ' = θ + L*z where z ~ N(0,I)
 //! - Adapting: Direct rank-1 updates to L
@@ -192,7 +192,7 @@ impl CholeskyFactor {
 
     /// Get diagonal elements of L.
     ///
-    /// Useful for computing determinant: det(Σ) = det(L)² = (∏ L_ii)².
+    /// Useful for computing determinant: det(Σ) = det(L)² = (∏ `L_ii)²`.
     pub fn diagonal(&self) -> Vec<f64> {
         match self {
             Self::Small(s) => s.diagonal(),
@@ -203,7 +203,7 @@ impl CholeskyFactor {
     /// Compute log determinant of the covariance matrix: log(det(Σ)).
     ///
     /// Since Σ = L*L^T, we have det(Σ) = det(L)², so:
-    /// log(det(Σ)) = 2 * log(det(L)) = 2 * Σ log(L_ii)
+    /// log(det(Σ)) = 2 * log(det(L)) = 2 * Σ `log(L_ii)`
     pub fn log_determinant(&self) -> f64 {
         match self {
             Self::Small(s) => s.log_determinant(),

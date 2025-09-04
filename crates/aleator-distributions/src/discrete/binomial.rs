@@ -101,6 +101,7 @@ impl BinomialParams {
 impl Distribution for Binomial {
     type Value = f64;
     type Params = BinomialParams;
+    type LogProb = f64;
 
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {

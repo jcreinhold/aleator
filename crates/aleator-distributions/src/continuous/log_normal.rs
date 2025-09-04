@@ -92,6 +92,7 @@ impl LogNormalParams {
 impl Distribution for LogNormal {
     type Value = f64;
     type Params = LogNormalParams;
+    type LogProb = f64;
 
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {

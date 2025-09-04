@@ -72,7 +72,7 @@ pub fn cholesky_rank1_update(
 
     // Apply sequence of Givens rotations to update L
     for k in 0..n {
-        let r = (1.0 + beta * beta * s[k] * s[k]).sqrt();
+        let r = (beta * beta * s[k]).mul_add(s[k], 1.0).sqrt();
         let c = 1.0 / r;
         let s_k = beta * s[k] / r;
 
@@ -82,8 +82,8 @@ pub fn cholesky_rank1_update(
         // Update column k below diagonal
         for i in (k + 1)..n {
             let l_ik = l[i * n + k];
-            l[i * n + k] = l_ik + s_k * beta * s[i];
-            s[i] = s[i] - s_k * l_ik / (beta * r);
+            l[i * n + k] = (s_k * beta).mul_add(s[i], l_ik);
+            s[i] -= s_k * l_ik / (beta * r);
         }
 
         // Update beta for next iteration
@@ -160,7 +160,7 @@ pub fn cholesky_rank1_downdate(
 
     // Apply sequence of Givens rotations for downdate
     for k in 0..n {
-        let temp = 1.0 - beta * beta * s[k] * s[k];
+        let temp = (beta * beta * s[k]).mul_add(-s[k], 1.0);
         if temp <= 0.0 {
             return Err(LinalgError::InvalidOperation(
                 "Downdate would make matrix non-positive definite".into(),
@@ -177,8 +177,8 @@ pub fn cholesky_rank1_downdate(
         // Update column k below diagonal
         for i in (k + 1)..n {
             let l_ik = l[i * n + k];
-            l[i * n + k] = (l_ik - s_k * beta * s[i]) / r;
-            s[i] = s[i] * c + s_k * l_ik / beta;
+            l[i * n + k] = (s_k * beta).mul_add(-s[i], l_ik) / r;
+            s[i] = s[i].mul_add(c, s_k * l_ik / beta);
         }
 
         // Update beta for next iteration
@@ -191,7 +191,7 @@ pub fn cholesky_rank1_downdate(
 /// Rank-1 update for packed lower triangular storage.
 ///
 /// Specialized version for matrices stored in packed format (only lower triangle).
-/// Used by SmallCovariance for efficient stack-allocated matrices.
+/// Used by `SmallCovariance` for efficient stack-allocated matrices.
 pub fn cholesky_rank1_update_packed(
     l: &mut [f64],
     x: &[f64],
@@ -236,7 +236,7 @@ pub fn cholesky_rank1_update_packed(
 
     // Apply Givens rotations with packed storage
     for k in 0..n {
-        let r = (1.0 + beta * beta * s[k] * s[k]).sqrt();
+        let r = (beta * beta * s[k]).mul_add(s[k], 1.0).sqrt();
         let c = 1.0 / r;
         let s_k = beta * s[k] / r;
 
@@ -248,8 +248,8 @@ pub fn cholesky_rank1_update_packed(
         for i in (k + 1)..n {
             let idx = i * (i + 1) / 2 + k;
             let l_ik = l[idx];
-            l[idx] = l_ik + s_k * beta * s[i];
-            s[i] = s[i] - s_k * l_ik / (beta * r);
+            l[idx] = (s_k * beta).mul_add(s[i], l_ik);
+            s[i] -= s_k * l_ik / (beta * r);
         }
 
         // Update beta
@@ -313,7 +313,7 @@ pub fn cholesky_rank1_downdate_packed(
 
     // Apply Givens rotations for downdate
     for k in 0..n {
-        let temp = 1.0 - beta * beta * s[k] * s[k];
+        let temp = (beta * beta * s[k]).mul_add(-s[k], 1.0);
         if temp <= 0.0 {
             return Err(LinalgError::InvalidOperation(
                 "Downdate would make matrix non-positive definite".into(),
@@ -332,8 +332,8 @@ pub fn cholesky_rank1_downdate_packed(
         for i in (k + 1)..n {
             let idx = i * (i + 1) / 2 + k;
             let l_ik = l[idx];
-            l[idx] = (l_ik - s_k * beta * s[i]) / r;
-            s[i] = s[i] * c + s_k * l_ik / beta;
+            l[idx] = (s_k * beta).mul_add(-s[i], l_ik) / r;
+            s[i] = s[i].mul_add(c, s_k * l_ik / beta);
         }
 
         // Update beta

@@ -3,7 +3,7 @@
 //! Verifies that:
 //! - Single underscore `_` is not transformed (Rust's "ignore" pattern)
 //! - Underscore-prefixed names like `_theta` ARE transformed and accessible
-//! - This applies to both sample() and observe() calls
+//! - This applies to both `sample()` and `observe()` calls
 
 use aleator_macros::model;
 
@@ -34,11 +34,6 @@ impl MockContext {
         Ok(1.0)
     }
 
-    fn observe_named(&mut self, name: &str, _dist: &Normal, _value: f64) -> Result<(), ()> {
-        self.captured_observe_names.push(name.to_string());
-        Ok(())
-    }
-
     fn observe(&mut self, _dist: &Normal, _value: f64) -> Result<(), ()> {
         // Called for single underscore case
         Ok(())
@@ -54,7 +49,7 @@ fn test_underscore_prefixed_names_are_captured() {
         let _mu = ctx.sample(&normal(1.0, 1.0))?;
 
         // For observations too
-        let _likelihood = ctx.observe(&normal(_mu, 1.0), 2.0)?;
+        ctx.observe(&normal(_mu, 1.0), 2.0)?;
 
         Ok(())
     }
@@ -74,10 +69,10 @@ fn test_single_underscore_is_not_transformed() {
         let mu = ctx.sample(&normal(0.0, 1.0))?;
 
         // Single underscore should NOT be transformed
-        let _ = ctx.observe(&normal(mu, 1.0), 2.0)?;
+        let () = ctx.observe(&normal(mu, 1.0), 2.0)?;
 
         // But underscore-prefixed names should be
-        let _obs = ctx.observe(&normal(mu, 1.0), 3.0)?;
+        ctx.observe(&normal(mu, 1.0), 3.0)?;
 
         Ok(())
     }

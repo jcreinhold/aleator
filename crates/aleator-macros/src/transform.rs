@@ -24,10 +24,10 @@ struct SampleVisitor;
 impl VisitMut for SampleVisitor {
     fn visit_local_mut(&mut self, local: &mut Local) {
         // Only transform let bindings with simple identifiers
-        if let Pat::Ident(PatIdent { ident, .. }) = &local.pat {
-            if let Some(init) = &mut local.init {
-                transform_expr(&mut init.expr, &ident.to_string());
-            }
+        if let Pat::Ident(PatIdent { ident, .. }) = &local.pat
+            && let Some(init) = &mut local.init
+        {
+            transform_expr(&mut init.expr, &ident.to_string());
         }
 
         // Continue traversing

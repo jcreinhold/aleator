@@ -28,19 +28,14 @@ criterion = { workspace = true }
 [lints]
 workspace = true
 
-# Benchmarks disabled until refactored to use public API
-# [[bench]]
-# harness = false
-# name = "bench_large_variant_comparison"
-#
-# [[bench]]
-# harness = false
-# name = "bench_linalg_comprehensive"
-#
-# [[bench]]
-# harness = false
-# name = "bench_matrix_solve"
-#
-# [[bench]]
-# harness = false
-# name = "bench_simd_comparison"
+[[bench]]
+harness = false
+name = "bench_covariance_ops"
+
+[[bench]]
+harness = false
+name = "bench_large_variant"
+
+[[bench]]
+harness = false
+name = "bench_matrix_solve"

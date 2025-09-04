@@ -99,6 +99,7 @@ impl DiscreteUniformParams {
 impl Distribution for DiscreteUniform {
     type Value = f64;
     type Params = DiscreteUniformParams;
+    type LogProb = f64;
 
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {

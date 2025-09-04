@@ -119,6 +119,7 @@ impl FDistributionParams {
 impl Distribution for FDistribution {
     type Value = f64;
     type Params = FDistributionParams;
+    type LogProb = f64;
 
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {

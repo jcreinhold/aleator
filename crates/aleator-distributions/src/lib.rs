@@ -23,6 +23,7 @@
 
 pub mod continuous;
 pub mod discrete;
+pub mod macros;
 pub mod sampling;
 
 // Re-export all distributions
@@ -36,7 +37,7 @@ mod traits;
 
 pub use error::DistributionError;
 pub use info::{DistributionInfo, type_ids};
-pub use traits::{DiscreteDistribution, Distribution};
+pub use traits::{ContinuousDistribution, DiscreteDistribution, Distribution};
 
 // Factory functions module
 mod factory;

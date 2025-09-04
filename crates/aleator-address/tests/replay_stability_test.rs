@@ -8,7 +8,7 @@ use fxhash::FxHashMap;
 use tracing::info;
 use tracing_subscriber::EnvFilter;
 
-/// Initialize tracing subscriber if RUST_LOG is set
+/// Initialize tracing subscriber if `RUST_LOG` is set
 fn setup_tracing() {
     tracing_subscriber::fmt()
         .compact()
@@ -70,7 +70,7 @@ fn test_mcmc_replay_simulation() {
     let mut initial_counter = AddressCounter::new();
     for i in 0..3 {
         let addr = initial_counter.next_address(SiteType::Sample, 0); // Normal distribution
-        let value = i as f64 * 0.5; // Simulated sample
+        let value = f64::from(i) * 0.5; // Simulated sample
         stored_values.insert(addr, value);
         info!("Stored value {} at address {:?}", value, addr);
     }

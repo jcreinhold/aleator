@@ -137,6 +137,7 @@ impl InverseGammaParams {
 impl Distribution for InverseGamma {
     type Value = f64;
     type Params = InverseGammaParams;
+    type LogProb = f64;
 
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {

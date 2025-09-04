@@ -11,12 +11,16 @@ repository.workspace = true
 version.workspace = true
 
 [dependencies]
+aleator-address = { workspace = true }
 aleator-distributions = { workspace = true }
+fastrand = { workspace = true }
+fxhash = { workspace = true }
+num-traits = { workspace = true }
 thiserror = { workspace = true }
 
 [features]
 default = ["std"]
-std = ["thiserror/std"]
+std = ["num-traits/std", "thiserror/std"]
 
 [lints]
 workspace = true

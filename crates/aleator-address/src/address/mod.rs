@@ -26,7 +26,7 @@ impl SiteType {
             0 => Self::Sample,
             1 => Self::Observe,
             2 => Self::Factor,
-            _ => panic!("Invalid SiteType: {}", v),
+            _ => panic!("Invalid SiteType: {v}"),
         }
     }
 }
@@ -36,7 +36,7 @@ impl SiteType {
 /// Each context owns an instance, ensuring isolation between models
 /// and enabling parallel execution without interference.
 pub struct AddressCounter {
-    /// Maps (SiteType, distribution_type_id) to next index
+    /// Maps (`SiteType`, `distribution_type_id`) to next index
     counts: FxHashMap<(SiteType, u8), usize>,
 }
 
@@ -56,7 +56,7 @@ impl AddressCounter {
     }
 
     /// Reset all counters for new execution.
-    /// O(1) operation - just clears the HashMap.
+    /// O(1) operation - just clears the `HashMap`.
     pub fn clear(&mut self) {
         self.counts.clear();
     }
@@ -85,7 +85,7 @@ impl Default for AddressCounter {
 
 /// Address for identifying parameters in probabilistic models.
 ///
-/// Addresses encode (SiteType, DistributionTypeId, Index) in 64 bits,
+/// Addresses encode (`SiteType`, `DistributionTypeId`, Index) in 64 bits,
 /// providing meaningful debugging output and enabling partial replay.
 ///
 /// Layout: [SiteType:2 bits][TypeId:8 bits][Index:54 bits]
@@ -97,8 +97,8 @@ impl Address {
     /// Layout: [SiteType:2 bits][TypeId:8 bits][Index:54 bits]
     pub fn encode(site: SiteType, type_id: u8, index: usize) -> Self {
         debug_assert!(index < (1 << 54), "Index exceeds 54-bit limit");
-        let encoded = ((site as u64) << 62) | ((type_id as u64) << 54) | (index as u64);
-        Address(encoded)
+        let encoded = ((site as u64) << 62) | (u64::from(type_id) << 54) | (index as u64);
+        Self(encoded)
     }
 
     /// Decode address into components for debugging and partial replay.
@@ -118,7 +118,7 @@ impl Address {
     /// Create from raw u64 value (for deserialization).
     #[inline]
     pub const fn from_raw(raw: u64) -> Self {
-        Address(raw)
+        Self(raw)
     }
 }
 
@@ -160,7 +160,7 @@ impl fmt::Display for Address {
             SiteType::Factor => 'F',
         };
 
-        write!(f, "{}:{}:{}", site_char, dist_name, idx)
+        write!(f, "{site_char}:{dist_name}:{idx}")
     }
 }
 
@@ -187,13 +187,13 @@ mod tests {
     #[test]
     fn test_address_display() {
         let addr1 = Address::encode(SiteType::Sample, 0, 1);
-        assert_eq!(format!("{}", addr1), "S:Normal:1");
+        assert_eq!(format!("{addr1}"), "S:Normal:1");
 
         let addr2 = Address::encode(SiteType::Observe, 1, 5);
-        assert_eq!(format!("{}", addr2), "O:Beta:5");
+        assert_eq!(format!("{addr2}"), "O:Beta:5");
 
         let addr3 = Address::encode(SiteType::Factor, 255, 10);
-        assert_eq!(format!("{}", addr3), "F:Custom:10");
+        assert_eq!(format!("{addr3}"), "F:Custom:10");
     }
 
     #[test]

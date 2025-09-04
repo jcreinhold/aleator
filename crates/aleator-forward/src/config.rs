@@ -1,7 +1,7 @@
 //! Configuration for forward sampling.
 
 /// Configuration for forward sampling algorithm.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub struct ForwardConfig {
     /// Number of samples to generate.
     pub num_samples: usize,
@@ -67,10 +67,11 @@ mod tests {
     }
 
     #[test]
-    fn test_config_is_cloneable() {
+    fn test_config_is_copy() {
         let config1 = ForwardConfig::new(500).with_seed(123);
-        let config2 = config1.clone();
+        let config2 = config1; // Copy happens here, no clone needed
 
+        // Both configs are still usable since Copy was performed
         assert_eq!(config1.num_samples, config2.num_samples);
         assert_eq!(config1.seed, config2.seed);
     }

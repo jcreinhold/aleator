@@ -1,10 +1,31 @@
 # aleator-model
 
-Core traits connecting probabilistic models with inference algorithms.
+Float-constrained mathematical foundation for probabilistic programming with counterfactual inference.
 
-## What This Crate Provides
+## Overview
 
-This crate defines the fundamental abstractions that enable Aleator's modular architecture. It provides the `Program` trait for models, the `Context` trait for inference algorithms, and the minimal contract between them. These simple interfaces hide the complex mechanics of different inference methods while enabling automatic address generation for deterministic execution.
+This crate implements the complete R/I/P/G mathematical framework from Aleator's semantic requirements:
+
+- **R**: `Name → Float` - Persistent randomness mapping
+- **I**: `Name ⇀ Float` - Interventions mapping (partial function)
+- **P**: `(R, I) → ℝ` - Probability density function
+- **G**: `(R, I, Name) → ℝ` - Gradient mapping (optional)
+
+The implementation provides both standard probabilistic programming capabilities and advanced counterfactual inference using Pearl's do-operator, all while maintaining mathematical rigor and high performance.
+
+## Design Philosophy
+
+### Float-Only Values
+
+All random variables are constrained to float types (f32, f64), eliminating type erasure complexity while maintaining full mathematical expressiveness. Even discrete outcomes work naturally: booleans as 0.0/1.0, categorical as indices.
+
+### Dual-Access Pattern
+
+Values are accessible by both semantic name (for mathematical operations) and address (for performance-critical MCMC replay). This enables both correctness and efficiency without compromise.
+
+### Compositional Architecture
+
+Core functionality is implemented through focused modules and extension traits, providing advanced capabilities without cluttering the basic interface.
 
 ## Quick Start
 
@@ -15,348 +36,333 @@ Add to your `Cargo.toml`:
 aleator-model = "0.1"
 ```
 
-Define a probabilistic model:
+### Basic Probabilistic Programming
 
 ```rust
-use aleator_model::{Context, ContextError, Program};
-use aleator_distributions::{normal, beta, bernoulli};
+use aleator_model::{StandardContext, Context};
+use aleator_distributions::Normal;
 
-// Models are just functions that take a mutable Context
-let model = |ctx: &mut impl Context| -> Result<f64, ContextError> {
-    // Sample parameters (addresses generated automatically)
-    let p = ctx.sample(&beta(1.0, 1.0))?;
-    
-    // Observe data
-    ctx.observe(&bernoulli(p), 1.0)?;
-    ctx.observe(&bernoulli(p), 0.0)?;
-    ctx.observe(&bernoulli(p), 1.0)?;
+let mut ctx = StandardContext::no_gradients();
 
-    Ok(p)
-};
+// Sample from distributions
+let x = ctx.sample_named("x", &Normal::new(0.0, 1.0))?;
 
-// Any inference algorithm can run this model
-let result = mcmc(model, config)?;
-let result = smc(model, observations)?;
+// Observe data
+ctx.observe(&Normal::new(x, 0.5), 1.2)?;
+
+// Get log probability
+println!("Log probability: {}", ctx.log_probability());
+```
+
+### Counterfactual Reasoning
+
+```rust
+use aleator_model::{StandardContext, Context, Interventional};
+use aleator_distributions::Bernoulli;
+
+let mut ctx = StandardContext::no_gradients();
+
+// Factual world: treatment affects outcome
+let treatment = ctx.sample_named("treatment", &Bernoulli::new(0.5))?;
+let outcome_prob = if treatment > 0.5 { 0.8 } else { 0.3 };
+let outcome = ctx.sample_named("outcome", &Bernoulli::new(outcome_prob))?;
+
+// Counterfactual: what if no treatment?
+let mut cf_ctx = ctx.fork_counterfactual();
+cf_ctx.intervene("treatment", 0.0); // do(treatment = false)
+
+// Query counterfactual outcome...
+```
+
+## Core Architecture
+
+```text
+┌─────────────────┐    ┌─────────────────┐
+│    Context      │    │ GradientCap.    │
+│   (Core Trait)  │    │   (Optional)    │
+└─────┬───────────┘    └─────────┬───────┘
+      │                          │
+      ▼                          ▼
+┌─────────────────────────────────────────┐
+│           ExecutionContext              │
+│  ┌─────────────┐  ┌─────────────────┐   │
+│  │ Randomness  │  │  Interventions  │   │
+│  │     (R)     │  │       (I)       │   │
+│  └─────────────┘  └─────────────────┘   │
+│  ┌─────────────────────────────────────┐│
+│  │     Address System (Performance)    ││
+│  └─────────────────────────────────────┘│
+└─────────────────────────────────────────┘
+          ▲                    ▲
+          │                    │
+┌─────────────────┐  ┌─────────────────┐
+│ Interventional  │  │   Gradients     │
+│ (Extension)     │  │ (Extension)     │
+└─────────────────┘  └─────────────────┘
+```
+
+## Module Structure
+
+The crate is organized into focused modules following the semantic requirements:
+
+- **[`context::traits`]**: Core trait definitions (`Context`, `GradientCapability`)
+- **[`context::storage`]**: R and I mapping implementations (`Randomness`, `Interventions`)
+- **[`context::gradient`]**: Gradient capability implementations (`NoGradients`)
+- **[`context::execution`]**: Main context implementation (`ExecutionContext`)
+- **[`context::extensions`]**: Extension traits (`Interventional`, `Gradients`)
+
+## Context Types
+
+### StandardContext
+
+The most common context type for f64-based modeling without gradients:
+
+```rust
+use aleator_model::StandardContext;
+
+let mut ctx = StandardContext::no_gradients();
+// Use for MCMC, SMC, and forward sampling
+```
+
+### CompactContext
+
+Memory-efficient f32-based context for resource-constrained environments:
+
+```rust
+use aleator_model::CompactContext;
+
+let ctx = CompactContext::no_gradients();
+// Smaller memory footprint, slightly reduced precision
+```
+
+### Custom Contexts
+
+For advanced use cases requiring specific gradient implementations:
+
+```rust
+use aleator_model::{ExecutionContext, NoGradients};
+
+let ctx = ExecutionContext::<f64, NoGradients<f64>>::no_gradients();
+// Full control over float type and gradient capability
 ```
 
 ## Core Traits
 
-### Program
-
-The `Program` trait represents a probabilistic model:
-
-```rust
-pub trait Program<Ctx> {
-    type Output;
-
-    fn run(&self, ctx: &mut Ctx) -> Result<Self::Output, ContextError>;
-}
-```
-
-Closures automatically implement `Program`, enabling the ergonomic function syntax shown above.
-
 ### Context
 
-The `Context` trait provides the interface for probabilistic operations:
+The fundamental trait for probabilistic operations:
 
 ```rust
 pub trait Context {
-    type Output;
+    type Float: Float + Send + Sync + 'static;
 
-    // Core sampling and observation methods (automatic addressing)
-    fn sample<D>(&mut self, distribution: &D) -> Result<Self::Output, ContextError>
-    where D: Distribution;
+    // Basic sampling with automatic addressing
+    fn sample<D>(&mut self, distribution: &D) -> Result<Self::Float, ContextError>;
 
-    fn observe<D>(&mut self, distribution: &D, value: f64) -> Result<(), ContextError>
-    where D: Distribution;
+    // Named sampling for semantic operations
+    fn sample_named<D>(&mut self, name: &'static str, distribution: &D)
+        -> Result<Self::Float, ContextError>;
 
-    // Named variants for macro-generated code
-    fn sample_named<D>(&mut self, name: &'static str, distribution: &D) -> Result<Self::Output, ContextError>
-    where D: Distribution;
+    // Conditioning on observed data
+    fn observe<D>(&mut self, distribution: &D, value: Self::Float)
+        -> Result<(), ContextError>;
 
-    fn observe_named<D>(&mut self, name: &'static str, distribution: &D, value: f64) -> Result<(), ContextError>
-    where D: Distribution;
+    // Custom log probability factors
+    fn factor(&mut self, log_prob: Self::Float) -> Result<(), ContextError>;
 
-    // Custom log probability contributions
-    fn factor(&mut self, log_prob: f64) -> Result<(), ContextError>;
+    // Get accumulated log probability
+    fn log_probability(&self) -> Self::Float;
 }
 ```
 
-Each inference algorithm implements this trait differently:
-- **MCMC**: Returns sampled or proposed values, accumulates log probability  
-- **SMC**: Returns particle-specific values, updates particle weights
-- **Forward**: Returns samples from priors, ignores observations
+### Extension Traits
 
-## Model Patterns
+Optional capabilities provided through extension traits:
 
-### Simple Parameter Estimation
+#### Interventional
+
+Enables Pearl's do-operator and counterfactual inference:
 
 ```rust
-let model = |ctx: &mut impl Context| -> Result<f64, ContextError> {
-    // Prior
-    let theta = ctx.sample(&beta(2.0, 2.0))?;
+use aleator_model::Interventional;
 
-    // Likelihood - observing coin flips
-    for &flip in &[1.0, 0.0, 1.0, 1.0, 0.0] {
-        ctx.observe(&bernoulli(theta), flip)?;
-    }
+// Apply intervention
+ctx.intervene("variable", 42.0);
 
-    Ok(theta)
-};
+// Create counterfactual context
+let cf_ctx = ctx.fork_counterfactual();
+
+// Query interventions
+if ctx.is_intervened("variable") {
+    ctx.remove_intervention("variable");
+}
 ```
+
+#### Gradients
+
+Provides access to gradient information for gradient-based inference:
+
+```rust
+use aleator_model::Gradients;
+
+// Get specific gradient
+let grad = ctx.gradient("parameter");
+
+// Get all gradients
+let all_grads = ctx.all_gradients();
+```
+
+## Mathematical Properties
+
+The implementation satisfies five key mathematical properties:
+
+1. **Randomness Persistence**: `R(name)` remains fixed once sampled
+2. **Intervention Priority**: `I(name)` overrides `R(name)` when present
+3. **Probability Factorization**: `P` accumulates correctly across operations
+4. **Gradient Computability**: `G(R, I, name)` available for continuous variables
+5. **Counterfactual Consistency**: Fork preserves R while resetting I and P
+
+### Example: Testing Property Compliance
+
+```rust
+use aleator_model::{StandardContext, Context, Interventional};
+use aleator_distributions::Normal;
+
+let mut ctx = StandardContext::no_gradients();
+
+// Property 1: Randomness Persistence
+let value1 = ctx.sample_named("param", &Normal::new(0.0, 1.0))?;
+let value2 = ctx.sample_named("param", &Normal::new(100.0, 10.0))?;
+assert_eq!(value1, value2); // Same name = same value
+
+// Property 2: Intervention Priority
+ctx.intervene("param", 42.0);
+assert_eq!(ctx.get_value("param"), Some(42.0)); // Intervention overrides
+
+// Property 5: Counterfactual Consistency
+let cf_ctx = ctx.fork_counterfactual();
+assert_eq!(cf_ctx.get_value("param"), Some(value1)); // R preserved
+assert_eq!(cf_ctx.log_probability(), 0.0); // P reset
+```
+
+## Performance Characteristics
+
+The implementation is optimized for high-performance inference:
+
+- **Zero-cost gradients**: When disabled, gradient infrastructure has no runtime overhead
+- **Efficient replay**: Address-based storage enables fast MCMC chain execution
+- **Cache-friendly**: Data structures optimized for common access patterns
+- **Minimal allocations**: Float-only values avoid boxing and dynamic dispatch
+
+## Advanced Usage
 
 ### Hierarchical Models
 
 ```rust
-let model = |ctx: &mut impl Context| -> Result<Vec<f64>, ContextError> {
-    // Hyperparameters
-    let global_mean = ctx.sample(&normal(0.0, 10.0))?;
-    let global_std = ctx.sample(&gamma(2.0, 2.0))?;
+let mut ctx = StandardContext::no_gradients();
 
-    // Group parameters
-    let mut group_means = Vec::new();
-    for group_data in &data_by_group {
-        // Sample group mean from hierarchical prior
-        let mean = ctx.sample(&normal(global_mean, global_std))?;
-        group_means.push(mean);
+// Hyperparameters
+let global_mean = ctx.sample_named("global_mean", &Normal::new(0.0, 10.0))?;
+let global_std = ctx.sample_named("global_std", &Gamma::new(2.0, 2.0))?;
 
-        // Observations for this group
-        for &obs in group_data {
-            ctx.observe(&normal(mean, 1.0), obs)?;
-        }
-    }
+// Group-specific parameters
+let mut group_means = Vec::new();
+for (i, group_data) in data_by_group.iter().enumerate() {
+    let group_name = format!("group_mean_{i}");
+    let group_mean = ctx.sample_named(
+        Box::leak(group_name.into_boxed_str()),
+        &Normal::new(global_mean, global_std)
+    )?;
+    group_means.push(group_mean);
 
-    Ok(group_means)
-};
-```
-
-### Named Parameters (with #[model] macro)
-
-```rust
-use aleator_macros::model;
-
-#[model] 
-fn beta_bernoulli(ctx: &mut impl Context) -> Result<(), ContextError> {
-    let p = ctx.sample(&beta(1.0, 1.0))?;  // Automatically named "p"
-    ctx.observe(&bernoulli(p), 1.0)?;
-    Ok(())
-}
-
-// Access results by parameter name
-let result = mcmc(beta_bernoulli, config)?;
-let p_samples = result.parameter("p")?;  // Available with named parameters
-```
-
-### Custom Factors
-
-Use `factor` for potentials not expressible as standard distributions:
-
-```rust
-let model = |ctx: &mut impl Context| -> Result<f64, ContextError> {
-    let x = ctx.sample(&normal(0.0, 1.0))?;
-    let y = ctx.sample(&normal(0.0, 1.0))?;
-
-    // Custom constraint: prefer x and y to be similar
-    let similarity_penalty = -(x - y).powi(2);
-    ctx.factor(similarity_penalty)?;
-
-    // Custom likelihood from complex computation
-    let custom_log_lik = compute_complex_likelihood(x, y, &data);
-    ctx.factor(custom_log_lik)?;
-
-    Ok(x)
-};
-```
-
-## Address Generation System
-
-The Context trait uses automatic address generation:
-
-- **No manual addresses needed**: Each `sample()` and `observe()` call gets a unique address based on execution order and distribution type
-- **Deterministic replay**: Same model execution produces identical addresses  
-- **Parallel-safe**: Each context owns its address counter, no global state
-
-```rust
-// This model always produces the same addresses:
-let model = |ctx: &mut impl Context| -> Result<f64, ContextError> {
-    let x = ctx.sample(&normal(0.0, 1.0))?;     // Address: S:Normal:1
-    let y = ctx.sample(&beta(1.0, 1.0))?;       // Address: S:Beta:1  
-    ctx.observe(&normal(x, 1.0), 2.0)?;         // Address: O:Normal:1
-    ctx.observe(&normal(y, 1.0), 3.0)?;         // Address: O:Normal:2
-    Ok(x)
-};
-```
-
-## Context Implementations
-
-Different algorithms provide different Context implementations:
-
-### MCMC Context
-
-Tracks parameter values and accumulates log probability for Metropolis-Hastings:
-
-```rust
-// MCMCContext implements Context with:
-impl Context for MCMCContext {
-    type Output = f64;
-    
-    fn sample<D>(&mut self, dist: &D) -> Result<f64, ContextError> {
-        // Returns proposed value or current trace value
-        // Adds to parameter trace for proposal evaluation
-    }
-    
-    fn observe<D>(&mut self, dist: &D, value: f64) -> Result<(), ContextError> {
-        // Computes log_prob and adds to total
-        // Does not store in parameter trace (separate worlds design)
+    // Observe group data
+    for &obs in group_data {
+        ctx.observe(&Normal::new(group_mean, 1.0), obs)?;
     }
 }
 ```
 
-### SMC Context
-
-Manages particle-specific random variables:
+### Custom Factors and Constraints
 
 ```rust
-// Each particle has its own trajectory through model execution
-ctx.sample(&dist)           // Returns particle-specific sample
-ctx.observe(&dist, data)    // Updates this particle's weight
+let mut ctx = StandardContext::no_gradients();
+
+let x = ctx.sample_named("x", &Normal::new(0.0, 1.0))?;
+let y = ctx.sample_named("y", &Normal::new(0.0, 1.0))?;
+
+// Custom constraint: x + y should be positive
+if x + y > 0.0 {
+    ctx.factor(0.0)?; // No penalty
+} else {
+    ctx.factor(-100.0)?; // Strong penalty
+}
+
+// Custom likelihood from complex computation
+let custom_likelihood = compute_complex_likelihood(x, y, &data);
+ctx.factor(custom_likelihood)?;
 ```
 
-### Forward Context  
-
-Samples from priors without conditioning:
+### Discrete Modeling
 
 ```rust
-// Forward sampling ignores observations
-ctx.sample(&dist)           // Samples from prior/generative model
-ctx.observe(&dist, data)    // No effect (prior predictive sampling)
+use aleator_distributions::{Bernoulli, Categorical};
+
+let mut ctx = StandardContext::no_gradients();
+
+// Boolean as float (0.0 or 1.0)
+let success = ctx.sample_named("success", &Bernoulli::new(0.7))?;
+
+// Categorical as index (0.0, 1.0, 2.0, ...)
+let category_weights = vec![0.3, 0.5, 0.2];
+let category = ctx.sample_named("category", &Categorical::new(&category_weights)?)?;
+
+// Use in computations
+let outcome = if success > 0.5 {
+    category * 2.0 + 1.0
+} else {
+    category
+};
 ```
 
 ## Error Handling
 
-All Context methods return `Result<_, ContextError>`:
+All operations return `Result<_, ContextError>` for comprehensive error handling:
 
 ```rust
-#[derive(Debug)]
-pub enum ContextError {
-    Distribution(String),          // Error from distribution operation
-    InvalidAddress(String),        // Address-related errors (rare with auto-addressing)
-    Custom(String),               // Custom error from user code
-    InvalidState(String),         // Context in invalid state
-    AddressNotFound(String),      // Address not found in trace
-    TraceUpdateFailed(String),    // Failed to update trace
-    NonFiniteValue(&'static str), // NaN or infinite values
-    DuplicateName(String),        // Duplicate parameter name (named variants)
+use aleator_model::ContextError;
+
+match ctx.sample_named("param", &Normal::new(0.0, 1.0)) {
+    Ok(value) => println!("Sampled: {value}"),
+    Err(ContextError::Distribution(msg)) => println!("Distribution error: {msg}"),
+    Err(ContextError::Custom(msg)) => println!("Custom error: {msg}"),
+    Err(e) => println!("Other error: {e:?}"),
 }
 ```
 
-### Error Handling Patterns
+## Integration with Inference Algorithms
 
-```rust
-let model = |ctx: &mut impl Context| -> Result<f64, ContextError> {
-    // Distribution errors handled automatically
-    let x = ctx.sample(&normal(0.0, 1.0))?;
-    
-    // Custom validation
-    if !x.is_finite() {
-        return Err(ContextError::custom("Non-finite sample"));
-    }
-    
-    // Factor validation  
-    let log_factor = compute_factor(x);
-    if !log_factor.is_finite() {
-        return Err(ContextError::NonFiniteValue("factor"));
-    }
-    ctx.factor(log_factor)?;
-    
-    Ok(x)
-};
-```
+The Context trait is implemented by various inference algorithms:
 
-## Design Philosophy
+- **aleator-mcmc**: Metropolis-Hastings with adaptive step sizes
+- **aleator-nuts**: No-U-Turn Sampler for gradient-based sampling
+- **aleator-smc**: Sequential Monte Carlo with particle filtering
+- **aleator-forward**: Prior sampling and forward simulation
 
-### Minimal Interface Principle
+Each algorithm provides its own Context implementation optimized for its specific needs while maintaining the same user-facing interface.
 
-The traits contain only essential methods. No configuration, no options, no complex types:
+## Thread Safety
 
-- **Context**: Just sample, observe, factor
-- **Program**: Just run  
-- **Errors**: Simple enum covering essential cases
+Context instances are designed for single-threaded use within each inference chain, but enable parallel execution patterns:
 
-Configuration happens at the algorithm level, not in the shared interface.
-
-### Automatic Address Management
-
-Users never see or specify addresses:
-
-```rust
-// Users write this:
-let x = ctx.sample(&normal(0.0, 1.0))?;
-
-// Context automatically handles:
-// - Address generation based on (SiteType::Sample, type_id=0, counter)
-// - Deterministic replay for MCMC
-// - Parallel execution safety
-// - Type dispatch optimization
-```
-
-### Vertical Slice Architecture
-
-Each inference algorithm owns its entire implementation:
-
-```rust
-// MCMC has MCMCContext, no shared state
-impl Context for MCMCContext { ... }
-
-// SMC has SMCContext, completely independent  
-impl Context for SMCContext { ... }
-
-// Each algorithm optimizes internally without coordination
-```
-
-### Type Safety with Simplicity
-
-- **Output type**: Generic `Context::Output` allows algorithms to return appropriate types (f64 for MCMC, particle indices for SMC)
-- **Input constraint**: Always `f64` for values, keeps interface simple
-- **Distribution generic**: Works with any type implementing `Distribution` trait
-
-## Advanced Usage
-
-### Batch Operations (Algorithm-Specific)
-
-Some contexts provide optimized batch methods:
-
-```rust
-// Available on MCMCContext specifically
-ctx.observe_many(&normal(mu, sigma), &observations)?;  // Vectorized computation
-```
-
-### Manual Error Construction  
-
-```rust
-// For custom validation in models
-if some_invalid_condition {
-    return Err(ContextError::custom("Detailed error message"));
-}
-
-// For address-related errors (rare)
-if address_issue {
-    return Err(ContextError::invalid_address("Address description"));
-}
-```
-
-### Thread Safety
-
-Context implementations are designed for single-threaded use within each chain/particle, but the traits enable parallel execution:
-
-- **MCMC**: Multiple `MCMCContext` instances for parallel chains
-- **SMC**: One context per particle, parallel resampling  
-- **Forward**: Independent contexts for parallel sampling
+- **Parallel chains**: Multiple independent contexts for MCMC
+- **Parallel particles**: One context per particle in SMC
+- **Batch processing**: Independent contexts for embarrassingly parallel workloads
 
 ## See Also
 
-- [aleator-mcmc](../aleator-mcmc) - MCMC implementation of Context
-- [aleator-smc](../aleator-smc) - SMC implementation of Context  
-- [aleator-forward](../aleator-forward) - Forward sampling Context
-- [aleator-address](../aleator-address) - Internal addressing system (users don't interact with this directly)
-- [aleator-macros](../aleator-macros) - `#[model]` macro for named parameters
+- [Semantic Requirements](../../docs/design/semantic-requirements.md) - Mathematical foundation
+- [aleator-mcmc](../aleator-mcmc) - MCMC implementation
+- [aleator-nuts](../aleator-nuts) - Gradient-based MCMC
+- [aleator-smc](../aleator-smc) - Sequential Monte Carlo
+- [aleator-distributions](../aleator-distributions) - Probability distributions
+- [aleator-address](../aleator-address) - Internal addressing system
