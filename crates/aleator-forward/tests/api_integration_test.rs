@@ -17,10 +17,10 @@ struct NormalModel {
     std: f64,
 }
 
-impl Program<f64> for NormalModel {
+impl Program for NormalModel {
     type Output = f64;
 
-    fn run<C: Context<Float = f64>>(&self, ctx: &mut C) -> Result<f64, ContextError> {
+    fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
         use aleator_distributions::Normal;
 
         // Now we can create and use distributions with f64
@@ -50,10 +50,10 @@ fn test_forward_simple_model() {
 // Model with observations
 struct ObservedModel;
 
-impl Program<f64> for ObservedModel {
+impl Program for ObservedModel {
     type Output = f64;
 
-    fn run<C: Context<Float = f64>>(&self, ctx: &mut C) -> Result<f64, ContextError> {
+    fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
         use aleator_distributions::{Bernoulli, Beta};
 
         // Sample parameter from Beta prior
@@ -85,10 +85,10 @@ fn test_forward_with_observations() {
 // Simple uniform model
 struct UniformModel;
 
-impl Program<f64> for UniformModel {
+impl Program for UniformModel {
     type Output = f64;
 
-    fn run<C: Context<Float = f64>>(&self, ctx: &mut C) -> Result<f64, ContextError> {
+    fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
         use aleator_distributions::Uniform;
 
         let dist = Uniform::new(0.0, 1.0);
@@ -108,10 +108,10 @@ fn test_forward_default_config() {
 // Failing model for error testing
 struct FailingModel;
 
-impl Program<f64> for FailingModel {
+impl Program for FailingModel {
     type Output = f64;
 
-    fn run<C: Context<Float = f64>>(&self, _ctx: &mut C) -> Result<f64, ContextError> {
+    fn run<C: Context>(&self, _ctx: &mut C) -> Result<f64, ContextError> {
         Err(ContextError::Custom("Test error".to_string()))
     }
 }
@@ -149,10 +149,10 @@ fn test_forward_deterministic_seeding() {
 // Hierarchical model
 struct HierarchicalModel;
 
-impl Program<f64> for HierarchicalModel {
+impl Program for HierarchicalModel {
     type Output = f64;
 
-    fn run<C: Context<Float = f64>>(&self, ctx: &mut C) -> Result<f64, ContextError> {
+    fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
         use aleator_distributions::Normal;
 
         // Hierarchical model: sample group mean, then individual values
@@ -210,10 +210,10 @@ fn test_sample_prior_convenience() {
 // Conditional model testing branching logic
 struct ConditionalModel;
 
-impl Program<f64> for ConditionalModel {
+impl Program for ConditionalModel {
     type Output = f64;
 
-    fn run<C: Context<Float = f64>>(&self, ctx: &mut C) -> Result<f64, ContextError> {
+    fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
         use aleator_distributions::{Bernoulli, Normal, Uniform};
 
         // Sample a binary switch
@@ -253,10 +253,10 @@ fn test_conditional_sampling() {
 
 struct InterventionModel;
 
-impl Program<f64> for InterventionModel {
+impl Program for InterventionModel {
     type Output = f64;
 
-    fn run<C: Context<Float = f64>>(&self, ctx: &mut C) -> Result<f64, ContextError> {
+    fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
         use aleator_distributions::Normal;
 
         // Sample mu from wide prior

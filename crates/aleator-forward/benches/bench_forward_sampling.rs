@@ -22,7 +22,7 @@ struct PriorSamplingModel;
 impl Program for PriorSamplingModel {
     type Output = f64;
 
-    fn run<C: Context<Float = f64>>(&self, ctx: &mut C) -> Result<f64, ContextError> {
+    fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
         let theta = ctx.sample_named("theta", &Beta::new(2.0, 3.0))?;
         let mu = ctx.sample_named("mu", &Normal::new(theta, 1.0))?;
         let sigma = ctx.sample_named("sigma", &Gamma::new(2.0, 1.0))?;
@@ -38,7 +38,7 @@ struct HierarchicalPriorModel;
 impl Program for HierarchicalPriorModel {
     type Output = f64;
 
-    fn run<C: Context<Float = f64>>(&self, ctx: &mut C) -> Result<f64, ContextError> {
+    fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
         // Global hyperparameters
         let mu_global = ctx.sample_named("mu_global", &Normal::new(0.0, 5.0))?;
         let tau_global = ctx.sample_named("tau_global", &Gamma::new(2.0, 1.0))?;
@@ -68,7 +68,7 @@ struct MixedTypeModel;
 impl Program for MixedTypeModel {
     type Output = f64;
 
-    fn run<C: Context<Float = f64>>(&self, ctx: &mut C) -> Result<f64, ContextError> {
+    fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
         // Boolean parameter
         let use_adjustment = ctx.sample_named("use_adjustment", &Bernoulli::new(0.7))?;
 
@@ -199,7 +199,7 @@ fn bench_model_complexity(c: &mut Criterion) {
     struct ConstantModel;
     impl Program for ConstantModel {
         type Output = f64;
-        fn run<C: Context<Float = f64>>(&self, _ctx: &mut C) -> Result<f64, ContextError> {
+        fn run<C: Context>(&self, _ctx: &mut C) -> Result<f64, ContextError> {
             Ok(42.0)
         }
     }
@@ -208,7 +208,7 @@ fn bench_model_complexity(c: &mut Criterion) {
     struct SingleSampleModel;
     impl Program for SingleSampleModel {
         type Output = f64;
-        fn run<C: Context<Float = f64>>(&self, ctx: &mut C) -> Result<f64, ContextError> {
+        fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
             ctx.sample_named("x", &Normal::new(0.0, 1.0))
         }
     }
@@ -217,7 +217,7 @@ fn bench_model_complexity(c: &mut Criterion) {
     struct TenSamplesModel;
     impl Program for TenSamplesModel {
         type Output = f64;
-        fn run<C: Context<Float = f64>>(&self, ctx: &mut C) -> Result<f64, ContextError> {
+        fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
             let mut sum = 0.0;
             for i in 0..10 {
                 let name = Box::leak(format!("x_{}", i).into_boxed_str());

@@ -25,7 +25,7 @@ pub use config::ForwardConfig;
 pub use error::ForwardError;
 pub use result::{ForwardDiagnostics, ForwardResult};
 
-use aleator_model::{Context, Program, StandardContext};
+use aleator_model::{Context, ExecutionContext, Program};
 use error::ProgramExecutionError;
 use std::time::Instant;
 use tracing::{debug, info};
@@ -74,7 +74,7 @@ use tracing::{debug, info};
 pub fn forward<T, P>(program: P, config: ForwardConfig) -> Result<ForwardResult<T>, ForwardError>
 where
     T: Clone,
-    P: Program<f64, Output = T>,
+    P: Program<Output = T>,
 {
     if config.num_samples == 0 {
         return Ok(ForwardResult {
@@ -98,7 +98,7 @@ where
     for i in 0..config.num_samples {
         // Create fresh context for each sample with deterministic seed
         // Mathematical correspondence: σ₀ = (∅, ∅, 0, NoGradients)
-        let mut ctx = StandardContext::with_seed(base_seed.wrapping_add(i as u64));
+        let mut ctx = ExecutionContext::with_seed(base_seed.wrapping_add(i as u64));
 
         // Execute program
         let result = program.run(&mut ctx).map_err(|e| {
@@ -157,7 +157,7 @@ where
 pub fn sample_prior<T, P>(program: P) -> Result<T, ForwardError>
 where
     T: Clone,
-    P: Program<f64, Output = T>,
+    P: Program<Output = T>,
 {
     let result = forward(
         program,
@@ -178,14 +178,21 @@ pub mod prelude {
     pub use aleator_model::{
         Context,
         ContextError,
+        ExecutionContext,
         Interventional, // For counterfactual capabilities
         Program,
-        StandardContext,
     };
 }
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::arithmetic_side_effects)]
+    #![allow(clippy::expect_used)]
+    #![allow(clippy::float_cmp)]
+    #![allow(clippy::indexing_slicing)]
+    #![allow(clippy::panic)]
+    #![allow(clippy::unwrap_used)]
+
     use super::*;
     use aleator_model::{Context, ContextError};
 
@@ -196,10 +203,10 @@ mod tests {
     // Test with f64 distributions (since forward uses StandardContext)
     struct SimpleProgram;
 
-    impl Program<f64> for SimpleProgram {
+    impl Program for SimpleProgram {
         type Output = f64;
 
-        fn run<C: Context<Float = f64>>(&self, ctx: &mut C) -> Result<f64, ContextError> {
+        fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
             // Now we can use f64 distributions since we know Float = f64
             use aleator_distributions::Normal;
             let dist = Normal::new(1.0_f64, 0.1_f64);
@@ -212,13 +219,13 @@ mod tests {
         let result = forward(
             SimpleProgram,
             ForwardConfig {
-                num_samples: 100,
+                num_samples: 500,
                 seed: Some(42),
             },
         )
         .unwrap();
 
-        assert_eq!(result.samples.len(), 100);
+        assert_eq!(result.samples.len(), 500);
         assert!(result.diagnostics.mean_log_prob.is_some());
 
         // SimpleProgram samples from Normal(1.0, 0.1), so mean should be close to 1.0
@@ -234,10 +241,10 @@ mod tests {
     // Test that properly matches float types
     struct TypedProgram;
 
-    impl Program<f64> for TypedProgram {
+    impl Program for TypedProgram {
         type Output = f64;
 
-        fn run<C: Context<Float = f64>>(&self, ctx: &mut C) -> Result<f64, ContextError> {
+        fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
             // Now we can use f64 distributions since we know Float = f64
             use aleator_distributions::Uniform;
             let dist = Uniform::new(2.5_f64, 3.5_f64);
