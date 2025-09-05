@@ -46,14 +46,14 @@ use aleator_model::ContextError;
 /// - The model execution fails during sampling
 /// - Particle weights become degenerate (all zero)
 /// - Memory allocation fails
-pub fn smc<F, T, O>(model: F, observations: &[O], config: SMCConfig) -> Result<SMCResult<T>, SMCError>
+pub fn smc<F, T, O>(model: F, observations: &[O], config: &SMCConfig) -> Result<SMCResult<T>, SMCError>
 where
     F: Fn(&mut SMCContext, &O, Option<&T>, usize) -> Result<T, ContextError> + Send + Sync,
     T: Clone + Send + Sync,
     O: Sync,
 {
     let sampler = SMC::new();
-    sampler.run(model, observations, &config)
+    sampler.run(model, observations, config)
 }
 
 /// Run SMC inference with default configuration.
@@ -74,11 +74,17 @@ where
 /// let observations = vec![1.0, 1.5, 0.8];
 /// let result = smc_default(model, &observations)?;
 /// ```
+///
+/// # Errors
+/// Returns `SMCError` if:
+/// - The model execution fails during sampling
+/// - Particle weights become degenerate (all zero)
+/// - Memory allocation fails
 pub fn smc_default<F, T, O>(model: F, observations: &[O]) -> Result<SMCResult<T>, SMCError>
 where
     F: Fn(&mut SMCContext, &O, Option<&T>, usize) -> Result<T, ContextError> + Send + Sync,
     T: Clone + Send + Sync,
     O: Sync,
 {
-    smc(model, observations, SMCConfig::default())
+    smc(model, observations, &SMCConfig::default())
 }

@@ -9,6 +9,7 @@
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::panic)]
 #![allow(clippy::trivially_copy_pass_by_ref)]
+#![allow(clippy::unreachable)]
 #![allow(clippy::unwrap_used)]
 
 use aleator_distributions::{bernoulli, beta, normal, uniform};

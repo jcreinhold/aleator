@@ -238,16 +238,13 @@ impl Default for SMCContext {
 }
 
 impl Context for SMCContext {
-    fn sample<D>(&mut self, distribution: &D) -> Result<f64, ContextError>
-    where
-        D: Distribution<Value = f64>,
-    {
+    fn sample(&mut self, distribution: &Distribution) -> Result<f64, ContextError> {
         let addr = self.next_address();
 
         // Check if we're in replay mode
         let value = if let Some(replay_trace) = &self.replay_trace {
             // Try to get value from replay trace
-            match replay_trace.get(&addr) {
+            match replay_trace.get(addr) {
                 Some(v) => {
                     tracing::debug!("REPLAY HIT: Found value {} at address {}", v, addr);
                     v
@@ -276,10 +273,7 @@ impl Context for SMCContext {
         Ok(value)
     }
 
-    fn sample_named<D>(&mut self, name: &'static str, distribution: &D) -> Result<f64, ContextError>
-    where
-        D: Distribution<Value = f64>,
-    {
+    fn sample_named(&mut self, name: &'static str, distribution: &Distribution) -> Result<f64, ContextError> {
         let addr = self.next_address();
 
         // Store the name-to-address mapping
@@ -288,7 +282,7 @@ impl Context for SMCContext {
         // Check if we're in replay mode
         let value = if let Some(replay_trace) = &self.replay_trace {
             // Try to get value from replay trace
-            match replay_trace.get(&addr) {
+            match replay_trace.get(addr) {
                 Some(v) => {
                     tracing::debug!("REPLAY HIT [{}]: Found value {} at address {}", name, v, addr);
                     v
@@ -322,10 +316,7 @@ impl Context for SMCContext {
         Ok(value)
     }
 
-    fn observe<D>(&mut self, distribution: &D, value: f64) -> Result<(), ContextError>
-    where
-        D: Distribution<Value = f64>,
-    {
+    fn observe(&mut self, distribution: &Distribution, value: f64) -> Result<(), ContextError> {
         let addr = self.next_address();
 
         // Calculate observation likelihood
@@ -395,9 +386,11 @@ impl std::fmt::Debug for SMCContext {
 mod tests {
     #![allow(clippy::arithmetic_side_effects)]
     #![allow(clippy::expect_used)]
+    #![allow(clippy::float_cmp)]
     #![allow(clippy::indexing_slicing)]
     #![allow(clippy::panic)]
     #![allow(clippy::trivially_copy_pass_by_ref)]
+    #![allow(clippy::unreachable)]
     #![allow(clippy::unwrap_used)]
 
     use super::*;
@@ -504,11 +497,9 @@ mod tests {
     fn test_named_observation() {
         let mut ctx = SMCContext::new();
 
-        // Named observations should work but not store names
-        ctx.observe_named("data_1", &normal(0.0, 1.0), 0.5)
-            .expect("named observe should work");
-        ctx.observe_named("data_2", &normal(0.0, 1.0), -0.5)
-            .expect("named observe should work");
+        // Test observations (named observations don't exist in the trait)
+        ctx.observe(&normal(0.0, 1.0), 0.5).expect("observe should work");
+        ctx.observe(&normal(0.0, 1.0), -0.5).expect("observe should work");
 
         // Names shouldn't be stored for observations
         assert!(!ctx.name_to_addresses.contains_key("data_1"));
@@ -706,8 +697,8 @@ mod tests {
         // Verify we can retrieve values by address
         let addr0 = Address::encode(SiteType::Sample, 255, 0);
         let addr1 = Address::encode(SiteType::Sample, 255, 1);
-        assert!(trace_t0.get(&addr0).is_some(), "Should have value at address 0");
-        assert!(trace_t0.get(&addr1).is_some(), "Should have value at address 1");
+        assert!(trace_t0.get(addr0).is_some(), "Should have value at address 0");
+        assert!(trace_t0.get(addr1).is_some(), "Should have value at address 1");
 
         // Step 2: Advance to t=1 with replay
         let mut ctx_t1 = SMCContext::new();
@@ -738,10 +729,10 @@ mod tests {
         // Verify all 4 addresses have values
         let addr2 = Address::encode(SiteType::Sample, 255, 2);
         let addr3 = Address::encode(SiteType::Sample, 255, 3);
-        assert!(trace_t1.get(&addr0).is_some(), "Should still have t=0 address 0");
-        assert!(trace_t1.get(&addr1).is_some(), "Should still have t=0 address 1");
-        assert!(trace_t1.get(&addr2).is_some(), "Should have t=1 address 2");
-        assert!(trace_t1.get(&addr3).is_some(), "Should have t=1 address 3");
+        assert!(trace_t1.get(addr0).is_some(), "Should still have t=0 address 0");
+        assert!(trace_t1.get(addr1).is_some(), "Should still have t=0 address 1");
+        assert!(trace_t1.get(addr2).is_some(), "Should have t=1 address 2");
+        assert!(trace_t1.get(addr3).is_some(), "Should have t=1 address 3");
     }
 
     #[test]

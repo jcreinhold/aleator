@@ -539,26 +539,26 @@ impl SMCTrace {
     }
 
     /// Get value at address
-    pub fn get(&self, address: &Address) -> Option<f64> {
+    pub fn get(&self, address: Address) -> Option<f64> {
         // First try to get from trace
 
         match &self.state {
             TraceState::Building { cold, .. } => cold
                 .address_index
-                .get(address)
+                .get(&address)
                 .and_then(|&idx| cold.sites.get(idx))
                 .map(|site| site.value),
             TraceState::Consolidated(data) => {
                 let (_, cold) = data.as_ref();
                 cold.address_index
-                    .get(address)
+                    .get(&address)
                     .and_then(|&idx| cold.sites.get(idx))
                     .map(|site| site.value)
             }
             TraceState::Cow { base, delta } => {
                 // Check delta first
                 if let Ok(d) = delta.lock()
-                    && let Some(&idx) = d.new_index.get(address)
+                    && let Some(&idx) = d.new_index.get(&address)
                 {
                     return d.new_sites.get(idx).map(|site| site.value);
                 }
@@ -567,7 +567,7 @@ impl SMCTrace {
                 // Then base
                 let (_, cold) = base.as_ref();
                 cold.address_index
-                    .get(address)
+                    .get(&address)
                     .and_then(|&idx| cold.sites.get(idx))
                     .map(|site| site.value)
             }
@@ -575,24 +575,24 @@ impl SMCTrace {
     }
 
     /// Get site data
-    pub fn get_site(&self, address: &Address) -> Option<Site> {
+    pub fn get_site(&self, address: Address) -> Option<Site> {
         match &self.state {
             TraceState::Building { cold, .. } => cold
                 .address_index
-                .get(address)
+                .get(&address)
                 .and_then(|&idx| cold.sites.get(idx))
                 .copied(),
             TraceState::Consolidated(data) => {
                 let (_, cold) = data.as_ref();
                 cold.address_index
-                    .get(address)
+                    .get(&address)
                     .and_then(|&idx| cold.sites.get(idx))
                     .copied()
             }
             TraceState::Cow { base, delta } => {
                 // Check delta first
                 if let Ok(d) = delta.lock()
-                    && let Some(&idx) = d.new_index.get(address)
+                    && let Some(&idx) = d.new_index.get(&address)
                 {
                     return d.new_sites.get(idx).copied();
                 }
@@ -601,7 +601,7 @@ impl SMCTrace {
                 // Then base
                 let (_, cold) = base.as_ref();
                 cold.address_index
-                    .get(address)
+                    .get(&address)
                     .and_then(|&idx| cold.sites.get(idx))
                     .copied()
             }
@@ -883,8 +883,8 @@ mod tests {
             .expect("Should not have address collision in test");
 
         // Check values
-        assert_eq!(trace.get(&Address::from_raw(0)), Some(1.0));
-        assert_eq!(trace.get(&Address::from_raw(1)), Some(2.0));
+        assert_eq!(trace.get(Address::from_raw(0)), Some(1.0));
+        assert_eq!(trace.get(Address::from_raw(1)), Some(2.0));
         assert!((trace.total_log_prob() - -3.0).abs() < f64::EPSILON);
         assert!((trace.observation_log_prob() - -2.0).abs() < f64::EPSILON);
     }
@@ -927,8 +927,8 @@ mod tests {
         // Original unchanged
         assert_eq!(trace2.len(), 1);
         assert_eq!(trace3.len(), 2);
-        assert_eq!(trace2.get(&Address::from_raw(2)), None);
-        assert_eq!(trace3.get(&Address::from_raw(2)), Some(2.0));
+        assert_eq!(trace2.get(Address::from_raw(2)), None);
+        assert_eq!(trace3.get(Address::from_raw(2)), Some(2.0));
     }
 
     #[test]
@@ -953,6 +953,6 @@ mod tests {
         trace
             .add_sample(addr, 1.0, -1.0)
             .expect("Should not have address collision in test");
-        assert_eq!(trace.get(&addr), Some(1.0));
+        assert_eq!(trace.get(addr), Some(1.0));
     }
 }

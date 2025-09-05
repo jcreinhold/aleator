@@ -7,7 +7,6 @@
 #![allow(clippy::trivially_copy_pass_by_ref)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_distributions::Distribution;
 use aleator_model::{Context, ContextError};
 use aleator_smc::SMCContext;
 use approx::assert_relative_eq;

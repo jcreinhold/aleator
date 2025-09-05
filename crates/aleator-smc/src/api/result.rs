@@ -71,7 +71,7 @@ impl<T: Clone> SMCResult<T> {
             if let Some(addresses) = particle.name_to_addresses.get(name) {
                 // Get the last (most recent) address for this parameter
                 if let Some(&last_addr) = addresses.last()
-                    && let Some(value) = particle.trace.get(&last_addr)
+                    && let Some(value) = particle.trace.get(last_addr)
                 {
                     samples.push(value);
                 }
@@ -102,7 +102,7 @@ impl<T: Clone> SMCResult<T> {
         // Collect values for this address from all particles
         let mut samples = Vec::new();
         for particle in &self.particles {
-            if let Some(value) = particle.trace.get(address) {
+            if let Some(value) = particle.trace.get(*address) {
                 samples.push(value);
             }
         }

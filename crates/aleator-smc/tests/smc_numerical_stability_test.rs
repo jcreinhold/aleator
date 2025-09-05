@@ -5,12 +5,13 @@
 
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::expect_used)]
+#![allow(clippy::float_cmp)]
 #![allow(clippy::indexing_slicing)]
 #![allow(clippy::panic)]
 #![allow(clippy::trivially_copy_pass_by_ref)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_distributions::{Distribution, bernoulli, gamma, normal, uniform};
+use aleator_distributions::{bernoulli, gamma, normal, uniform};
 use aleator_model::{Context, ContextError};
 use aleator_smc::{ResamplingMethod, SMC, SMCConfig, SMCContext};
 
