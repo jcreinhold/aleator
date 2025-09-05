@@ -12,7 +12,7 @@
 //! - **Value-aware**: Accept and return Value types for autodiff support
 //! - **Zero overhead**: In execution mode, operations compile to simple f64 math
 
-use crate::infrastructure::distributions::{DistributionFamily, DistributionKind};
+use aleator_distributions::{DistributionFamily, DistributionKind};
 
 pub mod continuous;
 pub mod discrete;
@@ -30,12 +30,11 @@ pub use continuous::{
 };
 
 // Re-export discrete distribution types
-pub use discrete::{Bernoulli, Binomial, Categorical, DiscreteUniform, Geometric, NegativeBinomial, Poisson};
+pub use discrete::{Bernoulli, Binomial, Categorical, DiscreteUniform, Geometric, NegativeBinomial};
 
 // Re-export discrete distribution factory functions
 pub use discrete::{
-    bernoulli, binomial, categorical, discrete_uniform, flip, geometric, negative_binomial, poisson,
-    uniform_categorical,
+    bernoulli, binomial, categorical, discrete_uniform, flip, geometric, negative_binomial, uniform_categorical,
 };
 
 /// Trait for distributions that work with Value types.

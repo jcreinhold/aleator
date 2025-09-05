@@ -2,8 +2,8 @@
 
 use crate::api::distributions::HasDistributionFamily;
 use crate::api::values::{TrackedValue, TrackedValueImpl};
-use crate::infrastructure::distributions::ChiSquareFamily;
 pub use aleator_distributions::ChiSquareParams;
+use aleator_distributions::kind::ChiSquareFamily;
 use aleator_distributions::{Distribution, DistributionError, DistributionInfo, type_ids};
 use fastrand::Rng;
 

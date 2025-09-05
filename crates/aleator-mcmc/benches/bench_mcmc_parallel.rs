@@ -3,7 +3,7 @@
 #![allow(clippy::arithmetic_side_effects)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use aleator_distributions::{gamma, normal};
+use aleator_distributions::distribution::{gamma, normal};
 use aleator_mcmc::prelude::*;
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 

@@ -2,8 +2,8 @@
 
 use crate::api::distributions::HasDistributionFamily;
 use crate::api::values::{TrackedValue, TrackedValueImpl};
-use crate::infrastructure::distributions::WeibullFamily;
 pub use aleator_distributions::WeibullParams;
+use aleator_distributions::kind::WeibullFamily;
 use aleator_distributions::{Distribution, DistributionError, DistributionInfo, type_ids};
 use fastrand::Rng;
 

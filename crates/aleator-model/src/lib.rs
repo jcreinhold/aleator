@@ -28,17 +28,17 @@
 //! # Quick Start
 //!
 //! ```rust
-//! use aleator_model::{StandardContext, Context};
-//! use aleator_distributions::Normal;
+//! use aleator_model::{ExecutionContext, Context};
+//! use aleator_distributions::normal;
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! let mut ctx = StandardContext::no_gradients();
+//! let mut ctx = ExecutionContext::no_gradients();
 //!
 //! // Sample from distributions
-//! let x = ctx.sample_named("x", &Normal::new(0.0, 1.0))?;
+//! let x = ctx.sample_named("x", &normal(0.0, 1.0))?;
 //!
 //! // Observe data
-//! ctx.observe(&Normal::new(x, 0.5), 1.2)?;
+//! ctx.observe(&normal(x, 0.5), 1.2)?;
 //!
 //! // Get log probability
 //! println!("Log probability: {}", ctx.log_probability());

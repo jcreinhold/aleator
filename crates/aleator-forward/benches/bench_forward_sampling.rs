@@ -5,7 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use aleator_distributions::{Bernoulli, Beta, Gamma, Normal};
+use aleator_distributions::{bernoulli, beta, gamma, normal};
 use aleator_forward::{ForwardConfig, forward};
 use aleator_model::{Context, ContextError, Program};
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
@@ -23,9 +23,9 @@ impl Program for PriorSamplingModel {
     type Output = f64;
 
     fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
-        let theta = ctx.sample_named("theta", &Beta::new(2.0, 3.0))?;
-        let mu = ctx.sample_named("mu", &Normal::new(theta, 1.0))?;
-        let sigma = ctx.sample_named("sigma", &Gamma::new(2.0, 1.0))?;
+        let theta = ctx.sample_named("theta", &beta(2.0, 3.0))?;
+        let mu = ctx.sample_named("mu", &normal(theta, 1.0))?;
+        let sigma = ctx.sample_named("sigma", &gamma(2.0, 1.0))?;
 
         // No observations - just sample from prior
         Ok(sigma.mul_add(theta, mu))
@@ -40,21 +40,21 @@ impl Program for HierarchicalPriorModel {
 
     fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
         // Global hyperparameters
-        let mu_global = ctx.sample_named("mu_global", &Normal::new(0.0, 5.0))?;
-        let tau_global = ctx.sample_named("tau_global", &Gamma::new(2.0, 1.0))?;
+        let mu_global = ctx.sample_named("mu_global", &normal(0.0, 5.0))?;
+        let tau_global = ctx.sample_named("tau_global", &gamma(2.0, 1.0))?;
 
         let mut group_means = Vec::new();
 
         // Group-level parameters (8 groups)
         for g in 0..8 {
-            let group_name = Box::leak(format!("mu_g_{}", g).into_boxed_str());
-            let mu_g = ctx.sample_named(group_name, &Normal::new(mu_global, tau_global))?;
+            let group_name = Box::leak(format!("mu_g_{g}").into_boxed_str());
+            let mu_g = ctx.sample_named(group_name, &normal(mu_global, tau_global))?;
             group_means.push(mu_g);
 
             // Individual-level parameters (5 per group)
             for i in 0..5 {
-                let ind_name = Box::leak(format!("ind_{}_{}", g, i).into_boxed_str());
-                ctx.sample_named(ind_name, &Normal::new(mu_g, 1.0))?;
+                let ind_name = Box::leak(format!("ind_{g}_{i}").into_boxed_str());
+                ctx.sample_named(ind_name, &normal(mu_g, 1.0))?;
             }
         }
 
@@ -70,14 +70,14 @@ impl Program for MixedTypeModel {
 
     fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
         // Boolean parameter
-        let use_adjustment = ctx.sample_named("use_adjustment", &Bernoulli::new(0.7))?;
+        let use_adjustment = ctx.sample_named("use_adjustment", &bernoulli(0.7))?;
 
         // Continuous parameter
-        let base_value = ctx.sample_named("base_value", &Normal::new(0.0, 1.0))?;
+        let base_value = ctx.sample_named("base_value", &normal(0.0, 1.0))?;
 
         // Apply adjustment based on boolean
         let adjustment = if use_adjustment > 0.5 {
-            ctx.sample_named("adjustment", &Normal::new(0.5, 0.1))?
+            ctx.sample_named("adjustment", &normal(0.5, 0.1))?
         } else {
             0.0
         };
@@ -209,7 +209,7 @@ fn bench_model_complexity(c: &mut Criterion) {
     impl Program for SingleSampleModel {
         type Output = f64;
         fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
-            ctx.sample_named("x", &Normal::new(0.0, 1.0))
+            ctx.sample_named("x", &normal(0.0, 1.0))
         }
     }
 
@@ -220,8 +220,8 @@ fn bench_model_complexity(c: &mut Criterion) {
         fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
             let mut sum = 0.0;
             for i in 0..10 {
-                let name = Box::leak(format!("x_{}", i).into_boxed_str());
-                sum += ctx.sample_named(name, &Normal::new(0.0, 1.0))?;
+                let name = Box::leak(format!("x_{i}").into_boxed_str());
+                sum += ctx.sample_named(name, &normal(0.0, 1.0))?;
             }
             Ok(sum / 10.0)
         }

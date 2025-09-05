@@ -9,7 +9,7 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_distributions::{gamma, normal};
+use aleator_distributions::distribution::{gamma, normal};
 use aleator_macros::model;
 use aleator_mcmc::{MCMCContext, MCMCError};
 use aleator_model::Context;

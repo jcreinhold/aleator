@@ -69,19 +69,19 @@
 //! ## Basic Probabilistic Programming
 //!
 //! ```rust
-//! use aleator_model::context::{StandardContext, Context};
-//! use aleator_distributions::Normal;
+//! use aleator_model::context::{ExecutionContext, Context};
+//! use aleator_distributions::normal;
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! let mut ctx = StandardContext::no_gradients();
+//! let mut ctx = ExecutionContext::no_gradients();
 //!
 //! // Sample from prior
-//! let mu = ctx.sample_named("mu", &Normal::new(0.0, 1.0))?;
-//! let sigma = ctx.sample_named("sigma", &Normal::new(1.0, 0.5))?;
+//! let mu = ctx.sample_named("mu", &normal(0.0, 1.0))?;
+//! let sigma = ctx.sample_named("sigma", &normal(1.0, 0.5))?;
 //!
 //! // Observe data
-//! ctx.observe(&Normal::new(mu, sigma), 2.3)?;
-//! ctx.observe(&Normal::new(mu, sigma), 1.8)?;
+//! ctx.observe(&normal(mu, sigma), 2.3)?;
+//! ctx.observe(&normal(mu, sigma), 1.8)?;
 //!
 //! // Get log probability
 //! let log_prob = ctx.log_probability();
@@ -93,16 +93,16 @@
 //! ## Counterfactual Reasoning
 //!
 //! ```rust
-//! use aleator_model::context::{StandardContext, Context, Interventional};
-//! use aleator_distributions::Bernoulli;
+//! use aleator_model::context::{ExecutionContext, Context, Interventional};
+//! use aleator_distributions::bernoulli;
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! let mut ctx = StandardContext::no_gradients();
+//! let mut ctx = ExecutionContext::no_gradients();
 //!
 //! // Factual world: treatment affects outcome
-//! let treatment = ctx.sample_named("treatment", &Bernoulli::new(0.5))?;
+//! let treatment = ctx.sample_named("treatment", &bernoulli(0.5))?;
 //! let outcome_prob = if treatment > 0.5 { 0.8 } else { 0.3 };
-//! let outcome = ctx.sample_named("outcome", &Bernoulli::new(outcome_prob))?;
+//! let outcome = ctx.sample_named("outcome", &bernoulli(outcome_prob))?;
 //!
 //! // Counterfactual: what if no treatment?
 //! let mut cf_ctx = ctx.fork_counterfactual();
@@ -125,7 +125,7 @@
 //! // let mut ctx = ExecutionContext::with_gradients(SomeGradientImpl::new());
 //! //
 //! // // Sample continuous variables
-//! // let theta = ctx.sample_named("theta", &Normal::new(0.0, 1.0))?;
+//! // let theta = ctx.sample_named("theta", &normal(0.0, 1.0))?;
 //! //
 //! // // Get gradient for NUTS or VI
 //! // let grad = ctx.gradient("theta");
@@ -176,14 +176,14 @@ pub use traits::{Context, GradientCapability};
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aleator_distributions::{Bernoulli, Normal};
+    use aleator_distributions::distribution::{bernoulli, normal};
 
     #[test]
     fn test_basic_sampling() -> Result<(), Box<dyn std::error::Error>> {
         let mut ctx = ExecutionContext::<NoGradients>::default();
 
         // Sample a value
-        let value = ctx.sample_named("test", &Normal::new(0.0, 1.0))?;
+        let value = ctx.sample_named("test", &normal(0.0, 1.0))?;
 
         // Should be able to retrieve the same value
         assert_eq!(ctx.get_value("test"), Some(value));
@@ -199,8 +199,8 @@ mod tests {
         let mut ctx = ExecutionContext::<NoGradients>::default();
 
         // Sample twice with the same name - should get the same value
-        let value1 = ctx.sample_named("persistent", &Normal::new(0.0, 1.0))?;
-        let value2 = ctx.sample_named("persistent", &Normal::new(10.0, 2.0))?; // Different dist, same name
+        let value1 = ctx.sample_named("persistent", &normal(0.0, 1.0))?;
+        let value2 = ctx.sample_named("persistent", &normal(10.0, 2.0))?; // Different dist, same name
 
         #[allow(clippy::float_cmp)] // Exact equality required for persistence property verification
         {
@@ -215,7 +215,7 @@ mod tests {
         let mut ctx = ExecutionContext::<NoGradients>::default();
 
         // First, sample naturally
-        let _natural = ctx.sample_named("var", &Normal::new(0.0, 1.0))?;
+        let _natural = ctx.sample_named("var", &normal(0.0, 1.0))?;
 
         // Then intervene
         ctx.intervene("var", 42.0);
@@ -231,7 +231,7 @@ mod tests {
         let mut ctx = ExecutionContext::<NoGradients>::default();
 
         // Sample in original context
-        let original_value = ctx.sample_named("shared", &Normal::new(0.0, 1.0))?;
+        let original_value = ctx.sample_named("shared", &normal(0.0, 1.0))?;
 
         // Fork for counterfactual
         let cf_ctx = ctx.fork_counterfactual();
@@ -255,7 +255,7 @@ mod tests {
         let prob_before = ctx.log_probability();
 
         // Observe some data
-        ctx.observe(&Normal::new(0.0, 1.0), 1.5)?;
+        ctx.observe(&normal(0.0, 1.0), 1.5)?;
 
         let prob_after = ctx.log_probability();
 
@@ -274,7 +274,7 @@ mod tests {
         let mut ctx = ExecutionContext::<NoGradients>::default();
 
         // Sample boolean as float
-        let coin = ctx.sample_named("coin", &Bernoulli::new(0.5))?;
+        let coin = ctx.sample_named("coin", &bernoulli(0.5))?;
 
         // Should be 0.0 or 1.0
         #[allow(clippy::float_cmp)] // Exact discrete values required for boolean outcome verification

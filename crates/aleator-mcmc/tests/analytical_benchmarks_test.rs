@@ -17,7 +17,7 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_distributions::{bernoulli, beta, exponential, gamma, normal};
+use aleator_distributions::distribution::{bernoulli, beta, gamma, normal};
 use aleator_mcmc::prelude::*;
 use aleator_model::ContextError;
 
@@ -88,14 +88,9 @@ fn test_gamma_exponential_conjugate() {
         // Prior: Gamma(3, 2)
         let lambda = ctx.sample(&gamma(3.0, 2.0))?;
 
-        // For exponential, we need to observe the actual values
-        // Since we don't have a direct way to observe with exponential likelihood,
-        // we'll use the fact that -log(U) ~ Exp(λ) where U ~ Uniform(0,1)
-        // This is mathematically equivalent
+        // Observations using Gamma(1, lambda) which is Exponential(lambda)
         for &x in &data {
-            // We need to use a different approach since observe expects a distribution
-            // For now, we'll use a Normal approximation which isn't ideal but works for testing
-            ctx.observe(&normal(1.0 / lambda, 1.0 / lambda.sqrt()), x)?;
+            ctx.observe(&gamma(1.0, lambda), x)?;
         }
 
         Ok(())
@@ -334,12 +329,12 @@ fn test_exponential_exponential_conjugate() {
     let data_sum: f64 = data.iter().sum();
 
     let model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
-        // Prior: Exponential(2) = Gamma(1, 1/2)
-        let lambda = ctx.sample(&exponential(2.0))?;
+        // Prior: Exponential(2) = Gamma(1, 2)
+        let lambda = ctx.sample(&gamma(1.0, 2.0))?;
 
-        // Observations
+        // Observations - use Gamma(1, lambda) which is equivalent to Exponential(lambda)
         for &x in &data {
-            ctx.observe(&exponential(lambda), x)?;
+            ctx.observe(&gamma(1.0, lambda), x)?;
         }
 
         Ok(())

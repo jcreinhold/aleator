@@ -61,7 +61,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use aleator_distributions::{bernoulli, beta, normal};
+    use aleator_distributions::distribution::{bernoulli, beta, normal};
     use aleator_model::Context;
 
     /// Helper function to create a simple beta-bernoulli model.

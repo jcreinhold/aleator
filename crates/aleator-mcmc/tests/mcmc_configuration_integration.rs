@@ -12,7 +12,7 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_distributions::{bernoulli, beta, gamma, normal, uniform};
+use aleator_distributions::distribution::{bernoulli, beta, gamma, normal, uniform};
 use aleator_mcmc::prelude::*;
 use std::time::Instant;
 

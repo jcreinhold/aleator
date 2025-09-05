@@ -14,20 +14,21 @@
 //!
 //! ```
 //! use aleator_mcmc::MCMCContext;
-//! use aleator_core::distributions;
+//! use aleator_distributions::normal;
+//! use aleator_model::Context;
 //!
 //! // Create context
 //! let mut ctx = MCMCContext::new();
 //!
 //! // Sample from distributions
-//! let dist = distributions::normal(0.0, 1.0);
+//! let dist = normal(0.0, 1.0);
 //! let x = ctx.sample(&dist).unwrap();
 //!
 //! // Observe data
 //! ctx.observe(&dist, 1.5).unwrap();
 //!
 //! // Get the log probability
-//! let log_prob = ctx.log_prob();
+//! let log_prob = ctx.log_probability();
 //! println!("Total log probability: {}", log_prob);
 //! ```
 //!
@@ -38,14 +39,13 @@
 //! - Leverage in-place replay for MCMC proposal evaluation
 
 // Import from sibling modules
-use crate::distributions::compact::CompactDistribution;
 use crate::parameters::trace::{AllocationStats, ExecutionTrace};
 use crate::parameters::types::SampleSite;
 use aleator_model::{Context, ContextError};
 
 // Now include the Context implementation directly in this module
 use aleator_address::{Address, AddressCounter, SiteType};
-use aleator_distributions::Distribution;
+use aleator_distributions::distribution::Distribution;
 use aleator_distributions::sampling::{new_rng, new_rng_seeded};
 use fxhash::{FxHashMap, FxHashSet};
 use tracing::{debug, trace};
@@ -189,7 +189,7 @@ impl MCMCContext {
     pub(crate) fn sample_with_address(
         &mut self,
         address: Address,
-        distribution: &dyn Distribution,
+        distribution: &Distribution,
     ) -> Result<f64, ContextError> {
         aleator_tracy::profile_zone!("ctx_sample", {
             // Check if we're replaying and have an existing value
@@ -236,7 +236,7 @@ impl MCMCContext {
                 address,
                 value,
                 log_prob,
-                distribution: CompactDistribution::from_distribution(distribution),
+                distribution: *distribution,
                 is_observed: false,
             };
 
@@ -255,7 +255,7 @@ impl MCMCContext {
     pub(crate) fn observe_with_address(
         &mut self,
         address: Address,
-        distribution: &dyn Distribution,
+        distribution: &Distribution,
         observed_value: f64,
     ) -> Result<(), ContextError> {
         aleator_tracy::profile_zone!("ctx_observe", {
@@ -276,7 +276,7 @@ impl MCMCContext {
                 address,
                 value: observed_value,
                 log_prob,
-                distribution: CompactDistribution::from_distribution(distribution),
+                distribution: *distribution,
                 is_observed: true,
             };
 
@@ -418,8 +418,8 @@ impl MCMCContext {
             address,
             value: 0.0, // Factors don't have values
             log_prob,
-            distribution: CompactDistribution::factor(),
-            is_observed: false, // Factors are neither sampled nor observed
+            distribution: Distribution::Normal { mean: 0.0, std: 1.0 }, // Placeholder for factor
+            is_observed: false,                                         // Factors are neither sampled nor observed
         };
 
         self.trace.add(site);
@@ -450,10 +450,7 @@ impl MCMCContext {
     /// Returns an error if:
     /// - The distribution's log probability computation fails for any value
     /// - Adding observations to the trace fails
-    pub fn observe_many<D>(&mut self, distribution: &D, values: &[f64]) -> Result<(), ContextError>
-    where
-        D: Distribution,
-    {
+    pub fn observe_many(&mut self, distribution: &Distribution, values: &[f64]) -> Result<(), ContextError> {
         aleator_tracy::profile_zone!("ctx_observe_many", {
             // Optimized batch observation handling
 
@@ -471,20 +468,16 @@ impl MCMCContext {
                 "Many observations"
             );
 
-            // Create CompactDistribution once for all observations
-            let compact_dist = CompactDistribution::from_distribution(distribution);
-
             // Add individual observations to trace
             for (&value, &log_prob) in values.iter().zip(&log_probs) {
                 // Generate address using context's counter
-                let info = distribution.dist_info();
-                let type_id = info.type_id.unwrap_or(255);
+                let type_id = distribution.type_id();
                 let address = self.address_counter.next_address(SiteType::Observe, type_id);
                 let site = SampleSite {
                     address,
                     value,
                     log_prob,
-                    distribution: compact_dist,
+                    distribution: *distribution,
                     is_observed: true,
                 };
 
@@ -507,19 +500,13 @@ impl Default for MCMCContext {
 
 // Implementation of the Context trait with context-owned addressing
 impl Context for MCMCContext {
-    type Output = f64;
-
     /// Sample from a distribution with context-owned addressing.
     ///
     /// Uses the context's address counter to generate deterministic addresses
     /// without global state, enabling parallel execution and replay.
-    fn sample<D>(&mut self, distribution: &D) -> Result<f64, ContextError>
-    where
-        D: Distribution,
-    {
-        // Get type_id from distribution info
-        let info = distribution.dist_info();
-        let type_id = info.type_id.unwrap_or(255); // 255 = custom/unknown
+    fn sample(&mut self, distribution: &Distribution) -> Result<f64, ContextError> {
+        // Get type_id from distribution kind
+        let type_id = distribution.type_id();
 
         // Generate address using context's counter
         let address = self.address_counter.next_address(SiteType::Sample, type_id);
@@ -543,12 +530,8 @@ impl Context for MCMCContext {
     /// Observe a value with context-owned addressing.
     ///
     /// Uses the context's address counter for deterministic addressing.
-    fn observe<D>(&mut self, distribution: &D, value: f64) -> Result<(), ContextError>
-    where
-        D: Distribution,
-    {
-        let info = distribution.dist_info();
-        let type_id = info.type_id.unwrap_or(255);
+    fn observe(&mut self, distribution: &Distribution, value: f64) -> Result<(), ContextError> {
+        let type_id = distribution.type_id();
 
         let address = self.address_counter.next_address(SiteType::Observe, type_id);
 
@@ -583,13 +566,9 @@ impl Context for MCMCContext {
     /// This method is used by the `#[model]` macro to preserve parameter names
     /// from user code. The name enables retrieval of samples from inference results.
     /// Multiple samples can share the same name (e.g., in loops).
-    fn sample_named<D>(&mut self, name: &'static str, distribution: &D) -> Result<f64, ContextError>
-    where
-        D: Distribution,
-    {
-        // Get type_id from distribution info
-        let info = distribution.dist_info();
-        let type_id = info.type_id.unwrap_or(255); // 255 = custom/unknown
+    fn sample_named(&mut self, name: &'static str, distribution: &Distribution) -> Result<f64, ContextError> {
+        // Get type_id from distribution kind
+        let type_id = distribution.type_id();
 
         // Generate address using context's counter
         let address = self.address_counter.next_address(SiteType::Sample, type_id);
@@ -615,32 +594,8 @@ impl Context for MCMCContext {
         self.sample_with_address(address, distribution)
     }
 
-    /// Observe a value from a distribution with an optional name.
-    ///
-    /// Names for observations are optional but can be useful for debugging
-    /// and model analysis.
-    fn observe_named<D>(&mut self, name: &'static str, distribution: &D, value: f64) -> Result<(), ContextError>
-    where
-        D: Distribution,
-    {
-        let info = distribution.dist_info();
-        let type_id = info.type_id.unwrap_or(255);
-
-        let address = self.address_counter.next_address(SiteType::Observe, type_id);
-
-        // Optionally store observation names (useful for debugging)
-        // Note: We don't check for duplicates as observations can be repeated
-        // and they're not retrieved from results like parameters are.
-
-        trace!(
-            address = %address,
-            name = name,
-            distribution = distribution.type_name(),
-            value = value,
-            "Generated named observe address"
-        );
-
-        self.observe_with_address(address, distribution, value)
+    fn log_probability(&self) -> f64 {
+        self.log_prob()
     }
 }
 
@@ -662,7 +617,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use aleator_distributions::{beta, gamma, normal, uniform};
+    use aleator_distributions::distribution::{beta, gamma, normal, uniform};
     use aleator_model::Context;
     use approx::assert_relative_eq;
 
@@ -862,13 +817,13 @@ mod tests {
         }
     }
 
-    /// Test `observe_named`
+    /// Test observe functionality
     #[test]
-    fn test_observe_named() {
+    fn test_observe_functionality() {
         let mut ctx = MCMCContext::new();
         let dist = normal(0.0, 1.0);
 
-        ctx.observe_named("data", &dist, 1.0).unwrap();
+        ctx.observe(&dist, 1.0).unwrap();
 
         // Observations are not stored in trace, only their log probability
         let sites = ctx.trace().sites();
@@ -1111,8 +1066,6 @@ mod tests {
         // Named versions
         let y = <MCMCContext as Context>::sample_named(&mut ctx, "param", &dist).unwrap();
         assert!(y.is_finite());
-
-        <MCMCContext as Context>::observe_named(&mut ctx, "data", &dist, 2.0).unwrap();
     }
 
     /// Test Send + Sync bounds for parallel MCMC

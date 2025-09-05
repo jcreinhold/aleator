@@ -2,8 +2,8 @@
 
 use crate::api::distributions::HasDistributionFamily;
 use crate::api::values::{TrackedValue, TrackedValueImpl};
-use crate::infrastructure::distributions::BernoulliFamily;
 pub use aleator_distributions::BernoulliParams;
+use aleator_distributions::kind::BernoulliFamily;
 use aleator_distributions::{Distribution, DistributionError, DistributionInfo, type_ids};
 use fastrand::Rng;
 

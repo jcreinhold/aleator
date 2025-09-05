@@ -1,5 +1,5 @@
+use aleator_distributions::normal;
 use aleator_distributions::sampling::new_rng_seeded;
-use aleator_distributions::{Distribution, normal};
 
 #[test]
 fn test_normal_sample_with_seed_42() {

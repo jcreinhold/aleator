@@ -2,8 +2,8 @@
 
 use crate::api::distributions::HasDistributionFamily;
 use crate::api::values::{TrackedValue, TrackedValueImpl};
-use crate::infrastructure::distributions::LognormalFamily;
 pub use aleator_distributions::LogNormalParams;
+use aleator_distributions::kind::LogNormalFamily;
 use aleator_distributions::{Distribution, DistributionError, DistributionInfo, type_ids};
 use fastrand::Rng;
 use std::f64::consts::PI;
@@ -43,7 +43,7 @@ impl LogNormal {
 }
 
 impl HasDistributionFamily for LogNormal {
-    type Family = LognormalFamily;
+    type Family = LogNormalFamily;
 }
 
 impl Distribution for LogNormal {

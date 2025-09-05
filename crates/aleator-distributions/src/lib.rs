@@ -21,28 +21,24 @@
 //! let log_p = norm.log_prob(0.5);
 //! ```
 
-pub mod continuous;
-pub mod discrete;
 pub mod sampling;
 
-// Re-export all distributions
-pub use continuous::*;
-pub use discrete::*;
-
 // Core traits and types
+pub mod distribution;
 mod error;
 mod info;
 mod params;
-mod traits;
 
+pub use distribution::Distribution;
 pub use error::DistributionError;
 pub use info::{DistributionInfo, type_ids};
 pub use params::DistributionParams;
-pub use traits::{DiscreteDistribution, Distribution};
 
-// Factory functions module
-mod factory;
-pub use factory::*;
+// Re-export factory functions from distribution module
+pub use distribution::{
+    bernoulli, beta, binomial, cauchy, chi_square, discrete_uniform, f_distribution, gamma, geometric, half_cauchy,
+    inverse_gamma, laplace, logistic, lognormal, negative_binomial, normal, student_t, uniform, weibull,
+};
 
 /// Internal test utilities module
 ///

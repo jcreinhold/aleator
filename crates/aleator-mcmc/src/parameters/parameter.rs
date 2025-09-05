@@ -4,6 +4,7 @@
 //! for Random Scan Metropolis-Hastings and adaptive algorithms.
 
 use crate::parameters::types::SampleSite;
+use crate::proposals::{is_discrete_tractable, normal_std};
 use aleator_address::Address;
 use tracing::{debug, trace};
 
@@ -90,7 +91,7 @@ impl ParameterInfo {
             "Normal" => {
                 // For Normal(μ, σ), scale by σ if it's reasonable
                 // This adapts to the distribution's natural scale while respecting user preference
-                if let Some(std) = site.distribution.normal_std() {
+                if let Some(std) = normal_std(&site.distribution) {
                     // Use geometric mean of user's step size and σ/4 for balance
                     let intelligent_suggestion = std / 4.0;
                     let combined = (base_step_size * intelligent_suggestion).sqrt();
@@ -124,7 +125,7 @@ impl ParameterInfo {
         debug!(
             address = %site.address,
             distribution = site.distribution.type_name(),
-            is_discrete_tractable = site.distribution.is_discrete_tractable(),
+            is_discrete_tractable = is_discrete_tractable(&site.distribution),
             step_size = step_size,
             target_accept = target_accept,
             "Creating ParameterInfo with intelligent initialization"

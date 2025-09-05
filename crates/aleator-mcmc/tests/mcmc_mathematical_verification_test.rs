@@ -11,7 +11,7 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_distributions::{bernoulli, beta, normal};
+use aleator_distributions::distribution::{bernoulli, beta, normal};
 use aleator_mcmc::prelude::*;
 
 /// Verify Normal-Normal conjugate posterior.

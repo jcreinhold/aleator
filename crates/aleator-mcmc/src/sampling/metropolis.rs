@@ -61,9 +61,12 @@ use tracing::{debug, info, instrument, warn};
 ///
 /// # Examples
 ///
-/// ```rust
-/// use aleator_mcmc::{MetropolisHastings, MCMCSampler, MCMCContext, MCMCConfig};
-/// use aleator_distributions::{beta, bernoulli};
+/// ```rust,ignore
+/// use aleator_mcmc::sampling::metropolis::MetropolisHastings;
+/// use aleator_mcmc::sampling::context::MCMCContext;
+/// use aleator_mcmc::api::{MCMCSampler, MCMCConfig};
+/// use aleator_distributions::distribution::{beta, bernoulli};
+/// use aleator_model::Context;
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let mcmc = MetropolisHastings::new(0.1)?;
@@ -265,7 +268,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use aleator_distributions::{bernoulli, beta, normal};
+    use aleator_distributions::distribution::{bernoulli, beta, normal};
     use aleator_model::Context;
 
     /// Test basic `MetropolisHastings` constructor

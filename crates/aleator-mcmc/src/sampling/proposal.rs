@@ -4,12 +4,12 @@
 //! including normal proposals, bounded proposals, and exact discrete sampling.
 
 use crate::api::error::{MCMCError, ParameterNotFoundError, ProgramExecutionError};
-use crate::distributions::compact::CompactDistribution;
 use crate::parameters::trace::ExecutionTrace;
 use crate::parameters::types::ProposalDelta;
 use crate::parameters::types::ScalarState;
 use crate::sampling::context::MCMCContext;
 use aleator_address::Address;
+use aleator_distributions::Distribution;
 use aleator_model::ContextError;
 use tracing::{debug, trace};
 
@@ -21,33 +21,19 @@ use tracing::{debug, trace};
 /// - Bernoulli: {0, 1}
 /// - Categorical: {0, 1, ..., k-1}
 /// - Normal: (-∞, ∞)
-pub fn clamp_to_distribution_bounds(value: f64, distribution_type: &str, distribution: &CompactDistribution) -> f64 {
-    match distribution_type {
-        "Beta" | "Uniform" => {
+pub fn clamp_to_distribution_bounds(value: f64, distribution: &Distribution) -> f64 {
+    match distribution {
+        Distribution::Beta { .. } | Distribution::Uniform { .. } => {
             // Beta and Uniform need values in [0, 1]
             value.clamp(1e-8, 1.0 - 1e-8)
         }
-        "Gamma" | "Exponential" => {
-            // Gamma and Exponential need positive values
+        Distribution::Gamma { .. } | Distribution::InverseGamma { .. } => {
+            // Gamma and InverseGamma need positive values
             value.max(1e-8)
         }
-        "Bernoulli" => {
+        Distribution::Bernoulli { .. } => {
             // Bernoulli is binary, so map to 0 or 1
             if value >= 0.5 { 1.0 } else { 0.0 }
-        }
-        "Categorical" => {
-            // Categorical needs integer values in valid range
-            if let Some(k) = distribution.num_categories() {
-                // Ensure value is in [0, k-1]
-                value
-                    .abs()
-                    .rem_euclid(k as f64)
-                    .floor()
-                    .min((k.saturating_sub(1)) as f64)
-            } else {
-                // Fallback if not a categorical (shouldn't happen)
-                value.abs().floor()
-            }
         }
         _ => {
             // Normal and other unbounded distributions

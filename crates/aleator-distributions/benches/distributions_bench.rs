@@ -1,14 +1,14 @@
 use aleator_distributions::sampling::new_rng;
 use aleator_distributions::{
-    Distribution, binomial, cauchy, chi_square, discrete_uniform, f_distribution, geometric, laplace, logistic,
-    lognormal, negative_binomial, student_t, weibull,
+    binomial, cauchy, chi_square, discrete_uniform, f_distribution, geometric, laplace, logistic, lognormal,
+    negative_binomial, student_t, weibull,
 };
 use criterion::{Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 
 fn bench_chi_square(c: &mut Criterion) {
     let mut rng = new_rng();
-    let dist = chi_square(5);
+    let dist = chi_square(5.0);
 
     c.bench_function("chi_square_sample", |b| b.iter(|| black_box(dist.sample(&mut rng))));
 }

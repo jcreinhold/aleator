@@ -7,12 +7,13 @@ use crate::api::config::{InitMethod, MCMCConfig};
 use crate::api::error::{MCMCError, ParameterNotFoundError, ProgramExecutionError};
 use crate::parameters::parameter::ParameterInfo;
 use crate::parameters::trace::ExecutionTrace;
+use crate::proposals::{discrete_support, generate_mh_proposal, is_discrete_tractable, log_jacobian_adjustment};
 use crate::sampling::acceptance::sample_discrete_exact;
 use crate::sampling::context::MCMCContext;
 use crate::sampling::proposal::{clamp_to_distribution_bounds, evaluate_at_parameter_with_delta};
 use aleator_address::Address;
+use aleator_distributions::distribution::uniform;
 use aleator_distributions::sampling::new_rng_seeded;
-use aleator_distributions::{Distribution, uniform};
 use aleator_model::ContextError;
 use fxhash::FxHashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -183,17 +184,16 @@ where
                 debug!(
                     parameter = %param.address,
                     distribution = compact_dist.type_name(),
-                    is_discrete = compact_dist.is_discrete_tractable(),
+                    is_discrete = is_discrete_tractable(&compact_dist),
                     current_value = current_site.value,
                     "Checking parameter type"
                 );
             }
 
             // Check if this is a discrete parameter with tractable support
-            if compact_dist.is_discrete_tractable() {
+            if is_discrete_tractable(&compact_dist) {
                 // Use exact conditional sampling for discrete parameters
-                let support = compact_dist
-                    .discrete_support()
+                let support = discrete_support(&compact_dist)
                     .ok_or_else(|| MCMCError::Algorithm("Failed to get discrete support".into()))?;
 
                 // Always log when we use exact sampling for debugging
@@ -206,7 +206,7 @@ where
                 );
 
                 // Sample from exact conditional distribution
-                match sample_discrete_exact(&program, param, support, &mut current_trace, &mut rng, &mut ctx) {
+                match sample_discrete_exact(&program, param, &support, &mut current_trace, &mut rng, &mut ctx) {
                     Ok((new_value, new_log_prob)) => {
                         current_log_prob = new_log_prob;
                         param.accepts = param.accepts.saturating_add(1); // Exact sampling always "accepts"
@@ -230,7 +230,7 @@ where
                 // Use standard Metropolis-Hastings for continuous parameters
                 param.proposals = param.proposals.saturating_add(1);
 
-                let proposal = compact_dist.propose(current_site.value, param.step_size, &mut rng);
+                let proposal = generate_mh_proposal(&compact_dist, current_site.value, param.step_size, &mut rng);
 
                 // Log all proposals during warmup to diagnose stuck chains
                 if i < 20 || i % 100 == 0 {
@@ -262,7 +262,7 @@ where
                         // For transformed proposals (Beta, Gamma), we need Jacobian adjustment:
                         // log(α) = log(p(θ'|x)) - log(p(θ|x)) + log(q(θ|θ')) - log(q(θ'|θ))
                         // The proposal ratio term comes from the Jacobian of the transformation
-                        let log_jacobian = compact_dist.log_jacobian_adjustment(current_site.value, proposal);
+                        let log_jacobian = log_jacobian_adjustment(&compact_dist, current_site.value, proposal);
                         let log_ratio = proposed_state.log_prob - current_log_prob + log_jacobian;
                         let accept_prob = log_ratio.min(0.0).exp();
 
@@ -371,6 +371,7 @@ where
             // This ensures we capture the updated state from each iteration
             if i >= config.warmup {
                 let post_warmup_iter = i.saturating_sub(config.warmup);
+                #[allow(clippy::arithmetic_side_effects)] // config.thin == 0 check prevents division by zero
                 if config.thin == 0 || (post_warmup_iter % config.thin == 0) {
                     // Store all parameter values after the update
                     for param in &parameters {
@@ -544,11 +545,7 @@ where
             // Update all parameter values with the fixed value
             for param_site in &all_params {
                 // Clamp value to valid range based on distribution type
-                let bounded_value = clamp_to_distribution_bounds(
-                    *fixed_value,
-                    param_site.distribution.type_name(),
-                    &param_site.distribution,
-                );
+                let bounded_value = clamp_to_distribution_bounds(*fixed_value, &param_site.distribution);
 
                 debug!(
                     address = %param_site.address,
@@ -585,18 +582,14 @@ where
 
             // Create RNG for dispersed initialization
             let mut rng = new_rng_seeded(seed.wrapping_add(42)); // Different seed for dispersion
-            use aleator_distributions::normal;
+            use aleator_distributions::distribution::normal;
 
             // Update all parameter values with dispersed values
             for param_site in &all_params {
                 let init_value = normal(*center, *scale).sample(&mut rng);
 
                 // Clamp value to valid range based on distribution type
-                let bounded_value = clamp_to_distribution_bounds(
-                    init_value,
-                    param_site.distribution.type_name(),
-                    &param_site.distribution,
-                );
+                let bounded_value = clamp_to_distribution_bounds(init_value, &param_site.distribution);
 
                 debug!(
                     address = %param_site.address,

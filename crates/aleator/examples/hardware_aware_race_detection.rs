@@ -752,7 +752,15 @@ fn sample_hardware_aware_operation(
     thread_id: u8,
     obs: &HardwareObservation,
 ) -> Result<Operation, ContextError> {
-    let op_type = ctx.sample(categorical(&[0.7, 0.2, 0.1]))? as usize;
+    // Weighted sampling using uniform distribution
+    let u = ctx.sample(uniform(0.0, 1.0))?;
+    let op_type = if u < 0.7 {
+        0
+    } else if u < 0.9 {
+        1
+    } else {
+        2
+    };
 
     match op_type {
         0 => {

@@ -5,7 +5,7 @@
 //! specific mathematical concept from the semantic requirements.
 
 use crate::ContextError;
-use aleator_distributions::Distribution;
+use aleator_distributions::distribution::Distribution;
 use fxhash::FxHashMap;
 
 /// Context trait for probabilistic programming with float-constrained values.
@@ -33,9 +33,7 @@ pub trait Context {
     /// # Errors
     /// Returns [`ContextError`] if distribution parameters are invalid or
     /// sampling fails due to numerical issues.
-    fn sample<D>(&mut self, distribution: &D) -> Result<f64, ContextError>
-    where
-        D: Distribution<Value = f64>;
+    fn sample(&mut self, distribution: &Distribution) -> Result<f64, ContextError>;
 
     /// Sample with explicit semantic name.
     ///
@@ -50,9 +48,7 @@ pub trait Context {
     /// # Errors
     /// Returns [`ContextError`] if distribution parameters are invalid,
     /// randomness persistence is violated, or sampling fails.
-    fn sample_named<D>(&mut self, name: &'static str, distribution: &D) -> Result<f64, ContextError>
-    where
-        D: Distribution<Value = f64>;
+    fn sample_named(&mut self, name: &'static str, distribution: &Distribution) -> Result<f64, ContextError>;
 
     /// Observe value from distribution.
     ///
@@ -66,9 +62,7 @@ pub trait Context {
     /// # Errors
     /// Returns [`ContextError`] if distribution parameters are invalid or
     /// likelihood computation fails due to numerical issues.
-    fn observe<D>(&mut self, distribution: &D, value: f64) -> Result<(), ContextError>
-    where
-        D: Distribution<Value = f64>;
+    fn observe(&mut self, distribution: &Distribution, value: f64) -> Result<(), ContextError>;
 
     /// Add custom log probability factor.
     ///

@@ -1,7 +1,7 @@
 //! Common types used across the context module.
 
-use crate::distributions::compact::CompactDistribution;
 use aleator_address::Address;
+use aleator_distributions::Distribution;
 
 /// A single sample site in the execution trace.
 ///
@@ -27,7 +27,7 @@ pub struct SampleSite {
     /// The distribution for this site.
     /// For parameters: enables optimal MCMC proposals
     /// For observations: could be used for posterior predictive checks
-    pub distribution: CompactDistribution,
+    pub distribution: Distribution,
 
     /// Whether this site was observed (vs sampled).
     pub is_observed: bool,

@@ -2,8 +2,8 @@
 
 use crate::api::distributions::HasDistributionFamily;
 use crate::api::values::TrackedValue;
-use crate::infrastructure::distributions::CategoricalFamily;
 pub use aleator_distributions::CategoricalParams;
+use aleator_distributions::kind::CategoricalFamily;
 use aleator_distributions::{Distribution, DistributionError, DistributionInfo, type_ids};
 use fastrand::Rng;
 

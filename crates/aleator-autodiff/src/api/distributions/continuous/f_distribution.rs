@@ -2,8 +2,8 @@
 
 use crate::api::distributions::HasDistributionFamily;
 use crate::api::values::{TrackedValue, TrackedValueImpl};
-use crate::infrastructure::distributions::FDistributionFamily;
 pub use aleator_distributions::FDistributionParams;
+use aleator_distributions::kind::FDistributionFamily;
 use aleator_distributions::{Distribution, DistributionError, DistributionInfo, type_ids};
 use aleator_math::log_gamma;
 use fastrand::Rng;

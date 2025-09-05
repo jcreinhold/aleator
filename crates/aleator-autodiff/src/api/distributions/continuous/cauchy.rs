@@ -2,8 +2,8 @@
 
 use crate::api::values::TrackedValue;
 use crate::api::{distributions::HasDistributionFamily, values::TrackedValueImpl};
-use crate::infrastructure::distributions::CauchyFamily;
 pub use aleator_distributions::CauchyParams;
+use aleator_distributions::kind::CauchyFamily;
 use aleator_distributions::{Distribution, DistributionError, DistributionInfo, type_ids};
 use fastrand::Rng;
 use std::f64::consts::PI;

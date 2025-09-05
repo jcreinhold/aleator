@@ -22,8 +22,8 @@
 //! log probability. Observations contribute a pre-computed constant sum.
 
 use super::types::{ProposalDelta, SampleSite};
-use crate::distributions::compact::CompactDistribution;
 use aleator_address::Address;
+use aleator_distributions::Distribution;
 use aleator_model::ContextError;
 use fxhash::FxHashMap;
 use smallvec::SmallVec;
@@ -89,9 +89,9 @@ pub struct ExecutionTrace {
     /// layout (address, value, `log_prob`, `proposal_fn`) stores all
     /// necessary information for MCMC with minimal overhead.
     ///
-    /// The compact distribution is 24 bytes and stores all parameters
+    /// The distribution enum is 24 bytes and stores all parameters
     /// needed for mathematically optimal proposals.
-    parameters: SmallVec<[(Address, f64, f64, CompactDistribution); INLINE_PARAM_CAPACITY]>,
+    parameters: SmallVec<[(Address, f64, f64, Distribution); INLINE_PARAM_CAPACITY]>,
 
     /// Index for O(1) parameter lookup when exceeding inline capacity.
     ///
@@ -188,7 +188,7 @@ impl ExecutionTrace {
             );
         } else {
             // Parameters: store for MCMC updates
-            // The SampleSite already contains the CompactDistribution
+            // The SampleSite already contains the Distribution
             self.add_parameter(site.address, site.value, site.log_prob, site.distribution);
             self.sampled_count = self.sampled_count.saturating_add(1);
 
@@ -210,9 +210,9 @@ impl ExecutionTrace {
     /// Most probabilistic models have fewer than 32 parameters (empirically verified).
     /// By deferring index creation until needed, we eliminate unnecessary allocations
     /// and keep the entire trace in L1 cache for the common case.
-    fn add_parameter(&mut self, address: Address, value: f64, log_prob: f64, compact_dist: CompactDistribution) {
+    fn add_parameter(&mut self, address: Address, value: f64, log_prob: f64, distribution: Distribution) {
         let idx = self.parameters.len();
-        self.parameters.push((address, value, log_prob, compact_dist));
+        self.parameters.push((address, value, log_prob, distribution));
 
         // Build index when we exceed inline capacity
         if idx == INLINE_PARAM_CAPACITY {
@@ -238,11 +238,11 @@ impl ExecutionTrace {
     #[inline]
     pub(crate) fn get(&self, address: Address) -> Option<SampleSite> {
         self.get_parameter(address)
-            .map(|(addr, value, log_prob, compact_dist)| SampleSite {
+            .map(|(addr, value, log_prob, distribution)| SampleSite {
                 address: *addr,
                 value: *value,
                 log_prob: *log_prob,
-                distribution: *compact_dist,
+                distribution: *distribution,
                 is_observed: false,
             })
     }
@@ -253,7 +253,7 @@ impl ExecutionTrace {
     /// - First 32 parameters: O(1) linear scan (all in L1 cache)
     /// - Beyond 32: O(1) hash lookup then direct access
     #[inline]
-    fn get_parameter(&self, address: Address) -> Option<&(Address, f64, f64, CompactDistribution)> {
+    fn get_parameter(&self, address: Address) -> Option<&(Address, f64, f64, Distribution)> {
         // Fast path: linear scan for first 32 (likely to find it)
         for param in self.parameters.iter().take(INLINE_PARAM_CAPACITY) {
             if param.0 == address {
@@ -337,11 +337,11 @@ impl ExecutionTrace {
     pub fn sites(&self) -> Vec<SampleSite> {
         self.parameters
             .iter()
-            .map(|(addr, value, log_prob, compact_dist)| SampleSite {
+            .map(|(addr, value, log_prob, distribution)| SampleSite {
                 address: *addr,
                 value: *value,
                 log_prob: *log_prob,
-                distribution: *compact_dist,
+                distribution: *distribution,
                 is_observed: false,
             })
             .collect()
@@ -443,11 +443,11 @@ impl ExecutionTrace {
     pub fn iter(&self) -> impl Iterator<Item = SampleSite> + '_ {
         self.parameters
             .iter()
-            .map(|(addr, value, log_prob, compact_dist)| SampleSite {
+            .map(|(addr, value, log_prob, distribution)| SampleSite {
                 address: *addr,
                 value: *value,
                 log_prob: *log_prob,
-                distribution: *compact_dist,
+                distribution: *distribution,
                 is_observed: false,
             })
     }
@@ -463,7 +463,7 @@ impl ExecutionTrace {
     /// Get complete parameter information in a single lookup.
     ///
     /// **Performance Optimization**: This method eliminates redundant hash lookups
-    /// in the MCMC hot path. Instead of calling `get()` and `get_compact_distribution()`
+    /// in the MCMC hot path. Instead of calling `get()` separately
     /// separately (requiring 2 hash lookups), this method returns all required
     /// information in a single O(1) operation.
     ///
@@ -472,14 +472,14 @@ impl ExecutionTrace {
     /// This optimization preserves exact mathematical behavior while eliminating
     /// computational overhead. The returned tuple contains:
     /// - `SampleSite`: Complete site information (address, value, `log_prob`, etc.)
-    /// - `CompactDistribution`: Distribution parameters for optimal proposals
+    /// - `Distribution`: Distribution parameters for optimal proposals
     /// - `ProposalDelta`: State needed for rollback if proposal is rejected
     ///
     /// # Why This Design
     ///
     /// MCMC proposal evaluation requires all three pieces of information:
     /// 1. Current parameter value and log probability (from `SampleSite`)
-    /// 2. Distribution parameters for proposal generation (`CompactDistribution`)
+    /// 2. Distribution parameters for proposal generation (`Distribution`)
     /// 3. Rollback state for accept/reject logic (`ProposalDelta`)
     ///
     /// Traditional approach: 3 separate hash lookups in sequence
@@ -491,18 +491,15 @@ impl ExecutionTrace {
     ///
     /// `Some((site, distribution, delta))` if parameter exists, `None` otherwise
     #[inline]
-    pub fn get_parameter_mcmc_info(
-        &self,
-        address: Address,
-    ) -> Option<(SampleSite, CompactDistribution, ProposalDelta)> {
+    pub fn get_parameter_mcmc_info(&self, address: Address) -> Option<(SampleSite, Distribution, ProposalDelta)> {
         aleator_tracy::profile_zone!("get_mcmc_info", {
             self.get_parameter(address)
-                .map(|(addr, value, log_prob, compact_dist)| {
+                .map(|(addr, value, log_prob, distribution)| {
                     let site = SampleSite {
                         address: *addr,
                         value: *value,
                         log_prob: *log_prob,
-                        distribution: *compact_dist,
+                        distribution: *distribution,
                         is_observed: false,
                     };
 
@@ -517,11 +514,11 @@ impl ExecutionTrace {
                         address = %addr,
                         value = value,
                         log_prob = log_prob,
-                        distribution = compact_dist.type_name(),
+                        distribution = distribution.type_name(),
                         "Single-lookup parameter info for MCMC (eliminated redundant hash lookups)"
                     );
 
-                    (site, *compact_dist, delta)
+                    (site, *distribution, delta)
                 })
         })
     }
@@ -530,10 +527,10 @@ impl ExecutionTrace {
     ///
     /// Returns simplified statistics for the separate worlds implementation.
     pub fn allocation_stats(&self) -> AllocationStats {
-        let param_memory =
-            self.parameters
-                .len()
-                .saturating_mul(std::mem::size_of::<(Address, f64, f64, CompactDistribution)>());
+        let param_memory = self
+            .parameters
+            .len()
+            .saturating_mul(std::mem::size_of::<(Address, f64, f64, Distribution)>());
         let index_memory = self.parameter_index.as_ref().map_or(0, |idx| {
             idx.capacity().saturating_mul(std::mem::size_of::<(Address, usize)>())
         });
@@ -576,7 +573,7 @@ impl ExecutionTrace {
         self.observation_log_prob_sum = 0.0;
         self.observed_count = 0;
         // Also update total log prob to remove observation contributions
-        // Parameters are stored as (Address, value, log_prob, CompactDistribution)
+        // Parameters are stored as (Address, value, log_prob, Distribution)
         self.total_log_prob = self.parameters.iter().map(|(_, _, log_prob, _)| *log_prob).sum();
     }
 }
@@ -616,7 +613,7 @@ mod tests {
             address,
             value,
             log_prob,
-            distribution: CompactDistribution::normal(0.0, 1.0), // Default normal for tests
+            distribution: aleator_distributions::normal(0.0, 1.0), // Default normal for tests
             is_observed,
         }
     }

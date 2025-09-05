@@ -14,7 +14,7 @@
 #![allow(clippy::unwrap_used)]
 
 use aleator_distributions::test_utils::test_rng;
-use aleator_distributions::{Distribution, beta, categorical, gamma, normal, uniform};
+use aleator_distributions::{beta, gamma, normal, uniform};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -128,34 +128,6 @@ fn test_normal_distribution_memory() {
 }
 
 #[test]
-fn test_categorical_distribution_memory() {
-    let (final_usage, peak_usage) = with_memory_tracking(|| {
-        let mut rng = test_rng(42);
-
-        // Create categorical with many categories
-        let probs: Vec<f64> = (0..100).map(|i| f64::from(i + 1)).collect();
-        let dist = categorical(&probs);
-
-        for _ in 0..10_000 {
-            let _ = dist.sample(&mut rng);
-        }
-
-        // Distribution should be dropped here
-    });
-
-    // Categorical may allocate for normalized probabilities
-    // But should clean up after itself
-    assert!(
-        final_usage < 12_000,
-        "Categorical distribution leaked memory: {final_usage} bytes"
-    );
-    assert!(
-        peak_usage < 60_000,
-        "Categorical distribution used too much peak memory: {peak_usage} bytes"
-    );
-}
-
-#[test]
 fn test_multiple_distributions_memory() {
     let (final_usage, peak_usage) = with_memory_tracking(|| {
         let mut rng = test_rng(42);
@@ -185,35 +157,6 @@ fn test_multiple_distributions_memory() {
     assert!(
         peak_usage < 60_000,
         "Multiple distributions used too much peak memory: {peak_usage} bytes"
-    );
-}
-
-#[test]
-fn test_distribution_cloning_memory() {
-    let (final_usage, peak_usage) = with_memory_tracking(|| {
-        let mut rng = test_rng(42);
-
-        // Create and clone distributions
-        let original = categorical(&[0.2, 0.3, 0.5]);
-        let cloned = original.clone();
-
-        // Sample from both
-        for _ in 0..1_000 {
-            let _ = original.sample(&mut rng);
-            let _ = cloned.sample(&mut rng);
-        }
-
-        // Both should be dropped here
-    });
-
-    // Cloning should properly manage memory
-    assert!(
-        final_usage < 12_000,
-        "Cloned distributions leaked memory: {final_usage} bytes"
-    );
-    assert!(
-        peak_usage < 60_000,
-        "Cloned distributions used too much peak memory: {peak_usage} bytes"
     );
 }
 

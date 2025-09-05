@@ -4,15 +4,12 @@ pub mod categorical;
 pub mod discrete_uniform;
 pub mod geometric;
 pub mod negative_binomial;
-pub mod poisson;
-
 pub use bernoulli::{Bernoulli, BernoulliParams, bernoulli, flip};
 pub use binomial::{Binomial, BinomialParams, binomial};
 pub use categorical::{Categorical, CategoricalParams, categorical};
 pub use discrete_uniform::{DiscreteUniform, DiscreteUniformParams, discrete_uniform};
 pub use geometric::{Geometric, GeometricParams, geometric};
 pub use negative_binomial::{NegativeBinomial, NegativeBinomialParams, negative_binomial};
-pub use poisson::{Poisson, PoissonParams, poisson};
 
 /// Factory function for creating a uniform categorical distribution.
 ///
@@ -69,31 +66,6 @@ mod tests {
         let log_prob_0 = dist.log_prob(TrackedValue::immediate(0.0));
         let log_prob_1 = dist.log_prob(TrackedValue::immediate(1.0));
         assert!((log_prob_0.as_f64() - log_prob_1.as_f64()).abs() < 1e-10);
-    }
-
-    #[test]
-    fn test_poisson_distribution() {
-        let dist = poisson(2.0);
-
-        // Check parameter
-        assert_relative_eq!(dist.rate.as_f64(), 2.0);
-
-        // Test log probability for valid integer value
-        let log_prob = dist.log_prob(TrackedValue::immediate(1.0));
-        let expected = 2.0_f64.ln() - 2.0; // k*ln(λ) - λ - ln(k!) with k=1
-        assert_relative_eq!(log_prob.as_f64(), expected);
-
-        // Test log probability for invalid negative value
-        let log_prob_neg = dist.log_prob(TrackedValue::immediate(-1.0));
-        assert_eq!(log_prob_neg.as_f64(), f64::NEG_INFINITY);
-
-        // Test sampling produces non-negative integers
-        let mut rng = Rng::new();
-        for _ in 0..10 {
-            let sample = dist.sample(&mut rng).as_f64();
-            assert!(sample >= 0.0);
-            assert!(sample.fract().abs() < f64::EPSILON); // Should be integer
-        }
     }
 
     #[test]

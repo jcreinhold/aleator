@@ -40,9 +40,9 @@
 
 pub mod api;
 mod chains;
-mod distributions;
 pub mod mathematical;
 mod parameters;
+mod proposals;
 mod sampling;
 
 // =============================================================================
@@ -68,6 +68,5 @@ pub mod prelude {
     pub use crate::mathematical::{MCMCCapability, MathematicalMCMCContext};
 
     // Core mathematical framework
-    pub use aleator_model::{Context, ContextError, Label, Program};
-    pub use aleator_model::{intervene_bool, intervene_f64, observe_bool, observe_f64, sample_bool, sample_f64};
+    pub use aleator_model::{Context, ContextError, Program};
 }

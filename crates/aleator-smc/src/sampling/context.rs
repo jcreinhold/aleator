@@ -238,11 +238,9 @@ impl Default for SMCContext {
 }
 
 impl Context for SMCContext {
-    type Output = f64;
-
     fn sample<D>(&mut self, distribution: &D) -> Result<f64, ContextError>
     where
-        D: Distribution,
+        D: Distribution<Value = f64>,
     {
         let addr = self.next_address();
 
@@ -280,7 +278,7 @@ impl Context for SMCContext {
 
     fn sample_named<D>(&mut self, name: &'static str, distribution: &D) -> Result<f64, ContextError>
     where
-        D: Distribution,
+        D: Distribution<Value = f64>,
     {
         let addr = self.next_address();
 
@@ -326,25 +324,7 @@ impl Context for SMCContext {
 
     fn observe<D>(&mut self, distribution: &D, value: f64) -> Result<(), ContextError>
     where
-        D: Distribution,
-    {
-        let addr = self.next_address();
-
-        // Calculate observation likelihood
-        let log_lik = distribution.log_prob(value);
-
-        // Track it separately for weight calculation
-        self.obs_log_lik += log_lik;
-
-        // Add to trace
-        self.trace.add_observation(addr, value, log_lik)?;
-
-        Ok(())
-    }
-
-    fn observe_named<D>(&mut self, _name: &'static str, distribution: &D, value: f64) -> Result<(), ContextError>
-    where
-        D: Distribution,
+        D: Distribution<Value = f64>,
     {
         let addr = self.next_address();
 
@@ -393,6 +373,10 @@ impl Context for SMCContext {
         self.trace.add_observation(addr, f64::NAN, log_prob)?;
 
         Ok(())
+    }
+
+    fn log_probability(&self) -> f64 {
+        self.log_prob()
     }
 }
 

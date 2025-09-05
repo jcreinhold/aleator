@@ -11,7 +11,7 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_distributions::{bernoulli, beta, gamma, normal};
+use aleator_distributions::distribution::{bernoulli, beta, gamma, normal};
 use aleator_mcmc::prelude::*;
 use aleator_model::Context;
 use approx::assert_relative_eq;

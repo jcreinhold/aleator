@@ -48,7 +48,7 @@ use tracing::{debug, info};
 /// ```rust,ignore
 /// use aleator_forward::{forward, ForwardConfig};
 /// use aleator_model::{StandardContext, Context, Program, ContextError};
-/// use aleator_distributions::Normal;
+/// use aleator_distributions::distribution::normal;
 ///
 /// struct MyModel;
 ///
@@ -208,8 +208,8 @@ mod tests {
 
         fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
             // Now we can use f64 distributions since we know Float = f64
-            use aleator_distributions::Normal;
-            let dist = Normal::new(1.0_f64, 0.1_f64);
+            use aleator_distributions::distribution::normal;
+            let dist = normal(1.0_f64, 0.1_f64);
             ctx.sample(&dist)
         }
     }
@@ -246,8 +246,8 @@ mod tests {
 
         fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
             // Now we can use f64 distributions since we know Float = f64
-            use aleator_distributions::Uniform;
-            let dist = Uniform::new(2.5_f64, 3.5_f64);
+            use aleator_distributions::distribution::uniform;
+            let dist = uniform(2.5_f64, 3.5_f64);
             ctx.sample(&dist)
         }
     }

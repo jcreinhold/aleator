@@ -10,7 +10,7 @@ use super::{
 };
 use crate::{ContextError, NoGradients};
 use aleator_address::{AddressCounter, SiteType};
-use aleator_distributions::Distribution;
+use aleator_distributions::distribution::Distribution;
 use fxhash::FxHashMap;
 
 /// Execution context implementing the complete R/I/P/G mathematical framework.
@@ -166,16 +166,9 @@ impl<G> Context for ExecutionContext<G>
 where
     G: GradientCapability,
 {
-    fn sample<D>(&mut self, distribution: &D) -> Result<f64, ContextError>
-    where
-        D: Distribution<Value = f64>,
-    {
+    fn sample(&mut self, distribution: &Distribution) -> Result<f64, ContextError> {
         // Get distribution type information for address generation
-        let type_id = distribution
-            .dist_info()
-            .ok()
-            .and_then(|info| info.type_id)
-            .unwrap_or(255); // Default for custom distributions
+        let type_id = distribution.type_id();
 
         // Generate deterministic address for replay consistency
         let address = self.address_counter.next_address(SiteType::Sample, type_id);
@@ -202,10 +195,7 @@ where
         Ok(value)
     }
 
-    fn sample_named<D>(&mut self, name: &'static str, distribution: &D) -> Result<f64, ContextError>
-    where
-        D: Distribution<Value = f64>,
-    {
+    fn sample_named(&mut self, name: &'static str, distribution: &Distribution) -> Result<f64, ContextError> {
         // Step 1: Check intervention first (Property 2: Intervention Priority)
         // Mathematical correspondence: ℓ ∈ dom(I) ⇒ return I(ℓ)
         if let Some(value) = self.interventions.get(name) {
@@ -220,11 +210,7 @@ where
 
         // Step 3: Sample fresh value
         // Mathematical correspondence: v ~ d, R' = R[ℓ := v], P' = P + log d.density(v)
-        let type_id = distribution
-            .dist_info()
-            .ok()
-            .and_then(|info| info.type_id)
-            .unwrap_or(255);
+        let type_id = distribution.type_id();
 
         let address = self.address_counter.next_address(SiteType::Sample, type_id);
         let value = distribution.sample(&mut self.rng);
@@ -252,10 +238,7 @@ where
         Ok(value)
     }
 
-    fn observe<D>(&mut self, distribution: &D, value: f64) -> Result<(), ContextError>
-    where
-        D: Distribution<Value = f64>,
-    {
+    fn observe(&mut self, distribution: &Distribution, value: f64) -> Result<(), ContextError> {
         // Compute likelihood (Property 3: Probability Factorization)
         // Mathematical correspondence: P' = P + log d.density(value)
         let log_likelihood = distribution.log_prob(value);

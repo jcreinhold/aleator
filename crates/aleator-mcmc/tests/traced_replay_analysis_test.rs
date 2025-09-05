@@ -1,6 +1,11 @@
 //! Test with detailed tracing to understand replay behavior and identify mathematical correctness issues.
 
-use aleator_distributions::{Distribution, normal};
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::clone_on_ref_ptr)]
+#![allow(clippy::mutex_integer)]
+#![allow(clippy::unwrap_used)]
+
+use aleator_distributions::distribution::normal;
 use aleator_mcmc::prelude::*;
 use aleator_model::ContextError;
 use tracing_subscriber::EnvFilter;

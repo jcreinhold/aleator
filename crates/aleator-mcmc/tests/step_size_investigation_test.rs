@@ -1,5 +1,7 @@
 //! Test to investigate if step size is causing systematic bias
 
+#![allow(clippy::unwrap_used)]
+
 use aleator_distributions::normal;
 use aleator_mcmc::prelude::*;
 use aleator_model::ContextError;

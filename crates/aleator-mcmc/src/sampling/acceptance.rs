@@ -31,8 +31,8 @@ use tracing::{debug, trace, warn};
 ///
 /// For small k (typically ≤ 10), this is more efficient than proposal-based methods:
 /// - Bernoulli (k=2): Always exact sampling
-/// - Small categorical (k≤10): Exact sampling
-/// - Large categorical: Falls back to proposal-based
+/// - `DiscreteUniform` with small range (Δ ≤ 10): Exact sampling
+/// - Other discrete: Falls back to proposal-based
 ///
 /// # Returns
 ///
@@ -161,11 +161,10 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use crate::distributions::compact::CompactDistribution;
     use crate::parameters::parameter::{ParameterInfo, ParameterState};
     use crate::parameters::types::SampleSite;
     use aleator_address::{Address, SiteType};
-    use aleator_distributions::{bernoulli, categorical};
+    use aleator_distributions::bernoulli;
     use aleator_model::Context;
 
     /// Test exact sampling for Bernoulli distribution
@@ -195,7 +194,7 @@ mod tests {
             address: addr,
             value: 1.0,
             log_prob: p.ln(),
-            distribution: CompactDistribution::bernoulli(p),
+            distribution: bernoulli(p),
             is_observed: false,
         };
         trace.add(site);
@@ -234,7 +233,7 @@ mod tests {
                 address: addr,
                 value: 1.0,
                 log_prob: p.ln(),
-                distribution: CompactDistribution::bernoulli(p),
+                distribution: bernoulli(p),
                 is_observed: false,
             });
 
@@ -254,65 +253,6 @@ mod tests {
         }
 
         assert!(seen_zero && seen_one, "Should sample both 0 and 1 from Bernoulli");
-    }
-
-    /// Test exact sampling for categorical distribution
-    ///
-    /// Mathematical verification:
-    /// For Categorical(probs), the conditional is:
-    /// P(θ = i | data) ∝ probs[i] × likelihood(i)
-    #[test]
-    fn test_categorical_exact_sampling() {
-        let mut rng = fastrand::Rng::with_seed(123);
-        let mut ctx = MCMCContext::with_seed(123);
-
-        let probs = vec![0.2, 0.3, 0.5];
-        let model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
-            ctx.sample(&categorical(&probs))?;
-            Ok(())
-        };
-
-        let addr = Address::encode(SiteType::Sample, 6, 0); // Categorical has type_id 6
-        let param = ParameterInfo {
-            address: addr,
-            step_size: 0.0,
-            accepts: 0,
-            proposals: 0,
-            state: ParameterState::new(0.0, 0.5),
-        };
-
-        let support = vec![0.0, 1.0, 2.0];
-
-        // Test that we can sample all categories
-        let mut seen_categories = std::collections::HashSet::new();
-
-        for _ in 0..100 {
-            // Create fresh trace for each sample
-            let mut trace = ExecutionTrace::new();
-            trace.add(SampleSite {
-                address: addr,
-                value: 0.0,
-                log_prob: probs[0].ln(),
-                distribution: CompactDistribution::categorical(probs.len()),
-                is_observed: false,
-            });
-
-            let result = sample_discrete_exact(&model, &param, &support, &mut trace, &mut rng, &mut ctx);
-            assert!(result.is_ok(), "Categorical sampling should succeed");
-            let (value, log_prob) = result.unwrap();
-
-            // Value should be in support
-            assert!(support.contains(&value), "Value {value} should be in support");
-
-            // Log probability should be finite and negative
-            assert!(log_prob.is_finite(), "Log probability should be finite");
-            assert!(log_prob <= 0.0, "Log probability should be <= 0");
-
-            seen_categories.insert(value as usize);
-        }
-
-        // Should eventually see all categories
-        assert_eq!(seen_categories.len(), 3, "Should sample all 3 categories");
     }
 
     /// Test handling of zero probability values
@@ -365,7 +305,7 @@ mod tests {
             // Return very different log probabilities
             let log_probs = [-1000.0, -10.0, -500.0];
             let value = idx % 3;
-            ctx.sample(&categorical(&[0.33, 0.33, 0.34]))?;
+            ctx.sample(&bernoulli(0.5))?;
             // Simulate different log probs by adding a factor
             ctx.factor(log_probs[value] - ctx.log_prob())?;
             Ok(())
@@ -376,7 +316,7 @@ mod tests {
             address: addr,
             value: 0.0,
             log_prob: -1000.0,
-            distribution: CompactDistribution::categorical(3),
+            distribution: bernoulli(0.5),
             is_observed: false,
         };
         trace.add(site);
@@ -403,53 +343,7 @@ mod tests {
     /// Mathematical verification:
     /// After normalization: sum(probs) = 1.0
     #[test]
-    fn test_probability_normalization() {
-        let mut rng = fastrand::Rng::with_seed(999);
-        let mut trace = ExecutionTrace::new();
-        let mut ctx = MCMCContext::with_seed(999);
-
-        // Test that sampling produces valid categorical distribution
-        // by checking that over many samples, we get all possible values
-        let probs = vec![0.1, 0.2, 0.3, 0.4];
-
-        let model = |ctx: &mut MCMCContext| -> Result<(), ContextError> {
-            ctx.sample(&categorical(&probs))?;
-            Ok(())
-        };
-
-        let addr = Address::encode(SiteType::Sample, 6, 0);
-        let site = SampleSite {
-            address: addr,
-            value: 0.0,
-            log_prob: probs[0].ln(),
-            distribution: CompactDistribution::categorical(probs.len()),
-            is_observed: false,
-        };
-        trace.add(site);
-
-        let param = ParameterInfo {
-            address: addr,
-            step_size: 0.0,
-            accepts: 0,
-            proposals: 0,
-            state: ParameterState::new(0.0, 0.5),
-        };
-
-        let support = vec![0.0, 1.0, 2.0, 3.0];
-
-        // Collect unique values seen
-        let mut seen_values = std::collections::HashSet::new();
-        for _ in 0..100 {
-            let result = sample_discrete_exact(&model, &param, &support, &mut trace, &mut rng, &mut ctx).unwrap();
-            seen_values.insert(result.0 as usize);
-        }
-
-        // Should eventually see all values (with high probability)
-        assert_eq!(seen_values.len(), 4, "Should sample all 4 categories");
-    }
-
     /// Test edge case with single value support
-    #[test]
     #[allow(clippy::float_cmp)]
     fn test_single_value_support() {
         let mut rng = fastrand::Rng::with_seed(111);
@@ -466,7 +360,7 @@ mod tests {
             address: addr,
             value: 1.0,
             log_prob: 0.0,
-            distribution: CompactDistribution::bernoulli(1.0),
+            distribution: bernoulli(1.0),
             is_observed: false,
         };
         trace.add(site);

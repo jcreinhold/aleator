@@ -12,7 +12,7 @@
 #![allow(clippy::unwrap_used)]
 
 use aleator_distributions::test_utils::test_rng;
-use aleator_distributions::{Distribution, bernoulli, beta, gamma, normal, uniform};
+use aleator_distributions::{bernoulli, beta, gamma, normal, uniform};
 use approx::assert_relative_eq;
 use proptest::prelude::*;
 

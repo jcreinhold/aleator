@@ -10,8 +10,8 @@
 
 #![allow(clippy::expect_used)]
 
+use aleator_distributions::distribution::{bernoulli, beta, gamma, normal, uniform};
 use aleator_distributions::sampling::new_rng_seeded;
-use aleator_distributions::{Distribution, bernoulli, beta, categorical, gamma, normal, uniform};
 use aleator_mcmc::prelude::*;
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
@@ -74,15 +74,6 @@ fn bench_distribution_sampling(c: &mut Criterion) {
     // Bernoulli distribution (binary outcomes)
     group.bench_function("bernoulli", |b| {
         let dist = bernoulli(0.3);
-        b.iter(|| {
-            let sample = dist.sample(&mut rng);
-            black_box(sample)
-        });
-    });
-
-    // Categorical distribution (discrete choices)
-    group.bench_function("categorical", |b| {
-        let dist = categorical(&[0.2, 0.3, 0.25, 0.25]);
         b.iter(|| {
             let sample = dist.sample(&mut rng);
             black_box(sample)

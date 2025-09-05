@@ -36,7 +36,7 @@
 #![allow(clippy::unwrap_used)]
 
 use aleator_distributions::{
-    Distribution, beta, gamma, normal,
+    beta, gamma, normal,
     test_utils::{
         RECOMMENDED_SAMPLES_STATISTICAL, STANDARD_TEST_SEEDS, adaptive_tolerance, ks_critical_value, with_seeds,
     },
@@ -68,10 +68,11 @@ impl SimpleStats for Vec<f64> {
 }
 
 /// Generate samples from a distribution with a seeded RNG
-fn generate_samples_seeded<D>(dist: &D, n: usize, rng: &mut fastrand::Rng) -> Vec<f64>
-where
-    D: Distribution<Value = f64>,
-{
+fn generate_samples_seeded(
+    dist: &aleator_distributions::distribution::Distribution,
+    n: usize,
+    rng: &mut fastrand::Rng,
+) -> Vec<f64> {
     (0..n).map(|_| dist.sample(rng)).collect()
 }
 

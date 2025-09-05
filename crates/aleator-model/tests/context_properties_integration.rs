@@ -14,7 +14,7 @@
 #![allow(clippy::panic)]
 #![allow(clippy::unwrap_used)]
 
-use aleator_distributions::{Bernoulli, Normal};
+use aleator_distributions::{bernoulli, normal};
 use aleator_model::{Context, ExecutionContext, Interventional, NoGradients};
 
 /// Test Property 1: Randomness Persistence
@@ -24,11 +24,11 @@ fn test_randomness_persistence() -> Result<(), Box<dyn std::error::Error>> {
     let mut ctx = ExecutionContext::<NoGradients>::default();
 
     // Sample a value with a specific name
-    let value1 = ctx.sample_named("persistent_param", &Normal::new(0.0, 1.0))?;
+    let value1 = ctx.sample_named("persistent_param", &normal(0.0, 1.0))?;
 
     // Sample again with the same name - should get the same value
     // even though we use a different distribution
-    let value2 = ctx.sample_named("persistent_param", &Normal::new(100.0, 10.0))?;
+    let value2 = ctx.sample_named("persistent_param", &normal(100.0, 10.0))?;
 
     assert_eq!(
         value1, value2,
@@ -45,7 +45,7 @@ fn test_intervention_priority() -> Result<(), Box<dyn std::error::Error>> {
     let mut ctx = ExecutionContext::<NoGradients>::default();
 
     // First sample naturally
-    let _natural_value = ctx.sample_named("test_var", &Normal::new(0.0, 1.0))?;
+    let _natural_value = ctx.sample_named("test_var", &normal(0.0, 1.0))?;
 
     // Apply intervention
     let intervention_value = 42.0;
@@ -71,12 +71,12 @@ fn test_probability_factorization() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(initial_log_prob, 0.0, "Initial log probability should be zero");
 
     // Sample a value - should change log probability
-    ctx.sample_named("sample_var", &Normal::new(0.0, 1.0))?;
+    ctx.sample_named("sample_var", &normal(0.0, 1.0))?;
     let after_sample = ctx.log_probability();
     assert_ne!(after_sample, initial_log_prob, "Sampling should change log probability");
 
     // Observe a value - should further change log probability
-    ctx.observe(&Normal::new(0.0, 1.0), 1.5)?;
+    ctx.observe(&normal(0.0, 1.0), 1.5)?;
     let after_observe = ctx.log_probability();
     assert_ne!(after_observe, after_sample, "Observation should change log probability");
 
@@ -97,8 +97,8 @@ fn test_gradient_computability() -> Result<(), Box<dyn std::error::Error>> {
     let mut ctx = ExecutionContext::<NoGradients>::default();
 
     // Sample some values
-    ctx.sample_named("grad_var1", &Normal::new(0.0, 1.0))?;
-    ctx.sample_named("grad_var2", &Normal::new(1.0, 0.5))?;
+    ctx.sample_named("grad_var1", &normal(0.0, 1.0))?;
+    ctx.sample_named("grad_var2", &normal(1.0, 0.5))?;
 
     // With NoGradients, all gradients should be zero
     assert_eq!(ctx.gradient("grad_var1"), 0.0);
@@ -115,8 +115,8 @@ fn test_counterfactual_consistency() -> Result<(), Box<dyn std::error::Error>> {
     let mut ctx = ExecutionContext::<NoGradients>::default();
 
     // Sample values and observe data in original context
-    let original_value = ctx.sample_named("shared_var", &Normal::new(0.0, 1.0))?;
-    ctx.observe(&Bernoulli::new(0.5), 1.0)?;
+    let original_value = ctx.sample_named("shared_var", &normal(0.0, 1.0))?;
+    ctx.observe(&bernoulli(0.5), 1.0)?;
     let _original_log_prob = ctx.log_probability();
 
     // Apply intervention in original context
@@ -158,7 +158,7 @@ fn test_sample_intervention_interaction() -> Result<(), Box<dyn std::error::Erro
     ctx.intervene("early_intervention", intervened_value);
 
     // Sampling should return the intervened value, not sample from distribution
-    let sampled_value = ctx.sample_named("early_intervention", &Normal::new(100.0, 10.0))?;
+    let sampled_value = ctx.sample_named("early_intervention", &normal(100.0, 10.0))?;
     assert_eq!(
         sampled_value, intervened_value,
         "Intervention before sampling should override distribution"
@@ -176,7 +176,7 @@ fn test_discrete_as_floats() -> Result<(), Box<dyn std::error::Error>> {
     let mut ctx = ExecutionContext::<NoGradients>::default();
 
     // Sample from Bernoulli (discrete) - should give 0.0 or 1.0
-    let coin = ctx.sample_named("coin_flip", &Bernoulli::new(0.5))?;
+    let coin = ctx.sample_named("coin_flip", &bernoulli(0.5))?;
     assert!(
         coin == 0.0 || coin == 1.0,
         "Discrete distribution should produce float values (0.0 or 1.0)"
@@ -198,14 +198,14 @@ fn test_complex_counterfactual() -> Result<(), Box<dyn std::error::Error>> {
     let mut ctx = ExecutionContext::<NoGradients>::default();
 
     // Create a simple causal model: treatment -> outcome
-    let treatment = ctx.sample_named("treatment", &Bernoulli::new(0.3))?; // 30% treatment rate
+    let treatment = ctx.sample_named("treatment", &bernoulli(0.3))?; // 30% treatment rate
 
     // Outcome depends on treatment
     let outcome_prob = if treatment > 0.5 { 0.8 } else { 0.4 }; // Treatment improves outcome
-    let outcome = ctx.sample_named("outcome", &Bernoulli::new(outcome_prob))?;
+    let outcome = ctx.sample_named("outcome", &bernoulli(outcome_prob))?;
 
     // Observe that outcome occurred
-    ctx.observe(&Bernoulli::new(outcome_prob), outcome)?;
+    ctx.observe(&bernoulli(outcome_prob), outcome)?;
 
     // Counterfactual: what if treatment had been different?
     let mut cf_ctx = ctx.fork_counterfactual();

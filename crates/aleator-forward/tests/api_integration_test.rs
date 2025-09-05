@@ -21,10 +21,10 @@ impl Program for NormalModel {
     type Output = f64;
 
     fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
-        use aleator_distributions::Normal;
+        use aleator_distributions::normal;
 
         // Now we can create and use distributions with f64
-        let dist = Normal::new(self.mean, self.std);
+        let dist = normal(self.mean, self.std);
         ctx.sample(&dist)
     }
 }
@@ -54,15 +54,15 @@ impl Program for ObservedModel {
     type Output = f64;
 
     fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
-        use aleator_distributions::{Bernoulli, Beta};
+        use aleator_distributions::{bernoulli, beta};
 
         // Sample parameter from Beta prior
-        let theta = ctx.sample(&Beta::new(2.0, 2.0))?;
+        let theta = ctx.sample(&beta(2.0, 2.0))?;
 
         // Observe some data
-        ctx.observe(&Bernoulli::new(theta), 1.0)?; // true
-        ctx.observe(&Bernoulli::new(theta), 1.0)?; // true
-        ctx.observe(&Bernoulli::new(theta), 0.0)?; // false
+        ctx.observe(&bernoulli(theta), 1.0)?; // true
+        ctx.observe(&bernoulli(theta), 1.0)?; // true
+        ctx.observe(&bernoulli(theta), 0.0)?; // false
 
         Ok(theta)
     }
@@ -89,9 +89,9 @@ impl Program for UniformModel {
     type Output = f64;
 
     fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
-        use aleator_distributions::Uniform;
+        use aleator_distributions::uniform;
 
-        let dist = Uniform::new(0.0, 1.0);
+        let dist = uniform(0.0, 1.0);
         ctx.sample(&dist)
     }
 }
@@ -153,14 +153,14 @@ impl Program for HierarchicalModel {
     type Output = f64;
 
     fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
-        use aleator_distributions::Normal;
+        use aleator_distributions::normal;
 
         // Hierarchical model: sample group mean, then individual values
-        let mu_group = ctx.sample_named("mu_group", &Normal::new(0.0, 10.0))?;
-        let sigma_group = ctx.sample_named("sigma_group", &Normal::new(1.0, 0.5))?;
+        let mu_group = ctx.sample_named("mu_group", &normal(0.0, 10.0))?;
+        let sigma_group = ctx.sample_named("sigma_group", &normal(1.0, 0.5))?;
 
         // Sample individual value from group distribution
-        let x = ctx.sample(&Normal::new(mu_group, sigma_group.abs()))?;
+        let x = ctx.sample(&normal(mu_group, sigma_group.abs()))?;
 
         Ok(x)
     }
@@ -214,18 +214,18 @@ impl Program for ConditionalModel {
     type Output = f64;
 
     fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
-        use aleator_distributions::{Bernoulli, Normal, Uniform};
+        use aleator_distributions::{bernoulli, normal, uniform};
 
         // Sample a binary switch
-        let switch = ctx.sample(&Bernoulli::new(0.7))?;
+        let switch = ctx.sample(&bernoulli(0.7))?;
 
         // Conditional sampling based on switch
         let value = if switch > 0.5 {
             // If true, sample from Normal
-            ctx.sample(&Normal::new(1.0, 0.5))?
+            ctx.sample(&normal(1.0, 0.5))?
         } else {
             // If false, sample from Uniform
-            ctx.sample(&Uniform::new(-1.0, 0.0))?
+            ctx.sample(&uniform(-1.0, 0.0))?
         };
 
         Ok(value)
@@ -257,13 +257,13 @@ impl Program for InterventionModel {
     type Output = f64;
 
     fn run<C: Context>(&self, ctx: &mut C) -> Result<f64, ContextError> {
-        use aleator_distributions::Normal;
+        use aleator_distributions::normal;
 
         // Sample mu from wide prior
-        let mu = ctx.sample_named("mu", &Normal::new(0.0, 10.0))?;
+        let mu = ctx.sample_named("mu", &normal(0.0, 10.0))?;
 
         // Sample x conditioned on mu
-        let x = ctx.sample_named("x", &Normal::new(mu, 1.0))?;
+        let x = ctx.sample_named("x", &normal(mu, 1.0))?;
 
         Ok(x)
     }
