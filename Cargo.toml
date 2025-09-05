@@ -14,7 +14,6 @@ members = [
   "crates/aleator-model",
   "crates/aleator-nuts",
   "crates/aleator-py",
-  "crates/aleator-ram",
   "crates/aleator-smc",
   "crates/aleator-tracy",
   "profiling",
