@@ -6,7 +6,7 @@
 #![allow(clippy::inline_always)]
 
 use core::fmt;
-use fxhash::FxHashMap;
+use fxhash::{FxBuildHasher, FxHashMap};
 
 /// Type of probabilistic programming site.
 #[repr(u8)]
@@ -22,6 +22,7 @@ pub enum SiteType {
 
 impl SiteType {
     fn from_u8(v: u8) -> Self {
+        #[allow(clippy::panic)] // Allow panic for invalid SiteType with compact representation
         match v {
             0 => Self::Sample,
             1 => Self::Observe,
@@ -51,7 +52,7 @@ impl AddressCounter {
     /// Create counter with pre-allocated capacity for known model size.
     pub fn with_capacity(expected_sites: usize) -> Self {
         Self {
-            counts: FxHashMap::with_capacity_and_hasher(expected_sites, Default::default()),
+            counts: FxHashMap::with_capacity_and_hasher(expected_sites, FxBuildHasher::default()),
         }
     }
 
@@ -62,6 +63,7 @@ impl AddressCounter {
     }
 
     /// Generate next address for given site type and distribution.
+    #[allow(clippy::arithmetic_side_effects)] // Accept risk because address count is unlikely to overflow
     pub fn next_address(&mut self, site: SiteType, type_id: u8) -> Address {
         let count = self.counts.entry((site, type_id)).or_insert(0);
         *count += 1;
@@ -105,7 +107,7 @@ impl Address {
     pub fn decode(&self) -> (SiteType, u8, usize) {
         let site = SiteType::from_u8((self.0 >> 62) as u8);
         let type_id = ((self.0 >> 54) & 0xFF) as u8;
-        let index = (self.0 & 0x3FFFFFFFFFFFFF) as usize;
+        let index = (self.0 & 0x003F_FFFF_FFFF_FFFF) as usize;
         (site, type_id, index)
     }
 

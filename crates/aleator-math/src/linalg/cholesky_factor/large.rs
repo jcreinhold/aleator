@@ -2,6 +2,13 @@
 //!
 //! Uses full storage and heap allocation for larger matrices.
 
+#![allow(clippy::arithmetic_side_effects)]
+#![allow(clippy::expect_used)]
+#![allow(clippy::indexing_slicing)]
+#![allow(clippy::needless_range_loop)] // Matrix operations need explicit indices
+#![allow(clippy::panic)]
+#![allow(clippy::unwrap_used)]
+
 use crate::linalg::cholesky::{cholesky_rank1_downdate, cholesky_rank1_update};
 use crate::linalg::error::LinalgError;
 

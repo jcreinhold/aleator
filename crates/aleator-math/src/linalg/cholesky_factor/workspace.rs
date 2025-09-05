@@ -19,13 +19,18 @@
 /// DO NOT use workspace fields to pass data between functions - this creates
 /// aliasing conflicts with the borrow checker. Instead:
 ///
-/// ```rust
+/// ```rust,no_run
+/// # use aleator_math::{CholeskyFactor, CholeskyWorkspace};
+/// # let mut factor = CholeskyFactor::identity(3);
+/// # let my_data = vec![1.0, 2.0, 3.0];
+/// # let alpha = 0.5;
+/// # let mut workspace = CholeskyWorkspace::new(3);
 /// // WRONG: Using workspace to pass data
-/// workspace.p_vector.copy_from_slice(my_data);
-/// factor.rank1_update(&workspace.p_vector, alpha, workspace); // Conflict!
+/// // workspace.p_vector.copy_from_slice(&my_data);
+/// // factor.rank1_update(&workspace.p_vector, alpha, &mut workspace); // Conflict!
 ///
 /// // CORRECT: Pass data directly, let function use workspace internally
-/// factor.rank1_update(my_data, alpha, workspace); // No conflict
+/// factor.rank1_update(&my_data, alpha, &mut workspace); // No conflict
 /// ```
 #[derive(Clone, Debug)]
 pub struct CholeskyWorkspace {

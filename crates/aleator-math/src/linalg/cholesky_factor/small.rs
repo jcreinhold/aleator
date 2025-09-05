@@ -2,6 +2,9 @@
 //!
 //! Uses packed storage and stack allocation for cache efficiency.
 
+// Matrix operations require explicit indices for packed storage access
+#![allow(clippy::needless_range_loop)]
+
 use crate::linalg::cholesky::{cholesky_rank1_downdate_packed, cholesky_rank1_update_packed};
 use crate::linalg::error::LinalgError;
 
@@ -163,6 +166,12 @@ impl SmallCholeskyFactor {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::arithmetic_side_effects)]
+    #![allow(clippy::expect_used)]
+    #![allow(clippy::indexing_slicing)]
+    #![allow(clippy::panic)]
+    #![allow(clippy::unwrap_used)]
+
     use super::*;
     use approx::assert_relative_eq;
 

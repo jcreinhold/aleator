@@ -36,6 +36,7 @@ use crate::linalg::error::LinalgError;
 /// - **Cache locality**: Small matrices stay on stack
 /// - **Zero allocations**: Operations use provided workspace
 #[derive(Clone, Debug)]
+#[allow(clippy::large_enum_variant)] // Intentional: 4KB stack allocation for cache efficiency
 pub enum CholeskyFactor {
     /// Stack-allocated for dimensions ≤ 32 (packed storage)
     Small(SmallCholeskyFactor),
@@ -82,6 +83,11 @@ impl CholeskyFactor {
     /// proposal = current + L * z where z ~ N(0, I).
     ///
     /// Uses workspace to avoid allocation. Returns a slice into the workspace.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`LinalgError::DimensionMismatch`] if the input vector dimension
+    /// doesn't match the Cholesky factor dimension.
     pub fn apply<'a>(&self, v: &[f64], workspace: &'a mut CholeskyWorkspace) -> Result<&'a [f64], LinalgError> {
         let dim = self.dim();
         if v.len() != dim {
@@ -102,6 +108,11 @@ impl CholeskyFactor {
     }
 
     /// Apply Cholesky factor in-place: v = L * v.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`LinalgError::DimensionMismatch`] if the input vector dimension
+    /// doesn't match the Cholesky factor dimension.
     pub fn apply_inplace(&self, v: &mut [f64]) -> Result<(), LinalgError> {
         let dim = self.dim();
         if v.len() != dim {
@@ -234,6 +245,12 @@ impl CholeskyFactor {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::arithmetic_side_effects)]
+    #![allow(clippy::expect_used)]
+    #![allow(clippy::indexing_slicing)]
+    #![allow(clippy::panic)]
+    #![allow(clippy::unwrap_used)]
+
     use super::*;
     use approx::assert_relative_eq;
 
@@ -335,11 +352,11 @@ mod tests {
     fn test_rank1_downdate_numerical_stability() {
         let mut factor = CholeskyFactor::scaled_identity(3, 3.0);
         let x = vec![0.5, 0.5, 0.5];
-        let alpha = -0.1; // Negative for downdate
+        let alpha = 0.1; // Positive alpha for downdate operation
         let mut workspace = CholeskyWorkspace::new(3);
 
         // Small downdate should succeed
-        assert!(factor.rank1_update(&x, alpha, &mut workspace).is_ok());
+        assert!(factor.rank1_downdate(&x, alpha, &mut workspace).is_ok());
 
         // Verify positive definiteness maintained
         for &d in &factor.diagonal() {
@@ -423,24 +440,24 @@ mod tests {
 
         // Create a 2x2 Cholesky factor manually for testing
         // We'll use identity and then update it
-        let mut _factor = CholeskyFactor::identity(2);
+        drop(CholeskyFactor::identity(2));
 
         // Build the correct Cholesky factor using rank-1 updates
         // Start with scaled identity close to target
-        _factor = CholeskyFactor::scaled_identity(2, 2.0);
+        let mut factor = CholeskyFactor::scaled_identity(2, 2.0);
 
         // Apply a rank-1 update to get closer to target
         let x = vec![0.0, 0.5]; // This will modify the (1,0) element
-        _factor.rank1_update(&x, 1.0, &mut workspace).unwrap();
+        factor.rank1_update(&x, 1.0, &mut workspace).unwrap();
 
         // For our simple test, just verify basic properties
-        let diag = _factor.diagonal();
+        let diag = factor.diagonal();
         assert!(diag[0] > 0.0, "Diagonal must be positive");
         assert!(diag[1] > 0.0, "Diagonal must be positive");
 
         // Verify application works
         let v = vec![1.0, 1.0];
-        let result = _factor.apply(&v, &mut workspace).unwrap();
+        let result = factor.apply(&v, &mut workspace).unwrap();
         assert_eq!(result.len(), 2);
     }
 }

@@ -3,6 +3,11 @@
 //! Provides efficient O(n²) algorithms for updating Cholesky factors when the
 //! underlying matrix undergoes rank-1 modifications (A' = A ± xx^T).
 
+// Mathematical code uses standard notation: L for matrices, x/s for vectors, n for dimensions
+#![allow(clippy::many_single_char_names)]
+// Matrix operations require explicit indices for packed/strided access patterns
+#![allow(clippy::needless_range_loop)]
+
 use crate::linalg::error::LinalgError;
 
 /// Perform rank-1 update on Cholesky factor: L' where L'^T L' = L^T L + α x x^T.
