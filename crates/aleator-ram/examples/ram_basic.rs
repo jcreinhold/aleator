@@ -1,4 +1,4 @@
-//! Basic example demonstrating RAMContext as a concrete type.
+//! Basic example demonstrating `RAMContext` as a concrete type.
 
 use aleator_distributions::{bernoulli, beta, normal};
 use aleator_model::{Context, ContextError};
@@ -31,6 +31,7 @@ fn normal_model(ctx: &mut RAMContext) -> Result<(), ContextError> {
     Ok(())
 }
 
+#[allow(clippy::expect_used)] // Examples can use expect() for demonstration
 fn main() {
     println!("Testing RAMContext as concrete type...\n");
 
@@ -42,7 +43,7 @@ fn main() {
             println!("✓ RAM inference completed (not yet implemented)");
         }
         Err(e) => {
-            println!("✓ Expected error (RAM not implemented): {}", e);
+            println!("✓ Expected error (RAM not implemented): {e}");
         }
     }
 
@@ -58,7 +59,7 @@ fn main() {
             // let sigma_samples = result.parameter("sigma");
         }
         Err(e) => {
-            println!("✓ Expected error (RAM not implemented): {}", e);
+            println!("✓ Expected error (RAM not implemented): {e}");
         }
     }
 
@@ -67,23 +68,34 @@ fn main() {
     let mut ctx = RAMContext::new();
 
     // Use the context directly
-    let x = ctx.sample(&normal(0.0, 1.0)).unwrap();
-    println!("✓ Sampled value: {:.3}", x);
+    let x = ctx
+        .sample(&normal(0.0, 1.0))
+        .expect("Sampling should succeed for valid distribution");
+    println!("✓ Sampled value: {x:.3}");
 
-    ctx.observe(&normal(x, 1.0), 1.5).unwrap();
+    ctx.observe(&normal(x, 1.0), 1.5)
+        .expect("Observation should succeed for valid parameters");
     println!("✓ Added observation");
 
     let log_prob = ctx.log_prob();
-    println!("✓ Total log probability: {:.3}", log_prob);
+    println!("✓ Total log probability: {log_prob:.3}");
 
     // Test context with seed for reproducibility
     let mut ctx1 = RAMContext::with_seed(42);
     let mut ctx2 = RAMContext::with_seed(42);
 
-    let x1 = ctx1.sample(&normal(0.0, 1.0)).unwrap();
-    let x2 = ctx2.sample(&normal(0.0, 1.0)).unwrap();
+    let x1 = ctx1
+        .sample(&normal(0.0, 1.0))
+        .expect("Reproducible sampling should succeed");
+    let x2 = ctx2
+        .sample(&normal(0.0, 1.0))
+        .expect("Reproducible sampling should succeed");
 
-    assert_eq!(x1, x2, "Same seed should produce same samples");
+    // Float comparison is acceptable here - same seed should produce identical values
+    #[allow(clippy::float_cmp)]
+    {
+        assert_eq!(x1, x2, "Same seed should produce same samples");
+    }
     println!("✓ Reproducible sampling verified");
 
     println!("\n✅ All tests passed! RAMContext works as a concrete type.");

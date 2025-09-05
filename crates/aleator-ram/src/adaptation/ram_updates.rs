@@ -36,7 +36,7 @@ pub fn ram_cholesky_update(
     // Compute adaptation magnitude following Vihola (2012) exactly
     // The formula is: A_n = I + η_n(α_n - α*) (u_n u_n^T) / ||u_n||²
     // For rank-1 update: L'(L')^T = L*L^T + β * v * v^T
-    // We need: β = η_n(α_n - α*) / ||u_n||² and v = u_n
+    // We need: β = η_n(α_n - α*) / ||u_n||² and v = S_{n-1} * u_n
     let adaptation_magnitude = eta_n * (alpha_n - alpha_star) / u_norm_squared;
 
     debug!(

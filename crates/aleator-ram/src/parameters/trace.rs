@@ -22,8 +22,8 @@
 //! log probability. Observations contribute a pre-computed constant sum.
 
 use super::types::{ProposalDelta, SampleSite};
-use crate::distributions::compact::CompactDistribution;
 use aleator_address::Address;
+use aleator_distributions::Distribution;
 use aleator_model::ContextError;
 use fxhash::FxHashMap;
 use smallvec::SmallVec;
@@ -89,9 +89,9 @@ pub struct ExecutionTrace {
     /// layout (address, value, `log_prob`, `proposal_fn`) stores all
     /// necessary information for MCMC with minimal overhead.
     ///
-    /// The compact distribution is 24 bytes and stores all parameters
+    /// The distribution enum stores all parameters
     /// needed for mathematically optimal proposals.
-    parameters: SmallVec<[(Address, f64, f64, CompactDistribution); INLINE_PARAM_CAPACITY]>,
+    parameters: SmallVec<[(Address, f64, f64, Distribution); INLINE_PARAM_CAPACITY]>,
 
     /// Index for O(1) parameter lookup when exceeding inline capacity.
     ///
@@ -210,9 +210,9 @@ impl ExecutionTrace {
     /// Most probabilistic models have fewer than 32 parameters (empirically verified).
     /// By deferring index creation until needed, we eliminate unnecessary allocations
     /// and keep the entire trace in L1 cache for the common case.
-    fn add_parameter(&mut self, address: Address, value: f64, log_prob: f64, compact_dist: CompactDistribution) {
+    fn add_parameter(&mut self, address: Address, value: f64, log_prob: f64, dist: Distribution) {
         let idx = self.parameters.len();
-        self.parameters.push((address, value, log_prob, compact_dist));
+        self.parameters.push((address, value, log_prob, dist));
 
         // Build index when we exceed inline capacity
         if idx == INLINE_PARAM_CAPACITY {
@@ -253,7 +253,7 @@ impl ExecutionTrace {
     /// - First 32 parameters: O(1) linear scan (all in L1 cache)
     /// - Beyond 32: O(1) hash lookup then direct access
     #[inline]
-    fn get_parameter(&self, address: Address) -> Option<&(Address, f64, f64, CompactDistribution)> {
+    fn get_parameter(&self, address: Address) -> Option<&(Address, f64, f64, Distribution)> {
         // Fast path: linear scan for first 32 (likely to find it)
         for param in self.parameters.iter().take(INLINE_PARAM_CAPACITY) {
             if param.0 == address {
@@ -466,38 +466,34 @@ impl ExecutionTrace {
     ///
     /// `Some((site, distribution, delta))` if parameter exists, `None` otherwise
     #[inline]
-    pub fn get_parameter_mcmc_info(
-        &self,
-        address: Address,
-    ) -> Option<(SampleSite, CompactDistribution, ProposalDelta)> {
+    pub fn get_parameter_mcmc_info(&self, address: Address) -> Option<(SampleSite, Distribution, ProposalDelta)> {
         aleator_tracy::profile_zone!("get_mcmc_info", {
-            self.get_parameter(address)
-                .map(|(addr, value, log_prob, compact_dist)| {
-                    let site = SampleSite {
-                        address: *addr,
-                        value: *value,
-                        log_prob: *log_prob,
-                        distribution: *compact_dist,
-                        is_observed: false,
-                    };
+            self.get_parameter(address).map(|(addr, value, log_prob, dist)| {
+                let site = SampleSite {
+                    address: *addr,
+                    value: *value,
+                    log_prob: *log_prob,
+                    distribution: *dist,
+                    is_observed: false,
+                };
 
-                    let delta = ProposalDelta {
-                        address: *addr,
-                        old_value: *value,
-                        old_log_prob: *log_prob,
-                        old_total_log_prob: self.total_log_prob,
-                    };
+                let delta = ProposalDelta {
+                    address: *addr,
+                    old_value: *value,
+                    old_log_prob: *log_prob,
+                    old_total_log_prob: self.total_log_prob,
+                };
 
-                    tracing::trace!(
-                        address = %addr,
-                        value = value,
-                        log_prob = log_prob,
-                        distribution = compact_dist.type_name(),
-                        "Single-lookup parameter info for MCMC (eliminated redundant hash lookups)"
-                    );
+                tracing::trace!(
+                    address = %addr,
+                    value = value,
+                    log_prob = log_prob,
+                    distribution = dist.type_name(),
+                    "Single-lookup parameter info for MCMC (eliminated redundant hash lookups)"
+                );
 
-                    (site, *compact_dist, delta)
-                })
+                (site, *dist, delta)
+            })
         })
     }
 
@@ -505,10 +501,10 @@ impl ExecutionTrace {
     ///
     /// Returns simplified statistics for the separate worlds implementation.
     pub fn allocation_stats(&self) -> AllocationStats {
-        let param_memory =
-            self.parameters
-                .len()
-                .saturating_mul(std::mem::size_of::<(Address, f64, f64, CompactDistribution)>());
+        let param_memory = self
+            .parameters
+            .len()
+            .saturating_mul(std::mem::size_of::<(Address, f64, f64, Distribution)>());
         let index_memory = self.parameter_index.as_ref().map_or(0, |idx| {
             idx.capacity().saturating_mul(std::mem::size_of::<(Address, usize)>())
         });
@@ -591,7 +587,7 @@ mod tests {
             address,
             value,
             log_prob,
-            distribution: CompactDistribution::normal(0.0, 1.0), // Default normal for tests
+            distribution: aleator_distributions::normal(0.0, 1.0), // Default normal for tests
             is_observed,
         }
     }

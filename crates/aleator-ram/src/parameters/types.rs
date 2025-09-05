@@ -1,7 +1,7 @@
 //! Common types used across the parameters module.
 
-use crate::distributions::compact::CompactDistribution;
 use aleator_address::Address;
+use aleator_distributions::Distribution;
 
 /// A single sample site in the execution trace.
 ///
@@ -9,10 +9,10 @@ use aleator_address::Address;
 ///
 /// # Why This Design
 ///
-/// We store the `CompactDistribution` directly because:
-/// 1. MCMC needs distribution parameters for optimal proposals
-/// 2. The 24-byte overhead is worth mathematical correctness
-/// 3. It eliminates string lookups and default parameters
+/// We store the `Distribution` directly because:
+/// 1. RAM needs distribution parameters for optimal proposals
+/// 2. The Distribution enum is now Copy, making it efficient
+/// 3. It eliminates intermediate abstractions and simplifies code
 #[derive(Clone, Debug)]
 pub struct SampleSite {
     /// The address of this sample site.
@@ -25,9 +25,9 @@ pub struct SampleSite {
     pub log_prob: f64,
 
     /// The distribution for this site.
-    /// For parameters: enables optimal MCMC proposals
+    /// For parameters: enables optimal multivariate proposals
     /// For observations: could be used for posterior predictive checks
-    pub distribution: CompactDistribution,
+    pub distribution: Distribution,
 
     /// Whether this site was observed (vs sampled).
     pub is_observed: bool,
@@ -64,13 +64,13 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use crate::distributions::compact::{CompactDistribution, DistributionTag};
+    use aleator_distributions::{bernoulli, beta, gamma, normal, uniform};
 
     #[test]
     fn test_sample_site_creation() {
         use aleator_address::SiteType;
         let address = Address::encode(SiteType::Sample, 0, 42);
-        let dist = CompactDistribution::normal(0.0, 1.0);
+        let dist = normal(0.0, 1.0);
 
         let site = SampleSite {
             address,
@@ -84,14 +84,14 @@ mod tests {
         assert_eq!(site.value, 1.5);
         assert_eq!(site.log_prob, -2.0);
         assert!(!site.is_observed);
-        assert_eq!(site.distribution.tag(), DistributionTag::Normal);
+        assert_eq!(site.distribution.type_name(), "Normal");
     }
 
     #[test]
     fn test_sample_site_observed() {
         use aleator_address::SiteType;
         let address = Address::encode(SiteType::Observe, 0, 100);
-        let dist = CompactDistribution::bernoulli(0.7);
+        let dist = bernoulli(0.7);
 
         let site = SampleSite {
             address,
@@ -112,7 +112,7 @@ mod tests {
             address: Address::encode(SiteType::Sample, 0, 5),
             value: 3.1,
             log_prob: -1.0,
-            distribution: CompactDistribution::beta(2.0, 3.0),
+            distribution: beta(2.0, 3.0),
             is_observed: false,
         };
 
@@ -160,12 +160,7 @@ mod tests {
     fn test_sample_site_with_different_distributions() {
         use aleator_address::SiteType;
         // Test with various distribution types
-        let distributions = [
-            CompactDistribution::normal(0.0, 1.0),
-            CompactDistribution::uniform(0.0, 1.0),
-            CompactDistribution::gamma(2.0, 1.0),
-            CompactDistribution::categorical(2), // 2 categories
-        ];
+        let distributions = [normal(0.0, 1.0), uniform(0.0, 1.0), gamma(2.0, 1.0), beta(2.0, 2.0)];
 
         for (i, dist) in distributions.iter().enumerate() {
             let site = SampleSite {

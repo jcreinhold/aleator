@@ -237,8 +237,10 @@ where
 
                     // Compute Jacobian adjustment: log|J(proposed)| - log|J(current)|
                     if let Some(current_constrained_value) = current_params_constrained.get(i) {
-                        log_jacobian_adjustment +=
-                            dist.log_jacobian_adjustment(*current_constrained_value, proposed_constrained_value);
+                        use crate::distributions::transforms::log_jacobian_adjustment as compute_log_jacobian;
+                        let log_j_current = compute_log_jacobian(*current_constrained_value, 0.0, dist);
+                        let log_j_proposed = compute_log_jacobian(proposed_constrained_value, 0.0, dist);
+                        log_jacobian_adjustment += log_j_proposed - log_j_current;
                     }
                 }
             }

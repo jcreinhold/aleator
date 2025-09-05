@@ -1,9 +1,6 @@
-//! Distribution utilities for MCMC.
+//! Distribution utilities for RAM.
 //!
-//! This module provides compact representations and transformations
-//! for probability distributions used during sampling.
+//! This module provides transformations for probability distributions
+//! used during multivariate adaptive sampling.
 
-pub mod compact;
 pub mod transforms;
-
-// Internal exports

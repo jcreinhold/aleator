@@ -8,7 +8,7 @@
 use super::config::RAMConfig;
 use super::ram_updates::ram_cholesky_update;
 use crate::api::RAMError;
-use aleator_distributions::{Distribution, normal};
+use aleator_distributions::normal;
 use aleator_math::{CholeskyFactor, CholeskyWorkspace, ParameterVector, ParameterVectorView};
 use tracing::{debug, instrument, trace};
 
@@ -155,9 +155,9 @@ impl RobustAdaptiveMetropolis {
     pub fn adapt(&mut self, _current: &ParameterVectorView<'_>, _proposed: &ParameterVectorView<'_>, accepted: bool) {
         self.iteration = self.iteration.saturating_add(1);
 
-        // Adaptation rate decreases over time: η_n = n^{-γ}
+        // Adaptation rate decreases over time: η_n = min(1, n^{-γ} * d)
         // Standard Robbins-Monro conditions for convergence
-        let eta = (self.iteration as f64).powf(-self.gamma);
+        let eta = f64::min(1.0, (self.iteration as f64).powf(-self.gamma) * self.dim as f64);
 
         // Acceptance indicator: α_n ∈ {0, 1}
         let alpha_n = if accepted { 1.0 } else { 0.0 };

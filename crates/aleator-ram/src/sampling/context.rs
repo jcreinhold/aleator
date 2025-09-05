@@ -3,7 +3,6 @@
 //! Provides a context implementation optimized for Robust Adaptive Metropolis sampling,
 //! closely following the design of `MCMCContext`.
 
-use crate::distributions::compact::CompactDistribution;
 use crate::parameters::trace::ExecutionTrace;
 use crate::parameters::types::SampleSite;
 use aleator_address::{Address, AddressCounter, SiteType};
@@ -108,7 +107,7 @@ impl RAMContext {
     pub(crate) fn sample_with_address(
         &mut self,
         address: Address,
-        distribution: &dyn Distribution,
+        distribution: &Distribution,
     ) -> Result<f64, ContextError> {
         // Check if we're replaying and have an existing value
         if let Some(existing_site) = self.trace.get(address) {
@@ -143,7 +142,7 @@ impl RAMContext {
             address,
             value,
             log_prob,
-            distribution: CompactDistribution::from_distribution(distribution),
+            distribution: *distribution,
             is_observed: false,
         };
 
@@ -155,7 +154,7 @@ impl RAMContext {
     pub(crate) fn observe_with_address(
         &mut self,
         address: Address,
-        distribution: &dyn Distribution,
+        distribution: &Distribution,
         observed_value: f64,
     ) -> Result<(), ContextError> {
         let log_prob = distribution.log_prob(observed_value);
@@ -172,7 +171,7 @@ impl RAMContext {
             address,
             value: observed_value,
             log_prob,
-            distribution: CompactDistribution::from_distribution(distribution),
+            distribution: *distribution,
             is_observed: true,
         };
 
@@ -261,16 +260,10 @@ impl Default for RAMContext {
 // RAMContext is automatically Send and Sync because all its fields are Send and Sync.
 
 impl Context for RAMContext {
-    type Output = f64;
-
     /// Sample from a distribution with context-owned addressing.
-    fn sample<D>(&mut self, distribution: &D) -> Result<f64, ContextError>
-    where
-        D: Distribution,
-    {
-        // Get type_id from distribution info
-        let info = distribution.dist_info();
-        let type_id = info.type_id.unwrap_or(255);
+    fn sample(&mut self, distribution: &Distribution) -> Result<f64, ContextError> {
+        // Get type_id from distribution
+        let type_id = distribution.type_id();
 
         // Generate address using context's counter
         let address = self.address_counter.next_address(SiteType::Sample, type_id);
@@ -292,12 +285,8 @@ impl Context for RAMContext {
     }
 
     /// Observe a value with context-owned addressing.
-    fn observe<D>(&mut self, distribution: &D, value: f64) -> Result<(), ContextError>
-    where
-        D: Distribution,
-    {
-        let info = distribution.dist_info();
-        let type_id = info.type_id.unwrap_or(255);
+    fn observe(&mut self, distribution: &Distribution, value: f64) -> Result<(), ContextError> {
+        let type_id = distribution.type_id();
 
         let address = self.address_counter.next_address(SiteType::Observe, type_id);
 
@@ -330,11 +319,12 @@ impl Context for RAMContext {
         );
 
         // Add factor as a special sample site
+        // Use a placeholder distribution - factors don't have actual distributions
         let site = SampleSite {
             address,
             value: 0.0, // Factors don't have values
             log_prob,
-            distribution: CompactDistribution::factor(),
+            distribution: Distribution::Normal { mean: 0.0, std: 1.0 }, // Placeholder for factor
             is_observed: false,
         };
 
@@ -342,14 +332,14 @@ impl Context for RAMContext {
         Ok(())
     }
 
+    fn log_probability(&self) -> f64 {
+        self.trace.total_log_prob()
+    }
+
     /// Sample from a distribution with an explicit name.
-    fn sample_named<D>(&mut self, name: &'static str, distribution: &D) -> Result<f64, ContextError>
-    where
-        D: Distribution,
-    {
-        // Get type_id from distribution info
-        let info = distribution.dist_info();
-        let type_id = info.type_id.unwrap_or(255);
+    fn sample_named(&mut self, name: &'static str, distribution: &Distribution) -> Result<f64, ContextError> {
+        // Get type_id from distribution
+        let type_id = distribution.type_id();
 
         // Generate address using context's counter
         let address = self.address_counter.next_address(SiteType::Sample, type_id);
@@ -372,27 +362,6 @@ impl Context for RAMContext {
         );
 
         self.sample_with_address(address, distribution)
-    }
-
-    /// Observe a value from a distribution with an optional name.
-    fn observe_named<D>(&mut self, name: &'static str, distribution: &D, value: f64) -> Result<(), ContextError>
-    where
-        D: Distribution,
-    {
-        let info = distribution.dist_info();
-        let type_id = info.type_id.unwrap_or(255);
-
-        let address = self.address_counter.next_address(SiteType::Observe, type_id);
-
-        trace!(
-            address = %address,
-            name = name,
-            distribution = distribution.type_name(),
-            value = value,
-            "RAM generated named observe address"
-        );
-
-        self.observe_with_address(address, distribution, value)
     }
 }
 
@@ -580,22 +549,7 @@ mod tests {
         }
     }
 
-    /// Test `observe_named`
-    #[test]
-    fn test_observe_named() {
-        let mut ctx = RAMContext::new();
-        let dist = normal(0.0, 1.0);
-
-        ctx.observe_named("data", &dist, 1.0).unwrap();
-
-        // Observations not stored in trace for efficiency
-        let sites = ctx.trace().sites();
-        assert_eq!(sites.len(), 0, "Observations not stored in trace");
-
-        // Verify log probability was accumulated
-        let expected_log_prob = dist.log_prob(1.0);
-        assert_relative_eq!(ctx.log_prob(), expected_log_prob, epsilon = 1e-10);
-    }
+    // Note: observe_named is not part of the Context trait, so we don't test it here
 
     /// Test trace replay - core RAM functionality
     #[test]
@@ -825,8 +779,6 @@ mod tests {
         // Named versions
         let y = <RAMContext as Context>::sample_named(&mut ctx, "param", &dist).unwrap();
         assert!(y.is_finite());
-
-        <RAMContext as Context>::observe_named(&mut ctx, "data", &dist, 2.0).unwrap();
     }
 
     /// Test Send + Sync bounds for parallel RAM

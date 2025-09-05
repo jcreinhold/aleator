@@ -32,7 +32,7 @@ fn main() {
             for j in 0..5 {
                 ctx.observe(
                     &normal(mu, 1.0),
-                    0.02f64.mul_add(j as f64, 0.1f64.mul_add(i as f64, 1.0)),
+                    0.02f64.mul_add(f64::from(j), 0.1f64.mul_add(i as f64, 1.0)),
                 )?;
             }
         }

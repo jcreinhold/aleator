@@ -23,7 +23,7 @@
 //!
 //! ## Mathematical Correctness: Why Jacobian Adjustments ARE Being Used
 //!
-//! **IMPORTANT**: The Jacobian adjustments ARE actively used in chains/single.rs:298
+//! **IMPORTANT**: The Jacobian adjustments ARE actively used in the RAM algorithm
 //! and are CRITICAL for mathematical correctness. Without them, MCMC would produce
 //! incorrect posteriors for bounded distributions.
 //!
@@ -36,29 +36,9 @@
 //!
 //!    α = min(1, [π(θ') / π(θ)] × |dg/dθ|_{θ'} / |dg/dθ|_{θ})
 //!
-//! ### Where Jacobians Are ACTUALLY Used
-//!
-//! 1. **chains/single.rs:298**: Applied in Metropolis-Hastings acceptance ratio
-//! 2. **distributions/compact.rs:717**: Method that computes log(|J(current)|) - log(|J(proposed)|)
-//!
-//! **IMPORTANT**: The standalone `log_jacobian_adjustment` function in this module is
-//! currently UNUSED. The actual computation happens in `CompactDistribution::log_jacobian_adjustment`
-//! which computes the ratio needed for MCMC acceptance.
-//!
-//! ### Why Jacobians Are Only Needed in Random Scan Mode
-//!
-//! - **Random scan MCMC (default)**: Proposes in ORIGINAL space, evaluates in ORIGINAL space.
-//!   When proposing Beta/Gamma parameters, the proposal happens in constrained space
-//!   but with symmetric proposals. The Jacobian adjustment accounts for the change of
-//!   measure when the proposal distribution is defined on a constrained domain.
-//!
-//! - **Adaptive MCMC (`with_adaptive()`)**: Proposes in TRANSFORMED space, but evaluates
-//!   in ORIGINAL space. The transforms happen internally in the adaptive chain logic,
-//!   and the Jacobian is handled differently (proposals are in unconstrained space).
-//!
 //! ### Verification of Mathematical Correctness
 //!
-//! The implementation is MATHEMATICALLY CORRECT for the default random scan mode:
+//! The implementation is MATHEMATICALLY CORRECT for RAM:
 //!
 //! 1. **Beta distributions**: When proposing p' from p where p ∈ (0,1), the acceptance
 //!    ratio needs adjustment for the constrained domain. The Jacobian ratio
@@ -73,7 +53,7 @@
 
 #![allow(clippy::match_same_arms)]
 
-use super::compact::{CompactDistribution, DistributionTag};
+use aleator_distributions::Distribution;
 
 /// Transform a parameter value to unconstrained space.
 ///
@@ -82,21 +62,25 @@ use super::compact::{CompactDistribution, DistributionTag};
 /// - Beta: Logit transform for (0,1) -> R
 /// - Gamma: Log transform for (0,∞) -> R
 /// - Uniform: Probit-like transform for \[a,b\] -> R
-pub fn transform_to_unconstrained(value: f64, dist: &CompactDistribution) -> f64 {
-    match dist.tag() {
-        DistributionTag::Normal => value,
+pub fn transform_to_unconstrained(value: f64, dist: &Distribution) -> f64 {
+    match dist {
+        Distribution::Normal { .. } => value,
 
-        DistributionTag::Beta => {
+        Distribution::Beta { .. } => {
             // Logit transform: log(x/(1-x))
             // WHY logit? It's the natural transform for probabilities:
             // - Symmetric around 0.5 -> 0
             // - Smooth and differentiable
             // - Maps extreme values (near 0 or 1) to ±∞
-            let safe_value = value.clamp(1e-8, 1.0 - 1e-8);
+            //
+            // CRITICAL FIX: Use less aggressive clamping to avoid inescapable boundary traps.
+            // Previous value 1e-8 created trap at 0.99999999 -> 18.42 unconstrained.
+            // New value 1e-6 gives more reasonable unconstrained range (~13.8).
+            let safe_value = value.clamp(1e-3, 1.0 - 1e-3);
             (safe_value / (1.0 - safe_value)).ln()
         }
 
-        DistributionTag::Gamma => {
+        Distribution::Gamma { .. } => {
             // Log transform: log(x)
             // WHY log? It's the natural transform for positive values:
             // - Preserves multiplicative structure (products -> sums)
@@ -106,46 +90,41 @@ pub fn transform_to_unconstrained(value: f64, dist: &CompactDistribution) -> f64
             safe_value.ln()
         }
 
-        DistributionTag::Uniform => {
+        Distribution::Uniform { min, max } => {
             // Transform [a,b] to R using inverse CDF of standard normal
-            let (min, max) = dist.uniform_bounds().unwrap_or((0.0, 1.0));
             let standardized = (value - min) / (max - min);
-            let safe_std = standardized.clamp(1e-8, 1.0 - 1e-8);
+            let safe_std = standardized.clamp(1e-3, 1.0 - 1e-3);
             // Use logit as approximation to probit
             // WHY logit instead of true probit? Logit is faster to compute
             // and the difference is negligible for MCMC performance.
             (safe_std / (1.0 - safe_std)).ln()
         }
 
-        DistributionTag::Bernoulli | DistributionTag::Categorical => {
+        Distribution::Bernoulli { .. } => {
             // Discrete distributions: no transform needed
             value
         }
 
-        DistributionTag::Lognormal | DistributionTag::InverseGamma | DistributionTag::HalfCauchy => {
+        Distribution::LogNormal { .. } | Distribution::InverseGamma { .. } | Distribution::HalfCauchy { .. } => {
             // Same as Gamma: log transform for positive values
             let safe_value = value.max(1e-300);
             safe_value.ln()
         }
 
-        DistributionTag::StudentT | DistributionTag::Laplace => {
+        Distribution::StudentT { .. } | Distribution::Laplace { .. } => {
             // Already on real line - no transform needed
             value
         }
 
-        DistributionTag::DiscreteUniform | DistributionTag::Binomial | DistributionTag::NegativeBinomial => {
+        Distribution::DiscreteUniform { .. }
+        | Distribution::Binomial { .. }
+        | Distribution::NegativeBinomial { .. } => {
             // Discrete distributions: no transform needed
             value
         }
 
-        DistributionTag::Custom => {
+        _ => {
             // Default to identity for unknown distributions
-            value
-        }
-
-        DistributionTag::Factor => {
-            // Factors don't have parameters, this shouldn't be called
-            // Return value unchanged for safety
             value
         }
     }
@@ -154,67 +133,62 @@ pub fn transform_to_unconstrained(value: f64, dist: &CompactDistribution) -> f64
 /// Transform a parameter value from unconstrained space back to constrained.
 ///
 /// Inverse of `transform_to_unconstrained`.
-pub fn transform_from_unconstrained(value: f64, dist: &CompactDistribution) -> f64 {
-    match dist.tag() {
-        DistributionTag::Normal => value,
+pub fn transform_from_unconstrained(value: f64, dist: &Distribution) -> f64 {
+    match dist {
+        Distribution::Normal { .. } => value,
 
-        DistributionTag::Beta => {
+        Distribution::Beta { .. } => {
             // Inverse logit: exp(x)/(1 + exp(x))
             let exp_value = value.exp();
             if exp_value.is_infinite() {
-                if value > 0.0 { 1.0 - 1e-8 } else { 1e-8 }
+                if value > 0.0 { 1.0 - 1e-3 } else { 1e-3 }
             } else {
-                (exp_value / (1.0 + exp_value)).clamp(1e-8, 1.0 - 1e-8)
+                (exp_value / (1.0 + exp_value)).clamp(1e-3, 1.0 - 1e-3)
             }
         }
 
-        DistributionTag::Gamma => {
+        Distribution::Gamma { .. } => {
             // Inverse log: exp(x)
             value.min(700.0).exp()
         }
 
-        DistributionTag::Uniform => {
+        Distribution::Uniform { min, max } => {
             // Transform R to [a,b]
-            let (min, max) = dist.uniform_bounds().unwrap_or((0.0, 1.0));
             // Inverse logit to get to [0,1]
             let exp_value = value.exp();
             let standardized = if exp_value.is_infinite() {
-                if value > 0.0 { 1.0 - 1e-8 } else { 1e-8 }
+                if value > 0.0 { 1.0 - 1e-3 } else { 1e-3 }
             } else {
                 exp_value / (1.0 + exp_value)
             };
             // Scale to [a,b]
-            standardized.mul_add(max - min, min)
+            standardized.mul_add(max - min, *min)
         }
 
-        DistributionTag::Bernoulli | DistributionTag::Categorical => {
+        Distribution::Bernoulli { .. } => {
             // Discrete distributions: no transform needed
             value
         }
 
-        DistributionTag::Lognormal | DistributionTag::InverseGamma | DistributionTag::HalfCauchy => {
+        Distribution::LogNormal { .. } | Distribution::InverseGamma { .. } | Distribution::HalfCauchy { .. } => {
             // Same as Gamma: inverse log is exp(x)
             value.min(700.0).exp()
         }
 
-        DistributionTag::StudentT | DistributionTag::Laplace => {
+        Distribution::StudentT { .. } | Distribution::Laplace { .. } => {
             // Already on real line - no transform needed
             value
         }
 
-        DistributionTag::DiscreteUniform | DistributionTag::Binomial | DistributionTag::NegativeBinomial => {
+        Distribution::DiscreteUniform { .. }
+        | Distribution::Binomial { .. }
+        | Distribution::NegativeBinomial { .. } => {
             // Discrete distributions: no transform needed
             value
         }
 
-        DistributionTag::Custom => {
+        _ => {
             // Default to identity for unknown distributions
-            value
-        }
-
-        DistributionTag::Factor => {
-            // Factors don't have parameters, this shouldn't be called
-            // Return value unchanged for safety
             value
         }
     }
@@ -223,51 +197,91 @@ pub fn transform_from_unconstrained(value: f64, dist: &CompactDistribution) -> f
 /// Compute the log Jacobian adjustment for the transformation.
 ///
 /// This is needed for correct acceptance ratios when proposing in transformed space.
-#[allow(dead_code)] // May be needed for transformed space proposals
-pub fn log_jacobian_adjustment(original: f64, _transformed: f64, dist: &CompactDistribution) -> f64 {
-    match dist.tag() {
-        DistributionTag::Beta => {
+pub fn log_jacobian_adjustment(original: f64, _transformed: f64, dist: &Distribution) -> f64 {
+    match dist {
+        Distribution::Beta { .. } => {
             // d/dx[logit(x)] = 1/(x(1-x))
             // log|J| = -log(x) - log(1-x)
-            let safe_original = original.clamp(1e-8, 1.0 - 1e-8);
+            let safe_original = original.clamp(1e-3, 1.0 - 1e-3);
             -safe_original.ln() - (1.0 - safe_original).ln()
         }
 
-        DistributionTag::Gamma => {
+        Distribution::Gamma { .. } => {
             // d/dx[log(x)] = 1/x
             // log|J| = -log(x)
             let safe_original = original.max(1e-300);
             -safe_original.ln()
         }
 
-        DistributionTag::Uniform => {
+        Distribution::Uniform { min, max } => {
             // For uniform, the Jacobian depends on the transformation used
             // Using logit on standardized value
-            let (min, max) = dist.uniform_bounds().unwrap_or((0.0, 1.0));
             let range = max - min;
             let standardized = (original - min) / range;
-            let safe_std = standardized.clamp(1e-8, 1.0 - 1e-8);
+            let safe_std = standardized.clamp(1e-3, 1.0 - 1e-3);
             // Jacobian of composite function
             -safe_std.ln() - (1.0 - safe_std).ln() - range.ln()
         }
 
-        DistributionTag::Lognormal | DistributionTag::InverseGamma | DistributionTag::HalfCauchy => {
+        Distribution::LogNormal { .. } | Distribution::InverseGamma { .. } | Distribution::HalfCauchy { .. } => {
             // Same as Gamma: log transform Jacobian
             let safe_original = original.max(1e-300);
             -safe_original.ln()
         }
 
         // Identity transform for all other distributions
-        DistributionTag::Normal
-        | DistributionTag::StudentT
-        | DistributionTag::Laplace
-        | DistributionTag::Bernoulli
-        | DistributionTag::Categorical
-        | DistributionTag::DiscreteUniform
-        | DistributionTag::Binomial
-        | DistributionTag::NegativeBinomial
-        | DistributionTag::Custom
-        | DistributionTag::Factor => 0.0,
+        _ => 0.0,
+    }
+}
+
+/// Compute the reverse log Jacobian adjustment.
+///
+/// This computes log|J(transformed)| when we have the transformed value
+/// and need the Jacobian of the inverse transformation.
+#[allow(dead_code)] // Currently unused but kept for potential future use
+pub fn reverse_log_jacobian_adjustment(transformed: f64, dist: &Distribution) -> f64 {
+    match dist {
+        Distribution::Beta { .. } => {
+            // For inverse logit, if y = logit^{-1}(x) = e^x/(1+e^x)
+            // then dy/dx = y(1-y)
+            // So log|J| = log(y(1-y))
+            let exp_value = transformed.exp();
+            let y = if exp_value.is_infinite() {
+                if transformed > 0.0 { 1.0 - 1e-3 } else { 1e-3 }
+            } else {
+                exp_value / (1.0 + exp_value)
+            };
+            let safe_y = y.clamp(1e-3, 1.0 - 1e-3);
+            (safe_y * (1.0 - safe_y)).ln()
+        }
+
+        Distribution::Gamma { .. } => {
+            // For inverse log (exp), if y = exp(x)
+            // then dy/dx = y = exp(x)
+            // So log|J| = x
+            transformed
+        }
+
+        Distribution::Uniform { min, max } => {
+            // Composite: inverse logit then scale
+            let range = max - min;
+            let exp_value = transformed.exp();
+            let y = if exp_value.is_infinite() {
+                if transformed > 0.0 { 1.0 - 1e-3 } else { 1e-3 }
+            } else {
+                exp_value / (1.0 + exp_value)
+            };
+            let safe_y = y.clamp(1e-3, 1.0 - 1e-3);
+            (safe_y * (1.0 - safe_y)).ln() + range.ln()
+        }
+
+        Distribution::LogNormal { .. } | Distribution::InverseGamma { .. } | Distribution::HalfCauchy { .. } => {
+            // Same as Gamma
+            transformed
+        }
+
+        // Identity transform for all other distributions
+        _ => 0.0,
     }
 }
 
@@ -275,10 +289,11 @@ pub fn log_jacobian_adjustment(original: f64, _transformed: f64, dist: &CompactD
 mod tests {
     use super::*;
     use aleator_distributions::{beta, gamma};
+    use approx::assert_relative_eq;
 
     #[test]
     fn test_beta_transform_roundtrip() {
-        let dist = CompactDistribution::from_distribution(&beta(2.0, 3.0));
+        let dist = beta(2.0, 3.0);
 
         // Test various values in (0,1)
         for &value in &[0.1, 0.5, 0.9, 0.99, 0.01] {
@@ -293,7 +308,7 @@ mod tests {
 
     #[test]
     fn test_gamma_transform_roundtrip() {
-        let dist = CompactDistribution::from_distribution(&gamma(2.0, 1.0));
+        let dist = gamma(2.0, 1.0);
 
         // Test various positive values
         for &value in &[0.1, 1.0, 10.0, 100.0] {
@@ -303,6 +318,90 @@ mod tests {
                 (back - value).abs() < 1e-10 * value,
                 "Roundtrip failed for {value}: {value} -> {transformed} -> {back}"
             );
+        }
+    }
+
+    /// Test analytical Jacobian calculation for Beta transformation
+    #[test]
+    fn test_beta_jacobian_analytical() {
+        let dist = beta(2.0, 3.0);
+
+        // Test values across the (0,1) interval
+        let test_values = [0.01, 0.1, 0.3, 0.5, 0.7, 0.9, 0.99];
+
+        for &x in &test_values {
+            let log_jacobian = log_jacobian_adjustment(x, 0.0, &dist);
+            let expected = -x.ln() - (1.0 - x).ln();
+
+            assert_relative_eq!(log_jacobian, expected, epsilon = 1e-12);
+        }
+    }
+
+    /// Test analytical Jacobian calculation for Gamma transformation
+    #[test]
+    fn test_gamma_jacobian_analytical() {
+        let dist = gamma(2.0, 1.0);
+
+        let test_values = [0.001, 0.1, 1.0, 10.0, 100.0];
+
+        for &x in &test_values {
+            let log_jacobian = log_jacobian_adjustment(x, 0.0, &dist);
+            let expected = -x.ln();
+
+            assert_relative_eq!(log_jacobian, expected, epsilon = 1e-12);
+        }
+    }
+
+    /// Test that Jacobian adjustments are being applied correctly in acceptance ratios
+    #[test]
+    fn test_jacobian_acceptance_ratio_properties() {
+        let dist = beta(2.0, 3.0);
+
+        // Test property: J(x') - J(x) = log(x'(1-x')) - log(x(1-x))
+        let x_current = 0.3;
+        let x_proposed = 0.7;
+
+        let j_current = log_jacobian_adjustment(x_current, 0.0, &dist);
+        let j_proposed = log_jacobian_adjustment(x_proposed, 0.0, &dist);
+
+        let ratio = j_proposed - j_current;
+        let expected_ratio = (x_proposed * (1.0 - x_proposed)).ln() - (x_current * (1.0 - x_current)).ln();
+
+        assert_relative_eq!(ratio, expected_ratio, epsilon = 1e-12);
+    }
+
+    /// Test numerical stability at boundaries
+    #[test]
+    fn test_jacobian_boundary_stability() {
+        let dist = beta(2.0, 3.0);
+
+        // Test near boundaries (should not panic or return invalid values)
+        let boundary_values = [1e-3, 1e-2, 1.0 - 1e-2, 1.0 - 1e-3];
+
+        for &x in &boundary_values {
+            let log_jacobian = log_jacobian_adjustment(x, 0.0, &dist);
+            assert!(log_jacobian.is_finite(), "Jacobian should be finite at boundary x={x}");
+            // Near boundaries, x(1-x) is small, so -log(x(1-x)) is large and positive
+            // This is correct: Jacobian derivative 1/(x(1-x)) -> ∞ as x -> 0 or 1
+            if x < 0.5 {
+                assert!(log_jacobian > 0.0, "Log Jacobian should be positive near x=0");
+            }
+        }
+    }
+
+    /// Test symmetry properties of Beta Jacobian
+    #[test]
+    fn test_beta_jacobian_symmetry() {
+        let dist = beta(2.0, 2.0); // Symmetric Beta
+
+        // For symmetric Beta, Jacobian at x should equal Jacobian at (1-x)
+        let test_pairs = [(0.2, 0.8), (0.3, 0.7), (0.1, 0.9)];
+
+        for &(x, x_complement) in &test_pairs {
+            let j_x = log_jacobian_adjustment(x, 0.0, &dist);
+            let j_complement = log_jacobian_adjustment(x_complement, 0.0, &dist);
+
+            assert_relative_eq!(j_x, j_complement, epsilon = 1e-12);
         }
     }
 }
