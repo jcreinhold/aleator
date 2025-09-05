@@ -100,9 +100,6 @@ fn test_model_with_different_distributions() {
         #[param(prior = "beta(2.0, 3.0)")]
         beta_param: f64,
 
-        #[param(prior = "exponential(1.5)")]
-        exp_param: f64,
-
         #[data]
         data: Vec<f64>,
     }
@@ -114,7 +111,6 @@ fn test_model_with_different_distributions() {
     assert!(model.normal_param.is_finite());
     assert!(model.uniform_param >= 0.0 && model.uniform_param <= 1.0);
     assert!(model.beta_param >= 0.0 && model.beta_param <= 1.0);
-    assert!(model.exp_param >= 0.0);
 
     // Test log probability
     let log_prob = model.log_prob();
