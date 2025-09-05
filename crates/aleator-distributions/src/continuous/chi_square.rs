@@ -1,5 +1,5 @@
 use super::Gamma;
-use crate::{Distribution, DistributionError, DistributionInfo};
+use crate::{Distribution, DistributionError, DistributionInfo, DistributionParams};
 
 /// Chi-square distribution.
 ///
@@ -10,8 +10,8 @@ use crate::{Distribution, DistributionError, DistributionInfo};
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::{ChiSquare, Distribution};
-/// use aleator_core::sampling::new_rng;
+/// use aleator_distributions::{ChiSquare, Distribution};
+/// use aleator_distributions::sampling::new_rng;
 ///
 /// let chi2 = ChiSquare::new(5);
 ///
@@ -68,6 +68,16 @@ pub struct ChiSquareParams {
     pub df: u32,
 }
 
+impl DistributionParams for ChiSquareParams {
+    fn to_array(&self) -> [f64; 4] {
+        [f64::from(self.df), 0.0, 0.0, 0.0]
+    }
+
+    fn from_array(arr: [f64; 4]) -> Self {
+        Self { df: arr[0] as u32 }
+    }
+}
+
 impl ChiSquareParams {
     /// Try to create a new chi-square distribution parameters.
     ///
@@ -100,7 +110,7 @@ impl Distribution for ChiSquare {
 
     #[inline]
     fn dist_info(&self) -> Result<DistributionInfo<ChiSquareParams>, DistributionError> {
-        let parameters = ChiSquareParams { df: self.df };
+        let parameters = ChiSquareParams::try_new(self.df)?;
         Ok(DistributionInfo {
             type_name: "ChiSquare",
             parameters,

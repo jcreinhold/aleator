@@ -1,6 +1,6 @@
 #![allow(clippy::arithmetic_side_effects)]
 
-use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
+use crate::{Distribution, DistributionError, DistributionInfo, DistributionParams, type_ids};
 
 /// Geometric distribution.
 ///
@@ -10,8 +10,8 @@ use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::{Geometric, Distribution};
-/// use aleator_core::sampling::new_rng;
+/// use aleator_distributions::{Geometric, Distribution};
+/// use aleator_distributions::sampling::new_rng;
 ///
 /// // Number of failures before first success with p=0.3
 /// let geometric = Geometric::new(0.3);
@@ -75,7 +75,22 @@ pub struct GeometricParams {
     pub p: f64,
 }
 
+impl DistributionParams for GeometricParams {
+    fn to_array(&self) -> [f64; 4] {
+        [self.p, 0.0, 0.0, 0.0]
+    }
+
+    fn from_array(arr: [f64; 4]) -> Self {
+        Self { p: arr[0] }
+    }
+}
+
 impl GeometricParams {
+    /// Try to create new distribution parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `p` is not in the range (0, 1].
     pub fn try_new(p: f64) -> Result<Self, DistributionError> {
         if p <= 0.0 || p > 1.0 {
             return Err(DistributionError::InvalidParameter(format!(

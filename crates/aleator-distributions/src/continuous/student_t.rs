@@ -1,4 +1,4 @@
-use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
+use crate::{Distribution, DistributionError, DistributionInfo, DistributionParams, type_ids};
 use aleator_math::log_gamma;
 use core::f64::consts::PI;
 
@@ -11,8 +11,8 @@ use core::f64::consts::PI;
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::{StudentT, Distribution};
-/// use aleator_core::sampling::new_rng;
+/// use aleator_distributions::{StudentT, Distribution};
+/// use aleator_distributions::sampling::new_rng;
 ///
 /// let t_dist = StudentT::new(10.0);
 ///
@@ -71,7 +71,22 @@ pub struct StudentTParams {
     pub df: f64,
 }
 
+impl DistributionParams for StudentTParams {
+    fn to_array(&self) -> [f64; 4] {
+        [self.df, 0.0, 0.0, 0.0]
+    }
+
+    fn from_array(arr: [f64; 4]) -> Self {
+        Self { df: arr[0] }
+    }
+}
+
 impl StudentTParams {
+    /// Try to create new distribution parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `df <= 0`.
     pub fn try_new(df: f64) -> Result<Self, DistributionError> {
         if df <= 0.0 {
             return Err(DistributionError::InvalidParameter(format!(

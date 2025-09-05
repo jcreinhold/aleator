@@ -1,4 +1,4 @@
-use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
+use crate::{Distribution, DistributionError, DistributionInfo, DistributionParams, type_ids};
 
 /// Logistic distribution.
 ///
@@ -8,8 +8,8 @@ use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::{Logistic, Distribution};
-/// use aleator_core::sampling::new_rng;
+/// use aleator_distributions::{Logistic, Distribution};
+/// use aleator_distributions::sampling::new_rng;
 ///
 /// let logistic = Logistic::new(0.0, 1.0);
 ///
@@ -72,7 +72,25 @@ pub struct LogisticParams {
     pub scale: f64,
 }
 
+impl DistributionParams for LogisticParams {
+    fn to_array(&self) -> [f64; 4] {
+        [self.location, self.scale, 0.0, 0.0]
+    }
+
+    fn from_array(arr: [f64; 4]) -> Self {
+        Self {
+            location: arr[0],
+            scale: arr[1],
+        }
+    }
+}
+
 impl LogisticParams {
+    /// Try to create new distribution parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `scale <= 0`.
     pub fn try_new(location: f64, scale: f64) -> Result<Self, DistributionError> {
         if scale <= 0.0 {
             return Err(DistributionError::InvalidParameter(format!(

@@ -1,4 +1,4 @@
-use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
+use crate::{Distribution, DistributionError, DistributionInfo, DistributionParams, type_ids};
 use aleator_math::log_gamma;
 
 /// Gamma distribution.
@@ -8,8 +8,8 @@ use aleator_math::log_gamma;
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::{Gamma, Distribution};
-/// use aleator_core::sampling::new_rng;
+/// use aleator_distributions::{Gamma, Distribution};
+/// use aleator_distributions::sampling::new_rng;
 ///
 /// // Shape=2, Rate=0.5 (mean=4, variance=8)
 /// let gamma = Gamma::new(2.0, 0.5);
@@ -97,7 +97,25 @@ pub struct GammaParams {
     pub rate: f64,
 }
 
+impl DistributionParams for GammaParams {
+    fn to_array(&self) -> [f64; 4] {
+        [self.shape, self.rate, 0.0, 0.0]
+    }
+
+    fn from_array(arr: [f64; 4]) -> Self {
+        Self {
+            shape: arr[0],
+            rate: arr[1],
+        }
+    }
+}
+
 impl GammaParams {
+    /// Try to create new distribution parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `shape <= 0` or `rate <= 0`.
     pub fn try_new(shape: f64, rate: f64) -> Result<Self, DistributionError> {
         if shape <= 0.0 {
             return Err(DistributionError::InvalidParameter(format!(

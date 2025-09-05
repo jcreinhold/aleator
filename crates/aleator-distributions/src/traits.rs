@@ -5,6 +5,7 @@
 
 use crate::error::DistributionError;
 use crate::info::DistributionInfo;
+use crate::params::DistributionParams;
 
 /// Base trait for all probability distributions.
 ///
@@ -12,7 +13,7 @@ use crate::info::DistributionInfo;
 /// It works directly with `fastrand::Rng` for maximum performance.
 pub trait Distribution: Send + Sync {
     type Value;
-    type Params: Copy + Send + Sync;
+    type Params: Copy + Send + Sync + DistributionParams;
 
     /// Sample a value from this distribution.
     ///
@@ -26,6 +27,10 @@ pub trait Distribution: Send + Sync {
     fn log_prob(&self, value: Self::Value) -> Self::Value;
 
     /// Get information about this distribution for tracing and transforms.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the distribution parameters are invalid or cannot be represented.
     fn dist_info(&self) -> Result<DistributionInfo<Self::Params>, DistributionError>;
 
     /// Get the type name of this distribution.

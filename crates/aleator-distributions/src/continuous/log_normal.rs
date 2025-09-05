@@ -1,7 +1,7 @@
 use std::f64::consts::TAU;
 
 use super::Normal;
-use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
+use crate::{Distribution, DistributionError, DistributionInfo, DistributionParams, type_ids};
 
 /// Lognormal distribution.
 ///
@@ -12,10 +12,10 @@ use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::{Lognormal, Distribution};
-/// use aleator_core::sampling::new_rng;
+/// use aleator_distributions::{LogNormal, Distribution};
+/// use aleator_distributions::sampling::new_rng;
 ///
-/// let lognormal = Lognormal::new(0.0, 1.0);
+/// let lognormal = LogNormal::new(0.0, 1.0);
 ///
 /// let mut rng = new_rng();
 /// let sample = lognormal.sample(&mut rng);
@@ -78,7 +78,25 @@ pub struct LogNormalParams {
     pub sigma: f64,
 }
 
+impl DistributionParams for LogNormalParams {
+    fn to_array(&self) -> [f64; 4] {
+        [self.mu, self.sigma, 0.0, 0.0]
+    }
+
+    fn from_array(arr: [f64; 4]) -> Self {
+        Self {
+            mu: arr[0],
+            sigma: arr[1],
+        }
+    }
+}
+
 impl LogNormalParams {
+    /// Try to create new distribution parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `sigma <= 0`.
     pub fn try_new(mu: f64, sigma: f64) -> Result<Self, DistributionError> {
         if sigma <= 0.0 {
             return Err(DistributionError::InvalidParameter(format!(

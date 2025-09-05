@@ -1,4 +1,4 @@
-use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
+use crate::{Distribution, DistributionError, DistributionInfo, DistributionParams, type_ids};
 use aleator_math::log_gamma;
 
 /// Beta distribution.
@@ -8,8 +8,8 @@ use aleator_math::log_gamma;
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::{Beta, Distribution};
-/// use aleator_core::sampling::new_rng;
+/// use aleator_distributions::{Beta, Distribution};
+/// use aleator_distributions::sampling::new_rng;
 ///
 /// // Uniform prior over probabilities
 /// let beta = Beta::new(1.0, 1.0);
@@ -87,7 +87,25 @@ pub struct BetaParams {
     pub beta: f64,
 }
 
+impl DistributionParams for BetaParams {
+    fn to_array(&self) -> [f64; 4] {
+        [self.alpha, self.beta, 0.0, 0.0]
+    }
+
+    fn from_array(arr: [f64; 4]) -> Self {
+        Self {
+            alpha: arr[0],
+            beta: arr[1],
+        }
+    }
+}
+
 impl BetaParams {
+    /// Try to create new distribution parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `alpha <= 0` or `beta <= 0`.
     pub fn try_new(alpha: f64, beta: f64) -> Result<Self, DistributionError> {
         if alpha <= 0.0 {
             return Err(DistributionError::InvalidParameter(format!(

@@ -28,7 +28,7 @@ use super::{
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::normal;
+/// use aleator_distributions::normal;
 ///
 /// let dist = normal(100.0, 15.0);
 /// ```
@@ -52,7 +52,7 @@ pub fn normal(mean: f64, std: f64) -> Normal {
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::uniform;
+/// use aleator_distributions::uniform;
 ///
 /// let dist = uniform(0.0, 1.0);
 /// ```
@@ -76,7 +76,7 @@ pub fn uniform(min: f64, max: f64) -> Uniform {
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::beta;
+/// use aleator_distributions::beta;
 ///
 /// // Uniform prior over probabilities
 /// let dist = beta(1.0, 1.0);
@@ -101,7 +101,7 @@ pub fn beta(alpha: f64, beta: f64) -> Beta {
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::gamma;
+/// use aleator_distributions::gamma;
 ///
 /// // Shape=2, Rate=0.5 (mean=4, variance=8)
 /// let dist = gamma(2.0, 0.5);
@@ -129,7 +129,7 @@ pub fn gamma(shape: f64, rate: f64) -> Gamma {
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::inverse_gamma;
+/// use aleator_distributions::inverse_gamma;
 ///
 /// // Common prior for variance: IG(2, 1)
 /// let dist = inverse_gamma(2.0, 1.0);
@@ -156,7 +156,7 @@ pub fn inverse_gamma(shape: f64, rate: f64) -> InverseGamma {
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::half_cauchy;
+/// use aleator_distributions::half_cauchy;
 ///
 /// // Common prior for scale parameters
 /// let dist = half_cauchy(1.0);
@@ -180,7 +180,7 @@ pub fn half_cauchy(scale: f64) -> HalfCauchy {
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::chi_square;
+/// use aleator_distributions::chi_square;
 ///
 /// // Chi-square with 5 degrees of freedom
 /// let dist = chi_square(5);
@@ -204,7 +204,7 @@ pub fn chi_square(df: u32) -> ChiSquare {
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::student_t;
+/// use aleator_distributions::student_t;
 ///
 /// // Student's t with 10 degrees of freedom
 /// let dist = student_t(10.0);
@@ -229,7 +229,7 @@ pub fn student_t(df: f64) -> StudentT {
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::lognormal;
+/// use aleator_distributions::lognormal;
 ///
 /// let dist = lognormal(0.0, 1.0);
 /// ```
@@ -253,7 +253,7 @@ pub fn lognormal(mu: f64, sigma: f64) -> LogNormal {
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::laplace;
+/// use aleator_distributions::laplace;
 ///
 /// let dist = laplace(0.0, 1.0);
 /// ```
@@ -277,7 +277,7 @@ pub fn laplace(location: f64, scale: f64) -> Laplace {
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::cauchy;
+/// use aleator_distributions::cauchy;
 ///
 /// let dist = cauchy(0.0, 1.0);
 /// ```
@@ -301,7 +301,7 @@ pub fn cauchy(location: f64, scale: f64) -> Cauchy {
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::logistic;
+/// use aleator_distributions::logistic;
 ///
 /// let dist = logistic(0.0, 1.0);
 /// ```
@@ -325,7 +325,7 @@ pub fn logistic(location: f64, scale: f64) -> Logistic {
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::weibull;
+/// use aleator_distributions::weibull;
 ///
 /// let dist = weibull(2.0, 1.0);
 /// ```
@@ -349,7 +349,7 @@ pub fn weibull(shape: f64, scale: f64) -> Weibull {
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::f_distribution;
+/// use aleator_distributions::f_distribution;
 ///
 /// let dist = f_distribution(5.0, 10.0);
 /// ```
@@ -374,7 +374,7 @@ pub fn f_distribution(df1: f64, df2: f64) -> FDistribution {
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::bernoulli;
+/// use aleator_distributions::bernoulli;
 ///
 /// // Fair coin
 /// let dist = bernoulli(0.5);
@@ -398,7 +398,7 @@ pub fn bernoulli(p: f64) -> Bernoulli {
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::categorical;
+/// use aleator_distributions::categorical;
 ///
 /// // Biased die
 /// let dist = categorical(&[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
@@ -423,7 +423,7 @@ pub fn categorical(weights: &[f64]) -> Categorical {
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::binomial;
+/// use aleator_distributions::binomial;
 ///
 /// // 10 coin flips with p=0.5
 /// let dist = binomial(10, 0.5);
@@ -447,7 +447,7 @@ pub fn binomial(n: u32, p: f64) -> Binomial {
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::geometric;
+/// use aleator_distributions::geometric;
 ///
 /// // Number of failures before first success with p=0.3
 /// let dist = geometric(0.3);
@@ -472,7 +472,7 @@ pub fn geometric(p: f64) -> Geometric {
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::discrete_uniform;
+/// use aleator_distributions::discrete_uniform;
 ///
 /// // Roll a six-sided die
 /// let dist = discrete_uniform(1, 6);
@@ -497,7 +497,7 @@ pub fn discrete_uniform(min: i32, max: i32) -> DiscreteUniform {
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::negative_binomial;
+/// use aleator_distributions::negative_binomial;
 ///
 /// // Number of failures before 5th success with p=0.3
 /// let dist = negative_binomial(5.0, 0.3);
@@ -515,7 +515,7 @@ pub fn negative_binomial(r: f64, p: f64) -> NegativeBinomial {
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::standard_normal;
+/// use aleator_distributions::standard_normal;
 ///
 /// let dist = standard_normal();
 /// ```
@@ -530,7 +530,7 @@ pub fn standard_normal() -> Normal {
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::standard_uniform;
+/// use aleator_distributions::standard_uniform;
 ///
 /// let dist = standard_uniform();
 /// ```
@@ -553,7 +553,7 @@ pub const fn standard_uniform() -> Uniform {
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::exponential;
+/// use aleator_distributions::exponential;
 ///
 /// // Mean = 1/2 = 0.5
 /// let dist = exponential(2.0);
@@ -569,7 +569,7 @@ pub fn exponential(rate: f64) -> Gamma {
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::fair_coin;
+/// use aleator_distributions::fair_coin;
 ///
 /// let dist = fair_coin();
 /// ```
@@ -594,7 +594,7 @@ pub fn fair_coin() -> Bernoulli {
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::uniform_categorical;
+/// use aleator_distributions::uniform_categorical;
 ///
 /// // Fair six-sided die
 /// let dist = uniform_categorical(6);

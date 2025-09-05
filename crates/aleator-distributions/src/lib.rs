@@ -32,10 +32,12 @@ pub use discrete::*;
 // Core traits and types
 mod error;
 mod info;
+mod params;
 mod traits;
 
 pub use error::DistributionError;
 pub use info::{DistributionInfo, type_ids};
+pub use params::DistributionParams;
 pub use traits::{DiscreteDistribution, Distribution};
 
 // Factory functions module

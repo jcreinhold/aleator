@@ -1,6 +1,6 @@
 #![allow(clippy::arithmetic_side_effects)]
 
-use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
+use crate::{Distribution, DistributionError, DistributionInfo, DistributionParams, type_ids};
 
 /// Discrete uniform distribution.
 ///
@@ -9,8 +9,8 @@ use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::{DiscreteUniform, Distribution};
-/// use aleator_core::sampling::new_rng;
+/// use aleator_distributions::{DiscreteUniform, Distribution};
+/// use aleator_distributions::sampling::new_rng;
 ///
 /// // Roll a six-sided die
 /// let die = DiscreteUniform::new(1, 6);
@@ -85,7 +85,25 @@ pub struct DiscreteUniformParams {
     pub max: i32,
 }
 
+impl DistributionParams for DiscreteUniformParams {
+    fn to_array(&self) -> [f64; 4] {
+        [f64::from(self.min), f64::from(self.max), 0.0, 0.0]
+    }
+
+    fn from_array(arr: [f64; 4]) -> Self {
+        Self {
+            min: arr[0] as i32,
+            max: arr[1] as i32,
+        }
+    }
+}
+
 impl DiscreteUniformParams {
+    /// Try to create new distribution parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `min > max`.
     pub fn try_new(min: i32, max: i32) -> Result<Self, DistributionError> {
         if min > max {
             return Err(DistributionError::InvalidParameter(format!(

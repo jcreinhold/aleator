@@ -1,4 +1,4 @@
-use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
+use crate::{Distribution, DistributionError, DistributionInfo, DistributionParams, type_ids};
 
 /// Half-Cauchy distribution.
 ///
@@ -9,8 +9,8 @@ use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::{HalfCauchy, Distribution};
-/// use aleator_core::sampling::new_rng;
+/// use aleator_distributions::{HalfCauchy, Distribution};
+/// use aleator_distributions::sampling::new_rng;
 ///
 /// let half_cauchy = HalfCauchy::new(1.0);
 ///
@@ -104,7 +104,22 @@ pub struct HalfCauchyParams {
     pub scale: f64,
 }
 
+impl DistributionParams for HalfCauchyParams {
+    fn to_array(&self) -> [f64; 4] {
+        [self.scale, 0.0, 0.0, 0.0]
+    }
+
+    fn from_array(arr: [f64; 4]) -> Self {
+        Self { scale: arr[0] }
+    }
+}
+
 impl HalfCauchyParams {
+    /// Try to create new distribution parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `scale <= 0`.
     pub fn try_new(scale: f64) -> Result<Self, DistributionError> {
         if scale <= 0.0 {
             return Err(DistributionError::InvalidParameter(format!(

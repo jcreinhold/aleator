@@ -1,4 +1,4 @@
-use crate::{Distribution, DistributionError, DistributionInfo};
+use crate::{Distribution, DistributionError, DistributionInfo, DistributionParams};
 use core::f64::consts::PI;
 
 /// Cauchy distribution.
@@ -9,8 +9,8 @@ use core::f64::consts::PI;
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::{Cauchy, Distribution};
-/// use aleator_core::sampling::new_rng;
+/// use aleator_distributions::{Cauchy, Distribution};
+/// use aleator_distributions::sampling::new_rng;
 ///
 /// let cauchy = Cauchy::new(0.0, 1.0);
 ///
@@ -73,7 +73,25 @@ pub struct CauchyParams {
     pub scale: f64,
 }
 
+impl DistributionParams for CauchyParams {
+    fn to_array(&self) -> [f64; 4] {
+        [self.location, self.scale, 0.0, 0.0]
+    }
+
+    fn from_array(arr: [f64; 4]) -> Self {
+        Self {
+            location: arr[0],
+            scale: arr[1],
+        }
+    }
+}
+
 impl CauchyParams {
+    /// Try to create new distribution parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `scale <= 0`.
     pub fn try_new(location: f64, scale: f64) -> Result<Self, DistributionError> {
         if scale <= 0.0 {
             return Err(DistributionError::InvalidParameter(format!(

@@ -1,6 +1,6 @@
 #![allow(clippy::arithmetic_side_effects)]
 
-use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
+use crate::{Distribution, DistributionError, DistributionInfo, DistributionParams, type_ids};
 
 /// Categorical distribution (discrete choice).
 ///
@@ -10,8 +10,8 @@ use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::{Categorical, Distribution};
-/// use aleator_core::sampling::new_rng;
+/// use aleator_distributions::{Categorical, Distribution};
+/// use aleator_distributions::sampling::new_rng;
 ///
 /// // Biased die: 1=10%, 2=20%, 3=30%, 4=10%, 5=10%, 6=20%
 /// let die = Categorical::new(&[0.1, 0.2, 0.3, 0.1, 0.1, 0.2]);
@@ -156,7 +156,24 @@ pub struct CategoricalParams {
     pub num_categories: usize,
 }
 
+impl DistributionParams for CategoricalParams {
+    fn to_array(&self) -> [f64; 4] {
+        [self.num_categories as f64, 0.0, 0.0, 0.0]
+    }
+
+    fn from_array(arr: [f64; 4]) -> Self {
+        Self {
+            num_categories: arr[0] as usize,
+        }
+    }
+}
+
 impl CategoricalParams {
+    /// Try to create new distribution parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `num_categories == 0`.
     pub fn try_new(weights: &[f64]) -> Result<Self, DistributionError> {
         if weights.is_empty() {
             return Err(DistributionError::InvalidParameter(

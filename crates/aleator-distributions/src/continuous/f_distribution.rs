@@ -1,5 +1,5 @@
 use super::ChiSquare;
-use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
+use crate::{Distribution, DistributionError, DistributionInfo, DistributionParams, type_ids};
 use aleator_math::log_gamma;
 
 /// F-distribution.
@@ -10,8 +10,8 @@ use aleator_math::log_gamma;
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::{FDistribution, Distribution};
-/// use aleator_core::sampling::new_rng;
+/// use aleator_distributions::{FDistribution, Distribution};
+/// use aleator_distributions::sampling::new_rng;
 ///
 /// let f_dist = FDistribution::new(5.0, 10.0);
 ///
@@ -100,7 +100,25 @@ pub struct FDistributionParams {
     pub df2: f64,
 }
 
+impl DistributionParams for FDistributionParams {
+    fn to_array(&self) -> [f64; 4] {
+        [self.df1, self.df2, 0.0, 0.0]
+    }
+
+    fn from_array(arr: [f64; 4]) -> Self {
+        Self {
+            df1: arr[0],
+            df2: arr[1],
+        }
+    }
+}
+
 impl FDistributionParams {
+    /// Try to create new distribution parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `df1 <= 0` or `df2 <= 0`.
     pub fn try_new(df1: f64, df2: f64) -> Result<Self, DistributionError> {
         if df1 <= 0.0 {
             return Err(DistributionError::InvalidParameter(format!(

@@ -1,4 +1,4 @@
-use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
+use crate::{Distribution, DistributionError, DistributionInfo, DistributionParams, type_ids};
 
 /// Weibull distribution.
 ///
@@ -8,8 +8,8 @@ use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::{Weibull, Distribution};
-/// use aleator_core::sampling::new_rng;
+/// use aleator_distributions::{Weibull, Distribution};
+/// use aleator_distributions::sampling::new_rng;
 ///
 /// let weibull = Weibull::new(2.0, 1.0);
 ///
@@ -77,7 +77,25 @@ pub struct WeibullParams {
     pub scale: f64,
 }
 
+impl DistributionParams for WeibullParams {
+    fn to_array(&self) -> [f64; 4] {
+        [self.shape, self.scale, 0.0, 0.0]
+    }
+
+    fn from_array(arr: [f64; 4]) -> Self {
+        Self {
+            shape: arr[0],
+            scale: arr[1],
+        }
+    }
+}
+
 impl WeibullParams {
+    /// Try to create new distribution parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `shape <= 0` or `scale <= 0`.
     pub fn try_new(shape: f64, scale: f64) -> Result<Self, DistributionError> {
         if shape <= 0.0 {
             return Err(DistributionError::InvalidParameter(format!(

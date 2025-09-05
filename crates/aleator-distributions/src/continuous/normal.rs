@@ -1,4 +1,4 @@
-use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
+use crate::{Distribution, DistributionError, DistributionInfo, DistributionParams, type_ids};
 use core::f64::consts::PI;
 
 /// Normal (Gaussian) distribution.
@@ -91,7 +91,25 @@ pub struct NormalParams {
     pub std: f64,
 }
 
+impl DistributionParams for NormalParams {
+    fn to_array(&self) -> [f64; 4] {
+        [self.mean, self.std, 0.0, 0.0]
+    }
+
+    fn from_array(arr: [f64; 4]) -> Self {
+        Self {
+            mean: arr[0],
+            std: arr[1],
+        }
+    }
+}
+
 impl NormalParams {
+    /// Try to create new distribution parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `sigma <= 0`.
     pub fn try_new(mean: f64, std: f64) -> Result<Self, DistributionError> {
         if std <= 0.0 {
             return Err(DistributionError::InvalidParameter(format!(

@@ -1,4 +1,4 @@
-use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
+use crate::{Distribution, DistributionError, DistributionInfo, DistributionParams, type_ids};
 
 /// Negative Binomial distribution.
 ///
@@ -9,8 +9,8 @@ use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::{NegativeBinomial, Distribution};
-/// use aleator_core::sampling::new_rng;
+/// use aleator_distributions::{NegativeBinomial, Distribution};
+/// use aleator_distributions::sampling::new_rng;
 ///
 /// // Number of failures before 5th success with p=0.3
 /// let nb = NegativeBinomial::new(5.0, 0.3);
@@ -90,7 +90,22 @@ pub struct NegativeBinomialParams {
     pub p: f64,
 }
 
+impl DistributionParams for NegativeBinomialParams {
+    fn to_array(&self) -> [f64; 4] {
+        [self.r, self.p, 0.0, 0.0]
+    }
+
+    fn from_array(arr: [f64; 4]) -> Self {
+        Self { r: arr[0], p: arr[1] }
+    }
+}
+
 impl NegativeBinomialParams {
+    /// Try to create new distribution parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `r <= 0` or `p` is not in the range (0, 1].
     pub fn try_new(r: f64, p: f64) -> Result<Self, DistributionError> {
         if r <= 0.0 {
             return Err(DistributionError::InvalidParameter(format!(

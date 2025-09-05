@@ -1,6 +1,6 @@
 #![allow(clippy::arithmetic_side_effects)]
 
-use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
+use crate::{Distribution, DistributionError, DistributionInfo, DistributionParams, type_ids};
 use aleator_math::log_gamma;
 
 /// Binomial distribution.
@@ -11,8 +11,8 @@ use aleator_math::log_gamma;
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::{Binomial, Distribution};
-/// use aleator_core::sampling::new_rng;
+/// use aleator_distributions::{Binomial, Distribution};
+/// use aleator_distributions::sampling::new_rng;
 ///
 /// // 10 coin flips with p=0.5
 /// let binomial = Binomial::new(10, 0.5);
@@ -87,7 +87,25 @@ pub struct BinomialParams {
     pub p: f64,
 }
 
+impl DistributionParams for BinomialParams {
+    fn to_array(&self) -> [f64; 4] {
+        [f64::from(self.n), self.p, 0.0, 0.0]
+    }
+
+    fn from_array(arr: [f64; 4]) -> Self {
+        Self {
+            n: arr[0] as u32,
+            p: arr[1],
+        }
+    }
+}
+
 impl BinomialParams {
+    /// Try to create new distribution parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `n == 0` or `p` is not in the range [0, 1].
     pub fn try_new(n: u32, p: f64) -> Result<Self, DistributionError> {
         if !(0.0..=1.0).contains(&p) {
             return Err(DistributionError::InvalidParameter(format!(

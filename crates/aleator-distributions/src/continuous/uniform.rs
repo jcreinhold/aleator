@@ -1,4 +1,4 @@
-use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
+use crate::{Distribution, DistributionError, DistributionInfo, DistributionParams, type_ids};
 
 /// Uniform distribution over [min, max).
 ///
@@ -7,8 +7,8 @@ use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::{Uniform, Distribution};
-/// use aleator_core::sampling::new_rng;
+/// use aleator_distributions::{Uniform, Distribution};
+/// use aleator_distributions::sampling::new_rng;
 ///
 /// let uniform = Uniform::new(0.0, 1.0);
 /// let mut rng = new_rng();
@@ -89,7 +89,25 @@ pub struct UniformParams {
     pub max: f64,
 }
 
+impl DistributionParams for UniformParams {
+    fn to_array(&self) -> [f64; 4] {
+        [self.min, self.max, 0.0, 0.0]
+    }
+
+    fn from_array(arr: [f64; 4]) -> Self {
+        Self {
+            min: arr[0],
+            max: arr[1],
+        }
+    }
+}
+
 impl UniformParams {
+    /// Try to create new distribution parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `min >= max`.
     pub fn try_new(min: f64, max: f64) -> Result<Self, DistributionError> {
         if min >= max {
             return Err(DistributionError::InvalidParameter(format!(

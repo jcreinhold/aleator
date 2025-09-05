@@ -1,6 +1,6 @@
 #![allow(clippy::arithmetic_side_effects)]
 
-use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
+use crate::{Distribution, DistributionError, DistributionInfo, DistributionParams, type_ids};
 
 /// Bernoulli distribution (coin flip).
 ///
@@ -10,8 +10,8 @@ use crate::{Distribution, DistributionError, DistributionInfo, type_ids};
 /// # Examples
 ///
 /// ```rust
-/// use aleator_core::distributions::{Bernoulli, Distribution};
-/// use aleator_core::sampling::new_rng;
+/// use aleator_distributions::{Bernoulli, Distribution};
+/// use aleator_distributions::sampling::new_rng;
 ///
 /// // Fair coin
 /// let fair_coin = Bernoulli::new(0.5);
@@ -117,7 +117,22 @@ pub struct BernoulliParams {
     pub p: f64,
 }
 
+impl DistributionParams for BernoulliParams {
+    fn to_array(&self) -> [f64; 4] {
+        [self.p, 0.0, 0.0, 0.0]
+    }
+
+    fn from_array(arr: [f64; 4]) -> Self {
+        Self { p: arr[0] }
+    }
+}
+
 impl BernoulliParams {
+    /// Try to create new distribution parameters.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `p` is not in the range [0, 1].
     pub fn try_new(p: f64) -> Result<Self, DistributionError> {
         if !(0.0..=1.0).contains(&p) {
             return Err(DistributionError::InvalidParameter(format!(
