@@ -150,9 +150,6 @@ fastrand = "2.3"
 # Fast (not cryptographically secure) and lightweight hashmap
 fxhash = "0.2"
 
-# Numeric traits for generic mathematical operations
-num-traits = "0.2"
-
 # Development dependencies
 approx = "0.5"
 criterion = { version = "0.7", features = ["html_reports"] }

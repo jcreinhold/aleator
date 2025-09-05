@@ -19,7 +19,6 @@ aleator-distributions = { workspace = true }
 aleator-model = { workspace = true }
 fastrand = { workspace = true }
 fxhash = { workspace = true }
-num-traits = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 
