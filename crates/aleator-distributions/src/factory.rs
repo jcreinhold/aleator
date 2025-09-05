@@ -536,7 +536,7 @@ pub fn standard_normal() -> Normal {
 /// ```
 #[must_use]
 #[inline]
-pub fn standard_uniform() -> Uniform {
+pub const fn standard_uniform() -> Uniform {
     Uniform::standard()
 }
 

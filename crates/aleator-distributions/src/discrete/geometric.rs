@@ -89,7 +89,6 @@ impl GeometricParams {
 impl Distribution for Geometric {
     type Value = f64;
     type Params = GeometricParams;
-    type LogProb = f64;
 
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {

@@ -85,7 +85,6 @@ impl StudentTParams {
 impl Distribution for StudentT {
     type Value = f64;
     type Params = StudentTParams;
-    type LogProb = f64;
 
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {

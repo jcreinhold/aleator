@@ -23,9 +23,9 @@ pub use inverse_gamma::{InverseGamma, InverseGammaParams};
 pub use laplace::{Laplace, LaplaceParams};
 pub use log_normal::{LogNormal, LogNormalParams};
 pub use logistic::{Logistic, LogisticParams};
-pub use normal::Normal;
+pub use normal::{Normal, NormalParams};
 pub use student_t::{StudentT, StudentTParams};
-pub use uniform::Uniform;
+pub use uniform::{Uniform, UniformParams};
 pub use weibull::{Weibull, WeibullParams};
 
 #[cfg(test)]
@@ -37,7 +37,7 @@ mod tests {
 
     #[test]
     fn test_normal_standard() {
-        let dist = Normal::<f64>::standard();
+        let dist = Normal::standard();
         assert!((dist.mean() - 0.0).abs() < f64::EPSILON);
         assert!((dist.std() - 1.0).abs() < f64::EPSILON);
 
@@ -53,7 +53,7 @@ mod tests {
 
     #[test]
     fn test_uniform_standard() {
-        let dist = Uniform::<f64>::standard();
+        let dist = Uniform::standard();
         assert!((dist.min() - 0.0).abs() < f64::EPSILON);
         assert!((dist.max() - 1.0).abs() < f64::EPSILON);
 
@@ -74,7 +74,7 @@ mod tests {
 
     #[test]
     fn test_beta_uniform() {
-        let dist = Beta::<f64>::uniform();
+        let dist = Beta::uniform();
         assert!((dist.alpha() - 1.0).abs() < f64::EPSILON);
         assert!((dist.beta() - 1.0).abs() < f64::EPSILON);
 
@@ -87,7 +87,7 @@ mod tests {
 
     #[test]
     fn test_gamma_exponential() {
-        let dist = Gamma::<f64>::exponential(2.0);
+        let dist = Gamma::exponential(2.0);
         assert!((dist.shape() - 1.0).abs() < f64::EPSILON);
         assert!((dist.rate() - 2.0).abs() < f64::EPSILON);
 

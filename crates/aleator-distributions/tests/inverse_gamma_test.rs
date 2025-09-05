@@ -230,7 +230,7 @@ fn test_inverse_gamma_dist_info() {
     let info = ig.dist_info().unwrap();
 
     assert_eq!(info.type_name, "InverseGamma");
-    assert_relative_eq!(info.parameters.shape, 2.5);
-    assert_relative_eq!(info.parameters.rate, 3.7);
+    assert_relative_eq!(info.parameters.rate, 2.5);
+    assert_relative_eq!(info.parameters.shape, 3.7);
     assert_eq!(ig.type_name(), "InverseGamma");
 }

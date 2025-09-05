@@ -178,7 +178,6 @@ impl CategoricalParams {
 impl Distribution for Categorical {
     type Value = f64;
     type Params = CategoricalParams;
-    type LogProb = f64;
 
     #[inline]
     fn sample(&self, rng: &mut fastrand::Rng) -> f64 {

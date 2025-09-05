@@ -5,7 +5,7 @@ pub mod discrete_uniform;
 pub mod geometric;
 pub mod negative_binomial;
 
-pub use bernoulli::Bernoulli;
+pub use bernoulli::{Bernoulli, BernoulliParams};
 pub use binomial::{Binomial, BinomialParams};
 pub use categorical::{Categorical, CategoricalParams};
 pub use discrete_uniform::{DiscreteUniform, DiscreteUniformParams};
@@ -21,7 +21,7 @@ mod tests {
 
     #[test]
     fn test_bernoulli_fair() {
-        let dist = Bernoulli::<f64>::fair();
+        let dist = Bernoulli::fair();
         assert!((dist.p() - 0.5).abs() < f64::EPSILON);
 
         let mut rng = new_rng();
@@ -40,8 +40,25 @@ mod tests {
     }
 
     #[test]
+    fn test_bernoulli_extreme() {
+        let always = Bernoulli::always();
+        let never = Bernoulli::never();
+        let mut rng = new_rng();
+
+        // Always should always return 1
+        for _ in 0..100 {
+            assert!((always.sample(&mut rng) - 1.0).abs() < f64::EPSILON);
+        }
+
+        // Never should always return 0
+        for _ in 0..100 {
+            assert!((never.sample(&mut rng) - 0.0).abs() < f64::EPSILON);
+        }
+    }
+
+    #[test]
     fn test_bernoulli_log_prob() {
-        let dist = Bernoulli::<f64>::new(0.7);
+        let dist = Bernoulli::new(0.7);
 
         // Log prob of success
         let log_p_1 = dist.log_prob(1.0);
