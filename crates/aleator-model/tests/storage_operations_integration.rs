@@ -16,7 +16,7 @@ use aleator_model::{Interventions, Randomness};
 /// Test Randomness mapping persistence and error handling
 #[test]
 fn test_randomness_mapping_operations() {
-    let mut randomness = Randomness::<f64>::new();
+    let mut randomness = Randomness::new();
 
     // Initially empty
     assert!(!randomness.contains("param"));
@@ -43,7 +43,7 @@ fn test_randomness_mapping_operations() {
 /// Test Interventions mapping operations
 #[test]
 fn test_interventions_mapping_operations() {
-    let mut interventions = Interventions::<f64>::new();
+    let mut interventions = Interventions::new();
 
     // Initially empty
     assert!(!interventions.contains("var"));
@@ -69,7 +69,7 @@ fn test_interventions_mapping_operations() {
 /// Test randomness forking for counterfactuals
 #[test]
 fn test_randomness_forking() {
-    let mut original = Randomness::<f64>::new();
+    let mut original = Randomness::new();
 
     // Set some values in original
     let addr1 = Address::encode(SiteType::Sample, 1, 0);
@@ -97,7 +97,7 @@ fn test_randomness_forking() {
 /// Test interventions clearing
 #[test]
 fn test_interventions_clearing() {
-    let mut interventions = Interventions::<f64>::new();
+    let mut interventions = Interventions::new();
 
     // Set multiple interventions
     interventions.set("var1", 1.0);
@@ -116,32 +116,10 @@ fn test_interventions_clearing() {
     assert!(!interventions.contains("var3"));
 }
 
-/// Test different float types work correctly
-#[test]
-fn test_different_float_types() {
-    // Test f32
-    let mut randomness_f32 = Randomness::<f32>::new();
-    let addr = Address::encode(SiteType::Sample, 1, 0);
-    let test_value_f32 = std::f32::consts::PI;
-    randomness_f32.set("test", addr, test_value_f32).unwrap();
-    assert_eq!(randomness_f32.get("test"), Some(test_value_f32));
-
-    // Test f64
-    let mut randomness_f64 = Randomness::<f64>::new();
-    let test_value_f64 = std::f64::consts::PI;
-    randomness_f64.set("test", addr, test_value_f64).unwrap();
-    assert_eq!(randomness_f64.get("test"), Some(test_value_f64));
-
-    // Interventions with f32
-    let mut interventions_f32 = Interventions::<f32>::new();
-    interventions_f32.set("test", 2.71_f32);
-    assert_eq!(interventions_f32.get("test"), Some(2.71_f32));
-}
-
 /// Test edge cases and error conditions
 #[test]
 fn test_edge_cases() {
-    let mut randomness = Randomness::<f64>::new();
+    let mut randomness = Randomness::new();
 
     // Test with special float values
     let addr_nan = Address::encode(SiteType::Sample, 1, 0);

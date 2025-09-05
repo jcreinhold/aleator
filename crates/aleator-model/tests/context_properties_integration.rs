@@ -15,13 +15,13 @@
 #![allow(clippy::unwrap_used)]
 
 use aleator_distributions::{Bernoulli, Normal};
-use aleator_model::{Context, Interventional, StandardContext};
+use aleator_model::{Context, ExecutionContext, Interventional, NoGradients};
 
 /// Test Property 1: Randomness Persistence
 /// Mathematical correspondence: Once R(ℓ) is set, it cannot be changed
 #[test]
 fn test_randomness_persistence() -> Result<(), Box<dyn std::error::Error>> {
-    let mut ctx = StandardContext::no_gradients();
+    let mut ctx = ExecutionContext::<NoGradients>::default();
 
     // Sample a value with a specific name
     let value1 = ctx.sample_named("persistent_param", &Normal::new(0.0, 1.0))?;
@@ -42,7 +42,7 @@ fn test_randomness_persistence() -> Result<(), Box<dyn std::error::Error>> {
 /// Mathematical correspondence: I(ℓ) overrides R(ℓ) when present
 #[test]
 fn test_intervention_priority() -> Result<(), Box<dyn std::error::Error>> {
-    let mut ctx = StandardContext::no_gradients();
+    let mut ctx = ExecutionContext::<NoGradients>::default();
 
     // First sample naturally
     let _natural_value = ctx.sample_named("test_var", &Normal::new(0.0, 1.0))?;
@@ -65,7 +65,7 @@ fn test_intervention_priority() -> Result<(), Box<dyn std::error::Error>> {
 /// Mathematical correspondence: P accumulates correctly through operations
 #[test]
 fn test_probability_factorization() -> Result<(), Box<dyn std::error::Error>> {
-    let mut ctx = StandardContext::no_gradients();
+    let mut ctx = ExecutionContext::<NoGradients>::default();
 
     let initial_log_prob = ctx.log_probability();
     assert_eq!(initial_log_prob, 0.0, "Initial log probability should be zero");
@@ -94,7 +94,7 @@ fn test_probability_factorization() -> Result<(), Box<dyn std::error::Error>> {
 fn test_gradient_computability() -> Result<(), Box<dyn std::error::Error>> {
     use aleator_model::Gradients;
 
-    let mut ctx = StandardContext::no_gradients();
+    let mut ctx = ExecutionContext::<NoGradients>::default();
 
     // Sample some values
     ctx.sample_named("grad_var1", &Normal::new(0.0, 1.0))?;
@@ -112,7 +112,7 @@ fn test_gradient_computability() -> Result<(), Box<dyn std::error::Error>> {
 /// Mathematical correspondence: `fork_counterfactual` preserves R, resets I and P
 #[test]
 fn test_counterfactual_consistency() -> Result<(), Box<dyn std::error::Error>> {
-    let mut ctx = StandardContext::no_gradients();
+    let mut ctx = ExecutionContext::<NoGradients>::default();
 
     // Sample values and observe data in original context
     let original_value = ctx.sample_named("shared_var", &Normal::new(0.0, 1.0))?;
@@ -151,7 +151,7 @@ fn test_counterfactual_consistency() -> Result<(), Box<dyn std::error::Error>> {
 /// Test interaction between sampling and interventions
 #[test]
 fn test_sample_intervention_interaction() -> Result<(), Box<dyn std::error::Error>> {
-    let mut ctx = StandardContext::no_gradients();
+    let mut ctx = ExecutionContext::<NoGradients>::default();
 
     // Set intervention before sampling
     let intervened_value = std::f64::consts::PI;
@@ -173,7 +173,7 @@ fn test_sample_intervention_interaction() -> Result<(), Box<dyn std::error::Erro
 /// Test that discrete distributions work with float constraint
 #[test]
 fn test_discrete_as_floats() -> Result<(), Box<dyn std::error::Error>> {
-    let mut ctx = StandardContext::no_gradients();
+    let mut ctx = ExecutionContext::<NoGradients>::default();
 
     // Sample from Bernoulli (discrete) - should give 0.0 or 1.0
     let coin = ctx.sample_named("coin_flip", &Bernoulli::new(0.5))?;
@@ -195,7 +195,7 @@ fn test_discrete_as_floats() -> Result<(), Box<dyn std::error::Error>> {
 /// Test complex counterfactual scenario
 #[test]
 fn test_complex_counterfactual() -> Result<(), Box<dyn std::error::Error>> {
-    let mut ctx = StandardContext::no_gradients();
+    let mut ctx = ExecutionContext::<NoGradients>::default();
 
     // Create a simple causal model: treatment -> outcome
     let treatment = ctx.sample_named("treatment", &Bernoulli::new(0.3))?; // 30% treatment rate

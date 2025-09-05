@@ -11,7 +11,7 @@
 //! directly to the mathematical framework:
 //!
 //! - **R**: `Name → Float` - Persistent randomness mapping
-//! - **I**: `Name ⇀ Float` - Interventions mapping (partial function)  
+//! - **I**: `Name ⇀ Float` - Interventions mapping (partial function)
 //! - **P**: `(R, I) → ℝ` - Probability density function
 //! - **G**: `(R, I, Name) → ℝ` - Gradient mapping (optional)
 //!
@@ -23,11 +23,11 @@
 //! This implementation embraces three key design principles:
 //!
 //! ## Float-Only Values
-//! All random variables are constrained to float types (f32, f64), eliminating
+//! All random variables are constrained to float types (f64 specifically), eliminating
 //! the complexity of type erasure while maintaining full expressiveness. Even
 //! discrete outcomes work naturally: booleans as 0.0/1.0, categorical as indices.
 //!
-//! ## Dual-Access Pattern  
+//! ## Dual-Access Pattern
 //! Values are accessible both by semantic name (for mathematical operations)
 //! and by address (for performance-critical MCMC replay). This enables both
 //! correctness and efficiency without compromise.
@@ -48,10 +48,10 @@
 //!       ▼                          ▼
 //! ┌─────────────────────────────────────────┐
 //! │           ExecutionContext              │
-//! │  ┌─────────────┐  ┌─────────────────┐  │
-//! │  │ Randomness  │  │  Interventions  │  │
-//! │  │     (R)     │  │       (I)       │  │
-//! │  └─────────────┘  └─────────────────┘  │
+//! │  ┌─────────────┐  ┌─────────────────┐   │
+//! │  │ Randomness  │  │  Interventions  │   │
+//! │  │     (R)     │  │       (I)       │   │
+//! │  └─────────────┘  └─────────────────┘   │
 //! │  ┌─────────────────────────────────────┐│
 //! │  │     Address System (Performance)    ││
 //! │  └─────────────────────────────────────┘│
@@ -146,7 +146,7 @@
 //! The implementation is designed for high-performance inference:
 //!
 //! - **Zero-cost gradients**: When disabled, gradient infrastructure has no runtime overhead
-//! - **Efficient replay**: Address-based storage enables fast MCMC chain execution  
+//! - **Efficient replay**: Address-based storage enables fast MCMC chain execution
 //! - **Cache-friendly**: Data structures optimized for common access patterns
 //! - **Minimal allocations**: Float-only values avoid boxing and dynamic dispatch
 //!
@@ -167,7 +167,7 @@ pub mod storage;
 pub mod traits;
 
 // Re-export core types for ergonomic API
-pub use execution::{CompactContext, ExecutionContext, StandardContext};
+pub use execution::ExecutionContext;
 pub use extensions::{Gradients, Interventional};
 pub use gradient::NoGradients;
 pub use storage::{Interventions, Randomness};
@@ -180,7 +180,7 @@ mod tests {
 
     #[test]
     fn test_basic_sampling() -> Result<(), Box<dyn std::error::Error>> {
-        let mut ctx = StandardContext::no_gradients();
+        let mut ctx = ExecutionContext::<NoGradients>::default();
 
         // Sample a value
         let value = ctx.sample_named("test", &Normal::new(0.0, 1.0))?;
@@ -196,7 +196,7 @@ mod tests {
 
     #[test]
     fn test_randomness_persistence() -> Result<(), Box<dyn std::error::Error>> {
-        let mut ctx = StandardContext::no_gradients();
+        let mut ctx = ExecutionContext::<NoGradients>::default();
 
         // Sample twice with the same name - should get the same value
         let value1 = ctx.sample_named("persistent", &Normal::new(0.0, 1.0))?;
@@ -212,7 +212,7 @@ mod tests {
 
     #[test]
     fn test_intervention_priority() -> Result<(), Box<dyn std::error::Error>> {
-        let mut ctx = StandardContext::no_gradients();
+        let mut ctx = ExecutionContext::<NoGradients>::default();
 
         // First, sample naturally
         let _natural = ctx.sample_named("var", &Normal::new(0.0, 1.0))?;
@@ -228,7 +228,7 @@ mod tests {
 
     #[test]
     fn test_counterfactual_forking() -> Result<(), Box<dyn std::error::Error>> {
-        let mut ctx = StandardContext::no_gradients();
+        let mut ctx = ExecutionContext::<NoGradients>::default();
 
         // Sample in original context
         let original_value = ctx.sample_named("shared", &Normal::new(0.0, 1.0))?;
@@ -250,7 +250,7 @@ mod tests {
 
     #[test]
     fn test_observation_updates_probability() -> Result<(), Box<dyn std::error::Error>> {
-        let mut ctx = StandardContext::no_gradients();
+        let mut ctx = ExecutionContext::<NoGradients>::default();
 
         let prob_before = ctx.log_probability();
 
@@ -271,7 +271,7 @@ mod tests {
 
     #[test]
     fn test_discrete_as_floats() -> Result<(), Box<dyn std::error::Error>> {
-        let mut ctx = StandardContext::no_gradients();
+        let mut ctx = ExecutionContext::<NoGradients>::default();
 
         // Sample boolean as float
         let coin = ctx.sample_named("coin", &Bernoulli::new(0.5))?;

@@ -5,7 +5,6 @@
 //! from the semantic requirements that are not needed by all users.
 
 use fxhash::FxHashMap;
-use num_traits::Float;
 
 /// Extension trait for Pearl's do-operator and counterfactual inference.
 ///
@@ -17,10 +16,7 @@ use num_traits::Float;
 /// probabilistic programs need counterfactual reasoning. Forward sampling
 /// and basic MCMC can work with just the core Context trait, while causal
 /// inference applications require these additional capabilities.
-pub trait Interventional<F>
-where
-    F: Float + Send + Sync + 'static,
-{
+pub trait Interventional {
     /// Apply intervention: I(name) = value.
     ///
     /// Mathematical correspondence: Pearl's do-operator do(name = value).
@@ -30,7 +26,7 @@ where
     /// Design rationale: Interventions are the mechanism by which we create
     /// counterfactual worlds. By setting I(name) = value, subsequent calls
     /// to `sample_named(name`, _) will return value instead of sampling.
-    fn intervene(&mut self, name: &'static str, value: F);
+    fn intervene(&mut self, name: &'static str, value: f64);
 
     /// Create counterfactual context preserving R, resetting I and P.
     ///
@@ -40,7 +36,7 @@ where
     ///
     /// This is the core operation for the three-step counterfactual process:
     /// 1. Abduction: Use current context to constrain R
-    /// 2. Action: Fork and apply interventions  
+    /// 2. Action: Fork and apply interventions
     /// 3. Prediction: Execute query in counterfactual context
     #[must_use]
     fn fork_counterfactual(&self) -> Self;
@@ -75,10 +71,7 @@ where
 /// only needed by specific inference algorithms (NUTS, variational inference).
 /// Discrete models and gradient-free algorithms don't need gradient access,
 /// so this avoids cluttering the core Context interface.
-pub trait Gradients<F>
-where
-    F: Float + Send + Sync + 'static,
-{
+pub trait Gradients {
     /// Get gradient for specific parameter.
     ///
     /// Mathematical correspondence: Evaluate G(R, I, name).
@@ -87,10 +80,10 @@ where
     ///
     /// Returns zero if:
     /// - name ∉ dom(R) (never sampled)
-    /// - name ∈ dom(I) (intervened, gradient is zero)  
+    /// - name ∈ dom(I) (intervened, gradient is zero)
     /// - R(name) is discrete (gradient undefined)
     /// - Gradient capability is disabled
-    fn gradient(&self, name: &'static str) -> F;
+    fn gradient(&self, name: &'static str) -> f64;
 
     /// Get all non-zero gradients.
     ///
@@ -100,5 +93,5 @@ where
     /// This returns the gradient vector needed for algorithms like
     /// Hamiltonian Monte Carlo that require the full gradient of the
     /// log probability with respect to all continuous parameters.
-    fn all_gradients(&self) -> FxHashMap<&'static str, F>;
+    fn all_gradients(&self) -> FxHashMap<&'static str, f64>;
 }

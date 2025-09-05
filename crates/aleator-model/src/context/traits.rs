@@ -7,13 +7,12 @@
 use crate::ContextError;
 use aleator_distributions::Distribution;
 use fxhash::FxHashMap;
-use num_traits::Float;
 
 /// Context trait for probabilistic programming with float-constrained values.
 ///
 /// Mathematical correspondence: Implements the R/I/P/G framework where:
 /// - R: Name → Float (persistent randomness mapping)
-/// - I: Name ⇀ Float (intervention mapping - partial function)  
+/// - I: Name ⇀ Float (intervention mapping - partial function)
 /// - P: (R, I) → ℝ (probability density function)
 /// - G: (R, I, Name) → ℝ (gradient mapping - optional)
 ///
@@ -22,9 +21,6 @@ use num_traits::Float;
 /// expressiveness. Even discrete outcomes (0.0/1.0 for boolean, indices
 /// as floats for categorical) work naturally with float operations.
 pub trait Context {
-    /// Float type for all values (f32, f64, etc.)
-    type Float: Float + Send + Sync + 'static;
-
     /// Sample from distribution with automatic addressing.
     ///
     /// Mathematical correspondence: Basic sample operation from R mapping.
@@ -37,9 +33,9 @@ pub trait Context {
     /// # Errors
     /// Returns [`ContextError`] if distribution parameters are invalid or
     /// sampling fails due to numerical issues.
-    fn sample<D>(&mut self, distribution: &D) -> Result<Self::Float, ContextError>
+    fn sample<D>(&mut self, distribution: &D) -> Result<f64, ContextError>
     where
-        D: Distribution<Value = Self::Float>;
+        D: Distribution<Value = f64>;
 
     /// Sample with explicit semantic name.
     ///
@@ -54,9 +50,9 @@ pub trait Context {
     /// # Errors
     /// Returns [`ContextError`] if distribution parameters are invalid,
     /// randomness persistence is violated, or sampling fails.
-    fn sample_named<D>(&mut self, name: &'static str, distribution: &D) -> Result<Self::Float, ContextError>
+    fn sample_named<D>(&mut self, name: &'static str, distribution: &D) -> Result<f64, ContextError>
     where
-        D: Distribution<Value = Self::Float>;
+        D: Distribution<Value = f64>;
 
     /// Observe value from distribution.
     ///
@@ -70,9 +66,9 @@ pub trait Context {
     /// # Errors
     /// Returns [`ContextError`] if distribution parameters are invalid or
     /// likelihood computation fails due to numerical issues.
-    fn observe<D>(&mut self, distribution: &D, value: Self::Float) -> Result<(), ContextError>
+    fn observe<D>(&mut self, distribution: &D, value: f64) -> Result<(), ContextError>
     where
-        D: Distribution<Value = Self::Float>;
+        D: Distribution<Value = f64>;
 
     /// Add custom log probability factor.
     ///
@@ -83,14 +79,14 @@ pub trait Context {
     /// # Errors
     /// Returns [`ContextError`] if the log probability factor is invalid
     /// (e.g., NaN or would cause numerical instability).
-    fn factor(&mut self, log_prob: Self::Float) -> Result<(), ContextError>;
+    fn factor(&mut self, log_prob: f64) -> Result<(), ContextError>;
 
     /// Get accumulated log probability.
     ///
     /// Mathematical correspondence: Current value of P(R, I) from the
     /// mathematical framework. This represents the probability density
     /// of all sampling and observation operations performed so far.
-    fn log_probability(&self) -> Self::Float;
+    fn log_probability(&self) -> f64;
 }
 
 /// Abstract gradient computation capability.
@@ -102,10 +98,7 @@ pub trait Context {
 /// multiple valid implementation strategies (tape-based, dual numbers,
 /// symbolic differentiation). This allows choosing the appropriate strategy
 /// without affecting core semantics.
-pub trait GradientCapability<F>: Clone
-where
-    F: Float + Send + Sync + 'static,
-{
+pub trait GradientCapability: Clone {
     /// Record sampling operation for gradient computation.
     ///
     /// Mathematical correspondence: When R(name) ~ d, record the information
@@ -113,30 +106,30 @@ where
     ///
     /// Parameters:
     /// - `name`: Semantic identifier for the random variable
-    /// - `value`: Sampled value R(name)  
+    /// - `value`: Sampled value R(name)
     /// - `log_density`: log d.density(value) contribution to P
     /// - `log_density_grad`: ∂log d.density(value) / ∂value for chain rule
-    fn record_sample(&mut self, name: &'static str, value: F, log_density: F, log_density_grad: F);
+    fn record_sample(&mut self, name: &'static str, value: f64, log_density: f64, log_density_grad: f64);
 
     /// Record observation for gradient computation.
     ///
     /// Mathematical correspondence: When observe(e, d), record contribution
     /// to gradient through the likelihood term. More complex than sampling
     /// because observed values may depend on multiple random variables.
-    fn record_observation(&mut self, log_likelihood: F, gradient_contributions: Vec<(&'static str, F)>);
+    fn record_observation(&mut self, log_likelihood: f64, gradient_contributions: Vec<(&'static str, f64)>);
 
     /// Compute gradient for specific parameter.
     ///
     /// Mathematical correspondence: Evaluate G(R, I, name).
     /// Returns zero if name ∉ dom(R), name ∈ dom(I), or R(name) is discrete.
-    fn gradient(&self, name: &'static str) -> F;
+    fn gradient(&self, name: &'static str) -> f64;
 
     /// Get all non-zero gradients.
     ///
     /// Mathematical correspondence: Evaluate G(R, I, name) for all
     /// name ∈ dom(R). Returns the gradient vector needed for algorithms
     /// like Hamiltonian Monte Carlo.
-    fn all_gradients(&self) -> FxHashMap<&'static str, F>;
+    fn all_gradients(&self) -> FxHashMap<&'static str, f64>;
 
     /// Create fresh instance for counterfactuals.
     ///

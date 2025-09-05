@@ -49,12 +49,10 @@
 // Core modules organized by mathematical concepts
 pub mod context;
 pub mod error;
-pub mod macros;
 pub mod program;
 
 // Re-export core types for ergonomic API
 pub use context::{
-    CompactContext,     // f32 without gradients
     Context,            // Core trait
     ExecutionContext,   // Main implementation
     GradientCapability, // Gradient abstraction
@@ -63,7 +61,6 @@ pub use context::{
     Interventions,      // I mapping storage
     NoGradients,        // No-gradient implementation
     Randomness,         // R mapping storage
-    StandardContext,    // f64 without gradients
 };
 pub use error::ContextError;
 pub use program::Program;

@@ -6,7 +6,6 @@
 
 use aleator_address::Address;
 use fxhash::FxHashMap;
-use num_traits::Float;
 
 /// Persistent randomness storage implementing R: Name → Float.
 ///
@@ -18,7 +17,7 @@ use num_traits::Float;
 /// Design rationale: Uses dual storage strategy combining semantic names
 /// (for mathematical operations) with Address-based storage (for MCMC
 /// performance). This enables both correctness and efficiency.
-pub struct Randomness<F> {
+pub struct Randomness {
     /// Semantic name to Address mapping for mathematical operations
     ///
     /// This provides the semantic identity needed for counterfactual queries
@@ -29,13 +28,10 @@ pub struct Randomness<F> {
     ///
     /// MCMC algorithms benefit from address-based access patterns that
     /// avoid string hashing and enable efficient trace replay.
-    address_to_value: FxHashMap<Address, F>,
+    address_to_value: FxHashMap<Address, f64>,
 }
 
-impl<F> Randomness<F>
-where
-    F: Float + Send + Sync + 'static,
-{
+impl Randomness {
     /// Create empty randomness mapping.
     ///
     /// Mathematical correspondence: R = ∅ (empty function).
@@ -64,7 +60,7 @@ where
     ///
     /// Used primarily for mathematical operations that need semantic
     /// identity, such as counterfactual queries and result extraction.
-    pub fn get(&self, name: &'static str) -> Option<F> {
+    pub fn get(&self, name: &'static str) -> Option<f64> {
         self.name_to_address
             .get(name)
             .and_then(|&addr| self.address_to_value.get(&addr))
@@ -76,7 +72,7 @@ where
     /// Used by MCMC trace replay where address-based lookup provides
     /// better performance characteristics than name-based lookup.
     /// This is the "fast path" for inference algorithms.
-    pub fn get_by_address(&self, address: Address) -> Option<F> {
+    pub fn get_by_address(&self, address: Address) -> Option<f64> {
         self.address_to_value.get(&address).copied()
     }
 
@@ -92,7 +88,7 @@ where
     /// Returns error if randomness persistence is violated (Property 1).
     /// This indicates a programming error where the same semantic name
     /// is being used for multiple distinct random variables.
-    pub fn set(&mut self, name: &'static str, address: Address, value: F) -> Result<(), String> {
+    pub fn set(&mut self, name: &'static str, address: Address, value: f64) -> Result<(), String> {
         // Enforce Property 1: Randomness Persistence
         if self.name_to_address.contains_key(name) {
             return Err(format!(
@@ -113,7 +109,7 @@ where
     /// Used when replaying Address-based traces without semantic names.
     /// This is the path taken during MCMC chain execution where performance
     /// is critical and semantic identity is not needed.
-    pub fn set_by_address(&mut self, address: Address, value: F) {
+    pub fn set_by_address(&mut self, address: Address, value: f64) {
         self.address_to_value.insert(address, value);
     }
 
@@ -135,10 +131,7 @@ where
     }
 }
 
-impl<F> Default for Randomness<F>
-where
-    F: Float + Send + Sync + 'static,
-{
+impl Default for Randomness {
     fn default() -> Self {
         Self::new()
     }
@@ -153,18 +146,15 @@ where
 /// Design rationale: Interventions are simpler than randomness because they
 /// only need semantic identity - no address-based performance optimization
 /// is needed since interventions are typically sparse and not performance-critical.
-pub struct Interventions<F> {
+pub struct Interventions {
     /// Direct name to value mapping
     ///
     /// Simple storage since interventions are typically few and don't
     /// require the dual-access pattern needed for randomness.
-    overrides: FxHashMap<&'static str, F>,
+    overrides: FxHashMap<&'static str, f64>,
 }
 
-impl<F> Interventions<F>
-where
-    F: Float + Send + Sync + 'static,
-{
+impl Interventions {
     /// Create empty intervention set.
     ///
     /// Mathematical correspondence: I = ∅ (empty partial function).
@@ -190,7 +180,7 @@ where
     /// Mathematical correspondence: Evaluate I(name).
     /// Returns None if name ∉ dom(I), indicating this variable follows
     /// its natural distribution rather than being forced to a specific value.
-    pub fn get(&self, name: &'static str) -> Option<F> {
+    pub fn get(&self, name: &'static str) -> Option<f64> {
         self.overrides.get(name).copied()
     }
 
@@ -201,7 +191,7 @@ where
     /// Design rationale: Unlike randomness, interventions can be overwritten
     /// because counterfactual queries may need to explore different
     /// intervention scenarios. This flexibility is essential for causal reasoning.
-    pub fn set(&mut self, name: &'static str, value: F) {
+    pub fn set(&mut self, name: &'static str, value: f64) {
         self.overrides.insert(name, value);
     }
 
@@ -223,10 +213,7 @@ where
     }
 }
 
-impl<F> Default for Interventions<F>
-where
-    F: Float + Send + Sync + 'static,
-{
+impl Default for Interventions {
     fn default() -> Self {
         Self::new()
     }

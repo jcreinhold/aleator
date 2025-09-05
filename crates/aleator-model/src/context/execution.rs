@@ -5,27 +5,13 @@
 
 use super::{
     extensions::{Gradients, Interventional},
-    gradient::NoGradients,
     storage::{Interventions, Randomness},
     traits::{Context, GradientCapability},
 };
-use crate::ContextError;
+use crate::{ContextError, NoGradients};
 use aleator_address::{AddressCounter, SiteType};
 use aleator_distributions::Distribution;
 use fxhash::FxHashMap;
-use num_traits::Float;
-
-/// Standard f64-based context without gradients for common use cases.
-///
-/// This type alias provides a convenient way to create contexts for
-/// MCMC, SMC, and forward sampling that don't require gradient computation.
-pub type StandardContext = ExecutionContext<f64, NoGradients<f64>>;
-
-/// Compact f32-based context for memory-constrained environments.
-///
-/// Useful for applications where memory usage is critical and the
-/// reduced precision of f32 is acceptable for the specific use case.
-pub type CompactContext = ExecutionContext<f32, NoGradients<f32>>;
 
 /// Execution context implementing the complete R/I/P/G mathematical framework.
 ///
@@ -40,30 +26,29 @@ pub type CompactContext = ExecutionContext<f32, NoGradients<f32>>;
 /// all capabilities needed for sophisticated probabilistic programming.
 /// The generic parameters allow specialization for different float types
 /// and gradient strategies while maintaining a unified interface.
-pub struct ExecutionContext<F, G>
+pub struct ExecutionContext<G>
 where
-    F: Float + Send + Sync + 'static,
-    G: GradientCapability<F>,
+    G: GradientCapability,
 {
     /// R: Persistent randomness mapping (Name → Float via Address)
     ///
     /// Implements Property 1 (Randomness Persistence) by maintaining
     /// stable mappings from semantic names to sampled values throughout
     /// the execution context lifetime.
-    randomness: Randomness<F>,
+    randomness: Randomness,
 
     /// I: Interventions mapping (Name ⇀ Float)
     ///
     /// Implements Property 2 (Intervention Priority) by overriding
     /// natural randomness with forced values from Pearl's do-operator.
-    interventions: Interventions<F>,
+    interventions: Interventions,
 
     /// P: Accumulated log probability
     ///
     /// Implements Property 3 (Probability Factorization) by accumulating
     /// log densities from sampling operations and log likelihoods from
     /// observations. Uses log space for numerical stability.
-    log_prob: F,
+    log_prob: f64,
 
     /// G: Optional gradient capability
     ///
@@ -84,10 +69,9 @@ where
     rng: fastrand::Rng,
 }
 
-impl<F, G> ExecutionContext<F, G>
+impl<G> ExecutionContext<G>
 where
-    F: Float + Send + Sync + 'static,
-    G: GradientCapability<F>,
+    G: GradientCapability,
 {
     /// Create context with explicit gradient capability.
     ///
@@ -100,13 +84,38 @@ where
         Self {
             randomness: Randomness::new(),
             interventions: Interventions::new(),
-            log_prob: F::zero(),
+            log_prob: 0.0f64,
             gradients: Some(gradient_capability),
             address_counter: AddressCounter::new(),
             rng: fastrand::Rng::new(),
         }
     }
 
+    /// Get value by semantic name for result extraction.
+    ///
+    /// This method respects Property 2 (Intervention Priority) by checking
+    /// interventions before randomness, ensuring consistent behavior with
+    /// the `sample_named` method.
+    ///
+    /// Design rationale: Provides access to final variable values after
+    /// program execution, useful for extracting results and debugging.
+    pub fn get_value(&self, name: &'static str) -> Option<f64> {
+        // Check interventions first (Property 2: Intervention Priority)
+        if let Some(value) = self.interventions.get(name) {
+            return Some(value);
+        }
+
+        // Check randomness second
+        self.randomness.get(name)
+    }
+
+    /// Set the random number generator.
+    pub fn set_rng(&mut self, rng: fastrand::Rng) {
+        self.rng = rng;
+    }
+}
+
+impl ExecutionContext<NoGradients> {
     /// Create gradient-free context.
     ///
     /// Mathematical correspondence: σ₀ = (∅, ∅, 0, ∅) with no gradient
@@ -114,11 +123,11 @@ where
     ///
     /// This is the most efficient option for discrete models and algorithms
     /// that don't need gradients (Metropolis-Hastings, SMC, forward sampling).
-    pub fn no_gradients() -> ExecutionContext<F, NoGradients<F>> {
-        ExecutionContext {
+    pub fn no_gradients() -> Self {
+        Self {
             randomness: Randomness::new(),
             interventions: Interventions::new(),
-            log_prob: F::zero(),
+            log_prob: 0.0f64,
             gradients: None,
             address_counter: AddressCounter::new(),
             rng: fastrand::Rng::new(),
@@ -132,56 +141,34 @@ where
     ///
     /// This is useful for reproducible forward sampling, testing, and
     /// debugging probabilistic programs.
-    pub fn with_seed(seed: u64) -> ExecutionContext<F, NoGradients<F>> {
-        ExecutionContext {
+    pub fn with_seed(seed: u64) -> Self {
+        Self {
             randomness: Randomness::new(),
             interventions: Interventions::new(),
-            log_prob: F::zero(),
+            log_prob: 0.0f64,
             gradients: None,
             address_counter: AddressCounter::new(),
             rng: fastrand::Rng::with_seed(seed),
         }
     }
-
-    /// Get value by semantic name for result extraction.
-    ///
-    /// This method respects Property 2 (Intervention Priority) by checking
-    /// interventions before randomness, ensuring consistent behavior with
-    /// the `sample_named` method.
-    ///
-    /// Design rationale: Provides access to final variable values after
-    /// program execution, useful for extracting results and debugging.
-    pub fn get_value(&self, name: &'static str) -> Option<F> {
-        // Check interventions first (Property 2: Intervention Priority)
-        if let Some(value) = self.interventions.get(name) {
-            return Some(value);
-        }
-
-        // Check randomness second
-        self.randomness.get(name)
-    }
 }
 
-impl<F, G> Default for ExecutionContext<F, G>
+impl<G> Default for ExecutionContext<G>
 where
-    F: Float + Send + Sync + 'static,
-    G: GradientCapability<F> + Default,
+    G: GradientCapability + Default,
 {
     fn default() -> Self {
         Self::with_gradients(G::default())
     }
 }
 
-impl<F, G> Context for ExecutionContext<F, G>
+impl<G> Context for ExecutionContext<G>
 where
-    F: Float + Send + Sync + 'static,
-    G: GradientCapability<F>,
+    G: GradientCapability,
 {
-    type Float = F;
-
-    fn sample<D>(&mut self, distribution: &D) -> Result<F, ContextError>
+    fn sample<D>(&mut self, distribution: &D) -> Result<f64, ContextError>
     where
-        D: Distribution<Value = F>,
+        D: Distribution<Value = f64>,
     {
         // Get distribution type information for address generation
         let type_id = distribution
@@ -206,19 +193,18 @@ where
 
         // Update probability (Property 3: Probability Factorization)
         let log_density = distribution.log_prob(value);
-        let log_density_f = F::from(log_density).unwrap_or_else(|| F::zero());
         #[allow(clippy::arithmetic_side_effects)]
         // Log probabilities are mathematically bounded for valid distributions
         {
-            self.log_prob = self.log_prob + log_density_f;
+            self.log_prob += log_density;
         }
 
         Ok(value)
     }
 
-    fn sample_named<D>(&mut self, name: &'static str, distribution: &D) -> Result<F, ContextError>
+    fn sample_named<D>(&mut self, name: &'static str, distribution: &D) -> Result<f64, ContextError>
     where
-        D: Distribution<Value = F>,
+        D: Distribution<Value = f64>,
     {
         // Step 1: Check intervention first (Property 2: Intervention Priority)
         // Mathematical correspondence: ℓ ∈ dom(I) ⇒ return I(ℓ)
@@ -250,72 +236,69 @@ where
 
         // Update probability (Property 3: Probability Factorization)
         let log_density = distribution.log_prob(value);
-        let log_density_f = F::from(log_density).unwrap_or_else(|| F::zero());
         #[allow(clippy::arithmetic_side_effects)]
         // Log probabilities are mathematically bounded for valid distributions
         {
-            self.log_prob = self.log_prob + log_density_f;
+            self.log_prob += log_density;
         }
 
         // Record for gradients (Property 4: Gradient Computability)
         if let Some(gradients) = &mut self.gradients {
             // For basic implementation, record without actual gradient computation
             // Specialized gradient contexts can override this behavior
-            gradients.record_sample(name, value, log_density_f, F::zero());
+            gradients.record_sample(name, value, log_density, 0.0f64);
         }
 
         Ok(value)
     }
 
-    fn observe<D>(&mut self, distribution: &D, value: F) -> Result<(), ContextError>
+    fn observe<D>(&mut self, distribution: &D, value: f64) -> Result<(), ContextError>
     where
-        D: Distribution<Value = F>,
+        D: Distribution<Value = f64>,
     {
         // Compute likelihood (Property 3: Probability Factorization)
         // Mathematical correspondence: P' = P + log d.density(value)
         let log_likelihood = distribution.log_prob(value);
-        let log_likelihood_f = F::from(log_likelihood).unwrap_or_else(|| F::zero());
 
         // Update accumulated probability
         #[allow(clippy::arithmetic_side_effects)]
         // Log probabilities are mathematically bounded for valid distributions
         {
-            self.log_prob = self.log_prob + log_likelihood_f;
+            self.log_prob += log_likelihood;
         }
 
         // Record for gradient computation if enabled
         if let Some(gradients) = &mut self.gradients {
             // Basic implementation without observation gradient tracking
             // Advanced gradient contexts would compute actual gradient contributions
-            gradients.record_observation(log_likelihood_f, vec![]);
+            gradients.record_observation(log_likelihood, vec![]);
         }
 
         Ok(())
     }
 
-    fn factor(&mut self, log_prob: F) -> Result<(), ContextError> {
+    fn factor(&mut self, log_prob: f64) -> Result<(), ContextError> {
         // Direct probability factor addition
         // Enables custom potentials and constraints not expressible as distributions
         #[allow(clippy::arithmetic_side_effects)] // Log probabilities are mathematically bounded
         {
-            self.log_prob = self.log_prob + log_prob;
+            self.log_prob += log_prob;
         }
         Ok(())
     }
 
-    fn log_probability(&self) -> F {
+    fn log_probability(&self) -> f64 {
         // Return accumulated log probability
         // Mathematical correspondence: Current value of P(R, I)
         self.log_prob
     }
 }
 
-impl<F, G> Interventional<F> for ExecutionContext<F, G>
+impl<G> Interventional for ExecutionContext<G>
 where
-    F: Float + Send + Sync + 'static,
-    G: GradientCapability<F>,
+    G: GradientCapability,
 {
-    fn intervene(&mut self, name: &'static str, value: F) {
+    fn intervene(&mut self, name: &'static str, value: f64) {
         // Apply Pearl's do-operator
         // Mathematical correspondence: I' = I[name := value]
         self.interventions.set(name, value);
@@ -330,7 +313,7 @@ where
 
             // Reset interventions and probability for new world
             interventions: Interventions::new(),
-            log_prob: F::zero(),
+            log_prob: 0.0f64,
 
             // Fresh gradient capability if present
             gradients: self.gradients.as_ref().map(GradientCapability::clone_fresh),
@@ -360,18 +343,17 @@ where
     }
 }
 
-impl<F, G> Gradients<F> for ExecutionContext<F, G>
+impl<G> Gradients for ExecutionContext<G>
 where
-    F: Float + Send + Sync + 'static,
-    G: GradientCapability<F>,
+    G: GradientCapability,
 {
-    fn gradient(&self, name: &'static str) -> F {
+    fn gradient(&self, name: &'static str) -> f64 {
         // Delegate to gradient capability if present
         // Mathematical correspondence: G(R, I, name)
-        self.gradients.as_ref().map_or_else(|| F::zero(), |g| g.gradient(name))
+        self.gradients.as_ref().map_or_else(|| 0.0f64, |g| g.gradient(name))
     }
 
-    fn all_gradients(&self) -> FxHashMap<&'static str, F> {
+    fn all_gradients(&self) -> FxHashMap<&'static str, f64> {
         // Get all gradients from capability
         // Mathematical correspondence: G(R, I, ·) for all defined names
         self.gradients
