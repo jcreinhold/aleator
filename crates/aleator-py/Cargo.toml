@@ -60,7 +60,7 @@ aleator-distributions = { workspace = true }
 aleator-math = { workspace = true }
 aleator-model = { workspace = true }
 aleator-nuts = { workspace = true }
-numpy = "0.25"
+numpy = "0.26"
 # PyO3 configuration:
 # - abi3-py313: Use Python stable ABI for forward compatibility
 # - auto-initialize: Embed Python interpreter for running tests
