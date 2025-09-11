@@ -90,3 +90,6 @@ prompts/
 
 # Temporary files
 tmp/
+
+# Lean 4 files
+**/.lake/
