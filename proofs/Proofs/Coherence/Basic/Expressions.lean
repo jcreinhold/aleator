@@ -58,13 +58,13 @@ a tensor product expression. Different terms may represent isomorphic objects.
 
 **Usage**: Terms are the objects we rewrite to establish coherence.
 -/
-inductive Term (C : Type u) where
-  | obj : C → Term C
-  | unit : Term C
-  | tensor : Term C → Term C → Term C
+inductive MonoidalExpr (C : Type u) where
+  | object : C → MonoidalExpr C
+  | unit : MonoidalExpr C
+  | tensor : MonoidalExpr C → MonoidalExpr C → MonoidalExpr C
   deriving DecidableEq, Repr
 
-namespace Term
+namespace MonoidalExpr
 
 /--
 **Definition**: Interpret a syntactic term as an object in the monoidal category.
@@ -85,8 +85,8 @@ interp (tensor (obj A) (tensor (obj B) (obj C))) = A ⊗ (B ⊗ C)
 These are different objects, but Mac Lane's theorem says they're canonically isomorphic.
 -/
 @[simp]
-def interp [Category.{v} C] [MonoidalCategory C] : Term C → C
-  | obj X => X
+def interp : MonoidalExpr C → C
+  | object X => X
   | unit => 𝟙_ C
   | tensor s t => interp s ⊗ interp t
 
@@ -108,8 +108,8 @@ Not normal:   A ⊗ ((B ⊗ C) ⊗ D)    ✗ (left association inside)
 and this uniqueness is key to proving coherence.
 -/
 @[simp]
-def isRightNormal : Term C → Bool
-  | obj _ => true
+def isRightNormal : MonoidalExpr C → Bool
+  | object _ => true
   | unit => true
   | tensor (tensor _ _) _ => false  -- Left-associated pattern found
   | tensor s t => isRightNormal s && isRightNormal t
@@ -125,8 +125,8 @@ def isRightNormal : Term C → Bool
 **Usage**: We often prove results for unit-free terms first, then extend to general terms.
 -/
 @[simp]
-def isUnitFree : Term C → Bool
-  | obj _ => true
+def isUnitFree : MonoidalExpr C → Bool
+  | object _ => true
   | unit => false
   | tensor s t => isUnitFree s && isUnitFree t
 
@@ -144,8 +144,8 @@ of how many basic objects it contains.
 **Usage**: Part of our complexity measure for proving termination.
 -/
 @[simp]
-def size : Term C → ℕ
-  | obj _ => 1
+def size : MonoidalExpr C → ℕ
+  | object _ => 1
   | unit => 1
   | tensor s t => size s + size t
 
@@ -170,8 +170,8 @@ we must recursively count patterns in the entire left subterm `(s ⊗ t)`, not j
 in `s` and `t` separately, to catch nested left-associations.
 -/
 @[simp]
-def leftParenCount : Term C → ℕ
-  | obj _ => 0
+def leftParenCount : MonoidalExpr C → ℕ
+  | object _ => 0
   | unit => 0
   | tensor (tensor s t) u => 1 + leftParenCount (tensor s t) + leftParenCount u
   | tensor s t => leftParenCount s + leftParenCount t
@@ -183,25 +183,27 @@ omit [Category.{v, u} C] [MonoidalCategory C] in
 **Mathematical Insight**: A term is right-normal iff its leftParenCount is 0.
 This gives us a numerical characterization of normality.
 -/
-theorem rightNormal_iff_zero_leftParen (t : Term C) :
+theorem rightNormal_iff_zero_leftParen (t : MonoidalExpr C) :
     t.isRightNormal = true ↔ t.leftParenCount = 0 := by
   induction t with
-  | obj _ => simp [isRightNormal, leftParenCount]
+  | object _ => simp [isRightNormal, leftParenCount]
   | unit => simp [isRightNormal, leftParenCount]
   | tensor s t =>
     cases s with
     | tensor s' t' =>
       -- Left-associated case: not normal, positive count
       simp [isRightNormal, leftParenCount]
-    | _ =>
+    | object | unit =>
       -- Other cases: check recursively
       simp [isRightNormal, leftParenCount, *]
 
-end Term
+end MonoidalExpr
 
 /-! ## Standard Examples for Testing -/
 
 section Examples
+
+open MonoidalExpr
 
 variable (W X Y Z : C)
 
@@ -210,32 +212,32 @@ variable (W X Y Z : C)
 
 Represents `((W ⊗ X) ⊗ Y) ⊗ Z` - requires maximum rewrites to normalize.
 -/
-def fourLeft : Term C :=
-  Term.tensor (Term.tensor (Term.tensor (Term.obj W) (Term.obj X)) (Term.obj Y)) (Term.obj Z)
+def fourLeft : MonoidalExpr C :=
+  tensor (tensor (tensor (object W) (object X)) (object Y)) (object Z)
 
 /--
 **Example**: Fully right-associated four-fold tensor.
 
 Represents `W ⊗ (X ⊗ (Y ⊗ Z))` - already in normal form.
 -/
-def fourRight : Term C :=
-  Term.tensor (Term.obj W) (Term.tensor (Term.obj X) (Term.tensor (Term.obj Y) (Term.obj Z)))
+def fourRight : MonoidalExpr C :=
+  tensor (object W) (tensor (object X) (tensor (object Y) (object Z)))
 
 /--
 **Example**: Mixed association pattern.
 
 Represents `(W ⊗ X) ⊗ (Y ⊗ Z)` - intermediate normalization complexity.
 -/
-def fourMixed : Term C :=
-  Term.tensor (Term.tensor (Term.obj W) (Term.obj X)) (Term.tensor (Term.obj Y) (Term.obj Z))
+def fourMixed : MonoidalExpr C :=
+  tensor (tensor (object W) (object X)) (tensor (object Y) (object Z))
 
 /--
 **Example**: Term with units requiring unitor applications.
 
 Represents `(I ⊗ W) ⊗ X` - normalizes to `W ⊗ X` after unit elimination.
 -/
-def withUnit : Term C :=
-  Term.tensor (Term.tensor Term.unit (Term.obj W)) (Term.obj X)
+def withUnit : MonoidalExpr C :=
+  tensor (tensor unit (object W)) (object X)
 
 -- Verification lemmas
 example : (fourLeft W X Y Z).leftParenCount = 2 := rfl

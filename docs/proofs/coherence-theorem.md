@@ -28,7 +28,7 @@ These isomorphisms must satisfy two coherence conditions:
 
 For any four objects A, B, C, D, this diagram must commute:
 
-```
+```text
 ((A ⊗ B) ⊗ C) ⊗ D ─────α────→ (A ⊗ B) ⊗ (C ⊗ D)
         │                              │
         │α⊗id                          │α
@@ -46,7 +46,7 @@ This axiom ensures that the five ways to parenthesize four objects form a cohere
 
 For any objects A and B:
 
-```
+```text
 (A ⊗ I) ⊗ B ─────α────→ A ⊗ (I ⊗ B)
       │                        │
       │ρ⊗id                    │id⊗λ
@@ -146,8 +146,8 @@ To deepen your understanding, work through the pentagon axiom in the category of
 
 ## References
 
-1. Mac Lane, S. (1963). Natural associativity and commutativity. _Rice University Studies_ 49(4), 28-46.
-2. Beylin, I. and Dybjer, P. (1996). Extracting a proof of coherence for monoidal categories from a proof of normalization for monoids. In: _Types for Proofs and Programs, TYPES 1995_, Lecture Notes in Computer Science 1158, 47-61. Springer.
-3. Lafont, Y. (2003). Towards an algebraic theory of Boolean circuits. _Journal of Pure and Applied Algebra_ 184(2-3), 257-310. [Note: Referenced for its application of rewriting techniques to algebraic structures]
-4. Newman, M.H.A. (1942). On theories with a combinatorial definition of equivalence. _Annals of Mathematics_ 43(2), 223-243.
-5. Selinger, P. (2011). A survey of graphical languages for monoidal categories. In: _New Structures for Physics_, Lecture Notes in Physics 813, 289-355. Springer.
+1. Mac Lane, S. (1963). Natural associativity and commutativity. *Rice University Studies* 49(4), 28-46.
+2. Beylin, I. and Dybjer, P. (1996). Extracting a proof of coherence for monoidal categories from a proof of normalization for monoids. In: *Types for Proofs and Programs, TYPES 1995*, Lecture Notes in Computer Science 1158, 47-61. Springer.
+3. Lafont, Y. (2003). Towards an algebraic theory of Boolean circuits. *Journal of Pure and Applied Algebra* 184(2-3), 257-310. [Note: Referenced for its application of rewriting techniques to algebraic structures]
+4. Newman, M.H.A. (1942). On theories with a combinatorial definition of equivalence. *Annals of Mathematics* 43(2), 223-243.
+5. Selinger, P. (2011). A survey of graphical languages for monoidal categories. In: *New Structures for Physics*, Lecture Notes in Physics 813, 289-355. Springer.

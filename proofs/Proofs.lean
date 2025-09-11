@@ -2,7 +2,7 @@
 import Proofs.Basic.Arithmetic
 
 -- Import the coherence theory formalization
-import Proofs.Coherence
+import Proofs.Coherence.Main
 
 /-!
 # Formal Proofs for Aleator
@@ -15,7 +15,7 @@ the Aleator probabilistic programming language.
 ### Mac Lane's Coherence Theorem
 A complete formalization of coherence for monoidal categories,
 proving that all diagrams of structural morphisms commute.
-See `Proofs.Coherence` for details.
+See `Proofs.Coherence.Main` for details.
 
 ## Planned Proofs
 
