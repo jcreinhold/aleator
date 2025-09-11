@@ -20,7 +20,7 @@ proofs/
 ├── lakefile.toml              # Build configuration for mathlib
 ├── Proofs.lean                # Main entry point
 ├── Proofs/
-│   ├── CoherenceTheory/       # Mac Lane's coherence theorem
+│   ├── Coherence/             # Mac Lane's coherence theorem
 └── .mcp.json                  # MCP server configuration for lean-lsp
 ```
 

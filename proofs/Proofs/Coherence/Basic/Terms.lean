@@ -33,7 +33,7 @@ expression have a unique canonical isomorphism between their semantic interpreta
 - **Decidability**: Equality of terms is decidable (important for computation)
 -/
 
-namespace CoherenceTheory.Basic
+namespace Coherence.Basic
 
 open CategoryTheory MonoidalCategory
 
@@ -246,4 +246,4 @@ example : (fourLeft W X Y Z).isRightNormal = false := rfl
 
 end Examples
 
-end CoherenceTheory.Basic
+end Coherence.Basic
