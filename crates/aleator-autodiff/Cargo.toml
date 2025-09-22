@@ -20,7 +20,7 @@ aleator-math = { workspace = true }
 aleator-model = { workspace = true }
 
 # Heavy Cranelift dependencies (isolated to this crate for compilation performance)
-cranelift = { version = "0.123" }
+cranelift = { version = "0.124" }
 cranelift-codegen = { version = "0.123" }
 cranelift-frontend = { version = "0.123" }
 cranelift-jit = { version = "0.123" }
