@@ -24,7 +24,7 @@ cranelift = { version = "0.123" }
 cranelift-codegen = { version = "0.123" }
 cranelift-frontend = { version = "0.123" }
 cranelift-jit = { version = "0.123" }
-cranelift-module = { version = "0.123" }
+cranelift-module = { version = "0.124" }
 cranelift-native = { version = "0.123" }
 
 # Fast utilities
